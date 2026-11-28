@@ -46,6 +46,13 @@
         "$ref": "#/definitions/SourceDef"
       }
     },
+    "channels": {
+      "description": "The channels of the events between widgets: a widget sends on one of them (`send`), and\nreceives some (`receive`).",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ChannelDef"
+      }
+    },
     "presentations": {
       "description": "How the objects of a class are presented: its table.",
       "type": "array",
@@ -164,6 +171,20 @@
       "type": "string",
       "enum": [
         "json"
+      ]
+    },
+    "ChannelDef": {
+      "description": "A channel of events between widgets: a widget sends on it, and the widgets that receive it\nget the events.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The identifier of the channel, unique among the channels. The views and the splits have\ntheir own identifiers.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id"
       ]
     },
     "PresentationDef": {
@@ -736,7 +757,7 @@
       "description": "The content of a window, or a child of a split, chosen by `_type_`.",
       "oneOf": [
         {
-          "description": "A view: a widget that shows the data of a path.",
+          "description": "A view: a place in the window that holds a widget.",
           "type": "object",
           "properties": {
             "_type_": {
@@ -749,14 +770,6 @@
             },
             "widget": {
               "$ref": "#/definitions/Widget"
-            },
-            "data": {
-              "description": "The data shown: `/r1/…/rn`, containment references from the root, the last one a list.\nRequired by a table; an empty view and a form have none.",
-              "type": [
-                "string",
-                "null"
-              ],
-              "default": null
             }
           },
           "additionalProperties": false,
@@ -821,11 +834,32 @@
             "_type_": {
               "type": "string",
               "const": "Table"
+            },
+            "data": {
+              "description": "The data shown: `/r1/…/rn`, containment references from the root, the last one a list.",
+              "type": "string"
+            },
+            "send": {
+              "description": "The channel on which the table sends its selection, at each change.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "receive": {
+              "description": "The channels whose selections the table receives, sent by other widgets.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
             }
           },
           "additionalProperties": false,
           "required": [
-            "_type_"
+            "_type_",
+            "data"
           ]
         },
         {
@@ -851,14 +885,25 @@
               "const": "Form"
             },
             "class": {
-              "description": "The name of the class whose objects the form shows, abstract or not. The form is the one\nof its presentation, or of its nearest super class that has one, or else one field per\nattribute.",
-              "type": "string"
+              "description": "The name of the class whose objects the form shows, abstract or not. The form is the one\nof its presentation, or of its nearest super class that has one, or else one field per\nattribute. Without it, the form of the class of the object shown.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "receive": {
+              "description": "The channels whose events the form receives: it shows the selected object, if only one.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
             }
           },
           "additionalProperties": false,
           "required": [
-            "_type_",
-            "class"
+            "_type_"
           ]
         }
       ]

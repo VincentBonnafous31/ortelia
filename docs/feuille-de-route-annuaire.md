@@ -107,7 +107,7 @@ Essai technique, en début d'incrément :
 L'incrément est découpé en trois changements OpenSpec :
 1. `conteneur-split` : essai S3 et container `Split`, avec une vue vide à droite de la table ;
 2. `formulaire` : sa description dans `app.json`, son modèle dans la présentation et son dessin, d'abord vide, dans la vue de droite ;
-3. le broker de sélection : la sélection dans la table, et la vue des propriétés, qui écoute la sélection et affiche le formulaire de la classe de l'objet sélectionné.
+3. `broker-selection` : la sélection dans la table, et la vue des propriétés, qui écoute la sélection et affiche le formulaire de la classe de l'objet sélectionné.
 
 Contenu :
 - `app.json` complété : container `Split`, vue des propriétés, présentation du formulaire de `Personne`.
@@ -124,9 +124,16 @@ Contenu :
   - dessin en lecture seule (texte sélectionnable, cases, listes et boutons radio désactivés), groupes dans un cadre titré, défilement dans les deux sens ; chaque widget est relié à son libellé pour l'accessibilité ;
   - les valeurs de l'objet montré sont relues à chaque image : un objet supprimé ou d'une autre classe n'est pas montré ; dans l'annuaire, la vue de droite montre le formulaire vide de `Personne`, en attendant le broker ;
   - capture de référence `form` (Dupont), sous lavapipe.
-- Broker de sélection : la table pilote le panneau de propriétés.
+- Broker de sélection : la table pilote le panneau de propriétés. **Fait** (changement `broker-selection`) :
+  - `app.json` au format 0.7 : une vue n'a plus que son identifiant et son widget, qui porte ses clés (`data` passe dans le widget `Table`) ; `channels` déclare les canaux de l'application ; un widget envoie sur un canal (`send`, la table seulement) et en reçoit (`receive`, la table et le formulaire) ; la classe du widget `Form` devient facultative ;
+  - vérification : canal déclaré deux fois, canal inconnu, canal reçu deux fois par un widget ; avertissements pour un canal écouté que personne n'envoie et pour un canal inutilisé ;
+  - broker sans état dans la présentation : un événement générique (type `Select`, objets), livré pendant le traitement de l'intention à chaque widget qui reçoit le canal, sauf à l'émetteur, sans observateurs ni renvoi ;
+  - sélection dans la table : clic, Ctrl+clic, Maj+clic depuis la ligne d'ancrage, flèches haut et bas quand la table a le focus (avec défilement jusqu'à la ligne courante) ; gardée par objet, elle suit le tri, reste sur un objet caché par le filtre et perd les objets retirés du document ; lignes sélectionnées surlignées ; non enregistrée dans l'état de session ;
+  - formulaire : il montre l'objet du dernier `Select` reçu s'il n'en porte qu'un, et reste vide sinon ; sans classe déclarée, il prend le formulaire de la classe de l'objet, et les formulaires de toutes les classes concrètes sont construits à l'ouverture ;
+  - annuaire : la table `personnes` envoie sur le canal `personne`, que reçoit le formulaire de la vue `proprietes` ; capture `form` renouvelée, `Dupont` sélectionné.
+- Notés pour plus tard, dans la table : un réglage du défilement jusqu'à une sélection reçue (une table qui reçoit une sélection ne défile pas), et l'affichage ou le masquage des colonnes.
 
-**Fini quand** : choix de S3 tranché ; la sélection d'une personne l'affiche dans le formulaire, avec un widget par type d'attribut ; la disposition, séparation comprise, est retrouvée au redémarrage.
+**Fini quand** : choix de S3 tranché ; la sélection d'une personne l'affiche dans le formulaire, avec un widget par type d'attribut ; la disposition, séparation comprise, est retrouvée au redémarrage. **Rempli** : les trois critères le sont, le deuxième par `broker-selection`. L'incrément 3 est terminé.
 
 ---
 

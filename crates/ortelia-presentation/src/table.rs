@@ -10,8 +10,13 @@
 //! 1. `base`: the objects of the list, in the order of the document (revision);
 //! 2. `sorted`: positions in `base`, sorted (revision, sort);
 //! 3. `rows`: `sorted`, filtered (revision, sort, filter).
+//!
+//! The selection is a set of objects, not of rows: it follows the sort without computation,
+//! and an object hidden by the filter stays selected. Each change of the selection gives an
+//! [`Event`], which the broker delivers.
 
 use std::cmp::Ordering;
+use std::collections::HashSet;
 
 use ortelia_config::{
     Align, CheckedApp, CheckedColumn, CheckedTableView, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH,
@@ -22,6 +27,7 @@ use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::value::Value;
 
+use crate::broker::Event;
 use crate::fold::{fold, fold_into};
 use crate::format::{Cell, Conventions, ValueFormat, default_align, default_width};
 use crate::labels::{LabelLookup, with_unit};
@@ -48,6 +54,18 @@ pub enum TableIntent {
     MoveColumn { from: usize, to: usize },
     /// The column at `column` was resized to `width` points.
     ResizeColumn { column: usize, width: f32 },
+    /// A click on the row at `row` (shown, in this frame); `toggle` for Ctrl+click, which adds
+    /// or removes the row, `range` for Shift+click, which selects the rows from the anchor.
+    /// With both, `range` wins.
+    ClickRow {
+        row: usize,
+        toggle: bool,
+        range: bool,
+    },
+    /// The arrow down: the row shown after the current row.
+    SelectNext,
+    /// The arrow up: the row shown before the current row.
+    SelectPrevious,
 }
 
 /// A column of a table.
@@ -97,9 +115,24 @@ pub struct TableView {
     /// places (egui keeps the widths by position).
     layout: u64,
 
+    // --- Selection ---
+    /// The objects selected, shown or hidden by the filter. A `HashSet`, like a
+    /// `java.util.HashSet`: "is this row selected?" in constant time, for each visible row.
+    selected: HashSet<ObjectId>,
+    /// The object of the last click: the start of a Shift+click range.
+    anchor: Option<ObjectId>,
+    /// The current row, moved by the arrows.
+    cursor: Option<ObjectId>,
+    /// Incremented when an arrow moves the cursor: the interface scrolls to it once.
+    cursor_moves: u64,
+
     // --- Indexes ---
     revision: Option<u64>,
     base: Vec<ObjectId>,
+    /// The object that holds the list, and the reference of the list, for `revision`; `None`
+    /// if an intermediate object is missing. An object is in the list if its container is
+    /// this one: checked without going through the list.
+    holder: Option<(ObjectId, RefId)>,
     /// The folded keys of the text columns of the sort, by position in `base`; `None` for an
     /// absent value. For `revision`.
     text_keys: Vec<(AttrId, Vec<Option<Box<str>>>)>,
@@ -164,8 +197,13 @@ impl TableView {
             sort,
             filter: String::new(),
             layout: 0,
+            selected: HashSet::new(),
+            anchor: None,
+            cursor: None,
+            cursor_moves: 0,
             revision: None,
             base: Vec::new(),
+            holder: None,
             text_keys: Vec::new(),
             filter_texts: None,
             sorted: Vec::new(),
@@ -180,16 +218,19 @@ impl TableView {
     }
 
     /// Brings the indexes up to date: only what depends on a changed revision, sort or filter
-    /// is computed again.
-    pub fn prepare(&mut self, document: &Document) {
+    /// is computed again. The objects no longer in the list leave the selection: the event of
+    /// the new selection, if it changed.
+    pub fn prepare(&mut self, document: &Document) -> Option<Event> {
         let revision = document.revision();
         let store = document.store();
+        let mut event = None;
         if self.revision != Some(revision) {
-            self.base = list(document, &self.data);
+            (self.holder, self.base) = list(document, &self.data);
             self.revision = Some(revision);
             self.text_keys.clear();
             self.filter_texts = None;
             self.sorted_for = None;
+            event = self.forget_removed(store);
         }
         // Each stage compares its key in place, and clears the key of the next one when it
         // computes again: nothing is cloned in a frame where nothing changed.
@@ -206,11 +247,28 @@ impl TableView {
                 self.row_computations += 1;
             }
         }
+        event
     }
 
-    /// Applies an intent of the user interface. The indexes follow at the next `prepare`.
-    pub fn apply(&mut self, intent: TableIntent) {
+    /// Keeps in the selection, the anchor and the cursor only the objects still in the list:
+    /// in O(k) for k objects selected. The event of the new selection, if it changed.
+    fn forget_removed(&mut self, store: &Store) -> Option<Event> {
+        let holder = self.holder;
+        let kept = |obj: &ObjectId| in_list(store, holder, *obj);
+        self.anchor = self.anchor.filter(kept);
+        self.cursor = self.cursor.filter(kept);
+        let count = self.selected.len();
+        self.selected.retain(kept);
+        (self.selected.len() != count).then(|| self.selection_event())
+    }
+
+    /// Applies an intent of the user interface. The indexes follow at the next `prepare`. The
+    /// event of the new selection, if the intent changed it.
+    pub fn apply(&mut self, intent: TableIntent) -> Option<Event> {
         match intent {
+            TableIntent::ClickRow { row, toggle, range } => return self.click(row, toggle, range),
+            TableIntent::SelectNext => return self.step(true),
+            TableIntent::SelectPrevious => return self.step(false),
             TableIntent::SortBy { column, add } => {
                 if let Some(attr) = self.columns.get(column).map(|c| c.attr) {
                     self.sort_by(attr, add);
@@ -231,6 +289,112 @@ impl TableView {
                 }
             }
         }
+        None
+    }
+
+    /// A click on the row at `row`: the row alone; with `toggle`, the row added or removed;
+    /// with `range`, the rows shown from the anchor to it, or the row alone without anchor
+    /// shown.
+    fn click(&mut self, row: usize, toggle: bool, range: bool) -> Option<Event> {
+        let obj = self.object_at(row)?;
+        // The row of the anchor, searched only for a Shift+click: a walk of the rows.
+        let anchor_row = if range {
+            self.anchor.and_then(|anchor| self.row_of(anchor))
+        } else {
+            None
+        };
+        let selected = match anchor_row {
+            Some(anchor_row) => {
+                // The anchor stays: a second Shift+click starts from it again.
+                self.cursor = Some(obj);
+                let (first, last) = (anchor_row.min(row), anchor_row.max(row));
+                (first..=last).filter_map(|r| self.object_at(r)).collect()
+            }
+            _ if toggle && !range => {
+                self.anchor = Some(obj);
+                self.cursor = Some(obj);
+                let mut selected = self.selected.clone();
+                if !selected.remove(&obj) {
+                    selected.insert(obj);
+                }
+                selected
+            }
+            _ => {
+                self.anchor = Some(obj);
+                self.cursor = Some(obj);
+                HashSet::from([obj])
+            }
+        };
+        self.select(selected)
+    }
+
+    /// An arrow: the row shown after (`forward`) or before the cursor, alone; the first row if
+    /// the cursor is not shown. Nothing at the end of the table.
+    fn step(&mut self, forward: bool) -> Option<Event> {
+        let row = match self.cursor.and_then(|cursor| self.row_of(cursor)) {
+            None => 0,
+            Some(row) if forward => row + 1,
+            Some(row) => row.checked_sub(1)?,
+        };
+        let obj = self.object_at(row)?;
+        self.anchor = Some(obj);
+        self.cursor = Some(obj);
+        self.cursor_moves += 1;
+        self.select(HashSet::from([obj]))
+    }
+
+    /// Replaces the selection: the event of the new one if it changed.
+    fn select(&mut self, selected: HashSet<ObjectId>) -> Option<Event> {
+        if selected == self.selected {
+            return None;
+        }
+        self.selected = selected;
+        Some(self.selection_event())
+    }
+
+    /// The event of the selection: its objects in the order of the list of the document, which
+    /// depends neither on the sort nor on the filter. In O(n), once per change.
+    fn selection_event(&self) -> Event {
+        // One object or none, the common case (click, arrow): no walk of the list to order them.
+        if self.selected.len() <= 1 {
+            return Event::select(self.selected.iter().copied().collect());
+        }
+        Event::select(
+            self.base
+                .iter()
+                .copied()
+                .filter(|obj| self.selected.contains(obj))
+                .collect(),
+        )
+    }
+
+    /// Applies an event received from another widget: the selection becomes the objects of the
+    /// event that are in the list, hidden by the filter or not, and the first of them the anchor
+    /// and the current row. Nothing is sent back, and the table does not scroll.
+    pub(crate) fn receive(&mut self, event: &Event, store: &Store) {
+        let objects: Vec<ObjectId> = event
+            .objects
+            .iter()
+            .copied()
+            .filter(|&obj| in_list(store, self.holder, obj))
+            .collect();
+        self.anchor = objects.first().copied();
+        self.cursor = self.anchor;
+        self.selected = objects.into_iter().collect();
+    }
+
+    /// The object of the row at `row`, shown.
+    fn object_at(&self, row: usize) -> Option<ObjectId> {
+        let &position = self.rows.get(row)?;
+        Some(self.base[position as usize])
+    }
+
+    /// The row shown of `obj`, if it is shown. A walk of the rows: once per gesture, not at each
+    /// frame.
+    fn row_of(&self, obj: ObjectId) -> Option<usize> {
+        self.rows
+            .iter()
+            .position(|&position| self.base[position as usize] == obj)
     }
 
     /// A click (`add` false) sorts on this column alone; Shift+click (`add` true) adds it at the
@@ -456,21 +620,28 @@ fn column(
     }
 }
 
-/// The objects of the list at `data`, from the root; empty if an intermediate object is
-/// missing.
-fn list(document: &Document, data: &[RefId]) -> Vec<ObjectId> {
+/// The object that holds the list at `data`, from the root, with the reference of the list, and
+/// the objects of the list; `None` and empty if an intermediate object is missing.
+fn list(document: &Document, data: &[RefId]) -> (Option<(ObjectId, RefId)>, Vec<ObjectId>) {
     let store = document.store();
     let Some((&last, intermediates)) = data.split_last() else {
-        return Vec::new();
+        return (None, Vec::new());
     };
     let mut parent = document.root();
     for &reference in intermediates {
         match store.children(parent, reference).first() {
             Some(&child) => parent = child,
-            None => return Vec::new(),
+            None => return (None, Vec::new()),
         }
     }
-    store.children(parent, last).to_vec()
+    (Some((parent, last)), store.children(parent, last).to_vec())
+}
+
+/// `true` if `obj` is in the list held by `holder`: alive, and contained by it. In O(1), even
+/// for a list of 100 000 objects. An identifier is never reused: a removed object cannot be
+/// mistaken for another one.
+fn in_list(store: &Store, holder: Option<(ObjectId, RefId)>, obj: ObjectId) -> bool {
+    holder.is_some() && store.is_alive(obj) && store.container(obj) == holder
 }
 
 /// A criterion of the sort, ready to compare two rows.
@@ -593,8 +764,7 @@ impl<'a> TableRef<'a> {
 
     /// The object of the row `row` (shown); `None` past the last row.
     pub fn object(&self, row: usize) -> Option<ObjectId> {
-        let &position = self.table.rows.get(row)?;
-        Some(self.table.base[position as usize])
+        self.table.object_at(row)
     }
 
     /// The text of the filter.
@@ -606,7 +776,27 @@ impl<'a> TableRef<'a> {
     pub fn layout(&self) -> u64 {
         self.table.layout
     }
+
+    /// `true` if the object of the row `row` (shown) is selected: the row is highlighted.
+    pub fn is_selected(&self, row: usize) -> bool {
+        self.object(row)
+            .is_some_and(|obj| self.table.selected.contains(&obj))
+    }
+
+    /// The number of the moves of the current row by the arrows: when it changes, the interface
+    /// scrolls to [`TableRef::cursor_row`], once.
+    pub fn cursor_moves(&self) -> u64 {
+        self.table.cursor_moves
+    }
+
+    /// The row shown of the current row; `None` without current row, or if the filter hides it.
+    /// A walk of the rows: asked only when `cursor_moves` changed.
+    pub fn cursor_row(&self) -> Option<usize> {
+        self.table.row_of(self.table.cursor?)
+    }
 }
 
+#[cfg(test)]
+mod selection_tests;
 #[cfg(test)]
 mod tests;

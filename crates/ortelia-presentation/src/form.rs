@@ -17,19 +17,28 @@ use ortelia_model::metamodel::{AttrId, ClassId, Model};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::value::Value;
 
+use crate::broker::Event;
 use crate::format::{Conventions, ValueFormat, default_align};
 use crate::grid::{CellSpec, Grid};
 use crate::labels::{LabelLookup, with_unit};
 use crate::nearest_presentation;
 
-/// The state of a form view: its form, built at the opening, and the object it shows.
+/// The state of a form view: its forms, built at the opening, and the object it shows.
 #[derive(Debug)]
 pub struct FormView {
     id: String,
-    /// The class of the view: an object of another class is not shown.
-    class: ClassId,
-    form: FormGrid,
+    forms: Forms,
     object: Option<ObjectId>,
+}
+
+/// The forms of a form view, according to whether it declares its class.
+#[derive(Debug)]
+enum Forms {
+    /// The class declared by the view, and its form: an object of another class is not shown.
+    Declared(ClassId, FormGrid),
+    /// No class declared: one form per concrete class of the model, in the order of the model;
+    /// an object of any class is shown, in the form of its class.
+    PerClass(Vec<(ClassId, FormGrid)>),
 }
 
 /// A grid of a form: the grid of the cells, and what each cell holds, at the same index.
@@ -121,56 +130,101 @@ pub enum FieldValue {
 }
 
 impl FormView {
-    /// The form view `id` of the class `class`. The labels are looked up once, here.
+    /// The form view `id` of the class `class`; without `class`, of the class of the object
+    /// shown. The forms are built here, once, and their labels looked up: a missing label is
+    /// reported at the opening, before any selection.
     pub(crate) fn new(
         app: &CheckedApp,
         id: &str,
-        class: ClassId,
+        class: Option<ClassId>,
         model: &Model,
         lookup: &mut LabelLookup<'_>,
     ) -> FormView {
-        let presentation = nearest_presentation(app, model, class);
-        let deduced;
-        let checked = match presentation.and_then(|p| p.form.as_ref()) {
-            Some(form) => form,
-            None => {
-                deduced = deduced_form(model, class);
-                &deduced
-            }
-        };
-        let mut builder = Builder {
-            model,
-            class,
-            conventions: Conventions::of(lookup.lang()),
-            lookup,
+        let forms = match class {
+            Some(class) => Forms::Declared(class, form_of(app, model, class, lookup)),
+            // A form per concrete class: an object always has a concrete class. A few dozens
+            // in a real model.
+            None => Forms::PerClass(
+                model
+                    .classes()
+                    .iter()
+                    .filter(|c| !c.is_abstract())
+                    .map(|c| (c.id(), form_of(app, model, c.id(), lookup)))
+                    .collect(),
+            ),
         };
         FormView {
             id: id.to_owned(),
-            class,
-            form: builder.grid(checked),
+            forms,
             object: None,
         }
     }
 
-    /// Shows `object`, or nothing.
-    pub(crate) fn set_object(&mut self, object: Option<ObjectId>) {
-        self.object = object;
+    /// Applies an event received from another widget: its object if it has only one, and
+    /// otherwise none. Nothing is sent back.
+    pub(crate) fn receive(&mut self, event: &Event) {
+        self.object = match event.objects[..] {
+            [object] => Some(object),
+            _ => None,
+        };
     }
 
     /// The form, as the user interface reads it.
     pub fn read<'a>(&'a self, store: &'a Store) -> FormRef<'a> {
         // Checked at each read, that is at each frame: once removed, its identifier could name
         // another object.
-        let model = store.model();
-        let object = self.object.filter(|&obj| {
-            store.is_alive(obj) && model.is_subclass_of(store.class_of(obj), self.class)
-        });
+        let alive = self.object.filter(|&obj| store.is_alive(obj));
+        let (object, form) = match &self.forms {
+            // A declared class: its form, empty without object or with an object of another
+            // class.
+            Forms::Declared(class, form) => {
+                let of_class =
+                    |&obj: &ObjectId| store.model().is_subclass_of(store.class_of(obj), *class);
+                (alive.filter(of_class), Some(form))
+            }
+            // The form of the class of the object, by a linear search on its exact class, at
+            // each frame: a few dozen classes. No form without object.
+            Forms::PerClass(forms) => {
+                let form = alive.and_then(|obj| {
+                    let class = store.class_of(obj);
+                    forms.iter().find(|(c, _)| *c == class).map(|(_, f)| f)
+                });
+                (alive, form)
+            }
+        };
         FormRef {
             view: self,
             store,
             object,
+            form,
         }
     }
+}
+
+/// The form of `class`: that of its presentation, or of its nearest super class that has one,
+/// or else the form deduced from the model.
+fn form_of(
+    app: &CheckedApp,
+    model: &Model,
+    class: ClassId,
+    lookup: &mut LabelLookup<'_>,
+) -> FormGrid {
+    let presentation = nearest_presentation(app, model, class);
+    let deduced;
+    let checked = match presentation.and_then(|p| p.form.as_ref()) {
+        Some(form) => form,
+        None => {
+            deduced = deduced_form(model, class);
+            &deduced
+        }
+    };
+    let mut builder = Builder {
+        model,
+        class,
+        conventions: Conventions::of(lookup.lang()),
+        lookup,
+    };
+    builder.grid(checked)
 }
 
 /// The form deduced from the model: one field per attribute, inherited ones first, with the
@@ -288,6 +342,8 @@ pub struct FormRef<'a> {
     store: &'a Store,
     /// The object shown, checked once by `FormView::read`.
     object: Option<ObjectId>,
+    /// The form of the object shown, or of the class of the view.
+    form: Option<&'a FormGrid>,
 }
 
 impl<'a> FormRef<'a> {
@@ -296,9 +352,11 @@ impl<'a> FormRef<'a> {
         &self.view.id
     }
 
-    /// The grid of the form.
-    pub fn form(&self) -> &'a FormGrid {
-        &self.view.form
+    /// The grid of the form: that of the class of the view, empty without object; without
+    /// class, that of the class of the object shown, and `None` without object: nothing to
+    /// draw.
+    pub fn form(&self) -> Option<&'a FormGrid> {
+        self.form
     }
 
     /// The object shown: `None` without object, or if it was removed from the document, or if

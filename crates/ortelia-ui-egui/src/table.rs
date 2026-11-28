@@ -4,7 +4,7 @@
 //! interaction becomes an intent of the table, returned to the caller, which addresses it to
 //! the view of the table.
 
-use egui::{Align2, Id, Layout, Role, Sense, WidgetInfo};
+use egui::{Align2, EventFilter, Id, Key, Layout, Role, Sense, WidgetInfo};
 use egui_extras::{Column, TableBuilder};
 use ortelia_presentation::{
     Align, CLEAR_FILTER, Cell, FILTER_HINT, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, TableIntent,
@@ -76,11 +76,52 @@ fn draw_table(ui: &mut egui::Ui, table: TableRef<'_>) -> Vec<TableIntent> {
         .is_some_and(|seen| seen != table.layout());
     ui.data_mut(|d| d.insert_temp(layout_key, table.layout()));
 
+    // The current row moved by an arrow: scrolled to, once, like the layout above. A selection
+    // received from another widget does not move it, and does not scroll.
+    let moves_key = id.with("cursor_moves");
+    let moved = ui
+        .data(|d| d.get_temp::<u64>(moves_key))
+        .is_some_and(|seen| seen != table.cursor_moves());
+    ui.data_mut(|d| d.insert_temp(moves_key, table.cursor_moves()));
+    let scroll_to = if moved { table.cursor_row() } else { None };
+
+    // The keyboard: the table has the focus after a click on one of its rows, and keeps the
+    // arrows up and down, which egui would otherwise use to move the focus to another widget.
+    let focus_id = id.with("focus");
+    let mut row_intents = Vec::new();
+    let has_focus = ui.memory(|m| m.has_focus(focus_id));
+    if has_focus {
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(
+                focus_id,
+                EventFilter {
+                    vertical_arrows: true,
+                    ..Default::default()
+                },
+            );
+        });
+        if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
+            row_intents.push(TableIntent::SelectNext);
+        }
+        if ui.input(|i| i.key_pressed(Key::ArrowUp)) {
+            row_intents.push(TableIntent::SelectPrevious);
+        }
+    }
+    // Read before the table borrows `ui`: Ctrl (Cmd on a Mac) and Shift of a click on a row.
+    let modifiers = ui.input(|i| i.modifiers);
+    let mut clicked = false;
+
     let mut builder = TableBuilder::new(ui)
         .id_salt(id)
         .striped(true)
         .resizable(true)
+        // The cells sense the clicks: the response of a row is the union of its cells.
+        .sense(Sense::click())
         .cell_layout(Layout::left_to_right(egui::Align::Center));
+    if let Some(row) = scroll_to {
+        // `None`: just enough to show the row.
+        builder = builder.scroll_to_row(row, None);
+    }
     for column in columns {
         builder = builder.column(
             Column::initial(column.width())
@@ -109,11 +150,31 @@ fn draw_table(ui: &mut egui::Ui, table: TableRef<'_>) -> Vec<TableIntent> {
             }
             body.rows(ROW_HEIGHT, table.row_count(), |mut row| {
                 let index = row.index();
+                // Before the cells: the highlighting applies to the cells added after it.
+                row.set_selected(table.is_selected(index));
                 for (column, def) in columns.iter().enumerate() {
                     row.col(|ui| draw_cell(ui, table.cell(index, column), def));
                 }
+                if row.response().clicked() {
+                    clicked = true;
+                    row_intents.push(TableIntent::ClickRow {
+                        row: index,
+                        toggle: modifiers.command,
+                        range: modifiers.shift,
+                    });
+                }
             });
         });
+    // A zone that can hold the focus, over the whole table, registered at each frame: egui
+    // takes the focus away from an identifier that no widget uses during a frame. It senses no
+    // click: the rows keep theirs.
+    let rect = ui.min_rect();
+    ui.interact(rect, focus_id, Sense::focusable_noninteractive());
+    if clicked {
+        ui.memory_mut(|m| m.request_focus(focus_id));
+    }
+    // The clicks and the arrows after the resizes, as the intents of the headers.
+    intents.extend(row_intents);
     intents.extend(header_intents);
     intents
 }
@@ -208,7 +269,9 @@ fn draw_cell_content(ui: &mut egui::Ui, cell: Cell, column: &ortelia_presentatio
     match cell {
         Cell::Empty => {}
         Cell::Text(text) => {
-            ui.add(egui::Label::new(text).truncate());
+            // Not selectable: a selectable label senses the clicks and drags, to select its
+            // text, and would take the click from the row.
+            ui.add(egui::Label::new(text).truncate().selectable(false));
         }
         Cell::Check(mut checked) => {
             let response = ui.add_enabled(false, egui::Checkbox::without_text(&mut checked));

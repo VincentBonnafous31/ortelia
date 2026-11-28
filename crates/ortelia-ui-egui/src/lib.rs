@@ -206,3 +206,6 @@ mod snapshot_tests;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod selection_tests;

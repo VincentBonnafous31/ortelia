@@ -7,13 +7,14 @@ use ortelia_model::value::Value;
 use ortelia_service::app::AppContext;
 
 use super::{TableIntent, TableView};
+use crate::broker::Event;
 use crate::format::Cell;
 use crate::labels::LabelLookup;
 use crate::session::{ColumnSession, SortSession, TableSession};
 use crate::test_support::{directory, directory_with, example, lock_log_tests, numbered_persons};
 
 /// The table of an open application, in its first language, prepared.
-fn table(context: &AppContext) -> TableView {
+pub(super) fn table(context: &AppContext) -> TableView {
     table_of(context.app(), context)
 }
 
@@ -66,9 +67,15 @@ fn position(table: &TableView, context: &AppContext, name: &str) -> usize {
         .expect("column")
 }
 
-fn apply(table: &mut TableView, context: &AppContext, intent: TableIntent) {
-    table.apply(intent);
+/// Applies `intent`, then prepares the table; the event sent.
+pub(super) fn apply(
+    table: &mut TableView,
+    context: &AppContext,
+    intent: TableIntent,
+) -> Option<Event> {
+    let event = table.apply(intent);
     table.prepare(context.document());
+    event
 }
 
 /// Clicks on the header of `name`, with Shift if `add`.
@@ -189,12 +196,12 @@ fn inherited_app(presentations: &str, labels: &str) -> (Model, CheckedApp) {
     let model =
         Model::compile(&[ModelFile::parse(INHERITED_MODEL).expect("parse")]).expect("compile");
     let text = format!(
-        r#"{{ "formatVersion": "0.6", "id": "a", "name": "A", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.7", "id": "a", "name": "A", "languages": ["fr"],
              "labels": [ {{ "lang": "fr", "entries": {labels} }} ],
              "model": {{ "files": [], "root": "Racine" }},
              "presentations": {presentations},
              "window": {{ "content": {{ "_type_": "View", "id": "v",
-                 "widget": {{ "_type_": "Table" }}, "data": "/employes" }} }} }}"#
+                 "widget": {{ "_type_": "Table", "data": "/employes" }} }} }} }}"#
     );
     let app = AppFile::parse(&text)
         .expect("parse")

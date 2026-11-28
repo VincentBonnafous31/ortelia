@@ -103,19 +103,26 @@ impl eframe::App for Recorder {
     }
 }
 
-/// `state`, an application of the persons, its form view `proprietes` showing the person `name`,
-/// found in its table `personnes`.
+/// `state`, an application of the persons, the person `name` selected in its table
+/// `personnes` by the intent of a click on her row: its form view `proprietes` shows her, through
+/// the channel of the table.
 pub(crate) fn show(mut state: AppState, name: &str) -> AppState {
     // The rows of the table, sorted.
     state.prepare();
     let Some(ViewRef::Table(table)) = state.view("personnes") else {
         panic!("the table of the persons")
     };
-    let person = (0..table.row_count())
+    let row = (0..table.row_count())
         .find(|&row| table.cell(row, 0) == Cell::Text(name.to_owned()))
-        .and_then(|row| table.object(row))
         .unwrap_or_else(|| panic!("no person {name}"));
-    assert!(state.set_form_object("proprietes", Some(person)));
+    state.dispatch(Intent::table(
+        "personnes",
+        TableIntent::ClickRow {
+            row,
+            toggle: false,
+            range: false,
+        },
+    ));
     state
 }
 
@@ -184,7 +191,7 @@ pub(crate) fn drag<State>(harness: &mut Harness<'_, State>, from: egui::Pos2, to
 }
 
 /// The intents of the table recorded, without the resizes (a first layout may adjust widths).
-fn table_intents(harness: &Harness<'_, Recorder>) -> Vec<TableIntent> {
+pub(crate) fn table_intents(harness: &Harness<'_, Recorder>) -> Vec<TableIntent> {
     harness
         .state()
         .intents

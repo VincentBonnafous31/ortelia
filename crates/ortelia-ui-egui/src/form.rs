@@ -28,6 +28,10 @@ const TEXT_AREA_MIN: f32 = 120.0;
 /// accessibility tree: a screen reader, and the tests, find its widgets there, apart from those
 /// of the other views.
 pub(crate) fn draw_form_view(ui: &mut egui::Ui, form: FormRef<'_>) {
+    // A view without class that shows no object has no form: nothing is drawn.
+    let Some(grid) = form.form() else {
+        return;
+    };
     let builder = UiBuilder::new().accessibility_role(Role::Form);
     ui.scope_builder(builder, |ui| {
         egui::ScrollArea::both()
@@ -35,7 +39,7 @@ pub(crate) fn draw_form_view(ui: &mut egui::Ui, form: FormRef<'_>) {
             .auto_shrink(false)
             .show(ui, |ui| {
                 let width = ui.available_width();
-                draw_grid(ui, form, form.form(), width);
+                draw_grid(ui, form, grid, width);
             });
     });
 }

@@ -228,3 +228,20 @@ fn notes_reached_by_scrolling() {
         "{view:?} {notes:?}"
     );
 }
+
+/// Scenario "Vue sans classe et sans objet": the view `proprietes` declares no class, and shows
+/// no object; it draws no label and no widget.
+#[test]
+fn view_without_class_draws_nothing() {
+    let app = example("annuaire/app.json").replace(
+        r#""widget": { "_type_": "Form", "class": "Personne", "receive": ["personne"] }"#,
+        r#""widget": { "_type_": "Form", "receive": ["personne"] }"#,
+    );
+    assert!(app.contains(r#"{ "_type_": "Form", "receive""#));
+    let harness = harness(directory_with(&app, &example("annuaire/personnes.json")));
+    assert!(harness.query_by_role(Role::Form).is_none());
+    // The only text field is the filter of the table, and the title of the group is not drawn.
+    assert_eq!(harness.query_all_by_role(Role::TextInput).count(), 1);
+    assert!(harness.query_by_label("Identité").is_none());
+    assert!(harness.query_by_label("Notes").is_none());
+}

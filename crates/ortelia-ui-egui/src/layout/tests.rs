@@ -109,8 +109,8 @@ fn table_of_the_directory_on_the_left() {
 /// A view of the persons in a table, as JSON.
 fn table(id: &str) -> String {
     format!(
-        r#"{{ "_type_": "View", "id": "{id}", "widget": {{ "_type_": "Table" }},
-             "data": "/annuaire/personnes" }}"#
+        r#"{{ "_type_": "View", "id": "{id}", "widget": {{ "_type_": "Table",
+             "data": "/annuaire/personnes" }} }}"#
     )
 }
 
@@ -119,6 +119,9 @@ fn directory_with_content(content: &str) -> AppState {
     let mut app: serde_json::Value =
         serde_json::from_str(&example("annuaire/app.json")).expect("app.json");
     app["window"]["content"] = serde_json::from_str(content).expect("content");
+    // Without the views of the annuaire, its channel would be unused: a warning, and a status
+    // bar that takes some height.
+    app.as_object_mut().expect("object").remove("channels");
     directory_with(
         &serde_json::to_string(&app).expect("JSON"),
         &example("annuaire/personnes.json"),
@@ -270,7 +273,7 @@ fn view_dragged() {
 /// The annuaire whose view `proprietes`, on the right, is an empty view instead of a form.
 fn directory_with_empty_view() -> AppState {
     let app = example("annuaire/app.json").replace(
-        r#""widget": { "_type_": "Form", "class": "Personne" }"#,
+        r#""widget": { "_type_": "Form", "class": "Personne", "receive": ["personne"] }"#,
         r#""widget": { "_type_": "Empty" }"#,
     );
     directory_with(&app, &example("annuaire/personnes.json"))
