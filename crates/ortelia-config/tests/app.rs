@@ -50,7 +50,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.7", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.8", "id": "test", "name": "Test", "languages": ["fr"],
              "model": {{ "files": ["m.model.json"], "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -72,7 +72,7 @@ fn parse_error(text: &str) -> String {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.7",
+  "formatVersion": "0.8",
   "id": "a",
   "name": "A",
   "model": { "files": ["m.model.json"], "root": "Racine" },
@@ -219,7 +219,7 @@ fn application_of_the_directory() {
     assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
 }
 
-// --- Format 0.7: languages, window, content, presentations, labels ---
+// --- Format 0.8: languages, window, content, presentations, labels ---
 
 /// `VALID` with `languages` replaced.
 fn with_languages(languages: &str) -> String {
@@ -281,7 +281,11 @@ fn window_of_the_directory() {
         .expect("parse")
         .check(&directory_model())
         .expect("check");
-    assert_eq!(checked.window.title, "Annuaire");
+    assert_eq!(checked.window.title.as_deref(), Some("annuaire.titre"));
+    assert_eq!(
+        checked.labels.text("fr", "annuaire.titre"),
+        Some("Annuaire")
+    );
     assert_eq!(
         (checked.window.width, checked.window.height),
         (Some(1000), Some(700))
@@ -296,7 +300,7 @@ fn default_title() {
         .expect("parse")
         .check(&directory_model())
         .expect("check");
-    assert_eq!(checked.window.title, "A");
+    assert_eq!(checked.window.title, None);
     assert_eq!((checked.window.width, checked.window.height), (None, None));
 }
 
@@ -1338,7 +1342,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.7", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.8", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax { line: 1, .. }),
         "{error}"
@@ -1350,16 +1354,16 @@ fn malformed_file() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("0.7", "0.6")).expect_err("0.6");
+    let error = AppFile::parse(&VALID.replace("0.8", "0.7")).expect_err("0.7");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.6".into()
+            found: "0.7".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.6`") && message.contains("`0.7`"),
+        message.contains("`0.7`") && message.contains("`0.8`"),
         "{message}"
     );
 }
@@ -2232,6 +2236,33 @@ fn directory_opens_without_label_warning() {
         checked.labels.text("en", "Personne.identite"),
         Some("Identity")
     );
+}
+
+/// Scenario "Clé du titre de la fenêtre" (`labels`): the key of the title may be free; the
+/// same key, when the window has no title, names nothing.
+#[test]
+fn free_key_of_the_window_title() {
+    let labels = format!("[ {} ]", group("fr", &[("annuaire.titre", "Annuaire")]));
+    let text = VALID.replace(
+        r#""languages": ["fr"]"#,
+        &format!(r#""languages": ["fr", "en"], "labels": {labels}"#),
+    );
+    let titled = text.replace(
+        r#""window": {"#,
+        r#""window": { "title": "annuaire.titre","#,
+    );
+    let checked = AppFile::parse(&titled)
+        .expect("parse")
+        .check(&directory_model())
+        .expect("check");
+    assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
+    assert_eq!(checked.window.title.as_deref(), Some("annuaire.titre"));
+
+    let checked = AppFile::parse(&text)
+        .expect("parse")
+        .check(&directory_model())
+        .expect("check");
+    assert_eq!(unknown_keys(&checked.warnings), ["annuaire.titre"]);
 }
 
 // --- Channels ---

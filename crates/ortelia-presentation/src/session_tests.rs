@@ -43,7 +43,7 @@ fn assert_state_file_written(dir: &TempDir) {
 }
 
 fn open_with_session(path: &Path) -> AppState {
-    let mut state = AppState::open_with_session(path);
+    let mut state = AppState::open_with_session(path, &[]);
     state.prepare();
     state
 }
@@ -483,7 +483,7 @@ fn unknown_keys() {
     let saved = SAVED_LAYOUT
         .replace(
             r#""formatVersion": "1","#,
-            r#""formatVersion": "1", "language": "en","#,
+            r#""formatVersion": "1", "theme": "dark","#,
         )
         .replace(
             r#""id": "personnes","#,
@@ -524,7 +524,7 @@ fn file_ignored_then_replaced() {
 fn application_that_does_not_open() {
     let _lock = lock_log_tests();
     let dir = folder(&[]);
-    let state = AppState::open_with_session(&app_file(&dir));
+    let state = AppState::open_with_session(&app_file(&dir), &[]);
     assert_eq!(state.exit_code(), 1);
     assert_eq!(state.session(), None);
     state.save_session();

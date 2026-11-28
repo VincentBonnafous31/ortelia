@@ -12,7 +12,7 @@
 use super::*;
 use crate::tests::{directory, lock_app_tests, recorder_of, show};
 use egui_kittest::{Harness, HarnessBuilder, OsThreshold, SnapshotError, SnapshotOptions};
-use ortelia_presentation::{AppState, Intent, TableIntent};
+use ortelia_presentation::{AppState, Intent, TableIntent, TextLanguage};
 
 /// Size of every snapshot, in points (and in pixels, at scale 1).
 const SNAPSHOT_SIZE: egui::Vec2 = egui::vec2(640.0, 400.0);
@@ -42,6 +42,30 @@ fn main_window() {
     harness.run();
     // Records the result; the harness panics when dropped if the image does not match.
     harness.snapshot("main_window");
+}
+
+/// The annuaire passed to English by the intent of the menu, as the snapshot `form` (Dupont
+/// shown, the form at 60 % of the width): the columns of the table beyond the third do not fit
+/// at the size of the snapshots, the form shows the values. The menu `View`, the English
+/// headers and labels, the height with a decimal point, the date of registration in the
+/// English default format, the literal in English, and the hint `Filter`.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn main_window_en() {
+    let _lock = lock_app_tests();
+    let mut state = directory();
+    state.dispatch(Intent::SplitResized {
+        split: "principal".into(),
+        shares: vec![0.4, 0.6],
+    });
+    let mut state = show(state, "Dupont");
+    state.dispatch(Intent::SetLanguage("en".into()));
+    let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.snapshot("main_window_en");
 }
 
 /// The form of the annuaire showing Dupont, the split moved so that the form has 60 % of the
@@ -79,8 +103,9 @@ fn open_error() {
         "app.json: unknown class `Personne` in `presentations`".to_owned(),
         "app.json: the window has no view".to_owned(),
     ];
-    let mut harness =
-        snapshot_harness().build_eframe(|_cc| OrteliaApp::new(AppState::with_open_errors(errors)));
+    let mut harness = snapshot_harness().build_eframe(|_cc| {
+        OrteliaApp::new(AppState::with_open_errors(errors, TextLanguage::French))
+    });
     harness.run();
     harness.snapshot("open_error");
 }

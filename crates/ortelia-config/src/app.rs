@@ -9,7 +9,7 @@ use crate::form::{FormDef, TEXT_AREA_ROWS};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.7";
+pub const APP_FORMAT_VERSION: &str = "0.8";
 
 /// The range of the width and the height of the window, in points.
 pub const MIN_WINDOW_SIZE: u32 = 200;
@@ -197,7 +197,8 @@ pub enum SortOrder {
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct WindowDef {
-    /// The title of the window; by default, the name of the application.
+    /// The key of the label of the title of the window (in `labels`), looked up in the current
+    /// language. By default, the title is the name of the application, as it is.
     #[serde(default)]
     pub title: Option<String>,
     /// The initial width, in points (200 to 10000).

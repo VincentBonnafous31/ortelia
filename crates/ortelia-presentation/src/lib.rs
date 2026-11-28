@@ -15,9 +15,11 @@ pub mod form;
 pub mod format;
 pub mod grid;
 pub mod labels;
+mod language;
 pub mod layout;
 pub mod session;
 pub mod table;
+mod texts;
 
 use std::path::{Path, PathBuf};
 
@@ -37,8 +39,11 @@ pub use table::{Column, TableIntent, TableRef, TableView};
 
 use broker::Broker;
 use labels::LabelLookup;
+use language::Initial;
 use layout::ViewContent;
 use session::{ContainerSession, SessionFile, SplitSession, ViewSession, WindowSession};
+pub use texts::TextLanguage;
+use texts::{Catalog, Message};
 
 /// The presentation that applies to `class`: its own, or that of its nearest super class that has
 /// one. The same rule for the table and the form of a class.
@@ -60,18 +65,44 @@ const DEFAULT_SIZE: (f32, f32) = (1000.0, 700.0);
 /// The number of lines a dialog shows at most; then, the number of the others.
 const MAX_DIALOG_LINES: usize = 20;
 
-// The texts of Ortelia itself, in French until increment 4 translates them. The details of the
-// errors come from the lower layers, in English.
-const TITLE_OPEN_FAILED: &str = "Impossible d'ouvrir l'application";
-const TITLE_SOURCES_FAILED: &str = "Certaines données n'ont pas pu être chargées";
-const TITLE_WARNINGS: &str = "Avertissements";
-const BUTTON_QUIT: &str = "Quitter";
-const BUTTON_CONTINUE: &str = "Continuer";
-const BUTTON_CLOSE: &str = "Fermer";
-/// The hint of the field of the filter of a table.
-pub const FILTER_HINT: &str = "Filtrer";
-/// The tooltip of the button that clears the filter.
-pub const CLEAR_FILTER: &str = "Effacer le filtre";
+/// The fixed texts of Ortelia in the current language, rendered once per language: the
+/// interface reads them at each frame. The details of the errors come from the lower layers,
+/// in English.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UiTexts {
+    pub title_open_failed: String,
+    pub title_sources_failed: String,
+    pub title_warnings: String,
+    pub button_quit: String,
+    pub button_continue: String,
+    pub button_close: String,
+    /// The hint of the field of the filter of a table.
+    pub filter_hint: String,
+    /// The tooltip of the button that clears the filter.
+    pub clear_filter: String,
+    /// The menu « Affichage ».
+    pub menu_view: String,
+    /// Its submenu « Langue ».
+    pub menu_language: String,
+}
+
+impl UiTexts {
+    fn new(catalog: &Catalog, language: TextLanguage) -> UiTexts {
+        let text = |message| catalog.text(language, &message);
+        UiTexts {
+            title_open_failed: text(Message::OpenFailed),
+            title_sources_failed: text(Message::SourcesFailed),
+            title_warnings: text(Message::Warnings),
+            button_quit: text(Message::Quit),
+            button_continue: text(Message::Continue),
+            button_close: text(Message::Close),
+            filter_hint: text(Message::FilterHint),
+            clear_filter: text(Message::ClearFilter),
+            menu_view: text(Message::MenuView),
+            menu_language: text(Message::MenuLanguage),
+        }
+    }
+}
 
 /// What the user interface asks of the application.
 #[derive(Debug, Clone, PartialEq)]
@@ -90,6 +121,8 @@ pub enum Intent {
     /// The user moved a separator of the split `split`: the shares of its children, in order,
     /// as the interface has them (they need not add up to 1).
     SplitResized { split: String, shares: Vec<f32> },
+    /// The user chose a language: a code of `languages`.
+    SetLanguage(String),
 }
 
 impl Intent {
@@ -110,6 +143,30 @@ pub struct WindowViewModel {
     /// Initial size, in points.
     pub width: f32,
     pub height: f32,
+}
+
+/// The menu bar of the window: the menu « Affichage » and its submenu « Langue ».
+#[derive(Debug, Clone, PartialEq)]
+pub struct MenuViewModel<'a> {
+    /// The title of the menu « Affichage ».
+    pub view: &'a str,
+    /// The title of the submenu « Langue ».
+    pub language: &'a str,
+    /// `false` with a single language: the submenu is greyed out.
+    pub enabled: bool,
+    /// One entry per language of `languages`, in their order.
+    pub items: Vec<LanguageItem<'a>>,
+}
+
+/// An entry of the submenu « Langue ».
+#[derive(Debug, Clone, PartialEq)]
+pub struct LanguageItem<'a> {
+    /// The code of the language, for [`Intent::SetLanguage`].
+    pub code: &'a str,
+    /// Its name in that language itself: `Français`, `English`.
+    pub name: String,
+    /// `true` for the current language.
+    pub selected: bool,
 }
 
 /// What the main window shows.
@@ -133,12 +190,12 @@ pub enum ViewRef<'a> {
 /// [`TableRef`]: nothing is copied at each frame.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DialogViewModel<'a> {
-    pub title: &'static str,
+    pub title: &'a str,
     /// Twenty at most.
     pub lines: &'a [String],
     /// The number of the other lines, as a text: `… et 5 autres`.
     pub more: Option<String>,
-    pub button: &'static str,
+    pub button: &'a str,
     /// The intent of the button.
     pub button_intent: Intent,
 }
@@ -157,8 +214,17 @@ pub struct AppState {
     /// `None` if the opening failed.
     app: Option<OpenedApp>,
     dialog: Option<DialogKind>,
-    /// The errors of the opening, one per line.
+    /// The errors of the opening, one per line. In English: they also go to the standard error
+    /// and to the log.
     open_errors: Vec<String>,
+    /// The catalogs of the texts of Ortelia.
+    catalog: Catalog,
+    /// The language of the texts of Ortelia: that of the current language, or, without
+    /// application, that of the saved language or of the system.
+    text_language: TextLanguage,
+    /// The texts below are rendered in `text_language` by `refresh_texts`, at the opening and
+    /// at each change of language; the dialog borrows them.
+    texts: UiTexts,
     /// The errors of the sources that failed, one per line.
     source_errors: Vec<String>,
     /// The warnings: configuration, missing labels, diagnostics of the sources.
@@ -181,6 +247,15 @@ struct OpenedApp {
     layout: LayoutNode,
     /// The routes of the events between the widgets of the views.
     broker: Broker,
+    /// The current language, one of `languages`.
+    language: String,
+    /// The language chosen by the user, saved in the session state: the saved one, if
+    /// `languages` has it, then each one chosen in the menu. `None`: the application follows
+    /// the system.
+    chosen_language: Option<String>,
+    /// The keys of the labels missing in the current language, in the order found. Kept as
+    /// keys: their warnings are rendered in the language of the texts.
+    missing_labels: Vec<String>,
 }
 
 impl AppState {
@@ -188,26 +263,47 @@ impl AppState {
     /// of `app.json`, and nothing written at the closing (tests, snapshots, measures). Cannot
     /// fail: an application that does not open gives the state "in error", with the dialog of
     /// its errors.
+    ///
+    /// Without session state nor languages of the system, the current language is the first of
+    /// `languages`, whatever the computer: the tests do not depend on it.
     pub fn open(path: &Path) -> AppState {
-        match AppContext::open(path) {
-            Ok(context) => AppState::opened(context),
-            Err(error) => AppState::with_open_errors(open_error_lines(&error)),
-        }
+        AppState::open_in(path, None, &[])
     }
 
-    /// Opens the application of the `app.json` at `path` like [`AppState::open`], then restores
-    /// its session state file, if there is one; [`AppState::save_session`] writes it. Rust has
-    /// no overloading: two named functions, like two static factories in Java.
-    pub fn open_with_session(path: &Path) -> AppState {
-        let mut state = AppState::open(path);
+    /// Opens the application of the `app.json` at `path` like [`AppState::open`], with its
+    /// session state file, if there is one; [`AppState::save_session`] writes it. `system`: the
+    /// preferred languages of the system, in order (BCP 47 codes, as `fr-FR`), read by the
+    /// program. Rust has no overloading: two named functions, like two static factories in
+    /// Java.
+    ///
+    /// The file is read before the opening: its language is that of the views from their
+    /// construction, and that of the dialog if the opening fails. The rest is restored after.
+    pub fn open_with_session(path: &Path, system: &[String]) -> AppState {
+        let file = session::file_for(path);
+        let saved = session::load(&file);
+        let saved_language = saved.as_ref().and_then(|s| s.language.as_deref());
+        let mut state = AppState::open_in(path, saved_language, system);
         if state.app.is_some() {
-            let file = session::file_for(path);
-            if let Some(saved) = session::load(&file) {
-                state.restore(&saved, &file);
+            if let Some(saved) = &saved {
+                state.restore(saved, &file);
             }
             state.session_file = Some(file);
         }
         state
+    }
+
+    /// Opens the application at `path` in the language of `saved`, else of `system`.
+    fn open_in(path: &Path, saved: Option<&str>, system: &[String]) -> AppState {
+        match AppContext::open(path) {
+            Ok(context) => {
+                let initial = language::initial(&context.app().languages, saved, system);
+                AppState::opened(context, initial)
+            }
+            Err(error) => AppState::with_open_errors(
+                open_error_lines(&error),
+                language::texts_without_app(saved, system),
+            ),
+        }
     }
 
     /// Restores the size of the window, the tables and the shares of the splits of `saved`,
@@ -286,6 +382,9 @@ impl AppState {
         let (width, height) = self.reported_window_size();
         Some(SessionFile {
             format_version: session::FORMAT_VERSION.to_owned(),
+            // The choice of the user only: a language of the system is not saved, so that the
+            // application keeps following the system.
+            language: app.chosen_language.clone(),
             window: Some(WindowSession {
                 width: Some(bounded_window_size(width)),
                 height: Some(bounded_window_size(height)),
@@ -333,98 +432,174 @@ impl AppState {
             .unwrap_or((self.window.width, self.window.height))
     }
 
-    /// The state of an application that could not be opened, with its errors.
-    pub fn with_open_errors(errors: Vec<String>) -> AppState {
-        AppState {
-            window: WindowViewModel {
+    /// The state of an application that could not be opened, with its errors, and the texts of
+    /// Ortelia in `language`.
+    pub fn with_open_errors(errors: Vec<String>, language: TextLanguage) -> AppState {
+        AppState::new(
+            WindowViewModel {
                 title: DEFAULT_TITLE.to_owned(),
                 width: DEFAULT_SIZE.0,
                 height: DEFAULT_SIZE.1,
             },
-            app: None,
-            dialog: Some(DialogKind::OpenFailed),
-            open_errors: errors,
+            None,
+            errors,
+            language,
+        )
+    }
+
+    /// The state of an opened application, in the language `initial`.
+    fn opened(context: AppContext, initial: Initial) -> AppState {
+        let app = context.app();
+        let model = context.document().model();
+        let mut lookup = LabelLookup::new(&app.labels, model, &initial.language);
+        let layout = LayoutNode::build(app, &app.window.content, model, &mut lookup);
+        let title = window_title(app, &mut lookup);
+        let missing_labels = lookup.missing().to_vec();
+
+        let window = &app.window;
+        let window = WindowViewModel {
+            title,
+            width: window.width.map_or(DEFAULT_SIZE.0, |w| w as f32),
+            height: window.height.map_or(DEFAULT_SIZE.1, |h| h as f32),
+        };
+        let sources_failed = context
+            .sources()
+            .iter()
+            .any(|s| matches!(s.status, SourceStatus::Failed(_)));
+        let text_language = TextLanguage::of(&initial.language);
+        let opened = OpenedApp {
+            broker: Broker::new(&app.channels),
+            context,
+            layout,
+            chosen_language: initial.chosen.then(|| initial.language.clone()),
+            language: initial.language,
+            missing_labels,
+        };
+        let mut state = AppState::new(window, Some(opened), Vec::new(), text_language);
+        if sources_failed {
+            state.dialog = Some(DialogKind::SourcesFailed);
+        }
+        state
+    }
+
+    /// A state with its texts rendered: the dialog of the opening if there is no application.
+    fn new(
+        window: WindowViewModel,
+        app: Option<OpenedApp>,
+        open_errors: Vec<String>,
+        text_language: TextLanguage,
+    ) -> AppState {
+        let catalog = Catalog::new();
+        let mut state = AppState {
+            window,
+            dialog: app.is_none().then_some(DialogKind::OpenFailed),
+            app,
+            open_errors,
+            // Rendered by `refresh_texts`, below.
+            texts: UiTexts::default(),
+            catalog,
+            text_language,
             source_errors: Vec::new(),
             warnings: Vec::new(),
             status_bar: None,
             quit_requested: false,
             reported_size: None,
             session_file: None,
-        }
+        };
+        state.refresh_texts();
+        state
     }
 
-    fn opened(context: AppContext) -> AppState {
-        let app = context.app();
-        let model = context.document().model();
-        let lang = &app.languages[0];
-        let mut lookup = LabelLookup::new(&app.labels, model, lang);
-        let layout = LayoutNode::build(app, &app.window.content, model, &mut lookup);
-
-        let mut warnings: Vec<String> = context.warnings().iter().map(|w| w.to_string()).collect();
-        let mut warning_count = warnings.len();
-        for key in lookup.missing() {
-            warnings.push(format!("missing label `{key}` ({lang})"));
-            warning_count += 1;
-        }
+    /// Renders in `text_language` the texts of Ortelia, the lines of the warnings and of the
+    /// errors of the sources, and the status bar: the only place where they are computed, at
+    /// the opening and at each change of language.
+    fn refresh_texts(&mut self) {
+        let language = self.text_language;
+        self.texts = UiTexts::new(&self.catalog, language);
+        // Only the catalog is borrowed by the closure: the other fields stay free.
+        let catalog = &self.catalog;
+        let text = |message: Message<'_>| catalog.text(language, &message);
+        let mut warnings = Vec::new();
         let mut source_errors = Vec::new();
-        for source in context.sources() {
-            let id = &source.id;
-            match &source.status {
-                SourceStatus::Loaded {
-                    diagnostics,
-                    diagnostic_count,
-                    ..
-                } => {
-                    warnings.extend(diagnostics.iter().map(|d| format!("source `{id}`: {d}")));
-                    if *diagnostic_count > diagnostics.len() {
-                        let others = diagnostic_count - diagnostics.len();
-                        warnings.push(format!("source `{id}`: {others} more diagnostics"));
+        let mut warning_count = 0;
+        if let Some(app) = &self.app {
+            let context = &app.context;
+            warnings.extend(context.warnings().iter().map(ToString::to_string));
+            warnings.extend(app.missing_labels.iter().map(|key| {
+                text(Message::MissingLabel {
+                    key,
+                    lang: &app.language,
+                })
+            }));
+            warning_count += warnings.len();
+            for source in context.sources() {
+                let id = source.id.as_str();
+                let line = |detail: &str| text(Message::SourceLine { source: id, detail });
+                match &source.status {
+                    SourceStatus::Loaded {
+                        diagnostics,
+                        diagnostic_count,
+                        ..
+                    } => {
+                        warnings.extend(diagnostics.iter().map(|d| line(&d.to_string())));
+                        if *diagnostic_count > diagnostics.len() {
+                            warnings.push(text(Message::MoreDiagnostics {
+                                source: id,
+                                count: diagnostic_count - diagnostics.len(),
+                            }));
+                        }
+                        warning_count += diagnostic_count;
                     }
-                    warning_count += diagnostic_count;
-                }
-                SourceStatus::Failed(SourceError::Data(failure)) => {
-                    source_errors.extend(
-                        failure
-                            .errors
-                            .iter()
-                            .map(|e| format!("source `{id}`: {}", e.user_message())),
-                    );
-                    if failure.error_count > failure.errors.len() {
-                        let others = failure.error_count - failure.errors.len();
-                        source_errors.push(format!("source `{id}`: {others} more errors"));
+                    SourceStatus::Failed(SourceError::Data(failure)) => {
+                        source_errors
+                            .extend(failure.errors.iter().map(|e| line(&e.user_message())));
+                        if failure.error_count > failure.errors.len() {
+                            source_errors.push(text(Message::MoreErrors {
+                                source: id,
+                                count: failure.error_count - failure.errors.len(),
+                            }));
+                        }
                     }
-                }
-                SourceStatus::Failed(error) => {
-                    source_errors.push(format!("source `{id}`: {error}"));
+                    SourceStatus::Failed(error) => source_errors.push(line(&error.to_string())),
                 }
             }
         }
+        self.status_bar = (warning_count > 0).then(|| {
+            text(Message::WarningCount {
+                count: warning_count,
+            })
+        });
+        self.warnings = warnings;
+        self.source_errors = source_errors;
+    }
 
-        let window = &app.window;
-        AppState {
-            window: WindowViewModel {
-                title: window.title.clone(),
-                width: window.width.map_or(DEFAULT_SIZE.0, |w| w as f32),
-                height: window.height.map_or(DEFAULT_SIZE.1, |h| h as f32),
-            },
-            dialog: (!source_errors.is_empty()).then_some(DialogKind::SourcesFailed),
-            app: Some(OpenedApp {
-                broker: Broker::new(&app.channels),
-                context,
-                layout,
-            }),
-            open_errors: Vec::new(),
-            source_errors,
-            warnings,
-            status_bar: match warning_count {
-                0 => None,
-                1 => Some("⚠ 1 avertissement".to_owned()),
-                n => Some(format!("⚠ {n} avertissements")),
-            },
-            quit_requested: false,
-            reported_size: None,
-            session_file: None,
-        }
+    /// The current language, a code of `languages`; `None` without application.
+    pub fn language(&self) -> Option<&str> {
+        self.app.as_ref().map(|app| app.language.as_str())
+    }
+
+    /// The fixed texts of Ortelia, in the current language.
+    pub fn texts(&self) -> &UiTexts {
+        &self.texts
+    }
+
+    /// The menu bar; `None` without application: no menu bar.
+    pub fn menu(&self) -> Option<MenuViewModel<'_>> {
+        let app = self.app.as_ref()?;
+        let languages = &app.context.app().languages;
+        Some(MenuViewModel {
+            view: &self.texts.menu_view,
+            language: &self.texts.menu_language,
+            enabled: languages.len() > 1,
+            items: languages
+                .iter()
+                .map(|code| LanguageItem {
+                    code,
+                    name: language::name(code),
+                    selected: *code == app.language,
+                })
+                .collect(),
+        })
     }
 
     /// The user interface only gets a shared reference: like a `const&` in C++, it cannot
@@ -440,6 +615,7 @@ impl AppState {
             context,
             layout,
             broker,
+            ..
         }) = &mut self.app
         else {
             return;
@@ -495,23 +671,24 @@ impl AppState {
 
     /// The dialog shown over the window, if any.
     pub fn dialog(&self) -> Option<DialogViewModel<'_>> {
+        let texts = &self.texts;
         let (title, lines, button, button_intent) = match self.dialog? {
             DialogKind::OpenFailed => (
-                TITLE_OPEN_FAILED,
+                &texts.title_open_failed,
                 &self.open_errors,
-                BUTTON_QUIT,
+                &texts.button_quit,
                 Intent::Quit,
             ),
             DialogKind::SourcesFailed => (
-                TITLE_SOURCES_FAILED,
+                &texts.title_sources_failed,
                 &self.source_errors,
-                BUTTON_CONTINUE,
+                &texts.button_continue,
                 Intent::CloseDialog,
             ),
             DialogKind::Warnings => (
-                TITLE_WARNINGS,
+                &texts.title_warnings,
                 &self.warnings,
-                BUTTON_CLOSE,
+                &texts.button_close,
                 Intent::CloseDialog,
             ),
         };
@@ -519,11 +696,10 @@ impl AppState {
         Some(DialogViewModel {
             title,
             lines: &lines[..lines.len().min(MAX_DIALOG_LINES)],
-            more: match others {
-                0 => None,
-                1 => Some("… et 1 autre".to_owned()),
-                n => Some(format!("… et {n} autres")),
-            },
+            more: (others > 0).then(|| {
+                self.catalog
+                    .text(self.text_language, &Message::MoreLines { count: others })
+            }),
             button,
             button_intent,
         })
@@ -543,6 +719,7 @@ impl AppState {
                     context,
                     layout,
                     broker,
+                    ..
                 }) = &mut self.app
                 else {
                     return;
@@ -579,6 +756,7 @@ impl AppState {
                     self.dialog = None;
                 }
             }
+            Intent::SetLanguage(language) => self.set_language(&language),
             Intent::Quit => self.quit_requested = true,
             Intent::WindowResized { width, height } => {
                 if width.is_finite() && height.is_finite() {
@@ -586,6 +764,35 @@ impl AppState {
                 }
             }
         }
+    }
+
+    /// Makes `language` the current language, if `languages` has it: it becomes the choice of
+    /// the user, saved in the session state. If it is already the current one, nothing is
+    /// computed; otherwise everything that depends on the language is computed again, by the
+    /// same functions as at the opening, and the state of the views stays.
+    fn set_language(&mut self, language: &str) {
+        let Some(opened) = &mut self.app else {
+            return;
+        };
+        let app = opened.context.app();
+        if !app.languages.iter().any(|l| l == language) {
+            return;
+        }
+        // The current language, chosen in the menu, becomes the choice of the user, saved even
+        // if the system changes language; nothing else changes.
+        opened.chosen_language = Some(language.to_owned());
+        if opened.language == language {
+            return;
+        }
+        opened.language = language.to_owned();
+        let model = opened.context.document().model();
+        let mut lookup = LabelLookup::new(&app.labels, model, language);
+        opened.layout.relabel(app, model, &mut lookup);
+        self.window.title = window_title(app, &mut lookup);
+        // The missing labels of the new language replace those of the previous one.
+        opened.missing_labels = lookup.missing().to_vec();
+        self.text_language = TextLanguage::of(language);
+        self.refresh_texts();
     }
 
     /// `true` once the user asked to quit: the interface closes the window.
@@ -610,6 +817,15 @@ fn bounded_window_size(size: f32) -> f32 {
     size.clamp(MIN_WINDOW_SIZE as f32, MAX_WINDOW_SIZE as f32)
 }
 
+/// The title of the window in the language of `lookup`: the text of the key of `window`, or
+/// `#key#`, else the name of the application, as it is.
+fn window_title(app: &ortelia_config::CheckedApp, lookup: &mut LabelLookup<'_>) -> String {
+    match &app.window.title {
+        Some(key) => lookup.key(key),
+        None => app.name.clone(),
+    }
+}
+
 /// The errors of an opening, one per line, each with the file in cause.
 fn open_error_lines(error: &OpenError) -> Vec<String> {
     match error {
@@ -621,6 +837,8 @@ fn open_error_lines(error: &OpenError) -> Vec<String> {
     }
 }
 
+#[cfg(test)]
+mod language_tests;
 #[cfg(test)]
 mod session_tests;
 #[cfg(test)]

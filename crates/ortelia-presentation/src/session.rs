@@ -28,6 +28,11 @@ const MAX_LOGGED_VERSION: usize = 16;
 #[serde(rename_all = "camelCase")]
 pub struct SessionFile {
     pub format_version: String,
+    /// The language chosen by the user, a code of `languages`; absent if they never chose one,
+    /// so that the application follows the system. Missing in the files written before the
+    /// choice of the language: the version of the format did not change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
     /// `None` until the window gives its size.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<WindowSession>,

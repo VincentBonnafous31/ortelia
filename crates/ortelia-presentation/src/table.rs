@@ -104,6 +104,8 @@ impl Column {
 #[derive(Debug)]
 pub struct TableView {
     id: String,
+    /// The class shown: the labels of the attributes are those of this class.
+    class: ClassId,
     /// The containment references from the root to the list (all single but the last).
     data: Vec<RefId>,
     /// In the order shown.
@@ -158,7 +160,7 @@ pub struct TableView {
 impl TableView {
     /// The table of the table view `view` of `app`: the columns of the presentation of the
     /// class shown (or of its nearest super class that has one), or else its attributes. The
-    /// labels are looked up once, here.
+    /// labels are looked up by [`TableView::relabel`], as at a change of language.
     pub fn new(
         app: &CheckedApp,
         view: &CheckedTableView,
@@ -166,7 +168,6 @@ impl TableView {
         lookup: &mut LabelLookup<'_>,
     ) -> TableView {
         let class = view.class;
-        let conventions = Conventions::of(lookup.lang());
         let presentation = nearest_presentation(app, model, class);
         let (defs, sort) = match presentation.and_then(|p| p.table.as_ref()) {
             Some(table) => (table.columns.clone(), table.sort.clone()),
@@ -186,12 +187,10 @@ impl TableView {
                 Vec::new(),
             ),
         };
-        let columns = defs
-            .into_iter()
-            .map(|spec| column(model, class, spec, conventions, lookup))
-            .collect();
-        TableView {
+        let columns = defs.into_iter().map(|spec| column(model, spec)).collect();
+        let mut table = TableView {
             id: view.id.clone(),
+            class,
             data: view.data.clone(),
             columns,
             sort,
@@ -214,7 +213,26 @@ impl TableView {
             row_computations: 0,
             #[cfg(test)]
             formatted_cells: std::cell::Cell::new(0),
+        };
+        table.relabel(model, lookup);
+        table
+    }
+
+    /// Computes the texts of the columns in the language of `lookup`: the headers, the labels
+    /// of the literals and the conventions of the values. The columns keep their place, width
+    /// and alignment; the sort, the filter and the selection stay. The texts of the filter are
+    /// prepared again in the new language, at the next `prepare`; the sort does not depend on
+    /// the language (folded raw values, literals in the order of the model).
+    pub fn relabel(&mut self, model: &Model, lookup: &mut LabelLookup<'_>) {
+        let conventions = Conventions::of(lookup.lang());
+        for column in &mut self.columns {
+            let attribute = model.attribute(column.attr);
+            column.header = with_unit(lookup.attribute(self.class, column.attr), attribute.unit());
+            column.format.literals = lookup.literals(column.attr_type);
+            column.format.conventions = conventions;
         }
+        self.filter_texts = None;
+        self.rows_for = None;
     }
 
     /// Brings the indexes up to date: only what depends on a changed revision, sort or filter
@@ -488,6 +506,12 @@ impl TableView {
         // egui has not kept any width yet.
     }
 
+    /// The number of computations of the rows, for the tests.
+    #[cfg(test)]
+    pub(crate) fn row_computations(&self) -> usize {
+        self.row_computations
+    }
+
     /// The identifier of the view.
     pub fn id(&self) -> &str {
         &self.id
@@ -592,30 +616,21 @@ fn bounded_width(width: f32) -> f32 {
     width.clamp(MIN_COLUMN_WIDTH as f32, MAX_COLUMN_WIDTH as f32)
 }
 
-/// Builds a column: its header and the labels of its literals are looked up here, once.
-fn column(
-    model: &Model,
-    class: ClassId,
-    spec: CheckedColumn,
-    conventions: Conventions,
-    lookup: &mut LabelLookup<'_>,
-) -> Column {
-    let attribute = model.attribute(spec.attr);
-    let attr_type = attribute.attr_type();
-    let header = with_unit(lookup.attribute(class, spec.attr), attribute.unit());
-    let literals = lookup.literals(attr_type);
+/// A column, without its texts: [`TableView::relabel`] gives them.
+fn column(model: &Model, spec: CheckedColumn) -> Column {
+    let attr_type = model.attribute(spec.attr).attr_type();
     Column {
         attr: spec.attr,
         attr_type,
-        header,
+        header: String::new(),
         align: spec.align.unwrap_or(default_align(attr_type)),
         // At most 2 000 points (checked): exact as a float.
         width: spec.width.map_or(default_width(attr_type), |w| w as f32),
         format: ValueFormat {
-            conventions,
+            conventions: Conventions::English,
             // `None`: the default pattern of the language, chosen by the format.
             pattern: spec.format,
-            literals,
+            literals: Vec::new(),
         },
     }
 }

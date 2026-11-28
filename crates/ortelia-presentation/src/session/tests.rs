@@ -10,6 +10,7 @@ use crate::test_support::{capture_log, directory_copy, folder, lock_log_tests};
 fn state(order: SortOrder) -> SessionFile {
     SessionFile {
         format_version: FORMAT_VERSION.to_owned(),
+        language: Some("en".to_owned()),
         window: Some(WindowSession {
             width: Some(1200.0),
             height: Some(800.0),

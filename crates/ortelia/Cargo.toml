@@ -11,6 +11,7 @@ publish.workspace = true
 ortelia-presentation.workspace = true
 ortelia-ui-egui.workspace = true
 dirs.workspace = true
+sys-locale.workspace = true
 tracing.workspace = true
 tracing-appender.workspace = true
 tracing-log.workspace = true

@@ -158,6 +158,77 @@ mod without_display {
         );
     }
 
+    /// `command` with `lang` for only language variable: what the system gives.
+    fn with_only_lang(command: &mut Command, lang: &str) {
+        command
+            .env("LANG", lang)
+            .env_remove("LANGUAGE")
+            .env_remove("LC_ALL")
+            .env_remove("LC_MESSAGES");
+    }
+
+    /// Scenario "Langues journalisées" (`ui-language`): on a copy of the directory, so that a
+    /// session state left in `examples/` by a manual test chooses nothing.
+    #[test]
+    fn languages_are_logged() {
+        let temp = tempfile::tempdir().unwrap();
+        let app = temp.path().join("annuaire");
+        fs::create_dir(&app).unwrap();
+        for file in ["app.json", "annuaire.model.json", "personnes.json"] {
+            fs::copy(annuaire().join(file), app.join(file)).unwrap();
+        }
+        let logs = temp.path().join("logs");
+        let mut command = ortelia_without_display();
+        command.arg(&app).env("ORTELIA_LOG_DIR", &logs);
+        with_only_lang(&mut command, "en_US.UTF-8");
+        let output = command.output().unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        let log = read_logs(&logs);
+        let system = log
+            .lines()
+            .find(|line| line.contains("system languages"))
+            .unwrap_or_else(|| panic!("{log}"));
+        assert!(
+            system.contains(" INFO ") && system.contains("en-US"),
+            "{system}"
+        );
+        let current = log
+            .lines()
+            .find(|line| line.contains("current language"))
+            .unwrap_or_else(|| panic!("{log}"));
+        assert!(
+            current.contains(" INFO ") && current.contains("language=\"en\""),
+            "{current}"
+        );
+    }
+
+    /// Scenario "Ouverture impossible en français" (`ui-texts`): the standard error stays in
+    /// English, whatever the language of the system.
+    #[test]
+    fn standard_error_in_english() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut command = ortelia_without_display();
+        command
+            .arg(temp.path())
+            .env("ORTELIA_LOG_DIR", temp.path().join("logs"));
+        with_only_lang(&mut command, "fr_FR.UTF-8");
+        let output = command.output().unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let expected = temp.path().join("app.json").display().to_string();
+        assert!(stderr.contains(&expected), "{stderr}");
+        // Texts of the French catalog that could appear in an error.
+        for french in [
+            "Impossible",
+            "Quitter",
+            "Certaines données",
+            "libellé",
+            "autres",
+        ] {
+            assert!(!stderr.contains(french), "{french}: {stderr}");
+        }
+    }
+
     /// Scenario "Sans argument": from the folder of the directory, the application opens
     /// (only the window fails, without a display).
     #[test]

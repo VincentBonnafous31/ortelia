@@ -717,7 +717,7 @@
       "type": "object",
       "properties": {
         "title": {
-          "description": "The title of the window; by default, the name of the application.",
+          "description": "The key of the label of the title of the window (in `labels`), looked up in the current\nlanguage. By default, the title is the name of the application, as it is.",
           "type": [
             "string",
             "null"

@@ -126,8 +126,8 @@ pub struct CheckedColumn {
 // `PartialEq` without `Eq`: the weights of the splits are `f64`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckedWindow {
-    /// The title of `window`, or the name of the application.
-    pub title: String,
+    /// The key of the label of the title; `None`: the title is the name of the application.
+    pub title: Option<String>,
     /// In points.
     pub width: Option<u32>,
     pub height: Option<u32>,
@@ -227,7 +227,9 @@ impl AppFile {
         let mut warnings = Vec::new();
         check_languages(&self.languages, &mut errors);
         // A set: each key of each language is looked up in it.
-        let cited: HashSet<&str> = form_label_keys(&self.presentations).into_iter().collect();
+        // The key of the title of the window may be free too.
+        let mut cited: HashSet<&str> = form_label_keys(&self.presentations).into_iter().collect();
+        cited.extend(self.window.title.as_deref());
         let labels = check_labels(
             &self.labels,
             &self.languages,
@@ -256,14 +258,7 @@ impl AppFile {
         let sources = check_sources(&self.sources, model, root, &mut errors);
         let presentations = check_presentations(&self.presentations, model, &mut errors);
         let mut channels = check_channels(&self.channels, &mut errors);
-        let window = check_window(
-            &self.window,
-            &self.name,
-            model,
-            root,
-            &mut channels,
-            &mut errors,
-        );
+        let window = check_window(&self.window, model, root, &mut channels, &mut errors);
         channel_warnings(&channels, &mut warnings);
 
         match (root, window) {
@@ -531,7 +526,6 @@ fn resolve_target(
 
 fn check_window(
     window: &WindowDef,
-    name: &str,
     model: &Model,
     root: Option<ClassId>,
     channels: &mut [CheckedChannel],
@@ -550,7 +544,7 @@ fn check_window(
     };
     let content = check_content(&window.content, model, root, &mut seen, errors)?;
     Some(CheckedWindow {
-        title: window.title.clone().unwrap_or_else(|| name.to_owned()),
+        title: window.title.clone(),
         width: window.width,
         height: window.height,
         content,

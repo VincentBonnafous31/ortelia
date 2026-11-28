@@ -150,7 +150,22 @@ Contenu :
   Piste : les couches basses rendent des erreurs structurées (un genre et ses paramètres : chemin, ligne, nom de classe…), et la présentation en fait le texte dans la langue choisie, comme pour les libellés. Le journal reste en anglais.
 - La langue choisie est enregistrée dans l'état de session.
 
-**Fini quand** : l'application s'affiche en français ou en anglais, et tous les libellés et messages affichés sont traduits, erreurs à l'ouverture comprises.
+L'incrément est découpé en deux changements OpenSpec :
+1. `choix-langue` : la langue courante, son choix et son changement, le mécanisme de traduction, et les textes propres à Ortelia ;
+2. `messages-traduits` : les erreurs, avertissements et diagnostics des couches basses (configuration, modèle, données, système) passent par les mêmes catalogues.
+
+Contenu :
+- Langue courante, menu et textes d'Ortelia. **Fait** (changement `choix-langue`) :
+  - une seule langue courante pour les libellés de `app.json`, les textes d'Ortelia et les conventions des valeurs ; au démarrage, la langue choisie et enregistrée, sinon la première langue du système que l'application propose (code exact, puis langue seule), sinon la première de `languages` ; les langues du système sont lues par l'exécutable seulement (crate `sys-locale`) et journalisées avec la langue retenue ;
+  - barre de menus, menu « Affichage », sous-menu « Langue » : les langues de `languages`, chacune dans son propre nom (`Français`, `English`), la langue courante cochée, grisé avec une seule langue ; pas de barre de menus pour une application qui ne s'ouvre pas ;
+  - changement de langue à chaud : en-têtes, littéraux, valeurs, formulaires, titre de la fenêtre native, textes d'Ortelia et avertissements des libellés manquants recalculés, sans perdre le tri, le filtre (refait sur les textes de la nouvelle langue), les colonnes, les parts des splits, la sélection ni l'objet montré ;
+  - textes d'Ortelia par Fluent, catalogues `fr.ftl` et `en.ftl` inclus dans l'exécutable, pluriels de chaque langue, catalogues vérifiés par des tests ; français pour une langue française, anglais pour toute autre ; le journal, la sortie d'erreur et la ligne de commande restent en anglais ;
+  - `app.json` au format 0.8 : le titre de la fenêtre devient une clé de libellé (`annuaire.titre` : `Annuaire`, `Directory`) ;
+  - la langue choisie est enregistrée dans `app.session.json` (clé `language`) ; une langue que l'application ne propose plus est ignorée ; une application qui ne s'ouvre pas affiche sa boîte dans la langue enregistrée, sinon dans celle du système, sinon en anglais ;
+  - captures `main_window` et `form` renouvelées avec la barre de menus, nouvelle capture `main_window_en`.
+- Erreurs, avertissements et diagnostics des couches basses traduits : changement `messages-traduits`, à venir. D'ici là, leur détail reste en anglais, seul leur cadre est traduit.
+
+**Fini quand** : l'application s'affiche en français ou en anglais, et tous les libellés et messages affichés sont traduits, erreurs à l'ouverture comprises. **Rempli en partie** : les libellés, les textes d'Ortelia et le titre de la fenêtre le sont par `choix-langue` ; les messages d'erreur le seront par `messages-traduits`.
 
 ---
 

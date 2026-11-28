@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use egui::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
-use ortelia_presentation::{AppState, Cell, Intent, TableIntent, ViewRef};
+use ortelia_presentation::{AppState, Cell, Intent, TableIntent, TextLanguage, ViewRef};
 
 use super::*;
 
@@ -363,8 +363,9 @@ fn column_resized() {
 fn quit_button() {
     let _lock = lock_app_tests();
     let errors = vec!["app.json: first error".into(), "app.json: second".into()];
-    let mut harness =
-        Harness::new_eframe(|_cc| OrteliaApp::new(AppState::with_open_errors(errors)));
+    let mut harness = Harness::new_eframe(|_cc| {
+        OrteliaApp::new(AppState::with_open_errors(errors, TextLanguage::French))
+    });
     harness.run();
     harness.get_by_label("Impossible d'ouvrir l'application");
     harness.get_by_label("app.json: second");
@@ -378,7 +379,10 @@ fn quit_button() {
 /// The button of the dialog of an opening that failed emits `Quit`.
 #[test]
 fn quit_button_intent() {
-    let mut harness = recorder(AppState::with_open_errors(vec!["e".into()]));
+    let mut harness = recorder(AppState::with_open_errors(
+        vec!["e".into()],
+        TextLanguage::French,
+    ));
     harness.run();
     harness.get_by_label("Quitter").click();
     harness.run();
@@ -419,8 +423,8 @@ fn missing_labels() {
     harness.get_by_label("⚠ 2 avertissements").click();
     harness.run();
     harness.get_by_label("Avertissements");
-    harness.get_by_label("missing label `Personne.prenom` (fr)");
-    harness.get_by_label("missing label `SituationFamiliale.VEUF` (fr)");
+    harness.get_by_label("libellé manquant : `Personne.prenom` (fr)");
+    harness.get_by_label("libellé manquant : `SituationFamiliale.VEUF` (fr)");
     harness.get_by_label("Fermer").click();
     harness.run();
     assert!(harness.query_by_label("Avertissements").is_none());
@@ -678,7 +682,8 @@ fn closed_then_opened_again() {
     let _lock = lock_app_tests();
     let dir = directory_copy();
     let app = dir.path().join("app.json");
-    let mut harness = Harness::new_eframe(|_cc| OrteliaApp::new(AppState::open_with_session(&app)));
+    let mut harness =
+        Harness::new_eframe(|_cc| OrteliaApp::new(AppState::open_with_session(&app, &[])));
     harness.run();
     // `nom` (140 points) widened by its resize handle, as a user does: egui keeps the widths
     // it draws, and gives them to the presentation.
@@ -701,7 +706,7 @@ fn closed_then_opened_again() {
     harness.state_mut().on_exit();
     assert!(dir.path().join("app.session.json").is_file());
 
-    let mut state = AppState::open_with_session(&app);
+    let mut state = AppState::open_with_session(&app, &[]);
     state.prepare();
     assert_eq!(column_state(&state, "Nom"), (width, None));
     assert_eq!(column_state(&state, "Prénom").1.as_deref(), Some("⏶"));

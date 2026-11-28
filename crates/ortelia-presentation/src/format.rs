@@ -25,7 +25,7 @@ impl Conventions {
     /// The conventions of a language code: French for `fr` and its regional variants (`fr-FR`,
     /// `fr_CA`), English otherwise.
     pub fn of(lang: &str) -> Conventions {
-        if lang.split(['-', '_']).next() == Some("fr") {
+        if crate::language::is_french(lang) {
             Conventions::French
         } else {
             Conventions::English

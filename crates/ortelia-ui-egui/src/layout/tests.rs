@@ -169,11 +169,13 @@ fn nested_vertical_split() {
     assert!(a.max < b.min, "{a:?} {b:?}");
     assert_near(b.min, c.min);
     assert_near(b.max, WINDOW.x);
-    // The top of `b` and of `a` is that of the window; `c` starts at a quarter of its height:
+    // The top of `b` and of `a` is that of the layout; `c` starts at a quarter of its height:
     // `b` has a quarter of it, `c` three quarters, three times more.
     let [top_a, top_b, top_c] = [0, 1, 2].map(|i| filters[i].top());
     assert_near(top_a, top_b);
-    assert_near(top_c - top_b, WINDOW.y / 4.0);
+    // The tiles start under the menu bar, a margin above the filter of `a`.
+    let content_height = WINDOW.y - (top_a - f32::from(VIEW_MARGIN));
+    assert_near(top_c - top_b, content_height / 4.0);
     // `a` reaches below the top of `c`: its last row (all the rows fit in its height) is drawn
     // under it.
     let last_row_of_a = harness
@@ -383,7 +385,7 @@ fn separator_found_again() {
         HarnessBuilder::default()
             .with_size(WINDOW)
             .with_step_dt(1.0 / 60.0)
-            .build_eframe(|_cc| OrteliaApp::new(AppState::open_with_session(&app)))
+            .build_eframe(|_cc| OrteliaApp::new(AppState::open_with_session(&app, &[])))
     };
     let mut harness = open();
     harness.run();

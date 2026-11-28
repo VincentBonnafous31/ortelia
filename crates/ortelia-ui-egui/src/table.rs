@@ -7,8 +7,7 @@
 use egui::{Align2, EventFilter, Id, Key, Layout, Role, Sense, WidgetInfo};
 use egui_extras::{Column, TableBuilder};
 use ortelia_presentation::{
-    Align, CLEAR_FILTER, Cell, FILTER_HINT, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, TableIntent,
-    TableRef,
+    Align, Cell, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, TableIntent, TableRef, UiTexts,
 };
 
 /// The height of the header and of a row, in points.
@@ -27,8 +26,12 @@ struct ColumnDrag {
 }
 
 /// Draws a table view: its filter bar, then the table.
-pub(crate) fn draw_table_view(ui: &mut egui::Ui, table: TableRef<'_>) -> Vec<TableIntent> {
-    let mut intents = draw_filter_bar(ui, table);
+pub(crate) fn draw_table_view(
+    ui: &mut egui::Ui,
+    table: TableRef<'_>,
+    texts: &UiTexts,
+) -> Vec<TableIntent> {
+    let mut intents = draw_filter_bar(ui, table, texts);
     ui.add_space(4.0);
     // Columns wider than the window scroll sideways; the table scrolls its rows itself.
     egui::ScrollArea::horizontal().show(ui, |ui| intents.extend(draw_table(ui, table)));
@@ -36,20 +39,21 @@ pub(crate) fn draw_table_view(ui: &mut egui::Ui, table: TableRef<'_>) -> Vec<Tab
 }
 
 /// The field of the filter, its clear button, and the counter of the rows on the right.
-fn draw_filter_bar(ui: &mut egui::Ui, table: TableRef<'_>) -> Vec<TableIntent> {
+fn draw_filter_bar(ui: &mut egui::Ui, table: TableRef<'_>, texts: &UiTexts) -> Vec<TableIntent> {
     let mut intents = Vec::new();
     ui.horizontal(|ui| {
         // The text of the presentation, edited in a copy: the change goes back as an intent.
         let mut text = table.filter().to_owned();
         let response = ui.add(
             egui::TextEdit::singleline(&mut text)
-                .hint_text(FILTER_HINT)
+                .hint_text(&texts.filter_hint)
                 .desired_width(240.0),
         );
         if response.changed() {
             intents.push(TableIntent::SetFilter(text));
         }
-        if !table.filter().is_empty() && ui.button("✖").on_hover_text(CLEAR_FILTER).clicked() {
+        if !table.filter().is_empty() && ui.button("✖").on_hover_text(&texts.clear_filter).clicked()
+        {
             intents.push(TableIntent::SetFilter(String::new()));
         }
         ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
