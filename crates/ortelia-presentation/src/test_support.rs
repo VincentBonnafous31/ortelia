@@ -4,16 +4,19 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
+use ortelia_model::store::Store;
+use ortelia_model::value::Value;
 use ortelia_service::app::AppContext;
 use tempfile::TempDir;
 
 use crate::{
-    AppState, Cell, FormRef, LayoutNode, MainContent, ObjectId, SplitNode, TableRef, ViewRef,
+    AppState, Cell, FormRef, Intent, LayoutNode, MainContent, ObjectId, SplitNode, TableIntent,
+    TableRef, ViewRef,
 };
 
-/// `tracing` caches, per call site, whether a subscriber is interested: a test without
-/// subscriber that reaches "missing label" first could hide the event from the test that
-/// captures the log. The tests that may reach it run one at a time.
+/// The tests that capture the log run one at a time: each installs its own subscriber. The
+/// other tests, which may reach the same call sites without subscriber, are not locked:
+/// `capture_log` recomputes the interest that `tracing` caches per call site.
 static LOG_TESTS: Mutex<()> = Mutex::new(());
 
 pub fn lock_log_tests() -> MutexGuard<'static, ()> {
@@ -124,6 +127,7 @@ pub fn form<'a>(state: &'a AppState, id: &str) -> FormRef<'a> {
 
 /// The person of the table of an open application whose `nom` (first column) is `name`.
 pub fn person(state: &AppState, name: &str) -> ObjectId {
+    // In the first table: the views of the tests are not always named `personnes`.
     let table = table(state);
     (0..table.row_count())
         .find(|&row| table.cell(row, 0) == Cell::Text(name.to_owned()))
@@ -131,11 +135,66 @@ pub fn person(state: &AppState, name: &str) -> ObjectId {
         .unwrap_or_else(|| panic!("no person {name}"))
 }
 
+/// The name (`nom`) of a person.
+pub fn name_of(store: &Store, obj: ObjectId) -> String {
+    let class = store.model().class(store.class_of(obj));
+    match store.get(obj, class.attribute("nom").expect("nom")) {
+        Value::Str(text) => text.to_owned(),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The object `Annuaire` of an open application, which holds the persons.
+pub fn annuaire(state: &AppState) -> ObjectId {
+    let dupont = person(state, "Dupont");
+    let store = state.app.as_ref().expect("app").context.document().store();
+    store.container(dupont).expect("container").0
+}
+
+/// The row shown of the person `name` (first column) in the table `view`.
+pub fn row_of(state: &AppState, view: &str, name: &str) -> usize {
+    let Some(ViewRef::Table(table)) = state.view(view) else {
+        panic!("no table view {view}")
+    };
+    (0..table.row_count())
+        .find(|&row| table.cell(row, 0) == Cell::Text(name.to_owned()))
+        .unwrap_or_else(|| panic!("no person {name} in {view}"))
+}
+
+/// Applies the intent of a click on the row of the person `name` in the table `view`, with
+/// Ctrl (`toggle`) or Shift (`range`).
+pub fn click_with(state: &mut AppState, view: &str, name: &str, toggle: bool, range: bool) {
+    let row = row_of(state, view, name);
+    state.dispatch(Intent::table(
+        view,
+        TableIntent::ClickRow { row, toggle, range },
+    ));
+}
+
+/// Applies the intent of a click on the row of the person `name` in the table `view`.
+pub fn click(state: &mut AppState, view: &str, name: &str) {
+    click_with(state, view, name, false, false);
+}
+
+/// The names (first column) of the persons selected in the table `view`, in the order shown.
+pub fn selected_names(state: &AppState, view: &str) -> Vec<String> {
+    let Some(ViewRef::Table(table)) = state.view(view) else {
+        panic!("no table view {view}")
+    };
+    (0..table.row_count())
+        .filter(|&row| table.is_selected(row))
+        .map(|row| match table.cell(row, 0) {
+            Cell::Text(name) => name,
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
 /// A view of the persons in a table, as JSON.
 pub fn table_json(id: &str) -> String {
     format!(
-        r#"{{ "_type_": "View", "id": "{id}", "widget": {{ "_type_": "Table" }},
-             "data": "/annuaire/personnes" }}"#
+        r#"{{ "_type_": "View", "id": "{id}", "widget": {{ "_type_": "Table",
+             "data": "/annuaire/personnes" }} }}"#
     )
 }
 
@@ -223,7 +282,13 @@ pub fn capture_log<R>(f: impl FnOnce() -> R) -> (R, String) {
         .with_max_level(tracing::Level::TRACE)
         .with_ansi(false)
         .finish();
-    let result = tracing::subscriber::with_default(subscriber, f);
+    let result = tracing::subscriber::with_default(subscriber, || {
+        // `tracing` caches the interest of each call site, and recomputes it when a subscriber is
+        // created. A call site that a parallel test, without subscriber, was registering at that
+        // moment may keep "no interest": recomputed again here, with this subscriber in place.
+        tracing::callsite::rebuild_interest_cache();
+        f()
+    });
     (result, buffer.text())
 }
 

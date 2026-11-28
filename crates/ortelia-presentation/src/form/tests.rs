@@ -6,10 +6,10 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::test_support::{
-    capture_log, directory_copy, directory_edited, directory_edited_with, directory_with, example,
-    folder, form, lock_log_tests, open_dir, open_example, person,
+    annuaire, capture_log, click, directory_copy, directory_edited, directory_edited_with,
+    directory_with, example, folder, form, lock_log_tests, open_dir, open_example, person,
 };
-use crate::{Align, AppState, ObjectId, ViewRef};
+use crate::{Align, AppState, Event, ObjectId, ViewRef};
 
 /// The model of an open application.
 fn model(state: &AppState) -> &Model {
@@ -75,7 +75,8 @@ fn field<'a>(grid: &'a FormGrid, model: &Model, name: &str) -> Option<&'a FieldC
 /// The value of the field of the attribute `name` of the form view `proprietes`.
 fn value(state: &AppState, name: &str) -> FieldValue {
     let form = form(state, "proprietes");
-    let field = field(form.form(), model(state), name).unwrap_or_else(|| panic!("no {name}"));
+    let field = field(form.form().expect("a form"), model(state), name)
+        .unwrap_or_else(|| panic!("no {name}"));
     form.value(field)
 }
 
@@ -113,10 +114,8 @@ fn form_view_of_the_directory() {
         panic!("a form view")
     };
     assert_eq!(form.id(), "proprietes");
-    assert_eq!(
-        form.view.class,
-        model(&state).class_id("Personne").expect("Personne")
-    );
+    let personne = model(&state).class_id("Personne").expect("Personne");
+    assert!(matches!(form.view.forms, Forms::Declared(class, _) if class == personne));
     assert_eq!(form.object(), None);
 }
 
@@ -125,7 +124,7 @@ fn form_view_of_the_directory() {
 #[test]
 fn form_of_the_directory() {
     let state = open_example();
-    let form = form(&state, "proprietes").form();
+    let form = form(&state, "proprietes").form().expect("a form");
     let model = model(&state);
     assert_eq!(
         describe(form, model),
@@ -191,7 +190,7 @@ fn inherited(presentations: &str) -> TempDir {
         { "name": "Employe", "superClass": "Personne",
           "attributes": [ { "name": "matricule", "type": "Int" } ] } ] } ] }"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.6", "id": "e", "name": "E", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.7", "id": "e", "name": "E", "languages": ["fr"],
              "model": {{ "files": ["m.model.json"], "root": "Racine" }},
              "presentations": {presentations},
              "window": {{ "content": {{ "_type_": "View", "id": "proprietes",
@@ -209,10 +208,13 @@ fn inherited_form() {
                { "_type_": "Field", "path": "prenom" } ] } } ]"#,
     );
     let state = open_dir(&dir);
-    let fields: Vec<String> = describe(form(&state, "proprietes").form(), model(&state))
-        .into_iter()
-        .map(|(what, ..)| what)
-        .collect();
+    let fields: Vec<String> = describe(
+        form(&state, "proprietes").form().expect("a form"),
+        model(&state),
+    )
+    .into_iter()
+    .map(|(what, ..)| what)
+    .collect();
     assert_eq!(fields, ["#Employe.prenom#", "prenom:TextField"]);
 
     let dir = inherited(
@@ -221,10 +223,13 @@ fn inherited_form() {
              { "class": "Employe" } ]"#,
     );
     let state = open_dir(&dir);
-    let fields: Vec<String> = describe(form(&state, "proprietes").form(), model(&state))
-        .into_iter()
-        .filter_map(|(what, ..)| what.contains(':').then_some(what))
-        .collect();
+    let fields: Vec<String> = describe(
+        form(&state, "proprietes").form().expect("a form"),
+        model(&state),
+    )
+    .into_iter()
+    .filter_map(|(what, ..)| what.contains(':').then_some(what))
+    .collect();
     assert_eq!(
         fields,
         ["nom:TextField", "prenom:TextField", "matricule:NumberField"]
@@ -241,7 +246,7 @@ fn form_deduced_from_the_model() {
             .remove("form");
     });
     let state = open_dir(&dir);
-    let form = form(&state, "proprietes").form();
+    let form = form(&state, "proprietes").form().expect("a form");
     let described = describe(form, model(&state));
     let widgets: Vec<&str> = described
         .iter()
@@ -291,7 +296,10 @@ fn two_groups_side_by_side() {
     });
     let state = open_dir(&dir);
     assert_eq!(
-        describe(form(&state, "proprietes").form(), model(&state)),
+        describe(
+            form(&state, "proprietes").form().expect("a form"),
+            model(&state)
+        ),
         [cell("Group()", 0, 0, 2), cell("Group()", 0, 2, 2)]
     );
 }
@@ -312,7 +320,10 @@ fn keys_declared_by_the_form() {
         ]);
     });
     let state = open_dir(&dir);
-    let described = describe(form(&state, "proprietes").form(), model(&state));
+    let described = describe(
+        form(&state, "proprietes").form().expect("a form"),
+        model(&state),
+    );
     let whats: Vec<&str> = described.iter().map(|(what, ..)| what.as_str()).collect();
     assert_eq!(
         whats,
@@ -327,7 +338,9 @@ fn keys_declared_by_the_form() {
             "Group(Identité)"
         ]
     );
-    let FormCell::Group { title, .. } = &form(&state, "proprietes").form().cells[5] else {
+    let FormCell::Group { title, .. } =
+        &form(&state, "proprietes").form().expect("a form").cells[5]
+    else {
         panic!("a group")
     };
     assert_eq!(title, &None);
@@ -340,9 +353,9 @@ fn empty_form() {
     let state = open_example();
     let form = form(&state, "proprietes");
     let model = model(&state);
-    let whats: Vec<String> = describe(first_group(form.form()), model)
+    let whats: Vec<String> = describe(first_group(form.form().expect("a form")), model)
         .into_iter()
-        .chain(describe(form.form(), model))
+        .chain(describe(form.form().expect("a form"), model))
         .map(|(what, ..)| what)
         .collect();
     for expected in [
@@ -381,7 +394,9 @@ fn missing_labels_of_a_form() {
         log.contains(" WARN ") && log.contains("Personne.identite"),
         "{log}"
     );
-    let FormCell::Group { title, .. } = &form(&state, "proprietes").form().cells[0] else {
+    let FormCell::Group { title, .. } =
+        &form(&state, "proprietes").form().expect("a form").cells[0]
+    else {
         panic!("a group")
     };
     assert_eq!(title.as_deref(), Some("#Personne.identite#"));
@@ -402,10 +417,11 @@ fn showing(name: &str) -> AppState {
     state
 }
 
-/// Shows the person `name` in the form view `proprietes` of `state`; gives the person.
+/// Shows the person `name` in the form view `proprietes` of `state`, by a click on her row in
+/// the table `personnes`, whose channel the form receives; gives the person.
 fn show(state: &mut AppState, name: &str) -> ObjectId {
     let person = person(state, name);
-    assert!(state.set_form_object("proprietes", Some(person)));
+    click(state, "personnes", name);
     person
 }
 
@@ -425,7 +441,8 @@ fn values_of_dupont() {
     );
     assert_eq!(value(&state, "situation"), choice(Some(1), "Marié(e)"));
     let form = form(&state, "proprietes");
-    let situation = field(form.form(), model(&state), "situation").expect("situation");
+    let situation =
+        field(form.form().expect("a form"), model(&state), "situation").expect("situation");
     assert_eq!(situation.choices()[1], "Marié(e)");
 }
 
@@ -474,7 +491,8 @@ fn situation_in_radio_buttons() {
     let mut state = open_dir(&dir);
     show(&mut state, "Dupont");
     let form = form(&state, "proprietes");
-    let situation = field(form.form(), model(&state), "situation").expect("situation");
+    let situation =
+        field(form.form().expect("a form"), model(&state), "situation").expect("situation");
     assert_eq!(situation.kind(), FieldKind::RadioGroup);
     assert_eq!(
         situation.choices(),
@@ -489,18 +507,31 @@ fn situation_in_radio_buttons() {
     assert_eq!(form.value(situation), choice(Some(1), "Marié(e)"));
 }
 
-/// Scenario "Changement d'objet"; then no object, and a view that is not a form.
+/// Scenario "Changement d'objet".
 #[test]
 fn change_of_object() {
     let mut state = showing("Dupont");
     let martin = person(&state, "Martin");
-    assert!(state.set_form_object("proprietes", Some(martin)));
+    state.publish_on("personne", &Event::select(vec![martin]));
     assert_eq!(value(&state, "nom"), text("Martin"));
     assert_eq!(value(&state, "prenom"), text("Lucas"));
-    assert!(state.set_form_object("proprietes", None));
+}
+
+/// Scenarios "Plusieurs objets" and "Sélection effacée".
+#[test]
+fn several_objects_or_none() {
+    let mut state = showing("Dupont");
+    let dupont = person(&state, "Dupont");
+    let martin = person(&state, "Martin");
+    state.publish_on("personne", &Event::select(vec![dupont, martin]));
+    assert_eq!(form(&state, "proprietes").object(), None);
     assert_eq!(value(&state, "nom"), text(""));
-    assert!(!state.set_form_object("personnes", Some(martin)));
-    assert!(!state.set_form_object("inconnue", Some(martin)));
+
+    let mut state = showing("Dupont");
+    assert_eq!(value(&state, "nom"), text("Dupont"));
+    state.publish_on("personne", &Event::select(vec![]));
+    assert_eq!(form(&state, "proprietes").object(), None);
+    assert_eq!(value(&state, "nom"), text(""));
 }
 
 /// Scenario "Objet d'une autre classe".
@@ -515,7 +546,7 @@ fn object_of_another_class() {
         .reference("annuaire")
         .expect("ref");
     let annuaire = store.children(document.root(), annuaire_ref)[0];
-    assert!(state.set_form_object("proprietes", Some(annuaire)));
+    state.publish_on("personne", &Event::select(vec![annuaire]));
     assert_eq!(form(&state, "proprietes").object(), None);
     assert_eq!(value(&state, "nom"), text(""));
 }
@@ -569,4 +600,71 @@ fn values_up_to_date() {
         .expect("set");
     state.prepare();
     assert_eq!(value(&state, "prenom"), text("Marie-Anne"));
+}
+
+// --- A form view without class ---
+
+/// The directory whose view `proprietes` declares no class.
+fn directory_without_class() -> TempDir {
+    directory_edited(|app| {
+        let widget = &mut app["window"]["content"]["children"][1]["widget"];
+        widget.as_object_mut().expect("widget").remove("class");
+    })
+}
+
+/// Scenario "Vue sans classe et sans objet".
+#[test]
+fn view_without_class_nor_object() {
+    let dir = directory_without_class();
+    let state = open_dir(&dir);
+    let form = form(&state, "proprietes");
+    assert!(form.form().is_none());
+    assert_eq!(form.object(), None);
+    // The forms of the concrete classes, built at the opening: `Racine`, `Annuaire`,
+    // `Personne`.
+    let Forms::PerClass(forms) = &form.view.forms else {
+        panic!("no class declared")
+    };
+    assert_eq!(forms.len(), 3);
+    assert!(state.warnings.is_empty(), "{:?}", state.warnings);
+}
+
+/// Scenario "Personne, puis annuaire".
+#[test]
+fn form_of_the_class_of_the_object() {
+    let dir = directory_without_class();
+    let mut state = open_dir(&dir);
+    show(&mut state, "Dupont");
+    let grid = form(&state, "proprietes")
+        .form()
+        .expect("the form of Personne");
+    let FormCell::Group { title, .. } = &grid.cells[0] else {
+        panic!("a group")
+    };
+    assert_eq!(title.as_deref(), Some("Identité"));
+    assert_eq!(value(&state, "nom"), text("Dupont"));
+
+    let annuaire = annuaire(&state);
+    state.publish_on("personne", &Event::select(vec![annuaire]));
+    let form = form(&state, "proprietes");
+    assert_eq!(form.object(), Some(annuaire));
+    // The form deduced from `Annuaire`: no attribute, no field.
+    assert!(form.form().expect("the form of Annuaire").cells.is_empty());
+}
+
+/// Scenario "Libellé manquant signalé au lancement": the only view is a form without class, so
+/// that no table cites the key.
+#[test]
+fn labels_of_the_forms_of_every_class() {
+    let _lock = lock_log_tests();
+    let dir = directory_edited(|app| {
+        app.as_object_mut().expect("app").remove("channels");
+        app["window"]["content"] = serde_json::json!({
+            "_type_": "View", "id": "proprietes", "widget": { "_type_": "Form" }
+        });
+        let entries = app["labels"][0]["entries"].as_array_mut().expect("entries");
+        entries.retain(|entry| entry["key"] != "Personne.prenom");
+    });
+    let state = open_dir(&dir);
+    assert_eq!(state.warnings, ["missing label `Personne.prenom` (fr)"]);
 }

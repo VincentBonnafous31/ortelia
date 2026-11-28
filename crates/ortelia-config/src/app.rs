@@ -9,7 +9,7 @@ use crate::form::{FormDef, TEXT_AREA_ROWS};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.6";
+pub const APP_FORMAT_VERSION: &str = "0.7";
 
 /// The range of the width and the height of the window, in points.
 pub const MIN_WINDOW_SIZE: u32 = 200;
@@ -44,6 +44,10 @@ pub struct AppFile {
     pub model: ModelSection,
     #[serde(default)]
     pub sources: Vec<SourceDef>,
+    /// The channels of the events between widgets: a widget sends on one of them (`send`), and
+    /// receives some (`receive`).
+    #[serde(default)]
+    pub channels: Vec<ChannelDef>,
     /// How the objects of a class are presented: its table.
     #[serde(default)]
     pub presentations: Vec<PresentationDef>,
@@ -73,6 +77,17 @@ pub struct SourceDef {
     pub file: String,
     /// The branch it fills: `/` for the root, or `/r1/…/rn`, names of containment references.
     pub target: String,
+}
+
+/// A channel of events between widgets: a widget sends on it, and the widgets that receive it
+/// get the events.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ChannelDef {
+    /// The identifier of the channel, unique among the channels. The views and the splits have
+    /// their own identifiers.
+    pub id: String,
 }
 
 /// The labels of one language.
@@ -204,7 +219,7 @@ pub struct WindowDef {
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(tag = "_type_", deny_unknown_fields)]
 pub enum Content {
-    /// A view: a widget that shows the data of a path.
+    /// A view: a place in the window that holds a widget.
     View(ViewDef),
     /// A split: children side by side, or one above the other, each with a share of the space.
     Split(SplitDef),
@@ -220,7 +235,8 @@ impl Content {
     }
 }
 
-/// A view: a widget that shows the data of a path.
+/// A view: a place in the window that holds a widget. The widget carries its data and its
+/// channels.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -228,10 +244,6 @@ pub struct ViewDef {
     /// The identifier of the view, unique among the views and splits of the window.
     pub id: String,
     pub widget: Widget,
-    /// The data shown: `/r1/…/rn`, containment references from the root, the last one a list.
-    /// Required by a table; an empty view and a form have none.
-    #[serde(default)]
-    pub data: Option<String>,
 }
 
 /// A split: its children side by side, or one above the other. The user moves the separators;
@@ -280,21 +292,40 @@ pub enum Widget {
 }
 
 impl Widget {
-    /// The kind of the widget, for the messages: `table`, `empty`, `form`.
-    pub fn kind(&self) -> &'static str {
+    /// The channel on which the widget sends its events, if any: only a table sends.
+    pub fn send(&self) -> Option<&str> {
         match self {
-            Widget::Table(_) => "table",
-            Widget::Empty(_) => "empty",
-            Widget::Form(_) => "form",
+            Widget::Table(table) => table.send.as_deref(),
+            Widget::Empty(_) | Widget::Form(_) => None,
+        }
+    }
+
+    /// The channels whose events the widget receives: none for an empty view.
+    pub fn receive(&self) -> &[String] {
+        match self {
+            Widget::Table(table) => &table.receive,
+            Widget::Form(form) => &form.receive,
+            Widget::Empty(_) => &[],
         }
     }
 }
 
-/// The options of a table proper to its view: none yet.
+/// A table of the objects of a list, presented as their class says.
+// Each widget refuses the keys it does not accept (`deny_unknown_fields`): a `send` in a form,
+// a `data` in an empty view, like any misspelt key.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
-pub struct TableWidget {}
+pub struct TableWidget {
+    /// The data shown: `/r1/…/rn`, containment references from the root, the last one a list.
+    pub data: String,
+    /// The channel on which the table sends its selection, at each change.
+    #[serde(default)]
+    pub send: Option<String>,
+    /// The channels whose selections the table receives, sent by other widgets.
+    #[serde(default)]
+    pub receive: Vec<String>,
+}
 
 /// The options of an empty view: none.
 // A struct rather than a unit variant, like `TableWidget`: `deny_unknown_fields` then refuses
@@ -311,8 +342,12 @@ pub struct EmptyWidget {}
 pub struct FormWidget {
     /// The name of the class whose objects the form shows, abstract or not. The form is the one
     /// of its presentation, or of its nearest super class that has one, or else one field per
-    /// attribute.
-    pub class: String,
+    /// attribute. Without it, the form of the class of the object shown.
+    #[serde(default)]
+    pub class: Option<String>,
+    /// The channels whose events the form receives: it shows the selected object, if only one.
+    #[serde(default)]
+    pub receive: Vec<String>,
 }
 
 /// The format of a source.
@@ -406,13 +441,14 @@ pub enum ConfigError {
     },
     /// The last segment of the data of a view is not a list.
     DataNotList { view: String, segment: String },
-    /// A table view has no `data`.
-    MissingData { view: String },
-    /// A view whose widget shows no list has `data`; `widget` is the kind of the widget
-    /// (`empty`, `form`).
-    UnexpectedData { view: String, widget: &'static str },
     /// A form view names no class of the model.
     UnknownFormClass { view: String, class: String },
+    /// Two channels have the same identifier.
+    DuplicateChannel { channel: String },
+    /// The widget of a view names a channel not declared in `channels`.
+    UnknownChannel { view: String, channel: String },
+    /// The widget of a view receives a channel twice.
+    DuplicateReceive { view: String, channel: String },
     /// A split has fewer than two children.
     SplitChildren { split: String, count: usize },
     /// A split does not declare one weight per child.
@@ -513,6 +549,10 @@ pub enum ConfigError {
 pub enum ConfigWarning {
     /// A label key names no class, attribute or enum literal of the model.
     UnknownLabelKey { lang: String, key: String },
+    /// A channel is received by a widget, but no widget sends on it.
+    ChannelWithoutSender { channel: String },
+    /// A channel is neither sent nor received by any widget.
+    UnusedChannel { channel: String },
 }
 
 impl fmt::Display for ConfigWarning {
@@ -522,6 +562,13 @@ impl fmt::Display for ConfigWarning {
                 f,
                 "label `{key}` ({lang}) names no class, attribute or enum literal of the model"
             ),
+            ConfigWarning::ChannelWithoutSender { channel } => write!(
+                f,
+                "channel `{channel}` is received, but no widget sends on it"
+            ),
+            ConfigWarning::UnusedChannel { channel } => {
+                write!(f, "channel `{channel}` is neither sent nor received")
+            }
         }
     }
 }
@@ -611,18 +658,19 @@ impl fmt::Display for ConfigError {
             ConfigError::DataNotList { view, segment } => {
                 write!(f, "view `{view}`: `{segment}` is not a list")
             }
-            ConfigError::MissingData { view } => {
-                write!(f, "view `{view}`: a table needs `data`, the list it shows")
-            }
-            ConfigError::UnexpectedData { view, widget } => {
-                write!(
-                    f,
-                    "view `{view}`: a view of widget `{widget}` has no `data`"
-                )
-            }
             ConfigError::UnknownFormClass { view, class } => {
                 write!(f, "view `{view}`: no class `{class}` in the model")
             }
+            ConfigError::DuplicateChannel { channel } => {
+                write!(f, "channels: `{channel}` is declared twice")
+            }
+            ConfigError::UnknownChannel { view, channel } => {
+                write!(f, "view `{view}`: no channel `{channel}` in `channels`")
+            }
+            ConfigError::DuplicateReceive { view, channel } => write!(
+                f,
+                "view `{view}`: `receive` names the channel `{channel}` twice"
+            ),
             ConfigError::SplitChildren { split, count } => write!(
                 f,
                 "split `{split}`: `children` needs at least two views or splits (it has {count})"

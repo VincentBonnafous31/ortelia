@@ -575,3 +575,40 @@ fn filter_saved_then_restored() {
     let log = log.replace(&dir.path().display().to_string(), "<dir>");
     assert!(!log.contains("dup"), "{log}");
 }
+
+/// Scenario "Sélection à la fermeture": the selection is not saved, and nothing is selected at
+/// the reopening.
+#[test]
+fn selection_not_saved() {
+    let dir = directory_copy();
+    let mut state = open_with_session(&app_file(&dir));
+    crate::test_support::click(&mut state, "personnes", "Dupont");
+    assert_eq!(
+        crate::test_support::selected_names(&state, "personnes"),
+        ["Dupont"]
+    );
+    state.save_session();
+    let text = std::fs::read_to_string(state_file(&dir)).expect("state file");
+    let json: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    // Only the layout of the table: its columns, its sort and its filter.
+    let table = &json["views"][0]["table"];
+    let mut keys: Vec<&str> = table
+        .as_object()
+        .expect("table")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["columns", "filter", "sort"], "{text}");
+    assert!(
+        !text.contains("select") && !text.contains("Dupont"),
+        "{text}"
+    );
+
+    let state = open_with_session(&app_file(&dir));
+    assert!(crate::test_support::selected_names(&state, "personnes").is_empty());
+    assert_eq!(
+        crate::test_support::form(&state, "proprietes").object(),
+        None
+    );
+}

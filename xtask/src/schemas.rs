@@ -119,6 +119,7 @@ mod tests {
                 "labels",
                 "model",
                 "sources",
+                "channels",
                 "presentations",
                 "window"
             ]
@@ -135,6 +136,10 @@ mod tests {
             app["definitions"]["SourceFormat"]["enum"],
             serde_json::json!(["json"])
         );
+        let channel = &app["definitions"]["ChannelDef"];
+        assert_eq!(keys(channel), ["id"]);
+        assert_eq!(channel["required"], serde_json::json!(["id"]));
+        assert_eq!(channel["additionalProperties"], false);
     }
 
     /// Scenario "Contenu polymorphe de la fenêtre": each variant is an object whose `_type_` is
@@ -152,7 +157,7 @@ mod tests {
             panic!("two variants of Content")
         };
         assert_eq!(view["properties"]["_type_"]["const"], "View");
-        assert_eq!(keys(view), ["_type_", "id", "widget", "data"]);
+        assert_eq!(keys(view), ["_type_", "id", "widget"]);
         assert_eq!(view["additionalProperties"], false);
         assert_eq!(
             view["required"],
@@ -175,18 +180,51 @@ mod tests {
             "#/definitions/Content"
         );
         assert_eq!(split["properties"]["weights"]["items"]["type"], "number");
-        let [table, empty, form] = &variants("Widget")[..] else {
+        let consts: Vec<Value> = variants("Widget")
+            .iter()
+            .map(|w| w["properties"]["_type_"]["const"].clone())
+            .collect();
+        assert_eq!(
+            consts,
+            serde_json::json!(["Table", "Empty", "Form"])
+                .as_array()
+                .expect("array")[..]
+        );
+    }
+
+    /// Scenario "Clés d'une vue et de ses widgets": the view has only its identifier and its
+    /// widget, which carries its data and its channels.
+    #[test]
+    fn keys_of_a_view_and_its_widgets() {
+        let app = schema("app.schema.json");
+        let definitions = &app["definitions"];
+        let view = &definitions["Content"]["oneOf"][0];
+        assert_eq!(keys(view), ["_type_", "id", "widget"]);
+        let widgets = definitions["Widget"]["oneOf"].as_array().expect("Widget");
+        let [table, empty, form] = &widgets[..] else {
             panic!("three variants of Widget")
         };
-        for (widget, name) in [(table, "Table"), (empty, "Empty")] {
+        for (widget, name) in [(table, "Table"), (empty, "Empty"), (form, "Form")] {
             assert_eq!(widget["properties"]["_type_"]["const"], name);
             assert_eq!(widget["additionalProperties"], false, "{name}");
-            assert_eq!(widget["required"], serde_json::json!(["_type_"]), "{name}");
         }
-        assert_eq!(form["properties"]["_type_"]["const"], "Form");
-        assert_eq!(keys(form), ["_type_", "class"]);
-        assert_eq!(form["additionalProperties"], false);
-        assert_eq!(form["required"], serde_json::json!(["_type_", "class"]));
+        assert_eq!(keys(table), ["_type_", "data", "send", "receive"]);
+        assert_eq!(table["required"], serde_json::json!(["_type_", "data"]));
+        let properties = &table["properties"];
+        assert_eq!(properties["data"]["type"], "string");
+        assert!(
+            properties["send"]["type"]
+                .as_array()
+                .is_some_and(|types| types.contains(&Value::from("string"))),
+            "{}",
+            properties["send"]
+        );
+        assert_eq!(properties["receive"]["type"], "array");
+        assert_eq!(properties["receive"]["items"]["type"], "string");
+        assert_eq!(keys(form), ["_type_", "class", "receive"]);
+        assert_eq!(form["required"], serde_json::json!(["_type_"]));
+        assert_eq!(keys(empty), ["_type_"]);
+        assert_eq!(empty["required"], serde_json::json!(["_type_"]));
     }
 
     /// Scenario "Éléments polymorphes d'un formulaire": the elements of a form and of a group

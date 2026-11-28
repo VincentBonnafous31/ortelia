@@ -8,8 +8,11 @@
 //! stacks, later).
 
 use ortelia_config::{CheckedApp, CheckedContent, CheckedView, Direction};
+use ortelia_model::document::Document;
 use ortelia_model::metamodel::Model;
+use ortelia_model::store::Store;
 
+use crate::broker::Event;
 use crate::form::FormView;
 use crate::labels::LabelLookup;
 use crate::table::TableView;
@@ -36,6 +39,9 @@ pub struct SplitNode {
 pub struct ViewNode {
     id: String,
     pub(crate) content: ViewContent,
+    /// The number of events received, for the tests.
+    #[cfg(test)]
+    pub(crate) received: usize,
 }
 
 /// What a view holds.
@@ -60,18 +66,19 @@ impl LayoutNode {
         lookup: &mut LabelLookup<'_>,
     ) -> LayoutNode {
         match content {
-            CheckedContent::View(CheckedView::Table(view)) => LayoutNode::View(ViewNode {
-                id: view.id.clone(),
-                content: ViewContent::Table(Box::new(TableView::new(app, view, model, lookup))),
-            }),
-            CheckedContent::View(CheckedView::Form { id, class }) => LayoutNode::View(ViewNode {
-                id: id.clone(),
-                content: ViewContent::Form(Box::new(FormView::new(app, id, *class, model, lookup))),
-            }),
-            CheckedContent::View(CheckedView::Empty { id }) => LayoutNode::View(ViewNode {
-                id: id.clone(),
-                content: ViewContent::Empty,
-            }),
+            CheckedContent::View(CheckedView::Table(view)) => LayoutNode::View(ViewNode::new(
+                &view.id,
+                ViewContent::Table(Box::new(TableView::new(app, view, model, lookup))),
+            )),
+            CheckedContent::View(CheckedView::Form { id, class }) => {
+                LayoutNode::View(ViewNode::new(
+                    id,
+                    ViewContent::Form(Box::new(FormView::new(app, id, *class, model, lookup))),
+                ))
+            }
+            CheckedContent::View(CheckedView::Empty { id }) => {
+                LayoutNode::View(ViewNode::new(id, ViewContent::Empty))
+            }
             CheckedContent::Split(split) => LayoutNode::Split(SplitNode {
                 id: split.id.clone(),
                 direction: split.direction,
@@ -231,8 +238,40 @@ impl SplitNode {
 }
 
 impl ViewNode {
+    fn new(id: &str, content: ViewContent) -> ViewNode {
+        ViewNode {
+            id: id.to_owned(),
+            content,
+            #[cfg(test)]
+            received: 0,
+        }
+    }
+
     pub fn id(&self) -> &str {
         &self.id
+    }
+
+    /// Brings the widget of the view up to date with the document, at each frame. Returns the
+    /// event the widget sends, if this changed its selection: only a table has one.
+    pub(crate) fn prepare(&mut self, document: &Document) -> Option<Event> {
+        match &mut self.content {
+            ViewContent::Table(table) => table.prepare(document),
+            ViewContent::Form(_) | ViewContent::Empty => None,
+        }
+    }
+
+    /// Gives an event received from the broker to the widget of the view, as it is: the view
+    /// is only the holder of its widget. Returns nothing: a widget that receives cannot send.
+    pub(crate) fn receive(&mut self, event: &Event, store: &Store) {
+        #[cfg(test)]
+        {
+            self.received += 1;
+        }
+        match &mut self.content {
+            ViewContent::Table(table) => table.receive(event, store),
+            ViewContent::Form(form) => form.receive(event),
+            ViewContent::Empty => {}
+        }
     }
 }
 

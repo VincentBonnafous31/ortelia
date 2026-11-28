@@ -9,9 +9,9 @@ use ortelia_model::fragment::Shape;
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 
 use crate::app::{
-    Align, AppFile, ColumnDef, ConfigError, ConfigWarning, Content, Direction, MAX_COLUMN_WIDTH,
-    MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, PresentationDef, SortDef, SortOrder,
-    SourceDef, SourceFormat, SplitDef, ViewDef, Widget, WindowDef,
+    Align, AppFile, ChannelDef, ColumnDef, ConfigError, ConfigWarning, Content, Direction,
+    MAX_COLUMN_WIDTH, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, PresentationDef, SortDef,
+    SortOrder, SourceDef, SourceFormat, SplitDef, ViewDef, Widget, WindowDef,
 };
 use crate::form::{CheckedGrid, check_form, form_label_keys};
 use crate::labels::{Labels, check_labels};
@@ -32,6 +32,9 @@ pub struct CheckedApp {
     /// The presentations, by class.
     pub presentations: HashMap<ClassId, CheckedPresentation>,
     pub window: CheckedWindow,
+    /// The routes of the events: for each channel, the widgets that send on it and those that
+    /// receive it. In the order of `channels`.
+    pub channels: Vec<CheckedChannel>,
     /// What is odd but does not prevent the opening, in the order found.
     pub warnings: Vec<ConfigWarning>,
 }
@@ -73,6 +76,18 @@ impl TargetPath {
     fn contains(&self, other: &TargetPath) -> bool {
         other.refs.starts_with(&self.refs)
     }
+}
+
+/// A channel, checked: the widgets that send on it and those that receive it. A widget is named
+/// by the identifier of its view: only the widget of a view sends or receives, and a view has
+/// one widget.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedChannel {
+    pub id: String,
+    /// The views whose widget sends on the channel, in the order of the window (depth first).
+    pub senders: Vec<String>,
+    /// The views whose widget receives the channel, in the order of the window.
+    pub receivers: Vec<String>,
 }
 
 /// The presentation of a class, checked.
@@ -144,10 +159,11 @@ pub enum CheckedView {
     Empty {
         id: String,
     },
-    /// A view that shows one object of `class`, or of a subclass, in the form of the class.
+    /// A view that shows one object of `class`, or of a subclass, in the form of the class;
+    /// without `class`, one object of any class, in the form of its class.
     Form {
         id: String,
-        class: ClassId,
+        class: Option<ClassId>,
     },
 }
 
@@ -239,7 +255,16 @@ impl AppFile {
 
         let sources = check_sources(&self.sources, model, root, &mut errors);
         let presentations = check_presentations(&self.presentations, model, &mut errors);
-        let window = check_window(&self.window, &self.name, model, root, &mut errors);
+        let mut channels = check_channels(&self.channels, &mut errors);
+        let window = check_window(
+            &self.window,
+            &self.name,
+            model,
+            root,
+            &mut channels,
+            &mut errors,
+        );
+        channel_warnings(&channels, &mut warnings);
 
         match (root, window) {
             (Some(root), Some(window)) if errors.is_empty() => Ok(CheckedApp {
@@ -251,9 +276,88 @@ impl AppFile {
                 sources,
                 presentations,
                 window,
+                channels,
                 warnings,
             }),
             _ => Err(errors),
+        }
+    }
+}
+
+/// Checks the declared channels: each identifier once. Gives them without sender nor receiver;
+/// the check of the window fills them.
+fn check_channels(defs: &[ChannelDef], errors: &mut Vec<ConfigError>) -> Vec<CheckedChannel> {
+    let mut channels: Vec<CheckedChannel> = Vec::new();
+    for (index, def) in defs.iter().enumerate() {
+        let earlier = defs[..index].iter().filter(|d| d.id == def.id).count();
+        // Reported once, at the second declaration.
+        if earlier == 1 {
+            errors.push(ConfigError::DuplicateChannel {
+                channel: def.id.clone(),
+            });
+        }
+        if earlier > 0 {
+            continue;
+        }
+        channels.push(CheckedChannel {
+            id: def.id.clone(),
+            senders: Vec::new(),
+            receivers: Vec::new(),
+        });
+    }
+    channels
+}
+
+/// The channels of the widget of a view: each one declared, and received once. The view is
+/// added to the senders and the receivers of its channels.
+fn check_widget_channels(
+    view: &str,
+    widget: &Widget,
+    channels: &mut [CheckedChannel],
+    errors: &mut Vec<ConfigError>,
+) {
+    let unknown = |channel: &str| ConfigError::UnknownChannel {
+        view: view.to_owned(),
+        channel: channel.to_owned(),
+    };
+    if let Some(send) = widget.send() {
+        match channels.iter_mut().find(|c| c.id == send) {
+            Some(channel) => channel.senders.push(view.to_owned()),
+            None => errors.push(unknown(send)),
+        }
+    }
+    let receive = widget.receive();
+    for (index, name) in receive.iter().enumerate() {
+        let earlier = receive[..index].iter().filter(|n| *n == name).count();
+        // Reported once, at the second occurrence.
+        if earlier == 1 {
+            errors.push(ConfigError::DuplicateReceive {
+                view: view.to_owned(),
+                channel: name.clone(),
+            });
+        }
+        if earlier > 0 {
+            continue;
+        }
+        match channels.iter_mut().find(|c| c.id == *name) {
+            Some(channel) => channel.receivers.push(view.to_owned()),
+            None => errors.push(unknown(name)),
+        }
+    }
+}
+
+/// The warnings of the channels: received but never sent, or not used at all. A channel sent
+/// but not received is normal: a master whose details will come later.
+fn channel_warnings(channels: &[CheckedChannel], warnings: &mut Vec<ConfigWarning>) {
+    for channel in channels {
+        match (channel.senders.is_empty(), channel.receivers.is_empty()) {
+            (true, false) => warnings.push(ConfigWarning::ChannelWithoutSender {
+                channel: channel.id.clone(),
+            }),
+            (true, true) => warnings.push(ConfigWarning::UnusedChannel {
+                channel: channel.id.clone(),
+            }),
+            (false, _) => {}
         }
     }
 }
@@ -430,6 +534,7 @@ fn check_window(
     name: &str,
     model: &Model,
     root: Option<ClassId>,
+    channels: &mut [CheckedChannel],
     errors: &mut Vec<ConfigError>,
 ) -> Option<CheckedWindow> {
     for (key, value) in [("width", window.width), ("height", window.height)] {
@@ -439,8 +544,11 @@ fn check_window(
             errors.push(ConfigError::WindowSize { key, value });
         }
     }
-    let mut ids = Vec::new();
-    let content = check_content(&window.content, model, root, &mut ids, errors)?;
+    let mut seen = Seen {
+        ids: Vec::new(),
+        channels,
+    };
+    let content = check_content(&window.content, model, root, &mut seen, errors)?;
     Some(CheckedWindow {
         title: window.title.clone().unwrap_or_else(|| name.to_owned()),
         width: window.width,
@@ -449,26 +557,37 @@ fn check_window(
     })
 }
 
+/// What the check of the window gathers while it goes through the tree.
+struct Seen<'a> {
+    /// The identifiers of the views and splits met so far.
+    ids: Vec<String>,
+    /// The declared channels, whose senders and receivers are added view by view.
+    channels: &'a mut [CheckedChannel],
+}
+
 /// Checks a content of the window and, for a split, its children, at any depth: the
-/// identifiers, seen so far in `ids`, are unique among the views and the splits. Every error is
-/// reported; `None` if one was found in this content.
+/// identifiers are unique among the views and the splits. Every error is reported; `None` if
+/// one was found in this content.
 fn check_content(
     content: &Content,
     model: &Model,
     root: Option<ClassId>,
-    ids: &mut Vec<String>,
+    seen: &mut Seen,
     errors: &mut Vec<ConfigError>,
 ) -> Option<CheckedContent> {
     let id = content.id();
     // Reported once, at the second use.
-    if ids.iter().filter(|i| *i == id).count() == 1 {
+    if seen.ids.iter().filter(|i| *i == id).count() == 1 {
         errors.push(ConfigError::DuplicateContentId { id: id.to_owned() });
     }
-    ids.push(id.to_owned());
+    seen.ids.push(id.to_owned());
     match content {
-        Content::View(view) => check_view(view, model, root, errors).map(CheckedContent::View),
+        Content::View(view) => {
+            check_widget_channels(&view.id, &view.widget, seen.channels, errors);
+            check_view(view, model, root, errors).map(CheckedContent::View)
+        }
         Content::Split(split) => {
-            check_split(split, model, root, ids, errors).map(CheckedContent::Split)
+            check_split(split, model, root, seen, errors).map(CheckedContent::Split)
         }
     }
 }
@@ -480,7 +599,7 @@ fn check_split(
     split: &SplitDef,
     model: &Model,
     root: Option<ClassId>,
-    ids: &mut Vec<String>,
+    seen: &mut Seen,
     errors: &mut Vec<ConfigError>,
 ) -> Option<CheckedSplit> {
     let error_count = errors.len();
@@ -518,7 +637,7 @@ fn check_split(
     let children: Vec<Option<CheckedContent>> = split
         .children
         .iter()
-        .map(|child| check_content(child, model, root, ids, errors))
+        .map(|child| check_content(child, model, root, seen, errors))
         .collect();
     let children: Option<Vec<CheckedContent>> = children.into_iter().collect();
     if !split_ok {
@@ -532,9 +651,9 @@ fn check_split(
     })
 }
 
-/// Checks a view: a table has data, an empty view and a form none, and a form names a class of
-/// the model. `None` if an error was found, or if the data of a table cannot be followed for
-/// lack of a root (an error already reported).
+/// Checks a view: the data of a table, and the class of a form, if declared. Which keys each
+/// widget has was checked by serde. `None` if an error was found, or if the data of a table
+/// cannot be followed for lack of a root (an error already reported).
 fn check_view(
     view: &ViewDef,
     model: &Model,
@@ -542,23 +661,24 @@ fn check_view(
     errors: &mut Vec<ConfigError>,
 ) -> Option<CheckedView> {
     let id = view.id.clone();
-    let checked = match (&view.widget, &view.data) {
-        (Widget::Empty(_) | Widget::Form(_), Some(_)) => Err(ConfigError::UnexpectedData {
-            view: id,
-            widget: view.widget.kind(),
-        }),
-        (Widget::Empty(_), None) => Ok(CheckedView::Empty { id }),
-        // An abstract class is accepted: the objects shown will have a concrete subclass.
-        (Widget::Form(form), None) => match model.class_id(&form.class) {
-            Some(class) => Ok(CheckedView::Form { id, class }),
-            None => Err(ConfigError::UnknownFormClass {
-                view: id,
-                class: form.class.clone(),
-            }),
+    let checked = match &view.widget {
+        Widget::Empty(_) => Ok(CheckedView::Empty { id }),
+        Widget::Form(form) => match &form.class {
+            None => Ok(CheckedView::Form { id, class: None }),
+            // An abstract class is accepted: the objects shown will have a concrete subclass.
+            Some(name) => match model.class_id(name) {
+                Some(class) => Ok(CheckedView::Form {
+                    id,
+                    class: Some(class),
+                }),
+                None => Err(ConfigError::UnknownFormClass {
+                    view: id,
+                    class: name.clone(),
+                }),
+            },
         },
-        (Widget::Table(_), None) => Err(ConfigError::MissingData { view: id }),
-        (Widget::Table(_), Some(data)) => {
-            check_table_data(&id, data, model, root?).map(CheckedView::Table)
+        Widget::Table(table) => {
+            check_table_data(&id, &table.data, model, root?).map(CheckedView::Table)
         }
     };
     checked.map_err(|e| errors.push(e)).ok()

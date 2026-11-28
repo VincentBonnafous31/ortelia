@@ -4,9 +4,9 @@
 use std::sync::Arc;
 
 use ortelia_config::{
-    AppFile, CheckedApp, CheckedCell, CheckedContent, CheckedElement, CheckedGrid, CheckedView,
-    CheckedWidget, ConfigError, ConfigWarning, Content, Direction, Element, FieldDef, FormWidget,
-    PatternError, SortOrder, SourceFormat, SplitDef, TableWidget, ViewDef, Widget,
+    AppFile, CheckedApp, CheckedCell, CheckedChannel, CheckedContent, CheckedElement, CheckedGrid,
+    CheckedView, CheckedWidget, ConfigError, ConfigWarning, Content, Direction, Element, FieldDef,
+    FormWidget, PatternError, SortOrder, SourceFormat, SplitDef, TableWidget, ViewDef, Widget,
 };
 use ortelia_model::builder::DataPath;
 use ortelia_model::fragment::Shape;
@@ -50,11 +50,11 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.6", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.7", "id": "test", "name": "Test", "languages": ["fr"],
              "model": {{ "files": ["m.model.json"], "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
-                 "widget": {{ "_type_": "Table" }}, "data": "{data}" }} }} }}"#,
+                 "widget": {{ "_type_": "Table", "data": "{data}" }} }} }} }}"#,
         sources.join(", ")
     );
     AppFile::parse(&text).unwrap_or_else(|e| panic!("{e}\n{text}"))
@@ -72,7 +72,7 @@ fn parse_error(text: &str) -> String {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.6",
+  "formatVersion": "0.7",
   "id": "a",
   "name": "A",
   "model": { "files": ["m.model.json"], "root": "Racine" },
@@ -80,8 +80,8 @@ const VALID: &str = r#"{
     { "id": "s", "format": "json", "file": "s.json", "target": "/" }
   ],
   "languages": ["fr"],
-  "window": { "content": { "_type_": "View", "id": "v", "widget": { "_type_": "Table" },
-                           "data": "/annuaire/personnes" } }
+  "window": { "content": { "_type_": "View", "id": "v", "widget": { "_type_": "Table",
+                                                      "data": "/annuaire/personnes" } } }
 }"#;
 
 // --- Reading ---
@@ -147,15 +147,18 @@ fn application_of_the_directory() {
         [
             Content::View(ViewDef {
                 id: "personnes".into(),
-                widget: Widget::Table(TableWidget {}),
-                data: Some("/annuaire/personnes".into())
+                widget: Widget::Table(TableWidget {
+                    data: "/annuaire/personnes".into(),
+                    send: Some("personne".into()),
+                    receive: vec![]
+                }),
             }),
             Content::View(ViewDef {
                 id: "proprietes".into(),
                 widget: Widget::Form(FormWidget {
-                    class: "Personne".into()
+                    class: Some("Personne".into()),
+                    receive: vec!["personne".into()]
                 }),
-                data: None
             })
         ]
     );
@@ -164,8 +167,17 @@ fn application_of_the_directory() {
         checked.window.content.views()[1],
         &CheckedView::Form {
             id: "proprietes".into(),
-            class: personne
+            class: Some(personne)
         }
+    );
+    // Scenario "Canal de l'annuaire": one channel, from the table to the form.
+    assert_eq!(
+        checked.channels,
+        [CheckedChannel {
+            id: "personne".into(),
+            senders: vec!["personnes".into()],
+            receivers: vec!["proprietes".into()]
+        }]
     );
     let views = checked.window.content.table_views();
     assert_eq!(views.len(), 1);
@@ -207,7 +219,7 @@ fn application_of_the_directory() {
     assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
 }
 
-// --- Format 0.6: languages, window, content, presentations, labels ---
+// --- Format 0.7: languages, window, content, presentations, labels ---
 
 /// `VALID` with `languages` replaced.
 fn with_languages(languages: &str) -> String {
@@ -260,7 +272,7 @@ fn languages_and_window_are_required() {
 }
 
 const TABLE_CONTENT: &str = r#"{ "_type_": "View", "id": "personnes",
-    "widget": { "_type_": "Table" }, "data": "/annuaire/personnes" }"#;
+    "widget": { "_type_": "Table", "data": "/annuaire/personnes" } }"#;
 
 /// Scenario "Fenêtre de l'annuaire".
 #[test]
@@ -333,8 +345,11 @@ fn table_view() {
         app.window.content,
         Content::View(ViewDef {
             id: "personnes".into(),
-            widget: Widget::Table(TableWidget {}),
-            data: Some("/annuaire/personnes".into())
+            widget: Widget::Table(TableWidget {
+                data: "/annuaire/personnes".into(),
+                send: None,
+                receive: vec![]
+            }),
         })
     );
 }
@@ -366,9 +381,9 @@ fn form_view() {
         Content::View(ViewDef {
             id: "proprietes".into(),
             widget: Widget::Form(FormWidget {
-                class: "Personne".into()
+                class: Some("Personne".into()),
+                receive: vec![]
             }),
-            data: None
         })
     );
     let model = directory_model();
@@ -377,28 +392,27 @@ fn form_view() {
         checked.window.content.views()[1],
         &CheckedView::Form {
             id: "proprietes".into(),
-            class: model.class_id("Personne").expect("Personne")
+            class: Some(model.class_id("Personne").expect("Personne"))
         }
     );
     // A form is not a table view.
     assert_eq!(checked.window.content.table_views().len(), 1);
 }
 
-/// Scenario "Formulaire sans classe", and a key of too many.
+/// Scenario "Formulaire sans classe".
 #[test]
 fn form_without_class() {
     let without_class = FORM_CONTENT.replace(r#", "class": "Personne""#, "");
-    let message = parse_error(&with_window(&format!(
-        r#"{{ "content": {} }}"#,
-        split("", &[TABLE_CONTENT, &without_class])
-    )));
-    assert!(message.contains("`class`"), "{message}");
-    let extra = FORM_CONTENT.replace(r#""class""#, r#""data": "x", "class""#);
-    let message = parse_error(&with_window(&format!(
-        r#"{{ "content": {} }}"#,
-        split("", &[TABLE_CONTENT, &extra])
-    )));
-    assert!(message.contains("`data`"), "{message}");
+    let checked = with_content(&split("", &[TABLE_CONTENT, &without_class]))
+        .check(&directory_model())
+        .expect("check");
+    assert_eq!(
+        checked.window.content.views()[1],
+        &CheckedView::Form {
+            id: "proprietes".into(),
+            class: None
+        }
+    );
 }
 
 /// Scenario "Classe inconnue" (form view); an abstract class is accepted.
@@ -566,61 +580,90 @@ fn split_of_two_views() {
     );
 }
 
+/// The error of reading `VALID` whose window has the given content, as displayed.
+fn content_parse_error(content: &str) -> String {
+    parse_error(&with_window(&format!(r#"{{ "content": {content} }}"#)))
+}
+
+/// `content` with `key` added at the start of its widget: `"widget": { key, ...`.
+fn in_widget(content: &str, key: &str) -> String {
+    content.replace(r#""widget": { "#, &format!(r#""widget": {{ {key}, "#))
+}
+
+/// `content` with `key` added to the view, beside its widget.
+fn on_view(content: &str, key: &str) -> String {
+    content.replace(r#""widget""#, &format!(r#"{key}, "widget""#))
+}
+
 /// Scenario "Table sans données".
 #[test]
 fn table_without_data() {
     let without_data = TABLE_CONTENT.replace(r#", "data": "/annuaire/personnes""#, "");
-    let errors = content_errors(&without_data);
-    assert_eq!(
-        errors,
-        [ConfigError::MissingData {
-            view: "personnes".into()
-        }]
-    );
-    let message = errors[0].to_string();
-    assert!(
-        message.contains("`personnes`") && message.contains("`data`"),
-        "{message}"
-    );
+    let message = content_parse_error(&without_data);
+    assert!(message.contains("`data`"), "{message}");
 }
 
-/// Scenario "Vue vide avec des données".
+/// Scenarios "Vue vide avec des données", "Vue formulaire avec des données" and "Données sur
+/// la vue".
 #[test]
-fn empty_view_with_data() {
-    let with_data =
-        EMPTY_CONTENT.replace(r#""widget""#, r#""data": "/annuaire/personnes", "widget""#);
-    let errors = content_errors(&split("", &[TABLE_CONTENT, &with_data]));
-    assert_eq!(
-        errors,
-        [ConfigError::UnexpectedData {
-            view: "proprietes".into(),
-            widget: "empty"
-        }]
-    );
-    let message = errors[0].to_string();
-    assert!(
-        message.contains("`proprietes`") && message.contains("`data`"),
-        "{message}"
-    );
+fn data_beside_a_table() {
+    let data = r#""data": "/annuaire/personnes""#;
+    for content in [
+        in_widget(EMPTY_CONTENT, data),
+        in_widget(FORM_CONTENT, data),
+    ] {
+        let message = content_parse_error(&split("", &[TABLE_CONTENT, &content]));
+        assert!(message.contains("`data`"), "{message}");
+    }
+    // As in the format 0.6: the data on the view, beside a table without data.
+    let without_data = TABLE_CONTENT.replace(r#", "data": "/annuaire/personnes""#, "");
+    let message = content_parse_error(&on_view(&without_data, data));
+    assert!(message.contains("`data`"), "{message}");
 }
 
-/// Scenario "Vue formulaire avec des données".
+/// Scenarios "Formulaire qui envoie", "Widget vide qui reçoit" and "Canal déclaré sur la vue".
 #[test]
-fn form_view_with_data() {
-    let with_data =
-        FORM_CONTENT.replace(r#""widget""#, r#""data": "/annuaire/personnes", "widget""#);
-    let errors = content_errors(&split("", &[TABLE_CONTENT, &with_data]));
-    assert_eq!(
-        errors,
-        [ConfigError::UnexpectedData {
-            view: "proprietes".into(),
-            widget: "form"
-        }]
-    );
-    let message = errors[0].to_string();
+fn channels_according_to_the_widget() {
+    let send = r#""send": "personne""#;
+    let message = content_parse_error(&split("", &[TABLE_CONTENT, &in_widget(FORM_CONTENT, send)]));
+    assert!(message.contains("`send`"), "{message}");
+    let receive = r#""receive": ["personne"]"#;
+    let message = content_parse_error(&split(
+        "",
+        &[TABLE_CONTENT, &in_widget(EMPTY_CONTENT, receive)],
+    ));
+    assert!(message.contains("`receive`"), "{message}");
+    let message = content_parse_error(&on_view(TABLE_CONTENT, send));
+    assert!(message.contains("`send`"), "{message}");
+}
+
+/// A key refused in a widget is reported at a line of the object of this widget: serde reads
+/// the whole widget before `_type_` (design.md, Risks).
+#[test]
+fn refused_key_reported_in_its_widget() {
+    let content = r#"{ "_type_": "View", "id": "proprietes",
+        "widget": {
+            "_type_": "Form",
+            "send": "personne",
+            "class": "Personne"
+        } }"#;
+    let text = with_window(&format!(
+        r#"{{ "content": {} }}"#,
+        split("", &[TABLE_CONTENT, content])
+    ));
+    let line_of = |needle: &str| {
+        let at = text.find(needle).expect(needle);
+        text[..at].matches('\n').count() + 1
+    };
+    let first = line_of(r#""widget": {"#);
+    let last = line_of(r#""class": "Personne""#) + 1;
+    let ConfigError::Syntax { line, message, .. } = AppFile::parse(&text).expect_err("send") else {
+        panic!("a syntax error")
+    };
+    assert!(message.contains("`send`"), "{message}");
     assert!(
-        message.contains("`proprietes`") && message.contains("`data`"),
-        "{message}"
+        (first..=last).contains(&line),
+        "line {line}, widget {first} to {last}"
     );
 }
 
@@ -1164,6 +1207,7 @@ fn key_that_names_nothing() {
                 assert_eq!(lang, "fr");
                 key.as_str()
             }
+            other => panic!("{other}"),
         })
         .collect();
     assert_eq!(
@@ -1294,7 +1338,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.6", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.7", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax { line: 1, .. }),
         "{error}"
@@ -1306,16 +1350,16 @@ fn malformed_file() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("0.6", "0.5")).expect_err("0.5");
+    let error = AppFile::parse(&VALID.replace("0.7", "0.6")).expect_err("0.6");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.5".into()
+            found: "0.6".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.5`") && message.contains("`0.6`"),
+        message.contains("`0.6`") && message.contains("`0.7`"),
         "{message}"
     );
 }
@@ -2131,6 +2175,7 @@ fn unknown_keys(warnings: &[ConfigWarning]) -> Vec<&str> {
         .iter()
         .map(|w| match w {
             ConfigWarning::UnknownLabelKey { key, .. } => key.as_str(),
+            other => panic!("{other}"),
         })
         .collect()
 }
@@ -2187,4 +2232,227 @@ fn directory_opens_without_label_warning() {
         checked.labels.text("en", "Personne.identite"),
         Some("Identity")
     );
+}
+
+// --- Channels ---
+
+/// The application `VALID` with the given channels, and whose window has the given content.
+fn with_channels(channels: &[&str], content: &str) -> AppFile {
+    let channels: Vec<String> = channels
+        .iter()
+        .map(|id| format!(r#"{{ "id": "{id}" }}"#))
+        .collect();
+    let text = with_window(&format!(r#"{{ "content": {content} }}"#)).replace(
+        r#""languages": ["fr"],"#,
+        &format!(
+            r#""languages": ["fr"], "channels": [ {} ],"#,
+            channels.join(", ")
+        ),
+    );
+    AppFile::parse(&text).unwrap_or_else(|e| panic!("{e}\n{text}"))
+}
+
+/// The table of the persons, sending on `send` if given, and receiving `receive`.
+fn channel_table(id: &str, send: Option<&str>, receive: &[&str]) -> String {
+    let send = send.map_or(String::new(), |c| format!(r#", "send": "{c}""#));
+    let receive: Vec<String> = receive.iter().map(|c| format!(r#""{c}""#)).collect();
+    format!(
+        r#"{{ "_type_": "View", "id": "{id}", "widget": {{ "_type_": "Table",
+             "data": "/annuaire/personnes"{send}, "receive": [ {} ] }} }}"#,
+        receive.join(", ")
+    )
+}
+
+/// The form of `Personne`, receiving `receive`.
+fn channel_form(id: &str, receive: &[&str]) -> String {
+    let receive: Vec<String> = receive.iter().map(|c| format!(r#""{c}""#)).collect();
+    format!(
+        r#"{{ "_type_": "View", "id": "{id}", "widget": {{ "_type_": "Form",
+             "class": "Personne", "receive": [ {} ] }} }}"#,
+        receive.join(", ")
+    )
+}
+
+/// Scenario "Canal en double".
+#[test]
+fn duplicate_channel() {
+    let app = with_channels(
+        &["personne", "personne", "personne"],
+        &split(
+            "",
+            &[
+                &channel_table("personnes", Some("personne"), &[]),
+                &channel_form("proprietes", &["personne"]),
+            ],
+        ),
+    );
+    let errors = check_errors(&app, &directory_model());
+    assert_eq!(
+        errors,
+        [ConfigError::DuplicateChannel {
+            channel: "personne".into()
+        }]
+    );
+    assert!(
+        errors[0].to_string().contains("`personne`"),
+        "{}",
+        errors[0]
+    );
+}
+
+/// Scenario "Canal du nom d'une vue".
+#[test]
+fn channel_named_like_a_view() {
+    let app = with_channels(
+        &["personnes"],
+        &split(
+            "",
+            &[
+                &channel_table("personnes", Some("personnes"), &[]),
+                &channel_form("proprietes", &["personnes"]),
+            ],
+        ),
+    );
+    let checked = app.check(&directory_model()).expect("check");
+    assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
+}
+
+/// Scenario "Canal inconnu", for a sent and a received channel.
+#[test]
+fn unknown_channel() {
+    let app = with_channels(
+        &["personne"],
+        &split(
+            "",
+            &[
+                &channel_table("personnes", Some("persone"), &[]),
+                &channel_form("proprietes", &["personne", "personnes"]),
+            ],
+        ),
+    );
+    let errors = check_errors(&app, &directory_model());
+    assert_eq!(
+        errors,
+        [
+            ConfigError::UnknownChannel {
+                view: "personnes".into(),
+                channel: "persone".into()
+            },
+            ConfigError::UnknownChannel {
+                view: "proprietes".into(),
+                channel: "personnes".into()
+            }
+        ]
+    );
+    let message = errors[0].to_string();
+    assert!(
+        message.contains("`personnes`") && message.contains("`persone`"),
+        "{message}"
+    );
+}
+
+/// Scenario "Canal reçu deux fois".
+#[test]
+fn channel_received_twice() {
+    let app = with_channels(
+        &["personne"],
+        &split(
+            "",
+            &[
+                &channel_table("personnes", Some("personne"), &[]),
+                &channel_form("proprietes", &["personne", "personne", "personne"]),
+            ],
+        ),
+    );
+    let errors = check_errors(&app, &directory_model());
+    assert_eq!(
+        errors,
+        [ConfigError::DuplicateReceive {
+            view: "proprietes".into(),
+            channel: "personne".into()
+        }]
+    );
+    let message = errors[0].to_string();
+    assert!(
+        message.contains("`proprietes`") && message.contains("`personne`"),
+        "{message}"
+    );
+}
+
+/// Scenarios "Canaux lus" and "Widget sans canal": the routing table, in the order of the
+/// channels, then of the window.
+#[test]
+fn channels_read() {
+    let app = with_channels(
+        &["c1", "c2"],
+        &split(
+            "",
+            &[
+                &channel_table("t", Some("c1"), &["c1", "c2"]),
+                &channel_table("u", Some("c2"), &[]),
+                &channel_table("sans", None, &[]),
+            ],
+        ),
+    );
+    let Content::Split(split) = &app.window.content else {
+        panic!("a split")
+    };
+    let Content::View(t) = &split.children[0] else {
+        panic!("a view")
+    };
+    assert_eq!(t.widget.send(), Some("c1"));
+    assert_eq!(t.widget.receive(), ["c1", "c2"]);
+    let Content::View(without) = &split.children[2] else {
+        panic!("a view")
+    };
+    assert_eq!(without.widget.send(), None);
+    assert!(without.widget.receive().is_empty());
+
+    let checked = app.check(&directory_model()).expect("check");
+    assert_eq!(
+        checked.channels,
+        [
+            CheckedChannel {
+                id: "c1".into(),
+                senders: vec!["t".into()],
+                receivers: vec!["t".into()]
+            },
+            CheckedChannel {
+                id: "c2".into(),
+                senders: vec!["u".into()],
+                receivers: vec!["t".into()]
+            }
+        ]
+    );
+    assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
+}
+
+/// Scenarios "Canal sans émetteur", "Canal inutilisé" and "Canal sans récepteur".
+#[test]
+fn unused_channels() {
+    let app = with_channels(
+        &["personne", "station", "export"],
+        &split(
+            "",
+            &[
+                &channel_table("personnes", Some("export"), &[]),
+                &channel_form("proprietes", &["personne"]),
+            ],
+        ),
+    );
+    let checked = app.check(&directory_model()).expect("opens");
+    assert_eq!(
+        checked.warnings,
+        [
+            ConfigWarning::ChannelWithoutSender {
+                channel: "personne".into()
+            },
+            ConfigWarning::UnusedChannel {
+                channel: "station".into()
+            }
+        ]
+    );
+    for (warning, channel) in checked.warnings.iter().zip(["`personne`", "`station`"]) {
+        assert!(warning.to_string().contains(channel), "{warning}");
+    }
 }

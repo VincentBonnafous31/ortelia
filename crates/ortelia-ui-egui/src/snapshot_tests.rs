@@ -45,7 +45,8 @@ fn main_window() {
 }
 
 /// The form of the annuaire showing Dupont, the split moved so that the form has 60 % of the
-/// width: enough for its two columns, at the size of the snapshots.
+/// width (enough for its two columns, at the size of the snapshots), then Dupont selected by the
+/// intent of a click on his row: the row is highlighted, and the form shows him.
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
@@ -53,11 +54,12 @@ fn main_window() {
 )]
 fn form() {
     let _lock = lock_app_tests();
-    let mut state = show(directory(), "Dupont");
+    let mut state = directory();
     state.dispatch(Intent::SplitResized {
         split: "principal".into(),
         shares: vec![0.4, 0.6],
     });
+    let state = show(state, "Dupont");
     // The tiles are built from the parts of the state, as at the opening after the session.
     let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
     harness.run();

@@ -1,6 +1,6 @@
 {
   "$schema": "../../schemas/app.schema.json",
-  "formatVersion": "0.6",
+  "formatVersion": "0.7",
   "id": "annuaire",
   "name": "Annuaire des personnes",
   "languages": ["fr", "en"],
@@ -64,6 +64,8 @@
     }
   ],
 
+  "channels": [ { "id": "personne" } ],
+
   "presentations": [
     {
       "class": "Personne",
@@ -115,13 +117,12 @@
         {
           "_type_": "View",
           "id": "personnes",
-          "widget": { "_type_": "Table" },
-          "data": "/annuaire/personnes"
+          "widget": { "_type_": "Table", "data": "/annuaire/personnes", "send": "personne" }
         },
         {
           "_type_": "View",
           "id": "proprietes",
-          "widget": { "_type_": "Form", "class": "Personne" }
+          "widget": { "_type_": "Form", "class": "Personne", "receive": ["personne"] }
         }
       ]
     }

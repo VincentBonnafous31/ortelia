@@ -1,6 +1,6 @@
 # Architecture en couches : une interface interchangeable
 
-*2026-11-23. Proposé, à valider. Objectif fixé par le porteur du projet : séparer fortement les couches modèle et service, pour pouvoir remplacer l'interface (egui ↔ GPUI), voire disposer de deux implémentations et choisir laquelle utiliser. Questions Q18 à Q20 tranchées le même jour : egui est la seule interface réalisée, sans essai comparatif (§ 8). Complété le 2026-11-25 : lecture des données (§ 9, D28 à D30), puis fragment, Document et sources (D30 révisée, D31, D32).*
+*2026-11-23. Proposé, à valider. Objectif fixé par le porteur du projet : séparer fortement les couches modèle et service, pour pouvoir remplacer l'interface (egui ↔ GPUI), voire disposer de deux implémentations et choisir laquelle utiliser. Questions Q18 à Q20 tranchées le même jour : egui est la seule interface réalisée, sans essai comparatif (§ 8). Complété le 2026-11-25 : lecture des données (§ 9, D28 à D30), puis fragment, Document et sources (D30 révisée, D31, D32) ; le 2026-11-28 : événements entre widgets (§ 10, D33 à D35).*
 
 ---
 
@@ -214,3 +214,33 @@ Même sans seconde interface, la couche de présentation reste utile : elle se t
   - `model.root` désigne la classe de la racine ; chaque source a pour cible une branche, `/` ou `/r1/…/rn`, vérifiée contre le modèle avant toute lecture.
   - À l'ouverture, la racine et le squelette (les objets intermédiaires des cibles) sont créés dans une première transaction, puis chaque source est lue et greffée sur sa branche, dans l'ordre de `app.json`, en une transaction par source.
   - Deux sources n'alimentent jamais la même branche, ni une branche à l'intérieur de l'autre. Une source en échec n'empêche pas l'ouverture : sa branche reste vide, et son état donne ses erreurs.
+
+## 10. Événements entre widgets : le broker
+
+*2026-11-28, changement `broker-selection`.*
+
+La sélection d'une table doit atteindre le formulaire qui la montre, sans que l'un connaisse l'autre. Plus tard, d'autres événements suivront le même chemin : « centrer sur » ou « zoomer sur » avec la carte.
+
+**La vue n'est que le conteneur de son widget.** Dans `app.json`, une vue n'a que son identifiant et son widget ; le widget porte toutes ses clés : ses données (`data` d'une table), ses canaux (`send`, `receive`) et, pour un formulaire, sa classe. C'est le widget qui envoie et reçoit. Une table placée un jour dans un formulaire aura ainsi ses données et ses canaux comme celle d'une vue. Dans ce changement, seul le widget d'une vue envoie ou reçoit, et il est désigné par l'identifiant de sa vue ; un widget de champ ajoutera le chemin du champ à cette adresse, sans changer le principe.
+
+**Des canaux nommés, déclarés dans `app.json`.** `channels` liste les canaux ; un widget envoie sur un canal et en reçoit plusieurs. La vérification construit la table de routage : pour chaque canal, les widgets qui y envoient et ceux qui le reçoivent, dans l'ordre de la fenêtre. Deux couples maître-détail sur deux canaux ne se gênent pas.
+
+**Un événement générique.** Un type et une liste d'objets, désignés par leur identifiant interne (jamais réutilisé). Le seul type est `Select` : il porte toute la sélection du widget qui l'envoie, dans l'ordre de la liste du document, et une liste vide l'efface. L'événement ne nomme pas sa source : un widget qui reçoit n'a pas à savoir qui envoie.
+
+**Une livraison sans observateurs.** Comme pour le Document (D31), aucun abonnement de l'interface, aucun rappel. La présentation possède toutes les vues : elle livre l'événement pendant le traitement de l'intention (ou de la révision du document) qui l'a produit, à chaque widget qui reçoit le canal, sauf à l'émetteur. En Java, ce serait un bus d'événements synchrone dont la liste d'abonnés vient de la configuration.
+
+**Pas de renvoi.** Recevoir ne rend rien : un widget qui applique un événement n'en envoie pas, ni sur le même canal, ni sur un autre. Deux tables qui envoient et reçoivent le même canal restent synchronisées sans boucle.
+
+**L'interface transmet le geste, pas la sélection.** L'esquisse du § 3 (`Select { view, objects }`) faisait calculer la sélection par l'interface. L'intention transmet le clic (avec Ctrl et Maj) ou la flèche ; l'ancre, la plage et le basculement restent dans la présentation, testés sans fenêtre.
+
+**Les formulaires restent déclarés par classe**, dans `presentations`, et toutes les vues qui montrent le formulaire d'une classe le partagent. Un formulaire sans classe déclarée prend celui de la classe de l'objet reçu ; les formulaires de toutes les classes concrètes sont alors construits à l'ouverture, pour que leurs libellés manquants soient signalés au lancement.
+
+**Décisions**
+
+- **D33.** Un broker sans état, à canaux nommés déclarés dans `app.json`.
+  - Un événement a un type et des objets ; `Select` porte toute la sélection de son émetteur.
+  - La présentation le livre tout de suite, à chaque widget qui reçoit le canal sauf à l'émetteur, dans l'ordre de la fenêtre, sans observateurs ni file d'attente.
+  - Un widget qui reçoit n'envoie rien ; un widget sans canal d'envoi n'envoie rien.
+  - Le broker ne garde aucun événement. Le dernier événement de chaque canal, utile aux actions et aux vues ouvertes en cours de session, viendra avec elles.
+- **D34.** La vue est le conteneur de son widget : le widget porte ses données et ses canaux, et c'est lui qui envoie et reçoit.
+- **D35.** Les formulaires sont déclarés par classe et partagés par les vues qui les montrent ; un formulaire sans classe suit la classe de l'objet montré.

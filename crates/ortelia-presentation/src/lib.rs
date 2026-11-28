@@ -9,6 +9,7 @@
 //! [`AppState::dispatch`] of each intent. Reading and writing apart: the interface never holds
 //! a reference to the state while changing it, which is what the borrow checker of Rust asks.
 
+pub mod broker;
 pub mod fold;
 pub mod form;
 pub mod format;
@@ -23,6 +24,7 @@ use std::path::{Path, PathBuf};
 use ortelia_config::{MAX_WINDOW_SIZE, MIN_WINDOW_SIZE};
 use ortelia_service::app::{AppContext, OpenError, SourceError, SourceStatus};
 
+pub use broker::{Event, EventKind};
 pub use form::{FieldCell, FieldKind, FieldValue, FormCell, FormGrid, FormRef};
 pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};
@@ -33,6 +35,7 @@ pub use ortelia_config::{Align, Direction, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH};
 pub use ortelia_model::store::ObjectId;
 pub use table::{Column, TableIntent, TableRef, TableView};
 
+use broker::Broker;
 use labels::LabelLookup;
 use layout::ViewContent;
 use session::{ContainerSession, SessionFile, SplitSession, ViewSession, WindowSession};
@@ -176,6 +179,8 @@ struct OpenedApp {
     context: AppContext,
     /// The splits and views of the window, with the tables.
     layout: LayoutNode,
+    /// The routes of the events between the widgets of the views.
+    broker: Broker,
 }
 
 impl AppState {
@@ -228,7 +233,10 @@ impl AppState {
         }
         let mut restored = 0;
         let mut restored_containers = 0;
-        if let Some(OpenedApp { context, layout }) = &mut self.app {
+        if let Some(OpenedApp {
+            context, layout, ..
+        }) = &mut self.app
+        {
             // Two fields borrowed apart: the model read, the tables changed.
             let model = context.document().model();
             for view in layout.views_mut() {
@@ -400,7 +408,11 @@ impl AppState {
                 height: window.height.map_or(DEFAULT_SIZE.1, |h| h as f32),
             },
             dialog: (!source_errors.is_empty()).then_some(DialogKind::SourcesFailed),
-            app: Some(OpenedApp { context, layout }),
+            app: Some(OpenedApp {
+                broker: Broker::new(&app.channels),
+                context,
+                layout,
+            }),
             open_errors: Vec::new(),
             source_errors,
             warnings,
@@ -421,17 +433,29 @@ impl AppState {
         &self.window
     }
 
-    /// Brings the indexes up to date, at the beginning of a frame.
+    /// Brings the indexes up to date, at the beginning of a frame. A table whose selection lost
+    /// objects removed from the document sends its new selection.
     pub fn prepare(&mut self) {
-        if let Some(app) = &mut self.app {
-            // `AppContext` and the layout are two fields: borrowed apart, one shared and the
-            // other mutable.
-            let document = app.context.document();
-            for view in app.layout.views_mut() {
-                if let ViewContent::Table(table) = &mut view.content {
-                    table.prepare(document);
-                }
+        let Some(OpenedApp {
+            context,
+            layout,
+            broker,
+        }) = &mut self.app
+        else {
+            return;
+        };
+        // Three fields borrowed apart: the document read, the layout changed, the broker read.
+        let document = context.document();
+        // All the tables first, then the events: a table that receives one has its list up to
+        // date. (The loop holds every view mutably: nothing could be delivered within it.)
+        let mut events = Vec::new();
+        for view in layout.views_mut() {
+            if let Some(event) = view.prepare(document) {
+                events.push((view.id().to_owned(), event));
             }
+        }
+        for (source, event) in events {
+            broker::publish(layout, broker, document.store(), &source, &event);
         }
     }
 
@@ -454,19 +478,19 @@ impl AppState {
         })
     }
 
-    /// Gives the form view `view` the object to show, or none. `false`, and nothing changed,
-    /// if the window has no view `view`, or if it is not a form. The entry point of the broker
-    /// of the selection, which will call it; until then, only the tests do. An object of
-    /// another class than the one of the view is accepted, and not shown.
-    pub fn set_form_object(&mut self, view: &str, object: Option<ObjectId>) -> bool {
-        if let Some(app) = &mut self.app
-            && let Some(view) = app.layout.view_mut(view)
-            && let ViewContent::Form(form) = &mut view.content
-        {
-            form.set_object(object);
-            return true;
-        }
-        false
+    /// Delivers `event` on the channel `channel`, as if a widget outside the window had sent
+    /// it: for the tests, which send events no widget produces (the object `Annuaire`).
+    #[cfg(test)]
+    pub(crate) fn publish_on(&mut self, channel: &str, event: &broker::Event) {
+        let app = self.app.as_mut().expect("an application");
+        let channel = app.broker.channel(channel).expect("a channel").clone();
+        broker::deliver(
+            &mut app.layout,
+            app.context.document().store(),
+            &channel,
+            None,
+            event,
+        );
     }
 
     /// The dialog shown over the window, if any.
@@ -515,13 +539,27 @@ impl AppState {
     pub fn dispatch(&mut self, intent: Intent) {
         match intent {
             Intent::Table { view, intent } => {
+                let Some(OpenedApp {
+                    context,
+                    layout,
+                    broker,
+                }) = &mut self.app
+                else {
+                    return;
+                };
                 // `if let` chained with `&&` (Rust 2024): each step goes on only if the
-                // previous one matched.
-                if let Some(app) = &mut self.app
-                    && let Some(view) = app.layout.view_mut(&view)
-                    && let ViewContent::Table(table) = &mut view.content
+                // previous one matched. The borrow of the table ends with the block, before the
+                // event is delivered to the other views.
+                let event = if let Some(node) = layout.view_mut(&view)
+                    && let ViewContent::Table(table) = &mut node.content
                 {
-                    table.apply(intent);
+                    table.apply(intent)
+                } else {
+                    None
+                };
+                // Delivered now, before any other intent.
+                if let Some(event) = event {
+                    broker::publish(layout, broker, context.document().store(), &view, &event);
                 }
             }
             Intent::SplitResized { split, shares } => {
