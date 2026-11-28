@@ -15,11 +15,19 @@ La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et
 
 #### Scenario: Clés du schéma de `app.json`
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** il décrit les clés `$schema`, `formatVersion`, `id`, `name`, `languages`, `labels`, `model`, `sources`, `presentations` et `window`, et une source y a les clés obligatoires `id`, `format`, `file` et `target`
+- **THEN** il décrit les clés `$schema`, `formatVersion`, `id`, `name`, `languages`, `labels`, `model`, `sources`, `channels`, `presentations` et `window`, une source y a les clés obligatoires `id`, `format`, `file` et `target`, et un canal la clé obligatoire `id`
 
 #### Scenario: Contenu polymorphe de la fenêtre
 - **WHEN** on lit `schemas/app.schema.json`
 - **THEN** le contenu de la fenêtre y est décrit comme un objet dont `_type_` vaut `View` ou `Split`, les enfants d'un split comme des contenus de ce même type, et le widget d'une vue comme un objet dont `_type_` vaut `Table`, `Empty` ou `Form`
+
+#### Scenario: Clés d'une vue et de ses widgets
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** il y décrit :
+  - une vue, avec les seules clés `_type_`, `id` et `widget` ;
+  - le widget `Table`, avec la clé obligatoire `data`, un texte, et deux clés facultatives, `send`, un texte, et `receive`, une liste de textes ;
+  - le widget `Form`, avec deux clés facultatives, `class` et `receive` ;
+  - le widget `Empty`, sans autre clé que `_type_`.
 
 #### Scenario: Direction d'un split
 - **WHEN** on lit `schemas/app.schema.json`
