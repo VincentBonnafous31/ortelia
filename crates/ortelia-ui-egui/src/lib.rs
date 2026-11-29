@@ -4,6 +4,7 @@
 //! Each frame: the presentation prepares its indexes, the window is drawn from the state (read
 //! only), and the intents gathered while drawing are dispatched to the state afterwards.
 
+mod calendar;
 mod dialogs;
 mod form;
 mod layout;

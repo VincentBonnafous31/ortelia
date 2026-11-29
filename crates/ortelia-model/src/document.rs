@@ -220,10 +220,11 @@ impl Document {
     }
 }
 
-/// `true` if two values are the same. Floats are compared by their bits rather than by `==`, which
+/// `true` if two values are the same, as the document compares them before recording a change
+/// (and a form before counting one). Floats are compared by their bits rather than by `==`, which
 /// says `0.0 == -0.0` (a change would be lost) and `NaN != NaN` (a set without effect would be
 /// recorded).
-fn same_value(a: &Value<'_>, b: &Value<'_>) -> bool {
+pub fn same_value(a: &Value<'_>, b: &Value<'_>) -> bool {
     match (a, b) {
         (Value::Float(x), Value::Float(y)) => x.to_bits() == y.to_bits(),
         _ => a == b,

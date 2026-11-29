@@ -92,6 +92,9 @@ pub(crate) struct Recorder {
     pub(crate) state: AppState,
     pub(crate) layout: Option<LayoutTiles>,
     pub(crate) intents: Vec<Intent>,
+    /// `true`: the intents are also dispatched after each frame, as `OrteliaApp` does, for the
+    /// tests of an interaction over several frames (several characters typed).
+    pub(crate) dispatch: bool,
 }
 
 /// A harness that draws the main window of `state` and records its intents.
@@ -107,18 +110,45 @@ pub(crate) fn recorder_of(
     builder: egui_kittest::HarnessBuilder<Recorder>,
     state: AppState,
 ) -> Harness<'static, Recorder> {
+    harness_of(builder, state, false)
+}
+
+/// A harness of `builder` like [`recorder_of`], which also dispatches the intents after each
+/// frame, as the executable does.
+pub(crate) fn dispatcher_of(
+    builder: egui_kittest::HarnessBuilder<Recorder>,
+    state: AppState,
+) -> Harness<'static, Recorder> {
+    harness_of(builder, state, true)
+}
+
+fn harness_of(
+    builder: egui_kittest::HarnessBuilder<Recorder>,
+    state: AppState,
+    dispatch: bool,
+) -> Harness<'static, Recorder> {
     builder.build_eframe(|_cc| Recorder {
         layout: LayoutTiles::of(&state),
         state,
         intents: Vec::new(),
+        dispatch,
     })
 }
 
-/// Draws as `OrteliaApp` does, but records the intents instead of dispatching them.
+/// Draws as `OrteliaApp` does, but records the intents, and dispatches them only with
+/// `dispatch`.
 impl eframe::App for Recorder {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.state.prepare();
         let intents = draw_main_window(ui, &self.state, self.layout.as_mut());
+        if self.dispatch {
+            for intent in &intents {
+                self.state.dispatch(intent.clone());
+            }
+            if !intents.is_empty() {
+                ui.ctx().request_repaint();
+            }
+        }
         self.intents.extend(intents);
     }
 }
@@ -551,6 +581,7 @@ fn window_recorder(state: AppState) -> Harness<'static, Recorder> {
                 state,
                 layout: None,
                 intents: Vec::new(),
+                dispatch: false,
             },
         )
 }
@@ -755,4 +786,35 @@ fn idle_table_emits_no_intent() {
         "{:?}",
         harness.state().intents
     );
+}
+
+/// The field of label `label` of a form, found in its grid by the cell of its label.
+pub(crate) fn form_field<'a>(
+    form: ortelia_presentation::FormRef<'a>,
+    label: &str,
+) -> &'a ortelia_presentation::FieldCell {
+    use ortelia_presentation::{FieldCell, FormCell, FormGrid};
+    fn find<'a>(grid: &'a FormGrid, label: &str) -> Option<&'a FieldCell> {
+        grid.cells.iter().find_map(|cell| match cell {
+            FormCell::Widget(field) => match &grid.cells[field.label_cell()] {
+                FormCell::Label(text) if text == label => Some(field),
+                _ => None,
+            },
+            FormCell::Group { grid, .. } => find(grid, label),
+            _ => None,
+        })
+    }
+    find(form.form().expect("a form"), label).unwrap_or_else(|| panic!("no field {label}"))
+}
+
+/// The intent that `make` gives for the field of label `label` of the form `proprietes`.
+pub(crate) fn field_intent(
+    state: &AppState,
+    label: &str,
+    make: impl Fn(ortelia_presentation::FormRef<'_>, &ortelia_presentation::FieldCell) -> Intent,
+) -> Intent {
+    let Some(ViewRef::Form(form)) = state.view("proprietes") else {
+        panic!("the form view")
+    };
+    make(form, form_field(form, label))
 }

@@ -181,7 +181,19 @@ Contenu :
 - Après Appliquer, la table se met à jour (notification de l'incrément 1).
 - Indicateur « modifié » et enregistrement du fichier JSON.
 
-**Fini quand** : on sélectionne une personne, on la modifie, on applique, la table montre la modification, on enregistre ; le fichier relu contient la modification.
+L'incrément est découpé en deux changements OpenSpec :
+1. `edition-formulaire` : la copie de travail du formulaire, la saisie dans ses widgets, Appliquer et Annuler, le calendrier, la boîte des modifications non appliquées ;
+2. `enregistrement` : l'écriture du fichier JSON, l'indicateur « modifié » et la question à la fermeture d'une application modifiée.
+
+Contenu :
+- Édition dans le formulaire. **Fait** (changement `edition-formulaire`) :
+  - le formulaire tient une copie de travail de l'objet montré, qui ne retient que les valeurs changées : un champ non modifié suit la révision du document ; boutons Appliquer et Annuler sous le formulaire, hors de sa zone de défilement, grisés tant que la copie est identique à l'objet ; Appliquer écrit les champs modifiés en une seule transaction, et la table se recalcule (tri, filtre) en gardant sa sélection ;
+  - les huit widgets de champ deviennent modifiables ; le texte d'un nombre, d'une date ou d'une date-heure est lu au départ du champ ou à Entrée, selon la langue (virgule ou point en français) et le motif du champ s'il est réversible, sinon celui de la langue ; un texte illisible revient à la valeur de la copie, sans message ; pas de validation (incrément 6) ;
+  - calendrier propre à Ortelia, dans la langue courante : mois et année en listes, mois voisins, jour de la date marqué ; celui d'egui_extras est écarté, ses textes étant en anglais ;
+  - une autre sélection reçue avec une copie modifiée ouvre la boîte « Modifications non appliquées » (Appliquer ou Abandonner), qu'Échap ne ferme pas ; la copie est gardée au changement de langue, abandonnée à la fermeture ;
+  - captures `form`, `main_window` et `main_window_en` renouvelées, nouvelles captures `unapplied_changes` et `date_picker`.
+
+**Fini quand** : on sélectionne une personne, on la modifie, on applique, la table montre la modification, on enregistre ; le fichier relu contient la modification. **Rempli jusqu'à « la table montre la modification »** par `edition-formulaire` ; l'enregistrement reste à faire (`enregistrement`).
 
 ---
 

@@ -3,7 +3,7 @@
 use egui::{Id, Layout};
 use ortelia_presentation::{DialogViewModel, Intent};
 
-/// Draws a modal dialog; gives the intent of its button when it is clicked, or the closing of
+/// Draws a modal dialog; gives the intent of a button when it is clicked, or the closing of
 /// the dialog when the user presses Escape or clicks outside (the presentation decides whether
 /// it closes).
 pub(crate) fn draw_dialog(ctx: &egui::Context, dialog: &DialogViewModel<'_>) -> Option<Intent> {
@@ -23,9 +23,12 @@ pub(crate) fn draw_dialog(ctx: &egui::Context, dialog: &DialogViewModel<'_>) -> 
                 }
             });
         ui.separator();
+        // Right to left: the last button first, so that they read from left to right.
         ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button(dialog.button).clicked() {
-                intent = Some(dialog.button_intent.clone());
+            for button in dialog.buttons.iter().rev() {
+                if ui.button(button.text).clicked() {
+                    intent = Some(button.intent.clone());
+                }
             }
         });
     });

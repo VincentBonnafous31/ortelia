@@ -101,7 +101,7 @@ Le titre d'un groupe et un texte fixe SHALL être le texte de leur clé dans la 
 - **THEN** il affiche `#Personne.aide#`
 
 ### Requirement: Valeurs de l'objet montré
-Le widget d'un champ SHALL montrer la valeur de son attribut dans l'objet montré, formatée selon les règles de `value-formats`, avec le format de date du widget s'il en déclare un. Une zone de texte SHALL garder les sauts de ligne de la valeur.
+Le widget d'un champ SHALL montrer la valeur de son attribut dans la copie de travail de l'objet montré (voir `form-editing`), identique à l'objet tant qu'elle n'est pas modifiée, formatée selon les règles de `value-formats`, avec le format de date du widget s'il en déclare un et s'il est réversible, sinon avec le format par défaut de la langue. Une zone de texte SHALL garder les sauts de ligne de la valeur.
 
 #### Scenario: Personne Dupont
 - **WHEN** la vue `proprietes` de l'annuaire montre la personne `Dupont`, la langue courante étant `fr`
@@ -118,6 +118,10 @@ Le widget d'un champ SHALL montrer la valeur de son attribut dans l'objet montr�
 #### Scenario: Texte sur une ligne
 - **WHEN** l'objet montré a pour `notes` `Ligne 1\nLigne 2`, dans un `TextField`
 - **THEN** le champ affiche `Ligne 1 Ligne 2`
+
+#### Scenario: Format de date non réversible
+- **WHEN** la langue courante est `fr`, et que le champ `date_naissance` de `Dupont` a pour format `MMMM yyyy`, sans jour
+- **THEN** le champ affiche `12/03/1985`, au format par défaut du français
 
 ### Requirement: Booléen dans une case
 Une case à cocher SHALL être cochée pour vrai et décochée pour faux. Pour un attribut sans valeur, elle SHALL être dans l'état indéterminé.
@@ -172,11 +176,15 @@ Le widget `Form` d'une vue, quand il reçoit un événement `Select`, SHALL mont
 - **THEN** le formulaire est vide
 
 ### Requirement: Valeurs à jour
-Les valeurs montrées SHALL être celles de la révision courante du document : une modification de l'objet montré SHALL apparaître à l'image suivante.
+Les valeurs montrées SHALL être celles de la révision courante du document pour chaque champ que la copie de travail n'a pas modifié : une modification de l'objet montré SHALL apparaître à l'image suivante dans ces champs. Un champ modifié dans la copie SHALL garder la valeur de la copie.
 
 #### Scenario: Prénom modifié
 - **WHEN** la vue `proprietes` montre la personne `Dupont`, puis une transaction du document change son `prenom` en `Marie-Anne`
 - **THEN** à l'image suivante, le champ `prenom` vaut `Marie-Anne`
+
+#### Scenario: Champ modifié dans la copie
+- **WHEN** la vue `proprietes` montre la personne `Dupont`, que la copie a `Anne` pour `prenom`, puis qu'une transaction du document change le `prenom` de `Dupont` en `Marie-Anne` et son `nom` en `Durand`
+- **THEN** à l'image suivante, le champ `prenom` vaut `Anne`, et le champ `nom` vaut `Durand`
 
 ### Requirement: Affichage du formulaire
 L'interface SHALL afficher les libellés, les valeurs, les cases, les listes, les boutons radio, les titres des groupes, les séparateurs et les textes fixes fournis par la présentation. Chaque widget SHALL être relié à son libellé, pour l'accessibilité.
@@ -203,17 +211,6 @@ L'interface SHALL dessiner chaque cellule dans sa colonne et sa ligne : à la po
 #### Scenario: Groupe dans son cadre
 - **WHEN** dans un test sans écran, la vue `proprietes` de l'annuaire montre la personne `Dupont`
 - **THEN** le titre `Identité` est au-dessus du champ de libellé `Nom`, et le champ de libellé `Enfants`, hors du groupe, est sous le champ de libellé `Né le`
-
-### Requirement: Lecture seule
-Les widgets du formulaire SHALL NOT permettre de modifier une valeur : le texte d'un champ peut être sélectionné, mais ni saisi, ni effacé ; les cases, les listes et les boutons radio SHALL être désactivés. L'interface SHALL NOT émettre d'intention depuis le formulaire.
-
-#### Scenario: Saisie dans un champ
-- **WHEN** dans un test sans écran, la vue `proprietes` montre la personne `Dupont`, et l'on clique dans le champ de libellé `Nom` puis tape `x`
-- **THEN** le champ vaut toujours `Dupont`, et l'interface n'émet aucune intention
-
-#### Scenario: Clic sur une case
-- **WHEN** dans un test sans écran, la vue `proprietes` montre la personne `Dupont`, et l'on clique sur la case de libellé `Contact`
-- **THEN** la case est toujours cochée, et l'interface n'émet aucune intention
 
 ### Requirement: Défilement du formulaire
 Quand le formulaire est plus haut que sa vue, l'interface SHALL permettre de le faire défiler verticalement. Quand la vue est plus étroite que la largeur minimale du formulaire, elle SHALL permettre de le faire défiler horizontalement.

@@ -114,6 +114,21 @@ pub enum Message<'a> {
     },
     MenuView,
     MenuLanguage,
+    /// The dialog of the unapplied changes of a form: its title and its text.
+    UnappliedChanges,
+    UnappliedChangesText,
+    /// The buttons of a form, and that of the dialog of the unapplied changes.
+    Apply,
+    Cancel,
+    Discard,
+    /// The names, for the accessibility, of the buttons of the calendar.
+    Calendar,
+    PreviousMonth,
+    NextMonth,
+    CalendarMonth,
+    CalendarYear,
+    /// The name, for the accessibility, of the empty entry of a list.
+    NoValue,
     MissingLabel {
         key: &'a str,
         lang: &'a str,
@@ -152,6 +167,17 @@ impl Message<'_> {
             Message::WarningCount { .. } => "status-warnings",
             Message::MenuView => "menu-view",
             Message::MenuLanguage => "menu-language",
+            Message::UnappliedChanges => "dialog-unapplied-changes",
+            Message::UnappliedChangesText => "dialog-unapplied-changes-text",
+            Message::Apply => "button-apply",
+            Message::Cancel => "button-cancel",
+            Message::Discard => "button-discard",
+            Message::Calendar => "calendar-open",
+            Message::PreviousMonth => "calendar-previous-month",
+            Message::NextMonth => "calendar-next-month",
+            Message::CalendarMonth => "calendar-month",
+            Message::CalendarYear => "calendar-year",
+            Message::NoValue => "choice-none",
             Message::MissingLabel { .. } => "missing-label",
             Message::SourceLine { .. } => "source-line",
             Message::MoreErrors { .. } => "source-more-errors",
@@ -187,7 +213,18 @@ impl Message<'_> {
             | Message::FilterHint
             | Message::ClearFilter
             | Message::MenuView
-            | Message::MenuLanguage => {}
+            | Message::MenuLanguage
+            | Message::UnappliedChanges
+            | Message::UnappliedChangesText
+            | Message::Apply
+            | Message::Cancel
+            | Message::Discard
+            | Message::Calendar
+            | Message::PreviousMonth
+            | Message::NextMonth
+            | Message::CalendarMonth
+            | Message::CalendarYear
+            | Message::NoValue => {}
         }
         args
     }

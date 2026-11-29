@@ -133,7 +133,7 @@ fn application_that_does_not_open_in_the_saved_language() {
     let state = AppState::open_with_session(&app_file(&dir), &langs(&["fr-FR"]));
     let dialog = state.dialog().expect("dialog");
     assert_eq!(dialog.title, "Cannot open the application");
-    assert_eq!(dialog.button, "Quit");
+    assert_eq!(dialog.buttons[0].text, "Quit");
     assert_eq!(state.language(), None);
     state.save_session();
     assert_eq!(
@@ -364,7 +364,10 @@ fn warnings_dialog_in_english() {
     assert_eq!(state.status_bar(), Some("⚠ 2 warnings"));
     state.dispatch(Intent::ShowWarnings);
     let dialog = state.dialog().expect("dialog");
-    assert_eq!((dialog.title, dialog.button), ("Warnings", "Close"));
+    assert_eq!(
+        (dialog.title, dialog.buttons[0].text),
+        ("Warnings", "Close")
+    );
     assert_eq!(dialog.lines[0], "missing label: `Personne.prenom` (en)");
 }
 
@@ -382,7 +385,7 @@ fn dialogs_in_english() {
     let (_dir, state) = opened_in_english(r#"[ { "nom": "#);
     let dialog = state.dialog().expect("dialog");
     assert_eq!(dialog.title, "Some data could not be loaded");
-    assert_eq!(dialog.button, "Continue");
+    assert_eq!(dialog.buttons[0].text, "Continue");
     assert!(
         dialog.lines[0].starts_with("source `personnes`: "),
         "{:?}",
@@ -449,7 +452,7 @@ fn catalog_of_the_current_language() {
     let dir = directory_in(&["fr-CA", "en"]);
     let state = open_dir(&dir);
     assert_eq!(state.language(), Some("fr-CA"));
-    assert_eq!(state.dialog().expect("dialog").button, "Continuer");
+    assert_eq!(state.dialog().expect("dialog").buttons[0].text, "Continuer");
 
     // The English labels, under `de`: present, without warning.
     let dir = directory_in(&["fr", "de"]);

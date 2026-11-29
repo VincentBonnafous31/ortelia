@@ -17,6 +17,22 @@ dialog-more = … and { $count } more
 filter-hint = Filter
 filter-clear = Clear the filter
 
+## Form
+
+button-apply = Apply
+button-cancel = Cancel
+button-discard = Discard
+dialog-unapplied-changes = Unapplied changes
+dialog-unapplied-changes-text = The changes in the form have not been applied.
+# The names of the buttons of the calendar, for the accessibility.
+calendar-open = Calendar
+calendar-previous-month = Previous month
+calendar-next-month = Next month
+calendar-month = Month
+calendar-year = Year
+# The name, for the accessibility, of the empty entry of a list, which removes the value.
+choice-none = No value
+
 ## Status bar
 
 status-warnings = { $count ->

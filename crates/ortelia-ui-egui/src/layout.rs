@@ -149,8 +149,11 @@ impl Behavior<Pane> for LayoutBehavior<'_> {
                         .into_iter()
                         .map(|intent| Intent::table(&pane.view, intent)),
                 ),
-                // A form emits no intent: its widgets cannot change a value.
-                Some(ViewRef::Form(view)) => form::draw_form_view(ui, view),
+                // The intents of the form are addressed to its view already.
+                Some(ViewRef::Form(view)) => {
+                    self.intents
+                        .extend(form::draw_form_view(ui, view, self.state.texts()))
+                }
                 // An empty view draws nothing.
                 Some(ViewRef::Empty) | None => {}
             }

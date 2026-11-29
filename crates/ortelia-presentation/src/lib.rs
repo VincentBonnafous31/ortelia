@@ -28,13 +28,18 @@ use ortelia_model::message::{ToUserMessage, UserMessage};
 use ortelia_service::app::{AppContext, OpenError, SourceError, SourceStatus};
 
 pub use broker::{Event, EventKind};
-pub use form::{FieldCell, FieldKind, FieldValue, FormCell, FormGrid, FormRef};
+pub use form::{
+    CalendarDay, CalendarViewModel, FieldCell, FieldKind, FieldValue, FormCell, FormGrid,
+    FormIntent, FormRef, Resolution,
+};
 pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};
 pub use layout::{LayoutNode, SplitNode, ViewNode};
 // Re-exported, so that the user interfaces need not depend on `ortelia-config` nor on
 // `ortelia-model`.
 pub use ortelia_config::{Align, Direction, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH};
+pub use ortelia_model::document::OwnedValue;
+pub use ortelia_model::metamodel::AttrId;
 pub use ortelia_model::store::ObjectId;
 pub use table::{Column, TableIntent, TableRef, TableView};
 
@@ -85,6 +90,19 @@ pub struct UiTexts {
     pub menu_view: String,
     /// Its submenu « Langue ».
     pub menu_language: String,
+    pub button_apply: String,
+    pub button_cancel: String,
+    pub button_discard: String,
+    pub title_unapplied_changes: String,
+    pub text_unapplied_changes: String,
+    /// The names of the buttons of the calendar, for the accessibility.
+    pub calendar: String,
+    pub previous_month: String,
+    pub next_month: String,
+    pub calendar_month: String,
+    pub calendar_year: String,
+    /// The name of the empty entry of a list, which removes the value.
+    pub no_value: String,
 }
 
 impl UiTexts {
@@ -101,6 +119,17 @@ impl UiTexts {
             clear_filter: text(Message::ClearFilter),
             menu_view: text(Message::MenuView),
             menu_language: text(Message::MenuLanguage),
+            button_apply: text(Message::Apply),
+            button_cancel: text(Message::Cancel),
+            button_discard: text(Message::Discard),
+            title_unapplied_changes: text(Message::UnappliedChanges),
+            text_unapplied_changes: text(Message::UnappliedChangesText),
+            calendar: text(Message::Calendar),
+            previous_month: text(Message::PreviousMonth),
+            next_month: text(Message::NextMonth),
+            calendar_month: text(Message::CalendarMonth),
+            calendar_year: text(Message::CalendarYear),
+            no_value: text(Message::NoValue),
         }
     }
 }
@@ -110,6 +139,8 @@ impl UiTexts {
 pub enum Intent {
     /// An intent of the table of the view `view`, applied to that table only.
     Table { view: String, intent: TableIntent },
+    /// An intent of the form of the view `view`, applied to that form only.
+    Form { view: String, intent: FormIntent },
     /// Opens the list of the warnings.
     ShowWarnings,
     /// Closes the dialog shown.
@@ -130,6 +161,14 @@ impl Intent {
     /// An intent of the table of the view `view`.
     pub fn table(view: &str, intent: TableIntent) -> Intent {
         Intent::Table {
+            view: view.to_owned(),
+            intent,
+        }
+    }
+
+    /// An intent of the form of the view `view`.
+    pub fn form(view: &str, intent: FormIntent) -> Intent {
+        Intent::Form {
             view: view.to_owned(),
             intent,
         }
@@ -187,7 +226,7 @@ pub enum ViewRef<'a> {
     Empty,
 }
 
-/// A modal dialog: a title, lines, and a button. It borrows its lines from the state, like
+/// A modal dialog: a title, lines, and its buttons. It borrows its texts from the state, like
 /// [`TableRef`]: nothing is copied at each frame.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DialogViewModel<'a> {
@@ -196,9 +235,21 @@ pub struct DialogViewModel<'a> {
     pub lines: &'a [String],
     /// The number of the other lines, as a text: `… et 5 autres`.
     pub more: Option<String>,
-    pub button: &'a str,
-    /// The intent of the button.
-    pub button_intent: Intent,
+    /// From left to right; one at least.
+    pub buttons: Vec<DialogButton<'a>>,
+}
+
+/// A button of a dialog: its text, and the intent of a click.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DialogButton<'a> {
+    pub text: &'a str,
+    pub intent: Intent,
+}
+
+impl<'a> DialogButton<'a> {
+    fn new(text: &'a str, intent: Intent) -> DialogButton<'a> {
+        DialogButton { text, intent }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -650,6 +701,21 @@ impl AppState {
         }
     }
 
+    /// The first form view that waits for the answer of the dialog of the unapplied changes:
+    /// the forms that wait are answered one after the other. The dialog is not stored: it is
+    /// shown as long as a form waits, whatever delivered the selection it keeps.
+    fn waiting_form(&self) -> Option<&str> {
+        let app = self.app.as_ref()?;
+        app.layout
+            .views()
+            .into_iter()
+            .find(|view| match &view.content {
+                ViewContent::Form(form) => form.is_pending(),
+                _ => false,
+            })
+            .map(|view| view.id())
+    }
+
     /// What the window shows.
     pub fn content(&self) -> MainContent<'_> {
         match &self.app {
@@ -684,27 +750,42 @@ impl AppState {
         );
     }
 
-    /// The dialog shown over the window, if any.
+    /// The dialog shown over the window, if any: a dialog opened by the application first, then
+    /// that of a form that waits.
     pub fn dialog(&self) -> Option<DialogViewModel<'_>> {
         let texts = &self.texts;
-        let (title, lines, button, button_intent) = match self.dialog? {
+        let Some(kind) = &self.dialog else {
+            let view = self.waiting_form()?;
+            let resolve = |resolution| Intent::form(view, FormIntent::Resolve(resolution));
+            return Some(DialogViewModel {
+                title: &texts.title_unapplied_changes,
+                // A slice of one line, without copy.
+                lines: std::slice::from_ref(&texts.text_unapplied_changes),
+                more: None,
+                buttons: vec![
+                    DialogButton::new(&texts.button_apply, resolve(Resolution::Apply)),
+                    DialogButton::new(&texts.button_discard, resolve(Resolution::Discard)),
+                ],
+            });
+        };
+        let (title, lines, buttons): (_, &[String], _) = match kind {
             DialogKind::OpenFailed => (
                 &texts.title_open_failed,
                 &self.open_lines,
-                &texts.button_quit,
-                Intent::Quit,
+                vec![DialogButton::new(&texts.button_quit, Intent::Quit)],
             ),
             DialogKind::SourcesFailed => (
                 &texts.title_sources_failed,
                 &self.source_errors,
-                &texts.button_continue,
-                Intent::CloseDialog,
+                vec![DialogButton::new(
+                    &texts.button_continue,
+                    Intent::CloseDialog,
+                )],
             ),
             DialogKind::Warnings => (
                 &texts.title_warnings,
                 &self.warnings,
-                &texts.button_close,
-                Intent::CloseDialog,
+                vec![DialogButton::new(&texts.button_close, Intent::CloseDialog)],
             ),
         };
         let others = lines.len().saturating_sub(MAX_DIALOG_LINES);
@@ -715,8 +796,7 @@ impl AppState {
                 self.catalog
                     .text(self.text_language, &Message::MoreLines { count: others })
             }),
-            button,
-            button_intent,
+            buttons,
         })
     }
 
@@ -729,6 +809,21 @@ impl AppState {
     /// Applies an intent of the user interface.
     pub fn dispatch(&mut self, intent: Intent) {
         match intent {
+            Intent::Form { view, intent } => {
+                let Some(OpenedApp {
+                    context, layout, ..
+                }) = &mut self.app
+                else {
+                    return;
+                };
+                // Two fields borrowed apart: the layout changed, and the document, changed by
+                // Apply.
+                if let Some(node) = layout.view_mut(&view)
+                    && let ViewContent::Form(form) = &mut node.content
+                {
+                    form.apply(intent, context.document_mut());
+                }
+            }
             Intent::Table { view, intent } => {
                 let Some(OpenedApp {
                     context,
@@ -761,12 +856,16 @@ impl AppState {
                 }
             }
             Intent::ShowWarnings => {
-                if self.dialog.is_none() && self.status_bar.is_some() {
+                if self.dialog.is_none()
+                    && self.waiting_form().is_none()
+                    && self.status_bar.is_some()
+                {
                     self.dialog = Some(DialogKind::Warnings);
                 }
             }
             Intent::CloseDialog => {
-                // The dialog of an opening that failed only closes with the window.
+                // The dialog of an opening that failed only closes with the window; that of the
+                // unapplied changes is not stored, and closes by one of its answers only.
                 if self.dialog != Some(DialogKind::OpenFailed) {
                     self.dialog = None;
                 }
@@ -802,7 +901,9 @@ impl AppState {
         opened.language = language.to_owned();
         let model = opened.context.document().model();
         let mut lookup = LabelLookup::new(&app.labels, model, language);
-        opened.layout.relabel(app, model, &mut lookup);
+        opened
+            .layout
+            .relabel(app, model, opened.context.document().store(), &mut lookup);
         self.window.title = window_title(app, &mut lookup);
         // The missing labels of the new language replace those of the previous one.
         opened.missing_labels = lookup.missing().to_vec();

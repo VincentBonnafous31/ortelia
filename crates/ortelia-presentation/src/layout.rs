@@ -101,12 +101,13 @@ impl LayoutNode {
         &mut self,
         app: &CheckedApp,
         model: &Model,
+        store: &Store,
         lookup: &mut LabelLookup<'_>,
     ) {
         for view in self.views_mut() {
             match &mut view.content {
                 ViewContent::Table(table) => table.relabel(model, lookup),
-                ViewContent::Form(form) => form.relabel(app, model, lookup),
+                ViewContent::Form(form) => form.relabel(app, model, store, lookup),
                 ViewContent::Empty => {}
             }
         }
@@ -287,7 +288,7 @@ impl ViewNode {
         }
         match &mut self.content {
             ViewContent::Table(table) => table.receive(event, store),
-            ViewContent::Form(form) => form.receive(event),
+            ViewContent::Form(form) => form.receive(event, store),
             ViewContent::Empty => {}
         }
     }

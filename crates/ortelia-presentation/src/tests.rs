@@ -110,8 +110,8 @@ fn application_that_does_not_open() {
     let dialog = state.dialog().expect("dialog");
     // Without session state nor system language, Ortelia speaks English (`ui-language`).
     assert_eq!(dialog.title, "Cannot open the application");
-    assert_eq!(dialog.button, "Quit");
-    assert_eq!(dialog.button_intent, Intent::Quit);
+    assert_eq!(dialog.buttons[0].text, "Quit");
+    assert_eq!(dialog.buttons[0].intent, Intent::Quit);
     assert_eq!(dialog.lines.len(), 1);
     assert!(dialog.lines[0].contains("app.json"), "{:?}", dialog.lines);
     assert!(
@@ -174,14 +174,14 @@ fn source_that_fails() {
     assert_eq!(table(&state).total_count(), 0);
     let dialog = state.dialog().expect("dialog");
     assert_eq!(dialog.title, "Certaines données n'ont pas pu être chargées");
-    assert_eq!(dialog.button, "Continuer");
+    assert_eq!(dialog.buttons[0].text, "Continuer");
     assert!(
         dialog.lines.iter().any(|l| l.contains("`personnes`")),
         "{:?}",
         dialog.lines
     );
     assert_eq!(state.exit_code(), 0);
-    state.dispatch(dialog.button_intent);
+    state.dispatch(dialog.buttons[0].intent.clone());
     assert_eq!(state.dialog(), None);
 }
 
@@ -212,7 +212,7 @@ fn missing_labels() {
     state.dispatch(Intent::ShowWarnings);
     let dialog = state.dialog().expect("dialog");
     assert_eq!(dialog.title, "Avertissements");
-    assert_eq!(dialog.button, "Fermer");
+    assert_eq!(dialog.buttons[0].text, "Fermer");
     assert_eq!(
         dialog.lines,
         [
