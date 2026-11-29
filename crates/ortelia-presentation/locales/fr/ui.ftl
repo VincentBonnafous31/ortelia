@@ -1,4 +1,4 @@
-# The texts of Ortelia itself, in French. Every message is also in en.ftl, with the same
+# The texts of Ortelia itself, in French. Every message is also in en/ui.ftl, with the same
 # parameters: a test of `texts` checks it.
 
 ## Dialogs

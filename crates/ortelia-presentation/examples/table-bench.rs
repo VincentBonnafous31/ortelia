@@ -62,7 +62,7 @@ fn measure(path: &Path) -> Result<Vec<Step>, Vec<String>> {
     let mut state = AppState::open(path);
     let opening = start.elapsed();
     if !state.open_errors().is_empty() {
-        return Err(state.open_errors().to_vec());
+        return Err(state.open_errors());
     }
     // The table measured, and to which the intents go: the first of the window.
     let view = first_table(&state).ok_or_else(|| vec!["the window has no table".to_owned()])?;

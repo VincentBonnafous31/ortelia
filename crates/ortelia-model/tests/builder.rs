@@ -7,9 +7,10 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use ortelia_model::builder::{
     Builder, DataPath, DiagnosticKind, LoadError, LoadErrorKind, LoadFailure, MAX_REPORTED,
-    PathSegment,
+    PathSegment, Structure,
 };
 use ortelia_model::fragment::{Fragment, Shape};
+use ortelia_model::message::{MessageArg, ToUserMessage};
 
 use ortelia_model::value::Value;
 
@@ -506,6 +507,14 @@ fn diagnostics_of_required_attributes() {
     );
 }
 
+/// What the message for the user of `error` cites of the file (its parameter `found`).
+fn found(error: &LoadError) -> Option<String> {
+    match error.user_message().arg("found") {
+        Some(MessageArg::Text(text)) => Some(text.clone()),
+        _ => None,
+    }
+}
+
 /// Scenarios "Les deux formes d'une erreur" and "Valeur longue", at the level of the builder.
 #[test]
 fn the_two_forms_of_an_error() {
@@ -520,10 +529,7 @@ fn the_two_forms_of_an_error() {
         error.to_string(),
         "/annuaire/personnes/0/nombre_enfants: attribute `nombre_enfants` expects a value of type `Int`"
     );
-    assert_eq!(
-        error.user_message(),
-        "/annuaire/personnes/0/nombre_enfants: attribute `nombre_enfants` expects a value of type `Int`, found `deux`"
-    );
+    assert_eq!(found(error).as_deref(), Some("deux"));
     // 39 characters are kept whole; 1000 are cut at 40 characters (3 bytes each), then `…`.
     assert_eq!(failure.errors[1].value, Some("X".repeat(39)));
     assert_eq!(
@@ -538,18 +544,12 @@ fn the_two_forms_of_an_error() {
         key: "k".repeat(50),
     });
     builder.report(LoadErrorKind::WrongStructure {
-        expected: "an object".into(),
+        expected: Structure::Object,
     });
     let reader_errors = builder.finish().expect_err("two errors");
     let (key, structure) = (&reader_errors.errors[0], &reader_errors.errors[1]);
     assert_eq!(key.value, None);
     assert_eq!(key.to_string(), "/annuaire/personnes: unknown key");
-    assert_eq!(
-        key.user_message(),
-        format!(
-            "/annuaire/personnes: unknown key, found `{}…`",
-            "k".repeat(40)
-        )
-    );
-    assert_eq!(structure.user_message(), structure.to_string());
+    assert_eq!(found(key), Some(format!("{}…", "k".repeat(40))));
+    assert_eq!(found(structure), None);
 }

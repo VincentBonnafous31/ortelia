@@ -24,6 +24,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
+use crate::message::{ToUserMessage, UserMessage, internal_message};
 use crate::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use crate::strings::{StrRef, StringArena};
 use crate::value::{
@@ -112,6 +113,14 @@ impl fmt::Display for StoreError {
 }
 
 impl std::error::Error for StoreError {}
+
+/// Errors of the store are caught by the builder or cannot happen for a checked application: an
+/// internal error, in English.
+impl ToUserMessage for StoreError {
+    fn user_message(&self) -> UserMessage {
+        internal_message(self)
+    }
+}
 
 /// The value of an attribute, or the content of a reference, in an object's block.
 #[derive(Debug, Clone, Copy)]

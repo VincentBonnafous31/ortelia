@@ -229,6 +229,32 @@ mod without_display {
         }
     }
 
+    /// Scenario "Erreur d'ouverture sur la sortie d'erreur" (`error-messages`): an error of
+    /// `app.json` stays in English on the standard error, though the system speaks French.
+    #[test]
+    fn open_error_on_the_standard_error() {
+        let temp = tempfile::tempdir().unwrap();
+        let app = fs::read_to_string(annuaire().join("app.json"))
+            .unwrap()
+            .replace(r#""root": "Racine""#, r#""root": "Annuaire2""#);
+        fs::write(temp.path().join("app.json"), app).unwrap();
+        fs::copy(
+            annuaire().join("annuaire.model.json"),
+            temp.path().join("annuaire.model.json"),
+        )
+        .unwrap();
+        let mut command = ortelia_without_display();
+        command
+            .arg(temp.path())
+            .env("ORTELIA_LOG_DIR", temp.path().join("logs"));
+        with_only_lang(&mut command, "fr_FR.UTF-8");
+        let output = command.output().unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("no class `Annuaire2`"), "{stderr}");
+        assert!(!stderr.contains("aucune classe"), "{stderr}");
+    }
+
     /// Scenario "Sans argument": from the folder of the directory, the application opens
     /// (only the window fails, without a display).
     #[test]

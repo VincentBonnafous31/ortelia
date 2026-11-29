@@ -8,8 +8,9 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::test_support::{
-    assert_parts, capture_log, click, directory_copy, directory_edited_with, directory_with,
-    example, folder, lock_log_tests, open_dir, open_example, row_of, selected_names, split, table,
+    app_errors, assert_parts, capture_log, click, directory_copy, directory_edited_with,
+    directory_with, example, folder, lock_log_tests, open_dir, open_example, row_of,
+    selected_names, split, table,
 };
 
 fn app_file(dir: &TempDir) -> PathBuf {
@@ -403,8 +404,7 @@ fn plurals_in_english() {
 #[test]
 fn end_of_a_list_in_english() {
     let more = |count: usize| {
-        let errors = (1..=count).map(|i| format!("error {i}")).collect();
-        AppState::with_open_errors(errors, TextLanguage::English)
+        AppState::with_open_error(app_errors(count), TextLanguage::English)
             .dialog()
             .expect("dialog")
             .more

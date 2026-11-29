@@ -3,11 +3,13 @@
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
-use ortelia_presentation::{AppState, Intent, TextLanguage};
+use ortelia_presentation::{AppState, Intent};
 
 use super::*;
 use crate::OrteliaApp;
-use crate::tests::{Recorder, directory, directory_with, example, lock_app_tests, recorder_of};
+use crate::tests::{
+    Recorder, directory, directory_with, example, lock_app_tests, open_failed, recorder_of,
+};
 
 /// A harness of the size of the window of the annuaire that records the intents of `state`.
 fn recorder(state: AppState) -> Harness<'static, Recorder> {
@@ -79,10 +81,7 @@ fn single_language_greyed_out() {
 /// Scenario "Application qui ne s'ouvre pas" (menu): no menu bar.
 #[test]
 fn no_menu_bar_without_application() {
-    let mut harness = recorder(AppState::with_open_errors(
-        vec!["e".into()],
-        TextLanguage::French,
-    ));
+    let mut harness = recorder(open_failed());
     harness.run();
     assert!(harness.query_by_label("Affichage").is_none());
     assert!(harness.query_by_label("View").is_none());

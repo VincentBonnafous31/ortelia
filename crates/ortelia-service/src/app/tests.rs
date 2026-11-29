@@ -1,11 +1,13 @@
 //! Tests of the opening of an application (specification `app-context`), with applications
 //! written in temporary folders.
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
 use ortelia_model::builder::{DiagnosticKind, LoadErrorKind};
 use ortelia_model::document::{Change, Target};
+use ortelia_model::message::{MessageArg, UserMessage};
 use ortelia_model::metamodel::ModelLoadErrorKind;
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::value::Value;
@@ -104,6 +106,18 @@ fn open_error(dir: &TempDir) -> OpenError {
     AppContext::open(&dir.path().join("app.json")).expect_err("refused")
 }
 
+/// The identifiers of `lines`, each checked to give the file not found as its detail.
+fn not_found_lines(lines: &[UserMessage]) -> Vec<&'static str> {
+    for line in lines {
+        let detail = match line.arg("detail") {
+            Some(MessageArg::Message(detail)) => Some(detail.id),
+            _ => None,
+        };
+        assert_eq!(detail, Some("system-not-found"), "{line:?}");
+    }
+    lines.iter().map(|line| line.id).collect()
+}
+
 /// The only child of a single reference, named in the class of `obj`.
 fn child(store: &Store, obj: ObjectId, reference: &str) -> ObjectId {
     let children = children(store, obj, reference);
@@ -179,8 +193,44 @@ fn model_file_not_found() {
     let _lock = lock();
     let dir = folder(&[("app.json", &app_json("absent.model.json", "Racine", &[]))]);
     let error = open_error(&dir);
-    assert!(matches!(error, OpenError::Io { .. }), "{error}");
+    assert!(
+        matches!(
+            error,
+            OpenError::Io {
+                kind: ErrorKind::NotFound,
+                ..
+            }
+        ),
+        "{error}"
+    );
     assert!(error.to_string().contains("absent.model.json"), "{error}");
+    assert_eq!(
+        not_found_lines(&error.user_messages()),
+        ["system-file-line"]
+    );
+}
+
+/// An `app.json` that does not exist: the error of the system, by its kind.
+#[test]
+fn app_file_not_found() {
+    let _lock = lock();
+    let dir = folder(&[]);
+    let error = open_error(&dir);
+    assert!(
+        matches!(
+            error,
+            OpenError::Io {
+                kind: ErrorKind::NotFound,
+                ..
+            }
+        ),
+        "{error}"
+    );
+    assert_eq!(error.lines(), [error.to_string()]);
+    assert_eq!(
+        not_found_lines(&error.user_messages()),
+        ["system-file-line"]
+    );
 }
 
 /// Scenario "Modèle qui ne compile pas".
@@ -379,10 +429,20 @@ fn data_file_missing() {
     let context = open(&dir);
     assert!(persons(&context).is_empty());
     let source = &context.sources()[0];
-    let SourceStatus::Failed(error @ SourceError::Io { .. }) = &source.status else {
+    let SourceStatus::Failed(
+        error @ SourceError::Io {
+            kind: ErrorKind::NotFound,
+            ..
+        },
+    ) = &source.status
+    else {
         panic!("{:?}", source.status)
     };
     assert!(error.to_string().contains("personnes.json"), "{error}");
+    assert_eq!(
+        not_found_lines(&error.user_messages(&source.file)),
+        ["system-file-line"]
+    );
 }
 
 /// Scenario "Données refusées dans une source sur deux".
@@ -542,4 +602,24 @@ fn offending_value_not_logged() {
     for value in ["haute", "Brest"] {
         assert!(!log.contains(value), "{value}:\n{log}");
     }
+}
+
+/// A folder in place of the file of a source: on Linux it opens and its reading fails; on
+/// Windows its opening fails. Either way, the message gives the file.
+#[test]
+fn folder_in_place_of_a_data_file() {
+    let _lock = lock();
+    let dir = directory_app(None);
+    std::fs::create_dir(dir.path().join("personnes.json")).expect("folder");
+    let context = open(&dir);
+    let source = &context.sources()[0];
+    let SourceStatus::Failed(error) = &source.status else {
+        panic!("{:?}", source.status)
+    };
+    let lines = error.user_messages(&source.file);
+    assert_eq!(
+        lines.iter().map(|l| l.id).collect::<Vec<_>>(),
+        ["system-file-line"],
+        "{lines:?}"
+    );
 }

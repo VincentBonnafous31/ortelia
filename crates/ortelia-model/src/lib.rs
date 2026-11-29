@@ -6,6 +6,8 @@
 pub mod builder;
 pub mod document;
 pub mod fragment;
+pub mod json_error;
+pub mod message;
 pub mod metamodel;
 pub mod store;
 pub mod strings;

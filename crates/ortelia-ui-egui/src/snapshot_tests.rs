@@ -10,9 +10,9 @@
 //! in the same package, it sees the private items (`OrteliaApp`, `draw_main_window`).
 
 use super::*;
-use crate::tests::{directory, lock_app_tests, recorder_of, show};
+use crate::tests::{directory, lock_app_tests, open_failed, recorder_of, show};
 use egui_kittest::{Harness, HarnessBuilder, OsThreshold, SnapshotError, SnapshotOptions};
-use ortelia_presentation::{AppState, Intent, TableIntent, TextLanguage};
+use ortelia_presentation::{Intent, TableIntent};
 
 /// Size of every snapshot, in points (and in pixels, at scale 1).
 const SNAPSHOT_SIZE: egui::Vec2 = egui::vec2(640.0, 400.0);
@@ -99,13 +99,7 @@ fn form() {
 )]
 fn open_error() {
     let _lock = lock_app_tests();
-    let errors = vec![
-        "app.json: unknown class `Personne` in `presentations`".to_owned(),
-        "app.json: the window has no view".to_owned(),
-    ];
-    let mut harness = snapshot_harness().build_eframe(|_cc| {
-        OrteliaApp::new(AppState::with_open_errors(errors, TextLanguage::French))
-    });
+    let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(open_failed()));
     harness.run();
     harness.snapshot("open_error");
 }

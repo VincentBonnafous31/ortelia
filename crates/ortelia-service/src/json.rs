@@ -26,7 +26,7 @@ use std::fmt;
 use std::io::{BufReader, Read};
 use std::sync::Arc;
 
-use ortelia_model::builder::{Builder, DataPath, LoadErrorKind, LoadFailure, Loaded};
+use ortelia_model::builder::{Builder, DataPath, LoadErrorKind, LoadFailure, Loaded, Structure};
 use ortelia_model::fragment::Shape;
 use ortelia_model::metamodel::{AttrId, ClassId, Model, RefId};
 use serde::de::value::{MapAccessDeserializer, MapDeserializer};
@@ -37,10 +37,6 @@ pub const TYPE_KEY: &str = "_type_";
 
 /// Size of the read buffer of a stream: serde_json does not buffer by itself.
 const BUFFER_SIZE: usize = 64 * 1024;
-
-/// What a JSON value must be to hold objects of a branch or a reference.
-const AN_ARRAY: &str = "an array of objects";
-const AN_OBJECT: &str = "an object";
 
 /// Reads a JSON file from a stream into a new fragment, for a branch of shape `shape` whose
 /// path in the document is `base` (it starts the path of every error).
@@ -92,6 +88,7 @@ where
         // joins the data errors found before it, at the position where the reading stopped.
         let kind = if error.is_io() {
             LoadErrorKind::Io {
+                kind: error.io_error_kind().unwrap_or(std::io::ErrorKind::Other),
                 message: error.to_string(),
             }
         } else {
@@ -125,8 +122,12 @@ fn skip_seq<'de, A: SeqAccess<'de>>(mut seq: A) -> Result<(), A::Error> {
 }
 
 /// What a JSON value must be to hold one object at most, or a list of objects.
-fn expected_for(many: bool) -> &'static str {
-    if many { AN_ARRAY } else { AN_OBJECT }
+fn expected_for(many: bool) -> Structure {
+    if many {
+        Structure::ArrayOfObjects
+    } else {
+        Structure::Object
+    }
 }
 
 /// Reads objects whose declared type is `declared`: an array for a list (`many`), an object for
@@ -143,7 +144,7 @@ struct ObjectsSeed<'c> {
 impl ObjectsSeed<'_> {
     /// Records that the value has another kind than expected; the reader then skips it.
     fn wrong_structure(self) {
-        let expected = expected_for(self.many).to_owned();
+        let expected = expected_for(self.many);
         self.builder
             .report(LoadErrorKind::WrongStructure { expected });
     }
@@ -168,7 +169,7 @@ impl<'de> Visitor<'de> for ObjectsSeed<'_> {
     type Value = ();
 
     fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(expected_for(self.many))
+        write!(f, "{}", expected_for(self.many))
     }
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
@@ -286,7 +287,7 @@ impl ObjectSeed<'_> {
     /// object refused, so that the following positions stay those of the file.
     fn not_an_object(self) {
         self.builder.fail_object(LoadErrorKind::WrongStructure {
-            expected: AN_OBJECT.to_owned(),
+            expected: Structure::Object,
         });
     }
 
@@ -310,7 +311,7 @@ impl<'de> Visitor<'de> for ObjectSeed<'_> {
     type Value = ();
 
     fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(AN_OBJECT)
+        write!(f, "{}", Structure::Object)
     }
 
     fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<(), A::Error> {
@@ -470,7 +471,7 @@ type ClassName = Result<ClassId, LoadErrorKind>;
 
 fn not_a_class_name() -> ClassName {
     Err(LoadErrorKind::WrongStructure {
-        expected: "a class name".to_owned(),
+        expected: Structure::ClassName,
     })
 }
 

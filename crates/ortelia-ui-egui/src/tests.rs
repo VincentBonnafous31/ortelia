@@ -8,7 +8,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use egui::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
+use ortelia_config::ConfigError;
 use ortelia_presentation::{AppState, Cell, Intent, TableIntent, TextLanguage, ViewRef};
+use ortelia_service::app::OpenError;
 
 use super::*;
 
@@ -36,6 +38,24 @@ fn examples() -> PathBuf {
 pub(crate) fn example(path: &str) -> String {
     let path = examples().join(path);
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// The state of an application whose `app.json` has two errors, in French: the lines
+/// ``app.json : model.root : aucune classe `Annuaire2` dans le modèle`` and
+/// ``app.json : présentation de `Persone` : aucune classe `Persone` dans le modèle``.
+pub(crate) fn open_failed() -> AppState {
+    let error = OpenError::App {
+        file: PathBuf::from("app.json"),
+        errors: vec![
+            ConfigError::UnknownRoot {
+                class: "Annuaire2".into(),
+            },
+            ConfigError::UnknownPresentationClass {
+                class: "Persone".into(),
+            },
+        ],
+    };
+    AppState::with_open_error(error, TextLanguage::French)
 }
 
 /// The state of `examples/annuaire`.
@@ -362,13 +382,13 @@ fn column_resized() {
 #[test]
 fn quit_button() {
     let _lock = lock_app_tests();
-    let errors = vec!["app.json: first error".into(), "app.json: second".into()];
-    let mut harness = Harness::new_eframe(|_cc| {
-        OrteliaApp::new(AppState::with_open_errors(errors, TextLanguage::French))
-    });
+    let mut harness = Harness::new_eframe(|_cc| OrteliaApp::new(open_failed()));
     harness.run();
     harness.get_by_label("Impossible d'ouvrir l'application");
-    harness.get_by_label("app.json: second");
+    harness.get_by_label("app.json : model.root : aucune classe `Annuaire2` dans le modèle");
+    harness.get_by_label(
+        "app.json : présentation de `Persone` : aucune classe `Persone` dans le modèle",
+    );
     harness.get_by_label("Quitter").click();
     harness.run();
     let app = harness.state();
@@ -379,10 +399,7 @@ fn quit_button() {
 /// The button of the dialog of an opening that failed emits `Quit`.
 #[test]
 fn quit_button_intent() {
-    let mut harness = recorder(AppState::with_open_errors(
-        vec!["e".into()],
-        TextLanguage::French,
-    ));
+    let mut harness = recorder(open_failed());
     harness.run();
     harness.get_by_label("Quitter").click();
     harness.run();

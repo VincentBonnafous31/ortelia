@@ -5,6 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use fluent_syntax::ast;
 
+use ortelia_model::message::{MessageArg, UserMessage};
+
 use super::*;
 
 impl Message<'static> {
@@ -94,13 +96,42 @@ fn inline_params(inline: &ast::InlineExpression<&str>, params: &mut BTreeSet<Str
     }
 }
 
-/// The differences between two catalogs, each named by its file: the messages of one missing
-/// from the other, and the messages whose parameters differ.
-fn differences(first: (&str, &str), second: (&str, &str)) -> Vec<String> {
-    let (first_file, first) = (first.0, messages(first.1));
-    let (second_file, second) = (second.0, messages(second.1));
+/// The messages of all the files of a catalog, with the names of their parameters.
+fn catalog_messages(files: &[CatalogFile]) -> BTreeMap<String, BTreeSet<String>> {
+    files.iter().flat_map(|file| messages(file.text)).collect()
+}
+
+/// The messages that are in two files of a catalog, each with its two files.
+fn duplicates(files: &[CatalogFile]) -> Vec<String> {
+    let mut seen: BTreeMap<String, &str> = BTreeMap::new();
     let mut found = Vec::new();
-    for (id, params) in &first {
+    for file in files {
+        for id in messages(file.text).into_keys() {
+            match seen.get(&id) {
+                Some(first) => found.push(format!("`{id}` is in {first} and {}", file.path)),
+                None => {
+                    seen.insert(id, file.path);
+                }
+            }
+        }
+    }
+    found
+}
+
+/// The catalogs of the two languages, named by their folder.
+const FRENCH_NAME: &str = "locales/fr";
+const ENGLISH_NAME: &str = "locales/en";
+
+/// The differences between two catalogs, each named by its folder: the messages of one missing
+/// from the other, and the messages whose parameters differ.
+fn differences(
+    first: (&str, &BTreeMap<String, BTreeSet<String>>),
+    second: (&str, &BTreeMap<String, BTreeSet<String>>),
+) -> Vec<String> {
+    let (first_file, first) = first;
+    let (second_file, second) = second;
+    let mut found = Vec::new();
+    for (id, params) in first {
         match second.get(id) {
             None => found.push(format!("`{id}` of {first_file} is not in {second_file}")),
             Some(other) if other != params => found.push(format!(
@@ -118,7 +149,9 @@ fn differences(first: (&str, &str), second: (&str, &str)) -> Vec<String> {
 /// Scenario "Catalogues complets", test 1: the same messages, with the same parameters.
 #[test]
 fn catalogs_have_the_same_messages() {
-    let found = differences((FRENCH_FILE, FRENCH), (ENGLISH_FILE, ENGLISH));
+    let french = catalog_messages(&FRENCH);
+    let english = catalog_messages(&ENGLISH);
+    let found = differences((FRENCH_NAME, &french), (ENGLISH_NAME, &english));
     assert!(found.is_empty(), "{found:#?}");
 }
 
@@ -126,18 +159,46 @@ fn catalogs_have_the_same_messages() {
 /// catalog.
 #[test]
 fn message_missing_from_a_catalog() {
-    let french = format!("{FRENCH}\nonly-french = Seulement en français\n");
-    let found = differences((FRENCH_FILE, &french), (ENGLISH_FILE, ENGLISH));
+    let english = catalog_messages(&ENGLISH);
+    let mut french = catalog_messages(&FRENCH);
+    french.insert("only-french".to_owned(), BTreeSet::new());
+    let found = differences((FRENCH_NAME, &french), (ENGLISH_NAME, &english));
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(
-        found[0].contains("only-french") && found[0].contains(ENGLISH_FILE),
+        found[0].contains("only-french") && found[0].contains(ENGLISH_NAME),
         "{found:?}"
     );
     // A parameter of one catalog only.
-    let english = ENGLISH.replace("filter-hint = Filter", "filter-hint = Filter { $x }");
-    let found = differences((FRENCH_FILE, FRENCH), (ENGLISH_FILE, &english));
+    let french = catalog_messages(&FRENCH);
+    let mut english = english;
+    english
+        .get_mut("filter-hint")
+        .expect("filter-hint")
+        .insert("x".to_owned());
+    let found = differences((FRENCH_NAME, &french), (ENGLISH_NAME, &english));
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].contains("filter-hint"), "{found:?}");
+}
+
+/// A message is in one file only of its catalog (the bundle would refuse it).
+#[test]
+fn no_message_in_two_files() {
+    for files in [&FRENCH, &ENGLISH] {
+        let found = duplicates(files);
+        assert!(found.is_empty(), "{found:#?}");
+    }
+    let files = [
+        CatalogFile {
+            path: "a.ftl",
+            text: "twice = A\n",
+        },
+        CatalogFile {
+            path: "b.ftl",
+            text: "twice = B\n",
+        },
+    ];
+    let found = duplicates(&files);
+    assert_eq!(found, ["`twice` is in a.ftl and b.ftl"]);
 }
 
 /// Test 2: every example renders without error in both languages, without the marks U+2068
@@ -166,7 +227,8 @@ fn every_message_is_used() {
     let samples: Vec<&str> = Message::samples().iter().map(Message::id).collect();
     let unique: BTreeSet<&str> = samples.iter().copied().collect();
     assert_eq!(samples.len(), unique.len(), "an example twice: {samples:?}");
-    let in_files: BTreeSet<String> = messages(FRENCH).into_keys().collect();
+    // The texts of Ortelia are in the first file, `ui`.
+    let in_files: BTreeSet<String> = messages(FRENCH[0].text).into_keys().collect();
     let unused: Vec<&String> = in_files
         .iter()
         .filter(|id| !unique.contains(id.as_str()))
@@ -259,4 +321,224 @@ fn text_language_of_a_language() {
     for lang in ["en", "de", "en-GB", "fra", "C", ""] {
         assert_eq!(TextLanguage::of(lang), TextLanguage::English, "{lang}");
     }
+}
+
+/// Catalogs of test messages, for the rendering of the messages of the lower layers.
+fn test_catalog() -> Catalog {
+    let french = [CatalogFile {
+        path: "test/fr.ftl",
+        text: "test-text = classe `{ $class }`\n\
+               test-count = { $count ->\n    [one] { $count } enfant\n   *[other] { $count } enfants\n}\n\
+               test-list = clés permises : { $expected }\n\
+               test-outer = fichier `{ $file }` : { $detail }\n\
+               test-param = { $missing }\n",
+    }];
+    let english = [CatalogFile {
+        path: "test/en.ftl",
+        text: "test-text = class `{ $class }`\n\
+               test-count = { $count ->\n    [one] { $count } child\n   *[other] { $count } children\n}\n\
+               test-list = allowed keys: { $expected }\n\
+               test-outer = file `{ $file }`: { $detail }\n\
+               test-param = { $missing }\n",
+    }];
+    Catalog::of_files(&french, &english)
+}
+
+/// A text, a number with its plural, a list, and a nested message, in both languages.
+#[test]
+fn user_text_of_each_parameter() {
+    let catalog = test_catalog();
+    let fr = |message: &UserMessage| catalog.user_text(TextLanguage::French, message);
+    let en = |message: &UserMessage| catalog.user_text(TextLanguage::English, message);
+    let text = UserMessage::new("test-text").text("class", "Personne");
+    assert_eq!(fr(&text), "classe `Personne`");
+    assert_eq!(en(&text), "class `Personne`");
+    for (count, french, english) in [(1, "1 enfant", "1 child"), (2, "2 enfants", "2 children")] {
+        let message = UserMessage::new("test-count").count("count", count);
+        assert_eq!(fr(&message), french);
+        assert_eq!(en(&message), english);
+    }
+    let list = UserMessage::new("test-list").list("expected", &["model", "sources"]);
+    assert_eq!(fr(&list), "clés permises : `model`, `sources`");
+    let outer = UserMessage::new("test-outer")
+        .text("file", "app.json")
+        .message("detail", text);
+    assert_eq!(fr(&outer), "fichier `app.json` : classe `Personne`");
+    assert_eq!(en(&outer), "file `app.json`: class `Personne`");
+}
+
+/// A message or a parameter not found: an error, the identifier or Fluent's text shown.
+#[test]
+fn user_text_not_found() {
+    let catalog = test_catalog();
+    let unknown = UserMessage::new("test-unknown");
+    let (text, errors) = catalog
+        .render_user(TextLanguage::French, &unknown)
+        .expect_err("an unknown message");
+    assert_eq!(text, "test-unknown");
+    assert!(errors[0].contains("test-unknown"), "{errors:?}");
+    let missing = UserMessage::new("test-param");
+    let (_, errors) = catalog
+        .render_user(TextLanguage::English, &missing)
+        .expect_err("a missing parameter");
+    assert!(errors[0].contains("missing"), "{errors:?}");
+    // An error of a nested message is an error of the message.
+    let outer = UserMessage::new("test-outer")
+        .text("file", "app.json")
+        .message("detail", UserMessage::new("test-unknown"));
+    let (text, _) = catalog
+        .render_user(TextLanguage::French, &outer)
+        .expect_err("a nested message unknown");
+    assert_eq!(text, "fichier `app.json` : test-unknown");
+}
+
+/// The examples of the messages of the lower layers: one of each error, warning and diagnostic
+/// that can be shown (specification `error-messages`).
+fn lower_samples() -> Vec<UserMessage> {
+    let mut samples = ortelia_model::message::samples();
+    samples.extend(ortelia_config::message_samples());
+    samples.extend(ortelia_service::message_samples());
+    samples
+}
+
+/// `message` and the messages nested in it, at any depth.
+fn with_nested(message: &UserMessage) -> Vec<&UserMessage> {
+    let mut all = vec![message];
+    for (_, arg) in &message.args {
+        if let MessageArg::Message(inner) = arg {
+            all.extend(with_nested(inner));
+        }
+    }
+    all
+}
+
+/// The problems of coverage of the messages of the lower layers: an example whose message is
+/// not in a catalog, or whose parameters are not exactly those of the message; a message of the
+/// files of the lower layers (`lower_ids`) that no example uses.
+fn coverage(
+    samples: &[UserMessage],
+    catalogs: &[(&str, &BTreeMap<String, BTreeSet<String>>)],
+    lower_ids: &BTreeSet<String>,
+) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut used = BTreeSet::new();
+    for message in samples.iter().flat_map(with_nested) {
+        used.insert(message.id);
+        let params: BTreeSet<String> = message
+            .args
+            .iter()
+            .map(|(name, _)| (*name).to_owned())
+            .collect();
+        for (name, catalog) in catalogs {
+            match catalog.get(message.id) {
+                None => found.push(format!("`{}` is not in {name}", message.id)),
+                Some(in_catalog) => {
+                    for param in params.symmetric_difference(in_catalog) {
+                        found.push(format!(
+                            "`{}` in {name}: parameter `{param}` not in both the example and the message",
+                            message.id
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    for id in lower_ids.iter().filter(|id| !used.contains(id.as_str())) {
+        found.push(format!("`{id}` is used by no example"));
+    }
+    found
+}
+
+/// The identifiers of the files of the lower layers (all but `ui`) of a catalog.
+fn lower_ids(files: &[CatalogFile]) -> BTreeSet<String> {
+    catalog_messages(&files[1..]).into_keys().collect()
+}
+
+/// Requirement "Chaque variante couverte par les deux catalogues": every example has its
+/// message in both catalogs, with exactly its parameters; every message of the lower layers
+/// has an example.
+#[test]
+fn messages_of_the_lower_layers_are_covered() {
+    let french = catalog_messages(&FRENCH);
+    let english = catalog_messages(&ENGLISH);
+    let found = coverage(
+        &lower_samples(),
+        &[(FRENCH_NAME, &french), (ENGLISH_NAME, &english)],
+        &lower_ids(&FRENCH),
+    );
+    assert!(found.is_empty(), "{found:#?}");
+}
+
+/// Every example renders without error in both languages, without the marks U+2068 and
+/// U+2069.
+#[test]
+fn lower_samples_render_without_error() {
+    let catalog = Catalog::new();
+    for language in [TextLanguage::French, TextLanguage::English] {
+        for message in lower_samples() {
+            let text = catalog
+                .render_user(language, &message)
+                .unwrap_or_else(|e| panic!("{} in {language:?}: {e:?}", message.id));
+            assert!(
+                !text.contains(['\u{2068}', '\u{2069}']),
+                "{}: {text:?}",
+                message.id
+            );
+        }
+    }
+}
+
+/// Scenarios "Message absent pour un genre d'erreur", "Message sans exemple" and "Paramètre
+/// oublié", on test catalogs and examples.
+#[test]
+fn coverage_problems_are_found() {
+    let catalog = |entries: &[(&str, &[&str])]| -> BTreeMap<String, BTreeSet<String>> {
+        entries
+            .iter()
+            .map(|(id, params)| {
+                let params = params.iter().map(|p| (*p).to_owned()).collect();
+                ((*id).to_owned(), params)
+            })
+            .collect()
+    };
+    let ids =
+        |list: &[&str]| -> BTreeSet<String> { list.iter().map(|id| (*id).to_owned()).collect() };
+    let sample = UserMessage::new("config-test")
+        .text("class", "Personne")
+        .text("path", "nom");
+
+    // The message in the English catalog only.
+    let english = catalog(&[("config-test", &["class", "path"])]);
+    let french = catalog(&[]);
+    let found = coverage(
+        std::slice::from_ref(&sample),
+        &[(FRENCH_NAME, &french), (ENGLISH_NAME, &english)],
+        &ids(&["config-test"]),
+    );
+    assert_eq!(found, ["`config-test` is not in locales/fr"]);
+
+    // A message of both catalogs without example.
+    let both = catalog(&[("config-test", &["class", "path"]), ("config-other", &[])]);
+    let found = coverage(
+        std::slice::from_ref(&sample),
+        &[(FRENCH_NAME, &both), (ENGLISH_NAME, &both)],
+        &ids(&["config-test", "config-other"]),
+    );
+    assert_eq!(found, ["`config-other` is used by no example"]);
+
+    // The French message without the parameter `path`.
+    let french = catalog(&[("config-test", &["class"])]);
+    let english = catalog(&[("config-test", &["class", "path"])]);
+    let found = coverage(
+        std::slice::from_ref(&sample),
+        &[(FRENCH_NAME, &french), (ENGLISH_NAME, &english)],
+        &ids(&["config-test"]),
+    );
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].contains("config-test")
+            && found[0].contains(FRENCH_NAME)
+            && found[0].contains("`path`"),
+        "{found:?}"
+    );
 }

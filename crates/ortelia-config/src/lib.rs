@@ -11,6 +11,7 @@ mod app;
 mod check;
 mod form;
 mod labels;
+mod message;
 mod pattern;
 
 pub use app::{
@@ -31,3 +32,10 @@ pub use form::{
 };
 pub use labels::Labels;
 pub use pattern::{DatePattern, Field, PatternError, PatternItem};
+
+/// One example of each error, warning and diagnostic of this crate that can be shown, for the
+/// tests of the catalogs in ortelia-presentation (feature `test-support`).
+#[cfg(feature = "test-support")]
+pub fn message_samples() -> Vec<ortelia_model::message::UserMessage> {
+    message::samples()
+}

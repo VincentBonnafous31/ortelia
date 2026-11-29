@@ -159,13 +159,18 @@ Contenu :
   - une seule langue courante pour les libellés de `app.json`, les textes d'Ortelia et les conventions des valeurs ; au démarrage, la langue choisie et enregistrée, sinon la première langue du système que l'application propose (code exact, puis langue seule), sinon la première de `languages` ; les langues du système sont lues par l'exécutable seulement (crate `sys-locale`) et journalisées avec la langue retenue ;
   - barre de menus, menu « Affichage », sous-menu « Langue » : les langues de `languages`, chacune dans son propre nom (`Français`, `English`), la langue courante cochée, grisé avec une seule langue ; pas de barre de menus pour une application qui ne s'ouvre pas ;
   - changement de langue à chaud : en-têtes, littéraux, valeurs, formulaires, titre de la fenêtre native, textes d'Ortelia et avertissements des libellés manquants recalculés, sans perdre le tri, le filtre (refait sur les textes de la nouvelle langue), les colonnes, les parts des splits, la sélection ni l'objet montré ;
-  - textes d'Ortelia par Fluent, catalogues `fr.ftl` et `en.ftl` inclus dans l'exécutable, pluriels de chaque langue, catalogues vérifiés par des tests ; français pour une langue française, anglais pour toute autre ; le journal, la sortie d'erreur et la ligne de commande restent en anglais ;
+  - textes d'Ortelia par Fluent, catalogues français et anglais inclus dans l'exécutable, pluriels de chaque langue, catalogues vérifiés par des tests ; français pour une langue française, anglais pour toute autre ; le journal, la sortie d'erreur et la ligne de commande restent en anglais ;
   - `app.json` au format 0.8 : le titre de la fenêtre devient une clé de libellé (`annuaire.titre` : `Annuaire`, `Directory`) ;
   - la langue choisie est enregistrée dans `app.session.json` (clé `language`) ; une langue que l'application ne propose plus est ignorée ; une application qui ne s'ouvre pas affiche sa boîte dans la langue enregistrée, sinon dans celle du système, sinon en anglais ;
   - captures `main_window` et `form` renouvelées avec la barre de menus, nouvelle capture `main_window_en`.
-- Erreurs, avertissements et diagnostics des couches basses traduits : changement `messages-traduits`, à venir. D'ici là, leur détail reste en anglais, seul leur cadre est traduit.
+- Erreurs, avertissements et diagnostics des couches basses traduits. **Fait** (changement `messages-traduits`) :
+  - chaque erreur, avertissement ou diagnostic de la configuration, des modèles, des données et du système donne l'identifiant de son message et ses paramètres, rendus dans la langue courante par la présentation, et rendus à nouveau à chaque changement de langue ;
+  - erreurs JSON de `app.json` et des modèles reconnues par les phrases de serde (syntaxe, clé inconnue avec les clés permises, clé absente, valeur inconnue, type incorrect) ; erreurs système par leur genre (fichier introuvable, accès refusé, dossier, texte qui n'est pas UTF-8) ; erreurs impossibles pour une application vérifiée données comme erreurs internes ;
+  - la boîte d'erreur d'ouverture est traduite, une ligne par erreur de `app.json` ; la sortie d'erreur et le journal restent en anglais, sans valeur des données ;
+  - catalogues découpés par origine (`ui`, `config`, `model`, `data`, `system`) ; un test vérifie sur un exemple de chaque variante que son message existe dans les deux langues, avec les mêmes paramètres, et que chaque message sert ;
+  - capture `open_error` renouvelée.
 
-**Fini quand** : l'application s'affiche en français ou en anglais, et tous les libellés et messages affichés sont traduits, erreurs à l'ouverture comprises. **Rempli en partie** : les libellés, les textes d'Ortelia et le titre de la fenêtre le sont par `choix-langue` ; les messages d'erreur le seront par `messages-traduits`.
+**Fini quand** : l'application s'affiche en français ou en anglais, et tous les libellés et messages affichés sont traduits, erreurs à l'ouverture comprises. **Rempli** : les libellés, les textes d'Ortelia et le titre de la fenêtre par `choix-langue`, les messages d'erreur par `messages-traduits`. L'incrément 4 est terminé.
 
 ---
 

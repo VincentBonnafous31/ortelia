@@ -24,6 +24,7 @@ mod texts;
 use std::path::{Path, PathBuf};
 
 use ortelia_config::{MAX_WINDOW_SIZE, MIN_WINDOW_SIZE};
+use ortelia_model::message::{ToUserMessage, UserMessage};
 use ortelia_service::app::{AppContext, OpenError, SourceError, SourceStatus};
 
 pub use broker::{Event, EventKind};
@@ -214,9 +215,11 @@ pub struct AppState {
     /// `None` if the opening failed.
     app: Option<OpenedApp>,
     dialog: Option<DialogKind>,
-    /// The errors of the opening, one per line. In English: they also go to the standard error
-    /// and to the log.
-    open_errors: Vec<String>,
+    /// The error of the opening, `None` if the application is opened.
+    open_error: Option<OpenError>,
+    /// The lines of `open_error` in the language of the texts, for its dialog; rendered by
+    /// `refresh_texts`.
+    open_lines: Vec<String>,
     /// The catalogs of the texts of Ortelia.
     catalog: Catalog,
     /// The language of the texts of Ortelia: that of the current language, or, without
@@ -299,10 +302,9 @@ impl AppState {
                 let initial = language::initial(&context.app().languages, saved, system);
                 AppState::opened(context, initial)
             }
-            Err(error) => AppState::with_open_errors(
-                open_error_lines(&error),
-                language::texts_without_app(saved, system),
-            ),
+            Err(error) => {
+                AppState::with_open_error(error, language::texts_without_app(saved, system))
+            }
         }
     }
 
@@ -432,9 +434,9 @@ impl AppState {
             .unwrap_or((self.window.width, self.window.height))
     }
 
-    /// The state of an application that could not be opened, with its errors, and the texts of
+    /// The state of an application that could not be opened, with its error, and the texts of
     /// Ortelia in `language`.
-    pub fn with_open_errors(errors: Vec<String>, language: TextLanguage) -> AppState {
+    pub fn with_open_error(error: OpenError, language: TextLanguage) -> AppState {
         AppState::new(
             WindowViewModel {
                 title: DEFAULT_TITLE.to_owned(),
@@ -442,7 +444,7 @@ impl AppState {
                 height: DEFAULT_SIZE.1,
             },
             None,
-            errors,
+            Some(error),
             language,
         )
     }
@@ -475,7 +477,7 @@ impl AppState {
             language: initial.language,
             missing_labels,
         };
-        let mut state = AppState::new(window, Some(opened), Vec::new(), text_language);
+        let mut state = AppState::new(window, Some(opened), None, text_language);
         if sources_failed {
             state.dialog = Some(DialogKind::SourcesFailed);
         }
@@ -486,7 +488,7 @@ impl AppState {
     fn new(
         window: WindowViewModel,
         app: Option<OpenedApp>,
-        open_errors: Vec<String>,
+        open_error: Option<OpenError>,
         text_language: TextLanguage,
     ) -> AppState {
         let catalog = Catalog::new();
@@ -494,7 +496,8 @@ impl AppState {
             window,
             dialog: app.is_none().then_some(DialogKind::OpenFailed),
             app,
-            open_errors,
+            open_error,
+            open_lines: Vec::new(),
             // Rendered by `refresh_texts`, below.
             texts: UiTexts::default(),
             catalog,
@@ -519,12 +522,19 @@ impl AppState {
         // Only the catalog is borrowed by the closure: the other fields stay free.
         let catalog = &self.catalog;
         let text = |message: Message<'_>| catalog.text(language, &message);
+        let user = |message: &UserMessage| catalog.user_text(language, message);
         let mut warnings = Vec::new();
         let mut source_errors = Vec::new();
         let mut warning_count = 0;
+        self.open_lines = self
+            .open_error
+            .iter()
+            .flat_map(OpenError::user_messages)
+            .map(|message| user(&message))
+            .collect();
         if let Some(app) = &self.app {
             let context = &app.context;
-            warnings.extend(context.warnings().iter().map(ToString::to_string));
+            warnings.extend(context.warnings().iter().map(|w| user(&w.user_message())));
             warnings.extend(app.missing_labels.iter().map(|key| {
                 text(Message::MissingLabel {
                     key,
@@ -541,7 +551,7 @@ impl AppState {
                         diagnostic_count,
                         ..
                     } => {
-                        warnings.extend(diagnostics.iter().map(|d| line(&d.to_string())));
+                        warnings.extend(diagnostics.iter().map(|d| line(&user(&d.user_message()))));
                         if *diagnostic_count > diagnostics.len() {
                             warnings.push(text(Message::MoreDiagnostics {
                                 source: id,
@@ -550,17 +560,22 @@ impl AppState {
                         }
                         warning_count += diagnostic_count;
                     }
-                    SourceStatus::Failed(SourceError::Data(failure)) => {
-                        source_errors
-                            .extend(failure.errors.iter().map(|e| line(&e.user_message())));
-                        if failure.error_count > failure.errors.len() {
+                    SourceStatus::Failed(error) => {
+                        source_errors.extend(
+                            error
+                                .user_messages(&source.file)
+                                .iter()
+                                .map(|m| line(&user(m))),
+                        );
+                        if let SourceError::Data(failure) = error
+                            && failure.error_count > failure.errors.len()
+                        {
                             source_errors.push(text(Message::MoreErrors {
                                 source: id,
                                 count: failure.error_count - failure.errors.len(),
                             }));
                         }
                     }
-                    SourceStatus::Failed(error) => source_errors.push(line(&error.to_string())),
                 }
             }
         }
@@ -675,7 +690,7 @@ impl AppState {
         let (title, lines, button, button_intent) = match self.dialog? {
             DialogKind::OpenFailed => (
                 &texts.title_open_failed,
-                &self.open_errors,
+                &self.open_lines,
                 &texts.button_quit,
                 Intent::Quit,
             ),
@@ -801,8 +816,11 @@ impl AppState {
     }
 
     /// The errors of an opening that failed, for the standard error and the log.
-    pub fn open_errors(&self) -> &[String] {
-        &self.open_errors
+    pub fn open_errors(&self) -> Vec<String> {
+        self.open_error
+            .as_ref()
+            .map(OpenError::lines)
+            .unwrap_or_default()
     }
 
     /// The exit code of the program: 1 if the application could not be opened, 0 otherwise,
@@ -826,17 +844,8 @@ fn window_title(app: &ortelia_config::CheckedApp, lookup: &mut LabelLookup<'_>) 
     }
 }
 
-/// The errors of an opening, one per line, each with the file in cause.
-fn open_error_lines(error: &OpenError) -> Vec<String> {
-    match error {
-        OpenError::App { file, errors } => errors
-            .iter()
-            .map(|e| format!("{}: {e}", file.display()))
-            .collect(),
-        other => vec![other.to_string()],
-    }
-}
-
+#[cfg(test)]
+mod error_message_tests;
 #[cfg(test)]
 mod language_tests;
 #[cfg(test)]

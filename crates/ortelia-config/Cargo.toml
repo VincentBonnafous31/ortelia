@@ -17,6 +17,8 @@ schemars = { workspace = true, optional = true }
 # so that the application is built without schemars.
 [features]
 json-schema = ["dep:schemars", "ortelia-model/json-schema"]
+# The samples of the messages of the errors, for the tests of ortelia-presentation.
+test-support = ["ortelia-model/test-support"]
 
 [lints]
 workspace = true

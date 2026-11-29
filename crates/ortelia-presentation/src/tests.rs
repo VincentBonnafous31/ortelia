@@ -3,7 +3,8 @@
 
 use super::*;
 use crate::test_support::{
-    capture_log, directory_with, example, folder, lock_log_tests, open_dir, open_example, table,
+    app_errors, capture_log, directory_with, example, folder, lock_log_tests, open_dir,
+    open_example, table,
 };
 
 /// The annuaire without the French labels of `Personne.prenom` and `SituationFamiliale.VEUF`.
@@ -113,7 +114,14 @@ fn application_that_does_not_open() {
     assert_eq!(dialog.button_intent, Intent::Quit);
     assert_eq!(dialog.lines.len(), 1);
     assert!(dialog.lines[0].contains("app.json"), "{:?}", dialog.lines);
-    assert_eq!(state.open_errors(), dialog.lines);
+    assert!(
+        dialog.lines[0].ends_with(": file not found"),
+        "{:?}",
+        dialog.lines
+    );
+    // The error output gives the text of the system.
+    assert_eq!(state.open_errors().len(), 1);
+    assert!(state.open_errors()[0].contains("app.json"));
     assert_eq!(state.exit_code(), 1);
     assert_eq!(state.status_bar(), None);
 }
@@ -135,11 +143,13 @@ fn errors_of_app_json() {
 /// Scenario "Erreurs nombreuses".
 #[test]
 fn many_errors() {
-    let errors = (1..=25).map(|i| format!("error {i}")).collect();
-    let state = AppState::with_open_errors(errors, TextLanguage::French);
+    let state = AppState::with_open_error(app_errors(25), TextLanguage::French);
     let dialog = state.dialog().expect("dialog");
     assert_eq!(dialog.lines.len(), 20);
-    assert_eq!(dialog.lines[19], "error 20");
+    assert_eq!(
+        dialog.lines[19],
+        "app.json : deux sources ont l'identifiant `s20`"
+    );
     assert_eq!(dialog.more.as_deref(), Some("… et 5 autres"));
     assert_eq!(state.open_errors().len(), 25);
 }
@@ -147,7 +157,7 @@ fn many_errors() {
 /// Scenario "Bouton Quitter", in the presentation; the dialog of the opening does not close.
 #[test]
 fn quit() {
-    let mut state = AppState::with_open_errors(vec!["e".into()], TextLanguage::French);
+    let mut state = AppState::with_open_error(app_errors(1), TextLanguage::French);
     state.dispatch(Intent::CloseDialog);
     assert!(state.dialog().is_some());
     assert!(!state.quit_requested());
@@ -284,8 +294,7 @@ fn three_warnings_in_french() {
 #[test]
 fn end_of_a_list_in_french() {
     let more = |count: usize| {
-        let errors = (1..=count).map(|i| format!("error {i}")).collect();
-        AppState::with_open_errors(errors, TextLanguage::French)
+        AppState::with_open_error(app_errors(count), TextLanguage::French)
             .dialog()
             .expect("dialog")
             .more

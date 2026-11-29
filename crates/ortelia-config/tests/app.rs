@@ -10,6 +10,7 @@ use ortelia_config::{
 };
 use ortelia_model::builder::DataPath;
 use ortelia_model::fragment::Shape;
+use ortelia_model::json_error::{JsonError, JsonErrorKind};
 use ortelia_model::metamodel::{Model, ModelFile};
 
 fn example(path: &str) -> String {
@@ -68,6 +69,14 @@ fn check_errors(app: &AppFile, model: &Model) -> Vec<ConfigError> {
 /// The error of reading a text of `app.json`, as displayed.
 fn parse_error(text: &str) -> String {
     AppFile::parse(text).expect_err("refused").to_string()
+}
+
+/// The JSON error of reading a text of `app.json`.
+fn json_error(text: &str) -> JsonError {
+    match AppFile::parse(text).expect_err("refused") {
+        ConfigError::Syntax(error) => error,
+        other => panic!("not a JSON error: {other}"),
+    }
 }
 
 /// A valid `app.json`, as a text to alter.
@@ -661,9 +670,7 @@ fn refused_key_reported_in_its_widget() {
     };
     let first = line_of(r#""widget": {"#);
     let last = line_of(r#""class": "Personne""#) + 1;
-    let ConfigError::Syntax { line, message, .. } = AppFile::parse(&text).expect_err("send") else {
-        panic!("a syntax error")
-    };
+    let JsonError { line, message, .. } = json_error(&text);
     assert!(message.contains("`send`"), "{message}");
     assert!(
         (first..=last).contains(&line),
@@ -1320,6 +1327,11 @@ fn unknown_key() {
     let message = parse_error(&text);
     assert!(message.contains("sourcse"), "{message}");
     assert!(message.starts_with("line 6, column "), "{message}");
+    let JsonErrorKind::UnknownKey { key, expected } = json_error(&text).kind else {
+        panic!("{message}")
+    };
+    assert_eq!(key, "sourcse");
+    assert!(expected.contains(&"sources".to_owned()), "{expected:?}");
 }
 
 /// Scenario "Clé obligatoire absente".
@@ -1329,6 +1341,12 @@ fn missing_key() {
     let message = parse_error(&text);
     assert!(message.contains("`target`"), "{message}");
     assert!(message.starts_with("line "), "{message}");
+    assert_eq!(
+        json_error(&text).kind,
+        JsonErrorKind::MissingKey {
+            key: "target".into()
+        }
+    );
 }
 
 /// Scenario "Format de source inconnu".
@@ -1337,6 +1355,13 @@ fn unknown_source_format() {
     let text = VALID.replace(r#""format": "json""#, r#""format": "xml""#);
     let message = parse_error(&text);
     assert!(message.contains("xml"), "{message}");
+    assert_eq!(
+        json_error(&text).kind,
+        JsonErrorKind::UnknownValue {
+            value: "xml".into(),
+            expected: vec!["json".into()]
+        }
+    );
 }
 
 /// Malformed JSON, and a value of the wrong type.
@@ -1344,7 +1369,7 @@ fn unknown_source_format() {
 fn malformed_file() {
     let error = AppFile::parse(r#"{ "formatVersion": "0.8", "id": "#).expect_err("truncated");
     assert!(
-        matches!(error, ConfigError::Syntax { line: 1, .. }),
+        matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
     );
     let message = parse_error(&VALID.replace(r#""id": "a""#, r#""id": 3"#));

@@ -17,6 +17,9 @@ schemars = { workspace = true, optional = true }
 # enables it, so that the application is built without schemars.
 [features]
 json-schema = ["dep:schemars"]
+# The samples of the messages of the errors (`message_samples`), for the tests of the catalogs
+# in ortelia-presentation, which enables it in its development dependencies only.
+test-support = []
 
 [lints]
 workspace = true

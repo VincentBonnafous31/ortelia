@@ -1,0 +1,68 @@
+# Messages of the errors and warnings of app.json, for the user. The identifiers and parameters
+# come from `ToUserMessage` in ortelia-config; the log keeps their English `Display`.
+
+config-version = unsupported formatVersion `{ $found }` (expected `{ $expected }`)
+config-unknown-root = model.root: no class `{ $class }` in the model
+config-abstract-root = model.root: class `{ $class }` is abstract
+config-invalid-target = source `{ $source }`: invalid target `{ $target }` (expected `/` or `/r1/.../rn`)
+config-unknown-segment = source `{ $source }`: `{ $segment }` is not a containment reference of `{ $class }`
+config-list-traversed = source `{ $source }`: `{ $class }.{ $segment }` is a list and cannot be traversed
+config-abstract-traversed = source `{ $source }`: `{ $segment }` cannot be traversed, its class `{ $class }` is abstract
+config-duplicate-source = two sources have the identifier `{ $id }`
+config-source-conflict = sources `{ $first }` and `{ $second }` fill the same branch, or one inside the other
+config-no-language = languages: at least one language is needed
+config-duplicate-language = languages: `{ $lang }` is declared twice
+config-window-size = window.{ $key }: { $value } is out of range ({ $min } to { $max })
+config-invalid-data = view `{ $view }`: invalid data `{ $data }` (expected `/r1/.../rn`, the last one a list)
+config-unknown-data-segment = view `{ $view }`: `{ $segment }` is not a containment reference of `{ $class }`
+config-data-list-traversed = view `{ $view }`: `{ $class }.{ $segment }` is a list and cannot be traversed
+config-data-not-list = view `{ $view }`: `{ $segment }` is not a list
+config-unknown-form-class = view `{ $view }`: no class `{ $class }` in the model
+config-duplicate-channel = channels: `{ $channel }` is declared twice
+config-unknown-channel = view `{ $view }`: no channel `{ $channel }` in `channels`
+config-duplicate-receive = view `{ $view }`: `receive` names the channel `{ $channel }` twice
+config-split-children = split `{ $split }`: `children` needs at least two views or splits (it has { $count })
+config-split-weight-count = split `{ $split }`: `weights` needs one weight per child ({ $children ->
+        [one] { $children } child
+       *[other] { $children } children
+    }, { $weights ->
+        [one] { $weights } weight
+       *[other] { $weights } weights
+    })
+config-split-weight-value = split `{ $split }`: weight { $number } of `weights` is not a number strictly positive
+config-duplicate-content-id = window: `{ $id }` names two views or splits (they share one set of identifiers)
+config-unknown-presentation-class = presentation of `{ $class }`: no class `{ $class }` in the model
+config-duplicate-presentation = two presentations of the class `{ $class }`
+config-no-column = presentation of `{ $class }`: the table has no column
+config-unknown-column = presentation of `{ $class }`: column `{ $path }` is not an attribute of `{ $class }`
+config-duplicate-column = presentation of `{ $class }`: column `{ $path }` appears twice
+config-column-width = presentation of `{ $class }`: column `{ $path }`: width { $width } is out of range ({ $min } to { $max })
+config-format-not-date = presentation of `{ $class }`: column `{ $path }`: a format applies only to a date or a date-time
+config-invalid-pattern = presentation of `{ $class }`: column `{ $path }`: invalid format `{ $pattern }`: { $error }
+config-unknown-sort-column = presentation of `{ $class }`: the sort names `{ $path }`, which is not a column of the table
+config-duplicate-sort = presentation of `{ $class }`: `{ $path }` appears twice in the sort
+config-unknown-field = presentation of `{ $class }`: { $location }: field `{ $path }` is not an attribute of `{ $class }`
+config-widget-mismatch = presentation of `{ $class }`: { $location }: field `{ $path }`: widget `{ $widget }` cannot show a value of type `{ $attr_type }`
+config-span-out-of-grid = presentation of `{ $class }`: { $location }: `span` { $span } is out of the grid (1 to { $columns } { $columns ->
+        [one] column
+       *[other] columns
+    })
+config-no-grid-column = presentation of `{ $class }`: { $location }: `columns` needs at least one column
+config-grow-value = presentation of `{ $class }`: { $location }: `grow` of column { $number } of `columns` is not a number positive or zero
+config-text-area-rows = presentation of `{ $class }`: { $location }: `rows` { $rows } is out of range ({ $min } to { $max })
+config-field-pattern = presentation of `{ $class }`: { $location }: field `{ $path }`: invalid format `{ $pattern }`: { $error }
+config-undeclared-label-language = labels: language `{ $lang }` is not in `languages`
+config-duplicate-label-group = labels: two groups for the language `{ $lang }`
+config-duplicate-label = labels: key `{ $key }` appears twice in the language `{ $lang }`
+
+## Warnings
+
+config-unknown-label-key = label `{ $key }` ({ $lang }) names no class, attribute or enum literal of the model
+config-channel-without-sender = channel `{ $channel }` is received, but no widget sends on it
+config-unused-channel = channel `{ $channel }` is neither sent nor received
+
+## Errors of a date format
+
+pattern-unknown-field = unknown field `{ $run }`
+pattern-unclosed-quote = unclosed quote
+pattern-time-in-date = field `{ $run }` is a time, and the value is a date
