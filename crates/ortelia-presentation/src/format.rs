@@ -749,7 +749,10 @@ mod tests {
         assert_eq!(fr(","), Read::Unreadable);
         assert_eq!(fr("-,5"), Read::Value(OwnedValue::Float(-0.5)));
         assert_eq!(fr("2"), Read::Value(OwnedValue::Float(2.0)));
+        // No value that JSON cannot hold: neither `NaN` nor an infinity reaches the copy.
         assert_eq!(fr("inf"), Read::Unreadable);
+        assert_eq!(en("NaN"), Read::Unreadable);
+        assert_eq!(en(&format!("{}.0", "9".repeat(400))), Read::Unreadable);
     }
 
     /// Scenario "Taille vidée", and the other types.

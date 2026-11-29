@@ -3,6 +3,7 @@
 //! Depends on the model, configuration and expression layers.
 
 pub mod app;
+pub mod fs;
 pub mod json;
 
 /// One example of each error, warning and diagnostic of this crate that can be shown, for the
@@ -12,7 +13,8 @@ pub fn message_samples() -> Vec<ortelia_model::message::UserMessage> {
     use std::io::ErrorKind;
     use std::path::PathBuf;
 
-    use app::{OpenError, SourceError};
+    use app::{OpenError, SaveError, SourceError};
+    use ortelia_model::message::ToUserMessage;
 
     let file = PathBuf::from("annuaire/personnes.json");
     let source_file = file.clone();
@@ -30,6 +32,14 @@ pub fn message_samples() -> Vec<ortelia_model::message::UserMessage> {
             message,
         }
         .user_messages(&source_file),
+    );
+    samples.push(
+        SaveError {
+            file: source_file.clone(),
+            kind: ErrorKind::ReadOnlyFilesystem,
+            message: "os error".to_owned(),
+        }
+        .user_message(),
     );
     samples
 }

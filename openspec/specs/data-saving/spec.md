@@ -1,0 +1,111 @@
+# data-saving Specification
+
+## Purpose
+
+Écrire dans leurs fichiers les sources de données modifiées d'une application ouverte, sous une forme que la lecture relit à l'identique, sans jamais laisser un fichier tronqué ni perdre sans prévenir des données que le document ne contient pas.
+
+## Requirements
+
+### Requirement: Forme du fichier JSON écrit
+Une source de format `json` SHALL être écrite avec la correspondance identité, comme elle est lue : la valeur du fichier est ce que porte la branche de la source (un tableau d'objets pour une liste, un objet pour une référence simple), et chaque objet a une clé par attribut ou par référence de contenance de sa classe. Le fichier SHALL être indenté de deux espaces, avec une clé par ligne, terminé par un saut de ligne, et les textes écrits en UTF-8, sans échappement des caractères non ASCII.
+
+#### Scenario: Texte accentué
+- **WHEN** une source contient le texte `Référente`
+- **THEN** le fichier écrit contient `Référente` tel quel, sans séquence `\u`
+
+### Requirement: Ordre et omission des clés
+Les clés d'un objet SHALL suivre l'ordre de sa classe dans le modèle : les attributs, puis les références, ceux de la classe mère d'abord. Un attribut sans valeur, une référence simple vide et une liste vide SHALL être omis.
+
+#### Scenario: Personne écrite
+- **WHEN** la liste de l'annuaire est écrite et que `Martin` n'a pas de `notes`
+- **THEN** son objet a pour clés, dans l'ordre, `nom`, `prenom`, `date_naissance`, `nombre_enfants`, `taille`, `contact_autorise`, `situation` et `inscription`, une par ligne, sans clé `notes`
+
+### Requirement: Valeurs écrites dans la forme lue
+Chaque valeur SHALL être écrite dans une forme que la lecture accepte : un entier comme un nombre JSON entier, un décimal comme un nombre JSON qui redonne la même valeur à la relecture, un booléen comme `true` ou `false`, un texte comme une chaîne, une date comme `AAAA-MM-JJ`, une date-heure comme un instant RFC 3339 en UTC (suffixe `Z`), un littéral par son nom.
+
+#### Scenario: Valeurs de Dupont
+- **WHEN** la liste de l'annuaire est écrite sans modification
+- **THEN** l'objet de `Dupont` a `"date_naissance": "1985-03-12"`, `"nombre_enfants": 2`, `"taille": 1.68`, `"contact_autorise": true`, `"situation": "MARIE"` et `"inscription": "2024-01-15T09:30:00Z"`
+
+### Requirement: Classe concrète écrite par `_type_`
+Quand la classe déclarée de la référence qui contient un objet a des sous-classes, l'objet SHALL être écrit avec la clé `_type_`, en première clé, qui donne le nom de sa classe concrète. Sinon, `_type_` SHALL être omis.
+
+#### Scenario: Liste polymorphe
+- **WHEN** le fichier `examples/reseau-meteo/reseau-exemple.json` est lu puis écrit
+- **THEN** chaque équipement a pour première clé `_type_` avec le nom de sa classe (`Thermometre`…), et les personnes de l'annuaire écrit n'ont pas de clé `_type_`
+
+### Requirement: Relecture identique
+Un fichier écrit puis relu SHALL donner les mêmes objets, dans le même ordre, avec les mêmes classes et les mêmes valeurs, sans diagnostic.
+
+#### Scenario: Annuaire relu
+- **WHEN** la liste de l'annuaire est lue, écrite dans un fichier, puis ce fichier relu
+- **THEN** les deux documents ont les mêmes personnes, dans le même ordre, avec les mêmes valeurs, et la relecture n'a aucun diagnostic
+
+#### Scenario: Réseau météo relu
+- **WHEN** `examples/reseau-meteo/reseau-exemple.json` est lu, écrit, puis relu
+- **THEN** les deux documents ont les mêmes objets, à toutes les profondeurs, avec les mêmes classes et les mêmes valeurs
+
+### Requirement: Écriture en flux
+L'écriture SHALL parcourir le document et écrire le fichier au fur et à mesure, à travers un tampon, sans construire un arbre JSON intermédiaire ni le texte entier du fichier en mémoire.
+
+#### Scenario: Écriture vers un flux
+- **WHEN** une source est écrite vers un flux qui compte les octets reçus
+- **THEN** le flux reçoit le fichier en plusieurs morceaux, et le texte reçu est celui de l'écriture dans un tampon
+
+### Requirement: Fichier jamais tronqué
+L'écriture d'une source SHALL passer par un fichier temporaire du même dossier, renommé ensuite en fichier de la source. Si l'écriture échoue, le fichier de la source SHALL rester tel qu'il était, et le fichier temporaire SHALL être supprimé. Un lien symbolique SHALL être suivi (sa cible est écrite, le lien reste), le fichier remplacé SHALL garder ses droits, et un fichier en lecture seule SHALL être refusé, sous Linux comme sous Windows.
+
+#### Scenario: Dossier en lecture seule
+- **WHEN** sous Linux, l'annuaire est ouvert depuis une copie dans un dossier temporaire, Dupont est modifié, le dossier passe en lecture seule, puis on enregistre
+- **THEN** `personnes.json` est inchangé, et aucun fichier temporaire n'est laissé dans le dossier
+
+### Requirement: Sources écrites par Enregistrer
+L'intention Enregistrer SHALL écrire, dans l'ordre de `sources`, chaque source chargée dont la branche a changé depuis sa lecture ou depuis son dernier enregistrement, et seulement elles. Une source dont la branche n'a pas changé SHALL NOT être réécrite. Une source en échec à l'ouverture SHALL NOT être écrite, même si sa branche a changé : son fichier n'a pas été lu. Après l'écriture d'une source, sa branche SHALL être considérée comme enregistrée à la révision courante du document.
+
+#### Scenario: Prénom enregistré
+- **WHEN** l'annuaire est ouvert depuis une copie dans un dossier temporaire, le prénom de `Dupont` devient `Anne` et est appliqué, puis on enregistre
+- **THEN** `personnes.json`, relu, donne `Anne` pour le prénom de `Dupont`, et les autres personnes sont inchangées
+
+#### Scenario: Rien à enregistrer
+- **WHEN** l'annuaire est ouvert depuis une copie, sans modification, puis on enregistre
+- **THEN** `personnes.json` n'est pas réécrit (sa date de modification n'a pas changé)
+
+#### Scenario: Source en échec
+- **WHEN** une application a deux sources, dont l'une n'a pas pu être lue, et que l'on modifie la branche de l'autre puis enregistre
+- **THEN** seule la source chargée est écrite, et le fichier de la source en échec est inchangé
+
+### Requirement: Source lue avec des diagnostics
+Une source chargée avec des diagnostics (attributs obligatoires absents) SHALL être écrite sans confirmation, et SHALL garder ses diagnostics : l'écriture ne perd rien, puisque les attributs absents ne sont pas plus dans le fichier que dans le document. Une valeur refusée à la lecture fait échouer toute la source, qui n'est alors jamais écrite (voir « Sources écrites par Enregistrer »).
+
+#### Scenario: Personne sans nom
+- **WHEN** l'annuaire est ouvert depuis une copie dont une personne n'a pas de `nom`, que l'on modifie `Dupont`, puis que l'on enregistre
+- **THEN** `personnes.json` est réécrit sans boîte de confirmation, la personne sans nom n'a toujours pas de clé `nom`, et la source a toujours son diagnostic
+
+### Requirement: Échec de l'écriture
+Si l'écriture d'une source échoue, Enregistrer SHALL ouvrir la boîte « Enregistrement impossible », qui donne le fichier et l'erreur du système dans la langue courante (comme pour une erreur de lecture), avec le bouton **Fermer**. La source SHALL rester modifiée. Les sources suivantes dans l'ordre de `sources` SHALL être écrites quand même, et leurs erreurs ajoutées à la même boîte.
+
+#### Scenario: Dossier en lecture seule
+- **WHEN** sous Linux, l'annuaire est ouvert depuis une copie, Dupont est modifié, le dossier passe en lecture seule, puis on enregistre
+- **THEN** la boîte « Enregistrement impossible » nomme `personnes.json` et dit que l'accès est refusé, et l'application a toujours des modifications non enregistrées
+
+### Requirement: Journal de l'enregistrement
+Chaque source écrite SHALL être journalisée en `INFO`, avec son identifiant, son fichier et son nombre d'objets ; chaque échec en `WARN`, avec son identifiant, son fichier et l'erreur en anglais. Le journal SHALL NOT contenir de valeur des données.
+
+#### Scenario: Ligne du journal
+- **WHEN** la source `personnes` de l'annuaire est écrite
+- **THEN** le journal contient une ligne `INFO` avec `personnes`, le chemin de `personnes.json` et `objects=10`, et aucun nom de personne
+
+### Requirement: Menu « Fichier »
+La barre de menus d'une application ouverte SHALL avoir, avant le menu « Affichage », le menu « Fichier », avec les entrées « Enregistrer », qui donne le raccourci Ctrl+S, et « Quitter ». « Enregistrer » SHALL être grisé quand le document n'a pas de modification non enregistrée. Un clic sur « Enregistrer », ou Ctrl+S, SHALL émettre l'intention Enregistrer ; un clic sur « Quitter » SHALL émettre la demande de fermeture (voir `unsaved-changes`). Un clic sur une entrée SHALL fermer le menu.
+
+#### Scenario: Menu de l'annuaire
+- **WHEN** l'annuaire est ouvert en français, sans interface
+- **THEN** la présentation fournit les menus `Fichier` puis `Affichage`, et le menu `Fichier` a les entrées `Enregistrer`, grisée, et `Quitter`
+
+#### Scenario: Ctrl+S
+- **WHEN** dans un test sans écran de l'annuaire, le prénom de `Dupont` est modifié et appliqué, puis on tape Ctrl+S
+- **THEN** l'interface émet l'intention Enregistrer
+
+#### Scenario: Clic sur Enregistrer
+- **WHEN** dans un test sans écran de l'annuaire modifié, on ouvre `Fichier` et qu'on clique sur `Enregistrer`
+- **THEN** l'interface émet l'intention Enregistrer et le menu se ferme

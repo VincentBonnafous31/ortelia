@@ -1,0 +1,194 @@
+//! Tests of the JSON writer (specification `data-saving`): form of the file, values, `_type_`,
+//! and a file written then read back to the same objects.
+
+use std::io::{self, Write};
+
+use super::*;
+use crate::json::write_json;
+
+/// Writes the heads of `fragment`, read with `shape`, into a text.
+fn write_text(fragment: &Fragment, shape: Shape) -> String {
+    let mut bytes = Vec::new();
+    write_json(&mut bytes, fragment.store(), shape, fragment.heads()).expect("written");
+    String::from_utf8(bytes).expect("UTF-8")
+}
+
+fn persons_shape() -> Shape {
+    let model = directory_model();
+    let directory = model.class(model.class_id("Annuaire").expect("Annuaire"));
+    Shape::of(&model, directory.reference("personnes").expect("personnes"))
+}
+
+fn network_shape() -> Shape {
+    let model = network_model();
+    Shape::root(model.class_id("Reseau").expect("Reseau"))
+}
+
+/// The directory written without change.
+fn persons_text() -> String {
+    let loaded = load_persons(&example("annuaire/personnes.json")).expect("load");
+    write_text(&loaded.fragment, persons_shape())
+}
+
+/// The object of the file `text` (an array) whose `nom` is `name`, as a JSON value.
+fn person<'a>(
+    file: &'a serde_json::Value,
+    name: &str,
+) -> &'a serde_json::Map<String, serde_json::Value> {
+    file.as_array()
+        .expect("an array")
+        .iter()
+        .filter_map(|v| v.as_object())
+        .find(|o| o.get("nom").and_then(|n| n.as_str()) == Some(name))
+        .unwrap_or_else(|| panic!("no {name}"))
+}
+
+/// Scenario "Personne écrite": keys in the order of the model, one per line, without the
+/// attributes that have no value.
+#[test]
+fn person_written() {
+    let text = persons_text();
+    let file: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    // `serde_json::Map` keeps the order of the file only with `preserve_order`: the order is
+    // read from the text.
+    assert!(!person(&file, "Martin").contains_key("notes"));
+    let start = text.find("\"nom\": \"Martin\"").expect("Martin");
+    let end = start + text[start..].find('}').expect("end of Martin");
+    let keys: Vec<&str> = text[start..end]
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| line.trim().split('"').nth(1).expect("a key"))
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "nom",
+            "prenom",
+            "date_naissance",
+            "nombre_enfants",
+            "taille",
+            "contact_autorise",
+            "situation",
+            "inscription"
+        ]
+    );
+    // Indented by two spaces: the array, then the keys of its objects; a newline at the end.
+    assert!(
+        text.starts_with("[\n  {\n    \"nom\": \"Dupont\",\n"),
+        "{text}"
+    );
+    assert!(text.ends_with("}\n]\n"), "{text}");
+}
+
+/// Scenario "Texte accentué".
+#[test]
+fn accented_text() {
+    let text = persons_text();
+    assert!(text.contains("Référente"));
+    assert!(!text.contains(r"\u"));
+}
+
+/// Scenario "Valeurs de Dupont".
+#[test]
+fn values_of_dupont() {
+    let text = persons_text();
+    for expected in [
+        "\"date_naissance\": \"1985-03-12\"",
+        "\"nombre_enfants\": 2",
+        "\"taille\": 1.68",
+        "\"contact_autorise\": true",
+        "\"situation\": \"MARIE\"",
+        "\"inscription\": \"2024-01-15T09:30:00Z\"",
+    ] {
+        assert!(text.contains(expected), "{expected} in {text}");
+    }
+}
+
+/// Scenario "Liste polymorphe": `_type_` first for the equipments, none for the persons.
+#[test]
+fn polymorphic_list() {
+    let fragment = load(&example("reseau-meteo/reseau-exemple.json")).expect("load");
+    let text = write_text(&fragment, network_shape());
+    let types: Vec<&str> = text.lines().filter(|l| l.contains("\"_type_\"")).collect();
+    assert!(!types.is_empty());
+    // Each `_type_` is the first key of its object: the line before opens the object.
+    let lines: Vec<&str> = text.lines().collect();
+    for (i, line) in lines.iter().enumerate() {
+        if line.contains("\"_type_\"") {
+            assert!(lines[i - 1].trim_end().ends_with('{'), "{}", lines[i - 1]);
+        }
+    }
+    assert!(text.contains("\"_type_\": \"Thermometre\""));
+    assert!(!persons_text().contains("_type_"));
+}
+
+/// Scenario "Annuaire relu".
+#[test]
+fn directory_read_back() {
+    let loaded = load_persons(&example("annuaire/personnes.json")).expect("load");
+    let text = write_text(&loaded.fragment, persons_shape());
+    let again = load_persons(&text).expect("read back");
+    assert_eq!(again.diagnostic_count, 0, "{:#?}", again.diagnostics);
+    assert_eq!(dump(&again.fragment), dump(&loaded.fragment));
+}
+
+/// Scenario "Réseau météo relu": every depth, every class.
+#[test]
+fn network_read_back() {
+    let fragment = load(&example("reseau-meteo/reseau-exemple.json")).expect("load");
+    let text = write_text(&fragment, network_shape());
+    let again = load(&text).expect("read back");
+    assert_eq!(dump(&again), dump(&fragment));
+    // Writing the file read back gives the same text: the form is stable.
+    assert_eq!(write_text(&again, network_shape()), text);
+}
+
+/// A sink that keeps what it receives, and counts the calls to `write`.
+#[derive(Default)]
+struct CountingSink {
+    bytes: Vec<u8>,
+    writes: usize,
+}
+
+impl Write for CountingSink {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.writes += 1;
+        self.bytes.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Scenario "Écriture vers un flux": the file arrives in pieces, as the walk goes, and is the
+/// same as the one written into a buffer.
+#[test]
+fn written_to_a_stream() {
+    let loaded = load_persons(&example("annuaire/personnes.json")).expect("load");
+    let mut sink = CountingSink::default();
+    write_json(
+        &mut sink,
+        loaded.fragment.store(),
+        persons_shape(),
+        loaded.fragment.heads(),
+    )
+    .expect("written");
+    assert!(sink.writes > 1);
+    assert_eq!(
+        String::from_utf8(sink.bytes).expect("UTF-8"),
+        persons_text()
+    );
+}
+
+/// A single reference without object is refused rather than written `null`, which the reader
+/// would refuse.
+#[test]
+fn single_reference_without_object_refused() {
+    let loaded = load_persons(&example("annuaire/personnes.json")).expect("load");
+    let mut bytes = Vec::new();
+    let error =
+        write_json(&mut bytes, loaded.fragment.store(), network_shape(), &[]).expect_err("refused");
+    assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+}

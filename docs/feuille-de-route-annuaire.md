@@ -192,8 +192,15 @@ Contenu :
   - calendrier propre à Ortelia, dans la langue courante : mois et année en listes, mois voisins, jour de la date marqué ; celui d'egui_extras est écarté, ses textes étant en anglais ;
   - une autre sélection reçue avec une copie modifiée ouvre la boîte « Modifications non appliquées » (Appliquer ou Abandonner), qu'Échap ne ferme pas ; la copie est gardée au changement de langue, abandonnée à la fermeture ;
   - captures `form`, `main_window` et `main_window_en` renouvelées, nouvelles captures `unapplied_changes` et `date_picker`.
+- Enregistrement. **Fait** (changement `enregistrement`) :
+  - menu « Fichier » avant « Affichage », avec « Enregistrer » (Ctrl+S), grisé sans modification, et « Quitter » ;
+  - Enregistrer écrit chaque source modifiée depuis sa lecture ou son dernier enregistrement, et seulement elles, jamais une source en échec ; écriture JSON en flux, symétrique de la lecture (indentée, une clé par ligne, clés dans l'ordre du modèle), par un fichier temporaire renommé ; 100 000 personnes en environ 40 ms ;
+  - un échec de l'écriture ouvre la boîte « Enregistrement impossible », le fichier restant intact ;
+  - titre de la fenêtre précédé d'un astérisque tant qu'il y a des modifications non enregistrées (`*Annuaire`) ;
+  - fermer la fenêtre avec des modifications ouvre la boîte « Modifications non enregistrées » (Enregistrer, Ne pas enregistrer, Annuler) ;
+  - `examples/annuaire/personnes.json` réécrit dans la forme d'Ortelia ; captures de la barre de menus renouvelées, nouvelle capture `unsaved_changes`.
 
-**Fini quand** : on sélectionne une personne, on la modifie, on applique, la table montre la modification, on enregistre ; le fichier relu contient la modification. **Rempli jusqu'à « la table montre la modification »** par `edition-formulaire` ; l'enregistrement reste à faire (`enregistrement`).
+**Fini quand** : on sélectionne une personne, on la modifie, on applique, la table montre la modification, on enregistre ; le fichier relu contient la modification. **Rempli** : jusqu'à « la table montre la modification » par `edition-formulaire`, l'enregistrement et la relecture par `enregistrement`. L'incrément 5 est terminé.
 
 ---
 

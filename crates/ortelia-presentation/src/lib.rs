@@ -25,7 +25,7 @@ use std::path::{Path, PathBuf};
 
 use ortelia_config::{MAX_WINDOW_SIZE, MIN_WINDOW_SIZE};
 use ortelia_model::message::{ToUserMessage, UserMessage};
-use ortelia_service::app::{AppContext, OpenError, SourceError, SourceStatus};
+use ortelia_service::app::{AppContext, OpenError, SaveError, SourceError, SourceStatus};
 
 pub use broker::{Event, EventKind};
 pub use form::{
@@ -68,6 +68,8 @@ pub(crate) fn nearest_presentation<'a>(
 const DEFAULT_TITLE: &str = "Ortelia";
 /// The initial size of the window, when `app.json` does not give it.
 const DEFAULT_SIZE: (f32, f32) = (1000.0, 700.0);
+/// The keyboard shortcut of « Enregistrer », as the menu shows it.
+const SAVE_SHORTCUT: &str = "Ctrl+S";
 /// The number of lines a dialog shows at most; then, the number of the others.
 const MAX_DIALOG_LINES: usize = 20;
 
@@ -86,6 +88,8 @@ pub struct UiTexts {
     pub filter_hint: String,
     /// The tooltip of the button that clears the filter.
     pub clear_filter: String,
+    /// The menu « Fichier ».
+    pub menu_file: String,
     /// The menu « Affichage ».
     pub menu_view: String,
     /// Its submenu « Langue ».
@@ -103,6 +107,11 @@ pub struct UiTexts {
     pub calendar_year: String,
     /// The name of the empty entry of a list, which removes the value.
     pub no_value: String,
+    pub button_save: String,
+    pub button_dont_save: String,
+    pub title_save_failed: String,
+    pub title_unsaved_changes: String,
+    pub text_unsaved_changes: String,
 }
 
 impl UiTexts {
@@ -117,6 +126,7 @@ impl UiTexts {
             button_close: text(Message::Close),
             filter_hint: text(Message::FilterHint),
             clear_filter: text(Message::ClearFilter),
+            menu_file: text(Message::MenuFile),
             menu_view: text(Message::MenuView),
             menu_language: text(Message::MenuLanguage),
             button_apply: text(Message::Apply),
@@ -130,6 +140,11 @@ impl UiTexts {
             calendar_month: text(Message::CalendarMonth),
             calendar_year: text(Message::CalendarYear),
             no_value: text(Message::NoValue),
+            button_save: text(Message::Save),
+            button_dont_save: text(Message::DontSave),
+            title_save_failed: text(Message::SaveFailed),
+            title_unsaved_changes: text(Message::UnsavedChanges),
+            text_unsaved_changes: text(Message::UnsavedChangesText),
         }
     }
 }
@@ -145,8 +160,19 @@ pub enum Intent {
     ShowWarnings,
     /// Closes the dialog shown.
     CloseDialog,
-    /// Closes the window, and ends the program.
+    /// Closes the window, and ends the program, without question nor writing: the button of the
+    /// dialog of an opening that failed, and Ne pas enregistrer of that of the unsaved changes.
     Quit,
+    /// Writes the sources modified since they were read or last written (« Fichier >
+    /// Enregistrer », Ctrl+S).
+    Save,
+    /// The user asks to close the window (its close button, « Fichier > Quitter »): closed at
+    /// once without unsaved changes, else after the dialog of the unsaved changes.
+    RequestClose,
+    /// The answer Enregistrer of the dialog of the unsaved changes: save, then close if all the
+    /// writings succeeded. Ne pas enregistrer is [`Intent::Quit`], and Annuler
+    /// [`Intent::CloseDialog`].
+    SaveAndClose,
     /// The window has a new size, in points, while neither maximized, nor in full screen,
     /// nor minimized.
     WindowResized { width: f32, height: f32 },
@@ -178,16 +204,22 @@ impl Intent {
 /// The main window: its title and its initial size.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WindowViewModel {
-    /// Title requested from the operating system for the native window.
+    /// Title requested from the operating system for the native window: the title of the
+    /// application in the current language, preceded by `*` while it has unsaved changes.
     pub title: String,
     /// Initial size, in points.
     pub width: f32,
     pub height: f32,
 }
 
-/// The menu bar of the window: the menu « Affichage » and its submenu « Langue ».
+/// The menu bar of the window: the menu « Fichier », then the menu « Affichage » and its
+/// submenu « Langue ».
 #[derive(Debug, Clone, PartialEq)]
 pub struct MenuViewModel<'a> {
+    /// The title of the menu « Fichier ».
+    pub file: &'a str,
+    /// Its entries, from top to bottom: « Enregistrer », « Quitter ».
+    pub file_entries: Vec<MenuEntry<'a>>,
     /// The title of the menu « Affichage ».
     pub view: &'a str,
     /// The title of the submenu « Langue ».
@@ -196,6 +228,18 @@ pub struct MenuViewModel<'a> {
     pub enabled: bool,
     /// One entry per language of `languages`, in their order.
     pub items: Vec<LanguageItem<'a>>,
+}
+
+/// An entry of a menu: its text, the text of its keyboard shortcut, whether it can be chosen,
+/// and the intent of a click.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MenuEntry<'a> {
+    pub text: &'a str,
+    /// `Ctrl+S`: the same in both languages.
+    pub shortcut: Option<&'static str>,
+    /// `false`: greyed out, and its shortcut does nothing.
+    pub enabled: bool,
+    pub intent: Intent,
 }
 
 /// An entry of the submenu « Langue ».
@@ -257,6 +301,10 @@ enum DialogKind {
     OpenFailed,
     SourcesFailed,
     Warnings,
+    /// The writing of a source failed: the errors of the last Save.
+    SaveFailed,
+    /// The window was asked to close with unsaved changes.
+    UnsavedChanges,
 }
 
 /// The state of the application shown by the user interface.
@@ -281,6 +329,9 @@ pub struct AppState {
     texts: UiTexts,
     /// The errors of the sources that failed, one per line.
     source_errors: Vec<String>,
+    /// The errors of the last Save, and their lines in the language of the texts.
+    save_errors: Vec<SaveError>,
+    save_lines: Vec<String>,
     /// The warnings: configuration, missing labels, diagnostics of the sources.
     warnings: Vec<String>,
     /// The text of the status bar: the number of warnings, the diagnostics not listed
@@ -310,6 +361,14 @@ struct OpenedApp {
     /// The keys of the labels missing in the current language, in the order found. Kept as
     /// keys: their warnings are rendered in the language of the texts.
     missing_labels: Vec<String>,
+    /// The title of the window in the current language, without the asterisk.
+    title: String,
+    /// `true` while a source has unsaved changes. Once modified, the application stays so until a
+    /// writing: a change brought back to its value still counts.
+    modified: bool,
+    /// The revision of the document at which `modified` was last computed false: the journal is
+    /// read again only for a new revision.
+    checked_at: u64,
 }
 
 impl AppState {
@@ -511,7 +570,7 @@ impl AppState {
 
         let window = &app.window;
         let window = WindowViewModel {
-            title,
+            title: title.clone(),
             width: window.width.map_or(DEFAULT_SIZE.0, |w| w as f32),
             height: window.height.map_or(DEFAULT_SIZE.1, |h| h as f32),
         };
@@ -527,6 +586,9 @@ impl AppState {
             chosen_language: initial.chosen.then(|| initial.language.clone()),
             language: initial.language,
             missing_labels,
+            title,
+            modified: false,
+            checked_at: 0,
         };
         let mut state = AppState::new(window, Some(opened), None, text_language);
         if sources_failed {
@@ -554,6 +616,8 @@ impl AppState {
             catalog,
             text_language,
             source_errors: Vec::new(),
+            save_errors: Vec::new(),
+            save_lines: Vec::new(),
             warnings: Vec::new(),
             status_bar: None,
             quit_requested: false,
@@ -582,6 +646,11 @@ impl AppState {
             .iter()
             .flat_map(OpenError::user_messages)
             .map(|message| user(&message))
+            .collect();
+        self.save_lines = self
+            .save_errors
+            .iter()
+            .map(|error| user(&error.user_message()))
             .collect();
         if let Some(app) = &self.app {
             let context = &app.context;
@@ -653,7 +722,25 @@ impl AppState {
     pub fn menu(&self) -> Option<MenuViewModel<'_>> {
         let app = self.app.as_ref()?;
         let languages = &app.context.app().languages;
+        let texts = &self.texts;
         Some(MenuViewModel {
+            file: &texts.menu_file,
+            file_entries: vec![
+                MenuEntry {
+                    text: &texts.button_save,
+                    shortcut: Some(SAVE_SHORTCUT),
+                    // Not over a dialog, where Save does nothing: its shortcut is then left
+                    // alone.
+                    enabled: app.modified && !self.dialog_shown(),
+                    intent: Intent::Save,
+                },
+                MenuEntry {
+                    text: &texts.button_quit,
+                    shortcut: None,
+                    enabled: true,
+                    intent: Intent::RequestClose,
+                },
+            ],
             view: &self.texts.menu_view,
             language: &self.texts.menu_language,
             enabled: languages.len() > 1,
@@ -714,6 +801,12 @@ impl AppState {
                 _ => false,
             })
             .map(|view| view.id())
+    }
+
+    /// `true` while a dialog is shown over the window: one opened by the application, or that of
+    /// a form that waits. The intents of the window (Save, the warnings) do nothing then.
+    fn dialog_shown(&self) -> bool {
+        self.dialog.is_some() || self.waiting_form().is_some()
     }
 
     /// What the window shows.
@@ -787,6 +880,20 @@ impl AppState {
                 &self.warnings,
                 vec![DialogButton::new(&texts.button_close, Intent::CloseDialog)],
             ),
+            DialogKind::SaveFailed => (
+                &texts.title_save_failed,
+                &self.save_lines,
+                vec![DialogButton::new(&texts.button_close, Intent::CloseDialog)],
+            ),
+            DialogKind::UnsavedChanges => (
+                &texts.title_unsaved_changes,
+                std::slice::from_ref(&texts.text_unsaved_changes),
+                vec![
+                    DialogButton::new(&texts.button_save, Intent::SaveAndClose),
+                    DialogButton::new(&texts.button_dont_save, Intent::Quit),
+                    DialogButton::new(&texts.button_cancel, Intent::CloseDialog),
+                ],
+            ),
         };
         let others = lines.len().saturating_sub(MAX_DIALOG_LINES);
         Some(DialogViewModel {
@@ -806,8 +913,14 @@ impl AppState {
         self.status_bar.as_deref()
     }
 
-    /// Applies an intent of the user interface.
+    /// Applies an intent of the user interface, then computes again whether the application is
+    /// modified: only an intent changes the document.
     pub fn dispatch(&mut self, intent: Intent) {
+        self.dispatch_one(intent);
+        self.refresh_modified();
+    }
+
+    fn dispatch_one(&mut self, intent: Intent) {
         match intent {
             Intent::Form { view, intent } => {
                 let Some(OpenedApp {
@@ -856,10 +969,7 @@ impl AppState {
                 }
             }
             Intent::ShowWarnings => {
-                if self.dialog.is_none()
-                    && self.waiting_form().is_none()
-                    && self.status_bar.is_some()
-                {
+                if !self.dialog_shown() && self.status_bar.is_some() {
                     self.dialog = Some(DialogKind::Warnings);
                 }
             }
@@ -872,11 +982,96 @@ impl AppState {
             }
             Intent::SetLanguage(language) => self.set_language(&language),
             Intent::Quit => self.quit_requested = true,
+            Intent::Save => {
+                // Not over a dialog: the interface draws none of its entries then.
+                if !self.dialog_shown() {
+                    self.save(false);
+                }
+            }
+            Intent::SaveAndClose => {
+                if self.dialog == Some(DialogKind::UnsavedChanges) {
+                    self.dialog = None;
+                    self.save(true);
+                }
+            }
+            Intent::RequestClose => {
+                if self.is_modified() {
+                    // Over any other dialog but that of an opening that failed, which has no
+                    // application, hence no change.
+                    self.dialog = Some(DialogKind::UnsavedChanges);
+                } else {
+                    self.quit_requested = true;
+                }
+            }
             Intent::WindowResized { width, height } => {
                 if width.is_finite() && height.is_finite() {
                     self.reported_size = Some((width, height));
                 }
             }
+        }
+    }
+
+    /// `true` while the application has changes that its files do not hold yet: the branch of a
+    /// loaded source changed since it was read or last written. The unapplied copy of a form
+    /// does not count: it is not in the document.
+    pub fn is_modified(&self) -> bool {
+        self.app.as_ref().is_some_and(|app| app.modified)
+    }
+
+    /// Computes again whether the application is modified, if it is not yet and the document
+    /// changed since the last time, and the title with it. At most once per intent and per
+    /// revision: the cost is that of the transactions since the last writing.
+    fn refresh_modified(&mut self) {
+        let Some(app) = &mut self.app else {
+            return;
+        };
+        let revision = app.context.document().revision();
+        if app.modified || app.checked_at == revision {
+            return;
+        }
+        app.checked_at = revision;
+        if !app.context.modified_sources().is_empty() {
+            app.modified = true;
+            self.refresh_title();
+        }
+    }
+
+    /// The title of the window: that of the application, preceded by `*` while it is modified.
+    fn refresh_title(&mut self) {
+        if let Some(app) = &self.app {
+            self.window.title = if app.modified {
+                format!("*{}", app.title)
+            } else {
+                app.title.clone()
+            };
+        }
+    }
+
+    /// Writes each modified source, in the order of `sources`, even after a failure. The
+    /// errors open the dialog of the failed writing, and the window stays open; otherwise, the
+    /// window closes if `close_after`.
+    fn save(&mut self, close_after: bool) {
+        let Some(app) = &mut self.app else {
+            return;
+        };
+        self.save_errors.clear();
+        self.save_lines.clear();
+        let errors: Vec<SaveError> = app
+            .context
+            .modified_sources()
+            .into_iter()
+            .filter_map(|index| app.context.save(index).err())
+            .collect();
+        // Still modified if a writing failed.
+        app.modified = !app.context.modified_sources().is_empty();
+        app.checked_at = app.context.document().revision();
+        self.refresh_title();
+        if errors.is_empty() {
+            self.quit_requested |= close_after;
+        } else {
+            self.save_errors = errors;
+            self.refresh_texts();
+            self.dialog = Some(DialogKind::SaveFailed);
         }
     }
 
@@ -904,11 +1099,12 @@ impl AppState {
         opened
             .layout
             .relabel(app, model, opened.context.document().store(), &mut lookup);
-        self.window.title = window_title(app, &mut lookup);
+        opened.title = window_title(app, &mut lookup);
         // The missing labels of the new language replace those of the previous one.
         opened.missing_labels = lookup.missing().to_vec();
         self.text_language = TextLanguage::of(language);
         self.refresh_texts();
+        self.refresh_title();
     }
 
     /// `true` once the user asked to quit: the interface closes the window.
@@ -949,6 +1145,8 @@ fn window_title(app: &ortelia_config::CheckedApp, lookup: &mut LabelLookup<'_>) 
 mod error_message_tests;
 #[cfg(test)]
 mod language_tests;
+#[cfg(test)]
+mod saving_tests;
 #[cfg(test)]
 mod session_tests;
 #[cfg(test)]

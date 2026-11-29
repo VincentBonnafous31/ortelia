@@ -18,13 +18,14 @@ use std::sync::Arc;
 
 use ortelia_config::{AppFile, CheckedApp, CheckedSource, ConfigError, ConfigWarning};
 use ortelia_model::builder::{Diagnostic, LoadErrorKind, LoadFailure};
-use ortelia_model::document::{Document, IntegrateError, Target};
+use ortelia_model::document::{Change, Document, IntegrateError, Target};
 use ortelia_model::message::{ToUserMessage, UserMessage, file_line, io_message};
-use ortelia_model::metamodel::{Model, ModelLoadError, NamedModelFile};
-use ortelia_model::store::{ObjectId, Position};
+use ortelia_model::metamodel::{Model, ModelLoadError, NamedModelFile, RefId};
+use ortelia_model::store::{ObjectId, Position, Store};
 use tracing::{info, warn};
 
-use crate::json::read_json;
+use crate::fs::write_atomically;
+use crate::json::{read_json, write_json};
 
 /// An open application.
 #[derive(Debug)]
@@ -50,6 +51,9 @@ pub enum SourceStatus {
     /// The source was read and integrated, at revision `integrated_at` of the document.
     Loaded {
         integrated_at: u64,
+        /// The revision at which its branch was last written to its file, or read from it:
+        /// the branch is modified if a later transaction touches it.
+        saved_at: u64,
         /// The first diagnostics, and their total.
         diagnostics: Vec<Diagnostic>,
         diagnostic_count: usize,
@@ -105,6 +109,31 @@ impl SourceError {
                 .collect(),
             SourceError::Integrate(error) => vec![error.user_message()],
         }
+    }
+}
+
+/// Why a source could not be written: an error of the system on its file or on the temporary
+/// file beside it. The file of the source is then unchanged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SaveError {
+    pub file: PathBuf,
+    pub kind: io::ErrorKind,
+    /// The text of the system, for the log and for the kinds without a message of their own.
+    pub message: String,
+}
+
+impl fmt::Display for SaveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.file.display(), self.message)
+    }
+}
+
+impl std::error::Error for SaveError {}
+
+impl ToUserMessage for SaveError {
+    /// The same messages as an error of the system met while reading a source.
+    fn user_message(&self) -> UserMessage {
+        file_line(&self.file, io_message(self.kind, &self.message))
     }
 }
 
@@ -253,6 +282,138 @@ impl AppContext {
     pub fn warnings(&self) -> &[ConfigWarning] {
         &self.app.warnings
     }
+
+    /// The indexes of the loaded sources whose branch changed since it was read or last
+    /// written, in the order of `app.json`. A source that failed is never one of them: its file
+    /// was not read, and writing it would replace it.
+    ///
+    /// The cost is that of the transactions since the last write of each source, each change
+    /// tested by going up the containers of its object (the depth of the model).
+    pub fn modified_sources(&self) -> Vec<usize> {
+        let store = self.document.store();
+        self.sources
+            .iter()
+            .enumerate()
+            .filter(|(_, source)| match source.status {
+                SourceStatus::Loaded { saved_at, .. } => self
+                    .document
+                    .changes_since(saved_at)
+                    .iter()
+                    .flat_map(|transaction| &transaction.changes)
+                    .any(|change| touches(store, change, source.target)),
+                SourceStatus::Failed(_) => false,
+            })
+            .map(|(index, _)| index)
+            .collect()
+    }
+
+    /// Writes the source of index `index` to its file, through a temporary file renamed
+    /// afterwards, and returns the number of objects written. Its branch is then saved at the
+    /// current revision. Its diagnostics stay: missing required attributes, still missing in the
+    /// file written. On failure, the file is unchanged and the source stays modified.
+    ///
+    /// # Panics
+    ///
+    /// If `index` is not that of a source.
+    pub fn save(&mut self, index: usize) -> Result<usize, SaveError> {
+        let source = &self.sources[index];
+        let result = self.write_source(index, &source.file);
+        let count = match result {
+            Ok(count) => count,
+            Err(error) => {
+                // The `Display` of an error of the system: never a value of the data.
+                warn!(
+                    source = %source.id,
+                    file = %source.file.display(),
+                    "source not saved: {error}"
+                );
+                return Err(SaveError {
+                    file: source.file.clone(),
+                    kind: error.kind(),
+                    message: error.to_string(),
+                });
+            }
+        };
+        info!(
+            source = %source.id,
+            file = %source.file.display(),
+            objects = count,
+            "source saved"
+        );
+        let revision = self.document.revision();
+        if let SourceStatus::Loaded { saved_at, .. } = &mut self.sources[index].status {
+            *saved_at = revision;
+        }
+        Ok(count)
+    }
+
+    /// Writes the branch of the source of index `index` to the file `path`, as [`Self::save`]
+    /// does, and returns the number of objects written; nothing else changes (the measures write
+    /// into a temporary folder). The objects of the branch: the root, or the children of the
+    /// reference of the target.
+    ///
+    /// # Panics
+    ///
+    /// If `index` is not that of a source.
+    pub fn write_source(&self, index: usize, path: &Path) -> io::Result<usize> {
+        let shape = self.app.sources[index].target.shape;
+        let store = self.document.store();
+        let root = [self.document.root()];
+        let objects: &[ObjectId] = match self.sources[index].target {
+            Target::Root => &root,
+            Target::Reference { parent, reference } => store.children(parent, reference),
+        };
+        let mut count = 0;
+        write_atomically(path, |writer| {
+            count = write_json(writer, store, shape, objects)?;
+            Ok(())
+        })?;
+        Ok(count)
+    }
+}
+
+/// `true` if `change` touches the branch `target`: an object of the branch changed, created or
+/// deleted, or the branch replaced (itself, or with what holds it).
+fn touches(store: &Store, change: &Change, target: Target) -> bool {
+    match *change {
+        // An object dead since: its deletion, recorded with its parent, alive, counts instead.
+        Change::Set { obj, .. } => store.is_alive(obj) && in_branch(store, obj, target),
+        Change::Created {
+            parent, reference, ..
+        }
+        | Change::Deleted {
+            parent, reference, ..
+        } => holds(store, parent, reference, target),
+        Change::Replaced {
+            target: replaced, ..
+        } => match replaced {
+            // The whole document replaced: every branch with it.
+            Target::Root => true,
+            Target::Reference { parent, reference } => holds(store, parent, reference, target),
+        },
+    }
+}
+
+/// `true` if the reference `reference` of `parent` is the branch `target` or lies within it.
+fn holds(store: &Store, parent: ObjectId, reference: RefId, target: Target) -> bool {
+    target == Target::Reference { parent, reference }
+        || (store.is_alive(parent) && in_branch(store, parent, target))
+}
+
+/// `true` if `obj` is in the branch `target`: going up its containers reaches it.
+fn in_branch(store: &Store, obj: ObjectId, target: Target) -> bool {
+    let Target::Reference { parent, reference } = target else {
+        // The branch of the root holds every object.
+        return true;
+    };
+    let mut current = obj;
+    while let Some((container, held_by)) = store.container(current) {
+        if container == parent && held_by == reference {
+            return true;
+        }
+        current = container;
+    }
+    false
 }
 
 fn read_text(path: &Path) -> Result<String, OpenError> {
@@ -317,6 +478,7 @@ fn load_source(
             );
             SourceStatus::Loaded {
                 integrated_at,
+                saved_at: integrated_at,
                 diagnostics,
                 diagnostic_count,
             }

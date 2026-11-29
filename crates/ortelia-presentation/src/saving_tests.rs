@@ -1,0 +1,420 @@
+//! Tests of the saving (specifications `data-saving` and `unsaved-changes`): the modified state,
+//! the asterisk of the title, Save, its failure, the dialog of the unsaved changes and the menu
+//! « Fichier ». The applications are copies in temporary folders: nothing is written in
+//! `examples/`.
+
+use std::fs;
+use std::path::PathBuf;
+
+use tempfile::TempDir;
+
+use crate::test_support::{
+    capture_log, click, directory_copy, directory_with, example, lock_log_tests, open_dir,
+    open_example, table,
+};
+use crate::{AppState, AttrId, Cell, DialogViewModel, FormIntent, Intent};
+
+const FORM: &str = "proprietes";
+
+fn persons_file(dir: &TempDir) -> PathBuf {
+    dir.path().join("personnes.json")
+}
+
+/// The attribute `name` of `Personne`.
+fn attr(state: &AppState, name: &str) -> AttrId {
+    let model = state.app.as_ref().expect("app").context.document().model();
+    let personne = model.class_id("Personne").expect("Personne");
+    model.class(personne).attribute(name).expect(name)
+}
+
+fn form_intent(state: &mut AppState, intent: FormIntent) {
+    state.dispatch(Intent::form(FORM, intent));
+    state.prepare();
+}
+
+/// Shows `Dupont` in the form and types `Anne` in its first name, without Apply.
+fn type_first_name(state: &mut AppState) {
+    click(state, "personnes", "Dupont");
+    let prenom = attr(state, "prenom");
+    form_intent(
+        state,
+        FormIntent::Type {
+            attr: prenom,
+            text: "Anne".to_owned(),
+        },
+    );
+    form_intent(state, FormIntent::Commit { attr: prenom });
+}
+
+/// The first name of `Dupont` becomes `Anne`, and is applied.
+fn apply_first_name(state: &mut AppState) {
+    type_first_name(state);
+    form_intent(state, FormIntent::Apply);
+}
+
+/// A copy of the directory, opened, with the first name of `Dupont` applied.
+fn modified_copy() -> (TempDir, AppState) {
+    let dir = directory_copy();
+    let mut state = open_dir(&dir);
+    apply_first_name(&mut state);
+    (dir, state)
+}
+
+// Only the tests reserved to Linux (read-only folders) read it.
+#[cfg(unix)]
+fn dialog_title(state: &AppState) -> Option<String> {
+    state.dialog().map(|d| d.title.to_owned())
+}
+
+fn buttons(dialog: &DialogViewModel<'_>) -> Vec<(String, Intent)> {
+    dialog
+        .buttons
+        .iter()
+        .map(|b| (b.text.to_owned(), b.intent.clone()))
+        .collect()
+}
+
+// --- Modified state and title ---
+
+/// Scenarios "Annuaire ouvert", "Prénom appliqué" and "Titre modifié".
+#[test]
+fn first_name_applied() {
+    let dir = directory_copy();
+    let mut state = open_dir(&dir);
+    assert!(!state.is_modified());
+    assert_eq!(state.window().title, "Annuaire");
+    apply_first_name(&mut state);
+    assert!(state.is_modified());
+    assert_eq!(state.window().title, "*Annuaire");
+}
+
+/// Scenario "Copie non appliquée".
+#[test]
+fn copy_not_applied() {
+    let dir = directory_copy();
+    let mut state = open_dir(&dir);
+    type_first_name(&mut state);
+    assert!(!state.is_modified());
+    assert_eq!(state.window().title, "Annuaire");
+}
+
+/// Scenario "Titre en anglais".
+#[test]
+fn title_in_english() {
+    let (_dir, mut state) = modified_copy();
+    state.dispatch(Intent::SetLanguage("en".to_owned()));
+    assert_eq!(state.window().title, "*Directory");
+    state.dispatch(Intent::SetLanguage("fr".to_owned()));
+    assert_eq!(state.window().title, "*Annuaire");
+}
+
+// --- Save ---
+
+/// Scenarios "Prénom enregistré", "Après l'enregistrement" and "Titre après l'enregistrement".
+#[test]
+fn first_name_saved() {
+    let (dir, mut state) = modified_copy();
+    state.dispatch(Intent::Save);
+    assert!(!state.is_modified());
+    assert_eq!(state.window().title, "Annuaire");
+    assert_eq!(state.dialog(), None);
+    assert!(!state.quit_requested());
+    // Read back: the table of the file written differs from that of `examples/` by one cell,
+    // the first name of Dupont, which is `Anne`.
+    let again = open_dir(&dir);
+    let original = open_example();
+    let (written, read) = (table(&again), table(&original));
+    assert_eq!(written.row_count(), read.row_count());
+    let mut differences = Vec::new();
+    for row in 0..written.row_count() {
+        for column in 0..written.columns().len() {
+            let cell = written.cell(row, column);
+            if cell != read.cell(row, column) {
+                differences.push((written.cell(row, 0), cell));
+            }
+        }
+    }
+    assert_eq!(
+        differences,
+        [(
+            Cell::Text("Dupont".to_owned()),
+            Cell::Text("Anne".to_owned())
+        )]
+    );
+}
+
+/// Scenario "Rien à enregistrer": the file is not written again.
+#[test]
+fn nothing_to_save() {
+    let dir = directory_copy();
+    let before = fs::metadata(persons_file(&dir))
+        .and_then(|m| m.modified())
+        .expect("date");
+    let content = fs::read_to_string(persons_file(&dir)).expect("read");
+    let mut state = open_dir(&dir);
+    state.dispatch(Intent::Save);
+    let after = fs::metadata(persons_file(&dir))
+        .and_then(|m| m.modified())
+        .expect("date");
+    assert_eq!(after, before);
+    assert_eq!(
+        fs::read_to_string(persons_file(&dir)).expect("read"),
+        content
+    );
+    assert_eq!(state.dialog(), None);
+}
+
+/// Scenario "Personne sans nom": written without dialog, the diagnostic kept.
+#[test]
+fn person_without_name() {
+    let persons = r#"[ { "nom": "Dupont", "prenom": "Jean" }, { "prenom": "Sans nom" } ]"#;
+    let dir = directory_with(&example("annuaire/app.json"), persons);
+    let mut state = open_dir(&dir);
+    assert_eq!(state.status_bar(), Some("⚠ 1 avertissement"));
+    apply_first_name(&mut state);
+    state.dispatch(Intent::Save);
+    assert_eq!(state.dialog(), None);
+    assert!(!state.is_modified());
+    assert_eq!(state.status_bar(), Some("⚠ 1 avertissement"));
+    let written = fs::read_to_string(persons_file(&dir)).expect("read");
+    assert_eq!(written.matches("\"nom\"").count(), 1, "{written}");
+    assert!(written.contains("\"Anne\""), "{written}");
+}
+
+/// Scenario "Ligne du journal": the source, its file and its objects, and no name of a person.
+#[test]
+fn line_of_the_log() {
+    let _lock = lock_log_tests();
+    let (_dir, mut state) = modified_copy();
+    let ((), log) = capture_log(|| state.dispatch(Intent::Save));
+    let line = log
+        .lines()
+        .find(|line| line.contains("source saved"))
+        .unwrap_or_else(|| panic!("{log}"));
+    assert!(line.contains("INFO"), "{line}");
+    assert!(line.contains("personnes"), "{line}");
+    assert!(line.contains("personnes.json"), "{line}");
+    assert!(line.contains("objects=10"), "{line}");
+    for name in ["Dupont", "Anne", "Durand"] {
+        assert!(!log.contains(name), "{log}");
+    }
+}
+
+/// Scenarios "Dossier en lecture seule" of `data-saving` (two) and "Boîte de l'échec en
+/// français" of `ui-texts`.
+#[cfg(unix)]
+#[test]
+fn read_only_folder() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (dir, mut state) = modified_copy();
+    let before = fs::read_to_string(persons_file(&dir)).expect("read");
+    let mode = fs::Permissions::from_mode;
+    fs::set_permissions(dir.path(), mode(0o555)).expect("read only");
+    state.dispatch(Intent::Save);
+    fs::set_permissions(dir.path(), mode(0o755)).expect("writable");
+    let dialog = state.dialog().expect("a dialog");
+    assert_eq!(dialog.title, "Enregistrement impossible");
+    assert_eq!(dialog.lines.len(), 1, "{:?}", dialog.lines);
+    assert!(
+        dialog.lines[0].contains("personnes.json"),
+        "{:?}",
+        dialog.lines
+    );
+    assert!(
+        dialog.lines[0].contains("accès refusé"),
+        "{:?}",
+        dialog.lines
+    );
+    assert_eq!(
+        buttons(&dialog),
+        [("Fermer".to_owned(), Intent::CloseDialog)]
+    );
+    assert!(state.is_modified());
+    assert_eq!(
+        fs::read_to_string(persons_file(&dir)).expect("read"),
+        before
+    );
+    let entries = fs::read_dir(dir.path()).expect("folder").count();
+    assert_eq!(entries, 3);
+    // The dialog in English after a change of language, then closed.
+    state.dispatch(Intent::SetLanguage("en".to_owned()));
+    assert_eq!(dialog_title(&state).as_deref(), Some("Cannot save"));
+    state.dispatch(Intent::CloseDialog);
+    assert_eq!(state.dialog(), None);
+}
+
+// --- Closing ---
+
+/// Scenarios "Fermeture avec modification" and "Boîte de la fermeture en français".
+#[test]
+fn closing_with_changes() {
+    let (_dir, mut state) = modified_copy();
+    state.dispatch(Intent::RequestClose);
+    assert!(!state.quit_requested());
+    let dialog = state.dialog().expect("a dialog");
+    assert_eq!(dialog.title, "Modifications non enregistrées");
+    assert_eq!(
+        dialog.lines,
+        ["Les modifications n'ont pas été enregistrées."]
+    );
+    assert_eq!(
+        buttons(&dialog),
+        [
+            ("Enregistrer".to_owned(), Intent::SaveAndClose),
+            ("Ne pas enregistrer".to_owned(), Intent::Quit),
+            ("Annuler".to_owned(), Intent::CloseDialog),
+        ]
+    );
+}
+
+/// Scenario "Fermeture sans modification".
+#[test]
+fn closing_without_changes() {
+    let dir = directory_copy();
+    let mut state = open_dir(&dir);
+    state.dispatch(Intent::RequestClose);
+    assert!(state.quit_requested());
+    assert_eq!(state.dialog(), None);
+}
+
+/// Scenario "Copie non appliquée à la fermeture", and "Quitter avec une copie modifiée" of
+/// `form-editing`: the copy is abandoned, without dialog.
+#[test]
+fn copy_not_applied_at_the_closing() {
+    let dir = directory_copy();
+    let mut state = open_dir(&dir);
+    type_first_name(&mut state);
+    state.dispatch(Intent::RequestClose);
+    assert!(state.quit_requested());
+    assert_eq!(state.dialog(), None);
+}
+
+/// Scenario "Enregistrer puis fermer".
+#[test]
+fn save_then_close() {
+    let (dir, mut state) = modified_copy();
+    state.dispatch(Intent::RequestClose);
+    state.dispatch(Intent::SaveAndClose);
+    assert!(state.quit_requested());
+    assert_eq!(state.dialog(), None);
+    let written = fs::read_to_string(persons_file(&dir)).expect("read");
+    assert!(written.contains("\"Anne\""), "{written}");
+}
+
+/// Scenario "Ne pas enregistrer".
+#[test]
+fn close_without_saving() {
+    let (dir, mut state) = modified_copy();
+    let before = fs::read_to_string(persons_file(&dir)).expect("read");
+    state.dispatch(Intent::RequestClose);
+    state.dispatch(Intent::Quit);
+    assert!(state.quit_requested());
+    assert_eq!(
+        fs::read_to_string(persons_file(&dir)).expect("read"),
+        before
+    );
+}
+
+/// Scenario "Annuler".
+#[test]
+fn cancel_the_closing() {
+    let (_dir, mut state) = modified_copy();
+    state.dispatch(Intent::RequestClose);
+    state.dispatch(Intent::CloseDialog);
+    assert_eq!(state.dialog(), None);
+    assert!(!state.quit_requested());
+    assert!(state.is_modified());
+}
+
+/// Enregistrer of the closing dialog after a failure: the window stays open.
+#[cfg(unix)]
+#[test]
+fn save_and_close_fails() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (dir, mut state) = modified_copy();
+    state.dispatch(Intent::RequestClose);
+    let mode = fs::Permissions::from_mode;
+    fs::set_permissions(dir.path(), mode(0o555)).expect("read only");
+    state.dispatch(Intent::SaveAndClose);
+    fs::set_permissions(dir.path(), mode(0o755)).expect("writable");
+    assert!(!state.quit_requested());
+    assert_eq!(
+        dialog_title(&state).as_deref(),
+        Some("Enregistrement impossible")
+    );
+}
+
+/// SaveAndClose and Save do nothing out of place: without the dialog of the closing, or over
+/// another dialog.
+#[test]
+fn answers_out_of_place() {
+    let (dir, mut state) = modified_copy();
+    let before = fs::read_to_string(persons_file(&dir)).expect("read");
+    state.dispatch(Intent::SaveAndClose);
+    assert!(!state.quit_requested());
+    state.dispatch(Intent::RequestClose);
+    state.dispatch(Intent::Save);
+    assert_eq!(
+        fs::read_to_string(persons_file(&dir)).expect("read"),
+        before
+    );
+    assert!(state.is_modified());
+}
+
+// --- Menu « Fichier » ---
+
+/// Scenario "Menu de l'annuaire", and the entry enabled once modified.
+#[test]
+fn menu_of_the_directory() {
+    let dir = directory_copy();
+    let mut state = open_dir(&dir);
+    let entries = |state: &AppState| {
+        let menu = state.menu().expect("menu");
+        assert_eq!(menu.file, "Fichier");
+        assert_eq!(menu.view, "Affichage");
+        menu.file_entries
+            .iter()
+            .map(|e| (e.text.to_owned(), e.shortcut, e.enabled, e.intent.clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        entries(&state),
+        [
+            (
+                "Enregistrer".to_owned(),
+                Some("Ctrl+S"),
+                false,
+                Intent::Save
+            ),
+            ("Quitter".to_owned(), None, true, Intent::RequestClose),
+        ]
+    );
+    apply_first_name(&mut state);
+    assert!(entries(&state)[0].2);
+}
+
+/// Scenario "Menu en anglais" of `ui-texts`.
+#[test]
+fn menu_in_english() {
+    let dir = directory_copy();
+    let mut state = open_dir(&dir);
+    state.dispatch(Intent::SetLanguage("en".to_owned()));
+    let menu = state.menu().expect("menu");
+    assert_eq!(menu.file, "File");
+    assert_eq!(menu.view, "View");
+    let texts: Vec<&str> = menu.file_entries.iter().map(|e| e.text).collect();
+    assert_eq!(texts, ["Save", "Quit"]);
+}
+
+/// « Enregistrer » is greyed out over a dialog, where Save does nothing.
+#[test]
+fn save_greyed_out_over_a_dialog() {
+    let (_dir, mut state) = modified_copy();
+    state.dispatch(Intent::RequestClose);
+    let menu = state.menu().expect("menu");
+    assert!(!menu.file_entries[0].enabled);
+    state.dispatch(Intent::CloseDialog);
+    assert!(state.menu().expect("menu").file_entries[0].enabled);
+}

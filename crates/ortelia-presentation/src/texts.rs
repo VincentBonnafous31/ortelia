@@ -112,8 +112,17 @@ pub enum Message<'a> {
     WarningCount {
         count: usize,
     },
+    MenuFile,
     MenuView,
     MenuLanguage,
+    /// The entry of the menu and the button that save the data.
+    Save,
+    DontSave,
+    /// The dialog of a failed writing.
+    SaveFailed,
+    /// The dialog of the unsaved changes, at the closing: its title and its text.
+    UnsavedChanges,
+    UnsavedChangesText,
     /// The dialog of the unapplied changes of a form: its title and its text.
     UnappliedChanges,
     UnappliedChangesText,
@@ -165,7 +174,13 @@ impl Message<'_> {
             Message::FilterHint => "filter-hint",
             Message::ClearFilter => "filter-clear",
             Message::WarningCount { .. } => "status-warnings",
+            Message::MenuFile => "menu-file",
             Message::MenuView => "menu-view",
+            Message::Save => "button-save",
+            Message::DontSave => "button-dont-save",
+            Message::SaveFailed => "dialog-save-failed",
+            Message::UnsavedChanges => "dialog-unsaved-changes",
+            Message::UnsavedChangesText => "dialog-unsaved-changes-text",
             Message::MenuLanguage => "menu-language",
             Message::UnappliedChanges => "dialog-unapplied-changes",
             Message::UnappliedChangesText => "dialog-unapplied-changes-text",
@@ -212,7 +227,13 @@ impl Message<'_> {
             | Message::Close
             | Message::FilterHint
             | Message::ClearFilter
+            | Message::MenuFile
             | Message::MenuView
+            | Message::Save
+            | Message::DontSave
+            | Message::SaveFailed
+            | Message::UnsavedChanges
+            | Message::UnsavedChangesText
             | Message::MenuLanguage
             | Message::UnappliedChanges
             | Message::UnappliedChangesText
