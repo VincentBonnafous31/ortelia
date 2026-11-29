@@ -36,7 +36,7 @@ use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqA
 pub const TYPE_KEY: &str = "_type_";
 
 /// Size of the read buffer of a stream: serde_json does not buffer by itself.
-const BUFFER_SIZE: usize = 64 * 1024;
+pub(crate) const BUFFER_SIZE: usize = 64 * 1024;
 
 /// Reads a JSON file from a stream into a new fragment, for a branch of shape `shape` whose
 /// path in the document is `base` (it starts the path of every error).
@@ -646,6 +646,9 @@ impl<'de> Visitor<'de> for ValueSeed<'_> {
         skip_seq(seq)
     }
 }
+
+mod write;
+pub use write::write_json;
 
 #[cfg(test)]
 mod tests;

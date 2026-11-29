@@ -45,8 +45,17 @@ status-warnings = { $count ->
 
 ## Menu bar
 
+menu-file = Fichier
 menu-view = Affichage
 menu-language = Langue
+
+## Saving
+
+button-save = Enregistrer
+button-dont-save = Ne pas enregistrer
+dialog-save-failed = Enregistrement impossible
+dialog-unsaved-changes = Modifications non enregistrées
+dialog-unsaved-changes-text = Les modifications n'ont pas été enregistrées.
 
 ## Frames of the warnings and errors; `detail` is written by the lower layers.
 

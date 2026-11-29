@@ -122,6 +122,32 @@ fn unapplied_changes() {
     harness.snapshot("unapplied_changes");
 }
 
+/// The dialog of the unsaved changes: in the state of the snapshot `form`, `Anne` typed in the
+/// first name and applied, then a request of closing. Nothing is written: the dialog is only
+/// shown.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn unsaved_changes() {
+    let _lock = lock_app_tests();
+    let mut state = form_state();
+    let typed = field_intent(&state, "Prénom", |form, field| {
+        form.type_intent(field, "Anne".into())
+    });
+    state.dispatch(typed);
+    state.dispatch(Intent::form(
+        "proprietes",
+        ortelia_presentation::FormIntent::Apply,
+    ));
+    state.dispatch(Intent::RequestClose);
+    assert!(state.dialog().is_some());
+    let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.snapshot("unsaved_changes");
+}
+
 /// The calendar of the date of birth of Dupont, opened by its button in the state of the
 /// snapshot `form`: March 1985, the names of the days, the 12 marked, the buttons and the lists
 /// of the month and of the year.

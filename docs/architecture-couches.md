@@ -1,6 +1,6 @@
 # Architecture en couches : une interface interchangeable
 
-*2026-11-23. Proposé, à valider. Objectif fixé par le porteur du projet : séparer fortement les couches modèle et service, pour pouvoir remplacer l'interface (egui ↔ GPUI), voire disposer de deux implémentations et choisir laquelle utiliser. Questions Q18 à Q20 tranchées le même jour : egui est la seule interface réalisée, sans essai comparatif (§ 8). Complété le 2026-11-25 : lecture des données (§ 9, D28 à D30), puis fragment, Document et sources (D30 révisée, D31, D32) ; le 2026-11-28 : événements entre widgets (§ 10, D33 à D35).*
+*2026-11-23. Proposé, à valider. Objectif fixé par le porteur du projet : séparer fortement les couches modèle et service, pour pouvoir remplacer l'interface (egui ↔ GPUI), voire disposer de deux implémentations et choisir laquelle utiliser. Questions Q18 à Q20 tranchées le même jour : egui est la seule interface réalisée, sans essai comparatif (§ 8). Complété le 2026-11-25 : lecture des données (§ 9, D28 à D30), puis fragment, Document et sources (D30 révisée, D31, D32) ; le 2026-11-28 : événements entre widgets (§ 10, D33 à D35) ; le 2026-11-29 : édition dans un formulaire (§ 12, D39) et écriture des données (§ 13, D40).*
 
 ---
 
@@ -286,3 +286,21 @@ Le formulaire montré à l'incrément 3 devient éditable. Le Document reste seu
 **Décisions**
 
 - **D39.** Un formulaire édite une copie de travail de l'objet montré, faite des seules valeurs changées et d'une saisie en cours gardée en texte ; Appliquer l'écrit en une transaction du Document, Annuler l'abandonne. Une sélection reçue avec une copie modifiée attend la réponse de l'utilisateur dans le formulaire, le broker restant sans état.
+
+## 13. Écriture des données : la révision enregistrée de chaque source
+
+*2026-11-29, changement `enregistrement`.*
+
+L'écriture est symétrique de la lecture (§ 9), avec la correspondance identité : l'écrivain JSON (`ortelia-service`) parcourt la branche d'une source dans le Store et l'écrit en flux, sans arbre intermédiaire, avec une clé par attribut ou par référence de contenance, `_type_` en tête quand la classe déclarée a des sous-classes, et les valeurs dans la forme que le lecteur accepte. Le fichier relu donne les mêmes objets et les mêmes valeurs. La mise en page d'origine n'est pas gardée : indentation de deux espaces, une clé par ligne, clés dans l'ordre du modèle, attributs sans valeur et listes vides omis. Le fichier est stable d'un enregistrement à l'autre.
+
+**Rien n'est tronqué.** Le fichier est d'abord écrit à côté, dans un fichier temporaire du même dossier, puis renommé ; un échec laisse le fichier d'origine intact et supprime le fichier temporaire. L'état de session s'écrit par la même fonction.
+
+**La révision enregistrée.** Chaque source chargée retient la révision du Document à laquelle sa branche a été lue ou écrite pour la dernière fois. Elle est modifiée si une transaction suivante touche sa branche : un objet de la branche changé, créé ou supprimé, ou la branche remplacée. Le journal des transactions (D31) suffit : ni drapeau posé par les transactions, ni comparaison au fichier. Une valeur ramenée à sa valeur d'origine compte donc encore. La présentation ne le recalcule que si la révision a changé, ou après une écriture. Une source en échec n'est jamais modifiée, donc jamais écrite : son fichier n'a pas été lu.
+
+**Rien de lu n'est perdu.** Une valeur refusée à la lecture fait échouer toute sa source. Une source chargée a donc dans le Document toutes les valeurs de son fichier, et l'écrire ne perd rien. Ses diagnostics (attributs obligatoires absents) restent vrais après l'écriture.
+
+**La fermeture interceptée.** L'interface annule la fermeture demandée par le système quand l'application a des modifications non enregistrées, et la présentation pose la question (Enregistrer, Ne pas enregistrer, Annuler). Quand la présentation demande de quitter, la fermeture n'est plus annulée.
+
+**Décisions**
+
+- **D40.** Une source s'écrit par la correspondance identité, en flux, par un fichier temporaire renommé. Chaque source retient la révision de sa dernière lecture ou écriture ; elle est modifiée quand le journal du Document montre un changement dans sa branche depuis cette révision. Enregistrer n'écrit que les sources modifiées, jamais une source en échec.

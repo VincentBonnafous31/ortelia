@@ -15,6 +15,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use ortelia_config::SortOrder;
+use ortelia_service::fs::{with_suffix, write_atomically};
 use serde::{Deserialize, Serialize};
 
 /// The version of the format written, and the only one read.
@@ -125,13 +126,6 @@ pub fn file_for(app_file: &Path) -> PathBuf {
     }
 }
 
-/// `path` with `suffix` added to its file name.
-fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
-    let mut name = path.as_os_str().to_owned();
-    name.push(suffix);
-    PathBuf::from(name)
-}
-
 /// Reads the session state file at `path`. `None` without file (no warning), or for a file
 /// that cannot be read, is not valid JSON, has another version, or has a value of a wrong type
 /// (a `WARN` then names the file, but never cites its values: the filter is a text typed by the
@@ -205,20 +199,12 @@ fn warn_invalid(path: &Path, error: &serde_json::Error) {
 /// existing file is replaced whole, never left truncated. A failure is logged (`WARN`) and does
 /// not stop the caller: the window closes anyway.
 pub fn save(path: &Path, file: &SessionFile) {
-    // `rename` replaces the target at once: `rename(2)` on Linux, `MoveFileExW` with
-    // `MOVEFILE_REPLACE_EXISTING` on Windows. No `fsync`: after a power cut, the previous state
-    // or none, which is acceptable for a layout. The temporary file is named after the process:
-    // two instances closing together do not write into the same one.
-    let temporary = with_suffix(path, &format!(".{}.tmp", std::process::id()));
-    let result = serde_json::to_vec_pretty(file)
-        .map_err(io::Error::other)
-        .and_then(|bytes| std::fs::write(&temporary, bytes))
-        .and_then(|()| std::fs::rename(&temporary, path));
+    let result = write_atomically(path, |writer| {
+        serde_json::to_writer_pretty(writer, file).map_err(io::Error::other)
+    });
     match result {
         Ok(()) => tracing::info!(path = %path.display(), "session state saved"),
         Err(error) => {
-            // The temporary file may not exist: nothing to report then.
-            let _ = std::fs::remove_file(&temporary);
             tracing::warn!(path = %path.display(), %error, "cannot save the session state");
         }
     }

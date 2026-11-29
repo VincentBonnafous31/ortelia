@@ -70,9 +70,23 @@ impl OrteliaApp {
     }
 }
 
+impl OrteliaApp {
+    /// The system asks to close the window (its close button): with unsaved changes, the
+    /// closing is cancelled, and the presentation asks the question. Not when the closing comes
+    /// from the presentation itself (`close_sent`): it has already been answered.
+    fn intercept_close(&mut self, ctx: &egui::Context) {
+        let close_requested = ctx.input(|input| input.viewport().close_requested());
+        if close_requested && !self.close_sent && self.state.is_modified() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.state.dispatch(Intent::RequestClose);
+        }
+    }
+}
+
 impl eframe::App for OrteliaApp {
     /// Called by eframe at each frame (immediate mode: the whole UI is redrawn each time).
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.intercept_close(ui.ctx());
         self.state.prepare();
         // Two fields borrowed apart: the state read, the tiles changed.
         let intents = draw_main_window(ui, &self.state, self.layout.as_mut());
@@ -83,7 +97,7 @@ impl eframe::App for OrteliaApp {
         for intent in intents {
             self.state.dispatch(intent);
         }
-        // The title, after a change of language.
+        // The title, after a change of language or of the unsaved changes.
         if let Some(command) = self.title.command(&self.state.window().title) {
             ui.ctx().send_viewport_cmd(command);
         }
@@ -193,6 +207,7 @@ fn draw_main_window(
     // The top and bottom panels are added before the central panel, which takes the remaining
     // space. No menu bar without application.
     if let Some(menu) = state.menu() {
+        intents.extend(menu::shortcut_intent(ui.ctx(), &menu));
         intents.extend(menu::draw_menu_bar(ui, &menu));
     }
     if let Some(text) = state.status_bar() {
@@ -224,3 +239,6 @@ mod tests;
 
 #[cfg(test)]
 mod selection_tests;
+
+#[cfg(test)]
+mod saving_tests;

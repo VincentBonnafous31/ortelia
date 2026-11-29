@@ -759,3 +759,5 @@ fn repeated_list_key_continues_the_positions() {
     let error = only_error(load(json));
     assert_eq!(error.path.to_string(), "/stations/2/altitude");
 }
+
+mod write;
