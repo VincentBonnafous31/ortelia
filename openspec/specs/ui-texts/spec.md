@@ -62,7 +62,7 @@ Un texte qui porte un nombre SHALL suivre la règle du pluriel de sa langue : en
 - **THEN** la boîte indique `… et 1 autre`, puis `… et 5 autres` en français, et `… and 1 more`, puis `… and 5 more` en anglais
 
 ### Requirement: Cadres des avertissements et des erreurs traduits
-Le texte qu'Ortelia ajoute autour d'un avertissement ou d'une erreur SHALL être traduit : le libellé manquant, le nom de la source en tête de ses erreurs et diagnostics, et le nombre des erreurs ou diagnostics d'une source qui ne sont pas listés. Le détail de l'erreur ou du diagnostic, rédigé par les couches basses, reste tel quel.
+Le texte qu'Ortelia ajoute autour d'un avertissement ou d'une erreur SHALL être traduit : le libellé manquant, le nom de la source en tête de ses erreurs et diagnostics, et le nombre des erreurs ou diagnostics d'une source qui ne sont pas listés. Le détail de l'erreur ou du diagnostic, rédigé à partir de sa forme structurée, SHALL être traduit lui aussi, selon la capacité `error-messages`.
 
 #### Scenario: Libellé manquant
 - **WHEN** la clé `Personne.prenom` manque dans les libellés de la langue courante
@@ -72,8 +72,12 @@ Le texte qu'Ortelia ajoute autour d'un avertissement ou d'une erreur SHALL être
 - **WHEN** la source `personnes` est refusée avec 105 erreurs, dont les 100 premières sont gardées
 - **THEN** la dernière ligne de la liste des erreurs des sources est ``source `personnes` : 5 autres erreurs`` en français, et ``source `personnes`: 5 more errors`` en anglais
 
+#### Scenario: Détail traduit
+- **WHEN** la source `personnes` est refusée parce que son fichier n'est pas du JSON valide, et l'annuaire est ouvert en français
+- **THEN** la ligne de son erreur commence par ``source `personnes` : ``, et la suite est en français
+
 ### Requirement: Catalogues complets
-Les catalogues français et anglais SHALL contenir les mêmes messages, chacun avec les mêmes paramètres, et chaque message employé par Ortelia SHALL se rendre sans erreur dans les deux langues. Les textes rendus SHALL NOT contenir de marques de direction invisibles (U+2068, U+2069), que les polices de l'interface n'ont pas.
+Les catalogues français et anglais SHALL contenir les mêmes messages, chacun avec les mêmes paramètres, et chaque message employé par Ortelia SHALL se rendre sans erreur dans les deux langues, y compris les messages des erreurs, avertissements et diagnostics des couches basses. Les textes rendus SHALL NOT contenir de marques de direction invisibles (U+2068, U+2069), que les polices de l'interface n'ont pas.
 
 #### Scenario: Message absent d'un catalogue
 - **WHEN** un message est ajouté au catalogue français seulement
