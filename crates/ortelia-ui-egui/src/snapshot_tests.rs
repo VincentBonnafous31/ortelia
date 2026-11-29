@@ -10,7 +10,7 @@
 //! in the same package, it sees the private items (`OrteliaApp`, `draw_main_window`).
 
 use super::*;
-use crate::tests::{directory, lock_app_tests, open_failed, recorder_of, show};
+use crate::tests::{directory, field_intent, lock_app_tests, open_failed, recorder_of, show};
 use egui_kittest::{Harness, HarnessBuilder, OsThreshold, SnapshotError, SnapshotOptions};
 use ortelia_presentation::{Intent, TableIntent};
 
@@ -88,6 +88,58 @@ fn form() {
     let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
     harness.run();
     harness.snapshot("form");
+}
+
+/// The state of the snapshot `form`: the split moved, Dupont shown.
+fn form_state() -> AppState {
+    let mut state = directory();
+    state.dispatch(Intent::SplitResized {
+        split: "principal".into(),
+        shares: vec![0.4, 0.6],
+    });
+    show(state, "Dupont")
+}
+
+/// The dialog of the unapplied changes: in the state of the snapshot `form`, `Anne` typed in
+/// the first name, then a click on the row of Martin. The table selects Martin, the form still
+/// shows the copy of Dupont, and the dialog asks.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn unapplied_changes() {
+    let _lock = lock_app_tests();
+    let mut state = form_state();
+    let typed = field_intent(&state, "Prénom", |form, field| {
+        form.type_intent(field, "Anne".into())
+    });
+    state.dispatch(typed);
+    let state = show(state, "Martin");
+    assert!(state.dialog().is_some());
+    let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.snapshot("unapplied_changes");
+}
+
+/// The calendar of the date of birth of Dupont, opened by its button in the state of the
+/// snapshot `form`: March 1985, the names of the days, the 12 marked, the buttons and the lists
+/// of the month and of the year.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn date_picker() {
+    let _lock = lock_app_tests();
+    let mut state = form_state();
+    let open = field_intent(&state, "Né le", |form, field| {
+        form.calendar_button_intent(field)
+    });
+    state.dispatch(open);
+    let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.snapshot("date_picker");
 }
 
 /// The dialog of an application that could not be opened, with two errors fixed here (not

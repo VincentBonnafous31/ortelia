@@ -266,3 +266,23 @@ La sélection d'une table doit atteindre le formulaire qui la montre, sans que l
 - **D36.** Une seule langue courante pour toute l'application, calculée par la présentation depuis le choix enregistré et les langues du système, que seul l'exécutable lit ; un changement de langue est une intention, qui garde l'état de l'affichage.
 - **D37.** Les textes d'Ortelia sont des messages Fluent, dans des catalogues français et anglais inclus dans l'exécutable et vérifiés par des tests, rendus par la présentation ; le journal, la sortie d'erreur et la ligne de commande restent en anglais.
 - **D38.** Les messages des couches basses sont un identifiant et des paramètres (`ToUserMessage`), rendus dans la langue courante par la présentation ; les couches basses ne dépendent pas de Fluent, et leur `Display` anglais reste le texte du journal.
+
+---
+
+## 12. Édition dans un formulaire : la copie de travail
+
+*2026-11-29, changement `edition-formulaire`.*
+
+Le formulaire montré à l'incrément 3 devient éditable. Le Document reste seul à modifier le Store (D31) : le formulaire ne l'écrit qu'à Appliquer, en une seule transaction.
+
+**La copie ne retient que les différences.** Le formulaire garde, pour l'objet montré, la liste des valeurs que l'utilisateur a changées, et rien d'autre ; un champ lit d'abord cette liste, puis le Store. Un champ non modifié suit donc la révision du document sans code de plus, et une valeur ramenée à celle de l'objet sort de la liste : les boutons redeviennent grisés. Une copie complète, prise à la sélection, aurait dû être rafraîchie à chaque révision et comparée champ par champ.
+
+**Une saisie en cours, gardée en texte.** Le texte d'un nombre ou d'une date n'est lu qu'au départ du champ (ou à Entrée) ; pendant la frappe, la présentation garde le texte exact du champ qui a le focus, et le rend tel quel à l'interface. Un texte lisible devient une valeur de la copie, un texte illisible est abandonné : la copie ne contient que des valeurs. Le texte d'un champ de texte est la valeur elle-même. La lecture est l'inverse de l'affichage, dans le même motif : on saisit ce qu'on voit.
+
+**Le formulaire diffère sa réaction, pas le broker.** Une sélection reçue alors que la copie est modifiée n'est pas appliquée : le formulaire la garde, et la présentation ouvre la boîte « Modifications non appliquées ». Appliquer ou Abandonner, puis le formulaire montre ce que portait le dernier événement reçu. Le broker reste sans état et livre toujours tout de suite (D33). Une réponse « Rester » aurait demandé de rendre à la table son ancienne sélection, donc de faire renvoyer un événement par un widget qui en reçoit un, ce que le broker interdit.
+
+**L'état de l'affichage reste dans la présentation**, calendrier compris : ouvert ou non, mois montré, semaines du mois, intentions des mois voisins. L'interface dessine et traduit les clics en intentions ; elle ne garde rien d'une image à l'autre, sinon ce qu'egui garde de lui-même (le curseur d'un champ de texte).
+
+**Décisions**
+
+- **D39.** Un formulaire édite une copie de travail de l'objet montré, faite des seules valeurs changées et d'une saisie en cours gardée en texte ; Appliquer l'écrit en une transaction du Document, Annuler l'abandonne. Une sélection reçue avec une copie modifiée attend la réponse de l'utilisateur dans le formulaire, le broker restant sans état.

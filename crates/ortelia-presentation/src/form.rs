@@ -1,4 +1,5 @@
-//! The form view: one object of a class, in a grid of labels and read-only widgets.
+//! The form view: one object of a class, in a grid of labels and widgets that edit a working
+//! copy of its values.
 //!
 //! [`FormView`] is built at the opening, and again at each change of language: the form of the
 //! presentation of the class (or of its nearest super class that has a presentation), or else
@@ -8,23 +9,32 @@
 //!
 //! A field gives two cells, its label then its widget; a group gives one cell, which holds a
 //! grid of its own.
+//!
+//! The working copy keeps only the values the user changed (`edits`): a field not changed
+//! shows the value of the document, at its current revision. The text of a number or of a date
+//! being typed is kept as text (`typing`), and read when the field loses the focus. The
+//! document changes only at [`FormIntent::Apply`], in one transaction.
 
+use jiff::civil::Date;
+use jiff::tz::Offset;
 use ortelia_config::Align;
 use ortelia_config::{
     CheckedApp, CheckedCell, CheckedElement, CheckedField, CheckedGrid, CheckedWidget,
     default_grid, default_widget,
 };
-use ortelia_model::metamodel::{AttrId, ClassId, Model};
+use ortelia_model::document::{Document, OwnedValue, same_value};
+use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::value::Value;
 
 use crate::broker::Event;
-use crate::format::{Conventions, ValueFormat, default_align};
+use crate::format::{Conventions, Read, ValueFormat, default_align, is_reversible};
 use crate::grid::{CellSpec, Grid};
 use crate::labels::{LabelLookup, with_unit};
-use crate::nearest_presentation;
+use crate::{Intent, nearest_presentation};
 
-/// The state of a form view: its forms, built at the opening, and the object it shows.
+/// The state of a form view: its forms, built at the opening, the object it shows, and the
+/// working copy of its values.
 #[derive(Debug)]
 pub struct FormView {
     id: String,
@@ -32,6 +42,68 @@ pub struct FormView {
     class: Option<ClassId>,
     forms: Forms,
     object: Option<ObjectId>,
+    /// The values of the working copy that differ from the object: one per attribute changed,
+    /// searched linearly (a dozen fields). An absent value is [`OwnedValue::Unset`].
+    edits: Vec<(AttrId, OwnedValue)>,
+    /// The text being typed in a number, date or date-time field, as typed: read when the field
+    /// loses the focus. One field has the focus at a time.
+    typing: Option<(AttrId, String)>,
+    /// The objects of a `Select` received while the copy was modified: shown once the user
+    /// applied or discarded the copy, in the dialog of the unapplied changes.
+    pending: Option<Vec<ObjectId>>,
+    /// The calendar open, if any: one at a time.
+    calendar: Option<CalendarState>,
+}
+
+/// What an interaction with a form asks, applied by the form of its view.
+#[derive(Debug, Clone, PartialEq)]
+pub enum FormIntent {
+    /// The text of a field changed: kept as typed (number, date), or set at once (text).
+    Type {
+        attr: AttrId,
+        text: String,
+    },
+    /// The field lost the focus, or Enter: the text typed is read.
+    Commit {
+        attr: AttrId,
+    },
+    /// A check box, a list, a radio button, or a day of the calendar gave a value.
+    Set {
+        attr: AttrId,
+        value: OwnedValue,
+    },
+    /// Writes the copy into the object, in one transaction.
+    Apply,
+    /// Brings the copy back to the values of the object.
+    Cancel,
+    /// Opens the calendar of a date field, on the month of its date.
+    OpenCalendar {
+        attr: AttrId,
+    },
+    /// Shows another month in the calendar open.
+    ShowMonth {
+        year: i16,
+        month: i8,
+    },
+    CloseCalendar,
+    /// The answer of the dialog of the unapplied changes.
+    Resolve(Resolution),
+}
+
+/// The answer of the dialog of the unapplied changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Resolution {
+    Apply,
+    Discard,
+}
+
+/// The calendar open: the field it gives a date to, and the month shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct CalendarState {
+    attr: AttrId,
+    year: i16,
+    /// 1 to 12.
+    month: i8,
 }
 
 /// The forms of a form view, according to whether it declares its class.
@@ -86,19 +158,30 @@ pub enum FieldKind {
 #[derive(Debug)]
 pub struct FieldCell {
     attr: AttrId,
+    attr_type: AttrType,
     kind: FieldKind,
     /// The index of the cell of its label, in the same grid: the interface links the widget to
     /// it, for the accessibility.
     label_cell: usize,
     /// The alignment of its text: that of the type of its attribute, as in a table.
     align: Align,
-    /// The pattern of a date, the labels of the literals of an enum.
+    /// The pattern of a date (that of the widget if it is reversible, else none: the default
+    /// of the language), the labels of the literals of an enum.
     format: ValueFormat,
 }
 
 impl FieldCell {
     pub fn kind(&self) -> FieldKind {
         self.kind
+    }
+
+    /// `true` for a field whose text is read when it loses the focus: a number, a date, a
+    /// date-time. The text of a text field is the value itself.
+    fn reads_on_commit(&self) -> bool {
+        matches!(
+            self.kind,
+            FieldKind::NumberField | FieldKind::DateField | FieldKind::DateTimeField
+        )
     }
 
     /// The index of the cell of the label of the field, in its grid.
@@ -134,7 +217,7 @@ pub enum FieldValue {
 
 impl FormView {
     /// The form view `id` of the class `class`; without `class`, of the class of the object
-    /// shown. The forms are built by [`FormView::relabel`], and their labels looked up: a
+    /// shown. The forms are built by [`FormView::build_forms`], and their labels looked up: a
     /// missing label is reported at the opening, before any selection.
     pub(crate) fn new(
         app: &CheckedApp,
@@ -148,19 +231,31 @@ impl FormView {
             class,
             forms: Forms::PerClass(Vec::new()),
             object: None,
+            edits: Vec::new(),
+            typing: None,
+            pending: None,
+            calendar: None,
         };
-        view.relabel(app, model, lookup);
+        view.build_forms(app, model, lookup);
         view
     }
 
     /// Builds the forms again in the language of `lookup`, as at the opening. A grid holds only
-    /// definitions and texts: nothing is lost, and the object shown stays.
+    /// definitions and texts: nothing is lost, and the object shown stays. The text being typed
+    /// is read first, with the conventions of the language it was typed in.
     pub(crate) fn relabel(
         &mut self,
         app: &CheckedApp,
         model: &Model,
+        store: &Store,
         lookup: &mut LabelLookup<'_>,
     ) {
+        self.commit(store);
+        self.build_forms(app, model, lookup);
+    }
+
+    /// Builds the forms in the language of `lookup`.
+    fn build_forms(&mut self, app: &CheckedApp, model: &Model, lookup: &mut LabelLookup<'_>) {
         self.forms = match self.class {
             Some(class) => Forms::Declared(class, form_of(app, model, class, lookup)),
             // A form per concrete class: an object always has a concrete class. A few dozens
@@ -178,11 +273,187 @@ impl FormView {
 
     /// Applies an event received from another widget: its object if it has only one, and
     /// otherwise none. Nothing is sent back.
-    pub(crate) fn receive(&mut self, event: &Event) {
-        self.object = match event.objects[..] {
-            [object] => Some(object),
+    ///
+    /// While the copy is modified, an event that does not carry the object shown alone is kept
+    /// for later ([`FormView::pending`]): the dialog of the unapplied changes asks what to do
+    /// with the copy, and the view shows the objects of the last event kept once it is answered.
+    pub(crate) fn receive(&mut self, event: &Event, store: &Store) {
+        let form = self.read(store);
+        let same_object = matches!(event.objects[..], [obj] if Some(obj) == form.object());
+        if form.modified() && !same_object {
+            self.pending = Some(event.objects.clone());
+            return;
+        }
+        self.show(&event.objects);
+    }
+
+    /// Shows the object of `objects` if there is only one, else none: a selection kept for the
+    /// dialog no longer applies. A new object gets a new copy: the changes of the previous one,
+    /// the text being typed and the calendar are given up.
+    fn show(&mut self, objects: &[ObjectId]) {
+        let object = match objects {
+            [object] => Some(*object),
             _ => None,
         };
+        self.pending = None;
+        if object != self.object {
+            self.discard();
+            self.calendar = None;
+        }
+        self.object = object;
+    }
+
+    /// Gives up the changes of the copy and the text being typed.
+    fn discard(&mut self) {
+        self.edits.clear();
+        self.typing = None;
+    }
+
+    /// `true` if the view waits for the answer of the dialog of the unapplied changes.
+    pub(crate) fn is_pending(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    /// Applies an intent of the form. `document` is changed by [`FormIntent::Apply`] only, and
+    /// by a [`FormIntent::Resolve`] that applies.
+    pub(crate) fn apply(&mut self, intent: FormIntent, document: &mut Document) {
+        let store = document.store();
+        match intent {
+            FormIntent::Type { attr, text } => self.type_text(attr, text, store),
+            FormIntent::Commit { attr } => {
+                if self.typing.as_ref().is_some_and(|(a, _)| *a == attr) {
+                    self.commit(store);
+                }
+            }
+            FormIntent::Set { attr, value } => {
+                self.commit(store);
+                self.set(attr, value, store);
+                if self.calendar.is_some_and(|c| c.attr == attr) {
+                    self.calendar = None;
+                }
+            }
+            FormIntent::Apply => self.write(document),
+            FormIntent::Cancel => self.discard(),
+            FormIntent::OpenCalendar { attr } => self.open_calendar(attr, store),
+            FormIntent::ShowMonth { year, month } => {
+                if let Some(calendar) = &mut self.calendar
+                    && (1..=12).contains(&month)
+                {
+                    calendar.year = year;
+                    calendar.month = month;
+                }
+            }
+            FormIntent::CloseCalendar => self.calendar = None,
+            FormIntent::Resolve(resolution) => {
+                let Some(objects) = self.pending.take() else {
+                    return;
+                };
+                match resolution {
+                    Resolution::Apply => self.write(document),
+                    Resolution::Discard => self.discard(),
+                }
+                self.show(&objects);
+            }
+        }
+    }
+
+    /// A text typed in the field of `attr`: kept as typed for a number or a date, set at once
+    /// for a text. A text typed in another field than the one being typed first commits it.
+    fn type_text(&mut self, attr: AttrId, text: String, store: &Store) {
+        if self.typing.as_ref().is_some_and(|(a, _)| *a != attr) {
+            self.commit(store);
+        }
+        let Some(field) = self.read(store).field(attr) else {
+            return;
+        };
+        if field.reads_on_commit() {
+            self.typing = Some((attr, text));
+        } else {
+            let value = match field.format.read(field.attr_type, &text) {
+                Read::Value(value) => value,
+                Read::Empty | Read::Unreadable => OwnedValue::Unset,
+            };
+            self.set(attr, value, store);
+        }
+    }
+
+    /// Reads the text being typed, if any: a readable text gives its value to the copy, a
+    /// blank text removes it, and an unreadable text is given up.
+    fn commit(&mut self, store: &Store) {
+        let Some((attr, text)) = self.typing.take() else {
+            return;
+        };
+        let read = {
+            let form = self.read(store);
+            let Some(field) = form.field(attr) else {
+                return;
+            };
+            // The text of the copy put back unchanged is not read again: a pattern without the
+            // seconds would otherwise change the value.
+            if text == field.format.text(form.copy_value(attr), false) {
+                return;
+            }
+            field.format.read(field.attr_type, &text)
+        };
+        match read {
+            Read::Value(value) => self.set(attr, value, store),
+            Read::Empty => self.set(attr, OwnedValue::Unset, store),
+            Read::Unreadable => {}
+        }
+    }
+
+    /// Gives `value` to `attr` in the copy: a value equal to that of the object is no longer a
+    /// change. Nothing without an object shown.
+    fn set(&mut self, attr: AttrId, value: OwnedValue, store: &Store) {
+        let Some(object) = self.read(store).object() else {
+            return;
+        };
+        self.edits.retain(|(a, _)| *a != attr);
+        if !same_value(&store.get(object, attr), &value.as_value()) {
+            self.edits.push((attr, value));
+        }
+    }
+
+    /// Writes the copy into the object shown: the text being typed is read first, then each
+    /// value that differs from the object is set, in one transaction, which `Edit` does not
+    /// record if nothing changed. The copy is then that of the object.
+    fn write(&mut self, document: &mut Document) {
+        self.commit(document.store());
+        let object = self.read(document.store()).object();
+        let edits = std::mem::take(&mut self.edits);
+        let Some(object) = object else {
+            return;
+        };
+        // The transaction is recorded when `edit` is dropped, at the end of the block (a guard,
+        // like a `std::lock_guard`).
+        let mut edit = document.edit();
+        for (attr, value) in &edits {
+            // A value read for the type of the attribute of a living object is always
+            // accepted: an error is logged, without the value, and the next field applied.
+            if let Err(error) = edit.set(object, *attr, value.as_value()) {
+                // The English text of a store error names no value of the data.
+                tracing::warn!(view = %self.id, %error, "a value of the form was not applied");
+            }
+        }
+    }
+
+    /// Opens the calendar of `attr` on the month of the date of the copy, or of today in UTC
+    /// without date. Closes the calendar of another field.
+    fn open_calendar(&mut self, attr: AttrId, store: &Store) {
+        let form = self.read(store);
+        if form.object().is_none() {
+            return;
+        }
+        let date = match form.copy_value(attr) {
+            Value::Date(date) => date,
+            // The only reading of the clock of the presentation.
+            _ => Offset::UTC.to_datetime(jiff::Timestamp::now()).date(),
+        };
+        self.calendar = Some(CalendarState {
+            attr,
+            year: date.year(),
+            month: date.month(),
+        });
     }
 
     /// The form, as the user interface reads it.
@@ -337,8 +608,13 @@ impl Builder<'_, '_> {
             CheckedWidget::DateTime(pattern) => (FieldKind::DateTimeField, pattern.clone()),
         };
         let attr_type = self.model.attribute(field.attr).attr_type();
+        // One pattern to show and to read a date: one types what one sees. A pattern that could
+        // not be read back (`MMMM yyyy`, `dd/MM/yy`) gives way to that of the language.
+        let with_time = kind == FieldKind::DateTimeField;
+        let pattern = pattern.filter(|p| is_reversible(p, with_time));
         FieldCell {
             attr: field.attr,
+            attr_type,
             kind,
             label_cell,
             align: default_align(attr_type),
@@ -381,12 +657,55 @@ impl<'a> FormRef<'a> {
         self.object
     }
 
-    /// The value shown by the widget of a field, read now in the store: the empty value of the
-    /// widget without object.
+    /// `true` if the widgets can be edited: an object is shown.
+    pub fn editable(&self) -> bool {
+        self.object.is_some()
+    }
+
+    /// `true` if the copy differs from the object, or if the text being typed differs from the
+    /// text of the value of the copy: the buttons Apply and Cancel are then active.
+    pub fn modified(&self) -> bool {
+        if self.object.is_none() {
+            return false;
+        }
+        if !self.view.edits.is_empty() {
+            return true;
+        }
+        match &self.view.typing {
+            Some((attr, text)) => self
+                .field(*attr)
+                .is_some_and(|field| *text != field.format.text(self.copy_value(*attr), false)),
+            None => false,
+        }
+    }
+
+    /// The first field of `attr` in the form, groups included.
+    pub(crate) fn field(&self, attr: AttrId) -> Option<&'a FieldCell> {
+        self.form.and_then(|grid| find_field(grid, attr))
+    }
+
+    /// The value of `attr` in the copy: the value changed, else that of the object, read now
+    /// in the store; absent without object.
+    fn copy_value(&self, attr: AttrId) -> Value<'a> {
+        let Some(object) = self.object else {
+            return Value::Unset;
+        };
+        match self.view.edits.iter().find(|(a, _)| *a == attr) {
+            Some((_, value)) => value.as_value(),
+            None => self.store.get(object, attr),
+        }
+    }
+
+    /// The value shown by the widget of a field: the text being typed, else the value of the
+    /// copy; the empty value of the widget without object.
     pub fn value(&self, field: &FieldCell) -> FieldValue {
-        let value = self
-            .object
-            .map_or(Value::Unset, |obj| self.store.get(obj, field.attr));
+        if let Some((attr, text)) = &self.view.typing
+            && *attr == field.attr
+            && field.reads_on_commit()
+        {
+            return FieldValue::Text(text.clone());
+        }
+        let value = self.copy_value(field.attr);
         match field.kind {
             FieldKind::CheckBox => FieldValue::Check(match value {
                 Value::Bool(b) => Some(b),
@@ -403,6 +722,195 @@ impl<'a> FormRef<'a> {
             _ => FieldValue::Text(field.format.text(value, false)),
         }
     }
+
+    /// The intent `intent` of this form.
+    pub fn intent(&self, intent: FormIntent) -> Intent {
+        Intent::form(&self.view.id, intent)
+    }
+
+    /// The intent of a text typed in a field.
+    pub fn type_intent(&self, field: &FieldCell, text: String) -> Intent {
+        self.intent(FormIntent::Type {
+            attr: field.attr,
+            text,
+        })
+    }
+
+    /// The intent of a field that loses the focus, or of Enter.
+    pub fn commit_intent(&self, field: &FieldCell) -> Intent {
+        self.intent(FormIntent::Commit { attr: field.attr })
+    }
+
+    /// The intent of a click on a check box: the next value, true for an indeterminate box.
+    pub fn toggle_intent(&self, field: &FieldCell) -> Intent {
+        let next = !matches!(self.copy_value(field.attr), Value::Bool(true));
+        self.intent(FormIntent::Set {
+            attr: field.attr,
+            value: OwnedValue::Bool(next),
+        })
+    }
+
+    /// The intent of the choice of a literal of an enum, by its index; `None`: the empty
+    /// entry of a list, which removes the value.
+    pub fn choose_intent(&self, field: &FieldCell, literal: Option<usize>) -> Intent {
+        let value = literal
+            .and_then(|i| u32::try_from(i).ok())
+            .map_or(OwnedValue::Unset, OwnedValue::Enum);
+        self.intent(FormIntent::Set {
+            attr: field.attr,
+            value,
+        })
+    }
+
+    /// The intent of the button of the calendar of a date field: opens it, or closes it if it
+    /// is open.
+    pub fn calendar_button_intent(&self, field: &FieldCell) -> Intent {
+        if self.view.calendar.is_some_and(|c| c.attr == field.attr) {
+            self.intent(FormIntent::CloseCalendar)
+        } else {
+            self.intent(FormIntent::OpenCalendar { attr: field.attr })
+        }
+    }
+
+    /// The calendar of the field, if it is the one open.
+    pub fn calendar(&self, field: &FieldCell) -> Option<CalendarViewModel> {
+        let state = self.view.calendar.filter(|c| c.attr == field.attr)?;
+        self.object?;
+        let first = Date::new(state.year, state.month, 1).ok()?;
+        let selected = match self.copy_value(field.attr) {
+            Value::Date(date) if date.year() == state.year && date.month() == state.month => {
+                Some(date.day())
+            }
+            _ => None,
+        };
+        // Monday first: the first day of the month goes in the column of its day of the week.
+        let offset = usize::try_from(first.weekday().to_monday_zero_offset()).unwrap_or(0);
+        let mut weeks = Vec::new();
+        let mut week = [None; 7];
+        let mut column = offset;
+        for day in 1..=first.days_in_month() {
+            week[column] = Some(CalendarDay {
+                day,
+                selected: selected == Some(day),
+            });
+            column += 1;
+            if column == 7 {
+                weeks.push(std::mem::take(&mut week));
+                column = 0;
+            }
+        }
+        if column > 0 {
+            weeks.push(week);
+        }
+        let mut years: Vec<i16> = (FIRST_YEAR..=LAST_YEAR).collect();
+        if !years.contains(&state.year) {
+            years.push(state.year);
+            years.sort_unstable();
+        }
+        let conventions = field.format.conventions;
+        let neighbour = |date: Option<Date>| {
+            date.map(|d| {
+                self.intent(FormIntent::ShowMonth {
+                    year: d.year(),
+                    month: d.month(),
+                })
+            })
+        };
+        Some(CalendarViewModel {
+            view: self.view.id.clone(),
+            attr: field.attr,
+            year: state.year,
+            month: state.month,
+            month_names: conventions.months(),
+            years,
+            weekdays: conventions.short_weekdays(),
+            weeks,
+            previous: neighbour(first.checked_sub(jiff::Span::new().months(1)).ok()),
+            next: neighbour(first.checked_add(jiff::Span::new().months(1)).ok()),
+        })
+    }
+}
+
+/// The first and the last year of the list of the years of the calendar.
+const FIRST_YEAR: i16 = 1900;
+const LAST_YEAR: i16 = 2100;
+
+/// A calendar, as the interface draws it: a month, the lists to choose another one, and the
+/// days in weeks.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CalendarViewModel {
+    view: String,
+    attr: AttrId,
+    pub year: i16,
+    /// 1 to 12.
+    pub month: i8,
+    /// The full names of the months, January first, in the language of the field.
+    pub month_names: &'static [&'static str; 12],
+    /// The years of the list: 1900 to 2100, and the year shown if it is out of them.
+    pub years: Vec<i16>,
+    /// The abbreviated names of the days, Monday first: the headers of the columns.
+    pub weekdays: &'static [&'static str; 7],
+    /// The weeks of the month, Monday first; `None`: a day of another month, not shown.
+    pub weeks: Vec<[Option<CalendarDay>; 7]>,
+    /// The intents of the buttons « mois précédent » and « mois suivant »; `None` out of the
+    /// range of the dates.
+    pub previous: Option<Intent>,
+    pub next: Option<Intent>,
+}
+
+/// A day of the calendar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CalendarDay {
+    /// 1 to 31.
+    pub day: i8,
+    /// `true` for the day of the date of the copy.
+    pub selected: bool,
+}
+
+impl CalendarViewModel {
+    fn intent(&self, intent: FormIntent) -> Intent {
+        Intent::form(&self.view, intent)
+    }
+
+    /// The intent of the choice of the month `month` (1 to 12) in the list of the months.
+    pub fn month_intent(&self, month: i8) -> Intent {
+        self.intent(FormIntent::ShowMonth {
+            year: self.year,
+            month,
+        })
+    }
+
+    /// The intent of the choice of the year `year` in the list of the years.
+    pub fn year_intent(&self, year: i16) -> Intent {
+        self.intent(FormIntent::ShowMonth {
+            year,
+            month: self.month,
+        })
+    }
+
+    /// The intent of a click on the day `day` of the month shown: the date of the copy.
+    pub fn day_intent(&self, day: i8) -> Intent {
+        let value =
+            Date::new(self.year, self.month, day).map_or(OwnedValue::Unset, OwnedValue::Date);
+        self.intent(FormIntent::Set {
+            attr: self.attr,
+            value,
+        })
+    }
+
+    /// The intent of the closing of the calendar without choice: Escape, a click outside.
+    pub fn close_intent(&self) -> Intent {
+        self.intent(FormIntent::CloseCalendar)
+    }
+}
+
+/// The first field of `attr` in `grid`, groups included.
+fn find_field(grid: &FormGrid, attr: AttrId) -> Option<&FieldCell> {
+    grid.cells.iter().find_map(|cell| match cell {
+        FormCell::Widget(field) if field.attr == attr => Some(field),
+        FormCell::Group { grid, .. } => find_field(grid, attr),
+        _ => None,
+    })
 }
 
 #[cfg(test)]

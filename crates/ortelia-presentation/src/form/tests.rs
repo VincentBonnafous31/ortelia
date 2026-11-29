@@ -692,3 +692,5 @@ fn form_translated() {
     assert_eq!(value(&state, "date_naissance"), text("12 March 1985"));
     assert_eq!(value(&state, "taille"), text("1.68"));
 }
+
+mod editing;

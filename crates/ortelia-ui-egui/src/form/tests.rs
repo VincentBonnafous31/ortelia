@@ -1,16 +1,17 @@
-//! Tests of the drawing of a form view (specification `form-view`), without a screen: the
+//! Tests of the drawing of a form view (specifications `form-view`, `form-editing` and `date-picker`), without a screen: the
 //! values read through the accessibility tree, the places of the widgets read in the bounds of
 //! their nodes, never written as numbers.
 
-use egui::Role;
 use egui::accesskit::Toggled;
+use egui::{Key, Modifiers, Role};
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use egui_kittest::{Harness, HarnessBuilder, Node};
-use ortelia_presentation::AppState;
+use ortelia_presentation::{AppState, FormIntent, Intent};
 
 use crate::layout::VIEW_MARGIN;
 use crate::tests::{
-    Recorder, WINDOW, assert_near, directory, directory_with, example, recorder_of, settle, show,
+    Recorder, WINDOW, assert_near, directory, directory_with, dispatcher_of, example, field_intent,
+    recorder_of, settle, show,
 };
 
 /// The annuaire, its form showing the person `name`, found in its table.
@@ -135,37 +136,155 @@ fn group_in_its_frame() {
     );
 }
 
-/// Scenario "Saisie dans un champ".
-#[test]
-fn typing_in_a_field() {
-    let mut harness = harness(showing("Dupont"));
-    widget(&harness, Role::TextInput, "Nom").click();
+// --- The edition ---
+
+/// A harness of the window that dispatches its intents, as the executable: the presentation
+/// follows the interactions, frame after frame.
+fn driver(state: AppState) -> Harness<'static, Recorder> {
+    let mut harness = dispatcher_of(HarnessBuilder::default().with_size(WINDOW), state);
     harness.run();
-    widget(&harness, Role::TextInput, "Nom").type_text("x");
-    harness.run();
-    harness.key_press(egui::Key::Backspace);
-    harness.run();
-    let nom = widget(&harness, Role::TextInput, "Nom");
-    assert_eq!(nom.value().as_deref(), Some("Dupont"));
-    assert!(nom.accesskit_node().is_read_only());
-    assert_eq!(harness.state().intents, []);
+    harness
 }
 
-/// Scenario "Clic sur une case"; the list and the radio buttons are disabled too.
+/// The button `label` of the window (Apply and Cancel are under the form, out of its node).
+fn button<'h>(harness: &'h Harness<'_, Recorder>, label: &'h str) -> Node<'h> {
+    harness.get_by_role_and_label(Role::Button, label)
+}
+
+fn is_enabled(node: &Node<'_>) -> bool {
+    !node.accesskit_node().is_disabled()
+}
+
+/// Clicks in the field `label` of the form, selects its whole text, and types `text` one
+/// character per frame, as a user does.
+fn retype(harness: &mut Harness<'_, Recorder>, label: &str, text: &str) {
+    widget(harness, Role::TextInput, label).click();
+    harness.run();
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    harness.run();
+    for c in text.chars() {
+        widget(harness, Role::TextInput, label).type_text(&c.to_string());
+        harness.run();
+    }
+}
+
+/// Scenario "Saisie dans un champ": several characters typed one after the other, each one
+/// given back by the presentation before the next one.
+#[test]
+fn typing_in_a_field() {
+    let mut harness = driver(showing("Dupont"));
+    assert!(!is_enabled(&button(&harness, "Appliquer")));
+    assert!(!is_enabled(&button(&harness, "Annuler")));
+    retype(&mut harness, "Prénom", "Anne");
+    let prenom = widget(&harness, Role::TextInput, "Prénom");
+    assert_eq!(prenom.value().as_deref(), Some("Anne"));
+    assert!(!prenom.accesskit_node().is_read_only());
+    assert!(is_enabled(&button(&harness, "Appliquer")));
+    assert!(is_enabled(&button(&harness, "Annuler")));
+}
+
+/// Scenario "Appliquer depuis l'interface": the table shows the new first name in the row of
+/// Dupont, and the button Apply is greyed out again.
+#[test]
+fn apply_from_the_interface() {
+    let mut harness = driver(showing("Dupont"));
+    retype(&mut harness, "Prénom", "Anne");
+    button(&harness, "Appliquer").click();
+    harness.run();
+    harness.run();
+    // The cells of the table are labels whose value is their text; the form has none.
+    let cells: Vec<String> = harness
+        .query_all_by_role(Role::Label)
+        .filter_map(|node| node.accesskit_node().value())
+        .collect();
+    assert!(cells.iter().any(|c| c == "Anne"), "{cells:?}");
+    assert!(!cells.iter().any(|c| c == "Marie"), "{cells:?}");
+    assert!(!is_enabled(&button(&harness, "Appliquer")));
+}
+
+/// An unreadable number is given up when the field loses the focus: the field shows its value
+/// again. The intents of the typing and of the loss of the focus are those of the field.
+#[test]
+fn unreadable_number_given_up() {
+    let mut harness = driver(showing("Dupont"));
+    retype(&mut harness, "Enfants", "abc");
+    assert_eq!(
+        widget(&harness, Role::TextInput, "Enfants")
+            .value()
+            .as_deref(),
+        Some("abc")
+    );
+    harness.key_press(Key::Enter);
+    harness.run();
+    harness.run();
+    assert_eq!(
+        widget(&harness, Role::TextInput, "Enfants")
+            .value()
+            .as_deref(),
+        Some("2")
+    );
+    let commits = harness
+        .state()
+        .intents
+        .iter()
+        .filter(|i| {
+            matches!(
+                i,
+                Intent::Form {
+                    intent: FormIntent::Commit { .. },
+                    ..
+                }
+            )
+        })
+        .count();
+    assert!(commits >= 1);
+    assert!(!is_enabled(&button(&harness, "Appliquer")));
+}
+
+/// Scenario "Clic sur une case": the intent of the next value, given by the presentation.
 #[test]
 fn click_on_a_check_box() {
     let mut harness = harness(showing("Dupont"));
     widget(&harness, Role::CheckBox, "Contact").click();
     harness.run();
-    let contact = widget(&harness, Role::CheckBox, "Contact");
-    assert_eq!(contact.accesskit_node().toggled(), Some(Toggled::True));
-    assert!(contact.accesskit_node().is_disabled());
-    assert!(
+    let toggle = field_intent(&harness.state().state, "Contact", |form, field| {
+        form.toggle_intent(field)
+    });
+    assert_eq!(harness.state().intents, [toggle]);
+    assert!(is_enabled(&widget(&harness, Role::CheckBox, "Contact")));
+}
+
+/// A choice in the list of `situation`, then its empty entry.
+#[test]
+fn choice_in_the_list() {
+    let mut harness = driver(showing("Dupont"));
+    widget(&harness, Role::ComboBox, "Situation").click();
+    harness.run();
+    // In the list, not in the table, which shows the situation of Robert.
+    harness
+        .query_all_by_label("Pacsé(e)")
+        .find(|node| node.accesskit_node().role() != Role::Label)
+        .expect("the entry of the list")
+        .click();
+    harness.run();
+    harness.run();
+    assert_eq!(
         widget(&harness, Role::ComboBox, "Situation")
-            .accesskit_node()
-            .is_disabled()
+            .value()
+            .as_deref(),
+        Some("Pacsé(e)")
     );
-    assert_eq!(harness.state().intents, []);
+    widget(&harness, Role::ComboBox, "Situation").click();
+    harness.run();
+    harness.get_by_label("Aucune valeur").click();
+    harness.run();
+    harness.run();
+    assert_eq!(
+        widget(&harness, Role::ComboBox, "Situation")
+            .value()
+            .as_deref(),
+        Some("")
+    );
 }
 
 /// The annuaire showing Dupont, the situation in radio buttons.
@@ -178,21 +297,183 @@ fn with_radio_buttons() -> AppState {
     show(state, "Dupont")
 }
 
-/// The radio buttons of an enum: one per literal, that of the value selected, all disabled,
-/// in a group named by the label of the field.
+/// The radio buttons of an enum: one per literal, that of the value selected, in a group named
+/// by the label of the field; a click on another one chooses its literal.
 #[test]
 fn radio_buttons() {
-    let harness = harness(with_radio_buttons());
+    let mut harness = driver(with_radio_buttons());
+    let selected = |harness: &Harness<'_, Recorder>| -> Vec<String> {
+        widget(harness, Role::RadioGroup, "Situation")
+            .get_all_by_role(Role::RadioButton)
+            .filter(|b| b.accesskit_node().toggled() == Some(Toggled::True))
+            .filter_map(|b| b.accesskit_node().label())
+            .collect()
+    };
     let group = widget(&harness, Role::RadioGroup, "Situation");
-    let buttons: Vec<Node<'_>> = group.get_all_by_role(Role::RadioButton).collect();
-    assert_eq!(buttons.len(), 5);
-    let selected: Vec<String> = buttons
-        .iter()
-        .filter(|b| b.accesskit_node().toggled() == Some(Toggled::True))
-        .filter_map(|b| b.accesskit_node().label())
-        .collect();
-    assert_eq!(selected, ["Marié(e)"]);
-    assert!(buttons.iter().all(|b| b.accesskit_node().is_disabled()));
+    assert_eq!(group.get_all_by_role(Role::RadioButton).count(), 5);
+    assert_eq!(selected(&harness), ["Marié(e)"]);
+    group
+        .get_by_role_and_label(Role::RadioButton, "Veuf, veuve")
+        .click_accesskit();
+    harness.run();
+    harness.run();
+    assert_eq!(selected(&harness), ["Veuf, veuve"]);
+}
+
+/// Scenario "Annuaire au lancement" (`form-editing`): without object, the widgets are disabled
+/// and the buttons greyed out.
+#[test]
+fn widgets_disabled_without_object() {
+    let harness = harness(directory());
+    assert!(!is_enabled(&widget(&harness, Role::TextInput, "Nom")));
+    assert!(!is_enabled(&widget(&harness, Role::CheckBox, "Contact")));
+    assert!(!is_enabled(&widget(&harness, Role::ComboBox, "Situation")));
+    assert!(!is_enabled(&button(&harness, "Appliquer")));
+    assert!(!is_enabled(&button(&harness, "Annuler")));
+}
+
+/// Scenario "Boutons du formulaire en anglais" (`ui-texts`).
+#[test]
+fn buttons_of_the_form_in_english() {
+    let mut state = showing("Dupont");
+    state.dispatch(Intent::SetLanguage("en".into()));
+    let harness = harness(state);
+    button(&harness, "Apply");
+    button(&harness, "Cancel");
+    button(&harness, "Calendar");
+}
+
+// --- The dialog of the unapplied changes ---
+
+/// The annuaire after `Anne` typed in the first name of Dupont, then a click on Martin.
+fn unapplied_changes(harness: &mut Harness<'_, Recorder>) {
+    retype(harness, "Prénom", "Anne");
+    harness.get_by_label("Martin").click();
+    harness.run();
+    harness.run();
+}
+
+/// Scenario "Échap dans la boîte"; then Discard shows Martin.
+#[test]
+fn escape_in_the_dialog() {
+    let mut harness = driver(showing("Dupont"));
+    unapplied_changes(&mut harness);
+    harness.get_by_label("Modifications non appliquées");
+    harness.key_press(Key::Escape);
+    harness.run();
+    harness.run();
+    harness.get_by_label("Modifications non appliquées");
+    button(&harness, "Abandonner").click();
+    harness.run();
+    harness.run();
+    assert!(
+        harness
+            .query_by_label("Modifications non appliquées")
+            .is_none()
+    );
+    assert_eq!(
+        widget(&harness, Role::TextInput, "Nom").value().as_deref(),
+        Some("Martin")
+    );
+}
+
+// --- The calendar ---
+
+/// Scenarios "Calendrier ouvert dans l'interface" and "Jour cliqué dans l'interface".
+#[test]
+fn calendar_opened_then_day_clicked() {
+    let mut harness = driver(showing("Dupont"));
+    button(&harness, "Calendrier").click();
+    harness.run();
+    harness.run();
+    let month = harness.get_by_role_and_label(Role::ComboBox, "Mois");
+    assert_eq!(month.value().as_deref(), Some("mars"));
+    harness.get_by_label("12");
+    harness.get_by_label("20").click();
+    harness.run();
+    harness.run();
+    assert!(harness.query_by_label("12").is_none());
+    assert_eq!(
+        widget(&harness, Role::TextInput, "Né le")
+            .value()
+            .as_deref(),
+        Some("20 mars 1985")
+    );
+}
+
+/// Scenario "Échap dans le calendrier".
+#[test]
+fn escape_in_the_calendar() {
+    let mut harness = driver(showing("Dupont"));
+    button(&harness, "Calendrier").click();
+    harness.run();
+    harness.run();
+    harness.get_by_label("12");
+    harness.key_press(Key::Escape);
+    harness.run();
+    harness.run();
+    assert!(harness.query_by_label("12").is_none());
+    assert_eq!(
+        widget(&harness, Role::TextInput, "Né le")
+            .value()
+            .as_deref(),
+        Some("12 mars 1985")
+    );
+}
+
+/// A click outside the calendar closes it, without choice.
+#[test]
+fn click_outside_the_calendar() {
+    let mut harness = driver(showing("Dupont"));
+    button(&harness, "Calendrier").click();
+    harness.run();
+    harness.run();
+    harness.get_by_label("12");
+    form(&harness)
+        .get_by_role_and_label(Role::Label, "Enfants")
+        .click();
+    harness.run();
+    harness.run();
+    assert!(harness.query_by_label("12").is_none());
+    assert_eq!(
+        widget(&harness, Role::TextInput, "Né le")
+            .value()
+            .as_deref(),
+        Some("12 mars 1985")
+    );
+}
+
+/// A choice in the list of the years, then the next month: the calendar stays open.
+#[test]
+fn year_chosen_in_the_calendar() {
+    let mut harness = driver(showing("Dupont"));
+    button(&harness, "Calendrier").click();
+    harness.run();
+    harness.run();
+    harness
+        .get_by_role_and_label(Role::ComboBox, "Année")
+        .click();
+    harness.run();
+    harness.get_by_label("1990").scroll_to_me();
+    harness.run();
+    harness.get_by_label("1990").click();
+    harness.run();
+    harness.run();
+    // Still open, on March 1990.
+    let year = harness.get_by_role_and_label(Role::ComboBox, "Année");
+    assert_eq!(year.value().as_deref(), Some("1990"));
+    harness.get_by_label("12");
+    button(&harness, "Mois suivant").click();
+    harness.run();
+    harness.run();
+    let month = harness.get_by_role_and_label(Role::ComboBox, "Mois");
+    assert_eq!(month.value().as_deref(), Some("avril"));
+    assert_eq!(
+        widget(&harness, Role::TextInput, "Né le")
+            .value()
+            .as_deref(),
+        Some("12 mars 1985")
+    );
 }
 
 /// Scenario "Notes atteintes par défilement".
