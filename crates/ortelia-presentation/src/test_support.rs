@@ -16,8 +16,7 @@ use crate::{
 };
 
 /// The tests that capture the log run one at a time: each installs its own subscriber. The
-/// other tests, which may reach the same call sites without subscriber, are not locked:
-/// `capture_log` recomputes the interest that `tracing` caches per call site.
+/// other tests, which may reach the same call sites, are not locked: see [`AskEachTime`].
 static LOG_TESTS: Mutex<()> = Mutex::new(());
 
 pub fn lock_log_tests() -> MutexGuard<'static, ()> {
@@ -25,6 +24,57 @@ pub fn lock_log_tests() -> MutexGuard<'static, ()> {
     LOG_TESTS
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// The global subscriber of the tests: it keeps no event, and answers "sometimes" for every call
+/// site.
+///
+/// `tracing` caches, per call site, the interest of the subscribers registered when the call site
+/// is first reached. Without a global subscriber, a call site first reached by a test without
+/// subscriber, while another test captures the log, may cache "never", and the captured log
+/// misses its events. "Sometimes" is never cached as "never": each event asks the subscriber of
+/// its thread, the one of `capture_log` or this one.
+struct AskEachTime;
+
+impl tracing::Subscriber for AskEachTime {
+    fn register_callsite(
+        &self,
+        _metadata: &'static tracing::Metadata<'static>,
+    ) -> tracing::subscriber::Interest {
+        tracing::subscriber::Interest::sometimes()
+    }
+
+    fn max_level_hint(&self) -> Option<tracing::level_filters::LevelFilter> {
+        Some(tracing::level_filters::LevelFilter::TRACE)
+    }
+
+    fn enabled(&self, _metadata: &tracing::Metadata<'_>) -> bool {
+        false
+    }
+
+    fn new_span(&self, _span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        // Never called: `enabled` refuses every span.
+        tracing::span::Id::from_u64(1)
+    }
+
+    fn record(&self, _span: &tracing::span::Id, _values: &tracing::span::Record<'_>) {}
+
+    fn record_follows_from(&self, _span: &tracing::span::Id, _follows: &tracing::span::Id) {}
+
+    fn event(&self, _event: &tracing::Event<'_>) {}
+
+    fn enter(&self, _span: &tracing::span::Id) {}
+
+    fn exit(&self, _span: &tracing::span::Id) {}
+}
+
+/// Installs [`AskEachTime`] once for the test binary, before any capture.
+fn install_global_subscriber() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        // Fails only if a global subscriber is already set, which then decides.
+        let _ = tracing::subscriber::set_global_default(AskEachTime);
+    });
 }
 
 pub fn examples() -> PathBuf {
@@ -289,6 +339,7 @@ impl std::io::Write for SharedBuffer {
 /// Runs `f` with a subscriber that captures the log at every level, `trace` included, and
 /// returns its result and the log. The caller holds [`lock_log_tests`].
 pub fn capture_log<R>(f: impl FnOnce() -> R) -> (R, String) {
+    install_global_subscriber();
     let buffer = SharedBuffer::default();
     let writer = buffer.clone();
     let subscriber = tracing_subscriber::fmt()

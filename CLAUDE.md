@@ -163,7 +163,7 @@ egui décrit chaque widget dans un arbre d'accessibilité (AccessKit) : l'interf
   UPDATE_SNAPSHOTS=force cargo test -p ortelia-ui-egui  # les remplace toutes (montée de version d'egui)
   ```
   Regarder la nouvelle image avant de la versionner. L'ancienne est gardée en `<nom>.old.png` et l'écart en `<nom>.diff.png`. Un échec écrit `<nom>.new.png`, plus `<nom>.diff.png` si la taille n'a pas changé. Ces trois sortes d'images sont ignorées par git. Après un échec dans la CI : `gh run download <id> -n snapshots-linux`. Si une capture échoue en local alors que la CI passe, ou l'inverse, comparer d'abord les versions de Mesa (`dpkg-query -W mesa-vulkan-drivers`).
-- `tracing` met en cache l'intérêt de chaque point de journalisation : les tests qui vérifient un événement émis par du code que d'autres tests exécutent en parallèle sans subscriber doivent être sérialisés (voir `APP_TESTS` dans `ortelia-ui-egui`).
+- `tracing` met en cache l'intérêt de chaque point de journalisation : les tests qui vérifient un événement émis par du code que d'autres tests exécutent en parallèle sans subscriber doivent être sérialisés (voir `APP_TESTS` dans `ortelia-ui-egui`). Dans `ortelia-presentation`, `capture_log` installe d'abord un subscriber global qui ne garde rien et répond « parfois » à chaque point (`AskEachTime`, module `test_support`) : aucun point ne retient « jamais », et les tests qui capturent le journal se sérialisent seulement entre eux (`lock_log_tests`).
 
 ### Journalisation
 
