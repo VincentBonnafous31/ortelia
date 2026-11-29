@@ -4,9 +4,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
+use ortelia_config::ConfigError;
 use ortelia_model::store::Store;
 use ortelia_model::value::Value;
-use ortelia_service::app::AppContext;
+use ortelia_service::app::{AppContext, OpenError};
 use tempfile::TempDir;
 
 use crate::{
@@ -72,6 +73,19 @@ pub fn split<'a>(state: &'a AppState, id: &str) -> &'a SplitNode {
 /// The application of `examples/annuaire`.
 pub fn directory() -> AppContext {
     AppContext::open(&examples().join("annuaire/app.json")).expect("open the directory")
+}
+
+/// An error of `app.json` with `count` errors, two sources of the identifier `s1`, `s2`…: in
+/// French, the line `i` is ``app.json : deux sources ont l'identifiant `si` ``.
+pub fn app_errors(count: usize) -> OpenError {
+    OpenError::App {
+        file: PathBuf::from("app.json"),
+        errors: (1..=count)
+            .map(|i| ConfigError::DuplicateSource {
+                id: format!("s{i}"),
+            })
+            .collect(),
+    }
 }
 
 /// A folder with the given files, `(name, content)`.

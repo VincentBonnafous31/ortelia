@@ -15,6 +15,9 @@ pub mod file;
 use std::collections::HashMap;
 use std::fmt;
 
+use crate::json_error::JsonError;
+use crate::message::{ToUserMessage, UserMessage};
+
 pub use file::ModelFile;
 
 /// Identifier of a class in a compiled [`Model`].
@@ -292,11 +295,7 @@ impl Model {
                 kind,
             };
             let model_file = ModelFile::parse(&file.text).map_err(|error| {
-                located(ModelLoadErrorKind::Syntax {
-                    line: error.line(),
-                    column: error.column(),
-                    message: without_position(&error),
-                })
+                located(ModelLoadErrorKind::Syntax(JsonError::from_serde(&error)))
             })?;
             if model_file.format_version != MODEL_FORMAT_VERSION {
                 return Err(located(ModelLoadErrorKind::Version {
@@ -392,12 +391,8 @@ pub struct ModelLoadError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModelLoadErrorKind {
     /// The file is not valid JSON, or does not follow the format (unknown key, missing key,
-    /// value of the wrong type). `message` is serde_json's, without its position.
-    Syntax {
-        line: usize,
-        column: usize,
-        message: String,
-    },
+    /// value of the wrong type).
+    Syntax(JsonError),
     /// The file declares another version of the format than [`MODEL_FORMAT_VERSION`].
     Version { found: String },
     /// The model does not compile.
@@ -410,11 +405,7 @@ impl fmt::Display for ModelLoadError {
             write!(f, "{file}: ")?;
         }
         match &self.kind {
-            ModelLoadErrorKind::Syntax {
-                line,
-                column,
-                message,
-            } => write!(f, "line {line}, column {column}: {message}"),
+            ModelLoadErrorKind::Syntax(error) => write!(f, "{error}"),
             ModelLoadErrorKind::Version { found } => write!(
                 f,
                 "unsupported formatVersion `{found}` (expected `{MODEL_FORMAT_VERSION}`)"
@@ -426,14 +417,21 @@ impl fmt::Display for ModelLoadError {
 
 impl std::error::Error for ModelLoadError {}
 
-/// The message of a serde_json error without the ` at line L column C` that ends it, for
-/// errors that give the position in their own way.
-pub fn without_position(error: &serde_json::Error) -> String {
-    let message = error.to_string();
-    let suffix = format!(" at line {} column {}", error.line(), error.column());
-    match message.strip_suffix(&suffix) {
-        Some(stripped) => stripped.to_owned(),
-        None => message,
+impl ToUserMessage for ModelLoadError {
+    fn user_message(&self) -> UserMessage {
+        let detail = match &self.kind {
+            ModelLoadErrorKind::Syntax(error) => error.user_message(),
+            ModelLoadErrorKind::Version { found } => UserMessage::new("model-version")
+                .text("found", found)
+                .text("expected", MODEL_FORMAT_VERSION),
+            ModelLoadErrorKind::Compile(error) => error.user_message(),
+        };
+        match &self.file {
+            Some(file) => UserMessage::new("model-file")
+                .text("file", file)
+                .message("detail", detail),
+            None => detail,
+        }
     }
 }
 
@@ -535,6 +533,70 @@ impl fmt::Display for ModelError {
 
 impl std::error::Error for ModelError {}
 
+impl ToUserMessage for ModelError {
+    fn user_message(&self) -> UserMessage {
+        match self {
+            ModelError::DuplicateClass { name } => {
+                UserMessage::new("model-duplicate-class").text("name", name)
+            }
+            ModelError::DuplicateType { name } => {
+                UserMessage::new("model-duplicate-type").text("name", name)
+            }
+            ModelError::UnknownSuperClass { class, super_class } => {
+                UserMessage::new("model-unknown-super-class")
+                    .text("class", class)
+                    .text("super_class", super_class)
+            }
+            ModelError::InheritanceCycle { classes } => {
+                UserMessage::new("model-inheritance-cycle").text("classes", classes.join(" -> "))
+            }
+            ModelError::UnknownType {
+                type_name,
+                class,
+                feature,
+            } => UserMessage::new("model-unknown-type")
+                .text("type_name", type_name)
+                .text("class", class)
+                .text("feature", feature),
+            ModelError::DataTypeCycle { name } => {
+                UserMessage::new("model-data-type-cycle").text("name", name)
+            }
+            ModelError::DuplicateFeature {
+                name,
+                class,
+                declared_in,
+            } => UserMessage::new("model-duplicate-feature")
+                .text("name", name)
+                .text("class", class)
+                .text("declared_in", declared_in),
+            ModelError::MultiValuedAttribute { class, attribute } => {
+                UserMessage::new("model-multi-valued-attribute")
+                    .text("class", class)
+                    .text("attribute", attribute)
+            }
+            // The bounds may be negative: texts rather than counts.
+            ModelError::InvalidBounds {
+                class,
+                feature,
+                lower,
+                upper,
+            } => UserMessage::new("model-invalid-bounds")
+                .text("class", class)
+                .text("feature", feature)
+                .text("lower", lower)
+                .text("upper", upper),
+            ModelError::DuplicateLiteral { enum_name, literal } => {
+                UserMessage::new("model-duplicate-literal")
+                    .text("enum_name", enum_name)
+                    .text("literal", literal)
+            }
+            // `what` is `classes`, `enums`, `attributes` or `references`: the catalogs select
+            // their word on it.
+            ModelError::TooLarge { what } => UserMessage::new("model-too-large").text("what", what),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -556,7 +618,7 @@ mod tests {
         let error = Model::load(&[named("a.model.json", FIRST), named("b.model.json", second)])
             .expect_err("truncated");
         assert_eq!(error.file.as_deref(), Some("b.model.json"));
-        let ModelLoadErrorKind::Syntax { line, column, .. } = &error.kind else {
+        let ModelLoadErrorKind::Syntax(JsonError { line, column, .. }) = &error.kind else {
             panic!("{error}");
         };
         assert_eq!(*line, 2);

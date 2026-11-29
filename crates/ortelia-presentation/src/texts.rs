@@ -1,0 +1,347 @@
+//! The texts of Ortelia itself: those the interface shows on its own, outside the labels of
+//! `app.json` (titles and buttons of the dialogs, filter, status bar, menu, frames of the
+//! warnings and errors).
+//!
+//! They are Fluent messages, in two catalogs included in the program at compile time, one per
+//! language, each made of files by origin (`locales/fr/ui.ftl`, `config.ftl`…): the equivalent
+//! in Java of a `ResourceBundle` per language with `MessageFormat` patterns, and `ChoiceFormat`
+//! for the plurals. On the Rust side, [`Message`] gives each message of Ortelia its identifier
+//! and typed parameters; the messages of the lower layers come with theirs
+//! ([`ortelia_model::message::UserMessage`]).
+//!
+//! The log never goes through the catalogs: it stays in English.
+
+use std::borrow::Cow;
+
+use fluent_bundle::{FluentArgs, FluentBundle, FluentResource};
+use ortelia_model::message::{MessageArg, UserMessage};
+use unic_langid::LanguageIdentifier;
+
+use crate::language::is_french;
+
+/// One file of a catalog: its path, for the messages of the tests and of the panics, and its
+/// text, included in the program at compile time.
+#[derive(Debug, Clone, Copy)]
+struct CatalogFile {
+    path: &'static str,
+    text: &'static str,
+}
+
+// `include_str!` takes a literal path only: one line per file. The files are split by the
+// origin of their messages: Ortelia itself (`ui`), then the lower layers.
+const FRENCH: [CatalogFile; 5] = [
+    CatalogFile {
+        path: "locales/fr/ui.ftl",
+        text: include_str!("../locales/fr/ui.ftl"),
+    },
+    CatalogFile {
+        path: "locales/fr/config.ftl",
+        text: include_str!("../locales/fr/config.ftl"),
+    },
+    CatalogFile {
+        path: "locales/fr/model.ftl",
+        text: include_str!("../locales/fr/model.ftl"),
+    },
+    CatalogFile {
+        path: "locales/fr/data.ftl",
+        text: include_str!("../locales/fr/data.ftl"),
+    },
+    CatalogFile {
+        path: "locales/fr/system.ftl",
+        text: include_str!("../locales/fr/system.ftl"),
+    },
+];
+const ENGLISH: [CatalogFile; 5] = [
+    CatalogFile {
+        path: "locales/en/ui.ftl",
+        text: include_str!("../locales/en/ui.ftl"),
+    },
+    CatalogFile {
+        path: "locales/en/config.ftl",
+        text: include_str!("../locales/en/config.ftl"),
+    },
+    CatalogFile {
+        path: "locales/en/model.ftl",
+        text: include_str!("../locales/en/model.ftl"),
+    },
+    CatalogFile {
+        path: "locales/en/data.ftl",
+        text: include_str!("../locales/en/data.ftl"),
+    },
+    CatalogFile {
+        path: "locales/en/system.ftl",
+        text: include_str!("../locales/en/system.ftl"),
+    },
+];
+
+/// The language of the texts of Ortelia: French for a French current language (`fr`,
+/// `fr-CA`…), English for any other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextLanguage {
+    French,
+    English,
+}
+
+impl TextLanguage {
+    /// The language of the texts for the language `lang` of an application.
+    pub fn of(lang: &str) -> TextLanguage {
+        if is_french(lang) {
+            TextLanguage::French
+        } else {
+            TextLanguage::English
+        }
+    }
+}
+
+/// A text of Ortelia itself, with its parameters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Message<'a> {
+    OpenFailed,
+    SourcesFailed,
+    Warnings,
+    Quit,
+    Continue,
+    Close,
+    /// The end of a list too long for a dialog: `… et 5 autres`.
+    MoreLines {
+        count: usize,
+    },
+    FilterHint,
+    ClearFilter,
+    /// The status bar: `⚠ 3 avertissements`.
+    WarningCount {
+        count: usize,
+    },
+    MenuView,
+    MenuLanguage,
+    MissingLabel {
+        key: &'a str,
+        lang: &'a str,
+    },
+    /// A line about a source: its identifier, then the detail written by the lower layers.
+    SourceLine {
+        source: &'a str,
+        detail: &'a str,
+    },
+    /// The errors of a source that are not listed.
+    MoreErrors {
+        source: &'a str,
+        count: usize,
+    },
+    /// The diagnostics of a source that are not listed.
+    MoreDiagnostics {
+        source: &'a str,
+        count: usize,
+    },
+}
+
+impl Message<'_> {
+    /// The identifier of the message in the catalogs: the only place where they are written.
+    fn id(&self) -> &'static str {
+        // Exhaustive: a new variant does not compile until it has its identifier.
+        match self {
+            Message::OpenFailed => "dialog-open-failed",
+            Message::SourcesFailed => "dialog-sources-failed",
+            Message::Warnings => "dialog-warnings",
+            Message::Quit => "button-quit",
+            Message::Continue => "button-continue",
+            Message::Close => "button-close",
+            Message::MoreLines { .. } => "dialog-more",
+            Message::FilterHint => "filter-hint",
+            Message::ClearFilter => "filter-clear",
+            Message::WarningCount { .. } => "status-warnings",
+            Message::MenuView => "menu-view",
+            Message::MenuLanguage => "menu-language",
+            Message::MissingLabel { .. } => "missing-label",
+            Message::SourceLine { .. } => "source-line",
+            Message::MoreErrors { .. } => "source-more-errors",
+            Message::MoreDiagnostics { .. } => "source-more-diagnostics",
+        }
+    }
+
+    /// The parameters of the message, by name.
+    fn args(&self) -> FluentArgs<'_> {
+        let mut args = FluentArgs::new();
+        match *self {
+            Message::MoreLines { count } | Message::WarningCount { count } => {
+                args.set("count", count);
+            }
+            Message::MissingLabel { key, lang } => {
+                args.set("key", key);
+                args.set("lang", lang);
+            }
+            Message::SourceLine { source, detail } => {
+                args.set("source", source);
+                args.set("detail", detail);
+            }
+            Message::MoreErrors { source, count } | Message::MoreDiagnostics { source, count } => {
+                args.set("source", source);
+                args.set("count", count);
+            }
+            Message::OpenFailed
+            | Message::SourcesFailed
+            | Message::Warnings
+            | Message::Quit
+            | Message::Continue
+            | Message::Close
+            | Message::FilterHint
+            | Message::ClearFilter
+            | Message::MenuView
+            | Message::MenuLanguage => {}
+        }
+        args
+    }
+}
+
+/// The two catalogs, parsed once per [`crate::AppState`].
+//
+// The non-concurrent `FluentBundle` keeps memos in a `RefCell` (like a `mutable` field in C++),
+// so it is not `Sync`: fine for a state that no other thread sees.
+pub struct Catalog {
+    french: FluentBundle<FluentResource>,
+    english: FluentBundle<FluentResource>,
+}
+
+impl std::fmt::Debug for Catalog {
+    // `FluentBundle` has no `Debug`: the catalogs are not worth printing.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Catalog")
+    }
+}
+
+impl Catalog {
+    pub fn new() -> Catalog {
+        Catalog::of_files(&FRENCH, &ENGLISH)
+    }
+
+    /// The catalogs made of `french` and `english`: other files for the tests.
+    fn of_files(french: &[CatalogFile], english: &[CatalogFile]) -> Catalog {
+        Catalog {
+            french: bundle("fr", french),
+            english: bundle("en", english),
+        }
+    }
+
+    /// The text of `message`, a message of the lower layers, in `language`. A message or a
+    /// parameter not found is logged, by its identifier and the names of its parameters, never
+    /// their values (data of the user), and the text that Fluent gives is shown anyway.
+    pub fn user_text(&self, language: TextLanguage, message: &UserMessage) -> String {
+        match self.render_user(language, message) {
+            Ok(text) => text,
+            Err((text, errors)) => {
+                tracing::warn!(id = message.id, errors = ?errors, "message of a lower layer not resolved");
+                text
+            }
+        }
+    }
+
+    /// The text of `message`, its nested messages rendered first, or, after an error, the text
+    /// shown anyway and the errors (those of the nested messages too).
+    fn render_user(
+        &self,
+        language: TextLanguage,
+        message: &UserMessage,
+    ) -> Result<String, (String, Vec<String>)> {
+        let mut args = FluentArgs::new();
+        let mut errors = Vec::new();
+        for (name, arg) in &message.args {
+            match arg {
+                MessageArg::Text(text) => args.set(*name, text.as_str()),
+                MessageArg::Count(count) => args.set(*name, *count),
+                MessageArg::List(items) => args.set(*name, joined(items)),
+                MessageArg::Message(inner) => {
+                    let text = self
+                        .render_user(language, inner)
+                        .unwrap_or_else(|(text, e)| {
+                            errors.extend(e);
+                            text
+                        });
+                    args.set(*name, text);
+                }
+            }
+        }
+        match self.format(language, message.id, &args) {
+            Ok(text) if errors.is_empty() => Ok(text),
+            Ok(text) => Err((text, errors)),
+            Err((text, more)) => {
+                errors.extend(more);
+                Err((text, errors))
+            }
+        }
+    }
+
+    /// The text of `message` in `language`. A message missing from the catalog shows its
+    /// identifier; an error of resolution (a parameter missing) is logged, and the text that
+    /// Fluent gives is shown anyway.
+    pub fn text(&self, language: TextLanguage, message: &Message<'_>) -> String {
+        match self.render(language, message) {
+            Ok(text) => text,
+            Err((text, errors)) => {
+                tracing::warn!(id = message.id(), errors = ?errors, "message of Ortelia not resolved");
+                text
+            }
+        }
+    }
+
+    /// The text of `message` in `language`, or, after an error, the text shown anyway and the
+    /// errors.
+    fn render(
+        &self,
+        language: TextLanguage,
+        message: &Message<'_>,
+    ) -> Result<String, (String, Vec<String>)> {
+        self.format(language, message.id(), &message.args())
+    }
+
+    /// The message `id` of the catalog of `language` with `args`, or, after an error, the text
+    /// shown anyway (the identifier for a missing message) and the errors.
+    fn format(
+        &self,
+        language: TextLanguage,
+        id: &str,
+        args: &FluentArgs<'_>,
+    ) -> Result<String, (String, Vec<String>)> {
+        let bundle = match language {
+            TextLanguage::French => &self.french,
+            TextLanguage::English => &self.english,
+        };
+        let Some(pattern) = bundle.get_message(id).and_then(|m| m.value()) else {
+            return Err((id.to_owned(), vec![format!("no message `{id}`")]));
+        };
+        let mut errors = Vec::new();
+        let text = Cow::into_owned(bundle.format_pattern(pattern, Some(args), &mut errors));
+        if errors.is_empty() {
+            Ok(text)
+        } else {
+            Err((text, errors.iter().map(ToString::to_string).collect()))
+        }
+    }
+}
+
+/// Names joined for a message: `` `a`, `b`, `c` ``, each between backquotes like the other
+/// technical names of the messages; the same in both languages.
+fn joined(items: &[String]) -> String {
+    let quoted: Vec<String> = items.iter().map(|item| format!("`{item}`")).collect();
+    quoted.join(", ")
+}
+
+/// The bundle of one language, made of all its files. A file that does not parse, or a message
+/// in two files, is a programming error, which the tests catch.
+fn bundle(lang: &str, files: &[CatalogFile]) -> FluentBundle<FluentResource> {
+    let lang: LanguageIdentifier = lang.parse().expect("a language identifier");
+    let mut bundle = FluentBundle::new(vec![lang]);
+    // Without the marks U+2068 and U+2069 around each parameter: the fonts of the interface do
+    // not have them.
+    bundle.set_use_isolating(false);
+    for file in files {
+        let resource = FluentResource::try_new(file.text.to_owned())
+            .unwrap_or_else(|(_, errors)| panic!("{}: {errors:?}", file.path));
+        bundle
+            .add_resource(resource)
+            .unwrap_or_else(|errors| panic!("{}: {errors:?}", file.path));
+    }
+    bundle
+}
+
+#[cfg(test)]
+mod tests;

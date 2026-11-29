@@ -4,9 +4,10 @@ use std::sync::Arc;
 
 use ortelia_model::builder::{
     DataPath, DiagnosticKind, LoadError, LoadErrorKind, LoadFailure, Loaded, MAX_REPORTED,
-    PathSegment,
+    PathSegment, Structure,
 };
 use ortelia_model::fragment::{Fragment, Shape};
+use ortelia_model::message::{MessageArg, ToUserMessage};
 use ortelia_model::metamodel::{Model, ModelFile};
 use ortelia_model::store::ObjectId;
 use ortelia_model::value::Value;
@@ -390,21 +391,23 @@ fn malformed_json() {
 #[test]
 fn wrong_structure() {
     for (json, path, expected) in [
-        (r#"{ "stations": {} }"#, "/stations", "an array of objects"),
+        (
+            r#"{ "stations": {} }"#,
+            "/stations",
+            Structure::ArrayOfObjects,
+        ),
         (
             r#"{ "zones": [ { "emprise": [] } ] }"#,
             "/zones/0/emprise",
-            "an object",
+            Structure::Object,
         ),
-        ("[]", "/", "an object"),
-        (r#""secret""#, "/", "an object"),
+        ("[]", "/", Structure::Object),
+        (r#""secret""#, "/", Structure::Object),
     ] {
         let error = only_error(load(json));
         assert_eq!(
             error.kind,
-            LoadErrorKind::WrongStructure {
-                expected: expected.into()
-            },
+            LoadErrorKind::WrongStructure { expected },
             "{json}"
         );
         assert_eq!(error.path.to_string(), path, "{json}");
@@ -467,7 +470,7 @@ fn object_instead_of_an_array() {
     assert_eq!(
         error.kind,
         LoadErrorKind::WrongStructure {
-            expected: "an array of objects".into()
+            expected: Structure::ArrayOfObjects
         }
     );
     assert_eq!(error.path.to_string(), "/annuaire/personnes");
@@ -658,13 +661,20 @@ fn diagnostic_and_error_in_the_same_file() {
     );
 }
 
+/// What the message for the user of `error` cites of the file (its parameter `found`).
+fn found(error: &LoadError) -> Option<String> {
+    match error.user_message().arg("found") {
+        Some(MessageArg::Text(text)) => Some(text.clone()),
+        _ => None,
+    }
+}
+
 /// Scenario "Les deux formes d'une erreur".
 #[test]
 fn the_two_forms_of_an_error() {
     let entries = [r#""nom": "A", "nombre_enfants": "deux""#.to_owned()];
     let error = only_error(load_persons(&persons(&entries)));
-    let user = error.user_message();
-    assert!(user.contains("deux"), "{user}");
+    assert_eq!(found(&error).as_deref(), Some("deux"));
     let log = error.to_string();
     assert!(!log.contains("deux"), "{log}");
     for part in [
@@ -687,8 +697,7 @@ fn long_value() {
     let error = only_error(load_persons(&persons(&entries)));
     let expected = format!("{}…", "é".repeat(40));
     assert_eq!(error.value.as_deref(), Some(expected.as_str()));
-    assert!(error.user_message().contains(&expected));
-    assert!(!error.user_message().contains(&"é".repeat(41)));
+    assert_eq!(found(&error), Some(expected));
 }
 
 /// A list element that is not an object, or a `_type_` that is not a text, is an error of the
@@ -735,17 +744,10 @@ fn unknown_names_stay_out_of_the_log() {
     let entries = [r#""nom": "A", "Dupont Jean, 12 rue X": 1"#.to_owned()];
     let error = only_error(load_persons(&persons(&entries)));
     assert_eq!(error.to_string(), "/annuaire/personnes/0: unknown key");
-    assert_eq!(
-        error.user_message(),
-        "/annuaire/personnes/0: unknown key, found `Dupont Jean, 12 rue X`"
-    );
+    assert_eq!(found(&error).as_deref(), Some("Dupont Jean, 12 rue X"));
     let error = only_error(load(&with_equipments(r#"{ "_type_": "Martin Paul" }"#)));
     assert!(!error.to_string().contains("Martin"), "{error}");
-    assert!(
-        error.user_message().contains("`Martin Paul`"),
-        "{}",
-        error.user_message()
-    );
+    assert_eq!(found(&error).as_deref(), Some("Martin Paul"));
 }
 
 /// A list key repeated in an object appends to the list: the positions of the second array

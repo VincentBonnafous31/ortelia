@@ -1,0 +1,372 @@
+//! Messages for the user, given by the errors, warnings and diagnostics of the lower layers
+//! without choosing their language: an identifier and parameters, which the presentation
+//! renders in the current language from its catalogs.
+//!
+//! In Java, this is Spring's `MessageSourceResolvable` (a code and its arguments, resolved
+//! later by a `MessageSource`); in C++, a virtual `messageKey()` with its arguments. The lower
+//! layers know nothing of the catalogs nor of the languages; their `Display` stays the English
+//! text of the log.
+
+/// A message to show to the user, in a language chosen by the presentation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UserMessage {
+    /// The identifier of the message in the catalogs, as `config-unknown-root`, prefixed by its
+    /// origin (`config`, `pattern`, `model`, `json`, `data`, `system`, `open`, `source`,
+    /// `internal`).
+    pub id: &'static str,
+    /// The parameters of the message, by name, in the order of the message.
+    pub args: Vec<(&'static str, MessageArg)>,
+}
+
+/// A parameter of a [`UserMessage`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MessageArg {
+    /// A text shown as it is: a name, a path, a value.
+    Text(String),
+    /// A number, which also chooses the plural form of the message.
+    Count(usize),
+    /// Names (allowed keys or values), joined by the presentation.
+    List(Vec<String>),
+    /// A nested message (the error of a part), rendered first.
+    Message(Box<UserMessage>),
+}
+
+impl UserMessage {
+    /// A message without parameters.
+    pub fn new(id: &'static str) -> UserMessage {
+        UserMessage {
+            id,
+            args: Vec::new(),
+        }
+    }
+
+    /// Adds the text parameter `name`. Methods that take and return `self` chain like a Java
+    /// builder: `UserMessage::new(id).text("class", class)`.
+    pub fn text(mut self, name: &'static str, value: impl ToString) -> UserMessage {
+        self.args.push((name, MessageArg::Text(value.to_string())));
+        self
+    }
+
+    /// Adds the number parameter `name`.
+    pub fn count(mut self, name: &'static str, value: usize) -> UserMessage {
+        self.args.push((name, MessageArg::Count(value)));
+        self
+    }
+
+    /// Adds the list parameter `name`.
+    pub fn list(mut self, name: &'static str, values: &[impl ToString]) -> UserMessage {
+        let values = values.iter().map(ToString::to_string).collect();
+        self.args.push((name, MessageArg::List(values)));
+        self
+    }
+
+    /// Adds the nested message `name`.
+    pub fn message(mut self, name: &'static str, message: UserMessage) -> UserMessage {
+        self.args
+            .push((name, MessageArg::Message(Box::new(message))));
+        self
+    }
+
+    /// The parameter `name`, if the message has it.
+    pub fn arg(&self, name: &str) -> Option<&MessageArg> {
+        self.args
+            .iter()
+            .find(|(arg_name, _)| *arg_name == name)
+            .map(|(_, arg)| arg)
+    }
+}
+
+/// An error, warning or diagnostic that can be shown to the user.
+pub trait ToUserMessage {
+    /// The message for the user. It may cite what the files give (a wrong value, an unknown
+    /// key), unlike `Display`, which goes to the log.
+    fn user_message(&self) -> UserMessage;
+}
+
+/// The message of an error of the system while reading a file: its kind for the usual ones,
+/// else the text of the system (`message`), already in the language of the system on Windows.
+/// The file is given by the message around it.
+pub fn io_message(kind: std::io::ErrorKind, message: &str) -> UserMessage {
+    use std::io::ErrorKind;
+    match kind {
+        ErrorKind::NotFound => UserMessage::new("system-not-found"),
+        ErrorKind::PermissionDenied => UserMessage::new("system-permission-denied"),
+        ErrorKind::IsADirectory => UserMessage::new("system-is-a-directory"),
+        // `read_to_string` on a file that is not UTF-8.
+        ErrorKind::InvalidData => UserMessage::new("system-invalid-data"),
+        // `ErrorKind` is `#[non_exhaustive]`: a default arm is needed anyway.
+        _ => UserMessage::new("system-other").text("message", message),
+    }
+}
+
+/// A line that gives a file and what went wrong with it: an error of the system, or an error
+/// of `app.json` (`system-file-line`).
+pub fn file_line(file: &std::path::Path, detail: UserMessage) -> UserMessage {
+    UserMessage::new("system-file-line")
+        .text("file", file.display())
+        .message("detail", detail)
+}
+
+/// The message of an error that cannot happen for a checked application, but is rendered rather
+/// than a panic: a translated frame around its English text.
+pub fn internal_message(error: &impl std::fmt::Display) -> UserMessage {
+    UserMessage::new("internal-error").text("detail", error)
+}
+
+/// One example of each error, warning and diagnostic of this crate that can be shown, for the
+/// tests of the catalogs in ortelia-presentation (feature `test-support`). A variant added to an
+/// error must get its example here, next to its message in the catalogs.
+#[cfg(feature = "test-support")]
+pub fn samples() -> Vec<UserMessage> {
+    use std::io::ErrorKind;
+
+    use crate::builder::{
+        DataPath, Diagnostic, DiagnosticKind, LoadError, LoadErrorKind, PathSegment, Structure,
+    };
+    use crate::document::IntegrateError;
+    use crate::json_error::{JsonError, JsonErrorKind, SyntaxFault};
+    use crate::metamodel::{ModelError, ModelLoadError, ModelLoadErrorKind};
+    use crate::store::StoreError;
+
+    let text = |s: &str| s.to_owned();
+    let names = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    let path = DataPath(vec![
+        PathSegment::Name(text("personnes")),
+        PathSegment::Index(3),
+    ]);
+    let mut samples = Vec::new();
+
+    // JSON errors of the configuration files: every fault, and every other kind.
+    let json = |kind| JsonError {
+        line: 4,
+        column: 9,
+        kind,
+        message: text("sentence of serde"),
+    };
+    for (fault, _) in SyntaxFault::ALL {
+        samples.push(json(JsonErrorKind::Syntax(fault)).user_message());
+    }
+    for kind in [
+        JsonErrorKind::UnknownKey {
+            key: text("sourcse"),
+            expected: names(&["model", "sources"]),
+        },
+        JsonErrorKind::UnknownKey {
+            key: text("x"),
+            expected: Vec::new(),
+        },
+        JsonErrorKind::MissingKey {
+            key: text("target"),
+        },
+        JsonErrorKind::UnknownValue {
+            value: text("xml"),
+            expected: names(&["json"]),
+        },
+        JsonErrorKind::UnknownValue {
+            value: text("x"),
+            expected: Vec::new(),
+        },
+        JsonErrorKind::DuplicateKey { key: text("width") },
+        JsonErrorKind::WrongType {
+            found: text("string \"grande\""),
+            expected: text("u32"),
+        },
+        JsonErrorKind::WrongValue {
+            found: text("integer `-1`"),
+            expected: text("u32"),
+        },
+        JsonErrorKind::Other,
+    ] {
+        samples.push(json(kind).user_message());
+    }
+
+    // Model files: located or not, every kind, every error of compilation.
+    let model_errors = [
+        ModelError::DuplicateClass {
+            name: text("Personne"),
+        },
+        ModelError::DuplicateType {
+            name: text("Situation"),
+        },
+        ModelError::UnknownSuperClass {
+            class: text("Personne"),
+            super_class: text("Etre"),
+        },
+        ModelError::InheritanceCycle {
+            classes: names(&["A", "B", "A"]),
+        },
+        ModelError::UnknownType {
+            type_name: text("Entier"),
+            class: text("Personne"),
+            feature: text("age"),
+        },
+        ModelError::DataTypeCycle { name: text("Code") },
+        ModelError::DuplicateFeature {
+            name: text("nom"),
+            class: text("Employe"),
+            declared_in: text("Personne"),
+        },
+        ModelError::MultiValuedAttribute {
+            class: text("Personne"),
+            attribute: text("prenoms"),
+        },
+        ModelError::InvalidBounds {
+            class: text("Personne"),
+            feature: text("nom"),
+            lower: 2,
+            upper: -1,
+        },
+        ModelError::DuplicateLiteral {
+            enum_name: text("Situation"),
+            literal: text("marie"),
+        },
+        ModelError::TooLarge { what: "classes" },
+    ];
+    samples.extend(model_errors.iter().map(ToUserMessage::user_message));
+    for kind in [
+        ModelLoadErrorKind::Version { found: text("0.0") },
+        ModelLoadErrorKind::Compile(ModelError::DuplicateClass {
+            name: text("Personne"),
+        }),
+    ] {
+        samples.push(
+            ModelLoadError {
+                file: Some(text("annuaire.model.json")),
+                kind,
+            }
+            .user_message(),
+        );
+    }
+
+    // Data files.
+    let load = |kind, value: Option<&str>| LoadError {
+        path: path.clone(),
+        kind,
+        value: value.map(str::to_owned),
+    };
+    for (kind, value) in [
+        (
+            LoadErrorKind::UnknownKey {
+                key: text("valuer"),
+            },
+            None,
+        ),
+        (
+            LoadErrorKind::WrongValueType {
+                attribute: text("nombre_enfants"),
+                expected: text("Int"),
+            },
+            Some("deux"),
+        ),
+        (
+            LoadErrorKind::WrongValueType {
+                attribute: text("nombre_enfants"),
+                expected: text("Int"),
+            },
+            None,
+        ),
+        (
+            LoadErrorKind::UnknownClass {
+                name: text("Robot"),
+            },
+            None,
+        ),
+        (
+            LoadErrorKind::AbstractClass {
+                class: text("Equipement"),
+            },
+            None,
+        ),
+        (
+            LoadErrorKind::NonConformingClass {
+                class: text("Station"),
+                expected: text("Equipement"),
+            },
+            None,
+        ),
+        (
+            LoadErrorKind::ReferenceAlreadySet {
+                reference: text("adresse"),
+            },
+            None,
+        ),
+        (LoadErrorKind::Syntax { line: 3, column: 7 }, None),
+        (
+            LoadErrorKind::WrongStructure {
+                expected: Structure::ArrayOfObjects,
+            },
+            None,
+        ),
+        (
+            LoadErrorKind::WrongStructure {
+                expected: Structure::Object,
+            },
+            None,
+        ),
+        (
+            LoadErrorKind::WrongStructure {
+                expected: Structure::ClassName,
+            },
+            None,
+        ),
+    ] {
+        samples.push(load(kind, value).user_message());
+    }
+    samples.push(
+        Diagnostic {
+            path: path.clone(),
+            kind: DiagnosticKind::MissingRequired {
+                attribute: text("nom"),
+            },
+        }
+        .user_message(),
+    );
+
+    // Errors of the system, and internal errors.
+    for kind in [
+        ErrorKind::NotFound,
+        ErrorKind::PermissionDenied,
+        ErrorKind::IsADirectory,
+        ErrorKind::InvalidData,
+        ErrorKind::Interrupted,
+    ] {
+        samples.push(
+            load(
+                LoadErrorKind::Io {
+                    kind,
+                    message: text("os error"),
+                },
+                None,
+            )
+            .user_message(),
+        );
+    }
+    samples.push(IntegrateError::EmptyRoot.user_message());
+    samples.push(
+        StoreError::AbstractClass {
+            class: text("Equipement"),
+        }
+        .user_message(),
+    );
+    samples
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builder_keeps_the_order() {
+        let message = UserMessage::new("config-test")
+            .text("class", "Personne")
+            .count("count", 2)
+            .list("expected", &["a", "b"])
+            .message("detail", UserMessage::new("config-inner"));
+        let names: Vec<_> = message.args.iter().map(|(name, _)| *name).collect();
+        assert_eq!(names, ["class", "count", "expected", "detail"]);
+        assert_eq!(
+            message.args[2].1,
+            MessageArg::List(vec!["a".into(), "b".into()])
+        );
+    }
+}

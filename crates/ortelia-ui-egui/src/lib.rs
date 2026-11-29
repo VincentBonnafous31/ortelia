@@ -7,9 +7,11 @@
 mod dialogs;
 mod form;
 mod layout;
+mod menu;
 mod table;
 
 use layout::LayoutTiles;
+use menu::TitleTracker;
 use ortelia_presentation::{AppState, Intent};
 
 /// Opens the main window and runs the event loop until the window is closed.
@@ -48,13 +50,17 @@ struct OrteliaApp {
     /// Set once the closing of the window was asked of the system.
     close_sent: bool,
     window: WindowTracker,
+    /// The title of the native window, which follows the language.
+    title: TitleTracker,
 }
 
 impl OrteliaApp {
     fn new(state: AppState) -> Self {
         OrteliaApp {
-            // Built once, from the layout of the state, session state restored.
+            // Built once, from the layout of the state, session state restored. A change of
+            // language keeps the layout: the tiles stay.
             layout: LayoutTiles::of(&state),
+            title: TitleTracker::new(&state.window().title),
             state,
             first_frame_logged: false,
             close_sent: false,
@@ -75,6 +81,10 @@ impl eframe::App for OrteliaApp {
         }
         for intent in intents {
             self.state.dispatch(intent);
+        }
+        // The title, after a change of language.
+        if let Some(command) = self.title.command(&self.state.window().title) {
+            ui.ctx().send_viewport_cmd(command);
         }
         // The size of the window, for the session state. Nothing to draw again: no repaint.
         if let Some(intent) = self.window.intent(ui.ctx(), &self.state) {
@@ -171,15 +181,19 @@ fn window_intent(
     })
 }
 
-/// Draws the main window: the status bar, the layout of `state` by its tiles `layout`, and the
-/// dialog over them. Drawing only: returns the intents of the user.
+/// Draws the main window: the menu bar, the status bar, the layout of `state` by its tiles
+/// `layout`, and the dialog over them. Drawing only: returns the intents of the user.
 fn draw_main_window(
     ui: &mut egui::Ui,
     state: &AppState,
     layout: Option<&mut LayoutTiles>,
 ) -> Vec<Intent> {
     let mut intents = Vec::new();
-    // A bottom panel is added before the central panel, which takes the remaining space.
+    // The top and bottom panels are added before the central panel, which takes the remaining
+    // space. No menu bar without application.
+    if let Some(menu) = state.menu() {
+        intents.extend(menu::draw_menu_bar(ui, &menu));
+    }
     if let Some(text) = state.status_bar() {
         intents.extend(dialogs::draw_status_bar(ui, text));
     }

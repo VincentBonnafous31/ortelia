@@ -2,7 +2,8 @@
 //!
 //! A key names a class (`Personne`), an attribute of a class (`Personne.nom`, inherited
 //! attributes included) or a literal of an enum (`SituationFamiliale.MARIE`); a key cited by a
-//! form (title of a group, fixed text, label of a field) may be free (`Personne.identite`).
+//! form (title of a group, fixed text, label of a field) or as the title of the window may be
+//! free (`Personne.identite`, `annuaire.titre`).
 //! The lookup itself,
 //! with the inheritance and the `#key#` of a missing label, belongs to the presentation layer.
 
@@ -30,7 +31,8 @@ impl Labels {
 
 /// Checks the groups of labels (errors: undeclared language, two groups of one language, a key
 /// twice in a group; warning: a key that names nothing and that no form cites), and builds the
-/// lookup table. `cited` are the keys cited by the forms, which may be free.
+/// lookup table. `cited` are the keys cited by the forms and the title of the window, which may
+/// be free.
 pub(crate) fn check_labels(
     groups: &[LabelGroup],
     languages: &[String],

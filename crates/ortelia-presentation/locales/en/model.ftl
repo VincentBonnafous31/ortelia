@@ -1,0 +1,60 @@
+# Messages of the errors of model files, and of the JSON errors of the configuration files, for
+# the user. The identifiers and parameters come from `ToUserMessage` in the lower layers; the
+# log keeps their English `Display`.
+
+## JSON errors of the configuration files (app.json, model files)
+
+json-position = line { $line }, column { $column }: { $detail }
+json-eof-in-list = end of file in the middle of a list
+json-eof-in-object = end of file in the middle of an object
+json-eof-in-string = end of file in the middle of a string
+json-eof-in-value = end of file where a value was expected
+json-expected-colon = `:` expected
+json-expected-comma-or-bracket = `,` or `]` expected
+json-expected-comma-or-brace = `,` or `{ "}" }` expected
+json-expected-ident = unknown word (`true`, `false` or `null` expected)
+json-expected-value = value expected
+json-expected-double-quote = double quote `"` expected
+json-invalid-escape = invalid escape sequence
+json-invalid-number = invalid number
+json-number-out-of-range = number out of range
+json-invalid-unicode-code-point = invalid Unicode code point
+json-control-character-in-string = control character in a string
+json-key-must-be-a-string = a key must be a string in double quotes
+json-expected-numeric-key = a key must be a number in double quotes
+json-float-key-must-be-finite = a float key must be finite
+json-lone-surrogate = lone surrogate in an escape sequence
+json-trailing-comma = trailing comma
+json-trailing-characters = characters after the end of the data
+json-unexpected-end-of-hex-escape = incomplete hexadecimal escape sequence
+json-recursion-limit-exceeded = nesting too deep
+json-unknown-key = unknown key `{ $key }` (allowed keys: { $expected })
+json-unknown-key-none = unknown key `{ $key }` (no key allowed)
+json-missing-key = missing key `{ $key }`
+json-unknown-value = unknown value `{ $value }` (allowed values: { $expected })
+json-unknown-value-none = unknown value `{ $value }` (no value allowed)
+json-duplicate-key = duplicate key `{ $key }`
+json-wrong-type = value of a wrong type: { $found }, expected: { $expected }
+json-wrong-value = invalid value: { $found }, expected: { $expected }
+json-other = { $message }
+
+## Model files
+
+model-file = { $file }: { $detail }
+model-version = unsupported formatVersion `{ $found }` (expected `{ $expected }`)
+model-duplicate-class = class `{ $name }` is declared twice
+model-duplicate-type = type `{ $name }` is declared twice
+model-unknown-super-class = class `{ $class }`: unknown super class `{ $super_class }`
+model-inheritance-cycle = inheritance cycle: { $classes }
+model-unknown-type = `{ $class }.{ $feature }`: unknown type `{ $type_name }`
+model-data-type-cycle = data type `{ $name }`: its base types form a cycle
+model-duplicate-feature = class `{ $class }`: `{ $name }` is already declared in class `{ $declared_in }`
+model-multi-valued-attribute = `{ $class }.{ $attribute }`: multi-valued attributes are not supported yet
+model-invalid-bounds = `{ $class }.{ $feature }`: invalid bounds (lowerBound { $lower }, upperBound { $upper })
+model-duplicate-literal = enum `{ $enum_name }`: literal `{ $literal }` is declared twice
+model-too-large = too many { $what ->
+        [classes] classes
+        [enums] enums
+        [attributes] attributes
+       *[references] references
+    } in the model

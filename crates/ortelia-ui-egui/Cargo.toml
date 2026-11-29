@@ -26,6 +26,9 @@ tempfile.workspace = true
 tracing-subscriber.workspace = true
 # Applications of the tests whose window has another content than the annuaire.
 serde_json.workspace = true
+# Errors of an opening that fails, built by their variants.
+ortelia-config.workspace = true
+ortelia-service.workspace = true
 
 [lints]
 workspace = true

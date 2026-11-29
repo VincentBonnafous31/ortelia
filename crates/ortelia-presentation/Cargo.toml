@@ -11,13 +11,18 @@ publish.workspace = true
 ortelia-model.workspace = true
 ortelia-config.workspace = true
 ortelia-service.workspace = true
+fluent-bundle.workspace = true
 icu_normalizer.workspace = true
 jiff.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
+unic-langid.workspace = true
 
 [dev-dependencies]
+# The samples of the messages of the lower layers, for the tests of the catalogs.
+ortelia-service = { workspace = true, features = ["test-support"] }
+fluent-syntax.workspace = true
 tempfile.workspace = true
 tracing-subscriber.workspace = true
 

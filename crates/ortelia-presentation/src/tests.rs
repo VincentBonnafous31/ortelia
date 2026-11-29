@@ -3,7 +3,8 @@
 
 use super::*;
 use crate::test_support::{
-    capture_log, directory_with, example, folder, lock_log_tests, open_dir, open_example, table,
+    app_errors, capture_log, directory_with, example, folder, lock_log_tests, open_dir,
+    open_example, table,
 };
 
 /// The annuaire without the French labels of `Personne.prenom` and `SituationFamiliale.VEUF`.
@@ -47,6 +48,58 @@ fn texts_of_the_main_window() {
     assert_eq!(state.exit_code(), 0);
 }
 
+/// Scenario "Clé libre du titre de la fenêtre" (`labels`): the English text of the key of the
+/// title.
+#[test]
+fn free_key_of_the_window_title() {
+    let context = crate::test_support::directory();
+    let app = context.app();
+    let key = app.window.title.as_deref().expect("a title");
+    let mut lookup = LabelLookup::new(&app.labels, context.document().model(), "en");
+    assert_eq!(lookup.key(key), "Directory");
+}
+
+/// Scenario "Titre de la fenêtre manquant" (`labels`).
+#[test]
+fn missing_window_title() {
+    let _lock = lock_log_tests();
+    let app = example("annuaire/app.json").replace(
+        r#""key": "annuaire.titre", "text": "Annuaire""#,
+        r#""key": "Annuaire", "text": "Annuaire""#,
+    );
+    let dir = directory_with(&app, &example("annuaire/personnes.json"));
+    let mut state = open_dir(&dir);
+    assert_eq!(state.window().title, "#annuaire.titre#");
+    state.dispatch(Intent::ShowWarnings);
+    let lines = state.dialog().expect("dialog").lines;
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(
+        lines[0].contains("`annuaire.titre`") && lines[0].contains("(fr)"),
+        "{lines:?}"
+    );
+}
+
+/// Scenario "Titre par défaut" (`app-config`): the name of the application, without warning.
+#[test]
+fn default_title() {
+    let dir = crate::test_support::directory_edited(|app| {
+        app["window"]
+            .as_object_mut()
+            .expect("window")
+            .remove("title");
+        // Its labels too: cited by nothing, they would be warnings.
+        for group in app["labels"].as_array_mut().expect("labels") {
+            group["entries"]
+                .as_array_mut()
+                .expect("entries")
+                .retain(|entry| entry["key"] != "annuaire.titre");
+        }
+    });
+    let state = open_dir(&dir);
+    assert_eq!(state.window().title, "Annuaire des personnes");
+    assert_eq!(state.status_bar(), None);
+}
+
 /// Scenarios "Application qui ne s'ouvre pas" and "Dossier sans `app.json`".
 #[test]
 fn application_that_does_not_open() {
@@ -55,12 +108,20 @@ fn application_that_does_not_open() {
     assert_eq!(state.window().title, "Ortelia");
     assert!(matches!(state.content(), MainContent::Nothing));
     let dialog = state.dialog().expect("dialog");
-    assert_eq!(dialog.title, "Impossible d'ouvrir l'application");
-    assert_eq!(dialog.button, "Quitter");
+    // Without session state nor system language, Ortelia speaks English (`ui-language`).
+    assert_eq!(dialog.title, "Cannot open the application");
+    assert_eq!(dialog.button, "Quit");
     assert_eq!(dialog.button_intent, Intent::Quit);
     assert_eq!(dialog.lines.len(), 1);
     assert!(dialog.lines[0].contains("app.json"), "{:?}", dialog.lines);
-    assert_eq!(state.open_errors(), dialog.lines);
+    assert!(
+        dialog.lines[0].ends_with(": file not found"),
+        "{:?}",
+        dialog.lines
+    );
+    // The error output gives the text of the system.
+    assert_eq!(state.open_errors().len(), 1);
+    assert!(state.open_errors()[0].contains("app.json"));
     assert_eq!(state.exit_code(), 1);
     assert_eq!(state.status_bar(), None);
 }
@@ -82,11 +143,13 @@ fn errors_of_app_json() {
 /// Scenario "Erreurs nombreuses".
 #[test]
 fn many_errors() {
-    let errors = (1..=25).map(|i| format!("error {i}")).collect();
-    let state = AppState::with_open_errors(errors);
+    let state = AppState::with_open_error(app_errors(25), TextLanguage::French);
     let dialog = state.dialog().expect("dialog");
     assert_eq!(dialog.lines.len(), 20);
-    assert_eq!(dialog.lines[19], "error 20");
+    assert_eq!(
+        dialog.lines[19],
+        "app.json : deux sources ont l'identifiant `s20`"
+    );
     assert_eq!(dialog.more.as_deref(), Some("… et 5 autres"));
     assert_eq!(state.open_errors().len(), 25);
 }
@@ -94,7 +157,7 @@ fn many_errors() {
 /// Scenario "Bouton Quitter", in the presentation; the dialog of the opening does not close.
 #[test]
 fn quit() {
-    let mut state = AppState::with_open_errors(vec!["e".into()]);
+    let mut state = AppState::with_open_error(app_errors(1), TextLanguage::French);
     state.dispatch(Intent::CloseDialog);
     assert!(state.dialog().is_some());
     assert!(!state.quit_requested());
@@ -153,8 +216,8 @@ fn missing_labels() {
     assert_eq!(
         dialog.lines,
         [
-            "missing label `Personne.prenom` (fr)",
-            "missing label `SituationFamiliale.VEUF` (fr)"
+            "libellé manquant : `Personne.prenom` (fr)",
+            "libellé manquant : `SituationFamiliale.VEUF` (fr)"
         ]
     );
     // The header and the literal show their key.
@@ -196,4 +259,86 @@ fn table_intents() {
     state.prepare();
     assert_eq!(table(&state).counter(), "1 / 10");
     assert_eq!(table(&state).filter(), "dup");
+}
+
+/// `count` persons whose `nombre_enfants` is not a number: as many errors.
+fn persons_in_error(count: usize) -> String {
+    let persons: Vec<String> = (0..count)
+        .map(|i| format!(r#"{{ "nom": "P{i}", "nombre_enfants": "beaucoup" }}"#))
+        .collect();
+    format!("[{}]", persons.join(", "))
+}
+
+/// Scenario "Textes de l'annuaire en français" (`ui-texts`).
+#[test]
+fn texts_of_the_directory_in_french() {
+    let state = open_example();
+    assert_eq!(state.texts().filter_hint, "Filtrer");
+    assert_eq!(state.texts().clear_filter, "Effacer le filtre");
+    assert_eq!(state.texts().menu_view, "Affichage");
+    assert_eq!(state.texts().menu_language, "Langue");
+}
+
+/// Scenario "Plusieurs avertissements" (`ui-texts`), in French: three diagnostics.
+#[test]
+fn three_warnings_in_french() {
+    let dir = directory_with(
+        &example("annuaire/app.json"),
+        r#"[ { "prenom": "A" }, { "prenom": "B" }, { "prenom": "C" } ]"#,
+    );
+    let state = open_dir(&dir);
+    assert_eq!(state.status_bar(), Some("⚠ 3 avertissements"));
+}
+
+/// Scenario "Suite d'une liste" (`ui-texts`), in French: 21, then 25 errors.
+#[test]
+fn end_of_a_list_in_french() {
+    let more = |count: usize| {
+        AppState::with_open_error(app_errors(count), TextLanguage::French)
+            .dialog()
+            .expect("dialog")
+            .more
+    };
+    assert_eq!(more(20), None);
+    assert_eq!(more(21).as_deref(), Some("… et 1 autre"));
+    assert_eq!(more(25).as_deref(), Some("… et 5 autres"));
+}
+
+/// Scenario "Erreurs nombreuses d'une source" (`ui-texts`), in French: the source framed, and
+/// the errors not kept counted.
+#[test]
+fn many_errors_of_a_source_in_french() {
+    let dir = directory_with(&example("annuaire/app.json"), &persons_in_error(105));
+    let state = open_dir(&dir);
+    assert_eq!(state.source_errors.len(), 101);
+    assert!(
+        state.source_errors[0].starts_with("source `personnes` : "),
+        "{:?}",
+        state.source_errors[0]
+    );
+    assert_eq!(
+        state.source_errors.last().map(String::as_str),
+        Some("source `personnes` : 5 autres erreurs")
+    );
+}
+
+/// Scenario "Libellé manquant journalisé" (`ui-texts`): the log stays in English.
+#[test]
+fn missing_label_logged_in_english() {
+    let _lock = lock_log_tests();
+    let dir = directory_with(&two_missing_labels(), &example("annuaire/personnes.json"));
+    let (state, log) = capture_log(|| open_dir(&dir));
+    assert_eq!(
+        state.warnings[0],
+        "libellé manquant : `Personne.prenom` (fr)"
+    );
+    let line = log
+        .lines()
+        .find(|l| l.contains("Personne.prenom"))
+        .unwrap_or_else(|| panic!("{log}"));
+    assert!(
+        line.contains(" WARN ") && line.contains("missing label") && line.contains("lang=fr"),
+        "{line}"
+    );
+    assert!(!log.contains("libellé"), "{log}");
 }

@@ -25,6 +25,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 
 use crate::fragment::{Fragment, Shape};
+use crate::message::{ToUserMessage, UserMessage, io_message};
 use crate::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use crate::store::{ObjectId, Position, Store, StoreError};
 use crate::value::Value;
@@ -449,7 +450,7 @@ impl Builder {
 
 /// The first [`MAX_VALUE_CHARS`] characters of a text, followed by `…` if it is longer.
 /// Characters, not bytes, so that a UTF-8 character is never cut.
-fn shorten(text: &str) -> String {
+pub(crate) fn shorten(text: &str) -> String {
     let mut chars = text.chars();
     let mut short: String = chars.by_ref().take(MAX_VALUE_CHARS).collect();
     if chars.next().is_some() {
@@ -520,6 +521,19 @@ impl fmt::Display for Diagnostic {
     }
 }
 
+impl ToUserMessage for Diagnostic {
+    fn user_message(&self) -> UserMessage {
+        let detail = match &self.kind {
+            DiagnosticKind::MissingRequired { attribute } => {
+                UserMessage::new("data-missing-required").text("attribute", attribute)
+            }
+        };
+        UserMessage::new("data-located")
+            .text("path", &self.path)
+            .message("detail", detail)
+    }
+}
+
 /// One step of a [`DataPath`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PathSegment {
@@ -562,17 +576,69 @@ pub struct LoadError {
     pub value: Option<String>,
 }
 
-impl LoadError {
-    /// The message for the user, with what the file gives: the offending value, the unknown key
-    /// or the unknown class name, shortened to 40 characters.
-    pub fn user_message(&self) -> String {
+/// The message for the user, with what the file gives: the offending value, the unknown key or
+/// the unknown class name, shortened to 40 characters (parameter `found`). `Display`, for the
+/// log, never gives them.
+impl ToUserMessage for LoadError {
+    fn user_message(&self) -> UserMessage {
+        // An error of the system has no path: the file is given by the source.
+        if let LoadErrorKind::Io { .. } = self.kind {
+            return self.kind.user_message();
+        }
         let found = match (&self.kind, &self.value) {
-            (_, Some(value)) => value.clone(),
+            (_, Some(value)) => Some(value.clone()),
             (LoadErrorKind::UnknownKey { key: text }, None)
-            | (LoadErrorKind::UnknownClass { name: text }, None) => shorten(text),
-            _ => return self.to_string(),
+            | (LoadErrorKind::UnknownClass { name: text }, None) => Some(shorten(text)),
+            _ => None,
         };
-        format!("{self}, found `{found}`")
+        let id = if found.is_some() {
+            "data-located-found"
+        } else {
+            "data-located"
+        };
+        let message = UserMessage::new(id)
+            .text("path", &self.path)
+            .message("detail", self.kind.user_message());
+        match found {
+            Some(found) => message.text("found", found),
+            None => message,
+        }
+    }
+}
+
+impl ToUserMessage for LoadErrorKind {
+    fn user_message(&self) -> UserMessage {
+        match self {
+            // The key and the class name are given by `found`, with the path.
+            LoadErrorKind::UnknownKey { .. } => UserMessage::new("data-unknown-key"),
+            LoadErrorKind::WrongValueType {
+                attribute,
+                expected,
+            } => UserMessage::new("data-wrong-value-type")
+                .text("attribute", attribute)
+                .text("expected", expected),
+            LoadErrorKind::UnknownClass { .. } => UserMessage::new("data-unknown-class"),
+            LoadErrorKind::AbstractClass { class } => {
+                UserMessage::new("data-abstract-class").text("class", class)
+            }
+            LoadErrorKind::NonConformingClass { class, expected } => {
+                UserMessage::new("data-non-conforming-class")
+                    .text("class", class)
+                    .text("expected", expected)
+            }
+            LoadErrorKind::ReferenceAlreadySet { reference } => {
+                UserMessage::new("data-reference-already-set").text("reference", reference)
+            }
+            LoadErrorKind::Syntax { line, column } => UserMessage::new("data-syntax")
+                .count("line", *line)
+                .count("column", *column),
+            LoadErrorKind::WrongStructure { expected } => UserMessage::new(match expected {
+                Structure::ArrayOfObjects => "data-expected-array-of-objects",
+                Structure::Object => "data-expected-object",
+                Structure::ClassName => "data-expected-class-name",
+            }),
+            LoadErrorKind::Io { kind, message } => io_message(*kind, message),
+        }
     }
 }
 
@@ -594,10 +660,13 @@ pub enum LoadErrorKind {
     /// The file is not well-formed, or has an unexpected structure.
     Syntax { line: usize, column: usize },
     /// The file holds a value of another kind than expected: an object where an array was
-    /// expected, for example. `expected` describes what was expected ("an array of objects").
-    WrongStructure { expected: String },
-    /// The file could not be read.
-    Io { message: String },
+    /// expected, for example.
+    WrongStructure { expected: Structure },
+    /// The file could not be read: the kind of the error, and the text of the system.
+    Io {
+        kind: std::io::ErrorKind,
+        message: String,
+    },
 }
 
 /// The form for the log, without the offending value.
@@ -632,9 +701,30 @@ impl fmt::Display for LoadError {
             LoadErrorKind::Syntax { line, column } => {
                 write!(f, "invalid JSON at line {line}, column {column}")
             }
-            LoadErrorKind::Io { message } => write!(f, "read error: {message}"),
+            LoadErrorKind::Io { message, .. } => write!(f, "read error: {message}"),
         }
     }
 }
 
 impl std::error::Error for LoadError {}
+
+/// What a data file was expected to hold at a place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Structure {
+    /// An array of objects: the value of a list (a branch or a reference with many objects).
+    ArrayOfObjects,
+    /// An object: the value of a single branch or reference, or an element of a list.
+    Object,
+    /// The name of a class: the value of `_type_`.
+    ClassName,
+}
+
+impl fmt::Display for Structure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Structure::ArrayOfObjects => "an array of objects",
+            Structure::Object => "an object",
+            Structure::ClassName => "a class name",
+        })
+    }
+}

@@ -12,12 +12,14 @@
 
 use std::fmt;
 use std::fs::File;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ortelia_config::{AppFile, CheckedApp, CheckedSource, ConfigError, ConfigWarning};
-use ortelia_model::builder::{Diagnostic, LoadFailure};
+use ortelia_model::builder::{Diagnostic, LoadErrorKind, LoadFailure};
 use ortelia_model::document::{Document, IntegrateError, Target};
+use ortelia_model::message::{ToUserMessage, UserMessage, file_line, io_message};
 use ortelia_model::metamodel::{Model, ModelLoadError, NamedModelFile};
 use ortelia_model::store::{ObjectId, Position};
 use tracing::{info, warn};
@@ -58,8 +60,12 @@ pub enum SourceStatus {
 /// Why a source could not be loaded.
 #[derive(Debug)]
 pub enum SourceError {
-    /// The file could not be opened.
-    Io { file: PathBuf, message: String },
+    /// The file could not be opened: the kind of the error, and the text of the system.
+    Io {
+        file: PathBuf,
+        kind: io::ErrorKind,
+        message: String,
+    },
     /// The data of the file were refused.
     Data(LoadFailure),
     /// The fragment read does not fit its branch. Cannot happen for a source checked against
@@ -70,9 +76,34 @@ pub enum SourceError {
 impl fmt::Display for SourceError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            SourceError::Io { file, message } => write!(f, "{}: {message}", file.display()),
+            SourceError::Io { file, message, .. } => write!(f, "{}: {message}", file.display()),
             SourceError::Data(failure) => write!(f, "{failure}"),
             SourceError::Integrate(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl SourceError {
+    /// The messages for the user, one per line: one per error of the data kept, else one. The
+    /// lines beyond the errors kept (`LoadFailure::error_count`) are counted by the caller.
+    /// `file` is the file of the source: an error of the system met while reading it is given
+    /// with it, as when the file cannot be opened.
+    pub fn user_messages(&self, file: &Path) -> Vec<UserMessage> {
+        match self {
+            SourceError::Io {
+                file,
+                kind,
+                message,
+            } => vec![file_line(file, io_message(*kind, message))],
+            SourceError::Data(failure) => failure
+                .errors
+                .iter()
+                .map(|error| match &error.kind {
+                    LoadErrorKind::Io { .. } => file_line(file, error.user_message()),
+                    _ => error.user_message(),
+                })
+                .collect(),
+            SourceError::Integrate(error) => vec![error.user_message()],
         }
     }
 }
@@ -80,8 +111,13 @@ impl fmt::Display for SourceError {
 /// An error that prevents an application from opening. Each one names the file in cause.
 #[derive(Debug)]
 pub enum OpenError {
-    /// `app.json` or a model file could not be read.
-    Io { file: PathBuf, message: String },
+    /// `app.json` or a model file could not be read: the kind of the error, and the text of
+    /// the system.
+    Io {
+        file: PathBuf,
+        kind: io::ErrorKind,
+        message: String,
+    },
     /// `app.json` is malformed, or does not fit its model.
     App {
         file: PathBuf,
@@ -94,7 +130,7 @@ pub enum OpenError {
 impl fmt::Display for OpenError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            OpenError::Io { file, message } => write!(f, "{}: {message}", file.display()),
+            OpenError::Io { file, message, .. } => write!(f, "{}: {message}", file.display()),
             OpenError::App { file, errors } => {
                 write!(f, "{}: ", file.display())?;
                 for (i, error) in errors.iter().enumerate() {
@@ -106,6 +142,38 @@ impl fmt::Display for OpenError {
                 Ok(())
             }
             OpenError::Model(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl OpenError {
+    /// The messages for the user, one per line: one per error of `app.json`, else one. The
+    /// lines of the log are the same, in English, by `Display` (see `lines`).
+    pub fn user_messages(&self) -> Vec<UserMessage> {
+        match self {
+            OpenError::Io {
+                file,
+                kind,
+                message,
+            } => vec![file_line(file, io_message(*kind, message))],
+            OpenError::App { file, errors } => errors
+                .iter()
+                .map(|error| file_line(file, error.user_message()))
+                .collect(),
+            // The error of a model names its file.
+            OpenError::Model(error) => vec![error.user_message()],
+        }
+    }
+
+    /// The lines of the error in English, for the log and the error output: one per error of
+    /// `app.json`, else one.
+    pub fn lines(&self) -> Vec<String> {
+        match self {
+            OpenError::App { file, errors } => errors
+                .iter()
+                .map(|error| format!("{}: {error}", file.display()))
+                .collect(),
+            other => vec![other.to_string()],
         }
     }
 }
@@ -190,6 +258,7 @@ impl AppContext {
 fn read_text(path: &Path) -> Result<String, OpenError> {
     std::fs::read_to_string(path).map_err(|error| OpenError::Io {
         file: path.to_owned(),
+        kind: error.kind(),
         message: error.to_string(),
     })
 }
@@ -288,6 +357,7 @@ fn read_and_integrate(
 ) -> Result<Integrated, SourceError> {
     let reader = File::open(file).map_err(|error| SourceError::Io {
         file: file.to_owned(),
+        kind: error.kind(),
         message: error.to_string(),
     })?;
     let base = source.target.data_path(model);

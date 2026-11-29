@@ -1,7 +1,7 @@
 //! Layer 1: the format of `app.json`, the definition of an application.
 //!
 //! Depends only on `ortelia-model`. Two steps, as for a model file:
-//! - [`AppFile::parse`] reads the file (format 0.7), and refuses a malformed one;
+//! - [`AppFile::parse`] reads the file (format 0.8), and refuses a malformed one;
 //! - [`AppFile::check`] checks it against its model (the languages, the class of the root, the
 //!   branch of each source, the presentations and their forms, the splits and views of the
 //!   window, the labels) before any data is read, and gives a [`CheckedApp`], resolved to model
@@ -11,6 +11,7 @@ mod app;
 mod check;
 mod form;
 mod labels;
+mod message;
 mod pattern;
 
 pub use app::{
@@ -31,3 +32,10 @@ pub use form::{
 };
 pub use labels::Labels;
 pub use pattern::{DatePattern, Field, PatternError, PatternItem};
+
+/// One example of each error, warning and diagnostic of this crate that can be shown, for the
+/// tests of the catalogs in ortelia-presentation (feature `test-support`).
+#[cfg(feature = "test-support")]
+pub fn message_samples() -> Vec<ortelia_model::message::UserMessage> {
+    message::samples()
+}

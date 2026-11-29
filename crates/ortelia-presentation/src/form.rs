@@ -1,9 +1,10 @@
 //! The form view: one object of a class, in a grid of labels and read-only widgets.
 //!
-//! [`FormView`] is built once, at the opening: the form of the presentation of the class (or of
-//! its nearest super class that has a presentation), or else one field per attribute; the
-//! defaults resolved by `ortelia-config`, the labels looked up, the cells placed in their
-//! [`Grid`]. At each frame, only the values of the object shown are read, by [`FormRef`].
+//! [`FormView`] is built at the opening, and again at each change of language: the form of the
+//! presentation of the class (or of its nearest super class that has a presentation), or else
+//! one field per attribute; the defaults resolved by `ortelia-config`, the labels looked up, the
+//! cells placed in their [`Grid`]. At each frame, only the values of the object shown are read,
+//! by [`FormRef`].
 //!
 //! A field gives two cells, its label then its widget; a group gives one cell, which holds a
 //! grid of its own.
@@ -27,6 +28,8 @@ use crate::nearest_presentation;
 #[derive(Debug)]
 pub struct FormView {
     id: String,
+    /// The class declared by the view; `None`: that of the object shown.
+    class: Option<ClassId>,
     forms: Forms,
     object: Option<ObjectId>,
 }
@@ -131,8 +134,8 @@ pub enum FieldValue {
 
 impl FormView {
     /// The form view `id` of the class `class`; without `class`, of the class of the object
-    /// shown. The forms are built here, once, and their labels looked up: a missing label is
-    /// reported at the opening, before any selection.
+    /// shown. The forms are built by [`FormView::relabel`], and their labels looked up: a
+    /// missing label is reported at the opening, before any selection.
     pub(crate) fn new(
         app: &CheckedApp,
         id: &str,
@@ -140,7 +143,25 @@ impl FormView {
         model: &Model,
         lookup: &mut LabelLookup<'_>,
     ) -> FormView {
-        let forms = match class {
+        let mut view = FormView {
+            id: id.to_owned(),
+            class,
+            forms: Forms::PerClass(Vec::new()),
+            object: None,
+        };
+        view.relabel(app, model, lookup);
+        view
+    }
+
+    /// Builds the forms again in the language of `lookup`, as at the opening. A grid holds only
+    /// definitions and texts: nothing is lost, and the object shown stays.
+    pub(crate) fn relabel(
+        &mut self,
+        app: &CheckedApp,
+        model: &Model,
+        lookup: &mut LabelLookup<'_>,
+    ) {
+        self.forms = match self.class {
             Some(class) => Forms::Declared(class, form_of(app, model, class, lookup)),
             // A form per concrete class: an object always has a concrete class. A few dozens
             // in a real model.
@@ -153,11 +174,6 @@ impl FormView {
                     .collect(),
             ),
         };
-        FormView {
-            id: id.to_owned(),
-            forms,
-            object: None,
-        }
     }
 
     /// Applies an event received from another widget: its object if it has only one, and

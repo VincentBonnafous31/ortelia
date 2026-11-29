@@ -1,0 +1,468 @@
+//! The messages for the user of the errors and warnings of `app.json`: an identifier and its
+//! parameters (`ToUserMessage`), rendered in the current language by ortelia-presentation from
+//! its catalog `config.ftl`. The English `Display` stays the text of the log.
+
+use ortelia_model::message::{ToUserMessage, UserMessage};
+
+use crate::app::{
+    APP_FORMAT_VERSION, ConfigError, ConfigWarning, MAX_COLUMN_WIDTH, MAX_WINDOW_SIZE,
+    MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE,
+};
+use crate::form::TEXT_AREA_ROWS;
+use crate::pattern::PatternError;
+
+/// A number of the file (a size, a width, a number of lines) as a count, for the plural forms
+/// of the catalogs.
+fn count(value: u32) -> usize {
+    // u32 always fits in usize on the 32- and 64-bit targets of Ortelia.
+    value as usize
+}
+
+impl ToUserMessage for ConfigError {
+    fn user_message(&self) -> UserMessage {
+        let m = UserMessage::new;
+        match self {
+            ConfigError::Syntax(error) => error.user_message(),
+            ConfigError::Version { found } => m("config-version")
+                .text("found", found)
+                .text("expected", APP_FORMAT_VERSION),
+            ConfigError::UnknownRoot { class } => m("config-unknown-root").text("class", class),
+            ConfigError::AbstractRoot { class } => m("config-abstract-root").text("class", class),
+            ConfigError::InvalidTarget { source, target } => m("config-invalid-target")
+                .text("source", source)
+                .text("target", target),
+            ConfigError::UnknownSegment {
+                source,
+                segment,
+                class,
+            } => m("config-unknown-segment")
+                .text("source", source)
+                .text("segment", segment)
+                .text("class", class),
+            ConfigError::ListTraversed {
+                source,
+                segment,
+                class,
+            } => m("config-list-traversed")
+                .text("source", source)
+                .text("segment", segment)
+                .text("class", class),
+            ConfigError::AbstractTraversed {
+                source,
+                segment,
+                class,
+            } => m("config-abstract-traversed")
+                .text("source", source)
+                .text("segment", segment)
+                .text("class", class),
+            ConfigError::DuplicateSource { id } => m("config-duplicate-source").text("id", id),
+            ConfigError::SourceConflict { first, second } => m("config-source-conflict")
+                .text("first", first)
+                .text("second", second),
+            ConfigError::NoLanguage => m("config-no-language"),
+            ConfigError::DuplicateLanguage { lang } => {
+                m("config-duplicate-language").text("lang", lang)
+            }
+            ConfigError::WindowSize { key, value } => m("config-window-size")
+                .text("key", key)
+                .count("value", count(*value))
+                .count("min", count(MIN_WINDOW_SIZE))
+                .count("max", count(MAX_WINDOW_SIZE)),
+            ConfigError::InvalidData { view, data } => m("config-invalid-data")
+                .text("view", view)
+                .text("data", data),
+            ConfigError::UnknownDataSegment {
+                view,
+                segment,
+                class,
+            } => m("config-unknown-data-segment")
+                .text("view", view)
+                .text("segment", segment)
+                .text("class", class),
+            ConfigError::DataListTraversed {
+                view,
+                segment,
+                class,
+            } => m("config-data-list-traversed")
+                .text("view", view)
+                .text("segment", segment)
+                .text("class", class),
+            ConfigError::DataNotList { view, segment } => m("config-data-not-list")
+                .text("view", view)
+                .text("segment", segment),
+            ConfigError::UnknownFormClass { view, class } => m("config-unknown-form-class")
+                .text("view", view)
+                .text("class", class),
+            ConfigError::DuplicateChannel { channel } => {
+                m("config-duplicate-channel").text("channel", channel)
+            }
+            ConfigError::UnknownChannel { view, channel } => m("config-unknown-channel")
+                .text("view", view)
+                .text("channel", channel),
+            ConfigError::DuplicateReceive { view, channel } => m("config-duplicate-receive")
+                .text("view", view)
+                .text("channel", channel),
+            ConfigError::SplitChildren { split, count } => m("config-split-children")
+                .text("split", split)
+                .count("count", *count),
+            ConfigError::SplitWeightCount {
+                split,
+                children,
+                weights,
+            } => m("config-split-weight-count")
+                .text("split", split)
+                .count("children", *children)
+                .count("weights", *weights),
+            // The catalogs number the weights from 1, as the English text does.
+            ConfigError::SplitWeightValue { split, index } => m("config-split-weight-value")
+                .text("split", split)
+                .count("number", index + 1),
+            ConfigError::DuplicateContentId { id } => {
+                m("config-duplicate-content-id").text("id", id)
+            }
+            ConfigError::UnknownPresentationClass { class } => {
+                m("config-unknown-presentation-class").text("class", class)
+            }
+            ConfigError::DuplicatePresentation { class } => {
+                m("config-duplicate-presentation").text("class", class)
+            }
+            ConfigError::NoColumn { class } => m("config-no-column").text("class", class),
+            ConfigError::UnknownColumn { class, path } => m("config-unknown-column")
+                .text("class", class)
+                .text("path", path),
+            ConfigError::DuplicateColumn { class, path } => m("config-duplicate-column")
+                .text("class", class)
+                .text("path", path),
+            ConfigError::ColumnWidth { class, path, width } => m("config-column-width")
+                .text("class", class)
+                .text("path", path)
+                .count("width", count(*width))
+                .count("min", count(MIN_COLUMN_WIDTH))
+                .count("max", count(MAX_COLUMN_WIDTH)),
+            ConfigError::FormatNotDate { class, path } => m("config-format-not-date")
+                .text("class", class)
+                .text("path", path),
+            ConfigError::InvalidPattern {
+                class,
+                path,
+                pattern,
+                error,
+            } => m("config-invalid-pattern")
+                .text("class", class)
+                .text("path", path)
+                .text("pattern", pattern)
+                .message("error", error.user_message()),
+            ConfigError::UnknownSortColumn { class, path } => m("config-unknown-sort-column")
+                .text("class", class)
+                .text("path", path),
+            ConfigError::DuplicateSort { class, path } => m("config-duplicate-sort")
+                .text("class", class)
+                .text("path", path),
+            ConfigError::UnknownField {
+                class,
+                location,
+                path,
+            } => m("config-unknown-field")
+                .text("class", class)
+                .text("location", location)
+                .text("path", path),
+            ConfigError::WidgetMismatch {
+                class,
+                location,
+                path,
+                widget,
+                attr_type,
+            } => m("config-widget-mismatch")
+                .text("class", class)
+                .text("location", location)
+                .text("path", path)
+                .text("widget", widget)
+                .text("attr_type", attr_type),
+            ConfigError::SpanOutOfGrid {
+                class,
+                location,
+                span,
+                columns,
+            } => m("config-span-out-of-grid")
+                .text("class", class)
+                .text("location", location)
+                .count("span", *span)
+                .count("columns", *columns),
+            ConfigError::NoGridColumn { class, location } => m("config-no-grid-column")
+                .text("class", class)
+                .text("location", location),
+            ConfigError::GrowValue {
+                class,
+                location,
+                index,
+            } => m("config-grow-value")
+                .text("class", class)
+                .text("location", location)
+                .count("number", index + 1),
+            ConfigError::TextAreaRows {
+                class,
+                location,
+                rows,
+            } => m("config-text-area-rows")
+                .text("class", class)
+                .text("location", location)
+                .count("rows", count(*rows))
+                .count("min", count(*TEXT_AREA_ROWS.start()))
+                .count("max", count(*TEXT_AREA_ROWS.end())),
+            ConfigError::FieldPattern {
+                class,
+                location,
+                path,
+                pattern,
+                error,
+            } => m("config-field-pattern")
+                .text("class", class)
+                .text("location", location)
+                .text("path", path)
+                .text("pattern", pattern)
+                .message("error", error.user_message()),
+            ConfigError::UndeclaredLabelLanguage { lang } => {
+                m("config-undeclared-label-language").text("lang", lang)
+            }
+            ConfigError::DuplicateLabelGroup { lang } => {
+                m("config-duplicate-label-group").text("lang", lang)
+            }
+            ConfigError::DuplicateLabel { lang, key } => m("config-duplicate-label")
+                .text("lang", lang)
+                .text("key", key),
+        }
+    }
+}
+
+impl ToUserMessage for ConfigWarning {
+    fn user_message(&self) -> UserMessage {
+        match self {
+            ConfigWarning::UnknownLabelKey { lang, key } => {
+                UserMessage::new("config-unknown-label-key")
+                    .text("lang", lang)
+                    .text("key", key)
+            }
+            ConfigWarning::ChannelWithoutSender { channel } => {
+                UserMessage::new("config-channel-without-sender").text("channel", channel)
+            }
+            ConfigWarning::UnusedChannel { channel } => {
+                UserMessage::new("config-unused-channel").text("channel", channel)
+            }
+        }
+    }
+}
+
+impl ToUserMessage for PatternError {
+    fn user_message(&self) -> UserMessage {
+        match self {
+            PatternError::UnknownField(run) => {
+                UserMessage::new("pattern-unknown-field").text("run", run)
+            }
+            PatternError::UnclosedQuote => UserMessage::new("pattern-unclosed-quote"),
+            PatternError::TimeInDate(run) => {
+                UserMessage::new("pattern-time-in-date").text("run", run)
+            }
+        }
+    }
+}
+
+/// One example of each error and warning of `app.json`, for the tests of the catalogs in
+/// ortelia-presentation (feature `test-support`). A variant added to `ConfigError` or
+/// `ConfigWarning` must get its example here, next to its message in `config.ftl`.
+#[cfg(feature = "test-support")]
+pub fn samples() -> Vec<UserMessage> {
+    let s = |text: &str| text.to_owned();
+    let (class, path, location) = (s("Personne"), s("nom"), s("form.elements[0]"));
+    let errors = [
+        ConfigError::Version { found: s("0.7") },
+        ConfigError::UnknownRoot { class: s("Racin") },
+        ConfigError::AbstractRoot { class: s("Base") },
+        ConfigError::InvalidTarget {
+            source: s("personnes"),
+            target: s("annuaire"),
+        },
+        ConfigError::UnknownSegment {
+            source: s("personnes"),
+            segment: s("annuair"),
+            class: s("Racine"),
+        },
+        ConfigError::ListTraversed {
+            source: s("personnes"),
+            segment: s("annuaires"),
+            class: s("Racine"),
+        },
+        ConfigError::AbstractTraversed {
+            source: s("personnes"),
+            segment: s("annuaire"),
+            class: s("Base"),
+        },
+        ConfigError::DuplicateSource { id: s("personnes") },
+        ConfigError::SourceConflict {
+            first: s("a"),
+            second: s("b"),
+        },
+        ConfigError::NoLanguage,
+        ConfigError::DuplicateLanguage { lang: s("fr") },
+        ConfigError::WindowSize {
+            key: "width",
+            value: 100,
+        },
+        ConfigError::InvalidData {
+            view: s("personnes"),
+            data: s("annuaire"),
+        },
+        ConfigError::UnknownDataSegment {
+            view: s("personnes"),
+            segment: s("annuair"),
+            class: s("Racine"),
+        },
+        ConfigError::DataListTraversed {
+            view: s("personnes"),
+            segment: s("annuaires"),
+            class: s("Racine"),
+        },
+        ConfigError::DataNotList {
+            view: s("personnes"),
+            segment: s("annuaire"),
+        },
+        ConfigError::UnknownFormClass {
+            view: s("proprietes"),
+            class: s("Persone"),
+        },
+        ConfigError::DuplicateChannel {
+            channel: s("personne"),
+        },
+        ConfigError::UnknownChannel {
+            view: s("proprietes"),
+            channel: s("persone"),
+        },
+        ConfigError::DuplicateReceive {
+            view: s("proprietes"),
+            channel: s("personne"),
+        },
+        ConfigError::SplitChildren {
+            split: s("principal"),
+            count: 1,
+        },
+        ConfigError::SplitWeightCount {
+            split: s("principal"),
+            children: 2,
+            weights: 3,
+        },
+        ConfigError::SplitWeightValue {
+            split: s("principal"),
+            index: 1,
+        },
+        ConfigError::DuplicateContentId { id: s("principal") },
+        ConfigError::UnknownPresentationClass {
+            class: s("Persone"),
+        },
+        ConfigError::DuplicatePresentation {
+            class: class.clone(),
+        },
+        ConfigError::NoColumn {
+            class: class.clone(),
+        },
+        ConfigError::UnknownColumn {
+            class: class.clone(),
+            path: s("nm"),
+        },
+        ConfigError::DuplicateColumn {
+            class: class.clone(),
+            path: path.clone(),
+        },
+        ConfigError::ColumnWidth {
+            class: class.clone(),
+            path: path.clone(),
+            width: 5,
+        },
+        ConfigError::FormatNotDate {
+            class: class.clone(),
+            path: path.clone(),
+        },
+        ConfigError::InvalidPattern {
+            class: class.clone(),
+            path: s("date_naissance"),
+            pattern: s("dd/MM/yyyy Q"),
+            error: PatternError::UnknownField(s("Q")),
+        },
+        ConfigError::UnknownSortColumn {
+            class: class.clone(),
+            path: s("age"),
+        },
+        ConfigError::DuplicateSort {
+            class: class.clone(),
+            path: path.clone(),
+        },
+        ConfigError::UnknownField {
+            class: class.clone(),
+            location: location.clone(),
+            path: s("nm"),
+        },
+        ConfigError::WidgetMismatch {
+            class: class.clone(),
+            location: location.clone(),
+            path: path.clone(),
+            widget: "CheckBox",
+            attr_type: s("String"),
+        },
+        ConfigError::SpanOutOfGrid {
+            class: class.clone(),
+            location: location.clone(),
+            span: 3,
+            columns: 2,
+        },
+        ConfigError::NoGridColumn {
+            class: class.clone(),
+            location: location.clone(),
+        },
+        ConfigError::GrowValue {
+            class: class.clone(),
+            location: location.clone(),
+            index: 0,
+        },
+        ConfigError::TextAreaRows {
+            class: class.clone(),
+            location: location.clone(),
+            rows: 0,
+        },
+        ConfigError::FieldPattern {
+            class: class.clone(),
+            location,
+            path: s("date_naissance"),
+            pattern: s("dd/MM/yyyy 'à"),
+            error: Box::new(PatternError::UnclosedQuote),
+        },
+        ConfigError::UndeclaredLabelLanguage { lang: s("de") },
+        ConfigError::DuplicateLabelGroup { lang: s("fr") },
+        ConfigError::DuplicateLabel {
+            lang: s("fr"),
+            key: s("Personne.nom"),
+        },
+    ];
+    let warnings = [
+        ConfigWarning::UnknownLabelKey {
+            lang: s("fr"),
+            key: s("Persone"),
+        },
+        ConfigWarning::ChannelWithoutSender {
+            channel: s("personne"),
+        },
+        ConfigWarning::UnusedChannel {
+            channel: s("personne"),
+        },
+    ];
+    let mut samples: Vec<UserMessage> = errors.iter().map(ToUserMessage::user_message).collect();
+    samples.extend(warnings.iter().map(ToUserMessage::user_message));
+    // The third error of a pattern, nested as the others are.
+    samples.push(
+        ConfigError::InvalidPattern {
+            class,
+            path: s("date_naissance"),
+            pattern: s("dd/MM/yyyy HH"),
+            error: PatternError::TimeInDate(s("HH")),
+        }
+        .user_message(),
+    );
+    samples
+}

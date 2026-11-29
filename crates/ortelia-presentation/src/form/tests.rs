@@ -9,7 +9,7 @@ use crate::test_support::{
     annuaire, capture_log, click, directory_copy, directory_edited, directory_edited_with,
     directory_with, example, folder, form, lock_log_tests, open_dir, open_example, person,
 };
-use crate::{Align, AppState, Event, ObjectId, ViewRef};
+use crate::{Align, AppState, Event, Intent, ObjectId, ViewRef};
 
 /// The model of an open application.
 fn model(state: &AppState) -> &Model {
@@ -190,7 +190,7 @@ fn inherited(presentations: &str) -> TempDir {
         { "name": "Employe", "superClass": "Personne",
           "attributes": [ { "name": "matricule", "type": "Int" } ] } ] } ] }"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.7", "id": "e", "name": "E", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.8", "id": "e", "name": "E", "languages": ["fr"],
              "model": {{ "files": ["m.model.json"], "root": "Racine" }},
              "presentations": {presentations},
              "window": {{ "content": {{ "_type_": "View", "id": "proprietes",
@@ -344,7 +344,7 @@ fn keys_declared_by_the_form() {
         panic!("a group")
     };
     assert_eq!(title, &None);
-    assert_eq!(state.warnings, ["missing label `Personne.aide` (fr)"]);
+    assert_eq!(state.warnings, ["libellé manquant : `Personne.aide` (fr)"]);
 }
 
 /// Scenario "Annuaire au lancement": the labels and titles, and widgets without value.
@@ -388,7 +388,10 @@ fn missing_labels_of_a_form() {
     };
     let dir = without("Personne.identite");
     let (state, log) = capture_log(|| open_dir(&dir));
-    assert_eq!(state.warnings, ["missing label `Personne.identite` (fr)"]);
+    assert_eq!(
+        state.warnings,
+        ["libellé manquant : `Personne.identite` (fr)"]
+    );
     assert_eq!(log.matches("missing label").count(), 1, "{log}");
     assert!(
         log.contains(" WARN ") && log.contains("Personne.identite"),
@@ -404,7 +407,7 @@ fn missing_labels_of_a_form() {
     // Shown by the table and by the form: one warning.
     let dir = without("Personne.nom");
     let state = open_dir(&dir);
-    assert_eq!(state.warnings, ["missing label `Personne.nom` (fr)"]);
+    assert_eq!(state.warnings, ["libellé manquant : `Personne.nom` (fr)"]);
     assert_eq!(state.status_bar(), Some("⚠ 1 avertissement"));
 }
 
@@ -666,5 +669,26 @@ fn labels_of_the_forms_of_every_class() {
         entries.retain(|entry| entry["key"] != "Personne.prenom");
     });
     let state = open_dir(&dir);
-    assert_eq!(state.warnings, ["missing label `Personne.prenom` (fr)"]);
+    assert_eq!(
+        state.warnings,
+        ["libellé manquant : `Personne.prenom` (fr)"]
+    );
+}
+
+/// Scenario "Formulaire traduit" (`ui-language`): the same person, in the form of the new
+/// language.
+#[test]
+fn form_translated() {
+    let mut state = showing("Dupont");
+    state.dispatch(Intent::SetLanguage("en".into()));
+    state.prepare();
+    let shown = form(&state, "proprietes");
+    let grid = shown.form().expect("a form");
+    let FormCell::Group { title, .. } = &grid.cells[0] else {
+        panic!("a group")
+    };
+    assert_eq!(title.as_deref(), Some("Identity"));
+    assert_eq!(value(&state, "nom"), text("Dupont"));
+    assert_eq!(value(&state, "date_naissance"), text("12 March 1985"));
+    assert_eq!(value(&state, "taille"), text("1.68"));
 }

@@ -10,6 +10,7 @@ use ortelia_config::{
 };
 use ortelia_model::builder::DataPath;
 use ortelia_model::fragment::Shape;
+use ortelia_model::json_error::{JsonError, JsonErrorKind};
 use ortelia_model::metamodel::{Model, ModelFile};
 
 fn example(path: &str) -> String {
@@ -50,7 +51,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.7", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.8", "id": "test", "name": "Test", "languages": ["fr"],
              "model": {{ "files": ["m.model.json"], "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -70,9 +71,17 @@ fn parse_error(text: &str) -> String {
     AppFile::parse(text).expect_err("refused").to_string()
 }
 
+/// The JSON error of reading a text of `app.json`.
+fn json_error(text: &str) -> JsonError {
+    match AppFile::parse(text).expect_err("refused") {
+        ConfigError::Syntax(error) => error,
+        other => panic!("not a JSON error: {other}"),
+    }
+}
+
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.7",
+  "formatVersion": "0.8",
   "id": "a",
   "name": "A",
   "model": { "files": ["m.model.json"], "root": "Racine" },
@@ -219,7 +228,7 @@ fn application_of_the_directory() {
     assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
 }
 
-// --- Format 0.7: languages, window, content, presentations, labels ---
+// --- Format 0.8: languages, window, content, presentations, labels ---
 
 /// `VALID` with `languages` replaced.
 fn with_languages(languages: &str) -> String {
@@ -281,7 +290,11 @@ fn window_of_the_directory() {
         .expect("parse")
         .check(&directory_model())
         .expect("check");
-    assert_eq!(checked.window.title, "Annuaire");
+    assert_eq!(checked.window.title.as_deref(), Some("annuaire.titre"));
+    assert_eq!(
+        checked.labels.text("fr", "annuaire.titre"),
+        Some("Annuaire")
+    );
     assert_eq!(
         (checked.window.width, checked.window.height),
         (Some(1000), Some(700))
@@ -296,7 +309,7 @@ fn default_title() {
         .expect("parse")
         .check(&directory_model())
         .expect("check");
-    assert_eq!(checked.window.title, "A");
+    assert_eq!(checked.window.title, None);
     assert_eq!((checked.window.width, checked.window.height), (None, None));
 }
 
@@ -657,9 +670,7 @@ fn refused_key_reported_in_its_widget() {
     };
     let first = line_of(r#""widget": {"#);
     let last = line_of(r#""class": "Personne""#) + 1;
-    let ConfigError::Syntax { line, message, .. } = AppFile::parse(&text).expect_err("send") else {
-        panic!("a syntax error")
-    };
+    let JsonError { line, message, .. } = json_error(&text);
     assert!(message.contains("`send`"), "{message}");
     assert!(
         (first..=last).contains(&line),
@@ -1316,6 +1327,11 @@ fn unknown_key() {
     let message = parse_error(&text);
     assert!(message.contains("sourcse"), "{message}");
     assert!(message.starts_with("line 6, column "), "{message}");
+    let JsonErrorKind::UnknownKey { key, expected } = json_error(&text).kind else {
+        panic!("{message}")
+    };
+    assert_eq!(key, "sourcse");
+    assert!(expected.contains(&"sources".to_owned()), "{expected:?}");
 }
 
 /// Scenario "Clé obligatoire absente".
@@ -1325,6 +1341,12 @@ fn missing_key() {
     let message = parse_error(&text);
     assert!(message.contains("`target`"), "{message}");
     assert!(message.starts_with("line "), "{message}");
+    assert_eq!(
+        json_error(&text).kind,
+        JsonErrorKind::MissingKey {
+            key: "target".into()
+        }
+    );
 }
 
 /// Scenario "Format de source inconnu".
@@ -1333,14 +1355,21 @@ fn unknown_source_format() {
     let text = VALID.replace(r#""format": "json""#, r#""format": "xml""#);
     let message = parse_error(&text);
     assert!(message.contains("xml"), "{message}");
+    assert_eq!(
+        json_error(&text).kind,
+        JsonErrorKind::UnknownValue {
+            value: "xml".into(),
+            expected: vec!["json".into()]
+        }
+    );
 }
 
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.7", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.8", "id": "#).expect_err("truncated");
     assert!(
-        matches!(error, ConfigError::Syntax { line: 1, .. }),
+        matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
     );
     let message = parse_error(&VALID.replace(r#""id": "a""#, r#""id": 3"#));
@@ -1350,16 +1379,16 @@ fn malformed_file() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("0.7", "0.6")).expect_err("0.6");
+    let error = AppFile::parse(&VALID.replace("0.8", "0.7")).expect_err("0.7");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.6".into()
+            found: "0.7".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.6`") && message.contains("`0.7`"),
+        message.contains("`0.7`") && message.contains("`0.8`"),
         "{message}"
     );
 }
@@ -2232,6 +2261,33 @@ fn directory_opens_without_label_warning() {
         checked.labels.text("en", "Personne.identite"),
         Some("Identity")
     );
+}
+
+/// Scenario "Clé du titre de la fenêtre" (`labels`): the key of the title may be free; the
+/// same key, when the window has no title, names nothing.
+#[test]
+fn free_key_of_the_window_title() {
+    let labels = format!("[ {} ]", group("fr", &[("annuaire.titre", "Annuaire")]));
+    let text = VALID.replace(
+        r#""languages": ["fr"]"#,
+        &format!(r#""languages": ["fr", "en"], "labels": {labels}"#),
+    );
+    let titled = text.replace(
+        r#""window": {"#,
+        r#""window": { "title": "annuaire.titre","#,
+    );
+    let checked = AppFile::parse(&titled)
+        .expect("parse")
+        .check(&directory_model())
+        .expect("check");
+    assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
+    assert_eq!(checked.window.title.as_deref(), Some("annuaire.titre"));
+
+    let checked = AppFile::parse(&text)
+        .expect("parse")
+        .check(&directory_model())
+        .expect("check");
+    assert_eq!(unknown_keys(&checked.warnings), ["annuaire.titre"]);
 }
 
 // --- Channels ---

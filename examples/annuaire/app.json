@@ -1,6 +1,6 @@
 {
   "$schema": "../../schemas/app.schema.json",
-  "formatVersion": "0.7",
+  "formatVersion": "0.8",
   "id": "annuaire",
   "name": "Annuaire des personnes",
   "languages": ["fr", "en"],
@@ -9,6 +9,7 @@
     {
       "lang": "fr",
       "entries": [
+        { "key": "annuaire.titre", "text": "Annuaire" },
         { "key": "Personne", "text": "Personne" },
         { "key": "Personne.identite", "text": "Identité" },
         { "key": "Personne.nom", "text": "Nom" },
@@ -30,6 +31,7 @@
     {
       "lang": "en",
       "entries": [
+        { "key": "annuaire.titre", "text": "Directory" },
         { "key": "Personne", "text": "Person" },
         { "key": "Personne.identite", "text": "Identity" },
         { "key": "Personne.nom", "text": "Last name" },
@@ -105,7 +107,7 @@
   ],
 
   "window": {
-    "title": "Annuaire",
+    "title": "annuaire.titre",
     "width": 1000,
     "height": 700,
     "content": {

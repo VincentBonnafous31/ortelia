@@ -58,7 +58,8 @@ pub(crate) enum ViewContent {
 
 impl LayoutNode {
     /// The layout of `content`, a content of the window of `app`, with its tables and forms.
-    /// The labels are looked up once, here.
+    /// The labels are looked up here, and again by [`LayoutNode::relabel`] at a change of
+    /// language.
     pub(crate) fn build(
         app: &CheckedApp,
         content: &CheckedContent,
@@ -91,6 +92,23 @@ impl LayoutNode {
                 parts: normalize_parts(&split.weights, split.children.len())
                     .expect("weights checked by ortelia-config"),
             }),
+        }
+    }
+
+    /// Computes the texts of every view in the language of `lookup`, in the order of
+    /// `app.json`, as `build` does: the state of the views and the shares of the splits stay.
+    pub(crate) fn relabel(
+        &mut self,
+        app: &CheckedApp,
+        model: &Model,
+        lookup: &mut LabelLookup<'_>,
+    ) {
+        for view in self.views_mut() {
+            match &mut view.content {
+                ViewContent::Table(table) => table.relabel(model, lookup),
+                ViewContent::Form(form) => form.relabel(app, model, lookup),
+                ViewContent::Empty => {}
+            }
         }
     }
 

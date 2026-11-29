@@ -244,3 +244,25 @@ La sélection d'une table doit atteindre le formulaire qui la montre, sans que l
   - Le broker ne garde aucun événement. Le dernier événement de chaque canal, utile aux actions et aux vues ouvertes en cours de session, viendra avec elles.
 - **D34.** La vue est le conteneur de son widget : le widget porte ses données et ses canaux, et c'est lui qui envoie et reçoit.
 - **D35.** Les formulaires sont déclarés par classe et partagés par les vues qui les montrent ; un formulaire sans classe suit la classe de l'objet montré.
+
+---
+
+## 11. Langue de l'interface et textes d'Ortelia
+
+**Une seule langue courante.** L'application ouverte a une langue courante, l'une des `languages` de `app.json`. Elle sert à tout ce qui s'affiche : les libellés de `app.json`, les textes propres à Ortelia et les conventions des valeurs (virgule décimale, noms des mois). Une langue des textes d'Ortelia réglable à part de celle des libellés ferait deux réglages pour une seule interface, sans besoin connu.
+
+**La langue au démarrage est calculée par la présentation, sans lire le système.** C'est la langue choisie par l'utilisateur et enregistrée dans l'état de session, si l'application la propose encore ; sinon la première langue préférée du système qui s'en rapproche (le code entier, puis la langue seule : `fr-CA` donne `fr`) ; sinon la première de `languages`. Seul l'exécutable `ortelia` lit les langues du système (crate `sys-locale`) et les transmet à la présentation : les tests, les captures d'images et les mesures ouvrent les applications sans elles, et ne dépendent pas du poste qui les lance. Une langue venue du système n'est pas enregistrée : l'application suit le système tant que l'utilisateur n'a rien choisi.
+
+**Le changement de langue est une intention**, comme le reste : la présentation recalcule les libellés de chaque vue par les mêmes fonctions qu'à l'ouverture, sans reconstruire la disposition. Le tri, le filtre, les colonnes, les parts des splits, la sélection et l'objet montré ne changent pas ; seul le filtre est refait sur les textes de la nouvelle langue.
+
+**Les textes d'Ortelia sont des messages Fluent**, dans des catalogues inclus dans l'exécutable (dossiers `locales/fr/` et `locales/en/` de `ortelia-presentation`, un fichier par origine : `ui`, `config`, `model`, `data`, `system`), l'équivalent d'un `ResourceBundle` par langue en Java, avec les pluriels de chaque langue. Côté Rust, un enum donne à chaque message son identifiant et ses paramètres typés ; un test vérifie que les deux catalogues ont les mêmes messages, avec les mêmes paramètres, et que chacun se rend sans erreur. Les textes sont en français pour une langue courante française, en anglais pour toute autre. La présentation les rend, et l'interface ne fait que les afficher.
+
+**Le journal reste en anglais.** Rien ne passe des catalogues au journal, à la sortie d'erreur ou à la ligne de commande : le journal écrit le `Display` anglais des erreurs, la fenêtre leur texte traduit.
+
+**Les messages des couches basses sont un identifiant et des paramètres.** Les couches 0 à 2 ne connaissent ni Fluent ni les langues : chaque erreur, avertissement ou diagnostic qui peut s'afficher donne, par le trait `ToUserMessage` de `ortelia-model`, un `UserMessage` : l'identifiant de son message et ses paramètres (texte, nombre, liste, message imbriqué), comme une `MessageSourceResolvable` de Spring. La présentation le rend dans la langue courante, de façon générique, et le rend à nouveau à chaque changement de langue. Le `Display` anglais reste le texte du journal et de la sortie d'erreur, et ne cite jamais une valeur des données ; le message pour l'utilisateur peut citer la valeur fautive, réduite à 40 caractères. Les erreurs JSON des fichiers de configuration sont reconnues par les phrases de serde et serde_json (`JsonError`), les erreurs système par leur genre (`io::ErrorKind`) ; les erreurs qui ne peuvent pas arriver pour une application vérifiée sont des erreurs internes, données dans leur texte anglais. Un test vérifie, sur un exemple de chaque variante, que chaque message existe dans les deux langues avec les mêmes paramètres, et que chaque message des catalogues sert.
+
+**Décisions**
+
+- **D36.** Une seule langue courante pour toute l'application, calculée par la présentation depuis le choix enregistré et les langues du système, que seul l'exécutable lit ; un changement de langue est une intention, qui garde l'état de l'affichage.
+- **D37.** Les textes d'Ortelia sont des messages Fluent, dans des catalogues français et anglais inclus dans l'exécutable et vérifiés par des tests, rendus par la présentation ; le journal, la sortie d'erreur et la ligne de commande restent en anglais.
+- **D38.** Les messages des couches basses sont un identifiant et des paramètres (`ToUserMessage`), rendus dans la langue courante par la présentation ; les couches basses ne dépendent pas de Fluent, et leur `Display` anglais reste le texte du journal.

@@ -20,6 +20,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 
 use crate::fragment::{Fragment, Shape};
+use crate::message::{ToUserMessage, UserMessage, internal_message};
 use crate::metamodel::{AttrId, ClassId, Model, RefId};
 use crate::store::{ObjectId, Position, Store, StoreError};
 use crate::value::Value;
@@ -407,6 +408,13 @@ impl fmt::Display for IntegrateError {
 }
 
 impl std::error::Error for IntegrateError {}
+
+/// Cannot happen for a source checked against the model: an internal error, in English.
+impl ToUserMessage for IntegrateError {
+    fn user_message(&self) -> UserMessage {
+        internal_message(self)
+    }
+}
 
 /// Records the transaction, if it changed something.
 impl Drop for Edit<'_> {

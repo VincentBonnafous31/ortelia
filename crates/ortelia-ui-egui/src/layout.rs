@@ -145,7 +145,7 @@ impl Behavior<Pane> for LayoutBehavior<'_> {
             match self.state.view(&pane.view) {
                 // The intents of the table, addressed to its view.
                 Some(ViewRef::Table(table)) => self.intents.extend(
-                    table::draw_table_view(ui, table)
+                    table::draw_table_view(ui, table, self.state.texts())
                         .into_iter()
                         .map(|intent| Intent::table(&pane.view, intent)),
                 ),

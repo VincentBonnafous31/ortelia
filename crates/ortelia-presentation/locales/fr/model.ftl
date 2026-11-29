@@ -1,0 +1,60 @@
+# Messages of the errors of model files, and of the JSON errors of the configuration files, for
+# the user. The identifiers and parameters come from `ToUserMessage` in the lower layers; the
+# log keeps their English `Display`.
+
+## JSON errors of the configuration files (app.json, model files)
+
+json-position = ligne { $line }, colonne { $column } : { $detail }
+json-eof-in-list = fin du fichier au milieu d'une liste
+json-eof-in-object = fin du fichier au milieu d'un objet
+json-eof-in-string = fin du fichier au milieu d'un texte
+json-eof-in-value = fin du fichier à la place d'une valeur
+json-expected-colon = `:` attendu
+json-expected-comma-or-bracket = `,` ou `]` attendu
+json-expected-comma-or-brace = `,` ou `{ "}" }` attendu
+json-expected-ident = mot inconnu (`true`, `false` ou `null` attendu)
+json-expected-value = valeur attendue
+json-expected-double-quote = guillemet `"` attendu
+json-invalid-escape = séquence d'échappement invalide
+json-invalid-number = nombre invalide
+json-number-out-of-range = nombre hors limites
+json-invalid-unicode-code-point = caractère Unicode invalide
+json-control-character-in-string = caractère de contrôle dans un texte
+json-key-must-be-a-string = une clé doit être un texte entre guillemets
+json-expected-numeric-key = une clé doit être un nombre entre guillemets
+json-float-key-must-be-finite = une clé décimale doit être finie
+json-lone-surrogate = demi-caractère Unicode isolé dans une séquence d'échappement
+json-trailing-comma = virgule en trop
+json-trailing-characters = caractères après la fin des données
+json-unexpected-end-of-hex-escape = séquence d'échappement hexadécimale incomplète
+json-recursion-limit-exceeded = imbrication trop profonde
+json-unknown-key = clé inconnue `{ $key }` (clés permises : { $expected })
+json-unknown-key-none = clé inconnue `{ $key }` (aucune clé permise)
+json-missing-key = clé `{ $key }` manquante
+json-unknown-value = valeur inconnue `{ $value }` (valeurs permises : { $expected })
+json-unknown-value-none = valeur inconnue `{ $value }` (aucune valeur permise)
+json-duplicate-key = clé `{ $key }` en double
+json-wrong-type = valeur d'un type incorrect : { $found }, attendu : { $expected }
+json-wrong-value = valeur incorrecte : { $found }, attendu : { $expected }
+json-other = { $message }
+
+## Model files
+
+model-file = { $file } : { $detail }
+model-version = version de format `{ $found }` non prise en charge (`{ $expected }` attendue)
+model-duplicate-class = classe `{ $name }` déclarée deux fois
+model-duplicate-type = type `{ $name }` déclaré deux fois
+model-unknown-super-class = classe `{ $class }` : classe mère `{ $super_class }` inconnue
+model-inheritance-cycle = cycle d'héritage : { $classes }
+model-unknown-type = `{ $class }.{ $feature }` : type `{ $type_name }` inconnu
+model-data-type-cycle = type dérivé `{ $name }` : ses types de base forment un cycle
+model-duplicate-feature = classe `{ $class }` : `{ $name }` est déjà déclaré dans la classe `{ $declared_in }`
+model-multi-valued-attribute = `{ $class }.{ $attribute }` : les attributs multivalués ne sont pas encore pris en charge
+model-invalid-bounds = `{ $class }.{ $feature }` : bornes incohérentes (lowerBound { $lower }, upperBound { $upper })
+model-duplicate-literal = énuméré `{ $enum_name }` : littéral `{ $literal }` déclaré deux fois
+model-too-large = trop { $what ->
+        [classes] de classes
+        [enums] d'énumérés
+        [attributes] d'attributs
+       *[references] de références
+    } dans le modèle

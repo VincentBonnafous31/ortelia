@@ -2,14 +2,14 @@
 
 use std::fmt;
 
-use ortelia_model::metamodel::without_position;
+use ortelia_model::json_error::JsonError;
 use serde::{Deserialize, Serialize};
 
 use crate::form::{FormDef, TEXT_AREA_ROWS};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.7";
+pub const APP_FORMAT_VERSION: &str = "0.8";
 
 /// The range of the width and the height of the window, in points.
 pub const MIN_WINDOW_SIZE: u32 = 200;
@@ -197,7 +197,8 @@ pub enum SortOrder {
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct WindowDef {
-    /// The title of the window; by default, the name of the application.
+    /// The key of the label of the title of the window (in `labels`), looked up in the current
+    /// language. By default, the title is the name of the application, as it is.
     #[serde(default)]
     pub title: Option<String>,
     /// The initial width, in points (200 to 10000).
@@ -362,13 +363,10 @@ pub enum SourceFormat {
 impl AppFile {
     /// Reads the text of an `app.json`, and checks its version.
     pub fn parse(text: &str) -> Result<AppFile, ConfigError> {
-        let file: AppFile = serde_json::from_str(text).map_err(|error| ConfigError::Syntax {
-            line: error.line(),
-            column: error.column(),
-            // serde_json names the key in its message ("unknown field `sourcse`", "missing
-            // field `target`", "unknown variant `xml`"); the position is given apart.
-            message: without_position(&error),
-        })?;
+        // The JSON error keeps the key or the value that serde_json names in its sentence
+        // ("unknown field `sourcse`", "missing field `target`", "unknown variant `xml`").
+        let file: AppFile = serde_json::from_str(text)
+            .map_err(|error| ConfigError::Syntax(JsonError::from_serde(&error)))?;
         // serde checks the keys and the types, not the values: the version is checked here.
         if file.format_version != APP_FORMAT_VERSION {
             return Err(ConfigError::Version {
@@ -383,11 +381,7 @@ impl AppFile {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConfigError {
     /// The file is not valid JSON, or does not have the expected keys and types.
-    Syntax {
-        line: usize,
-        column: usize,
-        message: String,
-    },
+    Syntax(JsonError),
     /// `formatVersion` is not the version this version of Ortelia reads.
     Version { found: String },
     /// `model.root` names no class of the model.
@@ -576,11 +570,7 @@ impl fmt::Display for ConfigWarning {
 impl fmt::Display for ConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ConfigError::Syntax {
-                line,
-                column,
-                message,
-            } => write!(f, "line {line}, column {column}: {message}"),
+            ConfigError::Syntax(error) => write!(f, "{error}"),
             ConfigError::Version { found } => write!(
                 f,
                 "unsupported formatVersion `{found}` (expected `{APP_FORMAT_VERSION}`)"

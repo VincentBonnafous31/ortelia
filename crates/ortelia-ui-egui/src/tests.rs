@@ -8,7 +8,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use egui::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
-use ortelia_presentation::{AppState, Cell, Intent, TableIntent, ViewRef};
+use ortelia_config::ConfigError;
+use ortelia_presentation::{AppState, Cell, Intent, TableIntent, TextLanguage, ViewRef};
+use ortelia_service::app::OpenError;
 
 use super::*;
 
@@ -36,6 +38,24 @@ fn examples() -> PathBuf {
 pub(crate) fn example(path: &str) -> String {
     let path = examples().join(path);
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// The state of an application whose `app.json` has two errors, in French: the lines
+/// ``app.json : model.root : aucune classe `Annuaire2` dans le modèle`` and
+/// ``app.json : présentation de `Persone` : aucune classe `Persone` dans le modèle``.
+pub(crate) fn open_failed() -> AppState {
+    let error = OpenError::App {
+        file: PathBuf::from("app.json"),
+        errors: vec![
+            ConfigError::UnknownRoot {
+                class: "Annuaire2".into(),
+            },
+            ConfigError::UnknownPresentationClass {
+                class: "Persone".into(),
+            },
+        ],
+    };
+    AppState::with_open_error(error, TextLanguage::French)
 }
 
 /// The state of `examples/annuaire`.
@@ -362,12 +382,13 @@ fn column_resized() {
 #[test]
 fn quit_button() {
     let _lock = lock_app_tests();
-    let errors = vec!["app.json: first error".into(), "app.json: second".into()];
-    let mut harness =
-        Harness::new_eframe(|_cc| OrteliaApp::new(AppState::with_open_errors(errors)));
+    let mut harness = Harness::new_eframe(|_cc| OrteliaApp::new(open_failed()));
     harness.run();
     harness.get_by_label("Impossible d'ouvrir l'application");
-    harness.get_by_label("app.json: second");
+    harness.get_by_label("app.json : model.root : aucune classe `Annuaire2` dans le modèle");
+    harness.get_by_label(
+        "app.json : présentation de `Persone` : aucune classe `Persone` dans le modèle",
+    );
     harness.get_by_label("Quitter").click();
     harness.run();
     let app = harness.state();
@@ -378,7 +399,7 @@ fn quit_button() {
 /// The button of the dialog of an opening that failed emits `Quit`.
 #[test]
 fn quit_button_intent() {
-    let mut harness = recorder(AppState::with_open_errors(vec!["e".into()]));
+    let mut harness = recorder(open_failed());
     harness.run();
     harness.get_by_label("Quitter").click();
     harness.run();
@@ -419,8 +440,8 @@ fn missing_labels() {
     harness.get_by_label("⚠ 2 avertissements").click();
     harness.run();
     harness.get_by_label("Avertissements");
-    harness.get_by_label("missing label `Personne.prenom` (fr)");
-    harness.get_by_label("missing label `SituationFamiliale.VEUF` (fr)");
+    harness.get_by_label("libellé manquant : `Personne.prenom` (fr)");
+    harness.get_by_label("libellé manquant : `SituationFamiliale.VEUF` (fr)");
     harness.get_by_label("Fermer").click();
     harness.run();
     assert!(harness.query_by_label("Avertissements").is_none());
@@ -678,7 +699,8 @@ fn closed_then_opened_again() {
     let _lock = lock_app_tests();
     let dir = directory_copy();
     let app = dir.path().join("app.json");
-    let mut harness = Harness::new_eframe(|_cc| OrteliaApp::new(AppState::open_with_session(&app)));
+    let mut harness =
+        Harness::new_eframe(|_cc| OrteliaApp::new(AppState::open_with_session(&app, &[])));
     harness.run();
     // `nom` (140 points) widened by its resize handle, as a user does: egui keeps the widths
     // it draws, and gives them to the presentation.
@@ -701,7 +723,7 @@ fn closed_then_opened_again() {
     harness.state_mut().on_exit();
     assert!(dir.path().join("app.session.json").is_file());
 
-    let mut state = AppState::open_with_session(&app);
+    let mut state = AppState::open_with_session(&app, &[]);
     state.prepare();
     assert_eq!(column_state(&state, "Nom"), (width, None));
     assert_eq!(column_state(&state, "Prénom").1.as_deref(), Some("⏶"));
