@@ -15,7 +15,7 @@ pub mod file;
 use std::collections::HashMap;
 use std::fmt;
 
-use crate::json_error::JsonError;
+use crate::json_error::{JsonError, declared_format_version};
 use crate::message::{ToUserMessage, UserMessage};
 
 pub use file::ModelFile;
@@ -294,14 +294,16 @@ impl Model {
                 file: Some(file.name.clone()),
                 kind,
             };
+            // The version first: a file of another format is refused for its version. A file
+            // whose version cannot be read fails the reading below.
+            if let Some(found) = declared_format_version(&file.text)
+                && found != MODEL_FORMAT_VERSION
+            {
+                return Err(located(ModelLoadErrorKind::Version { found }));
+            }
             let model_file = ModelFile::parse(&file.text).map_err(|error| {
                 located(ModelLoadErrorKind::Syntax(JsonError::from_serde(&error)))
             })?;
-            if model_file.format_version != MODEL_FORMAT_VERSION {
-                return Err(located(ModelLoadErrorKind::Version {
-                    found: model_file.format_version,
-                }));
-            }
             parsed.push(model_file);
         }
         compile::compile(&parsed).map_err(|located| ModelLoadError {
@@ -371,7 +373,7 @@ impl Model {
 }
 
 /// The version of the model file format that this code reads.
-pub const MODEL_FORMAT_VERSION: &str = "0.1";
+pub const MODEL_FORMAT_VERSION: &str = "0.2";
 
 /// The text of a model file, with the name that errors give it (usually its path).
 #[derive(Debug, Clone)]
@@ -600,6 +602,7 @@ impl ToUserMessage for ModelError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::json_error::JsonErrorKind;
 
     fn named(name: &str, text: &str) -> NamedModelFile {
         NamedModelFile {
@@ -608,13 +611,13 @@ mod tests {
         }
     }
 
-    const FIRST: &str = r#"{ "formatVersion": "0.1", "packages": [ { "name": "a", "classes": [
+    const FIRST: &str = r#"{ "formatVersion": "0.2", "packages": [ { "name": "a", "classes": [
         { "name": "Base", "attributes": [ { "name": "code", "type": "String" } ] } ] } ] }"#;
 
     /// Scenario "Erreur de syntaxe".
     #[test]
     fn syntax_error_names_the_second_file() {
-        let second = "{ \"formatVersion\": \"0.1\", \"packages\": [\n  { \"name\": \"b\", \"classes\": [ { \"name\": \"X\"";
+        let second = "{ \"formatVersion\": \"0.2\", \"packages\": [\n  { \"name\": \"b\", \"classes\": [ { \"name\": \"X\"";
         let error = Model::load(&[named("a.model.json", FIRST), named("b.model.json", second)])
             .expect_err("truncated");
         assert_eq!(error.file.as_deref(), Some("b.model.json"));
@@ -633,7 +636,7 @@ mod tests {
     /// Scenario "Type inconnu dans le second fichier".
     #[test]
     fn compile_error_names_the_file_of_the_class() {
-        let second = r#"{ "formatVersion": "0.1", "packages": [ { "name": "b", "classes": [
+        let second = r#"{ "formatVersion": "0.2", "packages": [ { "name": "b", "classes": [
             { "name": "Station", "superClass": "Base",
               "attributes": [ { "name": "altitude", "type": "Entier" } ] } ] } ] }"#;
         let error = Model::load(&[named("a.model.json", FIRST), named("b.model.json", second)])
@@ -657,24 +660,24 @@ mod tests {
     /// file of its enum, a cycle of data types in the file of a data type.
     #[test]
     fn other_errors_name_their_file() {
-        let duplicate = r#"{ "formatVersion": "0.1", "packages": [ { "name": "b", "classes": [
+        let duplicate = r#"{ "formatVersion": "0.2", "packages": [ { "name": "b", "classes": [
             { "name": "Base" } ] } ] }"#;
         let error = Model::load(&[named("a", FIRST), named("b", duplicate)]).expect_err("dup");
         assert_eq!(error.file.as_deref(), Some("b"));
-        let literal = r#"{ "formatVersion": "0.1", "packages": [ { "name": "b", "enums": [
-            { "name": "E", "literals": ["X", "X"] } ] } ] }"#;
+        let literal = r#"{ "formatVersion": "0.2", "packages": [ { "name": "b", "enums": [
+            { "name": "E", "literals": [ { "name": "X" }, { "name": "X" } ] } ] } ] }"#;
         let error = Model::load(&[named("a", FIRST), named("b", literal)]).expect_err("literal");
         assert_eq!(error.file.as_deref(), Some("b"));
-        let cycle = r#"{ "formatVersion": "0.1", "packages": [ { "name": "b", "dataTypes": [
+        let cycle = r#"{ "formatVersion": "0.2", "packages": [ { "name": "b", "dataTypes": [
             { "name": "X", "baseType": "Y" }, { "name": "Y", "baseType": "X" } ] } ] }"#;
-        let user = r#"{ "formatVersion": "0.1", "packages": [ { "name": "c", "classes": [
+        let user = r#"{ "formatVersion": "0.2", "packages": [ { "name": "c", "classes": [
             { "name": "C", "attributes": [ { "name": "x", "type": "X" } ] } ] } ] }"#;
         let error = Model::load(&[named("a", FIRST), named("b", cycle), named("c", user)])
             .expect_err("cycle");
         assert_eq!(error.file.as_deref(), Some("b"));
         // A data type that only leads to a cycle declared in another file: the error names a
         // type of the cycle, in its file.
-        let lead = r#"{ "formatVersion": "0.1", "packages": [ { "name": "d", "dataTypes": [
+        let lead = r#"{ "formatVersion": "0.2", "packages": [ { "name": "d", "dataTypes": [
             { "name": "W", "baseType": "X" } ] } ] }"#;
         let user = user.replace(r#""type": "X""#, r#""type": "W""#);
         let error = Model::load(&[named("d", lead), named("b", cycle), named("c", &user)])
@@ -689,14 +692,14 @@ mod tests {
     /// Scenario "Version inconnue".
     #[test]
     fn unknown_version_is_refused() {
-        let text = FIRST.replace("\"0.1\"", "\"0.2\"");
+        let text = FIRST.replace("\"0.2\"", "\"0.1\"");
         let error = Model::load(&[named("a.model.json", &text)]).expect_err("version");
         assert_eq!(
             error,
             ModelLoadError {
                 file: Some("a.model.json".into()),
                 kind: ModelLoadErrorKind::Version {
-                    found: "0.2".into()
+                    found: "0.1".into()
                 }
             }
         );
@@ -706,17 +709,58 @@ mod tests {
         }
     }
 
-    /// Scenario "Fichier de modèle avec `$schema`".
+    /// A real file of format 0.1 (`$schema`, literals as texts) is refused for its version, not
+    /// for a key or a form that format 0.1 allowed.
     #[test]
-    fn schema_key_is_accepted_and_ignored() {
+    fn file_of_format_0_1_is_refused_for_its_version() {
+        let text = r#"{ "$schema": "../../schemas/model.schema.json", "formatVersion": "0.1",
+            "packages": [ { "name": "p", "enums": [
+                { "name": "E", "baseType": "String", "literals": ["A", "B"] } ] } ] }"#;
+        let error = Model::load(&[named("a.model.json", text)]).expect_err("0.1");
+        assert_eq!(
+            error.kind,
+            ModelLoadErrorKind::Version {
+                found: "0.1".into()
+            }
+        );
+    }
+
+    /// Scenario "Clé `$schema` refusée".
+    #[test]
+    fn schema_key_is_refused() {
         let with_schema =
             FIRST.replacen('{', r#"{ "$schema": "../../schemas/model.schema.json","#, 1);
-        let with = Model::load(&[named("a", &with_schema)]).expect("with $schema");
-        let without = Model::load(&[named("a", FIRST)]).expect("without $schema");
-        // The classes, not the whole model: the order of a `HashMap` differs from one to another.
+        let error = Model::load(&[named("a", &with_schema)]).expect_err("$schema");
+        let ModelLoadErrorKind::Syntax(JsonError { kind, .. }) = &error.kind else {
+            panic!("{error}");
+        };
+        assert!(
+            matches!(kind, JsonErrorKind::UnknownKey { key, .. } if key == "$schema"),
+            "{kind:?}"
+        );
+    }
+
+    /// Scenario "Littéral écrit comme un texte": the form of format 0.1 is refused, with the
+    /// position of the literal.
+    #[test]
+    fn literal_written_as_a_text_is_refused() {
+        let text = r#"{ "formatVersion": "0.2", "packages": [ { "name": "p", "enums": [
+            { "name": "Qualite", "literals": ["BONNE", "DOUTEUSE"] } ] } ] }"#;
+        let error = Model::load(&[named("a", text)]).expect_err("literal as a text");
+        let ModelLoadErrorKind::Syntax(JsonError {
+            line, column, kind, ..
+        }) = &error.kind
+        else {
+            panic!("{error}");
+        };
+        assert_eq!((*line, *column > 0), (2, true));
+        // serde describes the object expected by the name of its struct.
         assert_eq!(
-            format!("{:?}", with.classes()),
-            format!("{:?}", without.classes())
+            *kind,
+            JsonErrorKind::WrongType {
+                found: r#"string "BONNE""#.into(),
+                expected: "struct LiteralDef".into()
+            }
         );
     }
 }

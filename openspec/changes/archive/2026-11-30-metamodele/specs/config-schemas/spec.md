@@ -1,0 +1,75 @@
+## MODIFIED Requirements
+
+### Requirement: Schémas générés depuis le code
+La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et `schemas/model.schema.json`, générés depuis les définitions que le système utilise pour lire ces fichiers. Les schémas MUST refléter les règles de lecture : clés autorisées, clés obligatoires, types des valeurs, et refus des clés inconnues.
+
+#### Scenario: Génération des deux schémas
+- **WHEN** on lance `cargo xtask gen-schemas`
+- **THEN** les fichiers `schemas/app.schema.json` et `schemas/model.schema.json` sont écrits, chacun est un JSON Schema valide, et chacun interdit les clés inconnues à la racine, `$schema` comprise
+
+#### Scenario: Clés du schéma de `app.json`
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** il décrit les clés `formatVersion`, `id`, `name`, `languages`, `labels`, `model`, `sources`, `channels`, `presentations` et `window`, une source y a les clés obligatoires `id`, `format`, `file` et `target`, et un canal la clé obligatoire `id`
+
+#### Scenario: Contenu polymorphe de la fenêtre
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** le contenu de la fenêtre y est décrit comme un objet dont `_type_` vaut `View` ou `Split`, les enfants d'un split comme des contenus de ce même type, et le widget d'une vue comme un objet dont `_type_` vaut `Table`, `Empty`, `Form` ou `Tree`
+
+#### Scenario: Clés d'une vue et de ses widgets
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** il y décrit :
+  - une vue, avec les seules clés `_type_`, `id` et `widget` ;
+  - le widget `Table`, avec la clé obligatoire `data`, un texte, et deux clés facultatives, `send`, un texte, et `receive`, une liste de textes ;
+  - le widget `Form`, avec deux clés facultatives, `class` et `receive` ;
+  - le widget `Empty`, sans autre clé que `_type_` ;
+  - le widget `Tree`, avec la clé obligatoire `data`, un texte, et trois clés facultatives, `expandLevels`, un entier, `send`, un texte, et `receive`, une liste de textes.
+
+#### Scenario: Direction d'un split
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** la direction d'un split n'y admet que les valeurs `horizontal` et `vertical`
+
+#### Scenario: Éléments polymorphes d'un formulaire
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** la présentation d'une classe y a une clé `form`, dont les éléments sont décrits comme des objets dont `_type_` vaut `Field`, `Group`, `Separator` ou `Text`, les éléments d'un groupe comme des éléments de ce même type, et le widget d'un champ comme un objet dont `_type_` vaut `TextField`, `TextArea`, `NumberField`, `CheckBox`, `ComboBox`, `RadioGroup`, `DateField` ou `DateTimeField`
+
+#### Scenario: Libellé et arbre d'une présentation
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** la présentation d'une classe y a une clé `label`, un objet de clé obligatoire `path`, et une clé `tree`, un objet de clé obligatoire `children`, une liste d'objets de clé obligatoire `reference`
+
+#### Scenario: Génération reproductible
+- **WHEN** on lance deux fois `cargo xtask gen-schemas` sans changer le code
+- **THEN** les fichiers écrits sont identiques, octet pour octet
+
+## ADDED Requirements
+
+### Requirement: Fichiers associés à leur schéma par leur nom
+Les fichiers `app.json` et `*.model.json` SHALL ne pas désigner leur schéma. Dans le dépôt, le réglage de l'éditeur de texte (`.vscode/settings.json`) MUST associer tout fichier nommé `app.json` à `schemas/app.schema.json`, et tout fichier `*.model.json` à `schemas/model.schema.json`.
+
+#### Scenario: Exemples sans `$schema`
+- **WHEN** on lit les fichiers `app.json` et `*.model.json` de `examples/`
+- **THEN** aucun ne contient la clé `$schema`
+
+#### Scenario: Association dans le réglage de l'éditeur
+- **WHEN** on lit `.vscode/settings.json`
+- **THEN** sa clé `json.schemas` associe le motif `app.json` à `schemas/app.schema.json` et le motif `*.model.json` à `schemas/model.schema.json`, deux fichiers qui existent
+
+### Requirement: Métamodèle conforme au schéma des fichiers de modèle
+Le métamodèle (`examples/model-editor/metamodel.model.json`) et le schéma des fichiers de modèle (`schemas/model.schema.json`) SHALL décrire les mêmes clés. Pour chaque sorte d'objet d'un fichier de modèle, la classe du métamodèle, attributs et références hérités compris, MUST avoir exactement les clés du schéma ; une clé obligatoire dans le schéma correspond à une borne inférieure de 1, une liste à une borne supérieure de -1. Un test le vérifie.
+
+#### Scenario: Métamodèle et schéma en accord
+- **WHEN** le test compare le métamodèle et `schemas/model.schema.json` du dépôt
+- **THEN** il réussit
+
+#### Scenario: Clé ajoutée au format sans le métamodèle
+- **WHEN** le schéma des fichiers de modèle décrit, pour une classe, une clé `description` que la classe `Class` du métamodèle n'a pas
+- **THEN** la comparaison échoue en citant `description` et `Class`
+
+#### Scenario: Clé obligatoire facultative dans le métamodèle
+- **WHEN** le schéma déclare obligatoire la clé `name` d'un package, et que l'attribut `name` de `Package` a une borne inférieure de 0
+- **THEN** la comparaison échoue en citant `name` et `Package`
+
+## REMOVED Requirements
+
+### Requirement: Fichiers d'exemple reliés à leur schéma
+**Reason**: la clé `$schema` n'est plus acceptée dans `app.json` ni dans les fichiers de modèle : un chemin relatif vers `schemas/` ne vaut plus rien dès que l'application est copiée ou déployée dans un autre dossier.
+**Migration**: l'éditeur de texte du dépôt associe les fichiers à leur schéma par leur nom (exigence « Fichiers associés à leur schéma par leur nom »).

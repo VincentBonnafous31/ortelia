@@ -1,4 +1,4 @@
-//! The model file format (`*.model.json`, format 0.1), as read by serde.
+//! The model file format (`*.model.json`, format 0.2), as read by serde.
 //!
 //! These structs mirror the file one to one; `compile.rs` turns them into a [`Model`].
 //! `deny_unknown_fields` rejects a misspelt key (serde_json's error then names the key, with its
@@ -13,13 +13,10 @@
 use serde::Deserialize;
 
 /// A whole model file.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct ModelFile {
-    /// The JSON Schema of the file, for text editors: read and ignored.
-    #[serde(rename = "$schema", default)]
-    pub schema: Option<String>,
     pub format_version: String,
     #[serde(default)]
     pub packages: Vec<PackageDef>,
@@ -33,7 +30,7 @@ impl ModelFile {
 }
 
 /// A package: classes, enums, data types, and nested packages.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct PackageDef {
@@ -49,7 +46,7 @@ pub struct PackageDef {
 }
 
 /// A class, with its own attributes and containment references (not the inherited ones).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct ClassDef {
@@ -68,7 +65,7 @@ pub struct ClassDef {
 }
 
 /// An attribute: a value of a base type, an enum or a data type.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct AttributeDef {
@@ -94,7 +91,7 @@ pub struct AttributeDef {
 }
 
 /// A containment reference: the children belong to the object that holds the reference.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct ReferenceDef {
@@ -109,20 +106,26 @@ pub struct ReferenceDef {
 }
 
 /// An enum: an ordered list of literals.
-#[derive(Debug, Clone, Deserialize)]
+// An enum value is stored as the index of its literal: an enum has no base type.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct EnumDef {
     pub name: String,
-    /// Not used.
-    // An enum value is stored as the index of its literal: no base type is needed.
     #[serde(default)]
-    pub base_type: Option<String>,
-    pub literals: Vec<String>,
+    pub literals: Vec<LiteralDef>,
+}
+
+/// A literal of an enum.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct LiteralDef {
+    pub name: String,
 }
 
 /// A data type derived from another type (`baseType`), with restrictions not used yet.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct DataTypeDef {
@@ -141,16 +144,28 @@ pub struct DataTypeDef {
 }
 
 /// A constraint on a class. Not used yet.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct ConstraintDef {
     pub name: String,
     #[serde(default)]
-    pub severity: Option<String>,
+    pub severity: Option<Severity>,
     pub expression: String,
     #[serde(default)]
     pub message: Option<String>,
+}
+
+/// The severity of a constraint.
+// `rename_all = "UPPERCASE"` reads `ERROR` as `Severity::Error`; serde rejects any other value
+// ("unknown variant"), like `valueOf` of a Java enum.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "UPPERCASE")]
+pub enum Severity {
+    Error,
+    Warning,
+    Info,
 }
 
 /// Default upper bound of attributes and references: a single value.
@@ -179,20 +194,57 @@ mod tests {
         assert_eq!(package.enums[0].literals.len(), 5);
     }
 
-    #[test]
-    fn reads_the_metamodel_model() {
-        let file = ModelFile::parse(&example("model-editor/metamodel.model.json")).expect("parse");
-        let package = &file.packages[0];
-        assert_eq!(package.enums[0].literals, ["ERROR", "WARNING", "INFO"]);
-        assert_eq!(package.data_types[0].base_type, "String");
-    }
-
     /// Scenario "Clé inconnue dans un fichier de modèle".
     #[test]
     fn misspelt_key_is_rejected_and_named() {
-        let text = r#"{ "formatVersion": "0.1", "packages": [ { "name": "p", "classes": [
+        let text = r#"{ "formatVersion": "0.2", "packages": [ { "name": "p", "classes": [
             { "name": "A", "atributes": [] } ] } ] }"#;
         let error = ModelFile::parse(text).expect_err("unknown key");
         assert!(error.to_string().contains("atributes"), "{error}");
+    }
+
+    /// Scenario "Énuméré avec un type de base".
+    #[test]
+    fn enum_with_a_base_type_is_rejected() {
+        let text = r#"{ "formatVersion": "0.2", "packages": [ { "name": "p", "enums": [
+            { "name": "E", "baseType": "String", "literals": [] } ] } ] }"#;
+        let error = ModelFile::parse(text).expect_err("baseType");
+        assert!(error.to_string().contains("`baseType`"), "{error}");
+    }
+
+    /// The literals of an enum are objects, and optional.
+    #[test]
+    fn literals_are_objects() {
+        let text = r#"{ "formatVersion": "0.2", "packages": [ { "name": "p", "enums": [
+            { "name": "E", "literals": [ { "name": "A" }, { "name": "B" } ] },
+            { "name": "Empty" } ] } ] }"#;
+        let file = ModelFile::parse(text).expect("parse");
+        let enums = &file.packages[0].enums;
+        let names: Vec<&str> = enums[0].literals.iter().map(|l| l.name.as_str()).collect();
+        assert_eq!(names, ["A", "B"]);
+        assert!(enums[1].literals.is_empty());
+    }
+
+    /// Scenario "Sévérité inconnue", and the three severities allowed.
+    #[test]
+    fn severity_of_a_constraint() {
+        let constraint = |severity: &str| {
+            format!(
+                r#"{{ "formatVersion": "0.2", "packages": [ {{ "name": "p", "classes": [
+                {{ "name": "A", "constraints": [
+                    {{ "name": "c", "severity": "{severity}", "expression": "true" }} ] }} ] }} ] }}"#
+            )
+        };
+        for (text, severity) in [
+            ("ERROR", Severity::Error),
+            ("WARNING", Severity::Warning),
+            ("INFO", Severity::Info),
+        ] {
+            let file = ModelFile::parse(&constraint(text)).expect(text);
+            let read = file.packages[0].classes[0].constraints[0].severity;
+            assert_eq!(read, Some(severity));
+        }
+        let error = ModelFile::parse(&constraint("FATAL")).expect_err("FATAL");
+        assert!(error.to_string().contains("FATAL"), "{error}");
     }
 }

@@ -1,6 +1,6 @@
 # Feuille de route — Application 1 « Annuaire des personnes »
 
-*2026-11-24, incrément 1 précisé puis réalisé le 2026-11-25 ; incrément 6 redéfini le 2026-11-29 : l'arbre, les contraintes passant à la fin de l'éditeur de modèles. Proposé, à valider. Vue d'ensemble et principes : [`feuille-de-route.md`](feuille-de-route.md).*
+*2026-11-24, incrément 1 précisé puis réalisé le 2026-11-25 ; incrément 6 redéfini le 2026-11-29 : l'arbre, les contraintes passant à la fin de l'éditeur de modèles ; incrément 8 ajouté le 2026-11-30 : ajouter et supprimer une personne, après le métamodèle décrit avec lui-même (incrément 7, `feuille-de-route.md`). Proposé, à valider. Vue d'ensemble et principes : [`feuille-de-route.md`](feuille-de-route.md).*
 
 Le modèle et les données d'abord, sans interface ; puis une table, un formulaire en lecture seule, la langue, l'édition et l'arbre. Chaque incrément ajoute une brique qu'on peut voir ou tester.
 
@@ -14,6 +14,9 @@ Le modèle et les données d'abord, sans interface ; puis une table, un formulai
 | 4 | Choix de la langue | — |
 | 5 | Éditer et enregistrer | — |
 | 6 | Arbre | — |
+| 8 | Ajouter et supprimer une personne | — |
+
+L'incrément 7, entre les deux, rend le métamodèle descriptible par lui-même (`feuille-de-route.md`).
 
 ---
 
@@ -206,7 +209,7 @@ Contenu :
 
 ## Incrément 6 — Arbre
 
-On ajoute une vue qui montre l'arbre des objets depuis la racine : le nœud `Racine`, en dessous l'annuaire, et en dessous ses personnes. L'arbre est le premier widget qui parcourt la contenance ; l'éditeur de modèles s'en servira pour montrer un modèle (incrément 7).
+On ajoute une vue qui montre l'arbre des objets depuis la racine : le nœud `Racine`, en dessous l'annuaire, et en dessous ses personnes. L'arbre est le premier widget qui parcourt la contenance ; l'éditeur de modèles s'en servira pour montrer un modèle (incrément 9).
 
 Contenu :
 - **Libellé d'un objet**, déclaré dans la présentation de sa classe et hérité par les sous-classes. Dans un premier temps, c'est la valeur d'un attribut, mise en forme comme dans une cellule de la table et recalculée au changement de langue. Sans libellé déclaré, ou si l'attribut n'a pas de valeur, c'est le libellé de la classe. Le libellé d'un objet servira aussi ailleurs (listes de références de l'application 2, titres) ; un gabarit (`{prenom} {nom}`) ou une expression viendront plus tard.
@@ -231,6 +234,28 @@ Notés pour plus tard :
 - sélection de la table partagée avec l'arbre (clic, Ctrl+clic, Maj+clic, flèches haut et bas), flèches droite et gauche pour déplier, replier, aller au premier enfant ou au parent ; événement dans l'ordre de l'arbre ; dans l'annuaire, l'arbre, la table et le formulaire se suivent ;
 - dessin en table d'une colonne (retrait, triangle `⏷` / `⏵` nommé `Replier` / `Déplier`, libellé), seules les lignes visibles étant demandées ; focus, flèches et défilement partagés avec la table ;
 - dépliage de l'annuaire de 100 000 personnes mesuré par `table-bench` : moins d'une milliseconde (seuil : 200 ms) ;
-- captures `main_window`, `main_window_en`, `form`, `date_picker`, `unapplied_changes` et `unsaved_changes` renouvelées, toutes montrant l'arbre.
+- captures `main_window`, `main_window_en`, `form`, `date_picker`, `unapplied_changes` et `unsaved_changes` renouvelées, toutes montrant l'arbre ;
+- après l'essai manuel : un libellé plus large que l'arbre n'est plus coupé, l'arbre défile sur le côté ; la barre de défilement horizontale de l'arbre et de la table est en bas de la vue.
 
-**Rempli** : l'arbre de l'annuaire montre la racine, l'annuaire et ses personnes, nommées par leur `nom` ; un clic sur une personne de l'arbre la montre dans le formulaire et la sélectionne dans la table (tests sans écran) ; le dépliage de 100 000 personnes prend moins d'une milliseconde, la fluidité du défilement restant à confirmer par l'essai manuel. L'incrément 6 est terminé.
+**Rempli** : l'arbre de l'annuaire montre la racine, l'annuaire et ses personnes, nommées par leur `nom` ; un clic sur une personne de l'arbre la montre dans le formulaire et la sélectionne dans la table (tests sans écran) ; le dépliage de 100 000 personnes prend moins d'une milliseconde, et l'essai manuel a confirmé la fluidité. L'incrément 6 est terminé.
+
+---
+
+## Incrément 8 — Ajouter et supprimer une personne
+
+Jusqu'ici, on modifie les personnes du fichier, sans pouvoir en ajouter ni en retirer. On ajoute les deux actions, depuis la table et depuis l'arbre. Ce sont les premières actions qui changent la structure des données : l'éditeur de modèles (incrément 9) s'en servira pour créer et supprimer packages, classes et attributs.
+
+Contenu :
+- **Ajouter une personne** depuis la table (dans sa liste) ou depuis l'arbre (sur l'annuaire) : la personne créée est sélectionnée, montrée dans le formulaire, prête à être renseignée.
+- **Supprimer** la personne sélectionnée, ou toutes les personnes sélectionnées, depuis la table ou l'arbre.
+- **Actions déduites du modèle** : les créations possibles viennent des références de contenance (la liste de la table, les contenances de l'objet de l'arbre), pour qu'elles servent telles quelles dans l'éditeur de modèles.
+- Une transaction du Document par action : la table, l'arbre et le formulaire suivent, l'astérisque du titre apparaît, et « Enregistrer » écrit le fichier.
+
+À décider au début de l'incrément :
+- où se déclenchent les actions : menu contextuel (clic droit), boutons, touche Suppr, menu « Édition » ;
+- une confirmation avant de supprimer, ou une annulation (annuler et refaire) ;
+- les valeurs d'une personne créée (vide, valeurs par défaut du modèle) et sa place dans la liste (à la fin, après la sélection) ;
+- une personne créée qui ne respecte pas les bornes du modèle (`nom` obligatoire) avant d'être renseignée : la validation est prévue plus tard ;
+- des actions déclarées dans `app.json` ou seulement déduites du modèle.
+
+**Fini quand** : depuis la table ou depuis l'arbre, on ajoute une personne, on la renseigne dans le formulaire, on supprime une ou plusieurs personnes, et l'enregistrement les garde (relues à l'ouverture suivante).

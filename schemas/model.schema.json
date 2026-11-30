@@ -4,14 +4,6 @@
   "description": "A whole model file.",
   "type": "object",
   "properties": {
-    "$schema": {
-      "description": "The JSON Schema of the file, for text editors: read and ignored.",
-      "type": [
-        "string",
-        "null"
-      ],
-      "default": null
-    },
     "formatVersion": {
       "type": "string"
     },
@@ -199,11 +191,14 @@
           "type": "string"
         },
         "severity": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "default": null
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Severity"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "expression": {
           "type": "string"
@@ -222,6 +217,15 @@
         "expression"
       ]
     },
+    "Severity": {
+      "description": "The severity of a constraint.",
+      "type": "string",
+      "enum": [
+        "ERROR",
+        "WARNING",
+        "INFO"
+      ]
+    },
     "EnumDef": {
       "description": "An enum: an ordered list of literals.",
       "type": "object",
@@ -229,25 +233,29 @@
         "name": {
           "type": "string"
         },
-        "baseType": {
-          "description": "Not used.",
-          "type": [
-            "string",
-            "null"
-          ],
-          "default": null
-        },
         "literals": {
           "type": "array",
           "items": {
-            "type": "string"
+            "$ref": "#/definitions/LiteralDef"
           }
         }
       },
       "additionalProperties": false,
       "required": [
-        "name",
-        "literals"
+        "name"
+      ]
+    },
+    "LiteralDef": {
+      "description": "A literal of an enum.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
       ]
     },
     "DataTypeDef": {

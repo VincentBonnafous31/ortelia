@@ -1,6 +1,5 @@
 {
-  "$schema": "../../schemas/model.schema.json",
-  "formatVersion": "0.1",
+  "formatVersion": "0.2",
   "packages": [
     {
       "name": "reseau",
@@ -202,11 +201,11 @@
         }
       ],
       "enums": [
-        { "name": "CategorieStation", "literals": ["SYNOPTIQUE", "CLIMATOLOGIQUE", "AUTOMATIQUE"] },
-        { "name": "Qualite", "literals": ["BONNE", "DOUTEUSE", "FAUSSE"] },
-        { "name": "Gravite", "literals": ["MINEURE", "MAJEURE", "CRITIQUE"] },
-        { "name": "NiveauAlerte", "literals": ["VERT", "JAUNE", "ORANGE", "ROUGE"] },
-        { "name": "StatutMaille", "literals": ["A_ACQUERIR", "PROGRAMMEE", "ACQUISE", "REJETEE"] }
+        { "name": "CategorieStation", "literals": [{ "name": "SYNOPTIQUE" }, { "name": "CLIMATOLOGIQUE" }, { "name": "AUTOMATIQUE" }] },
+        { "name": "Qualite", "literals": [{ "name": "BONNE" }, { "name": "DOUTEUSE" }, { "name": "FAUSSE" }] },
+        { "name": "Gravite", "literals": [{ "name": "MINEURE" }, { "name": "MAJEURE" }, { "name": "CRITIQUE" }] },
+        { "name": "NiveauAlerte", "literals": [{ "name": "VERT" }, { "name": "JAUNE" }, { "name": "ORANGE" }, { "name": "ROUGE" }] },
+        { "name": "StatutMaille", "literals": [{ "name": "A_ACQUERIR" }, { "name": "PROGRAMMEE" }, { "name": "ACQUISE" }, { "name": "REJETEE" }] }
       ],
       "dataTypes": [
         { "name": "Code", "baseType": "String", "pattern": "^[A-Z0-9-]+$", "maxLength": 16 }

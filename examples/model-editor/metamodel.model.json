@@ -1,6 +1,5 @@
 {
-  "$schema": "../../schemas/model.schema.json",
-  "formatVersion": "0.1",
+  "formatVersion": "0.2",
   "packages": [
     {
       "name": "ortelia",
@@ -60,7 +59,7 @@
           "name": "Attribute",
           "superClass": "Feature",
           "attributes": [
-            { "name": "type", "type": "Identifier", "lowerBound": 1, "refersTo": "DataType" },
+            { "name": "type", "type": "Identifier", "lowerBound": 1, "refersTo": "Type" },
             { "name": "defaultValue", "type": "String" },
             { "name": "unit", "type": "String" },
             { "name": "identifier", "type": "Boolean", "defaultValue": "false" },
@@ -75,10 +74,17 @@
           ]
         },
         {
-          "name": "DataType",
+          "name": "Type",
+          "abstract": true,
           "attributes": [
-            { "name": "name", "type": "Identifier", "lowerBound": 1, "identifier": true },
-            { "name": "baseType", "type": "Identifier", "refersTo": "DataType" },
+            { "name": "name", "type": "Identifier", "lowerBound": 1, "identifier": true }
+          ]
+        },
+        {
+          "name": "DataType",
+          "superClass": "Type",
+          "attributes": [
+            { "name": "baseType", "type": "Identifier", "lowerBound": 1, "refersTo": "Type" },
             { "name": "pattern", "type": "String" },
             { "name": "min", "type": "Float" },
             { "name": "max", "type": "Float" },
@@ -88,9 +94,15 @@
         },
         {
           "name": "Enum",
-          "superClass": "DataType",
+          "superClass": "Type",
+          "references": [
+            { "name": "literals", "type": "EnumLiteral", "upperBound": -1 }
+          ]
+        },
+        {
+          "name": "EnumLiteral",
           "attributes": [
-            { "name": "literals", "type": "Identifier", "upperBound": -1 }
+            { "name": "name", "type": "Identifier", "lowerBound": 1, "identifier": true }
           ]
         },
         {
@@ -104,7 +116,10 @@
         }
       ],
       "enums": [
-        { "name": "Severity", "baseType": "String", "literals": ["ERROR", "WARNING", "INFO"] }
+        {
+          "name": "Severity",
+          "literals": [{ "name": "ERROR" }, { "name": "WARNING" }, { "name": "INFO" }]
+        }
       ],
       "dataTypes": [
         { "name": "Identifier", "baseType": "String", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }

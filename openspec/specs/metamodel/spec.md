@@ -7,7 +7,7 @@ Décrire les données d'une application par un modèle lu à l'exécution (packa
 ## Requirements
 
 ### Requirement: Lecture des fichiers de modèle
-Le système SHALL lire un modèle depuis un ou plusieurs fichiers `*.model.json` au format 0.1 : packages, éventuellement imbriqués, contenant des classes, des énumérés et des types de données. Une classe déclare ses attributs (`attributes`) et ses références de contenance (`references`). Un fichier mal formé, ou qui contient une clé inconnue, MUST être refusé avec une erreur qui le dit.
+Le système SHALL lire un modèle depuis un ou plusieurs fichiers `*.model.json` au format 0.2 : packages, éventuellement imbriqués, contenant des classes, des énumérés et des types de données. Une classe déclare ses attributs (`attributes`) et ses références de contenance (`references`). Un fichier mal formé, ou qui contient une clé inconnue, MUST être refusé avec une erreur qui le dit.
 
 #### Scenario: Modèle de l'annuaire
 - **WHEN** le système lit `examples/annuaire/annuaire.model.json`
@@ -21,6 +21,10 @@ Le système SHALL lire un modèle depuis un ou plusieurs fichiers `*.model.json`
 - **WHEN** une classe d'un fichier de modèle contient la clé `atributes` (faute de frappe)
 - **THEN** la lecture échoue avec une erreur qui cite la clé `atributes`
 
+#### Scenario: Clé `$schema` refusée
+- **WHEN** un fichier de modèle commence par `"$schema": "../../schemas/model.schema.json"`
+- **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
+
 ### Requirement: Types de base
 Le métamodèle SHALL fournir les types de base `String`, `Int` (entier signé de 64 bits), `Float` (flottant de 64 bits), `Boolean`, `Date` (date civile, sans heure ni fuseau) et `DateTime` (instant UTC, à la microseconde). Ces noms sont disponibles dans tout modèle sans déclaration.
 
@@ -33,11 +37,19 @@ Le métamodèle SHALL fournir les types de base `String`, `Int` (entier signé d
 - **THEN** la compilation échoue avec une erreur qui cite le type `Entier` et l'attribut concerné
 
 ### Requirement: Énumérés et types dérivés
-Un énuméré SHALL déclarer une liste ordonnée de littéraux, et un attribut de ce type prend l'un de ces littéraux pour valeur. Un type de données déclaré avec un type de base (`baseType`) SHALL être stocké comme ce type de base.
+Un énuméré SHALL déclarer une liste ordonnée de littéraux, chacun un objet qui porte son nom (`name`), et un attribut de ce type prend l'un de ces littéraux pour valeur. Un énuméré n'a pas de type de base : la clé `baseType` y est inconnue. Un type de données déclaré avec un type de base (`baseType`, obligatoire) SHALL être stocké comme ce type de base.
 
 #### Scenario: Littéraux d'un énuméré
-- **WHEN** un modèle déclare l'énuméré `Qualite` avec les littéraux `BONNE`, `DOUTEUSE`, `FAUSSE`
+- **WHEN** un modèle déclare l'énuméré `Qualite` avec les littéraux `[{ "name": "BONNE" }, { "name": "DOUTEUSE" }, { "name": "FAUSSE" }]`
 - **THEN** le modèle compilé donne ces trois littéraux dans cet ordre
+
+#### Scenario: Littéral écrit comme un texte
+- **WHEN** un modèle déclare l'énuméré `Qualite` avec les littéraux `["BONNE", "DOUTEUSE"]`, la forme du format 0.1
+- **THEN** la lecture échoue avec une erreur qui indique qu'un objet était attendu, avec la ligne et la colonne
+
+#### Scenario: Énuméré avec un type de base
+- **WHEN** un énuméré déclare `"baseType": "String"`
+- **THEN** la lecture échoue avec une erreur qui cite la clé `baseType`
 
 #### Scenario: Type dérivé d'un type de base
 - **WHEN** un modèle déclare le type de données `Identifier` de type de base `String`, et un attribut de type `Identifier`
@@ -103,18 +115,11 @@ Une erreur de lecture d'un fichier de modèle SHALL citer ce fichier, avec la li
 - **THEN** la compilation échoue avec une erreur qui cite le second fichier, la classe, l'attribut et le type `Entier`
 
 ### Requirement: Version du format des fichiers de modèle
-La valeur de `formatVersion` d'un fichier de modèle MUST être `0.1`. Une autre version MUST être refusée, avec une erreur qui cite le fichier, la version lue et la version attendue.
+La valeur de `formatVersion` d'un fichier de modèle MUST être `0.2`. Une autre version MUST être refusée, avec une erreur qui cite le fichier, la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Version inconnue
-- **WHEN** un fichier de modèle déclare `"formatVersion": "0.2"`
-- **THEN** la lecture échoue avec une erreur qui cite le fichier, `0.2` et `0.1`
-
-### Requirement: Clé `$schema` acceptée dans les fichiers de modèle
-La clé `$schema` SHALL être acceptée à la racine d'un fichier de modèle, avec un texte pour valeur, et ignorée par le système : elle ne sert qu'à l'éditeur de texte.
-
-#### Scenario: Fichier de modèle avec `$schema`
-- **WHEN** un fichier de modèle commence par `"$schema": "../../schemas/model.schema.json"`
-- **THEN** la lecture réussit et donne le même modèle que sans cette clé
+- **WHEN** un fichier de modèle déclare `"formatVersion": "0.1"`
+- **THEN** la lecture échoue avec une erreur qui cite le fichier, `0.1` et `0.2`
 
 ### Requirement: Bornes cohérentes
 La borne inférieure (`lowerBound`) d'un attribut MUST valoir 0 ou 1 : à 1, l'attribut est obligatoire. Pour une référence, la borne inférieure MUST être positive ou nulle, la borne supérieure (`upperBound`) MUST valoir -1 (sans limite) ou au moins 1, et la borne inférieure MUST NOT dépasser une borne supérieure limitée. Sinon, la compilation échoue avec une erreur qui cite la classe, l'attribut ou la référence, et les bornes.
@@ -143,5 +148,38 @@ La borne inférieure (`lowerBound`) d'un attribut MUST valoir 0 ou 1 : à 1, l'a
 Deux littéraux d'un même énuméré MUST NOT porter le même nom. Sinon, la compilation échoue avec une erreur qui cite l'énuméré et le littéral.
 
 #### Scenario: Littéral en double
-- **WHEN** l'énuméré `Qualite` déclare les littéraux `BONNE`, `DOUTEUSE`, `BONNE`
+- **WHEN** l'énuméré `Qualite` déclare les littéraux de noms `BONNE`, `DOUTEUSE`, `BONNE`
 - **THEN** la compilation échoue avec une erreur qui cite `Qualite` et `BONNE`
+
+### Requirement: Sévérité d'une contrainte
+La sévérité d'une contrainte d'une classe (`severity`) SHALL valoir `ERROR`, `WARNING` ou `INFO` ; sans clé `severity`, la contrainte n'en a pas. Toute autre valeur MUST être refusée à la lecture du fichier.
+
+#### Scenario: Sévérité inconnue
+- **WHEN** une contrainte d'une classe déclare la sévérité `FATAL`
+- **THEN** la lecture échoue avec une erreur qui cite `FATAL`
+
+### Requirement: Métamodèle décrit avec lui-même
+Le fichier `examples/model-editor/metamodel.model.json` SHALL décrire le format des fichiers de modèle avec ce même format, et se compiler. Sa racine est la classe `Model`. Il MUST accepter exactement ce que le format accepte : chaque clé d'un fichier de modèle y est un attribut ou une référence de contenance de la classe de l'objet, obligatoire là où la clé l'est.
+
+#### Scenario: Compilation du métamodèle
+- **WHEN** le système compile `examples/model-editor/metamodel.model.json`
+- **THEN** la compilation réussit, et le modèle contient les classes `Model`, `Package`, `Class`, `Feature`, `Attribute`, `Reference`, `Type`, `DataType`, `Enum`, `EnumLiteral` et `Constraint`, dont `Feature` et `Type` abstraites
+
+#### Scenario: Littéraux contenus par leur énuméré
+- **WHEN** on examine la classe `Enum` du métamodèle compilé
+- **THEN** elle hérite de `Type`, non de `DataType`, et sa référence de contenance multiple `literals` a pour type `EnumLiteral`, dont l'attribut obligatoire `name` est un `Identifier`
+
+### Requirement: Fichiers de modèle lus comme des données
+Un fichier de modèle valide SHALL pouvoir être lu comme les données d'une application dont le modèle est le métamodèle, avec une source de cible `/`. Enregistré, puis relu, il MUST donner les mêmes objets, des mêmes classes, avec les mêmes valeurs, dans le même ordre ; le modèle compilé depuis le fichier réécrit MUST être le même que depuis l'original. Une seconde écriture MUST donner exactement les mêmes octets que la première.
+
+#### Scenario: Modèle de l'annuaire en données
+- **WHEN** une copie de `examples/annuaire/annuaire.model.json` est ouverte comme source de cible `/` d'une application de modèle le métamodèle
+- **THEN** l'ouverture réussit sans erreur ni diagnostic, et la racine, de classe `Model`, contient un package dont les classes `Racine`, `Annuaire` et `Personne` sont des objets `Class`, et dont l'énuméré `SituationFamiliale` contient ses littéraux comme des objets `EnumLiteral`
+
+#### Scenario: Aller-retour des trois exemples
+- **WHEN** des copies de `annuaire.model.json`, `reseau.model.json` et `metamodel.model.json` sont chacune ouvertes comme données du métamodèle, écrites comme l'enregistrement écrit une source, et relues
+- **THEN** chaque fichier relu donne les mêmes objets, classes et valeurs, dans le même ordre, que l'original, et le modèle compilé depuis chaque fichier réécrit est le même que celui compilé depuis l'original
+
+#### Scenario: Écriture stable
+- **WHEN** un fichier de modèle réécrit par Ortelia est relu puis enregistré une seconde fois
+- **THEN** le second fichier est identique au premier, octet pour octet

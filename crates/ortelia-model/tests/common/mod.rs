@@ -18,10 +18,24 @@ pub fn directory_model() -> Arc<Model> {
     example_model("annuaire/annuaire.model.json")
 }
 
+/// The compiled metamodel, described with itself.
+pub fn metamodel_model() -> Arc<Model> {
+    example_model("model-editor/metamodel.model.json")
+}
+
 fn example_model(path: &str) -> Arc<Model> {
-    let path = format!("{}/../../examples/{path}", env!("CARGO_MANIFEST_DIR"));
-    let text = std::fs::read_to_string(&path).expect("model file");
-    Arc::new(Model::compile(&[ModelFile::parse(&text).expect("parse")]).expect("compile"))
+    Arc::new(Model::compile(&[example_file(path)]).expect("compile"))
+}
+
+/// A model file of `examples/`, read but not compiled.
+pub fn example_file(path: &str) -> ModelFile {
+    ModelFile::parse(&repository_file(&format!("examples/{path}"))).expect("parse")
+}
+
+/// The text of a file of the repository, from its path relative to the repository.
+pub fn repository_file(path: &str) -> String {
+    let full = format!("{}/../../{path}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read_to_string(&full).unwrap_or_else(|e| panic!("{full}: {e}"))
 }
 
 /// Names resolved once, as the code that uses a store does.

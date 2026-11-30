@@ -52,7 +52,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.9", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.10", "id": "test", "name": "Test", "languages": ["fr"],
              "model": {{ "files": ["m.model.json"], "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -82,7 +82,7 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.9",
+  "formatVersion": "0.10",
   "id": "a",
   "name": "A",
   "model": { "files": ["m.model.json"], "root": "Racine" },
@@ -262,7 +262,7 @@ fn application_of_the_directory() {
     assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
 }
 
-// --- Format 0.9: languages, window, content, presentations, labels ---
+// --- Format 0.10: languages, window, content, presentations, labels ---
 
 /// `VALID` with `languages` replaced.
 fn with_languages(languages: &str) -> String {
@@ -1154,7 +1154,7 @@ fn invalid_patterns() {
 }
 
 /// A model where `Employe` inherits from `Personne`.
-const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.1", "packages": [ { "name": "p", "classes": [
+const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.2", "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [ { "name": "annuaire", "type": "Annuaire" } ] },
     { "name": "Annuaire", "references": [
         { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },
@@ -1401,7 +1401,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.9", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.10", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1413,28 +1413,43 @@ fn malformed_file() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("0.9", "0.8")).expect_err("0.8");
+    let error = AppFile::parse(&VALID.replace("\"0.10\"", "\"0.9\"")).expect_err("0.9");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.8".into()
+            found: "0.9".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.8`") && message.contains("`0.9`"),
+        message.contains("`0.9`") && message.contains("`0.10`"),
         "{message}"
     );
 }
 
-/// Scenario "Fichier avec `$schema`".
+/// A real `app.json` of format 0.9, which names its schema, is refused for its version, not
+/// for its key `$schema`.
 #[test]
-fn schema_key() {
+fn file_of_format_0_9_is_refused_for_its_version() {
+    let old = VALID.replace("\"0.10\"", "\"0.9\"").replacen(
+        '{',
+        r#"{ "$schema": "../../schemas/app.schema.json","#,
+        1,
+    );
+    assert_eq!(
+        AppFile::parse(&old),
+        Err(ConfigError::Version {
+            found: "0.9".into()
+        })
+    );
+}
+
+/// Scenario "Clé `$schema` refusée".
+#[test]
+fn schema_key_is_refused() {
     let with_schema = VALID.replacen('{', r#"{ "$schema": "../../schemas/app.schema.json","#, 1);
-    let mut app = AppFile::parse(&with_schema).expect("with $schema");
-    assert_eq!(app.schema.as_deref(), Some("../../schemas/app.schema.json"));
-    app.schema = None;
-    assert_eq!(app, AppFile::parse(VALID).expect("without $schema"));
+    let message = parse_error(&with_schema);
+    assert!(message.contains("`$schema`"), "{message}");
 }
 
 // --- Checking against the model ---
@@ -1507,7 +1522,7 @@ fn list_traversed() {
 /// A small model: a root with a single reference to an abstract class, and two classes that
 /// each have a reference named `items`.
 const SMALL_MODEL: &str = r#"{
-  "formatVersion": "0.1",
+  "formatVersion": "0.2",
   "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [
       { "name": "forme", "type": "Forme", "upperBound": 1 },

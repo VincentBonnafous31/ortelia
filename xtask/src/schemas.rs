@@ -101,6 +101,8 @@ mod tests {
             );
             assert_eq!(schema["type"], "object", "{path}");
             assert_eq!(schema["additionalProperties"], false, "{path}");
+            // The files do not name their schema: `$schema` is an unknown key like another.
+            assert!(!keys(&schema).contains(&"$schema"), "{path}");
         }
     }
 
@@ -111,7 +113,6 @@ mod tests {
         assert_eq!(
             keys(&app),
             [
-                "$schema",
                 "formatVersion",
                 "id",
                 "name",
@@ -355,7 +356,7 @@ mod tests {
     #[test]
     fn keys_of_the_model_schema() {
         let model = schema("model.schema.json");
-        assert_eq!(keys(&model), ["$schema", "formatVersion", "packages"]);
+        assert_eq!(keys(&model), ["formatVersion", "packages"]);
         assert_eq!(model["required"], serde_json::json!(["formatVersion"]));
     }
 
@@ -399,30 +400,71 @@ mod tests {
         );
     }
 
-    /// Scenario "Exemple de l'annuaire", and the other example files: their `$schema` key names
-    /// the schema of their kind, which exists.
+    /// The `app.json` and `*.model.json` files under `folder`, at any depth.
+    fn configuration_files(folder: &Path, found: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(folder).expect("read folder") {
+            let path = entry.expect("entry").path();
+            let name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or_default();
+            if path.is_dir() {
+                configuration_files(&path, found);
+            } else if name == "app.json" || name.ends_with(".model.json") {
+                found.push(path);
+            }
+        }
+    }
+
+    /// Scenario "Exemples sans `$schema`".
     #[test]
-    fn examples_name_their_schema() {
+    fn examples_do_not_name_their_schema() {
         let root = repository_root();
-        for (file, schema) in [
-            ("examples/annuaire/app.json", "app.schema.json"),
-            ("examples/annuaire/annuaire.model.json", "model.schema.json"),
-            (
-                "examples/reseau-meteo/reseau.model.json",
-                "model.schema.json",
-            ),
-            (
-                "examples/model-editor/metamodel.model.json",
-                "model.schema.json",
-            ),
+        let mut files = Vec::new();
+        configuration_files(&root.join("examples"), &mut files);
+        for example in [
+            "examples/annuaire/app.json",
+            "examples/annuaire/annuaire.model.json",
+            "examples/reseau-meteo/reseau.model.json",
+            "examples/model-editor/metamodel.model.json",
         ] {
-            let path = root.join(file);
+            assert!(files.contains(&root.join(example)), "{example}");
+        }
+        for path in files {
             let text = std::fs::read_to_string(&path).expect("example");
             let json: Value = serde_json::from_str(&text).expect("JSON");
-            let declared = json["$schema"].as_str().unwrap_or_else(|| panic!("{file}"));
-            assert_eq!(declared, format!("../../schemas/{schema}"), "{file}");
-            let target = path.parent().expect("folder").join(declared);
-            assert!(target.is_file(), "{file}: {}", target.display());
+            let object = json.as_object().expect("object");
+            assert!(!object.contains_key("$schema"), "{}", path.display());
+        }
+    }
+
+    /// Scenario "Association dans le réglage de l'éditeur".
+    #[test]
+    fn editor_settings_associate_the_schemas() {
+        let root = repository_root();
+        let text = std::fs::read_to_string(root.join(".vscode/settings.json")).expect("settings");
+        let settings: Value = serde_json::from_str(&text).expect("JSON");
+        let associations: Vec<(&str, &str)> = settings["json.schemas"]
+            .as_array()
+            .expect("json.schemas")
+            .iter()
+            .flat_map(|entry| {
+                let url = entry["url"].as_str().expect("url");
+                let patterns = entry["fileMatch"].as_array().expect("fileMatch");
+                patterns
+                    .iter()
+                    .map(move |pattern| (pattern.as_str().expect("pattern"), url))
+            })
+            .collect();
+        assert_eq!(
+            associations,
+            [
+                ("app.json", "./schemas/app.schema.json"),
+                ("*.model.json", "./schemas/model.schema.json")
+            ]
+        );
+        for (_, url) in associations {
+            assert!(root.join(url).is_file(), "{url}");
         }
     }
 }

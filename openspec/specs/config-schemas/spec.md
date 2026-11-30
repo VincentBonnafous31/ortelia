@@ -11,11 +11,11 @@ La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et
 
 #### Scenario: Génération des deux schémas
 - **WHEN** on lance `cargo xtask gen-schemas`
-- **THEN** les fichiers `schemas/app.schema.json` et `schemas/model.schema.json` sont écrits, chacun est un JSON Schema valide, et chacun interdit les clés inconnues à la racine
+- **THEN** les fichiers `schemas/app.schema.json` et `schemas/model.schema.json` sont écrits, chacun est un JSON Schema valide, et chacun interdit les clés inconnues à la racine, `$schema` comprise
 
 #### Scenario: Clés du schéma de `app.json`
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** il décrit les clés `$schema`, `formatVersion`, `id`, `name`, `languages`, `labels`, `model`, `sources`, `channels`, `presentations` et `window`, une source y a les clés obligatoires `id`, `format`, `file` et `target`, et un canal la clé obligatoire `id`
+- **THEN** il décrit les clés `formatVersion`, `id`, `name`, `languages`, `labels`, `model`, `sources`, `channels`, `presentations` et `window`, une source y a les clés obligatoires `id`, `format`, `file` et `target`, et un canal la clé obligatoire `id`
 
 #### Scenario: Contenu polymorphe de la fenêtre
 - **WHEN** on lit `schemas/app.schema.json`
@@ -57,9 +57,28 @@ La commande `cargo xtask gen-schemas --check` SHALL comparer les schémas géné
 - **WHEN** les schémas du dépôt viennent d'être générés
 - **THEN** `cargo xtask gen-schemas --check` se termine avec le code 0
 
-### Requirement: Fichiers d'exemple reliés à leur schéma
-Les fichiers `app.json` et `*.model.json` de `examples/` SHALL déclarer leur schéma par la clé `$schema`, avec un chemin relatif vers `schemas/`.
+### Requirement: Fichiers associés à leur schéma par leur nom
+Les fichiers `app.json` et `*.model.json` SHALL ne pas désigner leur schéma. Dans le dépôt, le réglage de l'éditeur de texte (`.vscode/settings.json`) MUST associer tout fichier nommé `app.json` à `schemas/app.schema.json`, et tout fichier `*.model.json` à `schemas/model.schema.json`.
 
-#### Scenario: Exemple de l'annuaire
-- **WHEN** on lit `examples/annuaire/app.json` et `examples/annuaire/annuaire.model.json`
-- **THEN** leurs clés `$schema` désignent `../../schemas/app.schema.json` et `../../schemas/model.schema.json`, qui existent
+#### Scenario: Exemples sans `$schema`
+- **WHEN** on lit les fichiers `app.json` et `*.model.json` de `examples/`
+- **THEN** aucun ne contient la clé `$schema`
+
+#### Scenario: Association dans le réglage de l'éditeur
+- **WHEN** on lit `.vscode/settings.json`
+- **THEN** sa clé `json.schemas` associe le motif `app.json` à `schemas/app.schema.json` et le motif `*.model.json` à `schemas/model.schema.json`, deux fichiers qui existent
+
+### Requirement: Métamodèle conforme au schéma des fichiers de modèle
+Le métamodèle (`examples/model-editor/metamodel.model.json`) et le schéma des fichiers de modèle (`schemas/model.schema.json`) SHALL décrire les mêmes clés. Pour chaque sorte d'objet d'un fichier de modèle, la classe du métamodèle, attributs et références hérités compris, MUST avoir exactement les clés du schéma ; une clé obligatoire dans le schéma correspond à une borne inférieure de 1, une liste à une borne supérieure de -1. Un test le vérifie.
+
+#### Scenario: Métamodèle et schéma en accord
+- **WHEN** le test compare le métamodèle et `schemas/model.schema.json` du dépôt
+- **THEN** il réussit
+
+#### Scenario: Clé ajoutée au format sans le métamodèle
+- **WHEN** le schéma des fichiers de modèle décrit, pour une classe, une clé `description` que la classe `Class` du métamodèle n'a pas
+- **THEN** la comparaison échoue en citant `description` et `Class`
+
+#### Scenario: Clé obligatoire facultative dans le métamodèle
+- **WHEN** le schéma déclare obligatoire la clé `name` d'un package, et que l'attribut `name` de `Package` a une borne inférieure de 0
+- **THEN** la comparaison échoue en citant `name` et `Package`
