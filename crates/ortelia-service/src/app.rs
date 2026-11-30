@@ -54,6 +54,10 @@ pub enum SourceStatus {
         /// The revision at which its branch was last written to its file, or read from it:
         /// the branch is modified if a later transaction touches it.
         saved_at: u64,
+        /// `true` if the object that holds the branch was alive at that revision. When it dies
+        /// afterwards (deleted with the branch), the source is modified: its file still holds
+        /// the objects, and must be emptied.
+        holder_alive: bool,
         /// The first diagnostics, and their total.
         diagnostics: Vec<Diagnostic>,
         diagnostic_count: usize,
@@ -295,12 +299,19 @@ impl AppContext {
             .iter()
             .enumerate()
             .filter(|(_, source)| match source.status {
-                SourceStatus::Loaded { saved_at, .. } => self
-                    .document
-                    .changes_since(saved_at)
-                    .iter()
-                    .flat_map(|transaction| &transaction.changes)
-                    .any(|change| touches(store, change, source.target)),
+                SourceStatus::Loaded {
+                    saved_at,
+                    holder_alive,
+                    ..
+                } => {
+                    (holder_alive && !holder_is_alive(store, source.target))
+                        || self
+                            .document
+                            .changes_since(saved_at)
+                            .iter()
+                            .flat_map(|transaction| &transaction.changes)
+                            .any(|change| touches(store, change, source.target))
+                }
                 SourceStatus::Failed(_) => false,
             })
             .map(|(index, _)| index)
@@ -341,8 +352,15 @@ impl AppContext {
             "source saved"
         );
         let revision = self.document.revision();
-        if let SourceStatus::Loaded { saved_at, .. } = &mut self.sources[index].status {
+        let alive = holder_is_alive(self.document.store(), self.sources[index].target);
+        if let SourceStatus::Loaded {
+            saved_at,
+            holder_alive,
+            ..
+        } = &mut self.sources[index].status
+        {
             *saved_at = revision;
+            *holder_alive = alive;
         }
         Ok(count)
     }
@@ -350,7 +368,7 @@ impl AppContext {
     /// Writes the branch of the source of index `index` to the file `path`, as [`Self::save`]
     /// does, and returns the number of objects written; nothing else changes (the measures write
     /// into a temporary folder). The objects of the branch: the root, or the children of the
-    /// reference of the target.
+    /// reference of the target, or none when the object that holds this reference was deleted.
     ///
     /// # Panics
     ///
@@ -361,7 +379,11 @@ impl AppContext {
         let root = [self.document.root()];
         let objects: &[ObjectId] = match self.sources[index].target {
             Target::Root => &root,
-            Target::Reference { parent, reference } => store.children(parent, reference),
+            Target::Reference { parent, reference } if store.is_alive(parent) => {
+                store.children(parent, reference)
+            }
+            // Deleted with the object that holds it: the branch is empty.
+            Target::Reference { .. } => &[],
         };
         let mut count = 0;
         write_atomically(path, |writer| {
@@ -369,6 +391,14 @@ impl AppContext {
             Ok(())
         })?;
         Ok(count)
+    }
+}
+
+/// `true` if the object that holds the branch `target` is alive: always for the root.
+fn holder_is_alive(store: &Store, target: Target) -> bool {
+    match target {
+        Target::Root => true,
+        Target::Reference { parent, .. } => store.is_alive(parent),
     }
 }
 
@@ -479,6 +509,7 @@ fn load_source(
             SourceStatus::Loaded {
                 integrated_at,
                 saved_at: integrated_at,
+                holder_alive: true,
                 diagnostics,
                 diagnostic_count,
             }

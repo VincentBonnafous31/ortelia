@@ -259,3 +259,19 @@ Contenu :
 - des actions déclarées dans `app.json` ou seulement déduites du modèle.
 
 **Fini quand** : depuis la table ou depuis l'arbre, on ajoute une personne, on la renseigne dans le formulaire, on supprime une ou plusieurs personnes, et l'enregistrement les garde (relues à l'ouverture suivante).
+
+**Décidé au début de l'incrément** (changement `actions`) :
+- des actions **déclarées dans `app.json`** (une liste `actions`, polymorphe par `_type_` : `Create`, `Delete`) et **citées par les widgets** : bandeau (`toolbar`) et menu contextuel (`contextMenu`) de la table, menu contextuel de l'arbre ; quand une action s'applique se déduit de sa définition et de la sélection, sans condition à écrire ; pas de menu « Édition » pour l'instant ;
+- des raccourcis déclarés (`Ctrl+N`, `Delete`), actifs quand la table ou l'arbre qui propose l'action a le focus ;
+- une **confirmation** avant de supprimer, pas d'annulation : le journal ne garde pas le contenu des objets supprimés ;
+- une personne créée **vide**, placée après la dernière personne sélectionnée de la table (à la fin sans sélection, et depuis l'arbre) ; la validation de `nom`, obligatoire, viendra plus tard (à la relecture, son absence donne le diagnostic déjà connu) ;
+- après une suppression, l'objet qui prend la place des objets supprimés est sélectionné (la ligne suivante, sinon la précédente ; dans l'arbre, le frère suivant, sinon le précédent, sinon le parent).
+
+**Fait** (changement `actions`) :
+- `app.json` au format 0.11 : actions `Create` (`owner`, `reference`, `class` facultative) et `Delete` (`class` facultative), libellé et raccourci, citées par `toolbar` et `contextMenu` ; vérifiées contre le modèle et contre le widget qui les cite (une action qui ne pourrait jamais s'appliquer est refusée), raccourci lu dans une forme unique, `Ctrl+S` réservé ; dans l'annuaire, `ajouter-personne` (`Ctrl+N`) et `supprimer-personne` (`Delete`) dans le bandeau et le menu de la table, et dans le menu de l'arbre ;
+- applicabilité et cible calculées par la présentation, un même calcul pour griser un bouton, masquer une entrée du menu et exécuter ; menu contextuel calculé pour la sélection que le clic droit va produire ;
+- création en une transaction : la table efface son filtre, l'arbre déplie le parent, l'objet créé est sélectionné, la vue défile jusqu'à lui, et le formulaire le montre ; suppression après une boîte de confirmation (titre, texte nommant l'objet ou donnant leur nombre, avec ou sans contenu), en une transaction ; noms des touches traduits (`Suppr`, `Maj`) ;
+- enregistrement d'une source dont l'objet qui tient la branche est supprimé : la source est modifiée et s'écrit vide (`[]`) ;
+- dessin : boutons sur la ligne du filtre, qui passent à la ligne dans une vue étroite, menus contextuels de la table et de l'arbre, raccourcis lus avant Ctrl+S ; captures renouvelées avec le bandeau, et deux nouvelles, `delete_confirmation` et `tree_context_menu`.
+
+**Rempli** (tests sans écran) : depuis la table ou depuis l'arbre, on ajoute une personne, on la renseigne (`Zola`) dans le formulaire, on enregistre, et l'annuaire rouvert a onze personnes ; deux personnes supprimées puis enregistrées manquent à la relecture. L'essai manuel l'a confirmé. L'incrément 8 est terminé.

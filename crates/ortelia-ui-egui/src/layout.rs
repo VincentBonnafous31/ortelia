@@ -13,6 +13,7 @@ use egui_tiles::{
 };
 use ortelia_presentation::{AppState, Direction, Intent, LayoutNode, MainContent, ViewRef};
 
+use crate::actions::ViewActions;
 use crate::{form, table, tree};
 
 /// The margin of a view, on each side, in points: that of the central panel of egui, which has
@@ -139,27 +140,47 @@ struct LayoutBehavior<'a> {
     resized: bool,
 }
 
+impl LayoutBehavior<'_> {
+    /// The actions chosen in the view `view`, as intents. After the intents of the widget: a
+    /// right click selects a row before the action of its menu runs.
+    fn add_actions(&mut self, view: &str, chosen: Vec<String>) {
+        self.intents
+            .extend(chosen.iter().map(|action| Intent::action(view, action)));
+    }
+}
+
 impl Behavior<Pane> for LayoutBehavior<'_> {
     fn pane_ui(&mut self, ui: &mut egui::Ui, _tile_id: TileId, pane: &mut Pane) -> UiResponse {
         egui::Frame::new().inner_margin(VIEW_MARGIN).show(ui, |ui| {
             match self.state.view(&pane.view) {
-                // The intents of the table, addressed to its view.
-                Some(ViewRef::Table(table)) => self.intents.extend(
-                    table::draw_table_view(ui, table, self.state.texts())
-                        .into_iter()
-                        .map(|intent| Intent::table(&pane.view, intent)),
-                ),
+                // The intents of the table, addressed to its view, then its actions.
+                Some(ViewRef::Table(table)) => {
+                    let mut actions = ViewActions::of(self.state, &pane.view);
+                    let intents =
+                        table::draw_table_view(ui, table, self.state.texts(), &mut actions);
+                    self.intents.extend(
+                        intents
+                            .into_iter()
+                            .map(|intent| Intent::table(&pane.view, intent)),
+                    );
+                    self.add_actions(&pane.view, actions.chosen);
+                }
                 // The intents of the form are addressed to its view already.
                 Some(ViewRef::Form(view)) => {
                     self.intents
                         .extend(form::draw_form_view(ui, view, self.state.texts()))
                 }
-                // The intents of the tree, addressed to its view.
-                Some(ViewRef::Tree(tree)) => self.intents.extend(
-                    tree::draw_tree_view(ui, tree, self.state.texts())
-                        .into_iter()
-                        .map(|intent| Intent::tree(&pane.view, intent)),
-                ),
+                // The intents of the tree, addressed to its view, then its actions.
+                Some(ViewRef::Tree(tree)) => {
+                    let mut actions = ViewActions::of(self.state, &pane.view);
+                    let intents = tree::draw_tree_view(ui, tree, self.state.texts(), &mut actions);
+                    self.intents.extend(
+                        intents
+                            .into_iter()
+                            .map(|intent| Intent::tree(&pane.view, intent)),
+                    );
+                    self.add_actions(&pane.view, actions.chosen);
+                }
                 // An empty view draws nothing.
                 Some(ViewRef::Empty) | None => {}
             }

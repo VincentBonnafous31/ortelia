@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.10",
+  "formatVersion": "0.11",
   "id": "annuaire",
   "name": "Annuaire des personnes",
   "languages": ["fr", "en"],
@@ -9,6 +9,8 @@
       "lang": "fr",
       "entries": [
         { "key": "annuaire.titre", "text": "Annuaire" },
+        { "key": "action.ajouter-personne", "text": "Ajouter une personne" },
+        { "key": "action.supprimer-personne", "text": "Supprimer" },
         { "key": "Racine", "text": "Racine" },
         { "key": "Annuaire", "text": "Annuaire" },
         { "key": "Personne", "text": "Personne" },
@@ -33,6 +35,8 @@
       "lang": "en",
       "entries": [
         { "key": "annuaire.titre", "text": "Directory" },
+        { "key": "action.ajouter-personne", "text": "Add a person" },
+        { "key": "action.supprimer-personne", "text": "Delete" },
         { "key": "Racine", "text": "Root" },
         { "key": "Annuaire", "text": "Directory" },
         { "key": "Personne", "text": "Person" },
@@ -70,6 +74,24 @@
   ],
 
   "channels": [ { "id": "personne" } ],
+
+  "actions": [
+    {
+      "_type_": "Create",
+      "id": "ajouter-personne",
+      "label": "action.ajouter-personne",
+      "owner": "Annuaire",
+      "reference": "personnes",
+      "shortcut": "Ctrl+N"
+    },
+    {
+      "_type_": "Delete",
+      "id": "supprimer-personne",
+      "label": "action.supprimer-personne",
+      "class": "Personne",
+      "shortcut": "Delete"
+    }
+  ],
 
   "presentations": [
     {
@@ -136,7 +158,8 @@
             "data": "/",
             "expandLevels": 2,
             "send": "personne",
-            "receive": ["personne"]
+            "receive": ["personne"],
+            "contextMenu": ["ajouter-personne", "supprimer-personne"]
           }
         },
         {
@@ -152,7 +175,9 @@
                 "_type_": "Table",
                 "data": "/annuaire/personnes",
                 "send": "personne",
-                "receive": ["personne"]
+                "receive": ["personne"],
+                "toolbar": ["ajouter-personne", "supprimer-personne"],
+                "contextMenu": ["ajouter-personne", "supprimer-personne"]
               }
             },
             {

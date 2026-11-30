@@ -10,6 +10,7 @@ use egui::{Id, Layout, Role, Sense, UiBuilder};
 use egui_extras::{Column, TableBuilder};
 use ortelia_presentation::{TreeIntent, TreeRef, UiTexts};
 
+use crate::actions::ViewActions;
 use crate::rows::{self, Arrows};
 
 /// The height of a row, in points: that of a row of a table.
@@ -22,12 +23,19 @@ const TRIANGLE_WIDTH: f32 = 18.0;
 const UNFOLDED: &str = "⏷";
 const FOLDED: &str = "⏵";
 
+/// The identifier of the zone of focus of the tree of the view `view`: its shortcuts are read
+/// while it has the focus.
+pub(crate) fn focus_id(view: &str) -> Id {
+    rows::focus_id(Id::unique(("tree", view)))
+}
+
 /// Draws a tree view. Its rows are in a node of role `Tree` for the accessibility, where the
 /// tests look for them: the table of the persons shows the same names.
 pub(crate) fn draw_tree_view(
     ui: &mut egui::Ui,
     tree: TreeRef<'_>,
     texts: &UiTexts,
+    actions: &mut ViewActions<'_>,
 ) -> Vec<TreeIntent> {
     let builder = UiBuilder::new().accessibility_role(Role::Tree);
     ui.scope_builder(builder, |ui| {
@@ -36,13 +44,18 @@ pub(crate) fn draw_tree_view(
         // at the bottom of the view.
         egui::ScrollArea::horizontal()
             .auto_shrink(false)
-            .show(ui, |ui| draw_tree(ui, tree, texts))
+            .show(ui, |ui| draw_tree(ui, tree, texts, actions))
             .inner
     })
     .inner
 }
 
-fn draw_tree(ui: &mut egui::Ui, tree: TreeRef<'_>, texts: &UiTexts) -> Vec<TreeIntent> {
+fn draw_tree(
+    ui: &mut egui::Ui,
+    tree: TreeRef<'_>,
+    texts: &UiTexts,
+    actions: &mut ViewActions<'_>,
+) -> Vec<TreeIntent> {
     let id = Id::unique(("tree", tree.id()));
     let scroll_to = rows::scroll_target(ui, id, tree.cursor_moves(), || tree.cursor_row());
 
@@ -102,8 +115,14 @@ fn draw_tree(ui: &mut egui::Ui, tree: TreeRef<'_>, texts: &UiTexts) -> Vec<TreeI
             if response.double_clicked() {
                 intents.push(TreeIntent::Toggle { row: index });
             }
+            // The menu is computed for the selection that this right click gives.
+            if actions.context_menu(&response, Some(index)) {
+                clicked = true;
+                intents.push(TreeIntent::ContextClick { row: index });
+            }
         });
     });
+    clicked |= actions.context_menu_below_rows(ui);
     rows::register_focus(ui, focus_id, clicked);
     intents.extend(key_intents);
     intents

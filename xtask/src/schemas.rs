@@ -121,6 +121,7 @@ mod tests {
                 "model",
                 "sources",
                 "channels",
+                "actions",
                 "presentations",
                 "window"
             ]
@@ -141,6 +142,61 @@ mod tests {
         assert_eq!(keys(channel), ["id"]);
         assert_eq!(channel["required"], serde_json::json!(["id"]));
         assert_eq!(channel["additionalProperties"], false);
+    }
+
+    /// Scenario "Actions polymorphes": each kind of action is an object whose `_type_` is a
+    /// constant, with the common keys and its own.
+    #[test]
+    fn polymorphic_actions() {
+        let app = schema("app.schema.json");
+        let definitions = &app["definitions"];
+        assert_eq!(
+            app["properties"]["actions"]["items"]["$ref"],
+            "#/definitions/ActionDef"
+        );
+        let variants = definitions["ActionDef"]["oneOf"]
+            .as_array()
+            .expect("ActionDef");
+        let [create, delete] = &variants[..] else {
+            panic!("two variants of ActionDef")
+        };
+        assert_eq!(create["properties"]["_type_"]["const"], "Create");
+        assert_eq!(delete["properties"]["_type_"]["const"], "Delete");
+        assert_eq!(
+            keys(create),
+            [
+                "_type_",
+                "id",
+                "label",
+                "shortcut",
+                "owner",
+                "reference",
+                "class"
+            ]
+        );
+        assert_eq!(
+            create["required"],
+            serde_json::json!(["_type_", "id", "label", "owner", "reference"])
+        );
+        assert_eq!(keys(delete), ["_type_", "id", "label", "shortcut", "class"]);
+        assert_eq!(
+            delete["required"],
+            serde_json::json!(["_type_", "id", "label"])
+        );
+        for action in [create, delete] {
+            assert_eq!(action["additionalProperties"], false);
+            let properties = &action["properties"];
+            for key in ["id", "label"] {
+                assert_eq!(properties[key]["type"], "string", "{key}");
+            }
+            assert!(
+                properties["shortcut"]["type"]
+                    .as_array()
+                    .is_some_and(|types| types.contains(&Value::from("string"))),
+                "{}",
+                properties["shortcut"]
+            );
+        }
     }
 
     /// Scenario "Contenu polymorphe de la fenêtre": each variant is an object whose `_type_` is
@@ -223,10 +279,27 @@ mod tests {
                 "{value}"
             );
         };
-        assert_eq!(keys(table), ["_type_", "data", "send", "receive"]);
+        assert_eq!(
+            keys(table),
+            [
+                "_type_",
+                "data",
+                "send",
+                "receive",
+                "toolbar",
+                "contextMenu"
+            ]
+        );
         assert_eq!(
             keys(tree),
-            ["_type_", "data", "expandLevels", "send", "receive"]
+            [
+                "_type_",
+                "data",
+                "expandLevels",
+                "send",
+                "receive",
+                "contextMenu"
+            ]
         );
         for widget in [table, tree] {
             assert_eq!(widget["required"], serde_json::json!(["_type_", "data"]));
@@ -235,8 +308,11 @@ mod tests {
             optional_of(&properties["send"], "string");
             assert_eq!(properties["receive"]["type"], "array");
             assert_eq!(properties["receive"]["items"]["type"], "string");
+            assert_eq!(properties["contextMenu"]["type"], "array");
+            assert_eq!(properties["contextMenu"]["items"]["type"], "string");
         }
         optional_of(&tree["properties"]["expandLevels"], "integer");
+        assert_eq!(table["properties"]["toolbar"]["items"]["type"], "string");
         assert_eq!(keys(form), ["_type_", "class", "receive"]);
         assert_eq!(form["required"], serde_json::json!(["_type_"]));
         assert_eq!(keys(empty), ["_type_"]);

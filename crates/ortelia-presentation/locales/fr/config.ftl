@@ -60,6 +60,18 @@ config-field-pattern = présentation de `{ $class }` : { $location } : champ `{ 
 config-undeclared-label-language = labels : la langue `{ $lang }` n'est pas dans `languages`
 config-duplicate-label-group = labels : deux groupes pour la langue `{ $lang }`
 config-duplicate-label = labels : la clé `{ $key }` apparaît deux fois dans la langue `{ $lang }`
+config-duplicate-action = actions : deux actions ont l'identifiant `{ $id }`
+config-unknown-action-class = action `{ $action }` : aucune classe `{ $class }` dans le modèle
+config-unknown-action-reference = action `{ $action }` : `{ $reference }` n'est pas une référence de contenance de `{ $class }`
+config-abstract-action-class = action `{ $action }` : la classe `{ $class }` est abstraite, et ne peut pas être créée
+config-action-class-mismatch = action `{ $action }` : la classe `{ $class }` ne peut pas être contenue par la référence `{ $reference }`
+config-invalid-shortcut = action `{ $action }` : raccourci `{ $shortcut }` invalide (attendu : `Ctrl`, `Shift`, `Alt` dans cet ordre, puis une touche, séparés par `+`)
+config-reserved-shortcut = action `{ $action }` : le raccourci `{ $shortcut }` est pris par Ortelia
+config-unknown-action = vue `{ $view }` : aucune action `{ $action }` dans `actions`
+config-duplicate-widget-action = vue `{ $view }` : l'action `{ $action }` est citée deux fois dans la même liste
+config-table-action-mismatch = vue `{ $view }` : l'action `{ $action }` ne peut jamais s'appliquer à la liste de la table
+config-tree-action-hidden = vue `{ $view }` : l'action `{ $action }` crée dans une référence que l'arbre ne montre pas
+config-duplicate-shortcut = vue `{ $view }` : deux actions ont le raccourci `{ $shortcut }`
 
 ## Warnings
 

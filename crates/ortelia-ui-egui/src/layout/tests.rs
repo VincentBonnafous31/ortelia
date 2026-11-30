@@ -36,10 +36,11 @@ fn tile_of(filter: egui::Rect, counter: egui::Rect) -> egui::Rangef {
 
 /// The horizontal extent of the tile of the only table of the window.
 fn table_tile<State>(harness: &Harness<'_, State>) -> egui::Rangef {
-    tile_of(
-        filter_field(harness).rect(),
-        harness.get_by_label("10 / 10").rect(),
-    )
+    // The first widget on the left: the first button of the toolbar, or the filter field.
+    let first = harness
+        .query_by_role_and_label(Role::Button, "Ajouter une personne")
+        .map_or_else(|| filter_field(harness).rect(), |button| button.rect());
+    tile_of(first, harness.get_by_label("10 / 10").rect())
 }
 
 /// The middle of the separator on the right of the only table of the window: half the gap of

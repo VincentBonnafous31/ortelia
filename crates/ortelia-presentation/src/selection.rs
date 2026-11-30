@@ -11,6 +11,8 @@ use std::collections::HashSet;
 
 use ortelia_model::store::ObjectId;
 
+use crate::broker::Event;
+
 /// The rows shown by a widget, as the selection sees them.
 //
 // A trait object (`&dyn VisibleRows`) rather than a generic parameter, like a Java interface
@@ -21,6 +23,54 @@ pub(crate) trait VisibleRows {
     /// The row of `obj`, if it is shown. A walk of the rows: once per gesture, not at each
     /// frame.
     fn row_of(&self, obj: ObjectId) -> Option<usize>;
+}
+
+/// A selection, as an action sees it: the selection of a widget, or the object alone that a
+/// right click will select. Borrowed, without copy: computed at each frame for the toolbar.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Selected<'a> {
+    Set(&'a HashSet<ObjectId>),
+    One(ObjectId),
+}
+
+impl Selected<'_> {
+    pub(crate) fn len(&self) -> usize {
+        match self {
+            Selected::Set(set) => set.len(),
+            Selected::One(_) => 1,
+        }
+    }
+
+    pub(crate) fn contains(&self, obj: ObjectId) -> bool {
+        match self {
+            Selected::Set(set) => set.contains(&obj),
+            Selected::One(one) => *one == obj,
+        }
+    }
+
+    /// `true` if `f` holds for one object at least, without copy.
+    pub(crate) fn any(&self, f: impl Fn(ObjectId) -> bool) -> bool {
+        match self {
+            Selected::Set(set) => set.iter().any(|&obj| f(obj)),
+            Selected::One(one) => f(*one),
+        }
+    }
+
+    /// `true` if `f` holds for every object, without copy.
+    pub(crate) fn all(&self, f: impl Fn(ObjectId) -> bool) -> bool {
+        match self {
+            Selected::Set(set) => set.iter().all(|&obj| f(obj)),
+            Selected::One(one) => f(*one),
+        }
+    }
+
+    /// The objects, in no order.
+    pub(crate) fn objects(&self) -> Vec<ObjectId> {
+        match self {
+            Selected::Set(set) => set.iter().copied().collect(),
+            Selected::One(one) => vec![*one],
+        }
+    }
 }
 
 /// The selection of a widget of rows.
@@ -136,6 +186,41 @@ impl RowSelection {
         self.cursor = Some(obj);
         self.cursor_moves += 1;
         self.select(HashSet::from([obj]))
+    }
+
+    /// Selects `obj` alone, or nothing, after an action (the object created, or the one that
+    /// takes the place of the objects deleted): the interface scrolls to it. Unlike
+    /// [`RowSelection::select_only`], the widget sends the selection even if it did not change.
+    /// The event of the selection, to send.
+    pub(crate) fn set_only(&mut self, obj: Option<ObjectId>) -> Event {
+        self.anchor = obj;
+        self.cursor = obj;
+        self.cursor_moves += 1;
+        self.selected = obj.into_iter().collect();
+        Event::select(obj.into_iter().collect())
+    }
+
+    /// A right click on the row at `row`: the row alone if it is not selected, as by a click;
+    /// the selection as it is otherwise. `true` if the selection changed.
+    pub(crate) fn context_click(&mut self, rows: &dyn VisibleRows, row: usize) -> bool {
+        match rows.object_at(row) {
+            Some(obj) if !self.selected.contains(&obj) => self.click(rows, row, false, false),
+            _ => false,
+        }
+    }
+
+    /// The selection that a right click on the object `obj` gives: `obj` alone if it is not
+    /// selected, else the selection as it is.
+    pub(crate) fn after_context_click(&self, obj: Option<ObjectId>) -> Selected<'_> {
+        match obj {
+            Some(obj) if !self.selected.contains(&obj) => Selected::One(obj),
+            _ => Selected::Set(&self.selected),
+        }
+    }
+
+    /// The selection as it is.
+    pub(crate) fn current(&self) -> Selected<'_> {
+        Selected::Set(&self.selected)
     }
 
     /// The selection received from another widget: `objects`, the first of them the anchor and

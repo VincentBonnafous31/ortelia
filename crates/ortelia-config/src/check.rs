@@ -9,7 +9,7 @@ use ortelia_model::fragment::Shape;
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 
 use crate::app::{
-    Align, AppFile, ChannelDef, ColumnDef, ConfigError, ConfigWarning, Content,
+    ActionDef, Align, AppFile, ChannelDef, ColumnDef, ConfigError, ConfigWarning, Content,
     DEFAULT_EXPAND_LEVELS, Direction, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE,
     MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, PresentationDef, SortDef, SortOrder, SourceDef,
     SourceFormat, SplitDef, TreeChildDef, ViewDef, Widget, WindowDef,
@@ -17,6 +17,7 @@ use crate::app::{
 use crate::form::{CheckedGrid, check_form, form_label_keys};
 use crate::labels::{Labels, check_labels};
 use crate::pattern::DatePattern;
+use crate::shortcut::{SAVE_SHORTCUT, Shortcut};
 
 /// An application checked against its model, with names resolved to model identifiers.
 #[derive(Debug, Clone, PartialEq)]
@@ -36,6 +37,8 @@ pub struct CheckedApp {
     /// The routes of the events: for each channel, the widgets that send on it and those that
     /// receive it. In the order of `channels`.
     pub channels: Vec<CheckedChannel>,
+    /// The actions, in the order of `actions`; the views cite them by their index.
+    pub actions: Vec<CheckedAction>,
     /// What is odd but does not prevent the opening, in the order found.
     pub warnings: Vec<ConfigWarning>,
 }
@@ -77,6 +80,30 @@ impl TargetPath {
     fn contains(&self, other: &TargetPath) -> bool {
         other.refs.starts_with(&self.refs)
     }
+}
+
+/// An action, checked against the model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedAction {
+    pub id: String,
+    /// The key of its label.
+    pub label: String,
+    pub kind: CheckedActionKind,
+    pub shortcut: Option<Shortcut>,
+}
+
+/// What an action does, with its names resolved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckedActionKind {
+    /// Creates an object of `class`, concrete, in the containment reference `reference` of an
+    /// object of `owner` or of a subclass.
+    Create {
+        owner: ClassId,
+        reference: RefId,
+        class: ClassId,
+    },
+    /// Deletes the selected objects, all of `class` or of a subclass if given.
+    Delete { class: Option<ClassId> },
 }
 
 /// A channel, checked: the widgets that send on it and those that receive it. A widget is named
@@ -185,6 +212,8 @@ pub struct CheckedTreeView {
     pub class: ClassId,
     /// The number of levels unfolded when the application opens, 0 to 10.
     pub expand_levels: u32,
+    /// The actions of its context menu, indices in `CheckedApp::actions`, in their order.
+    pub context_menu: Vec<usize>,
 }
 
 /// A view that shows the objects of a list in a table.
@@ -195,6 +224,10 @@ pub struct CheckedTableView {
     pub data: Vec<RefId>,
     /// The class shown: the type of the list.
     pub class: ClassId,
+    /// The actions of its toolbar, indices in `CheckedApp::actions`, in their order.
+    pub toolbar: Vec<usize>,
+    /// The actions of its context menu, indices in `CheckedApp::actions`, in their order.
+    pub context_menu: Vec<usize>,
 }
 
 impl CheckedContent {
@@ -251,6 +284,52 @@ impl CheckedView {
     }
 }
 
+impl CheckedApp {
+    /// The presentation of `class`, or of its nearest super class that has one.
+    pub fn presentation_of(&self, model: &Model, class: ClassId) -> Option<&CheckedPresentation> {
+        nearest_presentation(&self.presentations, model, class)
+    }
+
+    /// The child references of an object of `class` in a tree, in their order: see
+    /// [`tree_children`].
+    pub fn tree_children(&self, model: &Model, class: ClassId) -> Vec<RefId> {
+        tree_children(&self.presentations, model, class)
+    }
+}
+
+/// The presentation of `class`, or of its nearest super class that has one.
+fn nearest_presentation<'a>(
+    presentations: &'a HashMap<ClassId, CheckedPresentation>,
+    model: &Model,
+    class: ClassId,
+) -> Option<&'a CheckedPresentation> {
+    // The class itself, then its ancestors, nearest first.
+    std::iter::once(class)
+        .chain(model.class(class).ancestors())
+        .find_map(|c| presentations.get(&c))
+}
+
+/// The child references of an object of `class` in a tree: those that the `tree` of its
+/// presentation (or of the nearest super class that has one) declares, or else all its
+/// containment references, inherited ones first. Shared by the check of the actions of a tree
+/// and by the tree of the presentation layer.
+pub fn tree_children(
+    presentations: &HashMap<ClassId, CheckedPresentation>,
+    model: &Model,
+    class: ClassId,
+) -> Vec<RefId> {
+    nearest_presentation(presentations, model, class)
+        .and_then(|presentation| presentation.tree.clone())
+        .unwrap_or_else(|| {
+            model
+                .class(class)
+                .references()
+                .iter()
+                .map(|r| r.id())
+                .collect()
+        })
+}
+
 impl AppFile {
     /// Checks the application against its model: the root must be a concrete class, each
     /// target a branch of the model, and each source must fill its own branch; the view, the
@@ -261,9 +340,11 @@ impl AppFile {
         let mut warnings = Vec::new();
         check_languages(&self.languages, &mut errors);
         // A set: each key of each language is looked up in it.
-        // The key of the title of the window may be free too.
+        // The key of the title of the window and those of the labels of the actions may be free
+        // too.
         let mut cited: HashSet<&str> = form_label_keys(&self.presentations).into_iter().collect();
         cited.extend(self.window.title.as_deref());
+        cited.extend(self.actions.iter().map(ActionDef::label));
         let labels = check_labels(
             &self.labels,
             &self.languages,
@@ -292,7 +373,21 @@ impl AppFile {
         let sources = check_sources(&self.sources, model, root, &mut errors);
         let presentations = check_presentations(&self.presentations, model, &mut errors);
         let mut channels = check_channels(&self.channels, &mut errors);
-        let window = check_window(&self.window, model, root, &mut channels, &mut errors);
+        let (actions, by_id) = check_actions(&self.actions, model, &mut errors);
+        let scope = ActionScope {
+            actions: &actions,
+            by_id,
+            presentations: &presentations,
+            root,
+        };
+        let window = check_window(
+            &self.window,
+            model,
+            root,
+            &mut channels,
+            &scope,
+            &mut errors,
+        );
         channel_warnings(&channels, &mut warnings);
 
         match (root, window) {
@@ -306,6 +401,7 @@ impl AppFile {
                 presentations,
                 window,
                 channels,
+                actions,
                 warnings,
             }),
             _ => Err(errors),
@@ -563,6 +659,7 @@ fn check_window(
     model: &Model,
     root: Option<ClassId>,
     channels: &mut [CheckedChannel],
+    scope: &ActionScope,
     errors: &mut Vec<ConfigError>,
 ) -> Option<CheckedWindow> {
     for (key, value) in [("width", window.width), ("height", window.height)] {
@@ -575,6 +672,7 @@ fn check_window(
     let mut seen = Seen {
         ids: Vec::new(),
         channels,
+        scope,
     };
     let content = check_content(&window.content, model, root, &mut seen, errors)?;
     Some(CheckedWindow {
@@ -591,6 +689,8 @@ struct Seen<'a> {
     ids: Vec<String>,
     /// The declared channels, whose senders and receivers are added view by view.
     channels: &'a mut [CheckedChannel],
+    /// The actions, which the widgets cite.
+    scope: &'a ActionScope<'a>,
 }
 
 /// Checks a content of the window and, for a split, its children, at any depth: the
@@ -612,7 +712,9 @@ fn check_content(
     match content {
         Content::View(view) => {
             check_widget_channels(&view.id, &view.widget, seen.channels, errors);
-            check_view(view, model, root, errors).map(CheckedContent::View)
+            let mut checked = check_view(view, model, root, errors);
+            check_widget_actions(view, checked.as_mut(), model, seen.scope, errors);
+            checked.map(CheckedContent::View)
         }
         Content::Split(split) => {
             check_split(split, model, root, seen, errors).map(CheckedContent::Split)
@@ -729,6 +831,7 @@ fn check_view(
                 data,
                 class,
                 expand_levels,
+                context_menu: Vec::new(),
             }))
         }
     };
@@ -806,6 +909,8 @@ fn check_table_data(
         id,
         class: last.target(),
         data,
+        toolbar: Vec::new(),
+        context_menu: Vec::new(),
     })
 }
 
@@ -995,4 +1100,268 @@ fn check_table(
         columns: checked,
         sort: criteria,
     })
+}
+
+/// The actions, as the check of the widgets sees them.
+struct ActionScope<'a> {
+    /// The actions checked without error, in the order of `actions`.
+    actions: &'a [CheckedAction],
+    /// For each identifier of `actions`, the index of its action in `actions`, or `None` if it
+    /// has an error (already reported).
+    by_id: HashMap<&'a str, Option<usize>>,
+    presentations: &'a HashMap<ClassId, CheckedPresentation>,
+    /// The class of the root, if it is correct.
+    root: Option<ClassId>,
+}
+
+/// Checks the actions against the model: each identifier once, the classes and the reference of
+/// a creation, the class of a deletion, the shortcut. Gives the actions checked without error,
+/// and, for each identifier, the index of its action among them (`None`: it has an error).
+fn check_actions<'a>(
+    defs: &'a [ActionDef],
+    model: &Model,
+    errors: &mut Vec<ConfigError>,
+) -> (Vec<CheckedAction>, HashMap<&'a str, Option<usize>>) {
+    let mut actions = Vec::new();
+    let mut by_id: HashMap<&str, Option<usize>> = HashMap::new();
+    for (index, def) in defs.iter().enumerate() {
+        let earlier = defs[..index].iter().filter(|d| d.id() == def.id()).count();
+        // Reported once, at the second declaration.
+        if earlier == 1 {
+            errors.push(ConfigError::DuplicateAction {
+                id: def.id().to_owned(),
+            });
+        }
+        if earlier > 0 {
+            continue;
+        }
+        let error_count = errors.len();
+        let kind = check_action_kind(def, model, errors);
+        let shortcut = def.shortcut().and_then(|text| match Shortcut::parse(text) {
+            None => {
+                errors.push(ConfigError::InvalidShortcut {
+                    action: def.id().to_owned(),
+                    shortcut: text.to_owned(),
+                });
+                None
+            }
+            Some(SAVE_SHORTCUT) => {
+                errors.push(ConfigError::ReservedShortcut {
+                    action: def.id().to_owned(),
+                    shortcut: text.to_owned(),
+                });
+                None
+            }
+            Some(shortcut) => Some(shortcut),
+        });
+        let checked = match kind {
+            Some(kind) if errors.len() == error_count => {
+                actions.push(CheckedAction {
+                    id: def.id().to_owned(),
+                    label: def.label().to_owned(),
+                    kind,
+                    shortcut,
+                });
+                Some(actions.len() - 1)
+            }
+            _ => None,
+        };
+        by_id.insert(def.id(), checked);
+    }
+    (actions, by_id)
+}
+
+/// Checks what an action does against the model. `None` if an error was found.
+fn check_action_kind(
+    def: &ActionDef,
+    model: &Model,
+    errors: &mut Vec<ConfigError>,
+) -> Option<CheckedActionKind> {
+    let action = def.id();
+    let class_id = |name: &str, errors: &mut Vec<ConfigError>| {
+        let class = model.class_id(name);
+        if class.is_none() {
+            errors.push(ConfigError::UnknownActionClass {
+                action: action.to_owned(),
+                class: name.to_owned(),
+            });
+        }
+        class
+    };
+    match def {
+        ActionDef::Delete(delete) => match &delete.class {
+            None => Some(CheckedActionKind::Delete { class: None }),
+            Some(name) => {
+                class_id(name, errors).map(|class| CheckedActionKind::Delete { class: Some(class) })
+            }
+        },
+        ActionDef::Create(create) => {
+            let owner = class_id(&create.owner, errors);
+            // The declared class is looked up even without owner, so that all the errors are
+            // reported.
+            let declared = create.class.as_ref().map(|name| class_id(name, errors));
+            let owner = owner?;
+            let declared = declared.map(|class| class.ok_or(())).transpose().ok()?;
+            let Some(reference) = model.class(owner).reference(&create.reference) else {
+                errors.push(ConfigError::UnknownActionReference {
+                    action: action.to_owned(),
+                    class: create.owner.clone(),
+                    reference: create.reference.clone(),
+                });
+                return None;
+            };
+            let target = model.reference(reference).target();
+            let class = declared.unwrap_or(target);
+            if !model.is_subclass_of(class, target) {
+                errors.push(ConfigError::ActionClassMismatch {
+                    action: action.to_owned(),
+                    class: model.class(class).name().to_owned(),
+                    reference: create.reference.clone(),
+                });
+                return None;
+            }
+            if model.class(class).is_abstract() {
+                errors.push(ConfigError::AbstractActionClass {
+                    action: action.to_owned(),
+                    class: model.class(class).name().to_owned(),
+                });
+                return None;
+            }
+            Some(CheckedActionKind::Create {
+                owner,
+                reference,
+                class,
+            })
+        }
+    }
+}
+
+/// Checks the actions that the widget of a view cites: each one declared, once per list, able
+/// to apply to the widget, and with a shortcut of its own among the actions of the widget. Fills
+/// the toolbar and the context menu of the checked view, if any.
+fn check_widget_actions(
+    view: &ViewDef,
+    checked: Option<&mut CheckedView>,
+    model: &Model,
+    scope: &ActionScope,
+    errors: &mut Vec<ConfigError>,
+) {
+    let id = view.id.as_str();
+    let toolbar = resolve_actions(id, view.widget.toolbar(), scope, errors);
+    let context_menu = resolve_actions(id, view.widget.context_menu(), scope, errors);
+
+    // The actions of the widget, each once, in the order of the toolbar then the menu.
+    let mut proposed: Vec<usize> = toolbar.clone();
+    proposed.extend(context_menu.iter().filter(|i| !toolbar.contains(i)));
+
+    // Can each action apply to the widget? Only when the view itself is correct.
+    if let Some(checked) = &checked {
+        for &index in &proposed {
+            let action = &scope.actions[index];
+            let error = || (id.to_owned(), action.id.clone());
+            match (checked, action.kind) {
+                (CheckedView::Table(table), kind) if !table_accepts(table, kind, model, scope) => {
+                    let (view, action) = error();
+                    errors.push(ConfigError::TableActionMismatch { view, action });
+                }
+                (
+                    CheckedView::Tree(_),
+                    CheckedActionKind::Create {
+                        owner, reference, ..
+                    },
+                ) if !tree_children(scope.presentations, model, owner).contains(&reference) => {
+                    let (view, action) = error();
+                    errors.push(ConfigError::TreeActionHidden { view, action });
+                }
+                _ => {}
+            }
+        }
+    }
+
+    // A shortcut once among the actions of the widget, reported once.
+    let mut shortcuts: Vec<Shortcut> = Vec::new();
+    let mut reported: Vec<Shortcut> = Vec::new();
+    for shortcut in proposed.iter().filter_map(|&i| scope.actions[i].shortcut) {
+        if !shortcuts.contains(&shortcut) {
+            shortcuts.push(shortcut);
+        } else if !reported.contains(&shortcut) {
+            reported.push(shortcut);
+            errors.push(ConfigError::DuplicateShortcut {
+                view: id.to_owned(),
+                shortcut: shortcut.to_string(),
+            });
+        }
+    }
+
+    match checked {
+        Some(CheckedView::Table(table)) => {
+            table.toolbar = toolbar;
+            table.context_menu = context_menu;
+        }
+        Some(CheckedView::Tree(tree)) => tree.context_menu = context_menu,
+        Some(CheckedView::Empty { .. } | CheckedView::Form { .. }) | None => {}
+    }
+}
+
+/// Resolves a list of actions of the widget of `view`: each one declared, and once. Gives the
+/// indices of the actions checked without error.
+fn resolve_actions(
+    view: &str,
+    names: &[String],
+    scope: &ActionScope,
+    errors: &mut Vec<ConfigError>,
+) -> Vec<usize> {
+    let mut indices = Vec::new();
+    for (position, name) in names.iter().enumerate() {
+        let earlier = names[..position].iter().filter(|n| *n == name).count();
+        // Reported once, at the second occurrence.
+        if earlier == 1 {
+            errors.push(ConfigError::DuplicateWidgetAction {
+                view: view.to_owned(),
+                action: name.clone(),
+            });
+        }
+        if earlier > 0 {
+            continue;
+        }
+        match scope.by_id.get(name.as_str()) {
+            None => errors.push(ConfigError::UnknownAction {
+                view: view.to_owned(),
+                action: name.clone(),
+            }),
+            // An action with an error, already reported.
+            Some(None) => {}
+            Some(&Some(index)) => indices.push(index),
+        }
+    }
+    indices
+}
+
+/// `true` if an action of kind `kind` can apply to the list of a table: a creation in its list,
+/// held by an object of the owner of the action; a deletion of a class related to the class of
+/// the list.
+fn table_accepts(
+    table: &CheckedTableView,
+    kind: CheckedActionKind,
+    model: &Model,
+    scope: &ActionScope,
+) -> bool {
+    match kind {
+        CheckedActionKind::Create {
+            owner, reference, ..
+        } => {
+            let list = *table.data.last().expect("at least one segment");
+            // The declared class of the object that holds the list: the type of the reference
+            // before the last one, or the class of the root.
+            let holder = match table.data.len() {
+                1 => scope.root,
+                n => Some(model.reference(table.data[n - 2]).target()),
+            };
+            list == reference && holder.is_some_and(|holder| model.is_subclass_of(holder, owner))
+        }
+        CheckedActionKind::Delete { class: None } => true,
+        CheckedActionKind::Delete { class: Some(class) } => {
+            model.is_subclass_of(class, table.class) || model.is_subclass_of(table.class, class)
+        }
+    }
 }

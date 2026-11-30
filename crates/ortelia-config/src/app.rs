@@ -9,7 +9,7 @@ use crate::form::{FormDef, TEXT_AREA_ROWS};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.10";
+pub const APP_FORMAT_VERSION: &str = "0.11";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -50,12 +50,99 @@ pub struct AppFile {
     /// receives some (`receive`).
     #[serde(default)]
     pub channels: Vec<ChannelDef>,
+    /// The actions that the widgets propose, in their toolbar or their context menu: create an
+    /// object, delete the selected objects.
+    #[serde(default)]
+    pub actions: Vec<ActionDef>,
     /// How the objects of a class are presented: their label, their table, their form, their
     /// children in a tree.
     #[serde(default)]
     pub presentations: Vec<PresentationDef>,
     /// The main window.
     pub window: WindowDef,
+}
+
+/// An action, chosen by `_type_`: defined once, cited by the widgets that propose it.
+//
+// Each variant repeats `id`, `label` and `shortcut` rather than sharing a flattened struct:
+// serde cannot combine `#[serde(flatten)]` with `deny_unknown_fields`. Like a sealed interface
+// in Java implemented by two records, with the common accessors below.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(tag = "_type_", deny_unknown_fields)]
+pub enum ActionDef {
+    /// Creates an empty object in a containment reference.
+    Create(CreateActionDef),
+    /// Deletes the selected objects, with their content.
+    Delete(DeleteActionDef),
+}
+
+impl ActionDef {
+    pub fn id(&self) -> &str {
+        match self {
+            ActionDef::Create(action) => &action.id,
+            ActionDef::Delete(action) => &action.id,
+        }
+    }
+
+    pub fn label(&self) -> &str {
+        match self {
+            ActionDef::Create(action) => &action.label,
+            ActionDef::Delete(action) => &action.label,
+        }
+    }
+
+    pub fn shortcut(&self) -> Option<&str> {
+        match self {
+            ActionDef::Create(action) => action.shortcut.as_deref(),
+            ActionDef::Delete(action) => action.shortcut.as_deref(),
+        }
+    }
+}
+
+/// An action that creates an empty object of a class in a containment reference. In a table,
+/// the reference is the list of the table; in a tree, the one of the selected object.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct CreateActionDef {
+    /// The identifier of the action, unique among the actions, cited by the widgets.
+    pub id: String,
+    /// The key of the label of the action (in `labels`), shown in the toolbar and the menus.
+    pub label: String,
+    /// The keyboard shortcut: modifiers `Ctrl`, `Shift`, `Alt`, optional and in this order, then
+    /// a key (`A` to `Z`, `0` to `9`, `F1` to `F12`, `Delete`, `Insert`), separated by `+`:
+    /// `Ctrl+N`, `Delete`.
+    #[serde(default)]
+    pub shortcut: Option<String>,
+    /// The class of the object that holds the reference, or one of its super classes.
+    pub owner: String,
+    /// The name of a containment reference of `owner`, inherited ones included.
+    pub reference: String,
+    /// The concrete class of the object created: the type of the reference or one of its
+    /// subclasses. By default, the type of the reference, which must then be concrete.
+    #[serde(default)]
+    pub class: Option<String>,
+}
+
+/// An action that deletes the selected objects, with their content.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct DeleteActionDef {
+    /// The identifier of the action, unique among the actions, cited by the widgets.
+    pub id: String,
+    /// The key of the label of the action (in `labels`), shown in the toolbar and the menus.
+    pub label: String,
+    /// The keyboard shortcut: modifiers `Ctrl`, `Shift`, `Alt`, optional and in this order, then
+    /// a key (`A` to `Z`, `0` to `9`, `F1` to `F12`, `Delete`, `Insert`), separated by `+`:
+    /// `Ctrl+N`, `Delete`.
+    #[serde(default)]
+    pub shortcut: Option<String>,
+    /// The class of the objects the action deletes, subclasses included. By default, any object
+    /// but the root.
+    #[serde(default)]
+    pub class: Option<String>,
 }
 
 /// The model of the application.
@@ -355,6 +442,23 @@ impl Widget {
             Widget::Empty(_) => &[],
         }
     }
+
+    /// The actions of the toolbar of the widget: only a table has one.
+    pub fn toolbar(&self) -> &[String] {
+        match self {
+            Widget::Table(table) => &table.toolbar,
+            Widget::Tree(_) | Widget::Empty(_) | Widget::Form(_) => &[],
+        }
+    }
+
+    /// The actions of the context menu of the widget: a table or a tree.
+    pub fn context_menu(&self) -> &[String] {
+        match self {
+            Widget::Table(table) => &table.context_menu,
+            Widget::Tree(tree) => &tree.context_menu,
+            Widget::Empty(_) | Widget::Form(_) => &[],
+        }
+    }
 }
 
 /// A table of the objects of a list, presented as their class says.
@@ -372,6 +476,14 @@ pub struct TableWidget {
     /// The channels whose selections the table receives, sent by other widgets.
     #[serde(default)]
     pub receive: Vec<String>,
+    /// The actions shown as buttons above the table, on the line of its filter: identifiers of
+    /// `actions`.
+    #[serde(default)]
+    pub toolbar: Vec<String>,
+    /// The actions of the menu opened by a right click: identifiers of `actions`. The menu shows
+    /// those that apply to the selection.
+    #[serde(default, rename = "contextMenu")]
+    pub context_menu: Vec<String>,
 }
 
 /// A tree of the objects, from a start object, along the containment: the children of an
@@ -393,6 +505,10 @@ pub struct TreeWidget {
     /// The channels whose selections the tree receives, sent by other widgets.
     #[serde(default)]
     pub receive: Vec<String>,
+    /// The actions of the menu opened by a right click: identifiers of `actions`. The menu shows
+    /// those that apply to the selection.
+    #[serde(default)]
+    pub context_menu: Vec<String>,
 }
 
 /// The options of an empty view: none.
@@ -616,6 +732,39 @@ pub enum ConfigError {
     DuplicateLabelGroup { lang: String },
     /// A key appears twice in the group of a language.
     DuplicateLabel { lang: String, key: String },
+    /// Two actions have the same identifier.
+    DuplicateAction { id: String },
+    /// An action names no class of the model (`owner` or `class`).
+    UnknownActionClass { action: String, class: String },
+    /// The reference of a creation is not a containment reference of its owner.
+    UnknownActionReference {
+        action: String,
+        class: String,
+        reference: String,
+    },
+    /// The class a creation would instantiate is abstract: the declared one, or the type of
+    /// the reference when none is declared.
+    AbstractActionClass { action: String, class: String },
+    /// The class of a creation is neither the type of the reference nor one of its subclasses.
+    ActionClassMismatch {
+        action: String,
+        class: String,
+        reference: String,
+    },
+    /// The shortcut of an action cannot be read.
+    InvalidShortcut { action: String, shortcut: String },
+    /// The shortcut of an action is taken by Ortelia.
+    ReservedShortcut { action: String, shortcut: String },
+    /// The widget of a view names an action not declared in `actions`.
+    UnknownAction { view: String, action: String },
+    /// The toolbar or the context menu of a widget names an action twice.
+    DuplicateWidgetAction { view: String, action: String },
+    /// An action proposed by a table could never apply to its list.
+    TableActionMismatch { view: String, action: String },
+    /// A creation proposed by a tree creates in a reference that the tree does not show.
+    TreeActionHidden { view: String, action: String },
+    /// Two actions proposed by the widget of a view have the same shortcut.
+    DuplicateShortcut { view: String, shortcut: String },
 }
 
 /// Something odd in `app.json` that does not prevent the opening.
@@ -918,6 +1067,61 @@ impl fmt::Display for ConfigError {
                     "labels: key `{key}` appears twice in the language `{lang}`"
                 )
             }
+            ConfigError::DuplicateAction { id } => {
+                write!(f, "actions: two actions have the identifier `{id}`")
+            }
+            ConfigError::UnknownActionClass { action, class } => {
+                write!(f, "action `{action}`: no class `{class}` in the model")
+            }
+            ConfigError::UnknownActionReference {
+                action,
+                class,
+                reference,
+            } => write!(
+                f,
+                "action `{action}`: `{reference}` is not a containment reference of `{class}`"
+            ),
+            ConfigError::AbstractActionClass { action, class } => write!(
+                f,
+                "action `{action}`: class `{class}` is abstract, and cannot be created"
+            ),
+            ConfigError::ActionClassMismatch {
+                action,
+                class,
+                reference,
+            } => write!(
+                f,
+                "action `{action}`: class `{class}` cannot be held by the reference `{reference}`"
+            ),
+            ConfigError::InvalidShortcut { action, shortcut } => write!(
+                f,
+                "action `{action}`: invalid shortcut `{shortcut}` (expected `Ctrl`, `Shift`, \
+                 `Alt` in this order, then a key, separated by `+`)"
+            ),
+            ConfigError::ReservedShortcut { action, shortcut } => write!(
+                f,
+                "action `{action}`: shortcut `{shortcut}` is taken by Ortelia"
+            ),
+            ConfigError::UnknownAction { view, action } => {
+                write!(f, "view `{view}`: no action `{action}` in `actions`")
+            }
+            ConfigError::DuplicateWidgetAction { view, action } => write!(
+                f,
+                "view `{view}`: the action `{action}` is cited twice in the same list"
+            ),
+            ConfigError::TableActionMismatch { view, action } => write!(
+                f,
+                "view `{view}`: the action `{action}` can never apply to the list of the table"
+            ),
+            ConfigError::TreeActionHidden { view, action } => write!(
+                f,
+                "view `{view}`: the action `{action}` creates in a reference that the tree does \
+                 not show"
+            ),
+            ConfigError::DuplicateShortcut { view, shortcut } => write!(
+                f,
+                "view `{view}`: two actions have the shortcut `{shortcut}`"
+            ),
         }
     }
 }

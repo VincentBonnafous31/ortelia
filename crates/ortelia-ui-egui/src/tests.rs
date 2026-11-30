@@ -153,6 +153,11 @@ impl eframe::App for Recorder {
     }
 }
 
+/// The intents recorded since the last call.
+pub(crate) fn take_intents(harness: &mut Harness<'_, Recorder>) -> Vec<Intent> {
+    std::mem::take(&mut harness.state_mut().intents)
+}
+
 /// `state`, an application of the persons, the person `name` selected in its table
 /// `personnes` by the intent of a click on her row: its form view `proprietes` shows her, through
 /// the channel of the table.

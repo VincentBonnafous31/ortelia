@@ -52,7 +52,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.10", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.11", "id": "test", "name": "Test", "languages": ["fr"],
              "model": {{ "files": ["m.model.json"], "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -82,7 +82,7 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.10",
+  "formatVersion": "0.11",
   "id": "a",
   "name": "A",
   "model": { "files": ["m.model.json"], "root": "Racine" },
@@ -173,7 +173,8 @@ fn application_of_the_directory() {
                 data: "/".into(),
                 expand_levels: Some(2),
                 send: Some("personne".into()),
-                receive: vec!["personne".into()]
+                receive: vec!["personne".into()],
+                context_menu: vec!["ajouter-personne".into(), "supprimer-personne".into()]
             }),
         })
     );
@@ -192,7 +193,9 @@ fn application_of_the_directory() {
                 widget: Widget::Table(TableWidget {
                     data: "/annuaire/personnes".into(),
                     send: Some("personne".into()),
-                    receive: vec!["personne".into()]
+                    receive: vec!["personne".into()],
+                    toolbar: vec!["ajouter-personne".into(), "supprimer-personne".into()],
+                    context_menu: vec!["ajouter-personne".into(), "supprimer-personne".into()]
                 }),
             }),
             Content::View(ViewDef {
@@ -262,7 +265,7 @@ fn application_of_the_directory() {
     assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
 }
 
-// --- Format 0.10: languages, window, content, presentations, labels ---
+// --- Format 0.11: languages, window, content, presentations, labels ---
 
 /// `VALID` with `languages` replaced.
 fn with_languages(languages: &str) -> String {
@@ -395,7 +398,9 @@ fn table_view() {
             widget: Widget::Table(TableWidget {
                 data: "/annuaire/personnes".into(),
                 send: None,
-                receive: vec![]
+                receive: vec![],
+                toolbar: vec![],
+                context_menu: vec![]
             }),
         })
     );
@@ -1401,7 +1406,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.10", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.11", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1413,16 +1418,16 @@ fn malformed_file() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.10\"", "\"0.9\"")).expect_err("0.9");
+    let error = AppFile::parse(&VALID.replace("\"0.11\"", "\"0.10\"")).expect_err("0.10");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.9".into()
+            found: "0.10".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.9`") && message.contains("`0.10`"),
+        message.contains("`0.10`") && message.contains("`0.11`"),
         "{message}"
     );
 }
@@ -1431,7 +1436,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.10\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.11\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,
@@ -2597,7 +2602,8 @@ fn tree_view() {
             data: "/".into(),
             expand_levels: Some(2),
             send: None,
-            receive: vec![]
+            receive: vec![],
+            context_menu: vec![]
         })
     );
     let model = directory_model();
@@ -2608,7 +2614,8 @@ fn tree_view() {
             id: "arbre".into(),
             data: vec![],
             class: model.class_id("Racine").expect("Racine"),
-            expand_levels: 2
+            expand_levels: 2,
+            context_menu: vec![]
         })
     );
 }

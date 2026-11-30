@@ -1,7 +1,7 @@
 //! Layer 1: the format of `app.json`, the definition of an application.
 //!
 //! Depends only on `ortelia-model`. Two steps, as for a model file:
-//! - [`AppFile::parse`] reads the file (format 0.10), and refuses a malformed one;
+//! - [`AppFile::parse`] reads the file (format 0.11), and refuses a malformed one;
 //! - [`AppFile::check`] checks it against its model (the languages, the class of the root, the
 //!   branch of each source, the presentations and their forms, the splits and views of the
 //!   window, the labels) before any data is read, and gives a [`CheckedApp`], resolved to model
@@ -13,18 +13,20 @@ mod form;
 mod labels;
 mod message;
 mod pattern;
+mod shortcut;
 
 pub use app::{
-    APP_FORMAT_VERSION, Align, AppFile, ChannelDef, ColumnDef, ConfigError, ConfigWarning, Content,
-    DEFAULT_EXPAND_LEVELS, Direction, EmptyWidget, FormWidget, LabelDef, LabelEntry, LabelGroup,
-    MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE,
-    ModelSection, PresentationDef, SortDef, SortOrder, SourceDef, SourceFormat, SplitDef, TableDef,
-    TableWidget, TreeChildDef, TreeDef, TreeWidget, ViewDef, Widget, WindowDef,
+    APP_FORMAT_VERSION, ActionDef, Align, AppFile, ChannelDef, ColumnDef, ConfigError,
+    ConfigWarning, Content, CreateActionDef, DEFAULT_EXPAND_LEVELS, DeleteActionDef, Direction,
+    EmptyWidget, FormWidget, LabelDef, LabelEntry, LabelGroup, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS,
+    MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, ModelSection, PresentationDef, SortDef,
+    SortOrder, SourceDef, SourceFormat, SplitDef, TableDef, TableWidget, TreeChildDef, TreeDef,
+    TreeWidget, ViewDef, Widget, WindowDef,
 };
 pub use check::{
-    CheckedApp, CheckedChannel, CheckedColumn, CheckedContent, CheckedPresentation, CheckedSource,
-    CheckedSplit, CheckedTable, CheckedTableView, CheckedTreeView, CheckedView, CheckedWindow,
-    TargetPath,
+    CheckedAction, CheckedActionKind, CheckedApp, CheckedChannel, CheckedColumn, CheckedContent,
+    CheckedPresentation, CheckedSource, CheckedSplit, CheckedTable, CheckedTableView,
+    CheckedTreeView, CheckedView, CheckedWindow, TargetPath, tree_children,
 };
 pub use form::{
     CellDef, CheckedCell, CheckedElement, CheckedField, CheckedGrid, CheckedWidget,
@@ -34,6 +36,7 @@ pub use form::{
 };
 pub use labels::Labels;
 pub use pattern::{DatePattern, Field, PatternError, PatternItem};
+pub use shortcut::{SAVE_SHORTCUT, Shortcut, ShortcutKey};
 
 /// One example of each error, warning and diagnostic of this crate that can be shown, for the
 /// tests of the catalogs in ortelia-presentation (feature `test-support`).

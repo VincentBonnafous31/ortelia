@@ -168,6 +168,45 @@ fn date_picker() {
     harness.snapshot("date_picker");
 }
 
+/// The dialog that confirms a deletion: in the state of the snapshot `form`, the action
+/// `supprimer-personne` asked by the table. The title, the text with the name of Dupont, and
+/// the buttons Supprimer and Annuler.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn delete_confirmation() {
+    let _lock = lock_app_tests();
+    let mut state = form_state();
+    state.dispatch(Intent::action("personnes", "supprimer-personne"));
+    assert!(state.dialog().is_some());
+    let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.snapshot("delete_confirmation");
+}
+
+/// The context menu of the directory in the tree, opened by a right click on its row: the
+/// directory selected, and the only entry `Ajouter une personne`, with its shortcut.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn tree_context_menu() {
+    use egui_kittest::kittest::Queryable as _;
+    let _lock = lock_app_tests();
+    let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(directory()));
+    harness.run();
+    harness
+        .get_by_role(egui::Role::Tree)
+        .get_by_label("Annuaire")
+        .click_secondary();
+    harness.run();
+    harness.run();
+    harness.snapshot("tree_context_menu");
+}
+
 /// The dialog of an application that could not be opened, with two errors fixed here (not
 /// those of a real file: the image does not change with the messages of the lower layers).
 #[test]

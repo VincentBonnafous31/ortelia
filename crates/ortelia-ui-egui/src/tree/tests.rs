@@ -102,7 +102,10 @@ fn long_label_not_cut() {
     );
     harness.run();
     let label = row(&harness, long).rect();
-    let table = crate::tests::filter_field(&harness).rect();
+    // The first widget of the table view: the first button of its toolbar.
+    let table = harness
+        .get_by_role_and_label(Role::Button, "Ajouter une personne")
+        .rect();
     assert!(label.right() > table.left(), "{label:?} {table:?}");
 }
 

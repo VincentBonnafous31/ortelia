@@ -321,6 +321,8 @@ impl Context<'_, '_> {
                 },
                 target,
                 many: reference.upper_bound != 1,
+                // -1 (unbounded) does not convert; the bounds were checked above.
+                upper_bound: usize::try_from(reference.upper_bound).ok(),
             });
         }
         Ok(Layout {

@@ -16,6 +16,7 @@
 //! selection gives an [`Event`], which the broker delivers.
 
 use std::cmp::Ordering;
+use std::collections::HashSet;
 
 use ortelia_config::{
     Align, CheckedApp, CheckedColumn, CheckedTableView, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH,
@@ -30,7 +31,7 @@ use crate::broker::Event;
 use crate::fold::{fold, fold_into};
 use crate::format::{Cell, Conventions, ValueFormat, default_align, default_width};
 use crate::labels::{LabelLookup, with_unit};
-use crate::selection::{RowSelection, VisibleRows};
+use crate::selection::{RowSelection, Selected, VisibleRows};
 use crate::session::{ColumnSession, SortSession, TableSession};
 use crate::{nearest_presentation, object_at_path};
 
@@ -66,6 +67,9 @@ pub enum TableIntent {
     SelectNext,
     /// The arrow up: the row shown before the current row.
     SelectPrevious,
+    /// A right click on the row at `row` (shown): the row alone if it is not selected, as by a
+    /// click; the selection as it is otherwise. The interface opens the context menu.
+    ContextClick { row: usize },
 }
 
 /// A column of a table.
@@ -119,6 +123,9 @@ pub struct TableView {
 
     /// The objects selected, shown or hidden by the filter, the anchor and the current row.
     selection: RowSelection,
+    /// The actions of the toolbar and of the context menu, indices in `CheckedApp::actions`.
+    toolbar: Vec<usize>,
+    context_menu: Vec<usize>,
 
     // --- Indexes ---
     revision: Option<u64>,
@@ -189,6 +196,8 @@ impl TableView {
             filter: String::new(),
             layout: 0,
             selection: RowSelection::default(),
+            toolbar: view.toolbar.clone(),
+            context_menu: view.context_menu.clone(),
             revision: None,
             base: Vec::new(),
             holder: None,
@@ -281,6 +290,7 @@ impl TableView {
             }
             TableIntent::SelectNext => self.selection.step(&rows, true),
             TableIntent::SelectPrevious => self.selection.step(&rows, false),
+            TableIntent::ContextClick { row } => self.selection.context_click(&rows, row),
             TableIntent::SortBy { column, add } => {
                 if let Some(attr) = self.columns.get(column).map(|c| c.attr) {
                     self.sort_by(attr, add);
@@ -456,6 +466,64 @@ impl TableView {
             table: self,
             store: document.store(),
         }
+    }
+
+    // --- Actions (module `actions`) ---
+
+    /// The containment references from the root to the list.
+    pub(crate) fn data(&self) -> &[RefId] {
+        &self.data
+    }
+
+    /// The actions of the toolbar, indices in `CheckedApp::actions`.
+    pub(crate) fn toolbar(&self) -> &[usize] {
+        &self.toolbar
+    }
+
+    /// The actions of the context menu, indices in `CheckedApp::actions`.
+    pub(crate) fn context_menu(&self) -> &[usize] {
+        &self.context_menu
+    }
+
+    /// The selection, as an action sees it.
+    pub(crate) fn selected(&self) -> Selected<'_> {
+        self.selection.current()
+    }
+
+    /// The selection that a right click on the row `row` (shown) will give; `None` for a click
+    /// outside the rows: the selection as it is.
+    pub(crate) fn selected_after_context_click(&self, row: Option<usize>) -> Selected<'_> {
+        let obj = row.and_then(|row| self.shown().object_at(row));
+        self.selection.after_context_click(obj)
+    }
+
+    /// An object was created in the list by an action of the table: the filter is cleared, so
+    /// that its row is shown, and it becomes the selection, which scrolls to it. The event of
+    /// the selection.
+    pub(crate) fn created(&mut self, obj: ObjectId) -> Event {
+        self.filter.clear();
+        self.selection.set_only(Some(obj))
+    }
+
+    /// The object that takes the place of the objects `deleted`, before their deletion: the
+    /// first row shown after the last row deleted, else the last row shown before it, else none.
+    /// In O(rows shown).
+    pub(crate) fn replacement(&self, deleted: &HashSet<ObjectId>) -> Option<ObjectId> {
+        let shown = self.shown();
+        let last = (0..self.rows.len()).rev().find(|&row| {
+            shown
+                .object_at(row)
+                .is_some_and(|obj| deleted.contains(&obj))
+        })?;
+        let kept = |row: usize| shown.object_at(row).filter(|obj| !deleted.contains(obj));
+        (last + 1..self.rows.len())
+            .find_map(kept)
+            .or_else(|| (0..last).rev().find_map(kept))
+    }
+
+    /// Selects `obj` alone, or nothing, after a deletion. The event of the selection.
+    pub(crate) fn select_after_deletion(&mut self, obj: Option<ObjectId>) -> Event {
+        self.selection.set_only(obj)
     }
 
     fn sort_rows(&mut self, store: &Store) {

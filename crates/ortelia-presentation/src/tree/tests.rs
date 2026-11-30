@@ -187,7 +187,7 @@ fn children_deduced() {
 /// An application of the network model, from its example file, whose window is the tree view
 /// `arbre` from the root, three levels unfolded; with the given presentations.
 fn network(presentations: Json) -> (TempDir, AppState) {
-    let app = json!({ "formatVersion": "0.10", "id": "r", "name": "R", "languages": ["fr"],
+    let app = json!({ "formatVersion": "0.11", "id": "r", "name": "R", "languages": ["fr"],
         "model": { "files": ["reseau.model.json"], "root": "Reseau" },
         "sources": [ { "id": "r", "format": "json", "file": "reseau.json", "target": "/" } ],
         "presentations": presentations,
