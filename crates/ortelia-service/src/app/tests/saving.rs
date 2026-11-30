@@ -191,3 +191,65 @@ fn read_only_folder() {
     assert_eq!(names, ["annuaire.model.json", "app.json", "personnes.json"]);
     assert_eq!(context.modified_sources(), [0]);
 }
+
+/// Deletes the directory, which holds the branch of the source `personnes`, in one transaction.
+fn delete_directory(context: &mut AppContext) {
+    let directory = child(
+        context.document().store(),
+        context.document().root(),
+        "annuaire",
+    );
+    context
+        .document_mut()
+        .edit()
+        .delete(directory)
+        .expect("delete");
+}
+
+/// The text of the file of the persons, without its blanks.
+fn persons_file(dir: &TempDir) -> String {
+    let text = fs::read_to_string(dir.path().join("personnes.json")).expect("read");
+    text.split_whitespace().collect()
+}
+
+/// Scenario "Annuaire supprimé": the source is modified, written as an empty list, and the
+/// directory read back has no person.
+#[test]
+fn directory_deleted() {
+    let _lock = lock();
+    let dir = directory();
+    let mut context = open(&dir);
+    delete_directory(&mut context);
+    assert_eq!(context.modified_sources(), [0]);
+    assert_eq!(context.save(0), Ok(0));
+    assert_eq!(persons_file(&dir), "[]");
+    assert!(context.modified_sources().is_empty());
+    let again = open(&dir);
+    assert!(persons(&again).is_empty());
+}
+
+/// Scenario "Personne ajoutée puis annuaire supprimé".
+#[test]
+fn person_added_then_directory_deleted() {
+    let _lock = lock();
+    let dir = directory();
+    let mut context = open(&dir);
+    let store = context.document().store();
+    let directory = child(store, context.document().root(), "annuaire");
+    let model = store.model();
+    let personnes = model
+        .class(store.class_of(directory))
+        .reference("personnes")
+        .expect("personnes");
+    let personne = model.class_id("Personne").expect("Personne");
+    context
+        .document_mut()
+        .edit()
+        .create_child(directory, personnes, Position::End, personne)
+        .expect("create");
+    delete_directory(&mut context);
+    assert_eq!(context.modified_sources(), [0]);
+    assert_eq!(context.save(0), Ok(0));
+    assert_eq!(persons_file(&dir), "[]");
+    assert!(context.modified_sources().is_empty());
+}

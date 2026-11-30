@@ -61,6 +61,17 @@ impl Message<'static> {
                 source: "personnes",
                 count: 5,
             },
+            Message::DeleteTitle,
+            Message::DeleteButton,
+            Message::DeleteOne { label: "Dupont" },
+            Message::DeleteOneWithContent { label: "Annuaire" },
+            Message::DeleteMany { count: 3 },
+            Message::DeleteManyWithContent { count: 2 },
+            Message::KeyCtrl,
+            Message::KeyShift,
+            Message::KeyAlt,
+            Message::KeyDelete,
+            Message::KeyInsert,
         ]
     }
 }

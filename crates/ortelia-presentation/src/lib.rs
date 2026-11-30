@@ -9,6 +9,7 @@
 //! [`AppState::dispatch`] of each intent. Reading and writing apart: the interface never holds
 //! a reference to the state while changing it, which is what the borrow checker of Rust asks.
 
+mod actions;
 pub mod broker;
 pub mod fold;
 pub mod form;
@@ -30,6 +31,7 @@ use ortelia_config::{MAX_WINDOW_SIZE, MIN_WINDOW_SIZE};
 use ortelia_model::message::{ToUserMessage, UserMessage};
 use ortelia_service::app::{AppContext, OpenError, SaveError, SourceError, SourceStatus};
 
+pub use actions::{ActionItem, ActionShortcut};
 pub use broker::{Event, EventKind};
 pub use form::{
     CalendarDay, CalendarViewModel, FieldCell, FieldKind, FieldValue, FormCell, FormGrid,
@@ -40,7 +42,9 @@ pub use grid::{ColumnWidths, Grid, Placement};
 pub use layout::{LayoutNode, SplitNode, ViewNode};
 // Re-exported, so that the user interfaces need not depend on `ortelia-config` nor on
 // `ortelia-model`.
-pub use ortelia_config::{Align, Direction, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH};
+pub use ortelia_config::{
+    Align, Direction, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, Shortcut, ShortcutKey,
+};
 pub use ortelia_model::document::OwnedValue;
 pub use ortelia_model::metamodel::AttrId;
 pub use ortelia_model::store::ObjectId;
@@ -77,10 +81,7 @@ pub(crate) fn nearest_presentation<'a>(
     model: &ortelia_model::metamodel::Model,
     class: ortelia_model::metamodel::ClassId,
 ) -> Option<&'a ortelia_config::CheckedPresentation> {
-    // The class itself, then its ancestors, nearest first.
-    std::iter::once(class)
-        .chain(model.class(class).ancestors())
-        .find_map(|c| app.presentations.get(&c))
+    app.presentation_of(model, class)
 }
 
 /// The title of the window when no application could be opened.
@@ -135,6 +136,9 @@ pub struct UiTexts {
     pub title_save_failed: String,
     pub title_unsaved_changes: String,
     pub text_unsaved_changes: String,
+    /// The title of the dialog that confirms a deletion, and its button.
+    pub title_delete: String,
+    pub button_delete: String,
 }
 
 impl UiTexts {
@@ -170,6 +174,8 @@ impl UiTexts {
             title_save_failed: text(Message::SaveFailed),
             title_unsaved_changes: text(Message::UnsavedChanges),
             text_unsaved_changes: text(Message::UnsavedChangesText),
+            title_delete: text(Message::DeleteTitle),
+            button_delete: text(Message::DeleteButton),
         }
     }
 }
@@ -208,6 +214,12 @@ pub enum Intent {
     SplitResized { split: String, shares: Vec<f32> },
     /// The user chose a language: a code of `languages`.
     SetLanguage(String),
+    /// Runs the action `action` (its identifier) of the widget of the view `view`: a button of
+    /// the toolbar, an entry of the context menu, a shortcut. Nothing over a dialog, nor if the
+    /// action does not apply.
+    Action { view: String, action: String },
+    /// The answer Supprimer of the dialog of a deletion; Annuler is [`Intent::CloseDialog`].
+    ConfirmDelete,
 }
 
 impl Intent {
@@ -341,6 +353,8 @@ enum DialogKind {
     SaveFailed,
     /// The window was asked to close with unsaved changes.
     UnsavedChanges,
+    /// An action asks to delete objects: the deletion waits for the answer.
+    ConfirmDelete,
 }
 
 /// The state of the application shown by the user interface.
@@ -379,6 +393,10 @@ pub struct AppState {
     reported_size: Option<(f32, f32)>,
     /// The session state file, for an application opened with its session state.
     session_file: Option<PathBuf>,
+    /// The deletion that waits for the answer of its dialog, and the text of the dialog, in the
+    /// language of the texts.
+    pending_deletion: Option<actions::PendingDeletion>,
+    deletion_lines: Vec<String>,
 }
 
 #[derive(Debug)]
@@ -405,6 +423,8 @@ struct OpenedApp {
     /// The revision of the document at which `modified` was last computed false: the journal is
     /// read again only for a new revision.
     checked_at: u64,
+    /// The actions of `app.json`, by their index in `CheckedApp::actions`, with their texts.
+    actions: Vec<actions::Action>,
 }
 
 impl AppState {
@@ -603,6 +623,7 @@ impl AppState {
         let mut lookup = LabelLookup::new(&app.labels, model, &initial.language);
         let layout = LayoutNode::build(app, &app.window.content, model, &mut lookup);
         let title = window_title(app, &mut lookup);
+        let actions = actions::Action::all(app, &mut lookup);
         let missing_labels = lookup.missing().to_vec();
 
         let window = &app.window;
@@ -626,6 +647,7 @@ impl AppState {
             title,
             modified: false,
             checked_at: 0,
+            actions,
         };
         let mut state = AppState::new(window, Some(opened), None, text_language);
         if sources_failed {
@@ -660,6 +682,8 @@ impl AppState {
             quit_requested: false,
             reported_size: None,
             session_file: None,
+            pending_deletion: None,
+            deletion_lines: Vec::new(),
         };
         state.refresh_texts();
         state
@@ -671,6 +695,10 @@ impl AppState {
     fn refresh_texts(&mut self) {
         let language = self.text_language;
         self.texts = UiTexts::new(&self.catalog, language);
+        if let Some(app) = &mut self.app {
+            actions::Action::retext(&mut app.actions, &self.catalog, language);
+        }
+        self.deletion_lines = self.deletion_text().into_iter().collect();
         // Only the catalog is borrowed by the closure: the other fields stay free.
         let catalog = &self.catalog;
         let text = |message: Message<'_>| catalog.text(language, &message);
@@ -932,6 +960,14 @@ impl AppState {
                     DialogButton::new(&texts.button_cancel, Intent::CloseDialog),
                 ],
             ),
+            DialogKind::ConfirmDelete => (
+                &texts.title_delete,
+                &self.deletion_lines,
+                vec![
+                    DialogButton::new(&texts.button_delete, Intent::ConfirmDelete),
+                    DialogButton::new(&texts.button_cancel, Intent::CloseDialog),
+                ],
+            ),
         };
         let others = lines.len().saturating_sub(MAX_DIALOG_LINES);
         Some(DialogViewModel {
@@ -1039,9 +1075,13 @@ impl AppState {
                 // unapplied changes is not stored, and closes by one of its answers only.
                 if self.dialog != Some(DialogKind::OpenFailed) {
                     self.dialog = None;
+                    self.pending_deletion = None;
+                    self.deletion_lines.clear();
                 }
             }
             Intent::SetLanguage(language) => self.set_language(&language),
+            Intent::Action { view, action } => self.run_action(&view, &action),
+            Intent::ConfirmDelete => self.confirm_deletion(),
             Intent::Quit => self.quit_requested = true,
             Intent::Save => {
                 // Not over a dialog: the interface draws none of its entries then.
@@ -1161,6 +1201,7 @@ impl AppState {
             .layout
             .relabel(app, model, opened.context.document().store(), &mut lookup);
         opened.title = window_title(app, &mut lookup);
+        actions::Action::relabel(&mut opened.actions, app, &mut lookup);
         // The missing labels of the new language replace those of the previous one.
         opened.missing_labels = lookup.missing().to_vec();
         self.text_language = TextLanguage::of(language);

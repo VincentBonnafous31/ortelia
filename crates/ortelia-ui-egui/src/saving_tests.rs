@@ -11,7 +11,7 @@ use tempfile::TempDir;
 use crate::OrteliaApp;
 use crate::tests::{
     Recorder, WINDOW, directory_copy, dispatcher_of, field_intent, lock_app_tests, recorder_of,
-    show,
+    show, take_intents,
 };
 
 /// The directory of a copy, opened: nothing is written in `examples/`.
@@ -40,11 +40,6 @@ const SAVE_ENTRY: &str = "Enregistrer Ctrl+S";
 /// A harness of the size of the window that records the intents of `state`.
 fn recorder(state: AppState) -> Harness<'static, Recorder> {
     recorder_of(Harness::builder().with_size(WINDOW), state)
-}
-
-/// The intents recorded since the last call.
-fn take_intents(harness: &mut Harness<'_, Recorder>) -> Vec<Intent> {
-    std::mem::take(&mut harness.state_mut().intents)
 }
 
 /// Scenario "Ctrl+S".

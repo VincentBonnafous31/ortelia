@@ -45,6 +45,13 @@
         "$ref": "#/definitions/ChannelDef"
       }
     },
+    "actions": {
+      "description": "The actions that the widgets propose, in their toolbar or their context menu: create an\nobject, delete the selected objects.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ActionDef"
+      }
+    },
     "presentations": {
       "description": "How the objects of a class are presented: their label, their table, their form, their\nchildren in a tree.",
       "type": "array",
@@ -177,6 +184,101 @@
       "additionalProperties": false,
       "required": [
         "id"
+      ]
+    },
+    "ActionDef": {
+      "description": "An action, chosen by `_type_`: defined once, cited by the widgets that propose it.",
+      "oneOf": [
+        {
+          "description": "Creates an empty object in a containment reference.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Create"
+            },
+            "id": {
+              "description": "The identifier of the action, unique among the actions, cited by the widgets.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The key of the label of the action (in `labels`), shown in the toolbar and the menus.",
+              "type": "string"
+            },
+            "shortcut": {
+              "description": "The keyboard shortcut: modifiers `Ctrl`, `Shift`, `Alt`, optional and in this order, then\na key (`A` to `Z`, `0` to `9`, `F1` to `F12`, `Delete`, `Insert`), separated by `+`:\n`Ctrl+N`, `Delete`.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "owner": {
+              "description": "The class of the object that holds the reference, or one of its super classes.",
+              "type": "string"
+            },
+            "reference": {
+              "description": "The name of a containment reference of `owner`, inherited ones included.",
+              "type": "string"
+            },
+            "class": {
+              "description": "The concrete class of the object created: the type of the reference or one of its\nsubclasses. By default, the type of the reference, which must then be concrete.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "id",
+            "label",
+            "owner",
+            "reference"
+          ]
+        },
+        {
+          "description": "Deletes the selected objects, with their content.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Delete"
+            },
+            "id": {
+              "description": "The identifier of the action, unique among the actions, cited by the widgets.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The key of the label of the action (in `labels`), shown in the toolbar and the menus.",
+              "type": "string"
+            },
+            "shortcut": {
+              "description": "The keyboard shortcut: modifiers `Ctrl`, `Shift`, `Alt`, optional and in this order, then\na key (`A` to `Z`, `0` to `9`, `F1` to `F12`, `Delete`, `Insert`), separated by `+`:\n`Ctrl+N`, `Delete`.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "class": {
+              "description": "The class of the objects the action deletes, subclasses included. By default, any object\nbut the root.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "id",
+            "label"
+          ]
+        }
       ]
     },
     "PresentationDef": {
@@ -913,6 +1015,22 @@
                 "type": "string"
               },
               "default": []
+            },
+            "toolbar": {
+              "description": "The actions shown as buttons above the table, on the line of its filter: identifiers of\n`actions`.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "contextMenu": {
+              "description": "The actions of the menu opened by a right click: identifiers of `actions`. The menu shows\nthose that apply to the selection.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
             }
           },
           "additionalProperties": false,
@@ -997,6 +1115,14 @@
             },
             "receive": {
               "description": "The channels whose selections the tree receives, sent by other widgets.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "contextMenu": {
+              "description": "The actions of the menu opened by a right click: identifiers of `actions`. The menu shows\nthose that apply to the selection.",
               "type": "array",
               "items": {
                 "type": "string"

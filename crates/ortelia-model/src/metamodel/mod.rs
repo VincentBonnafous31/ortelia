@@ -144,6 +144,8 @@ pub struct Reference {
     id: RefId,
     target: ClassId,
     many: bool,
+    /// The largest number of children; `None` when unbounded.
+    upper_bound: Option<usize>,
 }
 
 impl Reference {
@@ -163,6 +165,12 @@ impl Reference {
     /// `true` for a list, `false` for a single reference (zero or one child).
     pub fn is_many(&self) -> bool {
         self.many
+    }
+
+    /// The largest number of children the reference holds: 1 for a single reference, the
+    /// declared `upperBound` for a list, `None` for an unbounded list.
+    pub fn upper_bound(&self) -> Option<usize> {
+        self.upper_bound
     }
 }
 

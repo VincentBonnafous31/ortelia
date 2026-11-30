@@ -4,6 +4,7 @@
 //! Each frame: the presentation prepares its indexes, the window is drawn from the state (read
 //! only), and the intents gathered while drawing are dispatched to the state afterwards.
 
+mod actions;
 mod calendar;
 mod dialogs;
 mod form;
@@ -15,7 +16,7 @@ mod tree;
 
 use layout::LayoutTiles;
 use menu::TitleTracker;
-use ortelia_presentation::{AppState, Intent};
+use ortelia_presentation::{AppState, Intent, MainContent, ViewRef};
 
 /// Opens the main window and runs the event loop until the window is closed.
 ///
@@ -208,6 +209,9 @@ fn draw_main_window(
     let mut intents = Vec::new();
     // The top and bottom panels are added before the central panel, which takes the remaining
     // space. No menu bar without application.
+    // The shortcuts of the actions before Ctrl+S: a Ctrl+Shift+S declared is not taken by Save,
+    // whose reading ignores the Shift in excess.
+    intents.extend(action_shortcuts(ui.ctx(), state));
     if let Some(menu) = state.menu() {
         intents.extend(menu::shortcut_intent(ui.ctx(), &menu));
         intents.extend(menu::draw_menu_bar(ui, &menu));
@@ -233,6 +237,41 @@ fn draw_main_window(
     intents
 }
 
+/// The actions whose shortcut was pressed, for the table or the tree that has the focus. None
+/// over a dialog.
+fn action_shortcuts(ctx: &egui::Context, state: &AppState) -> Vec<Intent> {
+    let MainContent::Layout(layout) = state.content() else {
+        return Vec::new();
+    };
+    if state.dialog().is_some() {
+        return Vec::new();
+    }
+    // Nothing to look for in most frames: no key pressed.
+    let key_pressed = ctx.input(|i| {
+        i.events
+            .iter()
+            .any(|e| matches!(e, egui::Event::Key { pressed: true, .. }))
+    });
+    if !key_pressed {
+        return Vec::new();
+    }
+    let focused = layout.views().into_iter().find(|view| {
+        let focus_id = match state.view(view.id()) {
+            Some(ViewRef::Table(_)) => table::focus_id(view.id()),
+            Some(ViewRef::Tree(_)) => tree::focus_id(view.id()),
+            _ => return false,
+        };
+        ctx.memory(|m| m.has_focus(focus_id))
+    });
+    let Some(view) = focused else {
+        return Vec::new();
+    };
+    actions::pressed_actions(ctx, state, view.id())
+        .iter()
+        .map(|action| Intent::action(view.id(), action))
+        .collect()
+}
+
 #[cfg(test)]
 mod snapshot_tests;
 
@@ -244,3 +283,6 @@ mod selection_tests;
 
 #[cfg(test)]
 mod saving_tests;
+
+#[cfg(test)]
+mod action_tests;

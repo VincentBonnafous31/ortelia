@@ -1,0 +1,590 @@
+//! The actions declared in `app.json`, proposed by the widgets: create an object, delete the
+//! selected objects.
+//!
+//! An action is defined once (`CheckedApp::actions`) and cited by the widgets, in the toolbar of a
+//! table or in the context menu of a table or a tree. Whether it applies is deduced from its
+//! definition and from the selection of the widget, without a condition to write: [`target`]
+//! answers at once "does it apply?" and "to what?". The same computation greys out a button,
+//! hides an entry of a menu, and runs the action: a button enabled always does what it shows.
+//!
+//! The execution needs the document, the layout (the view that acts) and the broker: it is a
+//! part of [`AppState`], written here. A creation is one transaction; a deletion opens a dialog
+//! first, then is one transaction. After either, the widget selects the object created, or the
+//! one that takes the place of the objects deleted, and sends its selection on its channel.
+
+use std::collections::HashSet;
+
+use ortelia_config::{CheckedAction, CheckedActionKind, CheckedApp, Shortcut, ShortcutKey};
+use ortelia_model::document::Document;
+use ortelia_model::metamodel::{ClassId, RefId};
+use ortelia_model::store::{ObjectId, Position, Store};
+
+use crate::labels::LabelLookup;
+use crate::layout::ViewContent;
+use crate::object_label::ObjectLabels;
+use crate::selection::Selected;
+use crate::texts::{Catalog, Message, TextLanguage};
+use crate::{AppState, DialogKind, Intent, OpenedApp, broker, object_at_path};
+
+/// An action, with its texts in the current language.
+#[derive(Debug, Clone)]
+pub(crate) struct Action {
+    pub(crate) def: CheckedAction,
+    /// The text of its label; empty for an action that no widget proposes, never shown.
+    label: String,
+    /// The text of its shortcut: `Ctrl+N`, `Suppr`.
+    shortcut: Option<String>,
+}
+
+impl Action {
+    /// The actions of `app`, their labels looked up in the language of `lookup` for those that a
+    /// widget of the window proposes (the others are never shown, and their missing labels are
+    /// not reported). The texts of the shortcuts are given by [`Action::retext`].
+    pub(crate) fn all(app: &CheckedApp, lookup: &mut LabelLookup<'_>) -> Vec<Action> {
+        let mut actions: Vec<Action> = app
+            .actions
+            .iter()
+            .map(|def| Action {
+                def: def.clone(),
+                label: String::new(),
+                shortcut: None,
+            })
+            .collect();
+        Action::relabel(&mut actions, app, lookup);
+        actions
+    }
+
+    /// The labels in the language of `lookup`, at a change of language.
+    pub(crate) fn relabel(actions: &mut [Action], app: &CheckedApp, lookup: &mut LabelLookup<'_>) {
+        let proposed = proposed(app);
+        for (index, action) in actions.iter_mut().enumerate() {
+            if proposed.contains(&index) {
+                action.label = lookup.key(&action.def.label);
+            }
+        }
+    }
+
+    /// The texts of the shortcuts in `language`, with the opening and at each change of
+    /// language, as the other texts of Ortelia.
+    pub(crate) fn retext(actions: &mut [Action], catalog: &Catalog, language: TextLanguage) {
+        for action in actions {
+            action.shortcut = action
+                .def
+                .shortcut
+                .map(|shortcut| shortcut_text(shortcut, catalog, language));
+        }
+    }
+}
+
+/// The indices of the actions that a widget of the window proposes, in its toolbar or its
+/// context menu.
+fn proposed(app: &CheckedApp) -> HashSet<usize> {
+    let mut proposed = HashSet::new();
+    for view in app.window.content.views() {
+        match view {
+            ortelia_config::CheckedView::Table(table) => {
+                proposed.extend(table.toolbar.iter().chain(&table.context_menu));
+            }
+            ortelia_config::CheckedView::Tree(tree) => proposed.extend(&tree.context_menu),
+            ortelia_config::CheckedView::Empty { .. }
+            | ortelia_config::CheckedView::Form { .. } => {}
+        }
+    }
+    proposed
+}
+
+/// The text of a shortcut in `language`: the names of the modifiers and of the named keys of the
+/// language, the letters, digits and function keys as they are, separated by `+`.
+pub(crate) fn shortcut_text(
+    shortcut: Shortcut,
+    catalog: &Catalog,
+    language: TextLanguage,
+) -> String {
+    let text = |message: Message<'_>| catalog.text(language, &message);
+    let mut parts = Vec::new();
+    for (on, message) in [
+        (shortcut.ctrl, Message::KeyCtrl),
+        (shortcut.shift, Message::KeyShift),
+        (shortcut.alt, Message::KeyAlt),
+    ] {
+        if on {
+            parts.push(text(message));
+        }
+    }
+    parts.push(match shortcut.key {
+        ShortcutKey::Delete => text(Message::KeyDelete),
+        ShortcutKey::Insert => text(Message::KeyInsert),
+        key => key.to_string(),
+    });
+    parts.join("+")
+}
+
+/// An entry of the toolbar or of the context menu: the action, its label and the text of its
+/// shortcut, and whether it applies. A click asks [`Intent::action`] of the view.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionItem<'a> {
+    /// The identifier of the action.
+    pub action: &'a str,
+    pub label: &'a str,
+    pub shortcut: Option<&'a str>,
+    /// `false`: greyed out (toolbar); a menu shows only the entries enabled.
+    pub enabled: bool,
+}
+
+/// The keyboard shortcut of an action of a view, for the interface, which reads it while the
+/// widget of the view has the focus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ActionShortcut<'a> {
+    pub shortcut: Shortcut,
+    pub action: &'a str,
+}
+
+/// What an action does when it applies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ActionTarget {
+    /// Create an object of `class` in the reference `reference` of `parent`.
+    Create {
+        parent: ObjectId,
+        reference: RefId,
+        class: ClassId,
+    },
+    /// Delete these objects, alive, the root excluded; in no order.
+    Delete { objects: Vec<ObjectId> },
+}
+
+/// The widget that proposes an action, as the action sees it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum ActionScope<'a> {
+    /// A table: the creations go in its list, at `data`.
+    Table { data: &'a [RefId] },
+    /// A tree: the creations go under the object selected.
+    Tree,
+}
+
+/// What `action` does in the widget `scope` whose selection is `selected`; `None` if it does not
+/// apply. A creation needs no walk of a list, a deletion one look at the class of each object
+/// selected: the toolbar computes it at each frame.
+pub(crate) fn target(
+    action: CheckedActionKind,
+    scope: ActionScope<'_>,
+    selected: Selected<'_>,
+    document: &Document,
+) -> Option<ActionTarget> {
+    let store = document.store();
+    let model = document.model();
+    match action {
+        CheckedActionKind::Create {
+            owner,
+            reference,
+            class,
+        } => {
+            let parent = match scope {
+                // The object that holds the list, whatever the selection.
+                ActionScope::Table { data } => {
+                    let (&last, path) = data.split_last()?;
+                    let parent = object_at_path(document, path)?;
+                    (last == reference).then_some(parent)?
+                }
+                // The object selected, alone.
+                ActionScope::Tree => {
+                    if selected.len() != 1 {
+                        return None;
+                    }
+                    *selected.objects().first()?
+                }
+            };
+            let applies = store.is_alive(parent)
+                && model.is_subclass_of(store.class_of(parent), owner)
+                && !is_full(store, parent, reference);
+            applies.then_some(ActionTarget::Create {
+                parent,
+                reference,
+                class,
+            })
+        }
+        CheckedActionKind::Delete { class } => {
+            deletion_applies(class, selected, document).then(|| ActionTarget::Delete {
+                objects: selected
+                    .objects()
+                    .into_iter()
+                    // An object deleted by a transaction not prepared yet.
+                    .filter(|&obj| store.is_alive(obj))
+                    .collect(),
+            })
+        }
+    }
+}
+
+/// Whether `action` applies, as [`target`] says, but without copying the selection: the toolbar
+/// asks it at each frame, maybe for 100 000 objects selected.
+pub(crate) fn applies(
+    action: CheckedActionKind,
+    scope: ActionScope<'_>,
+    selected: Selected<'_>,
+    document: &Document,
+) -> bool {
+    match action {
+        CheckedActionKind::Delete { class } => deletion_applies(class, selected, document),
+        CheckedActionKind::Create { .. } => target(action, scope, selected, document).is_some(),
+    }
+}
+
+/// A deletion applies to a selection with at least one object alive, and whose objects alive are
+/// all of `class`, if given, and not the root. The objects dead were deleted by a transaction not
+/// prepared yet.
+fn deletion_applies(class: Option<ClassId>, selected: Selected<'_>, document: &Document) -> bool {
+    let store = document.store();
+    let model = document.model();
+    let root = document.root();
+    selected.any(|obj| store.is_alive(obj))
+        && selected.all(|obj| {
+            !store.is_alive(obj)
+                || (obj != root
+                    && class.is_none_or(|class| model.is_subclass_of(store.class_of(obj), class)))
+        })
+}
+
+/// `true` if the reference `reference` of `parent` cannot hold one more object: a single
+/// reference that holds one, or a list at its upper bound.
+fn is_full(store: &Store, parent: ObjectId, reference: RefId) -> bool {
+    store
+        .model()
+        .reference(reference)
+        .upper_bound()
+        .is_some_and(|max| store.children(parent, reference).len() >= max)
+}
+
+/// `true` if one of `objects` holds at least one object: it is deleted with its content.
+fn has_content(store: &Store, objects: &[ObjectId]) -> bool {
+    objects.iter().any(|&obj| {
+        store
+            .model()
+            .class(store.class_of(obj))
+            .references()
+            .iter()
+            .any(|r| !store.children(obj, r.id()).is_empty())
+    })
+}
+
+/// The deletion that waits for the answer of its dialog: the view that asked it, and the objects
+/// as they were then (the selection cannot change while the dialog is shown).
+#[derive(Debug, Clone)]
+pub(crate) struct PendingDeletion {
+    view: String,
+    objects: Vec<ObjectId>,
+}
+
+/// The actions of a view of `app`, and the selection that they see: for a right click on `row`
+/// if `context` is `Some(row)`.
+struct ViewActions<'a> {
+    scope: ActionScope<'a>,
+    selected: Selected<'a>,
+    toolbar: &'a [usize],
+    context_menu: &'a [usize],
+}
+
+fn view_actions<'a>(
+    content: &'a ViewContent,
+    context: Option<Option<usize>>,
+) -> Option<ViewActions<'a>> {
+    match content {
+        ViewContent::Table(table) => Some(ViewActions {
+            scope: ActionScope::Table { data: table.data() },
+            selected: match context {
+                Some(row) => table.selected_after_context_click(row),
+                None => table.selected(),
+            },
+            toolbar: table.toolbar(),
+            context_menu: table.context_menu(),
+        }),
+        ViewContent::Tree(tree) => Some(ViewActions {
+            scope: ActionScope::Tree,
+            selected: match context {
+                Some(row) => tree.selected_after_context_click(row),
+                None => tree.selected(),
+            },
+            toolbar: &[],
+            context_menu: tree.context_menu(),
+        }),
+        ViewContent::Form(_) | ViewContent::Empty => None,
+    }
+}
+
+impl ViewActions<'_> {
+    /// `true` if the view proposes the action of index `index`.
+    fn proposes(&self, index: usize) -> bool {
+        self.toolbar.contains(&index) || self.context_menu.contains(&index)
+    }
+}
+
+impl AppState {
+    /// The buttons of the toolbar of the table of the view `view`, in their order, greyed out
+    /// when their action does not apply. Empty for a view without toolbar.
+    pub fn toolbar(&self, view: &str) -> Vec<ActionItem<'_>> {
+        self.action_items(view, None, true)
+    }
+
+    /// The entries of the context menu of the view `view`, for the selection that a right click
+    /// on the row `row` (shown) will give, or the current selection for `None`, a click outside
+    /// the rows: the actions of the menu that apply, in their order. Empty: no menu opens.
+    /// Changes nothing.
+    pub fn context_menu(&self, view: &str, row: Option<usize>) -> Vec<ActionItem<'_>> {
+        self.action_items(view, Some(row), false)
+    }
+
+    /// The application and the actions of the view `view`, if it is a table or a tree.
+    fn view_actions(
+        &self,
+        view: &str,
+        context: Option<Option<usize>>,
+    ) -> Option<(&OpenedApp, ViewActions<'_>)> {
+        let app = self.app.as_ref()?;
+        let node = app.layout.view(view)?;
+        Some((app, view_actions(&node.content, context)?))
+    }
+
+    fn action_items(
+        &self,
+        view: &str,
+        context: Option<Option<usize>>,
+        toolbar: bool,
+    ) -> Vec<ActionItem<'_>> {
+        let Some((app, actions)) = self.view_actions(view, context) else {
+            return Vec::new();
+        };
+        let document = app.context.document();
+        let indices = if toolbar {
+            actions.toolbar
+        } else {
+            actions.context_menu
+        };
+        indices
+            .iter()
+            .map(|&index| {
+                let action = &app.actions[index];
+                ActionItem {
+                    action: &action.def.id,
+                    label: &action.label,
+                    shortcut: action.shortcut.as_deref(),
+                    enabled: applies(action.def.kind, actions.scope, actions.selected, document),
+                }
+            })
+            // A menu shows only the actions that apply.
+            .filter(|item| toolbar || item.enabled)
+            .collect()
+    }
+
+    /// The shortcuts of the actions that the view `view` proposes, in its toolbar or its context
+    /// menu, those with more modifiers first: an interface that ignores the extra modifiers
+    /// (Ctrl+Shift+N taken for Ctrl+N) reads the most precise ones first.
+    pub fn shortcuts(&self, view: &str) -> Vec<ActionShortcut<'_>> {
+        let Some((app, actions)) = self.view_actions(view, None) else {
+            return Vec::new();
+        };
+        let mut shortcuts: Vec<ActionShortcut<'_>> = app
+            .actions
+            .iter()
+            .enumerate()
+            .filter(|&(index, _)| actions.proposes(index))
+            .filter_map(|(_, action)| {
+                action.def.shortcut.map(|shortcut| ActionShortcut {
+                    shortcut,
+                    action: &action.def.id,
+                })
+            })
+            .collect();
+        // Stable: at equality, the order of `actions`.
+        shortcuts.sort_by_key(|s| std::cmp::Reverse(s.shortcut.modifier_count()));
+        shortcuts
+    }
+
+    /// Runs the action `action` of the view `view` ([`Intent::Action`]): nothing over a dialog,
+    /// for an action the view does not propose, or one that does not apply. A creation is done at
+    /// once; a deletion opens its dialog.
+    pub(crate) fn run_action(&mut self, view: &str, action: &str) {
+        if self.dialog_shown() {
+            return;
+        }
+        let Some(OpenedApp {
+            context,
+            layout,
+            broker,
+            actions,
+            ..
+        }) = &mut self.app
+        else {
+            return;
+        };
+        let Some(index) = actions.iter().position(|a| a.def.id == action) else {
+            return;
+        };
+        let kind = actions[index].def.kind;
+        let target = {
+            let Some(node) = layout.view(view) else {
+                return;
+            };
+            let Some(view_actions) = view_actions(&node.content, None) else {
+                return;
+            };
+            if !view_actions.proposes(index) {
+                return;
+            }
+            target(
+                kind,
+                view_actions.scope,
+                view_actions.selected,
+                context.document(),
+            )
+        };
+        match target {
+            None => {}
+            Some(ActionTarget::Create {
+                parent,
+                reference,
+                class,
+            }) => {
+                let Some(node) = layout.view_mut(view) else {
+                    return;
+                };
+                let store = context.document().store();
+                // In a table, just after the last object selected, in the order of the list; in a
+                // tree, at the end of the reference.
+                let position = match &node.content {
+                    ViewContent::Table(table) => {
+                        let selected = table.selected();
+                        store
+                            .children(parent, reference)
+                            .iter()
+                            .rposition(|&obj| selected.contains(obj))
+                            .map_or(Position::End, |last| Position::At(last + 1))
+                    }
+                    _ => Position::End,
+                };
+                let created = context
+                    .document_mut()
+                    .edit()
+                    .create_child(parent, reference, position, class);
+                let obj = match created {
+                    Ok(obj) => obj,
+                    Err(error) => {
+                        // Cannot happen for an action that applies; logged rather than a panic.
+                        tracing::error!(action, "action not run: {error}");
+                        return;
+                    }
+                };
+                tracing::info!(action, view, "object created");
+                let event = match &mut node.content {
+                    ViewContent::Table(table) => table.created(obj),
+                    ViewContent::Tree(tree) => {
+                        tree.created(context.document().store(), parent, obj)
+                    }
+                    ViewContent::Form(_) | ViewContent::Empty => return,
+                };
+                broker::publish(layout, broker, context.document().store(), view, &event);
+            }
+            Some(ActionTarget::Delete { objects }) => {
+                self.pending_deletion = Some(PendingDeletion {
+                    view: view.to_owned(),
+                    objects,
+                });
+                self.dialog = Some(DialogKind::ConfirmDelete);
+                self.deletion_lines = self.deletion_text().into_iter().collect();
+            }
+        }
+    }
+
+    /// The answer Supprimer of the dialog of a deletion ([`Intent::ConfirmDelete`]): the widget
+    /// computes the object that will take the place of the objects, the objects are deleted in one
+    /// transaction, then the widget selects that object, and sends its selection.
+    pub(crate) fn confirm_deletion(&mut self) {
+        if self.dialog != Some(DialogKind::ConfirmDelete) {
+            return;
+        }
+        self.dialog = None;
+        let Some(PendingDeletion { view, objects }) = self.pending_deletion.take() else {
+            return;
+        };
+        let Some(OpenedApp {
+            context,
+            layout,
+            broker,
+            ..
+        }) = &mut self.app
+        else {
+            return;
+        };
+        let Some(node) = layout.view_mut(&view) else {
+            return;
+        };
+        let store = context.document().store();
+        // Computed while the objects still exist.
+        let deleted: HashSet<ObjectId> = objects.iter().copied().collect();
+        let replacement = match &node.content {
+            ViewContent::Table(table) => table.replacement(&deleted),
+            ViewContent::Tree(tree) => tree.replacement(&deleted, store),
+            ViewContent::Form(_) | ViewContent::Empty => None,
+        };
+        let alive: Vec<ObjectId> = objects
+            .into_iter()
+            .filter(|&obj| store.is_alive(obj))
+            .collect();
+        if let Err(error) = context.document_mut().edit().delete_many(&alive) {
+            tracing::error!(view, "deletion not done: {error}");
+            return;
+        }
+        tracing::info!(view, objects = alive.len(), "objects deleted");
+        let event = match &mut node.content {
+            ViewContent::Table(table) => table.select_after_deletion(replacement),
+            ViewContent::Tree(tree) => tree.select_after_deletion(replacement),
+            ViewContent::Form(_) | ViewContent::Empty => return,
+        };
+        broker::publish(layout, broker, context.document().store(), &view, &event);
+    }
+
+    /// The text of the dialog of the deletion that waits, in the language of the texts: the label
+    /// of the object, or the number of objects, with or without their content.
+    pub(crate) fn deletion_text(&self) -> Option<String> {
+        let pending = self.pending_deletion.as_ref()?;
+        let app = self.app.as_ref()?;
+        let store = app.context.document().store();
+        let content = has_content(store, &pending.objects);
+        let message = match &pending.objects[..] {
+            [obj] => {
+                let model = app.context.document().model();
+                let checked = app.context.app();
+                // The missing labels were reported at the opening, for the classes shown.
+                let mut lookup = LabelLookup::new(&checked.labels, model, &app.language);
+                let labels =
+                    ObjectLabels::new(checked, model, vec![store.class_of(*obj)], &mut lookup);
+                let label = labels.text(store, *obj);
+                let message = if content {
+                    Message::DeleteOneWithContent { label: &label }
+                } else {
+                    Message::DeleteOne { label: &label }
+                };
+                return Some(self.catalog.text(self.text_language, &message));
+            }
+            objects if content => Message::DeleteManyWithContent {
+                count: objects.len(),
+            },
+            objects => Message::DeleteMany {
+                count: objects.len(),
+            },
+        };
+        Some(self.catalog.text(self.text_language, &message))
+    }
+}
+
+impl Intent {
+    /// The action `action` of the view `view`: a button of the toolbar, an entry of the context
+    /// menu, a shortcut.
+    pub fn action(view: &str, action: &str) -> Intent {
+        Intent::Action {
+            view: view.to_owned(),
+            action: action.to_owned(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

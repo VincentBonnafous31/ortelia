@@ -60,6 +60,22 @@ dialog-save-failed = Enregistrement impossible
 dialog-unsaved-changes = Modifications non enregistrées
 dialog-unsaved-changes-text = Les modifications n'ont pas été enregistrées.
 
+## Actions
+
+# The dialog that confirms a deletion: its title, its button, and its text.
+dialog-delete = Supprimer
+button-delete = Supprimer
+delete-one = Supprimer « { $label } » ?
+delete-one-with-content = Supprimer « { $label } » et tout son contenu ?
+delete-many = Supprimer les { $count } objets sélectionnés ?
+delete-many-with-content = Supprimer les { $count } objets sélectionnés et tout leur contenu ?
+# The names of the modifiers and of the named keys of a shortcut.
+key-ctrl = Ctrl
+key-shift = Maj
+key-alt = Alt
+key-delete = Suppr
+key-insert = Inser
+
 ## Frames of the warnings and errors; `detail` is written by the lower layers.
 
 missing-label = libellé manquant : `{ $key }` ({ $lang })

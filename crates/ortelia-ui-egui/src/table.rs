@@ -4,6 +4,7 @@
 //! interaction becomes an intent of the table, returned to the caller, which addresses it to
 //! the view of the table.
 
+use crate::actions::ViewActions;
 use crate::rows::{self, Arrows};
 use egui::{Align2, Id, Layout, Role, Sense, WidgetInfo};
 use egui_extras::{Column, TableBuilder};
@@ -16,6 +17,11 @@ const HEADER_HEIGHT: f32 = 24.0;
 const ROW_HEIGHT: f32 = 20.0;
 /// A width change below this is a rounding of egui, not a resize.
 const WIDTH_TOLERANCE: f32 = 0.5;
+/// The width of the filter field, and its smallest width after the toolbar (below it, the field
+/// goes to the next line); the room kept on its right for the clear button and the counter.
+const FILTER_WIDTH: f32 = 240.0;
+const FILTER_MIN_WIDTH: f32 = 120.0;
+const FILTER_RESERVE: f32 = 90.0;
 
 /// The payload of the drag of a header: its table, by its egui identifier, and the position of
 /// its column. The payload is shared by the whole window: a header dropped on a header of
@@ -26,32 +32,54 @@ struct ColumnDrag {
     column: usize,
 }
 
-/// Draws a table view: its filter bar, then the table.
+/// The identifier of the zone of focus of the table of the view `view`: its shortcuts are read
+/// while it has the focus.
+pub(crate) fn focus_id(view: &str) -> Id {
+    rows::focus_id(Id::unique(("table", view)))
+}
+
+/// Draws a table view: its toolbar and its filter bar, then the table. The actions chosen are
+/// gathered in `actions`.
 pub(crate) fn draw_table_view(
     ui: &mut egui::Ui,
     table: TableRef<'_>,
     texts: &UiTexts,
+    actions: &mut ViewActions<'_>,
 ) -> Vec<TableIntent> {
-    let mut intents = draw_filter_bar(ui, table, texts);
+    let mut intents = draw_filter_bar(ui, table, texts, actions);
     ui.add_space(4.0);
     // Columns wider than the window scroll sideways; the table scrolls its rows itself.
     // The whole view, not shrunk to the rows: the scroll bar stays at the bottom of the view.
     egui::ScrollArea::horizontal()
         .auto_shrink(false)
-        .show(ui, |ui| intents.extend(draw_table(ui, table)));
+        .show(ui, |ui| intents.extend(draw_table(ui, table, actions)));
     intents
 }
 
-/// The field of the filter, its clear button, and the counter of the rows on the right.
-fn draw_filter_bar(ui: &mut egui::Ui, table: TableRef<'_>, texts: &UiTexts) -> Vec<TableIntent> {
+/// The buttons of the toolbar, the field of the filter, its clear button, and the counter of the
+/// rows on the right.
+fn draw_filter_bar(
+    ui: &mut egui::Ui,
+    table: TableRef<'_>,
+    texts: &UiTexts,
+    actions: &mut ViewActions<'_>,
+) -> Vec<TableIntent> {
     let mut intents = Vec::new();
-    ui.horizontal(|ui| {
+    // Wrapped: in a narrow view, a button of the toolbar that does not fit goes to the next line
+    // rather than being cut, and so do the filter and the counter after too wide a toolbar.
+    ui.horizontal_wrapped(|ui| {
+        actions.draw_toolbar(ui);
+        if ui.available_width() < FILTER_MIN_WIDTH + FILTER_RESERVE {
+            ui.end_row();
+        }
         // The text of the presentation, edited in a copy: the change goes back as an intent.
         let mut text = table.filter().to_owned();
+        // Narrower after the buttons of the toolbar, so that the counter stays on the line.
+        let width = (ui.available_width() - FILTER_RESERVE).clamp(FILTER_MIN_WIDTH, FILTER_WIDTH);
         let response = ui.add(
             egui::TextEdit::singleline(&mut text)
                 .hint_text(&texts.filter_hint)
-                .desired_width(240.0),
+                .desired_width(width),
         );
         if response.changed() {
             intents.push(TableIntent::SetFilter(text));
@@ -68,7 +96,11 @@ fn draw_filter_bar(ui: &mut egui::Ui, table: TableRef<'_>, texts: &UiTexts) -> V
 }
 
 /// Draws the table: only the visible rows are asked of the presentation.
-fn draw_table(ui: &mut egui::Ui, table: TableRef<'_>) -> Vec<TableIntent> {
+fn draw_table(
+    ui: &mut egui::Ui,
+    table: TableRef<'_>,
+    actions: &mut ViewActions<'_>,
+) -> Vec<TableIntent> {
     // The resizes of a frame use the positions of the columns before a move of the same frame:
     // they are dispatched first, the intents of the headers (sort, move) after them.
     let mut intents = Vec::new();
@@ -146,7 +178,8 @@ fn draw_table(ui: &mut egui::Ui, table: TableRef<'_>) -> Vec<TableIntent> {
                 for (column, def) in columns.iter().enumerate() {
                     row.col(|ui| draw_cell(ui, table.cell(index, column), def));
                 }
-                if row.response().clicked() {
+                let response = row.response();
+                if response.clicked() {
                     clicked = true;
                     row_intents.push(TableIntent::ClickRow {
                         row: index,
@@ -154,8 +187,14 @@ fn draw_table(ui: &mut egui::Ui, table: TableRef<'_>) -> Vec<TableIntent> {
                         range: modifiers.shift,
                     });
                 }
+                // The menu is computed for the selection that this right click gives.
+                if actions.context_menu(&response, Some(index)) {
+                    clicked = true;
+                    row_intents.push(TableIntent::ContextClick { row: index });
+                }
             });
         });
+    clicked |= actions.context_menu_below_rows(ui);
     rows::register_focus(ui, focus_id, clicked);
     // The clicks and the arrows after the resizes, as the intents of the headers.
     intents.extend(row_intents);

@@ -23,9 +23,9 @@ use ortelia_model::store::{ObjectId, Store};
 
 use crate::broker::Event;
 use crate::labels::LabelLookup;
+use crate::object_at_path;
 use crate::object_label::ObjectLabels;
-use crate::selection::{RowSelection, VisibleRows};
-use crate::{nearest_presentation, object_at_path};
+use crate::selection::{RowSelection, Selected, VisibleRows};
 
 /// What the user interface asks of a tree.
 #[derive(Debug, Clone, PartialEq)]
@@ -48,6 +48,9 @@ pub enum TreeIntent {
     CollapseOrParent,
     /// The arrow right: unfolds the current row, or selects its first child.
     ExpandOrFirstChild,
+    /// A right click on the row at `row` (shown): the row alone if it is not selected, as by a
+    /// click; the selection as it is otherwise. The interface opens the context menu.
+    ContextClick { row: usize },
 }
 
 /// A visible row of the tree.
@@ -84,6 +87,8 @@ pub struct TreeView {
     /// The nodes unfolded, by object.
     expanded: HashSet<ObjectId>,
     selection: RowSelection,
+    /// The actions of the context menu, indices in `CheckedApp::actions`.
+    context_menu: Vec<usize>,
     /// The start object whose first levels were unfolded: at the first preparation that found
     /// it, and again for a new start object (the directory replaced, or created after the
     /// opening).
@@ -120,13 +125,7 @@ impl TreeView {
         let children: Vec<Vec<RefId>> = model
             .classes()
             .iter()
-            .map(|class| {
-                let declared = nearest_presentation(app, model, class.id())
-                    .and_then(|presentation| presentation.tree.clone());
-                // Else deduced from the model: all the containment references, inherited ones
-                // first.
-                declared.unwrap_or_else(|| class.references().iter().map(|r| r.id()).collect())
-            })
+            .map(|class| app.tree_children(model, class.id()))
             .collect();
         let classes = shown_classes(model, view.class, &children);
         TreeView {
@@ -137,6 +136,7 @@ impl TreeView {
             expand_levels: view.expand_levels,
             expanded: HashSet::new(),
             selection: RowSelection::default(),
+            context_menu: view.context_menu.clone(),
             unfolded_start: None,
             revision: None,
             start: None,
@@ -259,6 +259,7 @@ impl TreeView {
             }
             TreeIntent::SelectNext => self.selection.step(&self.rows, true),
             TreeIntent::SelectPrevious => self.selection.step(&self.rows, false),
+            TreeIntent::ContextClick { row } => self.selection.context_click(&self.rows, row),
             TreeIntent::Toggle { row } => {
                 if let Some(&row) = self.rows.get(row) {
                     self.toggle(store, row);
@@ -397,6 +398,76 @@ impl TreeView {
         true
     }
 
+    // --- Actions (module `actions`) ---
+
+    /// The actions of the context menu, indices in `CheckedApp::actions`.
+    pub(crate) fn context_menu(&self) -> &[usize] {
+        &self.context_menu
+    }
+
+    /// The selection, as an action sees it.
+    pub(crate) fn selected(&self) -> Selected<'_> {
+        self.selection.current()
+    }
+
+    /// The selection that a right click on the row `row` (shown) will give; `None` for a click
+    /// outside the rows: the selection as it is.
+    pub(crate) fn selected_after_context_click(&self, row: Option<usize>) -> Selected<'_> {
+        let obj = row.and_then(|row| self.rows.object_at(row));
+        self.selection.after_context_click(obj)
+    }
+
+    /// The objects selected, in the order of the tree, depth first.
+    pub(crate) fn ordered_selection(&self, store: &Store) -> Vec<ObjectId> {
+        self.selection_event(store).objects
+    }
+
+    /// An object was created under `parent` by an action of the tree: `parent` and its ancestors
+    /// unfold (`parent` may be a selected object under a folded node), and the object becomes the
+    /// selection, which scrolls to it. The event of the selection.
+    pub(crate) fn created(&mut self, store: &Store, parent: ObjectId, obj: ObjectId) -> Event {
+        self.expanded.extend(ancestors(store, parent));
+        self.selection.set_only(Some(obj))
+    }
+
+    /// The object that takes the place of the objects `deleted`, before their deletion. From the
+    /// last of them in the order of the tree: its first next sibling that stays, else its last
+    /// previous sibling that stays, else its nearest ancestor that stays. An object stays if
+    /// neither it nor one of its ancestors is deleted.
+    pub(crate) fn replacement(
+        &self,
+        deleted: &HashSet<ObjectId>,
+        store: &Store,
+    ) -> Option<ObjectId> {
+        let last = self
+            .ordered_selection(store)
+            .into_iter()
+            .rfind(|obj| deleted.contains(obj))?;
+        let stays = |obj: ObjectId| ancestors(store, obj).all(|a| !deleted.contains(&a));
+        let (parent, _) = store.container(last)?;
+        let siblings: Vec<ObjectId> = self.children_of(store, parent).collect();
+        let position = siblings.iter().position(|&s| s == last)?;
+        siblings[position + 1..]
+            .iter()
+            .copied()
+            .find(|&s| stays(s))
+            .or_else(|| {
+                siblings[..position]
+                    .iter()
+                    .rev()
+                    .copied()
+                    .find(|&s| stays(s))
+            })
+            // The nearest ancestor that stays: the start object at worst, never deleted by the
+            // tree, unless it is deleted itself.
+            .or_else(|| ancestors(store, parent).find(|&a| stays(a)))
+    }
+
+    /// Selects `obj` alone, or nothing, after a deletion. The event of the selection.
+    pub(crate) fn select_after_deletion(&mut self, obj: Option<ObjectId>) -> Event {
+        self.selection.set_only(obj)
+    }
+
     /// The tree, as the user interface reads it.
     pub fn read<'a>(&'a self, document: &'a Document) -> TreeRef<'a> {
         TreeRef {
@@ -533,6 +604,11 @@ impl<'a> TreeRef<'a> {
     pub fn cursor_row(&self) -> Option<usize> {
         self.tree.cursor_row().map(|(row, _)| row)
     }
+}
+
+/// `obj`, then its container, up to the root.
+fn ancestors(store: &Store, obj: ObjectId) -> impl Iterator<Item = ObjectId> + '_ {
+    std::iter::successors(Some(obj), |&o| store.container(o).map(|(parent, _)| parent))
 }
 
 #[cfg(test)]

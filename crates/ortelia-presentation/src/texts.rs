@@ -161,6 +161,29 @@ pub enum Message<'a> {
         source: &'a str,
         count: usize,
     },
+    /// The title of the dialog that confirms a deletion, and its button.
+    DeleteTitle,
+    DeleteButton,
+    /// The text of the dialog, for one object named by its label, without or with content.
+    DeleteOne {
+        label: &'a str,
+    },
+    DeleteOneWithContent {
+        label: &'a str,
+    },
+    /// The text of the dialog, for `count` objects, without or with content.
+    DeleteMany {
+        count: usize,
+    },
+    DeleteManyWithContent {
+        count: usize,
+    },
+    /// The names of the modifiers and of the named keys of a shortcut.
+    KeyCtrl,
+    KeyShift,
+    KeyAlt,
+    KeyDelete,
+    KeyInsert,
 }
 
 impl Message<'_> {
@@ -203,6 +226,17 @@ impl Message<'_> {
             Message::SourceLine { .. } => "source-line",
             Message::MoreErrors { .. } => "source-more-errors",
             Message::MoreDiagnostics { .. } => "source-more-diagnostics",
+            Message::DeleteTitle => "dialog-delete",
+            Message::DeleteButton => "button-delete",
+            Message::DeleteOne { .. } => "delete-one",
+            Message::DeleteOneWithContent { .. } => "delete-one-with-content",
+            Message::DeleteMany { .. } => "delete-many",
+            Message::DeleteManyWithContent { .. } => "delete-many-with-content",
+            Message::KeyCtrl => "key-ctrl",
+            Message::KeyShift => "key-shift",
+            Message::KeyAlt => "key-alt",
+            Message::KeyDelete => "key-delete",
+            Message::KeyInsert => "key-insert",
         }
     }
 
@@ -210,8 +244,14 @@ impl Message<'_> {
     fn args(&self) -> FluentArgs<'_> {
         let mut args = FluentArgs::new();
         match *self {
-            Message::MoreLines { count } | Message::WarningCount { count } => {
+            Message::MoreLines { count }
+            | Message::WarningCount { count }
+            | Message::DeleteMany { count }
+            | Message::DeleteManyWithContent { count } => {
                 args.set("count", count);
+            }
+            Message::DeleteOne { label } | Message::DeleteOneWithContent { label } => {
+                args.set("label", label);
             }
             Message::MissingLabel { key, lang } => {
                 args.set("key", key);
@@ -253,7 +293,14 @@ impl Message<'_> {
             | Message::CalendarYear
             | Message::NoValue
             | Message::TreeExpand
-            | Message::TreeCollapse => {}
+            | Message::TreeCollapse
+            | Message::DeleteTitle
+            | Message::DeleteButton
+            | Message::KeyCtrl
+            | Message::KeyShift
+            | Message::KeyAlt
+            | Message::KeyDelete
+            | Message::KeyInsert => {}
         }
         args
     }

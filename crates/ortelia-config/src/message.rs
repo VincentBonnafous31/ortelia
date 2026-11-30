@@ -253,6 +253,52 @@ impl ToUserMessage for ConfigError {
             ConfigError::DuplicateLabel { lang, key } => m("config-duplicate-label")
                 .text("lang", lang)
                 .text("key", key),
+            ConfigError::DuplicateAction { id } => m("config-duplicate-action").text("id", id),
+            ConfigError::UnknownActionClass { action, class } => m("config-unknown-action-class")
+                .text("action", action)
+                .text("class", class),
+            ConfigError::UnknownActionReference {
+                action,
+                class,
+                reference,
+            } => m("config-unknown-action-reference")
+                .text("action", action)
+                .text("class", class)
+                .text("reference", reference),
+            ConfigError::AbstractActionClass { action, class } => m("config-abstract-action-class")
+                .text("action", action)
+                .text("class", class),
+            ConfigError::ActionClassMismatch {
+                action,
+                class,
+                reference,
+            } => m("config-action-class-mismatch")
+                .text("action", action)
+                .text("class", class)
+                .text("reference", reference),
+            ConfigError::InvalidShortcut { action, shortcut } => m("config-invalid-shortcut")
+                .text("action", action)
+                .text("shortcut", shortcut),
+            ConfigError::ReservedShortcut { action, shortcut } => m("config-reserved-shortcut")
+                .text("action", action)
+                .text("shortcut", shortcut),
+            ConfigError::UnknownAction { view, action } => m("config-unknown-action")
+                .text("view", view)
+                .text("action", action),
+            ConfigError::DuplicateWidgetAction { view, action } => {
+                m("config-duplicate-widget-action")
+                    .text("view", view)
+                    .text("action", action)
+            }
+            ConfigError::TableActionMismatch { view, action } => m("config-table-action-mismatch")
+                .text("view", view)
+                .text("action", action),
+            ConfigError::TreeActionHidden { view, action } => m("config-tree-action-hidden")
+                .text("view", view)
+                .text("action", action),
+            ConfigError::DuplicateShortcut { view, shortcut } => m("config-duplicate-shortcut")
+                .text("view", view)
+                .text("shortcut", shortcut),
         }
     }
 }
@@ -485,6 +531,55 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigError::DuplicateLabel {
             lang: s("fr"),
             key: s("Personne.nom"),
+        },
+        ConfigError::DuplicateAction {
+            id: s("supprimer-personne"),
+        },
+        ConfigError::UnknownActionClass {
+            action: s("ajouter-personne"),
+            class: s("Anuaire"),
+        },
+        ConfigError::UnknownActionReference {
+            action: s("a"),
+            class: s("Personne"),
+            reference: s("nom"),
+        },
+        ConfigError::AbstractActionClass {
+            action: s("a"),
+            class: s("Capteur"),
+        },
+        ConfigError::ActionClassMismatch {
+            action: s("ajouter-personne"),
+            class: s("Annuaire"),
+            reference: s("personnes"),
+        },
+        ConfigError::InvalidShortcut {
+            action: s("supprimer-personne"),
+            shortcut: s("Suppr"),
+        },
+        ConfigError::ReservedShortcut {
+            action: s("ajouter-personne"),
+            shortcut: s("Ctrl+S"),
+        },
+        ConfigError::UnknownAction {
+            view: s("personnes"),
+            action: s("ajouter-personnes"),
+        },
+        ConfigError::DuplicateWidgetAction {
+            view: s("arbre"),
+            action: s("supprimer-personne"),
+        },
+        ConfigError::TableActionMismatch {
+            view: s("personnes"),
+            action: s("d"),
+        },
+        ConfigError::TreeActionHidden {
+            view: s("arbre"),
+            action: s("ajouter-personne"),
+        },
+        ConfigError::DuplicateShortcut {
+            view: s("personnes"),
+            shortcut: s("Delete"),
         },
     ];
     let warnings = [
