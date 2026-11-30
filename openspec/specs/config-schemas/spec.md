@@ -19,7 +19,7 @@ La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et
 
 #### Scenario: Contenu polymorphe de la fenêtre
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** le contenu de la fenêtre y est décrit comme un objet dont `_type_` vaut `View` ou `Split`, les enfants d'un split comme des contenus de ce même type, et le widget d'une vue comme un objet dont `_type_` vaut `Table`, `Empty` ou `Form`
+- **THEN** le contenu de la fenêtre y est décrit comme un objet dont `_type_` vaut `View` ou `Split`, les enfants d'un split comme des contenus de ce même type, et le widget d'une vue comme un objet dont `_type_` vaut `Table`, `Empty`, `Form` ou `Tree`
 
 #### Scenario: Clés d'une vue et de ses widgets
 - **WHEN** on lit `schemas/app.schema.json`
@@ -27,7 +27,8 @@ La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et
   - une vue, avec les seules clés `_type_`, `id` et `widget` ;
   - le widget `Table`, avec la clé obligatoire `data`, un texte, et deux clés facultatives, `send`, un texte, et `receive`, une liste de textes ;
   - le widget `Form`, avec deux clés facultatives, `class` et `receive` ;
-  - le widget `Empty`, sans autre clé que `_type_`.
+  - le widget `Empty`, sans autre clé que `_type_` ;
+  - le widget `Tree`, avec la clé obligatoire `data`, un texte, et trois clés facultatives, `expandLevels`, un entier, `send`, un texte, et `receive`, une liste de textes.
 
 #### Scenario: Direction d'un split
 - **WHEN** on lit `schemas/app.schema.json`
@@ -36,6 +37,10 @@ La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et
 #### Scenario: Éléments polymorphes d'un formulaire
 - **WHEN** on lit `schemas/app.schema.json`
 - **THEN** la présentation d'une classe y a une clé `form`, dont les éléments sont décrits comme des objets dont `_type_` vaut `Field`, `Group`, `Separator` ou `Text`, les éléments d'un groupe comme des éléments de ce même type, et le widget d'un champ comme un objet dont `_type_` vaut `TextField`, `TextArea`, `NumberField`, `CheckBox`, `ComboBox`, `RadioGroup`, `DateField` ou `DateTimeField`
+
+#### Scenario: Libellé et arbre d'une présentation
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** la présentation d'une classe y a une clé `label`, un objet de clé obligatoire `path`, et une clé `tree`, un objet de clé obligatoire `children`, une liste d'objets de clé obligatoire `reference`
 
 #### Scenario: Génération reproductible
 - **WHEN** on lance deux fois `cargo xtask gen-schemas` sans changer le code
