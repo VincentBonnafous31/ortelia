@@ -1,0 +1,261 @@
+# tree-view Specification
+
+## Purpose
+
+Montrer dans une vue l'arbre des objets de l'application, depuis un objet de départ, en suivant la contenance : enfants déclarés par la présentation de chaque classe ou déduits du modèle, nœuds dépliés et repliés, sélection partagée avec les autres widgets, performances tenues jusqu'à 100 000 nœuds sous un même parent.
+
+## Requirements
+
+### Requirement: Arbre d'une vue
+Une vue dont le widget est `Tree` SHALL montrer l'arbre qui part de l'objet désigné par son chemin `data` : le nœud de départ en première ligne, à la profondeur 0, puis, sous chaque nœud déplié, ses enfants, un niveau plus bas, dans leur ordre. Chaque ligne montre le libellé de son objet (voir `object-labels`). Si un objet du chemin manque dans le document, l'arbre SHALL être vide.
+
+#### Scenario: Arbre de l'annuaire
+- **WHEN** l'annuaire est ouvert en français, sans état de session
+- **THEN** la vue `arbre` a douze lignes : `Racine` à la profondeur 0, `Annuaire` à la profondeur 1, puis `Dupont`, `Martin`, `Bernard`, `Petit`, `Robert`, `Richard`, `Durand`, `Moreau`, `Lefebvre` et `Garcia` à la profondeur 2, dans l'ordre du fichier `personnes.json`
+
+#### Scenario: Départ sur l'annuaire
+- **WHEN** le widget d'une vue arbre a pour données `/annuaire` et deux niveaux dépliés
+- **THEN** sa première ligne est `Annuaire`, à la profondeur 0, suivie des dix personnes à la profondeur 1
+
+#### Scenario: Objet de départ absent
+- **WHEN** le widget d'une vue arbre a pour données `/annuaire`, et qu'aucune source n'a créé l'annuaire
+- **THEN** l'arbre n'a aucune ligne
+
+### Requirement: Enfants déclarés par la présentation
+Les enfants d'un nœud SHALL être les objets des références que déclare le `tree` de la présentation de la classe de son objet, ou de sa classe mère la plus proche qui a une présentation : les références dans l'ordre déclaré, et les objets de chaque référence dans l'ordre de sa liste. Une liste vide de références fait du nœud une feuille.
+
+#### Scenario: Personnes de l'annuaire
+- **WHEN** la présentation de `Annuaire` déclare `"tree": { "children": [ { "reference": "personnes" } ] }`
+- **THEN** les enfants du nœud `Annuaire` sont les dix personnes, dans l'ordre de la liste
+
+#### Scenario: Ordre déclaré
+- **WHEN** dans une application du modèle du réseau, la présentation de `Reseau` déclare les enfants `zones` puis `stations`
+- **THEN** sous le nœud du réseau, les zones viennent avant les stations
+
+#### Scenario: Feuilles déclarées
+- **WHEN** la présentation de `Annuaire` déclare `"tree": { "children": [] }`
+- **THEN** le nœud `Annuaire` n'a pas d'enfant
+
+### Requirement: Enfants déduits du modèle
+Si la présentation qui vaut pour la classe d'un objet ne déclare pas de `tree`, ou si aucune ne vaut, les enfants de son nœud SHALL être les objets de toutes les références de contenance de sa classe, celles des classes mères d'abord, dans l'ordre du modèle.
+
+#### Scenario: Annuaire sans présentations de Racine et Annuaire
+- **WHEN** une copie de l'annuaire n'a pas de présentation pour `Racine` ni pour `Annuaire`, et que sa vue `arbre` a deux niveaux dépliés
+- **THEN** l'arbre est le même que celui de l'annuaire : `Racine`, `Annuaire`, puis les dix personnes
+
+#### Scenario: Références héritées d'abord
+- **WHEN** dans une application du modèle du réseau sans présentation, une station a des équipements et des interventions
+- **THEN** sous le nœud de la station, les équipements viennent avant les interventions, dans l'ordre du modèle
+
+### Requirement: Nœud dépliable
+Un nœud SHALL être dépliable s'il a au moins un enfant, et SHALL être une feuille sinon. La présentation SHALL indiquer pour chaque ligne si son nœud est dépliable et s'il est déplié.
+
+#### Scenario: Personne feuille
+- **WHEN** l'annuaire est ouvert
+- **THEN** le nœud `Dupont` n'est pas dépliable, et le nœud `Annuaire` est dépliable et déplié
+
+#### Scenario: Annuaire sans personne
+- **WHEN** l'annuaire est ouvert sur un fichier `personnes.json` qui contient une liste vide
+- **THEN** le nœud `Annuaire` n'est pas dépliable
+
+### Requirement: Déplier et replier un nœud
+Une demande de déplier ou de replier un nœud dépliable SHALL le déplier s'il est replié, et le replier sinon. Les enfants d'un nœud replié, et tous leurs descendants, MUST NOT être montrés. Replier un nœud SHALL garder l'état de ses descendants : déplié de nouveau, il les montre comme avant. Une demande sur une feuille SHALL être sans effet.
+
+#### Scenario: Annuaire replié
+- **WHEN** l'annuaire est ouvert, et que la présentation reçoit la demande de replier le nœud `Annuaire`
+- **THEN** l'arbre a deux lignes, `Racine` et `Annuaire`
+
+#### Scenario: Racine repliée puis dépliée
+- **WHEN** l'annuaire est ouvert, qu'on replie le nœud `Racine`, puis qu'on le déplie de nouveau
+- **THEN** l'arbre a une ligne pendant que la racine est repliée, puis de nouveau douze lignes, l'annuaire toujours déplié
+
+### Requirement: Nœuds dépliés gardés par objet
+Les nœuds dépliés SHALL être un ensemble d'objets, et non de positions : ils SHALL rester dépliés après une transaction du document qui ne les retire pas. Un objet retiré du document SHALL sortir de cet ensemble.
+
+#### Scenario: Nom modifié
+- **WHEN** l'annuaire est ouvert, et qu'une transaction du document change le nom de `Dupont`
+- **THEN** la racine et l'annuaire sont toujours dépliés, et l'arbre a toujours douze lignes
+
+#### Scenario: Branche remplacée
+- **WHEN** l'annuaire est ouvert, puis que la branche `/annuaire/personnes` est remplacée par une liste de trois personnes
+- **THEN** l'annuaire est toujours déplié, et l'arbre a cinq lignes
+
+### Requirement: Niveaux dépliés à l'ouverture
+À l'ouverture de l'application, les nœuds dépliables dont la profondeur est inférieure à `expandLevels` SHALL être dépliés, et les autres repliés. Sans `expandLevels`, la valeur SHALL être 1 : seul le nœud de départ est déplié.
+
+#### Scenario: Deux niveaux dans l'annuaire
+- **WHEN** la vue `arbre` de l'annuaire déclare `"expandLevels": 2`
+- **THEN** la racine et l'annuaire sont dépliés à l'ouverture, et l'arbre a douze lignes
+
+#### Scenario: Valeur par défaut
+- **WHEN** la vue `arbre` d'une copie de l'annuaire ne déclare pas `expandLevels`
+- **THEN** à l'ouverture, la racine est dépliée et l'annuaire replié : l'arbre a deux lignes
+
+#### Scenario: Aucun niveau
+- **WHEN** la vue `arbre` d'une copie de l'annuaire déclare `"expandLevels": 0`
+- **THEN** à l'ouverture, l'arbre a une ligne, `Racine`, repliée
+
+### Requirement: Sélection à la souris
+Un clic, un Ctrl+clic et un Maj+clic sur une ligne de l'arbre SHALL sélectionner comme dans la table (voir `table-view`), sur les lignes affichées de l'arbre : la ligne seule ; la ligne ajoutée ou retirée ; les lignes affichées de la ligne d'ancrage jusqu'à elle. Ligne d'ancrage et ligne courante suivent les mêmes règles que dans la table.
+
+#### Scenario: Clic sur une personne
+- **WHEN** l'annuaire est ouvert, qu'on clique sur la ligne de `Dupont`, puis sur celle de `Martin`
+- **THEN** seul `Martin` est sélectionné
+
+#### Scenario: Ctrl+clic
+- **WHEN** on clique sur la ligne de `Dupont`, puis qu'on fait Ctrl+clic sur celle de `Annuaire`
+- **THEN** `Annuaire` et `Dupont` sont sélectionnés
+
+#### Scenario: Plage sur plusieurs profondeurs
+- **WHEN** on clique sur la ligne de `Annuaire`, puis qu'on fait Maj+clic sur celle de `Martin`
+- **THEN** `Annuaire`, `Dupont` et `Martin` sont sélectionnés, et eux seuls
+
+### Requirement: Sélection par les flèches haut et bas
+Quand l'arbre a le focus du clavier, la flèche bas SHALL sélectionner seule la ligne affichée qui suit la ligne courante, et la flèche haut celle qui la précède, avec les mêmes règles que la table : la ligne atteinte devient la ligne d'ancrage et la ligne courante ; sans ligne courante affichée, la première ligne ; au bout de l'arbre, rien ne change.
+
+#### Scenario: Flèche bas depuis l'annuaire
+- **WHEN** on clique sur la ligne de `Annuaire`, puis qu'on presse la flèche bas
+- **THEN** seul `Dupont` est sélectionné
+
+#### Scenario: Flèche haut sur la racine
+- **WHEN** on clique sur la ligne de `Racine`, puis qu'on presse la flèche haut
+- **THEN** seul `Racine` est sélectionné, et l'arbre n'envoie aucun événement pour la flèche
+
+### Requirement: Flèches droite et gauche
+Quand l'arbre a le focus, la flèche droite SHALL déplier la ligne courante si elle est repliée et dépliable, et sinon, si elle est dépliée, sélectionner seul son premier enfant. La flèche gauche SHALL replier la ligne courante si elle est dépliée, et sinon sélectionner seul son parent, sauf pour le nœud de départ. Un nœud sélectionné ainsi devient la ligne d'ancrage et la ligne courante. Sans ligne courante affichée, ces flèches SHALL être sans effet.
+
+#### Scenario: Droite sur un nœud replié
+- **WHEN** l'annuaire est replié, que la ligne courante est `Annuaire`, et qu'on presse la flèche droite
+- **THEN** l'annuaire est déplié, et la sélection ne change pas
+
+#### Scenario: Droite sur un nœud déplié
+- **WHEN** l'annuaire est déplié, que la ligne courante est `Annuaire`, et qu'on presse la flèche droite
+- **THEN** seul `Dupont` est sélectionné
+
+#### Scenario: Gauche sur une feuille
+- **WHEN** la ligne courante est `Martin`, et qu'on presse la flèche gauche
+- **THEN** seul `Annuaire` est sélectionné, et il reste déplié
+
+#### Scenario: Gauche sur un nœud déplié
+- **WHEN** la ligne courante est `Annuaire`, déplié, et qu'on presse la flèche gauche
+- **THEN** l'annuaire est replié, et la sélection ne change pas
+
+#### Scenario: Gauche sur le nœud de départ replié
+- **WHEN** la ligne courante est `Racine`, repliée, et qu'on presse la flèche gauche
+- **THEN** rien ne change
+
+### Requirement: Sélection cachée par un nœud replié
+Un objet sélectionné caché sous un nœud replié SHALL rester sélectionné, sans ligne surlignée, et sa ligne SHALL être de nouveau surlignée quand le nœud est déplié. Replier ou déplier un nœud MUST NOT envoyer d'événement. Si la ligne courante est cachée par le nœud replié, ce nœud SHALL devenir la ligne courante.
+
+#### Scenario: Personne cachée puis montrée
+- **WHEN** `Martin` est sélectionné dans l'arbre de l'annuaire, qu'on replie l'annuaire, puis qu'on le déplie
+- **THEN** pendant que l'annuaire est replié, `Martin` est toujours sélectionné, aucune ligne n'est surlignée, l'arbre n'a envoyé aucun événement, et la vue `proprietes` montre toujours `Martin` ; après, la ligne de `Martin` est surlignée
+
+#### Scenario: Flèche haut après avoir replié
+- **WHEN** on clique sur la ligne de `Martin`, qu'on replie l'annuaire, puis qu'on presse la flèche haut
+- **THEN** seul `Racine` est sélectionné
+
+### Requirement: Objet retiré de la sélection de l'arbre
+Un objet retiré du document SHALL sortir de la sélection de l'arbre, dès la préparation qui suit la transaction qui l'a retiré, et l'arbre SHALL envoyer sa nouvelle sélection s'il a un canal d'envoi.
+
+#### Scenario: Personne supprimée
+- **WHEN** `Dupont` et `Martin` sont sélectionnés dans l'arbre, puis qu'une transaction du document supprime `Dupont`
+- **THEN** à la préparation suivante, seul `Martin` est sélectionné, et l'arbre envoie un événement `Select` qui porte le seul objet `Martin`
+
+### Requirement: Envoi de la sélection de l'arbre
+Un arbre qui a un canal d'envoi SHALL y envoyer un événement `Select` à chaque changement de sa sélection, par l'utilisateur ou par le retrait d'objets du document. Les objets SHALL y être dans l'ordre de l'arbre, en profondeur d'abord, objets cachés sous un nœud replié compris. Il MUST NOT envoyer d'événement quand sa sélection ne change pas.
+
+#### Scenario: Plage dans l'ordre de l'arbre
+- **WHEN** on clique sur la ligne de `Martin`, puis qu'on fait Maj+clic sur celle de `Annuaire`
+- **THEN** le dernier événement envoyé porte `Annuaire`, `Dupont` et `Martin`, dans cet ordre
+
+#### Scenario: Clic sur la ligne déjà sélectionnée
+- **WHEN** `Dupont` est seul sélectionné dans l'arbre, et qu'on clique de nouveau sur sa ligne
+- **THEN** l'arbre n'envoie aucun événement
+
+### Requirement: Réception d'une sélection par l'arbre
+Un arbre qui reçoit un événement `Select` SHALL remplacer sa sélection par les objets reçus qu'il peut montrer, c'est-à-dire le nœud de départ et les objets qu'on atteint depuis lui par des enfants, dépliés ou non, et ignorer les autres. Le premier d'entre eux SHALL devenir la ligne d'ancrage et la ligne courante. L'arbre MUST NOT déplier de nœud, MUST NOT défiler, et MUST NOT renvoyer d'événement.
+
+#### Scenario: Personne choisie dans la table
+- **WHEN** dans l'annuaire, on clique sur la ligne de `Martin` dans la table `personnes`
+- **THEN** l'arbre a pour sélection `Martin`, et la ligne de `Martin` y est surlignée
+
+#### Scenario: Personne cachée sous l'annuaire replié
+- **WHEN** l'annuaire est replié dans l'arbre, et qu'on clique sur la ligne de `Martin` dans la table `personnes`
+- **THEN** l'arbre a pour sélection `Martin`, l'annuaire reste replié, et aucune ligne de l'arbre n'est surlignée
+
+#### Scenario: Objet que l'arbre ne montre pas
+- **WHEN** une vue arbre qui part de `/annuaire`, et qui reçoit le canal `c`, reçoit un événement `Select` qui porte la racine et `Dupont`
+- **THEN** l'arbre a pour seule sélection `Dupont`
+
+### Requirement: Surlignage des lignes sélectionnées de l'arbre
+La présentation SHALL indiquer, pour chaque ligne affichée de l'arbre, si son objet est sélectionné, et l'interface SHALL surligner les lignes sélectionnées.
+
+#### Scenario: Deux lignes sélectionnées
+- **WHEN** `Annuaire` et `Martin` sont sélectionnés dans l'arbre de l'annuaire
+- **THEN** la deuxième et la quatrième ligne sont sélectionnées, et les autres ne le sont pas
+
+### Requirement: Affichage du view-model de l'arbre
+L'interface SHALL afficher chaque ligne fournie par la présentation : son libellé, en retrait selon sa profondeur, précédé pour un nœud dépliable d'un triangle qui indique s'il est déplié (`⏷`) ou replié (`⏵`). Elle SHALL NOT calculer les enfants ni les libellés.
+
+#### Scenario: Arbre de l'annuaire affiché
+- **WHEN** dans un test sans écran, l'application de `examples/annuaire` dessine une image
+- **THEN** les lignes `Racine`, `Annuaire` et `Dupont` sont présentes dans l'arbre, `Dupont` plus en retrait que `Annuaire`, lui-même plus en retrait que `Racine`, et les triangles de `Racine` et `Annuaire` indiquent qu'ils sont dépliés
+
+### Requirement: Interactions de l'arbre traduites en intentions
+L'interface SHALL traduire un clic sur une ligne en demande de sélection de cette ligne, avec l'indication de Ctrl et de Maj ; un clic sur un triangle, ou un double-clic sur une ligne, en demande de déplier ou de replier son nœud ; et, quand l'arbre a le focus, les quatre flèches en demandes de ligne précédente, de ligne suivante, de flèche gauche et de flèche droite. Un clic sur un triangle MUST NOT demander de sélection.
+
+#### Scenario: Clic sur le triangle de l'annuaire
+- **WHEN** dans un test sans écran, on clique sur le triangle de la ligne `Annuaire`
+- **THEN** l'interface émet une demande de déplier ou de replier la deuxième ligne, et aucune demande de sélection
+
+#### Scenario: Clic, Ctrl+clic et Maj+clic sur des lignes
+- **WHEN** dans un test sans écran, on clique sur la ligne `Dupont` de l'arbre, on fait Ctrl+clic sur la ligne `Petit`, puis Maj+clic sur la ligne `Martin`
+- **THEN** l'interface émet, dans cet ordre, une demande de sélection de la troisième ligne sans Ctrl ni Maj, de la sixième avec Ctrl, et de la quatrième avec Maj
+
+#### Scenario: Double-clic sur une ligne
+- **WHEN** dans un test sans écran, on double-clique sur la ligne `Annuaire`
+- **THEN** l'interface émet une demande de déplier ou de replier la deuxième ligne
+
+### Requirement: Focus de l'arbre
+L'arbre SHALL prendre le focus du clavier au clic sur l'une de ses lignes. Tant qu'il l'a, les quatre flèches SHALL servir à l'arbre, et non à passer le focus à un autre widget.
+
+#### Scenario: Focus après un clic
+- **WHEN** dans un test sans écran, on clique sur la ligne `Annuaire` de l'arbre, puis qu'on presse la flèche bas, puis la flèche gauche
+- **THEN** l'interface émet une demande de sélection de la deuxième ligne, une demande de ligne suivante, puis une demande de flèche gauche
+
+### Requirement: Défilement de l'arbre jusqu'à la ligne courante
+Quand une flèche change la ligne courante, l'interface SHALL faire défiler l'arbre juste assez pour montrer cette ligne.
+
+#### Scenario: Flèche bas sous la dernière ligne visible
+- **WHEN** dans un test sans écran, l'arbre d'un annuaire de 50 personnes ne montre que ses premières lignes, qu'on clique sur la dernière ligne visible, puis qu'on presse trois fois la flèche bas
+- **THEN** la ligne sélectionnée est dans la zone visible de l'arbre
+
+### Requirement: Lignes de l'arbre recalculées à chaque révision
+La liste des lignes de l'arbre SHALL être recalculée quand la révision du document change, ou quand un nœud est déplié ou replié, et seulement dans ces cas. Les libellés SHALL n'être calculés que pour les lignes demandées par l'interface, c'est-à-dire les lignes visibles.
+
+#### Scenario: Pas de recalcul sans changement
+- **WHEN** l'arbre est préparé plusieurs fois sans changement de révision ni de nœud déplié
+- **THEN** la liste des lignes n'est calculée qu'une fois
+
+#### Scenario: Défilement d'un grand arbre
+- **WHEN** l'interface demande les lignes 120 à 160 de l'arbre d'un annuaire de 50 000 personnes déplié
+- **THEN** seuls les libellés de ces 41 lignes sont calculés
+
+### Requirement: Performances du dépliage
+Sur une application de 100 000 personnes produite par le générateur de l'annuaire, en compilation optimisée, le calcul des lignes de l'arbre après avoir déplié l'annuaire SHALL prendre moins de 200 ms. Le programme de mesure de la table SHALL donner cette mesure.
+
+#### Scenario: Mesure sur 100 000 personnes
+- **WHEN** on lance le programme de mesure de la table sur 100 000 personnes générées
+- **THEN** son rapport donne le temps du dépliage de l'annuaire dans l'arbre, qui est de moins de 200 ms
+
+### Requirement: Maître-détail de l'annuaire par l'arbre
+Dans l'annuaire, la sélection d'une seule personne dans l'arbre SHALL l'afficher dans le formulaire de la vue `proprietes` et la sélectionner dans la table `personnes`. La sélection de la racine ou de l'annuaire SHALL laisser le formulaire vide et vider la sélection de la table.
+
+#### Scenario: Clic sur une personne de l'arbre
+- **WHEN** dans un test sans écran, l'application de `examples/annuaire` est affichée, et l'on clique sur la ligne `Dupont` de l'arbre
+- **THEN** à l'image suivante, le champ de texte de libellé `Nom` vaut `Dupont`, et la ligne de `Dupont` est surlignée dans la table
+
+#### Scenario: Clic sur l'annuaire
+- **WHEN** dans un test sans écran, on clique sur la cellule `Dupont` de la table, puis sur la ligne `Annuaire` de l'arbre
+- **THEN** à l'image suivante, le champ de texte de libellé `Nom` est vide, et aucune ligne de la table n'est surlignée
