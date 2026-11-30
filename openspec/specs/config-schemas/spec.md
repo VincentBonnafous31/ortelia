@@ -15,7 +15,11 @@ La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et
 
 #### Scenario: Clés du schéma de `app.json`
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** il décrit les clés `formatVersion`, `id`, `name`, `languages`, `labels`, `model`, `sources`, `channels`, `presentations` et `window`, une source y a les clés obligatoires `id`, `format`, `file` et `target`, et un canal la clé obligatoire `id`
+- **THEN** il décrit les clés `formatVersion`, `id`, `name`, `languages`, `labels`, `model`, `sources`, `channels`, `actions`, `presentations` et `window`, une source y a les clés obligatoires `id`, `format`, `file` et `target`, et un canal la clé obligatoire `id`
+
+#### Scenario: Actions polymorphes
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** une action y est décrite comme un objet dont `_type_` vaut `Create` ou `Delete`, avec les clés obligatoires `id` et `label` et la clé facultative `shortcut`, des textes ; une action `Create` y a en plus les clés obligatoires `owner` et `reference` et la clé facultative `class`, une action `Delete` la seule clé facultative `class`
 
 #### Scenario: Contenu polymorphe de la fenêtre
 - **WHEN** on lit `schemas/app.schema.json`
@@ -25,10 +29,10 @@ La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et
 - **WHEN** on lit `schemas/app.schema.json`
 - **THEN** il y décrit :
   - une vue, avec les seules clés `_type_`, `id` et `widget` ;
-  - le widget `Table`, avec la clé obligatoire `data`, un texte, et deux clés facultatives, `send`, un texte, et `receive`, une liste de textes ;
+  - le widget `Table`, avec la clé obligatoire `data`, un texte, et quatre clés facultatives, `send`, un texte, `receive`, `toolbar` et `contextMenu`, des listes de textes ;
   - le widget `Form`, avec deux clés facultatives, `class` et `receive` ;
   - le widget `Empty`, sans autre clé que `_type_` ;
-  - le widget `Tree`, avec la clé obligatoire `data`, un texte, et trois clés facultatives, `expandLevels`, un entier, `send`, un texte, et `receive`, une liste de textes.
+  - le widget `Tree`, avec la clé obligatoire `data`, un texte, et quatre clés facultatives, `expandLevels`, un entier, `send`, un texte, `receive` et `contextMenu`, des listes de textes.
 
 #### Scenario: Direction d'un split
 - **WHEN** on lit `schemas/app.schema.json`
