@@ -7,6 +7,7 @@
 
 use std::fmt;
 
+use serde::Deserialize;
 use serde_json::error::Category;
 
 use crate::builder::shorten;
@@ -132,6 +133,20 @@ impl SyntaxFault {
             .find(|(_, text)| *text == sentence)
             .map(|(fault, _)| *fault)
     }
+}
+
+/// The `formatVersion` that a configuration file declares, read before the file itself: a file
+/// of another format is then refused for its version, and not for a key or a form that its own
+/// format allowed (`$schema` in an older `app.json`). `None` if the text is not a JSON object
+/// whose `formatVersion` is a text; the reading of the file then says what is wrong.
+pub fn declared_format_version(text: &str) -> Option<String> {
+    // No `deny_unknown_fields`: serde skips the other keys without building their values.
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Envelope {
+        format_version: Option<String>,
+    }
+    serde_json::from_str::<Envelope>(text).ok()?.format_version
 }
 
 impl JsonError {

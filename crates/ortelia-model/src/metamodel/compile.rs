@@ -202,9 +202,10 @@ pub(super) fn compile(files: &[ModelFile]) -> Result<Model, Located> {
 
     let mut enums = Vec::with_capacity(decls.enums.len());
     for (index, e) in decls.enums.iter().enumerate() {
+        let literals: Vec<String> = e.literals.iter().map(|l| l.name.clone()).collect();
         // Enums are short: a quadratic search for a duplicate costs nothing.
-        for (position, literal) in e.literals.iter().enumerate() {
-            if e.literals[..position].contains(literal) {
+        for (position, literal) in literals.iter().enumerate() {
+            if literals[..position].contains(literal) {
                 let error = ModelError::DuplicateLiteral {
                     enum_name: e.name.clone(),
                     literal: literal.clone(),
@@ -214,7 +215,7 @@ pub(super) fn compile(files: &[ModelFile]) -> Result<Model, Located> {
         }
         enums.push(EnumType {
             name: e.name.clone(),
-            literals: e.literals.clone(),
+            literals,
         });
     }
     Ok(Model {
@@ -424,7 +425,7 @@ mod tests {
     /// Builds a model file from the JSON text of its single package.
     fn package(json: &str) -> ModelFile {
         ModelFile::parse(&format!(
-            r#"{{ "formatVersion": "0.1", "packages": [ {json} ] }}"#
+            r#"{{ "formatVersion": "0.2", "packages": [ {json} ] }}"#
         ))
         .expect("parse")
     }
@@ -502,19 +503,60 @@ mod tests {
         assert_eq!(file.packages[0].data_types[0].base_type, "String");
     }
 
-    /// The metamodel described with itself is read, but does not compile yet: `Enum.literals`
-    /// is a multi-valued attribute.
+    /// Scenario "Compilation du métamodèle".
     #[test]
-    fn metamodel_model_needs_multi_valued_attributes() {
-        let error = Model::compile(&[example("model-editor/metamodel.model.json")])
-            .expect_err("multi-valued attribute");
+    fn metamodel_compiles() {
+        let model = Model::compile(&[example("model-editor/metamodel.model.json")])
+            .expect("compile the metamodel");
+        let classes: Vec<&str> = model.classes().iter().map(Class::name).collect();
         assert_eq!(
-            error,
-            ModelError::MultiValuedAttribute {
-                class: "Enum".into(),
-                attribute: "literals".into()
-            }
+            classes,
+            [
+                "Model",
+                "Package",
+                "Class",
+                "Feature",
+                "Attribute",
+                "Reference",
+                "Type",
+                "DataType",
+                "Enum",
+                "EnumLiteral",
+                "Constraint"
+            ]
         );
+        let abstract_classes: Vec<&str> = model
+            .classes()
+            .iter()
+            .filter(|class| class.is_abstract())
+            .map(Class::name)
+            .collect();
+        assert_eq!(abstract_classes, ["Feature", "Type"]);
+    }
+
+    /// Scenario "Littéraux contenus par leur énuméré".
+    #[test]
+    fn literals_are_contained_by_their_enum() {
+        let file = example("model-editor/metamodel.model.json");
+        let model = Model::compile(std::slice::from_ref(&file)).expect("compile");
+        let id = |name: &str| model.class_id(name).expect(name);
+        let enum_class = model.class(id("Enum"));
+        assert_eq!(enum_class.super_class(), Some(id("Type")));
+        assert!(!model.is_subclass_of(id("Enum"), id("DataType")));
+        let literals = model.reference(enum_class.reference("literals").expect("literals"));
+        assert!(literals.is_many());
+        assert_eq!(literals.target(), id("EnumLiteral"));
+        // `name` is required, and declared as an `Identifier` (a data type stored as a String).
+        let literal = model.class(id("EnumLiteral"));
+        let name = model.attribute(literal.attribute("name").expect("name"));
+        assert!(name.is_required());
+        assert_eq!(name.attr_type(), AttrType::String);
+        let declared = file.packages[0]
+            .classes
+            .iter()
+            .find(|class| class.name == "EnumLiteral")
+            .expect("EnumLiteral");
+        assert_eq!(declared.attributes[0].type_name, "Identifier");
     }
 
     /// Scenario "Modèle réparti sur deux fichiers".
@@ -573,7 +615,8 @@ mod tests {
     #[test]
     fn enum_literals() {
         let model = compile_one(
-            r#"{ "name": "p", "enums": [ { "name": "Qualite", "literals": ["BONNE", "DOUTEUSE", "FAUSSE"] } ],
+            r#"{ "name": "p", "enums": [ { "name": "Qualite", "literals": [
+                { "name": "BONNE" }, { "name": "DOUTEUSE" }, { "name": "FAUSSE" } ] } ],
                 "classes": [ { "name": "Releve", "attributes": [ { "name": "qualite", "type": "Qualite" } ] } ] }"#,
         )
         .expect("compile");
@@ -888,7 +931,8 @@ mod tests {
     #[test]
     fn duplicate_literal() {
         let error = compile_one(
-            r#"{ "name": "p", "enums": [ { "name": "Qualite", "literals": ["BONNE", "DOUTEUSE", "BONNE"] } ] }"#,
+            r#"{ "name": "p", "enums": [ { "name": "Qualite", "literals": [
+                { "name": "BONNE" }, { "name": "DOUTEUSE" }, { "name": "BONNE" } ] } ] }"#,
         )
         .expect_err("duplicate literal");
         assert_eq!(

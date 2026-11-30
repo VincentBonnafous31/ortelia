@@ -78,7 +78,7 @@ fn person_named_by_its_name() {
 }
 
 /// A model where `Employe` inherits from `Personne`.
-const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.1", "packages": [ { "name": "p",
+const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.2", "packages": [ { "name": "p",
     "classes": [
       { "name": "Racine", "references": [
           { "name": "employes", "type": "Employe", "upperBound": -1 } ] },
@@ -92,7 +92,7 @@ fn employee_label(presentations: &str) -> String {
         Model::compile(&[ModelFile::parse(INHERITED_MODEL).expect("parse")]).expect("compile"),
     );
     let text = format!(
-        r#"{{ "formatVersion": "0.9", "id": "a", "name": "A", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.10", "id": "a", "name": "A", "languages": ["fr"],
              "labels": [ {{ "lang": "fr", "entries": [
                  {{ "key": "Personne", "text": "Personne" }},
                  {{ "key": "Employe", "text": "Employé" }} ] }} ],

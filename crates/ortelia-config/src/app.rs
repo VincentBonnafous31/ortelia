@@ -2,14 +2,14 @@
 
 use std::fmt;
 
-use ortelia_model::json_error::JsonError;
+use ortelia_model::json_error::{JsonError, declared_format_version};
 use serde::{Deserialize, Serialize};
 
 use crate::form::{FormDef, TEXT_AREA_ROWS};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.9";
+pub const APP_FORMAT_VERSION: &str = "0.10";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -32,9 +32,6 @@ pub const MAX_COLUMN_WIDTH: u32 = 2_000;
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct AppFile {
-    /// The JSON Schema of the file, for text editors: read and ignored.
-    #[serde(rename = "$schema", default)]
-    pub schema: Option<String>,
     pub format_version: String,
     /// The identifier of the application.
     pub id: String,
@@ -433,17 +430,18 @@ pub enum SourceFormat {
 impl AppFile {
     /// Reads the text of an `app.json`, and checks its version.
     pub fn parse(text: &str) -> Result<AppFile, ConfigError> {
+        // The version first: a file of another format is refused for its version, not for a
+        // key that its format allowed. A file whose version cannot be read fails the reading
+        // below.
+        if let Some(found) = declared_format_version(text)
+            && found != APP_FORMAT_VERSION
+        {
+            return Err(ConfigError::Version { found });
+        }
         // The JSON error keeps the key or the value that serde_json names in its sentence
         // ("unknown field `sourcse`", "missing field `target`", "unknown variant `xml`").
-        let file: AppFile = serde_json::from_str(text)
-            .map_err(|error| ConfigError::Syntax(JsonError::from_serde(&error)))?;
-        // serde checks the keys and the types, not the values: the version is checked here.
-        if file.format_version != APP_FORMAT_VERSION {
-            return Err(ConfigError::Version {
-                found: file.format_version,
-            });
-        }
-        Ok(file)
+        serde_json::from_str(text)
+            .map_err(|error| ConfigError::Syntax(JsonError::from_serde(&error)))
     }
 }
 

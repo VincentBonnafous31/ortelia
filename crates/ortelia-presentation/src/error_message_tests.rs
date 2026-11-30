@@ -150,7 +150,12 @@ fn unknown_root_in_both_languages() {
 #[test]
 fn missing_comma() {
     let (line, _) = app_lines(
-        |app| app.replace(r#""id": "annuaire","#, r#""id": "annuaire" "x": 1,"#),
+        |app| {
+            app.replace(
+                r#""name": "Annuaire des personnes","#,
+                r#""name": "Annuaire des personnes" "x": 1,"#,
+            )
+        },
         TextLanguage::French,
     );
     assert!(line.contains(" : ligne 4, colonne "), "{line}");
@@ -162,7 +167,7 @@ fn missing_comma() {
 #[test]
 fn truncated_file() {
     let model = example("annuaire/annuaire.model.json");
-    let version = r#""formatVersion": "0.1""#;
+    let version = r#""formatVersion": "0.2""#;
     let cut = model.find(version).expect("version") + version.len();
     let (lines, _) = open_lines(
         &[

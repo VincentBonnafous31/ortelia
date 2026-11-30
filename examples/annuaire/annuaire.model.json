@@ -1,6 +1,5 @@
 {
-  "$schema": "../../schemas/model.schema.json",
-  "formatVersion": "0.1",
+  "formatVersion": "0.2",
   "packages": [
     {
       "name": "annuaire",
@@ -35,7 +34,13 @@
       "enums": [
         {
           "name": "SituationFamiliale",
-          "literals": ["CELIBATAIRE", "MARIE", "PACSE", "DIVORCE", "VEUF"]
+          "literals": [
+            { "name": "CELIBATAIRE" },
+            { "name": "MARIE" },
+            { "name": "PACSE" },
+            { "name": "DIVORCE" },
+            { "name": "VEUF" }
+          ]
         }
       ],
       "dataTypes": [

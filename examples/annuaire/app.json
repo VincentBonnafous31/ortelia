@@ -1,6 +1,5 @@
 {
-  "$schema": "../../schemas/app.schema.json",
-  "formatVersion": "0.9",
+  "formatVersion": "0.10",
   "id": "annuaire",
   "name": "Annuaire des personnes",
   "languages": ["fr", "en"],

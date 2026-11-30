@@ -8,7 +8,7 @@ Le développement avance par **applications jalons** : chacune est construite av
 |---|---|---|---|
 | Socle | 0 | ci-dessous | terminé |
 | Application 1 « Annuaire des personnes » | 1 à 6 | [`feuille-de-route-annuaire.md`](feuille-de-route-annuaire.md) | terminée : incrément 6 (arbre) terminé |
-| Métamodèle décrit avec lui-même | 7 | ci-dessous | à venir |
+| Métamodèle décrit avec lui-même | 7 | ci-dessous | terminé |
 | Application 1, suite : ajouter et supprimer | 8 | [`feuille-de-route-annuaire.md`](feuille-de-route-annuaire.md) | à venir |
 | Application 2 « Éditeur de modèles » | 9 à 11 | [`feuille-de-route-editeur-modeles.md`](feuille-de-route-editeur-modeles.md) | à venir |
 
@@ -44,17 +44,19 @@ Terminé le 2026-11-24 (changement OpenSpec `socle-workspace`, archivé). Les es
 
 ---
 
-## Incrément 7 — Métamodèle décrit avec lui-même
+## Incrément 7 — Métamodèle décrit avec lui-même (terminé)
 
-L'éditeur de modèles (application 2) édite les fichiers de modèle comme des données dont le modèle est le métamodèle (`examples/model-editor/metamodel.model.json`). Ce fichier se lit, mais ne se compile pas encore : `Enum.literals` est un attribut multivalué (une liste d'identifiants), et le compilateur de modèles refuse tout attribut multivalué (`MultiValuedAttribute`).
+L'éditeur de modèles (application 2) édite les fichiers de modèle comme des données dont le modèle est le métamodèle (`examples/model-editor/metamodel.model.json`). Au début de l'incrément, ce fichier se lisait mais ne se compilait pas : `Enum.literals` y était un attribut multivalué (une liste d'identifiants), et le compilateur de modèles refuse tout attribut multivalué (`MultiValuedAttribute`).
 
-Deux voies, à trancher au début de l'incrément :
+Deux voies étaient possibles :
 - **Attributs multivalués** dans le métamodèle, le Store, le lecteur et l'écriture JSON, puis dans la table et le formulaire (le widget `valueList` de l'application 2) ;
 - **Littéraux en objets contenus** (`EnumLiteral`, avec son nom), à la manière d'Ecore : rien de nouveau dans le Store, mais `literals` change de forme dans les `*.model.json` (`["A", "B"]` devient `[{ "name": "A" }, { "name": "B" }]`), à moins d'une correspondance entre la forme du fichier et celle du modèle.
 
-D'autres écarts entre le métamodèle et le format des fichiers de modèle peuvent apparaître une fois ce premier obstacle levé : ils se corrigent dans le même incrément.
+Les autres écarts entre le métamodèle et le format des fichiers de modèle se sont corrigés dans le même incrément.
 
 **Fini quand** : le métamodèle se compile ; `annuaire.model.json`, `reseau.model.json` et `metamodel.model.json` se lisent comme des données du métamodèle, s'enregistrent, et se relisent sans perte, le modèle relu se compilant comme l'original.
+
+**Fait** (changement `metamodele`, 2026-11-30) : la seconde voie, littéraux en objets contenus (`EnumLiteral`), sans correspondance entre fichier et modèle. Les fichiers de modèle passent au format 0.2 (littéraux en objets, plus de `baseType` sur un énuméré, sévérité d'une contrainte limitée à `ERROR`, `WARNING` et `INFO`), `app.json` au format 0.10 ; la clé `$schema` est refusée dans les deux, et l'éditeur de texte du dépôt associe les schémas par le nom des fichiers. Un test garde le métamodèle conforme au schéma des fichiers de modèle (`docs/architecture-couches.md`, § 15, D43 et D44). Les attributs multivalués restent à faire, quand une application en aura besoin.
 
 ---
 

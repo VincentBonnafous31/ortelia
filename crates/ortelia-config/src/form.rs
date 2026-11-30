@@ -592,8 +592,8 @@ mod tests {
     fn default_widgets_are_accepted() {
         let model = ortelia_model::metamodel::Model::compile(&[
             ortelia_model::metamodel::ModelFile::parse(
-                r#"{ "formatVersion": "0.1", "packages": [ { "name": "p",
-                     "enums": [ { "name": "E", "literals": ["A"] } ] } ] }"#,
+                r#"{ "formatVersion": "0.2", "packages": [ { "name": "p",
+                     "enums": [ { "name": "E", "literals": [ { "name": "A" } ] } ] } ] }"#,
             )
             .expect("parse"),
         ])

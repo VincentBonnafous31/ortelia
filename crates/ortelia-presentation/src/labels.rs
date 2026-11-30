@@ -114,7 +114,7 @@ mod tests {
     use ortelia_model::metamodel::ModelFile;
 
     /// `Employe` inherits from `Personne`.
-    const MODEL: &str = r#"{ "formatVersion": "0.1", "packages": [ { "name": "p",
+    const MODEL: &str = r#"{ "formatVersion": "0.2", "packages": [ { "name": "p",
         "classes": [
           { "name": "Racine", "references": [
               { "name": "employes", "type": "Employe", "upperBound": -1 } ] },
@@ -122,7 +122,7 @@ mod tests {
               { "name": "nom", "type": "String" }, { "name": "prenom", "type": "String" } ] },
           { "name": "Employe", "superClass": "Personne", "attributes": [
               { "name": "situation", "type": "Situation" } ] } ],
-        "enums": [ { "name": "Situation", "literals": ["MARIE", "VEUF"] } ] } ] }"#;
+        "enums": [ { "name": "Situation", "literals": [ { "name": "MARIE" }, { "name": "VEUF" } ] } ] } ] }"#;
 
     fn model() -> Model {
         Model::compile(&[ModelFile::parse(MODEL).expect("parse")]).expect("compile")
@@ -131,7 +131,7 @@ mod tests {
     /// The labels of an `app.json` with the given groups.
     fn labels(model: &Model, groups: &str) -> Labels {
         let text = format!(
-            r#"{{ "formatVersion": "0.9", "id": "a", "name": "A", "languages": ["fr", "en"],
+            r#"{{ "formatVersion": "0.10", "id": "a", "name": "A", "languages": ["fr", "en"],
                  "labels": {groups},
                  "model": {{ "files": [], "root": "Racine" }},
                  "window": {{ "content": {{ "_type_": "View", "id": "v",

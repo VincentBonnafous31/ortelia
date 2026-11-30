@@ -4,14 +4,6 @@
   "description": "A whole `app.json`: the definition of an application.",
   "type": "object",
   "properties": {
-    "$schema": {
-      "description": "The JSON Schema of the file, for text editors: read and ignored.",
-      "type": [
-        "string",
-        "null"
-      ],
-      "default": null
-    },
     "formatVersion": {
       "type": "string"
     },

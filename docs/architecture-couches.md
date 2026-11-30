@@ -323,3 +323,20 @@ L'écriture est symétrique de la lecture (§ 9), avec la correspondance identit
 
 - **D41.** Le libellé d'un objet est la valeur d'un attribut déclaré par la présentation de sa classe, ou à défaut le libellé de la classe ; il est préparé en une règle par classe, à la création du widget et à chaque changement de langue.
 - **D42.** Un arbre garde ses nœuds dépliés et la liste de ses lignes visibles, recalculée quand la révision du Document ou un pliage change ; il partage la sélection de la table, et l'interface le dessine comme une table d'une colonne, que le TreeTable complétera.
+
+## 15. Le métamodèle décrit avec lui-même
+
+*2026-11-30, changement `metamodele`.*
+
+**Un fichier de modèle est une donnée.** L'éditeur de modèles (application 2) édite les `*.model.json` comme les données d'une application dont le modèle est le métamodèle (`examples/model-editor/metamodel.model.json`), avec la correspondance identité (§ 9) : une clé du fichier est un attribut ou une référence de contenance de la classe de l'objet, et rien d'autre. Le format et le métamodèle doivent donc accepter exactement les mêmes fichiers.
+
+**Les littéraux en objets.** Un énuméré contient ses littéraux comme des objets `EnumLiteral` qui portent leur nom, à la manière d'Ecore (`EEnum` et `EEnumLiteral`), plutôt qu'une liste de textes : un attribut multivalué demanderait le Store, le lecteur, l'écriture, la table et le formulaire, pour un seul usage. Le format 0.2 des fichiers de modèle écrit donc `"literals": [{ "name": "MARIE" }, …]`. Le Store, la présentation et les libellés ne voient pas la différence : le modèle compilé garde la liste des noms. Le même format retire ce que le métamodèle ne décrivait pas : le type de base d'un énuméré (un littéral est rangé par sa position), une sévérité de contrainte libre (désormais `ERROR`, `WARNING` ou `INFO`).
+
+**Le métamodèle exact, gardé par le schéma.** Les types serde qui lisent les fichiers de modèle sont la référence du format, et le schéma JSON généré (`schemas/model.schema.json`) en est la description lisible. Un test compare le métamodèle compilé au schéma versionné : pour chaque sorte d'objet, mêmes clés que les attributs et références de la classe, hérités compris ; une clé obligatoire a une borne inférieure de 1, une liste est une référence multiple. Une nouvelle sorte d'objet du format doit avoir sa classe. Un format qui évolue sans le métamodèle, ou l'inverse, fait échouer la CI. Les types des valeurs ne sont pas comparés : les références par nom (`superClass`, `type`, `refersTo`) restent des identifiants, vérifiés plus tard.
+
+**Pas de `$schema` dans les fichiers.** Un chemin relatif vers `schemas/` ne vaut plus rien dès que l'application est copiée ou déployée ailleurs, et la clé n'est pas une donnée du métamodèle. `app.json` (format 0.10) et les fichiers de modèle la refusent, comme toute clé inconnue. La validation reste celle qu'Ortelia fait à l'ouverture, avec ses messages traduits ; les schémas ne servent qu'à l'éditeur de texte, qui, dans le dépôt, les associe aux fichiers par leur nom (`.vscode/settings.json` : `app.json`, `*.model.json`).
+
+**Décisions**
+
+- **D43.** Les littéraux d'un énuméré sont des objets contenus (`EnumLiteral`) ; le métamodèle décrit exactement le format des fichiers de modèle, et un test le compare au schéma généré de ces fichiers.
+- **D44.** Les fichiers de configuration ne désignent pas leur schéma : la clé `$schema` est refusée, la validation se fait à l'ouverture, et l'éditeur de texte du dépôt associe les schémas aux fichiers par leur nom.
