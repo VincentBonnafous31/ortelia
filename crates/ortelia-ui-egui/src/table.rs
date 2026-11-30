@@ -4,7 +4,8 @@
 //! interaction becomes an intent of the table, returned to the caller, which addresses it to
 //! the view of the table.
 
-use egui::{Align2, EventFilter, Id, Key, Layout, Role, Sense, WidgetInfo};
+use crate::rows::{self, Arrows};
+use egui::{Align2, Id, Layout, Role, Sense, WidgetInfo};
 use egui_extras::{Column, TableBuilder};
 use ortelia_presentation::{
     Align, Cell, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, TableIntent, TableRef, UiTexts,
@@ -34,7 +35,10 @@ pub(crate) fn draw_table_view(
     let mut intents = draw_filter_bar(ui, table, texts);
     ui.add_space(4.0);
     // Columns wider than the window scroll sideways; the table scrolls its rows itself.
-    egui::ScrollArea::horizontal().show(ui, |ui| intents.extend(draw_table(ui, table)));
+    // The whole view, not shrunk to the rows: the scroll bar stays at the bottom of the view.
+    egui::ScrollArea::horizontal()
+        .auto_shrink(false)
+        .show(ui, |ui| intents.extend(draw_table(ui, table)));
     intents
 }
 
@@ -80,36 +84,19 @@ fn draw_table(ui: &mut egui::Ui, table: TableRef<'_>) -> Vec<TableIntent> {
         .is_some_and(|seen| seen != table.layout());
     ui.data_mut(|d| d.insert_temp(layout_key, table.layout()));
 
-    // The current row moved by an arrow: scrolled to, once, like the layout above. A selection
-    // received from another widget does not move it, and does not scroll.
-    let moves_key = id.with("cursor_moves");
-    let moved = ui
-        .data(|d| d.get_temp::<u64>(moves_key))
-        .is_some_and(|seen| seen != table.cursor_moves());
-    ui.data_mut(|d| d.insert_temp(moves_key, table.cursor_moves()));
-    let scroll_to = if moved { table.cursor_row() } else { None };
+    // The current row moved by an arrow: scrolled to, once, like the layout above.
+    let scroll_to = rows::scroll_target(ui, id, table.cursor_moves(), || table.cursor_row());
 
     // The keyboard: the table has the focus after a click on one of its rows, and keeps the
-    // arrows up and down, which egui would otherwise use to move the focus to another widget.
-    let focus_id = id.with("focus");
+    // arrows up and down.
+    let focus_id = rows::focus_id(id);
     let mut row_intents = Vec::new();
-    let has_focus = ui.memory(|m| m.has_focus(focus_id));
-    if has_focus {
-        ui.memory_mut(|m| {
-            m.set_focus_lock_filter(
-                focus_id,
-                EventFilter {
-                    vertical_arrows: true,
-                    ..Default::default()
-                },
-            );
-        });
-        if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
-            row_intents.push(TableIntent::SelectNext);
-        }
-        if ui.input(|i| i.key_pressed(Key::ArrowUp)) {
-            row_intents.push(TableIntent::SelectPrevious);
-        }
+    let arrows = rows::read_arrows(ui, focus_id, Arrows::Vertical);
+    if arrows.down {
+        row_intents.push(TableIntent::SelectNext);
+    }
+    if arrows.up {
+        row_intents.push(TableIntent::SelectPrevious);
     }
     // Read before the table borrows `ui`: Ctrl (Cmd on a Mac) and Shift of a click on a row.
     let modifiers = ui.input(|i| i.modifiers);
@@ -169,14 +156,7 @@ fn draw_table(ui: &mut egui::Ui, table: TableRef<'_>) -> Vec<TableIntent> {
                 }
             });
         });
-    // A zone that can hold the focus, over the whole table, registered at each frame: egui
-    // takes the focus away from an identifier that no widget uses during a frame. It senses no
-    // click: the rows keep theirs.
-    let rect = ui.min_rect();
-    ui.interact(rect, focus_id, Sense::focusable_noninteractive());
-    if clicked {
-        ui.memory_mut(|m| m.request_focus(focus_id));
-    }
+    rows::register_focus(ui, focus_id, clicked);
     // The clicks and the arrows after the resizes, as the intents of the headers.
     intents.extend(row_intents);
     intents.extend(header_intents);

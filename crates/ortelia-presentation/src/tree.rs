@@ -1,0 +1,541 @@
+//! The tree view: the objects of the document from a start object, along the containment.
+//!
+//! The children of a node are the objects of the references that the presentation of its class
+//! declares (`tree`), or of all its containment references. [`TreeView`] keeps the nodes
+//! unfolded as a set of objects, and the list of the visible rows (object, depth, whether the
+//! node can be unfolded), computed again only at a new revision of the document or a fold. The
+//! labels are computed by [`TreeRef::label`], for the rows the interface asks for, the visible
+//! ones only: unfolding a list of 100 000 objects costs a walk of the list, not 100 000
+//! labels.
+//!
+//! The selection follows the rules of the table (module `selection`) on the rows shown. An
+//! object hidden under a folded node stays selected.
+//!
+//! The rows are read by the interface as a table of one column; the tree with columns will add
+//! its cells (`TreeRef::cell`), computed in the same way.
+
+use std::collections::HashSet;
+
+use ortelia_config::{CheckedApp, CheckedTreeView};
+use ortelia_model::document::Document;
+use ortelia_model::metamodel::{ClassId, Model, RefId};
+use ortelia_model::store::{ObjectId, Store};
+
+use crate::broker::Event;
+use crate::labels::LabelLookup;
+use crate::object_label::ObjectLabels;
+use crate::selection::{RowSelection, VisibleRows};
+use crate::{nearest_presentation, object_at_path};
+
+/// What the user interface asks of a tree.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TreeIntent {
+    /// A click on the row at `row` (shown, in this frame); `toggle` for Ctrl+click, `range` for
+    /// Shift+click, as in a table.
+    ClickRow {
+        row: usize,
+        toggle: bool,
+        range: bool,
+    },
+    /// A click on the triangle of the row at `row`, or a double click on the row: unfolds its
+    /// node if folded, folds it otherwise.
+    Toggle { row: usize },
+    /// The arrow down: the row shown after the current row.
+    SelectNext,
+    /// The arrow up: the row shown before the current row.
+    SelectPrevious,
+    /// The arrow left: folds the current row, or selects its parent.
+    CollapseOrParent,
+    /// The arrow right: unfolds the current row, or selects its first child.
+    ExpandOrFirstChild,
+}
+
+/// A visible row of the tree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct TreeRow {
+    obj: ObjectId,
+    /// 0 for the start object.
+    depth: u32,
+    /// `true` if the node has at least one child.
+    expandable: bool,
+}
+
+/// The rows of a tree, as the selection sees them.
+impl VisibleRows for Vec<TreeRow> {
+    fn object_at(&self, row: usize) -> Option<ObjectId> {
+        self.get(row).map(|r| r.obj)
+    }
+
+    fn row_of(&self, obj: ObjectId) -> Option<usize> {
+        self.iter().position(|r| r.obj == obj)
+    }
+}
+
+/// The state and the rows of a tree view.
+#[derive(Debug)]
+pub struct TreeView {
+    id: String,
+    /// The single containment references from the root to the start object.
+    data: Vec<RefId>,
+    /// The child references of each class of the model, by the index of the class.
+    children: Vec<Vec<RefId>>,
+    labels: ObjectLabels,
+    expand_levels: u32,
+    /// The nodes unfolded, by object.
+    expanded: HashSet<ObjectId>,
+    selection: RowSelection,
+    /// The start object whose first levels were unfolded: at the first preparation that found
+    /// it, and again for a new start object (the directory replaced, or created after the
+    /// opening).
+    unfolded_start: Option<ObjectId>,
+
+    // --- Rows ---
+    /// The revision of the document of `start`.
+    revision: Option<u64>,
+    /// The start object, for `revision`; `None` if an object of the path is missing.
+    start: Option<ObjectId>,
+    /// The visible rows, depth first.
+    rows: Vec<TreeRow>,
+
+    /// The number of computations of the rows, for the tests.
+    #[cfg(test)]
+    row_computations: usize,
+    /// The number of labels computed by `label`, for the tests (see `TableView`).
+    #[cfg(test)]
+    computed_labels: std::cell::Cell<usize>,
+    /// The events the tree sent, from `prepare` and `apply`, for the tests.
+    #[cfg(test)]
+    pub(crate) sent: Vec<Event>,
+}
+
+impl TreeView {
+    /// The tree of the tree view `view` of `app`. The labels of the classes whose objects it
+    /// can show are looked up in the language of `lookup`, as by [`TreeView::relabel`].
+    pub fn new(
+        app: &CheckedApp,
+        view: &CheckedTreeView,
+        model: &Model,
+        lookup: &mut LabelLookup<'_>,
+    ) -> TreeView {
+        let children: Vec<Vec<RefId>> = model
+            .classes()
+            .iter()
+            .map(|class| {
+                let declared = nearest_presentation(app, model, class.id())
+                    .and_then(|presentation| presentation.tree.clone());
+                // Else deduced from the model: all the containment references, inherited ones
+                // first.
+                declared.unwrap_or_else(|| class.references().iter().map(|r| r.id()).collect())
+            })
+            .collect();
+        let classes = shown_classes(model, view.class, &children);
+        TreeView {
+            id: view.id.clone(),
+            data: view.data.clone(),
+            labels: ObjectLabels::new(app, model, classes, lookup),
+            children,
+            expand_levels: view.expand_levels,
+            expanded: HashSet::new(),
+            selection: RowSelection::default(),
+            unfolded_start: None,
+            revision: None,
+            start: None,
+            rows: Vec::new(),
+            #[cfg(test)]
+            row_computations: 0,
+            #[cfg(test)]
+            computed_labels: std::cell::Cell::new(0),
+            #[cfg(test)]
+            sent: Vec::new(),
+        }
+    }
+
+    /// The labels of the objects in the language of `lookup`. The nodes unfolded and the
+    /// selection stay.
+    pub fn relabel(&mut self, app: &CheckedApp, model: &Model, lookup: &mut LabelLookup<'_>) {
+        self.labels.relabel(app, model, lookup);
+    }
+
+    /// The identifier of the view.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// Brings the rows up to date. At a new revision, the objects removed from the document
+    /// leave the nodes unfolded and the selection: the event of the new selection, if it
+    /// changed.
+    pub fn prepare(&mut self, document: &Document) -> Option<Event> {
+        let store = document.store();
+        let mut event = None;
+        if self.revision != Some(document.revision()) {
+            self.revision = Some(document.revision());
+            self.start = object_at_path(document, &self.data);
+            self.expanded.retain(|&obj| store.is_alive(obj));
+            if let Some(start) = self.start
+                && self.unfolded_start != Some(start)
+            {
+                self.unfold_first_levels(store, start);
+                self.unfolded_start = Some(start);
+            }
+            if self.selection.retain_alive(&|obj| store.is_alive(obj)) {
+                event = Some(self.selection_event(store));
+            }
+            self.compute_rows(store);
+        }
+        self.record(&event);
+        event
+    }
+
+    /// The visible rows: a walk, depth first, of the nodes unfolded only, with an explicit stack
+    /// rather than a recursive function. A model can be deep, and the call stack of Rust, like
+    /// that of C++, does not grow on demand. Called at a new revision and at each fold.
+    fn compute_rows(&mut self, store: &Store) {
+        #[cfg(test)]
+        {
+            self.row_computations += 1;
+        }
+        // Built apart, then put in place: `children_of` borrows `self` while the rows grow.
+        let mut rows = Vec::new();
+        // The start object may have been removed by a transaction not prepared yet.
+        let start = self.start.filter(|&obj| store.is_alive(obj));
+        let mut stack: Vec<(ObjectId, u32)> = start.map(|obj| (obj, 0)).into_iter().collect();
+        while let Some((obj, depth)) = stack.pop() {
+            let expandable = self.children_of(store, obj).next().is_some();
+            rows.push(TreeRow {
+                obj,
+                depth,
+                expandable,
+            });
+            if expandable && self.expanded.contains(&obj) {
+                // Pushed in reverse, so that the first child is the next one taken.
+                stack.extend(
+                    self.children_of(store, obj)
+                        .rev()
+                        .map(|child| (child, depth + 1)),
+                );
+            }
+        }
+        self.rows = rows;
+    }
+
+    /// Unfolds the nodes of the first `expand_levels` levels that have children, from `start`.
+    /// The nodes of the last of these levels are not pushed: a list of 100 000 leaves is not
+    /// walked.
+    fn unfold_first_levels(&mut self, store: &Store, start: ObjectId) {
+        if self.expand_levels == 0 {
+            return;
+        }
+        let mut stack: Vec<(ObjectId, u32)> = vec![(start, 0)];
+        while let Some((obj, depth)) = stack.pop() {
+            if self.children_of(store, obj).next().is_none() {
+                continue;
+            }
+            self.expanded.insert(obj);
+            if depth + 1 < self.expand_levels {
+                stack.extend(self.children_of(store, obj).map(|child| (child, depth + 1)));
+            }
+        }
+    }
+
+    /// The children of `obj`, in their order.
+    // An iterator, not a `Vec`: nothing is allocated, and `.rev()` walks the children from the
+    // last, like a `ListIterator` from the end in Java.
+    fn children_of<'a>(
+        &'a self,
+        store: &'a Store,
+        obj: ObjectId,
+    ) -> impl DoubleEndedIterator<Item = ObjectId> + 'a {
+        self.children[store.class_of(obj).index()]
+            .iter()
+            .flat_map(move |&reference| store.children(obj, reference).iter().copied())
+    }
+
+    /// Applies an intent of the user interface: the rows follow at once after a fold. The
+    /// event of the new selection, if the intent changed it.
+    pub fn apply(&mut self, intent: TreeIntent, store: &Store) -> Option<Event> {
+        let changed = match intent {
+            TreeIntent::ClickRow { row, toggle, range } => {
+                self.selection.click(&self.rows, row, toggle, range)
+            }
+            TreeIntent::SelectNext => self.selection.step(&self.rows, true),
+            TreeIntent::SelectPrevious => self.selection.step(&self.rows, false),
+            TreeIntent::Toggle { row } => {
+                if let Some(&row) = self.rows.get(row) {
+                    self.toggle(store, row);
+                }
+                false
+            }
+            TreeIntent::CollapseOrParent => self.collapse_or_parent(store),
+            TreeIntent::ExpandOrFirstChild => self.expand_or_first_child(store),
+        };
+        let event = changed.then(|| self.selection_event(store));
+        self.record(&event);
+        event
+    }
+
+    /// Unfolds the node of `row` if it is folded, folds it otherwise; nothing for a leaf. A
+    /// fold that hides the current row makes the node the current row. Never an event.
+    fn toggle(&mut self, store: &Store, row: TreeRow) {
+        if !row.expandable {
+            return;
+        }
+        if self.expanded.remove(&row.obj) {
+            if let Some(cursor) = self.selection.cursor()
+                && is_below(store, cursor, row.obj)
+            {
+                self.selection.set_cursor(row.obj);
+            }
+        } else {
+            self.expanded.insert(row.obj);
+        }
+        self.compute_rows(store);
+    }
+
+    /// The row of the current row, if it is shown.
+    fn cursor_row(&self) -> Option<(usize, TreeRow)> {
+        let row = self.rows.row_of(self.selection.cursor()?)?;
+        Some((row, self.rows[row]))
+    }
+
+    /// `true` if the node of `row` is shown unfolded: it has children, and is unfolded.
+    fn is_unfolded(&self, row: TreeRow) -> bool {
+        row.expandable && self.expanded.contains(&row.obj)
+    }
+
+    /// The arrow left: folds the current row if it is unfolded, else selects its parent alone;
+    /// nothing for the start node. `true` if the selection changed.
+    fn collapse_or_parent(&mut self, store: &Store) -> bool {
+        let Some((_, row)) = self.cursor_row() else {
+            return false;
+        };
+        if self.is_unfolded(row) {
+            self.toggle(store, row);
+            return false;
+        }
+        match store.container(row.obj) {
+            // The parent of a row shown is shown.
+            Some((parent, _)) if row.depth > 0 => self.selection.select_only(parent),
+            _ => false,
+        }
+    }
+
+    /// The arrow right: unfolds the current row if it is folded, else selects its first child
+    /// alone, the next row. `true` if the selection changed.
+    fn expand_or_first_child(&mut self, store: &Store) -> bool {
+        let Some((index, row)) = self.cursor_row() else {
+            return false;
+        };
+        if !row.expandable {
+            return false;
+        }
+        if !self.is_unfolded(row) {
+            self.toggle(store, row);
+            return false;
+        }
+        match self.rows.get(index + 1) {
+            Some(child) => self.selection.select_only(child.obj),
+            None => false,
+        }
+    }
+
+    /// The event of the selection: its objects in the order of the tree, depth first, folded
+    /// nodes included. One object or none as it is; otherwise a walk of the tree, which stops
+    /// at the last object selected: in O(n), once per change.
+    fn selection_event(&self, store: &Store) -> Event {
+        let selected = self.selection.selected();
+        if selected.len() <= 1 {
+            return Event::select(selected.iter().copied().collect());
+        }
+        let mut objects = Vec::with_capacity(selected.len());
+        let mut stack: Vec<ObjectId> = self.start.into_iter().collect();
+        while let Some(obj) = stack.pop() {
+            if selected.contains(&obj) {
+                objects.push(obj);
+                if objects.len() == selected.len() {
+                    break;
+                }
+            }
+            // Pushed in reverse, so that the first child is the next one taken.
+            stack.extend(self.children_of(store, obj).rev());
+        }
+        Event::select(objects)
+    }
+
+    /// Applies an event received from another widget: the selection becomes the objects of the
+    /// event that the tree can show, folded or not, the first of them the anchor and the current
+    /// row. Nothing unfolds, nothing scrolls, nothing is sent back.
+    pub(crate) fn receive(&mut self, event: &Event, store: &Store) {
+        let objects: Vec<ObjectId> = event
+            .objects
+            .iter()
+            .copied()
+            .filter(|&obj| self.can_show(store, obj))
+            .collect();
+        self.selection.replace(objects);
+    }
+
+    /// `true` if `obj` is the start object, or is reached from it by children: each step up to
+    /// the start object goes through a child reference of the class of the parent. In
+    /// O(depth).
+    fn can_show(&self, store: &Store, obj: ObjectId) -> bool {
+        let Some(start) = self.start else {
+            return false;
+        };
+        if !store.is_alive(obj) {
+            return false;
+        }
+        let mut current = obj;
+        while current != start {
+            let Some((parent, reference)) = store.container(current) else {
+                return false;
+            };
+            if !self.children[store.class_of(parent).index()].contains(&reference) {
+                return false;
+            }
+            current = parent;
+        }
+        true
+    }
+
+    /// The tree, as the user interface reads it.
+    pub fn read<'a>(&'a self, document: &'a Document) -> TreeRef<'a> {
+        TreeRef {
+            tree: self,
+            store: document.store(),
+        }
+    }
+
+    /// Keeps the event sent, for the tests; nothing otherwise.
+    fn record(&mut self, event: &Option<Event>) {
+        #[cfg(test)]
+        self.sent.extend(event.iter().cloned());
+        #[cfg(not(test))]
+        let _ = event;
+    }
+
+    /// The number of computations of the rows, for the tests.
+    #[cfg(test)]
+    pub(crate) fn row_computations(&self) -> usize {
+        self.row_computations
+    }
+
+    /// The number of labels computed, for the tests.
+    #[cfg(test)]
+    pub(crate) fn computed_labels(&self) -> usize {
+        self.computed_labels.get()
+    }
+}
+
+/// `true` if `ancestor` contains `obj`, at any depth, and is not `obj` itself.
+fn is_below(store: &Store, obj: ObjectId, ancestor: ObjectId) -> bool {
+    let mut current = obj;
+    while let Some((parent, _)) = store.container(current) {
+        if parent == ancestor {
+            return true;
+        }
+        current = parent;
+    }
+    false
+}
+
+/// The concrete classes whose objects a tree that starts from an object of `start` can show:
+/// from `start`, the types of the child references of each class reached, with all their
+/// subclasses. Computed on the model, not on the data.
+fn shown_classes(model: &Model, start: ClassId, children: &[Vec<RefId>]) -> Vec<ClassId> {
+    // The classes reached, in the order found, and those to look at.
+    let mut reached: Vec<ClassId> = Vec::new();
+    let mut pending: Vec<ClassId> = vec![start];
+    while let Some(declared) = pending.pop() {
+        // The declared type, and every class that inherits from it, in the order of the model.
+        for class in model.classes().iter().map(|c| c.id()) {
+            if !model.is_subclass_of(class, declared) || reached.contains(&class) {
+                continue;
+            }
+            reached.push(class);
+            pending.extend(
+                children[class.index()]
+                    .iter()
+                    .map(|&r| model.reference(r).target()),
+            );
+        }
+    }
+    reached.retain(|&class| !model.class(class).is_abstract());
+    reached
+}
+
+/// A tree, as the user interface reads it: the state of the tree and the store of its values.
+/// Prepared by [`TreeView::prepare`] for this frame.
+#[derive(Clone, Copy)]
+pub struct TreeRef<'a> {
+    tree: &'a TreeView,
+    store: &'a Store,
+}
+
+impl<'a> TreeRef<'a> {
+    /// The identifier of the view: a key for the state the interface keeps.
+    pub fn id(&self) -> &'a str {
+        &self.tree.id
+    }
+
+    /// The number of rows shown.
+    pub fn row_count(&self) -> usize {
+        self.tree.rows.len()
+    }
+
+    /// The depth of the row `row`: 0 for the start object.
+    pub fn depth(&self, row: usize) -> u32 {
+        self.tree.rows.get(row).map_or(0, |r| r.depth)
+    }
+
+    /// `true` if the node of the row `row` has children: it shows a triangle.
+    pub fn expandable(&self, row: usize) -> bool {
+        self.tree.rows.get(row).is_some_and(|r| r.expandable)
+    }
+
+    /// `true` if the node of the row `row` is unfolded: its children follow it.
+    pub fn expanded(&self, row: usize) -> bool {
+        self.tree
+            .rows
+            .get(row)
+            .is_some_and(|&r| self.tree.is_unfolded(r))
+    }
+
+    /// The label of the object of the row `row`, computed now.
+    pub fn label(&self, row: usize) -> String {
+        let Some(r) = self.tree.rows.get(row) else {
+            return String::new();
+        };
+        #[cfg(test)]
+        self.tree
+            .computed_labels
+            .set(self.tree.computed_labels.get() + 1);
+        self.tree.labels.text(self.store, r.obj)
+    }
+
+    /// The object of the row `row`; `None` past the last row.
+    pub fn object(&self, row: usize) -> Option<ObjectId> {
+        self.tree.rows.object_at(row)
+    }
+
+    /// `true` if the object of the row `row` is selected: the row is highlighted.
+    pub fn is_selected(&self, row: usize) -> bool {
+        self.object(row)
+            .is_some_and(|obj| self.tree.selection.contains(obj))
+    }
+
+    /// The number of the moves of the current row by the arrows: when it changes, the interface
+    /// scrolls to [`TreeRef::cursor_row`], once.
+    pub fn cursor_moves(&self) -> u64 {
+        self.tree.selection.cursor_moves()
+    }
+
+    /// The row of the current row; `None` without current row, or if a folded node hides it.
+    pub fn cursor_row(&self) -> Option<usize> {
+        self.tree.cursor_row().map(|(row, _)| row)
+    }
+}
+
+#[cfg(test)]
+mod selection_tests;
+#[cfg(test)]
+pub(crate) mod tests;

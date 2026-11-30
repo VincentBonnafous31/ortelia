@@ -7,8 +7,8 @@ Le développement avance par **applications jalons** : chacune est construite av
 | Étape | Incréments | Feuille de route | État |
 |---|---|---|---|
 | Socle | 0 | ci-dessous | terminé |
-| Application 1 « Annuaire des personnes » | 1 à 6 | [`feuille-de-route-annuaire.md`](feuille-de-route-annuaire.md) | en cours : incrément 2 terminé |
-| Application 2 « Éditeur de modèles » | 7 et 8 | [`feuille-de-route-editeur-modeles.md`](feuille-de-route-editeur-modeles.md) | à venir |
+| Application 1 « Annuaire des personnes » | 1 à 6 | [`feuille-de-route-annuaire.md`](feuille-de-route-annuaire.md) | terminée : incrément 6 (arbre) terminé |
+| Application 2 « Éditeur de modèles » | 7 à 9 | [`feuille-de-route-editeur-modeles.md`](feuille-de-route-editeur-modeles.md) | à venir |
 
 La suite se décidera à la fin de l'application 2. Les pistes connues sont en fin de document.
 
@@ -38,7 +38,7 @@ La suite se décidera à la fin de l'application 2. Les pistes connues sont en f
 
 **Fini quand** : CI verte sur les deux OS ; l'exécutable Windows de la CI s'ouvre dans le bac à sable.
 
-Terminé le 2026-11-24 (changement OpenSpec `socle-workspace`, archivé). Les essais techniques S1 à S3 ont lieu au début des incréments qui en ont besoin : S1 à l'incrément 1, S3 au 3, S2 au 6.
+Terminé le 2026-11-24 (changement OpenSpec `socle-workspace`, archivé). Les essais techniques S1 à S3 ont lieu au début des incréments qui en ont besoin : S1 à l'incrément 1, S3 au 3, S2 au 9.
 
 ---
 
@@ -87,7 +87,7 @@ L'architecture de lecture (`architecture-couches.md`, § 9) est posée dès l'in
 - **Correspondance déclarative dans `app.json`**, entre la forme du fichier et celle du modèle :
   - renommage d'attributs ;
   - conversions de valeurs simples (tables de valeurs, unités, formats de date) ;
-  - conditions qui calculent des valeurs, avec le langage d'expressions de l'incrément 6.
+  - conditions qui calculent des valeurs, avec le langage d'expressions de l'incrément 9.
 
   Exemple : des positions GeoJSON `[lon, lat]` lues comme des objets `Point` du modèle.
 - **Lecteurs XML** (avec import de XSD) et **plugins de lecture**. Un plugin de lecture connaît le modèle et crée les objets directement par le constructeur.
@@ -99,6 +99,7 @@ L'architecture de lecture (`architecture-couches.md`, § 9) est posée dès l'in
 ### Autres pistes
 
 - Plugins natifs, SDK et modèle de projet de plugin ; source REST (essai S4 avant).
+- TreeTable : un arbre avec des colonnes, construit sur l'arbre de l'incrément 6 (dessiné comme une table d'une colonne). À décider alors : colonnes par attribut cherché dans chaque classe, ou déclarées par classe ; tri parmi les frères ; filtre qui garde les ancêtres des lignes trouvées ; largeurs et ordre des colonnes dans l'état de session.
 - Widget graphique : courbes, axe temporel, seuils, marqueurs, sélection synchronisée.
 - Gantt.
 - Vues ouvertes à la volée : un onglet par objet. Pourrait remonter dans l'application 2.

@@ -1,0 +1,139 @@
+//! The drawing of a tree view: a table of one column, whose cell holds the indent of the depth,
+//! the triangle of a node that has children, and the label.
+//!
+//! Drawing only: the rows, their depth and their labels come from the presentation, and every
+//! interaction becomes an intent of the tree, returned to the caller, which addresses it to the
+//! view of the tree. A table of one column rather than a widget of tree: the tree with columns
+//! will add columns to the same table.
+
+use egui::{Id, Layout, Role, Sense, UiBuilder};
+use egui_extras::{Column, TableBuilder};
+use ortelia_presentation::{TreeIntent, TreeRef, UiTexts};
+
+use crate::rows::{self, Arrows};
+
+/// The height of a row, in points: that of a row of a table.
+const ROW_HEIGHT: f32 = 20.0;
+/// The indent of one level of depth, in points.
+const INDENT: f32 = 16.0;
+/// The width of the triangle, kept empty for a leaf, so that the labels of one depth line up.
+const TRIANGLE_WIDTH: f32 = 18.0;
+/// The triangles of a node unfolded and of a node folded: in the fonts of egui.
+const UNFOLDED: &str = "⏷";
+const FOLDED: &str = "⏵";
+
+/// Draws a tree view. Its rows are in a node of role `Tree` for the accessibility, where the
+/// tests look for them: the table of the persons shows the same names.
+pub(crate) fn draw_tree_view(
+    ui: &mut egui::Ui,
+    tree: TreeRef<'_>,
+    texts: &UiTexts,
+) -> Vec<TreeIntent> {
+    let builder = UiBuilder::new().accessibility_role(Role::Tree);
+    ui.scope_builder(builder, |ui| {
+        // Labels wider than the view scroll sideways, as the columns of a table; the tree
+        // scrolls its rows itself. The whole view, not shrunk to the rows: the scroll bar stays
+        // at the bottom of the view.
+        egui::ScrollArea::horizontal()
+            .auto_shrink(false)
+            .show(ui, |ui| draw_tree(ui, tree, texts))
+            .inner
+    })
+    .inner
+}
+
+fn draw_tree(ui: &mut egui::Ui, tree: TreeRef<'_>, texts: &UiTexts) -> Vec<TreeIntent> {
+    let id = Id::unique(("tree", tree.id()));
+    let scroll_to = rows::scroll_target(ui, id, tree.cursor_moves(), || tree.cursor_row());
+
+    // The keyboard: the tree has the focus after a click on one of its rows, and keeps the four
+    // arrows.
+    let focus_id = rows::focus_id(id);
+    let mut intents = Vec::new();
+    let arrows = rows::read_arrows(ui, focus_id, Arrows::All);
+    // Given after the intents of the rows: an arrow may fold a node, and the rows of the clicks
+    // of this frame are those drawn before the fold.
+    let key_intents: Vec<TreeIntent> = [
+        (arrows.down, TreeIntent::SelectNext),
+        (arrows.up, TreeIntent::SelectPrevious),
+        (arrows.left, TreeIntent::CollapseOrParent),
+        (arrows.right, TreeIntent::ExpandOrFirstChild),
+    ]
+    .into_iter()
+    .filter_map(|(pressed, intent)| pressed.then_some(intent))
+    .collect();
+    // Read before the table borrows `ui`: Ctrl (Cmd on a Mac) and Shift of a click on a row.
+    let modifiers = ui.input(|i| i.modifiers);
+    let mut clicked = false;
+
+    let mut builder = TableBuilder::new(ui)
+        .id_salt(id)
+        .striped(true)
+        // The cell senses the clicks: the response of a row.
+        .sense(Sense::click())
+        .cell_layout(Layout::left_to_right(egui::Align::Center))
+        // Not clipped: the column is at least as wide as the widest row drawn in the previous
+        // frame (the visible rows), and the horizontal scroll area shows the rest.
+        .column(Column::remainder().clip(false));
+    if let Some(row) = scroll_to {
+        // `None`: just enough to show the row.
+        builder = builder.scroll_to_row(row, None);
+    }
+    builder.body(|body| {
+        body.rows(ROW_HEIGHT, tree.row_count(), |mut row| {
+            let index = row.index();
+            // Before the cell: the highlighting applies to the cells added after it.
+            row.set_selected(tree.is_selected(index));
+            let mut toggled = false;
+            row.col(|ui| toggled = draw_node(ui, tree, index, texts));
+            if toggled {
+                intents.push(TreeIntent::Toggle { row: index });
+            }
+            let response = row.response();
+            // A click on the triangle stays with the button: the row does not see it.
+            if response.clicked() {
+                clicked = true;
+                intents.push(TreeIntent::ClickRow {
+                    row: index,
+                    toggle: modifiers.command,
+                    range: modifiers.shift,
+                });
+            }
+            if response.double_clicked() {
+                intents.push(TreeIntent::Toggle { row: index });
+            }
+        });
+    });
+    rows::register_focus(ui, focus_id, clicked);
+    intents.extend(key_intents);
+    intents
+}
+
+/// The cell of the row `row`: the indent, the triangle or its empty place, the label. `true` if
+/// the triangle was clicked.
+fn draw_node(ui: &mut egui::Ui, tree: TreeRef<'_>, row: usize, texts: &UiTexts) -> bool {
+    ui.add_space(tree.depth(row) as f32 * INDENT);
+    let size = egui::vec2(TRIANGLE_WIDTH, ROW_HEIGHT);
+    let mut toggled = false;
+    if tree.expandable(row) {
+        let (glyph, name) = if tree.expanded(row) {
+            (UNFOLDED, &texts.tree_collapse)
+        } else {
+            (FOLDED, &texts.tree_expand)
+        };
+        // Without text: named for the accessibility (and found so by the tests).
+        let button = ui
+            .add(egui::Button::new(glyph).frame(false).min_size(size))
+            .accessible_name(name);
+        toggled = button.clicked();
+    } else {
+        ui.allocate_exact_size(size, Sense::hover());
+    }
+    // Not selectable: a selectable label would take the click from the row. Neither cut nor
+    // wrapped: its whole width widens the column.
+    ui.add(egui::Label::new(tree.label(row)).extend().selectable(false));
+    toggled
+}
+
+#[cfg(test)]
+mod tests;

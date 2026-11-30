@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use ortelia_config::{
     AppFile, CheckedApp, CheckedCell, CheckedChannel, CheckedContent, CheckedElement, CheckedGrid,
-    CheckedView, CheckedWidget, ConfigError, ConfigWarning, Content, Direction, Element, FieldDef,
-    FormWidget, PatternError, SortOrder, SourceFormat, SplitDef, TableWidget, ViewDef, Widget,
+    CheckedTreeView, CheckedView, CheckedWidget, ConfigError, ConfigWarning, Content, Direction,
+    Element, FieldDef, FormWidget, PatternError, SortOrder, SourceFormat, SplitDef, TableWidget,
+    TreeWidget, ViewDef, Widget,
 };
 use ortelia_model::builder::DataPath;
 use ortelia_model::fragment::Shape;
@@ -51,7 +52,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.8", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.9", "id": "test", "name": "Test", "languages": ["fr"],
              "model": {{ "files": ["m.model.json"], "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -81,7 +82,7 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.8",
+  "formatVersion": "0.9",
   "id": "a",
   "name": "A",
   "model": { "files": ["m.model.json"], "root": "Racine" },
@@ -137,15 +138,47 @@ fn application_of_the_directory() {
     assert!(target.shape.many);
     assert_eq!(target.data_path(&model).to_string(), "/annuaire/personnes");
 
-    // Languages, presentation of `Personne`, and a window split between the persons in a
-    // table and an empty view.
     assert_eq!(app.languages, ["fr", "en"]);
-    assert_eq!(app.presentations.len(), 1);
-    assert_eq!(app.presentations[0].class, "Personne");
-    assert!(app.presentations[0].table.is_some());
-    assert!(app.presentations[0].form.is_some());
-    let Content::Split(split) = &app.window.content else {
+    // `Racine` and `Annuaire` declare their children in a tree, `Personne` its label, its table
+    // and its form.
+    let classes: Vec<&str> = app.presentations.iter().map(|p| p.class.as_str()).collect();
+    assert_eq!(classes, ["Racine", "Annuaire", "Personne"]);
+    let children = |index: usize| -> Vec<&str> {
+        let tree = app.presentations[index].tree.as_ref().expect("tree");
+        tree.children.iter().map(|c| c.reference.as_str()).collect()
+    };
+    assert_eq!(children(0), ["annuaire"]);
+    assert_eq!(children(1), ["personnes"]);
+    let person = &app.presentations[2];
+    assert_eq!(person.label.as_ref().map(|l| l.path.as_str()), Some("nom"));
+    assert!(person.tree.is_none());
+    assert!(person.table.is_some());
+    assert!(person.form.is_some());
+    let Content::Split(general) = &app.window.content else {
         panic!("a split: {:?}", app.window.content)
+    };
+    assert_eq!(
+        (
+            general.id.as_str(),
+            general.direction,
+            general.weights.as_deref()
+        ),
+        ("general", Direction::Horizontal, Some(&[20.0, 80.0][..]))
+    );
+    assert_eq!(
+        general.children[0],
+        Content::View(ViewDef {
+            id: "arbre".into(),
+            widget: Widget::Tree(TreeWidget {
+                data: "/".into(),
+                expand_levels: Some(2),
+                send: Some("personne".into()),
+                receive: vec!["personne".into()]
+            }),
+        })
+    );
+    let Content::Split(split) = &general.children[1] else {
+        panic!("a split: {:?}", general.children[1])
     };
     assert_eq!(
         (split.id.as_str(), split.direction, split.weights.as_deref()),
@@ -159,7 +192,7 @@ fn application_of_the_directory() {
                 widget: Widget::Table(TableWidget {
                     data: "/annuaire/personnes".into(),
                     send: Some("personne".into()),
-                    receive: vec![]
+                    receive: vec!["personne".into()]
                 }),
             }),
             Content::View(ViewDef {
@@ -173,19 +206,20 @@ fn application_of_the_directory() {
     );
     let personne = model.class_id("Personne").expect("Personne");
     assert_eq!(
-        checked.window.content.views()[1],
+        checked.window.content.views()[2],
         &CheckedView::Form {
             id: "proprietes".into(),
             class: Some(personne)
         }
     );
-    // Scenario "Canal de l'annuaire": one channel, from the table to the form.
+    // Scenario "Canal de l'annuaire": one channel, between the tree, the table and the form, in
+    // the order of the window.
     assert_eq!(
         checked.channels,
         [CheckedChannel {
             id: "personne".into(),
-            senders: vec!["personnes".into()],
-            receivers: vec!["proprietes".into()]
+            senders: vec!["arbre".into(), "personnes".into()],
+            receivers: vec!["arbre".into(), "personnes".into(), "proprietes".into()]
         }]
     );
     let views = checked.window.content.table_views();
@@ -228,7 +262,7 @@ fn application_of_the_directory() {
     assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
 }
 
-// --- Format 0.8: languages, window, content, presentations, labels ---
+// --- Format 0.9: languages, window, content, presentations, labels ---
 
 /// `VALID` with `languages` replaced.
 fn with_languages(languages: &str) -> String {
@@ -1367,7 +1401,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.8", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.9", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1379,16 +1413,16 @@ fn malformed_file() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("0.8", "0.7")).expect_err("0.7");
+    let error = AppFile::parse(&VALID.replace("0.9", "0.8")).expect_err("0.8");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.7".into()
+            found: "0.8".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.7`") && message.contains("`0.8`"),
+        message.contains("`0.8`") && message.contains("`0.9`"),
         "{message}"
     );
 }
@@ -1709,7 +1743,8 @@ fn presentation_with_a_form_only() {
 #[test]
 fn form_of_the_directory() {
     let app = AppFile::parse(&example("annuaire/app.json")).expect("parse");
-    let form = app.presentations[0].form.as_ref().expect("form");
+    let person = app.presentations.iter().find(|p| p.class == "Personne");
+    let form = person.and_then(|p| p.form.as_ref()).expect("form");
     let kinds: Vec<&str> = form
         .elements
         .iter()
@@ -2511,4 +2546,319 @@ fn unused_channels() {
     for (warning, channel) in checked.warnings.iter().zip(["`personne`", "`station`"]) {
         assert!(warning.to_string().contains(channel), "{warning}");
     }
+}
+
+// --- Trees: the label and the children of a presentation, the tree widget ---
+
+/// A tree view `arbre` with the given widget keys, after `_type_`.
+fn tree_content(keys: &str) -> String {
+    format!(r#"{{ "_type_": "View", "id": "arbre", "widget": {{ "_type_": "Tree"{keys} }} }}"#)
+}
+
+/// The first tree view of a checked application.
+fn checked_tree(checked: &CheckedApp) -> &CheckedTreeView {
+    checked.window.content.tree_views()[0]
+}
+
+/// A split of the given identifier, vertical, with the given children.
+fn split_with_id(id: &str, children: &[&str]) -> String {
+    format!(
+        r#"{{ "_type_": "Split", "id": "{id}", "direction": "vertical",
+             "children": [ {} ] }}"#,
+        children.join(", ")
+    )
+}
+
+/// Scenario "Vue arbre".
+#[test]
+fn tree_view() {
+    let app = with_content(&tree_content(r#", "data": "/", "expandLevels": 2"#));
+    let Content::View(view) = &app.window.content else {
+        panic!("a view")
+    };
+    assert_eq!(
+        view.widget,
+        Widget::Tree(TreeWidget {
+            data: "/".into(),
+            expand_levels: Some(2),
+            send: None,
+            receive: vec![]
+        })
+    );
+    let model = directory_model();
+    let checked = app.check(&model).expect("check");
+    assert_eq!(
+        checked.window.content.views()[0],
+        &CheckedView::Tree(CheckedTreeView {
+            id: "arbre".into(),
+            data: vec![],
+            class: model.class_id("Racine").expect("Racine"),
+            expand_levels: 2
+        })
+    );
+}
+
+/// Scenario "Arbre sans données".
+#[test]
+fn tree_without_data() {
+    let message = content_parse_error(&tree_content(""));
+    assert!(message.contains("`data`"), "{message}");
+}
+
+/// Scenario "Arbre qui envoie et reçoit".
+#[test]
+fn tree_sends_and_receives() {
+    let tree = tree_content(r#", "data": "/", "send": "personne", "receive": ["personne"]"#);
+    let checked = with_channels(&["personne"], &tree)
+        .check(&directory_model())
+        .expect("check");
+    assert_eq!(
+        checked.channels,
+        [CheckedChannel {
+            id: "personne".into(),
+            senders: vec!["arbre".into()],
+            receivers: vec!["arbre".into()]
+        }]
+    );
+}
+
+/// Scenarios "Départ à la racine" and "Départ sur l'annuaire".
+#[test]
+fn start_of_a_tree() {
+    let model = directory_model();
+    let racine = model.class_id("Racine").expect("Racine");
+    let annuaire = model.class_id("Annuaire").expect("Annuaire");
+    let checked = with_content(&tree_content(r#", "data": "/""#))
+        .check(&model)
+        .expect("root");
+    assert!(checked_tree(&checked).data.is_empty());
+    assert_eq!(checked_tree(&checked).class, racine);
+    let checked = with_content(&tree_content(r#", "data": "/annuaire""#))
+        .check(&model)
+        .expect("annuaire");
+    let reference = model.class(racine).reference("annuaire").expect("ref");
+    assert_eq!(checked_tree(&checked).data, [reference]);
+    assert_eq!(checked_tree(&checked).class, annuaire);
+}
+
+/// Scenarios "Départ sur une liste" and "Segment inconnu"; a tree view nested in the splits is
+/// checked too.
+#[test]
+fn wrong_start_of_a_tree() {
+    let list = tree_content(r#", "data": "/annuaire/personnes""#);
+    let errors = content_errors(&split("", &[TABLE_CONTENT, &list]));
+    assert_eq!(
+        errors,
+        [ConfigError::TreeDataList {
+            view: "arbre".into(),
+            segment: "personnes".into()
+        }]
+    );
+    let message = errors[0].to_string();
+    assert!(
+        message.contains("`arbre`") && message.contains("`personnes` is a list"),
+        "{message}"
+    );
+    let unknown = tree_content(r#", "data": "/anuaire""#);
+    let nested = split(
+        "",
+        &[
+            TABLE_CONTENT,
+            &split_with_id("droite", &[EMPTY_CONTENT, &unknown]),
+        ],
+    );
+    let errors = content_errors(&nested);
+    assert!(
+        matches!(&errors[..], [ConfigError::UnknownDataSegment { view, segment, .. }]
+            if view == "arbre" && segment == "anuaire"),
+        "{errors:?}"
+    );
+}
+
+/// Scenarios "Trop de niveaux" and "Valeur par défaut".
+#[test]
+fn levels_of_a_tree() {
+    let errors = content_errors(&tree_content(r#", "data": "/", "expandLevels": 11"#));
+    assert_eq!(
+        errors,
+        [ConfigError::ExpandLevels {
+            view: "arbre".into(),
+            value: 11
+        }]
+    );
+    let message = errors[0].to_string();
+    assert!(
+        message.contains("`arbre`") && message.contains("`expandLevels` 11"),
+        "{message}"
+    );
+    let checked = with_content(&tree_content(r#", "data": "/", "expandLevels": 10"#))
+        .check(&directory_model())
+        .expect("10 levels");
+    assert_eq!(checked_tree(&checked).expand_levels, 10);
+    let checked = with_content(&tree_content(r#", "data": "/""#))
+        .check(&directory_model())
+        .expect("default");
+    assert_eq!(checked_tree(&checked).expand_levels, 1);
+    // Both errors of a tree are reported.
+    let errors = content_errors(&tree_content(r#", "data": "/anuaire", "expandLevels": 12"#));
+    assert_eq!(errors.len(), 2, "{errors:?}");
+}
+
+/// Scenario "Présentation avec arbre seul", and the presentations of the directory.
+#[test]
+fn presentation_with_a_tree_only() {
+    let model = directory_model();
+    let checked = with_presentations(
+        r#"[ { "class": "Racine", "tree": { "children": [ { "reference": "annuaire" } ] } } ]"#,
+    )
+    .check(&model)
+    .expect("check");
+    let racine = model.class_id("Racine").expect("Racine");
+    let presentation = &checked.presentations[&racine];
+    assert_eq!(
+        presentation.tree,
+        Some(vec![
+            model.class(racine).reference("annuaire").expect("ref")
+        ])
+    );
+    assert_eq!(presentation.label, None);
+    assert_eq!(presentation.table, None);
+    assert_eq!(presentation.form, None);
+
+    let checked = AppFile::parse(&example("annuaire/app.json"))
+        .expect("parse")
+        .check(&model)
+        .expect("check");
+    let annuaire = model.class_id("Annuaire").expect("Annuaire");
+    let personne = model.class_id("Personne").expect("Personne");
+    assert_eq!(
+        checked.presentations[&annuaire].tree,
+        Some(vec![
+            model.class(annuaire).reference("personnes").expect("ref")
+        ])
+    );
+    assert_eq!(
+        checked.presentations[&personne].label,
+        model.class(personne).attribute("nom")
+    );
+}
+
+/// Scenario "Aucun enfant".
+#[test]
+fn tree_without_children() {
+    let model = directory_model();
+    let checked = with_presentations(r#"[ { "class": "Annuaire", "tree": { "children": [] } } ]"#)
+        .check(&model)
+        .expect("check");
+    let annuaire = model.class_id("Annuaire").expect("Annuaire");
+    assert_eq!(checked.presentations[&annuaire].tree, Some(vec![]));
+}
+
+/// Scenarios "Référence inconnue", "Attribut cité comme enfant" and "Référence en double".
+#[test]
+fn wrong_children_of_a_tree() {
+    let errors = presentation_errors(
+        r#"[ { "class": "Annuaire", "tree": { "children": [ { "reference": "personne" } ] } },
+             { "class": "Personne", "tree": { "children": [ { "reference": "nom" } ] } } ]"#,
+    );
+    assert_eq!(
+        errors,
+        [
+            ConfigError::UnknownTreeChild {
+                class: "Annuaire".into(),
+                reference: "personne".into()
+            },
+            ConfigError::UnknownTreeChild {
+                class: "Personne".into(),
+                reference: "nom".into()
+            }
+        ]
+    );
+    let message = errors[0].to_string();
+    assert!(
+        message.contains("`Annuaire`") && message.contains("`personne`"),
+        "{message}"
+    );
+    let errors = presentation_errors(
+        r#"[ { "class": "Annuaire", "tree": { "children": [
+               { "reference": "personnes" }, { "reference": "personnes" } ] } } ]"#,
+    );
+    assert_eq!(
+        errors,
+        [ConfigError::DuplicateTreeChild {
+            class: "Annuaire".into(),
+            reference: "personnes".into()
+        }]
+    );
+    let message = errors[0].to_string();
+    assert!(
+        message.contains("`Annuaire`") && message.contains("`personnes`"),
+        "{message}"
+    );
+}
+
+/// Scenarios "Attribut inconnu" and "Attribut booléen" of the label.
+#[test]
+fn wrong_label() {
+    let errors = presentation_errors(
+        r#"[ { "class": "Personne", "label": { "path": "nmo" } },
+             { "class": "Annuaire", "label": { "path": "nom" } } ]"#,
+    );
+    assert_eq!(
+        errors,
+        [
+            ConfigError::UnknownLabelAttribute {
+                class: "Personne".into(),
+                path: "nmo".into()
+            },
+            ConfigError::UnknownLabelAttribute {
+                class: "Annuaire".into(),
+                path: "nom".into()
+            }
+        ]
+    );
+    let message = errors[0].to_string();
+    assert!(
+        message.contains("`Personne`") && message.contains("`nmo`"),
+        "{message}"
+    );
+    let errors = presentation_errors(
+        r#"[ { "class": "Personne", "label": { "path": "contact_autorise" } } ]"#,
+    );
+    assert_eq!(
+        errors,
+        [ConfigError::BooleanLabel {
+            class: "Personne".into(),
+            path: "contact_autorise".into()
+        }]
+    );
+    let message = errors[0].to_string();
+    assert!(
+        message.contains("`Personne`") && message.contains("`contact_autorise`"),
+        "{message}"
+    );
+}
+
+/// Scenario "Libellé sans attribut".
+#[test]
+fn label_without_attribute() {
+    let text = VALID.replace(
+        r#""languages""#,
+        r#""presentations": [ { "class": "Personne", "label": {} } ], "languages""#,
+    );
+    let message = parse_error(&text);
+    assert!(message.contains("`path`"), "{message}");
+}
+
+/// Scenario "Attribut hérité" of the label.
+#[test]
+fn inherited_label() {
+    let model = compile(INHERITED_MODEL);
+    let checked = with_presentations(r#"[ { "class": "Employe", "label": { "path": "nom" } } ]"#)
+        .check(&model)
+        .expect("check");
+    let employe = model.class_id("Employe").expect("Employe");
+    let personne = model.class_id("Personne").expect("Personne");
+    let label = checked.presentations[&employe].label.expect("label");
+    assert_eq!(label.owner(), personne);
 }

@@ -5,8 +5,8 @@
 use ortelia_model::message::{ToUserMessage, UserMessage};
 
 use crate::app::{
-    APP_FORMAT_VERSION, ConfigError, ConfigWarning, MAX_COLUMN_WIDTH, MAX_WINDOW_SIZE,
-    MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE,
+    APP_FORMAT_VERSION, ConfigError, ConfigWarning, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS,
+    MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE,
 };
 use crate::form::TEXT_AREA_ROWS;
 use crate::pattern::PatternError;
@@ -93,6 +93,13 @@ impl ToUserMessage for ConfigError {
             ConfigError::UnknownFormClass { view, class } => m("config-unknown-form-class")
                 .text("view", view)
                 .text("class", class),
+            ConfigError::TreeDataList { view, segment } => m("config-tree-data-list")
+                .text("view", view)
+                .text("segment", segment),
+            ConfigError::ExpandLevels { view, value } => m("config-expand-levels")
+                .text("view", view)
+                .count("value", count(*value))
+                .count("max", count(MAX_EXPAND_LEVELS)),
             ConfigError::DuplicateChannel { channel } => {
                 m("config-duplicate-channel").text("channel", channel)
             }
@@ -152,6 +159,22 @@ impl ToUserMessage for ConfigError {
                 .text("path", path)
                 .text("pattern", pattern)
                 .message("error", error.user_message()),
+            ConfigError::UnknownLabelAttribute { class, path } => {
+                m("config-unknown-label-attribute")
+                    .text("class", class)
+                    .text("path", path)
+            }
+            ConfigError::BooleanLabel { class, path } => m("config-boolean-label")
+                .text("class", class)
+                .text("path", path),
+            ConfigError::UnknownTreeChild { class, reference } => m("config-unknown-tree-child")
+                .text("class", class)
+                .text("reference", reference),
+            ConfigError::DuplicateTreeChild { class, reference } => {
+                m("config-duplicate-tree-child")
+                    .text("class", class)
+                    .text("reference", reference)
+            }
             ConfigError::UnknownSortColumn { class, path } => m("config-unknown-sort-column")
                 .text("class", class)
                 .text("path", path),
@@ -329,6 +352,14 @@ pub fn samples() -> Vec<UserMessage> {
             view: s("proprietes"),
             class: s("Persone"),
         },
+        ConfigError::TreeDataList {
+            view: s("arbre"),
+            segment: s("personnes"),
+        },
+        ConfigError::ExpandLevels {
+            view: s("arbre"),
+            value: 11,
+        },
         ConfigError::DuplicateChannel {
             channel: s("personne"),
         },
@@ -385,6 +416,22 @@ pub fn samples() -> Vec<UserMessage> {
             path: s("date_naissance"),
             pattern: s("dd/MM/yyyy Q"),
             error: PatternError::UnknownField(s("Q")),
+        },
+        ConfigError::UnknownLabelAttribute {
+            class: class.clone(),
+            path: s("nmo"),
+        },
+        ConfigError::BooleanLabel {
+            class: class.clone(),
+            path: s("contact_autorise"),
+        },
+        ConfigError::UnknownTreeChild {
+            class: s("Annuaire"),
+            reference: s("personne"),
+        },
+        ConfigError::DuplicateTreeChild {
+            class: s("Annuaire"),
+            reference: s("personnes"),
         },
         ConfigError::UnknownSortColumn {
             class: class.clone(),

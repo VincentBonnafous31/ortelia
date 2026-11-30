@@ -4,21 +4,16 @@
 use super::*;
 use crate::test_support::{
     app_errors, capture_log, directory_with, example, folder, lock_log_tests, open_dir,
-    open_example, table,
+    open_example, table, without_labels,
 };
 
 /// The annuaire without the French labels of `Personne.prenom` and `SituationFamiliale.VEUF`.
 fn two_missing_labels() -> String {
-    // Their entries take other keys, valid and unused: the file stays valid.
-    example("annuaire/app.json")
-        .replace(
-            r#""key": "Personne.prenom", "text": "Prénom""#,
-            r#""key": "Annuaire", "text": "Annuaire""#,
-        )
-        .replace(
-            r#""key": "SituationFamiliale.VEUF", "text": "Veuf, veuve""#,
-            r#""key": "Racine", "text": "Racine""#,
-        )
+    without_labels(
+        &example("annuaire/app.json"),
+        "fr",
+        &["Personne.prenom", "SituationFamiliale.VEUF"],
+    )
 }
 
 /// Scenario "Textes de la fenêtre principale".
@@ -33,12 +28,12 @@ fn texts_of_the_main_window() {
             height: 700.0
         }
     );
-    // The layout itself is checked by the tests of `layout`: the split `principal`, with the
-    // table of the persons and the form view `proprietes`.
+    // The layout itself is checked by the tests of `layout`: the split `general`, with the tree
+    // and the split `principal` of the table of the persons and the form view `proprietes`.
     let MainContent::Layout(LayoutNode::Split(root)) = state.content() else {
         panic!("a split")
     };
-    assert_eq!(root.id(), "principal");
+    assert_eq!(root.id(), "general");
     assert!(matches!(state.view("proprietes"), Some(ViewRef::Form(_))));
     let table = table(&state);
     assert_eq!(table.id(), "personnes");
@@ -63,10 +58,7 @@ fn free_key_of_the_window_title() {
 #[test]
 fn missing_window_title() {
     let _lock = lock_log_tests();
-    let app = example("annuaire/app.json").replace(
-        r#""key": "annuaire.titre", "text": "Annuaire""#,
-        r#""key": "Annuaire", "text": "Annuaire""#,
-    );
+    let app = without_labels(&example("annuaire/app.json"), "fr", &["annuaire.titre"]);
     let dir = directory_with(&app, &example("annuaire/personnes.json"));
     let mut state = open_dir(&dir);
     assert_eq!(state.window().title, "#annuaire.titre#");

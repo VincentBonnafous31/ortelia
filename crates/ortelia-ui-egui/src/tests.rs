@@ -202,6 +202,34 @@ pub(crate) fn filter_field<'h, State>(harness: &'h Harness<'_, State>) -> egui_k
     field
 }
 
+/// The node named `label` outside the tree, which shows the same names as the table: a cell of
+/// the table, or a widget of the form.
+pub(crate) fn cell<'h, State>(
+    harness: &'h Harness<'_, State>,
+    label: &'h str,
+) -> egui_kittest::Node<'h> {
+    let mut nodes = harness
+        .get_all_by_label(label)
+        .filter(|node| !in_tree(node));
+    let node = nodes
+        .next()
+        .unwrap_or_else(|| panic!("no {label} outside the tree"));
+    assert!(nodes.next().is_none(), "two {label} outside the tree");
+    node
+}
+
+/// `true` if `node` is in the node of role `Tree`.
+fn in_tree(node: &egui_kittest::Node<'_>) -> bool {
+    let mut parent = node.accesskit_node().parent();
+    while let Some(node) = parent {
+        if node.role() == Role::Tree {
+            return true;
+        }
+        parent = node.parent();
+    }
+    false
+}
+
 /// The size of the window of the annuaire, in points.
 pub(crate) const WINDOW: egui::Vec2 = egui::vec2(1000.0, 700.0);
 
@@ -279,7 +307,7 @@ fn table_of_the_directory_is_displayed() {
     assert_eq!(prenom.value().as_deref(), Some("⏶ 2"));
     let taille = harness.get_by_role_and_label(Role::ColumnHeader, "Taille (m)");
     assert_eq!(taille.value(), None);
-    harness.get_by_label("Dupont");
+    cell(&harness, "Dupont");
     harness.get_by_label("10 / 10");
     // The check boxes, disabled.
     let boxes = harness.get_all_by_role(Role::CheckBox).collect::<Vec<_>>();
@@ -455,15 +483,15 @@ fn continue_button() {
 #[test]
 fn missing_labels() {
     let _lock = lock_app_tests();
-    let app = example("annuaire/app.json")
-        .replace(
-            r#""key": "Personne.prenom", "text": "Prénom""#,
-            r#""key": "Annuaire", "text": "Annuaire""#,
-        )
-        .replace(
-            r#""key": "SituationFamiliale.VEUF", "text": "Veuf, veuve""#,
-            r#""key": "Racine", "text": "Racine""#,
-        );
+    // The French group of labels comes first.
+    let mut app: serde_json::Value =
+        serde_json::from_str(&example("annuaire/app.json")).expect("app.json");
+    let missing = ["Personne.prenom", "SituationFamiliale.VEUF"];
+    app["labels"][0]["entries"]
+        .as_array_mut()
+        .expect("entries")
+        .retain(|e| !missing.iter().any(|k| e["key"] == *k));
+    let app = serde_json::to_string(&app).expect("JSON");
     let state = directory_with(&app, &example("annuaire/personnes.json"));
     let mut harness = Harness::new_eframe(|_cc| OrteliaApp::new(state));
     harness.run();

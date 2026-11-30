@@ -8,6 +8,7 @@ use ortelia_service::app::AppContext;
 use super::tests::{apply, table};
 use super::{TableIntent, TableView};
 use crate::broker::{Event, EventKind};
+use crate::selection::VisibleRows;
 use crate::test_support::{directory, directory_copy, name_of};
 
 /// The name (`nom`) of a person.
@@ -18,7 +19,12 @@ fn name(context: &AppContext, obj: ObjectId) -> String {
 /// The row shown of the person `nom`.
 fn row(table: &TableView, context: &AppContext, nom: &str) -> usize {
     (0..table.rows.len())
-        .find(|&r| table.object_at(r).is_some_and(|o| name(context, o) == nom))
+        .find(|&r| {
+            table
+                .shown()
+                .object_at(r)
+                .is_some_and(|o| name(context, o) == nom)
+        })
         .unwrap_or_else(|| panic!("no row {nom}"))
 }
 
@@ -40,7 +46,12 @@ fn click(table: &mut TableView, context: &AppContext, nom: &str) -> Option<Event
 
 /// The names of the persons selected, shown or hidden, in alphabetical order.
 fn selected(table: &TableView, context: &AppContext) -> Vec<String> {
-    let mut names: Vec<String> = table.selected.iter().map(|&o| name(context, o)).collect();
+    let mut names: Vec<String> = table
+        .selection
+        .selected()
+        .iter()
+        .map(|&o| name(context, o))
+        .collect();
     names.sort();
     names
 }
@@ -62,7 +73,10 @@ fn event_names(event: &Event, context: &AppContext) -> Vec<String> {
 /// The name of the anchor and of the current row.
 fn anchor_and_cursor(table: &TableView, context: &AppContext) -> (String, String) {
     let name_of = |obj: Option<ObjectId>| name(context, obj.expect("an object"));
-    (name_of(table.anchor), name_of(table.cursor))
+    (
+        name_of(table.selection.anchor()),
+        name_of(table.selection.cursor()),
+    )
 }
 
 /// Scenario "Deux clics", and the event of each click.
@@ -147,7 +161,7 @@ fn arrows() {
     let context = directory();
     let mut table = table(&context);
     click(&mut table, &context, "Dupont");
-    assert_eq!(table.cursor_moves, 0);
+    assert_eq!(table.selection.cursor_moves(), 0);
     let event = apply(&mut table, &context, TableIntent::SelectNext).expect("an event");
     assert_eq!(event_names(&event, &context), ["Durand"]);
     assert_eq!(selected(&table, &context), ["Durand"]);
@@ -155,7 +169,7 @@ fn arrows() {
         anchor_and_cursor(&table, &context),
         ("Durand".into(), "Durand".into())
     );
-    assert_eq!(table.cursor_moves, 1);
+    assert_eq!(table.selection.cursor_moves(), 1);
     assert_eq!(table.read(context.document()).cursor_row(), Some(2));
 
     click(&mut table, &context, "Bernard");
@@ -164,7 +178,7 @@ fn arrows() {
         None
     );
     assert_eq!(selected(&table, &context), ["Bernard"]);
-    assert_eq!(table.cursor_moves, 1);
+    assert_eq!(table.selection.cursor_moves(), 1);
 
     click(&mut table, &context, "Robert");
     assert_eq!(apply(&mut table, &context, TableIntent::SelectNext), None);
@@ -262,7 +276,7 @@ fn person_removed() {
     let (_dir, mut context, mut table) = two_selected();
     click_with(&mut table, &context, "Dupont", true, false);
     click_with(&mut table, &context, "Dupont", true, false);
-    let dupont = table.anchor.expect("anchor");
+    let dupont = table.selection.anchor().expect("anchor");
     assert_eq!(name(&context, dupont), "Dupont");
     context
         .document_mut()
@@ -272,7 +286,10 @@ fn person_removed() {
     let event = table.prepare(context.document()).expect("an event");
     assert_eq!(event_names(&event, &context), ["Martin"]);
     assert_eq!(selected(&table, &context), ["Martin"]);
-    assert_eq!((table.anchor, table.cursor), (None, None));
+    assert_eq!(
+        (table.selection.anchor(), table.selection.cursor()),
+        (None, None)
+    );
     // Nothing changed at the next preparation: no event.
     assert_eq!(table.prepare(context.document()), None);
 }
@@ -282,7 +299,7 @@ fn person_removed() {
 #[test]
 fn list_replaced() {
     let (_dir, mut context, mut table) = two_selected();
-    let martin = table.anchor.expect("anchor");
+    let martin = table.selection.anchor().expect("anchor");
     let document = context.document_mut();
     let personne = document.store().class_of(martin);
     let (annuaire, personnes) = document.store().container(martin).expect("container");
@@ -294,14 +311,14 @@ fn list_replaced() {
     drop(edit);
     let event = table.prepare(context.document()).expect("an event");
     assert!(event.objects.is_empty());
-    assert!(table.selected.is_empty());
+    assert!(table.selection.selected().is_empty());
 }
 
 /// A transaction that removes no selected object sends nothing.
 #[test]
 fn other_person_removed() {
     let (_dir, mut context, mut table) = two_selected();
-    let bernard = table.object_at(0).expect("Bernard");
+    let bernard = table.shown().object_at(0).expect("Bernard");
     assert_eq!(name(&context, bernard), "Bernard");
     context
         .document_mut()

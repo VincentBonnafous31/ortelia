@@ -9,9 +9,10 @@ use ortelia_model::fragment::Shape;
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 
 use crate::app::{
-    Align, AppFile, ChannelDef, ColumnDef, ConfigError, ConfigWarning, Content, Direction,
-    MAX_COLUMN_WIDTH, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, PresentationDef, SortDef,
-    SortOrder, SourceDef, SourceFormat, SplitDef, ViewDef, Widget, WindowDef,
+    Align, AppFile, ChannelDef, ColumnDef, ConfigError, ConfigWarning, Content,
+    DEFAULT_EXPAND_LEVELS, Direction, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE,
+    MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, PresentationDef, SortDef, SortOrder, SourceDef,
+    SourceFormat, SplitDef, TreeChildDef, ViewDef, Widget, WindowDef,
 };
 use crate::form::{CheckedGrid, check_form, form_label_keys};
 use crate::labels::{Labels, check_labels};
@@ -94,6 +95,11 @@ pub struct CheckedChannel {
 // `PartialEq` without `Eq`: the weights of the columns of a form are `f32`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckedPresentation {
+    /// The attribute whose value names an object; `None`: the label of its class.
+    pub label: Option<AttrId>,
+    /// The child references in a tree, in their order; `None`: all the containment references
+    /// of the class, in the order of the model.
+    pub tree: Option<Vec<RefId>>,
     /// `None`: the columns are deduced from the model.
     pub table: Option<CheckedTable>,
     /// The grid of the form, every default resolved; `None`: the form is deduced from the
@@ -165,6 +171,20 @@ pub enum CheckedView {
         id: String,
         class: Option<ClassId>,
     },
+    Tree(CheckedTreeView),
+}
+
+/// A view that shows the tree of the objects from a start object.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedTreeView {
+    pub id: String,
+    /// The single containment references from the root to the start object; empty for the
+    /// root.
+    pub data: Vec<RefId>,
+    /// The class of the start object: the type of the last reference, or the class of the root.
+    pub class: ClassId,
+    /// The number of levels unfolded when the application opens, 0 to 10.
+    pub expand_levels: u32,
 }
 
 /// A view that shows the objects of a list in a table.
@@ -191,7 +211,20 @@ impl CheckedContent {
             .into_iter()
             .filter_map(|view| match view {
                 CheckedView::Table(table) => Some(table),
-                CheckedView::Empty { .. } | CheckedView::Form { .. } => None,
+                CheckedView::Empty { .. } | CheckedView::Form { .. } | CheckedView::Tree(_) => None,
+            })
+            .collect()
+    }
+
+    /// The tree views of the tree, depth first, in the order of `app.json`.
+    pub fn tree_views(&self) -> Vec<&CheckedTreeView> {
+        self.views()
+            .into_iter()
+            .filter_map(|view| match view {
+                CheckedView::Tree(tree) => Some(tree),
+                CheckedView::Table(_) | CheckedView::Empty { .. } | CheckedView::Form { .. } => {
+                    None
+                }
             })
             .collect()
     }
@@ -212,6 +245,7 @@ impl CheckedView {
     pub fn id(&self) -> &str {
         match self {
             CheckedView::Table(table) => &table.id,
+            CheckedView::Tree(tree) => &tree.id,
             CheckedView::Empty { id } | CheckedView::Form { id, .. } => id,
         }
     }
@@ -674,8 +708,82 @@ fn check_view(
         Widget::Table(table) => {
             check_table_data(&id, &table.data, model, root?).map(CheckedView::Table)
         }
+        Widget::Tree(tree) => {
+            let expand_levels = tree.expand_levels.unwrap_or(DEFAULT_EXPAND_LEVELS);
+            // Reported before the data, which needs the root.
+            let levels_ok = expand_levels <= MAX_EXPAND_LEVELS;
+            if !levels_ok {
+                errors.push(ConfigError::ExpandLevels {
+                    view: id.clone(),
+                    value: expand_levels,
+                });
+            }
+            let (data, class) = check_tree_data(&id, &tree.data, model, root?)
+                .map_err(|e| errors.push(e))
+                .ok()?;
+            if !levels_ok {
+                return None;
+            }
+            Ok(CheckedView::Tree(CheckedTreeView {
+                id,
+                data,
+                class,
+                expand_levels,
+            }))
+        }
     };
     checked.map_err(|e| errors.push(e)).ok()
+}
+
+/// Checks the data of a tree view: `/`, or a path of single references, like a target. Gives
+/// the references and the class of the start object.
+fn check_tree_data(
+    view: &str,
+    data_path: &str,
+    model: &Model,
+    root: ClassId,
+) -> Result<(Vec<RefId>, ClassId), ConfigError> {
+    if data_path == "/" {
+        return Ok((Vec::new(), root));
+    }
+    let data = follow_data(view, data_path, model, root)?;
+    let last = model.reference(*data.last().expect("at least one segment"));
+    if last.is_many() {
+        return Err(ConfigError::TreeDataList {
+            view: view.to_owned(),
+            segment: last.name().to_owned(),
+        });
+    }
+    Ok((data, last.target()))
+}
+
+/// Follows the data of a view from the class of the root, with the errors of a view.
+fn follow_data(
+    view: &str,
+    data_path: &str,
+    model: &Model,
+    root: ClassId,
+) -> Result<Vec<RefId>, ConfigError> {
+    let view = view.to_owned();
+    // The objects shown are not created by the view: an abstract type can be traversed, its
+    // object having a concrete class.
+    follow(model, root, data_path, true).map_err(|error| match error {
+        PathError::Invalid => ConfigError::InvalidData {
+            view,
+            data: data_path.to_owned(),
+        },
+        PathError::UnknownSegment { segment, class } => ConfigError::UnknownDataSegment {
+            view,
+            segment,
+            class,
+        },
+        PathError::ListTraversed { segment, class } => ConfigError::DataListTraversed {
+            view,
+            segment,
+            class,
+        },
+        PathError::AbstractTraversed { .. } => unreachable!("abstract types are allowed"),
+    })
 }
 
 /// Checks the data of a table view: a path like a target, whose last reference is a list.
@@ -686,25 +794,7 @@ fn check_table_data(
     root: ClassId,
 ) -> Result<CheckedTableView, ConfigError> {
     let id = view.to_owned();
-    // The objects shown are not created by the view: an abstract type can be traversed, its
-    // object having a concrete class.
-    let data = follow(model, root, data_path, true).map_err(|error| match error {
-        PathError::Invalid => ConfigError::InvalidData {
-            view: id.clone(),
-            data: data_path.to_owned(),
-        },
-        PathError::UnknownSegment { segment, class } => ConfigError::UnknownDataSegment {
-            view: id.clone(),
-            segment,
-            class,
-        },
-        PathError::ListTraversed { segment, class } => ConfigError::DataListTraversed {
-            view: id.clone(),
-            segment,
-            class,
-        },
-        PathError::AbstractTraversed { .. } => unreachable!("abstract types are allowed"),
-    })?;
+    let data = follow_data(view, data_path, model, root)?;
     let last = model.reference(*data.last().expect("at least one segment"));
     if !last.is_many() {
         return Err(ConfigError::DataNotList {
@@ -740,16 +830,79 @@ fn check_presentations(
             .form
             .as_ref()
             .and_then(|form| check_form(model, class, form, errors));
-        if presentations
-            .insert(class, CheckedPresentation { table, form })
-            .is_some()
-        {
+        let label = def
+            .label
+            .as_ref()
+            .and_then(|label| check_label(model, class, &label.path, errors));
+        let tree = def
+            .tree
+            .as_ref()
+            .and_then(|tree| check_tree_children(model, class, &tree.children, errors));
+        let presentation = CheckedPresentation {
+            label,
+            tree,
+            table,
+            form,
+        };
+        if presentations.insert(class, presentation).is_some() {
             errors.push(ConfigError::DuplicatePresentation {
                 class: def.class.clone(),
             });
         }
     }
     presentations
+}
+
+/// Checks the label of `class`: an attribute of the class, not a boolean. `None` if it is not.
+fn check_label(
+    model: &Model,
+    class: ClassId,
+    path: &str,
+    errors: &mut Vec<ConfigError>,
+) -> Option<AttrId> {
+    let class_name = || model.class(class).name().to_owned();
+    let Some(attr) = model.class(class).attribute(path) else {
+        errors.push(ConfigError::UnknownLabelAttribute {
+            class: class_name(),
+            path: path.to_owned(),
+        });
+        return None;
+    };
+    if model.attribute(attr).attr_type() == AttrType::Boolean {
+        errors.push(ConfigError::BooleanLabel {
+            class: class_name(),
+            path: path.to_owned(),
+        });
+        return None;
+    }
+    Some(attr)
+}
+
+/// Checks the children of the tree of `class`: containment references of the class, each once.
+/// `None` if an error was found.
+fn check_tree_children(
+    model: &Model,
+    class: ClassId,
+    children: &[TreeChildDef],
+    errors: &mut Vec<ConfigError>,
+) -> Option<Vec<RefId>> {
+    let error_count = errors.len();
+    let mut refs: Vec<RefId> = Vec::new();
+    let class_name = || model.class(class).name().to_owned();
+    for child in children {
+        match model.class(class).reference(&child.reference) {
+            None => errors.push(ConfigError::UnknownTreeChild {
+                class: class_name(),
+                reference: child.reference.clone(),
+            }),
+            Some(id) if refs.contains(&id) => errors.push(ConfigError::DuplicateTreeChild {
+                class: class_name(),
+                reference: child.reference.clone(),
+            }),
+            Some(id) => refs.push(id),
+        }
+    }
+    (errors.len() == error_count).then_some(refs)
 }
 
 /// Checks the columns and the sort of the table of `class`. `None` if an error was found.

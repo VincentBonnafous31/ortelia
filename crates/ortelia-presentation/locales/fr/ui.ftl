@@ -35,6 +35,9 @@ calendar-month = Mois
 calendar-year = Année
 # The name, for the accessibility, of the empty entry of a list, which removes the value.
 choice-none = Aucune valeur
+# The names, for the accessibility, of the triangle of a node of a tree.
+tree-expand = Déplier
+tree-collapse = Replier
 
 ## Status bar
 

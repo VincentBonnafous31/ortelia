@@ -1,6 +1,6 @@
 # Architecture en couches : une interface interchangeable
 
-*2026-11-23. Proposé, à valider. Objectif fixé par le porteur du projet : séparer fortement les couches modèle et service, pour pouvoir remplacer l'interface (egui ↔ GPUI), voire disposer de deux implémentations et choisir laquelle utiliser. Questions Q18 à Q20 tranchées le même jour : egui est la seule interface réalisée, sans essai comparatif (§ 8). Complété le 2026-11-25 : lecture des données (§ 9, D28 à D30), puis fragment, Document et sources (D30 révisée, D31, D32) ; le 2026-11-28 : événements entre widgets (§ 10, D33 à D35) ; le 2026-11-29 : édition dans un formulaire (§ 12, D39) et écriture des données (§ 13, D40).*
+*2026-11-23. Proposé, à valider. Objectif fixé par le porteur du projet : séparer fortement les couches modèle et service, pour pouvoir remplacer l'interface (egui ↔ GPUI), voire disposer de deux implémentations et choisir laquelle utiliser. Questions Q18 à Q20 tranchées le même jour : egui est la seule interface réalisée, sans essai comparatif (§ 8). Complété le 2026-11-25 : lecture des données (§ 9, D28 à D30), puis fragment, Document et sources (D30 révisée, D31, D32) ; le 2026-11-28 : événements entre widgets (§ 10, D33 à D35) ; le 2026-11-29 : édition dans un formulaire (§ 12, D39) et écriture des données (§ 13, D40) ; le 2026-11-30 : arbre et libellé d'un objet (§ 14, D41 et D42).*
 
 ---
 
@@ -304,3 +304,22 @@ L'écriture est symétrique de la lecture (§ 9), avec la correspondance identit
 **Décisions**
 
 - **D40.** Une source s'écrit par la correspondance identité, en flux, par un fichier temporaire renommé. Chaque source retient la révision de sa dernière lecture ou écriture ; elle est modifiée quand le journal du Document montre un changement dans sa branche depuis cette révision. Enregistrer n'écrit que les sources modifiées, jamais une source en échec.
+
+## 14. Arbre et libellé d'un objet
+
+*2026-11-30, changement `arbre`.*
+
+**Le libellé d'un objet.** Un nœud d'arbre nomme un objet par son libellé : la valeur d'un attribut, déclarée par la présentation de sa classe (`label`, ou celle de la super-classe la plus proche qui a une présentation), mise en forme comme dans une case de table ; sans attribut déclaré, ou quand l'attribut n'a pas de valeur, le libellé de la classe. Le libellé se prépare en une règle par classe, à la création du widget et à chaque changement de langue, pour les seules classes que le widget peut montrer (calculées sur le modèle, depuis la classe de départ, par les références d'enfants et leurs sous-classes concrètes). Le libellé d'un nœud visible est alors une lecture et une mise en forme, sans recherche de libellé : c'est une `Map<EClass, ILabelProvider>` préparée à l'ouverture. Les listes de références et les titres s'en serviront plus tard.
+
+**Les enfants d'un nœud.** Ce sont les objets des références de contenance que déclare la présentation de sa classe (`tree`, dans l'ordre déclaré), ou, sans déclaration, de toutes ses références de contenance, héritées d'abord. Ils sont préparés une fois par classe.
+
+**Les lignes visibles, recalculées à la révision.** L'arbre ne garde ni nœud ni élément par objet, à la différence d'un `TreeViewer` qui crée ses `TreeItem` : il garde l'ensemble des nœuds dépliés, et la liste des lignes visibles (objet, profondeur, présence d'enfants), recalculée par un parcours en profondeur des seuls nœuds dépliés quand la révision du Document ou un pliage change. Le parcours se fait avec une pile explicite, un modèle pouvant être profond. Les objets supprimés quittent les nœuds dépliés et la sélection à la révision suivante. Les libellés ne sont calculés que pour les lignes que l'interface dessine.
+
+**La sélection partagée.** La sélection de l'arbre suit les règles de la table (clic, Ctrl+clic, Maj+clic, flèches), sur les lignes affichées : une seule structure, `RowSelection`, à laquelle chaque widget donne ses lignes par un trait. L'événement envoyé donne les objets dans l'ordre de l'arbre ; un objet reçu n'est gardé que si l'arbre peut le montrer, sans rien déplier.
+
+**Dessiné comme une table d'une colonne.** L'interface dessine l'arbre avec la table d'egui_extras, à une colonne : retrait par profondeur, triangle, libellé. Le TreeTable ajoutera des colonnes à la même table, et des cases à la même présentation, plutôt que de remplacer un widget d'arbre sans colonnes.
+
+**Décisions**
+
+- **D41.** Le libellé d'un objet est la valeur d'un attribut déclaré par la présentation de sa classe, ou à défaut le libellé de la classe ; il est préparé en une règle par classe, à la création du widget et à chaque changement de langue.
+- **D42.** Un arbre garde ses nœuds dépliés et la liste de ses lignes visibles, recalculée quand la révision du Document ou un pliage change ; il partage la sélection de la table, et l'interface le dessine comme une table d'une colonne, que le TreeTable complétera.

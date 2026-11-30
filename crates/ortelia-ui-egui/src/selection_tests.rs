@@ -10,7 +10,8 @@ use ortelia_presentation::{AppState, Intent, TableIntent, ViewRef};
 
 use super::*;
 use crate::tests::{
-    directory, directory_with, example, filter_field, lock_app_tests, recorder_of, table_intents,
+    cell, directory, directory_with, example, filter_field, lock_app_tests, recorder_of,
+    table_intents,
 };
 
 /// A harness of size `size` that runs the application on `state`, as the executable: the
@@ -28,13 +29,13 @@ fn driver(state: AppState, size: egui::Vec2) -> Harness<'static, OrteliaApp> {
 fn click_holding<State>(harness: &mut Harness<'_, State>, label: &str, modifiers: Modifiers) {
     harness.event(egui::Event::ModifiersChanged(modifiers));
     harness.run();
-    harness.get_by_label(label).click();
+    cell(harness, label).click();
     harness.run();
     harness.event(egui::Event::ModifiersChanged(Modifiers::NONE));
     harness.run();
 }
 
-fn press<State>(harness: &mut Harness<'_, State>, key: Key) {
+pub(crate) fn press<State>(harness: &mut Harness<'_, State>, key: Key) {
     harness.key_press(key);
     harness.run();
 }
@@ -45,7 +46,7 @@ fn click_row(row: usize, toggle: bool, range: bool) -> TableIntent {
 }
 
 /// The value of the text field of label `label` of the form.
-fn form_value(harness: &Harness<'_, OrteliaApp>, label: &str) -> String {
+pub(crate) fn form_value<State>(harness: &Harness<'_, State>, label: &str) -> String {
     harness
         .get_by_role(Role::Form)
         .get_by_role_and_label(Role::TextInput, label)
@@ -79,7 +80,7 @@ fn click_on_a_person() {
     let _lock = lock_app_tests();
     let mut harness = driver(directory(), crate::tests::WINDOW);
     assert_eq!(form_value(&harness, "Nom"), "");
-    harness.get_by_label("Dupont").click();
+    cell(&harness, "Dupont").click();
     harness.run();
     assert_eq!(form_value(&harness, "Nom"), "Dupont");
     assert_eq!(form_value(&harness, "Prénom"), "Marie");
@@ -90,7 +91,7 @@ fn click_on_a_person() {
 fn two_persons_selected() {
     let _lock = lock_app_tests();
     let mut harness = driver(directory(), crate::tests::WINDOW);
-    harness.get_by_label("Dupont").click();
+    cell(&harness, "Dupont").click();
     harness.run();
     click_holding(&mut harness, "Martin", Modifiers::COMMAND);
     assert_eq!(form_value(&harness, "Nom"), "");
@@ -101,7 +102,7 @@ fn two_persons_selected() {
 fn focus_after_a_click() {
     let mut harness = recorder_of(Harness::builder(), directory());
     harness.run();
-    harness.get_by_label("Dupont").click();
+    cell(&harness, "Dupont").click();
     harness.run();
     press(&mut harness, Key::ArrowDown);
     press(&mut harness, Key::ArrowDown);
@@ -128,7 +129,7 @@ fn arrows_in_the_filter() {
 
 /// `count` persons, numbered with two digits so that the sort by `nom` keeps their order, as
 /// the text of a `personnes.json`.
-fn numbered_persons(count: usize) -> String {
+pub(crate) fn numbered_persons(count: usize) -> String {
     let persons: Vec<String> = (0..count)
         .map(|i| format!(r#"{{ "nom": "Nom {i:02}", "prenom": "P" }}"#))
         .collect();
@@ -172,7 +173,7 @@ fn arrow_down_below_the_last_visible_row() {
         .expect("a visible row");
     let number: usize = last["Nom ".len()..].parse().expect("a number");
     assert!(number < 40, "only the first rows are visible: {number}");
-    harness.get_by_label(&last).click();
+    cell(&harness, &last).click();
     harness.run();
     for _ in 0..3 {
         press(&mut harness, Key::ArrowDown);
@@ -182,7 +183,7 @@ fn arrow_down_below_the_last_visible_row() {
         panic!("a table")
     };
     assert!(table.is_selected(number + 3), "{selected}");
-    let cell = harness.get_by_label(&selected).rect();
+    let cell = cell(&harness, &selected).rect();
     assert!(cell.bottom() <= bottom + 0.5, "{cell:?}, bottom {bottom}");
 }
 

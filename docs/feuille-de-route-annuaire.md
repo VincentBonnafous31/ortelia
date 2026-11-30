@@ -1,8 +1,8 @@
 # Feuille de route — Application 1 « Annuaire des personnes »
 
-*2026-11-24, incrément 1 précisé puis réalisé le 2026-11-25. Proposé, à valider. Vue d'ensemble et principes : [`feuille-de-route.md`](feuille-de-route.md).*
+*2026-11-24, incrément 1 précisé puis réalisé le 2026-11-25 ; incrément 6 redéfini le 2026-11-29 : l'arbre, les contraintes passant à la fin de l'éditeur de modèles. Proposé, à valider. Vue d'ensemble et principes : [`feuille-de-route.md`](feuille-de-route.md).*
 
-Le modèle et les données d'abord, sans interface ; puis une table, un formulaire en lecture seule, la langue, l'édition et les contraintes. Chaque incrément ajoute une brique qu'on peut voir ou tester.
+Le modèle et les données d'abord, sans interface ; puis une table, un formulaire en lecture seule, la langue, l'édition et l'arbre. Chaque incrément ajoute une brique qu'on peut voir ou tester.
 
 `examples/annuaire/` contient le modèle (`annuaire.model.json`), les données (`personnes.json`) et la configuration (`app.json`). Ces fichiers s'enrichissent d'un incrément à l'autre : l'`app.json` actuel ne contient que ce qu'utilise l'incrément 1, le modèle et les sources.
 
@@ -13,7 +13,7 @@ Le modèle et les données d'abord, sans interface ; puis une table, un formulai
 | 3 | Split et panneau de propriétés en lecture seule | S3 : `egui_tiles` |
 | 4 | Choix de la langue | — |
 | 5 | Éditer et enregistrer | — |
-| 6 | Contraintes | S2 : langage d'expressions |
+| 6 | Arbre | — |
 
 ---
 
@@ -188,7 +188,7 @@ L'incrément est découpé en deux changements OpenSpec :
 Contenu :
 - Édition dans le formulaire. **Fait** (changement `edition-formulaire`) :
   - le formulaire tient une copie de travail de l'objet montré, qui ne retient que les valeurs changées : un champ non modifié suit la révision du document ; boutons Appliquer et Annuler sous le formulaire, hors de sa zone de défilement, grisés tant que la copie est identique à l'objet ; Appliquer écrit les champs modifiés en une seule transaction, et la table se recalcule (tri, filtre) en gardant sa sélection ;
-  - les huit widgets de champ deviennent modifiables ; le texte d'un nombre, d'une date ou d'une date-heure est lu au départ du champ ou à Entrée, selon la langue (virgule ou point en français) et le motif du champ s'il est réversible, sinon celui de la langue ; un texte illisible revient à la valeur de la copie, sans message ; pas de validation (incrément 6) ;
+  - les huit widgets de champ deviennent modifiables ; le texte d'un nombre, d'une date ou d'une date-heure est lu au départ du champ ou à Entrée, selon la langue (virgule ou point en français) et le motif du champ s'il est réversible, sinon celui de la langue ; un texte illisible revient à la valeur de la copie, sans message ; pas de validation (contraintes, incrément 9) ;
   - calendrier propre à Ortelia, dans la langue courante : mois et année en listes, mois voisins, jour de la date marqué ; celui d'egui_extras est écarté, ses textes étant en anglais ;
   - une autre sélection reçue avec une copie modifiée ouvre la boîte « Modifications non appliquées » (Appliquer ou Abandonner), qu'Échap ne ferme pas ; la copie est gardée au changement de langue, abandonnée à la fermeture ;
   - captures `form`, `main_window` et `main_window_en` renouvelées, nouvelles captures `unapplied_changes` et `date_picker`.
@@ -204,14 +204,33 @@ Contenu :
 
 ---
 
-## Incrément 6 — Contraintes
+## Incrément 6 — Arbre
 
-Essai technique, en début d'incrément :
-- S2 : langage d'expressions, Rhai ou CEL.
+On ajoute une vue qui montre l'arbre des objets depuis la racine : le nœud `Racine`, en dessous l'annuaire, et en dessous ses personnes. L'arbre est le premier widget qui parcourt la contenance ; l'éditeur de modèles s'en servira pour montrer un modèle (incrément 7).
 
 Contenu :
-- Langage d'expressions (`ortelia-expr`). C'est le même langage qui servira plus tard aux conditions de la correspondance déclarative (`feuille-de-route.md`, pistes).
-- Contraintes simples déclarées dans le modèle, avec leurs sévérités (`ERROR`, `WARNING`, `INFO`).
-- Affichage des contraintes non respectées dans le panneau de propriétés.
+- **Libellé d'un objet**, déclaré dans la présentation de sa classe et hérité par les sous-classes. Dans un premier temps, c'est la valeur d'un attribut, mise en forme comme dans une cellule de la table et recalculée au changement de langue. Sans libellé déclaré, ou si l'attribut n'a pas de valeur, c'est le libellé de la classe. Le libellé d'un objet servira aussi ailleurs (listes de références de l'application 2, titres) ; un gabarit (`{prenom} {nom}`) ou une expression viendront plus tard.
+- **Enfants d'un objet dans l'arbre**, déclarés dans la présentation de sa classe, dans une section propre à l'arbre, à côté de la table et du formulaire : les références de contenance montrées comme enfants, dans l'ordre déclaré. Sans déclaration, toutes les références de contenance, dans l'ordre du modèle, comme le formulaire déduit du modèle. Les enfants d'une référence restent dans l'ordre de la liste.
+- **Widget `Tree`**, dans une nouvelle vue : son nœud de départ (`data`, la racine `/` dans l'annuaire) et ses canaux. Les nœuds se déplient et se replient à la souris et au clavier.
+- **Sélection** : l'arbre envoie sa sélection sur un canal et reçoit celle des autres widgets ; dans l'annuaire, l'arbre, la table et le formulaire se suivent.
+- **Volume** : jusqu'à 100 000 personnes sous un seul nœud. Seules les lignes visibles sont dessinées, comme dans la table.
+- `app.json` complété : libellé de `Personne`, enfants de `Racine` et de l'annuaire, fenêtre partagée entre l'arbre, la table et le formulaire.
 
-**Fini quand** : choix de S2 tranché ; une contrainte non respectée s'affiche avec sa sévérité.
+L'incrément tient en un seul changement OpenSpec, `arbre`. L'arbre est dessiné comme une table d'une seule colonne, pour que le TreeTable (un arbre avec des colonnes, `feuille-de-route.md`, pistes) n'ait plus qu'à y ajouter des colonnes.
+
+Notés pour plus tard :
+- une option de la table et de l'arbre pour déplier et défiler jusqu'à une sélection reçue : dans cet incrément, une sélection reçue est seulement sélectionnée ;
+- les nœuds dépliés de l'arbre dans l'état de session, qui demandent de désigner un objet d'une ouverture à l'autre.
+
+**Fini quand** : l'arbre de l'annuaire montre la racine, l'annuaire et ses personnes, chacune avec son libellé ; un clic sur une personne de l'arbre la montre dans le formulaire et la sélectionne dans la table ; l'annuaire de 100 000 personnes se déplie et défile de façon fluide.
+
+**Fait** (changement `arbre`) :
+- `app.json` au format 0.9 : libellé d'une présentation (`label`, l'attribut qui nomme ses objets), enfants d'un arbre (`tree`, les références de contenance montrées), widget `Tree` (`data`, `expandLevels`, `send`, `receive`), vérifiés contre le modèle ; dans l'annuaire, `Personne` nommée par `nom`, enfants de `Racine` et de l'annuaire déclarés, et fenêtre partagée par le split `general` entre la vue arbre `arbre` (un cinquième de la largeur) et le split `principal` de la table et du formulaire ;
+- libellé d'un objet préparé en une règle par classe, à l'ouverture et au changement de langue ; libellés manquants des classes qu'un arbre peut montrer signalés comme les autres ;
+- arbre sans nœud en mémoire : les nœuds dépliés, et la liste des lignes visibles recalculée à chaque révision du document ou pliage ; deux niveaux dépliés à l'ouverture dans l'annuaire ; ni nœuds dépliés ni sélection dans l'état de session ;
+- sélection de la table partagée avec l'arbre (clic, Ctrl+clic, Maj+clic, flèches haut et bas), flèches droite et gauche pour déplier, replier, aller au premier enfant ou au parent ; événement dans l'ordre de l'arbre ; dans l'annuaire, l'arbre, la table et le formulaire se suivent ;
+- dessin en table d'une colonne (retrait, triangle `⏷` / `⏵` nommé `Replier` / `Déplier`, libellé), seules les lignes visibles étant demandées ; focus, flèches et défilement partagés avec la table ;
+- dépliage de l'annuaire de 100 000 personnes mesuré par `table-bench` : moins d'une milliseconde (seuil : 200 ms) ;
+- captures `main_window`, `main_window_en`, `form`, `date_picker`, `unapplied_changes` et `unsaved_changes` renouvelées, toutes montrant l'arbre.
+
+**Rempli** : l'arbre de l'annuaire montre la racine, l'annuaire et ses personnes, nommées par leur `nom` ; un clic sur une personne de l'arbre la montre dans le formulaire et la sélectionne dans la table (tests sans écran) ; le dépliage de 100 000 personnes prend moins d'une milliseconde, la fluidité du défilement restant à confirmer par l'essai manuel. L'incrément 6 est terminé.

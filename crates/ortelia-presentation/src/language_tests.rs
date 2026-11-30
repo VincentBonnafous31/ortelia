@@ -10,7 +10,7 @@ use super::*;
 use crate::test_support::{
     app_errors, assert_parts, capture_log, click, directory_copy, directory_edited_with,
     directory_with, example, folder, lock_log_tests, open_dir, open_example, row_of,
-    selected_names, split, table,
+    selected_names, split, table, without_labels,
 };
 
 fn app_file(dir: &TempDir) -> PathBuf {
@@ -88,10 +88,7 @@ fn opening_without_session_state() {
 #[test]
 fn missing_labels_of_the_saved_language_only() {
     let _lock = lock_log_tests();
-    let app = example("annuaire/app.json").replace(
-        r#""key": "Personne.prenom", "text": "Prénom""#,
-        r#""key": "Annuaire", "text": "Annuaire""#,
-    );
+    let app = without_labels(&example("annuaire/app.json"), "fr", &["Personne.prenom"]);
     let dir = directory_with(&app, &example("annuaire/personnes.json"));
     std::fs::write(state_file(&dir), saved_language("en")).expect("write");
     let (state, log) = capture_log(|| AppState::open_with_session(&app_file(&dir), &[]));
@@ -312,13 +309,9 @@ fn filter_done_again_in_the_new_language() {
     assert_eq!(table(&state).row_count(), 1);
 }
 
-/// The annuaire whose label `key` of text `text` is missing: its entry takes the key
-/// `Annuaire`, valid and unused.
-fn without_label(text: &str, key: &str) -> String {
-    example("annuaire/app.json").replace(
-        &format!(r#""key": "{key}", "text": "{text}""#),
-        r#""key": "Annuaire", "text": "Annuaire""#,
-    )
+/// The annuaire whose English labels `keys` are missing.
+fn without_english(keys: &[&str]) -> String {
+    without_labels(&example("annuaire/app.json"), "en", keys)
 }
 
 /// Scenarios "Libellés manquants dans la nouvelle langue" and "Retour à une langue complète"
@@ -327,7 +320,7 @@ fn without_label(text: &str, key: &str) -> String {
 fn missing_labels_computed_again() {
     let _lock = lock_log_tests();
     let dir = directory_with(
-        &without_label("First name", "Personne.prenom"),
+        &without_english(&["Personne.prenom"]),
         &example("annuaire/personnes.json"),
     );
     let mut state = open_dir(&dir);
@@ -354,10 +347,7 @@ fn missing_labels_computed_again() {
 /// label in English.
 #[test]
 fn warnings_dialog_in_english() {
-    let app = without_label("First name", "Personne.prenom").replace(
-        r#""key": "SituationFamiliale.VEUF", "text": "Widowed""#,
-        r#""key": "Racine", "text": "Root""#,
-    );
+    let app = without_english(&["Personne.prenom", "SituationFamiliale.VEUF"]);
     let dir = directory_with(&app, &example("annuaire/personnes.json"));
     std::fs::write(state_file(&dir), saved_language("en")).expect("write");
     let mut state = AppState::open_with_session(&app_file(&dir), &[]);

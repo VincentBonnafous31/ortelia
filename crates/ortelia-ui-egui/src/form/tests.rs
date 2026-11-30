@@ -10,8 +10,8 @@ use ortelia_presentation::{AppState, FormIntent, Intent};
 
 use crate::layout::VIEW_MARGIN;
 use crate::tests::{
-    Recorder, WINDOW, assert_near, directory, directory_with, dispatcher_of, example, field_intent,
-    recorder_of, settle, show,
+    Recorder, WINDOW, assert_near, cell, directory, directory_with, dispatcher_of, example,
+    field_intent, filter_field, recorder_of, settle, show,
 };
 
 /// The annuaire, its form showing the person `name`, found in its table.
@@ -348,7 +348,7 @@ fn buttons_of_the_form_in_english() {
 /// The annuaire after `Anne` typed in the first name of Dupont, then a click on Martin.
 fn unapplied_changes(harness: &mut Harness<'_, Recorder>) {
     retype(harness, "Prénom", "Anne");
-    harness.get_by_label("Martin").click();
+    cell(harness, "Martin").click();
     harness.run();
     harness.run();
 }
@@ -429,9 +429,7 @@ fn click_outside_the_calendar() {
     harness.run();
     harness.run();
     harness.get_by_label("12");
-    form(&harness)
-        .get_by_role_and_label(Role::Label, "Enfants")
-        .click();
+    filter_field(&harness).click();
     harness.run();
     harness.run();
     assert!(harness.query_by_label("12").is_none());

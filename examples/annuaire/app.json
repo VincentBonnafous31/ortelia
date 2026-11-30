@@ -1,6 +1,6 @@
 {
   "$schema": "../../schemas/app.schema.json",
-  "formatVersion": "0.8",
+  "formatVersion": "0.9",
   "id": "annuaire",
   "name": "Annuaire des personnes",
   "languages": ["fr", "en"],
@@ -10,6 +10,8 @@
       "lang": "fr",
       "entries": [
         { "key": "annuaire.titre", "text": "Annuaire" },
+        { "key": "Racine", "text": "Racine" },
+        { "key": "Annuaire", "text": "Annuaire" },
         { "key": "Personne", "text": "Personne" },
         { "key": "Personne.identite", "text": "Identité" },
         { "key": "Personne.nom", "text": "Nom" },
@@ -32,6 +34,8 @@
       "lang": "en",
       "entries": [
         { "key": "annuaire.titre", "text": "Directory" },
+        { "key": "Racine", "text": "Root" },
+        { "key": "Annuaire", "text": "Directory" },
         { "key": "Personne", "text": "Person" },
         { "key": "Personne.identite", "text": "Identity" },
         { "key": "Personne.nom", "text": "Last name" },
@@ -70,7 +74,16 @@
 
   "presentations": [
     {
+      "class": "Racine",
+      "tree": { "children": [ { "reference": "annuaire" } ] }
+    },
+    {
+      "class": "Annuaire",
+      "tree": { "children": [ { "reference": "personnes" } ] }
+    },
+    {
       "class": "Personne",
+      "label": { "path": "nom" },
       "table": {
         "columns": [
           { "path": "nom", "width": 140 },
@@ -112,19 +125,43 @@
     "height": 700,
     "content": {
       "_type_": "Split",
-      "id": "principal",
+      "id": "general",
       "direction": "horizontal",
-      "weights": [65, 35],
+      "weights": [20, 80],
       "children": [
         {
           "_type_": "View",
-          "id": "personnes",
-          "widget": { "_type_": "Table", "data": "/annuaire/personnes", "send": "personne" }
+          "id": "arbre",
+          "widget": {
+            "_type_": "Tree",
+            "data": "/",
+            "expandLevels": 2,
+            "send": "personne",
+            "receive": ["personne"]
+          }
         },
         {
-          "_type_": "View",
-          "id": "proprietes",
-          "widget": { "_type_": "Form", "class": "Personne", "receive": ["personne"] }
+          "_type_": "Split",
+          "id": "principal",
+          "direction": "horizontal",
+          "weights": [65, 35],
+          "children": [
+            {
+              "_type_": "View",
+              "id": "personnes",
+              "widget": {
+                "_type_": "Table",
+                "data": "/annuaire/personnes",
+                "send": "personne",
+                "receive": ["personne"]
+              }
+            },
+            {
+              "_type_": "View",
+              "id": "proprietes",
+              "widget": { "_type_": "Form", "class": "Personne", "receive": ["personne"] }
+            }
+          ]
         }
       ]
     }

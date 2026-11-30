@@ -1,7 +1,7 @@
 //! Layer 1: the format of `app.json`, the definition of an application.
 //!
 //! Depends only on `ortelia-model`. Two steps, as for a model file:
-//! - [`AppFile::parse`] reads the file (format 0.8), and refuses a malformed one;
+//! - [`AppFile::parse`] reads the file (format 0.9), and refuses a malformed one;
 //! - [`AppFile::check`] checks it against its model (the languages, the class of the root, the
 //!   branch of each source, the presentations and their forms, the splits and views of the
 //!   window, the labels) before any data is read, and gives a [`CheckedApp`], resolved to model
@@ -16,13 +16,15 @@ mod pattern;
 
 pub use app::{
     APP_FORMAT_VERSION, Align, AppFile, ChannelDef, ColumnDef, ConfigError, ConfigWarning, Content,
-    Direction, EmptyWidget, FormWidget, LabelEntry, LabelGroup, MAX_COLUMN_WIDTH, MAX_WINDOW_SIZE,
-    MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, ModelSection, PresentationDef, SortDef, SortOrder,
-    SourceDef, SourceFormat, SplitDef, TableDef, TableWidget, ViewDef, Widget, WindowDef,
+    DEFAULT_EXPAND_LEVELS, Direction, EmptyWidget, FormWidget, LabelDef, LabelEntry, LabelGroup,
+    MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE,
+    ModelSection, PresentationDef, SortDef, SortOrder, SourceDef, SourceFormat, SplitDef, TableDef,
+    TableWidget, TreeChildDef, TreeDef, TreeWidget, ViewDef, Widget, WindowDef,
 };
 pub use check::{
     CheckedApp, CheckedChannel, CheckedColumn, CheckedContent, CheckedPresentation, CheckedSource,
-    CheckedSplit, CheckedTable, CheckedTableView, CheckedView, CheckedWindow, TargetPath,
+    CheckedSplit, CheckedTable, CheckedTableView, CheckedTreeView, CheckedView, CheckedWindow,
+    TargetPath,
 };
 pub use form::{
     CellDef, CheckedCell, CheckedElement, CheckedField, CheckedGrid, CheckedWidget,

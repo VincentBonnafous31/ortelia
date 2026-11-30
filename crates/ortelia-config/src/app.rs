@@ -9,7 +9,12 @@ use crate::form::{FormDef, TEXT_AREA_ROWS};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.8";
+pub const APP_FORMAT_VERSION: &str = "0.9";
+
+/// The largest number of levels a tree unfolds when it opens (`expandLevels`).
+pub const MAX_EXPAND_LEVELS: u32 = 10;
+/// The number of levels a tree unfolds when it opens, by default: its start node only.
+pub const DEFAULT_EXPAND_LEVELS: u32 = 1;
 
 /// The range of the width and the height of the window, in points.
 pub const MIN_WINDOW_SIZE: u32 = 200;
@@ -48,7 +53,8 @@ pub struct AppFile {
     /// receives some (`receive`).
     #[serde(default)]
     pub channels: Vec<ChannelDef>,
-    /// How the objects of a class are presented: its table.
+    /// How the objects of a class are presented: their label, their table, their form, their
+    /// children in a tree.
     #[serde(default)]
     pub presentations: Vec<PresentationDef>,
     /// The main window.
@@ -119,6 +125,10 @@ pub struct PresentationDef {
     /// The name of the class. A subclass without presentation takes the one of its nearest
     /// super class.
     pub class: String,
+    /// The text that names an object of the class, in a tree. Without it, the label of the
+    /// class.
+    #[serde(default)]
+    pub label: Option<LabelDef>,
     /// The table of the objects of the class. Without it, the columns are the attributes of the
     /// class, in the order of the model.
     #[serde(default)]
@@ -127,6 +137,41 @@ pub struct PresentationDef {
     /// the model.
     #[serde(default)]
     pub form: Option<FormDef>,
+    /// The children of an object of the class in a tree. Without it, the objects of all the
+    /// containment references of the class, in the order of the model.
+    #[serde(default)]
+    pub tree: Option<TreeDef>,
+}
+
+/// The label of the objects of a class: the value of one of its attributes.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct LabelDef {
+    /// The name of an attribute of the class, inherited ones included, not a boolean. An object
+    /// without a value for it is named by the label of its class.
+    pub path: String,
+}
+
+/// The children of an object of a class in a tree.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct TreeDef {
+    /// The containment references whose objects are the children, in this order. Empty: the
+    /// objects of the class are leaves.
+    pub children: Vec<TreeChildDef>,
+}
+
+/// A child reference of a tree.
+// An object rather than a name: each child may get options later (an intermediate node, a
+// sort) without a change of format.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct TreeChildDef {
+    /// The name of a containment reference of the class, inherited ones included.
+    pub reference: String,
 }
 
 /// The table of a class: its columns and its initial sort.
@@ -288,15 +333,18 @@ pub enum Widget {
     Table(TableWidget),
     /// Nothing: the view only holds its place in the window.
     Empty(EmptyWidget),
-    /// The form of a class: the properties of one object, in read-only fields.
+    /// The form of a class: the properties of one object.
     Form(FormWidget),
+    /// The tree of the objects, from a start object, along the containment.
+    Tree(TreeWidget),
 }
 
 impl Widget {
-    /// The channel on which the widget sends its events, if any: only a table sends.
+    /// The channel on which the widget sends its events, if any: only a table or a tree sends.
     pub fn send(&self) -> Option<&str> {
         match self {
             Widget::Table(table) => table.send.as_deref(),
+            Widget::Tree(tree) => tree.send.as_deref(),
             Widget::Empty(_) | Widget::Form(_) => None,
         }
     }
@@ -305,6 +353,7 @@ impl Widget {
     pub fn receive(&self) -> &[String] {
         match self {
             Widget::Table(table) => &table.receive,
+            Widget::Tree(tree) => &tree.receive,
             Widget::Form(form) => &form.receive,
             Widget::Empty(_) => &[],
         }
@@ -324,6 +373,27 @@ pub struct TableWidget {
     #[serde(default)]
     pub send: Option<String>,
     /// The channels whose selections the table receives, sent by other widgets.
+    #[serde(default)]
+    pub receive: Vec<String>,
+}
+
+/// A tree of the objects, from a start object, along the containment: the children of an
+/// object are declared by the presentation of its class.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct TreeWidget {
+    /// The start object: `/` for the root, or `/r1/…/rn`, single containment references from
+    /// the root.
+    pub data: String,
+    /// The number of levels unfolded when the application opens (0 to 10): 1, the default,
+    /// unfolds the start object only.
+    #[serde(default)]
+    pub expand_levels: Option<u32>,
+    /// The channel on which the tree sends its selection, at each change.
+    #[serde(default)]
+    pub send: Option<String>,
+    /// The channels whose selections the tree receives, sent by other widgets.
     #[serde(default)]
     pub receive: Vec<String>,
 }
@@ -437,6 +507,10 @@ pub enum ConfigError {
     DataNotList { view: String, segment: String },
     /// A form view names no class of the model.
     UnknownFormClass { view: String, class: String },
+    /// The data of a tree view ends with a list: a tree starts from a single object.
+    TreeDataList { view: String, segment: String },
+    /// The number of levels a tree unfolds is out of its range.
+    ExpandLevels { view: String, value: u32 },
     /// Two channels have the same identifier.
     DuplicateChannel { channel: String },
     /// The widget of a view names a channel not declared in `channels`.
@@ -480,6 +554,14 @@ pub enum ConfigError {
         pattern: String,
         error: PatternError,
     },
+    /// The label of a presentation names no attribute of the class.
+    UnknownLabelAttribute { class: String, path: String },
+    /// The label of a presentation names a boolean attribute.
+    BooleanLabel { class: String, path: String },
+    /// A child of the tree of a presentation names no containment reference of the class.
+    UnknownTreeChild { class: String, reference: String },
+    /// A child reference appears twice in the tree of a presentation.
+    DuplicateTreeChild { class: String, reference: String },
     /// A criterion of the sort names no column of the table.
     UnknownSortColumn { class: String, path: String },
     /// A column appears twice in the sort.
@@ -651,6 +733,14 @@ impl fmt::Display for ConfigError {
             ConfigError::UnknownFormClass { view, class } => {
                 write!(f, "view `{view}`: no class `{class}` in the model")
             }
+            ConfigError::TreeDataList { view, segment } => write!(
+                f,
+                "view `{view}`: `{segment}` is a list, and a tree starts from a single object"
+            ),
+            ConfigError::ExpandLevels { view, value } => write!(
+                f,
+                "view `{view}`: `expandLevels` {value} is out of range (0 to {MAX_EXPAND_LEVELS})"
+            ),
             ConfigError::DuplicateChannel { channel } => {
                 write!(f, "channels: `{channel}` is declared twice")
             }
@@ -723,6 +813,24 @@ impl fmt::Display for ConfigError {
             } => write!(
                 f,
                 "presentation of `{class}`: column `{path}`: invalid format `{pattern}`: {error}"
+            ),
+            ConfigError::UnknownLabelAttribute { class, path } => write!(
+                f,
+                "presentation of `{class}`: label `{path}` is not an attribute of `{class}`"
+            ),
+            ConfigError::BooleanLabel { class, path } => write!(
+                f,
+                "presentation of `{class}`: label `{path}` is a boolean, which cannot name an \
+                 object"
+            ),
+            ConfigError::UnknownTreeChild { class, reference } => write!(
+                f,
+                "presentation of `{class}`: tree child `{reference}` is not a containment \
+                 reference of `{class}`"
+            ),
+            ConfigError::DuplicateTreeChild { class, reference } => write!(
+                f,
+                "presentation of `{class}`: tree child `{reference}` appears twice"
             ),
             ConfigError::UnknownSortColumn { class, path } => write!(
                 f,

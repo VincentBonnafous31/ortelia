@@ -181,6 +181,27 @@ pub fn directory_edited_with(edit: impl FnOnce(&mut serde_json::Value), persons:
     directory_with(&serde_json::to_string_pretty(&app).expect("JSON"), persons)
 }
 
+/// The text of an `app.json` without the entries `keys` of the labels of `lang`.
+pub fn without_labels(app: &str, lang: &str, keys: &[&str]) -> String {
+    let mut app: serde_json::Value = serde_json::from_str(app).expect("app.json");
+    remove_labels(&mut app, lang, keys);
+    serde_json::to_string_pretty(&app).expect("JSON")
+}
+
+/// Removes from `app`, an `app.json`, the labels of `lang` whose key is one of `keys`, each
+/// found once.
+pub fn remove_labels(app: &mut serde_json::Value, lang: &str, keys: &[&str]) {
+    let groups = app["labels"].as_array_mut().expect("labels");
+    let group = groups
+        .iter_mut()
+        .find(|g| g["lang"] == lang)
+        .expect("group of the language");
+    let entries = group["entries"].as_array_mut().expect("entries");
+    let count = entries.len();
+    entries.retain(|e| !keys.iter().any(|k| e["key"] == *k));
+    assert_eq!(entries.len() + keys.len(), count, "each key once in {lang}");
+}
+
 /// The form of the view `id` of an open application.
 pub fn form<'a>(state: &'a AppState, id: &str) -> FormRef<'a> {
     match state.view(id) {

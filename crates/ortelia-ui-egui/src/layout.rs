@@ -13,7 +13,7 @@ use egui_tiles::{
 };
 use ortelia_presentation::{AppState, Direction, Intent, LayoutNode, MainContent, ViewRef};
 
-use crate::{form, table};
+use crate::{form, table, tree};
 
 /// The margin of a view, on each side, in points: that of the central panel of egui, which has
 /// none around the tiles, so that they reach the edges of the window. The widgets of a view do
@@ -154,6 +154,12 @@ impl Behavior<Pane> for LayoutBehavior<'_> {
                     self.intents
                         .extend(form::draw_form_view(ui, view, self.state.texts()))
                 }
+                // The intents of the tree, addressed to its view.
+                Some(ViewRef::Tree(tree)) => self.intents.extend(
+                    tree::draw_tree_view(ui, tree, self.state.texts())
+                        .into_iter()
+                        .map(|intent| Intent::tree(&pane.view, intent)),
+                ),
                 // An empty view draws nothing.
                 Some(ViewRef::Empty) | None => {}
             }

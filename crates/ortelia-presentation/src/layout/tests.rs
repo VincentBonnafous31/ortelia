@@ -27,10 +27,18 @@ fn layout_of_the_directory() {
     let LayoutNode::Split(root) = layout(&state) else {
         panic!("a split at the root")
     };
-    assert_eq!(root.id(), "principal");
+    assert_eq!(root.id(), "general");
     assert_eq!(root.direction(), Direction::Horizontal);
-    assert_eq!(child_ids(root), ["personnes", "proprietes"]);
-    assert_parts(root.parts(), &[0.65, 0.35]);
+    assert_eq!(child_ids(root), ["arbre", "principal"]);
+    assert_parts(root.parts(), &[0.2, 0.8]);
+    assert!(matches!(state.view("arbre"), Some(ViewRef::Tree(_))));
+    let LayoutNode::Split(principal) = &root.children()[1] else {
+        panic!("the split principal")
+    };
+    assert_eq!(principal.id(), "principal");
+    assert_eq!(principal.direction(), Direction::Horizontal);
+    assert_eq!(child_ids(principal), ["personnes", "proprietes"]);
+    assert_parts(principal.parts(), &[0.65, 0.35]);
     assert!(matches!(state.view("personnes"), Some(ViewRef::Table(_))));
     assert!(matches!(state.view("proprietes"), Some(ViewRef::Form(_))));
     assert!(state.view("principal").is_none());
