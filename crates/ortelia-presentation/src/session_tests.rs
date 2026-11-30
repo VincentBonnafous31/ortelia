@@ -166,7 +166,8 @@ fn modified_layout() {
     let saved = state.session().expect("open");
     assert_eq!(saved.views.len(), 1);
     assert_eq!(saved.views[0].id, "personnes");
-    assert_eq!(saved.containers.len(), 1);
+    // The two splits, `general` and `principal`.
+    assert_eq!(saved.containers.len(), 2);
     assert_parts(&saved_parts(&saved, "principal"), &[0.7, 0.3]);
     // The columns, the sort and the filter, as the table gives them (checked by the tests of
     // `TableView::session`).
@@ -412,7 +413,7 @@ fn unknown_split() {
     let dir = directory_with_session(SAVED_LAYOUT);
     let saved = open_with_session(&app_file(&dir)).session().expect("open");
     let ids: Vec<&str> = saved.containers.iter().map(|c| c.id.as_str()).collect();
-    assert_eq!(ids, ["principal"]);
+    assert_eq!(ids, ["general", "principal"]);
 }
 
 /// Scenario "Split devenu une vue", and an entry of a newer kind of container first.
@@ -611,4 +612,35 @@ fn selection_not_saved() {
         crate::test_support::form(&state, "proprietes").object(),
         None
     );
+}
+
+/// Scenario "Arbre modifié à la fermeture": neither the nodes unfolded nor the selection of the
+/// tree are saved; at the next opening, the tree has the levels of `app.json` and no selection.
+#[test]
+fn tree_not_saved() {
+    let _lock = lock_log_tests();
+    let dir = directory_copy();
+    let mut state = open_with_session(&app_file(&dir));
+    use crate::tree::tests::tree;
+    state.dispatch(Intent::tree("arbre", TreeIntent::Toggle { row: 1 }));
+    state.prepare();
+    state.dispatch(Intent::tree(
+        "arbre",
+        TreeIntent::ClickRow {
+            row: 0,
+            toggle: false,
+            range: false,
+        },
+    ));
+    state.prepare();
+    assert!(!tree(&state).expanded(1) && tree(&state).is_selected(0));
+    state.save_session();
+    let text = std::fs::read_to_string(state_file(&dir)).expect("state file");
+    assert!(!text.contains("arbre"), "{text}");
+
+    let state = open_with_session(&app_file(&dir));
+    let tree = tree(&state);
+    assert!(tree.expanded(0) && tree.expanded(1));
+    assert_eq!(tree.row_count(), 12);
+    assert!((0..tree.row_count()).all(|row| !tree.is_selected(row)));
 }

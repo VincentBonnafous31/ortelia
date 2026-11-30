@@ -17,9 +17,12 @@ pub mod grid;
 pub mod labels;
 mod language;
 pub mod layout;
+mod object_label;
+mod selection;
 pub mod session;
 pub mod table;
 mod texts;
+pub mod tree;
 
 use std::path::{Path, PathBuf};
 
@@ -42,6 +45,7 @@ pub use ortelia_model::document::OwnedValue;
 pub use ortelia_model::metamodel::AttrId;
 pub use ortelia_model::store::ObjectId;
 pub use table::{Column, TableIntent, TableRef, TableView};
+pub use tree::{TreeIntent, TreeRef, TreeView};
 
 use broker::Broker;
 use labels::LabelLookup;
@@ -50,6 +54,21 @@ use layout::ViewContent;
 use session::{ContainerSession, SessionFile, SplitSession, ViewSession, WindowSession};
 pub use texts::TextLanguage;
 use texts::{Catalog, Message};
+
+/// The object at `data`, single containment references from the root, each step taking the
+/// first child; `None` if an object of the path is missing. The start object of a tree, and the
+/// holder of the list of a table.
+pub(crate) fn object_at_path(
+    document: &ortelia_model::document::Document,
+    data: &[ortelia_model::metamodel::RefId],
+) -> Option<ObjectId> {
+    let store = document.store();
+    let mut obj = document.root();
+    for &reference in data {
+        obj = *store.children(obj, reference).first()?;
+    }
+    Some(obj)
+}
 
 /// The presentation that applies to `class`: its own, or that of its nearest super class that has
 /// one. The same rule for the table and the form of a class.
@@ -107,6 +126,10 @@ pub struct UiTexts {
     pub calendar_year: String,
     /// The name of the empty entry of a list, which removes the value.
     pub no_value: String,
+    /// The names of the triangle of a node of a tree, for the accessibility: it unfolds a
+    /// folded node, and folds an unfolded one.
+    pub tree_expand: String,
+    pub tree_collapse: String,
     pub button_save: String,
     pub button_dont_save: String,
     pub title_save_failed: String,
@@ -140,6 +163,8 @@ impl UiTexts {
             calendar_month: text(Message::CalendarMonth),
             calendar_year: text(Message::CalendarYear),
             no_value: text(Message::NoValue),
+            tree_expand: text(Message::TreeExpand),
+            tree_collapse: text(Message::TreeCollapse),
             button_save: text(Message::Save),
             button_dont_save: text(Message::DontSave),
             title_save_failed: text(Message::SaveFailed),
@@ -156,6 +181,8 @@ pub enum Intent {
     Table { view: String, intent: TableIntent },
     /// An intent of the form of the view `view`, applied to that form only.
     Form { view: String, intent: FormIntent },
+    /// An intent of the tree of the view `view`, applied to that tree only.
+    Tree { view: String, intent: TreeIntent },
     /// Opens the list of the warnings.
     ShowWarnings,
     /// Closes the dialog shown.
@@ -195,6 +222,14 @@ impl Intent {
     /// An intent of the form of the view `view`.
     pub fn form(view: &str, intent: FormIntent) -> Intent {
         Intent::Form {
+            view: view.to_owned(),
+            intent,
+        }
+    }
+
+    /// An intent of the tree of the view `view`.
+    pub fn tree(view: &str, intent: TreeIntent) -> Intent {
+        Intent::Tree {
             view: view.to_owned(),
             intent,
         }
@@ -266,6 +301,7 @@ pub enum MainContent<'a> {
 pub enum ViewRef<'a> {
     Table(TableRef<'a>),
     Form(FormRef<'a>),
+    Tree(TreeRef<'a>),
     /// Nothing to draw.
     Empty,
 }
@@ -510,8 +546,9 @@ impl AppState {
                         id: view.id().to_owned(),
                         table: Some(table.session(app.context.document().model())),
                     }),
-                    // A form keeps nothing in the session state.
-                    ViewContent::Form(_) | ViewContent::Empty => None,
+                    // A form keeps nothing in the session state, nor a tree: the identifiers of
+                    // its objects last only for the session.
+                    ViewContent::Form(_) | ViewContent::Tree(_) | ViewContent::Empty => None,
                 })
                 .collect(),
             containers: app
@@ -824,6 +861,7 @@ impl AppState {
         Some(match &app.layout.view(id)?.content {
             ViewContent::Table(table) => ViewRef::Table(table.read(app.context.document())),
             ViewContent::Form(form) => ViewRef::Form(form.read(app.context.document().store())),
+            ViewContent::Tree(tree) => ViewRef::Tree(tree.read(app.context.document())),
             ViewContent::Empty => ViewRef::Empty,
         })
     }
@@ -960,6 +998,29 @@ impl AppState {
                 // Delivered now, before any other intent.
                 if let Some(event) = event {
                     broker::publish(layout, broker, context.document().store(), &view, &event);
+                }
+            }
+            Intent::Tree { view, intent } => {
+                let Some(OpenedApp {
+                    context,
+                    layout,
+                    broker,
+                    ..
+                }) = &mut self.app
+                else {
+                    return;
+                };
+                let store = context.document().store();
+                // As for a table: the borrow of the tree ends before the event is delivered.
+                let event = if let Some(node) = layout.view_mut(&view)
+                    && let ViewContent::Tree(tree) = &mut node.content
+                {
+                    tree.apply(intent, store)
+                } else {
+                    None
+                };
+                if let Some(event) = event {
+                    broker::publish(layout, broker, store, &view, &event);
                 }
             }
             Intent::SplitResized { split, shares } => {

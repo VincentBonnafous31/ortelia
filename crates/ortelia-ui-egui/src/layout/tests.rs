@@ -102,8 +102,15 @@ fn table_of_the_directory_on_the_left() {
     let mut harness = layout_recorder(directory());
     harness.run();
     let tile = table_tile(&harness);
-    assert_near(tile.min, 0.0);
-    assert_near(tile.span(), 650.0);
+    // The tree takes the first fifth of the window, the table 0.65 of the rest.
+    assert_near(tile.min, 200.0);
+    assert_near(tile.span(), 520.0);
+    // The node of the tree has no bounds: its rows have.
+    let root = harness
+        .get_by_role(Role::Tree)
+        .get_by_label("Racine")
+        .rect();
+    assert!(root.right() <= tile.min, "{root:?}, {tile:?}");
 }
 
 /// A view of the persons in a table, as JSON.
@@ -239,7 +246,7 @@ fn window_widened() {
     harness.run();
     harness.set_size(egui::vec2(1500.0, WINDOW.y));
     harness.run();
-    assert_near(table_tile(&harness).span(), 975.0);
+    assert_near(table_tile(&harness).span(), 780.0);
     assert_eq!(split_intents(&harness), []);
 }
 
@@ -331,7 +338,7 @@ fn separator_dragged() {
     let mut harness = layout_recorder(directory());
     harness.run();
     let from = separator(&harness);
-    drag(&mut harness, from, from - egui::vec2(100.0, 0.0));
+    drag(&mut harness, from, from - egui::vec2(80.0, 0.0));
     let resized = resized_splits(&harness);
     assert!(!resized.is_empty(), "no intent of the split");
     assert!(
@@ -340,7 +347,7 @@ fn separator_dragged() {
     );
     let parts = parts_received(&mut harness);
     assert!((parts[0] - 0.55).abs() < 0.005, "{parts:?}");
-    assert_near(table_tile(&harness).span(), 550.0);
+    assert_near(table_tile(&harness).span(), 440.0);
 }
 
 /// Scenario "Double-clic sur la séparation".
@@ -390,12 +397,12 @@ fn separator_found_again() {
     let mut harness = open();
     harness.run();
     let from = separator(&harness);
-    drag(&mut harness, from, from - egui::vec2(100.0, 0.0));
+    drag(&mut harness, from, from - egui::vec2(80.0, 0.0));
     harness.state_mut().on_exit();
 
     let mut harness = open();
     harness.run();
     let parts = principal_parts(&harness.state().state);
     assert!((parts[0] - 0.55).abs() < 0.005, "{parts:?}");
-    assert_near(table_tile(&harness).span(), 550.0);
+    assert_near(table_tile(&harness).span(), 440.0);
 }

@@ -1,0 +1,323 @@
+//! Tests of the drawing of a tree view, without a screen (specifications `tree-view` and
+//! `ui-texts`): the view-model displayed, the clicks and the keys turned into intents, the focus,
+//! the scrolling to the current row, the names of the triangles, the master-detail of the
+//! directory. On the directory of the examples, whose tree view `arbre` starts from the root, two
+//! levels unfolded; the rows are looked for under the node of role `Tree`, the table showing the
+//! same names.
+
+use egui::{Key, Modifiers, Role};
+use egui_kittest::kittest::{NodeT as _, Queryable};
+use egui_kittest::{Harness, Node};
+use ortelia_presentation::{AppState, Intent, TreeIntent, ViewRef};
+
+use crate::selection_tests::{form_value, numbered_persons, press};
+use crate::tests::{
+    Recorder, WINDOW, cell, directory, directory_with, dispatcher_of, example, lock_app_tests,
+    recorder_of,
+};
+
+/// The directory of the examples with the persons `persons`.
+fn tree_directory_with(persons: &str) -> AppState {
+    directory_with(&example("annuaire/app.json"), persons)
+}
+
+/// The directory of the examples.
+fn tree_directory() -> AppState {
+    directory()
+}
+
+/// The node of the tree.
+fn tree_node<'h>(harness: &'h Harness<'_, Recorder>) -> Node<'h> {
+    harness.get_by_role(Role::Tree)
+}
+
+/// The label of the row `label` of the tree.
+fn row<'h>(harness: &'h Harness<'_, Recorder>, label: &'h str) -> Node<'h> {
+    tree_node(harness).get_by_label(label)
+}
+
+/// The triangles of the tree named `name`, from top to bottom.
+fn triangles<'h>(harness: &'h Harness<'_, Recorder>, name: &'h str) -> Vec<Node<'h>> {
+    let mut nodes: Vec<Node<'h>> = tree_node(harness).query_all_by_label(name).collect();
+    nodes.sort_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
+    nodes
+}
+
+/// The intents of the tree recorded.
+fn tree_intents(harness: &Harness<'_, Recorder>) -> Vec<TreeIntent> {
+    harness
+        .state()
+        .intents
+        .iter()
+        .filter_map(|intent| match intent {
+            Intent::Tree { intent, .. } => Some(intent.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A harness that records the intents of the tree directory, after a first frame.
+fn recorder() -> Harness<'static, Recorder> {
+    let mut harness = recorder_of(Harness::builder().with_size(WINDOW), tree_directory());
+    harness.run();
+    harness
+}
+
+/// A click on the row `label` of the tree, with `modifiers` held, pressed in a frame of their
+/// own before the click and released after it.
+fn click_holding(harness: &mut Harness<'_, Recorder>, label: &str, modifiers: Modifiers) {
+    harness.event(egui::Event::ModifiersChanged(modifiers));
+    harness.run();
+    row(harness, label).click();
+    harness.run();
+    harness.event(egui::Event::ModifiersChanged(Modifiers::NONE));
+    harness.run();
+}
+
+fn click_row(row: usize, toggle: bool, range: bool) -> TreeIntent {
+    TreeIntent::ClickRow { row, toggle, range }
+}
+
+/// Scenario "Arbre de l'annuaire affiché".
+#[test]
+fn tree_of_the_directory_displayed() {
+    let harness = recorder();
+    let left = |label| row(&harness, label).rect().left();
+    assert!(left("Racine") < left("Annuaire"));
+    assert!(left("Annuaire") < left("Dupont"));
+    // The root and the directory are unfolded: their triangles fold them.
+    assert_eq!(triangles(&harness, "Replier").len(), 2);
+    assert!(triangles(&harness, "Déplier").is_empty());
+}
+
+/// A label wider than the tree is neither cut nor wrapped: it widens the column, which scrolls
+/// sideways, and its end goes beyond the view of the tree (here, under the table).
+#[test]
+fn long_label_not_cut() {
+    let long = "Nom très long qui ne tient pas dans la largeur de l arbre";
+    let persons = format!(r#"[{{ "nom": "{long}", "prenom": "P" }}]"#);
+    let mut harness = recorder_of(
+        Harness::builder().with_size(WINDOW),
+        tree_directory_with(&persons),
+    );
+    harness.run();
+    let label = row(&harness, long).rect();
+    let table = crate::tests::filter_field(&harness).rect();
+    assert!(label.right() > table.left(), "{label:?} {table:?}");
+}
+
+/// Scenario "Clic sur le triangle de l'annuaire".
+#[test]
+fn click_on_the_triangle_of_the_directory() {
+    let mut harness = recorder();
+    triangles(&harness, "Replier")[1].click();
+    harness.run();
+    assert_eq!(tree_intents(&harness), [TreeIntent::Toggle { row: 1 }]);
+}
+
+/// Scenario "Clic, Ctrl+clic et Maj+clic sur des lignes": the rows are Racine, Annuaire, then
+/// the persons in their order (Dupont, Martin, Bernard, Petit...).
+#[test]
+fn click_ctrl_click_and_shift_click_on_rows() {
+    let mut harness = recorder();
+    click_holding(&mut harness, "Dupont", Modifiers::NONE);
+    click_holding(&mut harness, "Petit", Modifiers::COMMAND);
+    click_holding(&mut harness, "Martin", Modifiers::SHIFT);
+    assert_eq!(
+        tree_intents(&harness),
+        [
+            click_row(2, false, false),
+            click_row(5, true, false),
+            click_row(3, false, true),
+        ]
+    );
+}
+
+/// Scenario "Double-clic sur une ligne".
+#[test]
+fn double_click_on_a_row() {
+    // One frame per event: at the default step of 0.25 s, the two releases would be 0.75 s
+    // apart, past the delay of a double click (0.3 s).
+    let mut harness = recorder_of(
+        Harness::builder().with_size(WINDOW).with_step_dt(0.05),
+        tree_directory(),
+    );
+    harness.run();
+    let annuaire = row(&harness, "Annuaire");
+    annuaire.click();
+    annuaire.click();
+    harness.run();
+    assert!(
+        tree_intents(&harness).contains(&TreeIntent::Toggle { row: 1 }),
+        "{:?}",
+        tree_intents(&harness)
+    );
+}
+
+/// Scenario "Focus après un clic".
+#[test]
+fn focus_after_a_click() {
+    let mut harness = recorder();
+    row(&harness, "Annuaire").click();
+    harness.run();
+    press(&mut harness, Key::ArrowDown);
+    press(&mut harness, Key::ArrowLeft);
+    press(&mut harness, Key::ArrowRight);
+    press(&mut harness, Key::ArrowUp);
+    assert_eq!(
+        tree_intents(&harness),
+        [
+            click_row(1, false, false),
+            TreeIntent::SelectNext,
+            TreeIntent::CollapseOrParent,
+            TreeIntent::ExpandOrFirstChild,
+            TreeIntent::SelectPrevious,
+        ]
+    );
+}
+
+/// Scenario "Flèche bas sous la dernière ligne visible": a directory of 50 persons in a window
+/// where the tree shows only its first rows.
+#[test]
+fn arrow_down_below_the_last_visible_row() {
+    let _lock = lock_app_tests();
+    let state = tree_directory_with(&numbered_persons(50));
+    let mut harness = dispatcher_of(
+        Harness::builder().with_size(egui::vec2(800.0, 300.0)),
+        state,
+    );
+    harness.run();
+    let bottom = harness.ctx.content_rect().bottom();
+    let last = tree_node(&harness)
+        .get_all_by_role(Role::Label)
+        .filter(|label| label.rect().bottom() <= bottom)
+        .max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .and_then(|label| label.accesskit_node().value())
+        .expect("a visible row");
+    let number: usize = last["Nom ".len()..].parse().expect("a number");
+    assert!(number < 40, "only the first rows are visible: {number}");
+    row(&harness, &last).click();
+    harness.run();
+    for _ in 0..3 {
+        press(&mut harness, Key::ArrowDown);
+    }
+    let selected = format!("Nom {:02}", number + 3);
+    let Some(ViewRef::Tree(tree)) = harness.state().state.view("arbre") else {
+        panic!("a tree")
+    };
+    // The rows of the persons follow the root and the directory.
+    assert!(tree.is_selected(number + 3 + 2), "{selected}");
+    let label = row(&harness, &selected).rect();
+    assert!(label.bottom() <= bottom + 0.5, "{label:?}, bottom {bottom}");
+}
+
+/// Scenario "Triangles en français" (`ui-texts`).
+#[test]
+fn triangles_in_french() {
+    let mut harness = dispatcher_of(Harness::builder().with_size(WINDOW), tree_directory());
+    harness.run();
+    triangles(&harness, "Replier")[1].click();
+    harness.run();
+    harness.run();
+    let left = |nodes: Vec<Node<'_>>| nodes.iter().map(|n| n.rect().top()).collect::<Vec<_>>();
+    let collapse = left(triangles(&harness, "Replier"));
+    let expand = left(triangles(&harness, "Déplier"));
+    assert_eq!((collapse.len(), expand.len()), (1, 1));
+    // The root, above, folds; the directory, below, unfolds.
+    assert!(collapse[0] < expand[0]);
+}
+
+/// Scenario "Triangles en anglais" (`ui-texts`).
+#[test]
+fn triangles_in_english() {
+    let mut state = tree_directory();
+    state.dispatch(Intent::SetLanguage("en".into()));
+    let mut harness = recorder_of(Harness::builder().with_size(WINDOW), state);
+    harness.run();
+    assert_eq!(triangles(&harness, "Collapse").len(), 2);
+}
+
+/// A harness that runs the directory as the executable: the intents are dispatched.
+fn driver() -> Harness<'static, Recorder> {
+    let mut harness = dispatcher_of(Harness::builder().with_size(WINDOW), tree_directory());
+    harness.run();
+    harness
+}
+
+/// The names of the rows selected in the table `personnes`, as the presentation gives them to
+/// the interface for their highlighting.
+fn table_selection(harness: &Harness<'_, Recorder>) -> Vec<String> {
+    let Some(ViewRef::Table(table)) = harness.state().state.view("personnes") else {
+        panic!("the table personnes")
+    };
+    (0..table.row_count())
+        .filter(|&row| table.is_selected(row))
+        .map(|row| match table.cell(row, 0) {
+            ortelia_presentation::Cell::Text(text) => text,
+            cell => panic!("{cell:?}"),
+        })
+        .collect()
+}
+
+/// The labels of the rows highlighted in the tree.
+fn tree_selection(harness: &Harness<'_, Recorder>) -> Vec<String> {
+    let Some(ViewRef::Tree(tree)) = harness.state().state.view("arbre") else {
+        panic!("the tree arbre")
+    };
+    (0..tree.row_count())
+        .filter(|&row| tree.is_selected(row))
+        .map(|row| tree.label(row))
+        .collect()
+}
+
+/// Scenario "Clic sur une personne de l'arbre".
+#[test]
+fn click_on_a_person_of_the_tree() {
+    let _lock = lock_app_tests();
+    let mut harness = driver();
+    row(&harness, "Dupont").click();
+    harness.run();
+    assert_eq!(form_value(&harness, "Nom"), "Dupont");
+    assert_eq!(table_selection(&harness), ["Dupont"]);
+}
+
+/// Scenario "Clic sur l'annuaire".
+#[test]
+fn click_on_the_directory() {
+    let _lock = lock_app_tests();
+    let mut harness = driver();
+    cell(&harness, "Dupont").click();
+    harness.run();
+    assert_eq!(form_value(&harness, "Nom"), "Dupont");
+    row(&harness, "Annuaire").click();
+    harness.run();
+    assert_eq!(form_value(&harness, "Nom"), "");
+    assert!(table_selection(&harness).is_empty());
+}
+
+/// Scenario "Personne choisie dans la table", in the interface.
+#[test]
+fn person_chosen_in_the_table() {
+    let _lock = lock_app_tests();
+    let mut harness = driver();
+    cell(&harness, "Martin").click();
+    harness.run();
+    assert_eq!(tree_selection(&harness), ["Martin"]);
+}
+
+/// Scenario "Personne cachée sous l'annuaire replié", in the interface.
+#[test]
+fn person_hidden_under_the_folded_directory() {
+    let _lock = lock_app_tests();
+    let mut harness = driver();
+    triangles(&harness, "Replier")[1].click();
+    harness.run();
+    cell(&harness, "Martin").click();
+    harness.run();
+    assert!(tree_selection(&harness).is_empty());
+    assert!(tree_node(&harness).query_by_label("Martin").is_none());
+    let Some(ViewRef::Tree(tree)) = harness.state().state.view("arbre") else {
+        panic!("the tree arbre")
+    };
+    assert!(!tree.expanded(1));
+}

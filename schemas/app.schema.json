@@ -54,7 +54,7 @@
       }
     },
     "presentations": {
-      "description": "How the objects of a class are presented: its table.",
+      "description": "How the objects of a class are presented: their label, their table, their form, their\nchildren in a tree.",
       "type": "array",
       "items": {
         "$ref": "#/definitions/PresentationDef"
@@ -195,6 +195,17 @@
           "description": "The name of the class. A subclass without presentation takes the one of its nearest\nsuper class.",
           "type": "string"
         },
+        "label": {
+          "description": "The text that names an object of the class, in a tree. Without it, the label of the\nclass.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/LabelDef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "table": {
           "description": "The table of the objects of the class. Without it, the columns are the attributes of the\nclass, in the order of the model.",
           "anyOf": [
@@ -216,11 +227,36 @@
               "type": "null"
             }
           ]
+        },
+        "tree": {
+          "description": "The children of an object of the class in a tree. Without it, the objects of all the\ncontainment references of the class, in the order of the model.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/TreeDef"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
       "required": [
         "class"
+      ]
+    },
+    "LabelDef": {
+      "description": "The label of the objects of a class: the value of one of its attributes.",
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "The name of an attribute of the class, inherited ones included, not a boolean. An object\nwithout a value for it is named by the label of its class.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path"
       ]
     },
     "TableDef": {
@@ -712,6 +748,37 @@
       },
       "additionalProperties": false
     },
+    "TreeDef": {
+      "description": "The children of an object of a class in a tree.",
+      "type": "object",
+      "properties": {
+        "children": {
+          "description": "The containment references whose objects are the children, in this order. Empty: the\nobjects of the class are leaves.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/TreeChildDef"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "children"
+      ]
+    },
+    "TreeChildDef": {
+      "description": "A child reference of a tree.",
+      "type": "object",
+      "properties": {
+        "reference": {
+          "description": "The name of a containment reference of the class, inherited ones included.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "reference"
+      ]
+    },
     "WindowDef": {
       "description": "The main window.",
       "type": "object",
@@ -877,7 +944,7 @@
           ]
         },
         {
-          "description": "The form of a class: the properties of one object, in read-only fields.",
+          "description": "The form of a class: the properties of one object.",
           "type": "object",
           "properties": {
             "_type_": {
@@ -904,6 +971,51 @@
           "additionalProperties": false,
           "required": [
             "_type_"
+          ]
+        },
+        {
+          "description": "The tree of the objects, from a start object, along the containment.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Tree"
+            },
+            "data": {
+              "description": "The start object: `/` for the root, or `/r1/…/rn`, single containment references from\nthe root.",
+              "type": "string"
+            },
+            "expandLevels": {
+              "description": "The number of levels unfolded when the application opens (0 to 10): 1, the default,\nunfolds the start object only.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "default": null
+            },
+            "send": {
+              "description": "The channel on which the tree sends its selection, at each change.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "receive": {
+              "description": "The channels whose selections the tree receives, sent by other widgets.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "data"
           ]
         }
       ]

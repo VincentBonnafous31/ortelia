@@ -91,9 +91,19 @@ fn choice(selected: Option<usize>, text: &str) -> FieldValue {
     }
 }
 
+/// The presentation of `Personne` in an `app.json`.
+fn person_presentation(app: &mut serde_json::Value) -> &mut serde_json::Value {
+    app["presentations"]
+        .as_array_mut()
+        .expect("presentations")
+        .iter_mut()
+        .find(|p| p["class"] == "Personne")
+        .expect("presentation of Personne")
+}
+
 /// The elements of the form of `Personne` in an `app.json`.
 fn elements(app: &mut serde_json::Value) -> &mut serde_json::Value {
-    &mut app["presentations"][0]["form"]["elements"]
+    &mut person_presentation(app)["form"]["elements"]
 }
 
 /// Adds the label `key` of text `text` to the French labels of an `app.json`.
@@ -190,7 +200,7 @@ fn inherited(presentations: &str) -> TempDir {
         { "name": "Employe", "superClass": "Personne",
           "attributes": [ { "name": "matricule", "type": "Int" } ] } ] } ] }"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.8", "id": "e", "name": "E", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.9", "id": "e", "name": "E", "languages": ["fr"],
              "model": {{ "files": ["m.model.json"], "root": "Racine" }},
              "presentations": {presentations},
              "window": {{ "content": {{ "_type_": "View", "id": "proprietes",
@@ -240,7 +250,7 @@ fn inherited_form() {
 #[test]
 fn form_deduced_from_the_model() {
     let dir = directory_edited(|app| {
-        app["presentations"][0]
+        person_presentation(app)
             .as_object_mut()
             .expect("presentation")
             .remove("form");
@@ -284,7 +294,7 @@ fn form_deduced_from_the_model() {
 #[test]
 fn two_groups_side_by_side() {
     let dir = directory_edited(|app| {
-        app["presentations"][0]["form"] = serde_json::json!({
+        person_presentation(app)["form"] = serde_json::json!({
             "columns": [ {}, { "grow": 1 }, {}, { "grow": 1 } ],
             "elements": [
                 { "_type_": "Group", "cell": { "span": 2 }, "elements": [
@@ -311,7 +321,7 @@ fn keys_declared_by_the_form() {
     let _lock = lock_log_tests();
     let dir = directory_edited(|app| {
         add_french_label(app, "Personne.nom_usage", "Nom d'usage");
-        app["presentations"][0]["form"]["elements"] = serde_json::json!([
+        person_presentation(app)["form"]["elements"] = serde_json::json!([
             { "_type_": "Field", "path": "nom", "label": "Personne.nom_usage" },
             { "_type_": "Field", "path": "taille", "label": "Personne.nom_usage" },
             { "_type_": "Text", "label": "Personne.aide" },
@@ -610,7 +620,7 @@ fn values_up_to_date() {
 /// The directory whose view `proprietes` declares no class.
 fn directory_without_class() -> TempDir {
     directory_edited(|app| {
-        let widget = &mut app["window"]["content"]["children"][1]["widget"];
+        let widget = &mut app["window"]["content"]["children"][1]["children"][1]["widget"];
         widget.as_object_mut().expect("widget").remove("class");
     })
 }

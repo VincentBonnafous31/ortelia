@@ -32,6 +32,9 @@ calendar-month = Month
 calendar-year = Year
 # The name, for the accessibility, of the empty entry of a list, which removes the value.
 choice-none = No value
+# The names, for the accessibility, of the triangle of a node of a tree.
+tree-expand = Expand
+tree-collapse = Collapse
 
 ## Status bar
 

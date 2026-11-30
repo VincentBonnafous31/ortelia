@@ -43,6 +43,8 @@ impl Message<'static> {
             Message::CalendarMonth,
             Message::CalendarYear,
             Message::NoValue,
+            Message::TreeExpand,
+            Message::TreeCollapse,
             Message::MissingLabel {
                 key: "Personne.nom",
                 lang: "fr",

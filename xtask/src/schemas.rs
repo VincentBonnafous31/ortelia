@@ -186,7 +186,7 @@ mod tests {
             .collect();
         assert_eq!(
             consts,
-            serde_json::json!(["Table", "Empty", "Form"])
+            serde_json::json!(["Table", "Empty", "Form", "Tree"])
                 .as_array()
                 .expect("array")[..]
         );
@@ -201,26 +201,41 @@ mod tests {
         let view = &definitions["Content"]["oneOf"][0];
         assert_eq!(keys(view), ["_type_", "id", "widget"]);
         let widgets = definitions["Widget"]["oneOf"].as_array().expect("Widget");
-        let [table, empty, form] = &widgets[..] else {
-            panic!("three variants of Widget")
+        let [table, empty, form, tree] = &widgets[..] else {
+            panic!("four variants of Widget")
         };
-        for (widget, name) in [(table, "Table"), (empty, "Empty"), (form, "Form")] {
+        for (widget, name) in [
+            (table, "Table"),
+            (empty, "Empty"),
+            (form, "Form"),
+            (tree, "Tree"),
+        ] {
             assert_eq!(widget["properties"]["_type_"]["const"], name);
             assert_eq!(widget["additionalProperties"], false, "{name}");
         }
+        // An optional key accepts `null` beside its type.
+        let optional_of = |value: &Value, type_name: &str| {
+            assert!(
+                value["type"]
+                    .as_array()
+                    .is_some_and(|types| types.contains(&Value::from(type_name))),
+                "{value}"
+            );
+        };
         assert_eq!(keys(table), ["_type_", "data", "send", "receive"]);
-        assert_eq!(table["required"], serde_json::json!(["_type_", "data"]));
-        let properties = &table["properties"];
-        assert_eq!(properties["data"]["type"], "string");
-        assert!(
-            properties["send"]["type"]
-                .as_array()
-                .is_some_and(|types| types.contains(&Value::from("string"))),
-            "{}",
-            properties["send"]
+        assert_eq!(
+            keys(tree),
+            ["_type_", "data", "expandLevels", "send", "receive"]
         );
-        assert_eq!(properties["receive"]["type"], "array");
-        assert_eq!(properties["receive"]["items"]["type"], "string");
+        for widget in [table, tree] {
+            assert_eq!(widget["required"], serde_json::json!(["_type_", "data"]));
+            let properties = &widget["properties"];
+            assert_eq!(properties["data"]["type"], "string");
+            optional_of(&properties["send"], "string");
+            assert_eq!(properties["receive"]["type"], "array");
+            assert_eq!(properties["receive"]["items"]["type"], "string");
+        }
+        optional_of(&tree["properties"]["expandLevels"], "integer");
         assert_eq!(keys(form), ["_type_", "class", "receive"]);
         assert_eq!(form["required"], serde_json::json!(["_type_"]));
         assert_eq!(keys(empty), ["_type_"]);
@@ -289,6 +304,38 @@ mod tests {
             ]
         );
         assert_eq!(keys(&definitions["CellDef"]), ["span", "newRow"]);
+    }
+
+    /// Scenario "Libellé et arbre d'une présentation".
+    #[test]
+    fn label_and_tree_of_a_presentation() {
+        let app = schema("app.schema.json");
+        let definitions = &app["definitions"];
+        let presentation = &definitions["PresentationDef"];
+        assert_eq!(
+            keys(presentation),
+            ["class", "label", "table", "form", "tree"]
+        );
+        let optional_ref = |value: &Value| value["anyOf"][0]["$ref"].clone();
+        let properties = &presentation["properties"];
+        assert_eq!(optional_ref(&properties["label"]), "#/definitions/LabelDef");
+        assert_eq!(optional_ref(&properties["tree"]), "#/definitions/TreeDef");
+        let label = &definitions["LabelDef"];
+        assert_eq!(keys(label), ["path"]);
+        assert_eq!(label["required"], serde_json::json!(["path"]));
+        let tree = &definitions["TreeDef"];
+        assert_eq!(keys(tree), ["children"]);
+        assert_eq!(tree["required"], serde_json::json!(["children"]));
+        assert_eq!(
+            tree["properties"]["children"]["items"]["$ref"],
+            "#/definitions/TreeChildDef"
+        );
+        let child = &definitions["TreeChildDef"];
+        assert_eq!(keys(child), ["reference"]);
+        assert_eq!(child["required"], serde_json::json!(["reference"]));
+        for name in ["LabelDef", "TreeDef", "TreeChildDef"] {
+            assert_eq!(definitions[name]["additionalProperties"], false, "{name}");
+        }
     }
 
     /// Scenario "Direction d'un split": only `horizontal` and `vertical`.

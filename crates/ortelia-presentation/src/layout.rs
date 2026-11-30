@@ -16,6 +16,7 @@ use crate::broker::Event;
 use crate::form::FormView;
 use crate::labels::LabelLookup;
 use crate::table::TableView;
+use crate::tree::TreeView;
 
 /// A node of the layout tree.
 #[derive(Debug)]
@@ -53,6 +54,8 @@ pub(crate) enum ViewContent {
     Table(Box<TableView>),
     /// Boxed too: a form holds its grids.
     Form(Box<FormView>),
+    /// Boxed, like the table.
+    Tree(Box<TreeView>),
     Empty,
 }
 
@@ -80,6 +83,10 @@ impl LayoutNode {
             CheckedContent::View(CheckedView::Empty { id }) => {
                 LayoutNode::View(ViewNode::new(id, ViewContent::Empty))
             }
+            CheckedContent::View(CheckedView::Tree(view)) => LayoutNode::View(ViewNode::new(
+                &view.id,
+                ViewContent::Tree(Box::new(TreeView::new(app, view, model, lookup))),
+            )),
             CheckedContent::Split(split) => LayoutNode::Split(SplitNode {
                 id: split.id.clone(),
                 direction: split.direction,
@@ -108,6 +115,7 @@ impl LayoutNode {
             match &mut view.content {
                 ViewContent::Table(table) => table.relabel(model, lookup),
                 ViewContent::Form(form) => form.relabel(app, model, store, lookup),
+                ViewContent::Tree(tree) => tree.relabel(app, model, lookup),
                 ViewContent::Empty => {}
             }
         }
@@ -271,10 +279,11 @@ impl ViewNode {
     }
 
     /// Brings the widget of the view up to date with the document, at each frame. Returns the
-    /// event the widget sends, if this changed its selection: only a table has one.
+    /// event the widget sends, if this changed its selection: only a table or a tree has one.
     pub(crate) fn prepare(&mut self, document: &Document) -> Option<Event> {
         match &mut self.content {
             ViewContent::Table(table) => table.prepare(document),
+            ViewContent::Tree(tree) => tree.prepare(document),
             ViewContent::Form(_) | ViewContent::Empty => None,
         }
     }
@@ -289,6 +298,7 @@ impl ViewNode {
         match &mut self.content {
             ViewContent::Table(table) => table.receive(event, store),
             ViewContent::Form(form) => form.receive(event, store),
+            ViewContent::Tree(tree) => tree.receive(event, store),
             ViewContent::Empty => {}
         }
     }

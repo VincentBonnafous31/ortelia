@@ -138,6 +138,10 @@ pub enum Message<'a> {
     CalendarYear,
     /// The name, for the accessibility, of the empty entry of a list.
     NoValue,
+    /// The names, for the accessibility, of the triangle of a node of a tree: folded, then
+    /// unfolded.
+    TreeExpand,
+    TreeCollapse,
     MissingLabel {
         key: &'a str,
         lang: &'a str,
@@ -193,6 +197,8 @@ impl Message<'_> {
             Message::CalendarMonth => "calendar-month",
             Message::CalendarYear => "calendar-year",
             Message::NoValue => "choice-none",
+            Message::TreeExpand => "tree-expand",
+            Message::TreeCollapse => "tree-collapse",
             Message::MissingLabel { .. } => "missing-label",
             Message::SourceLine { .. } => "source-line",
             Message::MoreErrors { .. } => "source-more-errors",
@@ -245,7 +251,9 @@ impl Message<'_> {
             | Message::NextMonth
             | Message::CalendarMonth
             | Message::CalendarYear
-            | Message::NoValue => {}
+            | Message::NoValue
+            | Message::TreeExpand
+            | Message::TreeCollapse => {}
         }
         args
     }

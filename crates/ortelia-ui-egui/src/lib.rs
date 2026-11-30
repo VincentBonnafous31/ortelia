@@ -9,7 +9,9 @@ mod dialogs;
 mod form;
 mod layout;
 mod menu;
+mod rows;
 mod table;
+mod tree;
 
 use layout::LayoutTiles;
 use menu::TitleTracker;

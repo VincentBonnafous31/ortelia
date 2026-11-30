@@ -1,6 +1,7 @@
 //! Measure of the table view on a directory application, for the thresholds of the
-//! specification (sort and filter under 200 ms, preparation of the filter under a second), and
-//! of the writing of its first source (aim: under a second for 100 000 persons).
+//! specification (sort and filter under 200 ms, preparation of the filter under a second), of the
+//! unfolding of the directory in the tree (under 200 ms), and of the writing of its first source
+//! (aim: under a second for 100 000 persons).
 //!
 //! ```text
 //! cargo xtask gen-data --model annuaire --count 100000 --out ~/annuaire-100k
@@ -15,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use ortelia_presentation::{AppState, Intent, MainContent, TableIntent, ViewRef};
+use ortelia_presentation::{AppState, Intent, MainContent, TableIntent, TreeIntent, ViewRef};
 use ortelia_service::app::AppContext;
 
 /// A step of the measure: its name, its time, and the rows shown after it (none before the
@@ -67,7 +68,8 @@ fn measure(path: &Path) -> Result<Vec<Step>, Vec<String>> {
         return Err(state.open_errors());
     }
     // The table measured, and to which the intents go: the first of the window.
-    let view = first_table(&state).ok_or_else(|| vec!["the window has no table".to_owned()])?;
+    let view = first_view(&state, |view| matches!(view, ViewRef::Table(_)))
+        .ok_or_else(|| vec!["the window has no table".to_owned()])?;
     steps.push(Step {
         name: "opening (reading of the files included)",
         time: opening,
@@ -100,6 +102,7 @@ fn measure(path: &Path) -> Result<Vec<Step>, Vec<String>> {
     ));
     let dup = Intent::table(&view, TableIntent::SetFilter("dup".into()));
     steps.push(timed(&mut state, &view, "filter \"dup\"", Some(dup)));
+    steps.extend(timed_unfolding(&mut state));
     steps.push(timed_writing(path)?);
     Ok(steps)
 }
@@ -118,6 +121,33 @@ fn timed(state: &mut AppState, view: &str, name: &'static str, intent: Option<In
         time,
         rows: Some(rows(state, view)),
     }
+}
+
+/// Times the unfolding of the second row of the first tree view of the window (in the directory,
+/// the directory itself), folded first: the intent, which computes the rows again, and the
+/// `prepare` that follows. `None` without tree view, or if the row cannot be unfolded.
+fn timed_unfolding(state: &mut AppState) -> Option<Step> {
+    let view = first_view(state, |view| matches!(view, ViewRef::Tree(_)))?;
+    let toggle = || Intent::tree(&view, TreeIntent::Toggle { row: 1 });
+    let unfolded = |state: &AppState| matches!(state.view(&view), Some(ViewRef::Tree(tree)) if tree.expanded(1));
+    if !unfolded(state) {
+        return None;
+    }
+    state.dispatch(toggle());
+    state.prepare();
+    let start = Instant::now();
+    state.dispatch(toggle());
+    state.prepare();
+    let time = start.elapsed();
+    let rows = match state.view(&view) {
+        Some(ViewRef::Tree(tree)) => tree.row_count(),
+        _ => 0,
+    };
+    Some(Step {
+        name: "unfolding of the directory in the tree",
+        time,
+        rows: Some(rows),
+    })
 }
 
 /// Times the writing of the first source of the application into a temporary folder, never
@@ -141,8 +171,8 @@ fn timed_writing(path: &Path) -> Result<Step, Vec<String>> {
     })
 }
 
-/// The identifier of the first table view of the window.
-fn first_table(state: &AppState) -> Option<String> {
+/// The identifier of the first view of the window whose widget is `wanted`.
+fn first_view(state: &AppState, wanted: impl Fn(&ViewRef<'_>) -> bool) -> Option<String> {
     let MainContent::Layout(layout) = state.content() else {
         return None;
     };
@@ -150,7 +180,7 @@ fn first_table(state: &AppState) -> Option<String> {
         .views()
         .into_iter()
         .map(|view| view.id())
-        .find(|id| matches!(state.view(id), Some(ViewRef::Table(_))))
+        .find(|id| state.view(id).is_some_and(|view| wanted(&view)))
         .map(str::to_owned)
 }
 
@@ -187,8 +217,9 @@ mod tests {
         let steps = measure(&app_file(&folder)).unwrap_or_else(|errors| panic!("{errors:?}"));
         let rows: Vec<usize> = steps.iter().filter_map(|step| step.rows).collect();
         // 10 persons; `d` is in `Dupont`, `Durand`, `Richard`… and `dup` only in `Dupont`.
-        // Then the 10 persons written.
-        assert_eq!(rows, [10, 10, rows[2], 1, 10]);
+        // Then the tree unfolded (the root, the directory and its 10 persons), and the 10
+        // persons written.
+        assert_eq!(rows, [10, 10, rows[2], 1, 12, 10]);
         assert!(rows[2] < 10, "{rows:?}");
         let report = report(&steps);
         assert_eq!(report.lines().count(), 2 + steps.len(), "{report}");
