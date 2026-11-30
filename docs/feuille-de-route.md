@@ -1,6 +1,6 @@
 # Feuille de route
 
-*2026-11-24, complété le 2026-11-25 (lecture des données, scénario de charge de la carte). Proposé, à valider.*
+*2026-11-24, complété le 2026-11-25 (lecture des données, scénario de charge de la carte) ; réordonné le 2026-11-30 : le métamodèle décrit avec lui-même (incrément 7), puis l'ajout et la suppression de personnes dans l'annuaire (incrément 8), avant l'éditeur de modèles. Proposé, à valider.*
 
 Le développement avance par **applications jalons** : chacune est construite avec Ortelia et réutilise ce que la précédente a apporté. Chaque application a sa propre feuille de route, découpée en incréments courts. Un incrément donne un ou plusieurs changements OpenSpec (proposition → spécifications → conception → tâches → code → tests → archivage), avec des commits git ; un essai technique qui décide de la conception du reste forme son propre changement. Les incréments sont numérotés à la suite d'une application à l'autre.
 
@@ -8,7 +8,9 @@ Le développement avance par **applications jalons** : chacune est construite av
 |---|---|---|---|
 | Socle | 0 | ci-dessous | terminé |
 | Application 1 « Annuaire des personnes » | 1 à 6 | [`feuille-de-route-annuaire.md`](feuille-de-route-annuaire.md) | terminée : incrément 6 (arbre) terminé |
-| Application 2 « Éditeur de modèles » | 7 à 9 | [`feuille-de-route-editeur-modeles.md`](feuille-de-route-editeur-modeles.md) | à venir |
+| Métamodèle décrit avec lui-même | 7 | ci-dessous | à venir |
+| Application 1, suite : ajouter et supprimer | 8 | [`feuille-de-route-annuaire.md`](feuille-de-route-annuaire.md) | à venir |
+| Application 2 « Éditeur de modèles » | 9 à 11 | [`feuille-de-route-editeur-modeles.md`](feuille-de-route-editeur-modeles.md) | à venir |
 
 La suite se décidera à la fin de l'application 2. Les pistes connues sont en fin de document.
 
@@ -38,7 +40,21 @@ La suite se décidera à la fin de l'application 2. Les pistes connues sont en f
 
 **Fini quand** : CI verte sur les deux OS ; l'exécutable Windows de la CI s'ouvre dans le bac à sable.
 
-Terminé le 2026-11-24 (changement OpenSpec `socle-workspace`, archivé). Les essais techniques S1 à S3 ont lieu au début des incréments qui en ont besoin : S1 à l'incrément 1, S3 au 3, S2 au 9.
+Terminé le 2026-11-24 (changement OpenSpec `socle-workspace`, archivé). Les essais techniques S1 à S3 ont lieu au début des incréments qui en ont besoin : S1 à l'incrément 1, S3 au 3, S2 au 11.
+
+---
+
+## Incrément 7 — Métamodèle décrit avec lui-même
+
+L'éditeur de modèles (application 2) édite les fichiers de modèle comme des données dont le modèle est le métamodèle (`examples/model-editor/metamodel.model.json`). Ce fichier se lit, mais ne se compile pas encore : `Enum.literals` est un attribut multivalué (une liste d'identifiants), et le compilateur de modèles refuse tout attribut multivalué (`MultiValuedAttribute`).
+
+Deux voies, à trancher au début de l'incrément :
+- **Attributs multivalués** dans le métamodèle, le Store, le lecteur et l'écriture JSON, puis dans la table et le formulaire (le widget `valueList` de l'application 2) ;
+- **Littéraux en objets contenus** (`EnumLiteral`, avec son nom), à la manière d'Ecore : rien de nouveau dans le Store, mais `literals` change de forme dans les `*.model.json` (`["A", "B"]` devient `[{ "name": "A" }, { "name": "B" }]`), à moins d'une correspondance entre la forme du fichier et celle du modèle.
+
+D'autres écarts entre le métamodèle et le format des fichiers de modèle peuvent apparaître une fois ce premier obstacle levé : ils se corrigent dans le même incrément.
+
+**Fini quand** : le métamodèle se compile ; `annuaire.model.json`, `reseau.model.json` et `metamodel.model.json` se lisent comme des données du métamodèle, s'enregistrent, et se relisent sans perte, le modèle relu se compilant comme l'original.
 
 ---
 
@@ -87,7 +103,7 @@ L'architecture de lecture (`architecture-couches.md`, § 9) est posée dès l'in
 - **Correspondance déclarative dans `app.json`**, entre la forme du fichier et celle du modèle :
   - renommage d'attributs ;
   - conversions de valeurs simples (tables de valeurs, unités, formats de date) ;
-  - conditions qui calculent des valeurs, avec le langage d'expressions de l'incrément 9.
+  - conditions qui calculent des valeurs, avec le langage d'expressions de l'incrément 11.
 
   Exemple : des positions GeoJSON `[lon, lat]` lues comme des objets `Point` du modèle.
 - **Lecteurs XML** (avec import de XSD) et **plugins de lecture**. Un plugin de lecture connaît le modèle et crée les objets directement par le constructeur.
