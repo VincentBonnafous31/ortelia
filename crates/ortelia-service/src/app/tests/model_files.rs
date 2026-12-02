@@ -12,7 +12,7 @@ use super::*;
 /// An application whose model is the metamodel, and whose single source, of target `/`, is a
 /// copy of the model file `model` of `examples/` (`model.json`).
 fn model_app(model: &str) -> TempDir {
-    let app = r#"{ "formatVersion": "0.11", "id": "models", "name": "Models", "languages": ["en"],
+    let app = r#"{ "formatVersion": "0.12", "id": "models", "name": "Models", "languages": ["en"],
         "model": { "files": ["metamodel.model.json"], "root": "Model" },
         "sources": [ { "id": "model", "format": "json", "file": "model.json", "target": "/" } ],
         "window": { "content": { "_type_": "View", "id": "v", "widget": { "_type_": "Empty" } } } }"#;

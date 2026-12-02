@@ -14,7 +14,8 @@ use tempfile::TempDir;
 use super::ObjectLabels;
 use crate::labels::LabelLookup;
 use crate::test_support::{
-    directory, directory_edited, directory_with, example, lock_log_tests, name_of, without_labels,
+    add_label, describe_children, directory, directory_edited, directory_with, example,
+    lock_log_tests, name_of, presentation_of, remove_labels, without_labels,
 };
 
 /// The labels of all the classes of an open application, in `lang`; and the keys missing.
@@ -92,7 +93,7 @@ fn employee_label(presentations: &str) -> String {
         Model::compile(&[ModelFile::parse(INHERITED_MODEL).expect("parse")]).expect("compile"),
     );
     let text = format!(
-        r#"{{ "formatVersion": "0.11", "id": "a", "name": "A", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.12", "id": "a", "name": "A", "languages": ["fr"],
              "labels": [ {{ "lang": "fr", "entries": [
                  {{ "key": "Personne", "text": "Personne" }},
                  {{ "key": "Employe", "text": "Employé" }} ] }} ],
@@ -132,7 +133,8 @@ fn label_of_the_super_class() {
     assert_eq!(label, "Leroy");
 }
 
-/// Scenario "Présentation de la sous-classe sans libellé".
+/// Scenario "Présentation de la sous-classe sans libellé": a presentation that does not declare a
+/// label does not hide that of the super class.
 #[test]
 fn presentation_of_the_subclass_without_label() {
     let _lock = lock_log_tests();
@@ -140,7 +142,7 @@ fn presentation_of_the_subclass_without_label() {
         r#"[ { "class": "Personne", "label": { "path": "nom" } },
              { "class": "Employe", "table": { "columns": [ { "path": "nom" } ] } } ]"#,
     );
-    assert_eq!(label, "Employé");
+    assert_eq!(label, "Leroy");
 }
 
 /// Scenarios "Énuméré" and "Énuméré en anglais".
@@ -250,4 +252,179 @@ fn name_modified() {
         .set(dupont, nom, Value::Str("Dupond"))
         .expect("set");
     assert_eq!(labels.text(context.document().store(), dupont), "Dupond");
+}
+
+// --- Templates ---
+
+/// The directory, whose presentation of `class` has the label template `key`, of text `fr` in
+/// French (`None`: no text in French), and the same text in English (`{nom}` without French).
+fn templated(class: &str, key: &str, fr: Option<&str>) -> (TempDir, AppContext) {
+    let dir = directory_edited(|app| {
+        presentation_of(app, class)["label"] = serde_json::json!({ "text": key });
+        if let Some(fr) = fr {
+            add_label(app, "fr", key, fr);
+        }
+        add_label(app, "en", key, fr.unwrap_or("{nom}"));
+    });
+    let context = AppContext::open(&dir.path().join("app.json")).expect("open");
+    (dir, context)
+}
+
+/// Sets the attribute `name` of the person `person` to `value`, in one transaction.
+fn set_person(context: &mut AppContext, person: ObjectId, name: &str, value: Value<'_>) {
+    let attr = {
+        let store = context.document().store();
+        let class = store.model().class(store.class_of(person));
+        class.attribute(name).expect("attribute")
+    };
+    context
+        .document_mut()
+        .edit()
+        .set(person, attr, value)
+        .expect("set");
+}
+
+/// Scenario "Prénom et nom", and scenario "Clé libre d'un gabarit" of `labels`.
+#[test]
+fn first_and_last_name() {
+    let _lock = lock_log_tests();
+    let (_dir, context) = templated("Personne", "libelle.personne", Some("{prenom} {nom}"));
+    assert!(
+        context.app().warnings.is_empty(),
+        "{:?}",
+        context.app().warnings
+    );
+    assert_eq!(person_label(&context, "Dupont", "fr"), "Marie Dupont");
+    let (_, missing) = labels_in(&context, "fr");
+    assert!(missing.is_empty(), "{missing:?}");
+}
+
+/// Scenario "Attribut sans valeur parmi d'autres": no space at the start.
+#[test]
+fn attribute_without_value_among_others() {
+    let _lock = lock_log_tests();
+    let (_dir, mut context) = templated("Personne", "libelle.personne", Some("{prenom} {nom}"));
+    let dupont = person(&context, "Dupont");
+    set_person(&mut context, dupont, "nom", Value::Str("Leroy"));
+    set_person(&mut context, dupont, "prenom", Value::Unset);
+    let (labels, _) = labels_in(&context, "fr");
+    assert_eq!(labels.text(context.document().store(), dupont), "Leroy");
+}
+
+/// Scenario "Accolades écrites".
+#[test]
+fn braces_written() {
+    let _lock = lock_log_tests();
+    let (_dir, context) = templated("Personne", "libelle.personne", Some("{{{nom}}}"));
+    assert_eq!(person_label(&context, "Dupont", "fr"), "{Dupont}");
+}
+
+/// Scenario "Libellé manquant": `#key#` for every person, and the key missing.
+#[test]
+fn template_missing() {
+    let _lock = lock_log_tests();
+    let (_dir, context) = templated("Personne", "libelle.personne", None);
+    let (labels, missing) = labels_in(&context, "fr");
+    let store = context.document().store();
+    for name in ["Dupont", "Martin"] {
+        assert_eq!(
+            labels.text(store, person(&context, name)),
+            "#libelle.personne#"
+        );
+    }
+    assert_eq!(missing, ["libelle.personne"]);
+    // In English, the template has a text.
+    assert_eq!(person_label(&context, "Dupont", "en"), "Dupont");
+}
+
+/// Scenario "Gabarit sans aucune valeur": the label of the class.
+#[test]
+fn template_without_any_value() {
+    let _lock = lock_log_tests();
+    let (_dir, mut context) =
+        templated("Personne", "libelle.personne", Some("Personne : {prenom}"));
+    assert_eq!(person_label(&context, "Dupont", "fr"), "Personne : Marie");
+    let dupont = person(&context, "Dupont");
+    set_person(&mut context, dupont, "prenom", Value::Unset);
+    assert_eq!(person_label(&context, "Dupont", "fr"), "Personne");
+}
+
+/// Scenario "Gabarit sans attribut".
+#[test]
+fn template_without_attribute() {
+    let _lock = lock_log_tests();
+    let (_dir, context) = templated("Annuaire", "libelle.annuaire", Some("Tout l'annuaire"));
+    let (labels, _) = labels_in(&context, "fr");
+    assert_eq!(
+        labels.text(context.document().store(), annuaire(&context)),
+        "Tout l'annuaire"
+    );
+}
+
+/// Scenario "Attribut d'un gabarit modifié".
+#[test]
+fn attribute_of_a_template_modified() {
+    let _lock = lock_log_tests();
+    let (_dir, mut context) = templated("Personne", "libelle.personne", Some("{prenom} {nom}"));
+    let (labels, _) = labels_in(&context, "fr");
+    let dupont = person(&context, "Dupont");
+    set_person(&mut context, dupont, "prenom", Value::Str("Anne"));
+    assert_eq!(
+        labels.text(context.document().store(), dupont),
+        "Anne Dupont"
+    );
+}
+
+// --- Values described ---
+
+/// The directory whose `nombre_enfants` is described (value 0 shown `Aucun`), and whose
+/// presentation of `Personne` has the label `label`.
+fn described(label: serde_json::Value) -> (TempDir, AppContext) {
+    let dir = directory_edited(|app| {
+        describe_children(app, true);
+        presentation_of(app, "Personne")["label"] = label;
+        add_label(app, "fr", "libelle.personne", "{nom} ({nombre_enfants})");
+        add_label(app, "en", "libelle.personne", "{nom}");
+    });
+    let context = AppContext::open(&dir.path().join("app.json")).expect("open");
+    (dir, context)
+}
+
+/// Scenario "Valeur décrite" (`object-labels`).
+#[test]
+fn value_described() {
+    let _lock = lock_log_tests();
+    let (_dir, context) = described(serde_json::json!({ "path": "nombre_enfants" }));
+    assert_eq!(person_label(&context, "Martin", "fr"), "Aucun");
+    assert_eq!(person_label(&context, "Dupont", "fr"), "2");
+}
+
+/// Scenario "Libellé d'un objet" (`class-presentations`).
+#[test]
+fn label_of_an_object_with_a_value_described() {
+    let _lock = lock_log_tests();
+    let (_dir, context) = described(serde_json::json!({ "text": "libelle.personne" }));
+    assert_eq!(person_label(&context, "Martin", "fr"), "Martin (Aucun)");
+    assert_eq!(person_label(&context, "Dupont", "fr"), "Dupont (2)");
+}
+
+/// A template that cites no attribute never shows the label of its class: a label of the class
+/// missing in the language is not reported.
+#[test]
+fn template_without_attribute_and_class_label_missing() {
+    let _lock = lock_log_tests();
+    let dir = directory_edited(|app| {
+        presentation_of(app, "Annuaire")["label"] =
+            serde_json::json!({ "text": "libelle.annuaire" });
+        add_label(app, "fr", "libelle.annuaire", "Tout l'annuaire");
+        add_label(app, "en", "libelle.annuaire", "Whole directory");
+        remove_labels(app, "fr", &["Annuaire"]);
+    });
+    let context = AppContext::open(&dir.path().join("app.json")).expect("open");
+    let (labels, missing) = labels_in(&context, "fr");
+    assert!(missing.is_empty(), "{missing:?}");
+    assert_eq!(
+        labels.text(context.document().store(), annuaire(&context)),
+        "Tout l'annuaire"
+    );
 }

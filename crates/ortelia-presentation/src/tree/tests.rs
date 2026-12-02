@@ -9,8 +9,8 @@ use tempfile::TempDir;
 use super::{TreeIntent, TreeRef, TreeView};
 use crate::layout::ViewContent;
 use crate::test_support::{
-    annuaire, capture_log, directory_edited_with, example, folder, lock_log_tests,
-    numbered_persons, open_dir, person, remove_labels,
+    add_label, annuaire, capture_log, directory_edited_with, example, folder, lock_log_tests,
+    numbered_persons, open_dir, person, presentation_of, remove_labels,
 };
 use crate::{AppState, Intent, ViewRef};
 
@@ -155,20 +155,10 @@ fn persons_of_the_directory() {
 #[test]
 fn leaves_declared() {
     let (_dir, state) = open_tree(tree_widget(), |app| {
-        presentation(app, "Annuaire")["tree"] = json!({ "children": [] });
+        presentation_of(app, "Annuaire")["tree"] = json!({ "children": [] });
     });
     assert_eq!(labels(&state), ["Racine", "Annuaire"]);
     assert!(!tree(&state).expandable(1));
-}
-
-/// The presentation of `class` in an `app.json`.
-fn presentation<'a>(app: &'a mut Json, class: &str) -> &'a mut Json {
-    app["presentations"]
-        .as_array_mut()
-        .expect("presentations")
-        .iter_mut()
-        .find(|p| p["class"] == class)
-        .unwrap_or_else(|| panic!("no presentation of {class}"))
 }
 
 /// Scenario "Annuaire sans présentations de Racine et Annuaire": the children deduced.
@@ -184,10 +174,56 @@ fn children_deduced() {
     assert_eq!(rows(&state), rows(&directory));
 }
 
+/// Scenario "Présentation sans arbre": a presentation of `Annuaire` that has only a label gives
+/// the children deduced from the model.
+#[test]
+fn presentation_without_tree() {
+    let (_dir, state) = open_tree(tree_widget(), |app| {
+        *presentation_of(app, "Annuaire") =
+            json!({ "class": "Annuaire", "label": { "text": "libelle.annuaire" } });
+        add_label(app, "fr", "libelle.annuaire", "Tout l'annuaire");
+        add_label(app, "en", "libelle.annuaire", "Whole directory");
+    });
+    assert_eq!(labels(&state)[2..], PERSONS.map(str::to_owned));
+    assert_eq!(labels(&state)[1], "Tout l'annuaire");
+}
+
+/// Scenario "Arbre hérité malgré une présentation sans arbre": `Employe` has badges, but the
+/// presentation of `Employe`, which declares only a label, does not hide the tree of
+/// `Personne`, which declares no child.
+#[test]
+fn tree_inherited_despite_a_presentation_without_tree() {
+    let model = r#"{ "formatVersion": "0.2", "packages": [ { "name": "p", "classes": [
+        { "name": "Racine", "references": [
+            { "name": "employes", "type": "Employe", "upperBound": -1 } ] },
+        { "name": "Personne", "attributes": [ { "name": "nom", "type": "String" } ] },
+        { "name": "Employe", "superClass": "Personne", "references": [
+            { "name": "badges", "type": "Badge", "upperBound": -1 } ] },
+        { "name": "Badge", "attributes": [ { "name": "code", "type": "String" } ] } ] } ] }"#;
+    let data = r#"{ "employes": [ { "nom": "Leroy", "badges": [ { "code": "B1" } ] } ] }"#;
+    let app = json!({ "formatVersion": "0.12", "id": "e", "name": "E", "languages": ["fr"],
+        "model": { "files": ["m.model.json"], "root": "Racine" },
+        "sources": [ { "id": "e", "format": "json", "file": "e.json", "target": "/" } ],
+        "presentations": [
+            { "class": "Personne", "tree": { "children": [] } },
+            { "class": "Employe", "label": { "path": "nom" } } ],
+        "window": { "content": { "_type_": "View", "id": "arbre",
+            "widget": { "_type_": "Tree", "data": "/", "expandLevels": 3 } } } });
+    let dir = folder(&[
+        ("app.json", &app.to_string()),
+        ("m.model.json", model),
+        ("e.json", data),
+    ]);
+    let mut state = open_dir(&dir);
+    state.prepare();
+    assert_eq!(labels(&state), ["#Racine#", "Leroy"]);
+    assert!(!tree(&state).expandable(1));
+}
+
 /// An application of the network model, from its example file, whose window is the tree view
 /// `arbre` from the root, three levels unfolded; with the given presentations.
 fn network(presentations: Json) -> (TempDir, AppState) {
-    let app = json!({ "formatVersion": "0.11", "id": "r", "name": "R", "languages": ["fr"],
+    let app = json!({ "formatVersion": "0.12", "id": "r", "name": "R", "languages": ["fr"],
         "model": { "files": ["reseau.model.json"], "root": "Reseau" },
         "sources": [ { "id": "r", "format": "json", "file": "reseau.json", "target": "/" } ],
         "presentations": presentations,
@@ -479,7 +515,7 @@ fn class_the_tree_does_not_show() {
 #[test]
 fn literal_of_a_label_attribute() {
     let (_dir, mut state) = open_tree(tree_widget(), |app| {
-        presentation(app, "Personne")["label"] = json!({ "path": "situation" });
+        presentation_of(app, "Personne")["label"] = json!({ "path": "situation" });
         let tree = app["window"]["content"]["children"][0].take();
         app["window"]["content"] = tree;
         remove_labels(app, "fr", &["SituationFamiliale.VEUF"]);
@@ -495,6 +531,33 @@ fn literal_of_a_label_attribute() {
     state.dispatch(Intent::SetLanguage("fr".into()));
     state.prepare();
     assert_eq!(missing_labels(&state), ["SituationFamiliale.VEUF"]);
+}
+
+/// Scenario "Gabarit manquant" (specification `labels`).
+#[test]
+fn template_missing() {
+    let (_dir, state) = open_tree(tree_widget(), |app| {
+        presentation_of(app, "Personne")["label"] = json!({ "text": "libelle.personne" });
+        add_label(app, "en", "libelle.personne", "{nom}");
+    });
+    assert_eq!(missing_labels(&state), ["libelle.personne"]);
+    assert_eq!(labels(&state)[2], "#libelle.personne#");
+}
+
+/// Scenario "Littéral d'un attribut de gabarit": a window of the tree alone, so that no table
+/// nor form shows the situation.
+#[test]
+fn literal_of_a_template_attribute() {
+    let (_dir, state) = open_tree(tree_widget(), |app| {
+        presentation_of(app, "Personne")["label"] = json!({ "text": "libelle.personne" });
+        add_label(app, "fr", "libelle.personne", "{nom} ({situation})");
+        add_label(app, "en", "libelle.personne", "{nom}");
+        let tree = app["window"]["content"]["children"][0].take();
+        app["window"]["content"] = tree;
+        remove_labels(app, "fr", &["SituationFamiliale.VEUF"]);
+    });
+    assert_eq!(missing_labels(&state), ["SituationFamiliale.VEUF"]);
+    assert_eq!(labels(&state)[2], "Dupont (Marié(e))");
 }
 
 /// A start object found after the opening has its first levels unfolded: the directory, absent

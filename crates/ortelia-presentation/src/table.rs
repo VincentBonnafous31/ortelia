@@ -31,9 +31,9 @@ use crate::broker::Event;
 use crate::fold::{fold, fold_into};
 use crate::format::{Cell, Conventions, ValueFormat, default_align, default_width};
 use crate::labels::{LabelLookup, with_unit};
+use crate::object_at_path;
 use crate::selection::{RowSelection, Selected, VisibleRows};
 use crate::session::{ColumnSession, SortSession, TableSession};
-use crate::{nearest_presentation, object_at_path};
 
 /// The separator of the columns in the text of a row prepared for the filter: a word of the
 /// filter, cut at the spaces, cannot hold it, so "each word in at least one column" is "each
@@ -157,9 +157,9 @@ pub struct TableView {
 }
 
 impl TableView {
-    /// The table of the table view `view` of `app`: the columns of the presentation of the
-    /// class shown (or of its nearest super class that has one), or else its attributes. The
-    /// labels are looked up by [`TableView::relabel`], as at a change of language.
+    /// The table of the table view `view` of `app`: the columns of the table of the class shown
+    /// (or of its nearest super class that declares one), or else its attributes. The labels
+    /// are looked up by [`TableView::relabel`], as at a change of language.
     pub fn new(
         app: &CheckedApp,
         view: &CheckedTableView,
@@ -167,8 +167,7 @@ impl TableView {
         lookup: &mut LabelLookup<'_>,
     ) -> TableView {
         let class = view.class;
-        let presentation = nearest_presentation(app, model, class);
-        let (defs, sort) = match presentation.and_then(|p| p.table.as_ref()) {
+        let (defs, sort) = match app.table_of(model, class) {
             Some(table) => (table.columns.clone(), table.sort.clone()),
             // Deduced from the model: the attributes, inherited ones first.
             None => (
@@ -212,21 +211,24 @@ impl TableView {
             #[cfg(test)]
             formatted_cells: std::cell::Cell::new(0),
         };
-        table.relabel(model, lookup);
+        table.relabel(app, model, lookup);
         table
     }
 
     /// Computes the texts of the columns in the language of `lookup`: the headers, the labels
-    /// of the literals and the conventions of the values. The columns keep their place, width
-    /// and alignment; the sort, the filter and the selection stay. The texts of the filter are
-    /// prepared again in the new language, at the next `prepare`; the sort does not depend on
-    /// the language (folded raw values, literals in the order of the model).
-    pub fn relabel(&mut self, model: &Model, lookup: &mut LabelLookup<'_>) {
+    /// of the literals, the texts of the values described and the conventions of the values.
+    /// The columns keep their place, width and alignment; the sort, the filter and the
+    /// selection stay. The texts of the filter are prepared again in the new language, at the
+    /// next `prepare`; the sort does not depend on the language (folded raw values, literals in
+    /// the order of the model, stored values rather than their texts).
+    pub fn relabel(&mut self, app: &CheckedApp, model: &Model, lookup: &mut LabelLookup<'_>) {
         let conventions = Conventions::of(lookup.lang());
         for column in &mut self.columns {
             let attribute = model.attribute(column.attr);
             column.header = with_unit(lookup.attribute(self.class, column.attr), attribute.unit());
             column.format.literals = lookup.literals(column.attr_type);
+            column.format.texts =
+                lookup.value_texts(app.feature_of(model, self.class, column.attr));
             column.format.conventions = conventions;
         }
         self.filter_texts = None;
@@ -653,6 +655,7 @@ fn column(model: &Model, spec: CheckedColumn) -> Column {
             // `None`: the default pattern of the language, chosen by the format.
             pattern: spec.format,
             literals: Vec::new(),
+            texts: Vec::new(),
         },
     }
 }

@@ -1,0 +1,315 @@
+{
+  "formatVersion": "0.12",
+  "id": "model-editor",
+  "name": "Éditeur de modèles",
+  "languages": ["fr", "en"],
+
+  "labels": [
+    {
+      "lang": "fr",
+      "entries": [
+        { "key": "editeur.titre", "text": "Éditeur de modèles" },
+
+        { "key": "Model", "text": "Modèle" },
+        { "key": "Package", "text": "Package" },
+        { "key": "Class", "text": "Classe" },
+        { "key": "Enum", "text": "Énuméré" },
+        { "key": "DataType", "text": "Type de donnée" },
+        { "key": "Attribute", "text": "Attribut" },
+        { "key": "Reference", "text": "Référence" },
+        { "key": "Constraint", "text": "Contrainte" },
+        { "key": "EnumLiteral", "text": "Littéral" },
+
+        { "key": "libelle.package", "text": "Package : {name}" },
+        { "key": "libelle.classe", "text": "Classe : {name}" },
+        { "key": "libelle.enumere", "text": "Énuméré : {name}" },
+        { "key": "libelle.type-de-donnee", "text": "Type de donnée : {name}" },
+        { "key": "libelle.attribut", "text": "Attribut {name} : {type}" },
+        { "key": "libelle.reference", "text": "Référence {name} : {type}" },
+        { "key": "libelle.contrainte", "text": "Contrainte : {name}" },
+        { "key": "borne.illimitee", "text": "*" },
+
+        { "key": "Model.formatVersion", "text": "Version du format" },
+        { "key": "Package.name", "text": "Nom" },
+        { "key": "Class.name", "text": "Nom" },
+        { "key": "Class.superClass", "text": "Super-classe" },
+        { "key": "Class.abstract", "text": "Abstraite" },
+        { "key": "Feature.name", "text": "Nom" },
+        { "key": "Feature.lowerBound", "text": "Borne inférieure" },
+        { "key": "Feature.upperBound", "text": "Borne supérieure" },
+        { "key": "Attribute.type", "text": "Type" },
+        { "key": "Attribute.defaultValue", "text": "Valeur par défaut" },
+        { "key": "Attribute.unit", "text": "Unité" },
+        { "key": "Attribute.identifier", "text": "Identifiant" },
+        { "key": "Attribute.refersTo", "text": "Désigne" },
+        { "key": "Reference.type", "text": "Type" },
+        { "key": "Type.name", "text": "Nom" },
+        { "key": "DataType.baseType", "text": "Type de base" },
+        { "key": "DataType.pattern", "text": "Motif" },
+        { "key": "DataType.min", "text": "Minimum" },
+        { "key": "DataType.max", "text": "Maximum" },
+        { "key": "DataType.minLength", "text": "Longueur minimale" },
+        { "key": "DataType.maxLength", "text": "Longueur maximale" },
+        { "key": "EnumLiteral.name", "text": "Nom" },
+        { "key": "Constraint.name", "text": "Nom" },
+        { "key": "Constraint.severity", "text": "Sévérité" },
+        { "key": "Constraint.expression", "text": "Expression" },
+        { "key": "Constraint.message", "text": "Message" },
+        { "key": "Severity.ERROR", "text": "Erreur" },
+        { "key": "Severity.WARNING", "text": "Avertissement" },
+        { "key": "Severity.INFO", "text": "Information" },
+
+        { "key": "action.nouveau-package", "text": "Nouveau package" },
+        { "key": "action.nouvelle-classe", "text": "Nouvelle classe" },
+        { "key": "action.nouvel-enumere", "text": "Nouvel énuméré" },
+        { "key": "action.nouveau-type-de-donnee", "text": "Nouveau type de donnée" },
+        { "key": "action.nouvel-attribut", "text": "Nouvel attribut" },
+        { "key": "action.nouvelle-reference", "text": "Nouvelle référence" },
+        { "key": "action.nouvelle-contrainte", "text": "Nouvelle contrainte" },
+        { "key": "action.nouveau-litteral", "text": "Nouveau littéral" },
+        { "key": "action.supprimer", "text": "Supprimer" }
+      ]
+    },
+    {
+      "lang": "en",
+      "entries": [
+        { "key": "editeur.titre", "text": "Model editor" },
+
+        { "key": "Model", "text": "Model" },
+        { "key": "Package", "text": "Package" },
+        { "key": "Class", "text": "Class" },
+        { "key": "Enum", "text": "Enum" },
+        { "key": "DataType", "text": "Data type" },
+        { "key": "Attribute", "text": "Attribute" },
+        { "key": "Reference", "text": "Reference" },
+        { "key": "Constraint", "text": "Constraint" },
+        { "key": "EnumLiteral", "text": "Literal" },
+
+        { "key": "libelle.package", "text": "Package: {name}" },
+        { "key": "libelle.classe", "text": "Class: {name}" },
+        { "key": "libelle.enumere", "text": "Enum: {name}" },
+        { "key": "libelle.type-de-donnee", "text": "Data type: {name}" },
+        { "key": "libelle.attribut", "text": "Attribute {name}: {type}" },
+        { "key": "libelle.reference", "text": "Reference {name}: {type}" },
+        { "key": "libelle.contrainte", "text": "Constraint: {name}" },
+        { "key": "borne.illimitee", "text": "*" },
+
+        { "key": "Model.formatVersion", "text": "Format version" },
+        { "key": "Package.name", "text": "Name" },
+        { "key": "Class.name", "text": "Name" },
+        { "key": "Class.superClass", "text": "Superclass" },
+        { "key": "Class.abstract", "text": "Abstract" },
+        { "key": "Feature.name", "text": "Name" },
+        { "key": "Feature.lowerBound", "text": "Lower bound" },
+        { "key": "Feature.upperBound", "text": "Upper bound" },
+        { "key": "Attribute.type", "text": "Type" },
+        { "key": "Attribute.defaultValue", "text": "Default value" },
+        { "key": "Attribute.unit", "text": "Unit" },
+        { "key": "Attribute.identifier", "text": "Identifier" },
+        { "key": "Attribute.refersTo", "text": "Refers to" },
+        { "key": "Reference.type", "text": "Type" },
+        { "key": "Type.name", "text": "Name" },
+        { "key": "DataType.baseType", "text": "Base type" },
+        { "key": "DataType.pattern", "text": "Pattern" },
+        { "key": "DataType.min", "text": "Minimum" },
+        { "key": "DataType.max", "text": "Maximum" },
+        { "key": "DataType.minLength", "text": "Minimum length" },
+        { "key": "DataType.maxLength", "text": "Maximum length" },
+        { "key": "EnumLiteral.name", "text": "Name" },
+        { "key": "Constraint.name", "text": "Name" },
+        { "key": "Constraint.severity", "text": "Severity" },
+        { "key": "Constraint.expression", "text": "Expression" },
+        { "key": "Constraint.message", "text": "Message" },
+        { "key": "Severity.ERROR", "text": "Error" },
+        { "key": "Severity.WARNING", "text": "Warning" },
+        { "key": "Severity.INFO", "text": "Information" },
+
+        { "key": "action.nouveau-package", "text": "New package" },
+        { "key": "action.nouvelle-classe", "text": "New class" },
+        { "key": "action.nouvel-enumere", "text": "New enum" },
+        { "key": "action.nouveau-type-de-donnee", "text": "New data type" },
+        { "key": "action.nouvel-attribut", "text": "New attribute" },
+        { "key": "action.nouvelle-reference", "text": "New reference" },
+        { "key": "action.nouvelle-contrainte", "text": "New constraint" },
+        { "key": "action.nouveau-litteral", "text": "New literal" },
+        { "key": "action.supprimer", "text": "Delete" }
+      ]
+    }
+  ],
+
+  "model": {
+    "files": ["metamodel.model.json"],
+    "root": "Model"
+  },
+
+  "sources": [
+    {
+      "id": "modele",
+      "format": "json",
+      "file": "../annuaire/annuaire.model.json",
+      "target": "/"
+    }
+  ],
+
+  "channels": [ { "id": "selection" } ],
+
+  "actions": [
+    {
+      "_type_": "Create",
+      "id": "nouveau-package-du-modele",
+      "label": "action.nouveau-package",
+      "owner": "Model",
+      "reference": "packages"
+    },
+    {
+      "_type_": "Create",
+      "id": "nouveau-sous-package",
+      "label": "action.nouveau-package",
+      "owner": "Package",
+      "reference": "packages"
+    },
+    {
+      "_type_": "Create",
+      "id": "nouvelle-classe",
+      "label": "action.nouvelle-classe",
+      "owner": "Package",
+      "reference": "classes"
+    },
+    {
+      "_type_": "Create",
+      "id": "nouvel-enumere",
+      "label": "action.nouvel-enumere",
+      "owner": "Package",
+      "reference": "enums"
+    },
+    {
+      "_type_": "Create",
+      "id": "nouveau-type-de-donnee",
+      "label": "action.nouveau-type-de-donnee",
+      "owner": "Package",
+      "reference": "dataTypes"
+    },
+    {
+      "_type_": "Create",
+      "id": "nouvel-attribut",
+      "label": "action.nouvel-attribut",
+      "owner": "Class",
+      "reference": "attributes"
+    },
+    {
+      "_type_": "Create",
+      "id": "nouvelle-reference",
+      "label": "action.nouvelle-reference",
+      "owner": "Class",
+      "reference": "references"
+    },
+    {
+      "_type_": "Create",
+      "id": "nouvelle-contrainte",
+      "label": "action.nouvelle-contrainte",
+      "owner": "Class",
+      "reference": "constraints"
+    },
+    {
+      "_type_": "Create",
+      "id": "nouveau-litteral",
+      "label": "action.nouveau-litteral",
+      "owner": "Enum",
+      "reference": "literals"
+    },
+    {
+      "_type_": "Delete",
+      "id": "supprimer",
+      "label": "action.supprimer"
+    }
+  ],
+
+  "presentations": [
+    {
+      "class": "Model",
+      "features": [ { "path": "formatVersion", "editable": false } ]
+    },
+    {
+      "class": "Package",
+      "label": { "text": "libelle.package" }
+    },
+    {
+      "class": "Class",
+      "label": { "text": "libelle.classe" }
+    },
+    {
+      "class": "Enum",
+      "label": { "text": "libelle.enumere" }
+    },
+    {
+      "class": "DataType",
+      "label": { "text": "libelle.type-de-donnee" }
+    },
+    {
+      "class": "Feature",
+      "features": [
+        {
+          "path": "upperBound",
+          "values": [ { "value": "-1", "label": "borne.illimitee" } ]
+        }
+      ]
+    },
+    {
+      "class": "Attribute",
+      "label": { "text": "libelle.attribut" }
+    },
+    {
+      "class": "Reference",
+      "label": { "text": "libelle.reference" }
+    },
+    {
+      "class": "Constraint",
+      "label": { "text": "libelle.contrainte" }
+    },
+    {
+      "class": "EnumLiteral",
+      "label": { "path": "name" }
+    }
+  ],
+
+  "window": {
+    "title": "editeur.titre",
+    "width": 1000,
+    "height": 700,
+    "content": {
+      "_type_": "Split",
+      "id": "general",
+      "direction": "horizontal",
+      "weights": [40, 60],
+      "children": [
+        {
+          "_type_": "View",
+          "id": "arbre",
+          "widget": {
+            "_type_": "Tree",
+            "data": "/",
+            "expandLevels": 2,
+            "send": "selection",
+            "contextMenu": [
+              "nouveau-package-du-modele",
+              "nouveau-sous-package",
+              "nouvelle-classe",
+              "nouvel-enumere",
+              "nouveau-type-de-donnee",
+              "nouvel-attribut",
+              "nouvelle-reference",
+              "nouvelle-contrainte",
+              "nouveau-litteral",
+              "supprimer"
+            ]
+          }
+        },
+        {
+          "_type_": "View",
+          "id": "proprietes",
+          "widget": { "_type_": "Form", "receive": ["selection"] }
+        }
+      ]
+    }
+  }
+}

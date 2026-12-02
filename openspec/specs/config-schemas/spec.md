@@ -44,7 +44,11 @@ La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et
 
 #### Scenario: Libellé et arbre d'une présentation
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** la présentation d'une classe y a une clé `label`, un objet de clé obligatoire `path`, et une clé `tree`, un objet de clé obligatoire `children`, une liste d'objets de clé obligatoire `reference`
+- **THEN** la présentation d'une classe y a une clé `label`, un objet aux deux clés facultatives `path` et `text`, des textes, et une clé `tree`, un objet de clé obligatoire `children`, une liste d'objets de clé obligatoire `reference`
+
+#### Scenario: Descripteurs d'une présentation
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** la présentation d'une classe y a une clé `features`, une liste d'objets de clé obligatoire `path`, un texte, et de clés facultatives `editable`, un booléen, et `values`, une liste d'objets aux clés obligatoires `value` et `label`, des textes
 
 #### Scenario: Génération reproductible
 - **WHEN** on lance deux fois `cargo xtask gen-schemas` sans changer le code

@@ -13,22 +13,19 @@
 //! attribute is kept, with a [`Diagnostic`]. [`Builder::finish`] then gives the fragment, or the
 //! errors.
 //!
-//! A value given as text is converted according to the type of its attribute ([`set_text`]):
-//! it is the only text conversion of the system.
+//! A value given as text is converted according to the type of its attribute ([`set_text`]), by
+//! [`parse_canonical`], the only reading of the canonical form of a value.
 //!
 //! [`set_text`]: Builder::set_text
 
 use std::fmt;
 use std::sync::Arc;
 
-use jiff::Timestamp;
-use jiff::civil::Date;
-
 use crate::fragment::{Fragment, Shape};
 use crate::message::{ToUserMessage, UserMessage, io_message};
 use crate::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use crate::store::{ObjectId, Position, Store, StoreError};
-use crate::value::Value;
+use crate::value::{Value, parse_canonical};
 
 /// How many errors, and separately how many diagnostics, a load keeps. The others are only
 /// counted.
@@ -263,18 +260,9 @@ impl Builder {
     /// `set_*` methods.
     pub fn set_text(&mut self, attr: AttrId, text: &str) {
         let attr_type = self.model().attribute(attr).attr_type();
-        let value = match attr_type {
-            AttrType::String => Some(Value::Str(text)),
-            AttrType::Int => text.parse().ok().map(Value::Int),
-            AttrType::Float => text.parse().ok().map(Value::Float),
-            AttrType::Boolean => text.parse().ok().map(Value::Bool),
-            AttrType::Date => text.parse::<Date>().ok().map(Value::Date),
-            // `Timestamp` requires an offset (`Z` or `+01:00`). The store refuses an instant finer
-            // than the microsecond rather than truncating it, which would lose information.
-            AttrType::DateTime => text.parse::<Timestamp>().ok().map(Value::DateTime),
-            AttrType::Enum(id) => self.model().enum_type(id).literal(text).map(Value::Enum),
-        };
-        match value {
+        // The store refuses an instant finer than the microsecond rather than truncating it,
+        // which would lose information.
+        match parse_canonical(self.model(), attr_type, text) {
             Some(value) => self.set(attr, value, || text.to_owned()),
             None => self.report_wrong_type(attr, Some(text)),
         }

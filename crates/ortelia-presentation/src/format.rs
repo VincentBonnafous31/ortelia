@@ -10,8 +10,8 @@ use std::sync::LazyLock;
 
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::Offset;
-use ortelia_config::{Align, DatePattern, Field, PatternItem};
-use ortelia_model::document::OwnedValue;
+use ortelia_config::{Align, DatePattern, Field, PatternItem, folded_value_text};
+use ortelia_model::document::{OwnedValue, same_value};
 use ortelia_model::metamodel::AttrType;
 use ortelia_model::value::Value;
 
@@ -173,13 +173,18 @@ pub fn default_width(attr_type: AttrType) -> f32 {
 }
 
 /// How the values of a column are shown: what the type alone does not tell.
-#[derive(Debug, Clone, PartialEq, Eq)]
+// `PartialEq` without `Eq`: a value described may be an `f64`, and `NaN != NaN`.
+#[derive(Debug, Clone, PartialEq)]
 pub struct ValueFormat {
     pub conventions: Conventions,
     /// The pattern of a date or date-time column; `None`: the default of the language.
     pub pattern: Option<DatePattern>,
     /// The labels of the literals of an enum column, in the order of the literals.
     pub literals: Vec<String>,
+    /// The values shown by a text (the description of the attribute), with their texts in the
+    /// language of the format: shown and read before any other formatting. A few entries: a
+    /// linear search.
+    pub texts: Vec<(OwnedValue, String)>,
 }
 
 impl ValueFormat {
@@ -196,6 +201,13 @@ impl ValueFormat {
     /// tab becomes a space), as in a cell of a table. Empty for an absent value and for a
     /// boolean, which a check box shows.
     pub fn text(&self, value: Value<'_>, keep_lines: bool) -> String {
+        if let Some(text) = self.described_text(value) {
+            return if keep_lines {
+                text.to_owned()
+            } else {
+                one_line(text)
+            };
+        }
         match value {
             Value::Unset | Value::Bool(_) => String::new(),
             Value::Str(text) if keep_lines => text.to_owned(),
@@ -216,6 +228,14 @@ impl ValueFormat {
         }
     }
 
+    /// The text of `value` if the description of its attribute cites it.
+    fn described_text(&self, value: Value<'_>) -> Option<&str> {
+        self.texts
+            .iter()
+            .find(|(described, _)| same_value(&described.as_value(), &value))
+            .map(|(_, text)| text.as_str())
+    }
+
     fn date_text(&self, date: Date, time: Option<DateTime>) -> String {
         let pattern = match &self.pattern {
             Some(pattern) => pattern,
@@ -227,7 +247,8 @@ impl ValueFormat {
     /// Reads a text typed for a value of type `attr_type`: the inverse of [`ValueFormat::text`].
     ///
     /// A number, a date or a date-time is read without the spaces around it, and a blank text
-    /// removes the value. A date is read in the pattern of the format if it is reversible
+    /// removes the value. The text of a value described by the attribute gives this value,
+    /// before any other reading. A date is read in the pattern of the format if it is reversible
     /// ([`is_reversible`]), else in the default pattern of the language. A text is taken as is,
     /// and only an empty text removes it. A boolean and an enum are not typed: unreadable.
     pub fn read(&self, attr_type: AttrType, text: &str) -> Read {
@@ -241,6 +262,18 @@ impl ValueFormat {
         let text = text.trim();
         if text.is_empty() {
             return Read::Empty;
+        }
+        // The text of a value described is read first, spaces around and case ignored, as the
+        // check of `app.json` compares these texts.
+        if !self.texts.is_empty() {
+            let folded = folded_value_text(text);
+            if let Some((value, _)) = self
+                .texts
+                .iter()
+                .find(|(_, shown)| folded_value_text(shown) == folded)
+            {
+                return Read::Value(value.clone());
+            }
         }
         let value = match attr_type {
             AttrType::Int => read_int(text).map(OwnedValue::Int),
@@ -448,7 +481,7 @@ fn take_name(rest: &mut &str, full: &[&str], short: &[&str]) -> Option<usize> {
 }
 
 /// A text on one line: each line break or tab becomes a space (`\r\n` gives one space).
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     if !text.contains(['\n', '\r', '\t']) {
         return text.to_owned();
     }
@@ -534,6 +567,7 @@ mod tests {
             conventions,
             pattern: pattern.map(|p| DatePattern::parse(p, with_time).expect("pattern")),
             literals: Vec::new(),
+            texts: Vec::new(),
         }
     }
 
@@ -753,6 +787,51 @@ mod tests {
         assert_eq!(fr("inf"), Read::Unreadable);
         assert_eq!(en("NaN"), Read::Unreadable);
         assert_eq!(en(&format!("{}.0", "9".repeat(400))), Read::Unreadable);
+    }
+
+    /// The values described: shown by their text, and read from it first, spaces around and
+    /// case ignored; the other values formatted and read as usual.
+    #[test]
+    fn values_described() {
+        let format = ValueFormat {
+            texts: vec![
+                (OwnedValue::Int(-1), "*".into()),
+                (OwnedValue::Int(0), "Aucun".into()),
+            ],
+            ..french()
+        };
+        assert_eq!(format.cell(Value::Int(-1)), text("*"));
+        assert_eq!(format.cell(Value::Int(0)), text("Aucun"));
+        assert_eq!(format.cell(Value::Int(2)), text("2"));
+        assert_eq!(format.cell(Value::Unset), Cell::Empty);
+        for typed in ["*", " * ", "aucun", " AUCUN "] {
+            let expected = if typed.contains('*') { -1 } else { 0 };
+            assert_eq!(
+                format.read(AttrType::Int, typed),
+                Read::Value(OwnedValue::Int(expected)),
+                "{typed}"
+            );
+        }
+        assert_eq!(
+            format.read(AttrType::Int, "-1"),
+            Read::Value(OwnedValue::Int(-1))
+        );
+        assert_eq!(format.read(AttrType::Int, " "), Read::Empty);
+        assert_eq!(format.read(AttrType::Int, "aucune"), Read::Unreadable);
+        // A decimal described: compared bit for bit, as the document does.
+        let format = ValueFormat {
+            texts: vec![(OwnedValue::Float(-1.0), "inconnue".into())],
+            ..french()
+        };
+        assert_eq!(format.cell(Value::Float(-1.0)), text("inconnue"));
+        assert_eq!(format.cell(Value::Float(-1.5)), text("-1,5"));
+        // A text of several lines is put on one line in a cell, and kept in a text area.
+        let format = ValueFormat {
+            texts: vec![(OwnedValue::Int(-1), "sans\nlimite".into())],
+            ..french()
+        };
+        assert_eq!(format.cell(Value::Int(-1)), text("sans limite"));
+        assert_eq!(format.text(Value::Int(-1), true), "sans\nlimite");
     }
 
     /// Scenario "Taille vidée", and the other types.

@@ -6,7 +6,7 @@ use jiff::civil::Date;
 use ortelia_model::document::Change;
 
 use super::*;
-use crate::test_support::{row_of, selected_names, table};
+use crate::test_support::{describe_children, presentation_of, row_of, selected_names, table};
 use crate::{CalendarDay, CalendarViewModel, FormIntent, OwnedValue, Resolution};
 
 const VIEW: &str = "proprietes";
@@ -745,4 +745,144 @@ fn calendar_of_another_object() {
     let mut state = open_example();
     open_calendar(&mut state);
     assert_eq!(calendar(&state), None);
+}
+
+// --- Values described (specification `class-presentations`) ---
+
+/// A copy of the directory whose `nombre_enfants` is described (value 0 shown `Aucun`), opened,
+/// showing the person `name`.
+fn described_showing(name: &str) -> (TempDir, AppState) {
+    let dir = directory_edited(|app| describe_children(app, true));
+    let mut state = open_dir(&dir);
+    show(&mut state, name);
+    state.prepare();
+    (dir, state)
+}
+
+/// Scenario "Champ du formulaire".
+#[test]
+fn field_of_the_form_with_a_value_described() {
+    let (_dir, state) = described_showing("Martin");
+    assert_eq!(value(&state, "nombre_enfants"), text("Aucun"));
+}
+
+/// Scenario "Texte saisi": spaces around and case ignored.
+#[test]
+fn text_of_a_value_typed() {
+    let (_dir, mut state) = described_showing("Dupont");
+    type_and_leave(&mut state, "nombre_enfants", " aucun ");
+    assert_eq!(copy(&state, "nombre_enfants"), OwnedValue::Int(0));
+    assert_eq!(value(&state, "nombre_enfants"), text("Aucun"));
+}
+
+/// Scenario "Nombre saisi".
+#[test]
+fn number_typed_with_a_value_described() {
+    let (_dir, mut state) = described_showing("Dupont");
+    type_and_leave(&mut state, "nombre_enfants", "3");
+    assert_eq!(copy(&state, "nombre_enfants"), OwnedValue::Int(3));
+    assert_eq!(value(&state, "nombre_enfants"), text("3"));
+}
+
+// --- Read-only fields ---
+
+/// A copy of the directory whose presentation of `Personne` describes `name` read-only, changed
+/// by `edit`, opened, showing Dupont.
+fn read_only(name: &str, edit: impl FnOnce(&mut serde_json::Value)) -> (TempDir, AppState) {
+    let dir = directory_edited(|app| {
+        presentation_of(app, "Personne")["features"] =
+            serde_json::json!([ { "path": name, "editable": false } ]);
+        edit(app);
+    });
+    let mut state = open_dir(&dir);
+    show(&mut state, "Dupont");
+    state.prepare();
+    (dir, state)
+}
+
+/// Scenario "Nom non modifiable".
+#[test]
+fn name_read_only() {
+    let (_dir, state) = read_only("nom", |_| {});
+    let shown = form(&state, VIEW);
+    assert_eq!(value(&state, "nom"), text("Dupont"));
+    assert!(!shown.field_editable(field_of(&state, "nom")));
+    assert!(shown.field_editable(field_of(&state, "prenom")));
+}
+
+/// Scenario "Intention ignorée": neither a text typed nor a value set changes the copy, and the
+/// calendar of a read-only date does not open.
+#[test]
+fn intent_ignored() {
+    let (_dir, mut state) = read_only("nom", |_| {});
+    type_and_leave(&mut state, "nom", "Durand");
+    assert_eq!(copy(&state, "nom"), OwnedValue::Str("Dupont".into()));
+    assert!(!modified(&state));
+    let nom = attr(&state, "nom");
+    form_intent(
+        &mut state,
+        FormIntent::Set {
+            attr: nom,
+            value: OwnedValue::Str("Durand".into()),
+        },
+    );
+    assert_eq!(copy(&state, "nom"), OwnedValue::Str("Dupont".into()));
+    assert!(!modified(&state));
+
+    let (_dir, mut state) = read_only("date_naissance", |_| {});
+    open_calendar(&mut state);
+    assert_eq!(calendar(&state), None);
+}
+
+/// Scenario "Formulaire déduit".
+#[test]
+fn deduced_form_with_a_read_only_field() {
+    let (_dir, state) = read_only("nom", |app| {
+        presentation_of(app, "Personne")
+            .as_object_mut()
+            .expect("presentation")
+            .remove("form");
+    });
+    let shown = form(&state, VIEW);
+    assert!(!shown.field_editable(field_of(&state, "nom")));
+    assert!(shown.field_editable(field_of(&state, "prenom")));
+}
+
+/// Scenario "Entrée redéclarée prise en entier" (`class-presentations`), for the edition: the
+/// entry of `Employe`, without `editable`, makes the field of `Employe` editable again.
+#[test]
+fn entry_declared_again_editable() {
+    let editable_name = |presentations: &str| {
+        let dir = inherited(presentations);
+        let state = open_dir(&dir);
+        let grid = form(&state, VIEW).form().expect("a form");
+        field(grid, model(&state), "nom").expect("nom").editable
+    };
+    let personne =
+        r#"{ "class": "Personne", "features": [ { "path": "nom", "editable": false } ] }"#;
+    assert!(!editable_name(&format!("[ {personne} ]")));
+    assert!(editable_name(&format!(
+        r#"[ {personne}, {{ "class": "Employe", "features": [ {{ "path": "nom" }} ] }} ]"#
+    )));
+}
+
+/// An intent for an attribute that the form does not show is ignored, as for a read-only one.
+#[test]
+fn intent_for_a_field_not_shown_ignored() {
+    let dir = directory_edited(|app| {
+        *elements(app) = serde_json::json!([ { "_type_": "Field", "path": "prenom" } ]);
+    });
+    let mut state = open_dir(&dir);
+    show(&mut state, "Dupont");
+    state.prepare();
+    let nom = attr(&state, "nom");
+    form_intent(
+        &mut state,
+        FormIntent::Set {
+            attr: nom,
+            value: OwnedValue::Str("Durand".into()),
+        },
+    );
+    assert_eq!(copy(&state, "nom"), OwnedValue::Str("Dupont".into()));
+    assert!(!modified(&state));
 }

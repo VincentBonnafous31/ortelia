@@ -5,7 +5,8 @@
 //! created: the missing keys are gathered there, once each, and logged at the `WARN` level.
 //! They are names of the configuration, not data of the user.
 
-use ortelia_config::Labels;
+use ortelia_config::{CheckedFeature, Labels};
+use ortelia_model::document::OwnedValue;
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, EnumId, Model};
 use tracing::warn;
 
@@ -77,6 +78,16 @@ impl<'a> LabelLookup<'a> {
         }
     }
 
+    /// The values described by `feature` with their texts, in its order (`#key#` for a missing
+    /// text); none without description.
+    pub fn value_texts(&mut self, feature: Option<&CheckedFeature>) -> Vec<(OwnedValue, String)> {
+        feature
+            .into_iter()
+            .flat_map(|feature| &feature.values)
+            .map(|(value, key)| (value.clone(), self.key(key)))
+            .collect()
+    }
+
     /// The keys not found, in the order of the lookups, each once.
     pub fn missing(&self) -> &[String] {
         &self.missing
@@ -131,7 +142,7 @@ mod tests {
     /// The labels of an `app.json` with the given groups.
     fn labels(model: &Model, groups: &str) -> Labels {
         let text = format!(
-            r#"{{ "formatVersion": "0.11", "id": "a", "name": "A", "languages": ["fr", "en"],
+            r#"{{ "formatVersion": "0.12", "id": "a", "name": "A", "languages": ["fr", "en"],
                  "labels": {groups},
                  "model": {{ "files": [], "root": "Racine" }},
                  "window": {{ "content": {{ "_type_": "View", "id": "v",

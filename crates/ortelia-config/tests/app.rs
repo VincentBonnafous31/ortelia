@@ -5,14 +5,14 @@ use std::sync::Arc;
 
 use ortelia_config::{
     AppFile, CheckedApp, CheckedCell, CheckedChannel, CheckedContent, CheckedElement, CheckedGrid,
-    CheckedTreeView, CheckedView, CheckedWidget, ConfigError, ConfigWarning, Content, Direction,
-    Element, FieldDef, FormWidget, PatternError, SortOrder, SourceFormat, SplitDef, TableWidget,
-    TreeWidget, ViewDef, Widget,
+    CheckedLabel, CheckedPiece, CheckedTemplate, CheckedTreeView, CheckedView, CheckedWidget,
+    ConfigError, ConfigWarning, Content, Direction, Element, FieldDef, FormWidget, PatternError,
+    SortOrder, SourceFormat, SplitDef, TableWidget, TreeWidget, ViewDef, Widget,
 };
 use ortelia_model::builder::DataPath;
 use ortelia_model::fragment::Shape;
 use ortelia_model::json_error::{JsonError, JsonErrorKind};
-use ortelia_model::metamodel::{Model, ModelFile};
+use ortelia_model::metamodel::{ClassId, Model, ModelFile};
 
 fn example(path: &str) -> String {
     let path = format!("{}/../../examples/{path}", env!("CARGO_MANIFEST_DIR"));
@@ -52,7 +52,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.11", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.12", "id": "test", "name": "Test", "languages": ["fr"],
              "model": {{ "files": ["m.model.json"], "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -82,7 +82,7 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.11",
+  "formatVersion": "0.12",
   "id": "a",
   "name": "A",
   "model": { "files": ["m.model.json"], "root": "Racine" },
@@ -150,7 +150,10 @@ fn application_of_the_directory() {
     assert_eq!(children(0), ["annuaire"]);
     assert_eq!(children(1), ["personnes"]);
     let person = &app.presentations[2];
-    assert_eq!(person.label.as_ref().map(|l| l.path.as_str()), Some("nom"));
+    assert_eq!(
+        person.label.as_ref().and_then(|l| l.path.as_deref()),
+        Some("nom")
+    );
     assert!(person.tree.is_none());
     assert!(person.table.is_some());
     assert!(person.form.is_some());
@@ -265,7 +268,7 @@ fn application_of_the_directory() {
     assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
 }
 
-// --- Format 0.11: languages, window, content, presentations, labels ---
+// --- Format 0.12: languages, window, content, presentations, labels ---
 
 /// `VALID` with `languages` replaced.
 fn with_languages(languages: &str) -> String {
@@ -1406,7 +1409,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.11", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.12", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1418,16 +1421,16 @@ fn malformed_file() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.11\"", "\"0.10\"")).expect_err("0.10");
+    let error = AppFile::parse(&VALID.replace("\"0.12\"", "\"0.11\"")).expect_err("0.11");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.10".into()
+            found: "0.11".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.10`") && message.contains("`0.11`"),
+        message.contains("`0.11`") && message.contains("`0.12`"),
         "{message}"
     );
 }
@@ -1436,7 +1439,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.11\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.12\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,
@@ -2761,7 +2764,10 @@ fn presentation_with_a_tree_only() {
     );
     assert_eq!(
         checked.presentations[&personne].label,
-        model.class(personne).attribute("nom")
+        model
+            .class(personne)
+            .attribute("nom")
+            .map(CheckedLabel::Attribute)
     );
 }
 
@@ -2861,15 +2867,148 @@ fn wrong_label() {
     );
 }
 
-/// Scenario "Libellé sans attribut".
+/// Scenarios "Libellé sans attribut" and "Attribut et gabarit à la fois".
 #[test]
 fn label_without_attribute() {
-    let text = VALID.replace(
-        r#""languages""#,
-        r#""presentations": [ { "class": "Personne", "label": {} } ], "languages""#,
+    for label in ["{}", r#"{ "path": "nom", "text": "libelle.personne" }"#] {
+        let errors = presentation_errors(&format!(
+            r#"[ {{ "class": "Personne", "label": {label} }} ]"#
+        ));
+        assert_eq!(
+            errors,
+            [ConfigError::LabelPathOrText {
+                class: "Personne".into()
+            }],
+            "{label}"
+        );
+        let message = errors[0].to_string();
+        assert!(
+            message.contains("`Personne`")
+                && message.contains("`path`")
+                && message.contains("`text`"),
+            "{message}"
+        );
+    }
+}
+
+/// `VALID` in French and English, whose presentation of `Personne` has the label template
+/// `libelle.personne`, of text `fr` in French and `en` in English (`None`: no text).
+fn with_template(fr: Option<&str>, en: Option<&str>) -> AppFile {
+    let group_of = |lang: &str, text: Option<&str>| match text {
+        Some(text) => group(lang, &[("libelle.personne", text)]),
+        None => group(lang, &[]),
+    };
+    let mut app = with_labels(&format!(
+        "[ {}, {} ]",
+        group_of("fr", fr),
+        group_of("en", en)
+    ));
+    app.presentations = with_presentations(
+        r#"[ { "class": "Personne", "label": { "text": "libelle.personne" } } ]"#,
+    )
+    .presentations;
+    app
+}
+
+/// The errors of the check of [`with_template`], against the model of the directory.
+fn template_errors(fr: Option<&str>, en: Option<&str>) -> Vec<ConfigError> {
+    check_errors(&with_template(fr, en), &directory_model())
+}
+
+/// Scenario "Gabarit valide", and the template part of the scenario "Clé d'un gabarit et clé du
+/// texte d'une valeur" of `labels`: the key of a template is free.
+#[test]
+fn valid_template() {
+    let model = directory_model();
+    let checked = with_template(Some("{prenom} {nom}"), Some("{prenom} {nom}"))
+        .check(&model)
+        .expect("check");
+    assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
+    let personne = model.class_id("Personne").expect("Personne");
+    let attr = |name| CheckedPiece::Attribute(model.class(personne).attribute(name).expect(name));
+    let expected = vec![attr("prenom"), CheckedPiece::Text(" ".into()), attr("nom")];
+    assert_eq!(
+        checked.presentations[&personne].label,
+        Some(CheckedLabel::Template(CheckedTemplate {
+            key: "libelle.personne".into(),
+            by_language: vec![Some(expected.clone()), Some(expected)],
+        }))
     );
-    let message = parse_error(&text);
-    assert!(message.contains("`path`"), "{message}");
+    // Without a text in a language: nothing to check there, nothing to show.
+    let checked = with_template(Some("{nom}"), None)
+        .check(&model)
+        .expect("check");
+    let Some(CheckedLabel::Template(template)) = &checked.presentations[&personne].label else {
+        panic!("a template");
+    };
+    assert_eq!(template.by_language[1], None);
+}
+
+/// Scenario "Attribut inconnu dans une langue".
+#[test]
+fn unknown_attribute_in_a_language() {
+    let errors = template_errors(Some("{prenom} {nom}"), Some("{first} {nom}"));
+    assert_eq!(
+        errors,
+        [ConfigError::UnknownTemplateAttribute {
+            class: "Personne".into(),
+            key: "libelle.personne".into(),
+            lang: "en".into(),
+            path: "first".into(),
+        }]
+    );
+    let message = errors[0].to_string();
+    for cited in ["`Personne`", "`libelle.personne`", "(en)", "`first`"] {
+        assert!(message.contains(cited), "{message}");
+    }
+}
+
+/// Scenario "Attribut booléen cité".
+#[test]
+fn boolean_attribute_in_a_template() {
+    let errors = template_errors(Some("{nom} {contact_autorise}"), None);
+    assert_eq!(
+        errors,
+        [ConfigError::BooleanTemplateAttribute {
+            class: "Personne".into(),
+            key: "libelle.personne".into(),
+            lang: "fr".into(),
+            path: "contact_autorise".into(),
+        }]
+    );
+    let message = errors[0].to_string();
+    for cited in [
+        "`Personne`",
+        "`libelle.personne`",
+        "(fr)",
+        "`contact_autorise`",
+    ] {
+        assert!(message.contains(cited), "{message}");
+    }
+}
+
+/// Scenarios "Accolade seule" and "Accolades doublées".
+#[test]
+fn braces_of_a_template() {
+    let errors = template_errors(Some("{nom"), None);
+    assert_eq!(
+        errors,
+        [ConfigError::InvalidTemplate {
+            class: "Personne".into(),
+            key: "libelle.personne".into(),
+            lang: "fr".into(),
+            text: "{nom".into(),
+        }]
+    );
+    let message = errors[0].to_string();
+    for cited in ["`Personne`", "`libelle.personne`", "(fr)", "`{nom`"] {
+        assert!(message.contains(cited), "{message}");
+    }
+    // Each language is checked: both errors are reported.
+    assert_eq!(template_errors(Some("}"), Some("{}")).len(), 2);
+    with_template(Some("{{{nom}}}"), None)
+        .check(&directory_model())
+        .expect("doubled braces");
 }
 
 /// Scenario "Attribut hérité" of the label.
@@ -2881,6 +3020,89 @@ fn inherited_label() {
         .expect("check");
     let employe = model.class_id("Employe").expect("Employe");
     let personne = model.class_id("Personne").expect("Personne");
-    let label = checked.presentations[&employe].label.expect("label");
+    let Some(CheckedLabel::Attribute(label)) = checked.presentations[&employe].label else {
+        panic!("an attribute");
+    };
     assert_eq!(label.owner(), personne);
+}
+
+// --- Sections inherited one by one (specification `class-presentations`) ---
+
+/// The application `VALID` with the given presentations, checked against the model where
+/// `Employe` inherits from `Personne`; and the classes `Personne` and `Employe`.
+fn inherited_sections(presentations: &str) -> (Arc<Model>, CheckedApp, ClassId, ClassId) {
+    let model = compile(INHERITED_MODEL);
+    let checked = with_presentations(presentations)
+        .check(&model)
+        .expect("check");
+    let personne = model.class_id("Personne").expect("Personne");
+    let employe = model.class_id("Employe").expect("Employe");
+    (model, checked, personne, employe)
+}
+
+/// A form of one field, for the attribute `path`.
+fn one_field_form(path: &str) -> String {
+    format!(r#"{{ "elements": [ {{ "_type_": "Field", "path": "{path}" }} ] }}"#)
+}
+
+/// Scenario "Sous-classe qui ne déclare qu'une table".
+#[test]
+fn subclass_that_declares_only_a_table() {
+    let (model, checked, personne, employe) = inherited_sections(&format!(
+        r#"[ {{ "class": "Personne", "label": {{ "path": "nom" }}, "form": {} }},
+             {{ "class": "Employe", "table": {{ "columns": [ {{ "path": "matricule" }} ] }} }} ]"#,
+        one_field_form("nom")
+    ));
+    assert_eq!(
+        checked.table_of(&model, employe),
+        checked.presentations[&employe].table.as_ref()
+    );
+    assert!(checked.table_of(&model, employe).is_some());
+    assert_eq!(
+        checked.label_of(&model, employe),
+        model
+            .class(personne)
+            .attribute("nom")
+            .map(CheckedLabel::Attribute)
+            .as_ref()
+    );
+    assert_eq!(
+        checked.form_of(&model, employe),
+        checked.presentations[&personne].form.as_ref()
+    );
+    assert!(checked.form_of(&model, employe).is_some());
+}
+
+/// Scenario "Section redéclarée".
+#[test]
+fn section_declared_again() {
+    let (model, checked, personne, employe) = inherited_sections(&format!(
+        r#"[ {{ "class": "Personne", "form": {} }}, {{ "class": "Employe", "form": {} }} ]"#,
+        one_field_form("nom"),
+        one_field_form("matricule")
+    ));
+    let form = checked.form_of(&model, employe).expect("form");
+    assert_eq!(Some(form), checked.presentations[&employe].form.as_ref());
+    assert_ne!(Some(form), checked.presentations[&personne].form.as_ref());
+}
+
+/// Scenario "Classe sans présentation".
+#[test]
+fn class_without_presentation() {
+    let (model, checked, personne, employe) = inherited_sections(
+        r#"[ { "class": "Personne", "table": { "columns": [ { "path": "nom" } ] } } ]"#,
+    );
+    assert!(!checked.presentations.contains_key(&employe));
+    let table = checked.table_of(&model, employe).expect("table");
+    assert_eq!(Some(table), checked.presentations[&personne].table.as_ref());
+}
+
+/// Scenario "Section déclarée par aucune classe".
+#[test]
+fn section_declared_by_no_class() {
+    let (model, checked, _, employe) = inherited_sections(
+        r#"[ { "class": "Personne", "table": { "columns": [ { "path": "nom" } ] } },
+             { "class": "Employe", "label": { "path": "nom" } } ]"#,
+    );
+    assert_eq!(checked.form_of(&model, employe), None);
 }

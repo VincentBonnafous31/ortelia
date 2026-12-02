@@ -10,14 +10,16 @@ use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 
 use crate::app::{
     ActionDef, Align, AppFile, ChannelDef, ColumnDef, ConfigError, ConfigWarning, Content,
-    DEFAULT_EXPAND_LEVELS, Direction, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE,
-    MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, PresentationDef, SortDef, SortOrder, SourceDef,
-    SourceFormat, SplitDef, TreeChildDef, ViewDef, Widget, WindowDef,
+    DEFAULT_EXPAND_LEVELS, Direction, LabelDef, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS,
+    MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, PresentationDef, SortDef, SortOrder,
+    SourceDef, SourceFormat, SplitDef, TreeChildDef, ViewDef, Widget, WindowDef,
 };
+use crate::features::{CheckedFeature, check_features};
 use crate::form::{CheckedGrid, check_form, form_label_keys};
 use crate::labels::{Labels, check_labels};
 use crate::pattern::DatePattern;
 use crate::shortcut::{SAVE_SHORTCUT, Shortcut};
+use crate::template::{CheckedTemplate, check_template};
 
 /// An application checked against its model, with names resolved to model identifiers.
 #[derive(Debug, Clone, PartialEq)]
@@ -118,20 +120,34 @@ pub struct CheckedChannel {
     pub receivers: Vec<String>,
 }
 
-/// The presentation of a class, checked.
+/// The presentation of a class, checked. A section it does not declare (`None`) is inherited
+/// from the nearest super class that declares it, or else deduced from the model: see
+/// [`CheckedApp::table_of`] and the other lookups.
 // `PartialEq` without `Eq`: the weights of the columns of a form are `f32`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckedPresentation {
-    /// The attribute whose value names an object; `None`: the label of its class.
-    pub label: Option<AttrId>,
-    /// The child references in a tree, in their order; `None`: all the containment references
+    /// How an object is named; deduced: by the label of its class.
+    pub label: Option<CheckedLabel>,
+    /// The child references in a tree, in their order; deduced: all the containment references
     /// of the class, in the order of the model.
     pub tree: Option<Vec<RefId>>,
-    /// `None`: the columns are deduced from the model.
+    /// Deduced: the columns are the attributes of the class.
     pub table: Option<CheckedTable>,
-    /// The grid of the form, every default resolved; `None`: the form is deduced from the
-    /// model.
+    /// The grid of the form, every default resolved; deduced: one field per attribute.
     pub form: Option<CheckedGrid>,
+    /// The descriptions of attributes, each attribute once; an attribute described by no
+    /// class can be edited, and all its values are formatted. A few entries: a linear search.
+    pub features: Vec<CheckedFeature>,
+}
+
+/// The label of the objects of a class, checked: a sum type, like a sealed class with two
+/// subclasses in Java or a `std::variant` in C++, which a `match` must handle entirely.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CheckedLabel {
+    /// The value of an attribute of the class, not a boolean.
+    Attribute(AttrId),
+    /// A template, in each language.
+    Template(CheckedTemplate),
 }
 
 /// The table of a presentation, checked.
@@ -284,50 +300,81 @@ impl CheckedView {
     }
 }
 
+/// Each section of a presentation (the label, the table, the form, the tree) is inherited on
+/// its own: for a class, it is the section declared by the nearest class that declares it, the
+/// class itself then its ancestors, nearest first. A presentation that does not declare a section
+/// does not hide that of a class higher up.
 impl CheckedApp {
-    /// The presentation of `class`, or of its nearest super class that has one.
-    pub fn presentation_of(&self, model: &Model, class: ClassId) -> Option<&CheckedPresentation> {
-        nearest_presentation(&self.presentations, model, class)
+    /// The label of the objects of `class`; `None`: the label of their class.
+    pub fn label_of(&self, model: &Model, class: ClassId) -> Option<&CheckedLabel> {
+        nearest_section(&self.presentations, model, class, |p| p.label.as_ref())
     }
 
-    /// The child references of an object of `class` in a tree, in their order: see
-    /// [`tree_children`].
+    /// The table of `class`; `None`: its columns are deduced from the model.
+    pub fn table_of(&self, model: &Model, class: ClassId) -> Option<&CheckedTable> {
+        nearest_section(&self.presentations, model, class, |p| p.table.as_ref())
+    }
+
+    /// The form of `class`; `None`: it is deduced from the model.
+    pub fn form_of(&self, model: &Model, class: ClassId) -> Option<&CheckedGrid> {
+        nearest_section(&self.presentations, model, class, |p| p.form.as_ref())
+    }
+
+    /// The child references of an object of `class` in a tree, in their order: those of the
+    /// nearest class that declares its tree, else all the containment references of `class`.
     pub fn tree_children(&self, model: &Model, class: ClassId) -> Vec<RefId> {
         tree_children(&self.presentations, model, class)
     }
+
+    /// The description of the attribute `attr` for the objects of `class`: the entry of the
+    /// nearest class that describes it, `class` itself then its ancestors, taken as a whole.
+    /// `None`: the attribute can be edited, and all its values are formatted.
+    pub fn feature_of(
+        &self,
+        model: &Model,
+        class: ClassId,
+        attr: AttrId,
+    ) -> Option<&CheckedFeature> {
+        nearest_section(&self.presentations, model, class, |p| {
+            p.features.iter().find(|f| f.attr == attr)
+        })
+    }
 }
 
-/// The presentation of `class`, or of its nearest super class that has one.
-fn nearest_presentation<'a>(
+/// The section of the nearest class that declares it, `class` itself then its ancestors,
+/// nearest first. `section` picks the section in a presentation: a closure, the equivalent of a
+/// `Function<CheckedPresentation, Optional<T>>` in Java. The lifetime `'a` says that the section
+/// returned is borrowed from `presentations`, like a C++ reference that must not outlive its
+/// object.
+fn nearest_section<'a, T>(
     presentations: &'a HashMap<ClassId, CheckedPresentation>,
     model: &Model,
     class: ClassId,
-) -> Option<&'a CheckedPresentation> {
-    // The class itself, then its ancestors, nearest first.
+    section: impl Fn(&'a CheckedPresentation) -> Option<&'a T>,
+) -> Option<&'a T> {
     std::iter::once(class)
         .chain(model.class(class).ancestors())
-        .find_map(|c| presentations.get(&c))
+        .find_map(|c| presentations.get(&c).and_then(&section))
 }
 
-/// The child references of an object of `class` in a tree: those that the `tree` of its
-/// presentation (or of the nearest super class that has one) declares, or else all its
-/// containment references, inherited ones first. Shared by the check of the actions of a tree
-/// and by the tree of the presentation layer.
-pub fn tree_children(
+/// The child references of an object of `class` in a tree: those that the nearest `tree`
+/// declares (see [`nearest_section`]), or else all its containment references, inherited ones
+/// first. Shared by the check of the actions of a tree and by the tree of the presentation
+/// layer.
+fn tree_children(
     presentations: &HashMap<ClassId, CheckedPresentation>,
     model: &Model,
     class: ClassId,
 ) -> Vec<RefId> {
-    nearest_presentation(presentations, model, class)
-        .and_then(|presentation| presentation.tree.clone())
-        .unwrap_or_else(|| {
-            model
-                .class(class)
-                .references()
-                .iter()
-                .map(|r| r.id())
-                .collect()
-        })
+    match nearest_section(presentations, model, class, |p| p.tree.as_ref()) {
+        Some(children) => children.clone(),
+        None => model
+            .class(class)
+            .references()
+            .iter()
+            .map(|r| r.id())
+            .collect(),
+    }
 }
 
 impl AppFile {
@@ -340,11 +387,23 @@ impl AppFile {
         let mut warnings = Vec::new();
         check_languages(&self.languages, &mut errors);
         // A set: each key of each language is looked up in it.
-        // The key of the title of the window and those of the labels of the actions may be free
-        // too.
+        // The key of the title of the window, those of the labels of the actions, those of the
+        // templates and those of the texts of the values described may be free too.
         let mut cited: HashSet<&str> = form_label_keys(&self.presentations).into_iter().collect();
         cited.extend(self.window.title.as_deref());
         cited.extend(self.actions.iter().map(ActionDef::label));
+        cited.extend(
+            self.presentations
+                .iter()
+                .filter_map(|p| p.label.as_ref()?.text.as_deref()),
+        );
+        cited.extend(
+            self.presentations
+                .iter()
+                .flat_map(|p| &p.features)
+                .flat_map(|f| &f.values)
+                .map(|v| v.label.as_str()),
+        );
         let labels = check_labels(
             &self.labels,
             &self.languages,
@@ -371,7 +430,13 @@ impl AppFile {
         };
 
         let sources = check_sources(&self.sources, model, root, &mut errors);
-        let presentations = check_presentations(&self.presentations, model, &mut errors);
+        let presentations = check_presentations(
+            &self.presentations,
+            model,
+            &self.languages,
+            &labels,
+            &mut errors,
+        );
         let mut channels = check_channels(&self.channels, &mut errors);
         let (actions, by_id) = check_actions(&self.actions, model, &mut errors);
         let scope = ActionScope {
@@ -917,6 +982,8 @@ fn check_table_data(
 fn check_presentations(
     defs: &[PresentationDef],
     model: &Model,
+    languages: &[String],
+    labels: &Labels,
     errors: &mut Vec<ConfigError>,
 ) -> HashMap<ClassId, CheckedPresentation> {
     let mut presentations = HashMap::new();
@@ -938,16 +1005,18 @@ fn check_presentations(
         let label = def
             .label
             .as_ref()
-            .and_then(|label| check_label(model, class, &label.path, errors));
+            .and_then(|label| check_label(model, class, label, languages, labels, errors));
         let tree = def
             .tree
             .as_ref()
             .and_then(|tree| check_tree_children(model, class, &tree.children, errors));
+        let features = check_features(model, class, &def.features, languages, labels, errors);
         let presentation = CheckedPresentation {
             label,
             tree,
             table,
             form,
+            features,
         };
         if presentations.insert(class, presentation).is_some() {
             errors.push(ConfigError::DuplicatePresentation {
@@ -958,29 +1027,45 @@ fn check_presentations(
     presentations
 }
 
-/// Checks the label of `class`: an attribute of the class, not a boolean. `None` if it is not.
+/// Checks the label of `class`: an attribute of the class, not a boolean, or a template checked
+/// in each language. `None` if it is not.
 fn check_label(
     model: &Model,
     class: ClassId,
-    path: &str,
+    label: &LabelDef,
+    languages: &[String],
+    labels: &Labels,
     errors: &mut Vec<ConfigError>,
-) -> Option<AttrId> {
+) -> Option<CheckedLabel> {
     let class_name = || model.class(class).name().to_owned();
+    let path = match (&label.path, &label.text) {
+        (Some(path), None) => path,
+        (None, Some(key)) => {
+            return check_template(model, class, key, languages, labels, errors)
+                .map(CheckedLabel::Template);
+        }
+        _ => {
+            errors.push(ConfigError::LabelPathOrText {
+                class: class_name(),
+            });
+            return None;
+        }
+    };
     let Some(attr) = model.class(class).attribute(path) else {
         errors.push(ConfigError::UnknownLabelAttribute {
             class: class_name(),
-            path: path.to_owned(),
+            path: path.clone(),
         });
         return None;
     };
     if model.attribute(attr).attr_type() == AttrType::Boolean {
         errors.push(ConfigError::BooleanLabel {
             class: class_name(),
-            path: path.to_owned(),
+            path: path.clone(),
         });
         return None;
     }
-    Some(attr)
+    Some(CheckedLabel::Attribute(attr))
 }
 
 /// Checks the children of the tree of `class`: containment references of the class, each once.

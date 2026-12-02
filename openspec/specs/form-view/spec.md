@@ -18,7 +18,7 @@ Une vue dont le widget est `Form` SHALL montrer le formulaire de la classe que d
 - **THEN** elle ne montre aucun formulaire : ni libellé, ni widget
 
 ### Requirement: Formulaire de la présentation
-Le formulaire d'une classe SHALL être celui de la présentation de cette classe ou, si elle n'en a pas, de la présentation de sa classe mère la plus proche qui en a une. Ses éléments SHALL être ceux de `form`, dans leur ordre.
+Le formulaire d'une classe SHALL être celui de la classe la plus proche, la classe elle-même puis ses classes mères, qui déclare un formulaire (voir `class-presentations`). Ses éléments SHALL être ceux de `form`, dans leur ordre.
 
 #### Scenario: Formulaire de l'annuaire
 - **WHEN** la présentation est créée pour `examples/annuaire`
@@ -32,8 +32,12 @@ Le formulaire d'une classe SHALL être celui de la présentation de cette classe
 - **WHEN** une vue formulaire montre la classe `Employe`, sous-classe de `Personne`, sans présentation, et que la présentation de `Personne` déclare un formulaire
 - **THEN** la vue montre le formulaire de `Personne`
 
+#### Scenario: Formulaire hérité malgré une présentation sans formulaire
+- **WHEN** une vue formulaire montre la classe `Employe`, sous-classe de `Personne`, dont la présentation ne déclare qu'une table, et que la présentation de `Personne` déclare un formulaire
+- **THEN** la vue montre le formulaire de `Personne`
+
 ### Requirement: Formulaire déduit du modèle
-Si aucune présentation ne s'applique, ou si elle ne déclare pas de formulaire, le formulaire SHALL avoir un champ par attribut de la classe, hérités compris, dans l'ordre du modèle (attributs des classes mères d'abord), chacun avec le widget par défaut de son type, dans une grille de deux colonnes : la première sans poids, pour les libellés, la seconde de poids 1, pour les widgets.
+Si ni la classe ni aucune de ses classes mères ne déclare de formulaire, le formulaire SHALL avoir un champ par attribut de la classe, hérités compris, dans l'ordre du modèle (attributs des classes mères d'abord), chacun avec le widget par défaut de son type, dans une grille de deux colonnes : la première sans poids, pour les libellés, la seconde de poids 1, pour les widgets.
 
 #### Scenario: Annuaire sans formulaire
 - **WHEN** la présentation de `Personne` ne déclare pas de formulaire

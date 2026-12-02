@@ -4,6 +4,8 @@
 use jiff::Timestamp;
 use jiff::civil::Date;
 
+use crate::metamodel::{AttrType, Model};
+
 /// The value of an attribute.
 ///
 /// The lifetime `'a` ties a borrowed string to the store it comes from: like an internal
@@ -22,6 +24,26 @@ pub enum Value<'a> {
     Date(Date),
     /// Always a whole number of microseconds.
     DateTime(Timestamp),
+}
+
+/// Reads a value written in its canonical form, the form of the data files, according to the
+/// type of its attribute: the text itself for `String`, a number written with a point for `Int`
+/// and `Float` (`-1`, `1.5`), `true` or `false` for `Boolean`, an ISO 8601 date for `Date`
+/// (`1985-03-12`), an RFC 3339 instant with an offset for `DateTime`, a literal name for an enum.
+///
+/// `None` if the text cannot be read as a value of this type. A `DateTime` finer than the
+/// microsecond is read: the store refuses it, rather than truncating it.
+pub fn parse_canonical<'a>(model: &Model, attr_type: AttrType, text: &'a str) -> Option<Value<'a>> {
+    match attr_type {
+        AttrType::String => Some(Value::Str(text)),
+        AttrType::Int => text.parse().ok().map(Value::Int),
+        AttrType::Float => text.parse().ok().map(Value::Float),
+        AttrType::Boolean => text.parse().ok().map(Value::Bool),
+        AttrType::Date => text.parse::<Date>().ok().map(Value::Date),
+        // `Timestamp` requires an offset (`Z` or `+01:00`).
+        AttrType::DateTime => text.parse::<Timestamp>().ok().map(Value::DateTime),
+        AttrType::Enum(id) => model.enum_type(id).literal(text).map(Value::Enum),
+    }
 }
 
 /// Encodes a date as `year × 512 + month × 32 + day`.
@@ -71,6 +93,7 @@ pub fn decode_datetime(code: i64) -> Timestamp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{Names, directory_model};
 
     fn date(text: &str) -> Date {
         text.parse().expect("date")
@@ -78,6 +101,65 @@ mod tests {
 
     fn instant(text: &str) -> Timestamp {
         text.parse().expect("instant")
+    }
+
+    /// Reads `text` as a value of the attribute `Personne.<attr>` of the directory.
+    fn canonical<'a>(names: &Names, attr: &str, text: &'a str) -> Option<Value<'a>> {
+        let attr_type = names
+            .model
+            .attribute(names.attr("Personne", attr))
+            .attr_type();
+        parse_canonical(&names.model, attr_type, text)
+    }
+
+    #[test]
+    fn canonical_values_of_each_type() {
+        let names = Names::new(&directory_model());
+        assert_eq!(
+            canonical(&names, "nom", "Dupont"),
+            Some(Value::Str("Dupont"))
+        );
+        // A data type keeps the reading of its base type.
+        assert_eq!(canonical(&names, "notes", "a\nb"), Some(Value::Str("a\nb")));
+        assert_eq!(
+            canonical(&names, "nombre_enfants", "-1"),
+            Some(Value::Int(-1))
+        );
+        assert_eq!(canonical(&names, "taille", "1.5"), Some(Value::Float(1.5)));
+        assert_eq!(canonical(&names, "taille", "2"), Some(Value::Float(2.0)));
+        assert_eq!(
+            canonical(&names, "contact_autorise", "true"),
+            Some(Value::Bool(true))
+        );
+        assert_eq!(
+            canonical(&names, "date_naissance", "1985-03-12"),
+            Some(Value::Date(date("1985-03-12")))
+        );
+        assert_eq!(
+            canonical(&names, "inscription", "2026-03-12T10:15:00+01:00"),
+            Some(Value::DateTime(instant("2026-03-12T09:15:00Z")))
+        );
+        assert_eq!(
+            canonical(&names, "situation", "MARIE"),
+            Some(Value::Enum(1))
+        );
+    }
+
+    #[test]
+    fn unreadable_canonical_values() {
+        let names = Names::new(&directory_model());
+        assert_eq!(canonical(&names, "nombre_enfants", "zéro"), None);
+        assert_eq!(canonical(&names, "nombre_enfants", "1.5"), None);
+        // The canonical form has a point, never a comma.
+        assert_eq!(canonical(&names, "taille", "1,5"), None);
+        assert_eq!(canonical(&names, "contact_autorise", "oui"), None);
+        assert_eq!(canonical(&names, "date_naissance", "12/03/1985"), None);
+        // An instant without an offset is ambiguous.
+        assert_eq!(
+            canonical(&names, "inscription", "2026-03-12T10:15:00"),
+            None
+        );
+        assert_eq!(canonical(&names, "situation", "Marié(e)"), None);
     }
 
     #[test]

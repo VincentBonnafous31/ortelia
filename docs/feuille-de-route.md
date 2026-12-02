@@ -1,6 +1,6 @@
 # Feuille de route
 
-*2026-11-24, complété le 2026-11-25 (lecture des données, scénario de charge de la carte) ; réordonné le 2026-11-30 : le métamodèle décrit avec lui-même (incrément 7), puis l'ajout et la suppression de personnes dans l'annuaire (incrément 8), avant l'éditeur de modèles. Proposé, à valider.*
+*2026-11-24, complété le 2026-11-25 (lecture des données, scénario de charge de la carte) ; réordonné le 2026-11-30 : le métamodèle décrit avec lui-même (incrément 7), puis l'ajout et la suppression de personnes dans l'annuaire (incrément 8), avant l'éditeur de modèles ; éditeur de modèles redécoupé le 2026-12-02 (incréments 9 à 12). Proposé, à valider.*
 
 Le développement avance par **applications jalons** : chacune est construite avec Ortelia et réutilise ce que la précédente a apporté. Chaque application a sa propre feuille de route, découpée en incréments courts. Un incrément donne un ou plusieurs changements OpenSpec (proposition → spécifications → conception → tâches → code → tests → archivage), avec des commits git ; un essai technique qui décide de la conception du reste forme son propre changement. Les incréments sont numérotés à la suite d'une application à l'autre.
 
@@ -9,8 +9,8 @@ Le développement avance par **applications jalons** : chacune est construite av
 | Socle | 0 | ci-dessous | terminé |
 | Application 1 « Annuaire des personnes » | 1 à 6 | [`feuille-de-route-annuaire.md`](feuille-de-route-annuaire.md) | terminée : incrément 6 (arbre) terminé |
 | Métamodèle décrit avec lui-même | 7 | ci-dessous | terminé |
-| Application 1, suite : ajouter et supprimer | 8 | [`feuille-de-route-annuaire.md`](feuille-de-route-annuaire.md) | à venir |
-| Application 2 « Éditeur de modèles » | 9 à 11 | [`feuille-de-route-editeur-modeles.md`](feuille-de-route-editeur-modeles.md) | à venir |
+| Application 1, suite : ajouter et supprimer | 8 | [`feuille-de-route-annuaire.md`](feuille-de-route-annuaire.md) | terminé |
+| Application 2 « Éditeur de modèles » | 9 à 12 | [`feuille-de-route-editeur-modeles.md`](feuille-de-route-editeur-modeles.md) | à venir |
 
 La suite se décidera à la fin de l'application 2. Les pistes connues sont en fin de document.
 
@@ -40,7 +40,7 @@ La suite se décidera à la fin de l'application 2. Les pistes connues sont en f
 
 **Fini quand** : CI verte sur les deux OS ; l'exécutable Windows de la CI s'ouvre dans le bac à sable.
 
-Terminé le 2026-11-24 (changement OpenSpec `socle-workspace`, archivé). Les essais techniques S1 à S3 ont lieu au début des incréments qui en ont besoin : S1 à l'incrément 1, S3 au 3, S2 au 11.
+Terminé le 2026-11-24 (changement OpenSpec `socle-workspace`, archivé). Les essais techniques S1 à S3 ont lieu au début des incréments qui en ont besoin : S1 à l'incrément 1, S3 au 3, S2 au 12.
 
 ---
 
@@ -72,7 +72,7 @@ Objectif : **reconstruire entièrement l'application 1 sans éditer de JSON**. C
   - bascule design / run sans redémarrage ; les actions de design n'apparaissent qu'en mode design ;
   - modèle du format de `app.json` (`app.model.json`) ;
   - arbre de la configuration et formulaires générés : sources, libellés, présentation par classe, colonnes. C'est la réutilisation directe de l'application 2 ;
-  - éditeur de modèles de l'application 2 intégré au mode design ;
+  - éditeur de modèles de l'application 2 inclus dans Ortelia et intégré au mode design : son `app.json`, le métamodèle, la source des types de base et ses icônes deviennent des ressources de l'exécutable ;
   - aperçu immédiat : l'application se redessine à chaque modification de la configuration.
 - Disposition à la souris :
   - clic droit sur la fenêtre vivante : ajouter une vue, une pile d'onglets, un slider ; scinder ; supprimer ;
@@ -105,7 +105,7 @@ L'architecture de lecture (`architecture-couches.md`, § 9) est posée dès l'in
 - **Correspondance déclarative dans `app.json`**, entre la forme du fichier et celle du modèle :
   - renommage d'attributs ;
   - conversions de valeurs simples (tables de valeurs, unités, formats de date) ;
-  - conditions qui calculent des valeurs, avec le langage d'expressions de l'incrément 11.
+  - conditions qui calculent des valeurs, avec le langage d'expressions de l'incrément 12.
 
   Exemple : des positions GeoJSON `[lon, lat]` lues comme des objets `Point` du modèle.
 - **Lecteurs XML** (avec import de XSD) et **plugins de lecture**. Un plugin de lecture connaît le modèle et crée les objets directement par le constructeur.

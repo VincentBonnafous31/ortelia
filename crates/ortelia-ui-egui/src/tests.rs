@@ -63,6 +63,12 @@ pub(crate) fn directory() -> AppState {
     AppState::open(&examples().join("annuaire/app.json"))
 }
 
+/// The state of `examples/model-editor`, which edits `examples/annuaire/annuaire.model.json`:
+/// a test never saves it.
+pub(crate) fn model_editor() -> AppState {
+    AppState::open(&examples().join("model-editor/app.json"))
+}
+
 /// The directory application with another `app.json` and `personnes.json`, written in a
 /// temporary folder.
 fn folder_with(app: &str, persons: &str) -> tempfile::TempDir {
