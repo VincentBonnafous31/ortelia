@@ -11,7 +11,7 @@ use ortelia_presentation::{AppState, FormIntent, Intent};
 use crate::layout::VIEW_MARGIN;
 use crate::tests::{
     Recorder, WINDOW, assert_near, cell, directory, directory_with, dispatcher_of, example,
-    field_intent, filter_field, recorder_of, settle, show,
+    field_intent, filter_field, recorder_of, settle, show, take_intents,
 };
 
 /// The annuaire, its form showing the person `name`, found in its table.
@@ -330,6 +330,47 @@ fn widgets_disabled_without_object() {
     assert!(!is_enabled(&widget(&harness, Role::ComboBox, "Situation")));
     assert!(!is_enabled(&button(&harness, "Appliquer")));
     assert!(!is_enabled(&button(&harness, "Annuler")));
+}
+
+/// Scenario "Champ désactivé dans l'interface" (`form-editing`): the field of `nom`, described
+/// read-only, is disabled; a click in it then a key give no intent of typing.
+#[test]
+fn read_only_field_disabled() {
+    let mut app: serde_json::Value =
+        serde_json::from_str(&example("annuaire/app.json")).expect("JSON");
+    let personne = app["presentations"]
+        .as_array_mut()
+        .expect("presentations")
+        .iter_mut()
+        .find(|p| p["class"] == "Personne")
+        .expect("Personne");
+    personne["features"] = serde_json::json!([ { "path": "nom", "editable": false } ]);
+    let state = directory_with(&app.to_string(), &example("annuaire/personnes.json"));
+    let mut harness = driver(show(state, "Dupont"));
+    take_intents(&mut harness);
+    assert!(!is_enabled(&widget(&harness, Role::TextInput, "Nom")));
+    assert!(is_enabled(&widget(&harness, Role::TextInput, "Prénom")));
+    widget(&harness, Role::TextInput, "Nom").click();
+    harness.run();
+    widget(&harness, Role::TextInput, "Nom").type_text("X");
+    harness.run();
+    assert_eq!(
+        widget(&harness, Role::TextInput, "Nom").value().as_deref(),
+        Some("Dupont")
+    );
+    let typed: Vec<Intent> = take_intents(&mut harness)
+        .into_iter()
+        .filter(|intent| {
+            matches!(
+                intent,
+                Intent::Form {
+                    intent: FormIntent::Type { .. },
+                    ..
+                }
+            )
+        })
+        .collect();
+    assert!(typed.is_empty(), "{typed:?}");
 }
 
 /// Scenario "Boutons du formulaire en anglais" (`ui-texts`).

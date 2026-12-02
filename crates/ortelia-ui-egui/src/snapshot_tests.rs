@@ -207,6 +207,42 @@ fn tree_context_menu() {
     harness.snapshot("tree_context_menu");
 }
 
+/// The model editor, the node `Classe : Annuaire` unfolded by a click on its triangle, then its
+/// reference selected by a click on its row: the labels of the tree, given by templates, and
+/// the form of the reference, deduced from its class, with its upper bound shown `*`.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn model_editor() {
+    use egui_kittest::kittest::Queryable as _;
+    let _lock = lock_app_tests();
+    let mut harness =
+        snapshot_harness().build_eframe(|_cc| OrteliaApp::new(crate::tests::model_editor()));
+    harness.run();
+    {
+        let tree = harness.get_by_role(egui::Role::Tree);
+        // The triangle `Déplier` on the row of the class: the nearest one vertically.
+        let row = tree.get_by_label("Classe : Annuaire").rect().center().y;
+        let distance = |node: &egui_kittest::Node<'_>| (node.rect().center().y - row).abs();
+        let triangle = tree
+            .query_all_by_label("Déplier")
+            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+            .expect("a triangle");
+        triangle.click();
+    }
+    harness.run();
+    harness.run();
+    harness
+        .get_by_role(egui::Role::Tree)
+        .get_by_label("Référence personnes : Personne")
+        .click();
+    harness.run();
+    harness.run();
+    harness.snapshot("model_editor");
+}
+
 /// The dialog of an application that could not be opened, with two errors fixed here (not
 /// those of a real file: the image does not change with the messages of the lower layers).
 #[test]

@@ -167,6 +167,66 @@ impl ToUserMessage for ConfigError {
             ConfigError::BooleanLabel { class, path } => m("config-boolean-label")
                 .text("class", class)
                 .text("path", path),
+            ConfigError::LabelPathOrText { class } => {
+                m("config-label-path-or-text").text("class", class)
+            }
+            ConfigError::UnknownTemplateAttribute {
+                class,
+                key,
+                lang,
+                path,
+            } => m("config-unknown-template-attribute")
+                .text("class", class)
+                .text("key", key)
+                .text("lang", lang)
+                .text("path", path),
+            ConfigError::BooleanTemplateAttribute {
+                class,
+                key,
+                lang,
+                path,
+            } => m("config-boolean-template-attribute")
+                .text("class", class)
+                .text("key", key)
+                .text("lang", lang)
+                .text("path", path),
+            ConfigError::InvalidTemplate {
+                class,
+                key,
+                lang,
+                text,
+            } => m("config-invalid-template")
+                .text("class", class)
+                .text("key", key)
+                .text("lang", lang)
+                .text("text", text),
+            ConfigError::UnknownFeature { class, path } => m("config-unknown-feature")
+                .text("class", class)
+                .text("path", path),
+            ConfigError::DuplicateFeature { class, path } => m("config-duplicate-feature")
+                .text("class", class)
+                .text("path", path),
+            ConfigError::FeatureValuesType { class, path } => m("config-feature-values-type")
+                .text("class", class)
+                .text("path", path),
+            ConfigError::InvalidFeatureValue { class, path, value } => {
+                m("config-invalid-feature-value")
+                    .text("class", class)
+                    .text("path", path)
+                    .text("value", value)
+            }
+            ConfigError::DuplicateFeatureValue { class, path, value } => {
+                m("config-duplicate-feature-value")
+                    .text("class", class)
+                    .text("path", path)
+                    .text("value", value)
+            }
+            ConfigError::DuplicateValueText { class, path, lang } => {
+                m("config-duplicate-value-text")
+                    .text("class", class)
+                    .text("path", path)
+                    .text("lang", lang)
+            }
             ConfigError::UnknownTreeChild { class, reference } => m("config-unknown-tree-child")
                 .text("class", class)
                 .text("reference", reference),
@@ -470,6 +530,54 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigError::BooleanLabel {
             class: class.clone(),
             path: s("contact_autorise"),
+        },
+        ConfigError::LabelPathOrText {
+            class: class.clone(),
+        },
+        ConfigError::UnknownTemplateAttribute {
+            class: class.clone(),
+            key: s("libelle.personne"),
+            lang: s("en"),
+            path: s("first"),
+        },
+        ConfigError::BooleanTemplateAttribute {
+            class: class.clone(),
+            key: s("libelle.personne"),
+            lang: s("fr"),
+            path: s("contact_autorise"),
+        },
+        ConfigError::InvalidTemplate {
+            class: class.clone(),
+            key: s("libelle.personne"),
+            lang: s("fr"),
+            text: s("{nom"),
+        },
+        ConfigError::UnknownFeature {
+            class: class.clone(),
+            path: s("prenon"),
+        },
+        ConfigError::DuplicateFeature {
+            class: class.clone(),
+            path: path.clone(),
+        },
+        ConfigError::FeatureValuesType {
+            class: class.clone(),
+            path: path.clone(),
+        },
+        ConfigError::InvalidFeatureValue {
+            class: class.clone(),
+            path: s("nombre_enfants"),
+            value: s("zéro"),
+        },
+        ConfigError::DuplicateFeatureValue {
+            class: class.clone(),
+            path: s("nombre_enfants"),
+            value: s("0"),
+        },
+        ConfigError::DuplicateValueText {
+            class: class.clone(),
+            path: s("nombre_enfants"),
+            lang: s("fr"),
         },
         ConfigError::UnknownTreeChild {
             class: s("Annuaire"),

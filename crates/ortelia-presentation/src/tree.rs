@@ -1,12 +1,12 @@
 //! The tree view: the objects of the document from a start object, along the containment.
 //!
-//! The children of a node are the objects of the references that the presentation of its class
-//! declares (`tree`), or of all its containment references. [`TreeView`] keeps the nodes
-//! unfolded as a set of objects, and the list of the visible rows (object, depth, whether the
-//! node can be unfolded), computed again only at a new revision of the document or a fold. The
-//! labels are computed by [`TreeRef::label`], for the rows the interface asks for, the visible
-//! ones only: unfolding a list of 100 000 objects costs a walk of the list, not 100 000
-//! labels.
+//! The children of a node are the objects of the references that the tree (`tree`) of its class
+//! declares, or of its nearest super class that declares one, or else of all its containment
+//! references. [`TreeView`] keeps the nodes unfolded as a set of objects, and the list of the
+//! visible rows (object, depth, whether the node can be unfolded), computed again only at a new
+//! revision of the document or a fold. The labels are computed by [`TreeRef::label`], for the
+//! rows the interface asks for, the visible ones only: unfolding a list of 100 000 objects costs
+//! a walk of the list, not 100 000 labels.
 //!
 //! The selection follows the rules of the table (module `selection`) on the rows shown. An
 //! object hidden under a folded node stays selected.

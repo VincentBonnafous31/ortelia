@@ -1,45 +1,98 @@
 # Feuille de route — Application 2 « Éditeur de modèles »
 
-*2026-11-24, renumérotée le 2026-11-29 : le widget arbre passe à l'incrément 6 de l'annuaire, les contraintes à la fin ; renumérotée le 2026-11-30 (incréments 9 à 11) : le métamodèle décrit avec lui-même (incrément 7) et l'ajout et la suppression de personnes dans l'annuaire (incrément 8) passent avant. Proposé, à valider. Vue d'ensemble et principes : [`feuille-de-route.md`](feuille-de-route.md).*
+*2026-11-24, renumérotée le 2026-11-29 : le widget arbre passe à l'incrément 6 de l'annuaire, les contraintes à la fin ; renumérotée le 2026-11-30 (incréments 9 à 11) : le métamodèle décrit avec lui-même (incrément 7) et l'ajout et la suppression de personnes dans l'annuaire (incrément 8) passent avant ; redécoupée le 2026-12-02 (incréments 9 à 12) après l'essai d'un premier `app.json` de l'éditeur. Proposé, à valider. Vue d'ensemble et principes : [`feuille-de-route.md`](feuille-de-route.md).*
 
-Ses données sont des fichiers de modèle ; son modèle est le métamodèle (`examples/model-editor/metamodel.model.json`). Son `app.json` reste écrit à la main (ou généré par Claude).
+Ses données sont des fichiers de modèle ; son modèle est le métamodèle (`examples/model-editor/metamodel.model.json`). Son `app.json` est écrit à la main (ou généré par Claude).
 
-Découpage à affiner avant de commencer, comme pour l'application 1.
+**L'éditeur sera inclus dans Ortelia.** Le mode design (`feuille-de-route.md`, pistes) s'en servira pour éditer le modèle d'une application : son `app.json`, le métamodèle, la source des types de base et ses icônes deviendront alors des ressources de l'exécutable. En attendant, ce sont des fichiers de `examples/model-editor/`.
 
 | Inc. | Contenu | Essai technique en début d'incrément |
 |---|---|---|
-| 9 | Actions | — |
-| 10 | Références et validation | — |
-| 11 | Contraintes | S2 : langage d'expressions |
+| 9 | Lisibilité de l'arbre et du formulaire | icônes, au début du second changement |
+| 10 | Références non contenantes | — |
+| 11 | Fichiers et validation | — |
+| 12 | Contraintes | S2 : langage d'expressions |
 
 Le métamodèle se compile et lit les fichiers de modèle comme des données depuis l'incrément 7 (`feuille-de-route.md`).
 
 ---
 
-## Incrément 9 — Actions
+## Premier essai de l'éditeur
 
-- Actions dans l'arbre (incrément 6), reprises de l'ajout et de la suppression de personnes (incrément 8) : créer un package, une classe, un énuméré, un type de donnée, un attribut, une référence ; supprimer. Les actions possibles se déduisent du modèle (contenances de l'objet sélectionné).
-- Panneau de propriétés : le formulaire généré suit la **classe réelle** de l'objet sélectionné. C'est déjà le cas d'une vue `Form` sans classe (changement `broker-selection`).
-- Nouveau / Ouvrir / Enregistrer / Enregistrer sous : le fichier de données est choisi par l'utilisateur, et non plus fixé dans `app.json`.
+Le 2026-11-30, un premier `app.json`, sans une ligne de code, ouvre `annuaire.model.json` et `reseau.model.json` :
+- l'arbre montre les packages, les classes, les énumérés, les types de donnée, puis les attributs, les références, les contraintes et les littéraux ;
+- le formulaire suit la classe réelle de l'objet sélectionné ;
+- le menu contextuel de l'arbre crée chaque genre d'objet et supprime, avec les actions de l'incrément 8 ;
+- l'enregistrement fonctionne.
 
-**Fini quand** : on crée de zéro le modèle de l'annuaire, et on l'enregistre.
-
----
-
-## Incrément 10 — Références et validation
-
-- Widgets de référence par identifiant : `refCombo` (type d'un attribut, super-classe), `refPicker`.
-- `valueList` (littéraux d'un énuméré), `optional`.
-- Contraintes du métamodèle : identifiants valides, bornes cohérentes, unicité des noms, références introuvables après une suppression.
-
-**Fini quand** : un modèle édité dans l'application 2 est directement utilisé par l'application 1 (boucle complète).
+Le contenu prévu pour l'ancien incrément 9 (actions dans l'arbre, formulaire de la classe réelle) est donc déjà couvert. L'essai a montré ce qui manque :
+- on ne distingue pas le genre d'un objet dans l'arbre ;
+- la super-classe, le type d'un attribut ou d'une référence sont du texte libre : pas de liste de choix, un renommage casse les références, une suppression ne vérifie rien ;
+- la version du format reste modifiable, et une borne supérieure illimitée s'affiche -1 ;
+- un objet créé est vide, et le fichier édité est fixé dans `app.json`.
 
 ---
 
-## Incrément 11 — Contraintes
+## Incrément 9 — Lisibilité de l'arbre et du formulaire
+
+Deux changements OpenSpec : `libelles-et-descripteurs`, puis `icones`.
+
+**Changement `libelles-et-descripteurs`** :
+- **Héritage des présentations section par section** : le libellé, la table, le formulaire et l'arbre d'une classe sont chacun pris à la classe la plus proche qui les déclare, et non plus en bloc à la classe la plus proche qui a une présentation.
+- **Gabarit de libellé** : une clé de `labels`, traduite comme les autres textes, dont les attributs sont mis en forme comme dans une cellule : « Package : {name} » en français, « Package: {name} » en anglais. Il s'ajoute au libellé fait d'un seul attribut.
+- **Descripteurs de propriété**, une section `features` de la présentation d'une classe, héritée attribut par attribut, à la manière des descripteurs de propriété d'EMF.Edit :
+  - **champ jamais modifiable**, dans tout formulaire de la classe, déclaré ou déduit, par exemple pour la version du format d'un modèle. La modifiabilité relève de l'écran, et non du modèle ;
+  - **valeur montrée par un texte** : la borne supérieure -1 reste -1 dans le fichier, mais s'affiche et se saisit `*`, dans le formulaire, l'arbre et la table.
+- **`app.json` de l'éditeur** dans `examples/model-editor/`.
+
+**Changement `icones`** :
+- Essai technique, au début du changement : les icônes.
+  - Format (SVG de préférence), lecture à l'ouverture comme les autres fichiers de l'application (un fichier absent ou illisible est une erreur de configuration), rendu par egui et dans les captures d'images, lisibilité en thème clair et en thème sombre.
+  - Les icônes sont dessinées pour Ortelia, dans l'esprit de celles d'EMF, sans les reprendre : celles d'EMF sont sous licence EPL.
+- **Icônes de l'application**, déclarées dans `app.json` : un identifiant et un fichier.
+- **Icône d'un objet**, une section `icon` de la présentation de sa classe : une icône par défaut, des règles dont la première vraie remplace l'icône (une classe abstraite), et des décorations, une petite icône dans un coin pour chaque condition vraie (la cardinalité d'une propriété : une borne supérieure illimitée montre une `*`).
+- **Conditions structurées**, premier sous-ensemble : comparaison d'un attribut à une valeur, valeur présente ou absente, ET, OU, NON. Ce sont des objets polymorphes par `_type_`, et non des expressions en texte, pour que le mode design puisse les éditer avec des formulaires. Elles serviront ensuite aux champs visibles ou modifiables, aux filtres et aux styles.
+- **Bandeau du formulaire** : l'icône et le libellé de l'objet montré, calculés comme dans l'arbre, avec les valeurs du document ; montré par défaut.
+
+**Fini quand** : dans l'arbre de l'éditeur, on distingue d'un coup d'œil un package, une classe, un énuméré, un attribut simple et un attribut multiple ; le formulaire montre l'objet dans son bandeau ; la version du format n'est pas modifiable ; une borne illimitée s'affiche `*`.
+
+---
+
+## Incrément 10 — Références non contenantes
+
+Contenu :
+- **Références non contenantes**, au sens d'Ecore : une référence déclarée `containment: false` désigne un objet sans le contenir. Dans le métamodèle, les attributs `refersTo` (super-classe, type d'un attribut ou d'une référence, classe désignée par un attribut, type de base d'un type de donnée) deviennent des références non contenantes. Les fichiers de modèle passent au format 0.3.
+- **Données inchangées dans les fichiers** :
+  - une référence non contenante s'écrit par l'identifiant de sa cible (`"superClass": "Feature"`) ;
+  - le Store garde un lien vers l'objet, résolu après la lecture de toutes les sources ; un identifiant introuvable donne un diagnostic ;
+  - l'enregistrement écrit l'identifiant actuel de la cible : un renommage est suivi par toutes les références.
+- **Types de base en objets**, comme `EString` dans le package Ecore :
+  - `String`, `Int`, `Float`, `Boolean`, `Date` et `DateTime` sont des types de donnée d'une source en lecture seule, fournie avec l'éditeur ;
+  - le type d'un attribut et le type de base d'un type de donnée désignent ainsi un objet `Type` : un type de base, un type de donnée ou un énuméré du modèle ;
+  - un type de donnée peut toujours dériver d'un autre.
+- **Choix d'une référence** : la liste des cibles possibles (objets de la classe cible et de ses sous-classes), par leur libellé et leur icône, avec une entrée vide pour une référence facultative.
+- **Suppression d'un objet désigné** : une boîte nomme les objets qui le désignent et laisse l'utilisateur choisir : annuler, ou supprimer en vidant ces références, comme le `DeleteCommand` d'EMF. Une référence obligatoire vidée est signalée par la validation (incrément 11).
+
+**Fini quand** : renommer la classe `Personne` met à jour le type de la référence `personnes` d'`Annuaire` dans le fichier enregistré ; la super-classe et le type d'un attribut se choisissent dans une liste ; supprimer une classe utilisée nomme les objets qui la désignent et laisse le choix.
+
+---
+
+## Incrément 11 — Fichiers et validation
+
+Contenu :
+- Nouveau / Ouvrir / Enregistrer sous : le fichier de données est choisi par l'utilisateur, et non plus fixé dans `app.json`.
+- Un objet créé reçoit ses valeurs par défaut (`defaultValue`) ; un nouveau modèle reçoit sa version de format.
+- Validation intégrée, sans langage d'expressions : identifiants valides (motif du type `Identifier`), unicité des noms, bornes cohérentes, références obligatoires vides ou introuvables.
+- Une ligne du bandeau du formulaire donne le nombre d'erreurs de validation de l'objet montré, et leur liste dans une infobulle.
+
+**Fini quand** : un modèle créé de zéro dans l'éditeur est utilisé tel quel par l'application 1 (boucle complète).
+
+---
+
+## Incrément 12 — Contraintes
 
 Essai technique, en début d'incrément :
-- S2 : langage d'expressions, Rhai ou CEL.
+- S2 : langage d'expressions, Rhai ou CEL. Le choix tient compte des conditions structurées de l'incrément 9 : ce qu'elles couvrent déjà, et la place d'une expression parmi elles.
 
 Contenu :
 - Langage d'expressions (`ortelia-expr`). C'est le même langage qui servira plus tard aux conditions de la correspondance déclarative (`feuille-de-route.md`, pistes).

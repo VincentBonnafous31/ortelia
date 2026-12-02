@@ -145,9 +145,12 @@ impl Drawer<'_> {
             }
             FormCell::Widget(field) => {
                 let label = labels[field.label_cell()];
-                // Without object, nothing to edit: the widgets are disabled.
+                // Without object, nothing to edit: the widgets are disabled; so is the widget of
+                // an attribute that its description makes read-only.
                 let response = ui
-                    .add_enabled_ui(self.form.editable(), |ui| self.draw_field(ui, field))
+                    .add_enabled_ui(self.form.field_editable(field), |ui| {
+                        self.draw_field(ui, field)
+                    })
                     .inner;
                 if let Some(label) = label {
                     response.labelled_by(label);

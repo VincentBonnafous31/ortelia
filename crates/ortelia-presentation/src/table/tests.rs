@@ -196,7 +196,7 @@ fn inherited_app(presentations: &str, labels: &str) -> (Model, CheckedApp) {
     let model =
         Model::compile(&[ModelFile::parse(INHERITED_MODEL).expect("parse")]).expect("compile");
     let text = format!(
-        r#"{{ "formatVersion": "0.11", "id": "a", "name": "A", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.12", "id": "a", "name": "A", "languages": ["fr"],
              "labels": [ {{ "lang": "fr", "entries": {labels} }} ],
              "model": {{ "files": [], "root": "Racine" }},
              "presentations": {presentations},
@@ -246,6 +246,43 @@ fn presentation_without_table() {
     );
     assert_eq!(column_names(&table, &model), ["nom", "prenom", "matricule"]);
     assert_eq!(table.columns[2].header, "#Employe.matricule#");
+}
+
+/// Scenario "Table héritée malgré une présentation sans table": the presentation of `Employe`
+/// declares only a form, which does not hide the table of `Personne`.
+#[test]
+fn table_inherited_despite_a_presentation_without_table() {
+    let _lock = lock_log_tests();
+    let (model, app) = inherited_app(
+        r#"[ { "class": "Personne", "table": { "columns": [ { "path": "prenom" } ] } },
+             { "class": "Employe", "form": { "elements": [
+                 { "_type_": "Field", "path": "matricule" } ] } } ]"#,
+        "[]",
+    );
+    let mut lookup = LabelLookup::new(&app.labels, &model, "fr");
+    let table = TableView::new(
+        &app,
+        app.window.content.table_views()[0],
+        &model,
+        &mut lookup,
+    );
+    assert_eq!(column_names(&table, &model), ["prenom"]);
+}
+
+/// Scenario "Présentation sans table" of the directory: `Personne`, without super class,
+/// declares only a label.
+#[test]
+fn directory_presentation_without_table() {
+    let context = directory();
+    let mut app = context.app().clone();
+    let personne = app.window.content.table_views()[0].class;
+    let presentation = app.presentations.get_mut(&personne).expect("Personne");
+    presentation.table = None;
+    presentation.form = None;
+    assert!(presentation.label.is_some());
+    let table = table_of(&app, &context);
+    assert_eq!(table.columns.len(), 9);
+    assert_eq!(column_names(&table, context.document().model())[0], "nom");
 }
 
 /// Scenario "En-tête avec unité", and scenario "Première langue" of `labels`.

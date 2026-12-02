@@ -202,6 +202,43 @@ pub fn remove_labels(app: &mut serde_json::Value, lang: &str, keys: &[&str]) {
     assert_eq!(entries.len() + keys.len(), count, "each key once in {lang}");
 }
 
+/// Adds to `app`, an `app.json`, the label `key` of text `text` in the group of `lang`.
+pub fn add_label(app: &mut serde_json::Value, lang: &str, key: &str, text: &str) {
+    let groups = app["labels"].as_array_mut().expect("labels");
+    let group = groups
+        .iter_mut()
+        .find(|g| g["lang"] == lang)
+        .expect("group of the language");
+    group["entries"]
+        .as_array_mut()
+        .expect("entries")
+        .push(serde_json::json!({ "key": key, "text": text }));
+}
+
+/// The presentation of `class` in `app`, an `app.json`.
+pub fn presentation_of<'a>(
+    app: &'a mut serde_json::Value,
+    class: &str,
+) -> &'a mut serde_json::Value {
+    app["presentations"]
+        .as_array_mut()
+        .expect("presentations")
+        .iter_mut()
+        .find(|p| p["class"] == class)
+        .unwrap_or_else(|| panic!("no presentation of {class}"))
+}
+
+/// Describes `nombre_enfants` of `Personne` with the value 0 shown by the key `enfants.aucun`,
+/// of text `None` in English and, if `french`, `Aucun` in French.
+pub fn describe_children(app: &mut serde_json::Value, french: bool) {
+    presentation_of(app, "Personne")["features"] = serde_json::json!([ { "path": "nombre_enfants",
+        "values": [ { "value": "0", "label": "enfants.aucun" } ] } ]);
+    if french {
+        add_label(app, "fr", "enfants.aucun", "Aucun");
+    }
+    add_label(app, "en", "enfants.aucun", "None");
+}
+
 /// The form of the view `id` of an open application.
 pub fn form<'a>(state: &'a AppState, id: &str) -> FormRef<'a> {
     match state.view(id) {

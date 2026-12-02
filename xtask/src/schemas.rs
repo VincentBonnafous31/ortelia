@@ -391,15 +391,23 @@ mod tests {
         let presentation = &definitions["PresentationDef"];
         assert_eq!(
             keys(presentation),
-            ["class", "label", "table", "form", "tree"]
+            ["class", "label", "table", "form", "tree", "features"]
         );
         let optional_ref = |value: &Value| value["anyOf"][0]["$ref"].clone();
         let properties = &presentation["properties"];
         assert_eq!(optional_ref(&properties["label"]), "#/definitions/LabelDef");
         assert_eq!(optional_ref(&properties["tree"]), "#/definitions/TreeDef");
+        // Two optional texts: the check, not the schema, wants exactly one of them.
         let label = &definitions["LabelDef"];
-        assert_eq!(keys(label), ["path"]);
-        assert_eq!(label["required"], serde_json::json!(["path"]));
+        assert_eq!(keys(label), ["path", "text"]);
+        assert_eq!(label.get("required"), None);
+        for key in ["path", "text"] {
+            assert_eq!(
+                label["properties"][key]["type"],
+                serde_json::json!(["string", "null"]),
+                "{key}"
+            );
+        }
         let tree = &definitions["TreeDef"];
         assert_eq!(keys(tree), ["children"]);
         assert_eq!(tree["required"], serde_json::json!(["children"]));
@@ -411,6 +419,39 @@ mod tests {
         assert_eq!(keys(child), ["reference"]);
         assert_eq!(child["required"], serde_json::json!(["reference"]));
         for name in ["LabelDef", "TreeDef", "TreeChildDef"] {
+            assert_eq!(definitions[name]["additionalProperties"], false, "{name}");
+        }
+    }
+
+    /// Scenario "Descripteurs d'une présentation".
+    #[test]
+    fn features_of_a_presentation() {
+        let app = schema("app.schema.json");
+        let definitions = &app["definitions"];
+        let features = &definitions["PresentationDef"]["properties"]["features"];
+        assert_eq!(features["type"], "array");
+        assert_eq!(features["items"]["$ref"], "#/definitions/FeatureDef");
+        let feature = &definitions["FeatureDef"];
+        assert_eq!(keys(feature), ["path", "editable", "values"]);
+        assert_eq!(feature["required"], serde_json::json!(["path"]));
+        let properties = &feature["properties"];
+        assert_eq!(properties["path"]["type"], "string");
+        assert_eq!(
+            properties["editable"]["type"],
+            serde_json::json!(["boolean", "null"])
+        );
+        assert_eq!(properties["values"]["type"], "array");
+        assert_eq!(
+            properties["values"]["items"]["$ref"],
+            "#/definitions/ValueTextDef"
+        );
+        let value = &definitions["ValueTextDef"];
+        assert_eq!(keys(value), ["value", "label"]);
+        assert_eq!(value["required"], serde_json::json!(["value", "label"]));
+        for key in ["value", "label"] {
+            assert_eq!(value["properties"][key]["type"], "string", "{key}");
+        }
+        for name in ["FeatureDef", "ValueTextDef"] {
             assert_eq!(definitions[name]["additionalProperties"], false, "{name}");
         }
     }

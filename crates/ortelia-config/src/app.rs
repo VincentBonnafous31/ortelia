@@ -9,7 +9,7 @@ use crate::form::{FormDef, TEXT_AREA_ROWS};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.11";
+pub const APP_FORMAT_VERSION: &str = "0.12";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -200,41 +200,89 @@ pub struct LabelEntry {
     pub text: String,
 }
 
-/// The presentation of a class: how its objects are shown.
+/// The presentation of a class: how its objects are shown. Each section (`label`, `table`,
+/// `form`, `tree`) is taken from the nearest class that declares it: the class itself, then its
+/// super classes, the nearest first.
 // `PartialEq` without `Eq`: the weights of the columns of a form are `f64`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct PresentationDef {
-    /// The name of the class. A subclass without presentation takes the one of its nearest
-    /// super class.
+    /// The name of the class.
     pub class: String,
-    /// The text that names an object of the class, in a tree. Without it, the label of the
-    /// class.
+    /// The text that names an object of the class, in a tree. Declared by no class: the label
+    /// of the class.
     #[serde(default)]
     pub label: Option<LabelDef>,
-    /// The table of the objects of the class. Without it, the columns are the attributes of the
-    /// class, in the order of the model.
+    /// The table of the objects of the class. Declared by no class: the columns are the
+    /// attributes of the class, in the order of the model.
     #[serde(default)]
     pub table: Option<TableDef>,
-    /// The form of an object of the class. Without it, one field per attribute, in the order of
-    /// the model.
+    /// The form of an object of the class. Declared by no class: one field per attribute, in the
+    /// order of the model.
     #[serde(default)]
     pub form: Option<FormDef>,
-    /// The children of an object of the class in a tree. Without it, the objects of all the
-    /// containment references of the class, in the order of the model.
+    /// The children of an object of the class in a tree. Declared by no class: the objects of
+    /// all the containment references of the class, in the order of the model.
     #[serde(default)]
     pub tree: Option<TreeDef>,
+    /// The descriptions of attributes of the class, one entry per attribute. For each
+    /// attribute, the class takes the entry of the nearest class that describes it, the class
+    /// itself then its super classes, as a whole. An attribute described by no class can be
+    /// edited, and all its values are formatted.
+    #[serde(default)]
+    pub features: Vec<FeatureDef>,
 }
 
-/// The label of the objects of a class: the value of one of its attributes.
+/// The description of an attribute of a class: whether its field can be edited, and the stored
+/// values shown by a text.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct FeatureDef {
+    /// The name of an attribute of the class, inherited ones included, described once by the
+    /// presentation.
+    pub path: String,
+    /// `false`: the field of the attribute is disabled in every form of the class. `true` by
+    /// default.
+    #[serde(default)]
+    pub editable: Option<bool>,
+    /// Stored values shown by a text, in the cells of a table, the fields of a form and the
+    /// labels of objects; typing this text in a field gives the value. Only for an integer, a
+    /// decimal, a date or a date-time.
+    #[serde(default)]
+    pub values: Vec<ValueTextDef>,
+}
+
+/// A stored value shown by a text.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ValueTextDef {
+    /// The value, in the form of the data files: a number written with a point (`-1`, `1.5`),
+    /// a date `yyyy-MM-dd`, a date-time RFC 3339 with its offset.
+    pub value: String,
+    /// The key of its text in `labels`, distinct in each language from the texts of the other
+    /// values of the attribute, spaces around and case ignored.
+    pub label: String,
+}
+
+/// The label of the objects of a class: the value of one of its attributes (`path`), or a
+/// template (`text`), exactly one of the two.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct LabelDef {
     /// The name of an attribute of the class, inherited ones included, not a boolean. An object
     /// without a value for it is named by the label of its class.
-    pub path: String,
+    #[serde(default)]
+    pub path: Option<String>,
+    /// The key of a template in `labels`: a text where `{name}` stands for the value of the
+    /// attribute `name` of the class, inherited ones included, not a boolean; `{{` and `}}`
+    /// write a brace. An object without a value for any attribute of its template is named by
+    /// the label of its class.
+    #[serde(default)]
+    pub text: Option<String>,
 }
 
 /// The children of an object of a class in a tree.
@@ -525,8 +573,8 @@ pub struct EmptyWidget {}
 #[serde(deny_unknown_fields)]
 pub struct FormWidget {
     /// The name of the class whose objects the form shows, abstract or not. The form is the one
-    /// of its presentation, or of its nearest super class that has one, or else one field per
-    /// attribute. Without it, the form of the class of the object shown.
+    /// declared by the class, or by its nearest super class that declares one, or else one field
+    /// per attribute. Without it, the form of the class of the object shown.
     #[serde(default)]
     pub class: Option<String>,
     /// The channels whose events the form receives: it shows the selected object, if only one.
@@ -672,6 +720,57 @@ pub enum ConfigError {
     UnknownLabelAttribute { class: String, path: String },
     /// The label of a presentation names a boolean attribute.
     BooleanLabel { class: String, path: String },
+    /// The label of a presentation declares neither an attribute (`path`) nor a template
+    /// (`text`), or both.
+    LabelPathOrText { class: String },
+    // The errors of a template name the key of the template and the language of its text.
+    /// A template cites an attribute that the class does not have.
+    UnknownTemplateAttribute {
+        class: String,
+        key: String,
+        lang: String,
+        path: String,
+    },
+    /// A template cites a boolean attribute.
+    BooleanTemplateAttribute {
+        class: String,
+        key: String,
+        lang: String,
+        path: String,
+    },
+    /// A template has a lone brace, or an empty name between braces: `text` is the faulty part,
+    /// from its brace.
+    InvalidTemplate {
+        class: String,
+        key: String,
+        lang: String,
+        text: String,
+    },
+    /// An entry of the descriptions of a presentation names no attribute of the class.
+    UnknownFeature { class: String, path: String },
+    /// An attribute is described twice by a presentation.
+    DuplicateFeature { class: String, path: String },
+    /// An attribute that is neither an integer, a decimal, a date nor a date-time has values
+    /// shown by a text.
+    FeatureValuesType { class: String, path: String },
+    /// A value of a description cannot be read as a value of its attribute.
+    InvalidFeatureValue {
+        class: String,
+        path: String,
+        value: String,
+    },
+    /// A value is cited twice by the description of an attribute.
+    DuplicateFeatureValue {
+        class: String,
+        path: String,
+        value: String,
+    },
+    /// Two values of the description of an attribute have the same text in a language.
+    DuplicateValueText {
+        class: String,
+        path: String,
+        lang: String,
+    },
     /// A child of the tree of a presentation names no containment reference of the class.
     UnknownTreeChild { class: String, reference: String },
     /// A child reference appears twice in the tree of a presentation.
@@ -969,6 +1068,69 @@ impl fmt::Display for ConfigError {
                 f,
                 "presentation of `{class}`: label `{path}` is a boolean, which cannot name an \
                  object"
+            ),
+            ConfigError::LabelPathOrText { class } => write!(
+                f,
+                "presentation of `{class}`: the label declares either an attribute (`path`) or a \
+                 template (`text`), exactly one of them"
+            ),
+            ConfigError::UnknownTemplateAttribute {
+                class,
+                key,
+                lang,
+                path,
+            } => write!(
+                f,
+                "presentation of `{class}`: template `{key}` ({lang}): `{path}` is not an \
+                 attribute of `{class}`"
+            ),
+            ConfigError::BooleanTemplateAttribute {
+                class,
+                key,
+                lang,
+                path,
+            } => write!(
+                f,
+                "presentation of `{class}`: template `{key}` ({lang}): `{path}` is a boolean, \
+                 which cannot name an object"
+            ),
+            ConfigError::InvalidTemplate {
+                class,
+                key,
+                lang,
+                text,
+            } => write!(
+                f,
+                "presentation of `{class}`: template `{key}` ({lang}): `{text}` has a lone brace \
+                 or an empty name (a brace is written `{{{{` or `}}}}`)"
+            ),
+            ConfigError::UnknownFeature { class, path } => write!(
+                f,
+                "presentation of `{class}`: feature `{path}` is not an attribute of `{class}`"
+            ),
+            ConfigError::DuplicateFeature { class, path } => write!(
+                f,
+                "presentation of `{class}`: feature `{path}` is described twice"
+            ),
+            ConfigError::FeatureValuesType { class, path } => write!(
+                f,
+                "presentation of `{class}`: feature `{path}`: values shown by a text apply only \
+                 to an integer, a decimal, a date or a date-time"
+            ),
+            ConfigError::InvalidFeatureValue { class, path, value } => write!(
+                f,
+                "presentation of `{class}`: feature `{path}`: `{value}` is not a value of its \
+                 type (expected a number with a point, a date `yyyy-MM-dd` or a date-time with \
+                 its offset)"
+            ),
+            ConfigError::DuplicateFeatureValue { class, path, value } => write!(
+                f,
+                "presentation of `{class}`: feature `{path}`: the value `{value}` is cited twice"
+            ),
+            ConfigError::DuplicateValueText { class, path, lang } => write!(
+                f,
+                "presentation of `{class}`: feature `{path}`: two values have the same text in \
+                 `{lang}`"
             ),
             ConfigError::UnknownTreeChild { class, reference } => write!(
                 f,

@@ -2,22 +2,24 @@
 //! of references and the titles).
 //!
 //! It is declared by the presentation of the class of the object (`label`), or of its nearest
-//! super class that has a presentation: the value of one attribute, formatted as in a cell of a
-//! table. Without a label declared, or when the attribute has no value, the label of the class.
+//! super class that declares a label: the value of one attribute, formatted as in a cell of a
+//! table, or a template whose attributes are formatted in the same way. Without a label
+//! declared, when the attribute has no value, or when no attribute of the template has one, the
+//! label of the class.
 //!
 //! [`ObjectLabels`] prepares one rule per class, once, at the creation of the widget and at
 //! each change of language: the label of a visible node is then a read and a formatting, with
 //! no lookup of a label. Like a `Map<EClass, ILabelProvider>` whose providers are computed when
-//! the application opens.
+//! the application opens. A template was parsed and checked by `ortelia-config` when the
+//! application opened: here it is only a list of texts and attributes.
 
-use ortelia_config::CheckedApp;
+use ortelia_config::{CheckedApp, CheckedLabel, CheckedPiece};
 use ortelia_model::metamodel::{AttrId, ClassId, Model};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::value::Value;
 
-use crate::format::{Conventions, ValueFormat};
+use crate::format::{Conventions, ValueFormat, one_line};
 use crate::labels::LabelLookup;
-use crate::nearest_presentation;
 
 /// How the objects of one class are named.
 #[derive(Debug, Clone)]
@@ -28,8 +30,23 @@ enum LabelRule {
         format: ValueFormat,
         class_label: String,
     },
-    /// The label of the class.
+    /// The texts and the values of a template, in the current language, concatenated; an
+    /// attribute without a value gives an empty text. The template cites at least one attribute;
+    /// `class_label` when none has a value.
+    Template {
+        pieces: Vec<RulePiece>,
+        class_label: String,
+    },
+    /// The same text for every object: the label of the class, or the `#key#` of a template
+    /// without a text in the current language.
     Class(String),
+}
+
+/// A piece of a template, ready to be rendered.
+#[derive(Debug, Clone)]
+enum RulePiece {
+    Text(String),
+    Attribute { attr: AttrId, format: ValueFormat },
 }
 
 /// The labels of the objects of a set of classes, in one language.
@@ -44,8 +61,9 @@ pub(crate) struct ObjectLabels {
 
 impl ObjectLabels {
     /// The labels of the objects of `classes`, in the language of `lookup`. The keys missing in
-    /// this language are gathered by `lookup`: the label of each class, and the labels of the
-    /// literals of each attribute of a label that is an enum.
+    /// this language are gathered by `lookup`: the label of each class, the key of each
+    /// template, the labels of the literals of each attribute of a label that is an enum, and
+    /// the texts of the values described of each attribute of a label.
     pub(crate) fn new(
         app: &CheckedApp,
         model: &Model,
@@ -68,23 +86,68 @@ impl ObjectLabels {
         lookup: &mut LabelLookup<'_>,
     ) {
         let conventions = Conventions::of(lookup.lang());
+        // The format of an attribute of `class`, as in a cell: the default pattern of the
+        // language for a date, the labels of the literals of an enum, the texts of the values
+        // described by the attribute.
+        let format_of = |class: ClassId, attr: AttrId, lookup: &mut LabelLookup<'_>| ValueFormat {
+            conventions,
+            pattern: None,
+            literals: lookup.literals(model.attribute(attr).attr_type()),
+            texts: lookup.value_texts(app.feature_of(model, class, attr)),
+        };
+        // The position of the current language among the languages of the application, where
+        // the texts of a template are.
+        let lang_index = app.languages.iter().position(|l| l == lookup.lang());
         let mut rules = vec![None; model.classes().len()];
         for &class in &self.classes {
-            let class_label = lookup.key(model.class(class).name());
-            let label = nearest_presentation(app, model, class).and_then(|p| p.label);
-            rules[class.index()] = Some(match label {
-                Some(attr) => LabelRule::Attribute {
+            // Looked up only for a rule that may show it: a key missing there but never shown
+            // is not reported.
+            let class_label = |lookup: &mut LabelLookup<'_>| lookup.key(model.class(class).name());
+            let rule = match app.label_of(model, class) {
+                None => LabelRule::Class(class_label(lookup)),
+                Some(&CheckedLabel::Attribute(attr)) => LabelRule::Attribute {
                     attr,
-                    format: ValueFormat {
-                        conventions,
-                        // The default pattern of the language for a date.
-                        pattern: None,
-                        literals: lookup.literals(model.attribute(attr).attr_type()),
-                    },
-                    class_label,
+                    format: format_of(class, attr, lookup),
+                    class_label: class_label(lookup),
                 },
-                None => LabelRule::Class(class_label),
-            });
+                Some(CheckedLabel::Template(template)) => {
+                    let pieces = lang_index.and_then(|i| template.by_language[i].as_ref());
+                    match pieces {
+                        // No text in this language: `#key#`, and the key is missing.
+                        None => LabelRule::Class(lookup.key(&template.key)),
+                        // No attribute: the same text for every object, and the label of the
+                        // class is never shown.
+                        Some(pieces)
+                            if !pieces
+                                .iter()
+                                .any(|p| matches!(p, CheckedPiece::Attribute(_))) =>
+                        {
+                            let text: String = pieces
+                                .iter()
+                                .map(|piece| match piece {
+                                    CheckedPiece::Text(text) => one_line(text),
+                                    CheckedPiece::Attribute(_) => String::new(),
+                                })
+                                .collect();
+                            LabelRule::Class(text.trim().to_owned())
+                        }
+                        Some(pieces) => LabelRule::Template {
+                            pieces: pieces
+                                .iter()
+                                .map(|piece| match piece {
+                                    CheckedPiece::Text(text) => RulePiece::Text(one_line(text)),
+                                    &CheckedPiece::Attribute(attr) => RulePiece::Attribute {
+                                        attr,
+                                        format: format_of(class, attr, lookup),
+                                    },
+                                })
+                                .collect(),
+                            class_label: class_label(lookup),
+                        },
+                    }
+                }
+            };
+            rules[class.index()] = Some(rule);
         }
         self.rules = rules;
     }
@@ -101,6 +164,30 @@ impl ObjectLabels {
                 Value::Unset => class_label.clone(),
                 value => format.text(value, false),
             },
+            Some(LabelRule::Template {
+                pieces,
+                class_label,
+            }) => {
+                let mut label = String::new();
+                let mut any_value = false;
+                for piece in pieces {
+                    match piece {
+                        RulePiece::Text(text) => label.push_str(text),
+                        RulePiece::Attribute { attr, format } => match store.get(obj, *attr) {
+                            Value::Unset => {}
+                            value => {
+                                any_value = true;
+                                label.push_str(&format.text(value, false));
+                            }
+                        },
+                    }
+                }
+                if !any_value {
+                    class_label.clone()
+                } else {
+                    label.trim().to_owned()
+                }
+            }
             Some(LabelRule::Class(label)) => label.clone(),
             // A class the widget does not show: its name, as it is.
             None => store.model().class(class).name().to_owned(),

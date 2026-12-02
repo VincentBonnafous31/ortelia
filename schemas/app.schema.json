@@ -282,15 +282,15 @@
       ]
     },
     "PresentationDef": {
-      "description": "The presentation of a class: how its objects are shown.",
+      "description": "The presentation of a class: how its objects are shown. Each section (`label`, `table`,\n`form`, `tree`) is taken from the nearest class that declares it: the class itself, then its\nsuper classes, the nearest first.",
       "type": "object",
       "properties": {
         "class": {
-          "description": "The name of the class. A subclass without presentation takes the one of its nearest\nsuper class.",
+          "description": "The name of the class.",
           "type": "string"
         },
         "label": {
-          "description": "The text that names an object of the class, in a tree. Without it, the label of the\nclass.",
+          "description": "The text that names an object of the class, in a tree. Declared by no class: the label\nof the class.",
           "anyOf": [
             {
               "$ref": "#/definitions/LabelDef"
@@ -301,7 +301,7 @@
           ]
         },
         "table": {
-          "description": "The table of the objects of the class. Without it, the columns are the attributes of the\nclass, in the order of the model.",
+          "description": "The table of the objects of the class. Declared by no class: the columns are the\nattributes of the class, in the order of the model.",
           "anyOf": [
             {
               "$ref": "#/definitions/TableDef"
@@ -312,7 +312,7 @@
           ]
         },
         "form": {
-          "description": "The form of an object of the class. Without it, one field per attribute, in the order of\nthe model.",
+          "description": "The form of an object of the class. Declared by no class: one field per attribute, in the\norder of the model.",
           "anyOf": [
             {
               "$ref": "#/definitions/FormDef"
@@ -323,7 +323,7 @@
           ]
         },
         "tree": {
-          "description": "The children of an object of the class in a tree. Without it, the objects of all the\ncontainment references of the class, in the order of the model.",
+          "description": "The children of an object of the class in a tree. Declared by no class: the objects of\nall the containment references of the class, in the order of the model.",
           "anyOf": [
             {
               "$ref": "#/definitions/TreeDef"
@@ -332,6 +332,13 @@
               "type": "null"
             }
           ]
+        },
+        "features": {
+          "description": "The descriptions of attributes of the class, one entry per attribute. For each\nattribute, the class takes the entry of the nearest class that describes it, the class\nitself then its super classes, as a whole. An attribute described by no class can be\nedited, and all its values are formatted.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/FeatureDef"
+          }
         }
       },
       "additionalProperties": false,
@@ -340,18 +347,27 @@
       ]
     },
     "LabelDef": {
-      "description": "The label of the objects of a class: the value of one of its attributes.",
+      "description": "The label of the objects of a class: the value of one of its attributes (`path`), or a\ntemplate (`text`), exactly one of the two.",
       "type": "object",
       "properties": {
         "path": {
           "description": "The name of an attribute of the class, inherited ones included, not a boolean. An object\nwithout a value for it is named by the label of its class.",
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "text": {
+          "description": "The key of a template in `labels`: a text where `{name}` stands for the value of the\nattribute `name` of the class, inherited ones included, not a boolean; `{{` and `}}`\nwrite a brace. An object without a value for any attribute of its template is named by\nthe label of its class.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "path"
-      ]
+      "additionalProperties": false
     },
     "TableDef": {
       "description": "The table of a class: its columns and its initial sort.",
@@ -873,6 +889,54 @@
         "reference"
       ]
     },
+    "FeatureDef": {
+      "description": "The description of an attribute of a class: whether its field can be edited, and the stored\nvalues shown by a text.",
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "The name of an attribute of the class, inherited ones included, described once by the\npresentation.",
+          "type": "string"
+        },
+        "editable": {
+          "description": "`false`: the field of the attribute is disabled in every form of the class. `true` by\ndefault.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "values": {
+          "description": "Stored values shown by a text, in the cells of a table, the fields of a form and the\nlabels of objects; typing this text in a field gives the value. Only for an integer, a\ndecimal, a date or a date-time.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ValueTextDef"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ]
+    },
+    "ValueTextDef": {
+      "description": "A stored value shown by a text.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "description": "The value, in the form of the data files: a number written with a point (`-1`, `1.5`),\na date `yyyy-MM-dd`, a date-time RFC 3339 with its offset.",
+          "type": "string"
+        },
+        "label": {
+          "description": "The key of its text in `labels`, distinct in each language from the texts of the other\nvalues of the attribute, spaces around and case ignored.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "label"
+      ]
+    },
     "WindowDef": {
       "description": "The main window.",
       "type": "object",
@@ -1062,7 +1126,7 @@
               "const": "Form"
             },
             "class": {
-              "description": "The name of the class whose objects the form shows, abstract or not. The form is the one\nof its presentation, or of its nearest super class that has one, or else one field per\nattribute. Without it, the form of the class of the object shown.",
+              "description": "The name of the class whose objects the form shows, abstract or not. The form is the one\ndeclared by the class, or by its nearest super class that declares one, or else one field\nper attribute. Without it, the form of the class of the object shown.",
               "type": [
                 "string",
                 "null"

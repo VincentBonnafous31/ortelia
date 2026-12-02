@@ -2,8 +2,8 @@
 //! copy of its values.
 //!
 //! [`FormView`] is built at the opening, and again at each change of language: the form of the
-//! presentation of the class (or of its nearest super class that has a presentation), or else
-//! one field per attribute; the defaults resolved by `ortelia-config`, the labels looked up, the
+//! presentation of the class (or of its nearest super class that declares a form), or else one
+//! field per attribute; the defaults resolved by `ortelia-config`, the labels looked up, the
 //! cells placed in their [`Grid`]. At each frame, only the values of the object shown are read,
 //! by [`FormRef`].
 //!
@@ -27,11 +27,11 @@ use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::value::Value;
 
+use crate::Intent;
 use crate::broker::Event;
 use crate::format::{Conventions, Read, ValueFormat, default_align, is_reversible};
 use crate::grid::{CellSpec, Grid};
 use crate::labels::{LabelLookup, with_unit};
-use crate::{Intent, nearest_presentation};
 
 /// The state of a form view: its forms, built at the opening, the object it shows, and the
 /// working copy of its values.
@@ -166,8 +166,12 @@ pub struct FieldCell {
     /// The alignment of its text: that of the type of its attribute, as in a table.
     align: Align,
     /// The pattern of a date (that of the widget if it is reversible, else none: the default
-    /// of the language), the labels of the literals of an enum.
+    /// of the language), the labels of the literals of an enum, the texts of the values
+    /// described.
     format: ValueFormat,
+    /// `false`: the description of the attribute makes its field read-only, in every form of
+    /// the class.
+    editable: bool,
 }
 
 impl FieldCell {
@@ -318,6 +322,24 @@ impl FormView {
     /// by a [`FormIntent::Resolve`] that applies.
     pub(crate) fn apply(&mut self, intent: FormIntent, document: &mut Document) {
         let store = document.store();
+        // A disabled widget emits nothing, but the presentation does not rely on the interface:
+        // an intent that would change a read-only field, or a field the form does not show, or
+        // open its calendar, is ignored.
+        let target = match &intent {
+            FormIntent::Type { attr, .. }
+            | FormIntent::Commit { attr }
+            | FormIntent::Set { attr, .. }
+            | FormIntent::OpenCalendar { attr } => Some(*attr),
+            _ => None,
+        };
+        if let Some(attr) = target
+            && self
+                .read(store)
+                .field(attr)
+                .is_none_or(|field| !field.editable)
+        {
+            return;
+        }
         match intent {
             FormIntent::Type { attr, text } => self.type_text(attr, text, store),
             FormIntent::Commit { attr } => {
@@ -488,17 +510,16 @@ impl FormView {
     }
 }
 
-/// The form of `class`: that of its presentation, or of its nearest super class that has one,
-/// or else the form deduced from the model.
+/// The form of `class`: that of its presentation, or of its nearest super class that declares
+/// one, or else the form deduced from the model.
 fn form_of(
     app: &CheckedApp,
     model: &Model,
     class: ClassId,
     lookup: &mut LabelLookup<'_>,
 ) -> FormGrid {
-    let presentation = nearest_presentation(app, model, class);
     let deduced;
-    let checked = match presentation.and_then(|p| p.form.as_ref()) {
+    let checked = match app.form_of(model, class) {
         Some(form) => form,
         None => {
             deduced = deduced_form(model, class);
@@ -506,6 +527,7 @@ fn form_of(
         }
     };
     let mut builder = Builder {
+        app,
         model,
         class,
         conventions: Conventions::of(lookup.lang()),
@@ -538,6 +560,7 @@ fn deduced_form(model: &Model, class: ClassId) -> CheckedGrid {
 
 /// What the flattening of a checked grid needs.
 struct Builder<'a, 'b> {
+    app: &'a CheckedApp,
     model: &'a Model,
     class: ClassId,
     conventions: Conventions,
@@ -595,7 +618,8 @@ impl Builder<'_, '_> {
         with_unit(label, self.model.attribute(field.attr).unit())
     }
 
-    /// The widget of a field; the labels of the literals of an enum are looked up here.
+    /// The widget of a field; the labels of the literals of an enum and the texts of the values
+    /// described by the attribute are looked up here.
     fn field(&mut self, field: &CheckedField, label_cell: usize) -> FieldCell {
         let (kind, pattern) = match &field.widget {
             CheckedWidget::TextField => (FieldKind::TextField, None),
@@ -612,6 +636,7 @@ impl Builder<'_, '_> {
         // not be read back (`MMMM yyyy`, `dd/MM/yy`) gives way to that of the language.
         let with_time = kind == FieldKind::DateTimeField;
         let pattern = pattern.filter(|p| is_reversible(p, with_time));
+        let feature = self.app.feature_of(self.model, self.class, field.attr);
         FieldCell {
             attr: field.attr,
             attr_type,
@@ -622,7 +647,9 @@ impl Builder<'_, '_> {
                 conventions: self.conventions,
                 pattern,
                 literals: self.lookup.literals(attr_type),
+                texts: self.lookup.value_texts(feature),
             },
+            editable: feature.is_none_or(|f| f.editable),
         }
     }
 }
@@ -660,6 +687,12 @@ impl<'a> FormRef<'a> {
     /// `true` if the widgets can be edited: an object is shown.
     pub fn editable(&self) -> bool {
         self.object.is_some()
+    }
+
+    /// `true` if the widget of `field` can be edited: an object is shown, and the description
+    /// of its attribute does not make it read-only.
+    pub fn field_editable(&self, field: &FieldCell) -> bool {
+        self.editable() && field.editable
     }
 
     /// `true` if the copy differs from the object, or if the text being typed differs from the

@@ -74,16 +74,6 @@ pub(crate) fn object_at_path(
     Some(obj)
 }
 
-/// The presentation that applies to `class`: its own, or that of its nearest super class that has
-/// one. The same rule for the table and the form of a class.
-pub(crate) fn nearest_presentation<'a>(
-    app: &'a ortelia_config::CheckedApp,
-    model: &ortelia_model::metamodel::Model,
-    class: ortelia_model::metamodel::ClassId,
-) -> Option<&'a ortelia_config::CheckedPresentation> {
-    app.presentation_of(model, class)
-}
-
 /// The title of the window when no application could be opened.
 const DEFAULT_TITLE: &str = "Ortelia";
 /// The initial size of the window, when `app.json` does not give it.
@@ -1246,7 +1236,11 @@ fn window_title(app: &ortelia_config::CheckedApp, lookup: &mut LabelLookup<'_>) 
 #[cfg(test)]
 mod error_message_tests;
 #[cfg(test)]
+mod feature_tests;
+#[cfg(test)]
 mod language_tests;
+#[cfg(test)]
+mod model_editor_tests;
 #[cfg(test)]
 mod saving_tests;
 #[cfg(test)]

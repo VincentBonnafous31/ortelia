@@ -200,7 +200,7 @@ fn inherited(presentations: &str) -> TempDir {
         { "name": "Employe", "superClass": "Personne",
           "attributes": [ { "name": "matricule", "type": "Int" } ] } ] } ] }"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.11", "id": "e", "name": "E", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.12", "id": "e", "name": "E", "languages": ["fr"],
              "model": {{ "files": ["m.model.json"], "root": "Racine" }},
              "presentations": {presentations},
              "window": {{ "content": {{ "_type_": "View", "id": "proprietes",
@@ -209,8 +209,9 @@ fn inherited(presentations: &str) -> TempDir {
     folder(&[("app.json", &app), ("m.model.json", model)])
 }
 
-/// Scenario "Formulaire hérité"; a presentation of the subclass without form gives the form
-/// deduced from the model, as for a table.
+/// Scenarios "Formulaire hérité" and "Formulaire hérité malgré une présentation sans
+/// formulaire": a presentation of the subclass without form does not hide the form of the super
+/// class.
 #[test]
 fn inherited_form() {
     let dir = inherited(
@@ -230,8 +231,20 @@ fn inherited_form() {
     let dir = inherited(
         r#"[ { "class": "Personne", "form": { "elements": [
                { "_type_": "Field", "path": "prenom" } ] } },
-             { "class": "Employe" } ]"#,
+             { "class": "Employe", "table": { "columns": [ { "path": "matricule" } ] } } ]"#,
     );
+    let state = open_dir(&dir);
+    let fields: Vec<String> = describe(
+        form(&state, "proprietes").form().expect("a form"),
+        model(&state),
+    )
+    .into_iter()
+    .filter_map(|(what, ..)| what.contains(':').then_some(what))
+    .collect();
+    assert_eq!(fields, ["prenom:TextField"]);
+
+    // Declared by no class: deduced from the model, inherited attributes first.
+    let dir = inherited(r#"[ { "class": "Employe" } ]"#);
     let state = open_dir(&dir);
     let fields: Vec<String> = describe(
         form(&state, "proprietes").form().expect("a form"),

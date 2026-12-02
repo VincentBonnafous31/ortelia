@@ -1,4 +1,4 @@
-//! Tests of the actions of `app.json` (specification `app-config`, format 0.11): their reading,
+//! Tests of the actions of `app.json` (specification `app-config`, format 0.12): their reading,
 //! their check against the model and against the widgets that cite them, their shortcuts.
 
 use std::sync::Arc;
@@ -321,7 +321,7 @@ fn network_errors(keys: Value) -> Vec<ConfigError> {
     for (key, value) in keys.as_object().expect("object") {
         action[key] = value.clone();
     }
-    let app = json!({ "formatVersion": "0.11", "id": "r", "name": "R", "languages": ["fr"],
+    let app = json!({ "formatVersion": "0.12", "id": "r", "name": "R", "languages": ["fr"],
         "model": { "files": ["reseau.model.json"], "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -354,7 +354,7 @@ fn abstract_class_created() {
                              "owner": "Station", "reference": "equipements",
                              "class": "Thermometre" });
     action["shortcut"] = json!("Insert");
-    let app = json!({ "formatVersion": "0.11", "id": "r", "name": "R", "languages": ["fr"],
+    let app = json!({ "formatVersion": "0.12", "id": "r", "name": "R", "languages": ["fr"],
         "model": { "files": ["reseau.model.json"], "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -480,6 +480,41 @@ fn reference_not_shown_by_the_tree() {
     app["presentations"][1]["tree"] = json!({ "children": [] });
     assert_single(
         &errors(&app),
+        ConfigError::TreeActionHidden {
+            view: "arbre".into(),
+            action: "ajouter-personne".into(),
+        },
+        &["arbre", "ajouter-personne"],
+    );
+}
+
+/// Scenario "Arbre déclaré par la classe mère": the presentation of `Annuaire`, which declares
+/// only a table, does not hide the tree of `Conteneur`, its super class.
+#[test]
+fn tree_declared_by_the_super_class() {
+    let mut model: Value =
+        serde_json::from_str(&example("annuaire/annuaire.model.json")).expect("JSON");
+    let classes = model["packages"][0]["classes"]
+        .as_array_mut()
+        .expect("classes");
+    classes.push(json!({ "name": "Conteneur",
+                         "attributes": [ { "name": "titre", "type": "String" } ] }));
+    let annuaire = classes
+        .iter_mut()
+        .find(|c| c["name"] == "Annuaire")
+        .expect("Annuaire");
+    annuaire["superClass"] = json!("Conteneur");
+    let model = compile(&model.to_string());
+
+    let mut app = directory();
+    app["presentations"][1] = json!({ "class": "Annuaire",
+        "table": { "columns": [ { "path": "titre" } ] } });
+    app["presentations"]
+        .as_array_mut()
+        .expect("presentations")
+        .push(json!({ "class": "Conteneur", "tree": { "children": [] } }));
+    assert_single(
+        &check_with(&app, &model).expect_err("errors"),
         ConfigError::TreeActionHidden {
             view: "arbre".into(),
             action: "ajouter-personne".into(),

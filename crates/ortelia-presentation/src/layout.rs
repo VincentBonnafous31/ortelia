@@ -113,7 +113,7 @@ impl LayoutNode {
     ) {
         for view in self.views_mut() {
             match &mut view.content {
-                ViewContent::Table(table) => table.relabel(model, lookup),
+                ViewContent::Table(table) => table.relabel(app, model, lookup),
                 ViewContent::Form(form) => form.relabel(app, model, store, lookup),
                 ViewContent::Tree(tree) => tree.relabel(app, model, lookup),
                 ViewContent::Empty => {}

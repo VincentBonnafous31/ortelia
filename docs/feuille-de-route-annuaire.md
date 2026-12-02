@@ -191,7 +191,7 @@ L'incrément est découpé en deux changements OpenSpec :
 Contenu :
 - Édition dans le formulaire. **Fait** (changement `edition-formulaire`) :
   - le formulaire tient une copie de travail de l'objet montré, qui ne retient que les valeurs changées : un champ non modifié suit la révision du document ; boutons Appliquer et Annuler sous le formulaire, hors de sa zone de défilement, grisés tant que la copie est identique à l'objet ; Appliquer écrit les champs modifiés en une seule transaction, et la table se recalcule (tri, filtre) en gardant sa sélection ;
-  - les huit widgets de champ deviennent modifiables ; le texte d'un nombre, d'une date ou d'une date-heure est lu au départ du champ ou à Entrée, selon la langue (virgule ou point en français) et le motif du champ s'il est réversible, sinon celui de la langue ; un texte illisible revient à la valeur de la copie, sans message ; pas de validation (contraintes, incrément 9) ;
+  - les huit widgets de champ deviennent modifiables ; le texte d'un nombre, d'une date ou d'une date-heure est lu au départ du champ ou à Entrée, selon la langue (virgule ou point en français) et le motif du champ s'il est réversible, sinon celui de la langue ; un texte illisible revient à la valeur de la copie, sans message ; pas de validation (incréments 11 et 12) ;
   - calendrier propre à Ortelia, dans la langue courante : mois et année en listes, mois voisins, jour de la date marqué ; celui d'egui_extras est écarté, ses textes étant en anglais ;
   - une autre sélection reçue avec une copie modifiée ouvre la boîte « Modifications non appliquées » (Appliquer ou Abandonner), qu'Échap ne ferme pas ; la copie est gardée au changement de langue, abandonnée à la fermeture ;
   - captures `form`, `main_window` et `main_window_en` renouvelées, nouvelles captures `unapplied_changes` et `date_picker`.
@@ -243,7 +243,7 @@ Notés pour plus tard :
 
 ## Incrément 8 — Ajouter et supprimer une personne
 
-Jusqu'ici, on modifie les personnes du fichier, sans pouvoir en ajouter ni en retirer. On ajoute les deux actions, depuis la table et depuis l'arbre. Ce sont les premières actions qui changent la structure des données : l'éditeur de modèles (incrément 9) s'en servira pour créer et supprimer packages, classes et attributs.
+Jusqu'ici, on modifie les personnes du fichier, sans pouvoir en ajouter ni en retirer. On ajoute les deux actions, depuis la table et depuis l'arbre. Ce sont les premières actions qui changent la structure des données : l'éditeur de modèles (application 2) s'en servira pour créer et supprimer packages, classes et attributs.
 
 Contenu :
 - **Ajouter une personne** depuis la table (dans sa liste) ou depuis l'arbre (sur l'annuaire) : la personne créée est sélectionnée, montrée dans le formulaire, prête à être renseignée.

@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.11",
+  "formatVersion": "0.12",
   "id": "annuaire",
   "name": "Annuaire des personnes",
   "languages": ["fr", "en"],
