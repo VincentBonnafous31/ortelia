@@ -204,11 +204,15 @@ La présentation SHALL indiquer, pour chaque ligne affichée de l'arbre, si son 
 - **THEN** la deuxième et la quatrième ligne sont sélectionnées, et les autres ne le sont pas
 
 ### Requirement: Affichage du view-model de l'arbre
-L'interface SHALL afficher chaque ligne fournie par la présentation : son libellé, en retrait selon sa profondeur, précédé pour un nœud dépliable d'un triangle qui indique s'il est déplié (`⏷`) ou replié (`⏵`). Elle SHALL NOT calculer les enfants ni les libellés.
+L'interface SHALL afficher chaque ligne fournie par la présentation : en retrait selon sa profondeur, un triangle pour un nœud dépliable, qui indique s'il est déplié (`⏷`) ou replié (`⏵`), puis l'icône de la ligne et ses décorations s'il y en a, puis son libellé. Une ligne sans icône SHALL NOT réserver de place pour elle. Elle SHALL NOT calculer les enfants, les libellés ni les icônes.
 
 #### Scenario: Arbre de l'annuaire affiché
 - **WHEN** dans un test sans écran, l'application de `examples/annuaire` dessine une image
 - **THEN** les lignes `Racine`, `Annuaire` et `Dupont` sont présentes dans l'arbre, `Dupont` plus en retrait que `Annuaire`, lui-même plus en retrait que `Racine`, et les triangles de `Racine` et `Annuaire` indiquent qu'ils sont dépliés
+
+#### Scenario: Icônes affichées
+- **WHEN** dans un test sans écran, l'application de `examples/annuaire` dessine une image
+- **THEN** les lignes `Annuaire` et `Dupont` de l'arbre contiennent chacune une image, à gauche de leur libellé, et la ligne `Racine` n'en contient pas
 
 ### Requirement: Interactions de l'arbre traduites en intentions
 L'interface SHALL traduire un clic sur une ligne en demande de sélection de cette ligne, avec l'indication de Ctrl et de Maj ; un clic sur un triangle, ou un double-clic sur une ligne, en demande de déplier ou de replier son nœud ; et, quand l'arbre a le focus, les quatre flèches en demandes de ligne précédente, de ligne suivante, de flèche gauche et de flèche droite. Un clic sur un triangle MUST NOT demander de sélection.
@@ -267,3 +271,14 @@ Dans l'annuaire, la sélection d'une seule personne dans l'arbre SHALL l'affiche
 #### Scenario: Clic sur l'annuaire
 - **WHEN** dans un test sans écran, on clique sur la cellule `Dupont` de la table, puis sur la ligne `Annuaire` de l'arbre
 - **THEN** à l'image suivante, le champ de texte de libellé `Nom` est vide, et aucune ligne de la table n'est surlignée
+
+### Requirement: Icône d'un nœud
+Chaque ligne de l'arbre SHALL fournir l'icône de son objet et ses décorations (voir `icons`), calculées à la lecture des lignes visibles, avec les valeurs de la révision courante du document, comme le libellé. Une ligne dont l'objet n'a ni icône ni décoration n'en fournit pas.
+
+#### Scenario: Icônes de l'annuaire
+- **WHEN** la présentation est créée, sans interface et sans état de session, pour `examples/annuaire`
+- **THEN** la ligne `Racine` n'a pas d'icône, la ligne `Annuaire` a l'icône `annuaire`, et la ligne `Dupont` l'icône `personne`
+
+#### Scenario: Icône à jour
+- **WHEN** dans l'éditeur de modèles, la ligne `Attribut prenom : String` a l'icône `attribut` sans décoration, puis une transaction du document met sa borne supérieure à -1
+- **THEN** à la lecture suivante des lignes, la ligne a l'icône `attribut`, décorée de `multiple`

@@ -1,0 +1,94 @@
+# icons Specification
+
+## Purpose
+
+Montrer le genre et l'état d'un objet par une icône : icônes SVG déclarées dans `app.json`, lues et vérifiées à l'ouverture, icône d'un objet choisie par la présentation de sa classe (icône par défaut, règles et décorations dans un coin) avec les valeurs courantes du document, et dessinée nette à toute échelle.
+
+## Requirements
+
+### Requirement: Icônes de l'application
+`app.json` SHALL déclarer les icônes de l'application dans une liste `icons` optionnelle : chaque icône a un identifiant (`id`) et un fichier SVG (`file`), relatif au dossier de `app.json`. Deux icônes MUST NOT avoir le même identifiant. Une icône est citée par son identifiant dans la section `icon` d'une présentation (voir `class-presentations`).
+
+#### Scenario: Icônes de l'annuaire
+- **WHEN** le système lit `examples/annuaire/app.json`
+- **THEN** il obtient les icônes `annuaire`, de fichier `icons/annuaire.svg`, et `personne`, de fichier `icons/personne.svg`
+
+#### Scenario: Identifiant en double
+- **WHEN** `icons` contient deux icônes d'identifiant `personne`
+- **THEN** la vérification échoue avec une erreur qui cite `personne`
+
+#### Scenario: Icône inconnue
+- **WHEN** la section `icon` de la présentation de `Personne` cite l'icône `persone`, absente de `icons`
+- **THEN** la vérification échoue avec une erreur qui cite `persone` et la classe `Personne`
+
+#### Scenario: Icône inutilisée
+- **WHEN** `icons` contient l'icône `station`, qu'aucune présentation ne cite
+- **THEN** l'application s'ouvre, avec un avertissement qui cite `station`
+
+### Requirement: Fichiers d'icônes lus à l'ouverture
+À l'ouverture d'une application, le système SHALL lire le fichier de chaque icône déclarée et l'analyser comme un SVG. Un fichier absent ou illisible, ou un contenu qui n'est pas un SVG valide, MUST faire échouer l'ouverture avec une erreur qui cite l'icône et le fichier. Les erreurs de toutes les icônes MUST être rassemblées. Les octets lus SHALL être gardés pour le dessin : aucun fichier d'icône n'est relu après l'ouverture.
+
+#### Scenario: Icônes de l'annuaire lues
+- **WHEN** on ouvre `examples/annuaire`
+- **THEN** l'ouverture réussit, et l'application a les octets des icônes `annuaire` et `personne`
+
+#### Scenario: Fichier absent
+- **WHEN** sur une copie de l'annuaire dans un dossier temporaire, le fichier `icons/personne.svg` est supprimé, puis l'application est ouverte
+- **THEN** l'ouverture échoue avec une erreur qui cite `personne` et `icons/personne.svg`
+
+#### Scenario: SVG illisible
+- **WHEN** sur une copie de l'annuaire dans un dossier temporaire, le fichier `icons/personne.svg` contient `pas du svg`, et le fichier `icons/annuaire.svg` est supprimé, puis l'application est ouverte
+- **THEN** l'ouverture échoue avec deux erreurs, l'une qui cite `personne`, l'autre qui cite `annuaire`
+
+### Requirement: Icône d'un objet
+L'icône d'un objet SHALL être calculée par la section `icon` de la présentation qui vaut pour sa classe (voir `class-presentations`), avec les valeurs courantes du document : l'icône de la première règle (`rules`) dont la condition est vraie, sinon l'icône par défaut (`default`), sinon aucune icône. Un objet dont la classe n'a pas de section `icon` n'a pas d'icône.
+
+#### Scenario: Icône par défaut
+- **WHEN** dans `examples/annuaire`, on demande l'icône de la personne `Dupont`
+- **THEN** c'est l'icône `personne`, sans décoration
+
+#### Scenario: Première règle vraie
+- **WHEN** la section `icon` de `Class` a pour défaut `classe`, et pour règles `abstract` égal à `true` donne `classe-abstraite`, puis `name` absent donne `classe-sans-nom`, et que la classe montrée est abstraite et a un nom
+- **THEN** son icône est `classe-abstraite`
+
+#### Scenario: Aucune règle vraie
+- **WHEN** la même section, pour une classe concrète qui a un nom
+- **THEN** son icône est `classe`
+
+#### Scenario: Règles sans défaut
+- **WHEN** une section `icon` n'a que la règle `abstract` égal à `true` donne `classe-abstraite`, pour une classe concrète
+- **THEN** l'objet n'a pas d'icône
+
+#### Scenario: Classe sans section
+- **WHEN** dans `examples/annuaire`, on demande l'icône de l'objet `Racine`
+- **THEN** il n'a pas d'icône
+
+#### Scenario: Valeur modifiée
+- **WHEN** une classe concrète a l'icône `classe`, puis une transaction du document met son attribut `abstract` à `true`
+- **THEN** à la révision suivante, son icône est `classe-abstraite`
+
+### Requirement: Décorations d'une icône
+Chaque décoration (`decorations`) de la section `icon` dont la condition est vraie SHALL ajouter son icône à celle de l'objet, dans son coin (`corner` : `topLeft`, `topRight`, `bottomLeft` ou `bottomRight`, `bottomRight` par défaut), dans l'ordre de la section. Les décorations SHALL s'appliquer même quand l'objet n'a pas d'icône de base.
+
+#### Scenario: Attribut multiple
+- **WHEN** la section `icon` de `Attribute` a pour défaut `attribut` et la décoration `multiple` dans le coin `bottomRight`, de condition `upperBound` égal à -1 ou supérieur à 1, et que l'attribut montré a `upperBound` -1
+- **THEN** son icône est `attribut`, décorée de `multiple` en bas à droite
+
+#### Scenario: Attribut simple
+- **WHEN** la même section, pour un attribut sans `upperBound`
+- **THEN** son icône est `attribut`, sans décoration
+
+#### Scenario: Deux décorations
+- **WHEN** deux décorations sont vraies, `multiple` en bas à droite puis `obligatoire` en haut à gauche
+- **THEN** l'icône porte les deux décorations, dans cet ordre
+
+### Requirement: Dessin d'une icône
+L'interface SHALL dessiner une icône à la taille d'une ligne de texte (16 points), et chaque décoration plus petite, dans son coin de l'icône, par-dessus elle et dans l'ordre de la présentation. Le SVG SHALL être tramé à la résolution de l'écran, pour rester net à toute échelle. Une icône SHALL être dessinée dès la première image où elle paraît. L'interface MUST NOT calculer quelle icône montrer : elle dessine celles que donne la présentation.
+
+#### Scenario: Icône dans la première image
+- **WHEN** dans un test sans écran, l'application de `examples/annuaire` dessine sa première image
+- **THEN** la ligne `Dupont` de l'arbre contient une image, à gauche de son libellé
+
+#### Scenario: Icône nette à l'échelle 2
+- **WHEN** l'application de `examples/model-editor` est rendue à l'échelle 2
+- **THEN** l'icône est tramée à 32 pixels de côté
