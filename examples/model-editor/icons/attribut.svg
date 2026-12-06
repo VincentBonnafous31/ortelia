@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- An attribute: a round token. Drawn for Ortelia. -->
+  <circle cx="8" cy="8" r="5.5" fill="#6fa8dc" stroke="#1f4e79"/>
+  <circle cx="8" cy="8" r="2" fill="#1f4e79"/>
+</svg>

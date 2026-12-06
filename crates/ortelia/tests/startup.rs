@@ -177,6 +177,11 @@ mod without_display {
         for file in ["app.json", "annuaire.model.json", "personnes.json"] {
             fs::copy(annuaire().join(file), app.join(file)).unwrap();
         }
+        fs::create_dir(app.join("icons")).unwrap();
+        for entry in fs::read_dir(annuaire().join("icons")).unwrap() {
+            let path = entry.unwrap().path();
+            fs::copy(&path, app.join("icons").join(path.file_name().unwrap())).unwrap();
+        }
         let logs = temp.path().join("logs");
         let mut command = ortelia_without_display();
         command.arg(&app).env("ORTELIA_LOG_DIR", &logs);

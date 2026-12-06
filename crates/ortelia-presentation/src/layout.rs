@@ -74,11 +74,9 @@ impl LayoutNode {
                 &view.id,
                 ViewContent::Table(Box::new(TableView::new(app, view, model, lookup))),
             )),
-            CheckedContent::View(CheckedView::Form { id, class }) => {
-                LayoutNode::View(ViewNode::new(
-                    id,
-                    ViewContent::Form(Box::new(FormView::new(app, id, *class, model, lookup))),
-                ))
+            CheckedContent::View(CheckedView::Form { id, class, banner }) => {
+                let form = FormView::new(app, id, *class, *banner, model, lookup);
+                LayoutNode::View(ViewNode::new(id, ViewContent::Form(Box::new(form))))
             }
             CheckedContent::View(CheckedView::Empty { id }) => {
                 LayoutNode::View(ViewNode::new(id, ViewContent::Empty))

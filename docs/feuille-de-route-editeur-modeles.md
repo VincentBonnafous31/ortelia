@@ -8,7 +8,7 @@ Ses données sont des fichiers de modèle ; son modèle est le métamodèle (`ex
 
 | Inc. | Contenu | Essai technique en début d'incrément |
 |---|---|---|
-| 9 | Lisibilité de l'arbre et du formulaire | icônes, au début du second changement |
+| 9 | Lisibilité de l'arbre et du formulaire (terminé) | icônes, au début du second changement (`docs/essais/icones.md`) |
 | 10 | Références non contenantes | — |
 | 11 | Fichiers et validation | — |
 | 12 | Contraintes | S2 : langage d'expressions |
@@ -33,7 +33,7 @@ Le contenu prévu pour l'ancien incrément 9 (actions dans l'arbre, formulaire d
 
 ---
 
-## Incrément 9 — Lisibilité de l'arbre et du formulaire
+## Incrément 9 — Lisibilité de l'arbre et du formulaire (terminé)
 
 Deux changements OpenSpec : `libelles-et-descripteurs`, puis `icones`.
 
@@ -55,6 +55,8 @@ Deux changements OpenSpec : `libelles-et-descripteurs`, puis `icones`.
 - **Bandeau du formulaire** : l'icône et le libellé de l'objet montré, calculés comme dans l'arbre, avec les valeurs du document ; montré par défaut.
 
 **Fini quand** : dans l'arbre de l'éditeur, on distingue d'un coup d'œil un package, une classe, un énuméré, un attribut simple et un attribut multiple ; le formulaire montre l'objet dans son bandeau ; la version du format n'est pas modifiable ; une borne illimitée s'affiche `*`.
+
+**Rempli** (tests sans écran) : dans l'arbre de l'éditeur, le modèle, un package, une classe, un énuméré, un type de donnée, un attribut, une référence et un littéral ont chacun leur icône, une classe abstraite la sienne, et un attribut ou une référence multiple porte la décoration `*` ; le bandeau du formulaire montre l'icône et le libellé de l'objet sélectionné, dans la langue courante ; la version du format n'est pas modifiable ; une borne illimitée s'affiche `*` (`libelles-et-descripteurs`). `app.json` passe au format 0.13 (icônes, sections `icon`, conditions structurées, clé `banner`). L'essai technique des icônes est dans `docs/essais/icones.md`. L'incrément 9 est terminé.
 
 ---
 

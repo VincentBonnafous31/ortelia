@@ -4,6 +4,7 @@
 
 pub mod app;
 pub mod fs;
+pub mod icons;
 pub mod json;
 
 /// One example of each error, warning and diagnostic of this crate that can be shown, for the
@@ -33,6 +34,24 @@ pub fn message_samples() -> Vec<ortelia_model::message::UserMessage> {
         }
         .user_messages(&source_file),
     );
+    for kind in [
+        icons::IconErrorKind::Io {
+            kind: ErrorKind::NotFound,
+            message: "os error".to_owned(),
+        },
+        icons::IconErrorKind::InvalidSvg {
+            detail: "unknown token at 1:1".to_owned(),
+        },
+    ] {
+        samples.push(
+            icons::IconError {
+                id: "personne".to_owned(),
+                file: PathBuf::from("annuaire/icons/personne.svg"),
+                kind,
+            }
+            .user_message(),
+        );
+    }
     samples.push(
         SaveError {
             file: source_file.clone(),
@@ -42,4 +61,18 @@ pub fn message_samples() -> Vec<ortelia_model::message::UserMessage> {
         .user_message(),
     );
     samples
+}
+
+/// Copies the files of the folder `source` into the folder `target`, created if needed: for the
+/// tests that open a copy of an example, whose `app.json` cites the files of its `icons/`
+/// folder. Not recursive. Panics on an error, as a test does.
+#[cfg(any(test, feature = "test-support"))]
+pub fn copy_files(source: &std::path::Path, target: &std::path::Path) {
+    std::fs::create_dir_all(target).expect("create the folder");
+    let entries = std::fs::read_dir(source).unwrap_or_else(|e| panic!("{}: {e}", source.display()));
+    for entry in entries {
+        let path = entry.expect("entry").path();
+        let name = path.file_name().expect("file name");
+        std::fs::copy(&path, target.join(name)).expect("copy");
+    }
 }

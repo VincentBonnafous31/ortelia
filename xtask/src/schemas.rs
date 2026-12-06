@@ -118,6 +118,7 @@ mod tests {
                 "name",
                 "languages",
                 "labels",
+                "icons",
                 "model",
                 "sources",
                 "channels",
@@ -142,6 +143,13 @@ mod tests {
         assert_eq!(keys(channel), ["id"]);
         assert_eq!(channel["required"], serde_json::json!(["id"]));
         assert_eq!(channel["additionalProperties"], false);
+        let icon = &app["definitions"]["IconDef"];
+        assert_eq!(keys(icon), ["id", "file"]);
+        assert_eq!(icon["required"], serde_json::json!(["id", "file"]));
+        assert_eq!(icon["additionalProperties"], false);
+        for key in ["id", "file"] {
+            assert_eq!(icon["properties"][key]["type"], "string", "{key}");
+        }
     }
 
     /// Scenario "Actions polymorphes": each kind of action is an object whose `_type_` is a
@@ -313,7 +321,8 @@ mod tests {
         }
         optional_of(&tree["properties"]["expandLevels"], "integer");
         assert_eq!(table["properties"]["toolbar"]["items"]["type"], "string");
-        assert_eq!(keys(form), ["_type_", "class", "receive"]);
+        assert_eq!(keys(form), ["_type_", "class", "receive", "banner"]);
+        optional_of(&form["properties"]["banner"], "boolean");
         assert_eq!(form["required"], serde_json::json!(["_type_"]));
         assert_eq!(keys(empty), ["_type_"]);
         assert_eq!(empty["required"], serde_json::json!(["_type_"]));
@@ -391,7 +400,9 @@ mod tests {
         let presentation = &definitions["PresentationDef"];
         assert_eq!(
             keys(presentation),
-            ["class", "label", "table", "form", "tree", "features"]
+            [
+                "class", "label", "table", "form", "tree", "icon", "features"
+            ]
         );
         let optional_ref = |value: &Value| value["anyOf"][0]["$ref"].clone();
         let properties = &presentation["properties"];
@@ -453,6 +464,121 @@ mod tests {
         }
         for name in ["FeatureDef", "ValueTextDef"] {
             assert_eq!(definitions[name]["additionalProperties"], false, "{name}");
+        }
+    }
+
+    /// Scenario "Icône d'une présentation".
+    #[test]
+    fn icon_of_a_presentation() {
+        let app = schema("app.schema.json");
+        let definitions = &app["definitions"];
+        let icon = &definitions["PresentationDef"]["properties"]["icon"];
+        assert_eq!(icon["anyOf"][0]["$ref"], "#/definitions/IconSectionDef");
+        let section = &definitions["IconSectionDef"];
+        assert_eq!(keys(section), ["default", "rules", "decorations"]);
+        assert_eq!(section.get("required"), None);
+        let properties = &section["properties"];
+        assert_eq!(
+            properties["default"]["type"],
+            serde_json::json!(["string", "null"])
+        );
+        assert_eq!(
+            properties["rules"]["items"]["$ref"],
+            "#/definitions/IconRuleDef"
+        );
+        assert_eq!(
+            properties["decorations"]["items"]["$ref"],
+            "#/definitions/DecorationDef"
+        );
+        let rule = &definitions["IconRuleDef"];
+        assert_eq!(keys(rule), ["when", "icon"]);
+        assert_eq!(rule["required"], serde_json::json!(["when", "icon"]));
+        assert_eq!(
+            rule["properties"]["when"]["allOf"][0]["$ref"],
+            "#/definitions/ConditionDef"
+        );
+        assert_eq!(rule["properties"]["icon"]["type"], "string");
+        let decoration = &definitions["DecorationDef"];
+        assert_eq!(keys(decoration), ["when", "icon", "corner"]);
+        assert_eq!(decoration["required"], serde_json::json!(["when", "icon"]));
+        assert_eq!(
+            decoration["properties"]["corner"]["anyOf"][0]["$ref"],
+            "#/definitions/Corner"
+        );
+        assert_eq!(
+            definitions["Corner"]["enum"],
+            serde_json::json!(["topLeft", "topRight", "bottomLeft", "bottomRight"])
+        );
+        for name in ["IconSectionDef", "IconRuleDef", "DecorationDef"] {
+            assert_eq!(definitions[name]["additionalProperties"], false, "{name}");
+        }
+    }
+
+    /// Scenario "Conditions polymorphes": each kind is an object whose `_type_` is a constant.
+    #[test]
+    fn polymorphic_conditions() {
+        let app = schema("app.schema.json");
+        let definitions = &app["definitions"];
+        let kinds = definitions["ConditionDef"]["oneOf"]
+            .as_array()
+            .expect("oneOf");
+        let kind = |name: &str| {
+            kinds
+                .iter()
+                .find(|k| k["properties"]["_type_"]["const"] == name)
+                .unwrap_or_else(|| panic!("no condition {name}"))
+        };
+        let names: Vec<&Value> = kinds
+            .iter()
+            .map(|k| &k["properties"]["_type_"]["const"])
+            .collect();
+        assert_eq!(
+            names,
+            [
+                &serde_json::json!("Compare"),
+                &serde_json::json!("IsSet"),
+                &serde_json::json!("And"),
+                &serde_json::json!("Or"),
+                &serde_json::json!("Not")
+            ]
+        );
+        let compare = kind("Compare");
+        assert_eq!(keys(compare), ["_type_", "path", "op", "value"]);
+        assert_eq!(
+            compare["required"],
+            serde_json::json!(["_type_", "path", "op", "value"])
+        );
+        assert_eq!(compare["properties"]["value"]["type"], "string");
+        let ops: Vec<&Value> = definitions["CompareOp"]["oneOf"]
+            .as_array()
+            .expect("oneOf")
+            .iter()
+            .map(|op| &op["const"])
+            .collect();
+        assert_eq!(
+            ops,
+            ["EQ", "NE", "LT", "LE", "GT", "GE"]
+                .map(serde_json::Value::from)
+                .iter()
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(keys(kind("IsSet")), ["_type_", "path"]);
+        for name in ["And", "Or"] {
+            let list = kind(name);
+            assert_eq!(keys(list), ["_type_", "conditions"], "{name}");
+            assert_eq!(
+                list["properties"]["conditions"]["items"]["$ref"],
+                "#/definitions/ConditionDef"
+            );
+        }
+        let not = kind("Not");
+        assert_eq!(keys(not), ["_type_", "condition"]);
+        assert_eq!(
+            not["properties"]["condition"]["$ref"],
+            "#/definitions/ConditionDef"
+        );
+        for kind in kinds {
+            assert_eq!(kind["additionalProperties"], false);
         }
     }
 

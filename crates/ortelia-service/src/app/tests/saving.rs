@@ -188,7 +188,10 @@ fn read_only_folder() {
         .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
         .collect();
     names.sort();
-    assert_eq!(names, ["annuaire.model.json", "app.json", "personnes.json"]);
+    assert_eq!(
+        names,
+        ["annuaire.model.json", "app.json", "icons", "personnes.json"]
+    );
     assert_eq!(context.modified_sources(), [0]);
 }
 

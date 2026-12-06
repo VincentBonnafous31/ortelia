@@ -1,5 +1,5 @@
-//! The drawing of a form view: its grid of labels and widgets, in a scroll area, and the
-//! buttons Apply and Cancel under it.
+//! The drawing of a form view: the banner of the object shown, its grid of labels and widgets,
+//! in a scroll area, and the buttons Apply and Cancel under it.
 //!
 //! Drawing only: the cells, their places and the widths of the columns come from the
 //! presentation (`FormGrid`, `Grid::widths`); the interface measures the minimum width of each
@@ -16,10 +16,11 @@ use egui::{
     WidgetText,
 };
 use ortelia_presentation::{
-    FieldCell, FieldKind, FieldValue, FormCell, FormGrid, FormIntent, FormRef, Intent, UiTexts,
+    Banner, FieldCell, FieldKind, FieldValue, FormCell, FormGrid, FormIntent, FormRef, Intent,
+    UiTexts,
 };
 
-use crate::calendar;
+use crate::{calendar, icon};
 
 /// The minimum width of a widget, by kind, in points: a floor when the view narrows, below
 /// which the form scrolls sideways. Not measured: a value may be of any length.
@@ -30,10 +31,10 @@ const DATE_MIN: f32 = 120.0;
 const DATE_TIME_MIN: f32 = 150.0;
 const TEXT_AREA_MIN: f32 = 120.0;
 
-/// Draws a form view: the buttons Apply and Cancel at the bottom, then the form in a scroll
-/// area of its own, within a node of role `Form` of the accessibility tree: a screen reader,
-/// and the tests, find its widgets there, apart from those of the other views. Gives the
-/// intents of the user.
+/// Draws a form view: the banner at the top, the buttons Apply and Cancel at the bottom, then
+/// the form in a scroll area of its own, within a node of role `Form` of the accessibility
+/// tree: a screen reader, and the tests, find its widgets there, apart from those of the other
+/// views. Gives the intents of the user.
 pub(crate) fn draw_form_view(ui: &mut egui::Ui, form: FormRef<'_>, texts: &UiTexts) -> Vec<Intent> {
     // A view without class that shows no object has no form: nothing is drawn.
     let Some(grid) = form.form() else {
@@ -44,10 +45,18 @@ pub(crate) fn draw_form_view(ui: &mut egui::Ui, form: FormRef<'_>, texts: &UiTex
         texts,
         intents: Vec::new(),
     };
-    // Out of the scroll area: always in sight, however long the form.
+    // The banner at the top, then the buttons at the bottom: both out of the scroll area,
+    // always in sight, however long the form.
+    let frame = egui::Frame::new().inner_margin(egui::Margin::symmetric(0, 4));
+    if let Some(banner) = form.banner() {
+        egui::Panel::top(("form_banner", form.id()))
+            .resizable(false)
+            .frame(frame)
+            .show(ui, |ui| draw_banner(ui, &banner));
+    }
     egui::Panel::bottom(("form_buttons", form.id()))
         .resizable(false)
-        .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(0, 4)))
+        .frame(frame)
         .show(ui, |ui| drawer.draw_buttons(ui));
     let builder = UiBuilder::new().accessibility_role(Role::Form);
     ui.scope_builder(builder, |ui| {
@@ -60,6 +69,31 @@ pub(crate) fn draw_form_view(ui: &mut egui::Ui, form: FormRef<'_>, texts: &UiTex
             });
     });
     drawer.intents
+}
+
+/// The banner of a form: the icon of the object shown and its decorations, then its label in
+/// strong text, in a node of role `Banner` of the accessibility tree, where the tests find them
+/// (the tree and the table show the same names). Empty without object, but of the same height,
+/// so that the form of a declared class does not move at the first selection (a view without
+/// class draws nothing, banner included, until it shows an object). A label too long for the
+/// view is cut with an ellipsis: nothing scrolls there.
+fn draw_banner(ui: &mut egui::Ui, banner: &Banner) {
+    let builder = UiBuilder::new()
+        .accessibility_role(Role::Banner)
+        .layout(Layout::left_to_right(Align::Center));
+    ui.scope_builder(builder, |ui| {
+        ui.set_min_height(icon::ICON_SIZE);
+        if let Some(object_icon) = &banner.icon {
+            icon::draw(ui, object_icon);
+        }
+        if let Some(label) = &banner.label {
+            ui.add(
+                egui::Label::new(RichText::new(label).strong())
+                    .truncate()
+                    .selectable(false),
+            );
+        }
+    });
 }
 
 /// What the drawing of a form needs, and the intents it gathers.

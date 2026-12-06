@@ -24,6 +24,7 @@ use ortelia_model::store::{ObjectId, Store};
 use crate::broker::Event;
 use crate::labels::LabelLookup;
 use crate::object_at_path;
+use crate::object_icon::{ObjectIcon, ObjectIcons};
 use crate::object_label::ObjectLabels;
 use crate::selection::{RowSelection, Selected, VisibleRows};
 
@@ -83,6 +84,8 @@ pub struct TreeView {
     /// The child references of each class of the model, by the index of the class.
     children: Vec<Vec<RefId>>,
     labels: ObjectLabels,
+    /// The icons of the same classes; they do not depend on the language.
+    icons: ObjectIcons,
     expand_levels: u32,
     /// The nodes unfolded, by object.
     expanded: HashSet<ObjectId>,
@@ -131,6 +134,7 @@ impl TreeView {
         TreeView {
             id: view.id.clone(),
             data: view.data.clone(),
+            icons: ObjectIcons::new(app, model, &classes),
             labels: ObjectLabels::new(app, model, classes, lookup),
             children,
             expand_levels: view.expand_levels,
@@ -581,6 +585,13 @@ impl<'a> TreeRef<'a> {
             .computed_labels
             .set(self.tree.computed_labels.get() + 1);
         self.tree.labels.text(self.store, r.obj)
+    }
+
+    /// The icon of the object of the row `row` and its decorations, computed now; `None` without
+    /// an icon nor a decoration, or past the last row.
+    pub fn icon(&self, row: usize) -> Option<ObjectIcon> {
+        let r = self.tree.rows.get(row)?;
+        self.tree.icons.icon(self.store, r.obj)
     }
 
     /// The object of the row `row`; `None` past the last row.

@@ -62,7 +62,7 @@ fn app_json(model: &str, root: &str, sources: &[(&str, &str, &str)]) -> String {
         _ => "/annuaire/personnes",
     };
     format!(
-        r#"{{ "formatVersion": "0.12", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.13", "id": "test", "name": "Test", "languages": ["fr"],
              "model": {{ "files": ["{model}"], "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -84,6 +84,13 @@ fn network_app(data: &[(&str, &str)], sources: &[(&str, &str, &str)]) -> TempDir
     folder(&files)
 }
 
+/// Copies the icons of the directory (`examples/annuaire/icons/`) into `dir/icons`, beside an
+/// `app.json` of the directory written there: an icon missing prevents the opening.
+fn copy_icons(dir: &Path) {
+    let icons = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/annuaire/icons");
+    crate::copy_files(&icons, &dir.join("icons"));
+}
+
 /// The directory application in a temporary folder, with another `personnes.json`, or none.
 fn directory_app(persons: Option<&str>) -> TempDir {
     let app = example("annuaire/app.json");
@@ -95,7 +102,9 @@ fn directory_app(persons: Option<&str>) -> TempDir {
     if let Some(persons) = persons {
         files.push(("personnes.json", persons));
     }
-    folder(&files)
+    let dir = folder(&files);
+    copy_icons(dir.path());
+    dir
 }
 
 fn open(dir: &TempDir) -> AppContext {
@@ -289,6 +298,7 @@ fn opening_with_a_warning() {
         ("annuaire.model.json", &model),
         ("personnes.json", &data),
     ]);
+    copy_icons(dir.path());
     let context = open(&dir);
     assert_eq!(persons(&context).len(), 10);
     let warnings: Vec<String> = context.warnings().iter().map(ToString::to_string).collect();
@@ -624,5 +634,6 @@ fn folder_in_place_of_a_data_file() {
     );
 }
 
+mod icons;
 mod model_files;
 mod saving;

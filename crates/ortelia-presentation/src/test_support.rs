@@ -150,14 +150,16 @@ pub fn folder(files: &[(&str, &str)]) -> TempDir {
 /// The directory application in a temporary folder, with another `app.json` and another
 /// `personnes.json`.
 pub fn directory_with(app: &str, persons: &str) -> TempDir {
-    folder(&[
+    let dir = folder(&[
         ("app.json", app),
         (
             "annuaire.model.json",
             &example("annuaire/annuaire.model.json"),
         ),
         ("personnes.json", persons),
-    ])
+    ]);
+    copy_icons(dir.path());
+    dir
 }
 
 /// The directory application in a temporary folder, whose window has another content, given
@@ -422,4 +424,10 @@ pub fn directory_copy() -> TempDir {
         &example("annuaire/app.json"),
         &example("annuaire/personnes.json"),
     )
+}
+
+/// Copies the icons of the directory (`examples/annuaire/icons/`) into `dir/icons`, beside an
+/// `app.json` of the directory written there: an icon missing prevents the opening.
+pub fn copy_icons(dir: &Path) {
+    ortelia_service::copy_files(&examples().join("annuaire/icons"), &dir.join("icons"));
 }

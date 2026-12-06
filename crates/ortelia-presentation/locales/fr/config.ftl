@@ -21,6 +21,7 @@ config-unknown-form-class = vue `{ $view }` : aucune classe `{ $class }` dans le
 config-tree-data-list = vue `{ $view }` : `{ $segment }` est une liste, et un arbre part d'un seul objet
 config-expand-levels = vue `{ $view }` : `expandLevels` { $value } est hors limites (0 à { $max })
 config-duplicate-channel = channels : `{ $channel }` est déclaré deux fois
+config-duplicate-icon = icons : `{ $icon }` est déclarée deux fois
 config-unknown-channel = vue `{ $view }` : aucun canal `{ $channel }` dans `channels`
 config-duplicate-receive = vue `{ $view }` : `receive` nomme deux fois le canal `{ $channel }`
 config-split-children = split `{ $split }` : `children` demande au moins deux vues ou splits (il en a { $count })
@@ -53,6 +54,12 @@ config-feature-values-type = présentation de `{ $class }` : descripteur `{ $pat
 config-invalid-feature-value = présentation de `{ $class }` : descripteur `{ $path }` : `{ $value }` n'est pas une valeur de son type (attendu : un nombre avec un point, une date `yyyy-MM-dd` ou une date et heure avec son décalage)
 config-duplicate-feature-value = présentation de `{ $class }` : descripteur `{ $path }` : la valeur `{ $value }` est citée deux fois
 config-duplicate-value-text = présentation de `{ $class }` : descripteur `{ $path }` : deux valeurs ont le même texte en `{ $lang }`
+config-unknown-condition-attribute = présentation de `{ $class }` : condition `{ $location }` : `{ $path }` n'est pas un attribut de `{ $class }`
+config-invalid-condition-value = présentation de `{ $class }` : condition `{ $location }` : `{ $value }` n'est pas une valeur du type de `{ $path }`
+config-unordered-comparison = présentation de `{ $class }` : condition `{ $location }` : `{ $op }` compare `{ $path }`, qui n'est ni un entier, ni un décimal, ni une date, ni une date et heure
+config-empty-condition-list = présentation de `{ $class }` : condition `{ $location }` : `{ $kind }` n'a aucune condition
+config-unknown-icon = présentation de `{ $class }` : `{ $location }` : l'icône `{ $icon }` n'est pas déclarée dans `icons`
+config-empty-icon-section = présentation de `{ $class }` : la section `icon` n'a ni icône par défaut, ni règle, ni décoration
 config-unknown-tree-child = présentation de `{ $class }` : l'enfant `{ $reference }` de l'arbre n'est pas une référence de contenance de `{ $class }`
 config-duplicate-tree-child = présentation de `{ $class }` : l'enfant `{ $reference }` de l'arbre apparaît deux fois
 config-unknown-sort-column = présentation de `{ $class }` : le tri nomme `{ $path }`, qui n'est pas une colonne de la table
@@ -88,6 +95,9 @@ config-duplicate-shortcut = vue `{ $view }` : deux actions ont le raccourci `{ $
 config-unknown-label-key = le libellé `{ $key }` ({ $lang }) ne nomme aucune classe, aucun attribut ni aucun littéral d'énuméré du modèle
 config-channel-without-sender = canal `{ $channel }` reçu, mais aucun widget n'y envoie
 config-unused-channel = canal `{ $channel }` ni envoyé ni reçu
+config-unused-icon = icône `{ $icon }` citée par aucune présentation
+config-icon-unreadable = icône `{ $icon }` : { $detail }
+config-icon-invalid = icône `{ $icon }` : le fichier n'est pas un SVG valide
 
 ## Errors of a date format
 

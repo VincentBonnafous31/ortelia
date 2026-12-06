@@ -83,6 +83,7 @@ fn folder_with(app: &str, persons: &str) -> tempfile::TempDir {
     ] {
         std::fs::write(dir.path().join(name), content).expect("write");
     }
+    copy_icons(dir.path());
     dir
 }
 
@@ -213,27 +214,30 @@ pub(crate) fn filter_field<'h, State>(harness: &'h Harness<'_, State>) -> egui_k
     field
 }
 
-/// The node named `label` outside the tree, which shows the same names as the table: a cell of
-/// the table, or a widget of the form.
+/// The node named `label` outside the tree and the banner of the form, which show the same names
+/// as the table: a cell of the table, or a widget of the form.
 pub(crate) fn cell<'h, State>(
     harness: &'h Harness<'_, State>,
     label: &'h str,
 ) -> egui_kittest::Node<'h> {
     let mut nodes = harness
         .get_all_by_label(label)
-        .filter(|node| !in_tree(node));
+        .filter(|node| !in_role(node, Role::Tree) && !in_role(node, Role::Banner));
     let node = nodes
         .next()
-        .unwrap_or_else(|| panic!("no {label} outside the tree"));
-    assert!(nodes.next().is_none(), "two {label} outside the tree");
+        .unwrap_or_else(|| panic!("no {label} outside the tree and the banner"));
+    assert!(
+        nodes.next().is_none(),
+        "two {label} outside the tree and the banner"
+    );
     node
 }
 
-/// `true` if `node` is in the node of role `Tree`.
-fn in_tree(node: &egui_kittest::Node<'_>) -> bool {
+/// `true` if `node` is within a node of role `role`.
+fn in_role(node: &egui_kittest::Node<'_>, role: Role) -> bool {
     let mut parent = node.accesskit_node().parent();
     while let Some(node) = parent {
-        if node.role() == Role::Tree {
+        if node.role() == role {
             return true;
         }
         parent = node.parent();
@@ -809,7 +813,7 @@ fn closing_without_session_state() {
     let mut harness = Harness::new_eframe(|_cc| OrteliaApp::new(AppState::open(&app)));
     harness.run();
     harness.state_mut().on_exit();
-    assert_eq!(std::fs::read_dir(dir.path()).expect("read").count(), 3);
+    assert_eq!(std::fs::read_dir(dir.path()).expect("read").count(), 4);
 }
 
 /// Once drawn, a table that nobody touches emits nothing: no intent, so no repaint asked
@@ -856,4 +860,55 @@ pub(crate) fn field_intent(
         panic!("the form view")
     };
     make(form, form_field(form, label))
+}
+
+/// Copies the icons of the directory (`examples/annuaire/icons/`) into `dir/icons`, beside an
+/// `app.json` of the directory written there: an icon missing prevents the opening.
+pub(crate) fn copy_icons(dir: &std::path::Path) {
+    ortelia_service::copy_files(&examples().join("annuaire/icons"), &dir.join("icons"));
+}
+
+/// An icon missing from a copy of the directory: the dialog of the opening that failed names
+/// the icon, its file and the error, in English: without application, `AppState::open` takes
+/// no language of the system (specification `icons`, « Fichier absent »).
+#[test]
+fn dialog_of_a_missing_icon() {
+    let _lock = lock_app_tests();
+    let dir = folder_with(
+        &example("annuaire/app.json"),
+        &example("annuaire/personnes.json"),
+    );
+    std::fs::remove_file(dir.path().join("icons/personne.svg")).expect("remove");
+    let state = AppState::open(&dir.path().join("app.json"));
+    assert_eq!(state.exit_code(), 1);
+    let mut harness = Harness::new_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.get_by_label("Cannot open the application");
+    let file = dir.path().join("icons/personne.svg");
+    harness.get_by_label(&format!(
+        "{}: icon `personne`: file not found",
+        file.display()
+    ));
+}
+
+/// Scenario "Icône nette à l'échelle 2" (`icons`): at the scale 2, the SVG of an icon of 16
+/// points is rasterized at 32 pixels.
+#[test]
+fn icon_sharp_at_scale_2() {
+    let mut harness = recorder_of(
+        Harness::builder()
+            .with_size(WINDOW)
+            .with_pixels_per_point(2.0),
+        model_editor(),
+    );
+    harness.run();
+    let manager = harness.ctx.tex_manager();
+    let manager = manager.read();
+    let sizes: Vec<[usize; 2]> = manager
+        .allocated()
+        .filter(|(_, meta)| meta.name.starts_with("bytes://ortelia/icon/"))
+        .map(|(_, meta)| meta.size)
+        .collect();
+    assert!(!sizes.is_empty());
+    assert!(sizes.iter().all(|&size| size == [32, 32]), "{sizes:?}");
 }

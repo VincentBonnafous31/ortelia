@@ -6,10 +6,11 @@ use ortelia_model::json_error::{JsonError, declared_format_version};
 use serde::{Deserialize, Serialize};
 
 use crate::form::{FormDef, TEXT_AREA_ROWS};
+use crate::icon::{IconDef, IconSectionDef};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.12";
+pub const APP_FORMAT_VERSION: &str = "0.13";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -43,6 +44,10 @@ pub struct AppFile {
     /// The labels of the classes, attributes and enum literals, one group per language.
     #[serde(default)]
     pub labels: Vec<LabelGroup>,
+    /// The icons of the application, as SVG files: the presentations cite them by their
+    /// identifier.
+    #[serde(default)]
+    pub icons: Vec<IconDef>,
     pub model: ModelSection,
     #[serde(default)]
     pub sources: Vec<SourceDef>,
@@ -226,6 +231,10 @@ pub struct PresentationDef {
     /// all the containment references of the class, in the order of the model.
     #[serde(default)]
     pub tree: Option<TreeDef>,
+    /// The icon of an object of the class, in a tree and in the banner of a form. Declared by
+    /// no class: no icon.
+    #[serde(default)]
+    pub icon: Option<IconSectionDef>,
     /// The descriptions of attributes of the class, one entry per attribute. For each
     /// attribute, the class takes the entry of the nearest class that describes it, the class
     /// itself then its super classes, as a whole. An attribute described by no class can be
@@ -580,6 +589,10 @@ pub struct FormWidget {
     /// The channels whose events the form receives: it shows the selected object, if only one.
     #[serde(default)]
     pub receive: Vec<String>,
+    /// `false` removes the banner above the form, which shows the icon and the label of the
+    /// object shown; `true` by default.
+    #[serde(default)]
+    pub banner: Option<bool>,
 }
 
 /// The format of a source.
@@ -771,6 +784,44 @@ pub enum ConfigError {
         path: String,
         lang: String,
     },
+    // The errors of a condition name it by its `location`: `icon.rules[0].when.conditions[1]`.
+    /// A comparison or a test of presence names no attribute of the class.
+    UnknownConditionAttribute {
+        class: String,
+        location: String,
+        path: String,
+    },
+    /// The value of a comparison cannot be read as a value of its attribute.
+    InvalidConditionValue {
+        class: String,
+        location: String,
+        path: String,
+        value: String,
+    },
+    /// An order (`LT`, `LE`, `GT`, `GE`) compares an attribute that is neither an integer, a
+    /// decimal, a date nor a date-time.
+    UnorderedComparison {
+        class: String,
+        location: String,
+        path: String,
+        op: String,
+    },
+    /// An `And` or an `Or` (`kind`) has no condition.
+    EmptyConditionList {
+        class: String,
+        location: String,
+        kind: String,
+    },
+    /// Two icons have the same identifier.
+    DuplicateIcon { icon: String },
+    /// The section `icon` of a presentation cites an icon that `icons` does not declare.
+    UnknownIcon {
+        class: String,
+        location: String,
+        icon: String,
+    },
+    /// The section `icon` of a presentation has no default, no rule and no decoration.
+    EmptyIconSection { class: String },
     /// A child of the tree of a presentation names no containment reference of the class.
     UnknownTreeChild { class: String, reference: String },
     /// A child reference appears twice in the tree of a presentation.
@@ -875,6 +926,8 @@ pub enum ConfigWarning {
     ChannelWithoutSender { channel: String },
     /// A channel is neither sent nor received by any widget.
     UnusedChannel { channel: String },
+    /// An icon is cited by no presentation.
+    UnusedIcon { icon: String },
 }
 
 impl fmt::Display for ConfigWarning {
@@ -890,6 +943,9 @@ impl fmt::Display for ConfigWarning {
             ),
             ConfigWarning::UnusedChannel { channel } => {
                 write!(f, "channel `{channel}` is neither sent nor received")
+            }
+            ConfigWarning::UnusedIcon { icon } => {
+                write!(f, "icon `{icon}` is cited by no presentation")
             }
         }
     }
@@ -1131,6 +1187,60 @@ impl fmt::Display for ConfigError {
                 f,
                 "presentation of `{class}`: feature `{path}`: two values have the same text in \
                  `{lang}`"
+            ),
+            ConfigError::UnknownConditionAttribute {
+                class,
+                location,
+                path,
+            } => write!(
+                f,
+                "presentation of `{class}`: condition `{location}`: `{path}` is not an attribute \
+                 of `{class}`"
+            ),
+            ConfigError::InvalidConditionValue {
+                class,
+                location,
+                path,
+                value,
+            } => write!(
+                f,
+                "presentation of `{class}`: condition `{location}`: `{value}` is not a value of \
+                 the type of `{path}`"
+            ),
+            ConfigError::UnorderedComparison {
+                class,
+                location,
+                path,
+                op,
+            } => write!(
+                f,
+                "presentation of `{class}`: condition `{location}`: `{op}` compares `{path}`, \
+                 which is neither an integer, a decimal, a date nor a date-time"
+            ),
+            ConfigError::EmptyConditionList {
+                class,
+                location,
+                kind,
+            } => write!(
+                f,
+                "presentation of `{class}`: condition `{location}`: `{kind}` has no condition"
+            ),
+            ConfigError::DuplicateIcon { icon } => {
+                write!(f, "icons: `{icon}` is declared twice")
+            }
+            ConfigError::UnknownIcon {
+                class,
+                location,
+                icon,
+            } => write!(
+                f,
+                "presentation of `{class}`: `{location}`: icon `{icon}` is not declared in \
+                 `icons`"
+            ),
+            ConfigError::EmptyIconSection { class } => write!(
+                f,
+                "presentation of `{class}`: the section `icon` has no default, no rule and no \
+                 decoration"
             ),
             ConfigError::UnknownTreeChild { class, reference } => write!(
                 f,

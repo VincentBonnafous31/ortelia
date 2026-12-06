@@ -1,0 +1,57 @@
+## MODIFIED Requirements
+
+### Requirement: Schémas générés depuis le code
+La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et `schemas/model.schema.json`, générés depuis les définitions que le système utilise pour lire ces fichiers. Les schémas MUST refléter les règles de lecture : clés autorisées, clés obligatoires, types des valeurs, et refus des clés inconnues.
+
+#### Scenario: Génération des deux schémas
+- **WHEN** on lance `cargo xtask gen-schemas`
+- **THEN** les fichiers `schemas/app.schema.json` et `schemas/model.schema.json` sont écrits, chacun est un JSON Schema valide, et chacun interdit les clés inconnues à la racine, `$schema` comprise
+
+#### Scenario: Clés du schéma de `app.json`
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** il décrit les clés `formatVersion`, `id`, `name`, `languages`, `labels`, `icons`, `model`, `sources`, `channels`, `actions`, `presentations` et `window`, une source y a les clés obligatoires `id`, `format`, `file` et `target`, un canal la clé obligatoire `id`, et une icône les clés obligatoires `id` et `file`, des textes
+
+#### Scenario: Actions polymorphes
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** une action y est décrite comme un objet dont `_type_` vaut `Create` ou `Delete`, avec les clés obligatoires `id` et `label` et la clé facultative `shortcut`, des textes ; une action `Create` y a en plus les clés obligatoires `owner` et `reference` et la clé facultative `class`, une action `Delete` la seule clé facultative `class`
+
+#### Scenario: Contenu polymorphe de la fenêtre
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** le contenu de la fenêtre y est décrit comme un objet dont `_type_` vaut `View` ou `Split`, les enfants d'un split comme des contenus de ce même type, et le widget d'une vue comme un objet dont `_type_` vaut `Table`, `Empty`, `Form` ou `Tree`
+
+#### Scenario: Clés d'une vue et de ses widgets
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** il y décrit :
+  - une vue, avec les seules clés `_type_`, `id` et `widget` ;
+  - le widget `Table`, avec la clé obligatoire `data`, un texte, et quatre clés facultatives, `send`, un texte, `receive`, `toolbar` et `contextMenu`, des listes de textes ;
+  - le widget `Form`, avec trois clés facultatives, `class`, `receive` et `banner`, un booléen ;
+  - le widget `Empty`, sans autre clé que `_type_` ;
+  - le widget `Tree`, avec la clé obligatoire `data`, un texte, et quatre clés facultatives, `expandLevels`, un entier, `send`, un texte, `receive` et `contextMenu`, des listes de textes.
+
+#### Scenario: Direction d'un split
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** la direction d'un split n'y admet que les valeurs `horizontal` et `vertical`
+
+#### Scenario: Éléments polymorphes d'un formulaire
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** la présentation d'une classe y a une clé `form`, dont les éléments sont décrits comme des objets dont `_type_` vaut `Field`, `Group`, `Separator` ou `Text`, les éléments d'un groupe comme des éléments de ce même type, et le widget d'un champ comme un objet dont `_type_` vaut `TextField`, `TextArea`, `NumberField`, `CheckBox`, `ComboBox`, `RadioGroup`, `DateField` ou `DateTimeField`
+
+#### Scenario: Libellé et arbre d'une présentation
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** la présentation d'une classe y a une clé `label`, un objet aux deux clés facultatives `path` et `text`, des textes, et une clé `tree`, un objet de clé obligatoire `children`, une liste d'objets de clé obligatoire `reference`
+
+#### Scenario: Descripteurs d'une présentation
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** la présentation d'une classe y a une clé `features`, une liste d'objets de clé obligatoire `path`, un texte, et de clés facultatives `editable`, un booléen, et `values`, une liste d'objets aux clés obligatoires `value` et `label`, des textes
+
+#### Scenario: Icône d'une présentation
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** la présentation d'une classe y a une clé `icon`, un objet aux clés facultatives `default`, un texte, `rules`, une liste d'objets aux clés obligatoires `when`, une condition, et `icon`, un texte, et `decorations`, une liste d'objets aux clés obligatoires `when` et `icon` et à la clé facultative `corner`, qui n'admet que `topLeft`, `topRight`, `bottomLeft` et `bottomRight`
+
+#### Scenario: Conditions polymorphes
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** une condition y est décrite comme un objet dont `_type_` vaut `Compare`, `IsSet`, `And`, `Or` ou `Not` : `Compare` avec les clés obligatoires `path`, `op`, qui n'admet que `EQ`, `NE`, `LT`, `LE`, `GT` et `GE`, et `value`, un texte ; `IsSet` avec la clé obligatoire `path` ; `And` et `Or` avec la clé obligatoire `conditions`, une liste de conditions ; `Not` avec la clé obligatoire `condition`, une condition
+
+#### Scenario: Génération reproductible
+- **WHEN** on lance deux fois `cargo xtask gen-schemas` sans changer le code
+- **THEN** les fichiers écrits sont identiques, octet pour octet

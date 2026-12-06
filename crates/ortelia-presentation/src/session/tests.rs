@@ -135,6 +135,7 @@ fn replace_an_existing_state() {
             "annuaire.model.json",
             "app.json",
             "app.session.json",
+            "icons",
             "personnes.json"
         ]
     );

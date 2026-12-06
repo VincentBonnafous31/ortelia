@@ -1,0 +1,86 @@
+//! The icons of the application: registered once with egui, then drawn where the presentation
+//! gives them (the rows of a tree, the banner of a form), with their decorations.
+//!
+//! The SVG files were read and checked by ortelia-service when the application opened: here,
+//! their bytes are handed to egui under the URI `bytes://ortelia/icon/<index>.svg`, and the SVG
+//! loader of egui_extras rasterizes them at the scale of the screen. With the bytes in memory,
+//! this loader is synchronous: an icon is drawn from the first frame where it appears.
+
+use egui::{Image, Rect, Vec2};
+use ortelia_presentation::{Corner, IconId, LoadedIcon, ObjectIcon};
+
+/// The side of an icon, in points: the height of a line of text.
+pub(crate) const ICON_SIZE: f32 = 16.0;
+
+/// The side of a decoration, in points.
+const DECORATION_SIZE: f32 = 9.0;
+
+/// The URI of the icon `icon`, under which its bytes are registered.
+fn uri(icon: IconId) -> String {
+    format!("bytes://ortelia/icon/{}.svg", icon.0)
+}
+
+/// Registers the image loaders and the bytes of the icons with egui, once per context: the
+/// following calls only read a flag of the memory of egui.
+pub(crate) fn register(ctx: &egui::Context, icons: &[LoadedIcon]) {
+    let flag = egui::Id::unique("ortelia icons registered");
+    if ctx
+        .data(|data| data.get_temp::<bool>(flag))
+        .unwrap_or(false)
+    {
+        return;
+    }
+    egui_extras::install_image_loaders(ctx);
+    for (index, icon) in icons.iter().enumerate() {
+        // `Arc<[u8]>` becomes `Bytes::Shared`: the bytes are shared, not copied.
+        ctx.include_bytes(uri(IconId(index)), icon.bytes.clone());
+    }
+    ctx.data_mut(|data| data.insert_temp(flag, true));
+}
+
+/// Draws the icon `icon` and its decorations in a square of [`ICON_SIZE`] points, at the current
+/// place of `ui`. The icon is an image of AccessKit without a name: it is decorative, and the
+/// label that follows already names the object.
+pub(crate) fn draw(ui: &mut egui::Ui, icon: &ObjectIcon) {
+    let size = Vec2::splat(ICON_SIZE);
+    let rect = match icon.icon {
+        Some(base) => ui.add(Image::new(uri(base)).fit_to_exact_size(size)).rect,
+        // Decorations alone: the room of the icon is kept, so that they stay in their corner.
+        None => ui.allocate_exact_size(size, egui::Sense::hover()).0,
+    };
+    for &(decoration, corner) in &icon.decorations {
+        Image::new(uri(decoration)).paint_at(ui, corner_rect(rect, corner));
+    }
+}
+
+/// The square of a decoration, in the corner `corner` of the square `rect` of an icon.
+fn corner_rect(rect: Rect, corner: Corner) -> Rect {
+    let size = Vec2::splat(DECORATION_SIZE);
+    let min = match corner {
+        Corner::TopLeft => rect.min,
+        Corner::TopRight => egui::pos2(rect.max.x - DECORATION_SIZE, rect.min.y),
+        Corner::BottomLeft => egui::pos2(rect.min.x, rect.max.y - DECORATION_SIZE),
+        Corner::BottomRight => rect.max - size,
+    };
+    Rect::from_min_size(min, size)
+}
+
+#[cfg(test)]
+mod tests {
+    use egui::{Rect, pos2};
+    use ortelia_presentation::Corner;
+
+    use super::corner_rect;
+
+    /// Each corner holds a square of 9 points, against two sides of the icon.
+    #[test]
+    fn corners() {
+        let icon = Rect::from_min_max(pos2(10.0, 20.0), pos2(26.0, 36.0));
+        let min = |corner| corner_rect(icon, corner).min;
+        assert_eq!(min(Corner::TopLeft), pos2(10.0, 20.0));
+        assert_eq!(min(Corner::TopRight), pos2(17.0, 20.0));
+        assert_eq!(min(Corner::BottomLeft), pos2(10.0, 27.0));
+        assert_eq!(min(Corner::BottomRight), pos2(17.0, 27.0));
+        assert_eq!(corner_rect(icon, Corner::TopLeft).width(), 9.0);
+    }
+}

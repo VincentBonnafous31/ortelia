@@ -227,6 +227,54 @@ impl ToUserMessage for ConfigError {
                     .text("path", path)
                     .text("lang", lang)
             }
+            ConfigError::UnknownConditionAttribute {
+                class,
+                location,
+                path,
+            } => m("config-unknown-condition-attribute")
+                .text("class", class)
+                .text("location", location)
+                .text("path", path),
+            ConfigError::InvalidConditionValue {
+                class,
+                location,
+                path,
+                value,
+            } => m("config-invalid-condition-value")
+                .text("class", class)
+                .text("location", location)
+                .text("path", path)
+                .text("value", value),
+            ConfigError::UnorderedComparison {
+                class,
+                location,
+                path,
+                op,
+            } => m("config-unordered-comparison")
+                .text("class", class)
+                .text("location", location)
+                .text("path", path)
+                .text("op", op),
+            ConfigError::EmptyConditionList {
+                class,
+                location,
+                kind,
+            } => m("config-empty-condition-list")
+                .text("class", class)
+                .text("location", location)
+                .text("kind", kind),
+            ConfigError::DuplicateIcon { icon } => m("config-duplicate-icon").text("icon", icon),
+            ConfigError::UnknownIcon {
+                class,
+                location,
+                icon,
+            } => m("config-unknown-icon")
+                .text("class", class)
+                .text("location", location)
+                .text("icon", icon),
+            ConfigError::EmptyIconSection { class } => {
+                m("config-empty-icon-section").text("class", class)
+            }
             ConfigError::UnknownTreeChild { class, reference } => m("config-unknown-tree-child")
                 .text("class", class)
                 .text("reference", reference),
@@ -376,6 +424,9 @@ impl ToUserMessage for ConfigWarning {
             }
             ConfigWarning::UnusedChannel { channel } => {
                 UserMessage::new("config-unused-channel").text("channel", channel)
+            }
+            ConfigWarning::UnusedIcon { icon } => {
+                UserMessage::new("config-unused-icon").text("icon", icon)
             }
         }
     }
@@ -579,6 +630,39 @@ pub fn samples() -> Vec<UserMessage> {
             path: s("nombre_enfants"),
             lang: s("fr"),
         },
+        ConfigError::UnknownConditionAttribute {
+            class: s("Feature"),
+            location: s("icon.decorations[0].when"),
+            path: s("upperBond"),
+        },
+        ConfigError::InvalidConditionValue {
+            class: s("Feature"),
+            location: s("icon.decorations[0].when"),
+            path: s("upperBound"),
+            value: s("beaucoup"),
+        },
+        ConfigError::UnorderedComparison {
+            class: class.clone(),
+            location: s("icon.rules[0].when"),
+            path: s("nom"),
+            op: s("LT"),
+        },
+        ConfigError::EmptyConditionList {
+            class: class.clone(),
+            location: s("icon.rules[0].when"),
+            kind: s("And"),
+        },
+        ConfigError::DuplicateIcon {
+            icon: s("personne"),
+        },
+        ConfigError::UnknownIcon {
+            class: class.clone(),
+            location: s("icon.default"),
+            icon: s("persone"),
+        },
+        ConfigError::EmptyIconSection {
+            class: class.clone(),
+        },
         ConfigError::UnknownTreeChild {
             class: s("Annuaire"),
             reference: s("personne"),
@@ -701,6 +785,7 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigWarning::UnusedChannel {
             channel: s("personne"),
         },
+        ConfigWarning::UnusedIcon { icon: s("station") },
     ];
     let mut samples: Vec<UserMessage> = errors.iter().map(ToUserMessage::user_message).collect();
     samples.extend(warnings.iter().map(ToUserMessage::user_message));

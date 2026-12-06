@@ -12,7 +12,8 @@ ortelia-presentation.workspace = true
 eframe.workspace = true
 # `monochrome_emoji_fonts`: the symbols ⏶, ⏷ and ⚠ (not in the default fonts).
 egui = { workspace = true, features = ["monochrome_emoji_fonts"] }
-egui_extras.workspace = true
+# `svg`: the SVG loader of the icons (resvg), fed with the bytes read by ortelia-service.
+egui_extras = { workspace = true, features = ["svg"] }
 egui_tiles.workspace = true
 tracing.workspace = true
 
@@ -28,7 +29,8 @@ tracing-subscriber.workspace = true
 serde_json.workspace = true
 # Errors of an opening that fails, built by their variants.
 ortelia-config.workspace = true
-ortelia-service.workspace = true
+# `test-support`: the copy of the icons of an example (`copy_files`).
+ortelia-service = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

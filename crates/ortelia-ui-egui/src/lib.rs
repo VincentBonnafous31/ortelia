@@ -8,6 +8,7 @@ mod actions;
 mod calendar;
 mod dialogs;
 mod form;
+mod icon;
 mod layout;
 mod menu;
 mod rows;
@@ -206,6 +207,8 @@ fn draw_main_window(
     state: &AppState,
     layout: Option<&mut LayoutTiles>,
 ) -> Vec<Intent> {
+    // The icons, registered at the first frame of the application.
+    icon::register(ui.ctx(), state.icons());
     let mut intents = Vec::new();
     // The top and bottom panels are added before the central panel, which takes the remaining
     // space. No menu bar without application.

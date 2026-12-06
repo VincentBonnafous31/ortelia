@@ -52,7 +52,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.12", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.13", "id": "test", "name": "Test", "languages": ["fr"],
              "model": {{ "files": ["m.model.json"], "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -82,7 +82,7 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.12",
+  "formatVersion": "0.13",
   "id": "a",
   "name": "A",
   "model": { "files": ["m.model.json"], "root": "Racine" },
@@ -101,6 +101,18 @@ const VALID: &str = r#"{
 fn application_of_the_directory() {
     let app = AppFile::parse(&example("annuaire/app.json")).expect("parse");
     assert_eq!(app.id, "annuaire");
+    let icons: Vec<(&str, &str)> = app
+        .icons
+        .iter()
+        .map(|i| (i.id.as_str(), i.file.as_str()))
+        .collect();
+    assert_eq!(
+        icons,
+        [
+            ("annuaire", "icons/annuaire.svg"),
+            ("personne", "icons/personne.svg")
+        ]
+    );
     assert_eq!(app.model.files, ["annuaire.model.json"]);
     assert_eq!(app.model.root, "Racine");
     assert_eq!(app.sources.len(), 1);
@@ -205,7 +217,8 @@ fn application_of_the_directory() {
                 id: "proprietes".into(),
                 widget: Widget::Form(FormWidget {
                     class: Some("Personne".into()),
-                    receive: vec!["personne".into()]
+                    receive: vec!["personne".into()],
+                    banner: None
                 }),
             })
         ]
@@ -215,7 +228,8 @@ fn application_of_the_directory() {
         checked.window.content.views()[2],
         &CheckedView::Form {
             id: "proprietes".into(),
-            class: Some(personne)
+            class: Some(personne),
+            banner: true
         }
     );
     // Scenario "Canal de l'annuaire": one channel, between the tree, the table and the form, in
@@ -437,7 +451,8 @@ fn form_view() {
             id: "proprietes".into(),
             widget: Widget::Form(FormWidget {
                 class: Some("Personne".into()),
-                receive: vec![]
+                receive: vec![],
+                banner: None
             }),
         })
     );
@@ -447,7 +462,8 @@ fn form_view() {
         checked.window.content.views()[1],
         &CheckedView::Form {
             id: "proprietes".into(),
-            class: Some(model.class_id("Personne").expect("Personne"))
+            class: Some(model.class_id("Personne").expect("Personne")),
+            banner: true
         }
     );
     // A form is not a table view.
@@ -465,7 +481,8 @@ fn form_without_class() {
         checked.window.content.views()[1],
         &CheckedView::Form {
             id: "proprietes".into(),
-            class: None
+            class: None,
+            banner: true
         }
     );
 }
@@ -1409,7 +1426,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.12", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.13", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1421,16 +1438,16 @@ fn malformed_file() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.12\"", "\"0.11\"")).expect_err("0.11");
+    let error = AppFile::parse(&VALID.replace("\"0.13\"", "\"0.12\"")).expect_err("0.12");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.11".into()
+            found: "0.12".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.11`") && message.contains("`0.12`"),
+        message.contains("`0.12`") && message.contains("`0.13`"),
         "{message}"
     );
 }
@@ -1439,7 +1456,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.12\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.13\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,
@@ -3105,4 +3122,27 @@ fn section_declared_by_no_class() {
              { "class": "Employe", "label": { "path": "nom" } } ]"#,
     );
     assert_eq!(checked.form_of(&model, employe), None);
+}
+
+/// Scenarios "Bandeau retiré" and "Bandeau par défaut" (`app-config`, « Bandeau d'un formulaire
+/// déclaré »).
+#[test]
+fn banner_of_a_form() {
+    let model = directory_model();
+    let form = |content: &str| {
+        let checked = with_content(&split("", &[TABLE_CONTENT, content]))
+            .check(&model)
+            .expect("check");
+        match checked.window.content.views()[1] {
+            CheckedView::Form { banner, .. } => *banner,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert!(form(FORM_CONTENT));
+    let without = FORM_CONTENT.replace(
+        r#""class": "Personne""#,
+        r#""class": "Personne", "banner": false"#,
+    );
+    assert_ne!(without, FORM_CONTENT);
+    assert!(!form(&without));
 }

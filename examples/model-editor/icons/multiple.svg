@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- The decoration of a multiple feature: a star drawn as a path, on a disc so that it stays
+       readable over an icon. Drawn for Ortelia. -->
+  <circle cx="8" cy="8" r="7.5" fill="#ffffff" stroke="#333333"/>
+  <path d="M8 3v10M3.7 5.5l8.6 5M3.7 10.5l8.6-5" stroke="#c0392b" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

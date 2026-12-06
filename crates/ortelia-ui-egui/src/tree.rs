@@ -1,5 +1,5 @@
 //! The drawing of a tree view: a table of one column, whose cell holds the indent of the depth,
-//! the triangle of a node that has children, and the label.
+//! the triangle of a node that has children, the icon of its object, and the label.
 //!
 //! Drawing only: the rows, their depth and their labels come from the presentation, and every
 //! interaction becomes an intent of the tree, returned to the caller, which addresses it to the
@@ -128,8 +128,8 @@ fn draw_tree(
     intents
 }
 
-/// The cell of the row `row`: the indent, the triangle or its empty place, the label. `true` if
-/// the triangle was clicked.
+/// The cell of the row `row`: the indent, the triangle or its empty place, the icon, the label.
+/// `true` if the triangle was clicked.
 fn draw_node(ui: &mut egui::Ui, tree: TreeRef<'_>, row: usize, texts: &UiTexts) -> bool {
     ui.add_space(tree.depth(row) as f32 * INDENT);
     let size = egui::vec2(TRIANGLE_WIDTH, ROW_HEIGHT);
@@ -147,6 +147,10 @@ fn draw_node(ui: &mut egui::Ui, tree: TreeRef<'_>, row: usize, texts: &UiTexts) 
         toggled = button.clicked();
     } else {
         ui.allocate_exact_size(size, Sense::hover());
+    }
+    // The icon of the object and its decorations, if it has any: no room kept otherwise.
+    if let Some(icon) = tree.icon(row) {
+        crate::icon::draw(ui, &icon);
     }
     // Not selectable: a selectable label would take the click from the row. Neither cut nor
     // wrapped: its whole width widens the column.
