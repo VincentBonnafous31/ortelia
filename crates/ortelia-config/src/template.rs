@@ -6,10 +6,11 @@
 //! when the user switches to English. The presentation layer then only concatenates texts and
 //! formatted values.
 
-use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model};
+use ortelia_model::metamodel::{AttrType, ClassId, Model};
 
 use crate::app::ConfigError;
 use crate::labels::Labels;
+use crate::shown::{Shown, resolve_shown};
 
 /// The template of a label, checked in each language.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,8 +25,9 @@ pub struct CheckedTemplate {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CheckedPiece {
     Text(String),
-    /// An attribute of the class, inherited ones included, not a boolean.
-    Attribute(AttrId),
+    /// An attribute of the class, inherited ones included, not a boolean, or a non-containment
+    /// reference.
+    Value(Shown),
 }
 
 /// Checks the template `key` of the label of `class`, in each language where it has a text:
@@ -61,14 +63,16 @@ pub(crate) fn check_template(
             for piece in pieces {
                 match piece {
                     Piece::Text(text) => checked.push(CheckedPiece::Text(text)),
-                    Piece::Attribute(path) => match model.class(class).attribute(&path) {
+                    Piece::Attribute(path) => match resolve_shown(model, class, &path) {
                         None => errors.push(ConfigError::UnknownTemplateAttribute {
                             class: class_name(),
                             key: key.to_owned(),
                             lang: lang.clone(),
                             path,
                         }),
-                        Some(attr) if model.attribute(attr).attr_type() == AttrType::Boolean => {
+                        Some(Shown::Attribute(attr))
+                            if model.attribute(attr).attr_type() == AttrType::Boolean =>
+                        {
                             errors.push(ConfigError::BooleanTemplateAttribute {
                                 class: class_name(),
                                 key: key.to_owned(),
@@ -76,7 +80,7 @@ pub(crate) fn check_template(
                                 path,
                             });
                         }
-                        Some(attr) => checked.push(CheckedPiece::Attribute(attr)),
+                        Some(shown) => checked.push(CheckedPiece::Value(shown)),
                     },
                 }
             }

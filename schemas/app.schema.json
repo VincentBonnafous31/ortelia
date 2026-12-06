@@ -181,6 +181,11 @@
         "target": {
           "description": "The branch it fills: `/` for the root, or `/r1/…/rn`, names of containment references.",
           "type": "string"
+        },
+        "readOnly": {
+          "description": "`true` if the source is only read: never written, its objects cannot be modified.",
+          "type": "boolean",
+          "default": false
         }
       },
       "additionalProperties": false,

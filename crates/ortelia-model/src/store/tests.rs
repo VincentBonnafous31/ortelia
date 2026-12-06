@@ -7,7 +7,7 @@ use jiff::civil::Date;
 use std::sync::Arc;
 
 use crate::metamodel::{Model, ModelFile};
-use crate::store::{ObjectId, Position, Store, StoreError};
+use crate::store::{LinkRef, ObjectId, Position, Store, StoreError};
 use crate::value::Value;
 
 use crate::test_support::{Names, network_model};
@@ -379,7 +379,7 @@ fn walk_up_to_the_root() {
 #[test]
 fn container_reports_every_reference() {
     let text = r#"{
-      "formatVersion": "0.2",
+      "formatVersion": "0.3",
       "packages": [{ "name": "p", "classes": [
         { "name": "Root", "references": [
           { "name": "a", "type": "Node", "upperBound": -1 },
@@ -524,7 +524,7 @@ fn descendants_of_a_station() {
 
 /// A model where a node holds nodes, for deep trees.
 fn tree_model() -> Names {
-    let text = r#"{ "formatVersion": "0.2", "packages": [{ "name": "p", "classes": [
+    let text = r#"{ "formatVersion": "0.3", "packages": [{ "name": "p", "classes": [
         { "name": "Node", "references": [ { "name": "next", "type": "Node" },
                                           { "name": "items", "type": "Node", "upperBound": -1 } ] } ] }] }"#;
     let model = Model::compile(&[ModelFile::parse(text).expect("parse")]).expect("compile");
@@ -700,4 +700,112 @@ fn store_is_send() {
 #[test]
 fn slot_takes_16_bytes() {
     assert_eq!(size_of::<Slot>(), 16);
+}
+
+// --- Non-containment references ---
+
+/// A store of the links model: a root with the types `String` (a `BaseType`) and `Texte` (a
+/// `DataType`), and the items `a` and `b`.
+fn links_store() -> (Store, Names, [ObjectId; 5]) {
+    let model = crate::test_support::links_model();
+    let n = Names::new(&model);
+    let mut store = Store::new(model);
+    let root = store.create_root(n.class("Root")).expect("root");
+    let string = add(&mut store, &n, root, ("Root", "types"), "BaseType");
+    let texte = add(&mut store, &n, root, ("Root", "types"), "DataType");
+    let a = add(&mut store, &n, root, ("Root", "items"), "Item");
+    let b = add(&mut store, &n, root, ("Root", "items"), "Item");
+    for (obj, attr, value) in [
+        (string, ("Type", "name"), "String"),
+        (texte, ("Type", "name"), "Texte"),
+        (a, ("Item", "code"), "a"),
+        (b, ("Item", "code"), "b"),
+    ] {
+        store
+            .set(obj, n.attr(attr.0, attr.1), Value::Str(value))
+            .expect("set");
+    }
+    (store, n, [root, string, texte, a, b])
+}
+
+/// A non-containment reference starts empty; an identifier read stays unresolved, with its
+/// text.
+#[test]
+fn unresolved_link_keeps_its_identifier() {
+    let (mut store, n, [_, _, _, a, _]) = links_store();
+    let r#type = n.reference("Item", "type");
+    assert_eq!(store.link(a, r#type), None);
+    assert!(store.links(a, r#type).is_empty());
+    store.add_unresolved(a, r#type, "Texte");
+    assert_eq!(store.link(a, r#type), Some(LinkRef::Unresolved("Texte")));
+    assert_eq!(store.links(a, r#type), [LinkRef::Unresolved("Texte")]);
+}
+
+/// A list keeps its links and identifiers in order.
+#[test]
+fn list_of_links_in_order() {
+    let (mut store, n, [_, string, _, a, _]) = links_store();
+    let uses = n.reference("Item", "uses");
+    assert!(store.links(a, uses).is_empty());
+    store.add_unresolved(a, uses, "b");
+    store.add_link_to(a, uses, string);
+    store.add_unresolved(a, uses, "a");
+    assert_eq!(
+        store.links(a, uses),
+        [
+            LinkRef::Unresolved("b"),
+            LinkRef::Object(string),
+            LinkRef::Unresolved("a")
+        ]
+    );
+}
+
+/// Scenario "Sous-arbre sans les objets désignés", on the links model: a link is not a child.
+#[test]
+fn subtree_without_the_designated_objects() {
+    let (mut store, n, [root, string, _, a, b]) = links_store();
+    store.add_link_to(a, n.reference("Item", "type"), string);
+    store.add_link_to(a, n.reference("Item", "next"), b);
+    assert_eq!(store.descendants(a), [a]);
+    assert_eq!(store.container(string).map(|(c, _)| c), Some(root));
+    assert_eq!(
+        store.link(a, n.reference("Item", "type")),
+        Some(LinkRef::Object(string))
+    );
+    // Deleting the item that holds the links leaves their targets.
+    store.delete(a);
+    assert!(store.is_alive(string) && store.is_alive(b));
+    store.assert_consistent(&[root]);
+}
+
+/// The links of a fragment move with its objects, their identifiers and texts rewritten.
+#[test]
+fn links_absorbed_with_their_fragment() {
+    let (mut store, n, [root, _, _, _, _]) = links_store();
+    let (mut other, _, [_, string, _, a, b]) = links_store();
+    other.add_link_to(a, n.reference("Item", "type"), string);
+    other.add_unresolved(a, n.reference("Item", "uses"), "Texte");
+    other.add_link_to(a, n.reference("Item", "uses"), b);
+    // `a` and `string` are moved without their root: a fragment holds heads.
+    let heads = store.absorb(other, vec![a, string]);
+    let (a, string) = (heads[0], heads[1]);
+    assert_eq!(
+        store.link(a, n.reference("Item", "type")),
+        Some(LinkRef::Object(string))
+    );
+    let uses = store.links(a, n.reference("Item", "uses"));
+    assert_eq!(uses[0], LinkRef::Unresolved("Texte"));
+    let LinkRef::Object(b) = uses[1] else {
+        panic!("link to b");
+    };
+    assert_eq!(store.get(b, n.attr("Item", "code")), Value::Str("b"));
+    assert_eq!(store.root(), Some(root));
+}
+
+/// A containment walk refuses a non-containment reference: a programming error.
+#[test]
+#[should_panic(expected = "not a containment reference")]
+fn children_of_a_link_panics() {
+    let (store, n, [_, _, _, a, _]) = links_store();
+    let _ = store.children(a, n.reference("Item", "type"));
 }

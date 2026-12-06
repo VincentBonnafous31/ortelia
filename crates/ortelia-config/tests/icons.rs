@@ -25,8 +25,16 @@ fn directory_model() -> Arc<Model> {
     compile(&example("annuaire/annuaire.model.json"))
 }
 
+/// The model of the editor: the metamodel and the classes of the editor.
 fn metamodel() -> Arc<Model> {
-    compile(&example("model-editor/metamodel.model.json"))
+    let files: Vec<ModelFile> = [
+        "model-editor/metamodel.model.json",
+        "model-editor/editor.model.json",
+    ]
+    .iter()
+    .map(|path| ModelFile::parse(&example(path)).expect("parse"))
+    .collect();
+    Arc::new(Model::compile(&files).expect("compile"))
 }
 
 fn presentation<'a>(app: &'a mut Value, class: &str) -> &'a mut Value {

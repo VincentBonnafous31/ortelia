@@ -121,6 +121,18 @@ impl Serialize for ObjectRef<'_> {
             }
         }
         for reference in class.references() {
+            if !reference.is_containment() {
+                // A link by the identifier of its target, as the reader takes it back.
+                let identifiers = self.store.link_identifiers(self.obj, reference.id());
+                match (reference.is_many(), identifiers.as_slice()) {
+                    (_, []) => {}
+                    (false, [identifier, ..]) => {
+                        map.serialize_entry(reference.name(), identifier)?
+                    }
+                    (true, _) => map.serialize_entry(reference.name(), &identifiers)?,
+                }
+                continue;
+            }
             let children = self.store.children(self.obj, reference.id());
             if !children.is_empty() {
                 let content = Content {

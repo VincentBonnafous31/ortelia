@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- A workspace: a desk seen from the front, with a sheet on it. Drawn for Ortelia. -->
+  <path d="M1.5 8.5h13v2h-13z" fill="#a7a7b8" stroke="#3f3f52" stroke-linejoin="round"/>
+  <path d="M3 10.5v4M13 10.5v4" stroke="#3f3f52" stroke-linecap="round"/>
+  <path d="M5.5 1.5h5v7h-5z" fill="#f2f2f7" stroke="#3f3f52" stroke-linejoin="round"/>
+  <path d="M7 4h2M7 6h2" stroke="#3f3f52" stroke-linecap="round"/>
+</svg>

@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use super::{ObjectId, Slot, Store, StoreError, check_class};
+use super::{Link, ObjectId, Slot, Store, StoreError, check_class};
 use crate::metamodel::{ClassId, Model, RefId};
 
 impl Store {
@@ -31,7 +31,7 @@ impl Store {
     ///
     /// Nothing is copied but the table entries: each object keeps its block of values, each
     /// list its vector, each text block its `String`. One pass rewrites the identifiers inside
-    /// the moved entries (containers, children, list numbers, text blocks). `other`'s root, if
+    /// the moved entries (containers, children, links, list numbers, text blocks). `other`'s root, if
     /// any, is not this store's root.
     ///
     /// # Panics
@@ -39,6 +39,7 @@ impl Store {
     pub(crate) fn absorb(&mut self, other: Store, heads: Vec<ObjectId>) -> Vec<ObjectId> {
         let objects = self.objects.len();
         let lists = u32::try_from(self.lists.len()).expect("too many lists");
+        let link_lists = u32::try_from(self.link_lists.len()).expect("too many lists");
         assert!(
             u32::try_from(objects + other.objects.len()).is_ok(),
             "too many objects"
@@ -58,6 +59,9 @@ impl Store {
                         Slot::One(Some(child)) => *child = shift(*child),
                         Slot::Many(Some(list)) => *list += lists,
                         Slot::Str(text) => *text = text.shifted(blocks),
+                        Slot::Link(target) => *target = shift(*target),
+                        Slot::Unresolved(text) => *text = text.shifted(blocks),
+                        Slot::Links(Some(list)) => *list += link_lists,
                         _ => {}
                     }
                 }
@@ -70,6 +74,16 @@ impl Store {
                 *child = shift(*child);
             }
             self.lists.push(list);
+        }
+        self.link_lists.reserve(other.link_lists.len());
+        for mut list in other.link_lists {
+            for link in list.iter_mut() {
+                *link = match *link {
+                    Link::Object(target) => Link::Object(shift(target)),
+                    Link::Unresolved(text) => Link::Unresolved(text.shifted(blocks)),
+                };
+            }
+            self.link_lists.push(list);
         }
         heads.into_iter().map(shift).collect()
     }
@@ -88,6 +102,8 @@ impl Store {
             Slot::Many(None) => Vec::new(),
             _ => unreachable!("reference slot holds an attribute value"),
         };
+        // The links to them become unresolved references, as for a deletion.
+        self.unlink_deleted(&children);
         for child in children {
             self.free_subtree(child);
         }
@@ -130,6 +146,8 @@ impl Store {
             "the new root has a container"
         );
         if let Some(old) = self.root.take() {
+            // The links of the new tree to the old one become unresolved references.
+            self.unlink_deleted(&[old]);
             self.free_subtree(old);
         }
         self.root = Some(new_root);
@@ -155,7 +173,7 @@ impl Store {
                 // Reads the value, texts included: panics if a reference is wrong.
                 let _ = self.get(obj, attribute.id());
             }
-            for reference in class.references() {
+            for reference in class.references().iter().filter(|r| r.is_containment()) {
                 let slot = entry.slots[self.ref_slot(entry.class, reference.id())];
                 if let Slot::Many(Some(list)) = slot {
                     list_owners[list as usize] += 1;

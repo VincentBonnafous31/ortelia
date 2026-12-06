@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.13",
+  "formatVersion": "0.14",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "languages": ["fr", "en"],
@@ -10,6 +10,9 @@
       "entries": [
         { "key": "editeur.titre", "text": "Éditeur de modèles" },
 
+        { "key": "Workspace", "text": "Espace de travail" },
+        { "key": "BaseTypes", "text": "Types de base" },
+        { "key": "BaseType", "text": "Type de base" },
         { "key": "Model", "text": "Modèle" },
         { "key": "Package", "text": "Package" },
         { "key": "Class", "text": "Classe" },
@@ -27,6 +30,7 @@
         { "key": "libelle.attribut", "text": "Attribut {name} : {type}" },
         { "key": "libelle.reference", "text": "Référence {name} : {type}" },
         { "key": "libelle.contrainte", "text": "Contrainte : {name}" },
+        { "key": "libelle.type-de-base", "text": "Type de base : {name}" },
         { "key": "borne.illimitee", "text": "*" },
 
         { "key": "Model.formatVersion", "text": "Version du format" },
@@ -41,7 +45,7 @@
         { "key": "Attribute.defaultValue", "text": "Valeur par défaut" },
         { "key": "Attribute.unit", "text": "Unité" },
         { "key": "Attribute.identifier", "text": "Identifiant" },
-        { "key": "Attribute.refersTo", "text": "Désigne" },
+        { "key": "Reference.containment", "text": "Contenance" },
         { "key": "Reference.type", "text": "Type" },
         { "key": "Type.name", "text": "Nom" },
         { "key": "DataType.baseType", "text": "Type de base" },
@@ -75,6 +79,9 @@
       "entries": [
         { "key": "editeur.titre", "text": "Model editor" },
 
+        { "key": "Workspace", "text": "Workspace" },
+        { "key": "BaseTypes", "text": "Base types" },
+        { "key": "BaseType", "text": "Base type" },
         { "key": "Model", "text": "Model" },
         { "key": "Package", "text": "Package" },
         { "key": "Class", "text": "Class" },
@@ -92,6 +99,7 @@
         { "key": "libelle.attribut", "text": "Attribute {name}: {type}" },
         { "key": "libelle.reference", "text": "Reference {name}: {type}" },
         { "key": "libelle.contrainte", "text": "Constraint: {name}" },
+        { "key": "libelle.type-de-base", "text": "Base type: {name}" },
         { "key": "borne.illimitee", "text": "*" },
 
         { "key": "Model.formatVersion", "text": "Format version" },
@@ -106,7 +114,7 @@
         { "key": "Attribute.defaultValue", "text": "Default value" },
         { "key": "Attribute.unit", "text": "Unit" },
         { "key": "Attribute.identifier", "text": "Identifier" },
-        { "key": "Attribute.refersTo", "text": "Refers to" },
+        { "key": "Reference.containment", "text": "Containment" },
         { "key": "Reference.type", "text": "Type" },
         { "key": "Type.name", "text": "Name" },
         { "key": "DataType.baseType", "text": "Base type" },
@@ -138,6 +146,7 @@
   ],
 
   "icons": [
+    { "id": "espace",           "file": "icons/espace.svg" },
     { "id": "modele",           "file": "icons/modele.svg" },
     { "id": "package",          "file": "icons/package.svg" },
     { "id": "classe",           "file": "icons/classe.svg" },
@@ -148,12 +157,14 @@
     { "id": "reference",        "file": "icons/reference.svg" },
     { "id": "contrainte",       "file": "icons/contrainte.svg" },
     { "id": "litteral",         "file": "icons/litteral.svg" },
+    { "id": "types-de-base",    "file": "icons/types-de-base.svg" },
+    { "id": "type-de-base",     "file": "icons/type-de-base.svg" },
     { "id": "multiple",         "file": "icons/multiple.svg" }
   ],
 
   "model": {
-    "files": ["metamodel.model.json"],
-    "root": "Model"
+    "files": ["metamodel.model.json", "editor.model.json"],
+    "root": "Workspace"
   },
 
   "sources": [
@@ -161,7 +172,14 @@
       "id": "modele",
       "format": "json",
       "file": "../annuaire/annuaire.model.json",
-      "target": "/"
+      "target": "/model"
+    },
+    {
+      "id": "types-de-base",
+      "format": "json",
+      "file": "base-types.json",
+      "target": "/baseTypes/types",
+      "readOnly": true
     }
   ],
 
@@ -239,6 +257,20 @@
   ],
 
   "presentations": [
+    {
+      "class": "Workspace",
+      "icon": { "default": "espace" },
+      "tree": { "children": [ { "reference": "model" }, { "reference": "baseTypes" } ] }
+    },
+    {
+      "class": "BaseTypes",
+      "icon": { "default": "types-de-base" }
+    },
+    {
+      "class": "BaseType",
+      "label": { "text": "libelle.type-de-base" },
+      "icon": { "default": "type-de-base" }
+    },
     {
       "class": "Model",
       "icon": { "default": "modele" },
@@ -339,7 +371,7 @@
           "widget": {
             "_type_": "Tree",
             "data": "/",
-            "expandLevels": 2,
+            "expandLevels": 3,
             "send": "selection",
             "contextMenu": [
               "nouveau-package-du-modele",

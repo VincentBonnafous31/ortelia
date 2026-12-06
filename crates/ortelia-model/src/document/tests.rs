@@ -854,3 +854,257 @@ fn fragment_read_in_another_thread() {
     let station = store.children(root, stations)[0];
     assert_eq!(name_of(store, &n, station), "Lointaine");
 }
+
+// --- Non-containment references ---
+
+use crate::store::{LinkRef, UnresolvedKind, UnresolvedLink};
+use crate::test_support::links_model;
+
+/// A document of the links model: the branch `types` holds the given types (class and name),
+/// read from one fragment, and the branch `items` the given items (code, identifier of their
+/// `type`, identifiers they `use`), read from another, as two sources would be.
+fn links_document(
+    types: &[(&str, &str)],
+    items: &[(&str, &str, &[&str])],
+) -> (Document, Names, Vec<ObjectId>, Vec<ObjectId>) {
+    let model = links_model();
+    let n = Names::new(&model);
+    let mut document = Document::new(model.clone(), n.class("Root")).expect("document");
+    let root = document.root();
+
+    let types_ref = n.reference("Root", "types");
+    let mut builder = Builder::new(
+        model.clone(),
+        Shape::of(&model, types_ref),
+        branch_path(&["types"]),
+    );
+    for (class, name) in types {
+        assert!(builder.begin_head(n.class(class)));
+        builder.set_text(n.attr("Type", "name"), name);
+        builder.end_object();
+    }
+    let target = Target::Reference {
+        parent: root,
+        reference: types_ref,
+    };
+    document
+        .edit()
+        .replace(target, fragment_of(builder))
+        .expect("types");
+
+    let items_ref = n.reference("Root", "items");
+    let mut builder = Builder::new(
+        model.clone(),
+        Shape::of(&model, items_ref),
+        branch_path(&["items"]),
+    );
+    for (code, r#type, uses) in items {
+        assert!(builder.begin_head(n.class("Item")));
+        builder.set_text(n.attr("Item", "code"), code);
+        builder.add_link(n.reference("Item", "type"), r#type);
+        for used in *uses {
+            builder.add_link(n.reference("Item", "uses"), used);
+        }
+        builder.end_object();
+    }
+    let target = Target::Reference {
+        parent: root,
+        reference: items_ref,
+    };
+    document
+        .edit()
+        .replace(target, fragment_of(builder))
+        .expect("items");
+    let store = document.store();
+    let types = store.children(root, types_ref).to_vec();
+    let items = store.children(root, items_ref).to_vec();
+    (document, n, types, items)
+}
+
+/// Resolution: a target in the other fragment, a target of a subclass, an identifier not found
+/// and an ambiguous one left unresolved; neither the revision nor the journal change.
+#[test]
+fn links_resolved_across_fragments() {
+    let (mut document, n, types, items) = links_document(
+        &[
+            ("BaseType", "String"),
+            ("DataType", "Texte"),
+            ("DataType", "Double"),
+            ("BaseType", "Double"),
+        ],
+        &[
+            ("a", "String", &["Texte", "Inconnu", "String"]),
+            ("b", "Double", &[]),
+        ],
+    );
+    let revision = document.revision();
+    let journal = document.journal().len();
+    let unresolved = document.resolve_links();
+    assert_eq!(document.revision(), revision);
+    assert_eq!(document.journal().len(), journal);
+
+    let store = document.store();
+    let (r#type, uses) = (n.reference("Item", "type"), n.reference("Item", "uses"));
+    assert_eq!(
+        store.link(items[0], r#type),
+        Some(LinkRef::Object(types[0]))
+    );
+    assert_eq!(
+        store.links(items[0], uses),
+        [
+            LinkRef::Object(types[1]),
+            LinkRef::Unresolved("Inconnu"),
+            LinkRef::Object(types[0])
+        ]
+    );
+    assert_eq!(
+        store.link(items[1], r#type),
+        Some(LinkRef::Unresolved("Double"))
+    );
+    assert_eq!(
+        unresolved,
+        [
+            UnresolvedLink {
+                obj: items[0],
+                reference: uses,
+                position: 1,
+                identifier: "Inconnu".into(),
+                kind: UnresolvedKind::NotFound
+            },
+            UnresolvedLink {
+                obj: items[1],
+                reference: r#type,
+                position: 0,
+                identifier: "Double".into(),
+                kind: UnresolvedKind::Ambiguous
+            }
+        ]
+    );
+    // A second resolution has nothing left to resolve but the same two identifiers.
+    assert_eq!(document.resolve_links().len(), 2);
+}
+
+/// A model without non-containment references has nothing to resolve.
+#[test]
+fn nothing_to_resolve_without_links() {
+    let (mut document, ..) = directory(3);
+    assert!(document.resolve_links().is_empty());
+}
+
+/// Scenario "Suppression d'une cible": the links to a deleted type become unresolved with its
+/// name, in a single reference and in a list; the item that held them stays.
+#[test]
+fn deleted_target_becomes_unresolved() {
+    let (mut document, n, types, items) = links_document(
+        &[("BaseType", "String"), ("DataType", "Texte")],
+        &[("a", "Texte", &["String", "Texte"]), ("b", "String", &[])],
+    );
+    assert!(document.resolve_links().is_empty());
+    document.edit().delete(types[1]).expect("delete");
+    let store = document.store();
+    let (r#type, uses) = (n.reference("Item", "type"), n.reference("Item", "uses"));
+    assert!(store.is_alive(items[0]));
+    assert_eq!(
+        store.link(items[0], r#type),
+        Some(LinkRef::Unresolved("Texte"))
+    );
+    assert_eq!(
+        store.links(items[0], uses),
+        [LinkRef::Object(types[0]), LinkRef::Unresolved("Texte")]
+    );
+    assert_eq!(
+        store.link(items[1], r#type),
+        Some(LinkRef::Object(types[0]))
+    );
+}
+
+/// The same for several targets deleted at once, and for a target deleted with its ancestor.
+#[test]
+fn deleted_targets_in_a_batch_and_with_an_ancestor() {
+    let (mut document, n, types, items) = links_document(
+        &[("BaseType", "String"), ("DataType", "Texte")],
+        &[("a", "Texte", &["String"]), ("b", "String", &[])],
+    );
+    document.resolve_links();
+    document
+        .edit()
+        .delete_many(&[types[0], types[1]])
+        .expect("delete");
+    let store = document.store();
+    let r#type = n.reference("Item", "type");
+    assert_eq!(
+        store.link(items[0], r#type),
+        Some(LinkRef::Unresolved("Texte"))
+    );
+    assert_eq!(
+        store.link(items[1], r#type),
+        Some(LinkRef::Unresolved("String"))
+    );
+    assert_eq!(
+        store.links(items[0], n.reference("Item", "uses")),
+        [LinkRef::Unresolved("String")]
+    );
+
+    // `a` designates `c`, a child of `b`: deleting `b` deletes `c`, and `a` keeps its name.
+    let (mut document, n, _, items) = links_document(
+        &[("BaseType", "String")],
+        &[("a", "String", &[]), ("b", "String", &[])],
+    );
+    document.resolve_links();
+    let next = n.reference("Item", "next");
+    // No transaction sets a link yet: the store does it directly, as a later resolution would.
+    let mut edit = document.edit();
+    let c = edit
+        .create_child(
+            items[1],
+            n.reference("Item", "children"),
+            Position::End,
+            n.class("Item"),
+        )
+        .expect("c");
+    edit.set(c, n.attr("Item", "code"), Value::Str("c"))
+        .expect("code");
+    drop(edit);
+    document.store.add_link_to(items[0], next, c);
+    document.edit().delete(items[1]).expect("delete");
+    assert!(document.store().is_alive(items[0]));
+    assert_eq!(
+        document.store().link(items[0], next),
+        Some(LinkRef::Unresolved("c"))
+    );
+}
+
+/// A branch replaced (read again): the links to its old objects become unresolved references,
+/// as for a deletion, and never designate a freed object.
+#[test]
+fn replaced_branch_leaves_unresolved_links() {
+    let (mut document, n, _types, items) = links_document(
+        &[("BaseType", "String"), ("DataType", "Texte")],
+        &[("a", "Texte", &["String"])],
+    );
+    assert!(document.resolve_links().is_empty());
+    let model = document.store().model_arc().clone();
+    let types_ref = n.reference("Root", "types");
+    let builder = Builder::new(
+        model.clone(),
+        Shape::of(&model, types_ref),
+        branch_path(&["types"]),
+    );
+    let target = Target::Reference {
+        parent: document.root(),
+        reference: types_ref,
+    };
+    document
+        .edit()
+        .replace(target, fragment_of(builder))
+        .expect("replace");
+    let store = document.store();
+    assert_eq!(
+        store.link(items[0], n.reference("Item", "type")),
+        Some(LinkRef::Unresolved("Texte"))
+    );
+    assert_eq!(
+        store.links(items[0], n.reference("Item", "uses")),
+        [LinkRef::Unresolved("String")]
+    );
+}

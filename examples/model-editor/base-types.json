@@ -1,0 +1,8 @@
+[
+  { "name": "String" },
+  { "name": "Int" },
+  { "name": "Float" },
+  { "name": "Boolean" },
+  { "name": "Date" },
+  { "name": "DateTime" }
+]

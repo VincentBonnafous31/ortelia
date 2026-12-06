@@ -409,6 +409,14 @@ impl<'de> Visitor<'de> for ObjectSeed<'_> {
                     builder: &mut *builder,
                     attr,
                 })?,
+                Key::Reference(reference)
+                    if !builder.model().reference(reference).is_containment() =>
+                {
+                    map.next_value_seed(LinksSeed {
+                        builder: &mut *builder,
+                        reference,
+                    })?;
+                }
                 Key::Reference(reference) => {
                     builder.begin_reference(reference);
                     let compiled = builder.model().reference(reference);
@@ -644,6 +652,172 @@ impl<'de> Visitor<'de> for ValueSeed<'_> {
     fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<(), A::Error> {
         self.builder.report_wrong_type(self.attr, None);
         skip_seq(seq)
+    }
+}
+
+/// Reads the value of a non-containment reference: the identifier of its target, a text, for a
+/// single reference; an array of texts for a list; or null, which leaves it empty. The
+/// identifiers are kept, unresolved, until every source is read. Any other value is an error of
+/// structure, without its content (a value of the data, which must not reach the log).
+struct LinksSeed<'c> {
+    builder: &'c mut Builder,
+    reference: RefId,
+}
+
+impl LinksSeed<'_> {
+    fn is_many(&self) -> bool {
+        self.builder.model().reference(self.reference).is_many()
+    }
+
+    fn wrong_structure(self) {
+        let expected = if self.is_many() {
+            Structure::ArrayOfTexts
+        } else {
+            Structure::Text
+        };
+        self.builder
+            .report_wrong_link(self.reference, expected, None);
+    }
+}
+
+impl<'de> DeserializeSeed<'de> for LinksSeed<'_> {
+    type Value = ();
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<(), D::Error> {
+        deserializer.deserialize_any(self)
+    }
+}
+
+impl<'de> Visitor<'de> for LinksSeed<'_> {
+    type Value = ();
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("an identifier, or an array of identifiers")
+    }
+
+    fn visit_str<E: de::Error>(self, text: &str) -> Result<(), E> {
+        if self.is_many() {
+            self.wrong_structure();
+        } else {
+            self.builder.add_link(self.reference, text);
+        }
+        Ok(())
+    }
+
+    fn visit_unit<E: de::Error>(self) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
+        if !self.is_many() {
+            self.wrong_structure();
+            return skip_seq(seq);
+        }
+        let mut position = 0;
+        while let Some(()) = seq.next_element_seed(LinkSeed {
+            builder: &mut *self.builder,
+            reference: self.reference,
+            position,
+        })? {
+            position += 1;
+        }
+        Ok(())
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<(), A::Error> {
+        self.wrong_structure();
+        skip_map(map)
+    }
+
+    fn visit_bool<E: de::Error>(self, _: bool) -> Result<(), E> {
+        self.wrong_structure();
+        Ok(())
+    }
+
+    fn visit_i64<E: de::Error>(self, _: i64) -> Result<(), E> {
+        self.wrong_structure();
+        Ok(())
+    }
+
+    fn visit_u64<E: de::Error>(self, _: u64) -> Result<(), E> {
+        self.wrong_structure();
+        Ok(())
+    }
+
+    fn visit_f64<E: de::Error>(self, _: f64) -> Result<(), E> {
+        self.wrong_structure();
+        Ok(())
+    }
+}
+
+/// Reads one identifier of a list of non-containment references, at `position`: a text, or
+/// an error of structure.
+struct LinkSeed<'c> {
+    builder: &'c mut Builder,
+    reference: RefId,
+    position: usize,
+}
+
+impl LinkSeed<'_> {
+    fn wrong_structure(self) {
+        self.builder
+            .report_wrong_link(self.reference, Structure::Text, Some(self.position));
+    }
+}
+
+impl<'de> DeserializeSeed<'de> for LinkSeed<'_> {
+    type Value = ();
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<(), D::Error> {
+        deserializer.deserialize_any(self)
+    }
+}
+
+impl<'de> Visitor<'de> for LinkSeed<'_> {
+    type Value = ();
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("an identifier")
+    }
+
+    fn visit_str<E: de::Error>(self, text: &str) -> Result<(), E> {
+        self.builder.add_link(self.reference, text);
+        Ok(())
+    }
+
+    fn visit_unit<E: de::Error>(self) -> Result<(), E> {
+        self.wrong_structure();
+        Ok(())
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<(), A::Error> {
+        self.wrong_structure();
+        skip_seq(seq)
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<(), A::Error> {
+        self.wrong_structure();
+        skip_map(map)
+    }
+
+    fn visit_bool<E: de::Error>(self, _: bool) -> Result<(), E> {
+        self.wrong_structure();
+        Ok(())
+    }
+
+    fn visit_i64<E: de::Error>(self, _: i64) -> Result<(), E> {
+        self.wrong_structure();
+        Ok(())
+    }
+
+    fn visit_u64<E: de::Error>(self, _: u64) -> Result<(), E> {
+        self.wrong_structure();
+        Ok(())
+    }
+
+    fn visit_f64<E: de::Error>(self, _: f64) -> Result<(), E> {
+        self.wrong_structure();
+        Ok(())
     }
 }
 

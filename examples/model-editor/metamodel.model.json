@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.2",
+  "formatVersion": "0.3",
   "packages": [
     {
       "name": "ortelia",
@@ -29,10 +29,10 @@
           "name": "Class",
           "attributes": [
             { "name": "name", "type": "Identifier", "lowerBound": 1, "identifier": true },
-            { "name": "superClass", "type": "Identifier", "refersTo": "Class" },
             { "name": "abstract", "type": "Boolean", "defaultValue": "false" }
           ],
           "references": [
+            { "name": "superClass", "type": "Class", "containment": false },
             { "name": "attributes", "type": "Attribute", "upperBound": -1 },
             { "name": "references", "type": "Reference", "upperBound": -1 },
             { "name": "constraints", "type": "Constraint", "upperBound": -1 }
@@ -59,18 +59,22 @@
           "name": "Attribute",
           "superClass": "Feature",
           "attributes": [
-            { "name": "type", "type": "Identifier", "lowerBound": 1, "refersTo": "Type" },
             { "name": "defaultValue", "type": "String" },
             { "name": "unit", "type": "String" },
-            { "name": "identifier", "type": "Boolean", "defaultValue": "false" },
-            { "name": "refersTo", "type": "Identifier", "refersTo": "Class" }
+            { "name": "identifier", "type": "Boolean", "defaultValue": "false" }
+          ],
+          "references": [
+            { "name": "type", "type": "Type", "lowerBound": 1, "containment": false }
           ]
         },
         {
           "name": "Reference",
           "superClass": "Feature",
           "attributes": [
-            { "name": "type", "type": "Identifier", "lowerBound": 1, "refersTo": "Class" }
+            { "name": "containment", "type": "Boolean", "defaultValue": "true" }
+          ],
+          "references": [
+            { "name": "type", "type": "Class", "lowerBound": 1, "containment": false }
           ]
         },
         {
@@ -84,12 +88,14 @@
           "name": "DataType",
           "superClass": "Type",
           "attributes": [
-            { "name": "baseType", "type": "Identifier", "lowerBound": 1, "refersTo": "Type" },
             { "name": "pattern", "type": "String" },
             { "name": "min", "type": "Float" },
             { "name": "max", "type": "Float" },
             { "name": "minLength", "type": "Int" },
             { "name": "maxLength", "type": "Int" }
+          ],
+          "references": [
+            { "name": "baseType", "type": "Type", "lowerBound": 1, "containment": false }
           ]
         },
         {

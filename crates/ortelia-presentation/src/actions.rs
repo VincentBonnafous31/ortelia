@@ -15,9 +15,9 @@
 use std::collections::HashSet;
 
 use ortelia_config::{CheckedAction, CheckedActionKind, CheckedApp, Shortcut, ShortcutKey};
-use ortelia_model::document::Document;
 use ortelia_model::metamodel::{ClassId, RefId};
 use ortelia_model::store::{ObjectId, Position, Store};
+use ortelia_service::app::AppContext;
 
 use crate::labels::LabelLookup;
 use crate::layout::ViewContent;
@@ -168,8 +168,9 @@ pub(crate) fn target(
     action: CheckedActionKind,
     scope: ActionScope<'_>,
     selected: Selected<'_>,
-    document: &Document,
+    context: &AppContext,
 ) -> Option<ActionTarget> {
+    let document = context.document();
     let store = document.store();
     let model = document.model();
     match action {
@@ -193,9 +194,11 @@ pub(crate) fn target(
                     *selected.objects().first()?
                 }
             };
+            // Nothing is created in the branch of a source in read-only mode.
             let applies = store.is_alive(parent)
                 && model.is_subclass_of(store.class_of(parent), owner)
-                && !is_full(store, parent, reference);
+                && !is_full(store, parent, reference)
+                && context.can_create_in(parent, reference);
             applies.then_some(ActionTarget::Create {
                 parent,
                 reference,
@@ -203,7 +206,7 @@ pub(crate) fn target(
             })
         }
         CheckedActionKind::Delete { class } => {
-            deletion_applies(class, selected, document).then(|| ActionTarget::Delete {
+            deletion_applies(class, selected, context).then(|| ActionTarget::Delete {
                 objects: selected
                     .objects()
                     .into_iter()
@@ -221,18 +224,20 @@ pub(crate) fn applies(
     action: CheckedActionKind,
     scope: ActionScope<'_>,
     selected: Selected<'_>,
-    document: &Document,
+    context: &AppContext,
 ) -> bool {
     match action {
-        CheckedActionKind::Delete { class } => deletion_applies(class, selected, document),
-        CheckedActionKind::Create { .. } => target(action, scope, selected, document).is_some(),
+        CheckedActionKind::Delete { class } => deletion_applies(class, selected, context),
+        CheckedActionKind::Create { .. } => target(action, scope, selected, context).is_some(),
     }
 }
 
 /// A deletion applies to a selection with at least one object alive, and whose objects alive are
-/// all of `class`, if given, and not the root. The objects dead were deleted by a transaction not
-/// prepared yet.
-fn deletion_applies(class: Option<ClassId>, selected: Selected<'_>, document: &Document) -> bool {
+/// all of `class`, if given, and not the root, nor in the branch of a source in read-only mode,
+/// nor holding such a branch, nor the object of a source whose branch is a single reference.
+/// The objects dead were deleted by a transaction not prepared yet.
+fn deletion_applies(class: Option<ClassId>, selected: Selected<'_>, context: &AppContext) -> bool {
+    let document = context.document();
     let store = document.store();
     let model = document.model();
     let root = document.root();
@@ -240,7 +245,8 @@ fn deletion_applies(class: Option<ClassId>, selected: Selected<'_>, document: &D
         && selected.all(|obj| {
             !store.is_alive(obj)
                 || (obj != root
-                    && class.is_none_or(|class| model.is_subclass_of(store.class_of(obj), class)))
+                    && class.is_none_or(|class| model.is_subclass_of(store.class_of(obj), class))
+                    && context.can_delete(obj))
         })
 }
 
@@ -262,7 +268,7 @@ fn has_content(store: &Store, objects: &[ObjectId]) -> bool {
             .class(store.class_of(obj))
             .references()
             .iter()
-            .any(|r| !store.children(obj, r.id()).is_empty())
+            .any(|r| r.is_containment() && !store.children(obj, r.id()).is_empty())
     })
 }
 
@@ -352,7 +358,7 @@ impl AppState {
         let Some((app, actions)) = self.view_actions(view, context) else {
             return Vec::new();
         };
-        let document = app.context.document();
+        let context = &app.context;
         let indices = if toolbar {
             actions.toolbar
         } else {
@@ -366,7 +372,7 @@ impl AppState {
                     action: &action.def.id,
                     label: &action.label,
                     shortcut: action.shortcut.as_deref(),
-                    enabled: applies(action.def.kind, actions.scope, actions.selected, document),
+                    enabled: applies(action.def.kind, actions.scope, actions.selected, context),
                 }
             })
             // A menu shows only the actions that apply.
@@ -429,12 +435,7 @@ impl AppState {
             if !view_actions.proposes(index) {
                 return;
             }
-            target(
-                kind,
-                view_actions.scope,
-                view_actions.selected,
-                context.document(),
-            )
+            target(kind, view_actions.scope, view_actions.selected, context)
         };
         match target {
             None => {}

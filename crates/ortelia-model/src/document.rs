@@ -22,7 +22,7 @@ use jiff::civil::Date;
 use crate::fragment::{Fragment, Shape};
 use crate::message::{ToUserMessage, UserMessage, internal_message};
 use crate::metamodel::{AttrId, ClassId, Model, RefId};
-use crate::store::{ObjectId, Position, Store, StoreError};
+use crate::store::{ObjectId, Position, Store, StoreError, UnresolvedLink};
 use crate::value::Value;
 
 /// The owned version of a [`Value`]: a text is a `String` rather than a `&str` borrowed from the
@@ -217,6 +217,17 @@ impl Document {
             document: self,
             changes: Vec::new(),
         }
+    }
+
+    /// Resolves the non-containment references of the whole document, once every source is
+    /// read: an identifier carried by a single object of the target class (or of a subclass)
+    /// becomes a link to it; the others stay unresolved, and are returned.
+    ///
+    /// The only modification of the store outside a transaction: neither the revision nor the
+    /// journal change, since the files written stay the same (a link is written by the
+    /// identifier it was read from). Called once, when an application opens.
+    pub fn resolve_links(&mut self) -> Vec<UnresolvedLink> {
+        self.store.resolve_links()
     }
 }
 

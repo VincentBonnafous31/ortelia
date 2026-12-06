@@ -11,6 +11,7 @@ use crate::test_support::{
 };
 use crate::tree::tests::{labels as tree_labels, row as tree_row, tree, tree_intent};
 use crate::{AttrId, FormIntent, MainContent, TableIntent, TreeIntent, ViewRef};
+use ortelia_model::document::Document;
 
 const TABLE: &str = "personnes";
 const TREE: &str = "arbre";

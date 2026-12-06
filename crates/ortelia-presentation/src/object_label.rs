@@ -13,21 +13,21 @@
 //! the application opens. A template was parsed and checked by `ortelia-config` when the
 //! application opened: here it is only a list of texts and attributes.
 
-use ortelia_config::{CheckedApp, CheckedLabel, CheckedPiece};
-use ortelia_model::metamodel::{AttrId, ClassId, Model};
+use ortelia_config::{CheckedApp, CheckedLabel, CheckedPiece, Shown};
+use ortelia_model::metamodel::{ClassId, Model};
 use ortelia_model::store::{ObjectId, Store};
-use ortelia_model::value::Value;
 
 use crate::format::{Conventions, ValueFormat, one_line};
 use crate::labels::LabelLookup;
+use crate::shown::ShownFormat;
 
 /// How the objects of one class are named.
 #[derive(Debug, Clone)]
 enum LabelRule {
-    /// The value of `attr`, formatted as a cell; `class_label` when it has no value.
-    Attribute {
-        attr: AttrId,
-        format: ValueFormat,
+    /// The value of an attribute, formatted as a cell, or the identifiers of the targets of a
+    /// reference; `class_label` when it has no value.
+    Value {
+        shown: ShownFormat,
         class_label: String,
     },
     /// The texts and the values of a template, in the current language, concatenated; an
@@ -46,7 +46,7 @@ enum LabelRule {
 #[derive(Debug, Clone)]
 enum RulePiece {
     Text(String),
-    Attribute { attr: AttrId, format: ValueFormat },
+    Value(ShownFormat),
 }
 
 /// The labels of the objects of a set of classes, in one language.
@@ -89,11 +89,17 @@ impl ObjectLabels {
         // The format of an attribute of `class`, as in a cell: the default pattern of the
         // language for a date, the labels of the literals of an enum, the texts of the values
         // described by the attribute.
-        let format_of = |class: ClassId, attr: AttrId, lookup: &mut LabelLookup<'_>| ValueFormat {
-            conventions,
-            pattern: None,
-            literals: lookup.literals(model.attribute(attr).attr_type()),
-            texts: lookup.value_texts(app.feature_of(model, class, attr)),
+        let format_of = |class: ClassId, shown: Shown, lookup: &mut LabelLookup<'_>| match shown {
+            Shown::Attribute(attr) => ShownFormat::Attribute {
+                attr,
+                format: ValueFormat {
+                    conventions,
+                    pattern: None,
+                    literals: lookup.literals(model.attribute(attr).attr_type()),
+                    texts: lookup.value_texts(app.feature_of(model, class, attr)),
+                },
+            },
+            Shown::Link(reference) => ShownFormat::Link(reference),
         };
         // The position of the current language among the languages of the application, where
         // the texts of a template are.
@@ -105,9 +111,8 @@ impl ObjectLabels {
             let class_label = |lookup: &mut LabelLookup<'_>| lookup.key(model.class(class).name());
             let rule = match app.label_of(model, class) {
                 None => LabelRule::Class(class_label(lookup)),
-                Some(&CheckedLabel::Attribute(attr)) => LabelRule::Attribute {
-                    attr,
-                    format: format_of(class, attr, lookup),
+                Some(&CheckedLabel::Value(shown)) => LabelRule::Value {
+                    shown: format_of(class, shown, lookup),
                     class_label: class_label(lookup),
                 },
                 Some(CheckedLabel::Template(template)) => {
@@ -118,15 +123,13 @@ impl ObjectLabels {
                         // No attribute: the same text for every object, and the label of the
                         // class is never shown.
                         Some(pieces)
-                            if !pieces
-                                .iter()
-                                .any(|p| matches!(p, CheckedPiece::Attribute(_))) =>
+                            if !pieces.iter().any(|p| matches!(p, CheckedPiece::Value(_))) =>
                         {
                             let text: String = pieces
                                 .iter()
                                 .map(|piece| match piece {
                                     CheckedPiece::Text(text) => one_line(text),
-                                    CheckedPiece::Attribute(_) => String::new(),
+                                    CheckedPiece::Value(_) => String::new(),
                                 })
                                 .collect();
                             LabelRule::Class(text.trim().to_owned())
@@ -136,10 +139,9 @@ impl ObjectLabels {
                                 .iter()
                                 .map(|piece| match piece {
                                     CheckedPiece::Text(text) => RulePiece::Text(one_line(text)),
-                                    &CheckedPiece::Attribute(attr) => RulePiece::Attribute {
-                                        attr,
-                                        format: format_of(class, attr, lookup),
-                                    },
+                                    &CheckedPiece::Value(shown) => {
+                                        RulePiece::Value(format_of(class, shown, lookup))
+                                    }
                                 })
                                 .collect(),
                             class_label: class_label(lookup),
@@ -156,14 +158,9 @@ impl ObjectLabels {
     pub(crate) fn text(&self, store: &Store, obj: ObjectId) -> String {
         let class = store.class_of(obj);
         match &self.rules[class.index()] {
-            Some(LabelRule::Attribute {
-                attr,
-                format,
-                class_label,
-            }) => match store.get(obj, *attr) {
-                Value::Unset => class_label.clone(),
-                value => format.text(value, false),
-            },
+            Some(LabelRule::Value { shown, class_label }) => shown
+                .text(store, obj)
+                .unwrap_or_else(|| class_label.clone()),
             Some(LabelRule::Template {
                 pieces,
                 class_label,
@@ -173,13 +170,12 @@ impl ObjectLabels {
                 for piece in pieces {
                     match piece {
                         RulePiece::Text(text) => label.push_str(text),
-                        RulePiece::Attribute { attr, format } => match store.get(obj, *attr) {
-                            Value::Unset => {}
-                            value => {
+                        RulePiece::Value(shown) => {
+                            if let Some(text) = shown.text(store, obj) {
                                 any_value = true;
-                                label.push_str(&format.text(value, false));
+                                label.push_str(&text);
                             }
-                        },
+                        }
                     }
                 }
                 if !any_value {

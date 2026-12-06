@@ -1,7 +1,7 @@
 //! Tests of the table view (specification `table-view`), on `examples/annuaire` and on
 //! applications written in temporary folders.
 
-use ortelia_config::{Align, AppFile, CheckedApp, SortOrder};
+use ortelia_config::{Align, AppFile, CheckedApp, Shown, SortOrder};
 use ortelia_model::metamodel::{AttrId, Model, ModelFile};
 use ortelia_model::value::Value;
 use ortelia_service::app::AppContext;
@@ -48,22 +48,27 @@ fn attr(context: &AppContext, name: &str) -> AttrId {
     model.class(personne).attribute(name).expect("attribute")
 }
 
+/// The column of the attribute `name` of `Personne`, as the table names its columns and criteria.
+fn shown(context: &AppContext, name: &str) -> Shown {
+    Shown::Attribute(attr(context, name))
+}
+
 /// The names of the attributes of the columns, in the order shown.
 fn column_names(table: &TableView, model: &Model) -> Vec<String> {
     table
         .columns
         .iter()
-        .map(|c| model.attribute(c.attr).name().to_owned())
+        .map(|c| c.shown.name(model).to_owned())
         .collect()
 }
 
 /// The position of the column of `name`.
 fn position(table: &TableView, context: &AppContext, name: &str) -> usize {
-    let attr = attr(context, name);
+    let shown = shown(context, name);
     table
         .columns
         .iter()
-        .position(|c| c.attr == attr)
+        .position(|c| c.shown == shown)
         .expect("column")
 }
 
@@ -86,7 +91,7 @@ fn click(table: &mut TableView, context: &AppContext, name: &str, add: bool) {
 
 /// The annuaire with the given sort, by attribute name.
 fn sorted_by(table: &mut TableView, context: &AppContext, sort: &[(&str, SortOrder)]) {
-    table.sort = sort.iter().map(|&(n, o)| (attr(context, n), o)).collect();
+    table.sort = sort.iter().map(|&(n, o)| (shown(context, n), o)).collect();
     table.prepare(context.document());
 }
 
@@ -161,7 +166,7 @@ fn columns_deduced_from_the_model() {
     let aligns: Vec<(String, Align)> = table
         .columns
         .iter()
-        .map(|c| (model.attribute(c.attr).name().to_owned(), c.align))
+        .map(|c| (c.shown.name(model).to_owned(), c.align))
         .collect();
     for (name, align) in aligns {
         let expected = match name.as_str() {
@@ -182,7 +187,7 @@ fn columns_deduced_from_the_model() {
 }
 
 /// A model where `Employe` inherits from `Personne`, and `app.json` texts of it.
-const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.2", "packages": [ { "name": "p",
+const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.3", "packages": [ { "name": "p",
     "classes": [
       { "name": "Racine", "references": [
           { "name": "employes", "type": "Employe", "upperBound": -1 } ] },
@@ -196,7 +201,7 @@ fn inherited_app(presentations: &str, labels: &str) -> (Model, CheckedApp) {
     let model =
         Model::compile(&[ModelFile::parse(INHERITED_MODEL).expect("parse")]).expect("compile");
     let text = format!(
-        r#"{{ "formatVersion": "0.13", "id": "a", "name": "A", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.14", "id": "a", "name": "A", "languages": ["fr"],
              "labels": [ {{ "lang": "fr", "entries": {labels} }} ],
              "model": {{ "files": [], "root": "Racine" }},
              "presentations": {presentations},
@@ -359,7 +364,7 @@ fn sort_replaced() {
     click(&mut table, &context, "date_naissance", false);
     assert_eq!(
         table.sort,
-        [(attr(&context, "date_naissance"), SortOrder::Asc)]
+        [(shown(&context, "date_naissance"), SortOrder::Asc)]
     );
     assert_eq!(names(&table, &context)[0], "Richard");
 }
@@ -374,8 +379,8 @@ fn second_criterion_added() {
     assert_eq!(
         table.sort,
         [
-            (attr(&context, "situation"), SortOrder::Asc),
-            (attr(&context, "nom"), SortOrder::Asc)
+            (shown(&context, "situation"), SortOrder::Asc),
+            (shown(&context, "nom"), SortOrder::Asc)
         ]
     );
     assert_eq!(
@@ -402,12 +407,12 @@ fn criterion_removed() {
     assert_eq!(
         table.sort,
         [
-            (attr(&context, "situation"), SortOrder::Asc),
-            (attr(&context, "nom"), SortOrder::Desc)
+            (shown(&context, "situation"), SortOrder::Asc),
+            (shown(&context, "nom"), SortOrder::Desc)
         ]
     );
     click(&mut table, &context, "nom", true);
-    assert_eq!(table.sort, [(attr(&context, "situation"), SortOrder::Asc)]);
+    assert_eq!(table.sort, [(shown(&context, "situation"), SortOrder::Asc)]);
 }
 
 /// Scenario "Deux critères", and a single criterion, shown without rank.
@@ -915,7 +920,7 @@ fn sort_on_a_column_gone() {
         ..TableSession::default()
     };
     let table = restored(&context, &saved);
-    assert_eq!(table.sort, [(attr(&context, "nom"), SortOrder::Desc)]);
+    assert_eq!(table.sort, [(shown(&context, "nom"), SortOrder::Desc)]);
 }
 
 /// Scenario "Colonne en double"; for a criterion twice too, the first counts.
@@ -933,7 +938,7 @@ fn column_twice() {
         PRESENTATION_COLUMNS
     );
     assert_eq!(width(&table, &context, "nom"), 180.0);
-    assert_eq!(table.sort, [(attr(&context, "prenom"), SortOrder::Desc)]);
+    assert_eq!(table.sort, [(shown(&context, "prenom"), SortOrder::Desc)]);
 }
 
 /// Scenario "Colonne nouvelle".

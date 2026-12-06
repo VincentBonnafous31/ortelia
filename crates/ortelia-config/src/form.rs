@@ -6,11 +6,12 @@
 //! every default (grid, spans, widgets), so that the presentation layer has no rule of the file
 //! format left to know.
 
-use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model};
+use ortelia_model::metamodel::{AttrType, ClassId, Model};
 use serde::Deserialize;
 
 use crate::app::{ConfigError, PresentationDef};
 use crate::pattern::DatePattern;
+use crate::shown::{Shown, resolve_shown};
 
 /// The range of the number of lines of a text area.
 pub const TEXT_AREA_ROWS: std::ops::RangeInclusive<u32> = 1..=50;
@@ -244,8 +245,9 @@ pub enum CheckedElement {
 /// A field, checked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckedField {
-    pub attr: AttrId,
-    /// Declared, or the default of the type of the attribute; it suits that type.
+    pub shown: Shown,
+    /// Declared, or the default of the type of the attribute; it suits that type. Always
+    /// `TextField` for a non-containment reference.
     pub widget: CheckedWidget,
     /// The key of the label; `None`: the label of the attribute.
     pub label: Option<String>,
@@ -500,7 +502,7 @@ impl FormChecker<'_> {
     ) -> Option<CheckedField> {
         let label_cell = self.cell(field.label_cell.as_ref(), 1, columns, location, "labelCell");
         let cell = self.cell(field.cell.as_ref(), 1, columns, location, "cell");
-        let Some(attr) = self.model.class(self.class).attribute(&field.path) else {
+        let Some(shown) = resolve_shown(self.model, self.class, &field.path) else {
             self.errors.push(ConfigError::UnknownField {
                 class: self.class_name(),
                 location: location.to_owned(),
@@ -508,25 +510,45 @@ impl FormChecker<'_> {
             });
             return None;
         };
-        let attr_type = self.model.attribute(attr).attr_type();
         let widget = match &field.widget {
-            None => default_widget(attr_type),
+            None => match shown {
+                Shown::Attribute(attr) => default_widget(self.model.attribute(attr).attr_type()),
+                Shown::Link(_) => CheckedWidget::TextField,
+            },
             Some(def) => {
                 let widget = self.widget(def, &field.path, location)?;
-                if !accepts(&widget, attr_type) {
+                // A reference is shown as a text: the identifiers of its targets, named by the
+                // class of the target in the error.
+                let (accepted, type_name) = match shown {
+                    Shown::Attribute(attr) => {
+                        let attr_type = self.model.attribute(attr).attr_type();
+                        (
+                            accepts(&widget, attr_type),
+                            self.model.type_name(attr_type).to_owned(),
+                        )
+                    }
+                    Shown::Link(reference) => {
+                        let target = self.model.reference(reference).target();
+                        (
+                            widget == CheckedWidget::TextField,
+                            self.model.class(target).name().to_owned(),
+                        )
+                    }
+                };
+                if !accepted {
                     self.errors.push(ConfigError::WidgetMismatch {
                         class: self.class_name(),
                         location: location.to_owned(),
                         path: field.path.clone(),
                         widget: def.name(),
-                        attr_type: self.model.type_name(attr_type).to_owned(),
+                        attr_type: type_name,
                     });
                 }
                 widget
             }
         };
         Some(CheckedField {
-            attr,
+            shown,
             widget,
             label: field.label.clone(),
             label_cell,
@@ -592,7 +614,7 @@ mod tests {
     fn default_widgets_are_accepted() {
         let model = ortelia_model::metamodel::Model::compile(&[
             ortelia_model::metamodel::ModelFile::parse(
-                r#"{ "formatVersion": "0.2", "packages": [ { "name": "p",
+                r#"{ "formatVersion": "0.3", "packages": [ { "name": "p",
                      "enums": [ { "name": "E", "literals": [ { "name": "A" } ] } ] } ] }"#,
             )
             .expect("parse"),

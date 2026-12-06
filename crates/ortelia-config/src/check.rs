@@ -20,6 +20,7 @@ use crate::icon::{CheckedIconSection, IconDef, IconTable};
 use crate::labels::{Labels, check_labels};
 use crate::pattern::DatePattern;
 use crate::shortcut::{SAVE_SHORTCUT, Shortcut};
+use crate::shown::{Shown, resolve_shown};
 use crate::template::{CheckedTemplate, check_template};
 
 /// An application checked against its model, with names resolved to model identifiers.
@@ -56,6 +57,8 @@ pub struct CheckedSource {
     /// The data file, relative to the folder of `app.json`.
     pub file: String,
     pub target: TargetPath,
+    /// `true` for a source that is never written, and whose objects cannot be modified.
+    pub read_only: bool,
 }
 
 /// The branch a source fills, as a static path in the model: the containment references from
@@ -149,8 +152,9 @@ pub struct CheckedPresentation {
 /// subclasses in Java or a `std::variant` in C++, which a `match` must handle entirely.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CheckedLabel {
-    /// The value of an attribute of the class, not a boolean.
-    Attribute(AttrId),
+    /// The value of an attribute of the class, not a boolean, or the identifiers of the targets
+    /// of a non-containment reference.
+    Value(Shown),
     /// A template, in each language.
     Template(CheckedTemplate),
 }
@@ -160,14 +164,14 @@ pub enum CheckedLabel {
 pub struct CheckedTable {
     /// At least one column, each attribute once.
     pub columns: Vec<CheckedColumn>,
-    /// The initial sort: attributes of columns of the table, each once.
-    pub sort: Vec<(AttrId, SortOrder)>,
+    /// The initial sort: columns of the table, each once.
+    pub sort: Vec<(Shown, SortOrder)>,
 }
 
 /// A column of a table, checked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckedColumn {
-    pub attr: AttrId,
+    pub shown: Shown,
     /// In points; `None`: the width of its type.
     pub width: Option<u32>,
     /// `None`: the alignment of its type.
@@ -384,6 +388,7 @@ fn tree_children(
             .class(class)
             .references()
             .iter()
+            .filter(|r| r.is_containment())
             .map(|r| r.id())
             .collect(),
     }
@@ -612,6 +617,7 @@ fn check_sources(
                     format: source.format,
                     file: source.file.clone(),
                     target,
+                    read_only: source.read_only,
                 });
             }
             Err(error) => errors.push(error),
@@ -633,6 +639,11 @@ enum PathError {
         class: String,
     },
     AbstractTraversed {
+        segment: String,
+        class: String,
+    },
+    /// A segment is a reference that does not contain its objects.
+    NotContainment {
         segment: String,
         class: String,
     },
@@ -668,8 +679,14 @@ fn follow(
                 class: class_name,
             });
         };
-        refs.push(id);
         let reference = model.reference(id);
+        if !reference.is_containment() {
+            return Err(PathError::NotContainment {
+                segment: segment.to_owned(),
+                class: class_name,
+            });
+        }
+        refs.push(id);
         if i + 1 == segments.len() {
             break;
         }
@@ -725,6 +742,10 @@ fn resolve_target(
                 source: id,
                 segment,
                 class,
+            },
+            PathError::NotContainment { segment, class } => ConfigError::NotContainment {
+                class,
+                reference: segment,
             },
         }
     })?;
@@ -975,6 +996,10 @@ fn follow_data(
             class,
         },
         PathError::AbstractTraversed { .. } => unreachable!("abstract types are allowed"),
+        PathError::NotContainment { segment, class } => ConfigError::NotContainment {
+            class,
+            reference: segment,
+        },
     })
 }
 
@@ -1057,8 +1082,8 @@ fn check_presentations(
     presentations
 }
 
-/// Checks the label of `class`: an attribute of the class, not a boolean, or a template checked
-/// in each language. `None` if it is not.
+/// Checks the label of `class`: an attribute of the class, not a boolean, or a non-containment
+/// reference, or a template checked in each language. `None` if it is not.
 fn check_label(
     model: &Model,
     class: ClassId,
@@ -1081,21 +1106,23 @@ fn check_label(
             return None;
         }
     };
-    let Some(attr) = model.class(class).attribute(path) else {
+    let Some(shown) = resolve_shown(model, class, path) else {
         errors.push(ConfigError::UnknownLabelAttribute {
             class: class_name(),
             path: path.clone(),
         });
         return None;
     };
-    if model.attribute(attr).attr_type() == AttrType::Boolean {
+    if let Shown::Attribute(attr) = shown
+        && model.attribute(attr).attr_type() == AttrType::Boolean
+    {
         errors.push(ConfigError::BooleanLabel {
             class: class_name(),
             path: path.clone(),
         });
         return None;
     }
-    Some(CheckedLabel::Attribute(attr))
+    Some(CheckedLabel::Value(shown))
 }
 
 /// Checks the children of the tree of `class`: containment references of the class, each once.
@@ -1115,6 +1142,12 @@ fn check_tree_children(
                 class: class_name(),
                 reference: child.reference.clone(),
             }),
+            Some(id) if !model.reference(id).is_containment() => {
+                errors.push(ConfigError::NotContainment {
+                    class: class_name(),
+                    reference: child.reference.clone(),
+                });
+            }
             Some(id) if refs.contains(&id) => errors.push(ConfigError::DuplicateTreeChild {
                 class: class_name(),
                 reference: child.reference.clone(),
@@ -1143,12 +1176,12 @@ fn check_table(
     let mut checked: Vec<CheckedColumn> = Vec::new();
     for column in columns {
         let named = |path: &str| (class_name.to_owned(), path.to_owned());
-        let Some(attr) = model.class(class).attribute(&column.path) else {
+        let Some(shown) = resolve_shown(model, class, &column.path) else {
             let (class, path) = named(&column.path);
             errors.push(ConfigError::UnknownColumn { class, path });
             continue;
         };
-        if checked.iter().any(|c| c.attr == attr) {
+        if checked.iter().any(|c| c.shown == shown) {
             let (class, path) = named(&column.path);
             errors.push(ConfigError::DuplicateColumn { class, path });
             continue;
@@ -1160,9 +1193,12 @@ fn check_table(
             errors.push(ConfigError::ColumnWidth { class, path, width });
         }
         let format = column.format.as_ref().and_then(|pattern| {
-            let with_time = match model.attribute(attr).attr_type() {
-                AttrType::Date => false,
-                AttrType::DateTime => true,
+            let attr_type = shown
+                .attribute()
+                .map(|attr| model.attribute(attr).attr_type());
+            let with_time = match attr_type {
+                Some(AttrType::Date) => false,
+                Some(AttrType::DateTime) => true,
                 _ => {
                     let (class, path) = named(&column.path);
                     errors.push(ConfigError::FormatNotDate { class, path });
@@ -1182,34 +1218,32 @@ fn check_table(
                 .ok()
         });
         checked.push(CheckedColumn {
-            attr,
+            shown,
             width: column.width,
             align: column.align,
             format,
         });
     }
 
-    let mut criteria: Vec<(AttrId, SortOrder)> = Vec::new();
+    let mut criteria: Vec<(Shown, SortOrder)> = Vec::new();
     for criterion in sort {
-        let column = model
-            .class(class)
-            .attribute(&criterion.path)
-            .filter(|&attr| checked.iter().any(|c| c.attr == attr));
-        let Some(attr) = column else {
+        let column = resolve_shown(model, class, &criterion.path)
+            .filter(|&shown| checked.iter().any(|c| c.shown == shown));
+        let Some(shown) = column else {
             errors.push(ConfigError::UnknownSortColumn {
                 class: class_name.to_owned(),
                 path: criterion.path.clone(),
             });
             continue;
         };
-        if criteria.iter().any(|&(a, _)| a == attr) {
+        if criteria.iter().any(|&(s, _)| s == shown) {
             errors.push(ConfigError::DuplicateSort {
                 class: class_name.to_owned(),
                 path: criterion.path.clone(),
             });
             continue;
         }
-        criteria.push((attr, criterion.order));
+        criteria.push((shown, criterion.order));
     }
     (errors.len() == error_count).then_some(CheckedTable {
         columns: checked,
@@ -1325,6 +1359,13 @@ fn check_action_kind(
                 });
                 return None;
             };
+            if !model.reference(reference).is_containment() {
+                errors.push(ConfigError::NotContainment {
+                    class: create.owner.clone(),
+                    reference: create.reference.clone(),
+                });
+                return None;
+            }
             let target = model.reference(reference).target();
             let class = declared.unwrap_or(target);
             if !model.is_subclass_of(class, target) {

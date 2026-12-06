@@ -190,6 +190,19 @@ impl Drawer<'_> {
                     response.labelled_by(label);
                 }
             }
+            FormCell::Link(cell) => {
+                // Never edited: a text field always disabled, with the identifiers of the targets.
+                let mut text = self.form.link_text(cell);
+                let response = ui.add_enabled(
+                    false,
+                    egui::TextEdit::singleline(&mut text)
+                        .id_salt("link")
+                        .desired_width(ui.available_width()),
+                );
+                if let Some(label) = labels[cell.label_cell()] {
+                    response.labelled_by(label);
+                }
+            }
             FormCell::Group { title, grid } => {
                 group_frame(ui).show(ui, |ui| {
                     if let Some(title) = title {
@@ -345,6 +358,7 @@ fn text_width(ui: &egui::Ui, text: impl Into<WidgetText>) -> f32 {
 fn min_width(ui: &egui::Ui, cell: &FormCell) -> f32 {
     match cell {
         FormCell::Label(text) | FormCell::Text(text) => text_width(ui, text.as_str()),
+        FormCell::Link(_) => TEXT_MIN,
         FormCell::Widget(field) => match field.kind() {
             FieldKind::TextField => TEXT_MIN,
             FieldKind::TextArea { .. } => TEXT_AREA_MIN,

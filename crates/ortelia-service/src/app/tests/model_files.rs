@@ -1,28 +1,46 @@
 //! Tests of the model files read as data of the metamodel (specification `metamodel`,
-//! requirement "Fichiers de modèle lus comme des données"): each example model file is opened as
-//! the source of target `/` of an application whose model is the metamodel, written as the saving
-//! writes a source, and read back.
+//! requirement "Fichiers de modèle lus comme des données", and `object-references`): each example
+//! model file is opened as the source of target `/model` of an application whose model is the
+//! metamodel with the classes of the editor, beside the base types in read-only mode, written as
+//! the saving writes a source, and read back.
 
 use std::fs;
 
+use ortelia_model::builder::DiagnosticKind;
 use ortelia_model::metamodel::{Model, ModelFile};
+use ortelia_model::store::LinkRef;
 
 use super::*;
 
-/// An application whose model is the metamodel, and whose single source, of target `/`, is a
-/// copy of the model file `model` of `examples/` (`model.json`).
-fn model_app(model: &str) -> TempDir {
-    let app = r#"{ "formatVersion": "0.13", "id": "models", "name": "Models", "languages": ["en"],
-        "model": { "files": ["metamodel.model.json"], "root": "Model" },
-        "sources": [ { "id": "model", "format": "json", "file": "model.json", "target": "/" } ],
+/// An application whose model is the metamodel with the classes of the editor, whose first
+/// source, of target `/model`, is the text `data` (`model.json`), and whose second one, in
+/// read-only mode, the base types of the editor.
+fn model_app_with(data: &str) -> TempDir {
+    let app = r#"{ "formatVersion": "0.14", "id": "models", "name": "Models", "languages": ["en"],
+        "model": { "files": ["metamodel.model.json", "editor.model.json"], "root": "Workspace" },
+        "sources": [
+            { "id": "model", "format": "json", "file": "model.json", "target": "/model" },
+            { "id": "base", "format": "json", "file": "base-types.json",
+              "target": "/baseTypes/types", "readOnly": true } ],
         "window": { "content": { "_type_": "View", "id": "v", "widget": { "_type_": "Empty" } } } }"#;
-    let metamodel = example("model-editor/metamodel.model.json");
-    let data = example(model);
     folder(&[
         ("app.json", app),
-        ("metamodel.model.json", &metamodel),
-        ("model.json", &data),
+        (
+            "metamodel.model.json",
+            &example("model-editor/metamodel.model.json"),
+        ),
+        (
+            "editor.model.json",
+            &example("model-editor/editor.model.json"),
+        ),
+        ("base-types.json", &example("model-editor/base-types.json")),
+        ("model.json", data),
     ])
+}
+
+/// [`model_app_with`] a copy of the model file `model` of `examples/`.
+fn model_app(model: &str) -> TempDir {
+    model_app_with(&example(model))
 }
 
 /// Opens the application of `dir`, and checks that its source was read without diagnostic and
@@ -50,9 +68,9 @@ fn directory_model_as_data() {
     let dir = model_app("annuaire/annuaire.model.json");
     let context = open_cleanly(&dir);
     let store = context.document().store();
-    let root = context.document().root();
+    let root = child(store, context.document().root(), "model");
     assert_eq!(class_name(store, root), "Model");
-    assert_eq!(text(store, root, "formatVersion"), "0.2");
+    assert_eq!(text(store, root, "formatVersion"), "0.3");
     let package = child(store, root, "packages");
     assert_eq!(text(store, package, "name"), "annuaire");
     let classes = children(store, package, "classes");
@@ -69,6 +87,12 @@ fn directory_model_as_data() {
         literals
             .iter()
             .all(|&l| class_name(store, l) == "EnumLiteral")
+    );
+    // The reference `personnes` of `Annuaire` designates the class `Personne`.
+    let personnes = child(store, classes[1], "references");
+    assert_eq!(
+        link(store, personnes, "type"),
+        Some(LinkRef::Object(classes[2]))
     );
 }
 
@@ -105,4 +129,178 @@ fn round_trip_of_the_three_examples() {
         let second = fs::read_to_string(&second).expect("read");
         assert_eq!(second, first, "{example_file}");
     }
+}
+
+/// The single link of the reference `reference` of `obj`.
+fn link<'s>(store: &'s Store, obj: ObjectId, reference: &str) -> Option<LinkRef<'s>> {
+    let class = store.model().class(store.class_of(obj));
+    store.link(obj, class.reference(reference).expect(reference))
+}
+
+/// The object of class `class` named `name` in the subtree of `obj`.
+fn named(store: &Store, obj: ObjectId, class: &str, name: &str) -> ObjectId {
+    store
+        .descendants(obj)
+        .into_iter()
+        .find(|&o| class_name(store, o) == class && store.identifier_of(o) == Some(name))
+        .unwrap_or_else(|| panic!("no {class} {name}"))
+}
+
+/// The attribute `name` of the class `class` of the model of `context`.
+fn attribute_of(context: &AppContext, class: &str, name: &str) -> ObjectId {
+    let store = context.document().store();
+    let class = named(store, context.document().root(), "Class", class);
+    *children(store, class, "attributes")
+        .iter()
+        .find(|&&a| text(store, a, "name") == name)
+        .unwrap_or_else(|| panic!("no attribute {name}"))
+}
+
+/// Scenario "Super-classe d'une classe", on the metamodel read as data.
+#[test]
+fn super_class_of_a_class() {
+    let _lock = lock();
+    let dir = model_app("model-editor/metamodel.model.json");
+    let context = open_cleanly(&dir);
+    let store = context.document().store();
+    let root = context.document().root();
+    let attribute = named(store, root, "Class", "Attribute");
+    let feature = named(store, root, "Class", "Feature");
+    assert_eq!(
+        link(store, attribute, "superClass"),
+        Some(LinkRef::Object(feature))
+    );
+    assert_eq!(
+        class_name(store, store.container(feature).expect("container").0),
+        "Package"
+    );
+}
+
+/// Scenario "Sous-arbre sans les objets désignés".
+#[test]
+fn subtree_without_the_designated_objects() {
+    let _lock = lock();
+    let dir = model_app("annuaire/annuaire.model.json");
+    let context = open_cleanly(&dir);
+    let store = context.document().store();
+    let annuaire = named(store, context.document().root(), "Class", "Annuaire");
+    let classes: Vec<&str> = store
+        .descendants(annuaire)
+        .into_iter()
+        .map(|o| class_name(store, o))
+        .collect();
+    assert_eq!(classes, ["Class", "Reference"]);
+}
+
+/// Scenarios "Cible dans une autre source", "Cible d'une sous-classe" and "Ouverture sans
+/// modification".
+#[test]
+fn targets_in_another_source_and_of_a_subclass() {
+    let _lock = lock();
+    let dir = model_app("annuaire/annuaire.model.json");
+    let context = open_cleanly(&dir);
+    let store = context.document().store();
+    let root = context.document().root();
+    let string = named(store, child(store, root, "baseTypes"), "BaseType", "String");
+    let nom = attribute_of(&context, "Personne", "nom");
+    assert_eq!(link(store, nom, "type"), Some(LinkRef::Object(string)));
+    let notes = attribute_of(&context, "Personne", "notes");
+    let texte_long = named(store, root, "DataType", "TexteLong");
+    assert_eq!(
+        link(store, notes, "type"),
+        Some(LinkRef::Object(texte_long))
+    );
+    assert!(context.modified_sources().is_empty());
+}
+
+/// The diagnostics of the model source of `context`: their kinds.
+fn diagnostic_kinds(context: &AppContext) -> Vec<DiagnosticKind> {
+    match &context.sources()[0].status {
+        SourceStatus::Loaded { diagnostics, .. } => {
+            diagnostics.iter().map(|d| d.kind.clone()).collect()
+        }
+        SourceStatus::Failed(error) => panic!("{error}"),
+    }
+}
+
+/// Scenario "Identifiant introuvable".
+#[test]
+fn identifier_not_found() {
+    let _lock = lock();
+    let data = example("annuaire/annuaire.model.json").replacen(
+        r#""type": "Personne""#,
+        r#""type": "Personnes""#,
+        1,
+    );
+    let dir = model_app_with(&data);
+    let context = open(&dir);
+    let store = context.document().store();
+    let annuaire = named(store, context.document().root(), "Class", "Annuaire");
+    let personnes = child(store, annuaire, "references");
+    assert_eq!(
+        link(store, personnes, "type"),
+        Some(LinkRef::Unresolved("Personnes"))
+    );
+    let SourceStatus::Loaded { diagnostics, .. } = &context.sources()[0].status else {
+        panic!("loaded");
+    };
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert_eq!(
+        diagnostics[0].kind,
+        DiagnosticKind::UnresolvedReference {
+            target: "Class".into(),
+            identifier: "Personnes".into()
+        }
+    );
+    assert_eq!(
+        diagnostics[0].path.to_string(),
+        "/model/packages/0/classes/1/references/0/type"
+    );
+}
+
+/// Scenario "Identifiant ambigu".
+#[test]
+fn ambiguous_identifier() {
+    let _lock = lock();
+    let data = example("annuaire/annuaire.model.json").replacen(
+        r#""dataTypes": ["#,
+        r#""dataTypes": [ { "name": "String", "baseType": "String" },"#,
+        1,
+    );
+    let dir = model_app_with(&data);
+    let context = open(&dir);
+    let nom = attribute_of(&context, "Personne", "nom");
+    let store = context.document().store();
+    assert_eq!(
+        link(store, nom, "type"),
+        Some(LinkRef::Unresolved("String"))
+    );
+    let kinds = diagnostic_kinds(&context);
+    assert!(
+        kinds.contains(&DiagnosticKind::AmbiguousReference {
+            target: "Type".into(),
+            identifier: "String".into()
+        }),
+        "{kinds:?}"
+    );
+}
+
+/// Scenario "Super-classe écrite" (`data-saving`): `"superClass": "Feature"` after the key
+/// `name`, and before the key `attributes`.
+#[test]
+fn super_class_written() {
+    let _lock = lock();
+    let dir = model_app("model-editor/metamodel.model.json");
+    let rewritten = dir.path().join("rewritten.json");
+    open_cleanly(&dir)
+        .write_source(0, &rewritten)
+        .expect("write");
+    let text = fs::read_to_string(&rewritten).expect("read");
+    let start = text.find(r#""name": "Attribute""#).expect("Attribute");
+    let class = &text[start..];
+    let super_class = class
+        .find(r#""superClass": "Feature""#)
+        .expect("superClass");
+    let attributes = class.find(r#""attributes""#).expect("attributes");
+    assert!(super_class < attributes, "{}", &class[..attributes + 20]);
 }

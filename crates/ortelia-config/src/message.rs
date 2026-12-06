@@ -278,6 +278,20 @@ impl ToUserMessage for ConfigError {
             ConfigError::UnknownTreeChild { class, reference } => m("config-unknown-tree-child")
                 .text("class", class)
                 .text("reference", reference),
+            ConfigError::NotContainment { class, reference } => m("config-not-containment")
+                .text("class", class)
+                .text("reference", reference),
+            ConfigError::FeatureReference { class, path } => m("config-feature-reference")
+                .text("class", class)
+                .text("path", path),
+            ConfigError::ConditionReference {
+                class,
+                location,
+                path,
+            } => m("config-condition-reference")
+                .text("class", class)
+                .text("location", location)
+                .text("path", path),
             ConfigError::DuplicateTreeChild { class, reference } => {
                 m("config-duplicate-tree-child")
                     .text("class", class)
@@ -670,6 +684,19 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigError::DuplicateTreeChild {
             class: s("Annuaire"),
             reference: s("personnes"),
+        },
+        ConfigError::NotContainment {
+            class: s("Class"),
+            reference: s("superClass"),
+        },
+        ConfigError::FeatureReference {
+            class: s("Class"),
+            path: s("superClass"),
+        },
+        ConfigError::ConditionReference {
+            class: s("Class"),
+            location: s("icon.rules[0].when"),
+            path: s("superClass"),
         },
         ConfigError::UnknownSortColumn {
             class: class.clone(),

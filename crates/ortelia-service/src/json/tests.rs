@@ -761,3 +761,106 @@ fn repeated_list_key_continues_the_positions() {
 }
 
 mod write;
+
+// --- Non-containment references ---
+
+/// A model with non-containment references: a `Root` contains `types` (identified by `name`)
+/// and `items`; an item designates its `type` and the types it `uses`.
+fn links_model() -> Arc<Model> {
+    let text = r#"{ "formatVersion": "0.3", "packages": [ { "name": "p",
+        "classes": [
+            { "name": "Root", "references": [
+                { "name": "types", "type": "Type", "upperBound": -1 },
+                { "name": "items", "type": "Item", "upperBound": -1 } ] },
+            { "name": "Type", "attributes": [
+                { "name": "name", "type": "String", "identifier": true } ] },
+            { "name": "Item", "references": [
+                { "name": "type", "type": "Type", "containment": false },
+                { "name": "uses", "type": "Type", "upperBound": -1, "containment": false } ] } ] } ] }"#;
+    Arc::new(Model::compile(&[ModelFile::parse(text).expect("parse")]).expect("compile"))
+}
+
+fn load_links(json: &str) -> Result<Fragment, LoadFailure> {
+    let model = links_model();
+    let root = model.class_id("Root").expect("Root");
+    read_json(
+        json.as_bytes(),
+        model,
+        Shape::root(root),
+        DataPath::default(),
+    )
+    .map(|loaded| loaded.fragment)
+}
+
+/// Scenario "Référence non contenante lue", on a test model: the identifiers are kept, in
+/// order, unresolved; `null` leaves a reference empty.
+#[test]
+fn non_containment_references_read() {
+    use ortelia_model::store::LinkRef;
+    let fragment = load_links(
+        r#"{ "types": [ { "name": "String" } ],
+             "items": [ { "type": "String", "uses": [ "String", "Texte" ] },
+                        { "type": null, "uses": null } ] }"#,
+    )
+    .expect("load");
+    let store = fragment.store();
+    let model = store.model();
+    let root = fragment.heads()[0];
+    let items = store.children(
+        root,
+        model
+            .class(store.class_of(root))
+            .reference("items")
+            .expect("items"),
+    );
+    let item = model.class(store.class_of(items[0]));
+    let (r#type, uses) = (
+        item.reference("type").expect("type"),
+        item.reference("uses").expect("uses"),
+    );
+    assert_eq!(
+        store.link(items[0], r#type),
+        Some(LinkRef::Unresolved("String"))
+    );
+    assert_eq!(
+        store.links(items[0], uses),
+        [LinkRef::Unresolved("String"), LinkRef::Unresolved("Texte")]
+    );
+    assert_eq!(store.link(items[1], r#type), None);
+    assert!(store.links(items[1], uses).is_empty());
+}
+
+/// Scenario "Objet au lieu d'un identifiant": an error of structure, with the path of the
+/// reference, and the position for an element of a list.
+#[test]
+fn object_instead_of_an_identifier() {
+    let error = only_error(load_links(
+        r#"{ "items": [ { "type": { "name": "String" } } ] }"#,
+    ));
+    assert_eq!(
+        error.kind,
+        LoadErrorKind::WrongStructure {
+            expected: Structure::Text
+        }
+    );
+    assert_eq!(error.path.to_string(), "/items/0/type");
+    assert_eq!(error.value, None);
+
+    let error = only_error(load_links(r#"{ "items": [ { "uses": [ "a", 7 ] } ] }"#));
+    assert_eq!(
+        error.kind,
+        LoadErrorKind::WrongStructure {
+            expected: Structure::Text
+        }
+    );
+    assert_eq!(error.path.to_string(), "/items/0/uses/1");
+
+    let error = only_error(load_links(r#"{ "items": [ { "uses": "a" } ] }"#));
+    assert_eq!(
+        error.kind,
+        LoadErrorKind::WrongStructure {
+            expected: Structure::ArrayOfTexts
+        }
+    );
+    assert_eq!(error.path.to_string(), "/items/0/uses");
+}

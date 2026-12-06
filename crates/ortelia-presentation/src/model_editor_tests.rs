@@ -33,6 +33,8 @@ fn examples_copy() -> TempDir {
     for (folder, file) in [
         ("model-editor", "app.json"),
         ("model-editor", "metamodel.model.json"),
+        ("model-editor", "editor.model.json"),
+        ("model-editor", "base-types.json"),
         ("annuaire", "annuaire.model.json"),
     ] {
         std::fs::create_dir_all(dir.path().join(folder)).expect("folder");
@@ -87,12 +89,36 @@ fn fields(grid: &FormGrid) -> Vec<(&str, &FieldCell)> {
         .collect()
 }
 
+/// The labels of the fields of the form, those of the attributes and those of the references, in
+/// their order.
 fn field_labels(state: &AppState) -> Vec<String> {
     let shown = form(state, FORM);
-    fields(shown.form().expect("a form"))
-        .into_iter()
-        .map(|(label, _)| label.to_owned())
+    shown
+        .form()
+        .expect("a form")
+        .cells
+        .windows(2)
+        .filter_map(|pair| match pair {
+            [
+                FormCell::Label(label),
+                FormCell::Widget(_) | FormCell::Link(_),
+            ] => Some(label.clone()),
+            _ => None,
+        })
         .collect()
+}
+
+/// The text of the field of the reference of label `label`: a link, always disabled.
+fn link_value(state: &AppState, label: &str) -> String {
+    let shown = form(state, FORM);
+    let grid = shown.form().expect("a form");
+    grid.cells
+        .windows(2)
+        .find_map(|pair| match pair {
+            [FormCell::Label(l), FormCell::Link(link)] if l == label => Some(shown.link_text(link)),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no reference field {label}"))
 }
 
 /// The field of label `label` of the form.
@@ -174,8 +200,8 @@ fn opening_in_english() {
 fn source_outside_the_folder_of_the_application() {
     let state = open_editor();
     let context = &state.app.as_ref().expect("app").context;
-    let [source] = context.sources() else {
-        panic!("one source")
+    let [source, _] = context.sources() else {
+        panic!("two sources")
     };
     assert_eq!(source.id, "modele");
     assert_eq!(
@@ -197,25 +223,40 @@ fn two_views() {
 
 // --- Tree ---
 
-/// Scenario "Deux premiers niveaux".
+/// The six base types, as the tree shows them.
+const BASE_TYPES: [&str; 6] = [
+    "Type de base : String",
+    "Type de base : Int",
+    "Type de base : Float",
+    "Type de base : Boolean",
+    "Type de base : Date",
+    "Type de base : DateTime",
+];
+
+/// Scenarios "Deux premiers niveaux", "Espace de travail et types de base" and "Types de base
+/// dans l'arbre" (the icons: "Genres distingués").
 #[test]
-fn first_two_levels() {
+fn first_levels() {
     let state = open_editor();
-    assert_eq!(
-        labels(&state),
-        [
-            "Modèle",
-            "Package : annuaire",
-            "Classe : Racine",
-            "Classe : Annuaire",
-            "Classe : Personne",
-            "Énuméré : SituationFamiliale",
-            "Type de donnée : TexteLong",
-        ]
-    );
+    let mut expected = vec![
+        "Espace de travail",
+        "Modèle",
+        "Package : annuaire",
+        "Classe : Racine",
+        "Classe : Annuaire",
+        "Classe : Personne",
+        "Énuméré : SituationFamiliale",
+        "Type de donnée : TexteLong",
+        "Types de base",
+    ];
+    expected.extend(BASE_TYPES);
+    assert_eq!(labels(&state), expected);
     let tree = tree(&state);
-    for row in 2..tree.row_count() {
+    for row in 3..8 {
         assert!(!tree.expanded(row), "{}", tree.label(row));
+        assert_eq!(tree.depth(row), 3);
+    }
+    for row in 9..tree.row_count() {
         assert_eq!(tree.depth(row), 2);
     }
 }
@@ -238,12 +279,14 @@ fn attributes_and_references() {
 #[test]
 fn labels_in_english() {
     let mut state = open_editor();
-    assert_eq!(labels(&state)[1], "Package : annuaire");
+    assert_eq!(labels(&state)[2], "Package : annuaire");
     state.dispatch(Intent::SetLanguage("en".into()));
     state.prepare();
-    assert_eq!(labels(&state)[1], "Package: annuaire");
-    assert!(labels(&state).iter().any(|l| l == "Class: Personne"));
-    assert_eq!(labels(&state)[0], "Model");
+    let shown = labels(&state);
+    assert_eq!(shown[..3], ["Workspace", "Model", "Package: annuaire"]);
+    assert!(shown.iter().any(|l| l == "Class: Personne"));
+    assert!(shown.iter().any(|l| l == "Base type: String"));
+    assert!(shown.iter().any(|l| l == "Base types"));
 }
 
 // --- Form ---
@@ -253,8 +296,90 @@ fn labels_in_english() {
 fn class_selected() {
     let mut state = open_editor();
     select(&mut state, "Classe : Personne");
-    assert_eq!(field_labels(&state), ["Nom", "Super-classe", "Abstraite"]);
+    assert_eq!(field_labels(&state), ["Nom", "Abstraite", "Super-classe"]);
     assert_eq!(value(&state, "Nom"), text("Personne"));
+    // A reference field is a link cell, drawn as a disabled text field.
+    assert_eq!(link_value(&state, "Super-classe"), "");
+}
+
+/// Scenarios "Classe du métamodèle" and "Widget d'une référence" (`form-view`), and "Champ non
+/// modifiable" (`object-references`): the metamodel edited in place of the directory model.
+#[test]
+fn class_of_the_metamodel() {
+    let dir = examples_copy();
+    std::fs::copy(
+        examples().join("model-editor/metamodel.model.json"),
+        model_file(&dir),
+    )
+    .expect("copy");
+    let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
+    assert!(state.warnings.is_empty(), "{:?}", state.warnings);
+    select(&mut state, "Classe : Attribute");
+    assert_eq!(field_labels(&state), ["Nom", "Abstraite", "Super-classe"]);
+    assert_eq!(link_value(&state, "Super-classe"), "Feature");
+    unfold(&mut state, "Classe : Attribute");
+    select(&mut state, "Attribut defaultValue : String");
+    assert_eq!(link_value(&state, "Type"), "String");
+    let form = form(&state, FORM);
+    let grid = form.form().expect("a form");
+    let model = state.app.as_ref().expect("app").context.document().model();
+    let attribute = model.class(model.class_id("Attribute").expect("Attribute"));
+    let reference = attribute.reference("type").expect("type");
+    // The field of `type` has the widget `TextField`: a link cell of the reference.
+    assert!(
+        grid.cells
+            .iter()
+            .any(|cell| matches!(cell, FormCell::Link(link) if link.reference() == reference))
+    );
+}
+
+/// Scenarios "Type d'un attribut" and "Cible dans une autre source".
+#[test]
+fn type_of_an_attribute() {
+    let mut state = open_editor();
+    unfold(&mut state, "Classe : Personne");
+    select(&mut state, "Attribut taille : Float");
+    assert_eq!(link_value(&state, "Type"), "Float");
+}
+
+/// Scenarios "Types de base de l'éditeur" (`read-only-sources`) and "Type de base sélectionné",
+/// "Intention ignorée".
+#[test]
+fn base_types_in_read_only_mode() {
+    let mut state = open_editor();
+    let context = &state.app.as_ref().expect("app").context;
+    let read_only: Vec<(&str, bool)> = context
+        .sources()
+        .iter()
+        .map(|s| (s.id.as_str(), s.read_only))
+        .collect();
+    assert_eq!(read_only, [("modele", false), ("types-de-base", true)]);
+    assert!(matches!(
+        context.sources()[1].status,
+        SourceStatus::Loaded { .. }
+    ));
+    let store = context.document().store();
+    let base_types = store.descendants(context.document().root());
+    let count = base_types
+        .iter()
+        .filter(|&&o| store.model().class(store.class_of(o)).name() == "BaseType")
+        .count();
+    assert_eq!(count, 6);
+    select(&mut state, "Type de base : String");
+    assert_eq!(field_labels(&state), ["Nom"]);
+    assert_eq!(value(&state, "Nom"), text("String"));
+    let shown = form(&state, FORM);
+    assert!(shown.editable() && !shown.field_editable(field(&state, "Nom")));
+    let name = attr(&state, "Type", "name");
+    form_intent(
+        &mut state,
+        FormIntent::Type {
+            attr: name,
+            text: "Texte".into(),
+        },
+    );
+    assert_eq!(value(&state, "Nom"), text("String"));
+    assert!(!form(&state, FORM).modified());
 }
 
 /// Scenario "Référence sélectionnée": the fields of `Feature`, then those of `Reference`.
@@ -265,11 +390,17 @@ fn reference_selected() {
     select(&mut state, "Référence personnes : Personne");
     assert_eq!(
         field_labels(&state),
-        ["Nom", "Borne inférieure", "Borne supérieure", "Type"]
+        [
+            "Nom",
+            "Borne inférieure",
+            "Borne supérieure",
+            "Contenance",
+            "Type"
+        ]
     );
     assert_eq!(value(&state, "Nom"), text("personnes"));
     assert_eq!(value(&state, "Borne supérieure"), text("*"));
-    assert_eq!(value(&state, "Type"), text("Personne"));
+    assert_eq!(link_value(&state, "Type"), "Personne");
 }
 
 /// Scenario "Racine sélectionnée".
@@ -279,7 +410,7 @@ fn root_selected() {
     select(&mut state, "Modèle");
     let shown = form(&state, FORM);
     assert!(shown.editable());
-    assert_eq!(value(&state, "Version du format"), text("0.2"));
+    assert_eq!(value(&state, "Version du format"), text("0.3"));
     assert!(!shown.field_editable(field(&state, "Version du format")));
 }
 
@@ -310,11 +441,26 @@ fn menu_of_a_class() {
     );
 }
 
-/// Scenario "Menu de la racine".
+/// Scenarios "Menu de la racine", "Menu du modèle" and "Modèle de l'éditeur" (`actions`), "Pas
+/// de menu sur un type de base", "Suppression d'un type de base" and "Suppression de l'objet qui
+/// tient la branche" (`read-only-sources`).
 #[test]
-fn menu_of_the_root() {
-    let state = open_editor();
+fn menus_of_the_workspace() {
+    let mut state = open_editor();
+    assert!(menu(&state, "Espace de travail").is_empty());
     assert_eq!(menu(&state, "Modèle"), ["Nouveau package"]);
+    assert!(menu(&state, "Types de base").is_empty());
+    assert!(menu(&state, "Type de base : String").is_empty());
+    // The same for the selection, which the shortcuts use.
+    for label in ["Modèle", "Types de base", "Type de base : String"] {
+        select(&mut state, label);
+        state.dispatch(Intent::Action {
+            view: TREE.into(),
+            action: "supprimer".into(),
+        });
+        state.prepare();
+        assert!(state.dialog().is_none(), "{label}");
+    }
 }
 
 // --- Saving (on a copy of `examples`) ---
@@ -418,19 +564,34 @@ fn plain(state: &AppState, label: &str) -> String {
 fn kinds_told_apart() {
     let state = open_editor();
     let icons: Vec<String> = [
+        "Espace de travail",
         "Modèle",
         "Package : annuaire",
         "Classe : Personne",
         "Énuméré : SituationFamiliale",
         "Type de donnée : TexteLong",
+        "Types de base",
+        "Type de base : String",
     ]
     .iter()
     .map(|label| plain(&state, label))
     .collect();
     assert_eq!(
         icons,
-        ["modele", "package", "classe", "enumere", "type-de-donnee"]
+        [
+            "espace",
+            "modele",
+            "package",
+            "classe",
+            "enumere",
+            "type-de-donnee",
+            "types-de-base",
+            "type-de-base"
+        ]
     );
+    for label in BASE_TYPES {
+        assert_eq!(plain(&state, label), "type-de-base");
+    }
 }
 
 /// Scenario "Référence multiple et attribut simple".
@@ -503,4 +664,118 @@ fn banner_of_the_editor() {
         banner.label.as_deref(),
         Some("Référence personnes : Personne")
     );
+}
+
+// --- References (on a copy of `examples`) ---
+
+/// The reference `name` of the class `class` in the model file `file`, as JSON.
+fn reference_in(file: &Path, class: &str, name: &str) -> serde_json::Value {
+    let text = std::fs::read_to_string(file).expect("read");
+    let model: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    model["packages"][0]["classes"]
+        .as_array()
+        .expect("classes")
+        .iter()
+        .find(|c| c["name"] == class)
+        .unwrap_or_else(|| panic!("no class {class}"))["references"]
+        .as_array()
+        .expect("references")
+        .iter()
+        .find(|r| r["name"] == name)
+        .unwrap_or_else(|| panic!("no reference {name}"))
+        .clone()
+}
+
+/// Selects `label`, gives its name `name`, applies.
+fn rename(state: &mut AppState, label: &str, class: &str, name: &str) {
+    select(state, label);
+    let attr = attr(state, class, "name");
+    type_and_leave(state, attr, name);
+    form_intent(state, FormIntent::Apply);
+}
+
+/// The time of the last change of the file `file`.
+fn modified_at(file: &Path) -> std::time::SystemTime {
+    std::fs::metadata(file)
+        .and_then(|m| m.modified())
+        .expect("metadata")
+}
+
+/// Scenarios "Classe `Personne` renommée", "Classe renommée" (`object-references`), "Libellé
+/// suivi après un renommage", and "Jamais écrite" (`read-only-sources`).
+#[test]
+fn class_renamed() {
+    let dir = examples_copy();
+    let base_types = dir.path().join("model-editor/base-types.json");
+    let before = modified_at(&base_types);
+    let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
+    rename(&mut state, "Classe : Personne", "Class", "Individu");
+    unfold(&mut state, "Classe : Annuaire");
+    assert!(
+        labels(&state)
+            .iter()
+            .any(|l| l == "Référence personnes : Individu")
+    );
+    state.dispatch(Intent::Save);
+    assert!(!state.is_modified());
+    let personnes = reference_in(&model_file(&dir), "Annuaire", "personnes");
+    assert_eq!(personnes["type"], "Individu");
+    let text = std::fs::read_to_string(model_file(&dir)).expect("read");
+    Model::compile(&[ModelFile::parse(&text).expect("parse")]).expect("compile");
+    assert_eq!(modified_at(&base_types), before);
+}
+
+/// Scenario "Énuméré renommé".
+#[test]
+fn enum_renamed() {
+    let dir = examples_copy();
+    let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
+    rename(
+        &mut state,
+        "Énuméré : SituationFamiliale",
+        "Type",
+        "Situation",
+    );
+    state.dispatch(Intent::Save);
+    assert!(!state.is_modified());
+    let situation = attributes_in(&model_file(&dir), "Personne")
+        .into_iter()
+        .find(|a| a["name"] == "situation")
+        .expect("situation");
+    assert_eq!(situation["type"], "Situation");
+}
+
+/// Scenarios "Classe désignée supprimée", "Enregistrée telle quelle" and "Référence non résolue
+/// montrée" (`object-references`).
+#[test]
+fn designated_class_deleted() {
+    let dir = examples_copy();
+    let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
+    select(&mut state, "Classe : Personne");
+    state.dispatch(Intent::Action {
+        view: TREE.into(),
+        action: "supprimer".into(),
+    });
+    state.prepare();
+    state.dispatch(Intent::ConfirmDelete);
+    state.prepare();
+    assert!(!labels(&state).iter().any(|l| l == "Classe : Personne"));
+    unfold(&mut state, "Classe : Annuaire");
+    assert!(
+        labels(&state)
+            .iter()
+            .any(|l| l == "Référence personnes : Personne")
+    );
+    state.dispatch(Intent::Save);
+    assert!(!state.is_modified());
+    let personnes = reference_in(&model_file(&dir), "Annuaire", "personnes");
+    assert_eq!(personnes["type"], "Personne");
+}
+
+/// Scenario "Ouverture sans modification".
+#[test]
+fn opening_without_modification() {
+    let state = open_editor();
+    assert!(!state.is_modified());
+    assert!(!state.window().title.starts_with('*'));
 }
