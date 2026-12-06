@@ -70,7 +70,7 @@ Changer l'identifiant d'un objet SHALL rendre modifiées, en plus de la source q
 - **THEN** les deux sources sont écrites, et le fichier de la seconde a la référence `"b"`
 
 ### Requirement: Référence montrée par l'identifiant de sa cible
-Là où la configuration montre une référence non contenante (libellé et gabarit de libellé d'une présentation, colonne d'une table, champ d'un formulaire), le système SHALL montrer l'identifiant actuel de sa cible ; pour une référence non résolue, l'identifiant qu'elle garde ; rien pour une référence vide ; les identifiants séparés par `, ` pour une liste. Une colonne SHALL trier et filtrer ces textes comme des textes. Le champ d'une référence non contenante SHALL être un champ de texte non modifiable, désactivé, même quand un objet est montré.
+Là où la configuration montre une référence non contenante dans un libellé ou un gabarit de libellé d'une présentation, une colonne d'une table ou un champ de texte d'un formulaire, le système SHALL montrer l'identifiant actuel de sa cible. Pour une référence non résolue, il montre l'identifiant qu'elle garde ; pour une référence vide, rien ; pour une liste, les identifiants séparés par `, `. Une colonne SHALL trier et filtrer ces textes comme des textes. Un champ de texte (`TextField`) d'une référence non contenante SHALL être non modifiable, désactivé, même quand un objet est montré ; une référence simple se choisit dans une liste (voir `form-editing`).
 
 #### Scenario: Gabarit qui cite une référence
 - **WHEN** on ouvre `examples/model-editor` et déplie `Classe : Personne`
@@ -85,8 +85,8 @@ Là où la configuration montre une référence non contenante (libellé et gaba
 - **THEN** la référence a toujours pour libellé `Référence personnes : Personne`
 
 #### Scenario: Champ non modifiable
-- **WHEN** on sélectionne `Classe : Attribute` dans l'arbre de l'éditeur
-- **THEN** le champ `Super-classe` vaut `Feature` et il est désactivé
+- **WHEN** dans une application d'essai, le formulaire d'un article montre sa référence multiple `uses` dans un `TextField`, et que l'on sélectionne un article qui désigne `String` et `Texte`
+- **THEN** le champ vaut `String, Texte` et il est désactivé
 
 ### Requirement: Identifiants absents du journal
 Les messages du journal liés aux références non contenantes (résolution, diagnostics, écriture) SHALL NOT citer un identifiant lu dans les données : seulement la source, le chemin de la donnée, des classes du modèle et des compteurs. Le message montré à l'utilisateur, lui, cite l'identifiant.
@@ -94,3 +94,10 @@ Les messages du journal liés aux références non contenantes (résolution, dia
 #### Scenario: Identifiant introuvable journalisé
 - **WHEN** une copie de `examples` est ouverte, où la référence `personnes` a le type `Personnes`
 - **THEN** le journal ne contient pas `Personnes`, et le diagnostic montré dans la barre des avertissements le cite
+
+### Requirement: Source modifiée par le changement d'un lien
+Changer la cible d'une référence non contenante, ou la vider, SHALL rendre modifiée la source qui contient l'objet de la référence, et elle seule : aucun identifiant ne change, et la source de l'ancienne ou de la nouvelle cible n'est pas modifiée. Enregistrer écrit la référence par l'identifiant de sa nouvelle cible, ou l'omet si elle est vide.
+
+#### Scenario: Type changé dans une autre source
+- **WHEN** une application d'essai a une source de types et une source d'articles, et que l'on change le `type` d'un article de `String` à `Texte`, puis enregistre
+- **THEN** seule la source des articles est modifiée et écrite, et son fichier a `"type": "Texte"` pour cet article
