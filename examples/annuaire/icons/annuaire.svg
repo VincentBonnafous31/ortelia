@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- A directory: a bound notebook with tabs. Drawn for Ortelia. -->
+  <rect x="3.5" y="1.5" width="10" height="13" rx="1" fill="#6fa8dc" stroke="#1f4e79"/>
+  <path d="M3.5 1.5h2v13h-2z" fill="#3d78b5" stroke="#1f4e79"/>
+  <path d="M13.5 4h1.5v2h-1.5M13.5 8h1.5v2h-1.5" fill="#f0c75e" stroke="#7a5200" stroke-width="0.8"/>
+  <path d="M7.5 5.5h4M7.5 8h4M7.5 10.5h3" stroke="#1f4e79" stroke-linecap="round"/>
+</svg>

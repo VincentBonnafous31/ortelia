@@ -42,6 +42,11 @@ fn examples_copy() -> TempDir {
         )
         .expect("copy");
     }
+    // The icons of the editor, which its `app.json` cites.
+    ortelia_service::copy_files(
+        &examples().join("model-editor/icons"),
+        &dir.path().join("model-editor/icons"),
+    );
     dir
 }
 
@@ -366,4 +371,136 @@ fn attribute_renamed() {
     let personne = model.class(model.class_id("Personne").expect("Personne"));
     assert!(personne.attribute("remarques").is_some());
     assert!(personne.attribute("notes").is_none());
+}
+
+/// The icon of the row `label` of the tree: the identifiers of its icon and of its decorations.
+fn icon_of(state: &AppState, label: &str) -> (Option<String>, Vec<String>) {
+    let icon = tree(state).icon(row(state, label)).expect("icon");
+    let name = |id: crate::IconId| state.icons()[id.0].id.clone();
+    (
+        icon.icon.map(name),
+        icon.decorations
+            .into_iter()
+            .map(|(id, _)| name(id))
+            .collect(),
+    )
+}
+
+/// Scenario "Icône à jour" (`tree-view`): the decoration follows the upper bound applied.
+#[test]
+fn icon_up_to_date() {
+    let mut state = open_editor();
+    unfold(&mut state, "Classe : Personne");
+    let label = "Attribut prenom : String";
+    assert_eq!(
+        icon_of(&state, label),
+        (Some("attribut".to_owned()), vec![])
+    );
+    select(&mut state, label);
+    let upper_bound = attr(&state, "Attribute", "upperBound");
+    type_and_leave(&mut state, upper_bound, "*");
+    form_intent(&mut state, FormIntent::Apply);
+    assert_eq!(
+        icon_of(&state, label),
+        (Some("attribut".to_owned()), vec!["multiple".to_owned()])
+    );
+}
+
+/// The icon of the row `label`, without decoration.
+fn plain(state: &AppState, label: &str) -> String {
+    let (icon, decorations) = icon_of(state, label);
+    assert!(decorations.is_empty(), "{label}: {decorations:?}");
+    icon.unwrap_or_else(|| panic!("{label}: no icon"))
+}
+
+/// Scenario "Genres distingués".
+#[test]
+fn kinds_told_apart() {
+    let state = open_editor();
+    let icons: Vec<String> = [
+        "Modèle",
+        "Package : annuaire",
+        "Classe : Personne",
+        "Énuméré : SituationFamiliale",
+        "Type de donnée : TexteLong",
+    ]
+    .iter()
+    .map(|label| plain(&state, label))
+    .collect();
+    assert_eq!(
+        icons,
+        ["modele", "package", "classe", "enumere", "type-de-donnee"]
+    );
+}
+
+/// Scenario "Référence multiple et attribut simple".
+#[test]
+fn multiple_reference_and_single_attribute() {
+    let mut state = open_editor();
+    unfold(&mut state, "Classe : Annuaire");
+    unfold(&mut state, "Classe : Personne");
+    assert_eq!(
+        icon_of(&state, "Référence personnes : Personne"),
+        (Some("reference".to_owned()), vec!["multiple".to_owned()])
+    );
+    assert_eq!(plain(&state, "Attribut nom : String"), "attribut");
+}
+
+/// Scenario "Classe rendue abstraite", on a copy of `examples`: the document changes, never the
+/// file.
+#[test]
+fn class_made_abstract() {
+    let dir = examples_copy();
+    let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
+    select(&mut state, "Classe : Personne");
+    let attr = attr(&state, "Class", "abstract");
+    form_intent(
+        &mut state,
+        FormIntent::Set {
+            attr,
+            value: OwnedValue::Bool(true),
+        },
+    );
+    assert_eq!(plain(&state, "Classe : Personne"), "classe");
+    form_intent(&mut state, FormIntent::Apply);
+    assert_eq!(plain(&state, "Classe : Personne"), "classe-abstraite");
+}
+
+/// Scenario "Littéral".
+#[test]
+fn literal() {
+    let mut state = open_editor();
+    unfold(&mut state, "Énuméré : SituationFamiliale");
+    assert_eq!(plain(&state, "CELIBATAIRE"), "litteral");
+}
+
+/// Scenario "Changement de langue" of « Bandeau du formulaire » (`form-view`), and scenario
+/// « Référence sélectionnée » of « Bandeau de l'éditeur » (`model-editor`).
+#[test]
+fn banner_of_the_editor() {
+    let mut state = open_editor();
+    select(&mut state, "Classe : Personne");
+    let label = |state: &AppState| form(state, FORM).banner().and_then(|b| b.label);
+    assert_eq!(label(&state).as_deref(), Some("Classe : Personne"));
+    state.dispatch(Intent::SetLanguage("en".to_owned()));
+    state.prepare();
+    assert_eq!(label(&state).as_deref(), Some("Class: Personne"));
+
+    let mut state = open_editor();
+    unfold(&mut state, "Classe : Annuaire");
+    select(&mut state, "Référence personnes : Personne");
+    let banner = form(&state, FORM).banner().expect("banner");
+    let icon = banner.icon.expect("icon");
+    let name = |id: crate::IconId| state.icons()[id.0].id.clone();
+    assert_eq!(icon.icon.map(name).as_deref(), Some("reference"));
+    let decorations: Vec<String> = icon
+        .decorations
+        .into_iter()
+        .map(|(id, _)| name(id))
+        .collect();
+    assert_eq!(decorations, ["multiple"]);
+    assert_eq!(
+        banner.label.as_deref(),
+        Some("Référence personnes : Personne")
+    );
 }

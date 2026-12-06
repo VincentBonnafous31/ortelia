@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.12",
+  "formatVersion": "0.13",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "languages": ["fr", "en"],
@@ -137,6 +137,20 @@
     }
   ],
 
+  "icons": [
+    { "id": "modele",           "file": "icons/modele.svg" },
+    { "id": "package",          "file": "icons/package.svg" },
+    { "id": "classe",           "file": "icons/classe.svg" },
+    { "id": "classe-abstraite", "file": "icons/classe-abstraite.svg" },
+    { "id": "enumere",          "file": "icons/enumere.svg" },
+    { "id": "type-de-donnee",   "file": "icons/type-de-donnee.svg" },
+    { "id": "attribut",         "file": "icons/attribut.svg" },
+    { "id": "reference",        "file": "icons/reference.svg" },
+    { "id": "contrainte",       "file": "icons/contrainte.svg" },
+    { "id": "litteral",         "file": "icons/litteral.svg" },
+    { "id": "multiple",         "file": "icons/multiple.svg" }
+  ],
+
   "model": {
     "files": ["metamodel.model.json"],
     "root": "Model"
@@ -227,23 +241,34 @@
   "presentations": [
     {
       "class": "Model",
+      "icon": { "default": "modele" },
       "features": [ { "path": "formatVersion", "editable": false } ]
     },
     {
       "class": "Package",
-      "label": { "text": "libelle.package" }
+      "label": { "text": "libelle.package" },
+      "icon": { "default": "package" }
     },
     {
       "class": "Class",
-      "label": { "text": "libelle.classe" }
+      "label": { "text": "libelle.classe" },
+      "icon": {
+        "default": "classe",
+        "rules": [
+          { "when": { "_type_": "Compare", "path": "abstract", "op": "EQ", "value": "true" },
+            "icon": "classe-abstraite" }
+        ]
+      }
     },
     {
       "class": "Enum",
-      "label": { "text": "libelle.enumere" }
+      "label": { "text": "libelle.enumere" },
+      "icon": { "default": "enumere" }
     },
     {
       "class": "DataType",
-      "label": { "text": "libelle.type-de-donnee" }
+      "label": { "text": "libelle.type-de-donnee" },
+      "icon": { "default": "type-de-donnee" }
     },
     {
       "class": "Feature",
@@ -256,19 +281,45 @@
     },
     {
       "class": "Attribute",
-      "label": { "text": "libelle.attribut" }
+      "label": { "text": "libelle.attribut" },
+      "icon": {
+        "default": "attribut",
+        "decorations": [
+          {
+            "when": { "_type_": "Or", "conditions": [
+              { "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "-1" },
+              { "_type_": "Compare", "path": "upperBound", "op": "GT", "value": "1" }
+            ] },
+            "icon": "multiple"
+          }
+        ]
+      }
     },
     {
       "class": "Reference",
-      "label": { "text": "libelle.reference" }
+      "label": { "text": "libelle.reference" },
+      "icon": {
+        "default": "reference",
+        "decorations": [
+          {
+            "when": { "_type_": "Or", "conditions": [
+              { "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "-1" },
+              { "_type_": "Compare", "path": "upperBound", "op": "GT", "value": "1" }
+            ] },
+            "icon": "multiple"
+          }
+        ]
+      }
     },
     {
       "class": "Constraint",
-      "label": { "text": "libelle.contrainte" }
+      "label": { "text": "libelle.contrainte" },
+      "icon": { "default": "contrainte" }
     },
     {
       "class": "EnumLiteral",
-      "label": { "path": "name" }
+      "label": { "path": "name" },
+      "icon": { "default": "litteral" }
     }
   ],
 

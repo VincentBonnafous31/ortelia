@@ -21,6 +21,7 @@ config-tree-data-list = view `{ $view }`: `{ $segment }` is a list, and a tree s
 config-expand-levels = view `{ $view }`: `expandLevels` { $value } is out of range (0 to { $max })
 config-unknown-form-class = view `{ $view }`: no class `{ $class }` in the model
 config-duplicate-channel = channels: `{ $channel }` is declared twice
+config-duplicate-icon = icons: `{ $icon }` is declared twice
 config-unknown-channel = view `{ $view }`: no channel `{ $channel }` in `channels`
 config-duplicate-receive = view `{ $view }`: `receive` names the channel `{ $channel }` twice
 config-split-children = split `{ $split }`: `children` needs at least two views or splits (it has { $count })
@@ -53,6 +54,12 @@ config-feature-values-type = presentation of `{ $class }`: feature `{ $path }`: 
 config-invalid-feature-value = presentation of `{ $class }`: feature `{ $path }`: `{ $value }` is not a value of its type (expected a number with a point, a date `yyyy-MM-dd` or a date-time with its offset)
 config-duplicate-feature-value = presentation of `{ $class }`: feature `{ $path }`: the value `{ $value }` is cited twice
 config-duplicate-value-text = presentation of `{ $class }`: feature `{ $path }`: two values have the same text in `{ $lang }`
+config-unknown-condition-attribute = presentation of `{ $class }`: condition `{ $location }`: `{ $path }` is not an attribute of `{ $class }`
+config-invalid-condition-value = presentation of `{ $class }`: condition `{ $location }`: `{ $value }` is not a value of the type of `{ $path }`
+config-unordered-comparison = presentation of `{ $class }`: condition `{ $location }`: `{ $op }` compares `{ $path }`, which is neither an integer, a decimal, a date nor a date-time
+config-empty-condition-list = presentation of `{ $class }`: condition `{ $location }`: `{ $kind }` has no condition
+config-unknown-icon = presentation of `{ $class }`: `{ $location }`: icon `{ $icon }` is not declared in `icons`
+config-empty-icon-section = presentation of `{ $class }`: the section `icon` has no default, no rule and no decoration
 config-unknown-tree-child = presentation of `{ $class }`: tree child `{ $reference }` is not a containment reference of `{ $class }`
 config-duplicate-tree-child = presentation of `{ $class }`: tree child `{ $reference }` appears twice
 config-unknown-sort-column = presentation of `{ $class }`: the sort names `{ $path }`, which is not a column of the table
@@ -88,6 +95,9 @@ config-duplicate-shortcut = view `{ $view }`: two actions have the shortcut `{ $
 config-unknown-label-key = label `{ $key }` ({ $lang }) names no class, attribute or enum literal of the model
 config-channel-without-sender = channel `{ $channel }` is received, but no widget sends on it
 config-unused-channel = channel `{ $channel }` is neither sent nor received
+config-unused-icon = icon `{ $icon }` is cited by no presentation
+config-icon-unreadable = icon `{ $icon }`: { $detail }
+config-icon-invalid = icon `{ $icon }`: the file is not a valid SVG
 
 ## Errors of a date format
 

@@ -2,7 +2,9 @@
 //! `error-messages`, and the scenario "Détail traduit" of `ui-texts`).
 
 use super::*;
-use crate::test_support::{capture_log, directory_with, example, folder, lock_log_tests, open_dir};
+use crate::test_support::{
+    capture_log, copy_icons, directory_with, example, folder, lock_log_tests, open_dir,
+};
 
 /// The annuaire with the persons `persons`, opened in French.
 fn directory(persons: &str) -> (tempfile::TempDir, AppState) {
@@ -65,6 +67,7 @@ fn data_file_not_found() {
             &example("annuaire/annuaire.model.json"),
         ),
     ]);
+    copy_icons(dir.path());
     let state = open_dir(&dir);
     let [line] = state.source_errors.as_slice() else {
         panic!("{:?}", state.source_errors)

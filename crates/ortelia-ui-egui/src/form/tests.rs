@@ -565,3 +565,24 @@ fn view_without_class_draws_nothing() {
     assert!(harness.query_by_label("Identité").is_none());
     assert!(harness.query_by_label("Notes").is_none());
 }
+
+/// Scenario "Bandeau de Dupont affiché": an image, then the label, above the title `Identité`.
+#[test]
+fn banner_of_dupont_displayed() {
+    let harness = harness(showing("Dupont"));
+    let banner = harness.get_by_role(Role::Banner);
+    let image = banner.get_by_role(Role::Image).rect();
+    let label = banner.get_by_label("Dupont").rect();
+    assert!(image.right() <= label.left(), "{image:?} {label:?}");
+    let title = form(&harness).get_by_label("Identité").rect();
+    assert!(label.bottom() <= title.top(), "{label:?} {title:?}");
+}
+
+/// Scenario "Bandeau vide affiché": neither an image nor a label, at the first frame.
+#[test]
+fn empty_banner_displayed() {
+    let harness = recorder_of(HarnessBuilder::default().with_size(WINDOW), directory());
+    let banner = harness.get_by_role(Role::Banner);
+    assert!(banner.query_by_role(Role::Image).is_none());
+    assert!(banner.query_by_role(Role::Label).is_none());
+}

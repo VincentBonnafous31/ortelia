@@ -1,10 +1,11 @@
 //! Opening an application: its `app.json`, its model, its document, and the sources that fill
 //! the branches of the document.
 //!
-//! [`AppContext::open`] reads and checks `app.json` and the model, creates the document with its
-//! root and the skeleton of its branches (the intermediate objects of the targets), then reads
-//! each source and integrates it into its branch. A source that fails does not prevent the
-//! opening: its state gives its error, and its branch stays as the skeleton made it.
+//! [`AppContext::open`] reads and checks `app.json` and the model, reads the files of the icons
+//! (see [`crate::icons`]), creates the document with its root and the skeleton of its branches
+//! (the intermediate objects of the targets), then reads each source and integrates it into its
+//! branch. A source that fails does not prevent the opening: its state gives its error, and its
+//! branch stays as the skeleton made it.
 //!
 //! The sources are read one after the other, in the calling thread. The day they are read in the
 //! background, reading (in another thread: a `Fragment` is `Send`) and integrating (in the main
@@ -25,12 +26,15 @@ use ortelia_model::store::{ObjectId, Position, Store};
 use tracing::{info, warn};
 
 use crate::fs::write_atomically;
+use crate::icons::{IconError, LoadedIcon, load_icons};
 use crate::json::{read_json, write_json};
 
 /// An open application.
 #[derive(Debug)]
 pub struct AppContext {
     app: CheckedApp,
+    /// The icons, in the order of `app.icons`: an `IconId` is an index here.
+    icons: Vec<LoadedIcon>,
     document: Document,
     sources: Vec<SourceState>,
 }
@@ -158,6 +162,8 @@ pub enum OpenError {
     },
     /// A model file is malformed, or the model does not compile; the error names the file.
     Model(ModelLoadError),
+    /// Icons could not be read, or are not valid SVG files; one error per icon.
+    Icons(Vec<IconError>),
 }
 
 impl fmt::Display for OpenError {
@@ -166,17 +172,23 @@ impl fmt::Display for OpenError {
             OpenError::Io { file, message, .. } => write!(f, "{}: {message}", file.display()),
             OpenError::App { file, errors } => {
                 write!(f, "{}: ", file.display())?;
-                for (i, error) in errors.iter().enumerate() {
-                    if i > 0 {
-                        f.write_str("; ")?;
-                    }
-                    write!(f, "{error}")?;
-                }
-                Ok(())
+                write_joined(f, errors)
             }
             OpenError::Model(error) => write!(f, "{error}"),
+            OpenError::Icons(errors) => write_joined(f, errors),
         }
     }
+}
+
+/// Writes `items` separated by `; `.
+fn write_joined(f: &mut fmt::Formatter<'_>, items: &[impl fmt::Display]) -> fmt::Result {
+    for (i, item) in items.iter().enumerate() {
+        if i > 0 {
+            f.write_str("; ")?;
+        }
+        write!(f, "{item}")?;
+    }
+    Ok(())
 }
 
 impl OpenError {
@@ -195,6 +207,7 @@ impl OpenError {
                 .collect(),
             // The error of a model names its file.
             OpenError::Model(error) => vec![error.user_message()],
+            OpenError::Icons(errors) => errors.iter().map(ToUserMessage::user_message).collect(),
         }
     }
 
@@ -206,6 +219,7 @@ impl OpenError {
                 .iter()
                 .map(|error| format!("{}: {error}", file.display()))
                 .collect(),
+            OpenError::Icons(errors) => errors.iter().map(ToString::to_string).collect(),
             other => vec![other.to_string()],
         }
     }
@@ -241,6 +255,7 @@ impl AppContext {
             // Names of the configuration (label keys), never data of the user.
             warn!(file = %path.display(), "configuration: {warning}");
         }
+        let icons = load_icons(folder, &app.icons).map_err(OpenError::Icons)?;
 
         let mut document =
             Document::new(model.clone(), app.root).expect("the root was checked to be concrete");
@@ -254,10 +269,12 @@ impl AppContext {
         info!(
             app = %app.id,
             sources = app.sources.len(),
+            icons = icons.len(),
             "application opened"
         );
         Ok(AppContext {
             app,
+            icons,
             document,
             sources,
         })
@@ -266,6 +283,12 @@ impl AppContext {
     /// The application, as checked against its model.
     pub fn app(&self) -> &CheckedApp {
         &self.app
+    }
+
+    /// The icons, read from their files when the application opened, in the order of
+    /// `icons`: the [`IconId`](ortelia_config::IconId) of a presentation is an index here.
+    pub fn icons(&self) -> &[LoadedIcon] {
+        &self.icons
     }
 
     pub fn document(&self) -> &Document {

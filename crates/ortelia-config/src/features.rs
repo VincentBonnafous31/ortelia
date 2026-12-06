@@ -66,10 +66,7 @@ pub(crate) fn check_features(
         described.push(attr);
         let error_count = errors.len();
         let attr_type = model.attribute(attr).attr_type();
-        let accepts_values = matches!(
-            attr_type,
-            AttrType::Int | AttrType::Float | AttrType::Date | AttrType::DateTime
-        );
+        let accepts_values = is_ordered(attr_type);
         if !def.values.is_empty() && !accepts_values {
             errors.push(ConfigError::FeatureValuesType {
                 class: class_name(),
@@ -79,14 +76,7 @@ pub(crate) fn check_features(
         }
         let mut values: Vec<(OwnedValue, String)> = Vec::new();
         for value_def in &def.values {
-            let value = parse_canonical(model, attr_type, &value_def.value).filter(|value| {
-                // A value that a data file cannot hold, and that no stored value can equal.
-                match value {
-                    Value::Float(f) => f.is_finite(),
-                    Value::DateTime(instant) => is_whole_microsecond(*instant),
-                    _ => true,
-                }
-            });
+            let value = parse_storable(model, attr_type, &value_def.value);
             let Some(value) = value else {
                 errors.push(ConfigError::InvalidFeatureValue {
                     class: class_name(),
@@ -139,4 +129,28 @@ pub(crate) fn check_features(
         }
     }
     features
+}
+
+/// `true` for the types whose values are ordered: numbers and dates. Their values can be
+/// described by a text, and compared by an order in a condition.
+pub(crate) fn is_ordered(attr_type: AttrType) -> bool {
+    matches!(
+        attr_type,
+        AttrType::Int | AttrType::Float | AttrType::Date | AttrType::DateTime
+    )
+}
+
+/// The value of type `attr_type` written `text` in the form of the data files, if a stored
+/// value can equal it: a float that is not finite, or a date-time finer than the microsecond,
+/// cannot be held by a data file, and is refused.
+pub(crate) fn parse_storable<'a>(
+    model: &Model,
+    attr_type: AttrType,
+    text: &'a str,
+) -> Option<Value<'a>> {
+    parse_canonical(model, attr_type, text).filter(|value| match value {
+        Value::Float(f) => f.is_finite(),
+        Value::DateTime(instant) => is_whole_microsecond(*instant),
+        _ => true,
+    })
 }

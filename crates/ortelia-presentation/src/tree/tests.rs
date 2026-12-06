@@ -201,7 +201,7 @@ fn tree_inherited_despite_a_presentation_without_tree() {
             { "name": "badges", "type": "Badge", "upperBound": -1 } ] },
         { "name": "Badge", "attributes": [ { "name": "code", "type": "String" } ] } ] } ] }"#;
     let data = r#"{ "employes": [ { "nom": "Leroy", "badges": [ { "code": "B1" } ] } ] }"#;
-    let app = json!({ "formatVersion": "0.12", "id": "e", "name": "E", "languages": ["fr"],
+    let app = json!({ "formatVersion": "0.13", "id": "e", "name": "E", "languages": ["fr"],
         "model": { "files": ["m.model.json"], "root": "Racine" },
         "sources": [ { "id": "e", "format": "json", "file": "e.json", "target": "/" } ],
         "presentations": [
@@ -223,7 +223,7 @@ fn tree_inherited_despite_a_presentation_without_tree() {
 /// An application of the network model, from its example file, whose window is the tree view
 /// `arbre` from the root, three levels unfolded; with the given presentations.
 fn network(presentations: Json) -> (TempDir, AppState) {
-    let app = json!({ "formatVersion": "0.12", "id": "r", "name": "R", "languages": ["fr"],
+    let app = json!({ "formatVersion": "0.13", "id": "r", "name": "R", "languages": ["fr"],
         "model": { "files": ["reseau.model.json"], "root": "Reseau" },
         "sources": [ { "id": "r", "format": "json", "file": "reseau.json", "target": "/" } ],
         "presentations": presentations,
@@ -591,4 +591,34 @@ fn start_object_created_later() {
     state.prepare();
     assert_eq!(tree(&state).row_count(), 2);
     assert!(tree(&state).expanded(0));
+}
+
+/// The icon of each row of the tree of `state`: the identifier of its icon, if any.
+pub(crate) fn row_icons(state: &AppState) -> Vec<Option<String>> {
+    let tree = tree(state);
+    (0..tree.row_count())
+        .map(|row| {
+            tree.icon(row).map(|icon| {
+                assert!(icon.decorations.is_empty(), "{icon:?}");
+                let id = icon.icon.expect("icon");
+                state.icons()[id.0].id.clone()
+            })
+        })
+        .collect()
+}
+
+/// Scenario "Icônes de l'annuaire" (`tree-view`), on the example itself.
+#[test]
+fn icons_of_the_directory() {
+    let state = crate::test_support::open_example();
+    let tree = tree(&state);
+    let icon_of = |label: &str| {
+        let row = row(&state, label);
+        row_icons(&state)[row].clone()
+    };
+    assert_eq!(tree.row_count(), 12);
+    assert_eq!(icon_of("Racine"), None);
+    assert_eq!(icon_of("Annuaire"), Some("annuaire".to_owned()));
+    assert_eq!(icon_of("Dupont"), Some("personne".to_owned()));
+    assert_eq!(tree.icon(tree.row_count()), None);
 }

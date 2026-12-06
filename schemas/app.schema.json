@@ -29,6 +29,13 @@
         "$ref": "#/definitions/LabelGroup"
       }
     },
+    "icons": {
+      "description": "The icons of the application, as SVG files: the presentations cite them by their\nidentifier.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/IconDef"
+      }
+    },
     "model": {
       "$ref": "#/definitions/ModelSection"
     },
@@ -114,6 +121,25 @@
       "required": [
         "key",
         "text"
+      ]
+    },
+    "IconDef": {
+      "description": "An icon of the application.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Its identifier, cited by the presentations; distinct from those of the other icons.",
+          "type": "string"
+        },
+        "file": {
+          "description": "Its SVG file, relative to the folder of `app.json`. A missing or unreadable file prevents\nthe opening.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "file"
       ]
     },
     "ModelSection": {
@@ -327,6 +353,17 @@
           "anyOf": [
             {
               "$ref": "#/definitions/TreeDef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "icon": {
+          "description": "The icon of an object of the class, in a tree and in the banner of a form. Declared by\nno class: no icon.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/IconSectionDef"
             },
             {
               "type": "null"
@@ -889,6 +926,256 @@
         "reference"
       ]
     },
+    "IconSectionDef": {
+      "description": "The icon of the objects of a class: at least one of its three keys.",
+      "type": "object",
+      "properties": {
+        "default": {
+          "description": "The identifier of the icon shown when no rule holds. Absent: no icon then.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "rules": {
+          "description": "Rules, in order: the icon of the first one whose condition holds replaces the default.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/IconRuleDef"
+          }
+        },
+        "decorations": {
+          "description": "Decorations: for each one whose condition holds, a small icon drawn in its corner, over\nthe icon, in this order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DecorationDef"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "IconRuleDef": {
+      "description": "A rule of an icon.",
+      "type": "object",
+      "properties": {
+        "when": {
+          "description": "The condition, on the objects of the class.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/ConditionDef"
+            }
+          ]
+        },
+        "icon": {
+          "description": "The identifier of the icon shown when it holds.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "when",
+        "icon"
+      ]
+    },
+    "ConditionDef": {
+      "description": "A condition on an object, chosen by `_type_`.",
+      "oneOf": [
+        {
+          "description": "True if the attribute has a value, and its comparison to `value` holds. An attribute\nwithout a value makes every comparison false, `NE` included.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Compare"
+            },
+            "path": {
+              "description": "The name of an attribute of the class, inherited ones included.",
+              "type": "string"
+            },
+            "op": {
+              "description": "The comparison. `LT`, `LE`, `GT` and `GE` only for an integer, a decimal, a date or a\ndate-time.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/CompareOp"
+                }
+              ]
+            },
+            "value": {
+              "description": "The value, in the form of the data files: a number written with a point (`-1`, `1.5`),\n`true` or `false`, a date `yyyy-MM-dd`, a date-time RFC 3339 with its offset, the name of\nan enum literal, or the text itself.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "path",
+            "op",
+            "value"
+          ]
+        },
+        {
+          "description": "True if the attribute has a value.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "IsSet"
+            },
+            "path": {
+              "description": "The name of an attribute of the class, inherited ones included.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "path"
+          ]
+        },
+        {
+          "description": "True if all its conditions hold.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "And"
+            },
+            "conditions": {
+              "description": "At least one condition.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/ConditionDef"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "conditions"
+          ]
+        },
+        {
+          "description": "True if at least one of its conditions holds.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Or"
+            },
+            "conditions": {
+              "description": "At least one condition.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/ConditionDef"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "conditions"
+          ]
+        },
+        {
+          "description": "True if its condition does not hold.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Not"
+            },
+            "condition": {
+              "$ref": "#/definitions/ConditionDef"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "condition"
+          ]
+        }
+      ]
+    },
+    "CompareOp": {
+      "description": "The operator of a comparison.",
+      "oneOf": [
+        {
+          "description": "Equal.",
+          "type": "string",
+          "const": "EQ"
+        },
+        {
+          "description": "Not equal.",
+          "type": "string",
+          "const": "NE"
+        },
+        {
+          "description": "Less than.",
+          "type": "string",
+          "const": "LT"
+        },
+        {
+          "description": "Less than or equal.",
+          "type": "string",
+          "const": "LE"
+        },
+        {
+          "description": "Greater than.",
+          "type": "string",
+          "const": "GT"
+        },
+        {
+          "description": "Greater than or equal.",
+          "type": "string",
+          "const": "GE"
+        }
+      ]
+    },
+    "DecorationDef": {
+      "description": "A decoration of an icon.",
+      "type": "object",
+      "properties": {
+        "when": {
+          "description": "The condition, on the objects of the class.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/ConditionDef"
+            }
+          ]
+        },
+        "icon": {
+          "description": "The identifier of the small icon drawn when it holds.",
+          "type": "string"
+        },
+        "corner": {
+          "description": "The corner of the icon where it is drawn; `bottomRight` by default.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Corner"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "when",
+        "icon"
+      ]
+    },
+    "Corner": {
+      "description": "A corner of an icon.",
+      "type": "string",
+      "enum": [
+        "topLeft",
+        "topRight",
+        "bottomLeft",
+        "bottomRight"
+      ]
+    },
     "FeatureDef": {
       "description": "The description of an attribute of a class: whether its field can be edited, and the stored\nvalues shown by a text.",
       "type": "object",
@@ -1140,6 +1427,14 @@
                 "type": "string"
               },
               "default": []
+            },
+            "banner": {
+              "description": "`false` removes the banner above the form, which shows the icon and the label of the\nobject shown; `true` by default.",
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "default": null
             }
           },
           "additionalProperties": false,

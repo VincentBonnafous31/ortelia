@@ -207,19 +207,17 @@ fn tree_context_menu() {
     harness.snapshot("tree_context_menu");
 }
 
-/// The model editor, the node `Classe : Annuaire` unfolded by a click on its triangle, then its
-/// reference selected by a click on its row: the labels of the tree, given by templates, and
-/// the form of the reference, deduced from its class, with its upper bound shown `*`.
-#[test]
-#[cfg_attr(
-    not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
-)]
-fn model_editor() {
+/// The model editor in the theme `theme`, the node `Classe : Annuaire` unfolded by a click on
+/// its triangle, then its reference selected by a click on its row, rendered under `name`: the
+/// icons and the labels of the tree, given by templates, the decoration `*` of the reference,
+/// the banner of the form, and the form of the reference, deduced from its class, with its upper
+/// bound shown `*`.
+fn model_editor_snapshot(theme: egui::Theme, name: &str) {
     use egui_kittest::kittest::Queryable as _;
     let _lock = lock_app_tests();
-    let mut harness =
-        snapshot_harness().build_eframe(|_cc| OrteliaApp::new(crate::tests::model_editor()));
+    let mut harness = snapshot_harness()
+        .with_theme(theme)
+        .build_eframe(|_cc| OrteliaApp::new(crate::tests::model_editor()));
     harness.run();
     {
         let tree = harness.get_by_role(egui::Role::Tree);
@@ -240,7 +238,28 @@ fn model_editor() {
         .click();
     harness.run();
     harness.run();
-    harness.snapshot("model_editor");
+    harness.snapshot(name);
+}
+
+/// The model editor, in the dark theme of the other snapshots.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn model_editor() {
+    model_editor_snapshot(egui::Theme::Dark, "model_editor");
+}
+
+/// The model editor in the light theme, the only snapshot in it: the icons stay readable on a
+/// light background.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn model_editor_light() {
+    model_editor_snapshot(egui::Theme::Light, "model_editor_light");
 }
 
 /// The dialog of an application that could not be opened, with two errors fixed here (not

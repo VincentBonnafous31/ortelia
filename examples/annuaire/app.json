@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.12",
+  "formatVersion": "0.13",
   "id": "annuaire",
   "name": "Annuaire des personnes",
   "languages": ["fr", "en"],
@@ -59,6 +59,11 @@
     }
   ],
 
+  "icons": [
+    { "id": "annuaire", "file": "icons/annuaire.svg" },
+    { "id": "personne", "file": "icons/personne.svg" }
+  ],
+
   "model": {
     "files": ["annuaire.model.json"],
     "root": "Racine"
@@ -100,11 +105,13 @@
     },
     {
       "class": "Annuaire",
+      "icon": { "default": "annuaire" },
       "tree": { "children": [ { "reference": "personnes" } ] }
     },
     {
       "class": "Personne",
       "label": { "path": "nom" },
+      "icon": { "default": "personne" },
       "table": {
         "columns": [
           { "path": "nom", "width": 140 },

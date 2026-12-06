@@ -200,7 +200,7 @@ fn inherited(presentations: &str) -> TempDir {
         { "name": "Employe", "superClass": "Personne",
           "attributes": [ { "name": "matricule", "type": "Int" } ] } ] } ] }"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.12", "id": "e", "name": "E", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.13", "id": "e", "name": "E", "languages": ["fr"],
              "model": {{ "files": ["m.model.json"], "root": "Racine" }},
              "presentations": {presentations},
              "window": {{ "content": {{ "_type_": "View", "id": "proprietes",
@@ -717,3 +717,60 @@ fn form_translated() {
 }
 
 mod editing;
+
+/// The banner of the view `proprietes`: the identifier of its icon and its label.
+fn banner(state: &AppState) -> Option<(Option<String>, Option<String>)> {
+    let banner = form(state, "proprietes").banner()?;
+    let icon = banner.icon.map(|icon| {
+        assert!(icon.decorations.is_empty(), "{icon:?}");
+        state.icons()[icon.icon.expect("icon").0].id.clone()
+    });
+    Some((icon, banner.label))
+}
+
+/// Scenarios "Personne montrée" and "Sans objet" of « Bandeau du formulaire ».
+#[test]
+fn banner_of_a_person() {
+    let mut state = open_example();
+    assert_eq!(banner(&state), Some((None, None)));
+    show(&mut state, "Dupont");
+    assert_eq!(
+        banner(&state),
+        Some((Some("personne".to_owned()), Some("Dupont".to_owned())))
+    );
+}
+
+/// Scenario "Copie de travail modifiée": the banner shows the document, not the copy.
+#[test]
+fn banner_of_the_document() {
+    let mut state = showing("Dupont");
+    let nom = model(&state)
+        .class(model(&state).class_id("Personne").unwrap())
+        .attribute("nom")
+        .unwrap();
+    let intent = |intent| Intent::form("proprietes", intent);
+    state.dispatch(intent(FormIntent::Type {
+        attr: nom,
+        text: "Durand".to_owned(),
+    }));
+    state.prepare();
+    let label = |state: &AppState| banner(state).and_then(|(_, label)| label);
+    assert_eq!(label(&state), Some("Dupont".to_owned()));
+    state.dispatch(intent(FormIntent::Apply));
+    state.prepare();
+    assert_eq!(label(&state), Some("Durand".to_owned()));
+}
+
+/// Scenario "Bandeau retiré".
+#[test]
+fn banner_removed() {
+    let dir = directory_edited(|app| {
+        app["window"]["content"]["children"][1]["children"][1]["widget"]["banner"] = false.into();
+    });
+    let mut state = open_dir(&dir);
+    state.prepare();
+    show(&mut state, "Dupont");
+    assert_eq!(banner(&state), None);
+    // The form is still there.
+    assert!(form(&state, "proprietes").object().is_some());
+}

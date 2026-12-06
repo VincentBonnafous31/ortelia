@@ -5,8 +5,8 @@
 //! cargo xtask gen-data --model annuaire --count 100000 --out ~/annuaire-100k [--seed 1]
 //! ```
 //!
-//! - `app.json` and `annuaire.model.json` are those of `examples/annuaire`, included in the
-//!   program at compile time (`include_str!`, like a resource in a jar).
+//! - `app.json`, `annuaire.model.json` and the icons (`icons/`) are those of `examples/annuaire`,
+//!   included in the program at compile time (`include_str!`, like a resource in a jar).
 //! - `personnes.json` is written as a stream, by the JSON writer of `gen_data`.
 //! - Reproducible: same seed and count, same file (`fastrand::Rng::with_seed`).
 
@@ -22,8 +22,8 @@ pub const USAGE: &str =
   --model      annuaire: the application of examples/annuaire (without --model: the network of
                the S1 trial, see above)
   --count      number of persons
-  --out        folder to write app.json, annuaire.model.json and personnes.json in (created if
-               needed; use the Linux file system, e.g. ~/annuaire-100k, not /mnt/c)
+  --out        folder to write app.json, annuaire.model.json, icons/ and personnes.json in
+               (created if needed; use the Linux file system, e.g. ~/annuaire-100k, not /mnt/c)
   --seed       seed of the random generator (default 1)";
 
 /// The settings of a generation.
@@ -77,12 +77,27 @@ pub fn parse_args(args: &[String]) -> Result<Options, String> {
 
 const APP_JSON: &str = include_str!("../../examples/annuaire/app.json");
 const MODEL_JSON: &str = include_str!("../../examples/annuaire/annuaire.model.json");
+/// The icons that `app.json` cites, by their path in the folder of the application.
+const ICONS: [(&str, &str); 2] = [
+    (
+        "icons/annuaire.svg",
+        include_str!("../../examples/annuaire/icons/annuaire.svg"),
+    ),
+    (
+        "icons/personne.svg",
+        include_str!("../../examples/annuaire/icons/personne.svg"),
+    ),
+];
 
 /// Writes the application in the folder of `options`, and returns the size of `personnes.json`.
 pub fn run(options: &Options) -> io::Result<u64> {
     fs::create_dir_all(&options.out)?;
     fs::write(options.out.join("app.json"), APP_JSON)?;
     fs::write(options.out.join("annuaire.model.json"), MODEL_JSON)?;
+    fs::create_dir_all(options.out.join("icons"))?;
+    for (path, svg) in ICONS {
+        fs::write(options.out.join(path), svg)?;
+    }
     let persons = persons_file(&options.out);
     let file = BufWriter::with_capacity(1 << 20, File::create(persons)?);
     generate(file, options)
@@ -390,5 +405,27 @@ mod tests {
             fs::read_to_string(folder.join("annuaire.model.json")).unwrap(),
             MODEL_JSON
         );
+    }
+
+    /// Scenario "Icônes recopiées": the icons are those of `examples/annuaire`, all of them.
+    #[test]
+    fn icons_are_copied() {
+        let dir = generate_folder(10, 1);
+        let folder = dir.path().join("annuaire");
+        let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/annuaire");
+        let mut names: Vec<String> = fs::read_dir(examples.join("icons"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["annuaire.svg", "personne.svg"]);
+        for name in names {
+            let path = format!("icons/{name}");
+            assert_eq!(
+                fs::read(folder.join(&path)).unwrap(),
+                fs::read(examples.join(&path)).unwrap(),
+                "{path}"
+            );
+        }
     }
 }

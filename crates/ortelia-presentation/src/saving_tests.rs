@@ -236,7 +236,7 @@ fn read_only_folder() {
         before
     );
     let entries = fs::read_dir(dir.path()).expect("folder").count();
-    assert_eq!(entries, 3);
+    assert_eq!(entries, 4);
     // The dialog in English after a change of language, then closed.
     state.dispatch(Intent::SetLanguage("en".to_owned()));
     assert_eq!(dialog_title(&state).as_deref(), Some("Cannot save"));

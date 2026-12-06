@@ -324,3 +324,36 @@ fn person_hidden_under_the_folded_directory() {
     };
     assert!(!tree.expanded(1));
 }
+
+/// The images of the tree whose vertical middle is within the row of the label `label`, left of
+/// it.
+fn images_of_row(harness: &Harness<'_, Recorder>, label: &str) -> usize {
+    let label = row(harness, label).rect();
+    tree_node(harness)
+        .query_all_by_role(Role::Image)
+        .filter(|image| {
+            let rect = image.rect();
+            (label.top()..=label.bottom()).contains(&rect.center().y)
+                && rect.right() <= label.left()
+        })
+        .count()
+}
+
+/// Scenarios "Icônes affichées" (`tree-view`) and "Icône dans la première image" (`icons`): the
+/// harness has drawn one frame only when it is built.
+#[test]
+fn icons_displayed_in_the_first_frame() {
+    let harness = recorder_of(Harness::builder().with_size(WINDOW), tree_directory());
+    assert_eq!(images_of_row(&harness, "Racine"), 0);
+    assert_eq!(images_of_row(&harness, "Annuaire"), 1);
+    assert_eq!(images_of_row(&harness, "Dupont"), 1);
+    // The image is drawn at once: the texture of the icon is already loaded.
+    let loaded = harness
+        .ctx
+        .tex_manager()
+        .read()
+        .allocated()
+        .filter(|(_, meta)| meta.name.starts_with("bytes://ortelia/icon/"))
+        .count();
+    assert_eq!(loaded, 2);
+}

@@ -60,6 +60,10 @@ tracing = "0.1.44"
 tracing-appender = "0.2.5"
 tracing-log = "0.2.0"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+# Parses the SVG files of the icons when an application opens (`ortelia-service`), to report an
+# unreadable icon as a configuration error. The version of the resvg that egui_extras uses for its
+# SVG loader, so that Cargo.lock holds one copy; without `text`: no fonts, the icons are shapes.
+usvg = { version = "0.45.1", default-features = false }
 
 # Lints inherited with `[lints] workspace = true`.
 [workspace.lints.rust]

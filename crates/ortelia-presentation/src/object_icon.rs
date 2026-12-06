@@ -1,0 +1,64 @@
+//! The icon of an object: the icon by default of the section `icon` of the presentation of its
+//! class, replaced by the icon of the first rule whose condition holds, and the decorations whose
+//! conditions hold, each in its corner (specification `icons`).
+//!
+//! [`ObjectIcons`] looks up the section of each class once, at the creation of the widget, like
+//! [`ObjectLabels`](crate::object_label::ObjectLabels): the icon of a visible row is then an
+//! evaluation of a few conditions. Unlike a label, an icon does not depend on the language.
+
+use ortelia_config::{CheckedApp, CheckedIconSection, Corner, IconId};
+use ortelia_model::metamodel::{ClassId, Model};
+use ortelia_model::store::{ObjectId, Store};
+
+use crate::condition::holds;
+
+/// The icon of an object, for the interface: its icon, if any, and its decorations, in the order
+/// of the presentation. Never both empty: an object without either has no `ObjectIcon`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ObjectIcon {
+    /// An index in [`AppState::icons`](crate::AppState::icons).
+    pub icon: Option<IconId>,
+    pub decorations: Vec<(IconId, Corner)>,
+}
+
+/// The icons of the objects of a set of classes.
+#[derive(Debug, Clone)]
+pub(crate) struct ObjectIcons {
+    /// One section per class of the model, by the index of the class; `None` for a class without
+    /// a section, or not among the classes of the widget.
+    sections: Vec<Option<CheckedIconSection>>,
+}
+
+impl ObjectIcons {
+    /// The icons of the objects of `classes`: for each one, the section of its presentation or
+    /// of its nearest super class that declares one.
+    pub(crate) fn new(app: &CheckedApp, model: &Model, classes: &[ClassId]) -> ObjectIcons {
+        let mut sections = vec![None; model.classes().len()];
+        for &class in classes {
+            sections[class.index()] = app.icon_of(model, class).cloned();
+        }
+        ObjectIcons { sections }
+    }
+
+    /// The icon of `obj`, computed now from its current values; `None` without an icon nor a
+    /// decoration, so that the interface keeps no room for it.
+    pub(crate) fn icon(&self, store: &Store, obj: ObjectId) -> Option<ObjectIcon> {
+        let section = self.sections[store.class_of(obj).index()].as_ref()?;
+        let icon = section
+            .rules
+            .iter()
+            .find(|(condition, _)| holds(condition, store, obj))
+            .map(|&(_, icon)| icon)
+            .or(section.default_icon);
+        let decorations: Vec<(IconId, Corner)> = section
+            .decorations
+            .iter()
+            .filter(|d| holds(&d.condition, store, obj))
+            .map(|d| (d.icon, d.corner))
+            .collect();
+        (icon.is_some() || !decorations.is_empty()).then_some(ObjectIcon { icon, decorations })
+    }
+}
+
+#[cfg(test)]
+mod tests;

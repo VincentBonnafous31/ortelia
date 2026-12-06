@@ -16,6 +16,7 @@ use crate::app::{
 };
 use crate::features::{CheckedFeature, check_features};
 use crate::form::{CheckedGrid, check_form, form_label_keys};
+use crate::icon::{CheckedIconSection, IconDef, IconTable};
 use crate::labels::{Labels, check_labels};
 use crate::pattern::DatePattern;
 use crate::shortcut::{SAVE_SHORTCUT, Shortcut};
@@ -29,6 +30,8 @@ pub struct CheckedApp {
     /// The languages, the current one first.
     pub languages: Vec<String>,
     pub labels: Labels,
+    /// The icons, in the order of `icons`; an [`IconId`](crate::IconId) is an index here.
+    pub icons: Vec<IconDef>,
     /// The class of the root object.
     pub root: ClassId,
     /// The sources, in the order of `app.json`.
@@ -138,6 +141,8 @@ pub struct CheckedPresentation {
     /// The descriptions of attributes, each attribute once; an attribute described by no
     /// class can be edited, and all its values are formatted. A few entries: a linear search.
     pub features: Vec<CheckedFeature>,
+    /// The icon of an object; deduced: no icon.
+    pub icon: Option<CheckedIconSection>,
 }
 
 /// The label of the objects of a class, checked: a sum type, like a sealed class with two
@@ -213,6 +218,8 @@ pub enum CheckedView {
     Form {
         id: String,
         class: Option<ClassId>,
+        /// `true` if the form has a banner: the icon and the label of the object shown.
+        banner: bool,
     },
     Tree(CheckedTreeView),
 }
@@ -300,10 +307,10 @@ impl CheckedView {
     }
 }
 
-/// Each section of a presentation (the label, the table, the form, the tree) is inherited on
-/// its own: for a class, it is the section declared by the nearest class that declares it, the
-/// class itself then its ancestors, nearest first. A presentation that does not declare a section
-/// does not hide that of a class higher up.
+/// Each section of a presentation (the label, the table, the form, the tree, the icon) is
+/// inherited on its own: for a class, it is the section declared by the nearest class that
+/// declares it, the class itself then its ancestors, nearest first. A presentation that does not
+/// declare a section does not hide that of a class higher up.
 impl CheckedApp {
     /// The label of the objects of `class`; `None`: the label of their class.
     pub fn label_of(&self, model: &Model, class: ClassId) -> Option<&CheckedLabel> {
@@ -324,6 +331,11 @@ impl CheckedApp {
     /// nearest class that declares its tree, else all the containment references of `class`.
     pub fn tree_children(&self, model: &Model, class: ClassId) -> Vec<RefId> {
         tree_children(&self.presentations, model, class)
+    }
+
+    /// The icon of the objects of `class`; `None`: they have no icon.
+    pub fn icon_of(&self, model: &Model, class: ClassId) -> Option<&CheckedIconSection> {
+        nearest_section(&self.presentations, model, class, |p| p.icon.as_ref())
     }
 
     /// The description of the attribute `attr` for the objects of `class`: the entry of the
@@ -430,13 +442,16 @@ impl AppFile {
         };
 
         let sources = check_sources(&self.sources, model, root, &mut errors);
+        let mut icons = IconTable::new(&self.icons, &mut errors);
         let presentations = check_presentations(
             &self.presentations,
             model,
             &self.languages,
             &labels,
+            &mut icons,
             &mut errors,
         );
+        icons.warnings(&mut warnings);
         let mut channels = check_channels(&self.channels, &mut errors);
         let (actions, by_id) = check_actions(&self.actions, model, &mut errors);
         let scope = ActionScope {
@@ -461,6 +476,7 @@ impl AppFile {
                 name: self.name.clone(),
                 languages: self.languages.clone(),
                 labels,
+                icons: icons.icons,
                 root,
                 sources,
                 presentations,
@@ -858,20 +874,28 @@ fn check_view(
     let id = view.id.clone();
     let checked = match &view.widget {
         Widget::Empty(_) => Ok(CheckedView::Empty { id }),
-        Widget::Form(form) => match &form.class {
-            None => Ok(CheckedView::Form { id, class: None }),
-            // An abstract class is accepted: the objects shown will have a concrete subclass.
-            Some(name) => match model.class_id(name) {
-                Some(class) => Ok(CheckedView::Form {
+        Widget::Form(form) => {
+            let banner = form.banner.unwrap_or(true);
+            match &form.class {
+                None => Ok(CheckedView::Form {
                     id,
-                    class: Some(class),
+                    class: None,
+                    banner,
                 }),
-                None => Err(ConfigError::UnknownFormClass {
-                    view: id,
-                    class: name.clone(),
-                }),
-            },
-        },
+                // An abstract class is accepted: the objects shown will have a concrete subclass.
+                Some(name) => match model.class_id(name) {
+                    Some(class) => Ok(CheckedView::Form {
+                        id,
+                        class: Some(class),
+                        banner,
+                    }),
+                    None => Err(ConfigError::UnknownFormClass {
+                        view: id,
+                        class: name.clone(),
+                    }),
+                },
+            }
+        }
         Widget::Table(table) => {
             check_table_data(&id, &table.data, model, root?).map(CheckedView::Table)
         }
@@ -984,6 +1008,7 @@ fn check_presentations(
     model: &Model,
     languages: &[String],
     labels: &Labels,
+    icons: &mut IconTable,
     errors: &mut Vec<ConfigError>,
 ) -> HashMap<ClassId, CheckedPresentation> {
     let mut presentations = HashMap::new();
@@ -1011,12 +1036,17 @@ fn check_presentations(
             .as_ref()
             .and_then(|tree| check_tree_children(model, class, &tree.children, errors));
         let features = check_features(model, class, &def.features, languages, labels, errors);
+        let icon = def
+            .icon
+            .as_ref()
+            .and_then(|icon| icons.check_section(model, class, icon, errors));
         let presentation = CheckedPresentation {
             label,
             tree,
             table,
             form,
             features,
+            icon,
         };
         if presentations.insert(class, presentation).is_some() {
             errors.push(ConfigError::DuplicatePresentation {

@@ -32,6 +32,8 @@ use crate::broker::Event;
 use crate::format::{Conventions, Read, ValueFormat, default_align, is_reversible};
 use crate::grid::{CellSpec, Grid};
 use crate::labels::{LabelLookup, with_unit};
+use crate::object_icon::{ObjectIcon, ObjectIcons};
+use crate::object_label::ObjectLabels;
 
 /// The state of a form view: its forms, built at the opening, the object it shows, and the
 /// working copy of its values.
@@ -53,6 +55,24 @@ pub struct FormView {
     pending: Option<Vec<ObjectId>>,
     /// The calendar open, if any: one at a time.
     calendar: Option<CalendarState>,
+    /// The labels and the icons of the objects the view can show, for its banner; `None`: the
+    /// banner is removed (`"banner": false`).
+    banner: Option<BannerRules>,
+}
+
+/// How the banner names the objects of the classes a form view can show.
+#[derive(Debug, Clone)]
+struct BannerRules {
+    labels: ObjectLabels,
+    icons: ObjectIcons,
+}
+
+/// The banner of a form view: the icon and the label of the object shown, from the values of
+/// the document (never those of the working copy). Both empty without object.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Banner {
+    pub icon: Option<ObjectIcon>,
+    pub label: Option<String>,
 }
 
 /// What an interaction with a form asks, applied by the form of its view.
@@ -227,6 +247,7 @@ impl FormView {
         app: &CheckedApp,
         id: &str,
         class: Option<ClassId>,
+        banner: bool,
         model: &Model,
         lookup: &mut LabelLookup<'_>,
     ) -> FormView {
@@ -239,8 +260,16 @@ impl FormView {
             typing: None,
             pending: None,
             calendar: None,
+            banner: None,
         };
         view.build_forms(app, model, lookup);
+        if banner {
+            let classes = view.shown_classes(model);
+            view.banner = Some(BannerRules {
+                icons: ObjectIcons::new(app, model, &classes),
+                labels: ObjectLabels::new(app, model, classes, lookup),
+            });
+        }
         view
     }
 
@@ -256,6 +285,24 @@ impl FormView {
     ) {
         self.commit(store);
         self.build_forms(app, model, lookup);
+        if let Some(banner) = &mut self.banner {
+            banner.labels.relabel(app, model, lookup);
+        }
+    }
+
+    /// The concrete classes whose objects the view can show: the class declared and its
+    /// subclasses, or every concrete class.
+    fn shown_classes(&self, model: &Model) -> Vec<ClassId> {
+        model
+            .classes()
+            .iter()
+            .filter(|c| !c.is_abstract())
+            .map(|c| c.id())
+            .filter(|&c| {
+                self.class
+                    .is_none_or(|declared| model.is_subclass_of(c, declared))
+            })
+            .collect()
     }
 
     /// Builds the forms in the language of `lookup`.
@@ -682,6 +729,22 @@ impl<'a> FormRef<'a> {
     /// it is not of the class of the view.
     pub fn object(&self) -> Option<ObjectId> {
         self.object
+    }
+
+    /// The banner of the view, computed now from the values of the document; `None` if the
+    /// view has no banner (`"banner": false`). Empty without object shown.
+    pub fn banner(&self) -> Option<Banner> {
+        let rules = self.view.banner.as_ref()?;
+        Some(match self.object {
+            Some(obj) => Banner {
+                icon: rules.icons.icon(self.store, obj),
+                label: Some(rules.labels.text(self.store, obj)),
+            },
+            None => Banner {
+                icon: None,
+                label: None,
+            },
+        })
     }
 
     /// `true` if the widgets can be edited: an object is shown.

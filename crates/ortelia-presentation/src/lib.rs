@@ -11,6 +11,7 @@
 
 mod actions;
 pub mod broker;
+mod condition;
 pub mod fold;
 pub mod form;
 pub mod format;
@@ -18,6 +19,7 @@ pub mod grid;
 pub mod labels;
 mod language;
 pub mod layout;
+mod object_icon;
 mod object_label;
 mod selection;
 pub mod session;
@@ -34,7 +36,7 @@ use ortelia_service::app::{AppContext, OpenError, SaveError, SourceError, Source
 pub use actions::{ActionItem, ActionShortcut};
 pub use broker::{Event, EventKind};
 pub use form::{
-    CalendarDay, CalendarViewModel, FieldCell, FieldKind, FieldValue, FormCell, FormGrid,
+    Banner, CalendarDay, CalendarViewModel, FieldCell, FieldKind, FieldValue, FormCell, FormGrid,
     FormIntent, FormRef, Resolution,
 };
 pub use format::Cell;
@@ -42,12 +44,14 @@ pub use grid::{ColumnWidths, Grid, Placement};
 pub use layout::{LayoutNode, SplitNode, ViewNode};
 // Re-exported, so that the user interfaces need not depend on `ortelia-config` nor on
 // `ortelia-model`.
+pub use object_icon::ObjectIcon;
 pub use ortelia_config::{
-    Align, Direction, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, Shortcut, ShortcutKey,
+    Align, Corner, Direction, IconId, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, Shortcut, ShortcutKey,
 };
 pub use ortelia_model::document::OwnedValue;
 pub use ortelia_model::metamodel::AttrId;
 pub use ortelia_model::store::ObjectId;
+pub use ortelia_service::icons::LoadedIcon;
 pub use table::{Column, TableIntent, TableRef, TableView};
 pub use tree::{TreeIntent, TreeRef, TreeView};
 
@@ -766,6 +770,13 @@ impl AppState {
     /// The current language, a code of `languages`; `None` without application.
     pub fn language(&self) -> Option<&str> {
         self.app.as_ref().map(|app| app.language.as_str())
+    }
+
+    /// The icons of the application, read when it opened, in the order of `icons`: an
+    /// [`IconId`] of an [`ObjectIcon`] is an index here. Empty when the application did not
+    /// open. The interface registers their bytes once, at its first frame.
+    pub fn icons(&self) -> &[LoadedIcon] {
+        self.app.as_ref().map_or(&[], |app| app.context.icons())
     }
 
     /// The fixed texts of Ortelia, in the current language.

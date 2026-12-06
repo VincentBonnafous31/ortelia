@@ -49,6 +49,15 @@ fn main_window_is_shown() {
     for name in ["app.json", "annuaire.model.json", "personnes.json"] {
         fs::copy(example.join(name), annuaire.join(name)).unwrap();
     }
+    fs::create_dir(annuaire.join("icons")).unwrap();
+    for entry in fs::read_dir(example.join("icons")).unwrap() {
+        let path = entry.unwrap().path();
+        fs::copy(
+            &path,
+            annuaire.join("icons").join(path.file_name().unwrap()),
+        )
+        .unwrap();
+    }
     let child = Command::new(env!("CARGO_BIN_EXE_ortelia"))
         .arg(&annuaire)
         .env("ORTELIA_LOG_DIR", &logs)

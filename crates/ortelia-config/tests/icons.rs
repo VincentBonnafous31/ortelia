@@ -1,0 +1,339 @@
+//! Tests of the icons of `app.json` (specifications `icons`, `app-config` and
+//! `class-presentations`): the declared icons, the section `icon` of a presentation and its
+//! check, and the section that applies to a class. The files are read by ortelia-service, not
+//! here.
+
+use std::sync::Arc;
+
+use ortelia_config::{
+    AppFile, CheckedApp, CheckedCondition, CompareOp, ConfigError, ConfigWarning, Corner, IconId,
+};
+use ortelia_model::document::OwnedValue;
+use ortelia_model::metamodel::{Model, ModelFile};
+use serde_json::{Value, json};
+
+fn example(path: &str) -> String {
+    let path = format!("{}/../../examples/{path}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+fn compile(text: &str) -> Arc<Model> {
+    Arc::new(Model::compile(&[ModelFile::parse(text).expect("parse")]).expect("compile"))
+}
+
+fn directory_model() -> Arc<Model> {
+    compile(&example("annuaire/annuaire.model.json"))
+}
+
+fn metamodel() -> Arc<Model> {
+    compile(&example("model-editor/metamodel.model.json"))
+}
+
+fn presentation<'a>(app: &'a mut Value, class: &str) -> &'a mut Value {
+    let presentations = app["presentations"].as_array_mut().expect("presentations");
+    if !presentations.iter().any(|p| p["class"] == class) {
+        presentations.push(json!({ "class": class }));
+    }
+    presentations
+        .iter_mut()
+        .find(|p| p["class"] == class)
+        .expect("presentation")
+}
+
+/// Removes the section `icon` of every presentation.
+fn without_icon_sections(app: &mut Value) {
+    for p in app["presentations"].as_array_mut().expect("presentations") {
+        p.as_object_mut().expect("object").remove("icon");
+    }
+}
+
+/// The `app.json` of the directory with the icons `annuaire` and `personne`, cited by the
+/// presentations of `Annuaire` and `Personne`, as declared by `examples/annuaire`.
+fn directory() -> Value {
+    let mut app: Value = serde_json::from_str(&example("annuaire/app.json")).expect("JSON");
+    without_icon_sections(&mut app);
+    app["icons"] = json!([
+        { "id": "annuaire", "file": "icons/annuaire.svg" },
+        { "id": "personne", "file": "icons/personne.svg" }
+    ]);
+    presentation(&mut app, "Annuaire")["icon"] = json!({ "default": "annuaire" });
+    presentation(&mut app, "Personne")["icon"] = json!({ "default": "personne" });
+    app
+}
+
+fn check_with(app: &Value, model: &Model) -> Result<CheckedApp, Vec<ConfigError>> {
+    AppFile::parse(&app.to_string())
+        .expect("parse")
+        .check(model)
+}
+
+fn errors(app: &Value) -> Vec<ConfigError> {
+    check_with(app, &directory_model()).expect_err("errors")
+}
+
+/// Asserts that `errors` is the single error `expected`, whose message cites each of `cited`.
+fn assert_single(errors: &[ConfigError], expected: ConfigError, cited: &[&str]) {
+    assert_eq!(errors, [expected]);
+    let message = errors[0].to_string();
+    for text in cited {
+        assert!(message.contains(&format!("`{text}`")), "{message}");
+    }
+}
+
+/// Scenarios "Icônes de l'annuaire" (`icons`) and "Présentation avec icône seule"
+/// (`app-config`): the presentation of `Annuaire` declares a tree and an icon only.
+#[test]
+fn icons_of_the_directory() {
+    let model = directory_model();
+    let checked = check_with(&directory(), &model).expect("check");
+    let ids: Vec<(&str, &str)> = checked
+        .icons
+        .iter()
+        .map(|i| (i.id.as_str(), i.file.as_str()))
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            ("annuaire", "icons/annuaire.svg"),
+            ("personne", "icons/personne.svg")
+        ]
+    );
+    let annuaire = model.class_id("Annuaire").unwrap();
+    let section = checked.icon_of(&model, annuaire).expect("icon");
+    assert_eq!(section.default_icon, Some(IconId(0)));
+    assert!(section.rules.is_empty() && section.decorations.is_empty());
+    assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
+
+    // A presentation that declares only an icon.
+    let mut app = directory();
+    let p = presentation(&mut app, "Annuaire");
+    *p = json!({ "class": "Annuaire", "icon": { "default": "annuaire" } });
+    assert!(check_with(&app, &model).is_ok());
+}
+
+/// Scenario "Identifiant en double".
+#[test]
+fn duplicate_identifier() {
+    let mut app = directory();
+    app["icons"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "id": "personne", "file": "icons/autre.svg" }));
+    assert_single(
+        &errors(&app),
+        ConfigError::DuplicateIcon {
+            icon: "personne".into(),
+        },
+        &["personne"],
+    );
+}
+
+/// Scenario "Icône inconnue".
+#[test]
+fn unknown_icon() {
+    let mut app = directory();
+    presentation(&mut app, "Personne")["icon"] = json!({ "default": "persone" });
+    let errors = errors(&app);
+    // `personne` is no longer cited: a warning, not an error.
+    assert_single(
+        &errors,
+        ConfigError::UnknownIcon {
+            class: "Personne".into(),
+            location: "icon.default".into(),
+            icon: "persone".into(),
+        },
+        &["persone", "Personne"],
+    );
+}
+
+/// Scenario "Icône inutilisée".
+#[test]
+fn unused_icon() {
+    let mut app = directory();
+    app["icons"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "id": "station", "file": "icons/station.svg" }));
+    let checked = check_with(&app, &directory_model()).expect("check");
+    assert_eq!(
+        checked.warnings,
+        [ConfigWarning::UnusedIcon {
+            icon: "station".into()
+        }]
+    );
+    assert!(checked.warnings[0].to_string().contains("`station`"));
+}
+
+/// The model editor without its sections `icon`, with the icons `ids`.
+fn model_editor(ids: &[&str]) -> Value {
+    let mut app: Value = serde_json::from_str(&example("model-editor/app.json")).expect("JSON");
+    without_icon_sections(&mut app);
+    app["icons"] = ids
+        .iter()
+        .map(|id| json!({ "id": id, "file": format!("icons/{id}.svg") }))
+        .collect();
+    app
+}
+
+/// Scenario "Section de l'éditeur".
+#[test]
+fn section_of_the_editor() {
+    let model = metamodel();
+    let mut app = model_editor(&["classe", "classe-abstraite"]);
+    presentation(&mut app, "Class")["icon"] = json!({
+        "default": "classe",
+        "rules": [ { "when": { "_type_": "Compare", "path": "abstract", "op": "EQ", "value": "true" },
+                     "icon": "classe-abstraite" } ]
+    });
+    let checked = check_with(&app, &model).expect("check");
+    let class = model.class_id("Class").unwrap();
+    let abstract_attr = model.class(class).attribute("abstract").unwrap();
+    let section = checked.icon_of(&model, class).expect("icon");
+    assert_eq!(section.default_icon, Some(IconId(0)));
+    assert_eq!(
+        section.rules,
+        [(
+            CheckedCondition::Compare {
+                attr: abstract_attr,
+                op: CompareOp::Eq,
+                value: OwnedValue::Bool(true)
+            },
+            IconId(1)
+        )]
+    );
+}
+
+/// A decoration: its corner, `bottomRight` by default; the condition of the editor.
+#[test]
+fn decorations_and_corners() {
+    let model = metamodel();
+    let mut app = model_editor(&["attribut", "multiple", "obligatoire"]);
+    presentation(&mut app, "Attribute")["icon"] = json!({
+        "default": "attribut",
+        "decorations": [
+            { "when": { "_type_": "Or", "conditions": [
+                { "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "-1" },
+                { "_type_": "Compare", "path": "upperBound", "op": "GT", "value": "1" } ] },
+              "icon": "multiple" },
+            { "when": { "_type_": "Compare", "path": "lowerBound", "op": "GE", "value": "1" },
+              "icon": "obligatoire", "corner": "topLeft" }
+        ]
+    });
+    let checked = check_with(&app, &model).expect("check");
+    let section = checked
+        .icon_of(&model, model.class_id("Attribute").unwrap())
+        .expect("icon");
+    let corners: Vec<(IconId, Corner)> = section
+        .decorations
+        .iter()
+        .map(|d| (d.icon, d.corner))
+        .collect();
+    assert_eq!(
+        corners,
+        [
+            (IconId(1), Corner::BottomRight),
+            (IconId(2), Corner::TopLeft)
+        ]
+    );
+}
+
+/// Scenario "Coin inconnu".
+#[test]
+fn unknown_corner() {
+    let mut app = directory();
+    presentation(&mut app, "Personne")["icon"] = json!({
+        "decorations": [ { "when": { "_type_": "IsSet", "path": "notes" }, "icon": "personne",
+                           "corner": "middle" } ]
+    });
+    let error = AppFile::parse(&app.to_string()).expect_err("corner");
+    assert!(error.to_string().contains("middle"), "{error}");
+}
+
+/// Scenario "Section vide".
+#[test]
+fn empty_section() {
+    let mut app = directory();
+    presentation(&mut app, "Personne")["icon"] = json!({});
+    let errors = errors(&app);
+    assert_eq!(
+        errors,
+        [ConfigError::EmptyIconSection {
+            class: "Personne".into()
+        }]
+    );
+    assert!(errors[0].to_string().contains("`Personne`"));
+}
+
+/// The icon of a rule and the conditions are checked, each error at its location.
+#[test]
+fn rules_checked() {
+    let mut app = directory();
+    presentation(&mut app, "Personne")["icon"] = json!({
+        "default": "personne",
+        "rules": [ { "when": { "_type_": "IsSet", "path": "non" }, "icon": "inconnue" } ]
+    });
+    assert_eq!(
+        errors(&app),
+        [
+            ConfigError::UnknownIcon {
+                class: "Personne".into(),
+                location: "icon.rules[0]".into(),
+                icon: "inconnue".into(),
+            },
+            ConfigError::UnknownConditionAttribute {
+                class: "Personne".into(),
+                location: "icon.rules[0].when".into(),
+                path: "non".into(),
+            },
+        ]
+    );
+}
+
+/// A model where `Employe` inherits from `Personne`.
+fn inherited_model() -> Arc<Model> {
+    let mut model: Value =
+        serde_json::from_str(&example("annuaire/annuaire.model.json")).expect("JSON");
+    model["packages"][0]["classes"]
+        .as_array_mut()
+        .expect("classes")
+        .push(json!({ "name": "Employe", "superClass": "Personne" }));
+    compile(&model.to_string())
+}
+
+/// Scenario "Icône héritée" (`class-presentations`): `Employe` declares only a table.
+#[test]
+fn icon_inherited() {
+    let model = inherited_model();
+    let mut app = directory();
+    presentation(&mut app, "Employe")["table"] = json!({ "columns": [ { "path": "nom" } ] });
+    let checked = check_with(&app, &model).expect("check");
+    let employe = model.class_id("Employe").unwrap();
+    let personne = model.class_id("Personne").unwrap();
+    assert_eq!(
+        checked.icon_of(&model, employe),
+        checked.presentations[&personne].icon.as_ref()
+    );
+    assert_eq!(
+        checked.icon_of(&model, employe).unwrap().default_icon,
+        Some(IconId(1))
+    );
+}
+
+/// Scenario "Icône redéclarée en entier" (`class-presentations`): the section of `Employe`
+/// replaces that of `Personne`, decorations included.
+#[test]
+fn icon_declared_again_as_a_whole() {
+    let model = inherited_model();
+    let mut app = directory();
+    presentation(&mut app, "Personne")["icon"] = json!({
+        "default": "personne",
+        "decorations": [ { "when": { "_type_": "IsSet", "path": "notes" }, "icon": "annuaire" } ]
+    });
+    presentation(&mut app, "Employe")["icon"] = json!({ "default": "annuaire" });
+    let checked = check_with(&app, &model).expect("check");
+    let section = checked
+        .icon_of(&model, model.class_id("Employe").unwrap())
+        .expect("icon");
+    assert_eq!(section.default_icon, Some(IconId(0)));
+    assert!(section.decorations.is_empty());
+}
