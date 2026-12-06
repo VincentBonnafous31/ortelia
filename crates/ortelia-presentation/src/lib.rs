@@ -134,6 +134,8 @@ pub struct UiTexts {
     /// The title of the dialog that confirms a deletion, and its button.
     pub title_delete: String,
     pub button_delete: String,
+    pub button_delete_clear: String,
+    pub button_delete_keep: String,
 }
 
 impl UiTexts {
@@ -171,6 +173,8 @@ impl UiTexts {
             text_unsaved_changes: text(Message::UnsavedChangesText),
             title_delete: text(Message::DeleteTitle),
             button_delete: text(Message::DeleteButton),
+            button_delete_clear: text(Message::DeleteClearButton),
+            button_delete_keep: text(Message::DeleteKeepButton),
         }
     }
 }
@@ -213,8 +217,20 @@ pub enum Intent {
     /// the toolbar, an entry of the context menu, a shortcut. Nothing over a dialog, nor if the
     /// action does not apply.
     Action { view: String, action: String },
-    /// The answer Supprimer of the dialog of a deletion; Annuler is [`Intent::CloseDialog`].
-    ConfirmDelete,
+    /// An answer of the dialog of a deletion that deletes: Supprimer, or, when references
+    /// designate the deleted objects, Supprimer et vider les références or Supprimer et garder les
+    /// identifiants. Annuler is [`Intent::CloseDialog`].
+    ConfirmDelete(LinkFate),
+}
+
+/// What a deletion makes of the non-containment references that designate the deleted objects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkFate {
+    /// Emptied, or removed from their lists, in the transaction of the deletion; those of a
+    /// read-only source become unresolved instead.
+    Clear,
+    /// Left unresolved, with the identifiers of their targets.
+    Keep,
 }
 
 impl Intent {
@@ -693,7 +709,7 @@ impl AppState {
         if let Some(app) = &mut self.app {
             actions::Action::retext(&mut app.actions, &self.catalog, language);
         }
-        self.deletion_lines = self.deletion_text().into_iter().collect();
+        self.deletion_lines = self.deletion_text();
         // Only the catalog is borrowed by the closure: the other fields stay free.
         let catalog = &self.catalog;
         let text = |message: Message<'_>| catalog.text(language, &message);
@@ -969,14 +985,33 @@ impl AppState {
                     DialogButton::new(&texts.button_cancel, Intent::CloseDialog),
                 ],
             ),
-            DialogKind::ConfirmDelete => (
-                &texts.title_delete,
-                &self.deletion_lines,
-                vec![
-                    DialogButton::new(&texts.button_delete, Intent::ConfirmDelete),
-                    DialogButton::new(&texts.button_cancel, Intent::CloseDialog),
-                ],
-            ),
+            DialogKind::ConfirmDelete => (&texts.title_delete, &self.deletion_lines, {
+                let clearable = self
+                    .pending_deletion
+                    .as_ref()
+                    .is_some_and(actions::PendingDeletion::clearable);
+                let mut buttons = if clearable {
+                    vec![
+                        DialogButton::new(
+                            &texts.button_delete_clear,
+                            Intent::ConfirmDelete(LinkFate::Clear),
+                        ),
+                        DialogButton::new(
+                            &texts.button_delete_keep,
+                            Intent::ConfirmDelete(LinkFate::Keep),
+                        ),
+                    ]
+                } else {
+                    // No reference that can be emptied (none, or only read-only ones):
+                    // the single answer that deletes keeps them unresolved.
+                    vec![DialogButton::new(
+                        &texts.button_delete,
+                        Intent::ConfirmDelete(LinkFate::Keep),
+                    )]
+                };
+                buttons.push(DialogButton::new(&texts.button_cancel, Intent::CloseDialog));
+                buttons
+            }),
         };
         let others = lines.len().saturating_sub(MAX_DIALOG_LINES);
         Some(DialogViewModel {
@@ -1091,7 +1126,7 @@ impl AppState {
             }
             Intent::SetLanguage(language) => self.set_language(&language),
             Intent::Action { view, action } => self.run_action(&view, &action),
-            Intent::ConfirmDelete => self.confirm_deletion(),
+            Intent::ConfirmDelete(fate) => self.confirm_deletion(fate),
             Intent::Quit => self.quit_requested = true,
             Intent::Save => {
                 // Not over a dialog: the interface draws none of its entries then.

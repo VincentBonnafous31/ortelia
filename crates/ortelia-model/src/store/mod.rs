@@ -26,7 +26,7 @@
 mod absorb;
 mod links;
 
-pub use links::{UnresolvedKind, UnresolvedLink};
+pub use links::{Referrers, UnresolvedKind, UnresolvedLink};
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;

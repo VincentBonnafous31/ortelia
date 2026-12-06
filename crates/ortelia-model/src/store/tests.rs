@@ -4,10 +4,11 @@
 use super::Slot;
 use jiff::Timestamp;
 use jiff::civil::Date;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::metamodel::{Model, ModelFile};
-use crate::store::{LinkRef, ObjectId, Position, Store, StoreError};
+use crate::store::{LinkRef, ObjectId, Position, Referrers, Store, StoreError};
 use crate::value::Value;
 
 use crate::test_support::{Names, network_model};
@@ -862,4 +863,118 @@ fn set_link_on_a_list_panics() {
 fn set_link_on_a_containment_panics() {
     let (mut store, n, [_, _, _, a, b]) = links_store();
     let _ = store.set_link(a, n.reference("Item", "children"), Some(b));
+}
+
+// --- References that designate objects about to be deleted ---
+
+/// A designated object: the references to it, in the order of the document then of the
+/// references of the class; unresolved references and references to other objects ignored.
+#[test]
+fn referrers_of_a_designated_object() {
+    let (mut store, n, [_, string, texte, a, b]) = links_store();
+    let (r#type, uses, next) = (
+        n.reference("Item", "type"),
+        n.reference("Item", "uses"),
+        n.reference("Item", "next"),
+    );
+    store.add_link_to(a, r#type, texte);
+    store.add_link_to(a, uses, string);
+    store.add_link_to(a, uses, texte);
+    store.add_link_to(a, uses, texte);
+    store.add_link_to(b, r#type, string);
+    store.add_unresolved(b, uses, "Texte");
+    store.add_link_to(b, next, a);
+    let referrers = store.referrers(&[texte]);
+    // `uses` of `a` counted once, though two of its entries designate `Texte`.
+    assert_eq!(referrers.found, [(a, r#type), (a, uses)]);
+    assert_eq!(referrers.targets, HashSet::from([texte]));
+}
+
+/// The references held by objects deleted with the targets do not count, but the deleted
+/// descendants are targets too.
+#[test]
+fn referrers_held_by_deleted_objects_ignored() {
+    let (mut store, n, [_, string, _, a, b]) = links_store();
+    let children = n.reference("Item", "children");
+    let child = store
+        .create_child(a, children, Position::End, n.class("Item"))
+        .expect("child");
+    store.add_link_to(a, n.reference("Item", "next"), child);
+    store.add_link_to(child, n.reference("Item", "type"), string);
+    store.add_link_to(b, n.reference("Item", "next"), child);
+    // `child` designated by `a`, deleted with it, and by `b`, which stays.
+    let referrers = store.referrers(&[a]);
+    assert_eq!(referrers.found, [(b, n.reference("Item", "next"))]);
+    assert_eq!(referrers.targets, HashSet::from([a, child]));
+    // Both items deleted: nothing remains to designate them.
+    assert!(store.referrers(&[a, b]).found.is_empty());
+}
+
+/// The order is that of the document, not that of the creation of the objects.
+#[test]
+fn referrers_in_the_order_of_the_document() {
+    let (mut store, n, [root, string, _, a, _]) = links_store();
+    let first = store
+        .create_child(
+            root,
+            n.reference("Root", "items"),
+            Position::At(0),
+            n.class("Item"),
+        )
+        .expect("first");
+    let r#type = n.reference("Item", "type");
+    store.add_link_to(a, r#type, string);
+    store.add_link_to(first, r#type, string);
+    assert_eq!(
+        store.referrers(&[string]).found,
+        [(first, r#type), (a, r#type)]
+    );
+}
+
+/// Without non-containment references in the model, nothing is looked for.
+#[test]
+fn referrers_without_links_in_the_model() {
+    let (mut store, n, root) = new_store();
+    let brest = station(&mut store, &n, root, "Brest");
+    assert_eq!(store.referrers(&[brest]), Referrers::default());
+}
+
+/// An entry removed from a list, the others in order; a position past the end refused.
+#[test]
+fn remove_link_from_a_list() {
+    let (mut store, n, [_, string, texte, a, b]) = links_store();
+    let uses = n.reference("Item", "uses");
+    store.add_link_to(a, uses, string);
+    store.add_unresolved(a, uses, "Inconnu");
+    store.add_link_to(a, uses, texte);
+    assert_eq!(
+        store.remove_link(a, uses, 1),
+        Ok(LinkRef::Unresolved("Inconnu"))
+    );
+    assert_eq!(
+        store.links(a, uses),
+        [LinkRef::Object(string), LinkRef::Object(texte)]
+    );
+    assert_eq!(
+        store.remove_link(a, uses, 2),
+        Err(StoreError::PositionOutOfRange {
+            position: 2,
+            len: 2
+        })
+    );
+    // An empty list, never created.
+    assert_eq!(
+        store.remove_link(b, uses, 0),
+        Err(StoreError::PositionOutOfRange {
+            position: 0,
+            len: 0
+        })
+    );
+}
+
+#[test]
+#[should_panic(expected = "not a list of non-containment references")]
+fn remove_link_from_a_single_reference_panics() {
+    let (mut store, n, [_, _, _, a, _]) = links_store();
+    let _ = store.remove_link(a, n.reference("Item", "type"), 0);
 }

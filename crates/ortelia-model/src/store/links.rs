@@ -3,7 +3,7 @@
 //!
 //! A child module of `store`, so it sees the private fields of [`Store`].
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::{Link, LinkRef, ObjectId, Slot, Store, StoreError, check_class};
 use crate::builder::{DataPath, PathSegment};
@@ -31,6 +31,22 @@ pub enum UnresolvedKind {
     NotFound,
     /// Several objects have it.
     Ambiguous,
+}
+
+/// The non-containment references that designate objects about to be deleted, found by
+/// [`Store::referrers`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Referrers {
+    /// The objects that the deletion removes, their descendants included, that a reference can
+    /// designate: the targets to take away from the references found
+    /// ([`Edit::delete_many_clearing`](crate::document::Edit::delete_many_clearing)). Empty when
+    /// nothing is looked for: a model without non-containment references, or no object to
+    /// delete that one can designate.
+    pub targets: HashSet<ObjectId>,
+    /// Each reference, once, that designates at least one object of `targets`, held by an
+    /// object that the deletion does not remove: in the order of the document (a depth-first
+    /// walk from the root), then in the order of the references of its class.
+    pub found: Vec<(ObjectId, RefId)>,
 }
 
 /// The objects that carry an identifier, for one target class.
@@ -169,16 +185,11 @@ impl Store {
         if !self.model.has_links() {
             return;
         }
-        let mut deleted = HashMap::new();
-        for &head in heads {
-            for obj in self.descendants(head) {
-                let class = self.entry(obj).class;
-                if self.model.is_designable(class) {
-                    let identifier = self.identifier_of(obj).map(str::to_owned);
-                    deleted.insert(obj, identifier);
-                }
-            }
-        }
+        let deleted: HashMap<ObjectId, Option<String>> = self
+            .designable_descendants(heads)
+            .into_iter()
+            .map(|obj| (obj, self.identifier_of(obj).map(str::to_owned)))
+            .collect();
         if deleted.is_empty() {
             return;
         }
@@ -217,6 +228,107 @@ impl Store {
 }
 
 impl Store {
+    /// The objects among `heads` and their descendants that a non-containment reference can
+    /// designate (see [`Model::is_designable`](crate::metamodel::Model::is_designable)).
+    fn designable_descendants(&self, heads: &[ObjectId]) -> Vec<ObjectId> {
+        heads
+            .iter()
+            .flat_map(|&head| self.descendants(head))
+            .filter(|&obj| self.is_designable(obj))
+            .collect()
+    }
+
+    /// `true` if a non-containment reference can designate `obj`, by its class.
+    fn is_designable(&self, obj: ObjectId) -> bool {
+        self.model.is_designable(self.entry(obj).class)
+    }
+
+    /// The non-containment references that designate `heads` or one of their descendants, held
+    /// by objects that the deletion of `heads` does not remove: what a deletion would leave
+    /// without target, asked before the deletion to show it to the user.
+    ///
+    /// Walks nothing for a model without non-containment references, or when no object to delete
+    /// can be designated: deleting persons of a directory costs nothing more. Otherwise, one walk
+    /// of the whole document, in its order; the store keeps no index from a target to its
+    /// references, which only a deletion needs.
+    pub fn referrers(&self, heads: &[ObjectId]) -> Referrers {
+        let Some(root) = self.root().filter(|_| self.model.has_links()) else {
+            return Referrers::default();
+        };
+        let descendants: Vec<ObjectId> = heads
+            .iter()
+            .flat_map(|&head| self.descendants(head))
+            .collect();
+        let targets: HashSet<ObjectId> = descendants
+            .iter()
+            .copied()
+            .filter(|&obj| self.is_designable(obj))
+            .collect();
+        if targets.is_empty() {
+            return Referrers::default();
+        }
+        // Every deleted object, designable or not: the references they hold do not count.
+        let deleted: HashSet<ObjectId> = descendants.into_iter().collect();
+        let mut found = Vec::new();
+        for obj in self.descendants(root) {
+            if deleted.contains(&obj) {
+                continue;
+            }
+            for reference in self.model.class(self.entry(obj).class).references() {
+                if reference.is_containment() {
+                    continue;
+                }
+                if self.designates_any(obj, reference.id(), &targets) {
+                    found.push((obj, reference.id()));
+                }
+            }
+        }
+        Referrers { targets, found }
+    }
+
+    /// `true` if the non-containment reference `reference` of `obj` links to an object of
+    /// `targets`: read in the slot, without building the list of [`Store::links`], since
+    /// [`Store::referrers`] asks it of every reference of the document.
+    fn designates_any(&self, obj: ObjectId, reference: RefId, targets: &HashSet<ObjectId>) -> bool {
+        let entry = self.entry(obj);
+        match entry.slots[self.ref_slot(entry.class, reference)] {
+            Slot::Link(target) => targets.contains(&target),
+            Slot::Links(Some(list)) => self.link_lists[list as usize]
+                .iter()
+                .any(|link| matches!(link, Link::Object(target) if targets.contains(target))),
+            _ => false,
+        }
+    }
+
+    /// Removes the entry at position `index` of a list of non-containment references of `obj`,
+    /// and returns it; the following entries keep their order. A position past the end is
+    /// refused ([`StoreError::PositionOutOfRange`]), leaving the store unchanged.
+    ///
+    /// # Panics
+    /// If the reference is not a list of non-containment references: a programming error.
+    pub(crate) fn remove_link(
+        &mut self,
+        obj: ObjectId,
+        reference: RefId,
+        index: usize,
+    ) -> Result<LinkRef<'_>, StoreError> {
+        let slot_index = self.ref_slot(self.entry(obj).class, reference);
+        let list = match self.entry(obj).slots[slot_index] {
+            Slot::Links(list) => list,
+            _ => panic!("not a list of non-containment references"),
+        };
+        let len = list.map_or(0, |list| self.link_lists[list as usize].len());
+        let Some(list) = list.filter(|_| index < len) else {
+            return Err(StoreError::PositionOutOfRange {
+                position: index,
+                len,
+            });
+        };
+        // The text of an unresolved identifier stays in the arena, which never frees anything.
+        let removed = self.link_lists[list as usize].remove(index);
+        Ok(self.link_ref(removed))
+    }
+
     /// Checks that `target` can be designated by the non-containment reference `reference`:
     /// a living object of its target class or of a subclass. The rule of [`Store::set_link`],
     /// for a caller that wants to know before.

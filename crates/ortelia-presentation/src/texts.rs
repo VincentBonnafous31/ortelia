@@ -183,6 +183,21 @@ pub enum Message<'a> {
     DeleteManyWithContent {
         count: usize,
     },
+    /// The line that announces the references to the deleted objects, then the line of one of
+    /// them: the label of the object that holds it and the label of the reference, as in a form;
+    /// marked when the object is in a read-only source.
+    DeleteReferrers,
+    DeleteReferrer {
+        label: &'a str,
+        feature: &'a str,
+    },
+    DeleteReferrerReadOnly {
+        label: &'a str,
+        feature: &'a str,
+    },
+    /// The buttons of the dialog when references designate the deleted objects.
+    DeleteClearButton,
+    DeleteKeepButton,
     /// The names of the modifiers and of the named keys of a shortcut.
     KeyCtrl,
     KeyShift,
@@ -238,6 +253,11 @@ impl Message<'_> {
             Message::DeleteOneWithContent { .. } => "delete-one-with-content",
             Message::DeleteMany { .. } => "delete-many",
             Message::DeleteManyWithContent { .. } => "delete-many-with-content",
+            Message::DeleteReferrers => "delete-referrers",
+            Message::DeleteReferrer { .. } => "delete-referrer",
+            Message::DeleteReferrerReadOnly { .. } => "delete-referrer-read-only",
+            Message::DeleteClearButton => "button-delete-clear",
+            Message::DeleteKeepButton => "button-delete-keep",
             Message::KeyCtrl => "key-ctrl",
             Message::KeyShift => "key-shift",
             Message::KeyAlt => "key-alt",
@@ -258,6 +278,11 @@ impl Message<'_> {
             }
             Message::DeleteOne { label } | Message::DeleteOneWithContent { label } => {
                 args.set("label", label);
+            }
+            Message::DeleteReferrer { label, feature }
+            | Message::DeleteReferrerReadOnly { label, feature } => {
+                args.set("label", label);
+                args.set("feature", feature);
             }
             Message::UnresolvedLink { identifier } => {
                 args.set("identifier", identifier);
@@ -305,6 +330,9 @@ impl Message<'_> {
             | Message::TreeCollapse
             | Message::DeleteTitle
             | Message::DeleteButton
+            | Message::DeleteReferrers
+            | Message::DeleteClearButton
+            | Message::DeleteKeepButton
             | Message::KeyCtrl
             | Message::KeyShift
             | Message::KeyAlt

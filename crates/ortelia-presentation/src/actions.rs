@@ -14,7 +14,7 @@
 
 use std::collections::HashSet;
 
-use ortelia_config::{CheckedAction, CheckedActionKind, CheckedApp, Shortcut, ShortcutKey};
+use ortelia_config::{CheckedAction, CheckedActionKind, CheckedApp, Shortcut, ShortcutKey, Shown};
 use ortelia_model::metamodel::{ClassId, RefId};
 use ortelia_model::store::{ObjectId, Position, Store};
 use ortelia_service::app::AppContext;
@@ -24,7 +24,11 @@ use crate::layout::ViewContent;
 use crate::object_label::ObjectLabels;
 use crate::selection::Selected;
 use crate::texts::{Catalog, Message, TextLanguage};
-use crate::{AppState, DialogKind, Intent, OpenedApp, broker, object_at_path};
+use crate::{AppState, DialogKind, Intent, LinkFate, OpenedApp, broker, object_at_path};
+
+/// The references to the deleted objects listed in the dialog of a deletion, at most; a last
+/// line gives the number of the others.
+const MAX_REFERRER_LINES: usize = 10;
 
 /// An action, with its texts in the current language.
 #[derive(Debug, Clone)]
@@ -272,12 +276,58 @@ fn has_content(store: &Store, objects: &[ObjectId]) -> bool {
     })
 }
 
-/// The deletion that waits for the answer of its dialog: the view that asked it, and the objects
-/// as they were then (the selection cannot change while the dialog is shown).
+/// The deletion that waits for the answer of its dialog: the view that asked it, the objects as
+/// they were then, the references that designate them, to list in the dialog and to empty for
+/// Supprimer et vider les références, and the deleted objects that they designate. Nothing changes
+/// the document while the dialog is shown: no action runs over a dialog.
 #[derive(Debug, Clone)]
 pub(crate) struct PendingDeletion {
     view: String,
     objects: Vec<ObjectId>,
+    referrers: Vec<Referrer>,
+    targets: HashSet<ObjectId>,
+}
+
+impl PendingDeletion {
+    /// The deletion of `objects`, asked by `view`, with the references that designate them or
+    /// their descendants, held by objects that the deletion does not remove (see
+    /// [`Store::referrers`]); none for a model without non-containment references, where
+    /// nothing is walked.
+    fn new(context: &AppContext, view: &str, objects: Vec<ObjectId>) -> PendingDeletion {
+        let found = context.document().store().referrers(&objects);
+        let referrers = found
+            .found
+            .into_iter()
+            .map(|(obj, reference)| Referrer {
+                obj,
+                reference,
+                read_only: context.is_read_only(obj),
+            })
+            .collect();
+        PendingDeletion {
+            view: view.to_owned(),
+            objects,
+            referrers,
+            targets: found.targets,
+        }
+    }
+
+    /// `true` if at least one of these references can be emptied, being outside the read-only
+    /// sources: the dialog then lets the user choose what becomes of them. Otherwise both
+    /// answers would do the same, and the dialog has the single button Supprimer.
+    pub(crate) fn clearable(&self) -> bool {
+        self.referrers.iter().any(|r| !r.read_only)
+    }
+}
+
+/// A non-containment reference that designates an object to delete: the object that holds it,
+/// the reference, and whether the object is in a read-only source (the reference is then never
+/// emptied).
+#[derive(Debug, Clone, Copy)]
+struct Referrer {
+    obj: ObjectId,
+    reference: RefId,
+    read_only: bool,
 }
 
 /// The actions of a view of `app`, and the selection that they see: for a right click on `row`
@@ -484,25 +534,32 @@ impl AppState {
                 broker::publish(layout, broker, context.document().store(), view, &event);
             }
             Some(ActionTarget::Delete { objects }) => {
-                self.pending_deletion = Some(PendingDeletion {
-                    view: view.to_owned(),
-                    objects,
-                });
+                self.pending_deletion = Some(PendingDeletion::new(context, view, objects));
                 self.dialog = Some(DialogKind::ConfirmDelete);
-                self.deletion_lines = self.deletion_text().into_iter().collect();
+                self.deletion_lines = self.deletion_text();
             }
         }
     }
 
-    /// The answer Supprimer of the dialog of a deletion ([`Intent::ConfirmDelete`]): the widget
+    /// An answer that deletes, in the dialog of a deletion ([`Intent::ConfirmDelete`]): the widget
     /// computes the object that will take the place of the objects, the objects are deleted in one
     /// transaction, then the widget selects that object, and sends its selection.
-    pub(crate) fn confirm_deletion(&mut self) {
+    ///
+    /// With [`LinkFate::Clear`], the same transaction first takes away the links to the deleted
+    /// objects, except those held by objects of read-only sources; the references left become
+    /// unresolved, with the identifiers of their targets, as with [`LinkFate::Keep`].
+    pub(crate) fn confirm_deletion(&mut self, fate: LinkFate) {
         if self.dialog != Some(DialogKind::ConfirmDelete) {
             return;
         }
         self.dialog = None;
-        let Some(PendingDeletion { view, objects }) = self.pending_deletion.take() else {
+        let Some(PendingDeletion {
+            view,
+            objects,
+            referrers,
+            targets,
+        }) = self.pending_deletion.take()
+        else {
             return;
         };
         let Some(OpenedApp {
@@ -529,11 +586,30 @@ impl AppState {
             .into_iter()
             .filter(|&obj| store.is_alive(obj))
             .collect();
-        if let Err(error) = context.document_mut().edit().delete_many(&alive) {
+        // The references of a read-only source are never emptied: the deletion leaves them
+        // unresolved, as all of them with Supprimer et garder les identifiants.
+        let to_clear: Vec<(ObjectId, RefId)> = match fate {
+            LinkFate::Keep => Vec::new(),
+            LinkFate::Clear => referrers
+                .iter()
+                .filter(|r| !r.read_only)
+                .map(|r| (r.obj, r.reference))
+                .collect(),
+        };
+        let result = context
+            .document_mut()
+            .edit()
+            .delete_many_clearing(&alive, &to_clear, &targets);
+        if let Err(error) = result {
             tracing::error!(view, "deletion not done: {error}");
             return;
         }
-        tracing::info!(view, objects = alive.len(), "objects deleted");
+        tracing::info!(
+            view,
+            objects = alive.len(),
+            references_cleared = to_clear.len(),
+            "objects deleted"
+        );
         let event = match &mut node.content {
             ViewContent::Table(table) => table.select_after_deletion(replacement),
             ViewContent::Tree(tree) => tree.select_after_deletion(replacement),
@@ -542,37 +618,68 @@ impl AppState {
         broker::publish(layout, broker, context.document().store(), &view, &event);
     }
 
-    /// The text of the dialog of the deletion that waits, in the language of the texts: the label
-    /// of the object, or the number of objects, with or without their content.
-    pub(crate) fn deletion_text(&self) -> Option<String> {
-        let pending = self.pending_deletion.as_ref()?;
-        let app = self.app.as_ref()?;
-        let store = app.context.document().store();
-        let content = has_content(store, &pending.objects);
-        let message = match &pending.objects[..] {
-            [obj] => {
-                let model = app.context.document().model();
-                let checked = app.context.app();
-                // The missing labels were reported at the opening, for the classes shown.
-                let mut lookup = LabelLookup::new(&checked.labels, model, &app.language);
-                let labels =
-                    ObjectLabels::new(checked, model, vec![store.class_of(*obj)], &mut lookup);
-                let label = labels.text(store, *obj);
-                let message = if content {
-                    Message::DeleteOneWithContent { label: &label }
-                } else {
-                    Message::DeleteOne { label: &label }
-                };
-                return Some(self.catalog.text(self.text_language, &message));
-            }
-            objects if content => Message::DeleteManyWithContent {
-                count: objects.len(),
-            },
-            objects => Message::DeleteMany {
-                count: objects.len(),
-            },
+    /// The lines of the dialog of the deletion that waits, in the language of the texts: the
+    /// question, with the label of the object or the number of objects, with or without their
+    /// content; then, if references designate them, the announce, a line per reference (at most
+    /// [`MAX_REFERRER_LINES`]) and the number of the others. Empty without deletion waiting.
+    pub(crate) fn deletion_text(&self) -> Vec<String> {
+        let (Some(pending), Some(app)) = (self.pending_deletion.as_ref(), self.app.as_ref()) else {
+            return Vec::new();
         };
-        Some(self.catalog.text(self.text_language, &message))
+        let store = app.context.document().store();
+        let model = app.context.document().model();
+        let checked = app.context.app();
+        let text = |message: &Message<'_>| self.catalog.text(self.text_language, message);
+        // The missing labels of the classes shown were reported at the opening; a missing label
+        // of a reference listed here is reported again at each dialog, which is rare.
+        let mut lookup = LabelLookup::new(&checked.labels, model, &app.language);
+        let shown = pending.referrers.iter().take(MAX_REFERRER_LINES);
+        let mut classes: Vec<ClassId> = shown.clone().map(|r| store.class_of(r.obj)).collect();
+        if let [obj] = pending.objects[..] {
+            classes.push(store.class_of(obj));
+        }
+        classes.sort();
+        classes.dedup();
+        let labels = ObjectLabels::new(checked, model, classes, &mut lookup);
+
+        let content = has_content(store, &pending.objects);
+        let question = match pending.objects[..] {
+            [obj] => {
+                let label = labels.text(store, obj);
+                if content {
+                    text(&Message::DeleteOneWithContent { label: &label })
+                } else {
+                    text(&Message::DeleteOne { label: &label })
+                }
+            }
+            _ if content => text(&Message::DeleteManyWithContent {
+                count: pending.objects.len(),
+            }),
+            _ => text(&Message::DeleteMany {
+                count: pending.objects.len(),
+            }),
+        };
+        let mut lines = vec![question];
+        if pending.referrers.is_empty() {
+            return lines;
+        }
+        lines.push(text(&Message::DeleteReferrers));
+        for referrer in shown {
+            let label = labels.text(store, referrer.obj);
+            let class = store.class_of(referrer.obj);
+            let feature = lookup.shown(class, Shown::Link(referrer.reference));
+            let (label, feature) = (label.as_str(), feature.as_str());
+            lines.push(if referrer.read_only {
+                text(&Message::DeleteReferrerReadOnly { label, feature })
+            } else {
+                text(&Message::DeleteReferrer { label, feature })
+            });
+        }
+        let others = pending.referrers.len().saturating_sub(MAX_REFERRER_LINES);
+        if others > 0 {
+            lines.push(text(&Message::MoreLines { count: others }));
+        }
+        lines
     }
 }
 

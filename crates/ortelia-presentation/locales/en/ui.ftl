@@ -68,6 +68,13 @@ delete-one = Delete "{ $label }"?
 delete-one-with-content = Delete "{ $label }" and all its content?
 delete-many = Delete the { $count } selected objects?
 delete-many-with-content = Delete the { $count } selected objects and all their content?
+# When references designate the deleted objects: the announce, one line per reference (the
+# label of the object that holds it, the label of the reference), and the two answers that delete.
+delete-referrers = References to the deleted objects:
+delete-referrer = "{ $label }" ({ $feature })
+delete-referrer-read-only = "{ $label }" ({ $feature }), read-only
+button-delete-clear = Delete and clear references
+button-delete-keep = Delete and keep identifiers
 # The names of the modifiers and of the named keys of a shortcut.
 key-ctrl = Ctrl
 key-shift = Shift

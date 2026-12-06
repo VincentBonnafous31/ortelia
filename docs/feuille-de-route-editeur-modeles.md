@@ -9,7 +9,7 @@ Ses données sont des fichiers de modèle ; son modèle est le métamodèle (`ex
 | Inc. | Contenu | Essai technique en début d'incrément |
 |---|---|---|
 | 9 | Lisibilité de l'arbre et du formulaire (terminé) | icônes, au début du second changement (`docs/essais/icones.md`) |
-| 10 | Références non contenantes | — |
+| 10 | Références non contenantes (terminé) | — |
 | 11 | Fichiers et validation | — |
 | 12 | Contraintes | S2 : langage d'expressions |
 
@@ -60,7 +60,7 @@ Deux changements OpenSpec : `libelles-et-descripteurs`, puis `icones`.
 
 ---
 
-## Incrément 10 — Références non contenantes
+## Incrément 10 — Références non contenantes (terminé)
 
 Contenu :
 - **Références non contenantes**, au sens d'Ecore : une référence déclarée `containment: false` désigne un objet sans le contenir. Dans le métamodèle, les attributs `refersTo` (super-classe, type d'un attribut ou d'une référence, classe désignée par un attribut, type de base d'un type de donnée) deviennent des références non contenantes. Les fichiers de modèle passent au format 0.3.
@@ -80,7 +80,9 @@ Contenu :
 Avancement, en trois changements OpenSpec :
 - `references-non-contenantes` (fait) : format 0.3 des fichiers de modèle (`containment`, plus de `refersTo`) et 0.14 de `app.json` (source `readOnly`), liens et références non résolues dans le Store, résolution à l'ouverture, suppression d'une cible, écriture par l'identifiant actuel, références montrées en lecture seule ; l'éditeur a pour racine `Workspace` (`editor.model.json`) et lit les types de base en objets depuis la source en lecture seule `types-de-base` (`base-types.json`). Premier point du « Fini quand » rempli : renommer la classe `Personne` met à jour le type de la référence `personnes` dans le fichier enregistré ;
 - `choix-reference` (fait) : le champ d'une référence simple est une liste des cibles (objets de la classe cible et de ses sous-classes, dans l'ordre du document, avec leur icône et leur libellé ; entrée vide pour une référence facultative ; référence non résolue marquée « (introuvable) »), modifiée et appliquée comme une valeur, changement de lien dans le journal, source de l'objet seule modifiée ; format de `app.json` inchangé. Deuxième point du « Fini quand » rempli : la super-classe et le type d'un attribut se choisissent dans une liste ;
-- `suppression-designee` : la boîte qui nomme les objets qui désignent l'objet supprimé.
+- `suppression-designee` (fait) : la boîte de confirmation d'une suppression nomme les références qui désignent les objets supprimés (libellé de l'objet et de la propriété, dix au plus) et propose de les vider (dans la transaction de la suppression, sources des objets qui désignaient modifiées), de les garder non résolues avec leur identifiant, ou d'annuler ; une référence d'une source en lecture seule n'est jamais vidée. Troisième point du « Fini quand » rempli.
+
+**Rempli** (tests sans écran) : renommer la classe `Personne` met à jour le type de la référence `personnes` dans le fichier enregistré (`references-non-contenantes`) ; la super-classe et le type d'un attribut se choisissent dans une liste (`choix-reference`) ; supprimer la classe `Personne` nomme la référence `personnes` qui la désigne et laisse le choix entre vider, garder et annuler (`suppression-designee`). Les fichiers de modèle passent au format 0.3, `app.json` au format 0.14. L'incrément 10 est terminé.
 
 ---
 

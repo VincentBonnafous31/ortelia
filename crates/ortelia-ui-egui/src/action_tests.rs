@@ -5,7 +5,7 @@
 use egui::{Key, Modifiers, Role};
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use egui_kittest::{Harness, HarnessBuilder, Node};
-use ortelia_presentation::{AppState, Cell, Intent, TreeIntent, ViewRef};
+use ortelia_presentation::{AppState, Cell, Intent, LinkFate, TreeIntent, ViewRef};
 
 use crate::selection_tests::form_value;
 use crate::tests::{
@@ -313,4 +313,27 @@ fn person_added_then_saved() {
     let names = table_names(&again);
     assert_eq!(names.len(), 11);
     assert!(names.contains(&"Zola".to_owned()), "{names:?}");
+}
+
+/// Scenarios "Bouton Supprimer et vider les références" and "Bouton Supprimer et garder les
+/// identifiants": in the model editor, the dialog of the deletion of `Personne`, opened from
+/// the context menu of the tree; each of the two buttons that delete gives its answer.
+#[test]
+fn answers_of_the_dialog_of_a_designated_object() {
+    let mut harness = driver(crate::tests::model_editor());
+    click(&mut harness, |h| tree_row(h, "Classe : Personne"));
+    right_click(&mut harness, |h| tree_row(h, "Classe : Personne"));
+    click(&mut harness, |h| h.get_by_label(DELETE));
+    harness.run();
+    assert!(harness.state().state.dialog().is_some());
+    // From now on, the intents are recorded only: the dialog stays for the second button.
+    harness.state_mut().dispatch = false;
+    take_intents(&mut harness);
+    for (label, fate) in [
+        ("Supprimer et vider les références", LinkFate::Clear),
+        ("Supprimer et garder les identifiants", LinkFate::Keep),
+    ] {
+        click(&mut harness, |h| button(h, label));
+        assert_eq!(take_intents(&mut harness), [Intent::ConfirmDelete(fate)]);
+    }
 }
