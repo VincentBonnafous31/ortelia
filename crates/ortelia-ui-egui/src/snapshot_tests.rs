@@ -304,6 +304,41 @@ fn model_editor_reference_list() {
     harness.snapshot("model_editor_reference_list");
 }
 
+/// The dialog of the deletion of a designated object: in the model editor, the class `Personne`
+/// selected, then Supprimer chosen in the context menu of its row. The title, the question, the
+/// announce, the line of the reference `personnes`, and the three buttons.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn model_editor_delete_designated() {
+    use egui_kittest::kittest::Queryable as _;
+    let _lock = lock_app_tests();
+    let mut harness =
+        snapshot_harness().build_eframe(|_cc| OrteliaApp::new(crate::tests::model_editor()));
+    harness.run();
+    harness
+        .get_by_role(egui::Role::Tree)
+        .get_by_label("Classe : Personne")
+        .click();
+    harness.run();
+    harness
+        .get_by_role(egui::Role::Tree)
+        .get_by_label("Classe : Personne")
+        .click_secondary();
+    harness.run();
+    harness.run();
+    harness.get_by_label("Supprimer").click();
+    harness.run();
+    // The pointer, left by the click on the entry over the first button of the dialog, moved away:
+    // no button hovered in the image.
+    harness.hover_at(egui::pos2(630.0, 395.0));
+    harness.run();
+    harness.run();
+    harness.snapshot("model_editor_delete_designated");
+}
+
 /// The dialog of an application that could not be opened, with two errors fixed here (not
 /// those of a real file: the image does not change with the messages of the lower layers).
 #[test]

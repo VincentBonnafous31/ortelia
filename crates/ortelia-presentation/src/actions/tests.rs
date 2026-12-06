@@ -563,8 +563,11 @@ fn deletion_confirmed() {
     assert_eq!(dialog.lines, ["Supprimer « Dupont » ?"]);
     let buttons: Vec<&str> = dialog.buttons.iter().map(|b| b.text).collect();
     assert_eq!(buttons, ["Supprimer", "Annuler"]);
-    assert_eq!(dialog.buttons[0].intent, Intent::ConfirmDelete);
-    dispatch(&mut state, Intent::ConfirmDelete);
+    assert_eq!(
+        dialog.buttons[0].intent,
+        Intent::ConfirmDelete(LinkFate::Keep)
+    );
+    dispatch(&mut state, Intent::ConfirmDelete(LinkFate::Keep));
     assert_eq!(state.dialog(), None);
     let names = names(&state);
     assert_eq!(names.len(), 9);
@@ -586,7 +589,7 @@ fn deletion_cancelled() {
     assert!(names(&state).contains(&"Dupont".to_owned()));
     assert_eq!(revision(&state), before);
     // The deletion no longer waits.
-    dispatch(&mut state, Intent::ConfirmDelete);
+    dispatch(&mut state, Intent::ConfirmDelete(LinkFate::Keep));
     assert_eq!(revision(&state), before);
 }
 
@@ -598,7 +601,7 @@ fn next_row_selected_after_deletion() {
     click(&mut state, TABLE, "Dupont");
     click_with(&mut state, TABLE, "Durand", true, false);
     act(&mut state, TABLE, DELETE);
-    dispatch(&mut state, Intent::ConfirmDelete);
+    dispatch(&mut state, Intent::ConfirmDelete(LinkFate::Keep));
     assert_eq!(selected_names(&state, TABLE), ["Garcia"]);
     assert_eq!(shown(&state).as_deref(), Some("Garcia"));
 }
@@ -610,7 +613,7 @@ fn previous_row_selected_after_deletion() {
     sort_by_name(&mut state);
     click(&mut state, TABLE, "Robert");
     act(&mut state, TABLE, DELETE);
-    dispatch(&mut state, Intent::ConfirmDelete);
+    dispatch(&mut state, Intent::ConfirmDelete(LinkFate::Keep));
     assert_eq!(selected_names(&state, TABLE), ["Richard"]);
 }
 
@@ -655,7 +658,7 @@ fn nothing_selected_after_deleting_all() {
         state.dialog().expect("dialog").lines,
         ["Supprimer les 10 objets sélectionnés ?"]
     );
-    dispatch(&mut state, Intent::ConfirmDelete);
+    dispatch(&mut state, Intent::ConfirmDelete(LinkFate::Keep));
     assert!(names(&state).is_empty());
     assert_eq!(form(&state, FORM).object(), None);
 }
@@ -666,7 +669,7 @@ fn next_sibling_selected_after_deletion() {
     let mut state = open_example();
     click_tree(&mut state, "Martin", false);
     act(&mut state, TREE, DELETE);
-    dispatch(&mut state, Intent::ConfirmDelete);
+    dispatch(&mut state, Intent::ConfirmDelete(LinkFate::Keep));
     assert_eq!(tree_selected(&state), ["Bernard"]);
     assert_eq!(selected_names(&state, TABLE), ["Bernard"]);
     assert_eq!(shown(&state).as_deref(), Some("Bernard"));
@@ -678,7 +681,7 @@ fn previous_sibling_selected_after_deletion() {
     let mut state = open_example();
     click_tree(&mut state, "Garcia", false);
     act(&mut state, TREE, DELETE);
-    dispatch(&mut state, Intent::ConfirmDelete);
+    dispatch(&mut state, Intent::ConfirmDelete(LinkFate::Keep));
     assert_eq!(tree_selected(&state), ["Lefebvre"]);
 }
 
@@ -701,7 +704,7 @@ fn parent_selected_after_deletion() {
     );
     assert_eq!(tree_selected(&state).len(), 10);
     act(&mut state, TREE, DELETE);
-    dispatch(&mut state, Intent::ConfirmDelete);
+    dispatch(&mut state, Intent::ConfirmDelete(LinkFate::Keep));
     assert_eq!(tree_selected(&state), ["Annuaire"]);
 }
 
@@ -713,7 +716,7 @@ fn shown_object_deleted() {
     click(&mut state, TABLE, "Dupont");
     type_first_name(&mut state, "Marie-Anne");
     act(&mut state, TABLE, DELETE);
-    dispatch(&mut state, Intent::ConfirmDelete);
+    dispatch(&mut state, Intent::ConfirmDelete(LinkFate::Keep));
     assert_eq!(state.dialog(), None);
     assert_eq!(shown(&state).as_deref(), Some("Durand"));
 }
@@ -764,7 +767,7 @@ fn object_with_content() {
         state.dialog().expect("dialog").lines,
         ["Supprimer « Annuaire » et tout son contenu ?"]
     );
-    dispatch(&mut state, Intent::ConfirmDelete);
+    dispatch(&mut state, Intent::ConfirmDelete(LinkFate::Keep));
     assert_eq!(tree_labels(&state), ["Racine"]);
     assert_eq!(tree_selected(&state), ["Racine"]);
     assert_eq!(table(&state).total_count(), 0);
@@ -778,7 +781,7 @@ fn deletion_saved() {
     click(&mut state, TABLE, "Dupont");
     click_with(&mut state, TABLE, "Martin", true, false);
     act(&mut state, TABLE, DELETE);
-    dispatch(&mut state, Intent::ConfirmDelete);
+    dispatch(&mut state, Intent::ConfirmDelete(LinkFate::Keep));
     dispatch(&mut state, Intent::Save);
     assert!(!state.is_modified());
     let again = open_dir(&dir);

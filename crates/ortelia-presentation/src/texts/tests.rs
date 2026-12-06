@@ -70,6 +70,17 @@ impl Message<'static> {
             Message::DeleteOneWithContent { label: "Annuaire" },
             Message::DeleteMany { count: 3 },
             Message::DeleteManyWithContent { count: 2 },
+            Message::DeleteReferrers,
+            Message::DeleteReferrer {
+                label: "Référence personnes : Personne",
+                feature: "Type",
+            },
+            Message::DeleteReferrerReadOnly {
+                label: "a",
+                feature: "Utilise",
+            },
+            Message::DeleteClearButton,
+            Message::DeleteKeepButton,
             Message::KeyCtrl,
             Message::KeyShift,
             Message::KeyAlt,

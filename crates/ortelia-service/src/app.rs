@@ -517,7 +517,9 @@ fn touches(store: &Store, change: &Change, target: Target) -> bool {
         }
         // No identifier changes: only the branch of the object. An object dead since counts by
         // its deletion, as for `Set`.
-        Change::Linked { obj, .. } => store.is_alive(obj) && in_branch(store, obj, target),
+        Change::Linked { obj, .. } | Change::Unlinked { obj, .. } => {
+            store.is_alive(obj) && in_branch(store, obj, target)
+        }
         Change::Created {
             parent, reference, ..
         }

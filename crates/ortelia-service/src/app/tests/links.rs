@@ -292,3 +292,38 @@ fn link_changed_in_another_source() {
     assert_eq!(written.trim_end(), expected);
     assert!(context.modified_sources().is_empty());
 }
+
+/// An entry removed from the `uses` of an item modifies the source of the items only, and its
+/// file loses the identifier.
+#[test]
+fn entry_removed_in_another_source() {
+    let _lock = lock();
+    let types = r#"[ { "name": "String" }, { "name": "Texte" } ]"#;
+    let items = r#"[ { "code": "a", "uses": [ "String", "Texte" ] } ]"#;
+    let dir = links_app(types, items, false);
+    let mut context = open(&dir);
+    let store = context.document().store();
+    let item = children(store, context.document().root(), "items")[0];
+    let uses = store
+        .model()
+        .class(store.class_of(item))
+        .reference("uses")
+        .expect("uses");
+    context
+        .document_mut()
+        .edit()
+        .remove_link(item, uses, 0)
+        .expect("remove");
+    assert_eq!(context.modified_sources(), [1]);
+    assert_eq!(context.save(1), Ok(1));
+    let written = std::fs::read_to_string(dir.path().join("items.json")).expect("read");
+    let expected = r#"[
+  {
+    "code": "a",
+    "uses": [
+      "Texte"
+    ]
+  }
+]"#;
+    assert_eq!(written.trim_end(), expected);
+}

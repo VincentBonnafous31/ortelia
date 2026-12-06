@@ -8,9 +8,11 @@ use serde_json::{Value, json};
 use crate::format::Cell;
 use crate::test_support::{folder, form, open_dir};
 use crate::tree::tests::{labels as tree_labels, row as tree_row, tree_intent};
-use crate::{AppState, FormIntent, Intent, LinkCell, LinkTarget, TableIntent, TreeIntent, ViewRef};
+use crate::{
+    AppState, FormIntent, Intent, LinkCell, LinkFate, LinkTarget, TableIntent, TreeIntent, ViewRef,
+};
 use ortelia_config::{CheckedCondition, Shown};
-use ortelia_model::store::ObjectId;
+use ortelia_model::store::{LinkRef, ObjectId};
 use tempfile::TempDir;
 
 const MODEL: &str = r#"{ "formatVersion": "0.3", "packages": [ { "name": "p", "classes": [
@@ -514,4 +516,135 @@ fn chosen_target_deleted_before_apply() {
         state.prepare();
         assert!(!form(&state, "proprietes").modified());
     }
+}
+
+// --- Deletion of a designated type (specifications `actions`, `object-references`,
+// `read-only-sources` and `ui-texts`) ---
+
+/// The application with deletable types, the items `items` (read-only if `read_only`), and the
+/// label `Utilise` for the `uses` of an item.
+fn deletion_app(items: &str, read_only: bool) -> (TempDir, AppState) {
+    let dir = links_app(|app| {
+        app["sources"][0]["readOnly"] = json!(false);
+        app["sources"][1]["readOnly"] = json!(read_only);
+        app["labels"] = json!([ { "lang": "fr", "entries": [
+            { "key": "Item.uses", "text": "Utilise" } ] } ]);
+    });
+    std::fs::write(dir.path().join("items.json"), items).expect("write");
+    let state = open_dir(&dir);
+    (dir, state)
+}
+
+/// Selects the type `name` in the tree and asks to delete it.
+fn ask_type_deletion(state: &mut AppState, name: &str) {
+    select(state, name);
+    state.dispatch(Intent::action("arbre", "delete"));
+    state.prepare();
+}
+
+/// Answers the dialog of the deletion with `fate`.
+fn confirm(state: &mut AppState, fate: LinkFate) {
+    state.dispatch(Intent::ConfirmDelete(fate));
+    state.prepare();
+}
+
+/// The links of the reference `name` of the item of row `row` of the table.
+fn links_of(state: &AppState, row: usize, name: &str) -> Vec<String> {
+    let context = &state.app.as_ref().expect("app").context;
+    let store = context.document().store();
+    let root = context.document().root();
+    let items = store
+        .model()
+        .class(store.class_of(root))
+        .reference("items")
+        .expect("items");
+    let item = store.children(root, items)[row];
+    let reference = store
+        .model()
+        .class(store.class_of(item))
+        .reference(name)
+        .expect("reference");
+    store
+        .links(item, reference)
+        .into_iter()
+        .map(|link| match link {
+            LinkRef::Object(target) => store.identifier_of(target).expect("name").to_owned(),
+            LinkRef::Unresolved(text) => format!("?{text}"),
+        })
+        .collect()
+}
+
+fn modified_sources(state: &AppState) -> Vec<usize> {
+    state.app.as_ref().expect("app").context.modified_sources()
+}
+
+/// Scenario "Entrée retirée d'une liste".
+#[test]
+fn entry_removed_by_a_deletion() {
+    let items = r#"[ { "code": "a", "type": "String", "uses": [ "Texte", "String" ] } ]"#;
+    let (_dir, mut state) = deletion_app(items, false);
+    ask_type_deletion(&mut state, "String");
+    confirm(&mut state, LinkFate::Clear);
+    assert!(links_of(&state, 0, "type").is_empty());
+    assert_eq!(links_of(&state, 0, "uses"), ["Texte"]);
+}
+
+/// Scenarios "Source de l'objet qui désigne modifiée" and "Source de l'objet qui désigne
+/// inchangée".
+#[test]
+fn sources_modified_by_a_deletion() {
+    let items = r#"[ { "code": "a", "uses": [ "String", "Texte" ] } ]"#;
+    let (dir, mut state) = deletion_app(items, false);
+    ask_type_deletion(&mut state, "Texte");
+    confirm(&mut state, LinkFate::Clear);
+    assert_eq!(modified_sources(&state), [0, 1]);
+    state.dispatch(Intent::Save);
+    let written = std::fs::read_to_string(dir.path().join("items.json")).expect("read");
+    assert!(!written.contains("Texte"), "{written}");
+
+    let (_dir, mut state) = deletion_app(items, false);
+    ask_type_deletion(&mut state, "Texte");
+    confirm(&mut state, LinkFate::Keep);
+    assert_eq!(modified_sources(&state), [0]);
+    assert_eq!(links_of(&state, 0, "uses"), ["String", "?Texte"]);
+}
+
+/// Scenarios "Article en lecture seule" (`read-only-sources`), "Référence en lecture seule"
+/// (`ui-texts`) and "Références toutes en lecture seule" (`actions`).
+#[test]
+fn read_only_reference_kept_by_a_deletion() {
+    let items = r#"[ { "code": "a", "uses": [ "Texte" ] } ]"#;
+    let (_dir, mut state) = deletion_app(items, true);
+    ask_type_deletion(&mut state, "Texte");
+    let dialog = state.dialog().expect("dialog");
+    assert_eq!(
+        dialog.lines[1..],
+        [
+            "Références qui désignent les objets supprimés :",
+            "« a » (Utilise), en lecture seule"
+        ]
+    );
+    // Scenario "Références toutes en lecture seule": both answers that delete would do the same.
+    let buttons: Vec<&str> = dialog.buttons.iter().map(|b| b.text).collect();
+    assert_eq!(buttons, ["Supprimer", "Annuler"]);
+    // The answer that clears, dispatched anyway, keeps the reference unresolved.
+    confirm(&mut state, LinkFate::Clear);
+    assert_eq!(links_of(&state, 0, "uses"), ["?Texte"]);
+    assert_eq!(modified_sources(&state), [0]);
+}
+
+/// Scenario "Plus de dix références".
+#[test]
+fn more_than_ten_references() {
+    let items: Vec<String> = (0..12)
+        .map(|i| format!(r#"{{ "code": "i{i:02}", "type": "Texte" }}"#))
+        .collect();
+    let (_dir, mut state) = deletion_app(&format!("[ {} ]", items.join(", ")), false);
+    ask_type_deletion(&mut state, "Texte");
+    let lines = &state.dialog().expect("dialog").lines;
+    assert_eq!(lines.len(), 13);
+    assert_eq!(lines[1], "Références qui désignent les objets supprimés :");
+    assert_eq!(lines[2], "« i00 » (#Item.type#)");
+    assert_eq!(lines[11], "« i09 » (#Item.type#)");
+    assert_eq!(lines[12], "… et 2 autres");
 }

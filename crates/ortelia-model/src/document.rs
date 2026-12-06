@@ -13,6 +13,7 @@
 //! A source feeds a branch by a [`Fragment`] read apart, then grafted with [`Edit::replace`]: the
 //! fragment's store is absorbed, not copied, and only the objects of the replaced branch die.
 
+use std::collections::HashSet;
 use std::fmt;
 use std::sync::Arc;
 
@@ -132,6 +133,15 @@ pub enum Change {
         reference: RefId,
         old: Option<OwnedLink>,
         new: Option<OwnedLink>,
+    },
+    /// An entry was removed from a list of non-containment references: `index` is its position
+    /// before the removal, in the list as the previous changes of the transaction left it, so
+    /// that replaying the changes in order makes them again.
+    Unlinked {
+        obj: ObjectId,
+        reference: RefId,
+        index: usize,
+        old: OwnedLink,
     },
     /// The content of a branch was replaced. `objects` are its new objects, in order; the old
     /// ones are dead ([`Store::is_alive`]).
@@ -364,6 +374,82 @@ impl Edit<'_> {
             new,
         });
         Ok(())
+    }
+
+    /// Removes the entry at position `index` of a list of non-containment references of `obj`,
+    /// and records [`Change::Unlinked`]. A position past the end of the list is refused
+    /// ([`StoreError::PositionOutOfRange`]) without recording anything.
+    ///
+    /// # Panics
+    /// If the reference is not a list of non-containment references: a programming error.
+    pub fn remove_link(
+        &mut self,
+        obj: ObjectId,
+        reference: RefId,
+        index: usize,
+    ) -> Result<(), StoreError> {
+        let old = OwnedLink::from(self.document.store.remove_link(obj, reference, index)?);
+        self.changes.push(Change::Unlinked {
+            obj,
+            reference,
+            index,
+            old,
+        });
+        Ok(())
+    }
+
+    /// Takes away from a non-containment reference of `obj` every link to an object of
+    /// `targets`: a single reference that designates one becomes empty ([`Change::Linked`]), and
+    /// each entry of a list that designates one is removed ([`Change::Unlinked`]), from the last
+    /// to the first, so that each recorded position is that of the list as it was read. Unresolved
+    /// references, which designate no object, stay. Before the deletion of `targets`, this
+    /// empties the references instead of leaving them unresolved.
+    ///
+    /// # Panics
+    /// If the reference is a containment reference: a programming error.
+    pub fn unlink_targets(&mut self, obj: ObjectId, reference: RefId, targets: &HashSet<ObjectId>) {
+        let store = &self.document.store;
+        let designated =
+            |link: &LinkRef<'_>| matches!(link, LinkRef::Object(t) if targets.contains(t));
+        if store.model().reference(reference).is_many() {
+            let positions: Vec<usize> = store
+                .links(obj, reference)
+                .iter()
+                .enumerate()
+                .filter(|(_, link)| designated(link))
+                .map(|(index, _)| index)
+                .collect();
+            for index in positions.into_iter().rev() {
+                self.remove_link(obj, reference, index)
+                    .expect("position read from the list");
+            }
+        } else if store.link(obj, reference).as_ref().is_some_and(designated) {
+            self.set_link(obj, reference, None)
+                .expect("emptying a reference cannot fail");
+        }
+    }
+
+    /// Deletes several objects and their descendants like [`Edit::delete_many`], after taking
+    /// away from each reference of `clear` its links to `targets` ([`Edit::unlink_targets`]),
+    /// in the same transaction: the references emptied instead of left unresolved, as a deletion
+    /// does with the others. `clear` and `targets` come from [`Store::referrers`], the
+    /// references the caller keeps (those of a read-only source) left out of `clear`.
+    ///
+    /// Nothing changes, not even a link, if one of the objects is the root.
+    pub fn delete_many_clearing(
+        &mut self,
+        objs: &[ObjectId],
+        clear: &[(ObjectId, RefId)],
+        targets: &HashSet<ObjectId>,
+    ) -> Result<(), StoreError> {
+        // Checked before any link is taken away: there is no rollback.
+        if objs.contains(&self.document.root()) {
+            return Err(StoreError::RootNotDeletable);
+        }
+        for &(obj, reference) in clear {
+            self.unlink_targets(obj, reference, targets);
+        }
+        self.delete_many(objs)
     }
 
     /// Deletes an object and its descendants, and records [`Change::Deleted`]. The root cannot

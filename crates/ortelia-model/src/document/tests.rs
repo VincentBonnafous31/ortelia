@@ -1224,3 +1224,194 @@ fn refused_targets() {
         Some(LinkRef::Object(types[0]))
     );
 }
+
+// --- Entries removed from a list of links ---
+
+/// The types `String`, `Texte` and `Date`, and an item `a` whose `uses` designate them all, then
+/// an unknown identifier; links resolved.
+fn item_using_three_types() -> (Document, Names, Vec<ObjectId>, ObjectId) {
+    let (mut document, n, types, items) = links_document(
+        &[
+            ("BaseType", "String"),
+            ("DataType", "Texte"),
+            ("BaseType", "Date"),
+        ],
+        &[("a", "String", &["String", "Texte", "Date", "Inconnu"])],
+    );
+    document.resolve_links();
+    (document, n, types, items[0])
+}
+
+/// Scenario "Entrée retirée".
+#[test]
+fn entry_removed() {
+    let (mut document, n, types, a) = item_using_three_types();
+    let uses = n.reference("Item", "uses");
+    let revision = document.revision();
+    document.edit().remove_link(a, uses, 1).expect("remove");
+    assert_eq!(
+        document.store().links(a, uses),
+        [
+            LinkRef::Object(types[0]),
+            LinkRef::Object(types[2]),
+            LinkRef::Unresolved("Inconnu")
+        ]
+    );
+    assert_eq!(
+        document.changes_since(revision)[0].changes,
+        [Change::Unlinked {
+            obj: a,
+            reference: uses,
+            index: 1,
+            old: OwnedLink::Object(types[1]),
+        }]
+    );
+}
+
+/// Scenario "Référence non résolue retirée".
+#[test]
+fn unresolved_entry_removed() {
+    let (mut document, n, _, a) = item_using_three_types();
+    let uses = n.reference("Item", "uses");
+    let revision = document.revision();
+    document.edit().remove_link(a, uses, 3).expect("remove");
+    assert_eq!(document.store().links(a, uses).len(), 3);
+    assert_eq!(
+        document.changes_since(revision)[0].changes,
+        [Change::Unlinked {
+            obj: a,
+            reference: uses,
+            index: 3,
+            old: OwnedLink::Unresolved("Inconnu".into()),
+        }]
+    );
+}
+
+/// Scenario "Position hors de la liste".
+#[test]
+fn entry_out_of_the_list_refused() {
+    let (mut document, n, _, a) = item_using_three_types();
+    let uses = n.reference("Item", "uses");
+    let revision = document.revision();
+    assert_eq!(
+        document.edit().remove_link(a, uses, 5),
+        Err(StoreError::PositionOutOfRange {
+            position: 5,
+            len: 4
+        })
+    );
+    assert_eq!(document.store().links(a, uses).len(), 4);
+    assert_eq!(document.revision(), revision);
+}
+
+/// The links to the targets taken away: the single reference emptied, the entries of the list
+/// removed from the last to the first, the unresolved entry and the other links kept.
+#[test]
+fn links_to_targets_taken_away() {
+    let (mut document, n, types, a) = item_using_three_types();
+    let (r#type, uses) = (n.reference("Item", "type"), n.reference("Item", "uses"));
+    let targets = HashSet::from([types[0], types[2]]);
+    let revision = document.revision();
+    {
+        let mut edit = document.edit();
+        edit.unlink_targets(a, r#type, &targets);
+        edit.unlink_targets(a, uses, &targets);
+    }
+    let store = document.store();
+    assert_eq!(store.link(a, r#type), None);
+    assert_eq!(
+        store.links(a, uses),
+        [LinkRef::Object(types[1]), LinkRef::Unresolved("Inconnu")]
+    );
+    let changes = &document.changes_since(revision)[0].changes;
+    assert_eq!(
+        changes[..],
+        [
+            Change::Linked {
+                obj: a,
+                reference: r#type,
+                old: Some(OwnedLink::Object(types[0])),
+                new: None,
+            },
+            Change::Unlinked {
+                obj: a,
+                reference: uses,
+                index: 2,
+                old: OwnedLink::Object(types[2]),
+            },
+            Change::Unlinked {
+                obj: a,
+                reference: uses,
+                index: 0,
+                old: OwnedLink::Object(types[0]),
+            },
+        ]
+    );
+    // Replaying the removals in order on the list as it was read gives the list now.
+    let mut replayed = vec![
+        LinkRef::Object(types[0]),
+        LinkRef::Object(types[1]),
+        LinkRef::Object(types[2]),
+        LinkRef::Unresolved("Inconnu"),
+    ];
+    for change in changes {
+        if let Change::Unlinked { index, .. } = change {
+            replayed.remove(*index);
+        }
+    }
+    assert_eq!(document.store().links(a, uses), replayed);
+}
+
+/// A reference that designates none of the targets is left as it is, without change.
+#[test]
+fn links_to_other_targets_kept() {
+    let (mut document, n, types, a) = item_using_three_types();
+    let revision = document.revision();
+    document
+        .edit()
+        .unlink_targets(a, n.reference("Item", "type"), &HashSet::from([types[1]]));
+    assert_eq!(document.revision(), revision);
+    assert_eq!(
+        document.store().link(a, n.reference("Item", "type")),
+        Some(LinkRef::Object(types[0]))
+    );
+}
+
+/// The links to the deleted objects taken away, then the objects deleted, in one transaction;
+/// with the root among the objects, nothing changes, not even a link.
+#[test]
+fn deletion_that_clears_its_links() {
+    let (mut document, n, types, a) = item_using_three_types();
+    let (r#type, uses) = (n.reference("Item", "type"), n.reference("Item", "uses"));
+    let found = document.store().referrers(&[types[1]]);
+    assert_eq!(found.found, [(a, uses)]);
+    let root = document.root();
+    let revision = document.revision();
+    assert_eq!(
+        document
+            .edit()
+            .delete_many_clearing(&[types[1], root], &found.found, &found.targets),
+        Err(StoreError::RootNotDeletable)
+    );
+    assert_eq!(document.revision(), revision);
+    assert_eq!(document.store().links(a, uses).len(), 4);
+
+    document
+        .edit()
+        .delete_many_clearing(&[types[1]], &found.found, &found.targets)
+        .expect("delete");
+    assert_eq!(document.revision(), revision + 1);
+    assert!(!document.store().is_alive(types[1]));
+    assert_eq!(
+        document.store().links(a, uses),
+        [
+            LinkRef::Object(types[0]),
+            LinkRef::Object(types[2]),
+            LinkRef::Unresolved("Inconnu")
+        ]
+    );
+    assert_eq!(
+        document.store().link(a, r#type),
+        Some(LinkRef::Object(types[0]))
+    );
+}
