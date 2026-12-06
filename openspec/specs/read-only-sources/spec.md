@@ -18,7 +18,7 @@ Une source déclarée avec `"readOnly": true` dans `app.json` SHALL être lue co
 - **THEN** seul le fichier de modèle est écrit, et `base-types.json` est inchangé (sa date de modification n'a pas changé)
 
 ### Requirement: Objets d'une source en lecture seule non modifiables
-Les objets de la branche d'une source en lecture seule SHALL être montrés dans un formulaire aux champs tous désactivés, comme des champs non modifiables (voir `form-editing`) : la copie de travail ne change pas, même si la présentation reçoit une intention qui vise l'un d'eux.
+Les objets de la branche d'une source en lecture seule SHALL être montrés dans un formulaire aux champs tous désactivés, listes des références comprises, comme des champs non modifiables (voir `form-editing`) : la copie de travail ne change pas, même si la présentation reçoit une intention de saisie ou de choix qui vise l'un d'eux.
 
 #### Scenario: Type de base sélectionné
 - **WHEN** on sélectionne `Type de base : String` dans l'arbre de l'éditeur
@@ -27,6 +27,10 @@ Les objets de la branche d'une source en lecture seule SHALL être montrés dans
 #### Scenario: Intention ignorée
 - **WHEN** la présentation reçoit pour le champ `Nom` de `String` une intention de saisie du texte `Texte`
 - **THEN** la copie a toujours `String` pour `name`, et les boutons Appliquer et Annuler restent grisés
+
+#### Scenario: Liste d'une référence désactivée
+- **WHEN** dans une application d'essai dont les articles sont lus d'une source en lecture seule, on sélectionne un article, puis la présentation reçoit pour sa référence `type` le choix d'un autre type
+- **THEN** la liste du champ `type` est désactivée, la copie désigne toujours le type de l'article, et les boutons Appliquer et Annuler restent grisés
 
 ### Requirement: Ni création ni suppression dans une source en lecture seule
 Une action `Create` SHALL NOT s'appliquer quand l'objet qu'elle vise est dans la branche d'une source en lecture seule, ou que sa référence est la branche d'une telle source. Une action `Delete` SHALL NOT s'appliquer quand la sélection contient un objet de la branche d'une source en lecture seule, ou un objet qui tient cette branche (un de ses ancêtres).
