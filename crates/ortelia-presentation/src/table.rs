@@ -19,11 +19,11 @@ use std::cmp::Ordering;
 use std::collections::HashSet;
 
 use ortelia_config::{
-    Align, CheckedApp, CheckedColumn, CheckedTableView, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH,
+    Align, CheckedApp, CheckedColumn, CheckedTableView, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, Shown,
     SortOrder,
 };
 use ortelia_model::document::Document;
-use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
+use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::value::Value;
 
@@ -34,6 +34,7 @@ use crate::labels::{LabelLookup, with_unit};
 use crate::object_at_path;
 use crate::selection::{RowSelection, Selected, VisibleRows};
 use crate::session::{ColumnSession, SortSession, TableSession};
+use crate::shown::link_text;
 
 /// The separator of the columns in the text of a row prepared for the filter: a word of the
 /// filter, cut at the spaces, cannot hold it, so "each word in at least one column" is "each
@@ -41,7 +42,7 @@ use crate::session::{ColumnSession, SortSession, TableSession};
 const COLUMN_SEPARATOR: char = '\u{1F}';
 
 /// The criteria of a sort: attributes and directions, the first one first.
-type SortCriteria = Vec<(AttrId, SortOrder)>;
+type SortCriteria = Vec<(Shown, SortOrder)>;
 
 /// What the user interface asks of a table.
 #[derive(Debug, Clone, PartialEq)]
@@ -75,8 +76,9 @@ pub enum TableIntent {
 /// A column of a table.
 #[derive(Debug, Clone)]
 pub struct Column {
-    attr: AttrId,
-    attr_type: AttrType,
+    shown: Shown,
+    /// The type of the attribute; `None` for a reference, shown as a text.
+    attr_type: Option<AttrType>,
     header: String,
     align: Align,
     width: f32,
@@ -100,7 +102,17 @@ impl Column {
 
     /// `true` if the column can hold text for the filter: not a column of check boxes.
     fn filterable(&self) -> bool {
-        self.attr_type != AttrType::Boolean
+        self.attr_type != Some(AttrType::Boolean)
+    }
+
+    /// The cell of `obj` in this column, formatted now.
+    fn cell(&self, store: &Store, obj: ObjectId) -> Cell {
+        match self.shown {
+            Shown::Attribute(attr) => self.format.cell(store.get(obj, attr)),
+            Shown::Link(reference) => {
+                link_text(store, obj, reference).map_or(Cell::Empty, Cell::Text)
+            }
+        }
     }
 }
 
@@ -136,7 +148,7 @@ pub struct TableView {
     holder: Option<(ObjectId, RefId)>,
     /// The folded keys of the text columns of the sort, by position in `base`; `None` for an
     /// absent value. For `revision`.
-    text_keys: Vec<(AttrId, Vec<Option<Box<str>>>)>,
+    text_keys: Vec<(Shown, Vec<Option<Box<str>>>)>,
     /// The folded text of each row, for the filter; prepared at the first filter, for
     /// `revision`.
     filter_texts: Option<Vec<String>>,
@@ -176,7 +188,7 @@ impl TableView {
                     .attributes()
                     .iter()
                     .map(|a| CheckedColumn {
-                        attr: a.id(),
+                        shown: Shown::Attribute(a.id()),
                         width: None,
                         align: None,
                         format: None,
@@ -224,11 +236,16 @@ impl TableView {
     pub fn relabel(&mut self, app: &CheckedApp, model: &Model, lookup: &mut LabelLookup<'_>) {
         let conventions = Conventions::of(lookup.lang());
         for column in &mut self.columns {
-            let attribute = model.attribute(column.attr);
-            column.header = with_unit(lookup.attribute(self.class, column.attr), attribute.unit());
-            column.format.literals = lookup.literals(column.attr_type);
-            column.format.texts =
-                lookup.value_texts(app.feature_of(model, self.class, column.attr));
+            let label = lookup.shown(self.class, column.shown);
+            column.header = match column.shown {
+                Shown::Attribute(attr) => {
+                    column.format.literals = lookup.literals(model.attribute(attr).attr_type());
+                    column.format.texts =
+                        lookup.value_texts(app.feature_of(model, self.class, attr));
+                    with_unit(label, model.attribute(attr).unit())
+                }
+                Shown::Link(_) => label,
+            };
             column.format.conventions = conventions;
         }
         self.filter_texts = None;
@@ -294,8 +311,8 @@ impl TableView {
             TableIntent::SelectPrevious => self.selection.step(&rows, false),
             TableIntent::ContextClick { row } => self.selection.context_click(&rows, row),
             TableIntent::SortBy { column, add } => {
-                if let Some(attr) = self.columns.get(column).map(|c| c.attr) {
-                    self.sort_by(attr, add);
+                if let Some(shown) = self.columns.get(column).map(|c| c.shown) {
+                    self.sort_by(shown, add);
                 }
                 false
             }
@@ -362,7 +379,7 @@ impl TableView {
 
     /// A click (`add` false) sorts on this column alone; Shift+click (`add` true) adds it at the
     /// end of the sort. Clicks on a sorted column cycle ascending, descending, no sort.
-    fn sort_by(&mut self, attr: AttrId, add: bool) {
+    fn sort_by(&mut self, attr: Shown, add: bool) {
         let position = self.sort.iter().position(|&(a, _)| a == attr);
         let next = match position.map(|p| self.sort[p].1) {
             None => Some(SortOrder::Asc),
@@ -387,13 +404,13 @@ impl TableView {
     /// their width, the sort and the filter. Columns and criteria are named by the name of
     /// their attribute.
     pub fn session(&self, model: &Model) -> TableSession {
-        let name = |attr: AttrId| model.attribute(attr).name().to_owned();
+        let name = |shown: Shown| shown.name(model).to_owned();
         TableSession {
             columns: self
                 .columns
                 .iter()
                 .map(|c| ColumnSession {
-                    path: name(c.attr),
+                    path: name(c.shown),
                     width: Some(c.width),
                 })
                 .collect(),
@@ -417,9 +434,7 @@ impl TableView {
     pub fn restore(&mut self, saved: &TableSession, model: &Model) {
         // A linear search by name: fewer than a hundred columns.
         let find = |columns: &[Column], path: &str| {
-            columns
-                .iter()
-                .position(|c| model.attribute(c.attr).name() == path)
+            columns.iter().position(|c| c.shown.name(model) == path)
         };
 
         // The columns not placed yet stay in `rest`, in their order.
@@ -439,7 +454,7 @@ impl TableView {
             self.sort.clear();
             for criterion in sort {
                 if let Some(position) = find(&self.columns, &criterion.path) {
-                    let attr = self.columns[position].attr;
+                    let attr = self.columns[position].shown;
                     if !self.sort.iter().any(|&(a, _)| a == attr) {
                         self.sort.push((attr, criterion.order));
                     }
@@ -538,18 +553,28 @@ impl TableView {
             return;
         }
         // The folded keys of the text columns, computed once per revision.
-        for &(attr, _) in &self.sort {
-            let is_text = store.model().attribute(attr).attr_type() == AttrType::String;
-            if is_text && !self.text_keys.iter().any(|(a, _)| *a == attr) {
+        for &(shown, _) in &self.sort {
+            // A reference is sorted by its text, the identifiers of its targets.
+            let is_text = match shown {
+                Shown::Attribute(attr) => {
+                    store.model().attribute(attr).attr_type() == AttrType::String
+                }
+                Shown::Link(_) => true,
+            };
+            if is_text && !self.text_keys.iter().any(|(a, _)| *a == shown) {
                 let keys = self
                     .base
                     .iter()
-                    .map(|&obj| match store.get(obj, attr) {
-                        Value::Str(text) => Some(fold(text).into_boxed_str()),
-                        _ => None,
+                    .map(|&obj| match shown {
+                        Shown::Attribute(attr) => match store.get(obj, attr) {
+                            Value::Str(text) => Some(fold(text).into_boxed_str()),
+                            _ => None,
+                        },
+                        Shown::Link(reference) => link_text(store, obj, reference)
+                            .map(|text| fold(&text).into_boxed_str()),
                     })
                     .collect();
-                self.text_keys.push((attr, keys));
+                self.text_keys.push((shown, keys));
             }
         }
         let criteria: Vec<Criterion<'_>> = self
@@ -591,8 +616,7 @@ impl TableView {
                 .map(|&obj| {
                     let mut text = String::new();
                     for column in self.columns.iter().filter(|c| c.filterable()) {
-                        if let Some(shown) = column.format.cell(store.get(obj, column.attr)).text()
-                        {
+                        if let Some(shown) = column.cell(store, obj).text() {
                             fold_into(shown, &mut text);
                         }
                         text.push(COLUMN_SEPARATOR);
@@ -640,16 +664,23 @@ fn bounded_width(width: f32) -> f32 {
     width.clamp(MIN_COLUMN_WIDTH as f32, MAX_COLUMN_WIDTH as f32)
 }
 
+/// The name of a value shown: that of its attribute or of its reference, as the session state
+/// names the columns.
 /// A column, without its texts: [`TableView::relabel`] gives them.
 fn column(model: &Model, spec: CheckedColumn) -> Column {
-    let attr_type = model.attribute(spec.attr).attr_type();
+    let attr_type = spec
+        .shown
+        .attribute()
+        .map(|attr| model.attribute(attr).attr_type());
+    // A reference has the alignment and the width of a text.
+    let like = attr_type.unwrap_or(AttrType::String);
     Column {
-        attr: spec.attr,
+        shown: spec.shown,
         attr_type,
         header: String::new(),
-        align: spec.align.unwrap_or(default_align(attr_type)),
+        align: spec.align.unwrap_or(default_align(like)),
         // At most 2 000 points (checked): exact as a float.
-        width: spec.width.map_or(default_width(attr_type), |w| w as f32),
+        width: spec.width.map_or(default_width(like), |w| w as f32),
         format: ValueFormat {
             conventions: Conventions::English,
             // `None`: the default pattern of the language, chosen by the format.
@@ -684,7 +715,8 @@ fn in_list(store: &Store, holder: Option<(ObjectId, RefId)>, obj: ObjectId) -> b
 
 /// A criterion of the sort, ready to compare two rows.
 struct Criterion<'a> {
-    attr: AttrId,
+    /// An attribute, when the column has no folded keys (a reference always has them).
+    attr: Shown,
     descending: bool,
     /// The folded keys, for a text column.
     text_keys: Option<&'a [Option<Box<str>>]>,
@@ -700,7 +732,10 @@ impl Criterion<'_> {
                 (x, y) => return absent_last(x.is_none(), y.is_none()),
             },
             None => {
-                let (x, y) = (store.get(base[a], self.attr), store.get(base[b], self.attr));
+                let Shown::Attribute(attr) = self.attr else {
+                    unreachable!("a reference is sorted by its folded keys")
+                };
+                let (x, y) = (store.get(base[a], attr), store.get(base[b], attr));
                 match (x, y) {
                     (Value::Unset, _) | (_, Value::Unset) => {
                         return absent_last(x == Value::Unset, y == Value::Unset);
@@ -756,7 +791,7 @@ impl<'a> TableRef<'a> {
     /// The indicator of the sort of the column at `column`: `⏶` (ascending) or `⏷`, followed
     /// by its rank when several columns are sorted; `None` if it is not sorted.
     pub fn sort_indicator(&self, column: usize) -> Option<String> {
-        let attr = self.table.columns.get(column)?.attr;
+        let attr = self.table.columns.get(column)?.shown;
         let sort = &self.table.sort;
         let rank = sort.iter().position(|&(a, _)| a == attr)?;
         let arrow = match sort[rank].1 {
@@ -797,7 +832,7 @@ impl<'a> TableRef<'a> {
             .formatted_cells
             .set(self.table.formatted_cells.get() + 1);
         let obj = self.table.base[position as usize];
-        column.format.cell(self.store.get(obj, column.attr))
+        column.cell(self.store, obj)
     }
 
     /// The object of the row `row` (shown); `None` past the last row.

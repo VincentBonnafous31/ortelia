@@ -18,11 +18,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ortelia_config::{AppFile, CheckedApp, CheckedSource, ConfigError, ConfigWarning};
-use ortelia_model::builder::{Diagnostic, LoadErrorKind, LoadFailure};
+use ortelia_model::builder::{
+    Diagnostic, DiagnosticKind, LoadErrorKind, LoadFailure, MAX_REPORTED, PathSegment,
+};
 use ortelia_model::document::{Change, Document, IntegrateError, Target};
 use ortelia_model::message::{ToUserMessage, UserMessage, file_line, io_message};
 use ortelia_model::metamodel::{Model, ModelLoadError, NamedModelFile, RefId};
-use ortelia_model::store::{ObjectId, Position, Store};
+use ortelia_model::store::{LinkRef, ObjectId, Position, Store, UnresolvedKind};
 use tracing::{info, warn};
 
 use crate::fs::write_atomically;
@@ -47,6 +49,8 @@ pub struct SourceState {
     pub file: PathBuf,
     /// The branch of the document that the source fills.
     pub target: Target,
+    /// Declared `"readOnly": true`: never written, never modified.
+    pub read_only: bool,
     pub status: SourceStatus,
 }
 
@@ -260,12 +264,13 @@ impl AppContext {
         let mut document =
             Document::new(model.clone(), app.root).expect("the root was checked to be concrete");
         let targets = create_skeleton(&mut document, &app);
-        let sources = app
+        let mut sources: Vec<SourceState> = app
             .sources
             .iter()
             .zip(targets)
             .map(|(source, target)| load_source(&mut document, &model, folder, source, target))
             .collect();
+        resolve_links(&mut document, &mut sources);
         info!(
             app = %app.id,
             sources = app.sources.len(),
@@ -304,6 +309,62 @@ impl AppContext {
         &self.sources
     }
 
+    /// `true` if `obj` is in the branch of a source in read-only mode: it cannot be changed,
+    /// nor deleted, nor receive a new object.
+    pub fn is_read_only(&self, obj: ObjectId) -> bool {
+        let store = self.document.store();
+        self.sources
+            .iter()
+            .any(|source| source.read_only && in_branch(store, obj, source.target))
+    }
+
+    /// `true` if an object can be created in `reference` of `parent`: neither is in, nor is, the
+    /// branch of a source in read-only mode.
+    pub fn can_create_in(&self, parent: ObjectId, reference: RefId) -> bool {
+        !self.is_read_only(parent)
+            && !self.sources.iter().any(|source| {
+                source.read_only && source.target == Target::Reference { parent, reference }
+            })
+    }
+
+    /// `true` if `obj` can be deleted, as far as the sources go: it is not in the branch of a
+    /// source in read-only mode, does not hold such a branch, and is not the object of a source
+    /// whose branch is a single reference (the source would be left without its object). The
+    /// root is not refused here. Cheap: the toolbar asks it for each object selected, at each
+    /// frame; without a source in read-only mode, only the container of `obj` is read.
+    pub fn can_delete(&self, obj: ObjectId) -> bool {
+        !self.is_single_source_head(obj) && !self.is_read_only(obj) && !self.holds_read_only(obj)
+    }
+
+    /// `true` if `obj` holds the branch of a source in read-only mode: it is the parent of the
+    /// branch, or one of its ancestors. Deleting it would delete the branch.
+    fn holds_read_only(&self, obj: ObjectId) -> bool {
+        let store = self.document.store();
+        self.sources.iter().any(|source| match source.target {
+            Target::Reference { parent, .. } if source.read_only => {
+                parent == obj || in_subtree(store, parent, obj)
+            }
+            _ => false,
+        })
+    }
+
+    /// `true` if `obj` is the object of a source whose branch is a single reference: deleting
+    /// it would leave the source without its object.
+    fn is_single_source_head(&self, obj: ObjectId) -> bool {
+        let store = self.document.store();
+        let Some((container, held_by)) = store.container(obj) else {
+            return false;
+        };
+        !store.model().reference(held_by).is_many()
+            && self.sources.iter().any(|source| {
+                source.target
+                    == Target::Reference {
+                        parent: container,
+                        reference: held_by,
+                    }
+            })
+    }
+
     /// The warnings of the check of `app.json`: odd but harmless, like a label key that names
     /// nothing of the model.
     pub fn warnings(&self) -> &[ConfigWarning] {
@@ -315,12 +376,15 @@ impl AppContext {
     /// was not read, and writing it would replace it.
     ///
     /// The cost is that of the transactions since the last write of each source, each change
-    /// tested by going up the containers of its object (the depth of the model).
+    /// tested by going up the containers of its object (the depth of the model); a change of
+    /// identifier walks, in addition, the other branches for the links to its object (only in a
+    /// model with non-containment references, where the identifiers are changed by hand).
     pub fn modified_sources(&self) -> Vec<usize> {
         let store = self.document.store();
         self.sources
             .iter()
             .enumerate()
+            .filter(|(_, source)| !source.read_only)
             .filter(|(_, source)| match source.status {
                 SourceStatus::Loaded {
                     saved_at,
@@ -344,13 +408,18 @@ impl AppContext {
     /// Writes the source of index `index` to its file, through a temporary file renamed
     /// afterwards, and returns the number of objects written. Its branch is then saved at the
     /// current revision. Its diagnostics stay: missing required attributes, still missing in the
-    /// file written. On failure, the file is unchanged and the source stays modified.
+    /// file written. On failure, the file is unchanged and the source stays modified. A source in
+    /// read-only mode is never written: nothing happens, and 0 is returned.
     ///
     /// # Panics
     ///
     /// If `index` is not that of a source.
     pub fn save(&mut self, index: usize) -> Result<usize, SaveError> {
         let source = &self.sources[index];
+        if source.read_only {
+            // Never written: its file stays as it was read.
+            return Ok(0);
+        }
         let result = self.write_source(index, &source.file);
         let count = match result {
             Ok(count) => count,
@@ -429,8 +498,23 @@ fn holder_is_alive(store: &Store, target: Target) -> bool {
 /// deleted, or the branch replaced (itself, or with what holds it).
 fn touches(store: &Store, change: &Change, target: Target) -> bool {
     match *change {
-        // An object dead since: its deletion, recorded with its parent, alive, counts instead.
-        Change::Set { obj, .. } => store.is_alive(obj) && in_branch(store, obj, target),
+        Change::Set { obj, attr, .. } => {
+            // A new identifier changes the files that designate the object by it (none without a
+            // non-containment reference in the model: the branches are not walked).
+            let identifier =
+                store.model().has_links() && store.model().attribute(attr).is_identifier();
+            if store.is_alive(obj) {
+                in_branch(store, obj, target)
+                    || (identifier && branch_has_link(store, target, |l| l == LinkRef::Object(obj)))
+            } else {
+                // An object dead since: its deletion, recorded with its parent, alive, counts
+                // instead. But its links became unresolved references that keep its new
+                // identifier, which the files of their branches do not have yet: any branch with
+                // an unresolved reference counts (written again, at worst, with the same text).
+                identifier
+                    && branch_has_link(store, target, |l| matches!(l, LinkRef::Unresolved(_)))
+            }
+        }
         Change::Created {
             parent, reference, ..
         }
@@ -451,6 +535,98 @@ fn touches(store: &Store, change: &Change, target: Target) -> bool {
 fn holds(store: &Store, parent: ObjectId, reference: RefId, target: Target) -> bool {
     target == Target::Reference { parent, reference }
         || (store.is_alive(parent) && in_branch(store, parent, target))
+}
+
+/// Resolves the non-containment references of the document, once every source is read, and
+/// files each one left unresolved among the diagnostics of the source that holds it: the source
+/// whose branch holds the object, a branch of a reference rather than the root.
+fn resolve_links(document: &mut Document, sources: &mut [SourceState]) {
+    let unresolved = document.resolve_links();
+    if unresolved.is_empty() {
+        return;
+    }
+    let store = document.store();
+    let model = store.model();
+    let mut counts = vec![0usize; sources.len()];
+    for link in unresolved {
+        let holder = sources
+            .iter()
+            .enumerate()
+            .filter(|(_, source)| matches!(source.status, SourceStatus::Loaded { .. }))
+            .filter(|(_, source)| in_branch(store, link.obj, source.target))
+            .max_by_key(|(_, source)| matches!(source.target, Target::Reference { .. }))
+            .map(|(index, _)| index);
+        let Some(index) = holder else { continue };
+        let SourceStatus::Loaded {
+            diagnostics,
+            diagnostic_count,
+            ..
+        } = &mut sources[index].status
+        else {
+            continue;
+        };
+        // The path only for the diagnostics kept: it scans the lists of the containers.
+        if diagnostics.len() < MAX_REPORTED {
+            let reference = model.reference(link.reference);
+            let mut path = store.data_path(link.obj);
+            path.0.push(PathSegment::Name(reference.name().to_owned()));
+            if reference.is_many() {
+                path.0.push(PathSegment::Index(link.position));
+            }
+            let target = model.class(reference.target()).name().to_owned();
+            let identifier = link.identifier;
+            let kind = match link.kind {
+                UnresolvedKind::NotFound => {
+                    DiagnosticKind::UnresolvedReference { target, identifier }
+                }
+                UnresolvedKind::Ambiguous => {
+                    DiagnosticKind::AmbiguousReference { target, identifier }
+                }
+            };
+            diagnostics.push(Diagnostic { path, kind });
+        }
+        *diagnostic_count += 1;
+        counts[index] += 1;
+    }
+    for (source, count) in sources.iter().zip(counts) {
+        if count > 0 {
+            // A count, never the identifiers: they are values of the data.
+            info!(source = %source.id, unresolved = count, "references not resolved");
+        }
+    }
+}
+
+/// `true` if an object of the branch `target` has a link for which `wanted` is true: walks the
+/// whole branch, so only called for a change of identifier.
+fn branch_has_link(store: &Store, target: Target, wanted: impl Fn(LinkRef<'_>) -> bool) -> bool {
+    let heads: Vec<ObjectId> = match target {
+        Target::Root => store.root().into_iter().collect(),
+        Target::Reference { parent, reference } => store.children(parent, reference).to_vec(),
+    };
+    let model = store.model();
+    heads
+        .into_iter()
+        .flat_map(|head| store.descendants(head))
+        .any(|holder| {
+            model
+                .class(store.class_of(holder))
+                .references()
+                .iter()
+                .filter(|reference| !reference.is_containment())
+                .any(|reference| store.links(holder, reference.id()).into_iter().any(&wanted))
+        })
+}
+
+/// `true` if `obj` is a descendant of `ancestor`, `ancestor` excluded.
+fn in_subtree(store: &Store, obj: ObjectId, ancestor: ObjectId) -> bool {
+    let mut current = obj;
+    while let Some((container, _)) = store.container(current) {
+        if container == ancestor {
+            return true;
+        }
+        current = container;
+    }
+    false
 }
 
 /// `true` if `obj` is in the branch `target`: going up its containers reaches it.
@@ -556,6 +732,7 @@ fn load_source(
         id: source.id.clone(),
         file,
         target,
+        read_only: source.read_only,
         status,
     }
 }

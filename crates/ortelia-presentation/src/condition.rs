@@ -9,7 +9,7 @@
 
 use std::cmp::Ordering;
 
-use ortelia_config::{CheckedCondition, CompareOp};
+use ortelia_config::{CheckedCondition, CompareOp, Shown};
 use ortelia_model::document::{OwnedValue, same_value};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::value::Value;
@@ -20,7 +20,11 @@ pub(crate) fn holds(condition: &CheckedCondition, store: &Store, obj: ObjectId) 
         CheckedCondition::Compare { attr, op, value } => {
             compare(&store.get(obj, *attr), *op, value)
         }
-        CheckedCondition::IsSet(attr) => !matches!(store.get(obj, *attr), Value::Unset),
+        CheckedCondition::IsSet(Shown::Attribute(attr)) => {
+            !matches!(store.get(obj, *attr), Value::Unset)
+        }
+        // A link, or an identifier kept by an unresolved reference.
+        CheckedCondition::IsSet(Shown::Link(reference)) => store.has_links(obj, *reference),
         // `all` and `any` stop at the first term that decides, like `&&` and `||`.
         CheckedCondition::And(conditions) => conditions.iter().all(|c| holds(c, store, obj)),
         CheckedCondition::Or(conditions) => conditions.iter().any(|c| holds(c, store, obj)),

@@ -77,6 +77,11 @@ Contenu :
 
 **Fini quand** : renommer la classe `Personne` met à jour le type de la référence `personnes` d'`Annuaire` dans le fichier enregistré ; la super-classe et le type d'un attribut se choisissent dans une liste ; supprimer une classe utilisée nomme les objets qui la désignent et laisse le choix.
 
+Avancement, en trois changements OpenSpec :
+- `references-non-contenantes` (fait) : format 0.3 des fichiers de modèle (`containment`, plus de `refersTo`) et 0.14 de `app.json` (source `readOnly`), liens et références non résolues dans le Store, résolution à l'ouverture, suppression d'une cible, écriture par l'identifiant actuel, références montrées en lecture seule ; l'éditeur a pour racine `Workspace` (`editor.model.json`) et lit les types de base en objets depuis la source en lecture seule `types-de-base` (`base-types.json`). Premier point du « Fini quand » rempli : renommer la classe `Personne` met à jour le type de la référence `personnes` dans le fichier enregistré ;
+- `choix-reference` : la liste des cibles possibles dans le formulaire ;
+- `suppression-designee` : la boîte qui nomme les objets qui désignent l'objet supprimé.
+
 ---
 
 ## Incrément 11 — Fichiers et validation

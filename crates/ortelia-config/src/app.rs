@@ -10,7 +10,7 @@ use crate::icon::{IconDef, IconSectionDef};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.13";
+pub const APP_FORMAT_VERSION: &str = "0.14";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -172,6 +172,9 @@ pub struct SourceDef {
     pub file: String,
     /// The branch it fills: `/` for the root, or `/r1/…/rn`, names of containment references.
     pub target: String,
+    /// `true` if the source is only read: never written, its objects cannot be modified.
+    #[serde(default)]
+    pub read_only: bool,
 }
 
 /// A channel of events between widgets: a widget sends on it, and the widgets that receive it
@@ -824,6 +827,18 @@ pub enum ConfigError {
     EmptyIconSection { class: String },
     /// A child of the tree of a presentation names no containment reference of the class.
     UnknownTreeChild { class: String, reference: String },
+    /// A branch of the tree of objects (a target, the data of a view, a child of a tree, the
+    /// reference of a creation) goes through a reference of `class` that does not contain its
+    /// objects.
+    NotContainment { class: String, reference: String },
+    /// A description of attribute (`features`) names a reference.
+    FeatureReference { class: String, path: String },
+    /// A condition `Compare` names a reference, whose value is not compared.
+    ConditionReference {
+        class: String,
+        location: String,
+        path: String,
+    },
     /// A child reference appears twice in the tree of a presentation.
     DuplicateTreeChild { class: String, reference: String },
     /// A criterion of the sort names no column of the table.
@@ -1246,6 +1261,25 @@ impl fmt::Display for ConfigError {
                 f,
                 "presentation of `{class}`: tree child `{reference}` is not a containment \
                  reference of `{class}`"
+            ),
+            ConfigError::NotContainment { class, reference } => write!(
+                f,
+                "reference `{reference}` of `{class}` does not contain its objects: it cannot be \
+                 a branch of the tree of objects"
+            ),
+            ConfigError::FeatureReference { class, path } => write!(
+                f,
+                "presentation of `{class}`: `features` describes `{path}`, a reference, not an \
+                 attribute"
+            ),
+            ConfigError::ConditionReference {
+                class,
+                location,
+                path,
+            } => write!(
+                f,
+                "presentation of `{class}`: {location}: `Compare` names `{path}`, a reference, \
+                 not an attribute"
             ),
             ConfigError::DuplicateTreeChild { class, reference } => write!(
                 f,

@@ -129,7 +129,9 @@ mod tests {
         );
         // Draft 7 puts the definitions under `definitions`.
         let source = &app["definitions"]["SourceDef"];
-        assert_eq!(keys(source), ["id", "format", "file", "target"]);
+        // Scenario "Clé `readOnly`": optional, a boolean.
+        assert_eq!(keys(source), ["id", "format", "file", "target", "readOnly"]);
+        assert_eq!(source["properties"]["readOnly"]["type"], "boolean");
         assert_eq!(
             source["required"],
             serde_json::json!(["id", "format", "file", "target"])
@@ -601,6 +603,19 @@ mod tests {
         let model = schema("model.schema.json");
         assert_eq!(keys(&model), ["formatVersion", "packages"]);
         assert_eq!(model["required"], serde_json::json!(["formatVersion"]));
+    }
+
+    /// Scenario "Clé `containment`": an optional boolean of a reference; no `refersTo` key for
+    /// an attribute.
+    #[test]
+    fn containment_of_a_reference() {
+        let model = schema("model.schema.json");
+        let reference = &model["definitions"]["ReferenceDef"];
+        assert!(keys(reference).contains(&"containment"));
+        assert_eq!(reference["properties"]["containment"]["type"], "boolean");
+        assert_eq!(reference["required"], serde_json::json!(["name", "type"]));
+        let attribute = &model["definitions"]["AttributeDef"];
+        assert!(!keys(attribute).contains(&"refersTo"));
     }
 
     /// Scenario "Génération reproductible".

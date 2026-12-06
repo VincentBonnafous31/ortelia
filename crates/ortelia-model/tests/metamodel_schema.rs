@@ -1,7 +1,8 @@
 //! Guard of the metamodel (specification `config-schemas`, requirement "Métamodèle conforme au
 //! schéma des fichiers de modèle"): the metamodel described with itself
 //! (`examples/model-editor/metamodel.model.json`) must accept exactly the keys of the model file
-//! format, as described by its generated JSON Schema (`schemas/model.schema.json`).
+//! format, as described by its generated JSON Schema (`schemas/model.schema.json`). The classes
+//! of the editor (`editor.model.json`) describe no key of the format: they are not compared.
 //!
 //! The versioned schema is read rather than generated: schemars is only built for `xtask`, and
 //! `cargo xtask gen-schemas --check` already guarantees that the file matches the serde types.
@@ -100,10 +101,18 @@ fn differences(schema: &Value, model: &Model) -> Vec<String> {
                     ));
                 }
                 // A containment reference of a model file is never required: a list may be
-                // absent, like an empty one.
-                if is_required {
+                // absent, like an empty one. A non-containment reference (a name) is required as
+                // an attribute is, by its lower bound.
+                let reference = model.reference(id);
+                let must_be_required = !reference.is_containment() && reference.is_required();
+                if is_required != must_be_required {
+                    let (presence, other) = if is_required {
+                        ("required", "not")
+                    } else {
+                        ("optional", "required")
+                    };
                     found.push(format!(
-                        "key `{key}` is required, but reference `{class_name}.{key}` is not"
+                        "key `{key}` is {presence}, but reference `{class_name}.{key}` is {other}"
                     ));
                 }
             } else {
@@ -166,6 +175,26 @@ fn required_key_optional_in_the_metamodel() {
     assert_eq!(differences.len(), 1, "{differences:#?}");
     assert!(
         differences[0].contains("`name`") && differences[0].contains("Package"),
+        "{}",
+        differences[0]
+    );
+}
+
+/// Scenario "Référence non contenante obligatoire".
+#[test]
+fn required_reference_optional_in_the_metamodel() {
+    let mut file = example_file("model-editor/metamodel.model.json");
+    let attribute = file.packages[0]
+        .classes
+        .iter_mut()
+        .find(|class| class.name == "Attribute")
+        .expect("Attribute");
+    attribute.references[0].lower_bound = 0;
+    let model = Model::compile(&[file]).expect("compile");
+    let differences = differences(&repository_schema(), &model);
+    assert_eq!(differences.len(), 1, "{differences:#?}");
+    assert!(
+        differences[0].contains("`type`") && differences[0].contains("Attribute"),
         "{}",
         differences[0]
     );

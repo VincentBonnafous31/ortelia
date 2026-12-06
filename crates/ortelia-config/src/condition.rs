@@ -13,6 +13,7 @@ use serde::Deserialize;
 
 use crate::app::ConfigError;
 use crate::features::{is_ordered, parse_storable};
+use crate::shown::{Shown, resolve_shown};
 
 /// A condition on an object, chosen by `_type_`.
 // `Box` for `Not`: an enum is stored by value, and a type that contains itself directly would
@@ -125,7 +126,9 @@ pub enum CheckedCondition {
         op: CompareOp,
         value: OwnedValue,
     },
-    IsSet(AttrId),
+    /// An attribute has a value, or a non-containment reference designates at least one
+    /// object (or keeps an identifier).
+    IsSet(Shown),
     /// At least one condition.
     And(Vec<CheckedCondition>),
     /// At least one condition.
@@ -143,21 +146,31 @@ pub(crate) fn check_condition(
     errors: &mut Vec<ConfigError>,
 ) -> Option<CheckedCondition> {
     let class_name = || model.class(class).name().to_owned();
-    // The attribute `path` of the class, or an error.
-    let attribute = |path: &str, errors: &mut Vec<ConfigError>| {
-        let attr = model.class(class).attribute(path);
-        if attr.is_none() {
+    // The attribute or the non-containment reference `path` of the class, or an error.
+    let shown = |path: &str, errors: &mut Vec<ConfigError>| {
+        let shown = resolve_shown(model, class, path);
+        if shown.is_none() {
             errors.push(ConfigError::UnknownConditionAttribute {
                 class: class_name(),
                 location: location.to_owned(),
                 path: path.to_owned(),
             });
         }
-        attr
+        shown
     };
     match def {
         ConditionDef::Compare(compare) => {
-            let attr = attribute(&compare.path, errors)?;
+            let attr = match shown(&compare.path, errors)? {
+                Shown::Attribute(attr) => attr,
+                Shown::Link(_) => {
+                    errors.push(ConfigError::ConditionReference {
+                        class: class_name(),
+                        location: location.to_owned(),
+                        path: compare.path.clone(),
+                    });
+                    return None;
+                }
+            };
             let attr_type = model.attribute(attr).attr_type();
             if compare.op.is_order() && !is_ordered(attr_type) {
                 errors.push(ConfigError::UnorderedComparison {
@@ -186,7 +199,7 @@ pub(crate) fn check_condition(
                 value: OwnedValue::from(value),
             })
         }
-        ConditionDef::IsSet(is_set) => attribute(&is_set.path, errors).map(CheckedCondition::IsSet),
+        ConditionDef::IsSet(is_set) => shown(&is_set.path, errors).map(CheckedCondition::IsSet),
         ConditionDef::And(list) => {
             check_list(model, class, list, "And", location, errors).map(CheckedCondition::And)
         }

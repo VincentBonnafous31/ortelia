@@ -185,6 +185,18 @@ pub(super) fn compile(files: &[ModelFile]) -> Result<Model, Located> {
             .filter(|a| a.required)
             .map(|a| a.id)
             .collect();
+        // At most one identifier attribute, declared or inherited.
+        let mut identifiers = attributes.iter().filter(|a| a.identifier);
+        let identifier = identifiers.next();
+        if let (Some(first), Some(second)) = (identifier, identifiers.next()) {
+            let error = ModelError::DuplicateIdentifier {
+                class: def.name.clone(),
+                first: first.name.clone(),
+                second: second.name.clone(),
+            };
+            return Err(Located::at(decls.class_files[index], error));
+        }
+        let identifier = identifier.map(|a| a.id);
         classes.push(Class {
             name: def.name.clone(),
             id: ClassId(small(index, "classes")?),
@@ -194,11 +206,16 @@ pub(super) fn compile(files: &[ModelFile]) -> Result<Model, Located> {
             attributes,
             references,
             required_attributes,
+            identifier,
         });
     }
     for parent in super_of.iter().flatten() {
         classes[parent.index()].has_subclasses = true;
     }
+    let designable = check_links(&classes, &decls)?;
+    let has_links = classes
+        .iter()
+        .any(|c| c.references.iter().any(|r| !r.containment));
 
     let mut enums = Vec::with_capacity(decls.enums.len());
     for (index, e) in decls.enums.iter().enumerate() {
@@ -222,6 +239,8 @@ pub(super) fn compile(files: &[ModelFile]) -> Result<Model, Located> {
         classes,
         enums,
         class_by_name,
+        designable,
+        has_links,
     })
 }
 
@@ -290,6 +309,7 @@ impl Context<'_, '_> {
                 attr_type,
                 required: attr.lower_bound == 1,
                 unit: attr.unit.clone(),
+                identifier: attr.identifier,
             });
         }
 
@@ -323,6 +343,8 @@ impl Context<'_, '_> {
                 many: reference.upper_bound != 1,
                 // -1 (unbounded) does not convert; the bounds were checked above.
                 upper_bound: usize::try_from(reference.upper_bound).ok(),
+                required: reference.lower_bound >= 1,
+                containment: reference.containment,
             });
         }
         Ok(Layout {
@@ -358,6 +380,51 @@ impl Context<'_, '_> {
             }
         }
     }
+}
+
+/// Checks the non-containment references: the target class of each must have an identifier
+/// attribute stored as a text. Returns, indexed by class, `true` for the classes that such a
+/// reference may designate: its target class and the subclasses of it. An error is located in
+/// the file of the class that declares the reference.
+fn check_links(classes: &[Class], decls: &Declarations<'_>) -> Result<Vec<bool>, Located> {
+    let mut designable = vec![false; classes.len()];
+    for class in classes {
+        // Only the references declared by the class: an inherited one is checked once, in the
+        // class that declares it.
+        let declared = class
+            .references
+            .iter()
+            .filter(|r| !r.containment && r.id.owner == class.id);
+        for reference in declared {
+            let target = &classes[reference.target.index()];
+            let fail = |error| Err(Located::at(decls.class_files[class.id.index()], error));
+            let Some(identifier) = target.identifier else {
+                return fail(ModelError::TargetWithoutIdentifier {
+                    class: class.name.clone(),
+                    reference: reference.name.clone(),
+                    target: target.name.clone(),
+                });
+            };
+            let attribute = &classes[identifier.owner.index()].attributes[identifier.index()];
+            // A data type derived from `String` is stored as a `String`.
+            if attribute.attr_type != AttrType::String {
+                return fail(ModelError::IdentifierNotText {
+                    reference: format!("{}.{}", class.name, reference.name),
+                    target: target.name.clone(),
+                    attribute: attribute.name.clone(),
+                });
+            }
+            // The target and its subclasses: the classes whose chain of ancestors holds it at
+            // its depth (see `Model::is_subclass_of`).
+            let depth = target.depth();
+            for other in classes {
+                if other.display.get(depth) == Some(&target.id) {
+                    designable[other.id.index()] = true;
+                }
+            }
+        }
+    }
+    Ok(designable)
 }
 
 /// Chain of ancestors of a class, from the root class down to the class itself.
@@ -427,7 +494,7 @@ mod tests {
     /// Builds a model file from the JSON text of its single package.
     fn package(json: &str) -> ModelFile {
         ModelFile::parse(&format!(
-            r#"{{ "formatVersion": "0.2", "packages": [ {json} ] }}"#
+            r#"{{ "formatVersion": "0.3", "packages": [ {json} ] }}"#
         ))
         .expect("parse")
     }
@@ -559,6 +626,78 @@ mod tests {
             .find(|class| class.name == "EnumLiteral")
             .expect("EnumLiteral");
         assert_eq!(declared.attributes[0].type_name, "Identifier");
+    }
+
+    /// Scenario "Références par nom".
+    #[test]
+    fn references_by_name() {
+        let model =
+            Model::compile(&[example("model-editor/metamodel.model.json")]).expect("compile");
+        let id = |name: &str| model.class_id(name).expect(name);
+        let reference = |class: &str, name: &str| {
+            let class = model.class(id(class));
+            model.reference(class.reference(name).expect(name))
+        };
+        for (class, name, target, required) in [
+            ("Class", "superClass", "Class", false),
+            ("Attribute", "type", "Type", true),
+            ("Reference", "type", "Class", true),
+            ("DataType", "baseType", "Type", true),
+        ] {
+            let r = reference(class, name);
+            assert!(!r.is_containment() && !r.is_many(), "{class}.{name}");
+            assert_eq!(
+                (r.target(), r.is_required()),
+                (id(target), required),
+                "{class}.{name}"
+            );
+        }
+        let containment = model.class(id("Reference")).attribute("containment");
+        assert!(containment.is_some_and(|a| model.attribute(a).attr_type() == AttrType::Boolean));
+        assert!(model.class(id("Attribute")).attribute("refersTo").is_none());
+    }
+
+    /// Scenario "Classes de l'éditeur", and the base types of the editor: `base-types.json`
+    /// names the base types that the compilation knows, in the same order.
+    #[test]
+    fn classes_of_the_editor() {
+        let model = Model::compile(&[
+            example("model-editor/metamodel.model.json"),
+            example("model-editor/editor.model.json"),
+        ])
+        .expect("compile");
+        let id = |name: &str| model.class_id(name).expect(name);
+        let reference = |class: &str, name: &str| {
+            let class = model.class(id(class));
+            model.reference(class.reference(name).expect(name))
+        };
+        for (class, name, target, many) in [
+            ("Workspace", "model", "Model", false),
+            ("Workspace", "baseTypes", "BaseTypes", false),
+            ("BaseTypes", "types", "BaseType", true),
+        ] {
+            let r = reference(class, name);
+            assert!(r.is_containment(), "{class}.{name}");
+            assert_eq!(
+                (r.target(), r.is_many()),
+                (id(target), many),
+                "{class}.{name}"
+            );
+        }
+        assert_eq!(model.class(id("BaseType")).super_class(), Some(id("Type")));
+
+        let path = format!(
+            "{}/../../examples/model-editor/base-types.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let text = std::fs::read_to_string(&path).expect("base-types.json");
+        let types: Vec<serde_json::Value> = serde_json::from_str(&text).expect("JSON");
+        let names: Vec<&str> = types
+            .iter()
+            .map(|t| t["name"].as_str().expect("name"))
+            .collect();
+        let known: Vec<&str> = BASE_TYPES.iter().map(|(name, _)| *name).collect();
+        assert_eq!(names, known);
     }
 
     /// Scenario "Modèle réparti sur deux fichiers".
@@ -959,5 +1098,119 @@ mod tests {
         )
         .expect_err("unknown type");
         assert!(error.to_string().contains("Item"));
+    }
+
+    // --- Non-containment references ---
+
+    /// A small model with a non-containment reference `type` of `Attribute` to the abstract
+    /// class `Type`, identified by `name`, an `Identifier` derived from `String`.
+    const LINKS: &str = r#"{ "name": "p",
+        "classes": [
+            { "name": "Attribute", "references": [
+                { "name": "type", "type": "Type", "lowerBound": 1, "containment": false } ] },
+            { "name": "Type", "abstract": true, "attributes": [
+                { "name": "name", "type": "Identifier", "lowerBound": 1, "identifier": true } ] },
+            { "name": "DataType", "superClass": "Type" },
+            { "name": "Other", "attributes": [ { "name": "name", "type": "String" } ] } ],
+        "dataTypes": [ { "name": "Identifier", "baseType": "String" } ] }"#;
+
+    /// Scenario "Référence non contenante".
+    #[test]
+    fn non_containment_reference() {
+        let model = compile_one(LINKS).expect("compile");
+        let class = |name| model.class(model.class_id(name).expect(name));
+        let reference = model.reference(class("Attribute").reference("type").expect("type"));
+        assert!(!reference.is_containment());
+        assert_eq!(reference.target(), class("Type").id());
+        assert!(model.has_links());
+        let name = class("Type").identifier().expect("identifier");
+        assert_eq!(model.attribute(name).name(), "name");
+        assert!(model.attribute(name).is_identifier());
+        // The identifier is inherited.
+        assert_eq!(class("DataType").identifier(), Some(name));
+        // The target and its subclass may be designated, the others not.
+        assert!(model.is_designable(class("Type").id()));
+        assert!(model.is_designable(class("DataType").id()));
+        assert!(!model.is_designable(class("Attribute").id()));
+        assert!(!model.is_designable(class("Other").id()));
+    }
+
+    /// Scenario "Contenance par défaut".
+    #[test]
+    fn references_contain_by_default() {
+        let model = Model::compile(&[example("annuaire/annuaire.model.json")]).expect("compile");
+        for (class, reference) in [("Racine", "annuaire"), ("Annuaire", "personnes")] {
+            let class = model.class(model.class_id(class).expect(class));
+            let reference = model.reference(class.reference(reference).expect("reference"));
+            assert!(reference.is_containment());
+        }
+        assert!(!model.has_links());
+    }
+
+    /// Scenario "Cible sans identifiant".
+    #[test]
+    fn target_without_identifier() {
+        let error = compile_one(
+            r#"{ "name": "p", "classes": [
+                { "name": "Station", "references": [
+                    { "name": "mesure", "type": "Mesure", "containment": false } ] },
+                { "name": "Mesure" } ] }"#,
+        )
+        .expect_err("no identifier");
+        assert_eq!(
+            error,
+            ModelError::TargetWithoutIdentifier {
+                class: "Station".into(),
+                reference: "mesure".into(),
+                target: "Mesure".into()
+            }
+        );
+    }
+
+    /// Scenario "Identifiant qui n'est pas un texte".
+    #[test]
+    fn identifier_that_is_not_a_text() {
+        let error = compile_one(
+            r#"{ "name": "p", "classes": [
+                { "name": "Station", "references": [
+                    { "name": "capteur", "type": "Capteur", "containment": false } ] },
+                { "name": "Capteur", "attributes": [
+                    { "name": "numero", "type": "Int", "identifier": true } ] } ] }"#,
+        )
+        .expect_err("not a text");
+        assert_eq!(
+            error,
+            ModelError::IdentifierNotText {
+                reference: "Station.capteur".into(),
+                target: "Capteur".into(),
+                attribute: "numero".into()
+            }
+        );
+        let message = error.to_string();
+        assert!(
+            message.contains("numero") && message.contains("Capteur"),
+            "{message}"
+        );
+    }
+
+    /// A class has at most one identifier attribute, inherited ones included.
+    #[test]
+    fn two_identifiers() {
+        let error = compile_one(
+            r#"{ "name": "p", "classes": [
+                { "name": "A", "attributes": [
+                    { "name": "code", "type": "String", "identifier": true } ] },
+                { "name": "B", "superClass": "A", "attributes": [
+                    { "name": "nom", "type": "String", "identifier": true } ] } ] }"#,
+        )
+        .expect_err("two identifiers");
+        assert_eq!(
+            error,
+            ModelError::DuplicateIdentifier {
+                class: "B".into(),
+                first: "code".into(),
+                second: "nom".into()
+            }
+        );
     }
 }

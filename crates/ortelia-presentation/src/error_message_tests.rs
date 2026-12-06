@@ -170,7 +170,7 @@ fn missing_comma() {
 #[test]
 fn truncated_file() {
     let model = example("annuaire/annuaire.model.json");
-    let version = r#""formatVersion": "0.2""#;
+    let version = r#""formatVersion": "0.3""#;
     let cut = model.find(version).expect("version") + version.len();
     let (lines, _) = open_lines(
         &[

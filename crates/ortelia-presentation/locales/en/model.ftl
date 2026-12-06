@@ -52,6 +52,9 @@ model-duplicate-feature = class `{ $class }`: `{ $name }` is already declared in
 model-multi-valued-attribute = `{ $class }.{ $attribute }`: multi-valued attributes are not supported yet
 model-invalid-bounds = `{ $class }.{ $feature }`: invalid bounds (lowerBound { $lower }, upperBound { $upper })
 model-duplicate-literal = enum `{ $enum_name }`: literal `{ $literal }` is declared twice
+model-duplicate-identifier = class `{ $class }`: two identifier attributes, `{ $first }` and `{ $second }`
+model-target-without-identifier = `{ $class }.{ $reference }`: target class `{ $target }` has no identifier attribute
+model-identifier-not-text = `{ $reference }`: identifier `{ $target }.{ $attribute }` is not a text
 model-too-large = too many { $what ->
         [classes] classes
         [enums] enums

@@ -1,7 +1,7 @@
 //! The labels of `app.json`: checked against the model, then gathered in a lookup table.
 //!
-//! A key names a class (`Personne`), an attribute of a class (`Personne.nom`, inherited
-//! attributes included) or a literal of an enum (`SituationFamiliale.MARIE`); a key cited by a
+//! A key names a class (`Personne`), an attribute or a non-containment reference of a class
+//! (`Personne.nom`, `Class.superClass`, inherited ones included) or a literal of an enum (`SituationFamiliale.MARIE`); a key cited by a
 //! form (title of a group, fixed text, label of a field) or as the title of the window may be
 //! free (`Personne.identite`, `annuaire.titre`).
 //! The lookup itself,
@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 use ortelia_model::metamodel::Model;
 
 use crate::app::{ConfigError, ConfigWarning, LabelGroup};
+use crate::shown::resolve_shown;
 
 /// The labels of an application, by language then by key.
 //
@@ -85,14 +86,15 @@ pub(crate) fn check_labels(
     labels
 }
 
-/// `true` if `key` names a class, an attribute of a class or a literal of an enum.
+/// `true` if `key` names a class, an attribute or a non-containment reference of a class (shown
+/// in a form, as an attribute is), or a literal of an enum.
 fn names_something(model: &Model, key: &str) -> bool {
     match key.split_once('.') {
         None => model.class_id(key).is_some(),
         Some((owner, member)) => {
             let attribute = model
                 .class_id(owner)
-                .is_some_and(|class| model.class(class).attribute(member).is_some());
+                .is_some_and(|class| resolve_shown(model, class, member).is_some());
             let literal = model
                 .enum_id(owner)
                 .is_some_and(|e| model.enum_type(e).literal(member).is_some());

@@ -1,4 +1,4 @@
-//! Tests of the actions of `app.json` (specification `app-config`, format 0.13): their reading,
+//! Tests of the actions of `app.json` (specification `app-config`, format 0.14): their reading,
 //! their check against the model and against the widgets that cite them, their shortcuts.
 
 use std::sync::Arc;
@@ -321,7 +321,7 @@ fn network_errors(keys: Value) -> Vec<ConfigError> {
     for (key, value) in keys.as_object().expect("object") {
         action[key] = value.clone();
     }
-    let app = json!({ "formatVersion": "0.13", "id": "r", "name": "R", "languages": ["fr"],
+    let app = json!({ "formatVersion": "0.14", "id": "r", "name": "R", "languages": ["fr"],
         "model": { "files": ["reseau.model.json"], "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -354,7 +354,7 @@ fn abstract_class_created() {
                              "owner": "Station", "reference": "equipements",
                              "class": "Thermometre" });
     action["shortcut"] = json!("Insert");
-    let app = json!({ "formatVersion": "0.13", "id": "r", "name": "R", "languages": ["fr"],
+    let app = json!({ "formatVersion": "0.14", "id": "r", "name": "R", "languages": ["fr"],
         "model": { "files": ["reseau.model.json"], "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",

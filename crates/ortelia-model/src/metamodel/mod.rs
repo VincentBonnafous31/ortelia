@@ -58,7 +58,7 @@ impl AttrId {
     }
 }
 
-/// Identifier of a containment reference, like [`AttrId`].
+/// Identifier of a reference, containment or not, like [`AttrId`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RefId {
     owner: ClassId,
@@ -111,6 +111,7 @@ pub struct Attribute {
     attr_type: AttrType,
     required: bool,
     unit: Option<String>,
+    identifier: bool,
 }
 
 impl Attribute {
@@ -135,9 +136,15 @@ impl Attribute {
     pub fn unit(&self) -> Option<&str> {
         self.unit.as_deref()
     }
+
+    /// `true` for the identifier attribute of its class (`identifier` in the model file).
+    pub fn is_identifier(&self) -> bool {
+        self.identifier
+    }
 }
 
-/// A containment reference of a compiled class.
+/// A reference of a compiled class: a containment reference, or a non-containment one, which
+/// designates objects of its target class by their identifier.
 #[derive(Debug, Clone)]
 pub struct Reference {
     name: String,
@@ -146,6 +153,9 @@ pub struct Reference {
     many: bool,
     /// The largest number of children; `None` when unbounded.
     upper_bound: Option<usize>,
+    /// The model file declares a `lowerBound` of 1 or more.
+    required: bool,
+    containment: bool,
 }
 
 impl Reference {
@@ -172,6 +182,17 @@ impl Reference {
     pub fn upper_bound(&self) -> Option<usize> {
         self.upper_bound
     }
+
+    /// `true` if the model file declares a lower bound of 1 or more.
+    pub fn is_required(&self) -> bool {
+        self.required
+    }
+
+    /// `true` if the reference contains its objects (the default); `false` if it designates
+    /// them, by the value of the identifier attribute of their class.
+    pub fn is_containment(&self) -> bool {
+        self.containment
+    }
 }
 
 /// A compiled class, with its full layout: inherited attributes and references first.
@@ -188,6 +209,8 @@ pub struct Class {
     references: Vec<Reference>,
     /// The required attributes, inherited ones included, computed once at compilation.
     required_attributes: Vec<AttrId>,
+    /// The identifier attribute, declared or inherited, if any.
+    identifier: Option<AttrId>,
 }
 
 impl Class {
@@ -228,7 +251,8 @@ impl Class {
         &self.attributes
     }
 
-    /// All the containment references, inherited ones first, in the order of their positions.
+    /// All the references, containment or not, inherited ones first, in the order of their
+    /// positions.
     pub fn references(&self) -> &[Reference] {
         &self.references
     }
@@ -237,6 +261,12 @@ impl Class {
     /// for most classes, so that checking them costs nothing.
     pub fn required_attributes(&self) -> &[AttrId] {
         &self.required_attributes
+    }
+
+    /// The identifier attribute, declared or inherited: the value by which a non-containment
+    /// reference designates an object of the class.
+    pub fn identifier(&self) -> Option<AttrId> {
+        self.identifier
     }
 
     /// Finds an attribute, declared or inherited, by its name. Call it once, not on every access.
@@ -249,7 +279,7 @@ impl Class {
             .map(|a| a.id)
     }
 
-    /// Finds a containment reference, declared or inherited, by its name.
+    /// Finds a reference, containment or not, declared or inherited, by its name.
     pub fn reference(&self, name: &str) -> Option<RefId> {
         self.references
             .iter()
@@ -289,6 +319,11 @@ pub struct Model {
     classes: Vec<Class>,
     enums: Vec<EnumType>,
     class_by_name: HashMap<String, ClassId>,
+    /// Indexed by [`ClassId`]: `true` for a class whose objects a non-containment reference may
+    /// designate (its target class or a subclass of it).
+    designable: Vec<bool>,
+    /// `true` if a class has a non-containment reference.
+    has_links: bool,
 }
 
 impl Model {
@@ -324,6 +359,17 @@ impl Model {
     /// their version. For tests and tools; an application reads its model with [`Model::load`].
     pub fn compile(files: &[ModelFile]) -> Result<Model, ModelError> {
         compile::compile(files).map_err(|located| located.error)
+    }
+
+    /// `true` if some class has a non-containment reference: otherwise, nothing has to be
+    /// resolved, and no deletion has links to update.
+    pub fn has_links(&self) -> bool {
+        self.has_links
+    }
+
+    /// `true` if a non-containment reference may designate an object of `class`.
+    pub fn is_designable(&self, class: ClassId) -> bool {
+        self.designable[class.index()]
     }
 
     /// Finds a class by its name.
@@ -381,7 +427,7 @@ impl Model {
 }
 
 /// The version of the model file format that this code reads.
-pub const MODEL_FORMAT_VERSION: &str = "0.2";
+pub const MODEL_FORMAT_VERSION: &str = "0.3";
 
 /// The text of a model file, with the name that errors give it (usually its path).
 #[derive(Debug, Clone)]
@@ -484,6 +530,27 @@ pub enum ModelError {
     },
     /// An enum declares the same literal twice.
     DuplicateLiteral { enum_name: String, literal: String },
+    /// A class has two identifier attributes, declared or inherited.
+    DuplicateIdentifier {
+        class: String,
+        first: String,
+        second: String,
+    },
+    /// The target class of a non-containment reference has no identifier attribute.
+    TargetWithoutIdentifier {
+        class: String,
+        reference: String,
+        target: String,
+    },
+    /// The identifier attribute of the target class of a non-containment reference is not
+    /// stored as a text.
+    IdentifierNotText {
+        // `Class.reference`, in one text: four texts would make the error too large to return
+        // by value (clippy `result_large_err`).
+        reference: String,
+        target: String,
+        attribute: String,
+    },
     /// More classes, enums, attributes or references than the identifiers can number.
     TooLarge { what: &'static str },
 }
@@ -536,6 +603,30 @@ impl fmt::Display for ModelError {
                     "enum `{enum_name}`: literal `{literal}` is declared twice"
                 )
             }
+            ModelError::DuplicateIdentifier {
+                class,
+                first,
+                second,
+            } => write!(
+                f,
+                "class `{class}`: two identifier attributes, `{first}` and `{second}`"
+            ),
+            ModelError::TargetWithoutIdentifier {
+                class,
+                reference,
+                target,
+            } => write!(
+                f,
+                "`{class}.{reference}`: target class `{target}` has no identifier attribute"
+            ),
+            ModelError::IdentifierNotText {
+                reference,
+                target,
+                attribute,
+            } => write!(
+                f,
+                "`{reference}`: identifier `{target}.{attribute}` is not a text"
+            ),
             ModelError::TooLarge { what } => write!(f, "too many {what} in the model"),
         }
     }
@@ -600,6 +691,30 @@ impl ToUserMessage for ModelError {
                     .text("enum_name", enum_name)
                     .text("literal", literal)
             }
+            ModelError::DuplicateIdentifier {
+                class,
+                first,
+                second,
+            } => UserMessage::new("model-duplicate-identifier")
+                .text("class", class)
+                .text("first", first)
+                .text("second", second),
+            ModelError::TargetWithoutIdentifier {
+                class,
+                reference,
+                target,
+            } => UserMessage::new("model-target-without-identifier")
+                .text("class", class)
+                .text("reference", reference)
+                .text("target", target),
+            ModelError::IdentifierNotText {
+                reference,
+                target,
+                attribute,
+            } => UserMessage::new("model-identifier-not-text")
+                .text("reference", reference)
+                .text("target", target)
+                .text("attribute", attribute),
             // `what` is `classes`, `enums`, `attributes` or `references`: the catalogs select
             // their word on it.
             ModelError::TooLarge { what } => UserMessage::new("model-too-large").text("what", what),
@@ -619,13 +734,13 @@ mod tests {
         }
     }
 
-    const FIRST: &str = r#"{ "formatVersion": "0.2", "packages": [ { "name": "a", "classes": [
+    const FIRST: &str = r#"{ "formatVersion": "0.3", "packages": [ { "name": "a", "classes": [
         { "name": "Base", "attributes": [ { "name": "code", "type": "String" } ] } ] } ] }"#;
 
     /// Scenario "Erreur de syntaxe".
     #[test]
     fn syntax_error_names_the_second_file() {
-        let second = "{ \"formatVersion\": \"0.2\", \"packages\": [\n  { \"name\": \"b\", \"classes\": [ { \"name\": \"X\"";
+        let second = "{ \"formatVersion\": \"0.3\", \"packages\": [\n  { \"name\": \"b\", \"classes\": [ { \"name\": \"X\"";
         let error = Model::load(&[named("a.model.json", FIRST), named("b.model.json", second)])
             .expect_err("truncated");
         assert_eq!(error.file.as_deref(), Some("b.model.json"));
@@ -644,7 +759,7 @@ mod tests {
     /// Scenario "Type inconnu dans le second fichier".
     #[test]
     fn compile_error_names_the_file_of_the_class() {
-        let second = r#"{ "formatVersion": "0.2", "packages": [ { "name": "b", "classes": [
+        let second = r#"{ "formatVersion": "0.3", "packages": [ { "name": "b", "classes": [
             { "name": "Station", "superClass": "Base",
               "attributes": [ { "name": "altitude", "type": "Entier" } ] } ] } ] }"#;
         let error = Model::load(&[named("a.model.json", FIRST), named("b.model.json", second)])
@@ -668,24 +783,24 @@ mod tests {
     /// file of its enum, a cycle of data types in the file of a data type.
     #[test]
     fn other_errors_name_their_file() {
-        let duplicate = r#"{ "formatVersion": "0.2", "packages": [ { "name": "b", "classes": [
+        let duplicate = r#"{ "formatVersion": "0.3", "packages": [ { "name": "b", "classes": [
             { "name": "Base" } ] } ] }"#;
         let error = Model::load(&[named("a", FIRST), named("b", duplicate)]).expect_err("dup");
         assert_eq!(error.file.as_deref(), Some("b"));
-        let literal = r#"{ "formatVersion": "0.2", "packages": [ { "name": "b", "enums": [
+        let literal = r#"{ "formatVersion": "0.3", "packages": [ { "name": "b", "enums": [
             { "name": "E", "literals": [ { "name": "X" }, { "name": "X" } ] } ] } ] }"#;
         let error = Model::load(&[named("a", FIRST), named("b", literal)]).expect_err("literal");
         assert_eq!(error.file.as_deref(), Some("b"));
-        let cycle = r#"{ "formatVersion": "0.2", "packages": [ { "name": "b", "dataTypes": [
+        let cycle = r#"{ "formatVersion": "0.3", "packages": [ { "name": "b", "dataTypes": [
             { "name": "X", "baseType": "Y" }, { "name": "Y", "baseType": "X" } ] } ] }"#;
-        let user = r#"{ "formatVersion": "0.2", "packages": [ { "name": "c", "classes": [
+        let user = r#"{ "formatVersion": "0.3", "packages": [ { "name": "c", "classes": [
             { "name": "C", "attributes": [ { "name": "x", "type": "X" } ] } ] } ] }"#;
         let error = Model::load(&[named("a", FIRST), named("b", cycle), named("c", user)])
             .expect_err("cycle");
         assert_eq!(error.file.as_deref(), Some("b"));
         // A data type that only leads to a cycle declared in another file: the error names a
         // type of the cycle, in its file.
-        let lead = r#"{ "formatVersion": "0.2", "packages": [ { "name": "d", "dataTypes": [
+        let lead = r#"{ "formatVersion": "0.3", "packages": [ { "name": "d", "dataTypes": [
             { "name": "W", "baseType": "X" } ] } ] }"#;
         let user = user.replace(r#""type": "X""#, r#""type": "W""#);
         let error = Model::load(&[named("d", lead), named("b", cycle), named("c", &user)])
@@ -700,19 +815,19 @@ mod tests {
     /// Scenario "Version inconnue".
     #[test]
     fn unknown_version_is_refused() {
-        let text = FIRST.replace("\"0.2\"", "\"0.1\"");
+        let text = FIRST.replace("\"0.3\"", "\"0.2\"");
         let error = Model::load(&[named("a.model.json", &text)]).expect_err("version");
         assert_eq!(
             error,
             ModelLoadError {
                 file: Some("a.model.json".into()),
                 kind: ModelLoadErrorKind::Version {
-                    found: "0.1".into()
+                    found: "0.2".into()
                 }
             }
         );
         let message = error.to_string();
-        for part in ["a.model.json", "0.2", "0.1"] {
+        for part in ["a.model.json", "0.3", "0.2"] {
             assert!(message.contains(part), "{part}: {message}");
         }
     }
@@ -752,7 +867,7 @@ mod tests {
     /// position of the literal.
     #[test]
     fn literal_written_as_a_text_is_refused() {
-        let text = r#"{ "formatVersion": "0.2", "packages": [ { "name": "p", "enums": [
+        let text = r#"{ "formatVersion": "0.3", "packages": [ { "name": "p", "enums": [
             { "name": "Qualite", "literals": ["BONNE", "DOUTEUSE"] } ] } ] }"#;
         let error = Model::load(&[named("a", text)]).expect_err("literal as a text");
         let ModelLoadErrorKind::Syntax(JsonError {

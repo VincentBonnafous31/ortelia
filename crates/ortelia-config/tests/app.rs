@@ -7,7 +7,7 @@ use ortelia_config::{
     AppFile, CheckedApp, CheckedCell, CheckedChannel, CheckedContent, CheckedElement, CheckedGrid,
     CheckedLabel, CheckedPiece, CheckedTemplate, CheckedTreeView, CheckedView, CheckedWidget,
     ConfigError, ConfigWarning, Content, Direction, Element, FieldDef, FormWidget, PatternError,
-    SortOrder, SourceFormat, SplitDef, TableWidget, TreeWidget, ViewDef, Widget,
+    Shown, SortOrder, SourceFormat, SplitDef, TableWidget, TreeWidget, ViewDef, Widget,
 };
 use ortelia_model::builder::DataPath;
 use ortelia_model::fragment::Shape;
@@ -52,7 +52,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.13", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.14", "id": "test", "name": "Test", "languages": ["fr"],
              "model": {{ "files": ["m.model.json"], "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -82,7 +82,7 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.13",
+  "formatVersion": "0.14",
   "id": "a",
   "name": "A",
   "model": { "files": ["m.model.json"], "root": "Racine" },
@@ -131,6 +131,7 @@ fn application_of_the_directory() {
             "/annuaire/personnes"
         )
     );
+    assert!(!source.read_only);
 
     let model = directory_model();
     let checked = app.check(&model).expect("check");
@@ -255,7 +256,11 @@ fn application_of_the_directory() {
     let names: Vec<&str> = table
         .columns
         .iter()
-        .map(|c| model.attribute(c.attr).name())
+        .map(|c| {
+            model
+                .attribute(c.shown.attribute().expect("attribute"))
+                .name()
+        })
         .collect();
     assert_eq!(
         names,
@@ -271,7 +276,7 @@ fn application_of_the_directory() {
         ]
     );
     assert!(table.columns[2].format.is_some());
-    let attr = |name| model.class(personne).attribute(name).expect("attribute");
+    let attr = |name| Shown::Attribute(model.class(personne).attribute(name).expect("attribute"));
     assert_eq!(
         table.sort,
         [
@@ -1043,7 +1048,10 @@ fn column_of_an_inherited_attribute() {
         .as_ref()
         .expect("table")
         .columns;
-    assert_eq!(columns[0].attr.owner(), personne);
+    assert_eq!(
+        columns[0].shown.attribute().expect("attribute").owner(),
+        personne
+    );
 }
 
 /// Scenario "Alignement inconnu".
@@ -1179,7 +1187,7 @@ fn invalid_patterns() {
 }
 
 /// A model where `Employe` inherits from `Personne`.
-const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.2", "packages": [ { "name": "p", "classes": [
+const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.3", "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [ { "name": "annuaire", "type": "Annuaire" } ] },
     { "name": "Annuaire", "references": [
         { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },
@@ -1426,7 +1434,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.13", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.14", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1435,19 +1443,44 @@ fn malformed_file() {
     assert!(message.starts_with("line 3, column "), "{message}");
 }
 
+/// Requirement "Source en lecture seule déclarée": `false` by default, read and checked.
+#[test]
+fn read_only_source() {
+    let app = AppFile::parse(VALID).expect("parse");
+    assert!(!app.sources[0].read_only);
+    let read_only = VALID.replace(r#""target": "/" }"#, r#""target": "/", "readOnly": true }"#);
+    let app = AppFile::parse(&read_only).expect("parse");
+    assert!(app.sources[0].read_only);
+    let checked = app.check(&directory_model()).expect("check");
+    assert!(checked.sources[0].read_only);
+}
+
+/// Scenario "Valeur qui n'est pas un booléen".
+#[test]
+fn read_only_must_be_a_boolean() {
+    let text = VALID.replace(
+        r#""target": "/" }"#,
+        r#""target": "/", "readOnly": "oui" }"#,
+    );
+    // serde_json names the expected type and the position, not the key.
+    let message = AppFile::parse(&text).expect_err("readOnly").to_string();
+    assert!(message.contains("expected a boolean"), "{message}");
+    assert!(message.starts_with("line 7, column "), "{message}");
+}
+
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.13\"", "\"0.12\"")).expect_err("0.12");
+    let error = AppFile::parse(&VALID.replace("\"0.14\"", "\"0.13\"")).expect_err("0.13");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.12".into()
+            found: "0.13".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.12`") && message.contains("`0.13`"),
+        message.contains("`0.13`") && message.contains("`0.14`"),
         "{message}"
     );
 }
@@ -1456,7 +1489,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.13\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.14\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,
@@ -1547,7 +1580,7 @@ fn list_traversed() {
 /// A small model: a root with a single reference to an abstract class, and two classes that
 /// each have a reference named `items`.
 const SMALL_MODEL: &str = r#"{
-  "formatVersion": "0.2",
+  "formatVersion": "0.3",
   "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [
       { "name": "forme", "type": "Forme", "upperBound": 1 },
@@ -2070,7 +2103,7 @@ fn fields_checked_against_the_model() {
         panic!("a field")
     };
     assert_eq!(
-        field.attr.owner(),
+        field.shown.attribute().expect("attribute").owner(),
         model.class_id("Personne").expect("Personne")
     );
 }
@@ -2784,7 +2817,7 @@ fn presentation_with_a_tree_only() {
         model
             .class(personne)
             .attribute("nom")
-            .map(CheckedLabel::Attribute)
+            .map(|attr| CheckedLabel::Value(Shown::Attribute(attr)))
     );
 }
 
@@ -2942,7 +2975,11 @@ fn valid_template() {
         .expect("check");
     assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
     let personne = model.class_id("Personne").expect("Personne");
-    let attr = |name| CheckedPiece::Attribute(model.class(personne).attribute(name).expect(name));
+    let attr = |name| {
+        CheckedPiece::Value(Shown::Attribute(
+            model.class(personne).attribute(name).expect(name),
+        ))
+    };
     let expected = vec![attr("prenom"), CheckedPiece::Text(" ".into()), attr("nom")];
     assert_eq!(
         checked.presentations[&personne].label,
@@ -3037,7 +3074,8 @@ fn inherited_label() {
         .expect("check");
     let employe = model.class_id("Employe").expect("Employe");
     let personne = model.class_id("Personne").expect("Personne");
-    let Some(CheckedLabel::Attribute(label)) = checked.presentations[&employe].label else {
+    let Some(CheckedLabel::Value(Shown::Attribute(label))) = checked.presentations[&employe].label
+    else {
         panic!("an attribute");
     };
     assert_eq!(label.owner(), personne);
@@ -3080,7 +3118,7 @@ fn subclass_that_declares_only_a_table() {
         model
             .class(personne)
             .attribute("nom")
-            .map(CheckedLabel::Attribute)
+            .map(|attr| CheckedLabel::Value(Shown::Attribute(attr)))
             .as_ref()
     );
     assert_eq!(

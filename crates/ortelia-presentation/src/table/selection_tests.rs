@@ -201,7 +201,7 @@ fn selection_kept_by_object() {
     assert_eq!(highlighted(&table, &context), [1]);
     // Sorted by `prenom` alone, ascending: a click on its header, sorted already after `nom`,
     // would make it descending. Dupont, Marie, is then the ninth.
-    table.sort = vec![(table.columns[1].attr, SortOrder::Asc)];
+    table.sort = vec![(table.columns[1].shown, SortOrder::Asc)];
     table.prepare(context.document());
     assert_eq!(selected(&table, &context), ["Dupont"]);
     assert_eq!(

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- The base types: three small diamonds in a tray. Drawn for Ortelia. -->
+  <path d="M1.5 9.5h13v5h-13z" fill="#c9c9d6" stroke="#4a4a5c" stroke-linejoin="round"/>
+  <path d="M4 4.5 6 6.5 4 8.5 2 6.5z" fill="#8fb6d9" stroke="#24486b" stroke-linejoin="round"/>
+  <path d="M8 2 10 4 8 6 6 4z" fill="#8fb6d9" stroke="#24486b" stroke-linejoin="round"/>
+  <path d="M12 4.5 14 6.5 12 8.5 10 6.5z" fill="#8fb6d9" stroke="#24486b" stroke-linejoin="round"/>
+</svg>

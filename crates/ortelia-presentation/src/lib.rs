@@ -23,6 +23,7 @@ mod object_icon;
 mod object_label;
 mod selection;
 pub mod session;
+mod shown;
 pub mod table;
 mod texts;
 pub mod tree;
@@ -889,7 +890,13 @@ impl AppState {
         let app = self.app.as_ref()?;
         Some(match &app.layout.view(id)?.content {
             ViewContent::Table(table) => ViewRef::Table(table.read(app.context.document())),
-            ViewContent::Form(form) => ViewRef::Form(form.read(app.context.document().store())),
+            ViewContent::Form(form) => {
+                let read_only = shows_read_only(&app.context, form);
+                ViewRef::Form(
+                    form.read(app.context.document().store())
+                        .read_only(read_only),
+                )
+            }
             ViewContent::Tree(tree) => ViewRef::Tree(tree.read(app.context.document())),
             ViewContent::Empty => ViewRef::Empty,
         })
@@ -1009,7 +1016,8 @@ impl AppState {
                 if let Some(node) = layout.view_mut(&view)
                     && let ViewContent::Form(form) = &mut node.content
                 {
-                    form.apply(intent, context.document_mut());
+                    let read_only = shows_read_only(context, form);
+                    form.apply(intent, read_only, context.document_mut());
                 }
             }
             Intent::Table { view, intent } => {
@@ -1251,6 +1259,8 @@ mod feature_tests;
 #[cfg(test)]
 mod language_tests;
 #[cfg(test)]
+mod links_tests;
+#[cfg(test)]
 mod model_editor_tests;
 #[cfg(test)]
 mod saving_tests;
@@ -1260,3 +1270,11 @@ mod session_tests;
 mod test_support;
 #[cfg(test)]
 mod tests;
+
+/// `true` if the form `form` shows an object of a source in read-only mode: none of its fields
+/// can be edited, and an intent that would change one is ignored.
+fn shows_read_only(context: &AppContext, form: &form::FormView) -> bool {
+    form.read(context.document().store())
+        .object()
+        .is_some_and(|obj| context.is_read_only(obj))
+}

@@ -1,12 +1,11 @@
-//! The model file format (`*.model.json`, format 0.2), as read by serde.
+//! The model file format (`*.model.json`, format 0.3), as read by serde.
 //!
 //! These structs mirror the file one to one; `compile.rs` turns them into a [`Model`].
 //! `deny_unknown_fields` rejects a misspelt key (serde_json's error then names the key, with its
 //! line and column), and `rename_all = "camelCase"` maps `lowerBound` to `lower_bound`.
 //!
-//! Some keys are read but not used yet (`defaultValue`, `identifier`, `refersTo`,
-//! `constraints`, and the restrictions of data types): a file valid today stays valid when they
-//! start to be used.
+//! Some keys are read but not used yet (`defaultValue`, `constraints`, and the restrictions of
+//! data types): a file valid today stays valid when they start to be used.
 //!
 //! [`Model`]: super::Model
 
@@ -82,15 +81,14 @@ pub struct AttributeDef {
     /// The unit of the values (`m`, `kg`…), shown after the label in the headers of tables.
     #[serde(default)]
     pub unit: Option<String>,
-    /// Not used yet.
+    /// `true` for the attribute that identifies an object of the class: a non-containment
+    /// reference to the class designates its target by this value.
     #[serde(default)]
     pub identifier: bool,
-    /// Not used yet.
-    #[serde(default)]
-    pub refers_to: Option<String>,
 }
 
-/// A containment reference: the children belong to the object that holds the reference.
+/// A reference: by default a containment reference, whose children belong to the object that
+/// holds it; with `containment: false`, it designates objects without containing them.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -103,6 +101,10 @@ pub struct ReferenceDef {
     /// 1 for a single reference, -1 (unbounded) or more than 1 for a list.
     #[serde(default = "one")]
     pub upper_bound: i32,
+    /// `true` (the default) if the reference contains its objects; `false` if it designates
+    /// them by the value of their identifier attribute, written in the data file.
+    #[serde(default = "yes")]
+    pub containment: bool,
 }
 
 /// An enum: an ordered list of literals.
@@ -173,6 +175,11 @@ fn one() -> i32 {
     1
 }
 
+/// Default of `containment`: a reference contains its objects unless it says otherwise.
+fn yes() -> bool {
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -194,10 +201,34 @@ mod tests {
         assert_eq!(package.enums[0].literals.len(), 5);
     }
 
+    /// Scenario "Contenance par défaut", read from the file.
+    #[test]
+    fn references_contain_by_default() {
+        let file = ModelFile::parse(&example("annuaire/annuaire.model.json")).expect("parse");
+        let package = &file.packages[0];
+        assert!(package.classes[0].references[0].containment);
+        assert!(package.classes[1].references[0].containment);
+        let text = r#"{ "formatVersion": "0.3", "packages": [ { "name": "p", "classes": [
+            { "name": "A", "references": [
+                { "name": "r", "type": "A", "containment": false } ] } ] } ] }"#;
+        let file = ModelFile::parse(text).expect("parse");
+        assert!(!file.packages[0].classes[0].references[0].containment);
+    }
+
+    /// Scenario "Clé `refersTo`": the key of format 0.2 is unknown.
+    #[test]
+    fn refers_to_is_rejected() {
+        let text = r#"{ "formatVersion": "0.3", "packages": [ { "name": "p", "classes": [
+            { "name": "A", "attributes": [
+                { "name": "a", "type": "String", "refersTo": "A" } ] } ] } ] }"#;
+        let error = ModelFile::parse(text).expect_err("refersTo");
+        assert!(error.to_string().contains("refersTo"), "{error}");
+    }
+
     /// Scenario "Clé inconnue dans un fichier de modèle".
     #[test]
     fn misspelt_key_is_rejected_and_named() {
-        let text = r#"{ "formatVersion": "0.2", "packages": [ { "name": "p", "classes": [
+        let text = r#"{ "formatVersion": "0.3", "packages": [ { "name": "p", "classes": [
             { "name": "A", "atributes": [] } ] } ] }"#;
         let error = ModelFile::parse(text).expect_err("unknown key");
         assert!(error.to_string().contains("atributes"), "{error}");
@@ -206,7 +237,7 @@ mod tests {
     /// Scenario "Énuméré avec un type de base".
     #[test]
     fn enum_with_a_base_type_is_rejected() {
-        let text = r#"{ "formatVersion": "0.2", "packages": [ { "name": "p", "enums": [
+        let text = r#"{ "formatVersion": "0.3", "packages": [ { "name": "p", "enums": [
             { "name": "E", "baseType": "String", "literals": [] } ] } ] }"#;
         let error = ModelFile::parse(text).expect_err("baseType");
         assert!(error.to_string().contains("`baseType`"), "{error}");
@@ -215,7 +246,7 @@ mod tests {
     /// The literals of an enum are objects, and optional.
     #[test]
     fn literals_are_objects() {
-        let text = r#"{ "formatVersion": "0.2", "packages": [ { "name": "p", "enums": [
+        let text = r#"{ "formatVersion": "0.3", "packages": [ { "name": "p", "enums": [
             { "name": "E", "literals": [ { "name": "A" }, { "name": "B" } ] },
             { "name": "Empty" } ] } ] }"#;
         let file = ModelFile::parse(text).expect("parse");
@@ -230,7 +261,7 @@ mod tests {
     fn severity_of_a_constraint() {
         let constraint = |severity: &str| {
             format!(
-                r#"{{ "formatVersion": "0.2", "packages": [ {{ "name": "p", "classes": [
+                r#"{{ "formatVersion": "0.3", "packages": [ {{ "name": "p", "classes": [
                 {{ "name": "A", "constraints": [
                     {{ "name": "c", "severity": "{severity}", "expression": "true" }} ] }} ] }} ] }}"#
             )

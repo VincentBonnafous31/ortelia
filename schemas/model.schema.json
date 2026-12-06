@@ -136,17 +136,9 @@
           "default": null
         },
         "identifier": {
-          "description": "Not used yet.",
+          "description": "`true` for the attribute that identifies an object of the class: a non-containment\nreference to the class designates its target by this value.",
           "type": "boolean",
           "default": false
-        },
-        "refersTo": {
-          "description": "Not used yet.",
-          "type": [
-            "string",
-            "null"
-          ],
-          "default": null
         }
       },
       "additionalProperties": false,
@@ -156,7 +148,7 @@
       ]
     },
     "ReferenceDef": {
-      "description": "A containment reference: the children belong to the object that holds the reference.",
+      "description": "A reference: by default a containment reference, whose children belong to the object that\nholds it; with `containment: false`, it designates objects without containing them.",
       "type": "object",
       "properties": {
         "name": {
@@ -175,6 +167,11 @@
           "type": "integer",
           "format": "int32",
           "default": 1
+        },
+        "containment": {
+          "description": "`true` (the default) if the reference contains its objects; `false` if it designates\nthem by the value of their identifier attribute, written in the data file.",
+          "type": "boolean",
+          "default": true
         }
       },
       "additionalProperties": false,

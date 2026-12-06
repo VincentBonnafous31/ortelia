@@ -288,6 +288,45 @@ impl Builder {
         self.set(attr, Value::Bool(value), || value.to_string());
     }
 
+    /// Records the identifier of the target of a non-containment reference of the current
+    /// object: the single reference takes it, a list adds it at its end. The reference stays
+    /// unresolved until the document resolves its links ([`Document::resolve_links`]).
+    ///
+    /// [`Document::resolve_links`]: crate::document::Document::resolve_links
+    ///
+    /// # Panics
+    /// If the current frame is not an object, or the reference contains its objects.
+    pub fn add_link(&mut self, reference: RefId, identifier: &str) {
+        let Some(Frame::Object { id, .. }) = self.stack.last() else {
+            panic!("no current object");
+        };
+        self.store.add_unresolved(*id, reference, identifier);
+    }
+
+    /// Records that the value of a non-containment reference of the current object has another
+    /// kind than `expected` (a text, or an array of texts): its path ends with the reference,
+    /// and the position in the array for an element (`position`).
+    pub fn report_wrong_link(
+        &mut self,
+        reference: RefId,
+        expected: Structure,
+        position: Option<usize>,
+    ) {
+        if self.errors.count() {
+            let mut path = self.path();
+            let name = self.model().reference(reference).name().to_owned();
+            path.0.push(PathSegment::Name(name));
+            if let Some(position) = position {
+                path.0.push(PathSegment::Index(position));
+            }
+            self.errors.kept.push(LoadError {
+                path,
+                kind: LoadErrorKind::WrongStructure { expected },
+                value: None,
+            });
+        }
+    }
+
     /// A null value: the attribute stays unset.
     pub fn set_null(&mut self, attr: AttrId) {
         self.set(attr, Value::Unset, String::new);
@@ -493,6 +532,11 @@ pub struct Diagnostic {
 pub enum DiagnosticKind {
     /// A required attribute has no value.
     MissingRequired { attribute: String },
+    /// A non-containment reference whose identifier no object of the `target` class (or of
+    /// a subclass) carries. The identifier is a value of the data: never in the log.
+    UnresolvedReference { target: String, identifier: String },
+    /// A non-containment reference whose identifier several objects carry.
+    AmbiguousReference { target: String, identifier: String },
 }
 
 impl fmt::Display for Diagnostic {
@@ -505,6 +549,20 @@ impl fmt::Display for Diagnostic {
                     self.path
                 )
             }
+            DiagnosticKind::UnresolvedReference { target, .. } => {
+                write!(
+                    f,
+                    "{}: no object of class `{target}` has this identifier",
+                    self.path
+                )
+            }
+            DiagnosticKind::AmbiguousReference { target, .. } => {
+                write!(
+                    f,
+                    "{}: several objects of class `{target}` have this identifier",
+                    self.path
+                )
+            }
         }
     }
 }
@@ -514,6 +572,16 @@ impl ToUserMessage for Diagnostic {
         let detail = match &self.kind {
             DiagnosticKind::MissingRequired { attribute } => {
                 UserMessage::new("data-missing-required").text("attribute", attribute)
+            }
+            DiagnosticKind::UnresolvedReference { target, identifier } => {
+                UserMessage::new("data-unresolved-reference")
+                    .text("target", target)
+                    .text("identifier", identifier)
+            }
+            DiagnosticKind::AmbiguousReference { target, identifier } => {
+                UserMessage::new("data-ambiguous-reference")
+                    .text("target", target)
+                    .text("identifier", identifier)
             }
         };
         UserMessage::new("data-located")
@@ -624,6 +692,8 @@ impl ToUserMessage for LoadErrorKind {
                 Structure::ArrayOfObjects => "data-expected-array-of-objects",
                 Structure::Object => "data-expected-object",
                 Structure::ClassName => "data-expected-class-name",
+                Structure::Text => "data-expected-text",
+                Structure::ArrayOfTexts => "data-expected-array-of-texts",
             }),
             LoadErrorKind::Io { kind, message } => io_message(*kind, message),
         }
@@ -705,6 +775,11 @@ pub enum Structure {
     Object,
     /// The name of a class: the value of `_type_`.
     ClassName,
+    /// A text: the identifier of the target of a single non-containment reference.
+    Text,
+    /// An array of texts: the identifiers of the targets of a list of non-containment
+    /// references.
+    ArrayOfTexts,
 }
 
 impl fmt::Display for Structure {
@@ -713,6 +788,8 @@ impl fmt::Display for Structure {
             Structure::ArrayOfObjects => "an array of objects",
             Structure::Object => "an object",
             Structure::ClassName => "a class name",
+            Structure::Text => "a text",
+            Structure::ArrayOfTexts => "an array of texts",
         })
     }
 }

@@ -5,7 +5,7 @@
 //! created: the missing keys are gathered there, once each, and logged at the `WARN` level.
 //! They are names of the configuration, not data of the user.
 
-use ortelia_config::{CheckedFeature, Labels};
+use ortelia_config::{CheckedFeature, Labels, Shown};
 use ortelia_model::document::OwnedValue;
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, EnumId, Model};
 use tracing::warn;
@@ -34,6 +34,18 @@ impl<'a> LabelLookup<'a> {
     /// the key of `class`.
     pub fn attribute(&mut self, class: ClassId, attr: AttrId) -> String {
         let name = self.model.attribute(attr).name();
+        self.feature(class, name, attr.owner())
+    }
+
+    /// The label of a value shown for the objects of `class`: that of its attribute, or of its
+    /// non-containment reference, looked up in the same way.
+    pub fn shown(&mut self, class: ClassId, shown: Shown) -> String {
+        self.feature(class, shown.name(self.model), shown.owner())
+    }
+
+    /// The label of the feature `name` of `owner`, for the objects of `class`, a subclass of
+    /// `owner`: `Class.name` of `class` or of the nearest ancestor that has one, up to `owner`.
+    fn feature(&mut self, class: ClassId, name: &str, owner_class: ClassId) -> String {
         let shown = self.model.class(class);
         // The class itself, then its ancestors, nearest first, until the declaring class.
         let owners = std::iter::once(class).chain(shown.ancestors());
@@ -42,7 +54,7 @@ impl<'a> LabelLookup<'a> {
             if let Some(text) = self.labels.text(self.lang, &key) {
                 return text.to_owned();
             }
-            if owner == attr.owner() {
+            if owner == owner_class {
                 break;
             }
         }
@@ -125,7 +137,7 @@ mod tests {
     use ortelia_model::metamodel::ModelFile;
 
     /// `Employe` inherits from `Personne`.
-    const MODEL: &str = r#"{ "formatVersion": "0.2", "packages": [ { "name": "p",
+    const MODEL: &str = r#"{ "formatVersion": "0.3", "packages": [ { "name": "p",
         "classes": [
           { "name": "Racine", "references": [
               { "name": "employes", "type": "Employe", "upperBound": -1 } ] },
@@ -142,7 +154,7 @@ mod tests {
     /// The labels of an `app.json` with the given groups.
     fn labels(model: &Model, groups: &str) -> Labels {
         let text = format!(
-            r#"{{ "formatVersion": "0.13", "id": "a", "name": "A", "languages": ["fr", "en"],
+            r#"{{ "formatVersion": "0.14", "id": "a", "name": "A", "languages": ["fr", "en"],
                  "labels": {groups},
                  "model": {{ "files": [], "root": "Racine" }},
                  "window": {{ "content": {{ "_type_": "View", "id": "v",

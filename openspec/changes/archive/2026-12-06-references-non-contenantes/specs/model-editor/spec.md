@@ -1,0 +1,118 @@
+## ADDED Requirements
+
+### Requirement: Types de base de l'éditeur
+L'éditeur SHALL fournir les types de base `String`, `Int`, `Float`, `Boolean`, `Date` et `DateTime` comme des objets `BaseType`, dans cet ordre, lus de `examples/model-editor/base-types.json` par la source en lecture seule `types-de-base`. Le type d'un attribut et le type de base d'un type de donnée désignent ainsi un type de base, un type de donnée ou un énuméré du modèle.
+
+#### Scenario: Types de base dans l'arbre
+- **WHEN** on ouvre `examples/model-editor`
+- **THEN** sous le nœud `Types de base`, l'arbre montre `Type de base : String`, `Type de base : Int`, `Type de base : Float`, `Type de base : Boolean`, `Type de base : Date` et `Type de base : DateTime`, chacun avec l'icône `type-de-base`
+
+#### Scenario: Type d'un attribut
+- **WHEN** on ouvre `examples/model-editor`, et que l'on lit la référence `type` de l'attribut `taille` de `Personne`
+- **THEN** elle désigne le type de base `Float`
+
+### Requirement: Renommage suivi à l'enregistrement
+Renommer dans l'éditeur un objet désigné par d'autres (une classe, un type de donnée, un énuméré) SHALL mettre à jour, dans les libellés et dans le fichier enregistré, toutes les références qui le désignent.
+
+#### Scenario: Classe `Personne` renommée
+- **WHEN** sur une copie de `examples` dans un dossier temporaire, on sélectionne `Classe : Personne`, remplace son nom par `Individu`, applique, puis enregistre
+- **THEN** le nœud de la référence d'`Annuaire` devient `Référence personnes : Individu`, et dans le fichier de modèle enregistré, la référence `personnes` d'`Annuaire` a `"type": "Individu"` ; le fichier se compile comme un modèle
+
+#### Scenario: Énuméré renommé
+- **WHEN** sur une copie de `examples`, on renomme l'énuméré `SituationFamiliale` en `Situation`, applique, puis enregistre
+- **THEN** dans le fichier de modèle enregistré, l'attribut `situation` de `Personne` a `"type": "Situation"`
+
+## MODIFIED Requirements
+
+### Requirement: Application de l'éditeur de modèles
+`examples/model-editor/app.json` SHALL décrire une application dont le modèle est le métamodèle avec les classes de l'éditeur (`metamodel.model.json` et `editor.model.json`), de racine `Workspace`, avec deux sources au format `json` : `modele`, qui lit `../annuaire/annuaire.model.json` dans la branche `/model`, et `types-de-base`, en lecture seule, qui lit `base-types.json` dans la branche `/baseTypes/types`. Ouverte sans état de session, elle SHALL s'ouvrir sans erreur, sans avertissement ni diagnostic, dans chacune de ses langues, `fr` et `en`.
+
+#### Scenario: Ouverture en français
+- **WHEN** on ouvre `examples/model-editor`, sans état de session
+- **THEN** l'application s'ouvre sans erreur, sans avertissement ni diagnostic, la langue courante est `fr`, et la fenêtre a pour titre `Éditeur de modèles`
+
+#### Scenario: Ouverture en anglais
+- **WHEN** on ouvre `examples/model-editor`, puis que la langue courante passe à `en`
+- **THEN** il n'y a toujours aucun avertissement, et la fenêtre a pour titre `Model editor`
+
+### Requirement: Version du format non modifiable
+Le champ de la version du format d'un modèle (`Model.formatVersion`) SHALL être non modifiable dans l'éditeur (voir `form-editing`).
+
+#### Scenario: Racine sélectionnée
+- **WHEN** on clique sur le nœud `Modèle`
+- **THEN** le champ `Version du format` vaut `0.3` et il est désactivé, alors que le formulaire montre un objet
+
+### Requirement: Disposition de l'éditeur
+La fenêtre de l'éditeur SHALL être partagée entre la vue arbre `arbre`, à gauche, qui part de la racine avec trois niveaux dépliés, et la vue formulaire `proprietes`, à droite, sans classe déclarée.
+
+#### Scenario: Deux vues
+- **WHEN** on ouvre `examples/model-editor`
+- **THEN** la fenêtre montre la vue arbre `arbre` à gauche et la vue formulaire `proprietes` à droite, sans objet montré
+
+### Requirement: Arbre du modèle édité
+Chaque nœud de l'arbre de l'éditeur SHALL dire le genre de son objet par son libellé : l'espace de travail `Espace de travail`, le modèle `Modèle`, le groupe des types de base `Types de base`, un type de base `Type de base : <nom>`, un package `Package : <nom>`, une classe `Classe : <nom>`, un énuméré `Énuméré : <nom>`, un type de donnée `Type de donnée : <nom>`, un attribut `Attribut <nom> : <type>`, une référence `Référence <nom> : <type>`, une contrainte `Contrainte : <nom>`, un littéral par son nom. Sous l'espace de travail, l'arbre montre le modèle, puis les types de base.
+
+#### Scenario: Deux premiers niveaux
+- **WHEN** on ouvre `examples/model-editor`
+- **THEN** sous `Modèle`, l'arbre montre `Package : annuaire`, puis sous lui `Classe : Racine`, `Classe : Annuaire`, `Classe : Personne`, `Énuméré : SituationFamiliale` et `Type de donnée : TexteLong`, repliés
+
+#### Scenario: Espace de travail et types de base
+- **WHEN** on ouvre `examples/model-editor`
+- **THEN** l'arbre montre, dans l'ordre : `Espace de travail`, `Modèle` et sa branche, puis `Types de base` et ses six types de base
+
+#### Scenario: Attributs et références
+- **WHEN** on déplie `Classe : Personne` et `Classe : Annuaire`
+- **THEN** sous `Classe : Personne`, le premier enfant est `Attribut nom : String`, et sous `Classe : Annuaire`, l'unique enfant est `Référence personnes : Personne`
+
+#### Scenario: Libellés en anglais
+- **WHEN** la langue courante passe à `en`
+- **THEN** le premier nœud est `Workspace`, le nœud du package est `Package: annuaire`, celui de la classe `Personne` est `Class: Personne`, et celui du type `String` est `Base type: String`
+
+### Requirement: Formulaire de l'objet sélectionné
+L'arbre SHALL envoyer sa sélection sur le canal `selection`, que le formulaire reçoit : le formulaire SHALL montrer l'objet sélectionné seul, dans le formulaire déduit de sa classe réelle. Les champs des références non contenantes (super-classe, type) sont non modifiables (voir `object-references`).
+
+#### Scenario: Classe sélectionnée
+- **WHEN** on clique sur le nœud `Classe : Personne`
+- **THEN** le formulaire montre les champs `Nom`, `Abstraite` et `Super-classe`, le champ `Nom` vaut `Personne`, et le champ `Super-classe`, vide, est désactivé
+
+#### Scenario: Référence sélectionnée
+- **WHEN** on clique sur le nœud `Référence personnes : Personne`
+- **THEN** le formulaire montre les champs de `Feature` puis ceux de `Reference` : `Nom` vaut `personnes`, `Borne supérieure` vaut `*`, et `Type`, désactivé, vaut `Personne`
+
+### Requirement: Créer et supprimer dans l'arbre
+Le menu contextuel de l'arbre SHALL proposer, pour l'objet sélectionné seul, les créations que sa classe permet et la suppression : sous le modèle, un package ; sous un package, un package, une classe, un énuméré, un type de donnée ; sous une classe, un attribut, une référence, une contrainte ; sous un énuméré, un littéral. L'espace de travail, le modèle, le groupe des types de base et les types de base MUST NOT être supprimables, et aucune création n'est proposée sous l'espace de travail, le groupe des types de base ou un type de base.
+
+#### Scenario: Menu d'une classe
+- **WHEN** on fait un clic droit sur le nœud `Classe : Personne`
+- **THEN** le menu propose `Nouvel attribut`, `Nouvelle référence`, `Nouvelle contrainte` puis `Supprimer`
+
+#### Scenario: Menu de la racine
+- **WHEN** on fait un clic droit sur le nœud `Espace de travail`
+- **THEN** aucun menu ne s'ouvre
+
+#### Scenario: Menu du modèle
+- **WHEN** on fait un clic droit sur le nœud `Modèle`
+- **THEN** le menu ne propose que `Nouveau package`
+
+#### Scenario: Pas de menu sur un type de base
+- **WHEN** on fait un clic droit sur le nœud `Type de base : String`
+- **THEN** aucun menu ne s'ouvre
+
+### Requirement: Icônes de l'arbre de l'éditeur
+Chaque nœud de l'arbre de l'éditeur SHALL montrer une icône selon le genre de son objet : `espace` pour l'espace de travail, `modele` pour le modèle, `types-de-base` pour le groupe des types de base, `type-de-base` pour un type de base, `package` pour un package, `classe` pour une classe concrète et `classe-abstraite` pour une classe abstraite, `enumere` pour un énuméré, `type-de-donnee` pour un type de donnée, `attribut` pour un attribut, `reference` pour une référence, `contrainte` pour une contrainte, `litteral` pour un littéral. Un attribut ou une référence dont la borne supérieure vaut -1 ou dépasse 1 SHALL porter la décoration `multiple` (une `*`), en bas à droite. Les icônes sont des fichiers SVG de `examples/model-editor/icons/`, dessinés pour Ortelia.
+
+#### Scenario: Genres distingués
+- **WHEN** on ouvre `examples/model-editor`
+- **THEN** les lignes `Espace de travail`, `Modèle`, `Package : annuaire`, `Classe : Personne`, `Énuméré : SituationFamiliale`, `Type de donnée : TexteLong`, `Types de base` et `Type de base : String` ont les icônes `espace`, `modele`, `package`, `classe`, `enumere`, `type-de-donnee`, `types-de-base` et `type-de-base`
+
+#### Scenario: Référence multiple et attribut simple
+- **WHEN** on déplie `Classe : Annuaire` et `Classe : Personne`
+- **THEN** la ligne `Référence personnes : Personne` a l'icône `reference` décorée de `multiple`, et la ligne `Attribut nom : String` l'icône `attribut` sans décoration
+
+#### Scenario: Classe rendue abstraite
+- **WHEN** on sélectionne `Classe : Personne`, coche `Abstraite` puis applique
+- **THEN** la ligne `Classe : Personne` a l'icône `classe-abstraite`
+
+#### Scenario: Littéral
+- **WHEN** on déplie `Énuméré : SituationFamiliale`
+- **THEN** la ligne `CELIBATAIRE` a l'icône `litteral`

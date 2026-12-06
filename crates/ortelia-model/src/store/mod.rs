@@ -15,10 +15,18 @@
 //! then references. One allocation per object; deleting an object frees its block. Texts live
 //! in the string arena ([`StringArena`]), dates are encoded by [`value`](crate::value).
 //!
+//! A non-containment reference holds links: the identifier of the designated object, or, before
+//! it is resolved or once its target is deleted, the text of the identifier read (an
+//! *unresolved* reference, like a proxy of EMF). A link never contains its target: the walks of
+//! the containment tree ignore them.
+//!
 //! This layout was chosen by the S1 trial (`docs/essais/s1-stockage.md`), against a heap of
 //! contiguous records: it is faster to navigate, at the cost of more memory.
 
 mod absorb;
+mod links;
+
+pub use links::{UnresolvedKind, UnresolvedLink};
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -139,6 +147,34 @@ enum Slot {
     One(Option<ObjectId>),
     /// A list: its number in the list table, created with the first child.
     Many(Option<u32>),
+    /// A single non-containment reference, empty.
+    NoLink,
+    /// A single non-containment reference to an object.
+    Link(ObjectId),
+    /// A single non-containment reference not resolved: the identifier read, in the arena.
+    Unresolved(StrRef),
+    /// A list of non-containment references: its number in the link list table, created
+    /// with the first link. Separate variants rather than an `Option<Link>`, which would not
+    /// fit in 16 bytes.
+    Links(Option<u32>),
+}
+
+/// An element of a list of non-containment references.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Link {
+    Object(ObjectId),
+    Unresolved(StrRef),
+}
+
+/// The content of a non-containment reference, as read: a link to an object, or the identifier
+/// of an unresolved reference, borrowed from the store.
+///
+/// Like a `std::variant<ObjectId, std::string_view>` in C++, but the lifetime `'a` makes the
+/// compiler refuse to read the text after a modification of the store.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkRef<'a> {
+    Object(ObjectId),
+    Unresolved(&'a str),
 }
 
 /// An object.
@@ -162,6 +198,8 @@ pub struct Store {
     /// Indexed by [`ObjectId`]; `None` once deleted.
     objects: Vec<Option<Entry>>,
     lists: Vec<Vec<ObjectId>>,
+    /// The lists of non-containment references, numbered like `lists`.
+    link_lists: Vec<Vec<Link>>,
     strings: StringArena,
     root: Option<ObjectId>,
 }
@@ -169,26 +207,29 @@ pub struct Store {
 impl Store {
     /// An empty store for the objects of `model`.
     pub fn new(model: Arc<Model>) -> Store {
-        let templates = model
-            .classes()
-            .iter()
-            .map(|class| {
-                let attributes = class.attributes().iter().map(|_| Slot::Unset);
-                let references = class.references().iter().map(|r| {
-                    if r.is_many() {
-                        Slot::Many(None)
-                    } else {
-                        Slot::One(None)
-                    }
-                });
-                attributes.chain(references).collect()
-            })
-            .collect();
+        let templates =
+            model
+                .classes()
+                .iter()
+                .map(|class| {
+                    let attributes = class.attributes().iter().map(|_| Slot::Unset);
+                    let references = class.references().iter().map(|r| {
+                        match (r.is_containment(), r.is_many()) {
+                            (true, true) => Slot::Many(None),
+                            (true, false) => Slot::One(None),
+                            (false, true) => Slot::Links(None),
+                            (false, false) => Slot::NoLink,
+                        }
+                    });
+                    attributes.chain(references).collect()
+                })
+                .collect();
         Store {
             model,
             templates,
             objects: Vec::new(),
             lists: Vec::new(),
+            link_lists: Vec::new(),
             strings: StringArena::new(),
             root: None,
         }
@@ -285,7 +326,104 @@ impl Store {
             Slot::One(Some(child)) => std::slice::from_ref(child),
             Slot::Many(Some(list)) => &self.lists[*list as usize],
             Slot::One(None) | Slot::Many(None) => &[],
-            _ => unreachable!("reference slot holds an attribute value"),
+            _ => unreachable!("not a containment reference"),
+        }
+    }
+
+    /// The content of a single non-containment reference: a link, an unresolved identifier,
+    /// or `None` if it is empty.
+    ///
+    /// # Panics
+    /// If the reference is a containment reference or a list: a programming error.
+    pub fn link(&self, obj: ObjectId, reference: RefId) -> Option<LinkRef<'_>> {
+        let entry = self.entry(obj);
+        match entry.slots[self.ref_slot(entry.class, reference)] {
+            Slot::NoLink => None,
+            Slot::Link(target) => Some(LinkRef::Object(target)),
+            Slot::Unresolved(text) => Some(LinkRef::Unresolved(self.strings.get(text))),
+            _ => unreachable!("not a single non-containment reference"),
+        }
+    }
+
+    /// The content of a non-containment reference, single or list, in order: zero or one
+    /// element for a single reference.
+    ///
+    /// # Panics
+    /// If the reference is a containment reference: a programming error.
+    pub fn links(&self, obj: ObjectId, reference: RefId) -> Vec<LinkRef<'_>> {
+        let entry = self.entry(obj);
+        match entry.slots[self.ref_slot(entry.class, reference)] {
+            Slot::Links(None) => Vec::new(),
+            Slot::Links(Some(list)) => self.link_lists[list as usize]
+                .iter()
+                .map(|link| self.link_ref(*link))
+                .collect(),
+            _ => self.link(obj, reference).into_iter().collect(),
+        }
+    }
+
+    /// `true` if a non-containment reference of `obj` designates at least one object, or keeps
+    /// an identifier: [`Store::links`] without building the list.
+    ///
+    /// # Panics
+    /// If the reference is a containment reference: a programming error.
+    pub fn has_links(&self, obj: ObjectId, reference: RefId) -> bool {
+        let entry = self.entry(obj);
+        match entry.slots[self.ref_slot(entry.class, reference)] {
+            Slot::Links(None) => false,
+            Slot::Links(Some(list)) => !self.link_lists[list as usize].is_empty(),
+            _ => self.link(obj, reference).is_some(),
+        }
+    }
+
+    fn link_ref(&self, link: Link) -> LinkRef<'_> {
+        match link {
+            Link::Object(target) => LinkRef::Object(target),
+            Link::Unresolved(text) => LinkRef::Unresolved(self.strings.get(text)),
+        }
+    }
+
+    /// Sets a single non-containment reference to an unresolved identifier, or adds one at the
+    /// end of a list: the builder records the identifiers read, resolved once every source is
+    /// read.
+    ///
+    /// # Panics
+    /// If the reference is a containment reference.
+    pub(crate) fn add_unresolved(&mut self, obj: ObjectId, reference: RefId, identifier: &str) {
+        let slot_index = self.ref_slot(self.entry(obj).class, reference);
+        let text = self.strings.push(identifier);
+        self.add_link(obj, slot_index, Link::Unresolved(text));
+    }
+
+    /// Sets a single non-containment reference to a link to `target`, or adds the link at the
+    /// end of a list.
+    ///
+    /// # Panics
+    /// If the reference is a containment reference, or `target` does not exist.
+    // Only the tests set a link directly for now; the choice of a target by the user will.
+    #[cfg(test)]
+    pub(crate) fn add_link_to(&mut self, obj: ObjectId, reference: RefId, target: ObjectId) {
+        assert!(self.is_alive(target), "link to a deleted object");
+        let slot_index = self.ref_slot(self.entry(obj).class, reference);
+        self.add_link(obj, slot_index, Link::Object(target));
+    }
+
+    /// Sets a single non-containment reference, or adds a link at the end of a list.
+    fn add_link(&mut self, obj: ObjectId, slot_index: usize, link: Link) {
+        match self.entry(obj).slots[slot_index] {
+            Slot::NoLink | Slot::Link(_) | Slot::Unresolved(_) => {
+                self.entry_mut(obj).slots[slot_index] = match link {
+                    Link::Object(target) => Slot::Link(target),
+                    Link::Unresolved(text) => Slot::Unresolved(text),
+                };
+            }
+            Slot::Links(Some(list)) => self.link_lists[list as usize].push(link),
+            Slot::Links(None) => {
+                let list = u32::try_from(self.link_lists.len()).expect("too many lists");
+                self.link_lists.push(vec![link]);
+                self.entry_mut(obj).slots[slot_index] = Slot::Links(Some(list));
+            }
+            _ => unreachable!("not a non-containment reference"),
         }
     }
 
@@ -301,7 +439,7 @@ impl Store {
             Slot::Enum(v) => Value::Enum(v),
             Slot::Date(code) => Value::Date(decode_date(code)),
             Slot::DateTime(code) => Value::DateTime(decode_datetime(code)),
-            Slot::One(_) | Slot::Many(_) => unreachable!("attribute slot holds a reference"),
+            _ => unreachable!("attribute slot holds a reference"),
         }
     }
 
@@ -338,6 +476,7 @@ impl Store {
     /// If the object does not exist, or is the root: the [`Document`](crate::Document) refuses
     /// the root before calling.
     pub(crate) fn delete(&mut self, obj: ObjectId) -> (ObjectId, RefId, usize) {
+        self.unlink_deleted(&[obj]);
         // Remove the object from its container.
         let (parent, reference) = self.entry(obj).container.expect("cannot delete the root");
         let slot_index = self.ref_slot(self.entry(parent).class, reference);
@@ -418,6 +557,8 @@ impl Store {
             });
         }
 
+        let doomed: Vec<ObjectId> = heads.iter().map(|&(obj, _, _)| obj).collect();
+        self.unlink_deleted(&doomed);
         let mut deleted = Vec::with_capacity(heads.len());
         for (obj, parent, reference) in heads {
             self.free_subtree(obj);
@@ -474,6 +615,10 @@ impl Store {
                     Slot::One(Some(child)) => stack.push(child),
                     Slot::Many(Some(list)) => {
                         stack.extend(std::mem::take(&mut self.lists[list as usize]));
+                    }
+                    // Frees the links of the object; their targets stay.
+                    Slot::Links(Some(list)) => {
+                        drop(std::mem::take(&mut self.link_lists[list as usize]));
                     }
                     _ => {}
                 }

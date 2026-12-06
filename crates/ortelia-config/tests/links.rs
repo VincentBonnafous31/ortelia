@@ -1,0 +1,264 @@
+//! Tests of the non-containment references in `app.json` (specification `app-config`,
+//! requirements « Référence non contenante montrée par une présentation » and « Contenance
+//! exigée », and `conditions`): on a small model shaped like the metamodel, where a `Class` has
+//! a `superClass` and an `Attribute` a `type`, both non-containment references to a class.
+
+use std::sync::Arc;
+
+use ortelia_config::{
+    AppFile, CheckedApp, CheckedCondition, CheckedElement, CheckedLabel, CheckedPiece,
+    CheckedWidget, ConfigError, Shown,
+};
+use ortelia_model::metamodel::{Model, ModelFile};
+use serde_json::{Value, json};
+
+const MODEL: &str = r#"{ "formatVersion": "0.3", "packages": [ { "name": "p", "classes": [
+    { "name": "Package", "references": [
+        { "name": "classes", "type": "Class", "upperBound": -1 } ] },
+    { "name": "Class",
+      "attributes": [
+        { "name": "name", "type": "String", "lowerBound": 1, "identifier": true },
+        { "name": "abstract", "type": "Boolean" } ],
+      "references": [
+        { "name": "superClass", "type": "Class", "containment": false },
+        { "name": "attributes", "type": "Attribute", "upperBound": -1 } ] },
+    { "name": "Attribute",
+      "attributes": [ { "name": "name", "type": "String", "lowerBound": 1 } ],
+      "references": [
+        { "name": "type", "type": "Class", "lowerBound": 1, "containment": false } ] } ] } ] }"#;
+
+fn model() -> Arc<Model> {
+    Arc::new(Model::compile(&[ModelFile::parse(MODEL).expect("parse")]).expect("compile"))
+}
+
+/// An application of root `Package`, with a source of the classes, a table of the classes, and
+/// the labels of the template `libelle.attribut`.
+fn app() -> Value {
+    json!({ "formatVersion": "0.14", "id": "m", "name": "M", "languages": ["fr"],
+        "labels": [ { "lang": "fr", "entries": [
+            { "key": "libelle.attribut", "text": "Attribut {name} : {type}" } ] } ],
+        "model": { "files": ["m.model.json"], "root": "Package" },
+        "sources": [ { "id": "s", "format": "json", "file": "s.json", "target": "/classes" } ],
+        "presentations": [],
+        "window": { "content": { "_type_": "View", "id": "v",
+            "widget": { "_type_": "Table", "data": "/classes" } } } })
+}
+
+/// The presentation of `class` in `app`, created if absent.
+fn presentation<'a>(app: &'a mut Value, class: &str) -> &'a mut Value {
+    let presentations = app["presentations"].as_array_mut().expect("presentations");
+    if !presentations.iter().any(|p| p["class"] == class) {
+        presentations.push(json!({ "class": class }));
+    }
+    presentations
+        .iter_mut()
+        .find(|p| p["class"] == class)
+        .expect("presentation")
+}
+
+fn check(app: &Value) -> Result<CheckedApp, Vec<ConfigError>> {
+    let file = AppFile::parse(&app.to_string()).unwrap_or_else(|e| panic!("{e}"));
+    file.check(&model())
+}
+
+/// The single error of the check of `app`; its message cites each of `cited`.
+fn single_error(app: &Value, cited: &[&str]) -> ConfigError {
+    let errors = check(app).expect_err("errors");
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    let error = errors.into_iter().next().expect("error");
+    let message = error.to_string();
+    for part in cited {
+        assert!(message.contains(part), "{part}: {message}");
+    }
+    error
+}
+
+/// A reference is shown wherever an attribute is: a label, a template, a column, a field with
+/// its default widget and with `TextField`, a condition `IsSet` (scenario « Référence
+/// renseignée » of `conditions`, and the template of the editor in a test model).
+#[test]
+fn reference_shown_by_a_presentation() {
+    let mut app = app();
+    *presentation(&mut app, "Class") = json!({ "class": "Class",
+        "label": { "path": "superClass" },
+        "table": { "columns": [ { "path": "name" }, { "path": "superClass" } ],
+                   "sort": [ { "path": "superClass" } ] },
+        "form": { "elements": [
+            { "_type_": "Field", "path": "superClass" },
+            { "_type_": "Field", "path": "superClass", "widget": { "_type_": "TextField" } } ] },
+        "icon": { "rules": [ { "when": { "_type_": "IsSet", "path": "superClass" },
+                               "icon": "classe" } ] } });
+    *presentation(&mut app, "Attribute") =
+        json!({ "class": "Attribute", "label": { "text": "libelle.attribut" } });
+    app["icons"] = json!([ { "id": "classe", "file": "classe.svg" } ]);
+    let checked = check(&app).unwrap_or_else(|e| panic!("{e:?}"));
+
+    let model = model();
+    let class = model.class_id("Class").expect("Class");
+    let attribute = model.class_id("Attribute").expect("Attribute");
+    let super_class = Shown::Link(
+        model
+            .class(class)
+            .reference("superClass")
+            .expect("superClass"),
+    );
+    let r#type = Shown::Link(model.class(attribute).reference("type").expect("type"));
+    let presentation = &checked.presentations[&class];
+    assert_eq!(presentation.label, Some(CheckedLabel::Value(super_class)));
+    let table = presentation.table.as_ref().expect("table");
+    assert_eq!(table.columns[1].shown, super_class);
+    assert_eq!(table.sort[0].0, super_class);
+    let form = presentation.form.as_ref().expect("form");
+    for element in &form.elements {
+        let CheckedElement::Field(field) = element else {
+            panic!("a field");
+        };
+        assert_eq!(
+            (field.shown, &field.widget),
+            (super_class, &CheckedWidget::TextField)
+        );
+    }
+    let icon = presentation.icon.as_ref().expect("icon");
+    assert_eq!(icon.rules[0].0, CheckedCondition::IsSet(super_class));
+    let Some(CheckedLabel::Template(template)) = &checked.presentations[&attribute].label else {
+        panic!("a template");
+    };
+    let pieces = template.by_language[0].as_ref().expect("text");
+    assert_eq!(pieces[3], CheckedPiece::Value(r#type));
+}
+
+/// Scenario « Case pour une référence ».
+#[test]
+fn check_box_for_a_reference() {
+    let mut app = app();
+    presentation(&mut app, "Class")["form"] = json!({ "elements": [
+        { "_type_": "Field", "path": "superClass", "widget": { "_type_": "CheckBox" } } ] });
+    let error = single_error(&app, &["superClass", "CheckBox"]);
+    assert!(
+        matches!(error, ConfigError::WidgetMismatch { .. }),
+        "{error:?}"
+    );
+}
+
+/// Scenario « Descripteur d'une référence ».
+#[test]
+fn feature_of_a_reference() {
+    let mut app = app();
+    presentation(&mut app, "Class")["features"] =
+        json!([ { "path": "superClass", "editable": false } ]);
+    assert_eq!(
+        single_error(&app, &["Class", "superClass"]),
+        ConfigError::FeatureReference {
+            class: "Class".into(),
+            path: "superClass".into()
+        }
+    );
+}
+
+/// Scenario « Cible qui traverse une référence non contenante », with the root `Class`.
+#[test]
+fn target_through_a_non_containment_reference() {
+    let mut app = app();
+    app["model"]["root"] = json!("Class");
+    app["sources"][0]["target"] = json!("/superClass");
+    app["window"]["content"]["widget"]["data"] = json!("/attributes");
+    assert_eq!(
+        single_error(&app, &["superClass"]),
+        ConfigError::NotContainment {
+            class: "Class".into(),
+            reference: "superClass".into()
+        }
+    );
+}
+
+/// The data of a view cannot go through a non-containment reference either.
+#[test]
+fn data_through_a_non_containment_reference() {
+    let mut app = app();
+    app["model"]["root"] = json!("Class");
+    app["sources"][0]["target"] = json!("/attributes");
+    app["window"]["content"]["widget"]["data"] = json!("/superClass/attributes");
+    assert_eq!(
+        single_error(&app, &["superClass"]),
+        ConfigError::NotContainment {
+            class: "Class".into(),
+            reference: "superClass".into()
+        }
+    );
+}
+
+/// Scenario « Enfant d'arbre non contenant ».
+#[test]
+fn non_containment_tree_child() {
+    let mut app = app();
+    presentation(&mut app, "Attribute")["tree"] =
+        json!({ "children": [ { "reference": "type" } ] });
+    assert_eq!(
+        single_error(&app, &["Attribute", "type"]),
+        ConfigError::NotContainment {
+            class: "Attribute".into(),
+            reference: "type".into()
+        }
+    );
+}
+
+/// A creation in a non-containment reference is refused.
+#[test]
+fn creation_in_a_non_containment_reference() {
+    let mut app = app();
+    app["actions"] = json!([ { "_type_": "Create", "id": "a", "label": "action.a",
+                               "owner": "Class", "reference": "superClass" } ]);
+    assert_eq!(
+        single_error(&app, &["Class", "superClass"]),
+        ConfigError::NotContainment {
+            class: "Class".into(),
+            reference: "superClass".into()
+        }
+    );
+}
+
+/// Scenario « Comparaison d'une référence ».
+#[test]
+fn comparison_of_a_reference() {
+    let mut app = app();
+    app["icons"] = json!([ { "id": "classe", "file": "classe.svg" } ]);
+    presentation(&mut app, "Class")["icon"] = json!({ "rules": [
+        { "when": { "_type_": "Compare", "path": "superClass", "op": "EQ", "value": "Feature" },
+          "icon": "classe" } ] });
+    assert_eq!(
+        single_error(&app, &["superClass"]),
+        ConfigError::ConditionReference {
+            class: "Class".into(),
+            location: "icon.rules[0].when".into(),
+            path: "superClass".into()
+        }
+    );
+}
+
+/// Scenarios « Sources de l'éditeur » and « Gabarit de l'éditeur »: `examples/model-editor/app.json`
+/// is checked against the metamodel and the classes of the editor; its template
+/// `libelle.attribut` cites `{type}`, a non-containment reference of `Attribute`.
+#[test]
+fn application_of_the_editor() {
+    let example = |path: &str| {
+        let path = format!(
+            "{}/../../examples/model-editor/{path}",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
+    };
+    let files: Vec<ModelFile> = ["metamodel.model.json", "editor.model.json"]
+        .iter()
+        .map(|path| ModelFile::parse(&example(path)).expect("parse"))
+        .collect();
+    let model = Arc::new(Model::compile(&files).expect("compile"));
+    let file = AppFile::parse(&example("app.json")).unwrap_or_else(|e| panic!("{e}"));
+    let checked = file.check(&model).unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
+    let sources: Vec<(&str, bool)> = checked
+        .sources
+        .iter()
+        .map(|s| (s.id.as_str(), s.read_only))
+        .collect();
+    assert_eq!(sources, [("modele", false), ("types-de-base", true)]);
+}

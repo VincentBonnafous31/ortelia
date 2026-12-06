@@ -50,6 +50,14 @@ pub(crate) fn check_features(
     for def in defs {
         let path = || def.path.clone();
         let Some(attr) = model.class(class).attribute(&def.path) else {
+            let reference = model.class(class).reference(&def.path);
+            if reference.is_some() {
+                errors.push(ConfigError::FeatureReference {
+                    class: class_name(),
+                    path: path(),
+                });
+                continue;
+            }
             errors.push(ConfigError::UnknownFeature {
                 class: class_name(),
                 path: path(),

@@ -586,3 +586,68 @@ fn empty_banner_displayed() {
     assert!(banner.query_by_role(Role::Image).is_none());
     assert!(banner.query_by_role(Role::Label).is_none());
 }
+
+/// The model editor, its tree unfolded on `unfold` (if any), its form showing the row `label`.
+fn editor_showing(unfold: Option<&str>, label: &str) -> AppState {
+    use ortelia_presentation::{TreeIntent, ViewRef};
+    let mut state = crate::tests::model_editor();
+    state.prepare();
+    let row_of = |state: &AppState, label: &str| match state.view("arbre") {
+        Some(ViewRef::Tree(tree)) => (0..tree.row_count())
+            .find(|&row| tree.label(row) == label)
+            .unwrap_or_else(|| panic!("no row {label}")),
+        _ => panic!("no tree"),
+    };
+    if let Some(unfold) = unfold {
+        let row = row_of(&state, unfold);
+        state.dispatch(Intent::tree("arbre", TreeIntent::Toggle { row }));
+        state.prepare();
+    }
+    let row = row_of(&state, label);
+    state.dispatch(Intent::tree(
+        "arbre",
+        TreeIntent::ClickRow {
+            row,
+            toggle: false,
+            range: false,
+        },
+    ));
+    state.prepare();
+    state
+}
+
+/// Scenario "Champ non modifiable" (`object-references`) in the interface: the field of a
+/// non-containment reference shows the identifier of its target, disabled; a click in it then
+/// a key give no intent.
+#[test]
+fn reference_field_disabled() {
+    let mut harness = driver(editor_showing(
+        Some("Classe : Annuaire"),
+        "Référence personnes : Personne",
+    ));
+    take_intents(&mut harness);
+    let field = widget(&harness, Role::TextInput, "Type");
+    assert!(!is_enabled(&field));
+    assert_eq!(field.value().as_deref(), Some("Personne"));
+    assert!(is_enabled(&widget(&harness, Role::TextInput, "Nom")));
+    widget(&harness, Role::TextInput, "Type").click();
+    harness.run();
+    widget(&harness, Role::TextInput, "Type").type_text("X");
+    harness.run();
+    let form_intents: Vec<Intent> = take_intents(&mut harness)
+        .into_iter()
+        .filter(|intent| matches!(intent, Intent::Form { .. }))
+        .collect();
+    assert!(form_intents.is_empty(), "{form_intents:?}");
+}
+
+/// Scenario "Type de base sélectionné" (`read-only-sources`) in the interface: the field `Nom`
+/// of a base type is disabled, and the buttons stay greyed out.
+#[test]
+fn base_type_field_disabled() {
+    let harness = driver(editor_showing(None, "Type de base : String"));
+    let field = widget(&harness, Role::TextInput, "Nom");
+    assert!(!is_enabled(&field));
+    assert_eq!(field.value().as_deref(), Some("String"));
+    assert!(!is_enabled(&button(&harness, "Appliquer")));
+}

@@ -19,11 +19,11 @@ use jiff::civil::Date;
 use jiff::tz::Offset;
 use ortelia_config::Align;
 use ortelia_config::{
-    CheckedApp, CheckedCell, CheckedElement, CheckedField, CheckedGrid, CheckedWidget,
+    CheckedApp, CheckedCell, CheckedElement, CheckedField, CheckedGrid, CheckedWidget, Shown,
     default_grid, default_widget,
 };
 use ortelia_model::document::{Document, OwnedValue, same_value};
-use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model};
+use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::value::Value;
 
@@ -34,6 +34,7 @@ use crate::grid::{CellSpec, Grid};
 use crate::labels::{LabelLookup, with_unit};
 use crate::object_icon::{ObjectIcon, ObjectIcons};
 use crate::object_label::ObjectLabels;
+use crate::shown::link_text;
 
 /// The state of a form view: its forms, built at the opening, the object it shows, and the
 /// working copy of its values.
@@ -150,6 +151,9 @@ pub enum FormCell {
     Label(String),
     /// The widget of a field.
     Widget(FieldCell),
+    /// The field of a non-containment reference: the identifiers of its targets, in a text
+    /// field always disabled, which gives no intent and has no place in the working copy.
+    Link(LinkCell),
     /// A group: its title, and its own grid. A `Box`, as for `ViewContent::Table`: a grid is
     /// much larger than the other variants.
     Group {
@@ -159,6 +163,27 @@ pub enum FormCell {
     Separator,
     /// A fixed text.
     Text(String),
+}
+
+/// The field of a non-containment reference, shown as a text that cannot be edited.
+#[derive(Debug, Clone)]
+pub struct LinkCell {
+    reference: RefId,
+    /// The index of the cell of its label, in the same grid.
+    label_cell: usize,
+}
+
+impl LinkCell {
+    /// The reference shown.
+    pub fn reference(&self) -> RefId {
+        self.reference
+    }
+
+    /// The index of the cell of its label, in the same grid: the interface links the widget to
+    /// it, for the accessibility.
+    pub fn label_cell(&self) -> usize {
+        self.label_cell
+    }
 }
 
 /// The kind of the widget of a field.
@@ -367,11 +392,13 @@ impl FormView {
 
     /// Applies an intent of the form. `document` is changed by [`FormIntent::Apply`] only, and
     /// by a [`FormIntent::Resolve`] that applies.
-    pub(crate) fn apply(&mut self, intent: FormIntent, document: &mut Document) {
+    ///
+    /// `read_only`: the object shown is in a source in read-only mode, no field can be edited.
+    pub(crate) fn apply(&mut self, intent: FormIntent, read_only: bool, document: &mut Document) {
         let store = document.store();
         // A disabled widget emits nothing, but the presentation does not rely on the interface:
-        // an intent that would change a read-only field, or a field the form does not show, or
-        // open its calendar, is ignored.
+        // an intent that would change a read-only field (or any field of an object in read-only
+        // mode), or a field the form does not show, or open its calendar, is ignored.
         let target = match &intent {
             FormIntent::Type { attr, .. }
             | FormIntent::Commit { attr }
@@ -383,7 +410,7 @@ impl FormView {
             && self
                 .read(store)
                 .field(attr)
-                .is_none_or(|field| !field.editable)
+                .is_none_or(|field| !field.editable || read_only)
         {
             return;
         }
@@ -553,6 +580,7 @@ impl FormView {
             store,
             object,
             form,
+            read_only: false,
         }
     }
 }
@@ -584,24 +612,34 @@ fn form_of(
 }
 
 /// The form deduced from the model: one field per attribute, inherited ones first, with the
-/// widget of its type, on the default grid. Then a single path of code, as for a declared form.
+/// widget of its type, then one per non-containment reference, on the default grid. Then a
+/// single path of code, as for a declared form.
 fn deduced_form(model: &Model, class: ClassId) -> CheckedGrid {
+    let field = |shown, widget| {
+        CheckedElement::Field(CheckedField {
+            shown,
+            widget,
+            label: None,
+            label_cell: CheckedCell::ONE,
+            cell: CheckedCell::ONE,
+        })
+    };
+    let class = model.class(class);
+    let attributes = class.attributes().iter().map(|attribute| {
+        field(
+            Shown::Attribute(attribute.id()),
+            default_widget(attribute.attr_type()),
+        )
+    });
+    // Then the non-containment references, each a text of the identifiers of its targets.
+    let links = class
+        .references()
+        .iter()
+        .filter(|reference| !reference.is_containment())
+        .map(|reference| field(Shown::Link(reference.id()), CheckedWidget::TextField));
     CheckedGrid {
         grow: default_grid(),
-        elements: model
-            .class(class)
-            .attributes()
-            .iter()
-            .map(|attribute| {
-                CheckedElement::Field(CheckedField {
-                    attr: attribute.id(),
-                    widget: default_widget(attribute.attr_type()),
-                    label: None,
-                    label_cell: CheckedCell::ONE,
-                    cell: CheckedCell::ONE,
-                })
-            })
-            .collect(),
+        elements: attributes.chain(links).collect(),
     }
 }
 
@@ -629,7 +667,15 @@ impl Builder<'_, '_> {
                     let label_cell = cells.len();
                     cells.push(FormCell::Label(self.label(field)));
                     specs.push(spec(&field.label_cell));
-                    cells.push(FormCell::Widget(self.field(field, label_cell)));
+                    cells.push(match field.shown {
+                        Shown::Attribute(attr) => {
+                            FormCell::Widget(self.field(field, attr, label_cell))
+                        }
+                        Shown::Link(reference) => FormCell::Link(LinkCell {
+                            reference,
+                            label_cell,
+                        }),
+                    });
                     specs.push(spec(&field.cell));
                 }
                 CheckedElement::Group { label, grid, cell } => {
@@ -660,14 +706,17 @@ impl Builder<'_, '_> {
     fn label(&mut self, field: &CheckedField) -> String {
         let label = match &field.label {
             Some(key) => self.lookup.key(key),
-            None => self.lookup.attribute(self.class, field.attr),
+            None => self.lookup.shown(self.class, field.shown),
         };
-        with_unit(label, self.model.attribute(field.attr).unit())
+        match field.shown {
+            Shown::Attribute(attr) => with_unit(label, self.model.attribute(attr).unit()),
+            Shown::Link(_) => label,
+        }
     }
 
     /// The widget of a field; the labels of the literals of an enum and the texts of the values
     /// described by the attribute are looked up here.
-    fn field(&mut self, field: &CheckedField, label_cell: usize) -> FieldCell {
+    fn field(&mut self, field: &CheckedField, attr: AttrId, label_cell: usize) -> FieldCell {
         let (kind, pattern) = match &field.widget {
             CheckedWidget::TextField => (FieldKind::TextField, None),
             CheckedWidget::TextArea { rows } => (FieldKind::TextArea { rows: *rows }, None),
@@ -678,14 +727,14 @@ impl Builder<'_, '_> {
             CheckedWidget::Date(pattern) => (FieldKind::DateField, pattern.clone()),
             CheckedWidget::DateTime(pattern) => (FieldKind::DateTimeField, pattern.clone()),
         };
-        let attr_type = self.model.attribute(field.attr).attr_type();
+        let attr_type = self.model.attribute(attr).attr_type();
         // One pattern to show and to read a date: one types what one sees. A pattern that could
         // not be read back (`MMMM yyyy`, `dd/MM/yy`) gives way to that of the language.
         let with_time = kind == FieldKind::DateTimeField;
         let pattern = pattern.filter(|p| is_reversible(p, with_time));
-        let feature = self.app.feature_of(self.model, self.class, field.attr);
+        let feature = self.app.feature_of(self.model, self.class, attr);
         FieldCell {
-            attr: field.attr,
+            attr,
             attr_type,
             kind,
             label_cell,
@@ -710,12 +759,20 @@ pub struct FormRef<'a> {
     object: Option<ObjectId>,
     /// The form of the object shown, or of the class of the view.
     form: Option<&'a FormGrid>,
+    /// The object shown is in the branch of a source in read-only mode: no field can be edited.
+    read_only: bool,
 }
 
 impl<'a> FormRef<'a> {
     /// The identifier of the view: a key for the state the interface keeps.
     pub fn id(&self) -> &'a str {
         &self.view.id
+    }
+
+    /// The same form, whose fields cannot be edited if `read_only`: the object shown is in the
+    /// branch of a source in read-only mode, which the application knows.
+    pub(crate) fn read_only(self, read_only: bool) -> FormRef<'a> {
+        FormRef { read_only, ..self }
     }
 
     /// The grid of the form: that of the class of the view, empty without object; without
@@ -752,10 +809,10 @@ impl<'a> FormRef<'a> {
         self.object.is_some()
     }
 
-    /// `true` if the widget of `field` can be edited: an object is shown, and the description
-    /// of its attribute does not make it read-only.
+    /// `true` if the widget of `field` can be edited: an object is shown, not in a source in
+    /// read-only mode, and the description of its attribute does not make it read-only.
     pub fn field_editable(&self, field: &FieldCell) -> bool {
-        self.editable() && field.editable
+        self.editable() && field.editable && !self.read_only
     }
 
     /// `true` if the copy differs from the object, or if the text being typed differs from the
@@ -817,6 +874,14 @@ impl<'a> FormRef<'a> {
             FieldKind::TextArea { .. } => FieldValue::Text(field.format.text(value, true)),
             _ => FieldValue::Text(field.format.text(value, false)),
         }
+    }
+
+    /// The text of the field of a reference: the identifiers of its targets in the document,
+    /// joined by `, `; empty without object, or for an empty reference.
+    pub fn link_text(&self, cell: &LinkCell) -> String {
+        self.object
+            .and_then(|obj| link_text(self.store, obj, cell.reference))
+            .unwrap_or_default()
     }
 
     /// The intent `intent` of this form.

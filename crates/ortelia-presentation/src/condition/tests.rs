@@ -2,7 +2,7 @@
 //! « Évaluation d'une condition »), on the directory and on the model editor.
 
 use jiff::civil::Date;
-use ortelia_config::{CheckedCondition, CompareOp};
+use ortelia_config::{CheckedCondition, CompareOp, Shown};
 use ortelia_model::document::OwnedValue;
 use ortelia_model::metamodel::{AttrId, Model};
 use ortelia_model::store::{ObjectId, Position};
@@ -129,7 +129,7 @@ fn absent_value() {
     drop(edit);
     let store = context.document().store();
     let not_anne = compare(prenom, CompareOp::Ne, OwnedValue::Str("Anne".into()));
-    let is_set = CheckedCondition::IsSet(prenom);
+    let is_set = CheckedCondition::IsSet(Shown::Attribute(prenom));
     assert!(!holds(&not_anne, store, dupont));
     assert!(!holds(&is_set, store, dupont));
     assert!(holds(
@@ -194,8 +194,8 @@ fn combinations() {
     edit.set(dupont, notes, Value::Unset).expect("unset");
     drop(edit);
     let both = CheckedCondition::And(vec![
-        CheckedCondition::IsSet(prenom),
-        CheckedCondition::Not(Box::new(CheckedCondition::IsSet(notes))),
+        CheckedCondition::IsSet(Shown::Attribute(prenom)),
+        CheckedCondition::Not(Box::new(CheckedCondition::IsSet(Shown::Attribute(notes)))),
     ]);
     assert!(holds(&both, context.document().store(), dupont));
 }

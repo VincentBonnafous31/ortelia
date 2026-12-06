@@ -60,7 +60,7 @@ Une valeur déjà typée SHALL être acceptée quand son type est celui de l'att
 - **THEN** `modele` n'est pas renseigné
 
 ### Requirement: Lecture JSON avec la correspondance identité
-Le lecteur JSON SHALL lire en flux un fichier, sans construire d'arbre intermédiaire. La valeur du fichier est un objet JSON quand la branche visée est la racine ou une référence simple, et un tableau d'objets JSON quand c'est une liste. Une clé porte le nom d'un attribut ou d'une référence de contenance de la classe de l'objet. Une référence multiple est un tableau JSON, une référence simple un objet JSON. Une valeur JSON `null` laisse l'attribut non renseigné.
+Le lecteur JSON SHALL lire en flux un fichier, sans construire d'arbre intermédiaire. La valeur du fichier est un objet JSON quand la branche visée est la racine ou une référence simple, et un tableau d'objets JSON quand c'est une liste. Une clé porte le nom d'un attribut ou d'une référence de la classe de l'objet. Une référence de contenance multiple est un tableau JSON d'objets, une référence de contenance simple un objet JSON. Une référence non contenante simple est un texte, l'identifiant de sa cible ; une référence non contenante multiple, un tableau de textes ; le lecteur garde ces identifiants, résolus après la lecture de toutes les sources (voir `object-references`). Une valeur JSON `null` laisse l'attribut non renseigné, ou la référence vide.
 
 #### Scenario: Fichier d'exemple du réseau
 - **WHEN** le lecteur charge `examples/reseau-meteo/reseau-exemple.json` pour la racine, avec le modèle `examples/reseau-meteo/reseau.model.json`
@@ -73,6 +73,14 @@ Le lecteur JSON SHALL lire en flux un fichier, sans construire d'arbre interméd
 #### Scenario: Objet au lieu d'un tableau
 - **WHEN** le lecteur charge pour la branche `personnes` un fichier dont la valeur est un objet JSON
 - **THEN** le chargement est refusé avec une erreur qui indique qu'un tableau était attendu
+
+#### Scenario: Référence non contenante lue
+- **WHEN** le lecteur charge `examples/annuaire/annuaire.model.json` avec le métamodèle, pour la branche `/model` de l'éditeur
+- **THEN** la référence `type` de l'attribut `nom` de `Personne` garde l'identifiant `String`, à résoudre
+
+#### Scenario: Objet au lieu d'un identifiant
+- **WHEN** dans un fichier de modèle lu avec le métamodèle, une classe a pour `superClass` l'objet JSON `{ "name": "Feature" }`
+- **THEN** le chargement est refusé avec une erreur qui indique qu'un texte était attendu, avec le chemin de la donnée
 
 ### Requirement: Classe concrète donnée par `_type_`
 La clé réservée `_type_` SHALL donner le nom de la classe concrète d'un objet, à n'importe quelle position parmi ses clés. Sans `_type_`, l'objet prend le type déclaré de sa référence. Une classe inconnue, abstraite, ou qui n'est ni le type déclaré ni l'une de ses sous-classes MUST être refusée.

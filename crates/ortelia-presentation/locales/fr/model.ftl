@@ -52,6 +52,9 @@ model-duplicate-feature = classe `{ $class }` : `{ $name }` est déjà déclaré
 model-multi-valued-attribute = `{ $class }.{ $attribute }` : les attributs multivalués ne sont pas encore pris en charge
 model-invalid-bounds = `{ $class }.{ $feature }` : bornes incohérentes (lowerBound { $lower }, upperBound { $upper })
 model-duplicate-literal = énuméré `{ $enum_name }` : littéral `{ $literal }` déclaré deux fois
+model-duplicate-identifier = classe `{ $class }` : deux attributs identifiants, `{ $first }` et `{ $second }`
+model-target-without-identifier = `{ $class }.{ $reference }` : la classe cible `{ $target }` n'a pas d'attribut identifiant
+model-identifier-not-text = `{ $reference }` : l'identifiant `{ $target }.{ $attribute }` n'est pas un texte
 model-too-large = trop { $what ->
         [classes] de classes
         [enums] d'énumérés

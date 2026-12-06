@@ -231,3 +231,10 @@ Dans l'annuaire, on SHALL pouvoir ajouter une personne depuis la table ou l'arbr
 #### Scenario: Astérisque après une création
 - **WHEN** l'annuaire est ouvert sans modification, et qu'on déclenche l'action `ajouter-personne`
 - **THEN** le titre de la fenêtre commence par un astérisque
+
+### Requirement: Objet d'une source simple non supprimable
+Une action `Delete` SHALL NOT s'appliquer quand la sélection contient l'objet d'une source dont la cible est une référence simple : comme la racine, cet objet porte tout le fichier de la source, qui ne peut pas être vide.
+
+#### Scenario: Modèle de l'éditeur
+- **WHEN** l'arbre de l'éditeur propose une action `Delete` sans `class`, et que le nœud `Modèle`, objet de la source `modele` de cible `/model`, est sélectionné
+- **THEN** l'action ne s'applique pas, et le menu contextuel de la ligne propose seulement `Nouveau package`

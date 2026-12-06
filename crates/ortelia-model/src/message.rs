@@ -220,6 +220,21 @@ pub fn samples() -> Vec<UserMessage> {
             enum_name: text("Situation"),
             literal: text("marie"),
         },
+        ModelError::DuplicateIdentifier {
+            class: text("Personne"),
+            first: text("nom"),
+            second: text("code"),
+        },
+        ModelError::TargetWithoutIdentifier {
+            class: text("Station"),
+            reference: text("mesure"),
+            target: text("Mesure"),
+        },
+        ModelError::IdentifierNotText {
+            reference: text("Station.capteur"),
+            target: text("Capteur"),
+            attribute: text("numero"),
+        },
         ModelError::TooLarge { what: "classes" },
     ];
     samples.extend(model_errors.iter().map(ToUserMessage::user_message));
@@ -309,6 +324,18 @@ pub fn samples() -> Vec<UserMessage> {
             },
             None,
         ),
+        (
+            LoadErrorKind::WrongStructure {
+                expected: Structure::Text,
+            },
+            None,
+        ),
+        (
+            LoadErrorKind::WrongStructure {
+                expected: Structure::ArrayOfTexts,
+            },
+            None,
+        ),
     ] {
         samples.push(load(kind, value).user_message());
     }
@@ -321,6 +348,24 @@ pub fn samples() -> Vec<UserMessage> {
         }
         .user_message(),
     );
+    for kind in [
+        DiagnosticKind::UnresolvedReference {
+            target: text("Type"),
+            identifier: text("Texte"),
+        },
+        DiagnosticKind::AmbiguousReference {
+            target: text("Type"),
+            identifier: text("Double"),
+        },
+    ] {
+        samples.push(
+            Diagnostic {
+                path: path.clone(),
+                kind,
+            }
+            .user_message(),
+        );
+    }
 
     // Errors of the system, and internal errors.
     for kind in [

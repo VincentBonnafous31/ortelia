@@ -25,7 +25,8 @@ Une condition porte sur les objets d'une classe : celle de la présentation où 
 
 ### Requirement: Conditions vérifiées contre la classe
 À l'ouverture, chaque condition SHALL être vérifiée contre sa classe :
-- le `path` d'un `Compare` ou d'un `IsSet` MUST désigner un attribut de la classe, hérités compris ;
+- le `path` d'un `Compare` MUST désigner un attribut de la classe, hérités compris ;
+- le `path` d'un `IsSet` MUST désigner un attribut ou une référence non contenante de la classe, hérités compris ;
 - la valeur d'un `Compare` MUST se lire selon le type de cet attribut ;
 - les opérateurs `LT`, `LE`, `GT` et `GE` MUST porter sur un entier, un décimal, une date ou une date-heure ;
 - la liste d'un `And` ou d'un `Or` MUST NOT être vide.
@@ -51,10 +52,14 @@ Une erreur cite la classe et ce qui est fautif.
 - **WHEN** une condition est `{ "_type_": "And", "conditions": [] }`
 - **THEN** la vérification échoue avec une erreur qui cite `And`
 
+#### Scenario: Référence renseignée
+- **WHEN** une condition de la présentation de `Class` du métamodèle est `{ "_type_": "IsSet", "path": "superClass" }`
+- **THEN** la vérification réussit
+
 ### Requirement: Évaluation d'une condition
 Le système SHALL évaluer une condition sur un objet de sa classe, avec ses valeurs courantes dans le document :
 - `Compare` est vrai si l'attribut a une valeur et que la comparaison de cette valeur à celle de la condition est vraie ; les nombres et les dates se comparent par leur ordre, les textes, booléens et littéraux par égalité. Un attribut sans valeur rend tout `Compare` faux, `NE` compris ;
-- `IsSet` est vrai si l'attribut a une valeur ;
+- `IsSet` est vrai si l'attribut a une valeur ; pour une référence non contenante, si elle désigne au moins un objet ou garde au moins un identifiant non résolu ;
 - `And` est vrai si toutes ses conditions le sont, `Or` si l'une au moins l'est, `Not` si sa condition est fausse.
 
 #### Scenario: Égalité d'un entier
@@ -80,3 +85,7 @@ Le système SHALL évaluer une condition sur un objet de sa classe, avec ses val
 #### Scenario: Combinaisons
 - **WHEN** `Or` de `upperBound` `EQ` `-1` et de `upperBound` `GT` `1` est évalué sur des attributs de bornes -1, 3 et 1, et `And` de `IsSet` `prenom` et de `Not` de `IsSet` `notes` sur une personne avec un prénom et sans notes
 - **THEN** le `Or` est vrai pour -1 et 3, faux pour 1, et le `And` est vrai
+
+#### Scenario: Super-classe renseignée
+- **WHEN** la condition `IsSet` de `superClass` est évaluée, dans l'éditeur ouvert sur une copie de `metamodel.model.json`, sur les classes `Attribute`, `Class`, et sur une classe dont la super-classe est non résolue
+- **THEN** elle est vraie pour `Attribute`, fausse pour `Class`, et vraie pour la troisième
