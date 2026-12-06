@@ -6,7 +6,7 @@
 //! every default (grid, spans, widgets), so that the presentation layer has no rule of the file
 //! format left to know.
 
-use ortelia_model::metamodel::{AttrType, ClassId, Model};
+use ortelia_model::metamodel::{AttrType, ClassId, Model, Reference};
 use serde::Deserialize;
 
 use crate::app::{ConfigError, PresentationDef};
@@ -246,8 +246,9 @@ pub enum CheckedElement {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckedField {
     pub shown: Shown,
-    /// Declared, or the default of the type of the attribute; it suits that type. Always
-    /// `TextField` for a non-containment reference.
+    /// Declared, or the default of the type of the attribute; it suits that type. For a
+    /// non-containment reference: `ComboBox` (the default) or `TextField` for a single one,
+    /// `TextField` for a list.
     pub widget: CheckedWidget,
     /// The key of the label; `None`: the label of the attribute.
     pub label: Option<String>,
@@ -296,6 +297,23 @@ pub fn default_widget(attr_type: AttrType) -> CheckedWidget {
         AttrType::Date => CheckedWidget::Date(None),
         AttrType::DateTime => CheckedWidget::DateTime(None),
     }
+}
+
+/// The widget of the field of a non-containment reference that declares none: a list of the
+/// targets for a single reference, a text, not editable, for a list of references.
+pub fn default_link_widget(reference: &Reference) -> CheckedWidget {
+    if reference.is_many() {
+        CheckedWidget::TextField
+    } else {
+        CheckedWidget::ComboBox
+    }
+}
+
+/// `true` if `widget` can show a non-containment reference: a list or a text for a single
+/// reference, a text for a list of references.
+pub fn accepts_link(widget: &CheckedWidget, reference: &Reference) -> bool {
+    *widget == CheckedWidget::TextField
+        || (*widget == CheckedWidget::ComboBox && !reference.is_many())
 }
 
 /// `true` if `widget` can show a value of type `attr_type`. The one rule of compatibility, for
@@ -513,12 +531,12 @@ impl FormChecker<'_> {
         let widget = match &field.widget {
             None => match shown {
                 Shown::Attribute(attr) => default_widget(self.model.attribute(attr).attr_type()),
-                Shown::Link(_) => CheckedWidget::TextField,
+                Shown::Link(reference) => default_link_widget(self.model.reference(reference)),
             },
             Some(def) => {
                 let widget = self.widget(def, &field.path, location)?;
-                // A reference is shown as a text: the identifiers of its targets, named by the
-                // class of the target in the error.
+                // A reference is shown in a list of its targets or as a text of their
+                // identifiers, named by the class of the target in the error.
                 let (accepted, type_name) = match shown {
                     Shown::Attribute(attr) => {
                         let attr_type = self.model.attribute(attr).attr_type();
@@ -528,10 +546,10 @@ impl FormChecker<'_> {
                         )
                     }
                     Shown::Link(reference) => {
-                        let target = self.model.reference(reference).target();
+                        let compiled = self.model.reference(reference);
                         (
-                            widget == CheckedWidget::TextField,
-                            self.model.class(target).name().to_owned(),
+                            accepts_link(&widget, compiled),
+                            self.model.class(compiled.target()).name().to_owned(),
                         )
                     }
                 };

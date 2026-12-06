@@ -809,3 +809,57 @@ fn children_of_a_link_panics() {
     let (store, n, [_, _, _, a, _]) = links_store();
     let _ = store.children(a, n.reference("Item", "type"));
 }
+
+/// A link set, replaced, emptied; an unresolved reference replaced by a link.
+#[test]
+fn set_link_changes_a_single_reference() {
+    let (mut store, n, [_, string, texte, a, _]) = links_store();
+    let r#type = n.reference("Item", "type");
+    store.set_link(a, r#type, Some(string)).expect("set");
+    assert_eq!(store.link(a, r#type), Some(LinkRef::Object(string)));
+    store.set_link(a, r#type, Some(texte)).expect("replace");
+    assert_eq!(store.link(a, r#type), Some(LinkRef::Object(texte)));
+    store.set_link(a, r#type, None).expect("empty");
+    assert_eq!(store.link(a, r#type), None);
+    store.add_unresolved(a, r#type, "Inconnu");
+    store.set_link(a, r#type, Some(string)).expect("resolve");
+    assert_eq!(store.link(a, r#type), Some(LinkRef::Object(string)));
+}
+
+/// A target of another class, or deleted, is refused and the link stays.
+#[test]
+fn set_link_refuses_a_wrong_or_dead_target() {
+    let (mut store, n, [_, string, texte, a, b]) = links_store();
+    let r#type = n.reference("Item", "type");
+    store.set_link(a, r#type, Some(string)).expect("set");
+    assert_eq!(
+        store.set_link(a, r#type, Some(b)),
+        Err(StoreError::NonConformingClass {
+            class: "Item".into(),
+            expected: "Type".into()
+        })
+    );
+    store.delete(texte);
+    assert_eq!(
+        store.set_link(a, r#type, Some(texte)),
+        Err(StoreError::DeadTarget {
+            reference: "type".into()
+        })
+    );
+    assert_eq!(store.link(a, r#type), Some(LinkRef::Object(string)));
+}
+
+/// Only a single non-containment reference takes a link this way.
+#[test]
+#[should_panic(expected = "not a single non-containment reference")]
+fn set_link_on_a_list_panics() {
+    let (mut store, n, [_, string, _, a, _]) = links_store();
+    let _ = store.set_link(a, n.reference("Item", "uses"), Some(string));
+}
+
+#[test]
+#[should_panic(expected = "not a single non-containment reference")]
+fn set_link_on_a_containment_panics() {
+    let (mut store, n, [_, _, _, a, b]) = links_store();
+    let _ = store.set_link(a, n.reference("Item", "children"), Some(b));
+}

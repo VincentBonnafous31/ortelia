@@ -252,3 +252,43 @@ fn renamed_then_deleted_target() {
     let written = std::fs::read_to_string(dir.path().join("items.json")).expect("read");
     assert!(written.contains(r#""type": "Chaîne""#), "{written}");
 }
+
+/// Scenario "Type changé dans une autre source": changing the `type` of an item modifies the
+/// source of the items only, and its file gets the new identifier; emptying it omits the key.
+#[test]
+fn link_changed_in_another_source() {
+    let _lock = lock();
+    let types = r#"[ { "name": "String" }, { "name": "Texte" } ]"#;
+    let items = r#"[ { "code": "a", "type": "String" }, { "code": "b", "type": "Texte" } ]"#;
+    let dir = links_app(types, items, false);
+    let mut context = open(&dir);
+    let store = context.document().store();
+    let root = context.document().root();
+    let texte = children(store, root, "types")[1];
+    let items = children(store, root, "items").to_vec();
+    let reference = store
+        .model()
+        .class(store.class_of(items[0]))
+        .reference("type")
+        .expect("type");
+    {
+        let mut edit = context.document_mut().edit();
+        edit.set_link(items[0], reference, Some(texte))
+            .expect("link");
+        edit.set_link(items[1], reference, None).expect("empty");
+    }
+    assert_eq!(context.modified_sources(), [1]);
+    assert_eq!(context.save(1), Ok(2));
+    let written = std::fs::read_to_string(dir.path().join("items.json")).expect("read");
+    let expected = r#"[
+  {
+    "code": "a",
+    "type": "Texte"
+  },
+  {
+    "code": "b"
+  }
+]"#;
+    assert_eq!(written.trim_end(), expected);
+    assert!(context.modified_sources().is_empty());
+}

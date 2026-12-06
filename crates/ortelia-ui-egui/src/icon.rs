@@ -38,15 +38,24 @@ pub(crate) fn register(ctx: &egui::Context, icons: &[LoadedIcon]) {
     ctx.data_mut(|data| data.insert_temp(flag, true));
 }
 
+/// The image of the icon of `icon`, in a square of [`ICON_SIZE`] points, without its
+/// decorations: for a place where egui lays it out itself, next to a text (an entry of a list).
+pub(crate) fn image(icon: &ObjectIcon) -> Option<Image<'static>> {
+    let base = icon.icon?;
+    Some(Image::new(uri(base)).fit_to_exact_size(Vec2::splat(ICON_SIZE)))
+}
+
 /// Draws the icon `icon` and its decorations in a square of [`ICON_SIZE`] points, at the current
 /// place of `ui`. The icon is an image of AccessKit without a name: it is decorative, and the
 /// label that follows already names the object.
 pub(crate) fn draw(ui: &mut egui::Ui, icon: &ObjectIcon) {
-    let size = Vec2::splat(ICON_SIZE);
-    let rect = match icon.icon {
-        Some(base) => ui.add(Image::new(uri(base)).fit_to_exact_size(size)).rect,
+    let rect = match image(icon) {
+        Some(image) => ui.add(image).rect,
         // Decorations alone: the room of the icon is kept, so that they stay in their corner.
-        None => ui.allocate_exact_size(size, egui::Sense::hover()).0,
+        None => {
+            ui.allocate_exact_size(Vec2::splat(ICON_SIZE), egui::Sense::hover())
+                .0
+        }
     };
     for &(decoration, corner) in &icon.decorations {
         Image::new(uri(decoration)).paint_at(ui, corner_rect(rect, corner));

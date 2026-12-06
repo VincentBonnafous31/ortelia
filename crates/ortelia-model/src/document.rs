@@ -22,7 +22,7 @@ use jiff::civil::Date;
 use crate::fragment::{Fragment, Shape};
 use crate::message::{ToUserMessage, UserMessage, internal_message};
 use crate::metamodel::{AttrId, ClassId, Model, RefId};
-use crate::store::{ObjectId, Position, Store, StoreError, UnresolvedLink};
+use crate::store::{LinkRef, ObjectId, Position, Store, StoreError, UnresolvedLink};
 use crate::value::Value;
 
 /// The owned version of a [`Value`]: a text is a `String` rather than a `&str` borrowed from the
@@ -70,6 +70,25 @@ impl From<Value<'_>> for OwnedValue {
     }
 }
 
+/// The owned content of a single non-containment reference, for the journal: a link to an
+/// object, or the identifier kept by an unresolved reference. `None` (an `Option<OwnedLink>`)
+/// stands for an empty reference, as `Option<T>` replaces a null pointer in C++.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OwnedLink {
+    Object(ObjectId),
+    /// The identifier kept by an unresolved reference. A value of the data: never in the log.
+    Unresolved(String),
+}
+
+impl From<LinkRef<'_>> for OwnedLink {
+    fn from(link: LinkRef<'_>) -> OwnedLink {
+        match link {
+            LinkRef::Object(target) => OwnedLink::Object(target),
+            LinkRef::Unresolved(text) => OwnedLink::Unresolved(text.to_owned()),
+        }
+    }
+}
+
 /// A branch of the tree of objects: the root itself, or a containment reference of an object.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
@@ -105,6 +124,14 @@ pub enum Change {
         parent: ObjectId,
         reference: RefId,
         index: usize,
+    },
+    /// A single non-containment reference changed: its old and new content, `None` for an
+    /// empty reference.
+    Linked {
+        obj: ObjectId,
+        reference: RefId,
+        old: Option<OwnedLink>,
+        new: Option<OwnedLink>,
     },
     /// The content of a branch was replaced. `objects` are its new objects, in order; the old
     /// ones are dead ([`Store::is_alive`]).
@@ -305,6 +332,36 @@ impl Edit<'_> {
             attr,
             old,
             new: OwnedValue::from(value),
+        });
+        Ok(())
+    }
+
+    /// Gives a single non-containment reference of `obj` the target `target`, or empties it with
+    /// `None`, and records [`Change::Linked`] with the old and the new link. Giving the link the
+    /// reference already has records nothing; an unresolved reference is always changed, even
+    /// if `target` now carries its identifier. A deleted target, or one that does not conform to
+    /// the target class, is refused.
+    ///
+    /// # Panics
+    /// If the reference is a containment reference or a list: a programming error.
+    pub fn set_link(
+        &mut self,
+        obj: ObjectId,
+        reference: RefId,
+        target: Option<ObjectId>,
+    ) -> Result<(), StoreError> {
+        let store = &mut self.document.store;
+        let old = store.link(obj, reference).map(OwnedLink::from);
+        let new = target.map(OwnedLink::Object);
+        if old == new {
+            return Ok(());
+        }
+        store.set_link(obj, reference, target)?;
+        self.changes.push(Change::Linked {
+            obj,
+            reference,
+            old,
+            new,
         });
         Ok(())
     }

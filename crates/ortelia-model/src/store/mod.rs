@@ -86,6 +86,8 @@ pub enum StoreError {
     PositionOutOfRange { position: usize, len: usize },
     /// The root of a document is replaced, never deleted.
     RootNotDeletable,
+    /// A non-containment reference cannot designate a deleted object.
+    DeadTarget { reference: String },
 }
 
 impl fmt::Display for StoreError {
@@ -115,6 +117,12 @@ impl fmt::Display for StoreError {
             }
             StoreError::RootNotDeletable => {
                 write!(f, "the root cannot be deleted, only replaced")
+            }
+            StoreError::DeadTarget { reference } => {
+                write!(
+                    f,
+                    "reference `{reference}` cannot designate a deleted object"
+                )
             }
         }
     }

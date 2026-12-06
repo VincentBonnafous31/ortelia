@@ -41,7 +41,7 @@ pub use form::{
     CellDef, CheckedCell, CheckedElement, CheckedField, CheckedGrid, CheckedWidget,
     DEFAULT_TEXT_AREA_ROWS, DateFieldDef, Element, FieldDef, FieldWidget, FormDef, GridColumnDef,
     GroupDef, NoOptions, SeparatorDef, TEXT_AREA_ROWS, TextAreaDef, TextDef, accepts, default_grid,
-    default_widget,
+    default_link_widget, default_widget,
 };
 pub use icon::{
     CheckedDecoration, CheckedIconSection, Corner, DecorationDef, IconDef, IconId, IconRuleDef,

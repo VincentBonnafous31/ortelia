@@ -12,7 +12,8 @@
 //!
 //! The working copy keeps only the values the user changed (`edits`): a field not changed
 //! shows the value of the document, at its current revision. The text of a number or of a date
-//! being typed is kept as text (`typing`), and read when the field loses the focus. The
+//! being typed is kept as text (`typing`), and read when the field loses the focus. The targets
+//! chosen in the list of a non-containment reference are kept apart (`link_edits`). The
 //! document changes only at [`FormIntent::Apply`], in one transaction.
 
 use jiff::civil::Date;
@@ -20,11 +21,11 @@ use jiff::tz::Offset;
 use ortelia_config::Align;
 use ortelia_config::{
     CheckedApp, CheckedCell, CheckedElement, CheckedField, CheckedGrid, CheckedWidget, Shown,
-    default_grid, default_widget,
+    default_grid, default_link_widget, default_widget,
 };
 use ortelia_model::document::{Document, OwnedValue, same_value};
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
-use ortelia_model::store::{ObjectId, Store};
+use ortelia_model::store::{LinkRef, ObjectId, Store};
 use ortelia_model::value::Value;
 
 use crate::Intent;
@@ -35,6 +36,7 @@ use crate::labels::{LabelLookup, with_unit};
 use crate::object_icon::{ObjectIcon, ObjectIcons};
 use crate::object_label::ObjectLabels;
 use crate::shown::link_text;
+use crate::texts::{Catalog, Message, TextLanguage};
 
 /// The state of a form view: its forms, built at the opening, the object it shows, and the
 /// working copy of its values.
@@ -48,6 +50,10 @@ pub struct FormView {
     /// The values of the working copy that differ from the object: one per attribute changed,
     /// searched linearly (a dozen fields). An absent value is [`OwnedValue::Unset`].
     edits: Vec<(AttrId, OwnedValue)>,
+    /// The targets of the working copy that differ from the object: one per single
+    /// non-containment reference changed, searched linearly; `None` for an empty reference. A
+    /// target chosen is always an object, never an identifier kept.
+    link_edits: Vec<(RefId, Option<ObjectId>)>,
     /// The text being typed in a number, date or date-time field, as typed: read when the field
     /// loses the focus. One field has the focus at a time.
     typing: Option<(AttrId, String)>,
@@ -56,16 +62,41 @@ pub struct FormView {
     pending: Option<Vec<ObjectId>>,
     /// The calendar open, if any: one at a time.
     calendar: Option<CalendarState>,
-    /// The labels and the icons of the objects the view can show, for its banner; `None`: the
-    /// banner is removed (`"banner": false`).
-    banner: Option<BannerRules>,
+    /// `false`: the banner is removed (`"banner": false`).
+    banner: bool,
+    /// The labels and the icons of the objects the banner and the lists of references show;
+    /// `None` if the view has neither.
+    names: Option<ObjectNames>,
 }
 
-/// How the banner names the objects of the classes a form view can show.
+/// How a form view names objects, in its banner and in the lists of its references: the
+/// objects it can show, and those its lists can designate.
 #[derive(Debug, Clone)]
-struct BannerRules {
+struct ObjectNames {
     labels: ObjectLabels,
     icons: ObjectIcons,
+}
+
+/// An entry of the list of a reference: the value of the list closed, or one of its choices.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkEntry {
+    pub target: LinkTarget,
+    pub icon: Option<ObjectIcon>,
+    /// The label of the object, as in the tree; the identifier, marked as not found, for an
+    /// unresolved reference; empty for the empty entry.
+    pub text: String,
+    /// `true` for the entry of the target of the working copy.
+    pub selected: bool,
+}
+
+/// What an entry of the list of a reference designates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkTarget {
+    /// The identifier kept by an unresolved reference: choosing it changes nothing.
+    Unresolved,
+    /// No target: the empty entry of an optional reference.
+    Empty,
+    Object(ObjectId),
 }
 
 /// The banner of a form view: the icon and the label of the object shown, from the values of
@@ -92,6 +123,11 @@ pub enum FormIntent {
     Set {
         attr: AttrId,
         value: OwnedValue,
+    },
+    /// The list of a non-containment reference gave a target, or `None`: its empty entry.
+    Link {
+        reference: RefId,
+        target: Option<ObjectId>,
     },
     /// Writes the copy into the object, in one transaction.
     Apply,
@@ -151,8 +187,8 @@ pub enum FormCell {
     Label(String),
     /// The widget of a field.
     Widget(FieldCell),
-    /// The field of a non-containment reference: the identifiers of its targets, in a text
-    /// field always disabled, which gives no intent and has no place in the working copy.
+    /// The field of a non-containment reference: a list of its targets, for a single
+    /// reference, or the identifiers of its targets in a text field always disabled.
     Link(LinkCell),
     /// A group: its title, and its own grid. A `Box`, as for `ViewContent::Table`: a grid is
     /// much larger than the other variants.
@@ -165,18 +201,27 @@ pub enum FormCell {
     Text(String),
 }
 
-/// The field of a non-containment reference, shown as a text that cannot be edited.
+/// The field of a non-containment reference: a list of its targets (`ComboBox`), or a text
+/// that cannot be edited (`TextField`).
 #[derive(Debug, Clone)]
 pub struct LinkCell {
     reference: RefId,
     /// The index of the cell of its label, in the same grid.
     label_cell: usize,
+    /// `true` for a list of the targets, `false` for a text.
+    list: bool,
 }
 
 impl LinkCell {
     /// The reference shown.
     pub fn reference(&self) -> RefId {
         self.reference
+    }
+
+    /// `true` if the reference is chosen in a list (`ComboBox`), `false` if it is shown as a
+    /// text that cannot be edited.
+    pub fn list(&self) -> bool {
+        self.list
     }
 
     /// The index of the cell of its label, in the same grid: the interface links the widget to
@@ -282,15 +327,17 @@ impl FormView {
             forms: Forms::PerClass(Vec::new()),
             object: None,
             edits: Vec::new(),
+            link_edits: Vec::new(),
             typing: None,
             pending: None,
             calendar: None,
-            banner: None,
+            banner,
+            names: None,
         };
         view.build_forms(app, model, lookup);
-        if banner {
-            let classes = view.shown_classes(model);
-            view.banner = Some(BannerRules {
+        let classes = view.named_classes(model);
+        if !classes.is_empty() {
+            view.names = Some(ObjectNames {
                 icons: ObjectIcons::new(app, model, &classes),
                 labels: ObjectLabels::new(app, model, classes, lookup),
             });
@@ -310,24 +357,41 @@ impl FormView {
     ) {
         self.commit(store);
         self.build_forms(app, model, lookup);
-        if let Some(banner) = &mut self.banner {
-            banner.labels.relabel(app, model, lookup);
+        if let Some(names) = &mut self.names {
+            names.labels.relabel(app, model, lookup);
         }
     }
 
-    /// The concrete classes whose objects the view can show: the class declared and its
-    /// subclasses, or every concrete class.
-    fn shown_classes(&self, model: &Model) -> Vec<ClassId> {
+    /// The concrete classes whose objects the view names: those it shows, if it has a banner,
+    /// and those the lists of its references can designate. Empty without banner nor list: the
+    /// directory prepares nothing more.
+    fn named_classes(&self, model: &Model) -> Vec<ClassId> {
+        let mut targets = Vec::new();
+        match &self.forms {
+            Forms::Declared(_, grid) => list_targets(grid, model, &mut targets),
+            Forms::PerClass(forms) => {
+                for (_, grid) in forms {
+                    list_targets(grid, model, &mut targets);
+                }
+            }
+        }
         model
             .classes()
             .iter()
             .filter(|c| !c.is_abstract())
             .map(|c| c.id())
             .filter(|&c| {
-                self.class
-                    .is_none_or(|declared| model.is_subclass_of(c, declared))
+                (self.banner && self.shows_class(model, c))
+                    || targets.iter().any(|&t| model.is_subclass_of(c, t))
             })
             .collect()
+    }
+
+    /// `true` if the view can show an object of the class `class`: of the class declared or of
+    /// a subclass, or of any class.
+    fn shows_class(&self, model: &Model, class: ClassId) -> bool {
+        self.class
+            .is_none_or(|declared| model.is_subclass_of(class, declared))
     }
 
     /// Builds the forms in the language of `lookup`.
@@ -382,6 +446,7 @@ impl FormView {
     /// Gives up the changes of the copy and the text being typed.
     fn discard(&mut self) {
         self.edits.clear();
+        self.link_edits.clear();
         self.typing = None;
     }
 
@@ -414,6 +479,14 @@ impl FormView {
         {
             return;
         }
+        // A choice is ignored unless it gives a living object of the target class, or nothing.
+        if let FormIntent::Link { reference, target } = &intent
+            && (read_only
+                || self.read(store).link_list(*reference).is_none()
+                || target.is_some_and(|obj| store.check_link_target(*reference, obj).is_err()))
+        {
+            return;
+        }
         match intent {
             FormIntent::Type { attr, text } => self.type_text(attr, text, store),
             FormIntent::Commit { attr } => {
@@ -427,6 +500,10 @@ impl FormView {
                 if self.calendar.is_some_and(|c| c.attr == attr) {
                     self.calendar = None;
                 }
+            }
+            FormIntent::Link { reference, target } => {
+                self.commit(store);
+                self.set_link(reference, target, store);
             }
             FormIntent::Apply => self.write(document),
             FormIntent::Cancel => self.discard(),
@@ -510,13 +587,28 @@ impl FormView {
         }
     }
 
+    /// Gives `target` to `reference` in the copy: a target equal to the link of the object is
+    /// no longer a change (an unresolved reference always differs from a target chosen).
+    /// Nothing without an object shown.
+    fn set_link(&mut self, reference: RefId, target: Option<ObjectId>, store: &Store) {
+        let Some(object) = self.read(store).object() else {
+            return;
+        };
+        self.link_edits.retain(|(r, _)| *r != reference);
+        // An unresolved reference never equals a target chosen, which is an object.
+        if store.link(object, reference) != target.map(LinkRef::Object) {
+            self.link_edits.push((reference, target));
+        }
+    }
+
     /// Writes the copy into the object shown: the text being typed is read first, then each
-    /// value that differs from the object is set, in one transaction, which `Edit` does not
-    /// record if nothing changed. The copy is then that of the object.
+    /// value and each link that differs from the object is set, in one transaction, which
+    /// `Edit` does not record if nothing changed. The copy is then that of the object.
     fn write(&mut self, document: &mut Document) {
         self.commit(document.store());
         let object = self.read(document.store()).object();
         let edits = std::mem::take(&mut self.edits);
+        let link_edits = std::mem::take(&mut self.link_edits);
         let Some(object) = object else {
             return;
         };
@@ -529,6 +621,12 @@ impl FormView {
             if let Err(error) = edit.set(object, *attr, value.as_value()) {
                 // The English text of a store error names no value of the data.
                 tracing::warn!(view = %self.id, %error, "a value of the form was not applied");
+            }
+        }
+        for &(reference, target) in &link_edits {
+            // A target chosen may have been deleted since: refused, and logged without data.
+            if let Err(error) = edit.set_link(object, reference, target) {
+                tracing::warn!(view = %self.id, %error, "a link of the form was not applied");
             }
         }
     }
@@ -581,6 +679,20 @@ impl FormView {
             object,
             form,
             read_only: false,
+            texts: None,
+        }
+    }
+}
+
+/// Adds to `targets` the target class of each list of a reference in `grid`, groups included.
+fn list_targets(grid: &FormGrid, model: &Model, targets: &mut Vec<ClassId>) {
+    for cell in &grid.cells {
+        match cell {
+            FormCell::Link(link) if link.list => {
+                targets.push(model.reference(link.reference).target());
+            }
+            FormCell::Group { grid, .. } => list_targets(grid, model, targets),
+            _ => {}
         }
     }
 }
@@ -631,12 +743,13 @@ fn deduced_form(model: &Model, class: ClassId) -> CheckedGrid {
             default_widget(attribute.attr_type()),
         )
     });
-    // Then the non-containment references, each a text of the identifiers of its targets.
+    // Then the non-containment references: a list of the targets for a single one, a text of
+    // the identifiers of its targets for a list.
     let links = class
         .references()
         .iter()
         .filter(|reference| !reference.is_containment())
-        .map(|reference| field(Shown::Link(reference.id()), CheckedWidget::TextField));
+        .map(|reference| field(Shown::Link(reference.id()), default_link_widget(reference)));
     CheckedGrid {
         grow: default_grid(),
         elements: attributes.chain(links).collect(),
@@ -674,6 +787,7 @@ impl Builder<'_, '_> {
                         Shown::Link(reference) => FormCell::Link(LinkCell {
                             reference,
                             label_cell,
+                            list: field.widget == CheckedWidget::ComboBox,
                         }),
                     });
                     specs.push(spec(&field.cell));
@@ -761,6 +875,9 @@ pub struct FormRef<'a> {
     form: Option<&'a FormGrid>,
     /// The object shown is in the branch of a source in read-only mode: no field can be edited.
     read_only: bool,
+    /// The catalog and the language of the texts of Ortelia, for the mark of a target not found; `None`:
+    /// the identifier alone (a form read for an intent, not drawn).
+    texts: Option<(&'a Catalog, TextLanguage)>,
 }
 
 impl<'a> FormRef<'a> {
@@ -773,6 +890,14 @@ impl<'a> FormRef<'a> {
     /// branch of a source in read-only mode, which the application knows.
     pub(crate) fn read_only(self, read_only: bool) -> FormRef<'a> {
         FormRef { read_only, ..self }
+    }
+
+    /// The same form, whose texts of Ortelia are rendered by `catalog` in `language`.
+    pub(crate) fn texts(self, catalog: &'a Catalog, language: TextLanguage) -> FormRef<'a> {
+        FormRef {
+            texts: Some((catalog, language)),
+            ..self
+        }
     }
 
     /// The grid of the form: that of the class of the view, empty without object; without
@@ -791,11 +916,15 @@ impl<'a> FormRef<'a> {
     /// The banner of the view, computed now from the values of the document; `None` if the
     /// view has no banner (`"banner": false`). Empty without object shown.
     pub fn banner(&self) -> Option<Banner> {
-        let rules = self.view.banner.as_ref()?;
+        if !self.view.banner {
+            return None;
+        }
+        // Prepared whenever the banner is shown.
+        let names = self.view.names.as_ref()?;
         Some(match self.object {
             Some(obj) => Banner {
-                icon: rules.icons.icon(self.store, obj),
-                label: Some(rules.labels.text(self.store, obj)),
+                icon: names.icons.icon(self.store, obj),
+                label: Some(names.labels.text(self.store, obj)),
             },
             None => Banner {
                 icon: None,
@@ -821,7 +950,7 @@ impl<'a> FormRef<'a> {
         if self.object.is_none() {
             return false;
         }
-        if !self.view.edits.is_empty() {
+        if !self.view.edits.is_empty() || !self.view.link_edits.is_empty() {
             return true;
         }
         match &self.view.typing {
@@ -882,6 +1011,129 @@ impl<'a> FormRef<'a> {
         self.object
             .and_then(|obj| link_text(self.store, obj, cell.reference))
             .unwrap_or_default()
+    }
+
+    /// `true` if the list of `cell` can be changed: an object is shown, not in a source in
+    /// read-only mode, and the reference is shown in a list.
+    pub fn link_editable(&self, cell: &LinkCell) -> bool {
+        self.editable() && cell.list && !self.read_only
+    }
+
+    /// The first list of `reference` in the form, groups included.
+    fn link_list(&self, reference: RefId) -> Option<&'a LinkCell> {
+        self.form.and_then(|grid| find_link_list(grid, reference))
+    }
+
+    /// The target of `reference` in the copy: the one chosen, else the link of the object, read
+    /// now in the store; `None` without object or for an empty reference.
+    fn copy_link(&self, reference: RefId) -> Option<LinkRef<'a>> {
+        let object = self.object?;
+        // A target chosen, then deleted before Apply, gives way to the link of the document:
+        // Apply would refuse it.
+        match self.view.link_edits.iter().find(|(r, _)| *r == reference) {
+            Some((_, Some(target))) if !self.store.is_alive(*target) => {
+                self.store.link(object, reference)
+            }
+            Some((_, target)) => target.map(LinkRef::Object),
+            None => self.store.link(object, reference),
+        }
+    }
+
+    /// The entry of an object, with its icon and its label, as in the tree.
+    fn object_entry(&self, obj: ObjectId, selected: bool) -> LinkEntry {
+        let (icon, text) = match &self.view.names {
+            Some(names) => (
+                names.icons.icon(self.store, obj),
+                names.labels.text(self.store, obj),
+            ),
+            None => (None, String::new()),
+        };
+        LinkEntry {
+            target: LinkTarget::Object(obj),
+            icon,
+            text,
+            selected,
+        }
+    }
+
+    /// The entry of an unresolved reference: its identifier, marked as not found (`form-unresolved-link`).
+    fn unresolved_entry(&self, identifier: &str) -> LinkEntry {
+        let text = match self.texts {
+            Some((catalog, language)) => {
+                catalog.text(language, &Message::UnresolvedLink { identifier })
+            }
+            None => identifier.to_owned(),
+        };
+        LinkEntry {
+            target: LinkTarget::Unresolved,
+            icon: None,
+            text,
+            selected: true,
+        }
+    }
+
+    fn empty_entry(selected: bool) -> LinkEntry {
+        LinkEntry {
+            target: LinkTarget::Empty,
+            icon: None,
+            text: String::new(),
+            selected,
+        }
+    }
+
+    /// The value of the list of `cell` closed: the target of the copy, an unresolved
+    /// reference, or the empty entry for an empty reference or without object. Read at each
+    /// frame: a link and two readings.
+    pub fn link_choice(&self, cell: &LinkCell) -> LinkEntry {
+        match self.copy_link(cell.reference) {
+            Some(LinkRef::Object(obj)) => self.object_entry(obj, true),
+            Some(LinkRef::Unresolved(identifier)) => self.unresolved_entry(identifier),
+            None => Self::empty_entry(true),
+        }
+    }
+
+    /// The entries of the list of `cell` open: the unresolved reference of the copy, if any;
+    /// the empty entry, for an optional reference; then the living objects of the target class
+    /// and of its subclasses, in the order of the document (a depth-first walk of the
+    /// containments from the root). Computed only while the list is open. Empty without object.
+    pub fn link_candidates(&self, cell: &LinkCell) -> Vec<LinkEntry> {
+        if self.object.is_none() {
+            return Vec::new();
+        }
+        let current = self.copy_link(cell.reference);
+        let mut entries = Vec::new();
+        if let Some(LinkRef::Unresolved(identifier)) = current {
+            entries.push(self.unresolved_entry(identifier));
+        }
+        let model = self.store.model();
+        // No empty entry for a reference whose lower bound is 1.
+        if !model.reference(cell.reference).is_required() {
+            entries.push(Self::empty_entry(current.is_none()));
+        }
+        let target = model.reference(cell.reference).target();
+        if let Some(root) = self.store.root() {
+            for obj in self.store.descendants(root) {
+                if model.is_subclass_of(self.store.class_of(obj), target) {
+                    let selected = current == Some(LinkRef::Object(obj));
+                    entries.push(self.object_entry(obj, selected));
+                }
+            }
+        }
+        entries
+    }
+
+    /// The intent of the choice of the entry `target` in the list of `cell`; `None` for the
+    /// entry of an unresolved reference, which changes nothing.
+    pub fn link_intent(&self, cell: &LinkCell, target: LinkTarget) -> Option<Intent> {
+        let target = match target {
+            LinkTarget::Unresolved => return None,
+            LinkTarget::Empty => None,
+            LinkTarget::Object(obj) => Some(obj),
+        };
+        Some(self.intent(FormIntent::Link {
+            reference: cell.reference,
+            target,
+        }))
     }
 
     /// The intent `intent` of this form.
@@ -1063,6 +1315,15 @@ impl CalendarViewModel {
     pub fn close_intent(&self) -> Intent {
         self.intent(FormIntent::CloseCalendar)
     }
+}
+
+/// The first list of `reference` in `grid`, groups included.
+fn find_link_list(grid: &FormGrid, reference: RefId) -> Option<&LinkCell> {
+    grid.cells.iter().find_map(|cell| match cell {
+        FormCell::Link(link) if link.list && link.reference == reference => Some(link),
+        FormCell::Group { grid, .. } => find_link_list(grid, reference),
+        _ => None,
+    })
 }
 
 /// The first field of `attr` in `grid`, groups included.
