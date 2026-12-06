@@ -1108,3 +1108,119 @@ fn replaced_branch_leaves_unresolved_links() {
         [LinkRef::Unresolved("String")]
     );
 }
+
+// --- Change of a link (scenarios of "Changement de lien enregistré") ---
+
+/// A document of the links model with the types `String` and `Texte`, and the items `a`, whose
+/// type is `String`, and `b`, whose type `Inconnu` is unresolved.
+fn typed_items() -> (Document, Names, Vec<ObjectId>, Vec<ObjectId>) {
+    let (mut document, n, types, items) = links_document(
+        &[("BaseType", "String"), ("DataType", "Texte")],
+        &[("a", "String", &[]), ("b", "Inconnu", &[])],
+    );
+    document.resolve_links();
+    (document, n, types, items)
+}
+
+/// Scenario "Ancien et nouveau lien".
+#[test]
+fn old_and_new_link() {
+    let (mut document, n, types, items) = typed_items();
+    let r#type = n.reference("Item", "type");
+    let revision = document.revision();
+    document
+        .edit()
+        .set_link(items[0], r#type, Some(types[1]))
+        .expect("link");
+    assert_eq!(document.revision(), revision + 1);
+    assert_eq!(
+        document.changes_since(revision)[0].changes,
+        [Change::Linked {
+            obj: items[0],
+            reference: r#type,
+            old: Some(OwnedLink::Object(types[0])),
+            new: Some(OwnedLink::Object(types[1])),
+        }]
+    );
+}
+
+/// Scenario "Référence non résolue remplacée".
+#[test]
+fn unresolved_link_replaced() {
+    let (mut document, n, types, items) = typed_items();
+    let r#type = n.reference("Item", "type");
+    let revision = document.revision();
+    document
+        .edit()
+        .set_link(items[1], r#type, Some(types[0]))
+        .expect("link");
+    assert_eq!(
+        document.changes_since(revision)[0].changes,
+        [Change::Linked {
+            obj: items[1],
+            reference: r#type,
+            old: Some(OwnedLink::Unresolved("Inconnu".into())),
+            new: Some(OwnedLink::Object(types[0])),
+        }]
+    );
+    assert_eq!(
+        document.store().link(items[1], r#type),
+        Some(LinkRef::Object(types[0]))
+    );
+}
+
+/// Scenario "Lien vidé".
+#[test]
+fn link_emptied() {
+    let (mut document, n, types, items) = typed_items();
+    let r#type = n.reference("Item", "type");
+    let revision = document.revision();
+    document
+        .edit()
+        .set_link(items[0], r#type, None)
+        .expect("empty");
+    assert_eq!(document.store().link(items[0], r#type), None);
+    assert_eq!(
+        document.changes_since(revision)[0].changes,
+        [Change::Linked {
+            obj: items[0],
+            reference: r#type,
+            old: Some(OwnedLink::Object(types[0])),
+            new: None,
+        }]
+    );
+}
+
+/// Scenario "Lien inchangé".
+#[test]
+fn unchanged_link() {
+    let (mut document, n, types, items) = typed_items();
+    let revision = document.revision();
+    let journal = document.journal().len();
+    document
+        .edit()
+        .set_link(items[0], n.reference("Item", "type"), Some(types[0]))
+        .expect("same link");
+    assert_eq!(document.revision(), revision);
+    assert_eq!(document.journal().len(), journal);
+}
+
+/// Scenarios "Cible d'une autre classe refusée" and "Cible supprimée refusée".
+#[test]
+fn refused_targets() {
+    let (mut document, n, types, items) = typed_items();
+    let r#type = n.reference("Item", "type");
+    let revision = document.revision();
+    let result = document.edit().set_link(items[0], r#type, Some(items[1]));
+    assert!(matches!(result, Err(StoreError::NonConformingClass { .. })));
+    assert_eq!(document.revision(), revision);
+    document.edit().delete(types[1]).expect("delete");
+    let revision = document.revision();
+    let result = document.edit().set_link(items[0], r#type, Some(types[1]));
+    assert!(matches!(result, Err(StoreError::DeadTarget { .. })));
+    assert_eq!(document.revision(), revision);
+    assert_eq!(
+        document.store().link(items[0], r#type),
+        Some(LinkRef::Object(types[0]))
+    );
+}

@@ -262,6 +262,48 @@ fn model_editor_light() {
     model_editor_snapshot(egui::Theme::Light, "model_editor_light");
 }
 
+/// The model editor, the attribute `taille` of `Personne` selected and the list of its type
+/// open: the icon and the label of each candidate, the current one, `Type de base : Float`,
+/// selected.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn model_editor_reference_list() {
+    use egui_kittest::kittest::Queryable as _;
+    let _lock = lock_app_tests();
+    let mut harness =
+        snapshot_harness().build_eframe(|_cc| OrteliaApp::new(crate::tests::model_editor()));
+    harness.run();
+    {
+        let tree = harness.get_by_role(egui::Role::Tree);
+        // The triangle `Déplier` on the row of the class: the nearest one vertically.
+        let row = tree.get_by_label("Classe : Personne").rect().center().y;
+        let distance = |node: &egui_kittest::Node<'_>| (node.rect().center().y - row).abs();
+        let triangle = tree
+            .query_all_by_label("Déplier")
+            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+            .expect("a triangle");
+        triangle.click();
+    }
+    harness.run();
+    harness.run();
+    harness
+        .get_by_role(egui::Role::Tree)
+        .get_by_label("Attribut taille : Float")
+        .click();
+    harness.run();
+    harness.run();
+    harness
+        .get_by_role(egui::Role::Form)
+        .get_by_role_and_label(egui::Role::ComboBox, "Type")
+        .click();
+    harness.run();
+    harness.run();
+    harness.snapshot("model_editor_reference_list");
+}
+
 /// The dialog of an application that could not be opened, with two errors fixed here (not
 /// those of a real file: the image does not change with the messages of the lower layers).
 #[test]

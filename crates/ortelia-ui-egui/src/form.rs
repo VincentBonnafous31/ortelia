@@ -12,12 +12,12 @@
 //! parent, so the space of the whole grid is reserved at the end, in one place.
 
 use egui::{
-    Align, Align2, Id, Layout, Rect, RichText, Role, Sense, TextStyle, TextWrapMode, UiBuilder,
-    WidgetText,
+    Align, Align2, Id, IntoAtoms, Layout, Rect, RichText, Role, Sense, TextStyle, TextWrapMode,
+    UiBuilder, WidgetText,
 };
 use ortelia_presentation::{
     Banner, FieldCell, FieldKind, FieldValue, FormCell, FormGrid, FormIntent, FormRef, Intent,
-    UiTexts,
+    LinkCell, LinkEntry, LinkTarget, UiTexts,
 };
 
 use crate::{calendar, icon};
@@ -190,6 +190,17 @@ impl Drawer<'_> {
                     response.labelled_by(label);
                 }
             }
+            FormCell::Link(cell) if cell.list() => {
+                // Disabled without object, or for an object of a source in read-only mode.
+                let response = ui
+                    .add_enabled_ui(self.form.link_editable(cell), |ui| {
+                        self.draw_link_list(ui, cell)
+                    })
+                    .inner;
+                if let Some(label) = labels[cell.label_cell()] {
+                    response.labelled_by(label);
+                }
+            }
             FormCell::Link(cell) => {
                 // Never edited: a text field always disabled, with the identifiers of the targets.
                 let mut text = self.form.link_text(cell);
@@ -220,6 +231,34 @@ impl Drawer<'_> {
             }
         }
         None
+    }
+
+    /// Draws the list of the targets of a reference: closed, the target of the copy; open, the
+    /// entries the presentation computes, only while it is open (the closure of `show_ui` is
+    /// called only then). Each entry has the icon and the label of its object.
+    fn draw_link_list(&mut self, ui: &mut egui::Ui, cell: &LinkCell) -> egui::Response {
+        let form = self.form;
+        let width = ui.available_width();
+        egui::ComboBox::from_id_salt("link")
+            .selected_text(entry_atoms(form.link_choice(cell)))
+            .width(width)
+            .show_ui(ui, |ui| {
+                for entry in form.link_candidates(cell) {
+                    let (selected, target) = (entry.selected, entry.target);
+                    let mut response = ui.selectable_label(selected, entry_atoms(entry));
+                    // The empty entry has no text: named for the accessibility.
+                    if target == LinkTarget::Empty {
+                        response = response.accessible_name(&self.texts.no_value);
+                    }
+                    if response.clicked()
+                        && !selected
+                        && let Some(intent) = form.link_intent(cell, target)
+                    {
+                        self.intents.push(intent);
+                    }
+                }
+            })
+            .response
     }
 
     /// Draws the widget of a field, with its value in the copy; gives its response, to link it
@@ -354,10 +393,25 @@ fn text_width(ui: &egui::Ui, text: impl Into<WidgetText>) -> f32 {
         .x
 }
 
+/// The content of an entry of the list of a reference: its icon, if any, then its text; a space
+/// for the empty entry, which has no text.
+fn entry_atoms(entry: LinkEntry) -> egui::Atoms<'static> {
+    let text = if entry.text.is_empty() {
+        " ".to_owned()
+    } else {
+        entry.text
+    };
+    match entry.icon.as_ref().and_then(icon::image) {
+        Some(image) => (image, text).into_atoms(),
+        None => text.into_atoms(),
+    }
+}
+
 /// The minimum width of a cell.
 fn min_width(ui: &egui::Ui, cell: &FormCell) -> f32 {
     match cell {
         FormCell::Label(text) | FormCell::Text(text) => text_width(ui, text.as_str()),
+        FormCell::Link(cell) if cell.list() => COMBO_MIN,
         FormCell::Link(_) => TEXT_MIN,
         FormCell::Widget(field) => match field.kind() {
             FieldKind::TextField => TEXT_MIN,

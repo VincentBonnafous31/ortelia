@@ -79,7 +79,7 @@ Contenu :
 
 Avancement, en trois changements OpenSpec :
 - `references-non-contenantes` (fait) : format 0.3 des fichiers de modèle (`containment`, plus de `refersTo`) et 0.14 de `app.json` (source `readOnly`), liens et références non résolues dans le Store, résolution à l'ouverture, suppression d'une cible, écriture par l'identifiant actuel, références montrées en lecture seule ; l'éditeur a pour racine `Workspace` (`editor.model.json`) et lit les types de base en objets depuis la source en lecture seule `types-de-base` (`base-types.json`). Premier point du « Fini quand » rempli : renommer la classe `Personne` met à jour le type de la référence `personnes` dans le fichier enregistré ;
-- `choix-reference` : la liste des cibles possibles dans le formulaire ;
+- `choix-reference` (fait) : le champ d'une référence simple est une liste des cibles (objets de la classe cible et de ses sous-classes, dans l'ordre du document, avec leur icône et leur libellé ; entrée vide pour une référence facultative ; référence non résolue marquée « (introuvable) »), modifiée et appliquée comme une valeur, changement de lien dans le journal, source de l'objet seule modifiée ; format de `app.json` inchangé. Deuxième point du « Fini quand » rempli : la super-classe et le type d'un attribut se choisissent dans une liste ;
 - `suppression-designee` : la boîte qui nomme les objets qui désignent l'objet supprimé.
 
 ---

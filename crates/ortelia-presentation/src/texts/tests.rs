@@ -45,6 +45,9 @@ impl Message<'static> {
             Message::NoValue,
             Message::TreeExpand,
             Message::TreeCollapse,
+            Message::UnresolvedLink {
+                identifier: "Personne",
+            },
             Message::MissingLabel {
                 key: "Personne.nom",
                 lang: "fr",

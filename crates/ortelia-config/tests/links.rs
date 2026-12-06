@@ -1,7 +1,8 @@
 //! Tests of the non-containment references in `app.json` (specification `app-config`,
 //! requirements « Référence non contenante montrée par une présentation » and « Contenance
 //! exigée », and `conditions`): on a small model shaped like the metamodel, where a `Class` has
-//! a `superClass` and an `Attribute` a `type`, both non-containment references to a class.
+//! a `superClass` and an `Attribute` a `type`, both non-containment references to a class, and
+//! the classes it `uses`, a list of non-containment references.
 
 use std::sync::Arc;
 
@@ -25,7 +26,8 @@ const MODEL: &str = r#"{ "formatVersion": "0.3", "packages": [ { "name": "p", "c
     { "name": "Attribute",
       "attributes": [ { "name": "name", "type": "String", "lowerBound": 1 } ],
       "references": [
-        { "name": "type", "type": "Class", "lowerBound": 1, "containment": false } ] } ] } ] }"#;
+        { "name": "type", "type": "Class", "lowerBound": 1, "containment": false },
+        { "name": "uses", "type": "Class", "upperBound": -1, "containment": false } ] } ] } ] }"#;
 
 fn model() -> Arc<Model> {
     Arc::new(Model::compile(&[ModelFile::parse(MODEL).expect("parse")]).expect("compile"))
@@ -74,8 +76,9 @@ fn single_error(app: &Value, cited: &[&str]) -> ConfigError {
 }
 
 /// A reference is shown wherever an attribute is: a label, a template, a column, a field with
-/// its default widget and with `TextField`, a condition `IsSet` (scenario « Référence
-/// renseignée » of `conditions`, and the template of the editor in a test model).
+/// its default widget, with `ComboBox` and with `TextField` (scenario « Liste ou texte pour une
+/// référence simple »), a condition `IsSet` (scenario « Référence renseignée » of `conditions`,
+/// and the template of the editor in a test model). A list of references is a text by default.
 #[test]
 fn reference_shown_by_a_presentation() {
     let mut app = app();
@@ -85,11 +88,13 @@ fn reference_shown_by_a_presentation() {
                    "sort": [ { "path": "superClass" } ] },
         "form": { "elements": [
             { "_type_": "Field", "path": "superClass" },
+            { "_type_": "Field", "path": "superClass", "widget": { "_type_": "ComboBox" } },
             { "_type_": "Field", "path": "superClass", "widget": { "_type_": "TextField" } } ] },
         "icon": { "rules": [ { "when": { "_type_": "IsSet", "path": "superClass" },
                                "icon": "classe" } ] } });
-    *presentation(&mut app, "Attribute") =
-        json!({ "class": "Attribute", "label": { "text": "libelle.attribut" } });
+    *presentation(&mut app, "Attribute") = json!({ "class": "Attribute",
+        "label": { "text": "libelle.attribut" },
+        "form": { "elements": [ { "_type_": "Field", "path": "uses" } ] } });
     app["icons"] = json!([ { "id": "classe", "file": "classe.svg" } ]);
     let checked = check(&app).unwrap_or_else(|e| panic!("{e:?}"));
 
@@ -108,16 +113,26 @@ fn reference_shown_by_a_presentation() {
     let table = presentation.table.as_ref().expect("table");
     assert_eq!(table.columns[1].shown, super_class);
     assert_eq!(table.sort[0].0, super_class);
-    let form = presentation.form.as_ref().expect("form");
-    for element in &form.elements {
-        let CheckedElement::Field(field) = element else {
-            panic!("a field");
-        };
-        assert_eq!(
-            (field.shown, &field.widget),
-            (super_class, &CheckedWidget::TextField)
-        );
-    }
+    let widgets = |class| {
+        let form = checked.presentations[&class].form.as_ref().expect("form");
+        form.elements
+            .iter()
+            .map(|element| match element {
+                CheckedElement::Field(field) => (field.shown, field.widget.clone()),
+                _ => panic!("a field"),
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        widgets(class),
+        [
+            (super_class, CheckedWidget::ComboBox),
+            (super_class, CheckedWidget::ComboBox),
+            (super_class, CheckedWidget::TextField)
+        ]
+    );
+    let uses = Shown::Link(model.class(attribute).reference("uses").expect("uses"));
+    assert_eq!(widgets(attribute), [(uses, CheckedWidget::TextField)]);
     let icon = presentation.icon.as_ref().expect("icon");
     assert_eq!(icon.rules[0].0, CheckedCondition::IsSet(super_class));
     let Some(CheckedLabel::Template(template)) = &checked.presentations[&attribute].label else {
@@ -134,6 +149,19 @@ fn check_box_for_a_reference() {
     presentation(&mut app, "Class")["form"] = json!({ "elements": [
         { "_type_": "Field", "path": "superClass", "widget": { "_type_": "CheckBox" } } ] });
     let error = single_error(&app, &["superClass", "CheckBox"]);
+    assert!(
+        matches!(error, ConfigError::WidgetMismatch { .. }),
+        "{error:?}"
+    );
+}
+
+/// Scenario « Liste pour une référence multiple ».
+#[test]
+fn combo_box_for_a_list_of_references() {
+    let mut app = app();
+    presentation(&mut app, "Attribute")["form"] = json!({ "elements": [
+        { "_type_": "Field", "path": "uses", "widget": { "_type_": "ComboBox" } } ] });
+    let error = single_error(&app, &["uses", "ComboBox"]);
     assert!(
         matches!(error, ConfigError::WidgetMismatch { .. }),
         "{error:?}"

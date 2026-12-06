@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use super::{Link, LinkRef, ObjectId, Slot, Store};
+use super::{Link, LinkRef, ObjectId, Slot, Store, StoreError, check_class};
 use crate::builder::{DataPath, PathSegment};
 use crate::metamodel::{ClassId, RefId};
 use crate::value::Value;
@@ -213,6 +213,56 @@ impl Store {
                 _ => {}
             }
         }
+    }
+}
+
+impl Store {
+    /// Checks that `target` can be designated by the non-containment reference `reference`:
+    /// a living object of its target class or of a subclass. The rule of [`Store::set_link`],
+    /// for a caller that wants to know before.
+    pub fn check_link_target(&self, reference: RefId, target: ObjectId) -> Result<(), StoreError> {
+        if !self.is_alive(target) {
+            return Err(StoreError::DeadTarget {
+                reference: self.model.reference(reference).name().to_owned(),
+            });
+        }
+        let expected = self.model.reference(reference).target();
+        check_class(&self.model, self.entry(target).class, Some(expected))
+    }
+
+    /// Gives a single non-containment reference of `obj` the target `target`, or empties it
+    /// with `None`. An unresolved reference loses its identifier.
+    ///
+    /// Refuses, leaving the store unchanged, a deleted target ([`StoreError::DeadTarget`]) and
+    /// a target that is neither of the target class of the reference nor of a subclass
+    /// ([`StoreError::NonConformingClass`]).
+    ///
+    /// # Panics
+    /// If the reference is a containment reference or a list: a programming error.
+    pub(crate) fn set_link(
+        &mut self,
+        obj: ObjectId,
+        reference: RefId,
+        target: Option<ObjectId>,
+    ) -> Result<(), StoreError> {
+        let slot_index = self.ref_slot(self.entry(obj).class, reference);
+        assert!(
+            matches!(
+                self.entry(obj).slots[slot_index],
+                Slot::NoLink | Slot::Link(_) | Slot::Unresolved(_)
+            ),
+            "not a single non-containment reference"
+        );
+        let slot = match target {
+            None => Slot::NoLink,
+            Some(target) => {
+                self.check_link_target(reference, target)?;
+                Slot::Link(target)
+            }
+        };
+        // The text of an unresolved identifier stays in the arena, which never frees anything.
+        self.entry_mut(obj).slots[slot_index] = slot;
+        Ok(())
     }
 }
 

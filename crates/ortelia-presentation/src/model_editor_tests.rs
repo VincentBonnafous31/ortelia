@@ -108,7 +108,8 @@ fn field_labels(state: &AppState) -> Vec<String> {
         .collect()
 }
 
-/// The text of the field of the reference of label `label`: a link, always disabled.
+/// The text of the field of the reference of label `label`: the identifier of its target in
+/// the document.
 fn link_value(state: &AppState, label: &str) -> String {
     let shown = form(state, FORM);
     let grid = shown.form().expect("a form");
@@ -119,6 +120,58 @@ fn link_value(state: &AppState, label: &str) -> String {
             _ => None,
         })
         .unwrap_or_else(|| panic!("no reference field {label}"))
+}
+
+/// The cell of the reference of label `label`.
+fn link_cell<'a>(state: &'a AppState, label: &str) -> &'a LinkCell {
+    let shown = form(state, FORM);
+    shown
+        .form()
+        .expect("a form")
+        .cells
+        .windows(2)
+        .find_map(|pair| match pair {
+            [FormCell::Label(l), FormCell::Link(link)] if l == label => Some(link),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no reference field {label}"))
+}
+
+/// The value of the list of the reference of label `label`, closed.
+fn list_value(state: &AppState, label: &str) -> LinkEntry {
+    form(state, FORM).link_choice(link_cell(state, label))
+}
+
+/// The texts of the entries of the list of the reference of label `label`, open.
+fn list_entries(state: &AppState, label: &str) -> Vec<String> {
+    form(state, FORM)
+        .link_candidates(link_cell(state, label))
+        .into_iter()
+        .map(|entry| entry.text)
+        .collect()
+}
+
+/// Chooses the entry of text `entry` in the list of the reference of label `label`.
+fn choose(state: &mut AppState, label: &str, entry: &str) {
+    let intent = {
+        let shown = form(state, FORM);
+        let cell = link_cell(state, label);
+        let target = shown
+            .link_candidates(cell)
+            .into_iter()
+            .find(|e| e.text == entry)
+            .unwrap_or_else(|| panic!("no entry {entry}"))
+            .target;
+        shown.link_intent(cell, target).expect("intent")
+    };
+    state.dispatch(intent);
+    state.prepare();
+}
+
+/// The name of the icon of an entry of a list.
+fn icon_name(state: &AppState, entry: &LinkEntry) -> Option<String> {
+    let icon = entry.icon.as_ref()?.icon?;
+    Some(state.icons()[icon.0].id.clone())
 }
 
 /// The field of label `label` of the form.
@@ -298,8 +351,10 @@ fn class_selected() {
     select(&mut state, "Classe : Personne");
     assert_eq!(field_labels(&state), ["Nom", "Abstraite", "Super-classe"]);
     assert_eq!(value(&state, "Nom"), text("Personne"));
-    // A reference field is a link cell, drawn as a disabled text field.
-    assert_eq!(link_value(&state, "Super-classe"), "");
+    // A reference field is a list, active and empty.
+    let cell = link_cell(&state, "Super-classe");
+    assert!(cell.list() && form(&state, FORM).link_editable(cell));
+    assert_eq!(list_value(&state, "Super-classe").target, LinkTarget::Empty);
 }
 
 /// Scenarios "Classe du métamodèle" and "Widget d'une référence" (`form-view`), and "Champ non
@@ -325,21 +380,100 @@ fn class_of_the_metamodel() {
     let model = state.app.as_ref().expect("app").context.document().model();
     let attribute = model.class(model.class_id("Attribute").expect("Attribute"));
     let reference = attribute.reference("type").expect("type");
-    // The field of `type` has the widget `TextField`: a link cell of the reference.
-    assert!(
-        grid.cells
-            .iter()
-            .any(|cell| matches!(cell, FormCell::Link(link) if link.reference() == reference))
-    );
+    // The field of `type` has the widget `ComboBox`: a list of the targets of the reference.
+    assert!(grid.cells.iter().any(
+        |cell| matches!(cell, FormCell::Link(link) if link.reference() == reference && link.list())
+    ));
 }
 
-/// Scenarios "Type d'un attribut" and "Cible dans une autre source".
+/// The types an attribute can have, in the order of the document: those of the model, then the
+/// base types.
+const TYPES: [&str; 8] = [
+    "Énuméré : SituationFamiliale",
+    "Type de donnée : TexteLong",
+    "Type de base : String",
+    "Type de base : Int",
+    "Type de base : Float",
+    "Type de base : Boolean",
+    "Type de base : Date",
+    "Type de base : DateTime",
+];
+
+/// Scenarios "Type d'un attribut" (`object-references` and `form-view`), "Cible dans une autre
+/// source" and "Candidats du type d'un attribut".
 #[test]
 fn type_of_an_attribute() {
     let mut state = open_editor();
     unfold(&mut state, "Classe : Personne");
     select(&mut state, "Attribut taille : Float");
     assert_eq!(link_value(&state, "Type"), "Float");
+    let value = list_value(&state, "Type");
+    assert_eq!(value.text, "Type de base : Float");
+    assert_eq!(icon_name(&state, &value).as_deref(), Some("type-de-base"));
+    assert_eq!(list_entries(&state, "Type"), TYPES);
+}
+
+/// Scenarios "Type choisi puis appliqué" and "Choix annulé".
+#[test]
+fn type_chosen() {
+    let mut state = open_editor();
+    unfold(&mut state, "Classe : Personne");
+    select(&mut state, "Attribut taille : Float");
+    choose(&mut state, "Type", "Type de base : Int");
+    assert_eq!(list_value(&state, "Type").text, "Type de base : Int");
+    assert_eq!(link_value(&state, "Type"), "Float");
+    assert!(form(&state, FORM).modified());
+    form_intent(&mut state, FormIntent::Cancel);
+    assert_eq!(list_value(&state, "Type").text, "Type de base : Float");
+    assert!(!form(&state, FORM).modified());
+
+    let revision = state
+        .app
+        .as_ref()
+        .expect("app")
+        .context
+        .document()
+        .revision();
+    choose(&mut state, "Type", "Type de base : Int");
+    form_intent(&mut state, FormIntent::Apply);
+    let context = &state.app.as_ref().expect("app").context;
+    assert_eq!(context.document().revision(), revision + 1);
+    assert_eq!(link_value(&state, "Type"), "Int");
+    assert!(labels(&state).iter().any(|l| l == "Attribut taille : Int"));
+}
+
+/// Scenarios "Candidats d'une super-classe" and "Super-classe choisie puis vidée".
+#[test]
+fn super_class_chosen_then_emptied() {
+    let mut state = open_editor();
+    select(&mut state, "Classe : Personne");
+    assert_eq!(
+        list_entries(&state, "Super-classe"),
+        [
+            "",
+            "Classe : Racine",
+            "Classe : Annuaire",
+            "Classe : Personne"
+        ]
+    );
+    choose(&mut state, "Super-classe", "Classe : Annuaire");
+    form_intent(&mut state, FormIntent::Apply);
+    assert_eq!(link_value(&state, "Super-classe"), "Annuaire");
+    choose(&mut state, "Super-classe", "");
+    form_intent(&mut state, FormIntent::Apply);
+    assert_eq!(link_value(&state, "Super-classe"), "");
+}
+
+/// Scenario "Type de base d'un type de donnée".
+#[test]
+fn base_type_of_a_data_type() {
+    let mut state = open_editor();
+    select(&mut state, "Type de donnée : TexteLong");
+    assert_eq!(
+        list_value(&state, "Type de base").text,
+        "Type de base : String"
+    );
+    assert_eq!(list_entries(&state, "Type de base"), TYPES);
 }
 
 /// Scenarios "Types de base de l'éditeur" (`read-only-sources`) and "Type de base sélectionné",
@@ -401,6 +535,8 @@ fn reference_selected() {
     assert_eq!(value(&state, "Nom"), text("personnes"));
     assert_eq!(value(&state, "Borne supérieure"), text("*"));
     assert_eq!(link_value(&state, "Type"), "Personne");
+    assert_eq!(list_value(&state, "Type").text, "Classe : Personne");
+    assert!(form(&state, FORM).link_editable(link_cell(&state, "Type")));
 }
 
 /// Scenario "Racine sélectionnée".
@@ -770,6 +906,70 @@ fn designated_class_deleted() {
     assert!(!state.is_modified());
     let personnes = reference_in(&model_file(&dir), "Annuaire", "personnes");
     assert_eq!(personnes["type"], "Personne");
+}
+
+/// Scenarios "Référence non résolue" (`form-view`) and "Référence non résolue remplacée": after
+/// the deletion of `Personne`, the list of the type of `personnes` shows its identifier first.
+#[test]
+fn unresolved_reference_replaced() {
+    let mut state = open_editor();
+    select(&mut state, "Classe : Personne");
+    state.dispatch(Intent::Action {
+        view: TREE.into(),
+        action: "supprimer".into(),
+    });
+    state.prepare();
+    state.dispatch(Intent::ConfirmDelete);
+    state.prepare();
+    unfold(&mut state, "Classe : Annuaire");
+    select(&mut state, "Référence personnes : Personne");
+    let value = list_value(&state, "Type");
+    assert_eq!(
+        (value.text.as_str(), value.icon),
+        ("Personne (introuvable)", None)
+    );
+    assert_eq!(
+        list_entries(&state, "Type"),
+        [
+            "Personne (introuvable)",
+            "Classe : Racine",
+            "Classe : Annuaire"
+        ]
+    );
+    state.dispatch(Intent::SetLanguage("en".into()));
+    state.prepare();
+    assert_eq!(list_value(&state, "Type").text, "Personne (not found)");
+    state.dispatch(Intent::SetLanguage("fr".into()));
+    state.prepare();
+    choose(&mut state, "Type", "Classe : Annuaire");
+    form_intent(&mut state, FormIntent::Apply);
+    assert_eq!(link_value(&state, "Type"), "Annuaire");
+}
+
+/// Scenarios "Type d'un attribut enregistré" and "Source modifiée par le changement d'un lien":
+/// only the model file is written, with the new type, and it compiles.
+#[test]
+fn attribute_type_saved() {
+    let dir = examples_copy();
+    let base_types = dir.path().join("model-editor/base-types.json");
+    let before = modified_at(&base_types);
+    let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
+    unfold(&mut state, "Classe : Personne");
+    select(&mut state, "Attribut taille : Float");
+    choose(&mut state, "Type", "Type de base : Int");
+    form_intent(&mut state, FormIntent::Apply);
+    let context = &state.app.as_ref().expect("app").context;
+    assert_eq!(context.modified_sources(), [0]);
+    state.dispatch(Intent::Save);
+    assert!(!state.is_modified());
+    let taille = attributes_in(&model_file(&dir), "Personne")
+        .into_iter()
+        .find(|a| a["name"] == "taille")
+        .expect("taille");
+    assert_eq!(taille["type"], "Int");
+    let text = std::fs::read_to_string(model_file(&dir)).expect("read");
+    Model::compile(&[ModelFile::parse(&text).expect("parse")]).expect("compile");
+    assert_eq!(modified_at(&base_types), before);
 }
 
 /// Scenario "Ouverture sans modification".

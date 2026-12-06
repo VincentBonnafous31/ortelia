@@ -1,6 +1,6 @@
 //! Tests of the non-containment references and of the sources in read-only mode in the
 //! presentation (specifications `object-references`, `read-only-sources`, `form-view`,
-//! `conditions` and `actions`): an application whose items designate types, read from a source
+//! `conditions`, `actions` and `form-editing`): an application whose items designate types, read from a source
 //! in read-only mode, with a single `config`.
 
 use serde_json::{Value, json};
@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::format::Cell;
 use crate::test_support::{folder, form, open_dir};
 use crate::tree::tests::{labels as tree_labels, row as tree_row, tree_intent};
-use crate::{AppState, FormIntent, Intent, TableIntent, TreeIntent, ViewRef};
+use crate::{AppState, FormIntent, Intent, LinkCell, LinkTarget, TableIntent, TreeIntent, ViewRef};
 use ortelia_config::{CheckedCondition, Shown};
 use ortelia_model::store::ObjectId;
 use tempfile::TempDir;
@@ -214,8 +214,9 @@ fn is_set_of_a_reference() {
     assert_eq!(held, [true, true, false]);
 }
 
-/// The deduced form of `Item`: its attribute, then its references, each a text field disabled
-/// with the identifiers of its targets.
+/// The deduced form of `Item`: its attribute, then its references, the single one in a list,
+/// the list of references in a text field disabled with the identifiers of its targets
+/// (scenarios « Widget d'une référence multiple » and « Champ non modifiable »).
 #[test]
 fn deduced_form_with_references() {
     let (_dir, mut state) = open();
@@ -227,12 +228,159 @@ fn deduced_form_with_references() {
     for cell in &grid.cells {
         match cell {
             crate::form::FormCell::Label(text) => labels.push(text.clone()),
-            crate::form::FormCell::Link(link) => links.push(form.link_text(link)),
+            crate::form::FormCell::Link(link) => {
+                links.push((form.link_text(link), link.list(), form.link_editable(link)));
+            }
             _ => {}
         }
     }
     assert_eq!(labels, ["#Item.code#", "#Item.type#", "#Item.uses#"]);
-    assert_eq!(links, ["Texte", "String, Inconnu"]);
+    assert_eq!(
+        links,
+        [
+            ("Texte".to_owned(), true, true),
+            ("String, Inconnu".to_owned(), false, false)
+        ]
+    );
+}
+
+/// The cell of the list of the reference `type` in the form shown.
+fn type_cell<'a>(form: &crate::form::FormRef<'a>) -> &'a LinkCell {
+    form.form()
+        .expect("form")
+        .cells
+        .iter()
+        .find_map(|cell| match cell {
+            crate::form::FormCell::Link(link) if link.list() => Some(link),
+            _ => None,
+        })
+        .expect("a list")
+}
+
+/// The value of the list `type` (text, selected), and its entries (text, selected).
+fn type_list(state: &AppState) -> (String, Vec<(String, bool)>) {
+    let form = form(state, "proprietes");
+    let cell = type_cell(&form);
+    let entries = form
+        .link_candidates(cell)
+        .into_iter()
+        .map(|e| (e.text, e.selected))
+        .collect();
+    (form.link_choice(cell).text, entries)
+}
+
+/// Chooses the type `label` (a row of the tree) in the list `type`; `None`: the empty entry.
+fn choose_type(state: &mut AppState, label: Option<&str>) {
+    let target = label.map_or(LinkTarget::Empty, |l| LinkTarget::Object(object(state, l)));
+    let intent = {
+        let form = form(state, "proprietes");
+        form.link_intent(type_cell(&form), target).expect("intent")
+    };
+    state.dispatch(intent);
+    state.prepare();
+}
+
+/// The revision of the document.
+fn revision_of(state: &AppState) -> u64 {
+    state
+        .app
+        .as_ref()
+        .expect("app")
+        .context
+        .document()
+        .revision()
+}
+
+fn entries(texts: &[(&str, bool)]) -> Vec<(String, bool)> {
+    texts.iter().map(|&(t, s)| (t.to_owned(), s)).collect()
+}
+
+/// Scenario « Cibles proposées » on the test application: the empty entry of an optional
+/// reference, then the types in the order of the document, the current one selected; a
+/// reference not resolved first, marked « (introuvable) », with no icon.
+#[test]
+fn candidates_of_a_reference() {
+    let (_dir, mut state) = open();
+    select(&mut state, "a");
+    assert_eq!(
+        type_list(&state),
+        (
+            "Texte".to_owned(),
+            entries(&[
+                ("", false),
+                ("String", false),
+                ("Texte", true),
+                ("Double", false)
+            ])
+        )
+    );
+    select(&mut state, "d");
+    assert_eq!(type_list(&state).1[0], (String::new(), true));
+    select(&mut state, "c");
+    let (value, list) = type_list(&state);
+    assert_eq!(value, "Inconnu (introuvable)");
+    assert_eq!(list[0], ("Inconnu (introuvable)".to_owned(), true));
+    assert_eq!(list[1], (String::new(), false));
+    let form = form(&state, "proprietes");
+    let choice = form.link_choice(type_cell(&form));
+    assert_eq!((choice.target, choice.icon), (LinkTarget::Unresolved, None));
+    // The entry of the unresolved reference gives no intent.
+    assert!(
+        form.link_intent(type_cell(&form), LinkTarget::Unresolved)
+            .is_none()
+    );
+}
+
+/// Scenarios « Choix d'une cible » on the test application: a type chosen changes the copy only,
+/// Apply writes it in one transaction and modifies the source of the items; Cancel; the empty
+/// entry; an unresolved reference replaced.
+#[test]
+fn choice_of_a_target() {
+    let (_dir, mut state) = open();
+    select(&mut state, "a");
+    let revision = revision_of(&state);
+    choose_type(&mut state, Some("String"));
+    assert_eq!(type_list(&state).0, "String");
+    assert!(form(&state, "proprietes").modified());
+    assert_eq!(revision_of(&state), revision);
+    // The type chosen back: the copy is that of the object.
+    choose_type(&mut state, Some("Texte"));
+    assert!(!form(&state, "proprietes").modified());
+    choose_type(&mut state, Some("String"));
+    state.dispatch(Intent::form("proprietes", FormIntent::Cancel));
+    state.prepare();
+    assert_eq!(type_list(&state).0, "Texte");
+    assert!(!form(&state, "proprietes").modified());
+
+    choose_type(&mut state, Some("String"));
+    state.dispatch(Intent::form("proprietes", FormIntent::Apply));
+    state.prepare();
+    assert_eq!(revision_of(&state), revision + 1);
+    assert_eq!(cells(&state)[0][1], "String");
+    let context = &state.app.as_ref().expect("app").context;
+    assert_eq!(context.modified_sources(), [1]);
+
+    choose_type(&mut state, None);
+    state.dispatch(Intent::form("proprietes", FormIntent::Apply));
+    state.prepare();
+    assert_eq!(cells(&state)[0][1], "-");
+
+    select(&mut state, "c");
+    choose_type(&mut state, Some("Double"));
+    assert_eq!(type_list(&state).1[0], (String::new(), false));
+    state.dispatch(Intent::form("proprietes", FormIntent::Apply));
+    state.prepare();
+    assert_eq!(cells(&state)[2][1], "Double");
+}
+
+/// A target chosen, then another object selected: the dialog of the unapplied changes.
+#[test]
+fn chosen_target_not_applied() {
+    let (_dir, mut state) = open();
+    select(&mut state, "a");
+    choose_type(&mut state, Some("String"));
+    select(&mut state, "b");
+    assert!(state.dialog().is_some());
 }
 
 /// The first field of the form shown.
@@ -274,6 +422,28 @@ fn object_of_a_read_only_source() {
     assert!(context.modified_sources().is_empty());
 }
 
+/// Scenario « Liste d'une référence désactivée »: the items in a source in read-only mode, the
+/// list of their type is disabled and a choice changes nothing.
+#[test]
+fn list_of_a_read_only_object() {
+    let dir = links_app(|app| app["sources"][1]["readOnly"] = json!(true));
+    let mut state = open_dir(&dir);
+    select(&mut state, "a");
+    let intent = {
+        let form = form(&state, "proprietes");
+        let cell = type_cell(&form);
+        assert!(!form.link_editable(cell));
+        FormIntent::Link {
+            reference: cell.reference(),
+            target: Some(object(&state, "String")),
+        }
+    };
+    state.dispatch(Intent::form("proprietes", intent));
+    state.prepare();
+    assert_eq!(type_list(&state).0, "Texte");
+    assert!(!form(&state, "proprietes").modified());
+}
+
 /// Scenarios « Suppression d'un type de base » and « Suppression de l'objet qui tient la
 /// branche », and the object of a single source: no deletion, no creation in the branch of the
 /// types; a menu without entry for them.
@@ -302,4 +472,46 @@ fn actions_refused_by_the_sources() {
     });
     state.prepare();
     assert!(state.dialog().is_none());
+}
+
+/// A target chosen, then deleted before Apply: the list shows the link of the document again,
+/// without a panic, and Apply leaves it; a choice of a deleted object or of an object of another
+/// class is ignored.
+#[test]
+fn chosen_target_deleted_before_apply() {
+    let (_dir, mut state) = open();
+    select(&mut state, "a");
+    let string = object(&state, "String");
+    let item_b = object(&state, "b");
+    choose_type(&mut state, Some("String"));
+    state
+        .app
+        .as_mut()
+        .expect("app")
+        .context
+        .document_mut()
+        .edit()
+        .delete(string)
+        .expect("delete");
+    state.prepare();
+    assert_eq!(type_list(&state).0, "Texte");
+    state.dispatch(Intent::form("proprietes", FormIntent::Apply));
+    state.prepare();
+    assert_eq!(cells(&state)[0][1], "Texte");
+
+    let reference = {
+        let form = form(&state, "proprietes");
+        type_cell(&form).reference()
+    };
+    for target in [string, item_b] {
+        state.dispatch(Intent::form(
+            "proprietes",
+            FormIntent::Link {
+                reference,
+                target: Some(target),
+            },
+        ));
+        state.prepare();
+        assert!(!form(&state, "proprietes").modified());
+    }
 }

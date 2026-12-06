@@ -440,11 +440,13 @@ impl Builder {
                 LoadErrorKind::ReferenceAlreadySet { reference }
             }
             // `set` reports a wrong type itself, with the attribute in the path; the builder
-            // creates no root, always appends and deletes nothing: these cannot reach here.
+            // creates no root, always appends, deletes nothing and sets no link to an object:
+            // these cannot reach here.
             StoreError::WrongValueType { .. }
             | StoreError::RootAlreadyExists
             | StoreError::PositionOutOfRange { .. }
-            | StoreError::RootNotDeletable => {
+            | StoreError::RootNotDeletable
+            | StoreError::DeadTarget { .. } => {
                 unreachable!("builder misuse of the store: {error}")
             }
         };

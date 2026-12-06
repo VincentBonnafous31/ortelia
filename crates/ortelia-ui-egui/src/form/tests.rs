@@ -589,8 +589,13 @@ fn empty_banner_displayed() {
 
 /// The model editor, its tree unfolded on `unfold` (if any), its form showing the row `label`.
 fn editor_showing(unfold: Option<&str>, label: &str) -> AppState {
+    editor_showing_in(crate::tests::model_editor(), unfold, label)
+}
+
+/// The editor `state`, its tree unfolded on `unfold` (if any), its form showing the row
+/// `label`.
+fn editor_showing_in(mut state: AppState, unfold: Option<&str>, label: &str) -> AppState {
     use ortelia_presentation::{TreeIntent, ViewRef};
-    let mut state = crate::tests::model_editor();
     state.prepare();
     let row_of = |state: &AppState, label: &str| match state.view("arbre") {
         Some(ViewRef::Tree(tree)) => (0..tree.row_count())
@@ -616,15 +621,87 @@ fn editor_showing(unfold: Option<&str>, label: &str) -> AppState {
     state
 }
 
-/// Scenario "Champ non modifiable" (`object-references`) in the interface: the field of a
-/// non-containment reference shows the identifier of its target, disabled; a click in it then
-/// a key give no intent.
+/// The intents of the form among those the drawing gave.
+fn form_intents(harness: &mut Harness<'_, Recorder>) -> Vec<Intent> {
+    take_intents(harness)
+        .into_iter()
+        .filter(|intent| matches!(intent, Intent::Form { .. }))
+        .collect()
+}
+
+/// Scenario "Référence sélectionnée" (`model-editor`) in the interface: the field of a single
+/// non-containment reference is a list, active, which shows the label of its target, with its
+/// icon.
 #[test]
-fn reference_field_disabled() {
-    let mut harness = driver(editor_showing(
+fn reference_list_displayed() {
+    let harness = driver(editor_showing(
         Some("Classe : Annuaire"),
         "Référence personnes : Personne",
     ));
+    let list = widget(&harness, Role::ComboBox, "Type");
+    assert!(is_enabled(&list));
+    assert_eq!(list.value().as_deref(), Some("Classe : Personne"));
+}
+
+/// Scenario "Choix depuis l'interface": a click on the list of the type of `taille`, then on
+/// the entry `Type de base : Int`, emits the intent of the choice; the list shows it at the
+/// next frame, and Apply is active.
+#[test]
+fn choice_in_the_list_of_a_reference() {
+    let mut harness = driver(editor_showing(
+        Some("Classe : Personne"),
+        "Attribut taille : Float",
+    ));
+    take_intents(&mut harness);
+    widget(&harness, Role::ComboBox, "Type").click();
+    harness.run();
+    // In the list, not in the tree, which shows the same label.
+    harness
+        .query_all_by_label("Type de base : Int")
+        .find(|node| node.accesskit_node().role() != Role::Label)
+        .expect("the entry of the list")
+        .click();
+    harness.run();
+    let intents = form_intents(&mut harness);
+    assert_eq!(intents.len(), 1, "{intents:?}");
+    assert!(
+        matches!(
+            &intents[0],
+            Intent::Form {
+                intent: FormIntent::Link {
+                    target: Some(_),
+                    ..
+                },
+                ..
+            }
+        ),
+        "{intents:?}"
+    );
+    harness.run();
+    assert_eq!(
+        widget(&harness, Role::ComboBox, "Type").value().as_deref(),
+        Some("Type de base : Int")
+    );
+    assert!(is_enabled(&button(&harness, "Appliquer")));
+}
+
+/// The field of a reference declared as a `TextField`: the identifier of its target, disabled;
+/// a click in it then a key give no intent (scenario "Champ non modifiable", for a single
+/// reference shown as a text).
+#[test]
+fn reference_field_disabled() {
+    let app = example("model-editor/app.json").replace(
+        r#""class": "Reference","#,
+        r#""class": "Reference", "form": { "elements": [
+            { "_type_": "Field", "path": "name" },
+            { "_type_": "Field", "path": "type", "widget": { "_type_": "TextField" } } ] },"#,
+    );
+    let state = editor_showing_in(
+        editor_with(&app),
+        Some("Classe : Annuaire"),
+        "Référence personnes : Personne",
+    );
+    let mut harness = driver(state);
     take_intents(&mut harness);
     let field = widget(&harness, Role::TextInput, "Type");
     assert!(!is_enabled(&field));
@@ -634,11 +711,61 @@ fn reference_field_disabled() {
     harness.run();
     widget(&harness, Role::TextInput, "Type").type_text("X");
     harness.run();
-    let form_intents: Vec<Intent> = take_intents(&mut harness)
-        .into_iter()
-        .filter(|intent| matches!(intent, Intent::Form { .. }))
-        .collect();
-    assert!(form_intents.is_empty(), "{form_intents:?}");
+    let intents = form_intents(&mut harness);
+    assert!(intents.is_empty(), "{intents:?}");
+}
+
+/// Scenario "Liste d'une référence désactivée" (`read-only-sources`) in the interface: the model
+/// read in read-only mode, the list of the type of an attribute is disabled, and a click on it
+/// gives no intent.
+#[test]
+fn reference_list_disabled_in_read_only_mode() {
+    let app = example("model-editor/app.json").replace(
+        r#""file": "../annuaire/annuaire.model.json","#,
+        r#""file": "../annuaire/annuaire.model.json", "readOnly": true,"#,
+    );
+    let state = editor_showing_in(
+        editor_with(&app),
+        Some("Classe : Personne"),
+        "Attribut taille : Float",
+    );
+    let mut harness = driver(state);
+    take_intents(&mut harness);
+    let list = widget(&harness, Role::ComboBox, "Type");
+    assert!(!is_enabled(&list));
+    assert_eq!(list.value().as_deref(), Some("Type de base : Float"));
+    widget(&harness, Role::ComboBox, "Type").click();
+    harness.run();
+    // No list opened: only the node of the tree has this label.
+    assert_eq!(harness.query_all_by_label("Type de base : Int").count(), 1);
+    let intents = form_intents(&mut harness);
+    assert!(intents.is_empty(), "{intents:?}");
+}
+
+/// The model editor with another `app.json`, in a temporary folder that keeps the places of
+/// `examples`.
+fn editor_with(app: &str) -> AppState {
+    let dir = tempfile::tempdir().expect("temporary folder");
+    for (folder, file) in [
+        ("model-editor", "metamodel.model.json"),
+        ("model-editor", "editor.model.json"),
+        ("model-editor", "base-types.json"),
+        ("annuaire", "annuaire.model.json"),
+    ] {
+        std::fs::create_dir_all(dir.path().join(folder)).expect("folder");
+        std::fs::write(
+            dir.path().join(folder).join(file),
+            example(&format!("{folder}/{file}")),
+        )
+        .expect("write");
+    }
+    std::fs::write(dir.path().join("model-editor/app.json"), app).expect("write");
+    ortelia_service::copy_files(
+        &crate::tests::examples().join("model-editor/icons"),
+        &dir.path().join("model-editor/icons"),
+    );
+    // Everything is read at the opening: the folder can go.
+    AppState::open(&dir.path().join("model-editor/app.json"))
 }
 
 /// Scenario "Type de base sélectionné" (`read-only-sources`) in the interface: the field `Nom`

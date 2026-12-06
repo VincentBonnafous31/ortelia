@@ -393,6 +393,12 @@ pub fn samples() -> Vec<UserMessage> {
         }
         .user_message(),
     );
+    samples.push(
+        StoreError::DeadTarget {
+            reference: text("type"),
+        }
+        .user_message(),
+    );
     samples
 }
 

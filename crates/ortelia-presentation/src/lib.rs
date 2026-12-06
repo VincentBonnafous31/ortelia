@@ -38,7 +38,7 @@ pub use actions::{ActionItem, ActionShortcut};
 pub use broker::{Event, EventKind};
 pub use form::{
     Banner, CalendarDay, CalendarViewModel, FieldCell, FieldKind, FieldValue, FormCell, FormGrid,
-    FormIntent, FormRef, Resolution,
+    FormIntent, FormRef, LinkCell, LinkEntry, LinkTarget, Resolution,
 };
 pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};
@@ -894,7 +894,8 @@ impl AppState {
                 let read_only = shows_read_only(&app.context, form);
                 ViewRef::Form(
                     form.read(app.context.document().store())
-                        .read_only(read_only),
+                        .read_only(read_only)
+                        .texts(&self.catalog, self.text_language),
                 )
             }
             ViewContent::Tree(tree) => ViewRef::Tree(tree.read(app.context.document())),

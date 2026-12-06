@@ -142,6 +142,11 @@ pub enum Message<'a> {
     /// unfolded.
     TreeExpand,
     TreeCollapse,
+    /// The value of the list of a reference that is not resolved: the identifier it keeps,
+    /// marked as not found.
+    UnresolvedLink {
+        identifier: &'a str,
+    },
     MissingLabel {
         key: &'a str,
         lang: &'a str,
@@ -220,6 +225,7 @@ impl Message<'_> {
             Message::CalendarMonth => "calendar-month",
             Message::CalendarYear => "calendar-year",
             Message::NoValue => "choice-none",
+            Message::UnresolvedLink { .. } => "form-unresolved-link",
             Message::TreeExpand => "tree-expand",
             Message::TreeCollapse => "tree-collapse",
             Message::MissingLabel { .. } => "missing-label",
@@ -252,6 +258,9 @@ impl Message<'_> {
             }
             Message::DeleteOne { label } | Message::DeleteOneWithContent { label } => {
                 args.set("label", label);
+            }
+            Message::UnresolvedLink { identifier } => {
+                args.set("identifier", identifier);
             }
             Message::MissingLabel { key, lang } => {
                 args.set("key", key);
