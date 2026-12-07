@@ -1,6 +1,6 @@
 //! What a presentation shows of an object: the value of an attribute, or the targets of a
 //! non-containment reference, designated by the same paths (a label, a template, a column, a
-//! field, a condition `IsSet`).
+//! field). The conditions resolve theirs in ortelia-model (`condition::Target`).
 
 use ortelia_model::metamodel::{AttrId, ClassId, Model, RefId};
 

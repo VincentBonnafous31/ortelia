@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.14",
+  "formatVersion": "0.15",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "languages": ["fr", "en"],
@@ -339,6 +339,11 @@
               { "_type_": "Compare", "path": "upperBound", "op": "GT", "value": "1" }
             ] },
             "icon": "multiple"
+          },
+          {
+            "when": { "_type_": "Compare", "path": "type.abstract", "op": "EQ", "value": "true" },
+            "icon": "classe-abstraite",
+            "corner": "topRight"
           }
         ]
       }

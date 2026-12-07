@@ -46,6 +46,26 @@ pub fn parse_canonical<'a>(model: &Model, attr_type: AttrType, text: &'a str) ->
     }
 }
 
+/// The value of type `attr_type` written `text` in the form of the data files, if a stored
+/// value can equal it: a float that is not finite, or a date-time finer than the microsecond,
+/// cannot be held by a data file, and is refused.
+pub fn parse_storable<'a>(model: &Model, attr_type: AttrType, text: &'a str) -> Option<Value<'a>> {
+    parse_canonical(model, attr_type, text).filter(|value| match value {
+        Value::Float(f) => f.is_finite(),
+        Value::DateTime(instant) => is_whole_microsecond(*instant),
+        _ => true,
+    })
+}
+
+/// `true` for the types whose values are ordered: numbers and dates. Their values can be
+/// described by a text (descriptions of attributes), and compared by an order in a condition.
+pub fn is_ordered(attr_type: AttrType) -> bool {
+    matches!(
+        attr_type,
+        AttrType::Int | AttrType::Float | AttrType::Date | AttrType::DateTime
+    )
+}
+
 /// Encodes a date as `year × 512 + month × 32 + day`.
 ///
 /// The integer keeps the chronological order, negative years included (`month × 32 + day` is

@@ -7,10 +7,10 @@
 //! evaluation of a few conditions. Unlike a label, an icon does not depend on the language.
 
 use ortelia_config::{CheckedApp, CheckedIconSection, Corner, IconId};
+use ortelia_model::condition::holds;
 use ortelia_model::metamodel::{ClassId, Model};
 use ortelia_model::store::{ObjectId, Store};
-
-use crate::condition::holds;
+use ortelia_model::validation::Edits;
 
 /// The icon of an object, for the interface: its icon, if any, and its decorations, in the order
 /// of the presentation. Never both empty: an object without either has no `ObjectIcon`.
@@ -40,20 +40,21 @@ impl ObjectIcons {
         ObjectIcons { sections }
     }
 
-    /// The icon of `obj`, computed now from its current values; `None` without an icon nor a
-    /// decoration, so that the interface keeps no room for it.
+    /// The icon of `obj`, computed now from its current values in the document (not those of the
+    /// working copy of a form); `None` without an icon nor a decoration, so that the interface
+    /// keeps no room for it.
     pub(crate) fn icon(&self, store: &Store, obj: ObjectId) -> Option<ObjectIcon> {
         let section = self.sections[store.class_of(obj).index()].as_ref()?;
         let icon = section
             .rules
             .iter()
-            .find(|(condition, _)| holds(condition, store, obj))
+            .find(|(condition, _)| holds(condition, store, obj, &Edits::default()))
             .map(|&(_, icon)| icon)
             .or(section.default_icon);
         let decorations: Vec<(IconId, Corner)> = section
             .decorations
             .iter()
-            .filter(|d| holds(&d.condition, store, obj))
+            .filter(|d| holds(&d.condition, store, obj, &Edits::default()))
             .map(|d| (d.icon, d.corner))
             .collect();
         (icon.is_some() || !decorations.is_empty()).then_some(ObjectIcon { icon, decorations })

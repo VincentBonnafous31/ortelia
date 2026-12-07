@@ -7,8 +7,8 @@
 //! definition of the canonical form.
 
 use ortelia_model::document::{OwnedValue, same_value};
-use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model};
-use ortelia_model::value::{Value, is_whole_microsecond, parse_canonical};
+use ortelia_model::metamodel::{AttrId, ClassId, Model};
+use ortelia_model::value::{is_ordered, parse_storable};
 
 use crate::app::{ConfigError, FeatureDef};
 use crate::labels::Labels;
@@ -137,28 +137,4 @@ pub(crate) fn check_features(
         }
     }
     features
-}
-
-/// `true` for the types whose values are ordered: numbers and dates. Their values can be
-/// described by a text, and compared by an order in a condition.
-pub(crate) fn is_ordered(attr_type: AttrType) -> bool {
-    matches!(
-        attr_type,
-        AttrType::Int | AttrType::Float | AttrType::Date | AttrType::DateTime
-    )
-}
-
-/// The value of type `attr_type` written `text` in the form of the data files, if a stored
-/// value can equal it: a float that is not finite, or a date-time finer than the microsecond,
-/// cannot be held by a data file, and is refused.
-pub(crate) fn parse_storable<'a>(
-    model: &Model,
-    attr_type: AttrType,
-    text: &'a str,
-) -> Option<Value<'a>> {
-    parse_canonical(model, attr_type, text).filter(|value| match value {
-        Value::Float(f) => f.is_finite(),
-        Value::DateTime(instant) => is_whole_microsecond(*instant),
-        _ => true,
-    })
 }

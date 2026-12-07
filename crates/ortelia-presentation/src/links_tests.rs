@@ -11,8 +11,9 @@ use crate::tree::tests::{labels as tree_labels, row as tree_row, tree_intent};
 use crate::{
     AppState, FormIntent, Intent, LinkCell, LinkFate, LinkTarget, TableIntent, TreeIntent, ViewRef,
 };
-use ortelia_config::{CheckedCondition, Shown};
+use ortelia_model::condition::{CheckedCondition, Target, holds};
 use ortelia_model::store::{LinkRef, ObjectId};
+use ortelia_model::validation::{Edits, Feature};
 use tempfile::TempDir;
 
 const MODEL: &str = r#"{ "formatVersion": "0.3", "packages": [ { "name": "p", "classes": [
@@ -40,7 +41,7 @@ const ITEMS: &str = r#"[
 /// The application: the tree `arbre` from the root, the table `items` and the form `proprietes`
 /// without class, which share the channel `sel`. `edit` changes `app.json` before it is written.
 fn links_app(edit: impl FnOnce(&mut Value)) -> TempDir {
-    let mut app = json!({ "formatVersion": "0.14", "id": "t", "name": "T", "languages": ["fr"],
+    let mut app = json!({ "formatVersion": "0.15", "id": "t", "name": "T", "languages": ["fr"],
         "model": { "files": ["t.model.json"], "root": "Root" },
         "sources": [
             { "id": "types", "format": "json", "file": "types.json", "target": "/types",
@@ -206,12 +207,13 @@ fn is_set_of_a_reference() {
     let store = context.document().store();
     let model = store.model();
     let item = model.class_id("Item").expect("Item");
-    let condition = CheckedCondition::IsSet(Shown::Link(
-        model.class(item).reference("type").expect("type"),
-    ));
+    let condition = CheckedCondition::IsSet(Target {
+        via: Vec::new(),
+        feature: Feature::Reference(model.class(item).reference("type").expect("type")),
+    });
     let held: Vec<bool> = ["a", "c", "d"]
         .iter()
-        .map(|code| crate::condition::holds(&condition, store, object(&state, code)))
+        .map(|code| holds(&condition, store, object(&state, code), &Edits::default()))
         .collect();
     assert_eq!(held, [true, true, false]);
 }

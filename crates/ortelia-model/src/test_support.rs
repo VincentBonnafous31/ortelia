@@ -14,6 +14,11 @@ pub fn directory_model() -> Arc<Model> {
     example_model("annuaire/annuaire.model.json")
 }
 
+/// The compiled metamodel, described with itself.
+pub fn metamodel_model() -> Arc<Model> {
+    example_model("model-editor/metamodel.model.json")
+}
+
 /// A small model with non-containment references: a `Root` contains `Type`s (abstract, of
 /// identifier `name`, with the subclass `DataType` and `BaseType`) and `Item`s; an `Item`
 /// designates its `type`, a list of types it `uses`, and the `next` item (identifier `code`); it

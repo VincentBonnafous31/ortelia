@@ -1,0 +1,1408 @@
+//! Tests of the conditions (specification `conditions`): their reading, their check against a
+//! class, and their evaluation on documents of the metamodel and of the directory, built object
+//! by object. The evaluation on the data of the examples, read by ortelia-service, is tested by
+//! ortelia-presentation.
+
+use jiff::civil::Date;
+
+use super::*;
+use crate::document::Document;
+use crate::metamodel::{AttrId, Model, NamedModelFile};
+use crate::store::{ObjectId, Position, Store};
+use crate::test_support::{Names, directory_model, metamodel_model};
+use crate::validation::Edits;
+use crate::value::Value;
+
+// ---------------------------------------------------------------------------------------------
+// Reading and check
+
+/// The model of the directory and the metamodel, loaded together: their classes do not clash.
+fn model() -> Model {
+    let files = [
+        (
+            "annuaire.model.json",
+            include_str!("../../../../examples/annuaire/annuaire.model.json"),
+        ),
+        (
+            "metamodel.model.json",
+            include_str!("../../../../examples/model-editor/metamodel.model.json"),
+        ),
+    ];
+    let files: Vec<NamedModelFile> = files
+        .iter()
+        .map(|(name, text)| NamedModelFile {
+            name: (*name).to_owned(),
+            text: (*text).to_owned(),
+        })
+        .collect();
+    Model::load(&files).expect("model")
+}
+
+fn parse(json: &str) -> Result<ConditionDef, serde_json::Error> {
+    serde_json::from_str(json)
+}
+
+/// Checks the condition `json` against `class`, at the location `when`.
+fn check(model: &Model, class: &str, json: &str) -> Result<CheckedCondition, Vec<ConditionError>> {
+    let def = parse(json).expect("condition");
+    let class = model.class_id(class).expect("class");
+    let mut errors = Vec::new();
+    match check_condition(model, class, &def, "when", &mut errors) {
+        Some(condition) => {
+            assert!(errors.is_empty(), "{errors:?}");
+            Ok(condition)
+        }
+        None => {
+            assert!(!errors.is_empty(), "no error for a failed check");
+            Err(errors)
+        }
+    }
+}
+
+/// The kinds of the errors of a check that fails, all at the location `when`.
+fn kinds(model: &Model, class: &str, json: &str) -> Vec<ConditionErrorKind> {
+    let errors = check(model, class, json).expect_err("check fails");
+    errors
+        .into_iter()
+        .map(|error| {
+            assert_eq!(error.location, "when");
+            error.kind
+        })
+        .collect()
+}
+
+fn s(text: &str) -> String {
+    text.to_owned()
+}
+
+fn attribute_of(model: &Model, class: &str, name: &str) -> AttrId {
+    model
+        .class(model.class_id(class).unwrap())
+        .attribute(name)
+        .unwrap()
+}
+
+fn reference_of(model: &Model, class: &str, name: &str) -> RefId {
+    model
+        .class(model.class_id(class).unwrap())
+        .reference(name)
+        .unwrap()
+}
+
+/// The target of an attribute of the object itself.
+fn own(attr: AttrId) -> Target {
+    Target {
+        via: Vec::new(),
+        feature: Feature::Attribute(attr),
+    }
+}
+
+const MULTIPLE: &str = r#"{ "_type_": "Or", "conditions": [
+    { "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "-1" },
+    { "_type_": "Compare", "path": "upperBound", "op": "GT", "value": "1" } ] }"#;
+
+/// Scenario "Condition lue".
+#[test]
+fn condition_read() {
+    let def = parse(MULTIPLE).expect("condition");
+    let compare = |op, value: &str| {
+        ConditionDef::Compare(CompareDef {
+            path: "upperBound".into(),
+            op,
+            value: value.into(),
+        })
+    };
+    assert_eq!(
+        def,
+        ConditionDef::Or(ConditionListDef {
+            conditions: vec![compare(CompareOp::Eq, "-1"), compare(CompareOp::Gt, "1")]
+        })
+    );
+    let model = model();
+    let upper = attribute_of(&model, "Feature", "upperBound");
+    assert_eq!(
+        check(&model, "Feature", MULTIPLE),
+        Ok(CheckedCondition::Or(vec![
+            CheckedCondition::Compare {
+                target: own(upper),
+                op: CompareOp::Eq,
+                value: OwnedValue::Int(-1)
+            },
+            CheckedCondition::Compare {
+                target: own(upper),
+                op: CompareOp::Gt,
+                value: OwnedValue::Int(1)
+            },
+        ]))
+    );
+}
+
+/// Scenario "Nouveaux genres lus".
+#[test]
+fn new_kinds_read() {
+    assert_eq!(
+        parse(r#"{ "_type_": "CompareAttributes", "path": "lowerBound", "op": "LE", "other": "upperBound" }"#)
+            .expect("compare attributes"),
+        ConditionDef::CompareAttributes(CompareAttributesDef {
+            path: s("lowerBound"),
+            op: CompareOp::Le,
+            other: s("upperBound"),
+        })
+    );
+    assert_eq!(
+        parse(r#"{ "_type_": "InstanceOf", "path": "type", "class": "Enum" }"#)
+            .expect("instance of"),
+        ConditionDef::InstanceOf(InstanceOfDef {
+            path: Some(s("type")),
+            class: s("Enum"),
+        })
+    );
+    assert_eq!(
+        parse(
+            r#"{ "_type_": "Unique", "path": "name", "among": ["classes", "enums", "dataTypes"] }"#
+        )
+        .expect("unique"),
+        ConditionDef::Unique(UniqueDef {
+            path: s("name"),
+            among: vec![s("classes"), s("enums"), s("dataTypes")],
+        })
+    );
+    assert_eq!(
+        parse(r#"{ "_type_": "Cycle", "path": "superClass" }"#).expect("cycle"),
+        ConditionDef::Cycle(CycleDef {
+            path: s("superClass")
+        })
+    );
+    // The optional keys.
+    assert_eq!(
+        parse(r#"{ "_type_": "InstanceOf", "class": "Type" }"#).expect("instance of"),
+        ConditionDef::InstanceOf(InstanceOfDef {
+            path: None,
+            class: s("Type"),
+        })
+    );
+    assert_eq!(
+        parse(r#"{ "_type_": "Unique", "path": "name" }"#).expect("unique"),
+        ConditionDef::Unique(UniqueDef {
+            path: s("name"),
+            among: Vec::new(),
+        })
+    );
+    let error =
+        parse(r#"{ "_type_": "Cycle", "path": "superClass", "max": 3 }"#).expect_err("unknown key");
+    assert!(error.to_string().contains("max"), "{error}");
+}
+
+/// Scenario "Genre inconnu".
+#[test]
+fn unknown_kind() {
+    let error = parse(r#"{ "_type_": "Matches", "path": "nom" }"#).expect_err("unknown");
+    assert!(error.to_string().contains("Matches"), "{error}");
+}
+
+/// The other keys of a condition: `Not`, `IsSet`, an unknown operator.
+#[test]
+fn not_and_is_set_read() {
+    assert_eq!(
+        parse(r#"{ "_type_": "Not", "condition": { "_type_": "IsSet", "path": "notes" } }"#)
+            .expect("condition"),
+        ConditionDef::Not(NotDef {
+            condition: Box::new(ConditionDef::IsSet(IsSetDef {
+                path: "notes".into()
+            }))
+        })
+    );
+    let error = parse(r#"{ "_type_": "Compare", "path": "nom", "op": "LIKE", "value": "a" }"#)
+        .expect_err("operator");
+    assert!(error.to_string().contains("LIKE"), "{error}");
+}
+
+/// Scenario "Attribut inconnu".
+#[test]
+fn unknown_attribute() {
+    let model = model();
+    let kinds = kinds(
+        &model,
+        "Feature",
+        r#"{ "_type_": "Compare", "path": "upperBond", "op": "EQ", "value": "-1" }"#,
+    );
+    assert_eq!(
+        kinds,
+        vec![ConditionErrorKind::UnknownSegment {
+            path: s("upperBond"),
+            segment: s("upperBond"),
+            class: s("Feature"),
+        }]
+    );
+    let message = kinds[0].to_string();
+    assert!(
+        message.contains("upperBond") && message.contains("Feature"),
+        "{message}"
+    );
+}
+
+/// Scenario "Valeur illisible".
+#[test]
+fn unreadable_value() {
+    assert_eq!(
+        kinds(
+            &model(),
+            "Feature",
+            r#"{ "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "beaucoup" }"#,
+        ),
+        vec![ConditionErrorKind::InvalidValue {
+            path: s("upperBound"),
+            value: s("beaucoup"),
+        }]
+    );
+}
+
+/// Scenario "Ordre sur un texte".
+#[test]
+fn order_on_a_text() {
+    let model = model();
+    assert_eq!(
+        kinds(
+            &model,
+            "Personne",
+            r#"{ "_type_": "Compare", "path": "nom", "op": "LT", "value": "M" }"#,
+        ),
+        vec![ConditionErrorKind::UnorderedComparison {
+            path: s("nom"),
+            op: s("LT"),
+        }]
+    );
+    // An order on a boolean or an enum is refused as well; on a date it is accepted.
+    for (path, value) in [("contact_autorise", "true"), ("situation", "MARIE")] {
+        let json = format!(
+            r#"{{ "_type_": "Compare", "path": "{path}", "op": "GE", "value": "{value}" }}"#
+        );
+        assert!(check(&model, "Personne", &json).is_err(), "{path}");
+    }
+    let date =
+        r#"{ "_type_": "Compare", "path": "date_naissance", "op": "LT", "value": "1980-01-01" }"#;
+    assert!(check(&model, "Personne", date).is_ok());
+}
+
+/// Scenario "Littéral d'un énuméré".
+#[test]
+fn enum_literal() {
+    let model = model();
+    let condition = check(
+        &model,
+        "Personne",
+        r#"{ "_type_": "Compare", "path": "situation", "op": "EQ", "value": "MARIE" }"#,
+    )
+    .expect("literal");
+    assert!(matches!(
+        condition,
+        CheckedCondition::Compare {
+            value: OwnedValue::Enum(1),
+            ..
+        }
+    ));
+    // An unknown literal is an unreadable value.
+    assert!(
+        check(
+            &model,
+            "Personne",
+            r#"{ "_type_": "Compare", "path": "situation", "op": "EQ", "value": "MARIEE" }"#,
+        )
+        .is_err()
+    );
+}
+
+/// Scenario "Liste vide".
+#[test]
+fn empty_list() {
+    let kinds = kinds(
+        &model(),
+        "Personne",
+        r#"{ "_type_": "And", "conditions": [] }"#,
+    );
+    assert_eq!(
+        kinds,
+        vec![ConditionErrorKind::EmptyList { kind: s("And") }]
+    );
+    assert!(kinds[0].to_string().contains("`And`"));
+}
+
+/// Scenario "Référence renseignée", and the references that a test of presence or a comparison
+/// refuses.
+#[test]
+fn references_in_a_condition() {
+    let model = model();
+    assert_eq!(
+        check(
+            &model,
+            "Class",
+            r#"{ "_type_": "IsSet", "path": "superClass" }"#
+        ),
+        Ok(CheckedCondition::IsSet(Target {
+            via: Vec::new(),
+            feature: Feature::Reference(reference_of(&model, "Class", "superClass")),
+        }))
+    );
+    // A containment reference has no value to test; a reference is not compared.
+    assert_eq!(
+        kinds(
+            &model,
+            "Class",
+            r#"{ "_type_": "IsSet", "path": "attributes" }"#
+        ),
+        vec![ConditionErrorKind::ContainmentNotSet {
+            path: s("attributes")
+        }]
+    );
+    assert_eq!(
+        kinds(
+            &model,
+            "Class",
+            r#"{ "_type_": "Compare", "path": "superClass", "op": "EQ", "value": "A" }"#
+        ),
+        vec![ConditionErrorKind::NotAnAttribute {
+            path: s("superClass")
+        }]
+    );
+}
+
+/// Every error of a combination is reported, each at its location.
+#[test]
+fn errors_located_in_a_combination() {
+    let errors = check(
+        &model(),
+        "Personne",
+        r#"{ "_type_": "Or", "conditions": [
+            { "_type_": "IsSet", "path": "non" },
+            { "_type_": "Not", "condition": { "_type_": "Or", "conditions": [] } } ] }"#,
+    )
+    .expect_err("errors");
+    assert_eq!(
+        errors,
+        vec![
+            ConditionError {
+                location: s("when.conditions[0]"),
+                kind: ConditionErrorKind::UnknownSegment {
+                    path: s("non"),
+                    segment: s("non"),
+                    class: s("Personne"),
+                },
+            },
+            ConditionError {
+                location: s("when.conditions[1].condition"),
+                kind: ConditionErrorKind::EmptyList { kind: s("Or") },
+            },
+        ]
+    );
+}
+
+/// Scenario "Erreur située dans la condition".
+#[test]
+fn error_located_in_a_rule() {
+    let model = model();
+    let def = parse(
+        r#"{ "_type_": "Or", "conditions": [
+            { "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "-1" },
+            { "_type_": "Compare", "path": "upperBond", "op": "GT", "value": "1" } ] }"#,
+    )
+    .expect("condition");
+    let mut errors = Vec::new();
+    let checked = check_condition(
+        &model,
+        model.class_id("Feature").unwrap(),
+        &def,
+        "icon.rules[0].when",
+        &mut errors,
+    );
+    assert!(checked.is_none());
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors[0].location, "icon.rules[0].when.conditions[1]");
+    let text = errors[0].to_string();
+    assert!(
+        text.contains("upperBond")
+            && text.contains("Feature")
+            && text.contains("icon.rules[0].when.conditions[1]"),
+        "{text}"
+    );
+}
+
+/// Scenarios "Maillon inconnu" and "Liste dans un chemin", and a path resolved.
+#[test]
+fn paths_checked() {
+    let model = model();
+    assert_eq!(
+        check(
+            &model,
+            "Class",
+            r#"{ "_type_": "Compare", "path": "superClass.abstract", "op": "EQ", "value": "true" }"#
+        ),
+        Ok(CheckedCondition::Compare {
+            target: Target {
+                via: vec![reference_of(&model, "Class", "superClass")],
+                feature: Feature::Attribute(attribute_of(&model, "Class", "abstract")),
+            },
+            op: CompareOp::Eq,
+            value: OwnedValue::Bool(true),
+        })
+    );
+    // The unknown segment is cited with the class the path reached: `Type`, not `Attribute`.
+    assert_eq!(
+        kinds(
+            &model,
+            "Attribute",
+            r#"{ "_type_": "Compare", "path": "type.nom", "op": "EQ", "value": "x" }"#
+        ),
+        vec![ConditionErrorKind::UnknownSegment {
+            path: s("type.nom"),
+            segment: s("nom"),
+            class: s("Type"),
+        }]
+    );
+    assert_eq!(
+        kinds(
+            &model,
+            "Attribute",
+            r#"{ "_type_": "IsSet", "path": "tipe.name" }"#
+        ),
+        vec![ConditionErrorKind::UnknownSegment {
+            path: s("tipe.name"),
+            segment: s("tipe"),
+            class: s("Attribute"),
+        }]
+    );
+    assert_eq!(
+        kinds(
+            &model,
+            "Class",
+            r#"{ "_type_": "Compare", "path": "attributes.name", "op": "EQ", "value": "x" }"#
+        ),
+        vec![ConditionErrorKind::ListInPath {
+            path: s("attributes.name"),
+            segment: s("attributes"),
+        }]
+    );
+    // A path through two references; a multiple containment reference at the end.
+    assert!(
+        check(
+            &model,
+            "Class",
+            r#"{ "_type_": "IsSet", "path": "superClass.superClass.name" }"#
+        )
+        .is_ok()
+    );
+    assert!(
+        check(
+            &model,
+            "Racine",
+            r#"{ "_type_": "IsSet", "path": "annuaire.personnes" }"#
+        )
+        .is_err()
+    );
+}
+
+/// Requirement "Comparaison de deux attributs": scenario "Types différents", and its other
+/// checks.
+#[test]
+fn compare_attributes_checked() {
+    let model = model();
+    assert_eq!(
+        check(
+            &model,
+            "Feature",
+            r#"{ "_type_": "CompareAttributes", "path": "lowerBound", "op": "LE", "other": "upperBound" }"#
+        ),
+        Ok(CheckedCondition::CompareAttributes {
+            path: own(attribute_of(&model, "Feature", "lowerBound")),
+            op: CompareOp::Le,
+            other: own(attribute_of(&model, "Feature", "upperBound")),
+        })
+    );
+    let kinds_of = |json: &str| kinds(&model, "Feature", json);
+    assert_eq!(
+        kinds_of(
+            r#"{ "_type_": "CompareAttributes", "path": "name", "op": "EQ", "other": "upperBound" }"#
+        ),
+        vec![ConditionErrorKind::DifferentTypes {
+            path: s("name"),
+            other: s("upperBound"),
+        }]
+    );
+    let message = ConditionErrorKind::DifferentTypes {
+        path: s("name"),
+        other: s("upperBound"),
+    }
+    .to_string();
+    assert!(message.contains("name") && message.contains("upperBound"));
+    assert_eq!(
+        kinds_of(
+            r#"{ "_type_": "CompareAttributes", "path": "name", "op": "LT", "other": "name" }"#
+        ),
+        vec![ConditionErrorKind::UnorderedComparison {
+            path: s("name"),
+            op: s("LT"),
+        }]
+    );
+    // Both paths are checked.
+    assert_eq!(
+        kinds_of(
+            r#"{ "_type_": "CompareAttributes", "path": "lower", "op": "LE", "other": "upper" }"#
+        )
+        .len(),
+        2
+    );
+    assert_eq!(
+        kinds(
+            &model,
+            "Attribute",
+            r#"{ "_type_": "CompareAttributes", "path": "type", "op": "EQ", "other": "name" }"#
+        ),
+        vec![ConditionErrorKind::NotAnAttribute { path: s("type") }]
+    );
+}
+
+/// Requirement "Test de la classe d'un objet": scenario "Classe inconnue", and its other checks.
+#[test]
+fn instance_of_checked() {
+    let model = model();
+    assert_eq!(
+        check(
+            &model,
+            "Attribute",
+            r#"{ "_type_": "InstanceOf", "path": "type", "class": "Enum" }"#
+        ),
+        Ok(CheckedCondition::InstanceOf {
+            via: vec![reference_of(&model, "Attribute", "type")],
+            class: model.class_id("Enum").unwrap(),
+        })
+    );
+    assert_eq!(
+        check(
+            &model,
+            "Type",
+            r#"{ "_type_": "InstanceOf", "class": "Enum" }"#
+        ),
+        Ok(CheckedCondition::InstanceOf {
+            via: Vec::new(),
+            class: model.class_id("Enum").unwrap(),
+        })
+    );
+    assert_eq!(
+        kinds(
+            &model,
+            "Type",
+            r#"{ "_type_": "InstanceOf", "class": "Enumere" }"#
+        ),
+        vec![ConditionErrorKind::UnknownClass {
+            class: s("Enumere")
+        }]
+    );
+    for path in ["name", "attributes"] {
+        let json = format!(r#"{{ "_type_": "InstanceOf", "path": "{path}", "class": "Type" }}"#);
+        assert_eq!(
+            kinds(&model, "Class", &json),
+            vec![ConditionErrorKind::NotASingleReference { path: s(path) }]
+        );
+    }
+}
+
+/// Requirement "Unicité parmi les voisins": scenario "Référence de voisinage inconnue", and its
+/// other checks.
+#[test]
+fn unique_checked() {
+    let model = model();
+    assert_eq!(
+        check(
+            &model,
+            "Class",
+            r#"{ "_type_": "Unique", "path": "name", "among": ["classes", "enums", "dataTypes"] }"#
+        ),
+        Ok(CheckedCondition::Unique {
+            attr: s("name"),
+            among: vec![s("classes"), s("enums"), s("dataTypes")],
+        })
+    );
+    assert_eq!(
+        kinds(
+            &model,
+            "Class",
+            r#"{ "_type_": "Unique", "path": "name", "among": ["classes", "types"] }"#
+        ),
+        vec![ConditionErrorKind::UnknownSibling { name: s("types") }]
+    );
+    // `attributes` is a containment reference of `Class`, but a class cannot contain a class.
+    assert_eq!(
+        kinds(
+            &model,
+            "Class",
+            r#"{ "_type_": "Unique", "path": "name", "among": ["attributes"] }"#
+        ),
+        vec![ConditionErrorKind::UnknownSibling {
+            name: s("attributes")
+        }]
+    );
+    assert_eq!(
+        kinds(
+            &model,
+            "Class",
+            r#"{ "_type_": "Unique", "path": "superClass" }"#
+        ),
+        vec![ConditionErrorKind::NotAnAttribute {
+            path: s("superClass")
+        }]
+    );
+    assert_eq!(
+        kinds(&model, "Class", r#"{ "_type_": "Unique", "path": "nom" }"#),
+        vec![ConditionErrorKind::UnknownSegment {
+            path: s("nom"),
+            segment: s("nom"),
+            class: s("Class"),
+        }]
+    );
+}
+
+/// Requirement "Cycle d'une référence": scenario "Cycle impossible", and its other checks.
+#[test]
+fn cycle_checked() {
+    let model = model();
+    assert_eq!(
+        check(
+            &model,
+            "Class",
+            r#"{ "_type_": "Cycle", "path": "superClass" }"#
+        ),
+        Ok(CheckedCondition::Cycle {
+            via: vec![reference_of(&model, "Class", "superClass")],
+        })
+    );
+    assert_eq!(
+        kinds(
+            &model,
+            "Attribute",
+            r#"{ "_type_": "Cycle", "path": "type" }"#
+        ),
+        vec![ConditionErrorKind::CycleImpossible { path: s("type") }]
+    );
+    assert_eq!(
+        kinds(&model, "Class", r#"{ "_type_": "Cycle", "path": "name" }"#),
+        vec![ConditionErrorKind::NotASingleReference { path: s("name") }]
+    );
+}
+
+/// Each kind of error has its message for the user, which cites what the file gives.
+#[test]
+fn messages_cite_the_file() {
+    let message = ConditionErrorKind::UnknownSegment {
+        path: s("type.nom"),
+        segment: s("nom"),
+        class: s("Type"),
+    }
+    .user_message();
+    assert_eq!(message.id, "condition-unknown-segment");
+    let names: Vec<_> = message.args.iter().map(|(name, _)| *name).collect();
+    assert_eq!(names, ["path", "segment", "class"]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Evaluation
+
+/// A document of the metamodel: a `Model` that contains one package, where the tests create
+/// classes, enums, data types, attributes and literals.
+struct Meta {
+    document: Document,
+    n: Names,
+    package: ObjectId,
+}
+
+impl Meta {
+    fn new() -> Meta {
+        let model = metamodel_model();
+        let n = Names::new(&model);
+        let mut document = Document::new(model.clone(), n.class("Model")).expect("document");
+        let root = document.root();
+        let mut edit = document.edit();
+        let package = edit
+            .create_child(
+                root,
+                n.reference("Model", "packages"),
+                Position::End,
+                n.class("Package"),
+            )
+            .expect("package");
+        edit.set(package, n.attr("Package", "name"), Value::Str("p"))
+            .expect("name");
+        drop(edit);
+        Meta {
+            document,
+            n,
+            package,
+        }
+    }
+
+    fn store(&self) -> &Store {
+        self.document.store()
+    }
+
+    /// Checks `json` against `class` of the metamodel.
+    fn condition(&self, class: &str, json: &str) -> CheckedCondition {
+        let mut errors = Vec::new();
+        let condition = check_condition(
+            &self.n.model,
+            self.n.class(class),
+            &parse(json).expect("parse"),
+            "when",
+            &mut errors,
+        );
+        condition.unwrap_or_else(|| panic!("{errors:?}"))
+    }
+
+    /// A child of class `class` of the package, in its reference `reference`, named `name`.
+    fn in_package(&mut self, reference: &str, class: &str, name: &str) -> ObjectId {
+        let (package, reference) = (self.package, self.n.reference("Package", reference));
+        let (class, attr) = (self.n.class(class), self.n.attr(class, "name"));
+        let mut edit = self.document.edit();
+        let obj = edit
+            .create_child(package, reference, Position::End, class)
+            .expect("create");
+        edit.set(obj, attr, Value::Str(name)).expect("name");
+        obj
+    }
+
+    fn class(&mut self, name: &str) -> ObjectId {
+        self.in_package("classes", "Class", name)
+    }
+
+    fn abstract_class(&mut self, name: &str) -> ObjectId {
+        let class = self.class(name);
+        let attr = self.n.attr("Class", "abstract");
+        self.document
+            .edit()
+            .set(class, attr, Value::Bool(true))
+            .expect("abstract");
+        class
+    }
+
+    fn set_super(&mut self, class: ObjectId, super_class: Option<ObjectId>) {
+        let reference = self.n.reference("Class", "superClass");
+        self.document
+            .edit()
+            .set_link(class, reference, super_class)
+            .expect("super class");
+    }
+
+    /// An attribute of `class`, of bounds `lower` and `upper` (`None`: no value), of type `type`.
+    fn attribute(
+        &mut self,
+        class: ObjectId,
+        lower: Option<i64>,
+        upper: Option<i64>,
+        r#type: Option<ObjectId>,
+    ) -> ObjectId {
+        let n = &self.n;
+        let (attributes, attribute) = (n.reference("Class", "attributes"), n.class("Attribute"));
+        let (lower_attr, upper_attr) = (
+            n.attr("Feature", "lowerBound"),
+            n.attr("Feature", "upperBound"),
+        );
+        let type_ref = n.reference("Attribute", "type");
+        let mut edit = self.document.edit();
+        let obj = edit
+            .create_child(class, attributes, Position::End, attribute)
+            .expect("attribute");
+        let bound = |bound: Option<i64>| bound.map_or(Value::Unset, Value::Int);
+        edit.set(obj, lower_attr, bound(lower)).expect("lower");
+        edit.set(obj, upper_attr, bound(upper)).expect("upper");
+        if r#type.is_some() {
+            edit.set_link(obj, type_ref, r#type).expect("type");
+        }
+        obj
+    }
+
+    /// A literal of `enum_obj`, named `name` if there is one.
+    fn literal(&mut self, enum_obj: ObjectId, name: Option<&str>) -> ObjectId {
+        let (literals, class) = (
+            self.n.reference("Enum", "literals"),
+            self.n.class("EnumLiteral"),
+        );
+        let attr = self.n.attr("EnumLiteral", "name");
+        let mut edit = self.document.edit();
+        let obj = edit
+            .create_child(enum_obj, literals, Position::End, class)
+            .expect("literal");
+        if let Some(name) = name {
+            edit.set(obj, attr, Value::Str(name)).expect("name");
+        }
+        obj
+    }
+
+    fn delete(&mut self, obj: ObjectId) {
+        self.document.edit().delete(obj).expect("delete");
+    }
+
+    /// The result of `condition` on each object, with the document only.
+    fn results(&self, condition: &CheckedCondition, objs: &[ObjectId]) -> Vec<bool> {
+        objs.iter()
+            .map(|&obj| holds(condition, self.store(), obj, &Edits::default()))
+            .collect()
+    }
+}
+
+/// Scenario "Égalité d'un entier".
+#[test]
+fn integer_equality() {
+    let mut meta = Meta::new();
+    let class = meta.class("Personne");
+    let objs = [
+        meta.attribute(class, Some(0), Some(-1), None),
+        meta.attribute(class, Some(0), Some(1), None),
+    ];
+    let condition = meta.condition(
+        "Feature",
+        r#"{ "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "-1" }"#,
+    );
+    assert_eq!(meta.results(&condition, &objs), [true, false]);
+}
+
+/// Scenario "Ordre d'un entier", and the other operators.
+#[test]
+fn integer_order() {
+    let mut meta = Meta::new();
+    let class = meta.class("Personne");
+    let objs: Vec<ObjectId> = [5, 1, -1]
+        .iter()
+        .map(|&upper| meta.attribute(class, Some(0), Some(upper), None))
+        .collect();
+    let results = |op: &str| {
+        let json = format!(
+            r#"{{ "_type_": "Compare", "path": "upperBound", "op": "{op}", "value": "1" }}"#
+        );
+        meta.results(&meta.condition("Feature", &json), &objs)
+    };
+    assert_eq!(results("GT"), [true, false, false]);
+    assert_eq!(results("GE"), [true, true, false]);
+    assert_eq!(results("LT"), [false, false, true]);
+    assert_eq!(results("LE"), [false, true, true]);
+    assert_eq!(results("NE"), [true, false, true]);
+}
+
+/// Scenario "Combinaisons", for the `Or` of two bounds.
+#[test]
+fn combination_of_bounds() {
+    let mut meta = Meta::new();
+    let class = meta.class("Personne");
+    let objs: Vec<ObjectId> = [-1, 3, 1]
+        .iter()
+        .map(|&upper| meta.attribute(class, Some(0), Some(upper), None))
+        .collect();
+    let condition = meta.condition("Feature", MULTIPLE);
+    assert_eq!(meta.results(&condition, &objs), [true, true, false]);
+}
+
+/// A document of the directory with one person, `Dupont`, born on 1985-03-12, married, who
+/// accepts to be contacted, of first name `Marie`, with notes; and a second person born on
+/// 1975-06-01.
+fn directory() -> (Document, Names, ObjectId, ObjectId) {
+    let model = directory_model();
+    let n = Names::new(&model);
+    let mut document = Document::new(model.clone(), n.class("Racine")).expect("document");
+    let root = document.root();
+    let mut edit = document.edit();
+    let annuaire = edit
+        .create_child(
+            root,
+            n.reference("Racine", "annuaire"),
+            Position::End,
+            n.class("Annuaire"),
+        )
+        .expect("annuaire");
+    let personnes = n.reference("Annuaire", "personnes");
+    let mut person = |name: &str, born: Date| {
+        let obj = edit
+            .create_child(annuaire, personnes, Position::End, n.class("Personne"))
+            .expect("person");
+        edit.set(obj, n.attr("Personne", "nom"), Value::Str(name))
+            .expect("nom");
+        edit.set(obj, n.attr("Personne", "date_naissance"), Value::Date(born))
+            .expect("date");
+        obj
+    };
+    let dupont = person("Dupont", Date::constant(1985, 3, 12));
+    let moreau = person("Moreau", Date::constant(1975, 6, 1));
+    for (attr, value) in [
+        ("prenom", Value::Str("Marie")),
+        ("notes", Value::Str("Rencontrée au salon")),
+        ("situation", Value::Enum(1)),
+        ("contact_autorise", Value::Bool(true)),
+    ] {
+        edit.set(dupont, n.attr("Personne", attr), value)
+            .expect(attr);
+    }
+    drop(edit);
+    (document, n, dupont, moreau)
+}
+
+/// Checks `json` against `Personne`.
+fn person_condition(n: &Names, json: &str) -> CheckedCondition {
+    let mut errors = Vec::new();
+    check_condition(
+        &n.model,
+        n.class("Personne"),
+        &parse(json).expect("parse"),
+        "when",
+        &mut errors,
+    )
+    .unwrap_or_else(|| panic!("{errors:?}"))
+}
+
+fn holds_on(document: &Document, condition: &CheckedCondition, obj: ObjectId) -> bool {
+    holds(condition, document.store(), obj, &Edits::default())
+}
+
+/// Scenario "Ordre d'une date".
+#[test]
+fn date_order() {
+    let (document, n, dupont, moreau) = directory();
+    let condition = person_condition(
+        &n,
+        r#"{ "_type_": "Compare", "path": "date_naissance", "op": "LT", "value": "1980-01-01" }"#,
+    );
+    assert!(holds_on(&document, &condition, moreau));
+    assert!(!holds_on(&document, &condition, dupont));
+}
+
+/// Scenario "Valeur absente": Moreau has no first name.
+#[test]
+fn absent_value() {
+    let (document, n, _, moreau) = directory();
+    let not_anne = person_condition(
+        &n,
+        r#"{ "_type_": "Compare", "path": "prenom", "op": "NE", "value": "Anne" }"#,
+    );
+    let is_set = person_condition(&n, r#"{ "_type_": "IsSet", "path": "prenom" }"#);
+    assert!(!holds_on(&document, &not_anne, moreau));
+    assert!(!holds_on(&document, &is_set, moreau));
+    assert!(holds_on(
+        &document,
+        &CheckedCondition::Not(Box::new(is_set)),
+        moreau
+    ));
+}
+
+/// Scenario "Littéral et booléen", and a text.
+#[test]
+fn literal_and_boolean() {
+    let (document, n, dupont, _) = directory();
+    for json in [
+        r#"{ "_type_": "Compare", "path": "situation", "op": "EQ", "value": "MARIE" }"#,
+        r#"{ "_type_": "Compare", "path": "contact_autorise", "op": "EQ", "value": "true" }"#,
+        r#"{ "_type_": "Compare", "path": "prenom", "op": "EQ", "value": "Marie" }"#,
+        r#"{ "_type_": "Compare", "path": "prenom", "op": "NE", "value": "Anne" }"#,
+    ] {
+        assert!(
+            holds_on(&document, &person_condition(&n, json), dupont),
+            "{json}"
+        );
+    }
+}
+
+/// Scenario "Combinaisons", for the `And` of a first name and no notes.
+#[test]
+fn combination_of_presences() {
+    let (mut document, n, dupont, _) = directory();
+    let notes = n.attr("Personne", "notes");
+    document
+        .edit()
+        .set(dupont, notes, Value::Unset)
+        .expect("unset");
+    let both = person_condition(
+        &n,
+        r#"{ "_type_": "And", "conditions": [
+            { "_type_": "IsSet", "path": "prenom" },
+            { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "notes" } } ] }"#,
+    );
+    assert!(holds_on(&document, &both, dupont));
+}
+
+/// Scenario "Super-classe renseignée", on classes built here.
+#[test]
+fn super_class_set() {
+    let mut meta = Meta::new();
+    let (named, attribute, class, orphan) = (
+        meta.class("NamedElement"),
+        meta.class("Attribute"),
+        meta.class("Class"),
+        meta.class("Orphan"),
+    );
+    meta.set_super(attribute, Some(named));
+    let lost = meta.class("Lost");
+    meta.set_super(orphan, Some(lost));
+    meta.delete(lost);
+    let condition = meta.condition("Class", r#"{ "_type_": "IsSet", "path": "superClass" }"#);
+    assert_eq!(
+        meta.results(&condition, &[attribute, class, orphan]),
+        [true, false, true]
+    );
+}
+
+/// Scenarios "Attribut de l'objet désigné" and "Maillon non résolu".
+#[test]
+fn path_through_a_reference() {
+    let mut meta = Meta::new();
+    let (abstract_super, concrete_super) = (meta.abstract_class("Type"), meta.class("Base"));
+    let (a, b, c) = (meta.class("A"), meta.class("B"), meta.class("C"));
+    meta.set_super(a, Some(abstract_super));
+    meta.set_super(b, Some(concrete_super));
+    let abstract_attr = meta.n.attr("Class", "abstract");
+    meta.document
+        .edit()
+        .set(concrete_super, abstract_attr, Value::Bool(false))
+        .expect("not abstract");
+    let condition = meta.condition(
+        "Class",
+        r#"{ "_type_": "Compare", "path": "superClass.abstract", "op": "EQ", "value": "true" }"#,
+    );
+    assert_eq!(meta.results(&condition, &[a, b, c]), [true, false, false]);
+
+    // A super class not resolved: the path has no value.
+    let lost = meta.class("Lost");
+    meta.set_super(c, Some(lost));
+    meta.delete(lost);
+    let named = meta.condition(
+        "Class",
+        r#"{ "_type_": "IsSet", "path": "superClass.name" }"#,
+    );
+    assert_eq!(meta.results(&named, &[a, c]), [true, false]);
+    let not_abstract = meta.condition(
+        "Class",
+        r#"{ "_type_": "Compare", "path": "superClass.abstract", "op": "NE", "value": "true" }"#,
+    );
+    assert_eq!(meta.results(&not_abstract, &[b, c]), [true, false]);
+}
+
+/// A path through a single containment reference reads its only child; without a child, the
+/// path has no value.
+#[test]
+fn path_through_a_containment() {
+    let (mut document, n, _, _) = directory();
+    let root = document.root();
+    let condition = {
+        let mut errors = Vec::new();
+        check_condition(
+            &n.model,
+            n.class("Racine"),
+            &parse(r#"{ "_type_": "IsSet", "path": "annuaire.personnes" }"#).unwrap(),
+            "when",
+            &mut errors,
+        )
+    };
+    // A multiple containment reference has no value to test.
+    assert!(condition.is_none());
+    let mut errors = Vec::new();
+    let instance = check_condition(
+        &n.model,
+        n.class("Racine"),
+        &parse(r#"{ "_type_": "InstanceOf", "path": "annuaire", "class": "Annuaire" }"#).unwrap(),
+        "when",
+        &mut errors,
+    )
+    .expect("instance of");
+    assert!(holds_on(&document, &instance, root));
+    let annuaire = document
+        .store()
+        .children(root, n.reference("Racine", "annuaire"))[0];
+    document.edit().delete(annuaire).expect("delete");
+    assert!(!holds_on(&document, &instance, root));
+}
+
+/// Scenarios "Bornes cohérentes" and "Attribut sans valeur".
+#[test]
+fn bounds_compared() {
+    let mut meta = Meta::new();
+    let class = meta.class("Personne");
+    let objs: Vec<ObjectId> = [(Some(0), 1), (Some(1), 1), (Some(2), 1), (None, 1)]
+        .iter()
+        .map(|&(lower, upper)| meta.attribute(class, lower, Some(upper), None))
+        .collect();
+    let condition = meta.condition(
+        "Feature",
+        r#"{ "_type_": "CompareAttributes", "path": "lowerBound", "op": "LE", "other": "upperBound" }"#,
+    );
+    assert_eq!(meta.results(&condition, &objs), [true, true, false, false]);
+    let different = meta.condition(
+        "Feature",
+        r#"{ "_type_": "CompareAttributes", "path": "lowerBound", "op": "NE", "other": "upperBound" }"#,
+    );
+    assert_eq!(meta.results(&different, &objs), [true, false, true, false]);
+}
+
+/// Scenarios "Type d'un attribut" and "Sous-classe".
+#[test]
+fn instance_of() {
+    let mut meta = Meta::new();
+    let class = meta.class("Personne");
+    let situation_type = meta.in_package("enums", "Enum", "SituationFamiliale");
+    let text_type = meta.in_package("dataTypes", "DataType", "Texte");
+    let situation = meta.attribute(class, Some(0), Some(1), Some(situation_type));
+    let nom = meta.attribute(class, Some(1), Some(1), Some(text_type));
+    let untyped = meta.attribute(class, Some(0), Some(1), None);
+    let enum_type = meta.condition(
+        "Attribute",
+        r#"{ "_type_": "InstanceOf", "path": "type", "class": "Enum" }"#,
+    );
+    assert_eq!(
+        meta.results(&enum_type, &[situation, nom, untyped]),
+        [true, false, false]
+    );
+    let is_type = meta.condition("Type", r#"{ "_type_": "InstanceOf", "class": "Type" }"#);
+    assert_eq!(
+        meta.results(&is_type, &[situation_type, text_type]),
+        [true, true]
+    );
+    let is_enum = meta.condition("Type", r#"{ "_type_": "InstanceOf", "class": "Enum" }"#);
+    assert_eq!(
+        meta.results(&is_enum, &[situation_type, text_type]),
+        [true, false]
+    );
+}
+
+/// Scenario "Nom unique dans un package".
+#[test]
+fn unique_in_a_package() {
+    let mut meta = Meta::new();
+    let class = meta.class("Personne");
+    let enum_type = meta.in_package("enums", "Enum", "Personne");
+    let annuaire = meta.class("Annuaire");
+    let data_type = meta.in_package("dataTypes", "DataType", "Code");
+    let condition_class = meta.condition(
+        "Class",
+        r#"{ "_type_": "Unique", "path": "name", "among": ["classes", "enums", "dataTypes"] }"#,
+    );
+    assert_eq!(
+        meta.results(&condition_class, &[class, annuaire]),
+        [false, true]
+    );
+    let condition_type = meta.condition(
+        "Type",
+        r#"{ "_type_": "Unique", "path": "name", "among": ["classes", "enums", "dataTypes"] }"#,
+    );
+    assert_eq!(
+        meta.results(&condition_type, &[enum_type, data_type]),
+        [false, true]
+    );
+    // Among the classes only, the enum is not a neighbour.
+    let classes_only = meta.condition(
+        "Class",
+        r#"{ "_type_": "Unique", "path": "name", "among": ["classes"] }"#,
+    );
+    assert_eq!(meta.results(&classes_only, &[class]), [true]);
+}
+
+/// Scenarios "Voisins de la même liste" and "Valeur absente".
+#[test]
+fn unique_in_a_list() {
+    let mut meta = Meta::new();
+    let enum_type = meta.in_package("enums", "Enum", "Situation");
+    let maries = [
+        meta.literal(enum_type, Some("MARIE")),
+        meta.literal(enum_type, Some("MARIE")),
+    ];
+    let other = meta.literal(enum_type, Some("VEUF"));
+    let unnamed = [meta.literal(enum_type, None), meta.literal(enum_type, None)];
+    let condition = meta.condition("EnumLiteral", r#"{ "_type_": "Unique", "path": "name" }"#);
+    assert_eq!(meta.results(&condition, &maries), [false, false]);
+    assert_eq!(meta.results(&condition, &[other]), [true]);
+    assert_eq!(meta.results(&condition, &unnamed), [true, true]);
+    // An object without a container has no neighbour.
+    let root = meta.document.root();
+    let version = meta.n.attr("Model", "formatVersion");
+    meta.document
+        .edit()
+        .set(root, version, Value::Str("0.3"))
+        .expect("version");
+    let package_condition = meta.condition(
+        "Model",
+        r#"{ "_type_": "Unique", "path": "formatVersion" }"#,
+    );
+    assert_eq!(meta.results(&package_condition, &[root]), [true]);
+}
+
+/// Scenarios "Classe super-classe d'elle-même" and "Cycle qui ne passe pas par l'objet".
+#[test]
+fn cycles() {
+    let mut meta = Meta::new();
+    let (a, b, c, d) = (
+        meta.class("A"),
+        meta.class("B"),
+        meta.class("C"),
+        meta.class("D"),
+    );
+    let (named, attribute) = (meta.class("NamedElement"), meta.class("Attribute"));
+    meta.set_super(a, Some(a));
+    meta.set_super(b, Some(c));
+    meta.set_super(c, Some(b));
+    meta.set_super(d, Some(b));
+    meta.set_super(attribute, Some(named));
+    let condition = meta.condition("Class", r#"{ "_type_": "Cycle", "path": "superClass" }"#);
+    assert_eq!(
+        meta.results(&condition, &[a, b, c, d, attribute, named]),
+        [true, true, true, false, false, false]
+    );
+}
+
+/// Scenario "Bornes saisies".
+#[test]
+fn bounds_typed_in_a_working_copy() {
+    let mut meta = Meta::new();
+    let class = meta.class("Personne");
+    let attribute = meta.attribute(class, Some(0), Some(1), None);
+    let condition = meta.condition(
+        "Feature",
+        r#"{ "_type_": "CompareAttributes", "path": "lowerBound", "op": "LE", "other": "upperBound" }"#,
+    );
+    let lower = meta.n.attr("Feature", "lowerBound");
+    let values = [(lower, OwnedValue::Int(2))];
+    let edits = Edits {
+        values: &values,
+        links: &[],
+    };
+    assert!(!holds(&condition, meta.store(), attribute, &edits));
+    assert!(holds(
+        &condition,
+        meta.store(),
+        attribute,
+        &Edits::default()
+    ));
+    // A value removed in the copy.
+    let values = [(lower, OwnedValue::Unset)];
+    let edits = Edits {
+        values: &values,
+        links: &[],
+    };
+    assert!(!holds(&condition, meta.store(), attribute, &edits));
+}
+
+/// Scenario "Super-classe choisie", and the other readings of a link of the working copy.
+#[test]
+fn super_class_chosen_in_a_working_copy() {
+    let mut meta = Meta::new();
+    let (a, b) = (meta.class("A"), meta.abstract_class("B"));
+    meta.set_super(b, Some(a));
+    let super_class = meta.n.reference("Class", "superClass");
+    let cycle = meta.condition("Class", r#"{ "_type_": "Cycle", "path": "superClass" }"#);
+    let is_set = meta.condition("Class", r#"{ "_type_": "IsSet", "path": "superClass" }"#);
+    let abstract_super = meta.condition(
+        "Class",
+        r#"{ "_type_": "Compare", "path": "superClass.abstract", "op": "EQ", "value": "true" }"#,
+    );
+    let store = meta.store();
+    let none = Edits::default();
+    assert!(!holds(&cycle, store, a, &none));
+    assert!(!holds(&is_set, store, a, &none));
+
+    // The copy of A chooses A: a cycle; it chooses B: a cycle through B, whose super class is A
+    // in the document, and an abstract super class.
+    for (chosen, expected_cycle) in [(a, true), (b, true)] {
+        let links = [(super_class, Some(chosen))];
+        let edits = Edits {
+            values: &[],
+            links: &links,
+        };
+        assert_eq!(holds(&cycle, store, a, &edits), expected_cycle);
+        assert!(holds(&is_set, store, a, &edits));
+    }
+    let links = [(super_class, Some(b))];
+    let edits = Edits {
+        values: &[],
+        links: &links,
+    };
+    assert!(holds(&abstract_super, store, a, &edits));
+    // The copy of B empties its super class.
+    let links = [(super_class, None)];
+    let edits = Edits {
+        values: &[],
+        links: &links,
+    };
+    assert!(holds(&is_set, store, b, &none));
+    assert!(!holds(&is_set, store, b, &edits));
+}
+
+/// An attribute in the middle of a path is cited as such, not as an unknown segment.
+#[test]
+fn attribute_in_a_path() {
+    assert_eq!(
+        kinds(
+            &model(),
+            "Class",
+            r#"{ "_type_": "IsSet", "path": "name.x" }"#
+        ),
+        vec![ConditionErrorKind::AttributeInPath {
+            path: s("name.x"),
+            segment: s("name"),
+        }]
+    );
+}
+
+/// A cycle through a reference whose target is a super class of the class of the condition:
+/// the walk reaches an object of a sibling class, which has no such reference, and stops there.
+#[test]
+fn cycle_through_a_super_class() {
+    let mut meta = Meta::new();
+    let (data_type, other) = (
+        meta.in_package("dataTypes", "DataType", "Code"),
+        meta.in_package("dataTypes", "DataType", "Texte"),
+    );
+    let enum_type = meta.in_package("enums", "Enum", "Situation");
+    let base_type = meta.n.reference("DataType", "baseType");
+    let mut edit = meta.document.edit();
+    edit.set_link(data_type, base_type, Some(enum_type))
+        .expect("base type");
+    edit.set_link(other, base_type, Some(other))
+        .expect("itself");
+    drop(edit);
+    let condition = meta.condition("DataType", r#"{ "_type_": "Cycle", "path": "baseType" }"#);
+    assert_eq!(meta.results(&condition, &[data_type, other]), [false, true]);
+}
+
+/// `Unique` compares only attributes of the same type: two enums store their literals by index.
+#[test]
+fn unique_among_attributes_of_other_types() {
+    let text = r#"{ "formatVersion": "0.3", "packages": [ { "name": "p",
+        "enums": [
+            { "name": "E1", "literals": [ { "name": "A" } ] },
+            { "name": "E2", "literals": [ { "name": "B" } ] } ],
+        "classes": [
+            { "name": "Root", "references": [
+                { "name": "items", "type": "Item", "upperBound": -1 } ] },
+            { "name": "Item", "abstract": true },
+            { "name": "One", "superClass": "Item", "attributes": [ { "name": "kind", "type": "E1" } ] },
+            { "name": "Two", "superClass": "Item", "attributes": [ { "name": "kind", "type": "E2" } ] } ] } ] }"#;
+    let model = std::sync::Arc::new(
+        Model::compile(&[crate::metamodel::ModelFile::parse(text).expect("parse")])
+            .expect("compile"),
+    );
+    let n = Names::new(&model);
+    let mut document = Document::new(model.clone(), n.class("Root")).expect("document");
+    let root = document.root();
+    let items = n.reference("Root", "items");
+    let mut edit = document.edit();
+    let one = edit
+        .create_child(root, items, Position::End, n.class("One"))
+        .expect("one");
+    let two = edit
+        .create_child(root, items, Position::End, n.class("Two"))
+        .expect("two");
+    edit.set(one, n.attr("One", "kind"), Value::Enum(0))
+        .expect("kind");
+    edit.set(two, n.attr("Two", "kind"), Value::Enum(0))
+        .expect("kind");
+    drop(edit);
+    let mut errors = Vec::new();
+    let condition = check_condition(
+        &model,
+        n.class("One"),
+        &parse(r#"{ "_type_": "Unique", "path": "kind" }"#).unwrap(),
+        "when",
+        &mut errors,
+    )
+    .expect("unique");
+    assert!(holds(&condition, document.store(), one, &Edits::default()));
+}

@@ -227,42 +227,10 @@ impl ToUserMessage for ConfigError {
                     .text("path", path)
                     .text("lang", lang)
             }
-            ConfigError::UnknownConditionAttribute {
-                class,
-                location,
-                path,
-            } => m("config-unknown-condition-attribute")
+            ConfigError::Condition { class, error } => m("config-condition")
                 .text("class", class)
-                .text("location", location)
-                .text("path", path),
-            ConfigError::InvalidConditionValue {
-                class,
-                location,
-                path,
-                value,
-            } => m("config-invalid-condition-value")
-                .text("class", class)
-                .text("location", location)
-                .text("path", path)
-                .text("value", value),
-            ConfigError::UnorderedComparison {
-                class,
-                location,
-                path,
-                op,
-            } => m("config-unordered-comparison")
-                .text("class", class)
-                .text("location", location)
-                .text("path", path)
-                .text("op", op),
-            ConfigError::EmptyConditionList {
-                class,
-                location,
-                kind,
-            } => m("config-empty-condition-list")
-                .text("class", class)
-                .text("location", location)
-                .text("kind", kind),
+                .text("location", &error.location)
+                .message("detail", error.kind.user_message()),
             ConfigError::DuplicateIcon { icon } => m("config-duplicate-icon").text("icon", icon),
             ConfigError::UnknownIcon {
                 class,
@@ -283,14 +251,6 @@ impl ToUserMessage for ConfigError {
                 .text("reference", reference),
             ConfigError::FeatureReference { class, path } => m("config-feature-reference")
                 .text("class", class)
-                .text("path", path),
-            ConfigError::ConditionReference {
-                class,
-                location,
-                path,
-            } => m("config-condition-reference")
-                .text("class", class)
-                .text("location", location)
                 .text("path", path),
             ConfigError::DuplicateTreeChild { class, reference } => {
                 m("config-duplicate-tree-child")
@@ -644,27 +604,16 @@ pub fn samples() -> Vec<UserMessage> {
             path: s("nombre_enfants"),
             lang: s("fr"),
         },
-        ConfigError::UnknownConditionAttribute {
+        ConfigError::Condition {
             class: s("Feature"),
-            location: s("icon.decorations[0].when"),
-            path: s("upperBond"),
-        },
-        ConfigError::InvalidConditionValue {
-            class: s("Feature"),
-            location: s("icon.decorations[0].when"),
-            path: s("upperBound"),
-            value: s("beaucoup"),
-        },
-        ConfigError::UnorderedComparison {
-            class: class.clone(),
-            location: s("icon.rules[0].when"),
-            path: s("nom"),
-            op: s("LT"),
-        },
-        ConfigError::EmptyConditionList {
-            class: class.clone(),
-            location: s("icon.rules[0].when"),
-            kind: s("And"),
+            error: ortelia_model::condition::ConditionError {
+                location: s("icon.decorations[0].when"),
+                kind: ortelia_model::condition::ConditionErrorKind::UnknownSegment {
+                    path: s("upperBond"),
+                    segment: s("upperBond"),
+                    class: s("Feature"),
+                },
+            },
         },
         ConfigError::DuplicateIcon {
             icon: s("personne"),
@@ -691,11 +640,6 @@ pub fn samples() -> Vec<UserMessage> {
         },
         ConfigError::FeatureReference {
             class: s("Class"),
-            path: s("superClass"),
-        },
-        ConfigError::ConditionReference {
-            class: s("Class"),
-            location: s("icon.rules[0].when"),
             path: s("superClass"),
         },
         ConfigError::UnknownSortColumn {

@@ -8,9 +8,10 @@ use std::sync::Arc;
 
 use ortelia_config::{
     AppFile, CheckedApp, CheckedCondition, CheckedElement, CheckedLabel, CheckedPiece,
-    CheckedWidget, ConfigError, Shown,
+    CheckedWidget, ConditionError, ConditionErrorKind, ConfigError, Shown, Target,
 };
 use ortelia_model::metamodel::{Model, ModelFile};
+use ortelia_model::validation::Feature;
 use serde_json::{Value, json};
 
 const MODEL: &str = r#"{ "formatVersion": "0.3", "packages": [ { "name": "p", "classes": [
@@ -36,7 +37,7 @@ fn model() -> Arc<Model> {
 /// An application of root `Package`, with a source of the classes, a table of the classes, and
 /// the labels of the template `libelle.attribut`.
 fn app() -> Value {
-    json!({ "formatVersion": "0.14", "id": "m", "name": "M", "languages": ["fr"],
+    json!({ "formatVersion": "0.15", "id": "m", "name": "M", "languages": ["fr"],
         "labels": [ { "lang": "fr", "entries": [
             { "key": "libelle.attribut", "text": "Attribut {name} : {type}" } ] } ],
         "model": { "files": ["m.model.json"], "root": "Package" },
@@ -134,7 +135,16 @@ fn reference_shown_by_a_presentation() {
     let uses = Shown::Link(model.class(attribute).reference("uses").expect("uses"));
     assert_eq!(widgets(attribute), [(uses, CheckedWidget::TextField)]);
     let icon = presentation.icon.as_ref().expect("icon");
-    assert_eq!(icon.rules[0].0, CheckedCondition::IsSet(super_class));
+    let Shown::Link(super_class_ref) = super_class else {
+        panic!("a link");
+    };
+    assert_eq!(
+        icon.rules[0].0,
+        CheckedCondition::IsSet(Target {
+            via: Vec::new(),
+            feature: Feature::Reference(super_class_ref),
+        })
+    );
     let Some(CheckedLabel::Template(template)) = &checked.presentations[&attribute].label else {
         panic!("a template");
     };
@@ -255,10 +265,14 @@ fn comparison_of_a_reference() {
           "icon": "classe" } ] });
     assert_eq!(
         single_error(&app, &["superClass"]),
-        ConfigError::ConditionReference {
+        ConfigError::Condition {
             class: "Class".into(),
-            location: "icon.rules[0].when".into(),
-            path: "superClass".into()
+            error: ConditionError {
+                location: "icon.rules[0].when".into(),
+                kind: ConditionErrorKind::NotAnAttribute {
+                    path: "superClass".into()
+                },
+            },
         }
     );
 }
