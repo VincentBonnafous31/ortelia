@@ -1,0 +1,193 @@
+## MODIFIED Requirements
+
+### Requirement: Conditions structurées
+Une condition SHALL être un objet polymorphe par `_type_`, de l'un de ces genres :
+- `Compare` : un attribut (`path`), un opérateur (`op` : `EQ`, `NE`, `LT`, `LE`, `GT` ou `GE`) et une valeur (`value`), un texte écrit dans la forme des fichiers de données (un nombre avec un point, `true` ou `false`, une date `yyyy-MM-dd`, une date-heure RFC 3339, le nom d'un littéral) ;
+- `IsSet` : un attribut ou une référence non contenante (`path`) ;
+- `CompareAttributes` : deux attributs (`path` et `other`) et un opérateur (`op`) ;
+- `InstanceOf` : une classe (`class`) et, en option, une référence (`path`) ;
+- `Unique` : un attribut (`path`) et, en option, des noms de références (`among`) ;
+- `Cycle` : une référence (`path`) ;
+- `And` et `Or` : une liste de conditions (`conditions`) ;
+- `Not` : une condition (`condition`).
+
+Une condition porte sur les objets d'une classe : celle de la présentation où elle est déclarée.
+
+#### Scenario: Condition lue
+- **WHEN** le système lit la condition `{ "_type_": "Or", "conditions": [ { "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "-1" }, { "_type_": "Compare", "path": "upperBound", "op": "GT", "value": "1" } ] }`
+- **THEN** il obtient un `Or` de deux comparaisons de `upperBound`, l'une égale à `-1`, l'autre supérieure à `1`
+
+#### Scenario: Nouveaux genres lus
+- **WHEN** le système lit les conditions `{ "_type_": "CompareAttributes", "path": "lowerBound", "op": "LE", "other": "upperBound" }`, `{ "_type_": "InstanceOf", "path": "type", "class": "Enum" }`, `{ "_type_": "Unique", "path": "name", "among": ["classes", "enums", "dataTypes"] }` et `{ "_type_": "Cycle", "path": "superClass" }`
+- **THEN** il obtient une comparaison de deux attributs, un test de classe, un test d'unicité parmi trois références et un test de cycle
+
+#### Scenario: Genre inconnu
+- **WHEN** une condition a pour `_type_` `Matches`
+- **THEN** la lecture de `app.json` échoue avec une erreur qui cite `Matches`
+
+### Requirement: Conditions vérifiées contre la classe
+À l'ouverture, chaque condition SHALL être vérifiée contre sa classe :
+- le `path` d'un `Compare` MUST désigner un attribut de la classe, hérités compris ;
+- le `path` d'un `IsSet` MUST désigner un attribut ou une référence non contenante de la classe, hérités compris ;
+- la valeur d'un `Compare` MUST se lire selon le type de cet attribut ;
+- les opérateurs `LT`, `LE`, `GT` et `GE` MUST porter sur un entier, un décimal, une date ou une date-heure ;
+- la liste d'un `And` ou d'un `Or` MUST NOT être vide.
+Une erreur cite la classe et ce qui est fautif.
+
+#### Scenario: Attribut inconnu
+- **WHEN** une condition de la présentation de `Feature` compare `upperBond`
+- **THEN** la vérification échoue avec une erreur qui cite `upperBond` et `Feature`
+
+#### Scenario: Valeur illisible
+- **WHEN** une condition de la présentation de `Feature` compare `upperBound` à `beaucoup`
+- **THEN** la vérification échoue avec une erreur qui cite `beaucoup` et `upperBound`
+
+#### Scenario: Ordre sur un texte
+- **WHEN** une condition de la présentation de `Personne` de l'annuaire compare `nom` par `LT` à `M`
+- **THEN** la vérification échoue avec une erreur qui cite `LT` et `nom`
+
+#### Scenario: Littéral d'un énuméré
+- **WHEN** une condition de la présentation de `Personne` de l'annuaire compare `situation` par `EQ` à `MARIE`
+- **THEN** la vérification réussit
+
+#### Scenario: Liste vide
+- **WHEN** une condition est `{ "_type_": "And", "conditions": [] }`
+- **THEN** la vérification échoue avec une erreur qui cite `And`
+
+#### Scenario: Référence renseignée
+- **WHEN** une condition de la présentation de `Class` du métamodèle est `{ "_type_": "IsSet", "path": "superClass" }`
+- **THEN** la vérification réussit
+
+#### Scenario: Erreur située dans la condition
+- **WHEN** la deuxième condition d'un `Or` de la règle d'icône `rules[0]` de la présentation de `Feature` compare `upperBond`
+- **THEN** l'erreur cite `Feature`, `upperBond` et l'endroit `icon.rules[0].when.conditions[1]`
+
+### Requirement: Évaluation d'une condition
+Le système SHALL évaluer une condition sur un objet de sa classe, avec ses valeurs courantes dans le document :
+- `Compare` est vrai si l'attribut a une valeur et que la comparaison de cette valeur à celle de la condition est vraie ; les nombres et les dates se comparent par leur ordre, les textes, booléens et littéraux par égalité. Un attribut sans valeur rend tout `Compare` faux, `NE` compris ;
+- `IsSet` est vrai si l'attribut a une valeur ; pour une référence non contenante, si elle désigne au moins un objet ou garde au moins un identifiant non résolu ;
+- `And` est vrai si toutes ses conditions le sont, `Or` si l'une au moins l'est, `Not` si sa condition est fausse.
+
+#### Scenario: Égalité d'un entier
+- **WHEN** la condition `upperBound` `EQ` `-1` est évaluée sur un attribut de borne supérieure -1, puis sur un attribut de borne supérieure 1
+- **THEN** elle est vraie pour le premier, fausse pour le second
+
+#### Scenario: Ordre d'un entier
+- **WHEN** la condition `upperBound` `GT` `1` est évaluée sur des attributs de bornes supérieures 5, 1 et -1
+- **THEN** elle est vraie pour 5, fausse pour 1 et pour -1
+
+#### Scenario: Ordre d'une date
+- **WHEN** la condition `date_naissance` `LT` `1980-01-01` est évaluée sur des personnes nées le 1975-06-01 et le 1985-03-12
+- **THEN** elle est vraie pour la première, fausse pour la seconde
+
+#### Scenario: Valeur absente
+- **WHEN** les conditions `prenom` `NE` `Anne` et `IsSet` `prenom` sont évaluées sur une personne sans prénom
+- **THEN** elles sont fausses toutes les deux, et `Not` de `IsSet` `prenom` est vraie
+
+#### Scenario: Littéral et booléen
+- **WHEN** les conditions `situation` `EQ` `MARIE` et `contact_autorise` `EQ` `true` sont évaluées sur la personne `Dupont` de l'annuaire
+- **THEN** elles sont vraies toutes les deux
+
+#### Scenario: Combinaisons
+- **WHEN** `Or` de `upperBound` `EQ` `-1` et de `upperBound` `GT` `1` est évalué sur des attributs de bornes -1, 3 et 1, et `And` de `IsSet` `prenom` et de `Not` de `IsSet` `notes` sur une personne avec un prénom et sans notes
+- **THEN** le `Or` est vrai pour -1 et 3, faux pour 1, et le `And` est vrai
+
+#### Scenario: Super-classe renseignée
+- **WHEN** la condition `IsSet` de `superClass` est évaluée, dans l'éditeur ouvert sur une copie de `metamodel.model.json`, sur les classes `Attribute`, `Class`, et sur une classe dont la super-classe est non résolue
+- **THEN** elle est vraie pour `Attribute`, fausse pour `Class`, et vraie pour la troisième
+
+## ADDED Requirements
+
+### Requirement: Chemin à travers les références
+Le `path` d'un `Compare`, d'un `IsSet`, d'un `CompareAttributes` et d'un `InstanceOf` SHALL pouvoir être un chemin pointé : des références simples de la classe, contenantes ou non, séparées par des points, suivies jusqu'au dernier maillon (`superClass.abstract`). Chaque maillon MUST être vérifié contre la classe atteinte par le précédent, et une référence multiple MUST être refusée avant le dernier maillon. À l'évaluation, un maillon vide ou non résolu rend le chemin sans valeur.
+
+#### Scenario: Attribut de l'objet désigné
+- **WHEN** la condition `{ "_type_": "Compare", "path": "superClass.abstract", "op": "EQ", "value": "true" }` est évaluée, dans l'éditeur de modèles, sur une classe dont la super-classe est abstraite, sur une classe dont la super-classe ne l'est pas, et sur une classe sans super-classe
+- **THEN** elle est vraie pour la première, fausse pour les deux autres
+
+#### Scenario: Maillon inconnu
+- **WHEN** une condition de la présentation de `Attribute` compare `type.nom`
+- **THEN** la vérification échoue avec une erreur qui cite `type.nom`, le maillon `nom` et la classe `Type`
+
+#### Scenario: Liste dans un chemin
+- **WHEN** une condition de la présentation de `Class` compare `attributes.name`
+- **THEN** la vérification échoue avec une erreur qui cite `attributes.name` et le maillon `attributes`, une référence multiple
+
+#### Scenario: Maillon non résolu
+- **WHEN** la condition `IsSet` de `superClass.name` est évaluée sur une classe dont la super-classe est non résolue
+- **THEN** elle est fausse
+
+### Requirement: Comparaison de deux attributs
+Une condition `CompareAttributes` SHALL être vraie si ses deux attributs (`path` et `other`) ont une valeur et que la comparaison de la première à la seconde par `op` est vraie. À la vérification, les deux attributs MUST être du même type, et un opérateur d'ordre MUST porter sur des entiers, des décimaux, des dates ou des dates-heures.
+
+#### Scenario: Bornes cohérentes
+- **WHEN** la condition `lowerBound` `LE` `upperBound` est évaluée sur des attributs de bornes 0..1, 1..1 et 2..1
+- **THEN** elle est vraie pour 0..1 et 1..1, fausse pour 2..1
+
+#### Scenario: Attribut sans valeur
+- **WHEN** la condition `lowerBound` `LE` `upperBound` est évaluée sur un attribut sans borne inférieure
+- **THEN** elle est fausse
+
+#### Scenario: Types différents
+- **WHEN** une condition de la présentation de `Feature` compare `name` à `upperBound`
+- **THEN** la vérification échoue avec une erreur qui cite `name` et `upperBound`
+
+### Requirement: Test de la classe d'un objet
+Une condition `InstanceOf` SHALL être vraie si l'objet, ou l'objet que désigne son `path` quand il en a un, est de la classe `class` ou d'une de ses sous-classes. À la vérification, `class` MUST être une classe du modèle, et le dernier maillon du `path` MUST être une référence simple.
+
+#### Scenario: Type d'un attribut
+- **WHEN** la condition `{ "_type_": "InstanceOf", "path": "type", "class": "Enum" }` est évaluée, dans l'éditeur de modèles, sur l'attribut `situation` de `Personne` (de type `SituationFamiliale`, un énuméré) et sur l'attribut `nom` (de type `String`)
+- **THEN** elle est vraie pour `situation`, fausse pour `nom`
+
+#### Scenario: Sous-classe
+- **WHEN** la condition `{ "_type_": "InstanceOf", "class": "Type" }` est évaluée sur un énuméré et sur un type de base
+- **THEN** elle est vraie pour les deux
+
+#### Scenario: Classe inconnue
+- **WHEN** une condition est `{ "_type_": "InstanceOf", "class": "Enumere" }`
+- **THEN** la vérification échoue avec une erreur qui cite `Enumere`
+
+### Requirement: Unicité parmi les voisins
+Une condition `Unique` SHALL être vraie si aucun voisin de l'objet n'a la même valeur que lui pour l'attribut `path`. Les voisins sont les autres objets contenus par le conteneur de l'objet dans les références nommées par `among`, ou, sans `among`, dans la référence qui contient l'objet. Un voisin compare l'attribut de même nom de sa classe ; un voisin qui n'en a pas, ou une valeur absente, ne compte pas. Un objet sans conteneur n'a aucun voisin.
+
+#### Scenario: Nom unique dans un package
+- **WHEN** la condition `{ "_type_": "Unique", "path": "name", "among": ["classes", "enums", "dataTypes"] }` est évaluée sur une classe `Personne` et sur un énuméré `Personne` du même package, puis sur la classe `Annuaire` de ce package
+- **THEN** elle est fausse pour la classe et l'énuméré `Personne`, vraie pour `Annuaire`
+
+#### Scenario: Voisins de la même liste
+- **WHEN** la condition `{ "_type_": "Unique", "path": "name" }` est évaluée sur deux littéraux `MARIE` d'un même énuméré
+- **THEN** elle est fausse pour les deux
+
+#### Scenario: Valeur absente
+- **WHEN** la condition `{ "_type_": "Unique", "path": "name" }` est évaluée sur deux littéraux sans nom d'un même énuméré
+- **THEN** elle est vraie pour les deux
+
+#### Scenario: Référence de voisinage inconnue
+- **WHEN** une condition de la présentation de `Class` est `{ "_type_": "Unique", "path": "name", "among": ["classes", "types"] }`
+- **THEN** la vérification échoue avec une erreur qui cite `types`
+
+### Requirement: Cycle d'une référence
+Une condition `Cycle` SHALL être vraie si suivre son `path` depuis l'objet, puis depuis l'objet atteint, et ainsi de suite, ramène à l'objet. Le parcours s'arrête, la condition étant fausse, sur un maillon vide ou non résolu, ou sur un objet déjà atteint qui n'est pas l'objet de départ. À la vérification, le dernier maillon MUST être une référence simple dont la classe cible est la classe de la condition, l'une de ses super-classes ou l'une de ses sous-classes.
+
+#### Scenario: Classe super-classe d'elle-même
+- **WHEN** la condition `{ "_type_": "Cycle", "path": "superClass" }` est évaluée sur une classe `A` dont la super-classe est `A`, sur deux classes `B` et `C` super-classes l'une de l'autre, et sur la classe `Attribute` du métamodèle
+- **THEN** elle est vraie pour `A`, `B` et `C`, fausse pour `Attribute`
+
+#### Scenario: Cycle qui ne passe pas par l'objet
+- **WHEN** la condition est évaluée sur une classe `D` dont la super-classe est `B`, de la boucle `B` et `C`
+- **THEN** elle est fausse, et l'évaluation s'arrête
+
+#### Scenario: Cycle impossible
+- **WHEN** une condition de la présentation de `Attribute` est `{ "_type_": "Cycle", "path": "type" }`
+- **THEN** la vérification échoue avec une erreur qui cite `type`
+
+### Requirement: Évaluation avec une copie de travail
+Le système SHALL pouvoir évaluer une condition en lisant les valeurs et les liens de l'objet dans une copie de travail, ceux qu'elle ne modifie pas étant lus dans le document. Les autres objets, atteints par un chemin ou voisins, sont lus dans le document.
+
+#### Scenario: Bornes saisies
+- **WHEN** la condition `lowerBound` `LE` `upperBound` est évaluée sur un attribut de bornes 0..1 du document, avec une copie de travail où `lowerBound` vaut 2
+- **THEN** elle est fausse, alors qu'elle est vraie sans la copie
+
+#### Scenario: Super-classe choisie
+- **WHEN** la condition `Cycle` de `superClass` est évaluée sur une classe `A` sans super-classe, avec une copie de travail où sa super-classe est `A`
+- **THEN** elle est vraie
