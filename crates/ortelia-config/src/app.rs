@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use ortelia_model::condition::ConditionError;
 use ortelia_model::json_error::{JsonError, declared_format_version};
 use serde::{Deserialize, Serialize};
 
@@ -10,7 +11,7 @@ use crate::icon::{IconDef, IconSectionDef};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.14";
+pub const APP_FORMAT_VERSION: &str = "0.15";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -787,33 +788,11 @@ pub enum ConfigError {
         path: String,
         lang: String,
     },
-    // The errors of a condition name it by its `location`: `icon.rules[0].when.conditions[1]`.
-    /// A comparison or a test of presence names no attribute of the class.
-    UnknownConditionAttribute {
+    /// A condition of the presentation of `class` is wrong, as the check of ortelia-model tells:
+    /// the error names the condition by its location (`icon.rules[0].when.conditions[1]`).
+    Condition {
         class: String,
-        location: String,
-        path: String,
-    },
-    /// The value of a comparison cannot be read as a value of its attribute.
-    InvalidConditionValue {
-        class: String,
-        location: String,
-        path: String,
-        value: String,
-    },
-    /// An order (`LT`, `LE`, `GT`, `GE`) compares an attribute that is neither an integer, a
-    /// decimal, a date nor a date-time.
-    UnorderedComparison {
-        class: String,
-        location: String,
-        path: String,
-        op: String,
-    },
-    /// An `And` or an `Or` (`kind`) has no condition.
-    EmptyConditionList {
-        class: String,
-        location: String,
-        kind: String,
+        error: ConditionError,
     },
     /// Two icons have the same identifier.
     DuplicateIcon { icon: String },
@@ -833,12 +812,6 @@ pub enum ConfigError {
     NotContainment { class: String, reference: String },
     /// A description of attribute (`features`) names a reference.
     FeatureReference { class: String, path: String },
-    /// A condition `Compare` names a reference, whose value is not compared.
-    ConditionReference {
-        class: String,
-        location: String,
-        path: String,
-    },
     /// A child reference appears twice in the tree of a presentation.
     DuplicateTreeChild { class: String, reference: String },
     /// A criterion of the sort names no column of the table.
@@ -1203,43 +1176,9 @@ impl fmt::Display for ConfigError {
                 "presentation of `{class}`: feature `{path}`: two values have the same text in \
                  `{lang}`"
             ),
-            ConfigError::UnknownConditionAttribute {
-                class,
-                location,
-                path,
-            } => write!(
-                f,
-                "presentation of `{class}`: condition `{location}`: `{path}` is not an attribute \
-                 of `{class}`"
-            ),
-            ConfigError::InvalidConditionValue {
-                class,
-                location,
-                path,
-                value,
-            } => write!(
-                f,
-                "presentation of `{class}`: condition `{location}`: `{value}` is not a value of \
-                 the type of `{path}`"
-            ),
-            ConfigError::UnorderedComparison {
-                class,
-                location,
-                path,
-                op,
-            } => write!(
-                f,
-                "presentation of `{class}`: condition `{location}`: `{op}` compares `{path}`, \
-                 which is neither an integer, a decimal, a date nor a date-time"
-            ),
-            ConfigError::EmptyConditionList {
-                class,
-                location,
-                kind,
-            } => write!(
-                f,
-                "presentation of `{class}`: condition `{location}`: `{kind}` has no condition"
-            ),
+            ConfigError::Condition { class, error } => {
+                write!(f, "presentation of `{class}`: {error}")
+            }
             ConfigError::DuplicateIcon { icon } => {
                 write!(f, "icons: `{icon}` is declared twice")
             }
@@ -1271,15 +1210,6 @@ impl fmt::Display for ConfigError {
                 f,
                 "presentation of `{class}`: `features` describes `{path}`, a reference, not an \
                  attribute"
-            ),
-            ConfigError::ConditionReference {
-                class,
-                location,
-                path,
-            } => write!(
-                f,
-                "presentation of `{class}`: {location}: `Compare` names `{path}`, a reference, \
-                 not an attribute"
             ),
             ConfigError::DuplicateTreeChild { class, reference } => write!(
                 f,

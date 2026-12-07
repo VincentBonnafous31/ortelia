@@ -11,7 +11,6 @@
 
 mod actions;
 pub mod broker;
-mod condition;
 pub mod fold;
 pub mod form;
 pub mod format;
@@ -1392,6 +1391,8 @@ fn window_title(app: &ortelia_config::CheckedApp, lookup: &mut LabelLookup<'_>) 
     }
 }
 
+#[cfg(test)]
+mod condition_tests;
 #[cfg(test)]
 mod error_message_tests;
 #[cfg(test)]

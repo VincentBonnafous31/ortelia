@@ -125,6 +125,10 @@ Avancement : `validation` (terminé et archivé, 2026-12-07) : règles et probl�
 - **contraintes déclarées dans le modèle** : la classe `Constraint` du métamodèle porte une condition contenue à la place de son expression en texte (fichiers de modèle au format 0.4), avec sa sévérité (`ERROR`, `WARNING`, `INFO`) et son message, une clé de libellé traduite ; évaluées avec la validation intégrée et montrées comme elle ;
 - **contraintes du métamodèle** : bornes cohérentes, cycle d'héritage, unicité d'un nom dans un package.
 
+L'étape « Contraintes » est coupée en deux changements OpenSpec :
+- `conditions-etendues` (fait, 2026-12-07) : les conditions passent dans `ortelia-model` (module `condition` : définitions, vérification, évaluation, erreurs situées dans la condition), chemins pointés à travers les références simples (`superClass.abstract`), conditions `CompareAttributes`, `InstanceOf`, `Unique` et `Cycle`, évaluation avec la copie de travail d'un formulaire ; `app.json` au format 0.15 ; l'éditeur décore une référence dont le type est une classe abstraite. Les conditions qui exprimeront les deux derniers points du « Fini quand » existent ;
+- `contraintes` (à venir) : contraintes déclarées dans les fichiers de modèle (format 0.4), évaluées par la validation et montrées comme elle, et contraintes du métamodèle.
+
 **Fini quand** : dans l'éditeur, un nom invalide, une référence obligatoire vidée par une suppression, une classe super-classe d'elle-même et une borne inférieure supérieure à la borne supérieure s'affichent sur l'objet fautif, avec leur sévérité.
 
 ---

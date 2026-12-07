@@ -6,10 +6,12 @@
 use std::sync::Arc;
 
 use ortelia_config::{
-    AppFile, CheckedApp, CheckedCondition, CompareOp, ConfigError, ConfigWarning, Corner, IconId,
+    AppFile, CheckedApp, CheckedCondition, CompareOp, ConditionError, ConditionErrorKind,
+    ConfigError, ConfigWarning, Corner, IconId, Target,
 };
 use ortelia_model::document::OwnedValue;
 use ortelia_model::metamodel::{Model, ModelFile};
+use ortelia_model::validation::Feature;
 use serde_json::{Value, json};
 
 fn example(path: &str) -> String {
@@ -202,7 +204,10 @@ fn section_of_the_editor() {
         section.rules,
         [(
             CheckedCondition::Compare {
-                attr: abstract_attr,
+                target: Target {
+                    via: Vec::new(),
+                    feature: Feature::Attribute(abstract_attr),
+                },
                 op: CompareOp::Eq,
                 value: OwnedValue::Bool(true)
             },
@@ -288,10 +293,16 @@ fn rules_checked() {
                 location: "icon.rules[0]".into(),
                 icon: "inconnue".into(),
             },
-            ConfigError::UnknownConditionAttribute {
+            ConfigError::Condition {
                 class: "Personne".into(),
-                location: "icon.rules[0].when".into(),
-                path: "non".into(),
+                error: ConditionError {
+                    location: "icon.rules[0].when".into(),
+                    kind: ConditionErrorKind::UnknownSegment {
+                        path: "non".into(),
+                        segment: "non".into(),
+                        class: "Personne".into(),
+                    },
+                },
             },
         ]
     );

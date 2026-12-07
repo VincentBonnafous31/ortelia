@@ -282,3 +282,52 @@ fn two_decorations() {
     // Neither an icon nor a decoration: nothing.
     assert_eq!(icons.icon(store, objs[1]), None);
 }
+
+/// The decoration of a reference whose type is an abstract class, in the application of the
+/// model editor: a condition through the reference `type` (`type.abstract`). No reference of the
+/// examples has an abstract type: `Personne` is made abstract here.
+#[test]
+fn reference_to_an_abstract_class() {
+    let (mut context, personne) = editor();
+    let store = context.document().store();
+    let model = store.model();
+    let (reference_class, name) = (
+        model.class_id("Reference").unwrap(),
+        attr(model, "Feature", "name"),
+    );
+    let personnes = store
+        .descendants(context.document().root())
+        .into_iter()
+        .find(|&o| {
+            store.class_of(o) == reference_class && store.get(o, name) == Value::Str("personnes")
+        })
+        .expect("personnes");
+    let app = context.app().clone();
+    let multiple = (icon(&app, "multiple"), Corner::BottomRight);
+    let abstract_type = (icon(&app, "classe-abstraite"), Corner::TopRight);
+    let icon_of = |context: &AppContext| {
+        let store = context.document().store();
+        icons_of(&app, store, &["Reference"]).icon(store, personnes)
+    };
+    assert_eq!(
+        icon_of(&context),
+        Some(ObjectIcon {
+            icon: Some(icon(&app, "reference")),
+            decorations: vec![multiple],
+        })
+    );
+    set(
+        &mut context,
+        personne,
+        "Class",
+        "abstract",
+        Value::Bool(true),
+    );
+    assert_eq!(
+        icon_of(&context),
+        Some(ObjectIcon {
+            icon: Some(icon(&app, "reference")),
+            decorations: vec![multiple, abstract_type],
+        })
+    );
+}

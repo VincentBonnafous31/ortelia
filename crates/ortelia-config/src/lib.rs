@@ -1,7 +1,7 @@
 //! Layer 1: the format of `app.json`, the definition of an application.
 //!
 //! Depends only on `ortelia-model`. Two steps, as for a model file:
-//! - [`AppFile::parse`] reads the file (format 0.14), and refuses a malformed one;
+//! - [`AppFile::parse`] reads the file (format 0.15), and refuses a malformed one;
 //! - [`AppFile::check`] checks it against its model (the languages, the class of the root, the
 //!   branch of each source, the presentations and their forms, the splits and views of the
 //!   window, the labels) before any data is read, and gives a [`CheckedApp`], resolved to model
@@ -9,7 +9,6 @@
 
 mod app;
 mod check;
-mod condition;
 mod features;
 mod form;
 mod icon;
@@ -33,9 +32,6 @@ pub use check::{
     CheckedLabel, CheckedPresentation, CheckedSource, CheckedSplit, CheckedTable, CheckedTableView,
     CheckedTreeView, CheckedView, CheckedWindow, TargetPath,
 };
-pub use condition::{
-    CheckedCondition, CompareDef, CompareOp, ConditionDef, ConditionListDef, IsSetDef, NotDef,
-};
 pub use features::{CheckedFeature, folded_value_text};
 pub use form::{
     CellDef, CheckedCell, CheckedElement, CheckedField, CheckedGrid, CheckedWidget,
@@ -48,6 +44,12 @@ pub use icon::{
     IconSectionDef,
 };
 pub use labels::Labels;
+// The conditions are defined, checked and evaluated by the model; re-exported for `app.json`.
+pub use ortelia_model::condition::{
+    CheckedCondition, CompareAttributesDef, CompareDef, CompareOp, ConditionDef, ConditionError,
+    ConditionErrorKind, ConditionListDef, CycleDef, InstanceOfDef, IsSetDef, NotDef, Target,
+    UniqueDef,
+};
 pub use pattern::{DatePattern, Field, PatternError, PatternItem};
 pub use shortcut::{SAVE_SHORTCUT, Shortcut, ShortcutKey};
 pub use shown::Shown;

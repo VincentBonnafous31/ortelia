@@ -382,6 +382,13 @@ pub fn samples() -> Vec<UserMessage> {
         );
     }
 
+    // Errors of the conditions: every kind.
+    samples.extend(
+        crate::condition::samples()
+            .iter()
+            .map(ToUserMessage::user_message),
+    );
+
     // Errors of the system, and internal errors.
     for kind in [
         ErrorKind::NotFound,

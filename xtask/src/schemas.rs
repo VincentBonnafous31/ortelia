@@ -539,6 +539,10 @@ mod tests {
             [
                 &serde_json::json!("Compare"),
                 &serde_json::json!("IsSet"),
+                &serde_json::json!("CompareAttributes"),
+                &serde_json::json!("InstanceOf"),
+                &serde_json::json!("Unique"),
+                &serde_json::json!("Cycle"),
                 &serde_json::json!("And"),
                 &serde_json::json!("Or"),
                 &serde_json::json!("Not")
@@ -565,6 +569,26 @@ mod tests {
                 .collect::<Vec<_>>()
         );
         assert_eq!(keys(kind("IsSet")), ["_type_", "path"]);
+        let compare_attributes = kind("CompareAttributes");
+        assert_eq!(keys(compare_attributes), ["_type_", "path", "op", "other"]);
+        assert_eq!(
+            compare_attributes["required"],
+            serde_json::json!(["_type_", "path", "op", "other"])
+        );
+        let instance_of = kind("InstanceOf");
+        assert_eq!(keys(instance_of), ["_type_", "path", "class"]);
+        assert_eq!(
+            instance_of["required"],
+            serde_json::json!(["_type_", "class"])
+        );
+        let unique = kind("Unique");
+        assert_eq!(keys(unique), ["_type_", "path", "among"]);
+        assert_eq!(unique["required"], serde_json::json!(["_type_", "path"]));
+        assert_eq!(unique["properties"]["among"]["type"], "array");
+        assert_eq!(unique["properties"]["among"]["items"]["type"], "string");
+        let cycle = kind("Cycle");
+        assert_eq!(keys(cycle), ["_type_", "path"]);
+        assert_eq!(cycle["required"], serde_json::json!(["_type_", "path"]));
         for name in ["And", "Or"] {
             let list = kind(name);
             assert_eq!(keys(list), ["_type_", "conditions"], "{name}");

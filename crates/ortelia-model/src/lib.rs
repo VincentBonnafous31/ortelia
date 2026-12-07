@@ -4,6 +4,7 @@
 //! Depends on no other Ortelia crate.
 
 pub mod builder;
+pub mod condition;
 pub mod document;
 pub mod fragment;
 pub mod json_error;

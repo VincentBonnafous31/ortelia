@@ -1,0 +1,354 @@
+//! The check of a condition against its class: every path resolved to identifiers, every value
+//! read, every rule of the specification `conditions` verified once, when the file is opened.
+
+use crate::document::OwnedValue;
+use crate::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
+use crate::validation::Feature;
+use crate::value::{is_ordered, parse_storable};
+
+use super::file::{CompareOp, ConditionDef, ConditionListDef};
+use super::{CheckedCondition, ConditionError, ConditionErrorKind, Target};
+
+/// Checks `def` against `class`; `location` names it in the errors (`icon.rules[0].when`).
+/// Every error is reported; `None` if there is one.
+pub fn check_condition(
+    model: &Model,
+    class: ClassId,
+    def: &ConditionDef,
+    location: &str,
+    errors: &mut Vec<ConditionError>,
+) -> Option<CheckedCondition> {
+    let mut checker = Checker {
+        model,
+        class,
+        location,
+        errors,
+    };
+    match def {
+        ConditionDef::Compare(compare) => {
+            let (via, attr) = checker.attribute(&compare.path)?;
+            let attr_type = model.attribute(attr).attr_type();
+            checker.order(compare.op, attr_type, &compare.path)?;
+            // A value that no stored value can equal is refused, as for the values of the
+            // descriptions of attributes.
+            let Some(value) = parse_storable(model, attr_type, &compare.value) else {
+                return checker.fail(ConditionErrorKind::InvalidValue {
+                    path: compare.path.clone(),
+                    value: compare.value.clone(),
+                });
+            };
+            Some(CheckedCondition::Compare {
+                target: Target {
+                    via,
+                    feature: Feature::Attribute(attr),
+                },
+                op: compare.op,
+                value: OwnedValue::from(value),
+            })
+        }
+        ConditionDef::IsSet(is_set) => checker.is_set(&is_set.path).map(CheckedCondition::IsSet),
+        ConditionDef::CompareAttributes(compare) => {
+            // Both paths are checked, so that every error is reported.
+            let path = checker.attribute(&compare.path);
+            let other = checker.attribute(&compare.other);
+            let ((via, attr), (other_via, other_attr)) = (path?, other?);
+            let attr_type = model.attribute(attr).attr_type();
+            if attr_type != model.attribute(other_attr).attr_type() {
+                return checker.fail(ConditionErrorKind::DifferentTypes {
+                    path: compare.path.clone(),
+                    other: compare.other.clone(),
+                });
+            }
+            checker.order(compare.op, attr_type, &compare.path)?;
+            Some(CheckedCondition::CompareAttributes {
+                path: Target {
+                    via,
+                    feature: Feature::Attribute(attr),
+                },
+                op: compare.op,
+                other: Target {
+                    via: other_via,
+                    feature: Feature::Attribute(other_attr),
+                },
+            })
+        }
+        ConditionDef::InstanceOf(instance_of) => {
+            let via = match &instance_of.path {
+                Some(path) => checker.single_references(path).map(|(via, _)| via),
+                None => Some(Vec::new()),
+            };
+            let tested = model.class_id(&instance_of.class);
+            if tested.is_none() {
+                checker.push(ConditionErrorKind::UnknownClass {
+                    class: instance_of.class.clone(),
+                });
+            }
+            Some(CheckedCondition::InstanceOf {
+                via: via?,
+                class: tested?,
+            })
+        }
+        ConditionDef::Unique(unique) => {
+            let attr = checker.own_attribute(&unique.path);
+            let among_ok = checker.among(&unique.among);
+            attr?;
+            among_ok.then(|| CheckedCondition::Unique {
+                attr: unique.path.clone(),
+                among: unique.among.clone(),
+            })
+        }
+        ConditionDef::Cycle(cycle) => {
+            let (via, target) = checker.single_references(&cycle.path)?;
+            // The walk comes back to an object of `class` only through a reference whose
+            // target class may hold one.
+            if !related(model, class, target) {
+                return checker.fail(ConditionErrorKind::CycleImpossible {
+                    path: cycle.path.clone(),
+                });
+            }
+            Some(CheckedCondition::Cycle { via })
+        }
+        ConditionDef::And(list) => check_list(model, class, list, "And", location, checker.errors)
+            .map(CheckedCondition::And),
+        ConditionDef::Or(list) => {
+            check_list(model, class, list, "Or", location, checker.errors).map(CheckedCondition::Or)
+        }
+        ConditionDef::Not(not) => check_condition(
+            model,
+            class,
+            &not.condition,
+            &format!("{location}.condition"),
+            checker.errors,
+        )
+        .map(|condition| CheckedCondition::Not(Box::new(condition))),
+    }
+}
+
+/// Checks the conditions of an `And` or an `Or` (`kind`): at least one, each checked.
+fn check_list(
+    model: &Model,
+    class: ClassId,
+    list: &ConditionListDef,
+    kind: &str,
+    location: &str,
+    errors: &mut Vec<ConditionError>,
+) -> Option<Vec<CheckedCondition>> {
+    if list.conditions.is_empty() {
+        errors.push(ConditionError {
+            location: location.to_owned(),
+            kind: ConditionErrorKind::EmptyList {
+                kind: kind.to_owned(),
+            },
+        });
+        return None;
+    }
+    // Every condition is checked, even after an error, to report all of them.
+    let checked: Vec<Option<CheckedCondition>> = list
+        .conditions
+        .iter()
+        .enumerate()
+        .map(|(i, def)| {
+            check_condition(
+                model,
+                class,
+                def,
+                &format!("{location}.conditions[{i}]"),
+                errors,
+            )
+        })
+        .collect();
+    // `collect` into an `Option<Vec<_>>` is `None` as soon as one element is `None`.
+    checked.into_iter().collect()
+}
+
+/// `true` if an object of `class` may be held by a reference of target `target`: `target` is
+/// `class`, one of its super classes, or one of its subclasses (an object of `class` being
+/// perhaps of that subclass).
+fn related(model: &Model, class: ClassId, target: ClassId) -> bool {
+    model.is_subclass_of(class, target) || model.is_subclass_of(target, class)
+}
+
+/// What the check of one condition needs: the model, its class, its location, and where its
+/// errors go.
+struct Checker<'a> {
+    model: &'a Model,
+    class: ClassId,
+    location: &'a str,
+    errors: &'a mut Vec<ConditionError>,
+}
+
+impl Checker<'_> {
+    fn push(&mut self, kind: ConditionErrorKind) {
+        self.errors.push(ConditionError {
+            location: self.location.to_owned(),
+            kind,
+        });
+    }
+
+    /// Reports `kind`, and gives `None`: `return checker.fail(..)`.
+    fn fail<T>(&mut self, kind: ConditionErrorKind) -> Option<T> {
+        self.push(kind);
+        None
+    }
+
+    /// Follows the segments of `path` before the last one, each a single reference of the
+    /// class reached by the previous ones (the class of the condition first): the references
+    /// followed, the class reached and the last segment.
+    fn follow<'p>(&mut self, path: &'p str) -> Option<(Vec<RefId>, ClassId, &'p str)> {
+        // `rsplit_once` cuts at the last point: `a.b.c` gives `a.b` and `c`.
+        let (head, last) = match path.rsplit_once('.') {
+            Some((head, last)) => (Some(head), last),
+            None => (None, path),
+        };
+        let mut via = Vec::new();
+        let mut class = self.class;
+        for segment in head.into_iter().flat_map(|head| head.split('.')) {
+            let Some(reference) = self.model.class(class).reference(segment) else {
+                if self.model.class(class).attribute(segment).is_some() {
+                    return self.fail(ConditionErrorKind::AttributeInPath {
+                        path: path.to_owned(),
+                        segment: segment.to_owned(),
+                    });
+                }
+                self.unknown(path, segment, class);
+                return None;
+            };
+            let reference = self.model.reference(reference);
+            if reference.is_many() {
+                return self.fail(ConditionErrorKind::ListInPath {
+                    path: path.to_owned(),
+                    segment: segment.to_owned(),
+                });
+            }
+            via.push(reference.id());
+            class = reference.target();
+        }
+        Some((via, class, last))
+    }
+
+    /// The error of a segment `segment` of `path` that `class` does not know.
+    fn unknown(&mut self, path: &str, segment: &str, class: ClassId) {
+        self.push(ConditionErrorKind::UnknownSegment {
+            path: path.to_owned(),
+            segment: segment.to_owned(),
+            class: self.model.class(class).name().to_owned(),
+        });
+    }
+
+    /// The path `path` up to an attribute: the references followed, and the attribute.
+    fn attribute(&mut self, path: &str) -> Option<(Vec<RefId>, AttrId)> {
+        let (via, class, last) = self.follow(path)?;
+        let reached = self.model.class(class);
+        if let Some(attr) = reached.attribute(last) {
+            return Some((via, attr));
+        }
+        if reached.reference(last).is_some() {
+            return self.fail(ConditionErrorKind::NotAnAttribute {
+                path: path.to_owned(),
+            });
+        }
+        self.unknown(path, last, class);
+        None
+    }
+
+    /// An attribute of the class itself, without a path (`Unique`).
+    fn own_attribute(&mut self, name: &str) -> Option<AttrId> {
+        if name.contains('.') {
+            self.unknown(name, name, self.class);
+            return None;
+        }
+        self.attribute(name).map(|(_, attr)| attr)
+    }
+
+    /// The path of an `IsSet`: up to an attribute or a non-containment reference.
+    fn is_set(&mut self, path: &str) -> Option<Target> {
+        let (via, class, last) = self.follow(path)?;
+        let reached = self.model.class(class);
+        if let Some(attr) = reached.attribute(last) {
+            return Some(Target {
+                via,
+                feature: Feature::Attribute(attr),
+            });
+        }
+        match reached.reference(last) {
+            Some(reference) if !self.model.reference(reference).is_containment() => Some(Target {
+                via,
+                feature: Feature::Reference(reference),
+            }),
+            Some(_) => self.fail(ConditionErrorKind::ContainmentNotSet {
+                path: path.to_owned(),
+            }),
+            None => {
+                self.unknown(path, last, class);
+                None
+            }
+        }
+    }
+
+    /// The path `path`, single references up to its last segment included: the references
+    /// followed and the target class of the last one (`InstanceOf`, `Cycle`).
+    fn single_references(&mut self, path: &str) -> Option<(Vec<RefId>, ClassId)> {
+        let (mut via, class, last) = self.follow(path)?;
+        let reached = self.model.class(class);
+        match reached.reference(last).map(|r| self.model.reference(r)) {
+            Some(reference) if !reference.is_many() => {
+                via.push(reference.id());
+                Some((via, reference.target()))
+            }
+            None if reached.attribute(last).is_none() => {
+                self.unknown(path, last, class);
+                None
+            }
+            // A multiple reference, or an attribute.
+            _ => self.fail(ConditionErrorKind::NotASingleReference {
+                path: path.to_owned(),
+            }),
+        }
+    }
+
+    /// Checks that `op`, if it is an order, compares values of an ordered type.
+    fn order(&mut self, op: CompareOp, attr_type: AttrType, path: &str) -> Option<()> {
+        if op.is_order() && !is_ordered(attr_type) {
+            return self.fail(ConditionErrorKind::UnorderedComparison {
+                path: path.to_owned(),
+                op: op.name().to_owned(),
+            });
+        }
+        Some(())
+    }
+
+    /// Checks the names of the `among` of a `Unique`: each a containment reference of a class
+    /// that can contain an object of the class of the condition (one of whose containment
+    /// references has for target this class, one of its super classes or, for an object of a
+    /// subclass, one of its subclasses). `true` if all are.
+    fn among(&mut self, names: &[String]) -> bool {
+        let model = self.model;
+        let class = self.class;
+        // The classes that may contain the object; a class declares its inherited references
+        // too, so that a subclass of a container is one as well.
+        let containers: Vec<ClassId> = model
+            .classes()
+            .iter()
+            .filter(|container| {
+                container.references().iter().any(|reference| {
+                    reference.is_containment() && related(model, class, reference.target())
+                })
+            })
+            .map(|container| container.id())
+            .collect();
+        let mut ok = true;
+        for name in names {
+            let known = containers.iter().any(|&container| {
+                model
+                    .class(container)
+                    .reference(name)
+                    .is_some_and(|reference| model.reference(reference).is_containment())
+            });
+            if !known {
+                self.push(ConditionErrorKind::UnknownSibling { name: name.clone() });
+                ok = false;
+            }
+        }
+        ok
+    }
+}

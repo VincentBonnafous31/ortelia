@@ -995,7 +995,7 @@
               "const": "Compare"
             },
             "path": {
-              "description": "The name of an attribute of the class, inherited ones included.",
+              "description": "An attribute of the class, inherited ones included, or a path through single references\nup to an attribute (`superClass.abstract`).",
               "type": "string"
             },
             "op": {
@@ -1020,7 +1020,7 @@
           ]
         },
         {
-          "description": "True if the attribute has a value.",
+          "description": "True if the attribute has a value, or if the non-containment reference designates at\nleast one object or keeps an identifier.",
           "type": "object",
           "properties": {
             "_type_": {
@@ -1028,7 +1028,113 @@
               "const": "IsSet"
             },
             "path": {
-              "description": "The name of an attribute of the class, inherited ones included.",
+              "description": "An attribute or a non-containment reference of the class, inherited ones included, or a\npath through single references up to one of them (`superClass.name`).",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "path"
+          ]
+        },
+        {
+          "description": "True if both attributes have a value, and the comparison of the first to the second\nholds.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "CompareAttributes"
+            },
+            "path": {
+              "description": "The first attribute, or a path up to it.",
+              "type": "string"
+            },
+            "op": {
+              "description": "The comparison of the first attribute to the second. `LT`, `LE`, `GT` and `GE` only for\nintegers, decimals, dates or date-times.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/CompareOp"
+                }
+              ]
+            },
+            "other": {
+              "description": "The second attribute, of the same type as the first, or a path up to it.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "path",
+            "op",
+            "other"
+          ]
+        },
+        {
+          "description": "True if the object, or the object designated by `path`, is of the class `class` or of one\nof its subclasses.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "InstanceOf"
+            },
+            "path": {
+              "description": "A single reference of the class, or a path through single references: the object it\ndesignates is tested. Absent: the object itself is tested.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "class": {
+              "description": "The name of a class of the model.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "class"
+          ]
+        },
+        {
+          "description": "True if no neighbour of the object has the same value of the attribute `path`.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Unique"
+            },
+            "path": {
+              "description": "An attribute of the class. A neighbour compares the attribute of the same name of its\nclass; a neighbour without one, or a value absent, does not count.",
+              "type": "string"
+            },
+            "among": {
+              "description": "The containment references of the container of the object whose objects are its\nneighbours. Absent: the reference that contains the object.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "path"
+          ]
+        },
+        {
+          "description": "True if following the reference `path` from the object, then from the object reached,\nand so on, comes back to the object.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Cycle"
+            },
+            "path": {
+              "description": "A single reference of the class, or a path through single references, whose target class\nis the class of the condition, one of its super classes or one of its subclasses.",
               "type": "string"
             }
           },

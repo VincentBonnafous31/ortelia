@@ -62,3 +62,19 @@ model-too-large = too many { $what ->
         [attributes] attributes
        *[references] references
     } in the model
+
+## Conditions (the class and the location are given by the message around them)
+
+condition-unknown-segment = path `{ $path }`: `{ $segment }` is neither an attribute nor a reference of `{ $class }`
+condition-list-in-path = path `{ $path }`: `{ $segment }` is a multiple reference, which a path cannot follow
+condition-attribute-in-path = path `{ $path }`: `{ $segment }` is an attribute, which a path cannot follow
+condition-not-an-attribute = `{ $path }` is not an attribute
+condition-containment-not-set = `{ $path }` is a containment reference: `IsSet` tests an attribute or a non-containment reference
+condition-not-a-single-reference = `{ $path }` is not a single reference
+condition-invalid-value = `{ $value }` is not a value of the type of `{ $path }`
+condition-unordered-comparison = `{ $op }` compares `{ $path }`, which is neither an integer, a decimal, a date nor a date-time
+condition-different-types = `{ $path }` and `{ $other }` are not of the same type
+condition-empty-list = `{ $kind }` has no condition
+condition-unknown-class = class `{ $class }` is not in the model
+condition-unknown-sibling = `{ $name }` is no containment reference that can hold the neighbours of the object
+condition-cycle-impossible = following `{ $path }` can never come back to the object: its target class is related to the class of the condition by no inheritance

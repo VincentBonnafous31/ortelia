@@ -29,7 +29,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.3", "packages": [ { "name": "p",
 /// The application: the sources `types` (read-only if `read_only`), `items` and `config`.
 fn links_app(types: &str, items: &str, read_only: bool) -> TempDir {
     let app = format!(
-        r#"{{ "formatVersion": "0.14", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.15", "id": "test", "name": "Test", "languages": ["fr"],
              "model": {{ "files": ["links.model.json"], "root": "Root" }},
              "sources": [
                  {{ "id": "types", "format": "json", "file": "types.json", "target": "/types",

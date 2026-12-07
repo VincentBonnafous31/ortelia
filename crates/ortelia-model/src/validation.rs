@@ -150,6 +150,34 @@ pub struct Edits<'a> {
     pub links: &'a [(RefId, Option<ObjectId>)],
 }
 
+impl Edits<'_> {
+    /// The value of `attr` in the working copy, if it changes it.
+    pub fn value(&self, attr: AttrId) -> Option<&OwnedValue> {
+        self.values
+            .iter()
+            .find(|(changed, _)| *changed == attr)
+            .map(|(_, value)| value)
+    }
+
+    /// The value of `attr` of `obj` as Appliquer would write it: that of the working copy if it
+    /// changes it, else that of `store`.
+    pub fn get<'s>(&'s self, store: &'s Store, obj: ObjectId, attr: AttrId) -> Value<'s> {
+        match self.value(attr) {
+            Some(value) => value.as_value(),
+            None => store.get(obj, attr),
+        }
+    }
+
+    /// The target chosen in the working copy for the single non-containment reference
+    /// `reference`, if it changes it: `Some(None)` empties it.
+    pub fn link(&self, reference: RefId) -> Option<Option<ObjectId>> {
+        self.links
+            .iter()
+            .find(|(changed, _)| *changed == reference)
+            .map(|(_, target)| *target)
+    }
+}
+
 /// Validates the whole document: the problems, in the order of the document (a depth-first walk
 /// from the root, children in the order of the containment references), then, for an object, in
 /// the order of the features of its class (attributes, then references).
@@ -193,16 +221,12 @@ pub fn validate_object(store: &Store, obj: ObjectId, edits: &Edits<'_>) -> Vec<P
     let class = store.model().class(store.class_of(obj));
     for attribute in class.attributes() {
         let id = attribute.id();
-        let value = match edits.values.iter().find(|(attr, _)| *attr == id) {
-            Some((_, value)) => value.as_value(),
-            None => store.get(obj, id),
-        };
-        check_value(obj, attribute, value, &mut problems);
+        check_value(obj, attribute, edits.get(store, obj, id), &mut problems);
     }
     for reference in class.references() {
         let id = reference.id();
-        let count = match edits.links.iter().find(|(r, _)| *r == id) {
-            Some((_, target)) => usize::from(target.is_some()),
+        let count = match edits.link(id) {
+            Some(target) => usize::from(target.is_some()),
             None => element_count(store, obj, reference),
         };
         check_count(obj, reference, count, &mut problems);

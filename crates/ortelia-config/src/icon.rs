@@ -2,16 +2,17 @@
 //! of a presentation): an icon by default, rules whose first true one replaces it, and
 //! decorations, a small icon in a corner for each true condition.
 //!
-//! This layer checks the identifiers and the conditions; the files are read by ortelia-service,
-//! and the icon of an object is computed by ortelia-presentation.
+//! This layer checks the identifiers, and has the conditions checked by ortelia-model against
+//! the class of the presentation; the files are read by ortelia-service, and the icon of an
+//! object is computed by ortelia-presentation.
 
 use std::collections::{HashMap, HashSet};
 
+use ortelia_model::condition::{CheckedCondition, ConditionDef, check_condition};
 use ortelia_model::metamodel::{ClassId, Model};
 use serde::Deserialize;
 
 use crate::app::{ConfigError, ConfigWarning};
-use crate::condition::{CheckedCondition, ConditionDef, check_condition};
 
 /// An icon of the application.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -224,7 +225,23 @@ impl IconTable {
         errors: &mut Vec<ConfigError>,
     ) -> Option<(CheckedCondition, IconId)> {
         let icon = self.cite(model, class, location, icon, errors);
-        let condition = check_condition(model, class, when, &format!("{location}.when"), errors);
+        let mut condition_errors = Vec::new();
+        let condition = check_condition(
+            model,
+            class,
+            when,
+            &format!("{location}.when"),
+            &mut condition_errors,
+        );
+        let class_name = model.class(class).name();
+        errors.extend(
+            condition_errors
+                .into_iter()
+                .map(|error| ConfigError::Condition {
+                    class: class_name.to_owned(),
+                    error,
+                }),
+        );
         Some((condition?, icon?))
     }
 
