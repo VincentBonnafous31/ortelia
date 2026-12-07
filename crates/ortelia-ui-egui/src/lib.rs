@@ -219,8 +219,10 @@ fn draw_main_window(
         intents.extend(menu::shortcut_intent(ui.ctx(), &menu));
         intents.extend(menu::draw_menu_bar(ui, &menu));
     }
-    if let Some(text) = state.status_bar() {
-        intents.extend(dialogs::draw_status_bar(ui, text));
+    // No status bar without warning nor validation error.
+    let (warnings, errors) = (state.status_bar(), state.validation_count());
+    if warnings.is_some() || errors.is_some() {
+        intents.extend(dialogs::draw_status_bar(ui, warnings, errors));
     }
     match layout {
         // Without margin: the tiles reach the edges of the window, each view has its own.

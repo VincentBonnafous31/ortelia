@@ -27,6 +27,7 @@ use crate::object_at_path;
 use crate::object_icon::{ObjectIcon, ObjectIcons};
 use crate::object_label::ObjectLabels;
 use crate::selection::{RowSelection, Selected, VisibleRows};
+use crate::validation::ValidationState;
 
 /// What the user interface asks of a tree.
 #[derive(Debug, Clone, PartialEq)]
@@ -477,6 +478,7 @@ impl TreeView {
         TreeRef {
             tree: self,
             store: document.store(),
+            validation: None,
         }
     }
 
@@ -544,9 +546,27 @@ fn shown_classes(model: &Model, start: ClassId, children: &[Vec<RefId>]) -> Vec<
 pub struct TreeRef<'a> {
     tree: &'a TreeView,
     store: &'a Store,
+    /// The problems of the document; `None`: no row is marked.
+    validation: Option<&'a ValidationState>,
 }
 
 impl<'a> TreeRef<'a> {
+    /// The same tree, whose rows are marked from the problems of `state`.
+    pub(crate) fn validation(self, state: &'a ValidationState) -> TreeRef<'a> {
+        TreeRef {
+            validation: Some(state),
+            ..self
+        }
+    }
+
+    /// `true` if the object of the row `row`, or one of its descendants, folded or not, has a
+    /// problem of severity `ERROR`: its icon carries the mark of an error.
+    pub fn marked(&self, row: usize) -> bool {
+        self.object(row)
+            .zip(self.validation)
+            .is_some_and(|(obj, state)| state.is_marked(obj))
+    }
+
     /// The identifier of the view: a key for the state the interface keeps.
     pub fn id(&self) -> &'a str {
         &self.tree.id
@@ -618,7 +638,7 @@ impl<'a> TreeRef<'a> {
 }
 
 /// `obj`, then its container, up to the root.
-fn ancestors(store: &Store, obj: ObjectId) -> impl Iterator<Item = ObjectId> + '_ {
+pub(crate) fn ancestors(store: &Store, obj: ObjectId) -> impl Iterator<Item = ObjectId> + '_ {
     std::iter::successors(Some(obj), |&o| store.container(o).map(|(parent, _)| parent))
 }
 

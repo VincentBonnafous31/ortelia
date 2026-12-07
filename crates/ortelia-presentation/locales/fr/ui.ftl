@@ -47,6 +47,17 @@ status-warnings = { $count ->
     [one] ⚠ { $count } avertissement
    *[other] ⚠ { $count } avertissements
 }
+# The number of validation errors: in the status bar, and in the banner of a form.
+validation-count = { $count ->
+    [one] ✖ { $count } erreur
+   *[other] ✖ { $count } erreurs
+}
+# The dialog of the validation errors: its title, and the line of a problem (the label of the
+# object, the label of the property, the message of the problem).
+dialog-validation = Erreurs de validation
+validation-line = { $object } — { $feature } : { $message }
+# The line of a problem in the banner of a form: the label of the property and the message.
+validation-banner-line = { $feature } : { $message }
 
 ## Menu bar
 
@@ -92,8 +103,4 @@ source-line = source `{ $source }` : { $detail }
 source-more-errors = { $count ->
     [one] source `{ $source }` : { $count } autre erreur
    *[other] source `{ $source }` : { $count } autres erreurs
-}
-source-more-diagnostics = { $count ->
-    [one] source `{ $source }` : { $count } autre diagnostic
-   *[other] source `{ $source }` : { $count } autres diagnostics
 }

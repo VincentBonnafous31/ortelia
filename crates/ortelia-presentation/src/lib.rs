@@ -27,6 +27,7 @@ mod shown;
 pub mod table;
 mod texts;
 pub mod tree;
+mod validation;
 
 use std::path::{Path, PathBuf};
 
@@ -37,8 +38,9 @@ use ortelia_service::app::{AppContext, OpenError, SaveError, SourceError, Source
 pub use actions::{ActionItem, ActionShortcut};
 pub use broker::{Event, EventKind};
 pub use form::{
-    Banner, CalendarDay, CalendarViewModel, FieldCell, FieldKind, FieldValue, FormCell, FormGrid,
-    FormIntent, FormRef, LinkCell, LinkEntry, LinkTarget, Resolution,
+    Banner, CalendarDay, CalendarViewModel, CellProblems, FieldCell, FieldKind, FieldValue,
+    FormCell, FormGrid, FormIntent, FormProblemSet, FormProblems, FormRef, LinkCell, LinkEntry,
+    LinkTarget, Resolution,
 };
 pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};
@@ -52,6 +54,7 @@ pub use ortelia_config::{
 pub use ortelia_model::document::OwnedValue;
 pub use ortelia_model::metamodel::AttrId;
 pub use ortelia_model::store::ObjectId;
+pub use ortelia_model::validation::Severity;
 pub use ortelia_service::icons::LoadedIcon;
 pub use table::{Column, TableIntent, TableRef, TableView};
 pub use tree::{TreeIntent, TreeRef, TreeView};
@@ -63,6 +66,7 @@ use layout::ViewContent;
 use session::{ContainerSession, SessionFile, SplitSession, ViewSession, WindowSession};
 pub use texts::TextLanguage;
 use texts::{Catalog, Message};
+use validation::ValidationState;
 
 /// The object at `data`, single containment references from the root, each step taking the
 /// first child; `None` if an object of the path is missing. The start object of a tree, and the
@@ -87,6 +91,8 @@ const DEFAULT_SIZE: (f32, f32) = (1000.0, 700.0);
 const SAVE_SHORTCUT: &str = "Ctrl+S";
 /// The number of lines a dialog shows at most; then, the number of the others.
 const MAX_DIALOG_LINES: usize = 20;
+/// The number of problems the dialog of the validation errors shows at most.
+const MAX_VALIDATION_LINES: usize = 100;
 
 /// The fixed texts of Ortelia in the current language, rendered once per language: the
 /// interface reads them at each frame. The details of the errors come from the lower layers,
@@ -136,6 +142,8 @@ pub struct UiTexts {
     pub button_delete: String,
     pub button_delete_clear: String,
     pub button_delete_keep: String,
+    /// The title of the dialog of the validation errors.
+    pub title_validation: String,
 }
 
 impl UiTexts {
@@ -175,6 +183,7 @@ impl UiTexts {
             button_delete: text(Message::DeleteButton),
             button_delete_clear: text(Message::DeleteClearButton),
             button_delete_keep: text(Message::DeleteKeepButton),
+            title_validation: text(Message::ValidationTitle),
         }
     }
 }
@@ -190,6 +199,8 @@ pub enum Intent {
     Tree { view: String, intent: TreeIntent },
     /// Opens the list of the warnings.
     ShowWarnings,
+    /// Opens the list of the validation problems.
+    ShowValidation,
     /// Closes the dialog shown.
     CloseDialog,
     /// Closes the window, and ends the program, without question nor writing: the button of the
@@ -334,7 +345,7 @@ pub enum ViewRef<'a> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct DialogViewModel<'a> {
     pub title: &'a str,
-    /// Twenty at most.
+    /// Twenty at most; a hundred for the validation problems.
     pub lines: &'a [String],
     /// The number of the other lines, as a text: `… et 5 autres`.
     pub more: Option<String>,
@@ -366,6 +377,8 @@ enum DialogKind {
     UnsavedChanges,
     /// An action asks to delete objects: the deletion waits for the answer.
     ConfirmDelete,
+    /// The list of the validation problems of the document.
+    Validation,
 }
 
 /// The state of the application shown by the user interface.
@@ -393,11 +406,15 @@ pub struct AppState {
     /// The errors of the last Save, and their lines in the language of the texts.
     save_errors: Vec<SaveError>,
     save_lines: Vec<String>,
-    /// The warnings: configuration, missing labels, diagnostics of the sources.
+    /// The warnings: configuration, missing labels.
     warnings: Vec<String>,
-    /// The text of the status bar: the number of warnings, the diagnostics not listed
-    /// included; `None` without warning.
+    /// The text of the status bar: the number of warnings; `None` without warning.
     status_bar: Option<String>,
+    /// The number of validation errors, as the status bar shows it; `None` without error.
+    validation_count: Option<String>,
+    /// The lines of the dialog of the validation errors while it is open: the first problems,
+    /// rendered at its opening, then at each change of language or of revision.
+    validation_lines: Vec<String>,
     quit_requested: bool,
     /// The last size of the window given by the interface, as received: not kept within
     /// bounds, so that the interface, which compares it to the real size, sends it only once.
@@ -436,6 +453,8 @@ struct OpenedApp {
     checked_at: u64,
     /// The actions of `app.json`, by their index in `CheckedApp::actions`, with their texts.
     actions: Vec<actions::Action>,
+    /// The validation problems of the document, at its current revision.
+    validation: ValidationState,
 }
 
 impl AppState {
@@ -648,6 +667,8 @@ impl AppState {
             .iter()
             .any(|s| matches!(s.status, SourceStatus::Failed(_)));
         let text_language = TextLanguage::of(&initial.language);
+        let mut validation = ValidationState::default();
+        validation.refresh(context.document());
         let opened = OpenedApp {
             broker: Broker::new(&app.channels),
             context,
@@ -659,6 +680,7 @@ impl AppState {
             modified: false,
             checked_at: 0,
             actions,
+            validation,
         };
         let mut state = AppState::new(window, Some(opened), None, text_language);
         if sources_failed {
@@ -690,6 +712,8 @@ impl AppState {
             save_lines: Vec::new(),
             warnings: Vec::new(),
             status_bar: None,
+            validation_count: None,
+            validation_lines: Vec::new(),
             quit_requested: false,
             reported_size: None,
             session_file: None,
@@ -710,13 +734,13 @@ impl AppState {
             actions::Action::retext(&mut app.actions, &self.catalog, language);
         }
         self.deletion_lines = self.deletion_text();
+        self.render_validation();
         // Only the catalog is borrowed by the closure: the other fields stay free.
         let catalog = &self.catalog;
         let text = |message: Message<'_>| catalog.text(language, &message);
         let user = |message: &UserMessage| catalog.user_text(language, message);
         let mut warnings = Vec::new();
         let mut source_errors = Vec::new();
-        let mut warning_count = 0;
         self.open_lines = self
             .open_error
             .iter()
@@ -737,47 +761,30 @@ impl AppState {
                     lang: &app.language,
                 })
             }));
-            warning_count += warnings.len();
             for source in context.sources() {
                 let id = source.id.as_str();
                 let line = |detail: &str| text(Message::SourceLine { source: id, detail });
-                match &source.status {
-                    SourceStatus::Loaded {
-                        diagnostics,
-                        diagnostic_count,
-                        ..
-                    } => {
-                        warnings.extend(diagnostics.iter().map(|d| line(&user(&d.user_message()))));
-                        if *diagnostic_count > diagnostics.len() {
-                            warnings.push(text(Message::MoreDiagnostics {
-                                source: id,
-                                count: diagnostic_count - diagnostics.len(),
-                            }));
-                        }
-                        warning_count += diagnostic_count;
-                    }
-                    SourceStatus::Failed(error) => {
-                        source_errors.extend(
-                            error
-                                .user_messages(&source.file)
-                                .iter()
-                                .map(|m| line(&user(m))),
-                        );
-                        if let SourceError::Data(failure) = error
-                            && failure.error_count > failure.errors.len()
-                        {
-                            source_errors.push(text(Message::MoreErrors {
-                                source: id,
-                                count: failure.error_count - failure.errors.len(),
-                            }));
-                        }
+                if let SourceStatus::Failed(error) = &source.status {
+                    source_errors.extend(
+                        error
+                            .user_messages(&source.file)
+                            .iter()
+                            .map(|m| line(&user(m))),
+                    );
+                    if let SourceError::Data(failure) = error
+                        && failure.error_count > failure.errors.len()
+                    {
+                        source_errors.push(text(Message::MoreErrors {
+                            source: id,
+                            count: failure.error_count - failure.errors.len(),
+                        }));
                     }
                 }
             }
         }
-        self.status_bar = (warning_count > 0).then(|| {
+        self.status_bar = (!warnings.is_empty()).then(|| {
             text(Message::WarningCount {
-                count: warning_count,
+                count: warnings.len(),
             })
         });
         self.warnings = warnings;
@@ -911,10 +918,14 @@ impl AppState {
                 ViewRef::Form(
                     form.read(app.context.document().store())
                         .read_only(read_only)
-                        .texts(&self.catalog, self.text_language),
+                        .texts(&self.catalog, self.text_language)
+                        .validation(&app.validation, &app.context.app().labels, &app.language),
                 )
             }
-            ViewContent::Tree(tree) => ViewRef::Tree(tree.read(app.context.document())),
+            ViewContent::Tree(tree) => ViewRef::Tree(
+                tree.read(app.context.document())
+                    .validation(&app.validation),
+            ),
             ViewContent::Empty => ViewRef::Empty,
         })
     }
@@ -971,6 +982,11 @@ impl AppState {
                 &self.warnings,
                 vec![DialogButton::new(&texts.button_close, Intent::CloseDialog)],
             ),
+            DialogKind::Validation => (
+                &texts.title_validation,
+                &self.validation_lines,
+                vec![DialogButton::new(&texts.button_close, Intent::CloseDialog)],
+            ),
             DialogKind::SaveFailed => (
                 &texts.title_save_failed,
                 &self.save_lines,
@@ -1013,10 +1029,20 @@ impl AppState {
                 buttons
             }),
         };
-        let others = lines.len().saturating_sub(MAX_DIALOG_LINES);
+        // The lines of the validation problems are rendered for the first ones only.
+        let (max, total) = match kind {
+            DialogKind::Validation => (
+                MAX_VALIDATION_LINES,
+                self.app
+                    .as_ref()
+                    .map_or(0, |app| app.validation.problems().len()),
+            ),
+            _ => (MAX_DIALOG_LINES, lines.len()),
+        };
+        let others = total.saturating_sub(max);
         Some(DialogViewModel {
             title,
-            lines: &lines[..lines.len().min(MAX_DIALOG_LINES)],
+            lines: &lines[..lines.len().min(max)],
             more: (others > 0).then(|| {
                 self.catalog
                     .text(self.text_language, &Message::MoreLines { count: others })
@@ -1025,10 +1051,80 @@ impl AppState {
         })
     }
 
-    /// The text of the status bar: the number of warnings; `None` without warning, and then
-    /// no status bar.
+    /// The text of the status bar: the number of warnings; `None` without warning. Without
+    /// warning nor validation error, there is no status bar.
     pub fn status_bar(&self) -> Option<&str> {
         self.status_bar.as_deref()
+    }
+
+    /// The number of validation errors, as the status bar shows it after the warnings:
+    /// `✖ 2 erreurs`; `None` without error.
+    pub fn validation_count(&self) -> Option<&str> {
+        self.validation_count.as_deref()
+    }
+
+    /// Validates the document again if its revision changed, and renders again what shows its
+    /// problems: at most once per intent and per revision.
+    fn refresh_validation(&mut self) {
+        let Some(app) = &mut self.app else {
+            return;
+        };
+        if app.validation.refresh(app.context.document()) {
+            self.render_validation();
+        }
+    }
+
+    /// Renders in the language of the texts the number of validation errors, and the lines of
+    /// their dialog if it is open.
+    fn render_validation(&mut self) {
+        let errors = self
+            .app
+            .as_ref()
+            .map_or(0, |app| app.validation.error_count());
+        self.validation_count = (errors > 0).then(|| {
+            self.catalog.text(
+                self.text_language,
+                &Message::ValidationCount { count: errors },
+            )
+        });
+        self.validation_lines = self.validation_text();
+    }
+
+    /// The lines of the dialog of the validation errors, if it is open: one per problem, the
+    /// first ones, each with the label of its object (that of its class if it is empty), the
+    /// label of its property and its message.
+    fn validation_text(&self) -> Vec<String> {
+        let (Some(DialogKind::Validation), Some(app)) = (self.dialog, self.app.as_ref()) else {
+            return Vec::new();
+        };
+        let store = app.context.document().store();
+        let model = store.model();
+        let checked = app.context.app();
+        // Quiet: rendered again at each revision while the dialog is open.
+        let mut lookup = LabelLookup::quiet(&checked.labels, model, &app.language);
+        let problems = app.validation.problems();
+        let shown = &problems[..problems.len().min(MAX_VALIDATION_LINES)];
+        let mut classes: Vec<_> = shown.iter().map(|p| store.class_of(p.object)).collect();
+        classes.sort();
+        classes.dedup();
+        let labels = object_label::ObjectLabels::new(checked, model, classes, &mut lookup);
+        let (catalog, language) = (&self.catalog, self.text_language);
+        shown
+            .iter()
+            .map(|problem| {
+                let object = labels.text(store, problem.object);
+                let feature = validation::feature_label(&mut lookup, store, problem);
+                let message = validation::message(catalog, language, problem);
+                catalog.text(
+                    language,
+                    &Message::ValidationLine {
+                        object: &object,
+                        feature: &feature,
+                        message: &message,
+                    },
+                )
+            })
+            .collect()
     }
 
     /// Applies an intent of the user interface, then computes again whether the application is
@@ -1036,6 +1132,7 @@ impl AppState {
     pub fn dispatch(&mut self, intent: Intent) {
         self.dispatch_one(intent);
         self.refresh_modified();
+        self.refresh_validation();
     }
 
     fn dispatch_one(&mut self, intent: Intent) {
@@ -1115,6 +1212,12 @@ impl AppState {
                     self.dialog = Some(DialogKind::Warnings);
                 }
             }
+            Intent::ShowValidation => {
+                if !self.dialog_shown() && self.validation_count.is_some() {
+                    self.dialog = Some(DialogKind::Validation);
+                    self.validation_lines = self.validation_text();
+                }
+            }
             Intent::CloseDialog => {
                 // The dialog of an opening that failed only closes with the window; that of the
                 // unapplied changes is not stored, and closes by one of its answers only.
@@ -1122,6 +1225,7 @@ impl AppState {
                     self.dialog = None;
                     self.pending_deletion = None;
                     self.deletion_lines.clear();
+                    self.validation_lines.clear();
                 }
             }
             Intent::SetLanguage(language) => self.set_language(&language),
@@ -1306,6 +1410,8 @@ mod session_tests;
 mod test_support;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod validation_tests;
 
 /// `true` if the form `form` shows an object of a source in read-only mode: none of its fields
 /// can be edited, and an intent that would change one is ignored.

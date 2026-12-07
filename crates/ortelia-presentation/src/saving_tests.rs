@@ -164,18 +164,19 @@ fn nothing_to_save() {
     assert_eq!(state.dialog(), None);
 }
 
-/// Scenario "Personne sans nom": written without dialog, the diagnostic kept.
+/// Scenario "Personne sans nom": written without dialog, the problem still reported by the
+/// validation.
 #[test]
 fn person_without_name() {
     let persons = r#"[ { "nom": "Dupont", "prenom": "Jean" }, { "prenom": "Sans nom" } ]"#;
     let dir = directory_with(&example("annuaire/app.json"), persons);
     let mut state = open_dir(&dir);
-    assert_eq!(state.status_bar(), Some("⚠ 1 avertissement"));
+    assert_eq!(state.validation_count(), Some("✖ 1 erreur"));
     apply_first_name(&mut state);
     state.dispatch(Intent::Save);
     assert_eq!(state.dialog(), None);
     assert!(!state.is_modified());
-    assert_eq!(state.status_bar(), Some("⚠ 1 avertissement"));
+    assert_eq!(state.validation_count(), Some("✖ 1 erreur"));
     let written = fs::read_to_string(persons_file(&dir)).expect("read");
     assert_eq!(written.matches("\"nom\"").count(), 1, "{written}");
     assert!(written.contains("\"Anne\""), "{written}");

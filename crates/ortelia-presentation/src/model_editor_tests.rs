@@ -234,6 +234,8 @@ fn opening_in_french() {
     assert!(state.open_errors().is_empty(), "{:?}", state.open_errors());
     assert!(state.warnings.is_empty(), "{:?}", state.warnings);
     assert_eq!(state.status_bar(), None);
+    assert_eq!(state.validation_count(), None);
+    assert_eq!(problems(&state), []);
     assert_eq!(state.language(), Some("fr"));
     assert_eq!(state.window().title, "Éditeur de modèles");
 }
@@ -245,6 +247,7 @@ fn opening_in_english() {
     state.dispatch(Intent::SetLanguage("en".into()));
     state.prepare();
     assert!(state.warnings.is_empty(), "{:?}", state.warnings);
+    assert_eq!(state.validation_count(), None);
     assert_eq!(state.window().title, "Model editor");
 }
 
@@ -1175,4 +1178,214 @@ fn designated_enum_deleted_keeping() {
         .find(|a| a["name"] == "situation")
         .expect("situation");
     assert_eq!(situation["type"], "SituationFamiliale");
+}
+
+// --- Validation ---
+
+/// The problems of the document, as the presentation keeps them.
+fn problems(state: &AppState) -> Vec<ortelia_model::validation::Problem> {
+    state
+        .app
+        .as_ref()
+        .expect("app")
+        .validation
+        .problems()
+        .to_vec()
+}
+
+/// The labels of the rows of the tree that carry the mark of an error.
+fn marked(state: &AppState) -> Vec<String> {
+    let tree = tree(state);
+    (0..tree.row_count())
+        .filter(|&row| tree.marked(row))
+        .map(|row| tree.label(row))
+        .collect()
+}
+
+/// The messages of the problems of the field of label `label` of the form.
+fn field_problem_lines(state: &AppState, label: &str) -> Vec<String> {
+    form(state, FORM)
+        .field_problems(field(state, label))
+        .map(|p| p.lines)
+        .unwrap_or_default()
+}
+
+/// Scenarios "Nom de classe invalide" (`validation`), "Classe au nom invalide", "Descendant
+/// caché par un nœud replié" and "Erreur corrigée" (`tree-view`).
+#[test]
+fn class_with_an_invalid_name() {
+    let mut state = open_editor();
+    rename(&mut state, "Classe : Personne", "Class", "2Personne");
+    let [problem] = &problems(&state)[..] else {
+        panic!("{:?}", problems(&state))
+    };
+    assert_eq!(
+        problem.kind,
+        ortelia_model::validation::ProblemKind::Pattern {
+            pattern: "^[A-Za-z_][A-Za-z0-9_]*$".into()
+        }
+    );
+    assert_eq!(
+        problem.feature,
+        ortelia_model::validation::Feature::Attribute(attr(&state, "Class", "name"))
+    );
+    assert_eq!(
+        marked(&state),
+        [
+            "Espace de travail",
+            "Modèle",
+            "Package : annuaire",
+            "Classe : 2Personne"
+        ]
+    );
+    toggle(&mut state, "Package : annuaire");
+    assert_eq!(
+        marked(&state),
+        ["Espace de travail", "Modèle", "Package : annuaire"]
+    );
+    toggle(&mut state, "Package : annuaire");
+    rename(&mut state, "Classe : 2Personne", "Class", "Personne");
+    assert_eq!(marked(&state), Vec::<String>::new());
+    assert_eq!(problems(&state), []);
+}
+
+/// Scenario "Nom corrigé sans appliquer" (`validation`).
+#[test]
+fn name_corrected_without_applying() {
+    let mut state = open_editor();
+    rename(&mut state, "Classe : Personne", "Class", "2Personne");
+    assert_eq!(field_problem_lines(&state, "Nom").len(), 1);
+    let name = attr(&state, "Class", "name");
+    type_and_leave(&mut state, name, "Personne");
+    assert_eq!(field_problem_lines(&state, "Nom"), Vec::<String>::new());
+    assert_eq!(problems(&state).len(), 1);
+}
+
+/// Scenario "Nom invalide appliqué et enregistré" (`validation`): never blocking.
+#[test]
+fn invalid_name_applied_and_saved() {
+    let dir = examples_copy();
+    let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
+    rename(&mut state, "Classe : Personne", "Class", "2Personne");
+    assert_eq!(state.dialog(), None);
+    state.dispatch(Intent::Save);
+    assert_eq!(state.dialog(), None);
+    assert!(!state.is_modified());
+    let text = std::fs::read_to_string(model_file(&dir)).expect("read");
+    assert!(text.contains("\"2Personne\""), "{text}");
+}
+
+/// Scenario "Nom invalide" (`model-editor`): an attribute renamed `pré nom`.
+#[test]
+fn attribute_with_an_invalid_name() {
+    let mut state = open_editor();
+    unfold(&mut state, "Classe : Personne");
+    rename(&mut state, "Attribut prenom : String", "Feature", "pré nom");
+    assert_eq!(problems(&state).len(), 1);
+    assert_eq!(field_problem_lines(&state, "Nom").len(), 1);
+    let banner = form(&state, FORM).problems().expect("problems");
+    assert_eq!(banner.count, 1);
+    assert!(form(&state, FORM).banner().expect("banner").marked);
+    assert_eq!(
+        marked(&state),
+        [
+            "Espace de travail",
+            "Modèle",
+            "Package : annuaire",
+            "Classe : Personne",
+            "Attribut pré nom : String"
+        ]
+    );
+}
+
+/// Scenarios "Référence obligatoire vide" (`validation`) and "Référence obligatoire vidée par
+/// une suppression" (`model-editor`).
+#[test]
+fn required_reference_emptied_by_a_deletion() {
+    let mut state = open_editor();
+    ask_deletion(&mut state, "Classe : Personne");
+    state.dispatch(Intent::ConfirmDelete(LinkFate::Clear));
+    state.prepare();
+    assert!(state.validation_count().is_some());
+    unfold(&mut state, "Classe : Annuaire");
+    let reference = labels(&state)
+        .into_iter()
+        .find(|l| l.starts_with("Référence personnes"))
+        .expect("reference personnes");
+    select(&mut state, &reference);
+    let problems = form(&state, FORM)
+        .link_problems(link_cell(&state, "Type"))
+        .expect("problems");
+    assert_eq!(problems.lines, ["valeur obligatoire absente"]);
+}
+
+/// Scenario "Identifiants gardés à la suppression" (`validation`), and the field of the
+/// reference not resolved.
+#[test]
+fn identifiers_kept_at_the_deletion() {
+    let mut state = open_editor();
+    ask_deletion(&mut state, "Classe : Personne");
+    state.dispatch(Intent::ConfirmDelete(LinkFate::Keep));
+    state.prepare();
+    let [problem] = &problems(&state)[..] else {
+        panic!("{:?}", problems(&state))
+    };
+    assert_eq!(
+        problem.kind,
+        ortelia_model::validation::ProblemKind::Unresolved {
+            target: "Class".into(),
+            identifier: "Personne".into()
+        }
+    );
+    unfold(&mut state, "Classe : Annuaire");
+    select(&mut state, "Référence personnes : Personne");
+    let cell = link_cell(&state, "Type");
+    let lines = form(&state, FORM)
+        .link_problems(cell)
+        .expect("problems")
+        .lines;
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].contains("Personne"), "{lines:?}");
+    // Another target chosen in the copy: the problem of the document no longer counts.
+    choose(&mut state, "Type", "Classe : Annuaire");
+    assert_eq!(
+        form(&state, FORM).link_problems(link_cell(&state, "Type")),
+        None
+    );
+}
+
+/// Scenario "Classe créée sans nom" (`model-editor`).
+#[test]
+fn class_created_without_a_name() {
+    let mut state = open_editor();
+    select(&mut state, "Package : annuaire");
+    state.dispatch(Intent::Action {
+        view: TREE.into(),
+        action: "nouvelle-classe".into(),
+    });
+    state.prepare();
+    let [problem] = &problems(&state)[..] else {
+        panic!("{:?}", problems(&state))
+    };
+    assert_eq!(
+        problem.kind,
+        ortelia_model::validation::ProblemKind::Required { lower_bound: 1 }
+    );
+    assert_eq!(
+        problem.feature,
+        ortelia_model::validation::Feature::Attribute(attr(&state, "Class", "name"))
+    );
+}
+
+/// A duplicate identifier is reported on the field while the copy keeps it, and no longer once
+/// the copy changes the name, until Apply tells.
+#[test]
+fn duplicate_name_changed_in_the_copy() {
+    let mut state = open_editor();
+    rename(&mut state, "Classe : Annuaire", "Class", "Personne");
+    assert_eq!(field_problem_lines(&state, "Nom").len(), 1);
+    let name = attr(&state, "Class", "name");
+    type_and_leave(&mut state, name, "Annuaire");
+    assert_eq!(field_problem_lines(&state, "Nom"), Vec::<String>::new());
+    assert_eq!(problems(&state).len(), 2);
 }

@@ -5,11 +5,12 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
-use ortelia_model::builder::{DiagnosticKind, LoadErrorKind};
+use ortelia_model::builder::LoadErrorKind;
 use ortelia_model::document::{Change, Target};
 use ortelia_model::message::{MessageArg, UserMessage};
 use ortelia_model::metamodel::ModelLoadErrorKind;
 use ortelia_model::store::{ObjectId, Store};
+use ortelia_model::validation::{Feature, ProblemKind, validate};
 use ortelia_model::value::Value;
 use tempfile::TempDir;
 
@@ -184,13 +185,12 @@ fn directory_opened() {
     assert_eq!(names.last().map(String::as_str), Some("Garcia"));
     let source = &context.sources()[0];
     assert_eq!(source.id, "personnes");
-    let SourceStatus::Loaded {
-        diagnostic_count, ..
-    } = source.status
-    else {
-        panic!("{:?}", source.status)
-    };
-    assert_eq!(diagnostic_count, 0);
+    assert!(
+        matches!(source.status, SourceStatus::Loaded { .. }),
+        "{:?}",
+        source.status
+    );
+    assert_eq!(validate(store), []);
     assert_eq!(context.app().id, "annuaire");
     // Scenario "Annuaire sans avertissement de configuration".
     assert!(context.warnings().is_empty(), "{:?}", context.warnings());
@@ -497,25 +497,29 @@ fn person_without_a_name() {
         r#"[ { "nom": "A" }, { "nom": "B" }, { "prenom": "C" }, { "nom": "D" } ]"#,
     ));
     let context = open(&dir);
-    let SourceStatus::Loaded {
-        diagnostics,
-        diagnostic_count,
-        ..
-    } = &context.sources()[0].status
-    else {
-        panic!("{:?}", context.sources()[0].status)
-    };
-    assert_eq!(*diagnostic_count, 1);
-    assert_eq!(diagnostics[0].path.to_string(), "/annuaire/personnes/2");
-    assert_eq!(
-        diagnostics[0].kind,
-        DiagnosticKind::MissingRequired {
-            attribute: "nom".into()
-        }
-    );
+    assert!(matches!(
+        context.sources()[0].status,
+        SourceStatus::Loaded { .. }
+    ));
     let store = context.document().store();
     let directory = child(store, context.document().root(), "annuaire");
-    assert_eq!(children(store, directory, "personnes").len(), 4);
+    let persons = children(store, directory, "personnes");
+    assert_eq!(persons.len(), 4);
+    // The name missing is a problem of validation, not of the source.
+    let problems = validate(store);
+    assert_eq!(problems.len(), 1);
+    let nom = store
+        .model()
+        .class(store.class_of(persons[2]))
+        .attribute("nom");
+    assert_eq!(
+        (problems[0].object, problems[0].feature, &problems[0].kind),
+        (
+            persons[2],
+            Feature::Attribute(nom.expect("nom")),
+            &ProblemKind::Required { lower_bound: 1 }
+        )
+    );
 }
 
 /// Scenario "Lien entre source et branche".

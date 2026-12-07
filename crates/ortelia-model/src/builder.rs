@@ -10,8 +10,8 @@
 //! The builder does not stop at the first error: it records it, ignores the value or the object
 //! refused, and goes on, so that a single load reports every error of a file (the first
 //! [`MAX_REPORTED`] of them, and their total). An object without a value for a required
-//! attribute is kept, with a [`Diagnostic`]. [`Builder::finish`] then gives the fragment, or the
-//! errors.
+//! attribute is kept: the validation reports it ([`crate::validation`]). [`Builder::finish`]
+//! then gives the fragment, or the errors.
 //!
 //! A value given as text is converted according to the type of its attribute ([`set_text`]), by
 //! [`parse_canonical`], the only reading of the canonical form of a value.
@@ -27,8 +27,7 @@ use crate::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use crate::store::{ObjectId, Position, Store, StoreError};
 use crate::value::{Value, parse_canonical};
 
-/// How many errors, and separately how many diagnostics, a load keeps. The others are only
-/// counted.
+/// How many errors a load keeps. The others are only counted.
 pub const MAX_REPORTED: usize = 100;
 
 /// How many characters of an offending value an error keeps.
@@ -54,22 +53,22 @@ enum Frame {
     },
 }
 
-/// The first [`MAX_REPORTED`] items of a kind, and how many there were.
+/// The first [`MAX_REPORTED`] errors, and how many there were.
 #[derive(Debug)]
-struct Reported<T> {
-    kept: Vec<T>,
+struct Reported {
+    kept: Vec<LoadError>,
     total: usize,
 }
 
-impl<T> Reported<T> {
-    fn new() -> Reported<T> {
+impl Reported {
+    fn new() -> Reported {
         Reported {
             kept: Vec::new(),
             total: 0,
         }
     }
 
-    /// Counts an item, and says whether to keep it: fewer than [`MAX_REPORTED`] are kept so far.
+    /// Counts an error, and says whether to keep it: fewer than [`MAX_REPORTED`] are kept so far.
     /// The caller builds the item only then, so that past the cap a systematic error in a large
     /// file costs no allocation.
     fn count(&mut self) -> bool {
@@ -87,8 +86,7 @@ pub struct Builder {
     base: DataPath,
     heads: Vec<ObjectId>,
     stack: Vec<Frame>,
-    errors: Reported<LoadError>,
-    diagnostics: Reported<Diagnostic>,
+    errors: Reported,
 }
 
 impl Builder {
@@ -102,7 +100,6 @@ impl Builder {
             heads: Vec::new(),
             stack: vec![Frame::Heads { count: 0 }],
             errors: Reported::new(),
-            diagnostics: Reported::new(),
         }
     }
 
@@ -195,30 +192,15 @@ impl Builder {
         self.report(kind);
     }
 
-    /// Ends the current object, and records a diagnostic for each of its required attributes
-    /// that has no value.
+    /// Ends the current object.
     ///
     /// # Panics
     /// If the current frame is not an object.
     pub fn end_object(&mut self) {
-        let (id, class) = match self.stack.last() {
-            Some(Frame::Object { id, class }) => (*id, *class),
-            _ => panic!("no current object"),
-        };
-        // Usually empty: nothing to do for a class without required attributes. `model` borrows
-        // the field `self.store` only, so `self.diagnostics` can be changed meanwhile.
-        let model = self.store.model();
-        for &attr in model.class(class).required_attributes() {
-            if self.store.get(id, attr) == Value::Unset && self.diagnostics.count() {
-                let diagnostic = Diagnostic {
-                    path: self.path(),
-                    kind: DiagnosticKind::MissingRequired {
-                        attribute: model.attribute(attr).name().to_owned(),
-                    },
-                };
-                self.diagnostics.kept.push(diagnostic);
-            }
-        }
+        assert!(
+            matches!(self.stack.last(), Some(Frame::Object { .. })),
+            "no current object"
+        );
         self.stack.pop();
     }
 
@@ -366,21 +348,17 @@ impl Builder {
         });
     }
 
-    /// The filled fragment with its diagnostics, or, if there was at least one error, the
-    /// errors. The fragment is then dropped.
+    /// The filled fragment, or, if there was at least one error, the errors. The fragment is
+    /// then dropped.
     pub fn finish(self) -> Result<Loaded, LoadFailure> {
         if self.errors.total == 0 {
             Ok(Loaded {
                 fragment: Fragment::new(self.store, self.heads, self.shape),
-                diagnostics: self.diagnostics.kept,
-                diagnostic_count: self.diagnostics.total,
             })
         } else {
             Err(LoadFailure {
                 errors: self.errors.kept,
                 error_count: self.errors.total,
-                diagnostics: self.diagnostics.kept,
-                diagnostic_count: self.diagnostics.total,
             })
         }
     }
@@ -488,23 +466,18 @@ pub(crate) fn shorten(text: &str) -> String {
     short
 }
 
-/// A load that succeeded: the fragment, and the diagnostics on the data it holds.
+/// A load that succeeded: the fragment.
 #[derive(Debug)]
 pub struct Loaded {
     pub fragment: Fragment,
-    /// The first [`MAX_REPORTED`] diagnostics, in file order.
-    pub diagnostics: Vec<Diagnostic>,
-    pub diagnostic_count: usize,
 }
 
-/// A load refused: its errors, and the diagnostics found as well.
+/// A load refused: its errors.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoadFailure {
     /// The first [`MAX_REPORTED`] errors, in file order.
     pub errors: Vec<LoadError>,
     pub error_count: usize,
-    pub diagnostics: Vec<Diagnostic>,
-    pub diagnostic_count: usize,
 }
 
 /// The form for the log: the first error and the number of the others, without any value.
@@ -521,76 +494,6 @@ impl fmt::Display for LoadFailure {
 }
 
 impl std::error::Error for LoadFailure {}
-
-/// A remark on data that is loaded all the same.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Diagnostic {
-    /// The path of the object.
-    pub path: DataPath,
-    pub kind: DiagnosticKind,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DiagnosticKind {
-    /// A required attribute has no value.
-    MissingRequired { attribute: String },
-    /// A non-containment reference whose identifier no object of the `target` class (or of
-    /// a subclass) carries. The identifier is a value of the data: never in the log.
-    UnresolvedReference { target: String, identifier: String },
-    /// A non-containment reference whose identifier several objects carry.
-    AmbiguousReference { target: String, identifier: String },
-}
-
-impl fmt::Display for Diagnostic {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match &self.kind {
-            DiagnosticKind::MissingRequired { attribute } => {
-                write!(
-                    f,
-                    "{}: required attribute `{attribute}` has no value",
-                    self.path
-                )
-            }
-            DiagnosticKind::UnresolvedReference { target, .. } => {
-                write!(
-                    f,
-                    "{}: no object of class `{target}` has this identifier",
-                    self.path
-                )
-            }
-            DiagnosticKind::AmbiguousReference { target, .. } => {
-                write!(
-                    f,
-                    "{}: several objects of class `{target}` have this identifier",
-                    self.path
-                )
-            }
-        }
-    }
-}
-
-impl ToUserMessage for Diagnostic {
-    fn user_message(&self) -> UserMessage {
-        let detail = match &self.kind {
-            DiagnosticKind::MissingRequired { attribute } => {
-                UserMessage::new("data-missing-required").text("attribute", attribute)
-            }
-            DiagnosticKind::UnresolvedReference { target, identifier } => {
-                UserMessage::new("data-unresolved-reference")
-                    .text("target", target)
-                    .text("identifier", identifier)
-            }
-            DiagnosticKind::AmbiguousReference { target, identifier } => {
-                UserMessage::new("data-ambiguous-reference")
-                    .text("target", target)
-                    .text("identifier", identifier)
-            }
-        };
-        UserMessage::new("data-located")
-            .text("path", &self.path)
-            .message("detail", detail)
-    }
-}
 
 /// One step of a [`DataPath`].
 #[derive(Debug, Clone, PartialEq, Eq)]

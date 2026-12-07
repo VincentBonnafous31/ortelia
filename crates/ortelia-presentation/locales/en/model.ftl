@@ -55,6 +55,7 @@ model-duplicate-literal = enum `{ $enum_name }`: literal `{ $literal }` is decla
 model-duplicate-identifier = class `{ $class }`: two identifier attributes, `{ $first }` and `{ $second }`
 model-target-without-identifier = `{ $class }.{ $reference }`: target class `{ $target }` has no identifier attribute
 model-identifier-not-text = `{ $reference }`: identifier `{ $target }.{ $attribute }` is not a text
+model-invalid-pattern = data type `{ $data_type }`: `{ $pattern }` is not a valid regular expression
 model-too-large = too many { $what ->
         [classes] classes
         [enums] enums

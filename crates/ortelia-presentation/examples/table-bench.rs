@@ -1,7 +1,8 @@
 //! Measure of the table view on a directory application, for the thresholds of the
 //! specification (sort and filter under 200 ms, preparation of the filter under a second), of the
-//! unfolding of the directory in the tree (under 200 ms), and of the writing of its first source
-//! (aim: under a second for 100 000 persons).
+//! unfolding of the directory in the tree (under 200 ms), of the validation of the document
+//! (under 200 ms), and of the writing of its first source (aim: under a second for 100 000
+//! persons).
 //!
 //! ```text
 //! cargo xtask gen-data --model annuaire --count 100000 --out ~/annuaire-100k
@@ -16,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use ortelia_model::validation::validate;
 use ortelia_presentation::{AppState, Intent, MainContent, TableIntent, TreeIntent, ViewRef};
 use ortelia_service::app::AppContext;
 
@@ -103,7 +105,11 @@ fn measure(path: &Path) -> Result<Vec<Step>, Vec<String>> {
     let dup = Intent::table(&view, TableIntent::SetFilter("dup".into()));
     steps.push(timed(&mut state, &view, "filter \"dup\"", Some(dup)));
     steps.extend(timed_unfolding(&mut state));
-    steps.push(timed_writing(path)?);
+    // The application opened again by the service, which gives its document; that opening is
+    // not timed.
+    let context = AppContext::open(path).map_err(|error| vec![error.to_string()])?;
+    steps.push(timed_validation(&context));
+    steps.push(timed_writing(&context)?);
     Ok(steps)
 }
 
@@ -150,12 +156,21 @@ fn timed_unfolding(state: &mut AppState) -> Option<Step> {
     })
 }
 
+/// Times the validation of the whole document, as the presentation does at each revision; the
+/// rows are the problems found.
+fn timed_validation(context: &AppContext) -> Step {
+    let start = Instant::now();
+    let problems = validate(context.document().store());
+    Step {
+        name: "validation of the document",
+        time: start.elapsed(),
+        rows: Some(problems.len()),
+    }
+}
+
 /// Times the writing of the first source of the application into a temporary folder, never
-/// into its own file, through a temporary file renamed afterwards, as Enregistrer does. The
-/// application is opened again by the service, which gives its document; that opening is not
-/// timed.
-fn timed_writing(path: &Path) -> Result<Step, Vec<String>> {
-    let context = AppContext::open(path).map_err(|error| vec![error.to_string()])?;
+/// into its own file, through a temporary file renamed afterwards, as Enregistrer does.
+fn timed_writing(context: &AppContext) -> Result<Step, Vec<String>> {
     if context.sources().is_empty() {
         return Err(vec!["the application has no source".to_owned()]);
     }
@@ -217,9 +232,9 @@ mod tests {
         let steps = measure(&app_file(&folder)).unwrap_or_else(|errors| panic!("{errors:?}"));
         let rows: Vec<usize> = steps.iter().filter_map(|step| step.rows).collect();
         // 10 persons; `d` is in `Dupont`, `Durand`, `Richard`… and `dup` only in `Dupont`.
-        // Then the tree unfolded (the root, the directory and its 10 persons), and the 10
-        // persons written.
-        assert_eq!(rows, [10, 10, rows[2], 1, 12, 10]);
+        // Then the tree unfolded (the root, the directory and its 10 persons), no validation
+        // problem, and the 10 persons written.
+        assert_eq!(rows, [10, 10, rows[2], 1, 12, 0, 10]);
         assert!(rows[2] < 10, "{rows:?}");
         let report = report(&steps);
         assert_eq!(report.lines().count(), 2 + steps.len(), "{report}");

@@ -3,35 +3,12 @@
 //!
 //! A child module of `store`, so it sees the private fields of [`Store`].
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
 use super::{Link, LinkRef, ObjectId, Slot, Store, StoreError, check_class};
-use crate::builder::{DataPath, PathSegment};
 use crate::metamodel::{ClassId, RefId};
 use crate::value::Value;
-
-/// A non-containment reference left unresolved by [`Store::resolve_links`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UnresolvedLink {
-    /// The object that holds the reference.
-    pub obj: ObjectId,
-    pub reference: RefId,
-    /// The position of the identifier in a list; 0 for a single reference.
-    pub position: usize,
-    /// The identifier read, which no object, or several, carry. A value of the data: never in
-    /// the log.
-    pub identifier: String,
-    pub kind: UnresolvedKind,
-}
-
-/// Why an identifier was not resolved.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UnresolvedKind {
-    /// No object of the target class, or of its subclasses, has this identifier.
-    NotFound,
-    /// Several objects have it.
-    Ambiguous,
-}
 
 /// The non-containment references that designate objects about to be deleted, found by
 /// [`Store::referrers`].
@@ -56,85 +33,94 @@ enum Candidates {
     Several,
 }
 
+/// What a resolution did: the references left unresolved, and the links it made.
+#[derive(Debug, Default)]
+pub(crate) struct Resolution {
+    pub(crate) left: usize,
+    /// Each link made: the object that holds the reference, and its new target.
+    pub(crate) links: Vec<(ObjectId, ObjectId)>,
+}
+
 impl Store {
     /// Resolves every unresolved non-containment reference: its identifier is looked for among
     /// the living objects of its target class and of the subclasses, by their identifier
     /// attribute. An identifier carried by a single object becomes a link to it; the others
-    /// stay unresolved, and are returned, in the order of the objects.
+    /// stay unresolved. A link already resolved is never touched. Returns the number of
+    /// references left unresolved, and the links made.
     ///
-    /// Does nothing for a model without non-containment references.
-    pub(crate) fn resolve_links(&mut self) -> Vec<UnresolvedLink> {
-        if !self.model.has_links() {
-            return Vec::new();
+    /// Does nothing when no reference is unresolved, and so for a model without
+    /// non-containment references.
+    pub(crate) fn resolve_links(&mut self) -> Resolution {
+        if self.unresolved == 0 {
+            return Resolution::default();
         }
         let index = self.identifier_index();
-        let mut unresolved = Vec::new();
         // The changes are collected first, then applied: the identifiers are read from the
         // arena while the slots would change.
         let mut singles: Vec<(ObjectId, usize, ObjectId)> = Vec::new();
-        let mut in_lists: Vec<(u32, usize, ObjectId)> = Vec::new();
+        let mut in_lists: Vec<(ObjectId, u32, usize, ObjectId)> = Vec::new();
         for (obj, reference, slot_index) in self.link_slots() {
             let target_class = self.model.reference(reference).target();
-            let mut resolve = |text, position| {
+            let resolve = |text| {
                 let identifier: &str = self.strings.get(text);
                 match index.get(&(target_class, identifier)) {
                     Some(Candidates::One(target)) => Some(*target),
-                    found => {
-                        unresolved.push(UnresolvedLink {
-                            obj,
-                            reference,
-                            position,
-                            identifier: identifier.to_owned(),
-                            kind: match found {
-                                Some(_) => UnresolvedKind::Ambiguous,
-                                None => UnresolvedKind::NotFound,
-                            },
-                        });
-                        None
-                    }
+                    _ => None,
                 }
             };
             match self.entry(obj).slots[slot_index] {
                 Slot::Unresolved(text) => {
-                    if let Some(target) = resolve(text, 0) {
+                    if let Some(target) = resolve(text) {
                         singles.push((obj, slot_index, target));
                     }
                 }
                 Slot::Links(Some(list)) => {
                     for (position, link) in self.link_lists[list as usize].iter().enumerate() {
                         if let Link::Unresolved(text) = *link
-                            && let Some(target) = resolve(text, position)
+                            && let Some(target) = resolve(text)
                         {
-                            in_lists.push((list, position, target));
+                            in_lists.push((obj, list, position, target));
                         }
                     }
                 }
                 _ => {}
             }
         }
+        self.unresolved -= singles.len() + in_lists.len();
+        let mut links = Vec::with_capacity(singles.len() + in_lists.len());
         for (obj, slot_index, target) in singles {
             self.entry_mut(obj).slots[slot_index] = Slot::Link(target);
+            links.push((obj, target));
         }
-        for (list, position, target) in in_lists {
+        for (obj, list, position, target) in in_lists {
             self.link_lists[list as usize][position] = Link::Object(target);
+            links.push((obj, target));
         }
-        unresolved
+        Resolution {
+            left: self.unresolved,
+            links,
+        }
     }
 
     /// For each class that a non-containment reference targets, the objects that carry each
     /// identifier: the living objects of the class and of its subclasses.
     fn identifier_index(&self) -> HashMap<(ClassId, &str), Candidates> {
-        let model = &self.model;
-        let mut targets: Vec<ClassId> = model
-            .classes()
-            .iter()
-            .flat_map(|c| c.references())
-            .filter(|r| !r.is_containment())
-            .map(|r| r.target())
-            .collect();
-        targets.sort();
-        targets.dedup();
         let mut index = HashMap::new();
+        self.for_each_designation(|key, obj| {
+            index
+                .entry(key)
+                .and_modify(|found| *found = Candidates::Several)
+                .or_insert(Candidates::One(obj));
+        });
+        index
+    }
+
+    /// Calls `visit` for each living object that a non-containment reference may designate by
+    /// its identifier, once per target class of such a reference that its class is or derives
+    /// from: the rule shared by the resolution and the duplicate identifiers.
+    fn for_each_designation<'s>(&'s self, mut visit: impl FnMut((ClassId, &'s str), ObjectId)) {
+        let model = &self.model;
+        let targets = self.link_targets();
         for (position, entry) in self.objects.iter().enumerate() {
             let Some(entry) = entry else { continue };
             if !model.is_designable(entry.class) {
@@ -146,14 +132,67 @@ impl Store {
             };
             for &target in &targets {
                 if model.is_subclass_of(entry.class, target) {
-                    index
-                        .entry((target, text))
-                        .and_modify(|found| *found = Candidates::Several)
-                        .or_insert(Candidates::One(obj));
+                    visit((target, text), obj);
                 }
             }
         }
-        index
+    }
+
+    /// The unresolved references counted by a walk of every living object, for the tests that
+    /// check [`Store::unresolved_count`].
+    #[cfg(test)]
+    pub(crate) fn unresolved_by_walk(&self) -> usize {
+        self.link_slots()
+            .into_iter()
+            .map(
+                |(obj, _, slot_index)| match self.entry(obj).slots[slot_index] {
+                    Slot::Unresolved(_) => 1,
+                    Slot::Links(Some(list)) => self.link_lists[list as usize]
+                        .iter()
+                        .filter(|link| matches!(link, Link::Unresolved(_)))
+                        .count(),
+                    _ => 0,
+                },
+            )
+            .sum()
+    }
+
+    /// The living objects whose identifier is carried by another object that a same
+    /// non-containment reference may designate: objects of a same target class or of its
+    /// subclasses. Each once, even when counted under two target classes. Empty for a model
+    /// without non-containment references.
+    pub fn duplicate_identifiers(&self) -> HashSet<ObjectId> {
+        let mut duplicates = HashSet::new();
+        if !self.model.has_links() {
+            return duplicates;
+        }
+        // The first object met with each identifier, by target class.
+        let mut first: HashMap<(ClassId, &str), ObjectId> = HashMap::new();
+        self.for_each_designation(|key, obj| match first.entry(key) {
+            Entry::Occupied(other) => {
+                duplicates.insert(*other.get());
+                duplicates.insert(obj);
+            }
+            Entry::Vacant(vacant) => {
+                vacant.insert(obj);
+            }
+        });
+        duplicates
+    }
+
+    /// The target classes of the non-containment references of the model, each once.
+    fn link_targets(&self) -> Vec<ClassId> {
+        let mut targets: Vec<ClassId> = self
+            .model
+            .classes()
+            .iter()
+            .flat_map(|c| c.references())
+            .filter(|r| !r.is_containment())
+            .map(|r| r.target())
+            .collect();
+        targets.sort();
+        targets.dedup();
+        targets
     }
 
     /// Every non-containment reference of every living object: the object, the reference and
@@ -198,7 +237,10 @@ impl Store {
                 Slot::Link(target) => {
                     if let Some(identifier) = deleted.get(&target) {
                         let slot = match identifier {
-                            Some(text) => Slot::Unresolved(self.strings.push(text)),
+                            Some(text) => {
+                                self.unresolved += 1;
+                                Slot::Unresolved(self.strings.push(text))
+                            }
                             None => Slot::NoLink,
                         };
                         self.entry_mut(obj).slots[slot_index] = slot;
@@ -211,6 +253,7 @@ impl Store {
                         match link {
                             Link::Object(target) => match deleted.get(&target) {
                                 Some(Some(text)) => {
+                                    self.unresolved += 1;
                                     kept.push(Link::Unresolved(self.strings.push(text)));
                                 }
                                 Some(None) => {}
@@ -326,6 +369,9 @@ impl Store {
         };
         // The text of an unresolved identifier stays in the arena, which never frees anything.
         let removed = self.link_lists[list as usize].remove(index);
+        if matches!(removed, Link::Unresolved(_)) {
+            self.unresolved -= 1;
+        }
         Ok(self.link_ref(removed))
     }
 
@@ -373,33 +419,11 @@ impl Store {
             }
         };
         // The text of an unresolved identifier stays in the arena, which never frees anything.
+        if matches!(self.entry(obj).slots[slot_index], Slot::Unresolved(_)) {
+            self.unresolved -= 1;
+        }
         self.entry_mut(obj).slots[slot_index] = slot;
         Ok(())
-    }
-}
-
-impl Store {
-    /// The path of `obj` from the root of the store: for each container, the name of the
-    /// reference and, in a list, the position. The path of a datum, as the errors and
-    /// diagnostics give it (`/annuaire/personnes/3`).
-    pub fn data_path(&self, obj: ObjectId) -> DataPath {
-        let mut segments = Vec::new();
-        let mut current = obj;
-        while let Some((parent, reference)) = self.container(current) {
-            let compiled = self.model.reference(reference);
-            if compiled.is_many() {
-                let position = self
-                    .children(parent, reference)
-                    .iter()
-                    .position(|&child| child == current)
-                    .expect("child in its container");
-                segments.push(PathSegment::Index(position));
-            }
-            segments.push(PathSegment::Name(compiled.name().to_owned()));
-            current = parent;
-        }
-        segments.reverse();
-        DataPath(segments)
     }
 }
 

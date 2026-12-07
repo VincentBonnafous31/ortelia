@@ -26,7 +26,7 @@
 mod absorb;
 mod links;
 
-pub use links::{Referrers, UnresolvedKind, UnresolvedLink};
+pub use links::Referrers;
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -56,6 +56,12 @@ impl ObjectId {
     /// If `index` does not fit in 32 bits.
     fn from_index(index: usize) -> ObjectId {
         ObjectId(u32::try_from(index).expect("too many objects"))
+    }
+
+    /// An identifier for the samples of the messages (feature `test-support`).
+    #[cfg(feature = "test-support")]
+    pub fn sample() -> ObjectId {
+        ObjectId(0)
     }
 }
 
@@ -210,6 +216,10 @@ pub struct Store {
     link_lists: Vec<Vec<Link>>,
     strings: StringArena,
     root: Option<ObjectId>,
+    /// The number of unresolved non-containment references of the living objects (single ones
+    /// and elements of lists), kept up to date by every write: a transaction resolves again only
+    /// when it is not zero.
+    unresolved: usize,
 }
 
 impl Store {
@@ -240,6 +250,7 @@ impl Store {
             link_lists: Vec::new(),
             strings: StringArena::new(),
             root: None,
+            unresolved: 0,
         }
     }
 
@@ -416,10 +427,21 @@ impl Store {
         self.add_link(obj, slot_index, Link::Object(target));
     }
 
+    /// The number of unresolved non-containment references of the living objects.
+    pub fn unresolved_count(&self) -> usize {
+        self.unresolved
+    }
+
     /// Sets a single non-containment reference, or adds a link at the end of a list.
     fn add_link(&mut self, obj: ObjectId, slot_index: usize, link: Link) {
+        if matches!(link, Link::Unresolved(_)) {
+            self.unresolved += 1;
+        }
         match self.entry(obj).slots[slot_index] {
             Slot::NoLink | Slot::Link(_) | Slot::Unresolved(_) => {
+                if matches!(self.entry(obj).slots[slot_index], Slot::Unresolved(_)) {
+                    self.unresolved -= 1;
+                }
                 self.entry_mut(obj).slots[slot_index] = match link {
                     Link::Object(target) => Slot::Link(target),
                     Link::Unresolved(text) => Slot::Unresolved(text),
@@ -626,8 +648,13 @@ impl Store {
                     }
                     // Frees the links of the object; their targets stay.
                     Slot::Links(Some(list)) => {
-                        drop(std::mem::take(&mut self.link_lists[list as usize]));
+                        let links = std::mem::take(&mut self.link_lists[list as usize]);
+                        self.unresolved -= links
+                            .iter()
+                            .filter(|link| matches!(link, Link::Unresolved(_)))
+                            .count();
                     }
+                    Slot::Unresolved(_) => self.unresolved -= 1,
                     _ => {}
                 }
             }

@@ -1,6 +1,6 @@
 # Feuille de route — Application 2 « Éditeur de modèles »
 
-*2026-11-24, renumérotée le 2026-11-29 : le widget arbre passe à l'incrément 6 de l'annuaire, les contraintes à la fin ; renumérotée le 2026-11-30 (incréments 9 à 11) : le métamodèle décrit avec lui-même (incrément 7) et l'ajout et la suppression de personnes dans l'annuaire (incrément 8) passent avant ; redécoupée le 2026-12-02 (incréments 9 à 12) après l'essai d'un premier `app.json` de l'éditeur. Proposé, à valider. Vue d'ensemble et principes : [`feuille-de-route.md`](feuille-de-route.md).*
+*2026-11-24, renumérotée le 2026-11-29 : le widget arbre passe à l'incrément 6 de l'annuaire, les contraintes à la fin ; renumérotée le 2026-11-30 (incréments 9 à 11) : le métamodèle décrit avec lui-même (incrément 7) et l'ajout et la suppression de personnes dans l'annuaire (incrément 8) passent avant ; redécoupée le 2026-12-02 (incréments 9 à 12) après l'essai d'un premier `app.json` de l'éditeur ; réordonnée le 2026-12-07 : la validation et les contraintes (incrément 11) passent avant les fichiers (incrément 12), et les contraintes s'écrivent avec les conditions structurées, sans langage d'expressions (l'essai S2 passe aux pistes). Proposé, à valider. Vue d'ensemble et principes : [`feuille-de-route.md`](feuille-de-route.md).*
 
 Ses données sont des fichiers de modèle ; son modèle est le métamodèle (`examples/model-editor/metamodel.model.json`). Son `app.json` est écrit à la main (ou généré par Claude).
 
@@ -10,8 +10,8 @@ Ses données sont des fichiers de modèle ; son modèle est le métamodèle (`ex
 |---|---|---|
 | 9 | Lisibilité de l'arbre et du formulaire (terminé) | icônes, au début du second changement (`docs/essais/icones.md`) |
 | 10 | Références non contenantes (terminé) | — |
-| 11 | Fichiers et validation | — |
-| 12 | Contraintes | S2 : langage d'expressions |
+| 11 | Validation et contraintes | — |
+| 12 | Fichiers | — |
 
 Le métamodèle se compile et lit les fichiers de modèle comme des données depuis l'incrément 7 (`feuille-de-route.md`).
 
@@ -86,26 +86,53 @@ Avancement, en trois changements OpenSpec :
 
 ---
 
-## Incrément 11 — Fichiers et validation
+## Incrément 11 — Validation et contraintes
+
+La validation intégrée et les contraintes déclarées dans le modèle forment un seul mécanisme : des diagnostics par objet, avec une sévérité, recalculés quand le document change et montrés au même endroit. Les règles qui valent pour tout modèle sont écrites dans Ortelia ; celles qui ne valent que pour un modèle sont des contraintes de ce modèle, écrites avec les conditions structurées de l'incrément 9, étendues. Le métamodèle déclare ainsi les siennes (bornes cohérentes, par exemple), comme toute autre application.
+
+Pas de langage d'expressions en texte : une contrainte est un objet du modèle, descriptible par le métamodèle, éditable par des formulaires dans le mode design, vérifiée à l'ouverture contre le modèle (attribut inconnu, type incompatible) et évaluée sans analyse de texte. L'essai S2 (Rhai ou CEL) ne se fera que si un besoin de calcul de valeurs l'impose (`feuille-de-route.md`, pistes).
+
+Deux étapes, chacune son changement OpenSpec :
+
+**Validation intégrée**. Les règles déduites du modèle, valables pour toute application :
+- valeur obligatoire absente (borne inférieure), référence obligatoire vide comprise ;
+- valeur hors des limites de son type de donnée : motif (`Identifier`), `min`, `max`, `minLength`, `maxLength`. Ces facettes, lues mais aujourd'hui perdues à la compilation du modèle, sont gardées par attribut ; un motif invalide est une erreur du modèle ;
+- identifiant (`identifier: true`) porté par plusieurs objets ;
+- référence non contenante non résolue.
+
+Décisions de l'exploration du 2026-12-07 :
+- **Une seule source des problèmes** : les diagnostics de la lecture (valeur obligatoire absente, référence introuvable ou ambiguë) deviennent des règles de la validation. Aujourd'hui figés à l'ouverture, ils restent dans la barre des avertissements après leur correction ; la barre montre désormais les problèmes de validation, à jour à chaque révision (libellé de l'objet et de la propriété, les premiers et le nombre des autres), à côté des avertissements de la configuration. Une référence ambiguë n'est plus signalée en tant que telle : l'identifiant porté par plusieurs objets l'est sur ces objets.
+- **Copie de travail validée** : les règles locales à un objet (valeur obligatoire, facettes) passent aussi sur la copie de travail du formulaire, telle qu'Appliquer l'écrirait ; les règles globales (unicité, références) restent calculées sur le document. Le cadre d'un champ dit ainsi ce que l'utilisateur vient de saisir.
+- **Nouvelle résolution automatique** : à la fin de chaque transaction, s'il reste des références non résolues, le Document les résout de nouveau, hors du journal, comme à l'ouverture (le fichier écrit ne change pas). Une cible créée, recréée après une suppression qui a gardé les identifiants, ou renommée pour lever une ambiguïté, est ainsi désignée sans rouvrir l'application. Rien n'est fait quand il n'en reste aucune.
+- **Affichage** :
+  - une ligne du bandeau du formulaire donne le nombre de problèmes de l'objet montré, et leur liste dans une infobulle ;
+  - un champ en erreur est encadré de la couleur de sa sévérité (rouge pour une erreur), son problème en infobulle ;
+  - dans l'arbre, une décoration intégrée (icônes d'erreur et d'avertissement propres à Ortelia, coin bas gauche, peinte par-dessus une décoration de l'application au même coin) marque l'objet fautif et remonte à ses ancêtres, avec la sévérité la plus grave, nœuds repliés compris : l'arbre guide jusqu'à l'objet ; la même décoration, sans remontée, sur l'icône du bandeau. Format de `app.json` inchangé.
+- **Forme d'un problème**, choisie pour la vue des problèmes à venir (`feuille-de-route.md`, pistes) : identité stable (objet, genre de règle, propriété facultative, position dans une liste), message par identifiant et paramètres rendu dans la langue courante, sévérité de l'énuméré `Severity` du métamodèle, ordre du document.
+- La validation est mesurée sur l'annuaire de 100 000 personnes : elle ne doit pas ralentir l'édition.
+
+Hors de ce changement : la sélection de l'objet fautif depuis la barre (avec la vue des problèmes, plus tard).
+
+Avancement : `validation` (terminé et archivé, 2026-12-07) : règles et problèmes dans `ortelia-model` (module `validation`), facettes compilées par attribut (crate `regex`), diagnostics de lecture retirés, nouvelle résolution à la fin de chaque transaction (suspendue pendant l'ouverture), problèmes de la révision courante gardés par la présentation, nombre d'erreurs dans la barre d'état et sa boîte, bandeau et champs du formulaire (copie de travail validée), marque d'erreur dans l'arbre ; validation de 100 000 personnes en 7 ms environ. Premier et deuxième points du « Fini quand » remplis : un nom invalide et une référence obligatoire vidée par une suppression s'affichent sur l'objet fautif.
+
+**Contraintes** :
+- **conditions étendues**, ce que demandent les contraintes du métamodèle :
+  - comparaison d'un attribut à un autre attribut de l'objet, et non plus seulement à une valeur (borne inférieure au plus égale à la borne supérieure) ;
+  - chemins à travers les références (une condition sur l'objet désigné) et test de la classe d'un objet ;
+  - unicité d'un attribut parmi les objets d'une liste (un nom parmi les classes, énumérés et types de donnée d'un package) ;
+  - référence suivie de proche en proche jusqu'à revenir à l'objet (un cycle d'héritage) ;
+- les définitions des conditions passent de `ortelia-config` à `ortelia-model`, puisque les fichiers de modèle s'en servent ;
+- **contraintes déclarées dans le modèle** : la classe `Constraint` du métamodèle porte une condition contenue à la place de son expression en texte (fichiers de modèle au format 0.4), avec sa sévérité (`ERROR`, `WARNING`, `INFO`) et son message, une clé de libellé traduite ; évaluées avec la validation intégrée et montrées comme elle ;
+- **contraintes du métamodèle** : bornes cohérentes, cycle d'héritage, unicité d'un nom dans un package.
+
+**Fini quand** : dans l'éditeur, un nom invalide, une référence obligatoire vidée par une suppression, une classe super-classe d'elle-même et une borne inférieure supérieure à la borne supérieure s'affichent sur l'objet fautif, avec leur sévérité.
+
+---
+
+## Incrément 12 — Fichiers
 
 Contenu :
 - Nouveau / Ouvrir / Enregistrer sous : le fichier de données est choisi par l'utilisateur, et non plus fixé dans `app.json`.
 - Un objet créé reçoit ses valeurs par défaut (`defaultValue`) ; un nouveau modèle reçoit sa version de format.
-- Validation intégrée, sans langage d'expressions : identifiants valides (motif du type `Identifier`), unicité des noms, bornes cohérentes, références obligatoires vides ou introuvables.
-- Une ligne du bandeau du formulaire donne le nombre d'erreurs de validation de l'objet montré, et leur liste dans une infobulle.
 
-**Fini quand** : un modèle créé de zéro dans l'éditeur est utilisé tel quel par l'application 1 (boucle complète).
-
----
-
-## Incrément 12 — Contraintes
-
-Essai technique, en début d'incrément :
-- S2 : langage d'expressions, Rhai ou CEL. Le choix tient compte des conditions structurées de l'incrément 9 : ce qu'elles couvrent déjà, et la place d'une expression parmi elles.
-
-Contenu :
-- Langage d'expressions (`ortelia-expr`). C'est le même langage qui servira plus tard aux conditions de la correspondance déclarative (`feuille-de-route.md`, pistes).
-- Contraintes simples déclarées dans le modèle, avec leurs sévérités (`ERROR`, `WARNING`, `INFO`).
-- Affichage des contraintes non respectées dans le panneau de propriétés.
-
-**Fini quand** : choix de S2 tranché ; une contrainte non respectée s'affiche avec sa sévérité.
+**Fini quand** : un modèle créé de zéro dans l'éditeur, sans diagnostic de validation, est utilisé tel quel par l'application 1 (boucle complète).

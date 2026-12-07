@@ -3,8 +3,7 @@
 use std::sync::Arc;
 
 use ortelia_model::builder::{
-    DataPath, DiagnosticKind, LoadError, LoadErrorKind, LoadFailure, Loaded, MAX_REPORTED,
-    PathSegment, Structure,
+    DataPath, LoadError, LoadErrorKind, LoadFailure, Loaded, MAX_REPORTED, PathSegment, Structure,
 };
 use ortelia_model::fragment::{Fragment, Shape};
 use ortelia_model::message::{MessageArg, ToUserMessage};
@@ -436,7 +435,6 @@ fn load_persons(json: &str) -> Result<Loaded, LoadFailure> {
 #[test]
 fn persons_file() {
     let loaded = load_persons(&example("annuaire/personnes.json")).expect("load");
-    assert_eq!(loaded.diagnostic_count, 0, "{:#?}", loaded.diagnostics);
     let fragment = loaded.fragment;
     assert_eq!(fragment.heads().len(), 10);
     let lines = dump(&fragment);
@@ -508,7 +506,7 @@ fn stream_and_buffer_give_the_same_fragment() {
     assert_eq!(error.path.to_string(), "/stations/0/altitude");
 }
 
-// --- Errors gathered, diagnostics (requirements "Erreurs rassemblées", "Attribut obligatoire
+// --- Errors gathered, required values (requirements "Erreurs rassemblées", "Attribut obligatoire
 // absent" and "Valeur fautive absente du journal") ---
 
 /// A file of persons, one JSON object per entry of `persons` (the content between the braces).
@@ -627,22 +625,8 @@ fn person_without_a_name() {
         r#""nom": null, "prenom": "D""#.to_owned(),
     ];
     let loaded = load_persons(&persons(&entries)).expect("load");
+    // Kept without diagnostic: the validation reports the names missing.
     assert_eq!(loaded.fragment.heads().len(), 4);
-    assert_eq!(loaded.diagnostic_count, 2);
-    let diagnostics: Vec<String> = loaded.diagnostics.iter().map(|d| d.to_string()).collect();
-    assert_eq!(
-        diagnostics,
-        [
-            "/annuaire/personnes/1: required attribute `nom` has no value",
-            "/annuaire/personnes/3: required attribute `nom` has no value"
-        ]
-    );
-    assert_eq!(
-        loaded.diagnostics[0].kind,
-        DiagnosticKind::MissingRequired {
-            attribute: "nom".into()
-        }
-    );
 }
 
 /// Scenario "Diagnostic et erreur dans le même fichier".
@@ -653,12 +637,9 @@ fn diagnostic_and_error_in_the_same_file() {
         r#""nom": "B", "age": 3"#.to_owned(),
     ];
     let failure = load_persons(&persons(&entries)).expect_err("unknown key");
+    // The unknown key is the only error: the name missing is none.
     assert_eq!(failure.error_count, 1);
-    assert_eq!(failure.diagnostic_count, 1);
-    assert_eq!(
-        failure.diagnostics[0].path.to_string(),
-        "/annuaire/personnes/0"
-    );
+    assert_eq!(failure.errors.len(), 1);
 }
 
 /// What the message for the user of `error` cites of the file (its parameter `found`).

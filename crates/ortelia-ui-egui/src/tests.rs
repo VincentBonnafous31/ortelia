@@ -912,3 +912,31 @@ fn icon_sharp_at_scale_2() {
     assert!(!sizes.is_empty());
     assert!(sizes.iter().all(|&size| size == [32, 32]), "{sizes:?}");
 }
+
+/// Scenario "Boîte affichée" (`app-launch`): the number of validation errors in the status bar,
+/// the intent of a click, the dialog at the next frame, and Fermer, which closes it.
+#[test]
+fn validation_dialog_displayed() {
+    let _lock = lock_app_tests();
+    let persons = r#"[ { "nom": "Dupont" }, { "prenom": "Sans nom" } ]"#;
+    let state = directory_with(&example("annuaire/app.json"), persons);
+    let mut recorder = recorder(state);
+    recorder.run();
+    take_intents(&mut recorder);
+    recorder.get_by_label("✖ 1 erreur").click();
+    recorder.run();
+    assert!(take_intents(&mut recorder).contains(&Intent::ShowValidation));
+
+    let state = directory_with(&example("annuaire/app.json"), persons);
+    let mut harness = Harness::new_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    // Without warning: only the number of errors.
+    assert!(harness.query_by_label_contains("avertissement").is_none());
+    harness.get_by_label("✖ 1 erreur").click();
+    harness.run();
+    harness.get_by_label("Erreurs de validation");
+    harness.get_by_label("Personne — Nom : valeur obligatoire absente");
+    harness.get_by_label("Fermer").click();
+    harness.run();
+    assert!(harness.query_by_label("Erreurs de validation").is_none());
+}

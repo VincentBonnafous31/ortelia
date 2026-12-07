@@ -5,6 +5,9 @@
 //! their bytes are handed to egui under the URI `bytes://ortelia/icon/<index>.svg`, and the SVG
 //! loader of egui_extras rasterizes them at the scale of the screen. With the bytes in memory,
 //! this loader is synchronous: an icon is drawn from the first frame where it appears.
+//!
+//! The mark of a validation error is an icon of Ortelia itself, included in the program
+//! (`icons/error.svg`) and registered with those of the application.
 
 use egui::{Image, Rect, Vec2};
 use ortelia_presentation::{Corner, IconId, LoadedIcon, ObjectIcon};
@@ -14,6 +17,10 @@ pub(crate) const ICON_SIZE: f32 = 16.0;
 
 /// The side of a decoration, in points.
 const DECORATION_SIZE: f32 = 9.0;
+
+/// The URI of the mark of a validation error, and its bytes.
+pub(crate) const ERROR_MARK_URI: &str = "bytes://ortelia/builtin/error.svg";
+const ERROR_MARK: &[u8] = include_bytes!("../icons/error.svg");
 
 /// The URI of the icon `icon`, under which its bytes are registered.
 fn uri(icon: IconId) -> String {
@@ -35,6 +42,7 @@ pub(crate) fn register(ctx: &egui::Context, icons: &[LoadedIcon]) {
         // `Arc<[u8]>` becomes `Bytes::Shared`: the bytes are shared, not copied.
         ctx.include_bytes(uri(IconId(index)), icon.bytes.clone());
     }
+    ctx.include_bytes(ERROR_MARK_URI, ERROR_MARK);
     ctx.data_mut(|data| data.insert_temp(flag, true));
 }
 
@@ -46,9 +54,10 @@ pub(crate) fn image(icon: &ObjectIcon) -> Option<Image<'static>> {
 }
 
 /// Draws the icon `icon` and its decorations in a square of [`ICON_SIZE`] points, at the current
-/// place of `ui`. The icon is an image of AccessKit without a name: it is decorative, and the
-/// label that follows already names the object.
-pub(crate) fn draw(ui: &mut egui::Ui, icon: &ObjectIcon) {
+/// place of `ui`, then, if `marked`, the mark of a validation error in its bottom left corner,
+/// over the decorations. The icon is an image of AccessKit without a name: it is decorative, and
+/// the label that follows already names the object.
+pub(crate) fn draw(ui: &mut egui::Ui, icon: &ObjectIcon, marked: bool) {
     let rect = match image(icon) {
         Some(image) => ui.add(image).rect,
         // Decorations alone: the room of the icon is kept, so that they stay in their corner.
@@ -59,6 +68,9 @@ pub(crate) fn draw(ui: &mut egui::Ui, icon: &ObjectIcon) {
     };
     for &(decoration, corner) in &icon.decorations {
         Image::new(uri(decoration)).paint_at(ui, corner_rect(rect, corner));
+    }
+    if marked {
+        Image::new(ERROR_MARK_URI).paint_at(ui, corner_rect(rect, Corner::BottomLeft));
     }
 }
 

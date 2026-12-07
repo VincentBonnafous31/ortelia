@@ -24,6 +24,17 @@ impl Message<'static> {
             Message::FilterHint,
             Message::ClearFilter,
             Message::WarningCount { count: 3 },
+            Message::ValidationCount { count: 2 },
+            Message::ValidationTitle,
+            Message::ValidationLine {
+                object: "Dupont",
+                feature: "Nom",
+                message: "valeur obligatoire absente",
+            },
+            Message::ValidationBannerLine {
+                feature: "Nom",
+                message: "valeur obligatoire absente",
+            },
             Message::MenuFile,
             Message::MenuView,
             Message::MenuLanguage,
@@ -57,10 +68,6 @@ impl Message<'static> {
                 detail: "line 1",
             },
             Message::MoreErrors {
-                source: "personnes",
-                count: 5,
-            },
-            Message::MoreDiagnostics {
                 source: "personnes",
                 count: 5,
             },
@@ -584,5 +591,51 @@ fn coverage_problems_are_found() {
             && found[0].contains(FRENCH_NAME)
             && found[0].contains("`path`"),
         "{found:?}"
+    );
+}
+
+/// Scenarios "Barre d'état en français et en anglais" and "Une erreur" (`ui-texts`), at the
+/// level of the catalog, with the lines of the dialog and of the banner.
+#[test]
+fn texts_of_the_validation() {
+    let catalog = Catalog::new();
+    let count = |language, count| catalog.text(language, &Message::ValidationCount { count });
+    assert_eq!(count(TextLanguage::French, 1), "✖ 1 erreur");
+    assert_eq!(count(TextLanguage::French, 2), "✖ 2 erreurs");
+    assert_eq!(count(TextLanguage::English, 1), "✖ 1 error");
+    assert_eq!(count(TextLanguage::English, 2), "✖ 2 errors");
+    let line = Message::ValidationLine {
+        object: "Dupont",
+        feature: "Nom",
+        message: "m",
+    };
+    assert_eq!(
+        catalog.text(TextLanguage::French, &line),
+        "Dupont — Nom : m"
+    );
+    assert_eq!(
+        catalog.text(TextLanguage::English, &line),
+        "Dupont — Nom: m"
+    );
+    let banner = Message::ValidationBannerLine {
+        feature: "Nom",
+        message: "m",
+    };
+    assert_eq!(catalog.text(TextLanguage::French, &banner), "Nom : m");
+    assert_eq!(catalog.text(TextLanguage::English, &banner), "Nom: m");
+}
+
+/// A decimal bound of the model takes the decimal separator of the language.
+#[test]
+fn decimal_bound_in_each_language() {
+    let catalog = Catalog::new();
+    let message = UserMessage::new("validation-min").decimal("min", 0.5);
+    assert_eq!(
+        catalog.user_text(TextLanguage::French, &message),
+        "la valeur est inférieure au minimum 0,5"
+    );
+    assert_eq!(
+        catalog.user_text(TextLanguage::English, &message),
+        "value below the minimum 0.5"
     );
 }

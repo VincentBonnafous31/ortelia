@@ -18,13 +18,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ortelia_config::{AppFile, CheckedApp, CheckedSource, ConfigError, ConfigWarning};
-use ortelia_model::builder::{
-    Diagnostic, DiagnosticKind, LoadErrorKind, LoadFailure, MAX_REPORTED, PathSegment,
-};
+use ortelia_model::builder::{LoadErrorKind, LoadFailure};
 use ortelia_model::document::{Change, Document, IntegrateError, Target};
 use ortelia_model::message::{ToUserMessage, UserMessage, file_line, io_message};
 use ortelia_model::metamodel::{Model, ModelLoadError, NamedModelFile, RefId};
-use ortelia_model::store::{LinkRef, ObjectId, Position, Store, UnresolvedKind};
+use ortelia_model::store::{LinkRef, ObjectId, Position, Store};
 use tracing::{info, warn};
 
 use crate::fs::write_atomically;
@@ -66,9 +64,6 @@ pub enum SourceStatus {
         /// afterwards (deleted with the branch), the source is modified: its file still holds
         /// the objects, and must be emptied.
         holder_alive: bool,
-        /// The first diagnostics, and their total.
-        diagnostics: Vec<Diagnostic>,
-        diagnostic_count: usize,
     },
     Failed(SourceError),
 }
@@ -263,18 +258,24 @@ impl AppContext {
 
         let mut document =
             Document::new(model.clone(), app.root).expect("the root was checked to be concrete");
+        // The references are resolved once every source is read: a source read first would
+        // resolve to its own objects an identifier that a later source also carries.
+        document.set_resolve_on_edit(false);
         let targets = create_skeleton(&mut document, &app);
-        let mut sources: Vec<SourceState> = app
+        let sources: Vec<SourceState> = app
             .sources
             .iter()
             .zip(targets)
             .map(|(source, target)| load_source(&mut document, &model, folder, source, target))
             .collect();
-        resolve_links(&mut document, &mut sources);
+        document.set_resolve_on_edit(true);
+        // Counted, never cited: the identifiers are values of the data.
+        let unresolved = document.resolve_links();
         info!(
             app = %app.id,
             sources = app.sources.len(),
             icons = icons.len(),
+            unresolved,
             "application opened"
         );
         Ok(AppContext {
@@ -391,13 +392,21 @@ impl AppContext {
                     holder_alive,
                     ..
                 } => {
+                    let transactions = self.document.changes_since(saved_at);
                     (holder_alive && !holder_is_alive(store, source.target))
-                        || self
-                            .document
-                            .changes_since(saved_at)
-                            .iter()
-                            .flat_map(|transaction| &transaction.changes)
-                            .any(|change| touches(store, change, source.target))
+                        || transactions.iter().enumerate().any(|(index, transaction)| {
+                            // The links made by the resolutions of this transaction and of the
+                            // later ones: their files hold the identifier of their target
+                            // already, which a renaming in this transaction gave it.
+                            let resolved_since = |holder: ObjectId, target: ObjectId| {
+                                transactions[index..]
+                                    .iter()
+                                    .any(|t| t.resolved.contains(&(holder, target)))
+                            };
+                            transaction.changes.iter().any(|change| {
+                                touches(store, change, source.target, &resolved_since)
+                            })
+                        })
                 }
                 SourceStatus::Failed(_) => false,
             })
@@ -407,8 +416,8 @@ impl AppContext {
 
     /// Writes the source of index `index` to its file, through a temporary file renamed
     /// afterwards, and returns the number of objects written. Its branch is then saved at the
-    /// current revision. Its diagnostics stay: missing required attributes, still missing in the
-    /// file written. On failure, the file is unchanged and the source stays modified. A source in
+    /// current revision. Its data are written as they are, valid or not: the validation goes on
+    /// reporting their problems. On failure, the file is unchanged and the source stays modified. A source in
     /// read-only mode is never written: nothing happens, and 0 is returned.
     ///
     /// # Panics
@@ -496,7 +505,12 @@ fn holder_is_alive(store: &Store, target: Target) -> bool {
 
 /// `true` if `change` touches the branch `target`: an object of the branch changed, created or
 /// deleted, or the branch replaced (itself, or with what holds it).
-fn touches(store: &Store, change: &Change, target: Target) -> bool {
+fn touches(
+    store: &Store,
+    change: &Change,
+    target: Target,
+    resolved_since: &dyn Fn(ObjectId, ObjectId) -> bool,
+) -> bool {
     match *change {
         Change::Set { obj, attr, .. } => {
             // A new identifier changes the files that designate the object by it (none without a
@@ -504,15 +518,21 @@ fn touches(store: &Store, change: &Change, target: Target) -> bool {
             let identifier =
                 store.model().has_links() && store.model().attribute(attr).is_identifier();
             if store.is_alive(obj) {
+                // A link made by a resolution since holds the new identifier already.
                 in_branch(store, obj, target)
-                    || (identifier && branch_has_link(store, target, |l| l == LinkRef::Object(obj)))
+                    || (identifier
+                        && branch_has_link(store, target, |holder, link| {
+                            link == LinkRef::Object(obj) && !resolved_since(holder, obj)
+                        }))
             } else {
                 // An object dead since: its deletion, recorded with its parent, alive, counts
                 // instead. But its links became unresolved references that keep its new
                 // identifier, which the files of their branches do not have yet: any branch with
                 // an unresolved reference counts (written again, at worst, with the same text).
                 identifier
-                    && branch_has_link(store, target, |l| matches!(l, LinkRef::Unresolved(_)))
+                    && branch_has_link(store, target, |_, link| {
+                        matches!(link, LinkRef::Unresolved(_))
+                    })
             }
         }
         // No identifier changes: only the branch of the object. An object dead since counts by
@@ -542,68 +562,13 @@ fn holds(store: &Store, parent: ObjectId, reference: RefId, target: Target) -> b
         || (store.is_alive(parent) && in_branch(store, parent, target))
 }
 
-/// Resolves the non-containment references of the document, once every source is read, and
-/// files each one left unresolved among the diagnostics of the source that holds it: the source
-/// whose branch holds the object, a branch of a reference rather than the root.
-fn resolve_links(document: &mut Document, sources: &mut [SourceState]) {
-    let unresolved = document.resolve_links();
-    if unresolved.is_empty() {
-        return;
-    }
-    let store = document.store();
-    let model = store.model();
-    let mut counts = vec![0usize; sources.len()];
-    for link in unresolved {
-        let holder = sources
-            .iter()
-            .enumerate()
-            .filter(|(_, source)| matches!(source.status, SourceStatus::Loaded { .. }))
-            .filter(|(_, source)| in_branch(store, link.obj, source.target))
-            .max_by_key(|(_, source)| matches!(source.target, Target::Reference { .. }))
-            .map(|(index, _)| index);
-        let Some(index) = holder else { continue };
-        let SourceStatus::Loaded {
-            diagnostics,
-            diagnostic_count,
-            ..
-        } = &mut sources[index].status
-        else {
-            continue;
-        };
-        // The path only for the diagnostics kept: it scans the lists of the containers.
-        if diagnostics.len() < MAX_REPORTED {
-            let reference = model.reference(link.reference);
-            let mut path = store.data_path(link.obj);
-            path.0.push(PathSegment::Name(reference.name().to_owned()));
-            if reference.is_many() {
-                path.0.push(PathSegment::Index(link.position));
-            }
-            let target = model.class(reference.target()).name().to_owned();
-            let identifier = link.identifier;
-            let kind = match link.kind {
-                UnresolvedKind::NotFound => {
-                    DiagnosticKind::UnresolvedReference { target, identifier }
-                }
-                UnresolvedKind::Ambiguous => {
-                    DiagnosticKind::AmbiguousReference { target, identifier }
-                }
-            };
-            diagnostics.push(Diagnostic { path, kind });
-        }
-        *diagnostic_count += 1;
-        counts[index] += 1;
-    }
-    for (source, count) in sources.iter().zip(counts) {
-        if count > 0 {
-            // A count, never the identifiers: they are values of the data.
-            info!(source = %source.id, unresolved = count, "references not resolved");
-        }
-    }
-}
-
 /// `true` if an object of the branch `target` has a link for which `wanted` is true: walks the
 /// whole branch, so only called for a change of identifier.
-fn branch_has_link(store: &Store, target: Target, wanted: impl Fn(LinkRef<'_>) -> bool) -> bool {
+fn branch_has_link(
+    store: &Store,
+    target: Target,
+    wanted: impl Fn(ObjectId, LinkRef<'_>) -> bool,
+) -> bool {
     let heads: Vec<ObjectId> = match target {
         Target::Root => store.root().into_iter().collect(),
         Target::Reference { parent, reference } => store.children(parent, reference).to_vec(),
@@ -618,7 +583,12 @@ fn branch_has_link(store: &Store, target: Target, wanted: impl Fn(LinkRef<'_>) -
                 .references()
                 .iter()
                 .filter(|reference| !reference.is_containment())
-                .any(|reference| store.links(holder, reference.id()).into_iter().any(&wanted))
+                .any(|reference| {
+                    store
+                        .links(holder, reference.id())
+                        .into_iter()
+                        .any(|link| wanted(holder, link))
+                })
         })
 }
 
@@ -702,20 +672,17 @@ fn load_source(
 ) -> SourceState {
     let file = folder.join(&source.file);
     let status = match read_and_integrate(document, model, &file, source, target) {
-        Ok((objects, integrated_at, diagnostics, diagnostic_count)) => {
+        Ok((objects, integrated_at)) => {
             info!(
                 source = %source.id,
                 file = %file.display(),
                 objects,
-                diagnostics = diagnostic_count,
                 "source loaded"
             );
             SourceStatus::Loaded {
                 integrated_at,
                 saved_at: integrated_at,
                 holder_alive: true,
-                diagnostics,
-                diagnostic_count,
             }
         }
         Err(error) => {
@@ -742,9 +709,8 @@ fn load_source(
     }
 }
 
-/// What a source loaded gives: its number of objects, the revision of its integration, and its
-/// diagnostics with their total.
-type Integrated = (usize, u64, Vec<Diagnostic>, usize);
+/// What a source loaded gives: its number of objects, and the revision of its integration.
+type Integrated = (usize, u64);
 
 fn read_and_integrate(
     document: &mut Document,
@@ -766,12 +732,7 @@ fn read_and_integrate(
         .edit()
         .replace(target, loaded.fragment)
         .map_err(SourceError::Integrate)?;
-    Ok((
-        objects,
-        document.revision(),
-        loaded.diagnostics,
-        loaded.diagnostic_count,
-    ))
+    Ok((objects, document.revision()))
 }
 
 #[cfg(test)]

@@ -11,6 +11,7 @@ pub mod message;
 pub mod metamodel;
 pub mod store;
 pub mod strings;
+pub mod validation;
 pub mod value;
 
 #[cfg(test)]

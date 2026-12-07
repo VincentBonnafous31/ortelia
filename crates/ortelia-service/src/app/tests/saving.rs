@@ -135,21 +135,19 @@ fn failed_source_never_modified() {
     assert!(!dir.path().join("zones.json").exists());
 }
 
-/// Scenario "Personne sans nom" of the service: written, and its diagnostic kept.
+/// Scenario "Personne sans nom" of the service: written as it is, and still reported by the
+/// validation.
 #[test]
-fn diagnostics_kept() {
+fn invalid_data_written() {
     let _lock = lock();
     let dir = directory_app(Some(r#"[ { "nom": "Dupont" }, { "prenom": "Sans nom" } ]"#));
     let mut context = open(&dir);
     set_first_name(&mut context, "Dupont", "Anne");
     assert_eq!(context.save(0), Ok(2));
-    let SourceStatus::Loaded {
-        diagnostic_count, ..
-    } = context.sources()[0].status
-    else {
-        panic!("loaded")
-    };
-    assert_eq!(diagnostic_count, 1);
+    assert_eq!(
+        ortelia_model::validation::validate(context.document().store()).len(),
+        1
+    );
     let written = fs::read_to_string(dir.path().join("personnes.json")).expect("read");
     assert_eq!(written.matches("\"nom\"").count(), 1, "{written}");
 }

@@ -337,14 +337,14 @@ mod tests {
             AppContext::open(&folder.join("app.json")).unwrap_or_else(|error| panic!("{error}"));
         assert!(context.warnings().is_empty(), "{:?}", context.warnings());
         for source in context.sources() {
-            match &source.status {
-                SourceStatus::Loaded {
-                    diagnostic_count, ..
-                } => assert_eq!(*diagnostic_count, 0, "{:?}", source.status),
-                SourceStatus::Failed(error) => panic!("{error}"),
+            if let SourceStatus::Failed(error) = &source.status {
+                panic!("{error}");
             }
         }
         let document = context.document();
+        // A generated directory conforms to the model: every person has a name.
+        let problems = ortelia_model::validation::validate(document.store());
+        assert!(problems.is_empty(), "{problems:?}");
         let store = document.store();
         let model = store.model();
         let racine = model.class(model.class_id("Racine").expect("Racine"));

@@ -25,6 +25,9 @@ pub enum MessageArg {
     Text(String),
     /// A number, which also chooses the plural form of the message.
     Count(usize),
+    /// A decimal number, written as Rust writes an `f64` (`0.5`): the presentation gives it
+    /// the decimal separator of the language.
+    Decimal(String),
     /// Names (allowed keys or values), joined by the presentation.
     List(Vec<String>),
     /// A nested message (the error of a part), rendered first.
@@ -50,6 +53,13 @@ impl UserMessage {
     /// Adds the number parameter `name`.
     pub fn count(mut self, name: &'static str, value: usize) -> UserMessage {
         self.args.push((name, MessageArg::Count(value)));
+        self
+    }
+
+    /// Adds the decimal parameter `name` (a bound of the model, never a value of the data).
+    pub fn decimal(mut self, name: &'static str, value: f64) -> UserMessage {
+        self.args
+            .push((name, MessageArg::Decimal(value.to_string())));
         self
     }
 
@@ -113,20 +123,19 @@ pub fn internal_message(error: &impl std::fmt::Display) -> UserMessage {
     UserMessage::new("internal-error").text("detail", error)
 }
 
-/// One example of each error, warning and diagnostic of this crate that can be shown, for the
+/// One example of each error, warning and problem of validation of this crate that can be shown, for the
 /// tests of the catalogs in ortelia-presentation (feature `test-support`). A variant added to an
 /// error must get its example here, next to its message in the catalogs.
 #[cfg(feature = "test-support")]
 pub fn samples() -> Vec<UserMessage> {
     use std::io::ErrorKind;
 
-    use crate::builder::{
-        DataPath, Diagnostic, DiagnosticKind, LoadError, LoadErrorKind, PathSegment, Structure,
-    };
+    use crate::builder::{DataPath, LoadError, LoadErrorKind, PathSegment, Structure};
     use crate::document::IntegrateError;
     use crate::json_error::{JsonError, JsonErrorKind, SyntaxFault};
     use crate::metamodel::{ModelError, ModelLoadError, ModelLoadErrorKind};
     use crate::store::StoreError;
+    use crate::validation::{Feature, Problem, ProblemKind};
 
     let text = |s: &str| s.to_owned();
     let names = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
@@ -236,6 +245,10 @@ pub fn samples() -> Vec<UserMessage> {
             attribute: text("numero"),
         },
         ModelError::TooLarge { what: "classes" },
+        ModelError::InvalidPattern {
+            data_type: text("Code"),
+            pattern: text("[A-Z"),
+        },
     ];
     samples.extend(model_errors.iter().map(ToUserMessage::user_message));
     for kind in [
@@ -339,28 +352,30 @@ pub fn samples() -> Vec<UserMessage> {
     ] {
         samples.push(load(kind, value).user_message());
     }
-    samples.push(
-        Diagnostic {
-            path: path.clone(),
-            kind: DiagnosticKind::MissingRequired {
-                attribute: text("nom"),
-            },
-        }
-        .user_message(),
-    );
+    // Problems of validation: every kind of rule.
+    let object = crate::store::ObjectId::sample();
+    let feature = Feature::Attribute(crate::metamodel::AttrId::sample());
     for kind in [
-        DiagnosticKind::UnresolvedReference {
-            target: text("Type"),
-            identifier: text("Texte"),
+        ProblemKind::Required { lower_bound: 1 },
+        ProblemKind::Required { lower_bound: 2 },
+        ProblemKind::Pattern {
+            pattern: text("^[A-Za-z_][A-Za-z0-9_]*$"),
         },
-        DiagnosticKind::AmbiguousReference {
-            target: text("Type"),
-            identifier: text("Double"),
+        ProblemKind::Min { min: 0.0 },
+        ProblemKind::Max { max: 20.0 },
+        ProblemKind::MinLength { min: 2 },
+        ProblemKind::MaxLength { max: 4 },
+        ProblemKind::DuplicateIdentifier,
+        ProblemKind::Unresolved {
+            target: text("Class"),
+            identifier: text("Personnes"),
         },
     ] {
         samples.push(
-            Diagnostic {
-                path: path.clone(),
+            Problem {
+                object,
+                feature,
+                position: 0,
                 kind,
             }
             .user_message(),
