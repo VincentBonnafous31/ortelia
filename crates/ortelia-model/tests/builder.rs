@@ -1,13 +1,12 @@
 //! Tests of the builder (specification `data-loading`: building in file order, conversion of
-//! text values, values already typed, errors gathered, diagnostics).
+//! text values, values already typed, errors gathered, required values left to the validation).
 
 mod common;
 
 use jiff::Timestamp;
 use jiff::civil::Date;
 use ortelia_model::builder::{
-    Builder, DataPath, DiagnosticKind, LoadError, LoadErrorKind, LoadFailure, MAX_REPORTED,
-    PathSegment, Structure,
+    Builder, DataPath, LoadError, LoadErrorKind, LoadFailure, MAX_REPORTED, PathSegment, Structure,
 };
 use ortelia_model::fragment::{Fragment, Shape};
 use ortelia_model::message::{MessageArg, ToUserMessage};
@@ -441,7 +440,6 @@ fn cap_and_total_of_errors() {
             format!("/annuaire/personnes/{i}/taille")
         );
     }
-    assert_eq!(failure.diagnostic_count, 0);
     assert_eq!(
         failure.to_string(),
         "/annuaire/personnes/0/taille: attribute `taille` expects a value of type `Float` \
@@ -449,35 +447,22 @@ fn cap_and_total_of_errors() {
     );
 }
 
-/// A required attribute without a value gives a diagnostic at the end of its object, also when
-/// it is inherited, when it is null, or when its value was refused; the load still succeeds
-/// without other errors, and the diagnostics are capped like the errors.
+/// A required attribute without a value is kept without error, also when it is inherited or
+/// null: the validation reports it, not the load (scenario "Personne sans nom" of
+/// `data-loading`). A value refused stays an error.
 #[test]
-fn diagnostics_of_required_attributes() {
+fn required_attributes_without_value() {
     let (mut builder, n) = new_builder();
     begin_releve(&mut builder, &n);
     // `instant` is declared by `Mesure`, superclass of `Releve`.
     builder.end_object();
-    assert!(builder.begin_object(n.class("Releve")));
-    builder.set_text(n.attr("Mesure", "instant"), "2026-01-01T00:00:00Z");
-    builder.end_object();
     builder.end_reference();
     builder.end_object();
     builder.end_reference();
     builder.end_object();
     builder.end_reference();
-    let loaded = builder.finish().expect("diagnostics only");
-    let diagnostics: Vec<String> = loaded.diagnostics.iter().map(|d| d.to_string()).collect();
-    assert_eq!(
-        diagnostics,
-        [
-            "/stations/0/equipements/0/mesures/0: required attribute `instant` has no value",
-            "/stations/0/equipements/0: required attribute `numero_serie` has no value",
-            "/stations/0: required attribute `code` has no value",
-            "/stations/0: required attribute `nom` has no value",
-        ]
-    );
-    assert_eq!(loaded.diagnostic_count, 4);
+    let loaded = builder.finish().expect("no error");
+    assert_eq!(loaded.fragment.heads().len(), 1);
 
     let (mut builder, n) = persons_builder();
     let nom = n.attr("Personne", "nom");
@@ -491,20 +476,8 @@ fn diagnostics_of_required_attributes() {
         builder.end_object();
     }
     let failure = failure(builder);
-    // The 50 values refused are errors; the 150 missing names are diagnostics.
+    // Only the 50 values refused are errors.
     assert_eq!(failure.error_count, 50);
-    assert_eq!(failure.diagnostic_count, 150);
-    assert_eq!(failure.diagnostics.len(), MAX_REPORTED);
-    assert_eq!(
-        failure.diagnostics[1].kind,
-        DiagnosticKind::MissingRequired {
-            attribute: "nom".into()
-        }
-    );
-    assert_eq!(
-        failure.diagnostics[1].path.to_string(),
-        "/annuaire/personnes/1"
-    );
 }
 
 /// What the message for the user of `error` cites of the file (its parameter `found`).

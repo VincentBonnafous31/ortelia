@@ -45,6 +45,7 @@ impl Store {
             "too many objects"
         );
         let shift = |id: ObjectId| ObjectId::from_index(id.index() + objects);
+        self.unresolved += other.unresolved;
         let blocks = self.strings.absorb(other.strings);
 
         self.objects.reserve(other.objects.len());

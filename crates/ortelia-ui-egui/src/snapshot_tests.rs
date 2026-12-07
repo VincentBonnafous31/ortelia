@@ -339,6 +339,28 @@ fn model_editor_delete_designated() {
     harness.snapshot("model_editor_delete_designated");
 }
 
+/// The validation errors in the model editor: the class `Personne` renamed `2Personne` and
+/// applied. The mark of an error on the rows of the class and of its containers, on the icon of
+/// the banner, the number of problems after its label, the field `Nom` framed in red, and the
+/// number of errors in the status bar.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn model_editor_validation() {
+    use crate::form::tests::{editor_showing, rename_intents};
+    let _lock = lock_app_tests();
+    let mut state = editor_showing(None, "Classe : Personne");
+    for intent in rename_intents(&state, "2Personne") {
+        state.dispatch(intent);
+    }
+    let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.run();
+    harness.snapshot("model_editor_validation");
+}
+
 /// The dialog of an application that could not be opened, with two errors fixed here (not
 /// those of a real file: the image does not change with the messages of the lower layers).
 #[test]

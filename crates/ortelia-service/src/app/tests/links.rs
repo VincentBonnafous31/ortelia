@@ -3,6 +3,7 @@
 //! application of two sources, the types and the items that designate them.
 
 use ortelia_model::store::LinkRef;
+use ortelia_model::validation::{ProblemKind, validate};
 
 use super::*;
 
@@ -50,23 +51,8 @@ fn links_app(types: &str, items: &str, read_only: bool) -> TempDir {
 const TYPES: &str = r#"[ { "name": "String" }, { "_type_": "Special", "name": "Texte" },
                          { "name": "Double" }, { "name": "Double" } ]"#;
 
-/// The diagnostics of the source `index`, as the log gives them, and their total.
-fn diagnostics(context: &AppContext, index: usize) -> (Vec<String>, usize) {
-    match &context.sources()[index].status {
-        SourceStatus::Loaded {
-            diagnostics,
-            diagnostic_count,
-            ..
-        } => (
-            diagnostics.iter().map(ToString::to_string).collect(),
-            *diagnostic_count,
-        ),
-        SourceStatus::Failed(error) => panic!("{error}"),
-    }
-}
-
 /// A target in the other source, a target of a subclass, an identifier not found and an
-/// ambiguous one, filed in the source of the reference; no source modified by the resolution.
+/// ambiguous one, left to the validation; no source modified by the resolution.
 #[test]
 fn references_resolved_at_opening() {
     let _lock = lock();
@@ -97,16 +83,23 @@ fn references_resolved_at_opening() {
         store.link(items[1], reference(items[1], "type")),
         Some(LinkRef::Unresolved("Double"))
     );
-    assert_eq!(diagnostics(&context, 0), (vec![], 0));
+    // The validation reports the two references left, and the two types named `Double`.
+    let problems: Vec<(ObjectId, ProblemKind)> = validate(store)
+        .into_iter()
+        .map(|p| (p.object, p.kind))
+        .collect();
+    let unresolved = |identifier: &str| ProblemKind::Unresolved {
+        target: "Type".into(),
+        identifier: identifier.into(),
+    };
     assert_eq!(
-        diagnostics(&context, 1),
-        (
-            vec![
-                "/items/0/uses/1: no object of class `Type` has this identifier".to_owned(),
-                "/items/1/type: several objects of class `Type` have this identifier".to_owned(),
-            ],
-            2
-        )
+        problems,
+        [
+            (types[2], ProblemKind::DuplicateIdentifier),
+            (types[3], ProblemKind::DuplicateIdentifier),
+            (items[0], unresolved("Inconnu")),
+            (items[1], unresolved("Double")),
+        ]
     );
     assert!(context.modified_sources().is_empty());
 }
@@ -125,9 +118,9 @@ fn identifiers_not_logged() {
         .with_ansi(false)
         .finish();
     let context = tracing::subscriber::with_default(subscriber, || open(&dir));
-    assert_eq!(diagnostics(&context, 1).1, 1);
+    assert_eq!(context.document().store().unresolved_count(), 1);
     let log = String::from_utf8(buffer.0.lock().expect("log").clone()).expect("UTF-8");
-    for part in ["references not resolved", "source=items", "unresolved=1"] {
+    for part in ["application opened", "unresolved=1"] {
         assert!(log.contains(part), "{part}:\n{log}");
     }
     assert!(!log.contains("Introuvable"), "{log}");
@@ -189,6 +182,31 @@ fn renaming_an_undesignated_target() {
     let mut context = open(&dir);
     rename_type(&mut context, 1, "Chaîne");
     assert_eq!(context.modified_sources(), [0]);
+}
+
+/// A target renamed to the identifier an unresolved reference of another source keeps: the
+/// reference is resolved at the end of the transaction, and the other source, whose file
+/// holds that identifier already, is not modified; a later renaming modifies it.
+#[test]
+fn renamed_to_an_unresolved_identifier() {
+    let _lock = lock();
+    let types = r#"[ { "name": "String" }, { "name": "Texte" } ]"#;
+    let items = r#"[ { "code": "a", "type": "Chaîne" } ]"#;
+    let dir = links_app(types, items, false);
+    let mut context = open(&dir);
+    rename_type(&mut context, 1, "Chaîne");
+    let store = context.document().store();
+    let item = children(store, context.document().root(), "items")[0];
+    let types_of = children(store, context.document().root(), "types");
+    let r#type = store
+        .model()
+        .class(store.class_of(item))
+        .reference("type")
+        .expect("type");
+    assert_eq!(store.link(item, r#type), Some(LinkRef::Object(types_of[1])));
+    assert_eq!(context.modified_sources(), [0]);
+    rename_type(&mut context, 1, "Texte");
+    assert_eq!(context.modified_sources(), [0, 1]);
 }
 
 /// A source in read-only mode: neither modified nor written, even after a change of its branch;

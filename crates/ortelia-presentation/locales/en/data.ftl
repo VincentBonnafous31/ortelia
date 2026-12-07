@@ -1,5 +1,5 @@
-# Messages of the errors and diagnostics of data files, for the user. The identifiers and
-# parameters come from `ToUserMessage` in the lower layers; the log keeps their English
+# Messages of the errors of data files and of the problems of validation, for the user. The
+# identifiers and parameters come from `ToUserMessage` in the lower layers; the log keeps their English
 # `Display`, which never cites a value of the file.
 
 data-located = { $path }: { $detail }
@@ -16,6 +16,23 @@ data-expected-object = expected an object
 data-expected-class-name = expected a class name
 data-expected-text = expected a text
 data-expected-array-of-texts = expected an array of texts
-data-missing-required = required attribute `{ $attribute }` has no value
-data-unresolved-reference = no object of class `{ $target }` has the identifier `{ $identifier }`
-data-ambiguous-reference = several objects of class `{ $target }` have the identifier `{ $identifier }`
+
+# Problems of validation: the rules deduced from the model. The object and the feature are given
+# by the line around the message; the faulty value is never cited.
+validation-required = { $lower_bound ->
+        [one] required value missing
+       *[other] at least { $lower_bound } elements expected
+    }
+validation-pattern = value does not match the pattern `{ $pattern }`
+validation-min = value below the minimum { $min }
+validation-max = value above the maximum { $max }
+validation-min-length = { $min ->
+        [one] value must have at least { $min } character
+       *[other] value must have at least { $min } characters
+    }
+validation-max-length = { $max ->
+        [one] value must have at most { $max } character
+       *[other] value must have at most { $max } characters
+    }
+validation-duplicate-identifier = identifier carried by another object
+validation-unresolved = `{ $identifier }` designates no single object of class `{ $target }`

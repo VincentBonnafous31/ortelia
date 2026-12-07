@@ -150,7 +150,7 @@ fn draw_node(ui: &mut egui::Ui, tree: TreeRef<'_>, row: usize, texts: &UiTexts) 
     }
     // The icon of the object and its decorations, if it has any: no room kept otherwise.
     if let Some(icon) = tree.icon(row) {
-        crate::icon::draw(ui, &icon);
+        crate::icon::draw(ui, &icon, tree.marked(row));
     }
     // Not selectable: a selectable label would take the click from the row. Neither cut nor
     // wrapped: its whole width widens the column.

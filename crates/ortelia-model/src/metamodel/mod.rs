@@ -14,6 +14,7 @@ pub mod file;
 
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::Arc;
 
 use crate::json_error::{JsonError, declared_format_version};
 use crate::message::{ToUserMessage, UserMessage};
@@ -55,6 +56,15 @@ impl AttrId {
     /// Position of the attribute among the attributes of any class that has it.
     pub fn index(self) -> usize {
         usize::from(self.index)
+    }
+
+    /// An identifier for the samples of the messages (feature `test-support`).
+    #[cfg(feature = "test-support")]
+    pub fn sample() -> AttrId {
+        AttrId {
+            owner: ClassId(0),
+            index: 0,
+        }
     }
 }
 
@@ -103,6 +113,72 @@ pub const BASE_TYPES: [(&str, AttrType); 6] = [
     ("DateTime", AttrType::DateTime),
 ];
 
+/// The limits that a data type puts on the values of an attribute: those of the data type of the
+/// attribute and of every data type it derives from, merged at compilation.
+///
+/// Shared by `Arc` between the attributes of a same data type (a `std::shared_ptr<const Facets>`).
+#[derive(Debug, Clone, Default)]
+pub struct Facets {
+    /// Every pattern of the chain, compiled once: a text must contain a match of each.
+    patterns: Vec<regex::Regex>,
+    /// The strictest bounds of the chain.
+    min: Option<f64>,
+    max: Option<f64>,
+    min_length: Option<i64>,
+    max_length: Option<i64>,
+}
+
+impl Facets {
+    /// The patterns, as written in the model, from the data type of the attribute down to its
+    /// base type.
+    pub fn patterns(&self) -> impl Iterator<Item = &regex::Regex> {
+        self.patterns.iter()
+    }
+
+    pub fn min(&self) -> Option<f64> {
+        self.min
+    }
+
+    pub fn max(&self) -> Option<f64> {
+        self.max
+    }
+
+    /// The smallest number of characters (not bytes) of a text.
+    pub fn min_length(&self) -> Option<i64> {
+        self.min_length
+    }
+
+    /// The largest number of characters (not bytes) of a text.
+    pub fn max_length(&self) -> Option<i64> {
+        self.max_length
+    }
+
+    /// `true` if the data types of the chain declare no facet at all.
+    fn is_empty(&self) -> bool {
+        self.patterns.is_empty()
+            && self.min.is_none()
+            && self.max.is_none()
+            && self.min_length.is_none()
+            && self.max_length.is_none()
+    }
+}
+
+/// `Regex` has no `PartialEq`: two facets compare their patterns by their text.
+impl PartialEq for Facets {
+    fn eq(&self, other: &Facets) -> bool {
+        self.patterns.len() == other.patterns.len()
+            && self
+                .patterns
+                .iter()
+                .zip(&other.patterns)
+                .all(|(a, b)| a.as_str() == b.as_str())
+            && self.min == other.min
+            && self.max == other.max
+            && self.min_length == other.min_length
+            && self.max_length == other.max_length
+    }
+}
+
 /// An attribute of a compiled class.
 #[derive(Debug, Clone)]
 pub struct Attribute {
@@ -112,6 +188,8 @@ pub struct Attribute {
     required: bool,
     unit: Option<String>,
     identifier: bool,
+    /// `None` for an attribute of a base type or of an enum, or of data types without facet.
+    facets: Option<Arc<Facets>>,
 }
 
 impl Attribute {
@@ -141,6 +219,12 @@ impl Attribute {
     pub fn is_identifier(&self) -> bool {
         self.identifier
     }
+
+    /// The facets of the data type of the attribute and of the data types it derives from;
+    /// `None` for a base type, an enum, or data types that declare no facet.
+    pub fn facets(&self) -> Option<&Facets> {
+        self.facets.as_deref()
+    }
 }
 
 /// A reference of a compiled class: a containment reference, or a non-containment one, which
@@ -153,8 +237,8 @@ pub struct Reference {
     many: bool,
     /// The largest number of children; `None` when unbounded.
     upper_bound: Option<usize>,
-    /// The model file declares a `lowerBound` of 1 or more.
-    required: bool,
+    /// The smallest number of elements, as the model file declares it.
+    lower_bound: usize,
     containment: bool,
 }
 
@@ -185,7 +269,12 @@ impl Reference {
 
     /// `true` if the model file declares a lower bound of 1 or more.
     pub fn is_required(&self) -> bool {
-        self.required
+        self.lower_bound >= 1
+    }
+
+    /// The smallest number of elements the reference must hold (`lowerBound`, 0 by default).
+    pub fn lower_bound(&self) -> usize {
+        self.lower_bound
     }
 
     /// `true` if the reference contains its objects (the default); `false` if it designates
@@ -553,6 +642,8 @@ pub enum ModelError {
     },
     /// More classes, enums, attributes or references than the identifiers can number.
     TooLarge { what: &'static str },
+    /// The pattern of a data type is not a valid regular expression.
+    InvalidPattern { data_type: String, pattern: String },
 }
 
 impl fmt::Display for ModelError {
@@ -628,6 +719,10 @@ impl fmt::Display for ModelError {
                 "`{reference}`: identifier `{target}.{attribute}` is not a text"
             ),
             ModelError::TooLarge { what } => write!(f, "too many {what} in the model"),
+            ModelError::InvalidPattern { data_type, pattern } => write!(
+                f,
+                "data type `{data_type}`: `{pattern}` is not a valid regular expression"
+            ),
         }
     }
 }
@@ -718,6 +813,11 @@ impl ToUserMessage for ModelError {
             // `what` is `classes`, `enums`, `attributes` or `references`: the catalogs select
             // their word on it.
             ModelError::TooLarge { what } => UserMessage::new("model-too-large").text("what", what),
+            ModelError::InvalidPattern { data_type, pattern } => {
+                UserMessage::new("model-invalid-pattern")
+                    .text("data_type", data_type)
+                    .text("pattern", pattern)
+            }
         }
     }
 }
@@ -810,6 +910,12 @@ mod tests {
             error.kind,
             ModelLoadErrorKind::Compile(ModelError::DataTypeCycle { name: "X".into() })
         );
+        // An invalid pattern, in the file of its data type, even unused.
+        let pattern = r#"{ "formatVersion": "0.3", "packages": [ { "name": "e", "dataTypes": [
+            { "name": "Code", "baseType": "String", "pattern": "[A-Z" } ] } ] }"#;
+        let error = Model::load(&[named("a", FIRST), named("e", pattern)]).expect_err("pattern");
+        assert_eq!(error.file.as_deref(), Some("e"));
+        assert!(error.to_string().contains("Code"), "{error}");
     }
 
     /// Scenario "Version inconnue".

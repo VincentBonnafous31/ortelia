@@ -112,6 +112,24 @@ pub enum Message<'a> {
     WarningCount {
         count: usize,
     },
+    /// The number of validation errors, in the status bar and in the banner of a form:
+    /// `✖ 2 erreurs`.
+    ValidationCount {
+        count: usize,
+    },
+    /// The title of the dialog of the validation errors.
+    ValidationTitle,
+    /// A line of that dialog: the label of the object, of the property, and the message.
+    ValidationLine {
+        object: &'a str,
+        feature: &'a str,
+        message: &'a str,
+    },
+    /// A line of the banner of a form: the label of the property, and the message.
+    ValidationBannerLine {
+        feature: &'a str,
+        message: &'a str,
+    },
     MenuFile,
     MenuView,
     MenuLanguage,
@@ -158,11 +176,6 @@ pub enum Message<'a> {
     },
     /// The errors of a source that are not listed.
     MoreErrors {
-        source: &'a str,
-        count: usize,
-    },
-    /// The diagnostics of a source that are not listed.
-    MoreDiagnostics {
         source: &'a str,
         count: usize,
     },
@@ -221,6 +234,10 @@ impl Message<'_> {
             Message::FilterHint => "filter-hint",
             Message::ClearFilter => "filter-clear",
             Message::WarningCount { .. } => "status-warnings",
+            Message::ValidationCount { .. } => "validation-count",
+            Message::ValidationTitle => "dialog-validation",
+            Message::ValidationLine { .. } => "validation-line",
+            Message::ValidationBannerLine { .. } => "validation-banner-line",
             Message::MenuFile => "menu-file",
             Message::MenuView => "menu-view",
             Message::Save => "button-save",
@@ -246,7 +263,6 @@ impl Message<'_> {
             Message::MissingLabel { .. } => "missing-label",
             Message::SourceLine { .. } => "source-line",
             Message::MoreErrors { .. } => "source-more-errors",
-            Message::MoreDiagnostics { .. } => "source-more-diagnostics",
             Message::DeleteTitle => "dialog-delete",
             Message::DeleteButton => "button-delete",
             Message::DeleteOne { .. } => "delete-one",
@@ -272,6 +288,7 @@ impl Message<'_> {
         match *self {
             Message::MoreLines { count }
             | Message::WarningCount { count }
+            | Message::ValidationCount { count }
             | Message::DeleteMany { count }
             | Message::DeleteManyWithContent { count } => {
                 args.set("count", count);
@@ -284,6 +301,19 @@ impl Message<'_> {
                 args.set("label", label);
                 args.set("feature", feature);
             }
+            Message::ValidationLine {
+                object,
+                feature,
+                message,
+            } => {
+                args.set("object", object);
+                args.set("feature", feature);
+                args.set("message", message);
+            }
+            Message::ValidationBannerLine { feature, message } => {
+                args.set("feature", feature);
+                args.set("message", message);
+            }
             Message::UnresolvedLink { identifier } => {
                 args.set("identifier", identifier);
             }
@@ -295,7 +325,7 @@ impl Message<'_> {
                 args.set("source", source);
                 args.set("detail", detail);
             }
-            Message::MoreErrors { source, count } | Message::MoreDiagnostics { source, count } => {
+            Message::MoreErrors { source, count } => {
                 args.set("source", source);
                 args.set("count", count);
             }
@@ -328,6 +358,7 @@ impl Message<'_> {
             | Message::NoValue
             | Message::TreeExpand
             | Message::TreeCollapse
+            | Message::ValidationTitle
             | Message::DeleteTitle
             | Message::DeleteButton
             | Message::DeleteReferrers
@@ -398,6 +429,11 @@ impl Catalog {
             match arg {
                 MessageArg::Text(text) => args.set(*name, text.as_str()),
                 MessageArg::Count(count) => args.set(*name, *count),
+                // A comma in French: `0,5`.
+                MessageArg::Decimal(text) => match language {
+                    TextLanguage::French => args.set(*name, text.replace('.', ",")),
+                    TextLanguage::English => args.set(*name, text.as_str()),
+                },
                 MessageArg::List(items) => args.set(*name, joined(items)),
                 MessageArg::Message(inner) => {
                     let text = self

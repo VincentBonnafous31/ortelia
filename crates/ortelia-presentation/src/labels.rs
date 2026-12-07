@@ -17,6 +17,8 @@ pub struct LabelLookup<'a> {
     model: &'a Model,
     lang: &'a str,
     missing: Vec<String>,
+    /// `true`: a missing key is neither logged nor gathered (see [`LabelLookup::quiet`]).
+    quiet: bool,
 }
 
 impl<'a> LabelLookup<'a> {
@@ -26,6 +28,17 @@ impl<'a> LabelLookup<'a> {
             model,
             lang,
             missing: Vec::new(),
+            quiet: false,
+        }
+    }
+
+    /// A lookup that neither logs nor gathers the keys it does not find: for the texts computed
+    /// at each frame (the problems of a form), where a missing key would be logged again and
+    /// again. It still gives the `#key#` form.
+    pub fn quiet(labels: &'a Labels, model: &'a Model, lang: &'a str) -> LabelLookup<'a> {
+        LabelLookup {
+            quiet: true,
+            ..LabelLookup::new(labels, model, lang)
         }
     }
 
@@ -113,7 +126,7 @@ impl<'a> LabelLookup<'a> {
     /// Records a missing key, the first time, and gives its `#key#` form.
     fn missing_label(&mut self, key: String) -> String {
         let shown = format!("#{key}#");
-        if !self.missing.contains(&key) {
+        if !self.quiet && !self.missing.contains(&key) {
             warn!(key = %key, lang = %self.lang, "missing label");
             self.missing.push(key);
         }

@@ -1,5 +1,5 @@
-# Messages of the errors and diagnostics of data files, for the user. The identifiers and
-# parameters come from `ToUserMessage` in the lower layers; the log keeps their English
+# Messages of the errors of data files and of the problems of validation, for the user. The
+# identifiers and parameters come from `ToUserMessage` in the lower layers; the log keeps their English
 # `Display`, which never cites a value of the file.
 
 data-located = { $path } : { $detail }
@@ -16,6 +16,23 @@ data-expected-object = un objet était attendu
 data-expected-class-name = un nom de classe était attendu
 data-expected-text = un texte était attendu
 data-expected-array-of-texts = une liste de textes était attendue
-data-missing-required = l'attribut obligatoire `{ $attribute }` n'a pas de valeur
-data-unresolved-reference = aucun objet de la classe `{ $target }` n'a l'identifiant `{ $identifier }`
-data-ambiguous-reference = plusieurs objets de la classe `{ $target }` ont l'identifiant `{ $identifier }`
+
+# Problems of validation: the rules deduced from the model. The object and the feature are given
+# by the line around the message; the faulty value is never cited.
+validation-required = { $lower_bound ->
+        [one] valeur obligatoire absente
+       *[other] au moins { $lower_bound } éléments attendus
+    }
+validation-pattern = la valeur ne respecte pas le motif `{ $pattern }`
+validation-min = la valeur est inférieure au minimum { $min }
+validation-max = la valeur est supérieure au maximum { $max }
+validation-min-length = { $min ->
+        [one] la valeur doit avoir au moins { $min } caractère
+       *[other] la valeur doit avoir au moins { $min } caractères
+    }
+validation-max-length = { $max ->
+        [one] la valeur doit avoir au plus { $max } caractère
+       *[other] la valeur doit avoir au plus { $max } caractères
+    }
+validation-duplicate-identifier = identifiant porté par un autre objet
+validation-unresolved = `{ $identifier }` ne désigne aucun objet unique de la classe `{ $target }`

@@ -55,6 +55,7 @@ model-duplicate-literal = énuméré `{ $enum_name }` : littéral `{ $literal }`
 model-duplicate-identifier = classe `{ $class }` : deux attributs identifiants, `{ $first }` et `{ $second }`
 model-target-without-identifier = `{ $class }.{ $reference }` : la classe cible `{ $target }` n'a pas d'attribut identifiant
 model-identifier-not-text = `{ $reference }` : l'identifiant `{ $target }.{ $attribute }` n'est pas un texte
+model-invalid-pattern = type dérivé `{ $data_type }` : `{ $pattern }` n'est pas une expression régulière valide
 model-too-large = trop { $what ->
         [classes] de classes
         [enums] d'énumérés

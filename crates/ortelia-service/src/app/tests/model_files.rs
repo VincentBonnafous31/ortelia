@@ -6,9 +6,9 @@
 
 use std::fs;
 
-use ortelia_model::builder::DiagnosticKind;
 use ortelia_model::metamodel::{Model, ModelFile};
 use ortelia_model::store::LinkRef;
+use ortelia_model::validation::{Feature, Problem, ProblemKind, validate};
 
 use super::*;
 
@@ -43,17 +43,17 @@ fn model_app(model: &str) -> TempDir {
     model_app_with(&example(model))
 }
 
-/// Opens the application of `dir`, and checks that its source was read without diagnostic and
-/// that the configuration gave no warning.
+/// Opens the application of `dir`, and checks that its source was read, that the configuration
+/// gave no warning and that the validation finds no problem: every name cited is resolved, and
+/// every name follows the pattern `Identifier`.
 fn open_cleanly(dir: &TempDir) -> AppContext {
     let context = open(dir);
     assert!(context.warnings().is_empty(), "{:?}", context.warnings());
-    match &context.sources()[0].status {
-        SourceStatus::Loaded {
-            diagnostic_count, ..
-        } => assert_eq!(*diagnostic_count, 0, "{:?}", context.sources()[0].status),
-        SourceStatus::Failed(error) => panic!("{error}"),
+    if let SourceStatus::Failed(error) = &context.sources()[0].status {
+        panic!("{error}");
     }
+    let problems = validate(context.document().store());
+    assert!(problems.is_empty(), "{problems:?}");
     context
 }
 
@@ -213,16 +213,6 @@ fn targets_in_another_source_and_of_a_subclass() {
     assert!(context.modified_sources().is_empty());
 }
 
-/// The diagnostics of the model source of `context`: their kinds.
-fn diagnostic_kinds(context: &AppContext) -> Vec<DiagnosticKind> {
-    match &context.sources()[0].status {
-        SourceStatus::Loaded { diagnostics, .. } => {
-            diagnostics.iter().map(|d| d.kind.clone()).collect()
-        }
-        SourceStatus::Failed(error) => panic!("{error}"),
-    }
-}
-
 /// Scenario "Identifiant introuvable".
 #[test]
 fn identifier_not_found() {
@@ -241,20 +231,24 @@ fn identifier_not_found() {
         link(store, personnes, "type"),
         Some(LinkRef::Unresolved("Personnes"))
     );
-    let SourceStatus::Loaded { diagnostics, .. } = &context.sources()[0].status else {
-        panic!("loaded");
-    };
-    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    // The validation reports it, on the reference and its feature `type`, citing the
+    // identifier and the target class.
+    let problems = validate(store);
+    let r#type = store
+        .model()
+        .class(store.class_of(personnes))
+        .reference("type");
     assert_eq!(
-        diagnostics[0].kind,
-        DiagnosticKind::UnresolvedReference {
-            target: "Class".into(),
-            identifier: "Personnes".into()
-        }
-    );
-    assert_eq!(
-        diagnostics[0].path.to_string(),
-        "/model/packages/0/classes/1/references/0/type"
+        problems,
+        [Problem {
+            object: personnes,
+            feature: Feature::Reference(r#type.expect("type")),
+            position: 0,
+            kind: ProblemKind::Unresolved {
+                target: "Class".into(),
+                identifier: "Personnes".into()
+            }
+        }]
     );
 }
 
@@ -275,14 +269,12 @@ fn ambiguous_identifier() {
         link(store, nom, "type"),
         Some(LinkRef::Unresolved("String"))
     );
-    let kinds = diagnostic_kinds(&context);
-    assert!(
-        kinds.contains(&DiagnosticKind::AmbiguousReference {
-            target: "Type".into(),
-            identifier: "String".into()
-        }),
-        "{kinds:?}"
-    );
+    // The two types named `String` carry the same identifier.
+    let duplicates = validate(store)
+        .iter()
+        .filter(|p| p.kind == ProblemKind::DuplicateIdentifier)
+        .count();
+    assert_eq!(duplicates, 2);
 }
 
 /// Scenario "Super-classe écrite" (`data-saving`): `"superClass": "Feature"` after the key

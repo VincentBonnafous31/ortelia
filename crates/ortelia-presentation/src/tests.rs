@@ -177,16 +177,32 @@ fn source_that_fails() {
     assert_eq!(state.dialog(), None);
 }
 
-/// A source with diagnostics: they are warnings.
+/// Scenario "Personne sans nom" (`app-launch`): no warning, one validation error, and its
+/// dialog names the class and the property.
 #[test]
-fn diagnostics_are_warnings() {
+fn person_without_name_in_the_status_bar() {
     let dir = directory_with(
         &example("annuaire/app.json"),
         r#"[ { "nom": "A" }, { "prenom": "B" } ]"#,
     );
-    let state = open_dir(&dir);
+    let mut state = open_dir(&dir);
     assert_eq!(state.dialog(), None);
-    assert_eq!(state.status_bar(), Some("⚠ 1 avertissement"));
+    assert_eq!(state.status_bar(), None);
+    assert_eq!(state.validation_count(), Some("✖ 1 erreur"));
+    state.dispatch(Intent::ShowValidation);
+    let dialog = state.dialog().expect("dialog");
+    assert_eq!(dialog.title, "Erreurs de validation");
+    assert_eq!(dialog.buttons.len(), 1);
+    assert_eq!(dialog.buttons[0].text, "Fermer");
+    assert_eq!(dialog.lines.len(), 1);
+    assert!(
+        dialog.lines[0].starts_with("Personne"),
+        "{:?}",
+        dialog.lines
+    );
+    assert!(dialog.lines[0].contains("Nom"), "{:?}", dialog.lines);
+    state.dispatch(Intent::CloseDialog);
+    assert_eq!(state.dialog(), None);
 }
 
 /// Scenarios "Libellés manquants" (`app-launch`) and "Deux libellés manquants" (`labels`): two
@@ -271,15 +287,23 @@ fn texts_of_the_directory_in_french() {
     assert_eq!(state.texts().menu_language, "Langue");
 }
 
-/// Scenario "Plusieurs avertissements" (`ui-texts`), in French: three diagnostics.
+/// Scenarios "Problèmes nombreux" (`app-launch`) and "Barre d'état en français et en anglais"
+/// (`ui-texts`), in French: 105 persons without a name, 100 lines, then the others counted.
 #[test]
-fn three_warnings_in_french() {
+fn many_problems_in_french() {
+    let persons: Vec<String> = (0..105)
+        .map(|i| format!(r#"{{ "prenom": "P{i}" }}"#))
+        .collect();
     let dir = directory_with(
         &example("annuaire/app.json"),
-        r#"[ { "prenom": "A" }, { "prenom": "B" }, { "prenom": "C" } ]"#,
+        &format!("[{}]", persons.join(", ")),
     );
-    let state = open_dir(&dir);
-    assert_eq!(state.status_bar(), Some("⚠ 3 avertissements"));
+    let mut state = open_dir(&dir);
+    assert_eq!(state.validation_count(), Some("✖ 105 erreurs"));
+    state.dispatch(Intent::ShowValidation);
+    let dialog = state.dialog().expect("dialog");
+    assert_eq!(dialog.lines.len(), 100);
+    assert_eq!(dialog.more.as_deref(), Some("… et 5 autres"));
 }
 
 /// Scenario "Suite d'une liste" (`ui-texts`), in French: 21, then 25 errors.

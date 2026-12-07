@@ -1,0 +1,232 @@
+//! Tests of the validation in the presentation, on the directory (specifications `validation`,
+//! `app-launch`, `form-view` and `ui-texts`): the problems follow the revision, the working
+//! copy of a form, the status bar, the banner and the fields. The tests of the model editor are
+//! in `model_editor_tests`.
+
+use crate::test_support::{click, directory_copy, directory_with, example, form, open_dir};
+use crate::{AppState, AttrId, FieldCell, FormIntent, Intent, Severity};
+
+const FORM: &str = "proprietes";
+
+/// The attribute `name` of `Personne`.
+fn attr(state: &AppState, name: &str) -> AttrId {
+    let model = state.app.as_ref().expect("app").context.document().model();
+    let personne = model.class_id("Personne").expect("Personne");
+    model.class(personne).attribute(name).expect(name)
+}
+
+fn form_intent(state: &mut AppState, intent: FormIntent) {
+    state.dispatch(Intent::form(FORM, intent));
+    state.prepare();
+}
+
+/// Types `text` in the field of `attr`, then leaves the field.
+fn type_and_leave(state: &mut AppState, attr: AttrId, text: &str) {
+    form_intent(
+        state,
+        FormIntent::Type {
+            attr,
+            text: text.to_owned(),
+        },
+    );
+    form_intent(state, FormIntent::Commit { attr });
+}
+
+/// The problems of the document of `state`, as the presentation keeps them.
+fn problem_count(state: &AppState) -> usize {
+    state.app.as_ref().expect("app").validation.problems().len()
+}
+
+/// The number of validations of the document of `state` since its opening.
+fn validations(state: &AppState) -> usize {
+    state.app.as_ref().expect("app").validation.validations
+}
+
+/// The field of the attribute `attr` in the form, groups included.
+fn field(state: &AppState, attr: AttrId) -> &FieldCell {
+    form(state, FORM).field(attr).expect("field")
+}
+
+/// Runs the action `ajouter-personne` of the table: the person created is shown by the form.
+fn add_person(state: &mut AppState) {
+    state.dispatch(Intent::Action {
+        view: "personnes".into(),
+        action: "ajouter-personne".into(),
+    });
+    state.prepare();
+}
+
+/// Scenarios "Problème corrigé" (`validation`): a name given and applied.
+#[test]
+fn problem_corrected() {
+    let dir = directory_with(&example("annuaire/app.json"), r#"[ { "prenom": "B" } ]"#);
+    let mut state = open_dir(&dir);
+    assert_eq!(problem_count(&state), 1);
+    state.dispatch(Intent::table(
+        "personnes",
+        crate::TableIntent::ClickRow {
+            row: 0,
+            toggle: false,
+            range: false,
+        },
+    ));
+    let nom = attr(&state, "nom");
+    type_and_leave(&mut state, nom, "Durand");
+    form_intent(&mut state, FormIntent::Apply);
+    assert_eq!(problem_count(&state), 0);
+    assert_eq!(state.validation_count(), None);
+}
+
+/// Scenario "Sans nouvelle révision" (`validation`): intents that change nothing in the
+/// document validate nothing again.
+#[test]
+fn without_new_revision() {
+    let mut state = open_dir(&directory_copy());
+    assert_eq!(validations(&state), 1);
+    click(&mut state, "personnes", "Dupont");
+    let prenom = attr(&state, "prenom");
+    type_and_leave(&mut state, prenom, "Anne");
+    state.dispatch(Intent::SetLanguage("en".into()));
+    state.prepare();
+    assert_eq!(validations(&state), 1);
+    form_intent(&mut state, FormIntent::Apply);
+    assert_eq!(validations(&state), 2);
+}
+
+/// Scenarios "Nom vidé sans appliquer" (`validation`) and "Nom vidé" (`form-view`).
+#[test]
+fn name_emptied_without_applying() {
+    let mut state = open_dir(&directory_copy());
+    click(&mut state, "personnes", "Dupont");
+    let (nom, prenom) = (attr(&state, "nom"), attr(&state, "prenom"));
+    type_and_leave(&mut state, nom, "");
+    let shown = form(&state, FORM);
+    let problems = shown.field_problems(field(&state, nom)).expect("problems");
+    assert_eq!(problems.severity, Severity::Error);
+    assert_eq!(problems.lines, ["valeur obligatoire absente"]);
+    assert_eq!(shown.field_problems(field(&state, prenom)), None);
+    assert_eq!(problem_count(&state), 0);
+}
+
+/// Scenarios "Personne créée" (`validation`, `form-view`), "Erreur apparue en session",
+/// "Nom saisi sans appliquer" (`form-view`), then "Erreur corrigée" (`app-launch`).
+#[test]
+fn person_created() {
+    let mut state = open_dir(&directory_copy());
+    assert_eq!(state.validation_count(), None);
+    add_person(&mut state);
+    assert_eq!(problem_count(&state), 1);
+    assert_eq!(state.status_bar(), None);
+    assert_eq!(state.validation_count(), Some("✖ 1 erreur"));
+    let shown = form(&state, FORM);
+    let problems = shown.problems().expect("problems");
+    assert_eq!(problems.count, 1);
+    assert_eq!(problems.summary, "✖ 1 erreur");
+    assert_eq!(problems.lines, ["Nom : valeur obligatoire absente"]);
+    assert!(shown.banner().expect("banner").marked);
+
+    // Typed, not applied: the copy has no problem, the document still has one.
+    let nom = attr(&state, "nom");
+    type_and_leave(&mut state, nom, "Durand");
+    let shown = form(&state, FORM);
+    assert_eq!(shown.problems(), None);
+    assert!(shown.banner().expect("banner").marked);
+
+    form_intent(&mut state, FormIntent::Apply);
+    assert_eq!(state.validation_count(), None);
+    assert!(!form(&state, FORM).banner().expect("banner").marked);
+}
+
+/// Scenario "Objet sans problème" (`form-view`).
+#[test]
+fn object_without_problem() {
+    let mut state = open_dir(&directory_copy());
+    click(&mut state, "personnes", "Dupont");
+    let shown = form(&state, FORM);
+    assert_eq!(shown.problems(), None);
+    assert!(!shown.banner().expect("banner").marked);
+}
+
+/// Scenario "Ligne du bandeau en anglais" (`ui-texts`).
+#[test]
+fn banner_line_in_english() {
+    let mut state = open_dir(&directory_copy());
+    state.dispatch(Intent::SetLanguage("en".into()));
+    add_person(&mut state);
+    let problems = form(&state, FORM).problems().expect("problems");
+    assert_eq!(problems.summary, "✖ 1 error");
+    assert!(
+        problems.lines[0].starts_with("Last name: "),
+        "{:?}",
+        problems.lines
+    );
+}
+
+/// Scenario "Ligne d'un problème" (`ui-texts`): a facet of a data type of the model, and the
+/// label of the person.
+#[test]
+fn line_of_a_problem() {
+    let model = example("annuaire/annuaire.model.json")
+        .replace(
+            r#"{ "name": "nombre_enfants", "type": "Int" }"#,
+            r#"{ "name": "nombre_enfants", "type": "Enfants" }"#,
+        )
+        .replace(
+            r#"{ "name": "TexteLong", "baseType": "String" }"#,
+            r#"{ "name": "TexteLong", "baseType": "String" },
+        { "name": "Enfants", "baseType": "Int", "max": 10 }"#,
+        );
+    let dir = directory_with(
+        &example("annuaire/app.json"),
+        r#"[ { "nom": "Dupont", "nombre_enfants": 12 } ]"#,
+    );
+    std::fs::write(dir.path().join("annuaire.model.json"), model).expect("write");
+    let mut state = open_dir(&dir);
+    state.dispatch(Intent::ShowValidation);
+    let dialog = state.dialog().expect("dialog");
+    assert_eq!(dialog.lines.len(), 1);
+    assert!(
+        dialog.lines[0].starts_with("Dupont — Enfants : "),
+        "{:?}",
+        dialog.lines
+    );
+}
+
+/// Scenario "Validation jamais bloquante" on the directory: a person without a name is applied
+/// and saved without any dialog.
+#[test]
+fn never_blocking() {
+    let dir = directory_copy();
+    let mut state = open_dir(&dir);
+    click(&mut state, "personnes", "Dupont");
+    let nom = attr(&state, "nom");
+    type_and_leave(&mut state, nom, "");
+    form_intent(&mut state, FormIntent::Apply);
+    assert_eq!(state.dialog(), None);
+    assert_eq!(problem_count(&state), 1);
+    state.dispatch(Intent::Save);
+    assert_eq!(state.dialog(), None);
+    assert!(!state.is_modified());
+}
+
+/// The dialog of the validation errors follows the revision while it is open.
+#[test]
+fn dialog_follows_the_revision() {
+    let mut state = open_dir(&directory_copy());
+    add_person(&mut state);
+    add_person(&mut state);
+    state.dispatch(Intent::ShowValidation);
+    assert_eq!(state.dialog().expect("dialog").lines.len(), 2);
+    // The dialog is modal: the intents of the window do nothing; Close closes it.
+    state.dispatch(Intent::ShowWarnings);
+    assert_eq!(
+        state.dialog().expect("dialog").title,
+        "Erreurs de validation"
+    );
+    state.dispatch(Intent::CloseDialog);
+    assert_eq!(state.dialog(), None);
+    // Without error, the intent opens nothing.
+    let mut clean = open_dir(&directory_copy());
+    clean.dispatch(Intent::ShowValidation);
+    assert_eq!(clean.dialog(), None);
+}

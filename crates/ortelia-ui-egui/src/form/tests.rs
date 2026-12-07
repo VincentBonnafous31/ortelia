@@ -8,6 +8,7 @@ use egui_kittest::kittest::{NodeT as _, Queryable};
 use egui_kittest::{Harness, HarnessBuilder, Node};
 use ortelia_presentation::{AppState, FormIntent, Intent};
 
+use super::GRID_MARGIN;
 use crate::layout::VIEW_MARGIN;
 use crate::tests::{
     Recorder, WINDOW, assert_near, cell, directory, directory_with, dispatcher_of, example,
@@ -50,10 +51,10 @@ fn rect(harness: &Harness<'_, Recorder>, role: Role, label: &str) -> egui::Rect 
     widget(harness, role, label).rect()
 }
 
-/// The right edge of the form view, the last of the window: that of the window, less the margin
-/// of the view.
+/// The right edge of the grid of the form view, the last of the window: that of the window,
+/// less the margins of the view and of the grid.
 fn view_right(harness: &Harness<'_, Recorder>) -> f32 {
-    harness.ctx.content_rect().right() - f32::from(VIEW_MARGIN)
+    harness.ctx.content_rect().right() - f32::from(VIEW_MARGIN) - f32::from(GRID_MARGIN)
 }
 
 /// Scenario "Formulaire de Dupont affiché".
@@ -588,7 +589,7 @@ fn empty_banner_displayed() {
 }
 
 /// The model editor, its tree unfolded on `unfold` (if any), its form showing the row `label`.
-fn editor_showing(unfold: Option<&str>, label: &str) -> AppState {
+pub(crate) fn editor_showing(unfold: Option<&str>, label: &str) -> AppState {
     editor_showing_in(crate::tests::model_editor(), unfold, label)
 }
 
@@ -777,4 +778,98 @@ fn base_type_field_disabled() {
     assert!(!is_enabled(&field));
     assert_eq!(field.value().as_deref(), Some("String"));
     assert!(!is_enabled(&button(&harness, "Appliquer")));
+}
+
+// --- Validation ---
+
+/// `state` after the action `ajouter-personne` of the table: the person created, without a
+/// name, is shown by the form.
+fn with_person_created(mut state: AppState) -> AppState {
+    state.prepare();
+    state.dispatch(Intent::Action {
+        view: "personnes".into(),
+        action: "ajouter-personne".into(),
+    });
+    state.prepare();
+    state
+}
+
+/// The description, for the accessibility, of the widget of role `role` and label `label` of
+/// the form: the list of its problems, if it has any.
+fn description(harness: &Harness<'_, Recorder>, role: Role, label: &str) -> Option<String> {
+    widget(harness, role, label).accesskit_node().description()
+}
+
+/// Scenario "Champ encadré" (`form-view`): the number of problems after the label of the
+/// banner, and the field `nom` framed, with its problem as its description; `prenom` is not.
+#[test]
+fn field_framed() {
+    let harness = harness(with_person_created(directory()));
+    let banner = harness.get_by_role(Role::Banner);
+    let label = banner.get_by_label("Personne").rect();
+    let count = banner.get_by_label("✖ 1 erreur").rect();
+    assert!(label.right() <= count.left(), "{label:?} {count:?}");
+    assert_eq!(
+        description(&harness, Role::TextInput, "Nom").as_deref(),
+        Some("valeur obligatoire absente")
+    );
+    assert_eq!(description(&harness, Role::TextInput, "Prénom"), None);
+}
+
+/// Scenario "Objet sans problème" (`form-view`) in the interface: no number in the banner.
+#[test]
+fn banner_without_problem() {
+    let harness = harness(showing("Dupont"));
+    let banner = harness.get_by_role(Role::Banner);
+    assert!(banner.query_by_label("✖ 1 erreur").is_none());
+    assert_eq!(description(&harness, Role::TextInput, "Nom"), None);
+}
+
+/// The intents of the form of `state` that give the name `name` to the object shown and apply
+/// it: through its field `Nom`, as the interface would build them.
+pub(crate) fn rename_intents(state: &AppState, name: &str) -> Vec<Intent> {
+    use ortelia_presentation::{FormCell, ViewRef};
+    let Some(ViewRef::Form(form)) = state.view("proprietes") else {
+        panic!("no form")
+    };
+    let field = form
+        .form()
+        .expect("a form")
+        .cells
+        .windows(2)
+        .find_map(|pair| match pair {
+            [FormCell::Label(label), FormCell::Widget(field)] if label == "Nom" => Some(field),
+            _ => None,
+        })
+        .expect("field Nom");
+    vec![
+        form.type_intent(field, name.to_owned()),
+        form.commit_intent(field),
+        form.intent(FormIntent::Apply),
+    ]
+}
+
+/// Scenario "Marque peinte" (`tree-view`): the class `Personne` renamed `2Personne` and applied;
+/// the texture of the mark of an error is loaded, and the tree drawn without error.
+#[test]
+fn error_mark_painted() {
+    let mut state = editor_showing(None, "Classe : Personne");
+    for intent in rename_intents(&state, "2Personne") {
+        state.dispatch(intent);
+    }
+    state.prepare();
+    let harness = driver(state);
+    harness
+        .get_by_role(Role::Tree)
+        .get_by_label("Classe : 2Personne");
+    let loaded = harness
+        .ctx
+        .tex_manager()
+        .read()
+        .allocated()
+        .filter(|(_, meta)| meta.name == crate::icon::ERROR_MARK_URI)
+        .count();
+    assert_eq!(loaded, 1);
+    // The banner gives the number of problems of the class.
+    harness.get_by_role(Role::Banner).get_by_label("✖ 1 erreur");
 }

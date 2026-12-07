@@ -20,12 +20,13 @@ use jiff::civil::Date;
 use jiff::tz::Offset;
 use ortelia_config::Align;
 use ortelia_config::{
-    CheckedApp, CheckedCell, CheckedElement, CheckedField, CheckedGrid, CheckedWidget, Shown,
-    default_grid, default_link_widget, default_widget,
+    CheckedApp, CheckedCell, CheckedElement, CheckedField, CheckedGrid, CheckedWidget, Labels,
+    Shown, default_grid, default_link_widget, default_widget,
 };
 use ortelia_model::document::{Document, OwnedValue, same_value};
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use ortelia_model::store::{LinkRef, ObjectId, Store};
+use ortelia_model::validation::{Edits, Feature, Problem, Severity, validate_object};
 use ortelia_model::value::Value;
 
 use crate::Intent;
@@ -37,6 +38,7 @@ use crate::object_icon::{ObjectIcon, ObjectIcons};
 use crate::object_label::ObjectLabels;
 use crate::shown::link_text;
 use crate::texts::{Catalog, Message, TextLanguage};
+use crate::validation::{self, ValidationState};
 
 /// The state of a form view: its forms, built at the opening, the object it shows, and the
 /// working copy of its values.
@@ -105,6 +107,97 @@ pub enum LinkTarget {
 pub struct Banner {
     pub icon: Option<ObjectIcon>,
     pub label: Option<String>,
+    /// `true` if the document has a problem of severity `ERROR` on the object: its icon
+    /// carries the mark of an error, until the copy is applied.
+    pub marked: bool,
+}
+
+/// The problems of the object shown by a form, for its banner: those of the working copy for
+/// the rules of the object itself, those of the document for the others.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormProblems {
+    pub count: usize,
+    /// The number, as the banner shows it: `✖ 1 erreur`.
+    pub summary: String,
+    /// One line per problem: the label of its property and its message.
+    pub lines: Vec<String>,
+}
+
+/// The problems of the property of a field, for the object shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CellProblems {
+    /// The most severe: the colour of the frame of the field.
+    pub severity: Severity,
+    /// Their messages, one per line.
+    pub lines: Vec<String>,
+}
+
+/// The problems of the object shown by a form, validated once (`FormRef::problem_set`); their
+/// texts are made only for what is drawn.
+pub struct FormProblemSet<'a> {
+    problems: Vec<Problem>,
+    store: &'a Store,
+    texts: Option<(&'a Catalog, TextLanguage)>,
+    validation: Option<FormValidation<'a>>,
+}
+
+impl FormProblemSet<'_> {
+    /// The problems for the banner; `None` without problem, or for a form read without its
+    /// texts.
+    pub fn banner(&self) -> Option<FormProblems> {
+        let ((catalog, language), validation) = (self.texts?, self.validation?);
+        if self.problems.is_empty() {
+            return None;
+        }
+        let model = self.store.model();
+        let mut lookup = LabelLookup::quiet(validation.labels, model, validation.lang);
+        let lines = self
+            .problems
+            .iter()
+            .map(|p| validation::banner_line(catalog, language, &mut lookup, self.store, p))
+            .collect();
+        let count = self.problems.len();
+        Some(FormProblems {
+            count,
+            summary: catalog.text(language, &Message::ValidationCount { count }),
+            lines,
+        })
+    }
+
+    /// The problems of the attribute of `field`; `None` without problem.
+    pub fn field(&self, field: &FieldCell) -> Option<CellProblems> {
+        self.of(Feature::Attribute(field.attr))
+    }
+
+    /// The problems of the reference of `cell`; `None` without problem.
+    pub fn link(&self, cell: &LinkCell) -> Option<CellProblems> {
+        self.of(Feature::Reference(cell.reference))
+    }
+
+    fn of(&self, feature: Feature) -> Option<CellProblems> {
+        let (catalog, language) = self.texts?;
+        let problems: Vec<&Problem> = self
+            .problems
+            .iter()
+            .filter(|p| p.feature == feature)
+            .collect();
+        Some(CellProblems {
+            severity: validation::most_severe(problems.iter().map(|p| p.severity()))?,
+            lines: problems
+                .iter()
+                .map(|p| validation::message(catalog, language, p))
+                .collect(),
+        })
+    }
+}
+
+/// What a form reads of the validation: the problems of the document, and the labels of the
+/// properties in the current language.
+#[derive(Debug, Clone, Copy)]
+struct FormValidation<'a> {
+    state: &'a ValidationState,
+    labels: &'a Labels,
+    lang: &'a str,
 }
 
 /// What an interaction with a form asks, applied by the form of its view.
@@ -680,6 +773,7 @@ impl FormView {
             form,
             read_only: false,
             texts: None,
+            validation: None,
         }
     }
 }
@@ -878,6 +972,8 @@ pub struct FormRef<'a> {
     /// The catalog and the language of the texts of Ortelia, for the mark of a target not found; `None`:
     /// the identifier alone (a form read for an intent, not drawn).
     texts: Option<(&'a Catalog, TextLanguage)>,
+    /// The problems of the document; `None`: those of the copy only.
+    validation: Option<FormValidation<'a>>,
 }
 
 impl<'a> FormRef<'a> {
@@ -896,6 +992,24 @@ impl<'a> FormRef<'a> {
     pub(crate) fn texts(self, catalog: &'a Catalog, language: TextLanguage) -> FormRef<'a> {
         FormRef {
             texts: Some((catalog, language)),
+            ..self
+        }
+    }
+
+    /// The same form, which reads the problems of the document in `state` and names the
+    /// properties by the labels of `lang`.
+    pub(crate) fn validation(
+        self,
+        state: &'a ValidationState,
+        labels: &'a Labels,
+        lang: &'a str,
+    ) -> FormRef<'a> {
+        FormRef {
+            validation: Some(FormValidation {
+                state,
+                labels,
+                lang,
+            }),
             ..self
         }
     }
@@ -925,12 +1039,76 @@ impl<'a> FormRef<'a> {
             Some(obj) => Banner {
                 icon: names.icons.icon(self.store, obj),
                 label: Some(names.labels.text(self.store, obj)),
+                marked: self.validation.is_some_and(|v| v.state.has_error(obj)),
             },
             None => Banner {
                 icon: None,
                 label: None,
+                marked: false,
             },
         })
+    }
+
+    /// The problems of the object shown, computed now: those of its working copy for the rules
+    /// of the object itself (required value, facets; a text being typed in a number or a date
+    /// is not a value yet), and those of the document for the others (duplicate identifier,
+    /// unresolved reference), unless the copy changed the property: Apply will tell. Empty
+    /// without object.
+    fn object_problems(&self) -> Vec<Problem> {
+        let Some(obj) = self.object else {
+            return Vec::new();
+        };
+        let edits = Edits {
+            values: &self.view.edits,
+            links: &self.view.link_edits,
+        };
+        let mut problems = validate_object(self.store, obj, &edits);
+        if let Some(validation) = self.validation {
+            let edited = |problem: &Problem| match problem.feature {
+                Feature::Reference(reference) => {
+                    self.view.link_edits.iter().any(|(r, _)| *r == reference)
+                }
+                Feature::Attribute(attr) => self.view.edits.iter().any(|(a, _)| *a == attr),
+            };
+            problems.extend(
+                validation
+                    .state
+                    .of(obj)
+                    .iter()
+                    .filter(|p| p.is_global() && !edited(p))
+                    .cloned(),
+            );
+        }
+        problems
+    }
+
+    /// The problems of the object shown, validated once: the interface asks it once per image,
+    /// then reads the banner and each field from it.
+    pub fn problem_set(&self) -> FormProblemSet<'a> {
+        FormProblemSet {
+            problems: self.object_problems(),
+            store: self.store,
+            texts: self.texts,
+            validation: self.validation,
+        }
+    }
+
+    /// The problems of the object shown, for the banner (see [`FormProblemSet::banner`]).
+    #[cfg(test)]
+    pub(crate) fn problems(&self) -> Option<FormProblems> {
+        self.problem_set().banner()
+    }
+
+    /// The problems of the attribute of `field` (see [`FormProblemSet::field`]).
+    #[cfg(test)]
+    pub(crate) fn field_problems(&self, field: &FieldCell) -> Option<CellProblems> {
+        self.problem_set().field(field)
+    }
+
+    /// The problems of the reference of `cell` (see [`FormProblemSet::link`]).
+    #[cfg(test)]
+    pub(crate) fn link_problems(&self, cell: &LinkCell) -> Option<CellProblems> {
+        self.problem_set().link(cell)
     }
 
     /// `true` if the widgets can be edited: an object is shown.

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- The mark of a validation error, drawn for Ortelia: a red disc with a white cross, ringed
+       in white so that it stays readable on a dark or a light theme, over any icon. -->
+  <circle cx="8" cy="8" r="7.25" fill="#d32f2f" stroke="#ffffff" stroke-width="1.5"/>
+  <path d="M5.2 5.2 L10.8 10.8 M10.8 5.2 L5.2 10.8" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+</svg>

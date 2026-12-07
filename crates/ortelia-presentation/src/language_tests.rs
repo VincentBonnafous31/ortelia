@@ -383,14 +383,26 @@ fn dialogs_in_english() {
     );
 }
 
-/// Scenarios "Un avertissement" and "Plusieurs avertissements" (`ui-texts`), in English.
+/// Scenarios "Une erreur" and "Barre d'état en français et en anglais" (`ui-texts`), in
+/// English: validation errors, and no warning.
 #[test]
 fn plurals_in_english() {
     let (_dir, state) = opened_in_english(r#"[ { "prenom": "A" } ]"#);
-    assert_eq!(state.status_bar(), Some("⚠ 1 warning"));
-    let (_dir, state) =
-        opened_in_english(r#"[ { "prenom": "A" }, { "prenom": "B" }, { "prenom": "C" } ]"#);
-    assert_eq!(state.status_bar(), Some("⚠ 3 warnings"));
+    assert_eq!(state.status_bar(), None);
+    assert_eq!(state.validation_count(), Some("✖ 1 error"));
+    let (_dir, state) = opened_in_english(r#"[ { "prenom": "A" }, { "prenom": "B" } ]"#);
+    assert_eq!(state.validation_count(), Some("✖ 2 errors"));
+}
+
+/// Scenario "Titre de la boîte en anglais" (`ui-texts`).
+#[test]
+fn validation_dialog_in_english() {
+    let (_dir, mut state) = opened_in_english(r#"[ { "prenom": "A" } ]"#);
+    state.dispatch(Intent::ShowValidation);
+    let dialog = state.dialog().expect("dialog");
+    assert_eq!(dialog.title, "Validation errors");
+    assert_eq!(dialog.buttons[0].text, "Close");
+    assert_eq!(dialog.buttons[0].intent, Intent::CloseDialog);
 }
 
 /// Scenario "Suite d'une liste" (`ui-texts`), in English.

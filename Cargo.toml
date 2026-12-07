@@ -51,6 +51,10 @@ serde = { version = "1.0.229", features = ["derive"] }
 # The syntax tree of the Fluent catalogs, for the test that compares them
 # (`ortelia-presentation`).
 fluent-syntax = "0.12.0"
+# The patterns of the data types of a model (`ortelia-model`): compiled once, matched in linear
+# time, so that a pattern written in a model cannot block the interface. Its crates
+# `regex-automata` and `regex-syntax` were already in Cargo.lock (through tracing-subscriber).
+regex = "1.12"
 schemars = { version = "1.2.3", features = ["derive", "preserve_order"] }
 serde_json = "1.0.154"
 # The preferred languages of the system (program `ortelia` only).

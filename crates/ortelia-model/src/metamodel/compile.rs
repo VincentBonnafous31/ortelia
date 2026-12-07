@@ -4,12 +4,14 @@
 //! 3. build the layout of each class, ancestors first, resolving the types on the way;
 //! 4. record which classes have subclasses.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use super::file::{ClassDef, DataTypeDef, EnumDef, ModelFile, PackageDef};
 use super::{
-    AttrId, AttrType, Attribute, BASE_TYPES, Class, ClassId, EnumId, EnumType, Model, ModelError,
-    RefId, Reference,
+    AttrId, AttrType, Attribute, BASE_TYPES, Class, ClassId, EnumId, EnumType, Facets, Model,
+    ModelError, RefId, Reference,
 };
 
 /// What a type name designates, before data types are reduced to their base type.
@@ -81,11 +83,19 @@ struct Layout {
     references: Vec<Reference>,
 }
 
+/// A type name resolved: how its values are stored, and the facets of the data types met.
+type ResolvedType = (AttrType, Option<Arc<Facets>>);
+
 /// What pass 3 needs to lay out a class.
 struct Context<'d, 'f> {
     decls: &'d Declarations<'f>,
     class_by_name: &'d HashMap<String, ClassId>,
     types: &'d HashMap<&'f str, TypeEntry>,
+    /// Indexed like the data types: the pattern each one declares, compiled in pass 1.
+    patterns: &'d [Option<regex::Regex>],
+    /// The merged facets of each data type met so far, shared by the attributes of that type.
+    /// A `RefCell` (a mutable cache behind `&self`, like a C++ `mutable` member).
+    facets: RefCell<HashMap<usize, Option<Arc<Facets>>>>,
 }
 
 pub(super) fn compile(files: &[ModelFile]) -> Result<Model, Located> {
@@ -128,6 +138,24 @@ pub(super) fn compile(files: &[ModelFile]) -> Result<Model, Located> {
             return Err(Located::at(decls.data_type_files[index], error));
         }
     }
+    // The pattern of every data type, used or not, compiled once.
+    let mut patterns = Vec::with_capacity(decls.data_types.len());
+    for (index, d) in decls.data_types.iter().enumerate() {
+        let compiled = match &d.pattern {
+            None => None,
+            Some(pattern) => match regex::Regex::new(pattern) {
+                Ok(regex) => Some(regex),
+                Err(_) => {
+                    let error = ModelError::InvalidPattern {
+                        data_type: d.name.clone(),
+                        pattern: pattern.clone(),
+                    };
+                    return Err(Located::at(decls.data_type_files[index], error));
+                }
+            },
+        };
+        patterns.push(compiled);
+    }
 
     // Pass 2: super classes and chains of ancestors.
     let mut super_of = Vec::with_capacity(decls.classes.len());
@@ -162,6 +190,8 @@ pub(super) fn compile(files: &[ModelFile]) -> Result<Model, Located> {
         decls: &decls,
         class_by_name: &class_by_name,
         types: &types,
+        patterns: &patterns,
+        facets: RefCell::default(),
     };
     for index in order {
         let inherited = match super_of[index] {
@@ -292,7 +322,7 @@ impl Context<'_, '_> {
                     attribute: attr.name.clone(),
                 });
             }
-            let Some(attr_type) = self.resolve_type(&attr.type_name)? else {
+            let Some((attr_type, facets)) = self.resolve_type(&attr.type_name)? else {
                 return fail(ModelError::UnknownType {
                     type_name: attr.type_name.clone(),
                     class: def.name.clone(),
@@ -310,6 +340,7 @@ impl Context<'_, '_> {
                 required: attr.lower_bound == 1,
                 unit: attr.unit.clone(),
                 identifier: attr.identifier,
+                facets,
             });
         }
 
@@ -343,7 +374,8 @@ impl Context<'_, '_> {
                 many: reference.upper_bound != 1,
                 // -1 (unbounded) does not convert; the bounds were checked above.
                 upper_bound: usize::try_from(reference.upper_bound).ok(),
-                required: reference.lower_bound >= 1,
+                // Not negative: the bounds were checked above.
+                lower_bound: usize::try_from(reference.lower_bound).unwrap_or(0),
                 containment: reference.containment,
             });
         }
@@ -353,17 +385,18 @@ impl Context<'_, '_> {
         })
     }
 
-    /// Resolves a type name to the way its values are stored. `Ok(None)` if the name is unknown.
-    fn resolve_type(&self, name: &str) -> Result<Option<AttrType>, Located> {
+    /// Resolves a type name to the way its values are stored, with the facets of the data types
+    /// on the way. `Ok(None)` if the name is unknown.
+    fn resolve_type(&self, name: &str) -> Result<Option<ResolvedType>, Located> {
         let data_types = &self.decls.data_types;
         let mut current = name;
         // The data types met so far, down the `baseType`s: meeting one again closes a cycle.
         let mut visited = Vec::new();
-        loop {
+        let base = loop {
             match self.types.get(current) {
                 None => return Ok(None),
-                Some(TypeEntry::Base(base)) => return Ok(Some(*base)),
-                Some(TypeEntry::Enum(id)) => return Ok(Some(AttrType::Enum(*id))),
+                Some(TypeEntry::Base(base)) => break *base,
+                Some(TypeEntry::Enum(id)) => break AttrType::Enum(*id),
                 Some(TypeEntry::Data(index)) if visited.contains(index) => {
                     // Reported on the data type met again, which is in the cycle, and in its
                     // file: the type of the attribute may only lead to the cycle.
@@ -378,7 +411,41 @@ impl Context<'_, '_> {
                     current = &data_types[*index].base_type;
                 }
             }
+        };
+        // `visited` is the chain of data types, from the type of the attribute down to the base.
+        let facets = match visited.first() {
+            None => None,
+            Some(&first) => {
+                let mut cache = self.facets.borrow_mut();
+                cache
+                    .entry(first)
+                    .or_insert_with(|| self.merge_facets(&visited))
+                    .clone()
+            }
+        };
+        Ok(Some((base, facets)))
+    }
+
+    /// Merges the facets of a chain of data types: every pattern, and the strictest bounds.
+    /// `None` if none of them declares a facet.
+    fn merge_facets(&self, chain: &[usize]) -> Option<Arc<Facets>> {
+        // The strictest of two optional bounds, `pick` choosing between two present ones.
+        fn strictest<T: Copy>(a: Option<T>, b: Option<T>, pick: fn(T, T) -> T) -> Option<T> {
+            match (a, b) {
+                (Some(a), Some(b)) => Some(pick(a, b)),
+                (a, b) => a.or(b),
+            }
         }
+        let mut facets = Facets::default();
+        for &index in chain {
+            let d = self.decls.data_types[index];
+            facets.patterns.extend(self.patterns[index].clone());
+            facets.min = strictest(facets.min, d.min, f64::max);
+            facets.max = strictest(facets.max, d.max, f64::min);
+            facets.min_length = strictest(facets.min_length, d.min_length, i64::max);
+            facets.max_length = strictest(facets.max_length, d.max_length, i64::min);
+        }
+        (!facets.is_empty()).then(|| Arc::new(facets))
     }
 }
 
@@ -786,6 +853,79 @@ mod tests {
         let a = model.class(model.class_id("A").expect("A"));
         assert_eq!(a.attributes()[0].attr_type(), AttrType::String);
         assert_eq!(a.attributes()[1].attr_type(), AttrType::String);
+    }
+
+    /// Scenario "Facette du type Identifier".
+    #[test]
+    fn identifier_facet() {
+        let model =
+            Model::compile(&[example("model-editor/metamodel.model.json")]).expect("compile");
+        let class = model.class(model.class_id("Class").expect("Class"));
+        let name = model.attribute(class.attribute("name").expect("name"));
+        assert_eq!(name.attr_type(), AttrType::String);
+        let facets = name.facets().expect("facets");
+        let patterns: Vec<&str> = facets.patterns().map(regex::Regex::as_str).collect();
+        assert_eq!(patterns, ["^[A-Za-z_][A-Za-z0-9_]*$"]);
+        // The attributes of a same data type share its facets.
+        let package = model.class(model.class_id("Package").expect("Package"));
+        let package_name = model.attribute(package.attribute("name").expect("name"));
+        assert!(std::ptr::eq(
+            name.facets().expect("class"),
+            package_name.facets().expect("package")
+        ));
+    }
+
+    /// Scenario "Facettes d'un type dérivé d'un type dérivé": the strictest bounds of the chain.
+    #[test]
+    fn facets_of_a_derived_derived_type() {
+        let model = compile_one(
+            r#"{ "name": "p",
+                "dataTypes": [
+                    { "name": "Code", "baseType": "String", "minLength": 2, "maxLength": 4,
+                      "pattern": "^[A-Z]" },
+                    { "name": "CodeCourt", "baseType": "Code", "maxLength": 3, "pattern": "[0-9]$" },
+                    { "name": "Note", "baseType": "Int", "min": 0, "max": 20 },
+                    { "name": "NoteHaute", "baseType": "Note", "min": 10, "max": 30 } ],
+                "classes": [ { "name": "A", "attributes": [
+                    { "name": "court", "type": "CodeCourt" }, { "name": "note", "type": "NoteHaute" } ] } ] }"#,
+        )
+        .expect("compile");
+        let a = model.class(model.class_id("A").expect("A"));
+        let court = a.attributes()[0].facets().expect("court");
+        assert_eq!((court.min_length(), court.max_length()), (Some(2), Some(3)));
+        let patterns: Vec<&str> = court.patterns().map(regex::Regex::as_str).collect();
+        assert_eq!(patterns, ["[0-9]$", "^[A-Z]"]);
+        let note = a.attributes()[1].facets().expect("note");
+        assert_eq!((note.min(), note.max()), (Some(10.0), Some(20.0)));
+        assert_eq!(a.attributes()[1].attr_type(), AttrType::Int);
+    }
+
+    /// Scenario "Attribut d'un type de base", for the facets; a data type without facet gives
+    /// none either.
+    #[test]
+    fn base_type_has_no_facet() {
+        let model = Model::compile(&[example("annuaire/annuaire.model.json")]).expect("compile");
+        let person = model.class(model.class_id("Personne").expect("Personne"));
+        for attribute in person.attributes() {
+            assert!(attribute.facets().is_none(), "{}", attribute.name());
+        }
+    }
+
+    /// Scenario "Motif invalide".
+    #[test]
+    fn invalid_pattern() {
+        let error = compile_one(
+            r#"{ "name": "p", "dataTypes": [ { "name": "Code", "baseType": "String", "pattern": "[A-Z" } ] }"#,
+        )
+        .expect_err("invalid pattern");
+        assert_eq!(
+            error,
+            ModelError::InvalidPattern {
+                data_type: "Code".into(),
+                pattern: "[A-Z".into()
+            }
+        );
+        assert!(error.to_string().contains("Code"), "{error}");
     }
 
     #[test]

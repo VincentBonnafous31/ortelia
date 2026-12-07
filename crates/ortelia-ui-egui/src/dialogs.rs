@@ -38,13 +38,27 @@ pub(crate) fn draw_dialog(ctx: &egui::Context, dialog: &DialogViewModel<'_>) -> 
     intent
 }
 
-/// Draws the status bar: the button of the number of warnings, which opens their list.
-pub(crate) fn draw_status_bar(ui: &mut egui::Ui, text: &str) -> Option<Intent> {
+/// Draws the status bar: the button of the number of warnings, if any, which opens their list,
+/// then that of the number of validation errors, if any, which opens theirs.
+pub(crate) fn draw_status_bar(
+    ui: &mut egui::Ui,
+    warnings: Option<&str>,
+    errors: Option<&str>,
+) -> Option<Intent> {
     let mut intent = None;
     egui::Panel::bottom("status_bar").show(ui, |ui| {
-        if ui.button(text).clicked() {
-            intent = Some(Intent::ShowWarnings);
-        }
+        ui.horizontal(|ui| {
+            if let Some(text) = warnings
+                && ui.button(text).clicked()
+            {
+                intent = Some(Intent::ShowWarnings);
+            }
+            if let Some(text) = errors
+                && ui.button(text).clicked()
+            {
+                intent = Some(Intent::ShowValidation);
+            }
+        });
     });
     intent
 }

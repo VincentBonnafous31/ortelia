@@ -932,10 +932,17 @@ mod tests {
         let loaded =
             ortelia_service::json::read_json(file, model, Shape::root(root), DataPath::default())
                 .unwrap_or_else(|failure| panic!("{failure}"));
-        // A generated file conforms to the model: every required attribute has a value.
-        assert_eq!(loaded.diagnostic_count, 0, "{:#?}", loaded.diagnostics);
         let fragment = loaded.fragment;
         let store = fragment.store();
+        // A generated file conforms to the model: every required attribute has a value, every
+        // value respects its facets. A fragment has heads, not a root: each object is validated.
+        use ortelia_model::validation::{Edits, validate_object};
+        for &head in fragment.heads() {
+            for obj in store.descendants(head) {
+                let problems = validate_object(store, obj, &Edits::default());
+                assert!(problems.is_empty(), "{problems:?}");
+            }
+        }
         let reseau = store.model().class(root);
         let stations = reseau.reference("stations").expect("stations");
         let zones = reseau.reference("zones").expect("zones");

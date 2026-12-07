@@ -39,11 +39,11 @@ Quand la classe déclarée de la référence qui contient un objet a des sous-cl
 - **THEN** chaque équipement a pour première clé `_type_` avec le nom de sa classe (`Thermometre`…), et les personnes de l'annuaire écrit n'ont pas de clé `_type_`
 
 ### Requirement: Relecture identique
-Un fichier écrit puis relu SHALL donner les mêmes objets, dans le même ordre, avec les mêmes classes et les mêmes valeurs, sans diagnostic.
+Un fichier écrit puis relu SHALL donner les mêmes objets, dans le même ordre, avec les mêmes classes et les mêmes valeurs, sans erreur.
 
 #### Scenario: Annuaire relu
 - **WHEN** la liste de l'annuaire est lue, écrite dans un fichier, puis ce fichier relu
-- **THEN** les deux documents ont les mêmes personnes, dans le même ordre, avec les mêmes valeurs, et la relecture n'a aucun diagnostic
+- **THEN** les deux documents ont les mêmes personnes, dans le même ordre, avec les mêmes valeurs, et la relecture n'a aucune erreur
 
 #### Scenario: Réseau météo relu
 - **WHEN** `examples/reseau-meteo/reseau-exemple.json` est lu, écrit, puis relu
@@ -78,12 +78,12 @@ L'intention Enregistrer SHALL écrire, dans l'ordre de `sources`, chaque source 
 - **WHEN** une application a deux sources, dont l'une n'a pas pu être lue, et que l'on modifie la branche de l'autre puis enregistre
 - **THEN** seule la source chargée est écrite, et le fichier de la source en échec est inchangé
 
-### Requirement: Source lue avec des diagnostics
-Une source chargée avec des diagnostics (attributs obligatoires absents) SHALL être écrite sans confirmation, et SHALL garder ses diagnostics : l'écriture ne perd rien, puisque les attributs absents ne sont pas plus dans le fichier que dans le document. Une valeur refusée à la lecture fait échouer toute la source, qui n'est alors jamais écrite (voir « Sources écrites par Enregistrer »).
+### Requirement: Source aux données invalides
+Une source dont les données ont des problèmes de validation (un attribut obligatoire absent, une valeur hors d'une facette) SHALL être écrite sans confirmation, telle qu'elle est dans le document : l'écriture ne perd rien, et les problèmes restent signalés par la validation. Une valeur refusée à la lecture fait échouer toute la source, qui n'est alors jamais écrite (voir « Sources écrites par Enregistrer »).
 
 #### Scenario: Personne sans nom
 - **WHEN** l'annuaire est ouvert depuis une copie dont une personne n'a pas de `nom`, que l'on modifie `Dupont`, puis que l'on enregistre
-- **THEN** `personnes.json` est réécrit sans boîte de confirmation, la personne sans nom n'a toujours pas de clé `nom`, et la source a toujours son diagnostic
+- **THEN** `personnes.json` est réécrit sans boîte de confirmation, la personne sans nom n'a toujours pas de clé `nom`, et la validation la signale toujours
 
 ### Requirement: Échec de l'écriture
 Si l'écriture d'une source échoue, Enregistrer SHALL ouvrir la boîte « Enregistrement impossible », qui donne le fichier et l'erreur du système dans la langue courante (comme pour une erreur de lecture), avec le bouton **Fermer**. La source SHALL rester modifiée. Les sources suivantes dans l'ordre de `sources` SHALL être écrites quand même, et leurs erreurs ajoutées à la même boîte.

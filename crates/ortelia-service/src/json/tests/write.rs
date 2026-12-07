@@ -128,7 +128,6 @@ fn directory_read_back() {
     let loaded = load_persons(&example("annuaire/personnes.json")).expect("load");
     let text = write_text(&loaded.fragment, persons_shape());
     let again = load_persons(&text).expect("read back");
-    assert_eq!(again.diagnostic_count, 0, "{:#?}", again.diagnostics);
     assert_eq!(dump(&again.fragment), dump(&loaded.fragment));
 }
 

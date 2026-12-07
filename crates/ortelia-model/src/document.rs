@@ -23,7 +23,7 @@ use jiff::civil::Date;
 use crate::fragment::{Fragment, Shape};
 use crate::message::{ToUserMessage, UserMessage, internal_message};
 use crate::metamodel::{AttrId, ClassId, Model, RefId};
-use crate::store::{LinkRef, ObjectId, Position, Store, StoreError, UnresolvedLink};
+use crate::store::{LinkRef, ObjectId, Position, Store, StoreError};
 use crate::value::Value;
 
 /// The owned version of a [`Value`]: a text is a `String` rather than a `&str` borrowed from the
@@ -157,6 +157,10 @@ pub struct Transaction {
     /// The revision of the document after this transaction.
     pub revision: u64,
     pub changes: Vec<Change>,
+    /// The links made by the resolution at the end of the transaction, outside its changes:
+    /// the object that holds each reference, and its target. Its file holds the identifier of
+    /// the target already, as its unresolved reference did: a source is not modified by them.
+    pub resolved: Vec<(ObjectId, ObjectId)>,
 }
 
 /// The objects of an application, under one root, with their revision and their journal.
@@ -169,6 +173,9 @@ pub struct Document {
     revision: u64,
     /// Oldest first; one transaction per revision since 0.
     journal: Vec<Transaction>,
+    /// `true` if a transaction resolves the references left unresolved when it ends (the
+    /// default); suspended while an application opens (see [`Document::set_resolve_on_edit`]).
+    resolve_on_edit: bool,
 }
 
 impl Document {
@@ -182,6 +189,7 @@ impl Document {
             root_class: root,
             revision: 0,
             journal: Vec::new(),
+            resolve_on_edit: true,
         })
     }
 
@@ -256,15 +264,24 @@ impl Document {
         }
     }
 
-    /// Resolves the non-containment references of the whole document, once every source is
-    /// read: an identifier carried by a single object of the target class (or of a subclass)
-    /// becomes a link to it; the others stay unresolved, and are returned.
+    /// Resolves the unresolved non-containment references of the whole document: an identifier
+    /// carried by a single object of the target class (or of a subclass) becomes a link to it;
+    /// the others stay unresolved. Returns the number of references left unresolved.
     ///
-    /// The only modification of the store outside a transaction: neither the revision nor the
-    /// journal change, since the files written stay the same (a link is written by the
-    /// identifier it was read from). Called once, when an application opens.
-    pub fn resolve_links(&mut self) -> Vec<UnresolvedLink> {
-        self.store.resolve_links()
+    /// Every transaction that changed something does it when it ends (see [`Edit`]), unless
+    /// this is suspended ([`Document::set_resolve_on_edit`]). The only modification of the store outside a
+    /// transaction: neither the revision nor the journal change, since the files written stay
+    /// the same (a link is written by the identifier it was read from).
+    pub fn resolve_links(&mut self) -> usize {
+        self.store.resolve_links().left
+    }
+
+    /// Suspends (`false`) or restores (`true`, the default) the resolution at the end of each
+    /// transaction. An application suspends it while its sources are read, then resolves once
+    /// after the last one: an identifier carried by objects of two sources is then ambiguous,
+    /// whereas the first source would have resolved it to its own object.
+    pub fn set_resolve_on_edit(&mut self, on: bool) {
+        self.resolve_on_edit = on;
     }
 }
 
@@ -571,7 +588,10 @@ impl ToUserMessage for IntegrateError {
     }
 }
 
-/// Records the transaction, if it changed something.
+/// Records the transaction, if it changed something, then resolves the references it left
+/// unresolved, if any: a target created, created again or renamed is designated at once.
+/// Outside the journal, as at the opening (see [`Document::resolve_links`]); nothing is done
+/// when no reference is unresolved, or while the resolution is suspended.
 impl Drop for Edit<'_> {
     fn drop(&mut self) {
         if self.changes.is_empty() {
@@ -579,9 +599,15 @@ impl Drop for Edit<'_> {
         }
         let document = &mut *self.document;
         document.revision += 1;
+        let resolved = if document.resolve_on_edit {
+            document.store.resolve_links().links
+        } else {
+            Vec::new()
+        };
         document.journal.push(Transaction {
             revision: document.revision,
             changes: std::mem::take(&mut self.changes),
+            resolved,
         });
     }
 }

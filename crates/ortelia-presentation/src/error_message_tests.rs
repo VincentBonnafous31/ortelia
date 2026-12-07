@@ -25,20 +25,27 @@ fn warning_of_the_configuration() {
     assert_eq!(state.warnings, ["canal `inutile` ni envoyé ni reçu"]);
 }
 
-/// Scenarios "Diagnostic des données", then "Avertissement après le passage à l'anglais".
+/// Scenarios "Diagnostic des données", then "Avertissement après le passage à l'anglais": the
+/// dialog of the validation errors, rendered again in English without a new validation.
 #[test]
-fn diagnostic_of_the_data_in_both_languages() {
+fn problem_of_the_data_in_both_languages() {
     let (_dir, mut state) = directory(r#"[ { "nom": "A" }, { "prenom": "B" } ]"#);
+    assert!(state.warnings.is_empty(), "{:?}", state.warnings);
+    state.dispatch(Intent::ShowValidation);
+    let lines = |state: &AppState| state.dialog().expect("dialog").lines.to_vec();
     assert_eq!(
-        state.warnings,
-        [
-            "source `personnes` : /annuaire/personnes/1 : l'attribut obligatoire `nom` n'a pas de valeur"
-        ]
+        lines(&state),
+        ["Personne — Nom : valeur obligatoire absente"]
     );
+    let validations = state.app.as_ref().expect("app").validation.validations;
     state.dispatch(Intent::SetLanguage("en".into()));
     assert_eq!(
-        state.warnings,
-        ["source `personnes`: /annuaire/personnes/1: required attribute `nom` has no value"]
+        lines(&state),
+        ["Person — Last name: required value missing"]
+    );
+    assert_eq!(
+        state.app.as_ref().expect("app").validation.validations,
+        validations
     );
 }
 

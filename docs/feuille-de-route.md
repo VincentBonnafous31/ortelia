@@ -1,6 +1,6 @@
 # Feuille de route
 
-*2026-11-24, complété le 2026-11-25 (lecture des données, scénario de charge de la carte) ; réordonné le 2026-11-30 : le métamodèle décrit avec lui-même (incrément 7), puis l'ajout et la suppression de personnes dans l'annuaire (incrément 8), avant l'éditeur de modèles ; éditeur de modèles redécoupé le 2026-12-02 (incréments 9 à 12). Proposé, à valider.*
+*2026-11-24, complété le 2026-11-25 (lecture des données, scénario de charge de la carte) ; réordonné le 2026-11-30 : le métamodèle décrit avec lui-même (incrément 7), puis l'ajout et la suppression de personnes dans l'annuaire (incrément 8), avant l'éditeur de modèles ; éditeur de modèles redécoupé le 2026-12-02 (incréments 9 à 12), puis réordonné le 2026-12-07 (validation et contraintes avant les fichiers ; contraintes par conditions structurées, essai S2 reporté). Proposé, à valider.*
 
 Le développement avance par **applications jalons** : chacune est construite avec Ortelia et réutilise ce que la précédente a apporté. Chaque application a sa propre feuille de route, découpée en incréments courts. Un incrément donne un ou plusieurs changements OpenSpec (proposition → spécifications → conception → tâches → code → tests → archivage), avec des commits git ; un essai technique qui décide de la conception du reste forme son propre changement. Les incréments sont numérotés à la suite d'une application à l'autre.
 
@@ -40,7 +40,7 @@ La suite se décidera à la fin de l'application 2. Les pistes connues sont en f
 
 **Fini quand** : CI verte sur les deux OS ; l'exécutable Windows de la CI s'ouvre dans le bac à sable.
 
-Terminé le 2026-11-24 (changement OpenSpec `socle-workspace`, archivé). Les essais techniques S1 à S3 ont lieu au début des incréments qui en ont besoin : S1 à l'incrément 1, S3 au 3, S2 au 12.
+Terminé le 2026-11-24 (changement OpenSpec `socle-workspace`, archivé). Les essais techniques ont lieu au début des incréments qui en ont besoin : S1 à l'incrément 1, S3 au 3. S2 (langage d'expressions) est reporté : les contraintes de l'incrément 11 s'écrivent avec les conditions structurées ; il ne se fera que si le calcul de valeurs l'impose (pistes).
 
 ---
 
@@ -105,7 +105,7 @@ L'architecture de lecture (`architecture-couches.md`, § 9) est posée dès l'in
 - **Correspondance déclarative dans `app.json`**, entre la forme du fichier et celle du modèle :
   - renommage d'attributs ;
   - conversions de valeurs simples (tables de valeurs, unités, formats de date) ;
-  - conditions qui calculent des valeurs, avec le langage d'expressions de l'incrément 12.
+  - conditions qui calculent des valeurs : nœuds de calcul ajoutés aux conditions structurées, ou langage d'expressions en texte si l'arbre devient trop lourd à écrire (essai S2, Rhai ou CEL, à faire à ce moment-là).
 
   Exemple : des positions GeoJSON `[lon, lat]` lues comme des objets `Point` du modèle.
 - **Lecteurs XML** (avec import de XSD) et **plugins de lecture**. Un plugin de lecture connaît le modèle et crée les objets directement par le constructeur.
@@ -124,3 +124,10 @@ L'architecture de lecture (`architecture-couches.md`, § 9) est posée dès l'in
 - Imports XML/XSD, CSV, JSON Schema → modèle ; export d'un modèle en JSON Schema ; déduction d'un modèle à partir de données.
 - Rafraîchissement périodique d'une source.
 - Plusieurs fenêtres du système d'exploitation.
+- **Vue des problèmes** : une table de synthèse des problèmes de validation (incrément 11), dont la sélection montre l'objet fautif dans les autres vues, comme la vue Problèmes d'Eclipse. Pour qu'elle soit une table générique, configurée dans `app.json` (colonnes, tri, filtre, état de session), les problèmes seraient des objets d'un modèle propre à Ortelia (`Problem` : sévérité, message, propriété, référence vers l'objet fautif), dans un document dérivé, reconstruit à chaque révision et en lecture seule. La conception actuelle devra alors accueillir :
+  - plusieurs documents par application, ou une source calculée (produite par Ortelia et non lue dans un fichier) ;
+  - des références d'un document vers un autre ;
+  - un broker qui envoie la cible d'une référence de l'objet sélectionné, et non l'objet lui-même ;
+  - une identité stable des problèmes d'une révision à l'autre, pour garder la sélection, et leur reconstruction au changement de langue.
+
+  Ces concepts serviront aussi au mode design (éditer la configuration et le modèle d'une application à côté de ses données) : ils méritent leur propre exploration. La forme d'un problème est choisie dès l'incrément 11 pour s'y prêter. La sélection de l'objet fautif depuis la barre des avertissements viendra avec cette vue.

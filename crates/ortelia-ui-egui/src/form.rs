@@ -12,15 +12,19 @@
 //! parent, so the space of the whole grid is reserved at the end, in one place.
 
 use egui::{
-    Align, Align2, Id, IntoAtoms, Layout, Rect, RichText, Role, Sense, TextStyle, TextWrapMode,
-    UiBuilder, WidgetText,
+    Align, Align2, Id, IntoAtoms, Layout, Rect, RichText, Role, Sense, Stroke, StrokeKind,
+    TextStyle, TextWrapMode, UiBuilder, WidgetText,
 };
 use ortelia_presentation::{
-    Banner, FieldCell, FieldKind, FieldValue, FormCell, FormGrid, FormIntent, FormRef, Intent,
-    LinkCell, LinkEntry, LinkTarget, UiTexts,
+    Banner, CellProblems, FieldCell, FieldKind, FieldValue, FormCell, FormGrid, FormIntent,
+    FormProblemSet, FormProblems, FormRef, Intent, LinkCell, LinkEntry, LinkTarget, Severity,
+    UiTexts,
 };
 
 use crate::{calendar, icon};
+
+/// The width of the frame of a field that has problems, in points.
+const PROBLEM_STROKE: f32 = 1.5;
 
 /// The minimum width of a widget, by kind, in points: a floor when the view narrows, below
 /// which the form scrolls sideways. Not measured: a value may be of any length.
@@ -31,6 +35,11 @@ const DATE_MIN: f32 = 120.0;
 const DATE_TIME_MIN: f32 = 150.0;
 const TEXT_AREA_MIN: f32 = 120.0;
 
+/// The margin around the grid, within its scroll area, which clips what lies outside: room for
+/// the frame of a field with problems (`PROBLEM_STROKE`, drawn outside the widget), and some
+/// space under the banner.
+pub(crate) const GRID_MARGIN: i8 = 4;
+
 /// Draws a form view: the banner at the top, the buttons Apply and Cancel at the bottom, then
 /// the form in a scroll area of its own, within a node of role `Form` of the accessibility
 /// tree: a screen reader, and the tests, find its widgets there, apart from those of the other
@@ -40,8 +49,11 @@ pub(crate) fn draw_form_view(ui: &mut egui::Ui, form: FormRef<'_>, texts: &UiTex
     let Some(grid) = form.form() else {
         return Vec::new();
     };
+    // Validated once for the image: the banner and every field read the same set.
+    let problems = form.problem_set();
     let mut drawer = Drawer {
         form,
+        problems: &problems,
         texts,
         intents: Vec::new(),
     };
@@ -52,7 +64,7 @@ pub(crate) fn draw_form_view(ui: &mut egui::Ui, form: FormRef<'_>, texts: &UiTex
         egui::Panel::top(("form_banner", form.id()))
             .resizable(false)
             .frame(frame)
-            .show(ui, |ui| draw_banner(ui, &banner));
+            .show(ui, |ui| draw_banner(ui, &banner, problems.banner()));
     }
     egui::Panel::bottom(("form_buttons", form.id()))
         .resizable(false)
@@ -64,8 +76,12 @@ pub(crate) fn draw_form_view(ui: &mut egui::Ui, form: FormRef<'_>, texts: &UiTex
             .id_salt(("form", form.id()))
             .auto_shrink(false)
             .show(ui, |ui| {
-                let width = ui.available_width();
-                drawer.draw_grid(ui, grid, width);
+                egui::Frame::new()
+                    .inner_margin(egui::Margin::same(GRID_MARGIN))
+                    .show(ui, |ui| {
+                        let width = ui.available_width();
+                        drawer.draw_grid(ui, grid, width);
+                    });
             });
     });
     drawer.intents
@@ -76,29 +92,76 @@ pub(crate) fn draw_form_view(ui: &mut egui::Ui, form: FormRef<'_>, texts: &UiTex
 /// (the tree and the table show the same names). Empty without object, but of the same height,
 /// so that the form of a declared class does not move at the first selection (a view without
 /// class draws nothing, banner included, until it shows an object). A label too long for the
-/// view is cut with an ellipsis: nothing scrolls there.
-fn draw_banner(ui: &mut egui::Ui, banner: &Banner) {
+/// view is cut with an ellipsis: nothing scrolls there. The icon carries the mark of an error
+/// when the document has one on the object; the number of problems of the object, if any,
+/// follows the label, with their list in its tooltip: the height of the banner does not change.
+fn draw_banner(ui: &mut egui::Ui, banner: &Banner, problems: Option<FormProblems>) {
     let builder = UiBuilder::new()
         .accessibility_role(Role::Banner)
         .layout(Layout::left_to_right(Align::Center));
     ui.scope_builder(builder, |ui| {
         ui.set_min_height(icon::ICON_SIZE);
         if let Some(object_icon) = &banner.icon {
-            icon::draw(ui, object_icon);
+            icon::draw(ui, object_icon, banner.marked);
         }
+        let summary = problems
+            .as_ref()
+            .map(|problems| RichText::new(&problems.summary).color(ui.visuals().error_fg_color));
         if let Some(label) = &banner.label {
-            ui.add(
-                egui::Label::new(RichText::new(label).strong())
-                    .truncate()
-                    .selectable(false),
-            );
+            // The number of problems keeps its room: the label is cut before it.
+            let reserved = summary.as_ref().map_or(0.0, |summary| {
+                text_width(ui, summary.clone()) + ui.spacing().item_spacing.x
+            });
+            ui.scope(|ui| {
+                ui.set_max_width((ui.available_width() - reserved).max(0.0));
+                ui.add(
+                    egui::Label::new(RichText::new(label).strong())
+                        .truncate()
+                        .selectable(false),
+                );
+            });
+        }
+        if let (Some(summary), Some(problems)) = (summary, problems) {
+            ui.add(egui::Label::new(summary).selectable(false))
+                .on_hover_text(problems.lines.join("\n"));
         }
     });
+}
+
+/// Frames the widget of `response` in the colour of the most severe of its problems, if it has
+/// any, with their list in its tooltip, which is also its description for the accessibility.
+/// The colours follow the theme.
+fn mark_problems(
+    ui: &egui::Ui,
+    response: egui::Response,
+    problems: Option<CellProblems>,
+) -> egui::Response {
+    let Some(problems) = problems else {
+        return response;
+    };
+    let visuals = ui.visuals();
+    let color = match problems.severity {
+        Severity::Error => visuals.error_fg_color,
+        Severity::Warning => visuals.warn_fg_color,
+        Severity::Info => visuals.hyperlink_color,
+    };
+    ui.painter().rect_stroke(
+        response.rect,
+        visuals.widgets.inactive.corner_radius,
+        Stroke::new(PROBLEM_STROKE, color),
+        StrokeKind::Outside,
+    );
+    let text = problems.lines.join("\n");
+    // A disabled widget (no object, a read-only source) shows its own tooltip.
+    response
+        .on_hover_text(text.clone())
+        .on_disabled_hover_text(text)
 }
 
 /// What the drawing of a form needs, and the intents it gathers.
 struct Drawer<'a> {
     form: FormRef<'a>,
+    problems: &'a FormProblemSet<'a>,
     texts: &'a UiTexts,
     intents: Vec<Intent>,
 }
@@ -186,6 +249,7 @@ impl Drawer<'_> {
                         self.draw_field(ui, field)
                     })
                     .inner;
+                let response = mark_problems(ui, response, self.problems.field(field));
                 if let Some(label) = label {
                     response.labelled_by(label);
                 }
@@ -197,6 +261,7 @@ impl Drawer<'_> {
                         self.draw_link_list(ui, cell)
                     })
                     .inner;
+                let response = mark_problems(ui, response, self.problems.link(cell));
                 if let Some(label) = labels[cell.label_cell()] {
                     response.labelled_by(label);
                 }
@@ -210,6 +275,7 @@ impl Drawer<'_> {
                         .id_salt("link")
                         .desired_width(ui.available_width()),
                 );
+                let response = mark_problems(ui, response, self.problems.link(cell));
                 if let Some(label) = labels[cell.label_cell()] {
                     response.labelled_by(label);
                 }
@@ -454,4 +520,4 @@ fn group_frame(ui: &egui::Ui) -> egui::Frame {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
