@@ -143,15 +143,15 @@ Une erreur de données SHALL ne pas interrompre la lecture : la valeur fautive e
 - **THEN** le chargement est refusé avec deux erreurs : la clé inconnue, puis l'erreur de syntaxe avec sa ligne et sa colonne
 
 ### Requirement: Attribut obligatoire absent
-Quand un objet n'a pas de valeur pour un attribut obligatoire, le chargement SHALL le garder, sans refuser le fichier, et produire un diagnostic qui cite l'attribut et le chemin de l'objet. Les diagnostics sont rendus avec le fragment : les 100 premiers, dans l'ordre du fichier, et leur nombre total.
+Quand un objet n'a pas de valeur pour un attribut obligatoire, le chargement SHALL le garder, sans refuser le fichier et sans produire de diagnostic : l'attribut absent est signalé par la validation (voir `validation`).
 
 #### Scenario: Personne sans nom
 - **WHEN** la deuxième personne d'un fichier de personnes n'a pas de clé `nom`, et une autre a `"nom": null`
-- **THEN** le chargement réussit, le fragment contient toutes les personnes, et deux diagnostics citent `nom`, chacun avec le chemin de sa personne
+- **THEN** le chargement réussit, le fragment contient toutes les personnes, et aucun diagnostic n'est rendu
 
 #### Scenario: Diagnostic et erreur dans le même fichier
 - **WHEN** un fichier a une personne sans `nom` et une autre avec une clé inconnue
-- **THEN** le chargement est refusé à cause de la clé inconnue, et le diagnostic de la personne sans nom est rendu avec l'erreur
+- **THEN** le chargement est refusé à cause de la clé inconnue, avec cette seule erreur
 
 ### Requirement: Valeur fautive absente du journal
 Une erreur de type de valeur SHALL garder la valeur fautive, réduite à ses 40 premiers caractères suivis de « … » quand elle est plus longue, pour le message destiné à l'utilisateur. Sa forme destinée au journal MUST NOT contenir cette valeur. Il en va de même pour une clé inconnue et pour le nom de classe inconnu d'un `_type_`, textes tirés du fichier qui peuvent être des données (un dictionnaire employé par erreur) : seul le message destiné à l'utilisateur les cite.

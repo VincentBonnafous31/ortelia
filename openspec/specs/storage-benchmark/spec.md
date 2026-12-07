@@ -48,7 +48,7 @@ La commande `cargo xtask gen-data --model annuaire --count <n> --out <dossier>` 
 
 #### Scenario: Application ouverte
 - **WHEN** on génère une application de 1 000 personnes, puis qu'on l'ouvre
-- **THEN** l'ouverture réussit sans erreur ni diagnostic, et l'annuaire contient 1 000 personnes
+- **THEN** l'ouverture réussit sans erreur, la validation ne donne aucun problème, et l'annuaire contient 1 000 personnes
 
 #### Scenario: Icônes recopiées
 - **WHEN** on génère une application de 10 personnes

@@ -11,7 +11,7 @@ L'ouverture d'une application SHALL lire `app.json`, lire et compiler les fichie
 
 #### Scenario: Annuaire ouvert
 - **WHEN** on ouvre `examples/annuaire/app.json`
-- **THEN** l'ouverture réussit, la racine est de classe `Racine`, son annuaire contient les dix personnes de `personnes.json` dans l'ordre du fichier, avec leurs valeurs, et la source `personnes` est chargée sans diagnostic
+- **THEN** l'ouverture réussit, la racine est de classe `Racine`, son annuaire contient les dix personnes de `personnes.json` dans l'ordre du fichier, avec leurs valeurs, et la source `personnes` est chargée
 
 #### Scenario: Fichier de modèle introuvable
 - **WHEN** `app.json` déclare un fichier de modèle qui n'existe pas
@@ -55,18 +55,18 @@ Quand le fichier d'une source est introuvable, illisible, ou que ses données so
 - **THEN** l'ouverture réussit, la branche `stations` est vide, la branche `zones` contient les zones du second fichier, et l'état de la source des stations donne l'erreur, avec son chemin
 
 ### Requirement: État de chaque source
-Après l'ouverture, le système SHALL donner, pour chaque source : son identifiant, son fichier, la branche qu'elle alimente, et son état. Une source chargée donne ses diagnostics, avec leur nombre total, et la révision du Document à laquelle elle a été intégrée. Une source en échec donne ses erreurs, avec leur nombre total.
+Après l'ouverture, le système SHALL donner, pour chaque source : son identifiant, son fichier, la branche qu'elle alimente, et son état. Une source chargée donne la révision du Document à laquelle elle a été intégrée. Une source en échec donne ses erreurs, avec leur nombre total. Les données invalides d'une source chargée sont signalées par la validation (voir `validation`), et non par l'état de la source.
 
 #### Scenario: Personne sans nom
 - **WHEN** on ouvre l'annuaire avec un `personnes.json` dont la troisième personne n'a pas de `nom`, attribut obligatoire
-- **THEN** la source `personnes` est chargée avec un diagnostic qui cite `nom` et le chemin `/annuaire/personnes/2`, et l'annuaire contient toutes les personnes du fichier
+- **THEN** la source `personnes` est chargée, et l'annuaire contient toutes les personnes du fichier
 
 #### Scenario: Lien entre source et branche
 - **WHEN** on ouvre l'annuaire
 - **THEN** l'état de la source `personnes` donne pour branche la référence `personnes` de l'annuaire du Document, et pour révision d'intégration celle de la transaction qui a intégré les personnes
 
 ### Requirement: Valeurs des données absentes du journal
-La journalisation de l'ouverture SHALL donner l'application, les fichiers lus, le nombre d'objets intégrés par source, et le nombre d'erreurs et de diagnostics. Elle MUST NOT contenir aucune valeur lue dans un fichier de données, même quand cette valeur est fautive.
+La journalisation de l'ouverture SHALL donner l'application, les fichiers lus, le nombre d'objets intégrés par source, le nombre d'erreurs, et le nombre de références non contenantes laissées non résolues. Elle MUST NOT contenir aucune valeur lue dans un fichier de données, même quand cette valeur est fautive.
 
 #### Scenario: Valeur fautive non journalisée
 - **WHEN** on ouvre une application dont une source contient la valeur `"haute"` pour un attribut `Int`

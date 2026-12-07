@@ -18,7 +18,7 @@ Une référence non contenante (voir `metamodel`) SHALL être gardée dans le St
 - **THEN** le parcours donne la classe et sa référence `personnes`, mais pas la classe `Personne`, que la référence désigne sans la contenir
 
 ### Requirement: Résolution à l'ouverture
-À l'ouverture d'une application, après la lecture de toutes les sources, le système SHALL résoudre chaque référence non contenante : son identifiant est cherché parmi les objets de la classe cible et de ses sous-classes, dans toutes les sources, par leur attribut identifiant. Un identifiant porté par un seul objet SHALL donner un lien vers lui. Un identifiant porté par aucun objet, ou par plusieurs, SHALL laisser la référence non résolue et donner un diagnostic de la source qui contient la référence, avec le chemin de la donnée. La résolution SHALL NOT compter comme une modification : aucune source n'est modifiée à l'ouverture. Une référence non résolue SHALL NOT être résolue de nouveau avant la réouverture de l'application.
+À l'ouverture d'une application, après la lecture de toutes les sources, le système SHALL résoudre chaque référence non contenante : son identifiant est cherché parmi les objets de la classe cible et de ses sous-classes, dans toutes les sources, par leur attribut identifiant. Un identifiant porté par un seul objet SHALL donner un lien vers lui. Un identifiant porté par aucun objet, ou par plusieurs, SHALL laisser la référence non résolue, avec son identifiant ; elle est signalée par la validation (voir `validation`). La résolution SHALL NOT compter comme une modification : aucune source n'est modifiée à l'ouverture.
 
 #### Scenario: Cible dans une autre source
 - **WHEN** on ouvre `examples/model-editor`, et que l'on lit la référence `type` de l'attribut `nom` de `Personne`
@@ -30,11 +30,11 @@ Une référence non contenante (voir `metamodel`) SHALL être gardée dans le St
 
 #### Scenario: Identifiant introuvable
 - **WHEN** une copie de `examples` est ouverte, où la classe `Annuaire` de `annuaire.model.json` a la référence `personnes` de type `Personnes`
-- **THEN** l'ouverture réussit, la référence `type` de `personnes` est non résolue avec l'identifiant `Personnes`, et la source `modele` a un diagnostic qui cite `Personnes` et le chemin de la référence
+- **THEN** l'ouverture réussit, et la référence `type` de `personnes` est non résolue avec l'identifiant `Personnes`
 
 #### Scenario: Identifiant ambigu
 - **WHEN** une copie de `examples` est ouverte, où `annuaire.model.json` déclare un type de donnée nommé `String`
-- **THEN** la référence `type` de l'attribut `nom` de `Personne` est non résolue avec l'identifiant `String`, et la source `modele` a un diagnostic qui cite `String`
+- **THEN** la référence `type` de l'attribut `nom` de `Personne` est non résolue avec l'identifiant `String`
 
 #### Scenario: Ouverture sans modification
 - **WHEN** on ouvre `examples/model-editor`
@@ -97,11 +97,11 @@ Là où la configuration montre une référence non contenante dans un libellé 
 - **THEN** le champ vaut `String, Texte` et il est désactivé
 
 ### Requirement: Identifiants absents du journal
-Les messages du journal liés aux références non contenantes (résolution, diagnostics, écriture) SHALL NOT citer un identifiant lu dans les données : seulement la source, le chemin de la donnée, des classes du modèle et des compteurs. Le message montré à l'utilisateur, lui, cite l'identifiant.
+Les messages du journal liés aux références non contenantes (résolution, écriture) SHALL NOT citer un identifiant lu dans les données : seulement la source, le chemin de la donnée, des classes du modèle et des compteurs. Le message montré à l'utilisateur, lui, cite l'identifiant.
 
 #### Scenario: Identifiant introuvable journalisé
 - **WHEN** une copie de `examples` est ouverte, où la référence `personnes` a le type `Personnes`
-- **THEN** le journal ne contient pas `Personnes`, et le diagnostic montré dans la barre des avertissements le cite
+- **THEN** le journal ne contient pas `Personnes`, et le problème de validation de cette référence, montré dans la boîte des erreurs de validation, le cite
 
 ### Requirement: Source modifiée par le changement d'un lien
 Changer la cible d'une référence non contenante, ou la vider, SHALL rendre modifiée la source qui contient l'objet de la référence, et elle seule : aucun identifiant ne change, et la source de l'ancienne ou de la nouvelle cible n'est pas modifiée. Enregistrer écrit la référence par l'identifiant de sa nouvelle cible, ou l'omet si elle est vide.
@@ -109,3 +109,22 @@ Changer la cible d'une référence non contenante, ou la vider, SHALL rendre mod
 #### Scenario: Type changé dans une autre source
 - **WHEN** une application d'essai a une source de types et une source d'articles, et que l'on change le `type` d'un article de `String` à `Texte`, puis enregistre
 - **THEN** seule la source des articles est modifiée et écrite, et son fichier a `"type": "Texte"` pour cet article
+
+### Requirement: Nouvelle résolution après une transaction
+À la fin de chaque transaction qui laisse des références non contenantes non résolues, le Document SHALL les résoudre de nouveau, comme à l'ouverture. Cette résolution SHALL NOT être enregistrée dans le journal, ni rendre une source modifiée : le fichier écrit ne change pas. Sans référence non résolue, rien n'est fait. Un lien déjà résolu SHALL NOT être changé.
+
+#### Scenario: Classe recréée
+- **WHEN** sur une copie de `examples`, dans l'éditeur, on supprime la classe `Personne` en gardant les identifiants, puis on crée une classe dans le package et la nomme `Personne`
+- **THEN** la référence `type` de `personnes` désigne la nouvelle classe, et la validation ne donne plus de problème de référence non résolue
+
+#### Scenario: Ambiguïté levée
+- **WHEN** une copie de `examples` est ouverte, où `annuaire.model.json` déclare un type de donnée nommé `String`, puis on le renomme `Chaine` et applique
+- **THEN** la référence `type` de l'attribut `nom` de `Personne` désigne le type de base `String`
+
+#### Scenario: Sans modification de source
+- **WHEN** sur une copie de `examples` ouverte avec la référence `personnes` de type `Personnes`, on renomme la classe `Personne` en `Personnes` dans l'éditeur et applique
+- **THEN** la référence `type` de `personnes` désigne la classe renommée, la transaction ne contient que le renommage, et seule la source `modele` est modifiée, par ce renommage
+
+#### Scenario: Lien inchangé
+- **WHEN** dans l'éditeur, la référence `type` de `personnes` désigne la classe `Personne`, puis on crée une seconde classe nommée `Personne`
+- **THEN** la référence désigne toujours la première classe, et la validation signale l'identifiant en double sur les deux classes
