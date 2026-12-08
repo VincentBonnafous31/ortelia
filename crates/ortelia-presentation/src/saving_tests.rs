@@ -16,7 +16,7 @@ use crate::{AppState, AttrId, Cell, DialogViewModel, FormIntent, Intent};
 
 const FORM: &str = "proprietes";
 
-fn persons_file(dir: &TempDir) -> PathBuf {
+pub(crate) fn persons_file(dir: &TempDir) -> PathBuf {
     dir.path().join("personnes.json")
 }
 
@@ -47,13 +47,13 @@ fn type_first_name(state: &mut AppState) {
 }
 
 /// The first name of `Dupont` becomes `Anne`, and is applied.
-fn apply_first_name(state: &mut AppState) {
+pub(crate) fn apply_first_name(state: &mut AppState) {
     type_first_name(state);
     form_intent(state, FormIntent::Apply);
 }
 
 /// A copy of the directory, opened, with the first name of `Dupont` applied.
-fn modified_copy() -> (TempDir, AppState) {
+pub(crate) fn modified_copy() -> (TempDir, AppState) {
     let dir = directory_copy();
     let mut state = open_dir(&dir);
     apply_first_name(&mut state);
@@ -62,11 +62,11 @@ fn modified_copy() -> (TempDir, AppState) {
 
 // Only the tests reserved to Linux (read-only folders) read it.
 #[cfg(unix)]
-fn dialog_title(state: &AppState) -> Option<String> {
+pub(crate) fn dialog_title(state: &AppState) -> Option<String> {
     state.dialog().map(|d| d.title.to_owned())
 }
 
-fn buttons(dialog: &DialogViewModel<'_>) -> Vec<(String, Intent)> {
+pub(crate) fn buttons(dialog: &DialogViewModel<'_>) -> Vec<(String, Intent)> {
     dialog
         .buttons
         .iter()

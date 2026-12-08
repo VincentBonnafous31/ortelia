@@ -1,7 +1,7 @@
 //! Layer 1: the format of `app.json`, the definition of an application.
 //!
 //! Depends only on `ortelia-model`. Two steps, as for a model file:
-//! - [`AppFile::parse`] reads the file (format 0.17), and refuses a malformed one;
+//! - [`AppFile::parse`] reads the file (format 0.18), and refuses a malformed one;
 //! - [`AppFile::check`] checks it against its model (the languages, the class of the root, the
 //!   branch of each source, the presentations and their forms, the splits and views of the
 //!   window, the labels) before any data is read, and gives a [`CheckedApp`], resolved to model
@@ -22,16 +22,16 @@ mod template;
 pub use app::{
     APP_FORMAT_VERSION, ActionDef, Align, AppFile, ChannelDef, ColumnDef, ConfigError,
     ConfigWarning, Content, CreateActionDef, DEFAULT_EXPAND_LEVELS, DeleteActionDef, Direction,
-    EmptyWidget, FeatureDef, FormWidget, ItemDef, LabelDef, LabelEntry, LabelGroup,
+    EmptyWidget, FeatureDef, FileSourceDef, FormWidget, ItemDef, LabelDef, LabelEntry, LabelGroup,
     MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE,
-    MenuDef, MenuEntryDef, ModelSection, NoKeys, PresentationDef, SortDef, SortOrder, SourceDef,
-    SourceFormat, SplitDef, TableDef, TableWidget, TreeChildDef, TreeDef, TreeWidget, ValueTextDef,
-    ViewDef, Widget, WindowActionDef, WindowDef,
+    MenuDef, MenuEntryDef, ModelSection, NoKeys, PresentationDef, SortDef, SortOrder,
+    SourceActionDef, SourceDef, SourceFormat, SplitDef, TableDef, TableWidget, TreeChildDef,
+    TreeDef, TreeWidget, ValueTextDef, ViewDef, Widget, WindowActionDef, WindowDef,
 };
 pub use check::{
     CheckedAction, CheckedActionKind, CheckedApp, CheckedChannel, CheckedColumn, CheckedContent,
     CheckedLabel, CheckedMenuEntry, CheckedPresentation, CheckedSource, CheckedSplit, CheckedTable,
-    CheckedTableView, CheckedTreeView, CheckedView, CheckedWindow, TargetPath,
+    CheckedTableView, CheckedTreeView, CheckedView, CheckedWindow, SourceOp, TargetPath,
 };
 pub use features::{CheckedFeature, folded_value_text};
 pub use form::{

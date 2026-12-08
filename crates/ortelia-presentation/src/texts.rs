@@ -150,6 +150,26 @@ pub enum Message<'a> {
     /// The entry of the menu and the button that save the data.
     Save,
     DontSave,
+    /// The default labels of the actions on a source (`SaveSource` is [`Message::Save`]).
+    NewSourceAction,
+    OpenSourceAction,
+    ReloadSourceAction,
+    SaveSourceAsAction,
+    /// The dialog that asks whether to save a source before an operation that replaces its
+    /// branch: its title, and its text, naming the source.
+    SaveSourceFirst,
+    SaveSourceFirstText {
+        source: &'a str,
+    },
+    /// The dialog of a file that Ouvrir or Recharger could not read.
+    SourceOpenFailed,
+    /// The name of the filter of the file chooser for the format `json`.
+    JsonFiles,
+    /// A warning: the file kept by the session state for a source no longer exists.
+    SourceFileMissing {
+        file: &'a str,
+        source: &'a str,
+    },
     /// The dialog of a failed writing.
     SaveFailed,
     /// The dialog of the unsaved changes, at the closing: its title and its text.
@@ -259,6 +279,15 @@ impl Message<'_> {
             Message::MenuView => "menu-view",
             Message::Save => "button-save",
             Message::DontSave => "button-dont-save",
+            Message::NewSourceAction => "action-new-source",
+            Message::OpenSourceAction => "action-open-source",
+            Message::ReloadSourceAction => "action-reload-source",
+            Message::SaveSourceAsAction => "action-save-source-as",
+            Message::SaveSourceFirst => "dialog-save-source-first",
+            Message::SaveSourceFirstText { .. } => "dialog-save-source-first-text",
+            Message::SourceOpenFailed => "dialog-source-open-failed",
+            Message::JsonFiles => "filter-json-files",
+            Message::SourceFileMissing { .. } => "warning-source-file-missing",
             Message::SaveFailed => "dialog-save-failed",
             Message::UnsavedChanges => "dialog-unsaved-changes",
             Message::UnsavedChangesText => "dialog-unsaved-changes-text",
@@ -359,6 +388,13 @@ impl Message<'_> {
                 args.set("source", source);
                 args.set("count", count);
             }
+            Message::SaveSourceFirstText { source } => {
+                args.set("source", source);
+            }
+            Message::SourceFileMissing { file, source } => {
+                args.set("file", file);
+                args.set("source", source);
+            }
             Message::OpenFailed
             | Message::SourcesFailed
             | Message::Warnings
@@ -371,6 +407,13 @@ impl Message<'_> {
             | Message::MenuView
             | Message::Save
             | Message::DontSave
+            | Message::NewSourceAction
+            | Message::OpenSourceAction
+            | Message::ReloadSourceAction
+            | Message::SaveSourceAsAction
+            | Message::SaveSourceFirst
+            | Message::SourceOpenFailed
+            | Message::JsonFiles
             | Message::SaveFailed
             | Message::UnsavedChanges
             | Message::UnsavedChangesText

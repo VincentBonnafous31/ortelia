@@ -16,11 +16,11 @@ const TREE: &str = "arbre";
 const FORM: &str = "proprietes";
 
 /// The editor of `examples/model-editor`, opened and prepared.
-fn open_editor() -> AppState {
+pub(crate) fn open_editor() -> AppState {
     open_editor_at(&examples().join("model-editor/app.json"))
 }
 
-fn open_editor_at(app: &Path) -> AppState {
+pub(crate) fn open_editor_at(app: &Path) -> AppState {
     let mut state = AppState::open(app);
     state.prepare();
     state
@@ -28,14 +28,14 @@ fn open_editor_at(app: &Path) -> AppState {
 
 /// A copy of the editor and of the model it edits, in a temporary folder that keeps the places
 /// of `examples`: `model-editor/` and `annuaire/annuaire.model.json`.
-fn examples_copy() -> TempDir {
+pub(crate) fn examples_copy() -> TempDir {
     let dir = tempfile::tempdir().expect("temporary folder");
     ortelia_service::copy_model_editor(&examples(), dir.path());
     dir
 }
 
 /// The model file edited in a copy of `examples`.
-fn model_file(dir: &TempDir) -> PathBuf {
+pub(crate) fn model_file(dir: &TempDir) -> PathBuf {
     dir.path().join("annuaire/annuaire.model.json")
 }
 
@@ -47,7 +47,7 @@ fn unfold(state: &mut AppState, label: &str) {
 }
 
 /// Clicks on the node `label` of the tree: the form shows its object.
-fn select(state: &mut AppState, label: &str) {
+pub(crate) fn select(state: &mut AppState, label: &str) {
     let row = row(state, label);
     tree_intent(
         state,
@@ -175,19 +175,19 @@ fn text(text: &str) -> FieldValue {
 }
 
 /// The attribute `name` of the class `class` of the metamodel, inherited ones included.
-fn attr(state: &AppState, class: &str, name: &str) -> AttrId {
+pub(crate) fn attr(state: &AppState, class: &str, name: &str) -> AttrId {
     let model = state.app.as_ref().expect("app").context.document().model();
     let class = model.class_id(class).expect(class);
     model.class(class).attribute(name).expect(name)
 }
 
-fn form_intent(state: &mut AppState, intent: FormIntent) {
+pub(crate) fn form_intent(state: &mut AppState, intent: FormIntent) {
     state.dispatch(Intent::form(FORM, intent));
     state.prepare();
 }
 
 /// Types `text` in the field of the attribute `attr`, then leaves the field.
-fn type_and_leave(state: &mut AppState, attr: AttrId, text: &str) {
+pub(crate) fn type_and_leave(state: &mut AppState, attr: AttrId, text: &str) {
     form_intent(
         state,
         FormIntent::Type {
@@ -239,7 +239,7 @@ fn source_outside_the_folder_of_the_application() {
     };
     assert_eq!(source.id, "modele");
     assert_eq!(
-        std::fs::canonicalize(&source.file).expect("file"),
+        std::fs::canonicalize(source.location.as_deref().expect("file")).expect("file"),
         std::fs::canonicalize(examples().join("annuaire/annuaire.model.json")).expect("file")
     );
     assert!(matches!(source.status, SourceStatus::Loaded { .. }));
@@ -819,7 +819,7 @@ fn reference_in(file: &Path, class: &str, name: &str) -> serde_json::Value {
 }
 
 /// Selects `label`, gives its name `name`, applies.
-fn rename(state: &mut AppState, label: &str, class: &str, name: &str) {
+pub(crate) fn rename(state: &mut AppState, label: &str, class: &str, name: &str) {
     select(state, label);
     let attr = attr(state, class, "name");
     type_and_leave(state, attr, name);
@@ -1233,7 +1233,7 @@ fn class_with_an_invalid_name() {
         marked(&state),
         [
             "Espace de travail",
-            "Modèle",
+            "* Modèle",
             "Package : annuaire",
             "Classe : 2Personne"
         ]
@@ -1241,7 +1241,7 @@ fn class_with_an_invalid_name() {
     toggle(&mut state, "Package : annuaire");
     assert_eq!(
         marked(&state),
-        ["Espace de travail", "Modèle", "Package : annuaire"]
+        ["Espace de travail", "* Modèle", "Package : annuaire"]
     );
     toggle(&mut state, "Package : annuaire");
     rename(&mut state, "Classe : 2Personne", "Class", "Personne");
@@ -1293,7 +1293,7 @@ fn attribute_with_an_invalid_name() {
         marked(&state),
         [
             "Espace de travail",
-            "Modèle",
+            "* Modèle",
             "Package : annuaire",
             "Classe : Personne",
             "Attribut pré nom : String"
@@ -1465,7 +1465,7 @@ fn class_super_class_of_itself() {
         marked(&state),
         [
             "Espace de travail",
-            "Modèle",
+            "* Modèle",
             "Package : annuaire",
             "Classe : Personne"
         ]
@@ -1559,7 +1559,7 @@ fn optional_identifier() {
         marked_with(&state, Severity::Warning),
         [
             "Espace de travail",
-            "Modèle",
+            "* Modèle",
             "Package : annuaire",
             "Classe : Personne",
             "Attribut prenom : String"
@@ -1586,7 +1586,7 @@ fn most_severe_wins() {
         marked(&state),
         [
             "Espace de travail",
-            "Modèle",
+            "* Modèle",
             "Package : annuaire",
             "Classe : 2Personne"
         ]
@@ -1686,7 +1686,8 @@ fn severity_changed() {
 // --- Menu bar ---
 
 /// Scenarios "Barre de l'éditeur de modèles", "Séparateur du menu Fichier de l'éditeur"
-/// (`menus`) and "Langues placées par l'éditeur" (`ui-language`).
+/// (`menus`), "Langues placées par l'éditeur" (`ui-language`) and "Entrées actives à
+/// l'ouverture" (`model-editor`).
 #[test]
 fn menu_bar_of_the_editor() {
     let state = open_editor();
@@ -1695,7 +1696,12 @@ fn menu_bar_of_the_editor() {
         outline(&bar),
         [
             "Fichier",
+            "  Nouveau modèle (Ctrl+N)",
+            "  Ouvrir un modèle… (Ctrl+O)",
+            "  Recharger le modèle",
+            "  ---",
             "  Enregistrer (Ctrl+S) [off]",
+            "  Enregistrer sous… (Ctrl+Maj+S)",
             "  ---",
             "  Quitter",
             "Affichage",
@@ -1705,6 +1711,10 @@ fn menu_bar_of_the_editor() {
         ]
     );
     assert_eq!(entry_intent(&bar, "Enregistrer"), Intent::Save);
+    assert_eq!(
+        entry_intent(&bar, "Ouvrir un modèle…"),
+        Intent::window_action("ouvrir-modele")
+    );
     assert_eq!(
         entry_intent(&bar, "English"),
         Intent::SetLanguage("en".to_owned())
@@ -1717,10 +1727,15 @@ fn menu_bar_in_english() {
     let mut state = open_editor();
     state.dispatch(Intent::SetLanguage("en".to_owned()));
     assert_eq!(
-        outline(&state.menu_bar().expect("menu"))[..6],
+        outline(&state.menu_bar().expect("menu"))[..11],
         [
             "File",
+            "  New model (Ctrl+N)",
+            "  Open a model… (Ctrl+O)",
+            "  Reload the model",
+            "  ---",
             "  Save (Ctrl+S) [off]",
+            "  Save as… (Ctrl+Shift+S)",
             "  ---",
             "  Quit",
             "View",
@@ -1730,7 +1745,7 @@ fn menu_bar_in_english() {
 }
 
 /// The `app.json` of a copy of `examples`, changed by `edit`.
-fn edit_editor(dir: &TempDir, edit: impl FnOnce(&mut serde_json::Value)) -> PathBuf {
+pub(crate) fn edit_editor(dir: &TempDir, edit: impl FnOnce(&mut serde_json::Value)) -> PathBuf {
     let path = dir.path().join("model-editor/app.json");
     let mut app: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("JSON");

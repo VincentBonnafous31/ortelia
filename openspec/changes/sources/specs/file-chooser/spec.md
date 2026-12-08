@@ -1,0 +1,52 @@
+## Purpose
+
+Demander à l'utilisateur un fichier à ouvrir ou à enregistrer par la boîte de choix du système, la demande venant de la présentation et la réponse revenant par une intention, pour que la logique se teste sans boîte.
+
+## ADDED Requirements
+
+### Requirement: Demande de fichier
+La présentation SHALL émettre une demande de fichier, à ouvrir ou à enregistrer, avec un filtre (un nom dans la langue courante et des extensions), un dossier de départ et, pour enregistrer, un nom de départ. Une seule demande SHALL être en attente à la fois.
+
+#### Scenario: Demande d'Ouvrir un modèle
+- **WHEN** l'éditeur de modèles est ouvert en français, et qu'on choisit Ouvrir un modèle…
+- **THEN** la présentation demande un fichier à ouvrir, de filtre `Fichiers JSON` (`json`), qui part du dossier `examples/annuaire`
+
+#### Scenario: Demande d'Enregistrer sous
+- **WHEN** dans l'éditeur, on choisit Enregistrer sous…
+- **THEN** la présentation demande un fichier où enregistrer, de filtre `Fichiers JSON`, qui part du dossier `examples/annuaire` et du nom `annuaire.model.json`
+
+### Requirement: Demande en attente comme une boîte
+Tant qu'une demande de fichier attend sa réponse, aucune action, aucun raccourci et aucune autre boîte SHALL NOT agir, comme pendant une boîte.
+
+#### Scenario: Raccourci pendant la demande
+- **WHEN** une demande de l'éditeur attend sa réponse, et qu'on tape Ctrl+N
+- **THEN** rien ne se passe
+
+### Requirement: Réponse à une demande de fichier
+La réponse SHALL être le chemin choisi, ou l'annulation. Elle met fin à la demande. Une réponse sans demande en attente SHALL être ignorée.
+
+#### Scenario: Réponse sans demande
+- **WHEN** l'éditeur reçoit un chemin choisi sans demande en attente
+- **THEN** rien ne change
+
+### Requirement: Boîte de choix du système
+L'interface SHALL ouvrir, pour chaque demande, la boîte de choix de fichier du système, attachée à la fenêtre, sans bloquer le dessin de la fenêtre, puis rendre sa réponse. Sous Linux, sans portail du bureau ni `zenity`, aucune boîte ne s'ouvre et la réponse est l'annulation.
+
+#### Scenario: Demande ouverte une fois
+- **WHEN** dans un test sans écran, la présentation a une demande en attente pendant plusieurs images
+- **THEN** l'interface ne demande la boîte qu'une fois
+
+#### Scenario: Réponse traduite en intention
+- **WHEN** dans un test sans écran, la boîte (remplacée par le test) rend un chemin
+- **THEN** l'interface émet l'intention du chemin choisi
+
+#### Scenario: Annulation traduite en intention
+- **WHEN** dans un test sans écran, la boîte (remplacée par le test) est annulée
+- **THEN** l'interface émet l'intention de l'annulation
+
+### Requirement: Fermeture pendant une demande
+Une demande de fermeture de la fenêtre pendant une demande de fichier SHALL abandonner la demande, puis être traitée comme sans elle (voir `unsaved-changes`). La réponse qui arrive ensuite SHALL être ignorée.
+
+#### Scenario: Fermeture pendant Enregistrer sous
+- **WHEN** dans l'éditeur modifié, une demande d'Enregistrer sous attend sa réponse, et la fenêtre reçoit une demande de fermeture
+- **THEN** la boîte des modifications non enregistrées s'ouvre, et un chemin rendu ensuite n'écrit rien

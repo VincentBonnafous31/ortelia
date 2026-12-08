@@ -21,7 +21,7 @@ use ortelia_config::{
 
 use crate::actions::Action;
 use crate::labels::LabelLookup;
-use crate::{AppState, Intent, UiTexts, language};
+use crate::{AppState, Intent, OpenedApp, UiTexts, language, sources};
 
 // The keys of the labels of the menus of the default menu bar, texts of Ortelia. `app.json`
 // cannot hold them: its keys never start with `#`.
@@ -262,7 +262,13 @@ fn intent_of(action: &CheckedAction, view: Option<&str>) -> Intent {
     match action.kind {
         CheckedActionKind::SaveAll => Intent::Save,
         CheckedActionKind::Quit => Intent::RequestClose,
-        CheckedActionKind::Create { .. } | CheckedActionKind::Delete { .. } => {
+        // An action on a source it names acts on no widget.
+        CheckedActionKind::Source {
+            source: Some(_), ..
+        } => Intent::window_action(&action.id),
+        CheckedActionKind::Create { .. }
+        | CheckedActionKind::Delete { .. }
+        | CheckedActionKind::Source { source: None, .. } => {
             Intent::action(view.unwrap_or_default(), &action.id)
         }
     }
@@ -284,13 +290,20 @@ fn tidy(nodes: Vec<MenuNode<'_>>) -> Vec<MenuNode<'_>> {
     tidied
 }
 
-/// Whether an action of the window applies: `SaveAll` while the application has unsaved
-/// changes, `Quit` always. An action of a widget never applies outside its widget.
-pub(crate) fn window_action_applies(kind: CheckedActionKind, modified: bool) -> bool {
+/// Whether an action of the window applies in `app`: `SaveAll` while the application has
+/// unsaved changes, `Quit` always, an action on the source it names as the state of the source
+/// allows (see `sources::applies`). An action of a widget never applies outside its widget.
+pub(crate) fn window_action_applies(kind: CheckedActionKind, app: &OpenedApp) -> bool {
     match kind {
-        CheckedActionKind::SaveAll => modified,
+        CheckedActionKind::SaveAll => app.is_modified(),
         CheckedActionKind::Quit => true,
-        CheckedActionKind::Create { .. } | CheckedActionKind::Delete { .. } => false,
+        CheckedActionKind::Source {
+            op,
+            source: Some(source),
+        } => sources::applies(op, source, &app.context, &app.modified),
+        CheckedActionKind::Create { .. }
+        | CheckedActionKind::Delete { .. }
+        | CheckedActionKind::Source { source: None, .. } => false,
     }
 }
 
@@ -323,8 +336,7 @@ impl AppState {
     pub fn menu_bar(&self) -> Option<Vec<MenuNode<'_>>> {
         let app = self.app.as_ref()?;
         let builder = self.node_builder(true)?;
-        let modified = app.modified;
-        let applies = move |kind| window_action_applies(kind, modified);
+        let applies = |kind| window_action_applies(kind, app);
         let mut menus = builder.build(&app.menu_bar, None, false, &applies);
         for menu in &mut menus {
             if let MenuNode::Menu { enabled, .. } = menu {
@@ -349,7 +361,7 @@ impl AppState {
         let mut shortcuts: Vec<WindowShortcut> = app
             .actions
             .iter()
-            .filter(|action| action.cited && window_action_applies(action.def.kind, app.modified))
+            .filter(|action| action.cited && window_action_applies(action.def.kind, app))
             .filter_map(|action| {
                 let shortcut = action.def.shortcut?;
                 (!typing || shortcut.ctrl || shortcut.alt).then(|| WindowShortcut {

@@ -29,13 +29,13 @@ const MODEL: &str = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p",
 /// The application: the sources `types` (read-only if `read_only`), `items` and `config`.
 fn links_app(types: &str, items: &str, read_only: bool) -> TempDir {
     let app = format!(
-        r#"{{ "formatVersion": "0.17", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.18", "id": "test", "name": "Test", "languages": ["fr"],
              "model": {{ "files": ["links.model.json"], "root": "Root" }},
              "sources": [
-                 {{ "id": "types", "format": "json", "file": "types.json", "target": "/types",
+                 {{ "_type_": "File", "id": "types", "format": "json", "file": "types.json", "target": "/types",
                     "readOnly": {read_only} }},
-                 {{ "id": "items", "format": "json", "file": "items.json", "target": "/items" }},
-                 {{ "id": "config", "format": "json", "file": "config.json", "target": "/config" }} ],
+                 {{ "_type_": "File", "id": "items", "format": "json", "file": "items.json", "target": "/items" }},
+                 {{ "_type_": "File", "id": "config", "format": "json", "file": "config.json", "target": "/config" }} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
                  "widget": {{ "_type_": "Table", "data": "/items" }} }} }} }}"#
     );
@@ -344,4 +344,48 @@ fn entry_removed_in_another_source() {
   }
 ]"#;
     assert_eq!(written.trim_end(), expected);
+}
+
+/// Scenario "Types de base relus" (`data-sources`), in small: reloading the types, in read-only
+/// mode, gives new objects; the items designate them again at the end of the transaction, and
+/// their source is not modified.
+#[test]
+fn references_resolved_again_after_a_reload() {
+    let _lock = lock();
+    let items = r#"[ { "code": "a", "type": "String", "uses": [ "Texte" ] } ]"#;
+    let dir = links_app(
+        r#"[ { "name": "String" }, { "name": "Texte" } ]"#,
+        items,
+        true,
+    );
+    let mut context = open(&dir);
+    let old_types = children(
+        context.document().store(),
+        context.document().root(),
+        "types",
+    )
+    .to_vec();
+    assert_eq!(context.reload_source(0).expect("reload"), 2);
+    let store = context.document().store();
+    let root = context.document().root();
+    let types = children(store, root, "types");
+    assert!(old_types.iter().all(|&t| !store.is_alive(t)));
+    let item = children(store, root, "items")[0];
+    let reference = |name| {
+        store
+            .model()
+            .class(store.class_of(item))
+            .reference(name)
+            .expect(name)
+    };
+    assert_eq!(
+        store.link(item, reference("type")),
+        Some(LinkRef::Object(types[0]))
+    );
+    assert_eq!(
+        store.links(item, reference("uses")),
+        [LinkRef::Object(types[1])]
+    );
+    assert_eq!(store.unresolved_count(), 0);
+    assert!(context.modified_sources().is_empty());
 }

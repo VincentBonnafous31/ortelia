@@ -339,6 +339,11 @@ impl ToUserMessage for ConfigError {
             ConfigError::UnknownActionClass { action, class } => m("config-unknown-action-class")
                 .text("action", action)
                 .text("class", class),
+            ConfigError::UnknownActionSource { action, source } => {
+                m("config-unknown-action-source")
+                    .text("action", action)
+                    .text("source", source)
+            }
             ConfigError::UnknownActionReference {
                 action,
                 class,
@@ -724,6 +729,10 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigError::UnknownActionClass {
             action: s("ajouter-personne"),
             class: s("Anuaire"),
+        },
+        ConfigError::UnknownActionSource {
+            action: s("ouvrir-modele"),
+            source: s("modeles"),
         },
         ConfigError::UnknownActionReference {
             action: s("a"),

@@ -526,6 +526,49 @@ impl Edit<'_> {
         });
         Ok(())
     }
+
+    /// Empties a branch, as a new source starts it, and records a single [`Change::Replaced`]:
+    /// a list is left without object; a single reference or the root get a new head object, of
+    /// the class of the reference or of the root, with its default values
+    /// ([`Edit::set_defaults`]). A single reference whose class is abstract is left empty: which
+    /// subclass to create is not known. Returns the new head, if any.
+    ///
+    /// As for [`Edit::replace`], the old objects are deleted with their descendants, and the
+    /// links to them become unresolved references.
+    pub fn reset(&mut self, target: Target) -> Option<ObjectId> {
+        // A shared pointer to the model, read while the store changes.
+        let model = Arc::clone(self.document.store.model_arc());
+        let root = self.document.root();
+        let store = &mut self.document.store;
+        let head = match target {
+            Target::Root => {
+                let class = store.class_of(root);
+                let head = store
+                    .create_head(class, class)
+                    .expect("the root of a document is of a concrete class");
+                store.replace_root(head);
+                Some(head)
+            }
+            Target::Reference { parent, reference } => {
+                store.clear_reference(parent, reference);
+                let def = model.reference(reference);
+                let class = def.target();
+                (!def.is_many() && !model.class(class).is_abstract()).then(|| {
+                    store
+                        .create_child(parent, reference, Position::End, class)
+                        .expect("an empty single reference takes an object of its class")
+                })
+            }
+        };
+        self.changes.push(Change::Replaced {
+            target,
+            objects: head.into_iter().collect(),
+        });
+        if let Some(head) = head {
+            self.set_defaults(head);
+        }
+        head
+    }
 }
 
 /// Why a fragment cannot replace the content of a branch. The document is left unchanged.

@@ -64,6 +64,15 @@ impl Selected<'_> {
         }
     }
 
+    /// The objects, in no order, without copy.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = ObjectId> + '_ {
+        let (set, one) = match self {
+            Selected::Set(set) => (Some(*set), None),
+            Selected::One(one) => (None, Some(*one)),
+        };
+        set.into_iter().flatten().copied().chain(one)
+    }
+
     /// The objects, in no order.
     pub(crate) fn objects(&self) -> Vec<ObjectId> {
         match self {

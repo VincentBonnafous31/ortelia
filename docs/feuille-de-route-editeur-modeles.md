@@ -11,7 +11,7 @@ Ses données sont des fichiers de modèle ; son modèle est le métamodèle (`ex
 | 9 | Lisibilité de l'arbre et du formulaire (terminé) | icônes, au début du second changement (`docs/essais/icones.md`) |
 | 10 | Références non contenantes (terminé) | — |
 | 11 | Validation et contraintes (terminé) | — |
-| 12 | Sources, menus et fichiers (en cours : `menus`, `valeurs-par-defaut` et l'essai de la boîte de choix de fichier faits) | boîte de choix de fichier, avant le changement `sources` (`docs/essais/boite-fichier.md`) |
+| 12 | Sources, menus et fichiers (terminé) | boîte de choix de fichier, avant le changement `sources` (`docs/essais/boite-fichier.md`) |
 
 Le métamodèle se compile et lit les fichiers de modèle comme des données depuis l'incrément 7 (`feuille-de-route.md`).
 
@@ -171,6 +171,8 @@ Quatre changements OpenSpec, dans cet ordre :
 1. `menus` (`app.json` au format 0.17, fait le 2026-12-08) : entrées de menu `Menu`, `Item`, `Separator` et `Languages` pour la barre de menus, le bandeau d'une table et les menus contextuels ; actions `SaveAll` et `Quit` ; menu par défaut identique à celui d'aujourd'hui ; `Ctrl+S` libre, raccourcis des actions de la fenêtre uniques ; les deux exemples réécrits, l'éditeur avec sa barre déclarée et le sous-menu « Nouveau » de ses créations ;
 2. `valeurs-par-defaut` (fait le 2026-12-08) : `defaultValue` lue et vérifiée à la compilation du modèle (type et facettes), posée par l'action `Create` dans la transaction de la création, version de format par défaut d'un nouveau modèle ; formats inchangés ;
 3. essai de la boîte de choix de fichier (`docs/essais/boite-fichier.md`, fait le 2026-12-08) : `rfd` 0.18 retenu (portail XDG, repli `zenity`, aucun paquet système à la compilation), boîte de l'Explorateur sous Windows, `zenity` dans WSLg, appel asynchrone attaché à la fenêtre ; le repli egui n'est pas nécessaire ;
-4. `sources` (`app.json` au format 0.18) : source `File` polymorphe, état d'exécution, actions de source, demande d'enregistrement par source, emplacement dans l'état de session, `*` dans l'arbre ; menu « Fichier » de l'éditeur.
+4. `sources` (`app.json` au format 0.18, fait le 2026-12-08) : source `File` polymorphe, état d'exécution, actions de source, demande d'enregistrement par source, emplacement dans l'état de session, `*` dans l'arbre ; menu « Fichier » de l'éditeur.
 
 **Fini quand** : dans l'éditeur, « Fichier > Nouveau modèle », le modèle de l'annuaire construit de zéro sans problème de validation, puis « Enregistrer sous » : le fichier obtenu est utilisé tel quel par l'application 1 (boucle complète). Le `*` du nœud du modèle et l'état des entrées du menu suivent les modifications.
+
+**Rempli** (tests sans écran) : dans l'éditeur, Nouveau modèle, un package et une classe créés et nommés, puis Enregistrer sous donnent un fichier qui se compile comme modèle ; le modèle de l'annuaire, ouvert par Ouvrir un modèle… et enregistré sous un autre nom, est lu tel quel par l'annuaire, avec ses dix personnes ; le `*` du modèle dans l'arbre et l'état des entrées du menu « Fichier » suivent les modifications (`sources`). `app.json` passe au format 0.18. L'incrément 12 est terminé, et avec lui l'application 2.

@@ -24,6 +24,7 @@ mod object_label;
 mod selection;
 pub mod session;
 mod shown;
+mod sources;
 pub mod table;
 mod texts;
 pub mod tree;
@@ -32,10 +33,10 @@ mod validation;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use ortelia_config::{MAX_WINDOW_SIZE, MIN_WINDOW_SIZE};
+use ortelia_config::{MAX_WINDOW_SIZE, MIN_WINDOW_SIZE, SourceOp};
 use ortelia_model::message::{ToUserMessage, UserMessage};
 use ortelia_model::metamodel::Model;
-use ortelia_service::app::{AppContext, OpenError, SaveError, SourceError, SourceStatus};
+use ortelia_service::app::{AppContext, OpenError, SaveError, SourceLocation, SourceStatus};
 
 pub use actions::ActionShortcut;
 pub use broker::{Event, EventKind};
@@ -48,6 +49,7 @@ pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};
 pub use layout::{LayoutNode, SplitNode, ViewNode};
 pub use menu::{MenuNode, WindowShortcut};
+pub use sources::{FileMode, FileRequest};
 // Re-exported, so that the user interfaces need not depend on `ortelia-config` nor on
 // `ortelia-model`.
 pub use object_icon::ObjectIcon;
@@ -66,7 +68,9 @@ use broker::Broker;
 use labels::LabelLookup;
 use language::Initial;
 use layout::ViewContent;
-use session::{ContainerSession, SessionFile, SplitSession, ViewSession, WindowSession};
+use session::{
+    ContainerSession, SessionFile, SourceSession, SplitSession, ViewSession, WindowSession,
+};
 pub use texts::TextLanguage;
 use texts::{Catalog, Message};
 use validation::ValidationState;
@@ -145,6 +149,13 @@ pub struct UiTexts {
     pub button_delete_keep: String,
     /// The title of the dialog of the validation errors.
     pub title_validation: String,
+    /// The title of the dialog « Enregistrer les modifications ? », before an operation that
+    /// replaces the branch of a modified source.
+    pub title_save_source_first: String,
+    /// The title of the dialog of a file that Ouvrir or Recharger could not read.
+    pub title_source_open_failed: String,
+    /// The name of the filter of the file chooser for the JSON files.
+    pub filter_json: String,
 }
 
 impl UiTexts {
@@ -185,6 +196,9 @@ impl UiTexts {
             button_delete_clear: text(Message::DeleteClearButton),
             button_delete_keep: text(Message::DeleteKeepButton),
             title_validation: text(Message::ValidationTitle),
+            title_save_source_first: text(Message::SaveSourceFirst),
+            title_source_open_failed: text(Message::SourceOpenFailed),
+            filter_json: text(Message::JsonFiles),
         }
     }
 }
@@ -233,6 +247,17 @@ pub enum Intent {
     /// designate the deleted objects, Supprimer et vider les références or Supprimer et garder les
     /// identifiants. Annuler is [`Intent::CloseDialog`].
     ConfirmDelete(LinkFate),
+    /// Runs the action of the window `action` (its identifier): an action on the source it
+    /// names, from an entry or a shortcut. Nothing over a dialog, nor if it does not apply.
+    WindowAction { action: String },
+    /// The answer Enregistrer of the dialog « Enregistrer les modifications ? »: the source is
+    /// saved, then the operation that waited is done. Annuler is [`Intent::CloseDialog`].
+    SaveSourceFirst,
+    /// The answer Ne pas enregistrer of that dialog: the operation is done without writing.
+    DiscardSourceChanges,
+    /// The answer of the dialog of the system to the file request `id`: the path chosen, or
+    /// `None` if it was cancelled.
+    FileChosen { id: u64, path: Option<PathBuf> },
 }
 
 /// What a deletion makes of the non-containment references that designate the deleted objects.
@@ -339,6 +364,13 @@ enum DialogKind {
     ConfirmDelete,
     /// The list of the validation problems of the document.
     Validation,
+    /// An operation that replaces the branch of a modified source asks first whether to save it.
+    SaveSourceFirst {
+        source: usize,
+        op: SourceOp,
+    },
+    /// A file that Ouvrir or Recharger could not read.
+    SourceOpenFailed,
 }
 
 /// The state of the application shown by the user interface.
@@ -385,6 +417,15 @@ pub struct AppState {
     /// language of the texts.
     pending_deletion: Option<actions::PendingDeletion>,
     deletion_lines: Vec<String>,
+    /// The lines of the dialogs of the sources (`SaveSourceFirst`, `SourceOpenFailed`), in
+    /// the language of the texts.
+    dialog_lines: Vec<String>,
+    /// The file that Ouvrir or Recharger could not read, for its dialog.
+    open_failure: Option<sources::OpenFailure>,
+    /// The file request that waits for its answer, and what waits with it.
+    waiting: Option<(FileRequest, sources::Pending)>,
+    /// The identifier of the last file request.
+    next_request: u64,
 }
 
 #[derive(Debug)]
@@ -405,12 +446,15 @@ struct OpenedApp {
     missing_labels: Vec<String>,
     /// The title of the window in the current language, without the asterisk.
     title: String,
-    /// `true` while a source has unsaved changes. Once modified, the application stays so until a
-    /// writing: a change brought back to its value still counts.
-    modified: bool,
-    /// The revision of the document at which `modified` was last computed false: the journal is
-    /// read again only for a new revision.
+    /// For each source, in the order of `sources`, `true` while it has unsaved changes. Once
+    /// modified, a source stays so until it is written, read again or emptied: a change brought
+    /// back to its value still counts.
+    modified: Vec<bool>,
+    /// The revision of the document at which `modified` was last computed: the journal is read
+    /// again only for a new revision, and only for the sources not modified yet.
     checked_at: u64,
+    /// The objects that hold the branch of a modified source, marked by the tree.
+    modified_holders: Vec<ObjectId>,
     /// The actions of `app.json`, by their index in `CheckedApp::actions`, then those of the
     /// default menu bar, with their texts.
     actions: Vec<actions::Action>,
@@ -431,7 +475,7 @@ impl AppState {
     /// Without session state nor languages of the system, the current language is the first of
     /// `languages`, whatever the computer: the tests do not depend on it.
     pub fn open(path: &Path) -> AppState {
-        AppState::open_in(path, None, &[])
+        AppState::open_in(path, None, &[], &[])
     }
 
     /// Opens the application of the `app.json` at `path` like [`AppState::open`], with its
@@ -446,7 +490,16 @@ impl AppState {
         let file = session::file_for(path);
         let saved = session::load(&file);
         let saved_language = saved.as_ref().and_then(|s| s.language.as_deref());
-        let mut state = AppState::open_in(path, saved_language, system);
+        // The locations of the sources, read in place of their `file`.
+        let locations: Vec<SourceLocation> = saved
+            .iter()
+            .flat_map(|s| &s.sources)
+            .map(|s| SourceLocation {
+                source: s.id.clone(),
+                file: s.file.clone(),
+            })
+            .collect();
+        let mut state = AppState::open_in(path, saved_language, system, &locations);
         if state.app.is_some() {
             if let Some(saved) = &saved {
                 state.restore(saved, &file);
@@ -456,9 +509,15 @@ impl AppState {
         state
     }
 
-    /// Opens the application at `path` in the language of `saved`, else of `system`.
-    fn open_in(path: &Path, saved: Option<&str>, system: &[String]) -> AppState {
-        match AppContext::open(path) {
+    /// Opens the application at `path` in the language of `saved`, else of `system`, its
+    /// sources read from `locations` when given there.
+    fn open_in(
+        path: &Path,
+        saved: Option<&str>,
+        system: &[String],
+        locations: &[SourceLocation],
+    ) -> AppState {
+        match AppContext::open_with(path, locations) {
             Ok(context) => {
                 let initial = language::initial(&context.app().languages, saved, system);
                 AppState::opened(context, initial)
@@ -539,7 +598,8 @@ impl AppState {
     }
 
     /// The session state of the application: the size of the window, kept within bounds, the
-    /// layout of each table, and the shares of each split. `None` if no application is open.
+    /// layout of each table, the shares of each split, and the locations of the sources that
+    /// differ from their `file`. `None` if no application is open.
     pub fn session(&self) -> Option<SessionFile> {
         let app = self.app.as_ref()?;
         let (width, height) = self.reported_window_size();
@@ -575,6 +635,28 @@ impl AppState {
                     split: Some(SplitSession {
                         weights: split.parts().to_vec(),
                     }),
+                })
+                .collect(),
+            sources: app
+                .context
+                .sources()
+                .iter()
+                .filter_map(|source| {
+                    let location = source.location.as_deref()?;
+                    let same = |default: &Path| match (
+                        std::fs::canonicalize(location),
+                        std::fs::canonicalize(default),
+                    ) {
+                        (Ok(a), Ok(b)) => a == b,
+                        _ => location == default,
+                    };
+                    if source.default_file.as_deref().is_some_and(same) {
+                        return None;
+                    }
+                    Some(SourceSession {
+                        id: source.id.clone(),
+                        file: std::path::absolute(location).unwrap_or_else(|_| location.to_owned()),
+                    })
                 })
                 .collect(),
         })
@@ -621,6 +703,7 @@ impl AppState {
         let (actions, menu_bar) = actions::Action::all(app, &mut lookup);
         let menu_labels = menu::menu_labels(app, &mut lookup);
         check_constraint_messages(model, &mut lookup);
+        check_source_labels(app, &mut lookup);
         let missing_labels = lookup.missing().to_vec();
 
         let window = &app.window;
@@ -633,6 +716,7 @@ impl AppState {
             .sources()
             .iter()
             .any(|s| matches!(s.status, SourceStatus::Failed(_)));
+        let source_count = context.sources().len();
         let text_language = TextLanguage::of(&initial.language);
         let mut validation = ValidationState::default();
         validation.refresh(context.document());
@@ -644,8 +728,9 @@ impl AppState {
             language: initial.language,
             missing_labels,
             title,
-            modified: false,
+            modified: vec![false; source_count],
             checked_at: 0,
+            modified_holders: Vec::new(),
             actions,
             menu_bar,
             menu_labels,
@@ -688,6 +773,10 @@ impl AppState {
             session_file: None,
             pending_deletion: None,
             deletion_lines: Vec::new(),
+            dialog_lines: Vec::new(),
+            open_failure: None,
+            waiting: None,
+            next_request: 0,
         };
         state.refresh_texts();
         state
@@ -703,6 +792,7 @@ impl AppState {
             actions::Action::retext(&mut app.actions, &self.catalog, language);
         }
         self.deletion_lines = self.deletion_text();
+        self.dialog_lines = self.source_dialog_text();
         self.render_validation();
         // Only the catalog is borrowed by the closure: the other fields stay free.
         let catalog = &self.catalog;
@@ -724,6 +814,12 @@ impl AppState {
         if let Some(app) = &self.app {
             let context = &app.context;
             warnings.extend(context.warnings().iter().map(|w| user(&w.user_message())));
+            warnings.extend(context.missing_files().iter().map(|missing| {
+                text(Message::SourceFileMissing {
+                    file: &missing.file.display().to_string(),
+                    source: &missing.source,
+                })
+            }));
             warnings.extend(app.missing_labels.iter().map(|key| {
                 text(Message::MissingLabel {
                     key,
@@ -731,23 +827,13 @@ impl AppState {
                 })
             }));
             for source in context.sources() {
-                let id = source.id.as_str();
-                let line = |detail: &str| text(Message::SourceLine { source: id, detail });
-                if let SourceStatus::Failed(error) = &source.status {
-                    source_errors.extend(
-                        error
-                            .user_messages(&source.file)
-                            .iter()
-                            .map(|m| line(&user(m))),
-                    );
-                    if let SourceError::Data(failure) = error
-                        && failure.error_count > failure.errors.len()
-                    {
-                        source_errors.push(text(Message::MoreErrors {
-                            source: id,
-                            count: failure.error_count - failure.errors.len(),
-                        }));
-                    }
+                // A source fails only reading a file, which it keeps as its location.
+                if let (SourceStatus::Failed(error), Some(file)) =
+                    (&source.status, &source.location)
+                {
+                    source_errors.extend(sources::error_lines(
+                        catalog, language, &source.id, error, file,
+                    ));
                 }
             }
         }
@@ -828,7 +914,7 @@ impl AppState {
     /// `true` while a dialog is shown over the window: one opened by the application, or that of
     /// a form that waits. The intents of the window (Save, the warnings) do nothing then.
     fn dialog_shown(&self) -> bool {
-        self.dialog.is_some() || self.waiting_form().is_some()
+        self.dialog.is_some() || self.waiting_form().is_some() || self.waiting.is_some()
     }
 
     /// What the window shows.
@@ -856,7 +942,8 @@ impl AppState {
             }
             ViewContent::Tree(tree) => ViewRef::Tree(
                 tree.read(app.context.document())
-                    .validation(&app.validation),
+                    .validation(&app.validation)
+                    .modified(&app.modified_holders),
             ),
             ViewContent::Empty => ViewRef::Empty,
         })
@@ -932,6 +1019,20 @@ impl AppState {
                     DialogButton::new(&texts.button_dont_save, Intent::Quit),
                     DialogButton::new(&texts.button_cancel, Intent::CloseDialog),
                 ],
+            ),
+            DialogKind::SaveSourceFirst { .. } => (
+                &texts.title_save_source_first,
+                &self.dialog_lines,
+                vec![
+                    DialogButton::new(&texts.button_save, Intent::SaveSourceFirst),
+                    DialogButton::new(&texts.button_dont_save, Intent::DiscardSourceChanges),
+                    DialogButton::new(&texts.button_cancel, Intent::CloseDialog),
+                ],
+            ),
+            DialogKind::SourceOpenFailed => (
+                &texts.title_source_open_failed,
+                &self.dialog_lines,
+                vec![DialogButton::new(&texts.button_close, Intent::CloseDialog)],
             ),
             DialogKind::ConfirmDelete => (&texts.title_delete, &self.deletion_lines, {
                 let clearable = self
@@ -1144,25 +1245,33 @@ impl AppState {
                     self.pending_deletion = None;
                     self.deletion_lines.clear();
                     self.validation_lines.clear();
+                    self.dialog_lines.clear();
+                    self.open_failure = None;
                 }
             }
             Intent::SetLanguage(language) => self.set_language(&language),
             Intent::Action { view, action } => self.run_action(&view, &action),
             Intent::ConfirmDelete(fate) => self.confirm_deletion(fate),
+            Intent::WindowAction { action } => self.run_window_action(&action),
+            Intent::SaveSourceFirst => self.save_source_first(),
+            Intent::DiscardSourceChanges => self.discard_source_changes(),
+            Intent::FileChosen { id, path } => self.file_chosen(id, path),
             Intent::Quit => self.quit_requested = true,
             Intent::Save => {
                 // Not over a dialog: the interface draws none of its entries then.
                 if !self.dialog_shown() {
-                    self.save(false);
+                    self.save_all(false);
                 }
             }
             Intent::SaveAndClose => {
                 if self.dialog == Some(DialogKind::UnsavedChanges) {
                     self.dialog = None;
-                    self.save(true);
+                    self.save_all(true);
                 }
             }
             Intent::RequestClose => {
+                // A file request that waits is given up, with what waited for it.
+                self.abandon_file_request();
                 if self.is_modified() {
                     // Over any other dialog but that of an opening that failed, which has no
                     // application, hence no change.
@@ -1183,63 +1292,54 @@ impl AppState {
     /// loaded source changed since it was read or last written. The unapplied copy of a form
     /// does not count: it is not in the document.
     pub fn is_modified(&self) -> bool {
-        self.app.as_ref().is_some_and(|app| app.modified)
+        self.app.as_ref().is_some_and(OpenedApp::is_modified)
     }
 
-    /// Computes again whether the application is modified, if it is not yet and the document
-    /// changed since the last time, and the title with it. At most once per intent and per
-    /// revision: the cost is that of the transactions since the last writing.
+    /// Computes again which sources are modified, among those that are not yet, if the document
+    /// changed since the last time; then the title and the marks of the tree. At most once per
+    /// intent and per revision: the cost is that of the transactions since the last writing of
+    /// each source not modified.
     fn refresh_modified(&mut self) {
         let Some(app) = &mut self.app else {
             return;
         };
         let revision = app.context.document().revision();
-        if app.modified || app.checked_at == revision {
+        if app.checked_at == revision {
             return;
         }
-        app.checked_at = revision;
-        if !app.context.modified_sources().is_empty() {
-            app.modified = true;
+        let checked = std::mem::replace(&mut app.checked_at, revision);
+        let mut changed = false;
+        for index in 0..app.modified.len() {
+            if !app.modified[index] && app.context.is_source_modified_since(index, checked) {
+                app.modified[index] = true;
+                changed = true;
+            }
+        }
+        // The holder of a list may have been replaced, though no source changed state.
+        let holders = sources::modified_holders(&app.context, &app.modified);
+        if changed || holders != app.modified_holders {
+            app.modified_holders = holders;
             self.refresh_title();
         }
+    }
+
+    /// A source changed state, written, read again or emptied: the title and the marks of the
+    /// tree follow.
+    fn modification_changed(&mut self) {
+        if let Some(app) = &mut self.app {
+            app.modified_holders = sources::modified_holders(&app.context, &app.modified);
+        }
+        self.refresh_title();
     }
 
     /// The title of the window: that of the application, preceded by `*` while it is modified.
     fn refresh_title(&mut self) {
         if let Some(app) = &self.app {
-            self.window.title = if app.modified {
+            self.window.title = if app.is_modified() {
                 format!("*{}", app.title)
             } else {
                 app.title.clone()
             };
-        }
-    }
-
-    /// Writes each modified source, in the order of `sources`, even after a failure. The
-    /// errors open the dialog of the failed writing, and the window stays open; otherwise, the
-    /// window closes if `close_after`.
-    fn save(&mut self, close_after: bool) {
-        let Some(app) = &mut self.app else {
-            return;
-        };
-        self.save_errors.clear();
-        self.save_lines.clear();
-        let errors: Vec<SaveError> = app
-            .context
-            .modified_sources()
-            .into_iter()
-            .filter_map(|index| app.context.save(index).err())
-            .collect();
-        // Still modified if a writing failed.
-        app.modified = !app.context.modified_sources().is_empty();
-        app.checked_at = app.context.document().revision();
-        self.refresh_title();
-        if errors.is_empty() {
-            self.quit_requested |= close_after;
-        } else {
-            self.save_errors = errors;
-            self.refresh_texts();
-            self.dialog = Some(DialogKind::SaveFailed);
         }
     }
 
@@ -1271,6 +1371,7 @@ impl AppState {
         actions::Action::relabel(&mut opened.actions, app, &opened.menu_bar, &mut lookup);
         opened.menu_labels = menu::menu_labels(app, &mut lookup);
         check_constraint_messages(model, &mut lookup);
+        check_source_labels(app, &mut lookup);
         // The missing labels of the new language replace those of the previous one.
         opened.missing_labels = lookup.missing().to_vec();
         self.text_language = TextLanguage::of(language);
@@ -1307,6 +1408,14 @@ fn bounded_window_size(size: f32) -> f32 {
 /// is reported when the application opens or changes language, and not at the first problem.
 fn check_constraint_messages(model: &Model, lookup: &mut LabelLookup<'_>) {
     for key in model.constraints().iter().filter_map(|c| c.message()) {
+        lookup.key(key);
+    }
+}
+
+/// Looks up the label of each source that declares one, so that a missing one is reported when
+/// the application opens or changes language, and not at the first dialog that names it.
+fn check_source_labels(app: &ortelia_config::CheckedApp, lookup: &mut LabelLookup<'_>) {
+    for key in app.sources.iter().filter_map(|s| s.label.as_deref()) {
         lookup.key(key);
     }
 }

@@ -165,35 +165,56 @@
       ]
     },
     "SourceDef": {
-      "description": "A source of data: a file that fills a branch of the data.",
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "format": {
-          "$ref": "#/definitions/SourceFormat"
-        },
-        "file": {
-          "description": "The data file, relative to the folder of `app.json`.",
-          "type": "string"
-        },
-        "target": {
-          "description": "The branch it fills: `/` for the root, or `/r1/…/rn`, names of containment references.",
-          "type": "string"
-        },
-        "readOnly": {
-          "description": "`true` if the source is only read: never written, its objects cannot be modified.",
-          "type": "boolean",
-          "default": false
+      "description": "A source of data, chosen by `_type_` after the way it is reached: it fills a branch of the\ndata. `File` is the only kind.",
+      "oneOf": [
+        {
+          "description": "A file, read when the application opens and written by the actions that save.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "File"
+            },
+            "id": {
+              "type": "string"
+            },
+            "format": {
+              "$ref": "#/definitions/SourceFormat"
+            },
+            "file": {
+              "description": "The file opened when the application starts, relative to the folder of `app.json`.\nWithout it, the source starts empty.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "label": {
+              "description": "The key of the label that names the source in the dialogs; without it, the source is\nnamed by its identifier.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "target": {
+              "description": "The branch it fills: `/` for the root, or `/r1/…/rn`, names of containment references.",
+              "type": "string"
+            },
+            "readOnly": {
+              "description": "`true` if the source is only read: never written, its objects cannot be modified.",
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "id",
+            "format",
+            "target"
+          ]
         }
-      },
-      "additionalProperties": false,
-      "required": [
-        "id",
-        "format",
-        "file",
-        "target"
       ]
     },
     "SourceFormat": {
@@ -308,6 +329,221 @@
             "_type_",
             "id",
             "label"
+          ]
+        },
+        {
+          "description": "Empties the branch of a source, which loses its location.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "NewSource"
+            },
+            "id": {
+              "description": "The identifier of the action, unique among the actions, cited by the menus.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The key of the label of the action (in `labels`). By default, a text of Ortelia:\n« Nouveau », « Ouvrir… », « Recharger », « Enregistrer » or « Enregistrer sous… ».",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "shortcut": {
+              "description": "The keyboard shortcut, as for the other actions.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "source": {
+              "description": "The identifier of the source it acts on. With it, the action is an action of the window,\nwhich the menu bar may cite and whose shortcut acts everywhere; without it, the source\nis that of the objects selected in the widget that proposes the action.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "id"
+          ]
+        },
+        {
+          "description": "Reads into the branch of a source a file chosen in a dialog.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "OpenSource"
+            },
+            "id": {
+              "description": "The identifier of the action, unique among the actions, cited by the menus.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The key of the label of the action (in `labels`). By default, a text of Ortelia:\n« Nouveau », « Ouvrir… », « Recharger », « Enregistrer » or « Enregistrer sous… ».",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "shortcut": {
+              "description": "The keyboard shortcut, as for the other actions.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "source": {
+              "description": "The identifier of the source it acts on. With it, the action is an action of the window,\nwhich the menu bar may cite and whose shortcut acts everywhere; without it, the source\nis that of the objects selected in the widget that proposes the action.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "id"
+          ]
+        },
+        {
+          "description": "Reads again the location of a source.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "ReloadSource"
+            },
+            "id": {
+              "description": "The identifier of the action, unique among the actions, cited by the menus.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The key of the label of the action (in `labels`). By default, a text of Ortelia:\n« Nouveau », « Ouvrir… », « Recharger », « Enregistrer » or « Enregistrer sous… ».",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "shortcut": {
+              "description": "The keyboard shortcut, as for the other actions.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "source": {
+              "description": "The identifier of the source it acts on. With it, the action is an action of the window,\nwhich the menu bar may cite and whose shortcut acts everywhere; without it, the source\nis that of the objects selected in the widget that proposes the action.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "id"
+          ]
+        },
+        {
+          "description": "Writes a source to its location, or asks for one if it has none.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "SaveSource"
+            },
+            "id": {
+              "description": "The identifier of the action, unique among the actions, cited by the menus.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The key of the label of the action (in `labels`). By default, a text of Ortelia:\n« Nouveau », « Ouvrir… », « Recharger », « Enregistrer » or « Enregistrer sous… ».",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "shortcut": {
+              "description": "The keyboard shortcut, as for the other actions.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "source": {
+              "description": "The identifier of the source it acts on. With it, the action is an action of the window,\nwhich the menu bar may cite and whose shortcut acts everywhere; without it, the source\nis that of the objects selected in the widget that proposes the action.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "id"
+          ]
+        },
+        {
+          "description": "Writes a source to a file chosen in a dialog, which becomes its location.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "SaveSourceAs"
+            },
+            "id": {
+              "description": "The identifier of the action, unique among the actions, cited by the menus.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The key of the label of the action (in `labels`). By default, a text of Ortelia:\n« Nouveau », « Ouvrir… », « Recharger », « Enregistrer » or « Enregistrer sous… ».",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "shortcut": {
+              "description": "The keyboard shortcut, as for the other actions.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "source": {
+              "description": "The identifier of the source it acts on. With it, the action is an action of the window,\nwhich the menu bar may cite and whose shortcut acts everywhere; without it, the source\nis that of the objects selected in the widget that proposes the action.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "id"
           ]
         },
         {
