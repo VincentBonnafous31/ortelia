@@ -63,7 +63,7 @@ Le système SHALL signaler, par un problème de sévérité `ERROR` sur l'objet,
 - **THEN** la validation donne un problème sur la propriété `type` de la référence `personnes`, qui cite `Personne`
 
 ### Requirement: Forme d'un problème
-Chaque problème SHALL donner son objet, sa propriété, sa position dans une liste, son genre de règle, sa sévérité (`ERROR`, `WARNING` ou `INFO`) et un message par identifiant et paramètres, rendu dans la langue courante à l'affichage. Les problèmes SHALL être rangés dans l'ordre du document (parcours en profondeur depuis la racine), puis dans l'ordre des propriétés de la classe.
+Chaque problème SHALL donner son objet, sa propriété (facultative), sa position dans une liste, son genre de règle, sa sévérité (`ERROR`, `WARNING` ou `INFO`) et un message par identifiant et paramètres, rendu dans la langue courante à l'affichage. Les problèmes SHALL être rangés dans l'ordre du document (parcours en profondeur depuis la racine), puis dans l'ordre des propriétés de la classe, les contraintes après les règles intégrées.
 
 #### Scenario: Ordre du document
 - **WHEN** dans une copie de l'annuaire, la troisième puis la première personne n'ont pas de `nom`
@@ -72,6 +72,10 @@ Chaque problème SHALL donner son objet, sa propriété, sa position dans une li
 #### Scenario: Message dans la langue courante
 - **WHEN** la validation signale le `nom` absent d'une personne, puis la langue courante passe de `fr` à `en`
 - **THEN** le même problème est rendu en français, puis en anglais, sans nouvelle validation
+
+#### Scenario: Règle intégrée avant une contrainte
+- **WHEN** dans l'éditeur, une classe a un nom invalide et pour super-classe elle-même
+- **THEN** son problème de motif sur `name` vient avant son problème `cycleHeritage`
 
 ### Requirement: Validation à chaque révision
 La présentation SHALL valider le document à l'ouverture de l'application, puis chaque fois que sa révision a changé. Les problèmes SHALL correspondre à la révision courante : un problème corrigé disparaît, un problème apparu en session est signalé.
@@ -85,7 +89,7 @@ La présentation SHALL valider le document à l'ouverture de l'application, puis
 - **THEN** le document n'est validé qu'une fois
 
 ### Requirement: Validation de la copie de travail
-Les règles propres à un objet (valeur obligatoire, facettes) SHALL être évaluées aussi sur la copie de travail d'un formulaire, avec les valeurs qu'Appliquer écrirait. Les problèmes d'une propriété montrée par le formulaire SHALL être ceux de la copie pour ces règles, et ceux du document pour les autres (identifiant en double, référence non résolue).
+Les règles propres à un objet (valeur obligatoire, facettes) et les contraintes sans condition `Unique` SHALL être évaluées aussi sur la copie de travail d'un formulaire, avec les valeurs et les cibles qu'Appliquer écrirait. Les problèmes d'une propriété montrée par le formulaire, et ceux de l'objet sans propriété, SHALL être ceux de la copie pour ces règles, et ceux du document pour les autres (identifiant en double, référence non résolue, contraintes avec une condition `Unique`).
 
 #### Scenario: Nom vidé sans appliquer
 - **WHEN** la vue `proprietes` de l'annuaire montre `Dupont`, et que l'on vide le champ `nom` sans appliquer
@@ -94,6 +98,10 @@ Les règles propres à un objet (valeur obligatoire, facettes) SHALL être éval
 #### Scenario: Nom corrigé sans appliquer
 - **WHEN** dans l'éditeur, la classe `2Personne` a un problème de motif, et que l'on saisit `Personne` dans le champ `name` sans appliquer
 - **THEN** le champ `name` n'a plus de problème, et la validation du document a toujours celui de la classe
+
+#### Scenario: Super-classe choisie sans appliquer
+- **WHEN** dans l'éditeur, la vue `proprietes` montre la classe `Personne`, et que l'on choisit `Personne` dans la liste `superClass` sans appliquer
+- **THEN** le champ `superClass` donne le problème `cycleHeritage`, et la validation du document n'en donne aucun
 
 ### Requirement: Validation jamais bloquante
 Les problèmes de validation SHALL NOT empêcher Appliquer, la création, la suppression ni l'enregistrement, ni ouvrir de boîte de confirmation.

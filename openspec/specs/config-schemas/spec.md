@@ -56,7 +56,10 @@ La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et
 
 #### Scenario: Conditions polymorphes
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** une condition y est décrite comme un objet dont `_type_` vaut `Compare`, `IsSet`, `CompareAttributes`, `InstanceOf`, `Unique`, `Cycle`, `And`, `Or` ou `Not` : `Compare` avec les clés obligatoires `path`, `op`, qui n'admet que `EQ`, `NE`, `LT`, `LE`, `GT` et `GE`, et `value`, un texte ; `IsSet` avec la clé obligatoire `path` ; `CompareAttributes` avec les clés obligatoires `path`, `op` et `other` ; `InstanceOf` avec la clé obligatoire `class` et la clé facultative `path` ; `Unique` avec la clé obligatoire `path` et la clé facultative `among`, une liste de textes ; `Cycle` avec la clé obligatoire `path` ; `And` et `Or` avec la clé obligatoire `conditions`, une liste de conditions ; `Not` avec la clé obligatoire `condition`, une condition
+- **THEN** une condition y est décrite comme un objet dont `_type_` vaut `Compare`, `IsSet`, `CompareAttributes`, `InstanceOf`, `Unique`, `Cycle`, `And`, `Or` ou `Not` : `Compare` avec les clés obligatoires `path`, `op`, qui n'admet que `EQ`, `NE`, `LT`, `LE`, `GT` et `GE`, et `value`, un texte ; `IsSet` avec la clé obligatoire `path` ; `CompareAttributes` avec les clés obligatoires `path`, `op` et `other` ; `InstanceOf` avec la clé obligatoire `class` et la clé facultative `path` ; `Unique` avec la clé obligatoire `path` et la clé facultative `among`, une liste d'objets de clé obligatoire `reference`, un texte ; `Cycle` avec la clé obligatoire `path` ; `And` et `Or` avec la clé obligatoire `conditions`, une liste de conditions ; `Not` avec la clé obligatoire `condition`, une condition
+#### Scenario: Contraintes d'une classe
+- **WHEN** on lit `schemas/model.schema.json`
+- **THEN** une contrainte d'une classe y a les clés obligatoires `name`, un texte, et `condition`, une condition décrite comme dans le schéma de `app.json`, et les clés facultatives `severity`, qui n'admet que `ERROR`, `WARNING` et `INFO`, `message` et `feature`, des textes ; elle n'a pas de clé `expression`
 
 #### Scenario: Génération reproductible
 - **WHEN** on lance deux fois `cargo xtask gen-schemas` sans changer le code
@@ -85,7 +88,7 @@ Les fichiers `app.json` et `*.model.json` SHALL ne pas désigner leur schéma. D
 - **THEN** sa clé `json.schemas` associe le motif `app.json` à `schemas/app.schema.json` et le motif `*.model.json` à `schemas/model.schema.json`, deux fichiers qui existent
 
 ### Requirement: Métamodèle conforme au schéma des fichiers de modèle
-Le métamodèle (`examples/model-editor/metamodel.model.json`) et le schéma des fichiers de modèle (`schemas/model.schema.json`) SHALL décrire les mêmes clés. Pour chaque sorte d'objet d'un fichier de modèle, la classe du métamodèle, attributs et références hérités compris, MUST avoir exactement les clés du schéma ; une clé obligatoire dans le schéma correspond à une borne inférieure de 1, une liste à une borne supérieure de -1. Une référence de contenance n'est jamais obligatoire (une liste absente vaut une liste vide) ; une référence non contenante l'est selon sa borne inférieure, comme un attribut. Les classes propres à l'éditeur (`editor.model.json`) ne décrivent aucune clé du format et ne sont pas comparées. Un test le vérifie.
+Le métamodèle (`examples/model-editor/metamodel.model.json`) et le schéma des fichiers de modèle (`schemas/model.schema.json`) SHALL décrire les mêmes clés. Pour chaque sorte d'objet d'un fichier de modèle, la classe du métamodèle, attributs et références hérités compris, MUST avoir exactement les clés du schéma ; une clé obligatoire dans le schéma correspond à une borne inférieure de 1, une liste à une borne supérieure de -1. Une référence, contenante ou non, est obligatoire selon sa borne inférieure, comme un attribut : une liste de borne inférieure 0 peut être absente, comme une liste vide, mais pas la condition d'une contrainte. La clé `_type_` d'une condition désigne sa classe, et n'est pas comparée. Les classes propres à l'éditeur (`editor.model.json`) ne décrivent aucune clé du format et ne sont pas comparées. Un test le vérifie.
 
 #### Scenario: Métamodèle et schéma en accord
 - **WHEN** le test compare le métamodèle et `schemas/model.schema.json` du dépôt
@@ -102,6 +105,10 @@ Le métamodèle (`examples/model-editor/metamodel.model.json`) et le schéma des
 #### Scenario: Référence non contenante obligatoire
 - **WHEN** le schéma déclare obligatoire la clé `type` d'un attribut, et que la référence non contenante `type` de `Attribute` a une borne inférieure de 0
 - **THEN** la comparaison échoue en citant `type` et `Attribute`
+
+#### Scenario: Conditions décrites par le métamodèle
+- **WHEN** le test compare le métamodèle et le schéma pour les conditions d'une contrainte
+- **THEN** chaque genre de condition du schéma (valeur de `_type_`) a la classe de même nom dans le métamodèle, sous-classe de `Condition`, avec exactement ses clés, et l'objet d'une liste `among` a la classe `Among`
 
 ### Requirement: Lecture seule et contenance dans les schémas
 Le schéma de `app.json` SHALL décrire la clé facultative `readOnly` d'une source, un booléen. Le schéma des fichiers de modèle SHALL décrire la clé facultative `containment` d'une référence, un booléen, et MUST NOT décrire de clé `refersTo` pour un attribut.
