@@ -36,3 +36,4 @@ validation-max-length = { $max ->
     }
 validation-duplicate-identifier = identifier carried by another object
 validation-unresolved = `{ $identifier }` designates no single object of class `{ $target }`
+validation-constraint = Constraint `{ $name }` not satisfied.

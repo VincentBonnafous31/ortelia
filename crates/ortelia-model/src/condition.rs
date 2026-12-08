@@ -25,10 +25,10 @@ use crate::metamodel::{ClassId, RefId};
 use crate::validation::Feature;
 
 pub use check::check_condition;
-pub use eval::holds;
+pub use eval::{Evaluator, holds};
 pub use file::{
-    CompareAttributesDef, CompareDef, CompareOp, ConditionDef, ConditionListDef, CycleDef,
-    InstanceOfDef, IsSetDef, NotDef, UniqueDef,
+    AmongDef, CompareAttributesDef, CompareDef, CompareOp, ConditionDef, ConditionListDef,
+    CycleDef, InstanceOfDef, IsSetDef, NotDef, UniqueDef,
 };
 
 /// A condition, checked against its class.
@@ -72,6 +72,25 @@ pub enum CheckedCondition {
     /// At least one condition.
     Or(Vec<CheckedCondition>),
     Not(Box<CheckedCondition>),
+}
+
+impl CheckedCondition {
+    /// `true` if the condition, or one of its terms, is a `Unique`: it reads the neighbours of
+    /// the object, which the working copy of a form does not change.
+    pub fn reads_neighbours(&self) -> bool {
+        match self {
+            CheckedCondition::Unique { .. } => true,
+            CheckedCondition::And(conditions) | CheckedCondition::Or(conditions) => {
+                conditions.iter().any(CheckedCondition::reads_neighbours)
+            }
+            CheckedCondition::Not(condition) => condition.reads_neighbours(),
+            CheckedCondition::Compare { .. }
+            | CheckedCondition::IsSet(_)
+            | CheckedCondition::CompareAttributes { .. }
+            | CheckedCondition::InstanceOf { .. }
+            | CheckedCondition::Cycle { .. } => false,
+        }
+    }
 }
 
 /// The end of a path: the single references followed from the object (none for a feature of the

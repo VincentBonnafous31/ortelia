@@ -510,7 +510,9 @@ fn missing_labels() {
     let state = directory_with(&app, &example("annuaire/personnes.json"));
     let mut harness = Harness::new_eframe(|_cc| OrteliaApp::new(state));
     harness.run();
-    harness.get_by_label("⚠ 2 avertissements").click();
+    harness
+        .get_by_label("⚠ 2 avertissements de configuration")
+        .click();
     harness.run();
     harness.get_by_label("Avertissements");
     harness.get_by_label("libellé manquant : `Personne.prenom` (fr)");
@@ -934,9 +936,9 @@ fn validation_dialog_displayed() {
     assert!(harness.query_by_label_contains("avertissement").is_none());
     harness.get_by_label("✖ 1 erreur").click();
     harness.run();
-    harness.get_by_label("Erreurs de validation");
-    harness.get_by_label("Personne — Nom : valeur obligatoire absente");
+    harness.get_by_label("Problèmes de validation");
+    harness.get_by_label("✖ Personne — Nom : valeur obligatoire absente");
     harness.get_by_label("Fermer").click();
     harness.run();
-    assert!(harness.query_by_label("Erreurs de validation").is_none());
+    assert!(harness.query_by_label("Problèmes de validation").is_none());
 }

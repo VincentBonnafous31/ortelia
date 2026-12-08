@@ -8,11 +8,12 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::file::{ClassDef, DataTypeDef, EnumDef, ModelFile, PackageDef};
+use super::file::{ClassDef, DataTypeDef, EnumDef, ModelFile, PackageDef, Severity};
 use super::{
-    AttrId, AttrType, Attribute, BASE_TYPES, Class, ClassId, EnumId, EnumType, Facets, Model,
-    ModelError, RefId, Reference,
+    AttrId, AttrType, Attribute, BASE_TYPES, Class, ClassId, Constraint, EnumId, EnumType, Facets,
+    Model, ModelError, RefId, Reference,
 };
+use crate::condition::check_condition;
 
 /// What a type name designates, before data types are reduced to their base type.
 #[derive(Clone, Copy)]
@@ -265,13 +266,90 @@ pub(super) fn compile(files: &[ModelFile]) -> Result<Model, Located> {
             literals,
         });
     }
-    Ok(Model {
+    let mut model = Model {
         classes,
         enums,
         class_by_name,
+        constraints: Vec::new(),
+        constraints_of: Vec::new(),
         designable,
         has_links,
-    })
+    };
+    // Pass 5: the constraints, checked against the compiled model, which resolves their paths.
+    compile_constraints(&mut model, &decls)?;
+    Ok(model)
+}
+
+/// Checks the constraints of every class against it, and prepares the list of those that apply
+/// to each class, inherited ones first. An error is located in the file of the class.
+fn compile_constraints(model: &mut Model, decls: &Declarations<'_>) -> Result<(), Located> {
+    let mut constraints: Vec<Constraint> = Vec::new();
+    let mut constraints_of: Vec<Vec<usize>> = vec![Vec::new(); decls.classes.len()];
+    // Super classes before their subclasses, whose lists start with those of their parent.
+    let mut order: Vec<usize> = (0..decls.classes.len()).collect();
+    order.sort_by_key(|&index| model.classes[index].depth());
+    for index in order {
+        let class = &model.classes[index];
+        let id = class.id;
+        let def = decls.classes[index];
+        let fail = |error| Err(Located::at(decls.class_files[index], error));
+        let mut applying = match class.super_class() {
+            Some(parent) => constraints_of[parent.index()].clone(),
+            None => Vec::new(),
+        };
+        for constraint in &def.constraints {
+            let duplicate = applying
+                .iter()
+                .any(|&other| constraints[other].name == constraint.name);
+            if duplicate {
+                return fail(ModelError::DuplicateConstraint {
+                    class: def.name.clone(),
+                    constraint: constraint.name.clone(),
+                });
+            }
+            let mut errors = Vec::new();
+            let condition =
+                check_condition(model, id, &constraint.condition, "condition", &mut errors);
+            let Some(condition) = condition.filter(|_| errors.is_empty()) else {
+                let error = errors
+                    .into_iter()
+                    .next()
+                    .expect("an error without a condition");
+                return fail(ModelError::Constraint {
+                    class: def.name.clone(),
+                    constraint: constraint.name.clone(),
+                    error: Box::new(error),
+                });
+            };
+            let feature = match &constraint.feature {
+                None => None,
+                Some(name) => match class.feature(name) {
+                    Some(feature) => Some(feature),
+                    None => {
+                        return fail(ModelError::ConstraintFeature {
+                            class: def.name.clone(),
+                            constraint: constraint.name.clone(),
+                            feature: name.clone(),
+                        });
+                    }
+                },
+            };
+            applying.push(constraints.len());
+            constraints.push(Constraint {
+                name: constraint.name.clone(),
+                class: id,
+                severity: constraint.severity.unwrap_or(Severity::Error),
+                message: constraint.message.clone(),
+                feature,
+                global: condition.reads_neighbours(),
+                condition,
+            });
+        }
+        constraints_of[index] = applying;
+    }
+    model.constraints = constraints;
+    model.constraints_of = constraints_of;
+    Ok(())
 }
 
 impl Context<'_, '_> {
@@ -551,6 +629,7 @@ fn small(index: usize, what: &'static str) -> Result<u16, ModelError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::validation::Feature;
 
     fn example(path: &str) -> ModelFile {
         let full = format!("{}/../../examples/{path}", env!("CARGO_MANIFEST_DIR"));
@@ -561,7 +640,7 @@ mod tests {
     /// Builds a model file from the JSON text of its single package.
     fn package(json: &str) -> ModelFile {
         ModelFile::parse(&format!(
-            r#"{{ "formatVersion": "0.3", "packages": [ {json} ] }}"#
+            r#"{{ "formatVersion": "0.4", "packages": [ {json} ] }}"#
         ))
         .expect("parse")
     }
@@ -658,7 +737,18 @@ mod tests {
                 "DataType",
                 "Enum",
                 "EnumLiteral",
-                "Constraint"
+                "Constraint",
+                "Condition",
+                "Compare",
+                "IsSet",
+                "CompareAttributes",
+                "InstanceOf",
+                "Unique",
+                "Among",
+                "Cycle",
+                "And",
+                "Or",
+                "Not"
             ]
         );
         let abstract_classes: Vec<&str> = model
@@ -667,7 +757,68 @@ mod tests {
             .filter(|class| class.is_abstract())
             .map(Class::name)
             .collect();
-        assert_eq!(abstract_classes, ["Feature", "Type"]);
+        assert_eq!(abstract_classes, ["Feature", "Type", "Condition"]);
+    }
+
+    /// Scenario "Contrainte et conditions".
+    #[test]
+    fn constraint_and_conditions() {
+        let model = Model::compile(&[example("model-editor/metamodel.model.json")])
+            .expect("compile the metamodel");
+        let id = |name: &str| model.class_id(name).expect(name);
+        let constraint = model.class(id("Constraint"));
+        let attributes: Vec<&str> = constraint
+            .attributes()
+            .iter()
+            .map(Attribute::name)
+            .collect();
+        assert_eq!(attributes, ["name", "severity", "message", "feature"]);
+        assert!(
+            model
+                .attribute(constraint.attribute("name").expect("name"))
+                .is_required()
+        );
+        assert_eq!(
+            model
+                .attribute(constraint.attribute("severity").expect("severity"))
+                .attr_type(),
+            AttrType::Enum(model.enum_id("Severity").expect("Severity"))
+        );
+        let condition = model.reference(constraint.reference("condition").expect("condition"));
+        assert!(condition.is_containment() && !condition.is_many() && condition.is_required());
+        assert_eq!(condition.target(), id("Condition"));
+        assert!(model.class(id("Condition")).is_abstract());
+        for kind in [
+            "Compare",
+            "IsSet",
+            "CompareAttributes",
+            "InstanceOf",
+            "Unique",
+            "Cycle",
+            "And",
+            "Or",
+            "Not",
+        ] {
+            assert!(model.is_subclass_of(id(kind), id("Condition")), "{kind}");
+        }
+        let instance_of = model.class(id("InstanceOf"));
+        let class = model.reference(instance_of.reference("class").expect("class"));
+        assert!(!class.is_containment() && class.is_required());
+        assert_eq!(class.target(), id("Class"));
+        let unique = model.class(id("Unique"));
+        let among = model.reference(unique.reference("among").expect("among"));
+        assert!(among.is_containment() && among.is_many());
+        assert_eq!(among.target(), id("Among"));
+        let reference = model
+            .class(id("Among"))
+            .attribute("reference")
+            .expect("reference");
+        assert!(model.attribute(reference).is_required());
+        let op = model.class(id("Compare")).attribute("op").expect("op");
+        assert_eq!(
+            model.attribute(op).attr_type(),
+            AttrType::Enum(model.enum_id("CompareOp").expect("CompareOp"))
+        );
     }
 
     /// Scenario "Littéraux contenus par leur énuméré".
@@ -1350,6 +1501,144 @@ mod tests {
                 class: "B".into(),
                 first: "code".into(),
                 second: "nom".into()
+            }
+        );
+    }
+
+    /// A package with the abstract class `Feature` (bounds), declaring `constraints`, and its
+    /// subclass `Attribute`, declaring `own`.
+    fn bounded(constraints: &str, own: &str) -> String {
+        format!(
+            r#"{{ "name": "p", "classes": [
+                {{ "name": "Feature", "abstract": true, "attributes": [
+                    {{ "name": "lowerBound", "type": "Int" }},
+                    {{ "name": "upperBound", "type": "Int" }} ],
+                  "constraints": [ {constraints} ] }},
+                {{ "name": "Attribute", "superClass": "Feature", "constraints": [ {own} ] }} ] }}"#
+        )
+    }
+
+    const BOUNDS: &str = r#"{ "name": "bornes", "feature": "lowerBound",
+        "message": "contrainte.bornes",
+        "condition": { "_type_": "CompareAttributes", "path": "lowerBound", "op": "LE",
+                       "other": "upperBound" } }"#;
+
+    /// Scenarios "Contrainte lue" and "Sévérité absente", and the constraint inherited.
+    #[test]
+    fn constraint_compiled() {
+        let model = compile_one(&bounded(BOUNDS, "")).expect("compile");
+        let feature = model.class_id("Feature").expect("Feature");
+        let attribute = model.class_id("Attribute").expect("Attribute");
+        let constraints: Vec<&Constraint> = model.constraints_of(feature).collect();
+        assert_eq!(constraints.len(), 1);
+        let bounds = constraints[0];
+        assert_eq!(bounds.name(), "bornes");
+        assert_eq!(bounds.class(), feature);
+        assert_eq!(bounds.severity(), Severity::Error);
+        assert_eq!(bounds.message(), Some("contrainte.bornes"));
+        let lower = model
+            .class(feature)
+            .attribute("lowerBound")
+            .expect("lowerBound");
+        assert_eq!(bounds.feature(), Some(Feature::Attribute(lower)));
+        assert!(!bounds.is_global());
+        let inherited: Vec<&str> = model
+            .constraints_of(attribute)
+            .map(Constraint::name)
+            .collect();
+        assert_eq!(inherited, ["bornes"]);
+        assert_eq!(model.constraints().len(), 1);
+    }
+
+    /// The constraints of a class follow those of its super classes, each in its order.
+    #[test]
+    fn inherited_constraints_first() {
+        let own = r#"{ "name": "a", "condition": { "_type_": "IsSet", "path": "lowerBound" } },
+                     { "name": "b", "severity": "WARNING",
+                       "condition": { "_type_": "Unique", "path": "lowerBound" } }"#;
+        let model = compile_one(&bounded(BOUNDS, own)).expect("compile");
+        let attribute = model.class_id("Attribute").expect("Attribute");
+        let names: Vec<&str> = model
+            .constraints_of(attribute)
+            .map(Constraint::name)
+            .collect();
+        assert_eq!(names, ["bornes", "a", "b"]);
+        let b = model.constraints_of(attribute).last().expect("b");
+        assert_eq!(b.severity(), Severity::Warning);
+        assert!(b.is_global(), "a Unique reads the neighbours");
+        assert_eq!(b.feature(), None);
+    }
+
+    /// Scenario "Attribut inconnu dans la condition": the error names the class, the constraint
+    /// and the attribute, in the file of the class.
+    #[test]
+    fn unknown_attribute_in_a_condition() {
+        let constraint = BOUNDS.replace(r#""other": "upperBound""#, r#""other": "upperBond""#);
+        let error = compile_one(&bounded(&constraint, "")).expect_err("upperBond");
+        let ModelError::Constraint {
+            class,
+            constraint,
+            error,
+        } = &error
+        else {
+            panic!("{error:?}");
+        };
+        assert_eq!((class.as_str(), constraint.as_str()), ("Feature", "bornes"));
+        assert_eq!(error.location, "condition");
+        let text = error.to_string();
+        assert!(text.contains("upperBond"), "{text}");
+        let named = crate::metamodel::NamedModelFile {
+            name: "a.model.json".into(),
+            text: format!(
+                r#"{{ "formatVersion": "0.4", "packages": [ {} ] }}"#,
+                bounded(&BOUNDS.replace("upperBound\"", "upperBond\""), "")
+            ),
+        };
+        let error = Model::load(&[named]).expect_err("upperBond");
+        let message = error.to_string();
+        for part in ["a.model.json", "Feature", "bornes", "upperBond"] {
+            assert!(message.contains(part), "{part}: {message}");
+        }
+    }
+
+    /// Scenario "Erreur dans une condition imbriquée".
+    #[test]
+    fn error_in_a_nested_condition() {
+        let constraint = r#"{ "name": "bornes", "condition": { "_type_": "Or", "conditions": [
+            { "_type_": "IsSet", "path": "lowerBound" },
+            { "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "beaucoup" } ] } }"#;
+        let error = compile_one(&bounded(constraint, "")).expect_err("beaucoup");
+        let ModelError::Constraint { error, .. } = &error else {
+            panic!("{error:?}");
+        };
+        assert_eq!(error.location, "condition.conditions[1]");
+        assert!(error.to_string().contains("beaucoup"), "{error}");
+    }
+
+    /// Scenario "Propriété inconnue".
+    #[test]
+    fn unknown_feature() {
+        let constraint = BOUNDS.replace(r#""feature": "lowerBound""#, r#""feature": "lowBound""#);
+        let error = compile_one(&bounded(&constraint, "")).expect_err("lowBound");
+        assert_eq!(
+            error,
+            ModelError::ConstraintFeature {
+                class: "Feature".into(),
+                constraint: "bornes".into(),
+                feature: "lowBound".into(),
+            }
+        );
+    }
+
+    /// Scenario "Nom repris par une sous-classe".
+    #[test]
+    fn constraint_name_taken_again_by_a_subclass() {
+        let error = compile_one(&bounded(BOUNDS, BOUNDS)).expect_err("bornes twice");
+        assert_eq!(
+            error,
+            ModelError::DuplicateConstraint {
+                class: "Attribute".into(),
+                constraint: "bornes".into(),
             }
         );
     }

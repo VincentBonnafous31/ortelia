@@ -16,7 +16,7 @@ use super::*;
 /// source, of target `/model`, is the text `data` (`model.json`), and whose second one, in
 /// read-only mode, the base types of the editor.
 fn model_app_with(data: &str) -> TempDir {
-    let app = r#"{ "formatVersion": "0.15", "id": "models", "name": "Models", "languages": ["en"],
+    let app = r#"{ "formatVersion": "0.16", "id": "models", "name": "Models", "languages": ["en"],
         "model": { "files": ["metamodel.model.json", "editor.model.json"], "root": "Workspace" },
         "sources": [
             { "id": "model", "format": "json", "file": "model.json", "target": "/model" },
@@ -70,7 +70,7 @@ fn directory_model_as_data() {
     let store = context.document().store();
     let root = child(store, context.document().root(), "model");
     assert_eq!(class_name(store, root), "Model");
-    assert_eq!(text(store, root, "formatVersion"), "0.3");
+    assert_eq!(text(store, root, "formatVersion"), "0.4");
     let package = child(store, root, "packages");
     assert_eq!(text(store, package, "name"), "annuaire");
     let classes = children(store, package, "classes");
@@ -242,7 +242,8 @@ fn identifier_not_found() {
         problems,
         [Problem {
             object: personnes,
-            feature: Feature::Reference(r#type.expect("type")),
+            feature: Some(Feature::Reference(r#type.expect("type"))),
+            severity: ortelia_model::validation::Severity::Error,
             position: 0,
             kind: ProblemKind::Unresolved {
                 target: "Class".into(),

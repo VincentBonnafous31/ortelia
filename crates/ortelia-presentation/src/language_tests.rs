@@ -326,7 +326,7 @@ fn missing_labels_computed_again() {
     let mut state = open_dir(&dir);
     assert_eq!(state.status_bar(), None);
     let (_, log) = capture_log(|| state.dispatch(Intent::SetLanguage("en".into())));
-    assert_eq!(state.status_bar(), Some("⚠ 1 warning"));
+    assert_eq!(state.status_bar(), Some("⚠ 1 configuration warning"));
     assert_eq!(state.warnings, ["missing label: `Personne.prenom` (en)"]);
     let logged: Vec<&str> = log
         .lines()
@@ -351,7 +351,7 @@ fn warnings_dialog_in_english() {
     let dir = directory_with(&app, &example("annuaire/personnes.json"));
     std::fs::write(state_file(&dir), saved_language("en")).expect("write");
     let mut state = AppState::open_with_session(&app_file(&dir), &[]);
-    assert_eq!(state.status_bar(), Some("⚠ 2 warnings"));
+    assert_eq!(state.status_bar(), Some("⚠ 2 configuration warnings"));
     state.dispatch(Intent::ShowWarnings);
     let dialog = state.dialog().expect("dialog");
     assert_eq!(
@@ -400,7 +400,7 @@ fn validation_dialog_in_english() {
     let (_dir, mut state) = opened_in_english(r#"[ { "prenom": "A" } ]"#);
     state.dispatch(Intent::ShowValidation);
     let dialog = state.dialog().expect("dialog");
-    assert_eq!(dialog.title, "Validation errors");
+    assert_eq!(dialog.title, "Validation problems");
     assert_eq!(dialog.buttons[0].text, "Close");
     assert_eq!(dialog.buttons[0].intent, Intent::CloseDialog);
 }

@@ -585,7 +585,14 @@ mod tests {
         assert_eq!(keys(unique), ["_type_", "path", "among"]);
         assert_eq!(unique["required"], serde_json::json!(["_type_", "path"]));
         assert_eq!(unique["properties"]["among"]["type"], "array");
-        assert_eq!(unique["properties"]["among"]["items"]["type"], "string");
+        assert_eq!(
+            unique["properties"]["among"]["items"]["$ref"],
+            "#/definitions/AmongDef"
+        );
+        let among = &definitions["AmongDef"];
+        assert_eq!(keys(among), ["reference"]);
+        assert_eq!(among["required"], serde_json::json!(["reference"]));
+        assert_eq!(among["properties"]["reference"]["type"], "string");
         let cycle = kind("Cycle");
         assert_eq!(keys(cycle), ["_type_", "path"]);
         assert_eq!(cycle["required"], serde_json::json!(["_type_", "path"]));
@@ -640,6 +647,47 @@ mod tests {
         assert_eq!(reference["required"], serde_json::json!(["name", "type"]));
         let attribute = &model["definitions"]["AttributeDef"];
         assert!(!keys(attribute).contains(&"refersTo"));
+    }
+
+    /// Scenario "Contraintes d'une classe": a name and a condition, as in `app.json`; an
+    /// optional severity, message and feature; no `expression`.
+    #[test]
+    fn constraints_of_a_class() {
+        let model = schema("model.schema.json");
+        let definitions = &model["definitions"];
+        let constraint = &definitions["ConstraintDef"];
+        assert_eq!(
+            keys(constraint),
+            ["name", "condition", "severity", "message", "feature"]
+        );
+        assert_eq!(
+            constraint["required"],
+            serde_json::json!(["name", "condition"])
+        );
+        assert_eq!(
+            constraint["properties"]["condition"]["allOf"][0]["$ref"],
+            "#/definitions/ConditionDef"
+        );
+        assert_eq!(constraint["properties"]["name"]["type"], "string");
+        for key in ["message", "feature"] {
+            assert_eq!(
+                constraint["properties"][key]["type"],
+                serde_json::json!(["string", "null"]),
+                "{key}"
+            );
+        }
+        let severities: Vec<&Value> = definitions["Severity"]["enum"]
+            .as_array()
+            .expect("enum")
+            .iter()
+            .collect();
+        assert_eq!(severities, ["ERROR", "WARNING", "INFO"]);
+        // The conditions are those of `app.json`.
+        let app = schema("app.schema.json");
+        assert_eq!(
+            definitions["ConditionDef"],
+            app["definitions"]["ConditionDef"]
+        );
     }
 
     /// Scenario "Génération reproductible".

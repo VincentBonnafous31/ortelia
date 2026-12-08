@@ -4,13 +4,17 @@
 //! The condition was checked against the class of the object: its attributes and references are
 //! those of the classes its paths reach, its values are of their types, and its orders compare
 //! only numbers and dates. Evaluating it reads the store, with neither a lookup of a name nor an
-//! allocation, except for `Unique` (the attribute of the same name in the class of each
-//! neighbour) and `Cycle` (the objects reached so far).
+//! allocation, except for `Unique` (the values of the neighbours, counted once per container
+//! by an [`Evaluator`]) and `Cycle` (the objects reached so far).
 
 use std::cmp::Ordering;
+use std::collections::HashMap;
+
+use jiff::Timestamp;
+use jiff::civil::Date;
 
 use crate::document::same_value;
-use crate::metamodel::RefId;
+use crate::metamodel::{AttrType, RefId};
 use crate::store::{LinkRef, ObjectId, Store};
 use crate::validation::{Edits, Feature};
 use crate::value::Value;
@@ -21,41 +25,257 @@ use super::{CheckedCondition, Target};
 /// `true` if `condition` holds for `obj`. The values and the single links of `obj` are read in
 /// the working copy `edits` when it changes them, else in `store`; the objects reached by a path,
 /// and the neighbours, are read in `store`. `&Edits::default()` reads the document only.
+///
+/// For a few objects (a form, the icon of an object). To evaluate conditions on many objects of
+/// the same store, an [`Evaluator`] counts the values of the neighbours of a `Unique` once.
 pub fn holds(
     condition: &CheckedCondition,
     store: &Store,
     obj: ObjectId,
     edits: &Edits<'_>,
 ) -> bool {
-    match condition {
-        CheckedCondition::Compare { target, op, value } => match read(store, obj, target, edits) {
-            Some(stored) => compare(&stored, *op, &value.as_value()),
-            None => false,
-        },
-        CheckedCondition::IsSet(target) => is_set(store, obj, target, edits),
-        CheckedCondition::CompareAttributes { path, op, other } => {
-            match (
-                read(store, obj, path, edits),
-                read(store, obj, other, edits),
-            ) {
-                (Some(first), Some(second)) => compare(&first, *op, &second),
-                _ => false,
+    // Without a table: a single `Unique` scans the neighbours, and stops at the first equal.
+    Evaluator {
+        store,
+        neighbours: None,
+    }
+    .holds(condition, obj, edits)
+}
+
+/// The value of an attribute as the key of a table: equal keys for the values that
+/// `same_value` finds equal (a float by its bits, as `f64` has no `Hash`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum ValueKey<'s> {
+    Int(i64),
+    Float(u64),
+    Bool(bool),
+    Str(&'s str),
+    Enum(u32),
+    Date(Date),
+    DateTime(Timestamp),
+}
+
+impl<'s> ValueKey<'s> {
+    /// `None` for a value absent, which never counts.
+    fn of(value: Value<'s>) -> Option<ValueKey<'s>> {
+        Some(match value {
+            Value::Unset => return None,
+            Value::Int(number) => ValueKey::Int(number),
+            Value::Float(number) => ValueKey::Float(number.to_bits()),
+            Value::Bool(flag) => ValueKey::Bool(flag),
+            Value::Str(text) => ValueKey::Str(text),
+            Value::Enum(index) => ValueKey::Enum(index),
+            Value::Date(date) => ValueKey::Date(date),
+            Value::DateTime(instant) => ValueKey::DateTime(instant),
+        })
+    }
+}
+
+/// The neighbours of one `Unique` term in one container, for an attribute of one type. The term
+/// is known by its address: the conditions live in the model, which outlives the evaluator, and
+/// a term gives the same attribute name and the same `among` for every object.
+#[derive(Debug, PartialEq, Eq, Hash)]
+struct NeighbourKey {
+    container: ObjectId,
+    term: usize,
+    attr_type: AttrType,
+}
+
+/// The neighbours counted for one [`NeighbourKey`]: the references whose children were counted,
+/// and the number of children with each value.
+#[derive(Debug)]
+struct Neighbours<'s> {
+    references: Vec<RefId>,
+    counts: HashMap<ValueKey<'s>, u32>,
+}
+
+/// Evaluates conditions on the objects of one store, which does not change while it lives.
+///
+/// The first `Unique` evaluated for a container counts once the values of its neighbours; the
+/// next ones, for the other children of that container, look their value up in that table. The
+/// cost of validating a package of `n` classes is thus linear in `n`, not quadratic (like a
+/// `HashMap<String, Integer>` of counts in Java).
+#[derive(Debug)]
+pub struct Evaluator<'s> {
+    store: &'s Store,
+    /// `None` for a single evaluation ([`holds`]): no table, a scan.
+    neighbours: Option<HashMap<NeighbourKey, Neighbours<'s>>>,
+}
+
+impl<'s> Evaluator<'s> {
+    pub fn new(store: &'s Store) -> Evaluator<'s> {
+        Evaluator {
+            store,
+            neighbours: Some(HashMap::new()),
+        }
+    }
+
+    /// `true` if `condition` holds for `obj`: see [`holds`].
+    pub fn holds(
+        &mut self,
+        condition: &CheckedCondition,
+        obj: ObjectId,
+        edits: &Edits<'_>,
+    ) -> bool {
+        let store = self.store;
+        match condition {
+            CheckedCondition::Compare { target, op, value } => {
+                match read(store, obj, target, edits) {
+                    Some(stored) => compare(&stored, *op, &value.as_value()),
+                    None => false,
+                }
+            }
+            CheckedCondition::IsSet(target) => is_set(store, obj, target, edits),
+            CheckedCondition::CompareAttributes { path, op, other } => {
+                match (
+                    read(store, obj, path, edits),
+                    read(store, obj, other, edits),
+                ) {
+                    (Some(first), Some(second)) => compare(&first, *op, &second),
+                    _ => false,
+                }
+            }
+            CheckedCondition::InstanceOf { via, class } => reach(store, obj, via, edits)
+                .is_some_and(|reached| {
+                    store
+                        .model()
+                        .is_subclass_of(store.class_of(reached), *class)
+                }),
+            CheckedCondition::Unique { attr, among } => {
+                let term = std::ptr::from_ref(condition) as usize;
+                self.unique(term, obj, attr, among, edits)
+            }
+            CheckedCondition::Cycle { via } => cycle(store, obj, via, edits),
+            // `all` and `any` stop at the first term that decides, like `&&` and `||`.
+            CheckedCondition::And(conditions) => {
+                conditions.iter().all(|c| self.holds(c, obj, edits))
+            }
+            CheckedCondition::Or(conditions) => {
+                conditions.iter().any(|c| self.holds(c, obj, edits))
+            }
+            CheckedCondition::Not(condition) => !self.holds(condition, obj, edits),
+        }
+    }
+
+    /// `true` if no neighbour of `obj` has its value of the attribute named `attr`: the other
+    /// children of its container in the references named `among`, or in the reference that holds
+    /// it when `among` is empty. A neighbour without such an attribute of the same type, or a
+    /// value absent, does not count. `term` identifies the `Unique` (see [`NeighbourKey`]).
+    fn unique(
+        &mut self,
+        term: usize,
+        obj: ObjectId,
+        attr: &str,
+        among: &[String],
+        edits: &Edits<'_>,
+    ) -> bool {
+        let store = self.store;
+        let model = store.model();
+        let Some(own) = model.class(store.class_of(obj)).attribute(attr) else {
+            return true;
+        };
+        let Some(value) = ValueKey::of(edits.get(store, obj, own)) else {
+            return true;
+        };
+        // The working copy never moves an object: its container is that of the store.
+        let Some((container, holder)) = store.container(obj) else {
+            return true;
+        };
+        let attr_type = model.attribute(own).attr_type();
+        let Some(tables) = &mut self.neighbours else {
+            // A single evaluation: the first neighbour of the same value decides.
+            let references = neighbour_references(store, container, holder, among);
+            return !references.iter().any(|&reference| {
+                store.children(container, reference).iter().any(|&child| {
+                    child != obj && neighbour_value(store, child, attr, attr_type) == Some(value)
+                })
+            });
+        };
+        let key = NeighbourKey {
+            container,
+            term,
+            attr_type,
+        };
+        let neighbours = tables.entry(key).or_insert_with(|| {
+            let references = neighbour_references(store, container, holder, among);
+            let counts = count_values(store, container, &references, attr, attr_type);
+            Neighbours { references, counts }
+        });
+        // `obj` itself is counted with its stored value if it is among the children counted.
+        let counted_self = neighbours.references.contains(&holder)
+            && ValueKey::of(store.get(obj, own)) == Some(value);
+        let same = neighbours.counts.get(&value).copied().unwrap_or(0) - u32::from(counted_self);
+        same == 0
+    }
+
+    /// The number of tables of neighbours built so far.
+    #[cfg(test)]
+    pub(crate) fn tables(&self) -> usize {
+        self.neighbours.as_ref().map_or(0, HashMap::len)
+    }
+}
+
+/// The references of `container` whose children are the neighbours of a child held by
+/// `holder`: those named by `among`, each once, or `holder` when `among` is empty. A name that
+/// the class of this container does not know, or that is no containment reference, holds no
+/// neighbour.
+fn neighbour_references(
+    store: &Store,
+    container: ObjectId,
+    holder: RefId,
+    among: &[String],
+) -> Vec<RefId> {
+    if among.is_empty() {
+        return vec![holder];
+    }
+    let model = store.model();
+    let container_class = model.class(store.class_of(container));
+    let mut references: Vec<RefId> = Vec::new();
+    for reference in among
+        .iter()
+        .filter_map(|name| container_class.reference(name))
+    {
+        if model.reference(reference).is_containment() && !references.contains(&reference) {
+            references.push(reference);
+        }
+    }
+    references
+}
+
+/// The value of the attribute named `attr` of `child`, if its class has one of type
+/// `attr_type` and it is set. Two enums store their literals by index: only the attributes of
+/// the same type compare.
+fn neighbour_value<'s>(
+    store: &'s Store,
+    child: ObjectId,
+    attr: &str,
+    attr_type: AttrType,
+) -> Option<ValueKey<'s>> {
+    let model = store.model();
+    let theirs = model.class(store.class_of(child)).attribute(attr)?;
+    if model.attribute(theirs).attr_type() != attr_type {
+        return None;
+    }
+    ValueKey::of(store.get(child, theirs))
+}
+
+/// The number of children with each value, among the children of `container` in `references`.
+fn count_values<'s>(
+    store: &'s Store,
+    container: ObjectId,
+    references: &[RefId],
+    attr: &str,
+    attr_type: AttrType,
+) -> HashMap<ValueKey<'s>, u32> {
+    let mut counts = HashMap::new();
+    for &reference in references {
+        for &child in store.children(container, reference) {
+            if let Some(value) = neighbour_value(store, child, attr, attr_type) {
+                *counts.entry(value).or_insert(0) += 1;
             }
         }
-        CheckedCondition::InstanceOf { via, class } => {
-            reach(store, obj, via, edits).is_some_and(|reached| {
-                store
-                    .model()
-                    .is_subclass_of(store.class_of(reached), *class)
-            })
-        }
-        CheckedCondition::Unique { attr, among } => unique(store, obj, attr, among, edits),
-        CheckedCondition::Cycle { via } => cycle(store, obj, via, edits),
-        // `all` and `any` stop at the first term that decides, like `&&` and `||`.
-        CheckedCondition::And(conditions) => conditions.iter().all(|c| holds(c, store, obj, edits)),
-        CheckedCondition::Or(conditions) => conditions.iter().any(|c| holds(c, store, obj, edits)),
-        CheckedCondition::Not(condition) => !holds(condition, store, obj, edits),
     }
+    counts
 }
 
 /// The object reached from `obj` by the single references `via` (`obj` itself if there is
@@ -153,55 +373,6 @@ fn order(first: &Value<'_>, second: &Value<'_>) -> Option<Ordering> {
         (Value::DateTime(a), Value::DateTime(b)) => Some(a.cmp(b)),
         _ => None,
     }
-}
-
-/// `true` if no neighbour of `obj` has its value of the attribute named `attr`: the other
-/// children of its container in the references named `among`, or in the reference that holds
-/// it when `among` is empty. A neighbour without such an attribute of the same type, or a value
-/// absent, does not count.
-fn unique(store: &Store, obj: ObjectId, attr: &str, among: &[String], edits: &Edits<'_>) -> bool {
-    let model = store.model();
-    let Some(own) = model.class(store.class_of(obj)).attribute(attr) else {
-        return true;
-    };
-    let own_type = model.attribute(own).attr_type();
-    let value = edits.get(store, obj, own);
-    if matches!(value, Value::Unset) {
-        return true;
-    }
-    // The working copy never moves an object: its container is that of the store.
-    let Some((container, holder)) = store.container(obj) else {
-        return true;
-    };
-    let container_class = model.class(store.class_of(container));
-    let same_in = |reference: RefId| {
-        store
-            .children(container, reference)
-            .iter()
-            .any(|&neighbour| {
-                neighbour != obj
-                    && model
-                        .class(store.class_of(neighbour))
-                        .attribute(attr)
-                        .is_some_and(|theirs| {
-                            // Two enums store their literals by index: values of attributes of
-                            // different types are never equal.
-                            model.attribute(theirs).attr_type() == own_type
-                                && same_value(&store.get(neighbour, theirs), &value)
-                        })
-            })
-    };
-    if among.is_empty() {
-        return !same_in(holder);
-    }
-    // A name that the class of this container does not know, or that is no containment
-    // reference, holds no neighbour.
-    !among.iter().any(|name| {
-        container_class
-            .reference(name)
-            .filter(|&reference| model.reference(reference).is_containment())
-            .is_some_and(same_in)
-    })
 }
 
 /// `true` if following `via` from `obj`, then from each object reached, comes back to `obj`.

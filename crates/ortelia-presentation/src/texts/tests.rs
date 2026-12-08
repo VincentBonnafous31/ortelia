@@ -24,12 +24,20 @@ impl Message<'static> {
             Message::FilterHint,
             Message::ClearFilter,
             Message::WarningCount { count: 3 },
-            Message::ValidationCount { count: 2 },
+            Message::ValidationErrors { count: 2 },
+            Message::ValidationWarnings { count: 2 },
+            Message::ValidationInfos { count: 2 },
             Message::ValidationTitle,
             Message::ValidationLine {
+                severity: "error",
                 object: "Dupont",
                 feature: "Nom",
                 message: "valeur obligatoire absente",
+            },
+            Message::ValidationLineObject {
+                severity: "warning",
+                object: "Dupont",
+                message: "prénom conseillé",
             },
             Message::ValidationBannerLine {
                 feature: "Nom",
@@ -298,12 +306,21 @@ fn every_message_is_used() {
 fn plurals_of_the_status_bar() {
     let catalog = Catalog::new();
     let text = |language, count| catalog.text(language, &Message::WarningCount { count });
-    assert_eq!(text(TextLanguage::French, 1), "⚠ 1 avertissement");
-    assert_eq!(text(TextLanguage::French, 0), "⚠ 0 avertissement");
-    assert_eq!(text(TextLanguage::French, 3), "⚠ 3 avertissements");
-    assert_eq!(text(TextLanguage::English, 1), "⚠ 1 warning");
-    assert_eq!(text(TextLanguage::English, 0), "⚠ 0 warnings");
-    assert_eq!(text(TextLanguage::English, 3), "⚠ 3 warnings");
+    assert_eq!(
+        text(TextLanguage::French, 1),
+        "⚠ 1 avertissement de configuration"
+    );
+    assert_eq!(
+        text(TextLanguage::French, 0),
+        "⚠ 0 avertissement de configuration"
+    );
+    assert_eq!(
+        text(TextLanguage::French, 3),
+        "⚠ 3 avertissements de configuration"
+    );
+    assert_eq!(text(TextLanguage::English, 1), "⚠ 1 configuration warning");
+    assert_eq!(text(TextLanguage::English, 0), "⚠ 0 configuration warnings");
+    assert_eq!(text(TextLanguage::English, 3), "⚠ 3 configuration warnings");
 }
 
 /// Scenario "Suite d'une liste", at the level of the catalog.
@@ -599,23 +616,51 @@ fn coverage_problems_are_found() {
 #[test]
 fn texts_of_the_validation() {
     let catalog = Catalog::new();
-    let count = |language, count| catalog.text(language, &Message::ValidationCount { count });
+    let count = |language, count| catalog.text(language, &Message::ValidationErrors { count });
     assert_eq!(count(TextLanguage::French, 1), "✖ 1 erreur");
     assert_eq!(count(TextLanguage::French, 2), "✖ 2 erreurs");
     assert_eq!(count(TextLanguage::English, 1), "✖ 1 error");
     assert_eq!(count(TextLanguage::English, 2), "✖ 2 errors");
-    let line = Message::ValidationLine {
+    let line = |severity| Message::ValidationLine {
+        severity,
         object: "Dupont",
         feature: "Nom",
         message: "m",
     };
     assert_eq!(
-        catalog.text(TextLanguage::French, &line),
-        "Dupont — Nom : m"
+        catalog.text(TextLanguage::French, &line("error")),
+        "✖ Dupont — Nom : m"
     );
     assert_eq!(
-        catalog.text(TextLanguage::English, &line),
-        "Dupont — Nom: m"
+        catalog.text(TextLanguage::English, &line("warning")),
+        "⚠ Dupont — Nom: m"
+    );
+    assert_eq!(
+        catalog.text(TextLanguage::French, &line("info")),
+        "ℹ Dupont — Nom : m"
+    );
+    // Scenario "Ligne d'un problème sans propriété".
+    let object_line = Message::ValidationLineObject {
+        severity: "warning",
+        object: "Dupont",
+        message: "m",
+    };
+    assert_eq!(
+        catalog.text(TextLanguage::English, &object_line),
+        "⚠ Dupont: m"
+    );
+    assert_eq!(
+        catalog.text(TextLanguage::French, &object_line),
+        "⚠ Dupont : m"
+    );
+    // Scenario "Titre de la boîte en anglais".
+    assert_eq!(
+        catalog.text(TextLanguage::English, &Message::ValidationTitle),
+        "Validation problems"
+    );
+    assert_eq!(
+        catalog.text(TextLanguage::French, &Message::ValidationTitle),
+        "Problèmes de validation"
     );
     let banner = Message::ValidationBannerLine {
         feature: "Nom",

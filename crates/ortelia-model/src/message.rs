@@ -249,6 +249,23 @@ pub fn samples() -> Vec<UserMessage> {
             data_type: text("Code"),
             pattern: text("[A-Z"),
         },
+        ModelError::Constraint {
+            class: text("Feature"),
+            constraint: text("bornes"),
+            error: Box::new(crate::condition::ConditionError {
+                location: text("condition.conditions[1]"),
+                kind: crate::condition::ConditionErrorKind::NotAnAttribute { path: text("type") },
+            }),
+        },
+        ModelError::ConstraintFeature {
+            class: text("Feature"),
+            constraint: text("bornes"),
+            feature: text("lowBound"),
+        },
+        ModelError::DuplicateConstraint {
+            class: text("Attribute"),
+            constraint: text("bornes"),
+        },
     ];
     samples.extend(model_errors.iter().map(ToUserMessage::user_message));
     for kind in [
@@ -370,12 +387,18 @@ pub fn samples() -> Vec<UserMessage> {
             target: text("Class"),
             identifier: text("Personnes"),
         },
+        ProblemKind::Constraint {
+            name: text("bornes"),
+            message: None,
+            global: false,
+        },
     ] {
         samples.push(
             Problem {
                 object,
-                feature,
+                feature: Some(feature),
                 position: 0,
+                severity: crate::validation::Severity::Error,
                 kind,
             }
             .user_message(),

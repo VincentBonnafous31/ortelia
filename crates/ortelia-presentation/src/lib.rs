@@ -32,6 +32,7 @@ use std::path::{Path, PathBuf};
 
 use ortelia_config::{MAX_WINDOW_SIZE, MIN_WINDOW_SIZE};
 use ortelia_model::message::{ToUserMessage, UserMessage};
+use ortelia_model::metamodel::Model;
 use ortelia_service::app::{AppContext, OpenError, SaveError, SourceError, SourceStatus};
 
 pub use actions::{ActionItem, ActionShortcut};
@@ -653,6 +654,7 @@ impl AppState {
         let layout = LayoutNode::build(app, &app.window.content, model, &mut lookup);
         let title = window_title(app, &mut lookup);
         let actions = actions::Action::all(app, &mut lookup);
+        check_constraint_messages(model, &mut lookup);
         let missing_labels = lookup.missing().to_vec();
 
         let window = &app.window;
@@ -1073,25 +1075,20 @@ impl AppState {
         }
     }
 
-    /// Renders in the language of the texts the number of validation errors, and the lines of
-    /// their dialog if it is open.
+    /// Renders in the language of the texts the numbers of validation problems, and the lines
+    /// of their dialog if it is open.
     fn render_validation(&mut self) {
-        let errors = self
+        let counts = self
             .app
             .as_ref()
-            .map_or(0, |app| app.validation.error_count());
-        self.validation_count = (errors > 0).then(|| {
-            self.catalog.text(
-                self.text_language,
-                &Message::ValidationCount { count: errors },
-            )
-        });
+            .map_or_else(Default::default, |app| app.validation.counts());
+        self.validation_count = validation::count_text(&self.catalog, self.text_language, counts);
         self.validation_lines = self.validation_text();
     }
 
-    /// The lines of the dialog of the validation errors, if it is open: one per problem, the
-    /// first ones, each with the label of its object (that of its class if it is empty), the
-    /// label of its property and its message.
+    /// The lines of the dialog of the validation problems, if it is open: one per problem, the
+    /// first ones, each with the mark of its severity, the label of its object (that of its
+    /// class if it is empty), the label of its property if it has one, and its message.
     fn validation_text(&self) -> Vec<String> {
         let (Some(DialogKind::Validation), Some(app)) = (self.dialog, self.app.as_ref()) else {
             return Vec::new();
@@ -1112,16 +1109,7 @@ impl AppState {
             .iter()
             .map(|problem| {
                 let object = labels.text(store, problem.object);
-                let feature = validation::feature_label(&mut lookup, store, problem);
-                let message = validation::message(catalog, language, problem);
-                catalog.text(
-                    language,
-                    &Message::ValidationLine {
-                        object: &object,
-                        feature: &feature,
-                        message: &message,
-                    },
-                )
+                validation::dialog_line(catalog, language, &mut lookup, store, &object, problem)
             })
             .collect()
     }
@@ -1350,6 +1338,7 @@ impl AppState {
             .relabel(app, model, opened.context.document().store(), &mut lookup);
         opened.title = window_title(app, &mut lookup);
         actions::Action::relabel(&mut opened.actions, app, &mut lookup);
+        check_constraint_messages(model, &mut lookup);
         // The missing labels of the new language replace those of the previous one.
         opened.missing_labels = lookup.missing().to_vec();
         self.text_language = TextLanguage::of(language);
@@ -1380,6 +1369,14 @@ impl AppState {
 /// A size of the window, kept within the bounds of `window` in `app.json`.
 fn bounded_window_size(size: f32) -> f32 {
     size.clamp(MIN_WINDOW_SIZE as f32, MAX_WINDOW_SIZE as f32)
+}
+
+/// Looks up the label of the message of each constraint of the model, so that a missing one
+/// is reported when the application opens or changes language, and not at the first problem.
+fn check_constraint_messages(model: &Model, lookup: &mut LabelLookup<'_>) {
+    for key in model.constraints().iter().filter_map(|c| c.message()) {
+        lookup.key(key);
+    }
 }
 
 /// The title of the window in the language of `lookup`: the text of the key of `window`, or

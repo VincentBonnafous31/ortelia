@@ -20,6 +20,7 @@ use ortelia_config::{CheckedApp, CheckedTreeView};
 use ortelia_model::document::Document;
 use ortelia_model::metamodel::{ClassId, Model, RefId};
 use ortelia_model::store::{ObjectId, Store};
+use ortelia_model::validation::Severity;
 
 use crate::broker::Event;
 use crate::labels::LabelLookup;
@@ -559,12 +560,11 @@ impl<'a> TreeRef<'a> {
         }
     }
 
-    /// `true` if the object of the row `row`, or one of its descendants, folded or not, has a
-    /// problem of severity `ERROR`: its icon carries the mark of an error.
-    pub fn marked(&self, row: usize) -> bool {
-        self.object(row)
-            .zip(self.validation)
-            .is_some_and(|(obj, state)| state.is_marked(obj))
+    /// The most severe problem of the object of the row `row` and its descendants, folded or
+    /// not: the mark its icon carries; `None` without problem in its branch.
+    pub fn marked(&self, row: usize) -> Option<Severity> {
+        let (obj, state) = self.object(row).zip(self.validation)?;
+        state.mark(obj)
     }
 
     /// The identifier of the view: a key for the state the interface keeps.

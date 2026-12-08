@@ -8,8 +8,8 @@ use jiff::civil::Date;
 use super::*;
 use crate::document::Document;
 use crate::metamodel::{AttrId, Model, NamedModelFile};
-use crate::store::{ObjectId, Position, Store};
-use crate::test_support::{Names, directory_model, metamodel_model};
+use crate::store::{ObjectId, Position};
+use crate::test_support::{Meta, Names, directory_model};
 use crate::validation::Edits;
 use crate::value::Value;
 
@@ -159,12 +159,14 @@ fn new_kinds_read() {
     );
     assert_eq!(
         parse(
-            r#"{ "_type_": "Unique", "path": "name", "among": ["classes", "enums", "dataTypes"] }"#
+            r#"{ "_type_": "Unique", "path": "name", "among": [{ "reference": "classes" }, { "reference": "enums" }, { "reference": "dataTypes" }] }"#
         )
         .expect("unique"),
         ConditionDef::Unique(UniqueDef {
             path: s("name"),
-            among: vec![s("classes"), s("enums"), s("dataTypes")],
+            among: ["classes", "enums", "dataTypes"]
+                .map(|name| AmongDef { reference: s(name) })
+                .to_vec(),
         })
     );
     assert_eq!(
@@ -607,6 +609,14 @@ fn instance_of_checked() {
 
 /// Requirement "Unicité parmi les voisins": scenario "Référence de voisinage inconnue", and its
 /// other checks.
+/// The old form of `among`, a list of names, is refused: each element is an object.
+#[test]
+fn among_of_names_refused() {
+    assert!(
+        parse(r#"{ "_type_": "Unique", "path": "name", "among": ["classes", "enums"] }"#).is_err()
+    );
+}
+
 #[test]
 fn unique_checked() {
     let model = model();
@@ -614,7 +624,7 @@ fn unique_checked() {
         check(
             &model,
             "Class",
-            r#"{ "_type_": "Unique", "path": "name", "among": ["classes", "enums", "dataTypes"] }"#
+            r#"{ "_type_": "Unique", "path": "name", "among": [{ "reference": "classes" }, { "reference": "enums" }, { "reference": "dataTypes" }] }"#
         ),
         Ok(CheckedCondition::Unique {
             attr: s("name"),
@@ -625,7 +635,7 @@ fn unique_checked() {
         kinds(
             &model,
             "Class",
-            r#"{ "_type_": "Unique", "path": "name", "among": ["classes", "types"] }"#
+            r#"{ "_type_": "Unique", "path": "name", "among": [{ "reference": "classes" }, { "reference": "types" }] }"#
         ),
         vec![ConditionErrorKind::UnknownSibling { name: s("types") }]
     );
@@ -634,7 +644,7 @@ fn unique_checked() {
         kinds(
             &model,
             "Class",
-            r#"{ "_type_": "Unique", "path": "name", "among": ["attributes"] }"#
+            r#"{ "_type_": "Unique", "path": "name", "among": [{ "reference": "attributes" }] }"#
         ),
         vec![ConditionErrorKind::UnknownSibling {
             name: s("attributes")
@@ -705,43 +715,7 @@ fn messages_cite_the_file() {
 // ---------------------------------------------------------------------------------------------
 // Evaluation
 
-/// A document of the metamodel: a `Model` that contains one package, where the tests create
-/// classes, enums, data types, attributes and literals.
-struct Meta {
-    document: Document,
-    n: Names,
-    package: ObjectId,
-}
-
 impl Meta {
-    fn new() -> Meta {
-        let model = metamodel_model();
-        let n = Names::new(&model);
-        let mut document = Document::new(model.clone(), n.class("Model")).expect("document");
-        let root = document.root();
-        let mut edit = document.edit();
-        let package = edit
-            .create_child(
-                root,
-                n.reference("Model", "packages"),
-                Position::End,
-                n.class("Package"),
-            )
-            .expect("package");
-        edit.set(package, n.attr("Package", "name"), Value::Str("p"))
-            .expect("name");
-        drop(edit);
-        Meta {
-            document,
-            n,
-            package,
-        }
-    }
-
-    fn store(&self) -> &Store {
-        self.document.store()
-    }
-
     /// Checks `json` against `class` of the metamodel.
     fn condition(&self, class: &str, json: &str) -> CheckedCondition {
         let mut errors = Vec::new();
@@ -753,89 +727,6 @@ impl Meta {
             &mut errors,
         );
         condition.unwrap_or_else(|| panic!("{errors:?}"))
-    }
-
-    /// A child of class `class` of the package, in its reference `reference`, named `name`.
-    fn in_package(&mut self, reference: &str, class: &str, name: &str) -> ObjectId {
-        let (package, reference) = (self.package, self.n.reference("Package", reference));
-        let (class, attr) = (self.n.class(class), self.n.attr(class, "name"));
-        let mut edit = self.document.edit();
-        let obj = edit
-            .create_child(package, reference, Position::End, class)
-            .expect("create");
-        edit.set(obj, attr, Value::Str(name)).expect("name");
-        obj
-    }
-
-    fn class(&mut self, name: &str) -> ObjectId {
-        self.in_package("classes", "Class", name)
-    }
-
-    fn abstract_class(&mut self, name: &str) -> ObjectId {
-        let class = self.class(name);
-        let attr = self.n.attr("Class", "abstract");
-        self.document
-            .edit()
-            .set(class, attr, Value::Bool(true))
-            .expect("abstract");
-        class
-    }
-
-    fn set_super(&mut self, class: ObjectId, super_class: Option<ObjectId>) {
-        let reference = self.n.reference("Class", "superClass");
-        self.document
-            .edit()
-            .set_link(class, reference, super_class)
-            .expect("super class");
-    }
-
-    /// An attribute of `class`, of bounds `lower` and `upper` (`None`: no value), of type `type`.
-    fn attribute(
-        &mut self,
-        class: ObjectId,
-        lower: Option<i64>,
-        upper: Option<i64>,
-        r#type: Option<ObjectId>,
-    ) -> ObjectId {
-        let n = &self.n;
-        let (attributes, attribute) = (n.reference("Class", "attributes"), n.class("Attribute"));
-        let (lower_attr, upper_attr) = (
-            n.attr("Feature", "lowerBound"),
-            n.attr("Feature", "upperBound"),
-        );
-        let type_ref = n.reference("Attribute", "type");
-        let mut edit = self.document.edit();
-        let obj = edit
-            .create_child(class, attributes, Position::End, attribute)
-            .expect("attribute");
-        let bound = |bound: Option<i64>| bound.map_or(Value::Unset, Value::Int);
-        edit.set(obj, lower_attr, bound(lower)).expect("lower");
-        edit.set(obj, upper_attr, bound(upper)).expect("upper");
-        if r#type.is_some() {
-            edit.set_link(obj, type_ref, r#type).expect("type");
-        }
-        obj
-    }
-
-    /// A literal of `enum_obj`, named `name` if there is one.
-    fn literal(&mut self, enum_obj: ObjectId, name: Option<&str>) -> ObjectId {
-        let (literals, class) = (
-            self.n.reference("Enum", "literals"),
-            self.n.class("EnumLiteral"),
-        );
-        let attr = self.n.attr("EnumLiteral", "name");
-        let mut edit = self.document.edit();
-        let obj = edit
-            .create_child(enum_obj, literals, Position::End, class)
-            .expect("literal");
-        if let Some(name) = name {
-            edit.set(obj, attr, Value::Str(name)).expect("name");
-        }
-        obj
-    }
-
-    fn delete(&mut self, obj: ObjectId) {
-        self.document.edit().delete(obj).expect("delete");
     }
 
     /// The result of `condition` on each object, with the document only.
@@ -1174,7 +1065,7 @@ fn unique_in_a_package() {
     let data_type = meta.in_package("dataTypes", "DataType", "Code");
     let condition_class = meta.condition(
         "Class",
-        r#"{ "_type_": "Unique", "path": "name", "among": ["classes", "enums", "dataTypes"] }"#,
+        r#"{ "_type_": "Unique", "path": "name", "among": [{ "reference": "classes" }, { "reference": "enums" }, { "reference": "dataTypes" }] }"#,
     );
     assert_eq!(
         meta.results(&condition_class, &[class, annuaire]),
@@ -1182,7 +1073,7 @@ fn unique_in_a_package() {
     );
     let condition_type = meta.condition(
         "Type",
-        r#"{ "_type_": "Unique", "path": "name", "among": ["classes", "enums", "dataTypes"] }"#,
+        r#"{ "_type_": "Unique", "path": "name", "among": [{ "reference": "classes" }, { "reference": "enums" }, { "reference": "dataTypes" }] }"#,
     );
     assert_eq!(
         meta.results(&condition_type, &[enum_type, data_type]),
@@ -1191,7 +1082,7 @@ fn unique_in_a_package() {
     // Among the classes only, the enum is not a neighbour.
     let classes_only = meta.condition(
         "Class",
-        r#"{ "_type_": "Unique", "path": "name", "among": ["classes"] }"#,
+        r#"{ "_type_": "Unique", "path": "name", "among": [{ "reference": "classes" }] }"#,
     );
     assert_eq!(meta.results(&classes_only, &[class]), [true]);
 }
@@ -1365,7 +1256,7 @@ fn cycle_through_a_super_class() {
 /// `Unique` compares only attributes of the same type: two enums store their literals by index.
 #[test]
 fn unique_among_attributes_of_other_types() {
-    let text = r#"{ "formatVersion": "0.3", "packages": [ { "name": "p",
+    let text = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p",
         "enums": [
             { "name": "E1", "literals": [ { "name": "A" } ] },
             { "name": "E2", "literals": [ { "name": "B" } ] } ],
@@ -1405,4 +1296,69 @@ fn unique_among_attributes_of_other_types() {
     )
     .expect("unique");
     assert!(holds(&condition, document.store(), one, &Edits::default()));
+}
+
+/// An evaluator counts the neighbours of a container once: in a package of 10 000 classes of
+/// distinct names but one, the duplicate is found with a single table.
+#[test]
+fn unique_counted_once_per_container() {
+    let mut meta = Meta::new();
+    let classes: Vec<ObjectId> = (0..10_000)
+        .map(|index| meta.class(&format!("C{index}")))
+        .collect();
+    let duplicate = meta.class("C42");
+    let condition = meta.condition(
+        "Class",
+        r#"{ "_type_": "Unique", "path": "name", "among": [{ "reference": "classes" }, { "reference": "enums" }, { "reference": "dataTypes" }] }"#,
+    );
+    let mut evaluator = Evaluator::new(meta.store());
+    let failing: Vec<ObjectId> = classes
+        .iter()
+        .chain([&duplicate])
+        .copied()
+        .filter(|&class| !evaluator.holds(&condition, class, &Edits::default()))
+        .collect();
+    assert_eq!(failing, [classes[42], duplicate]);
+    assert_eq!(evaluator.tables(), 1);
+}
+
+/// With a working copy, the object is compared to its neighbours with its new value, and not
+/// to its own stored value.
+#[test]
+fn unique_with_a_working_copy() {
+    let mut meta = Meta::new();
+    let personne = meta.class("Personne");
+    meta.class("Annuaire");
+    let condition = meta.condition(
+        "Class",
+        r#"{ "_type_": "Unique", "path": "name", "among": [{ "reference": "classes" }] }"#,
+    );
+    let name = meta.n.attr("Class", "name");
+    let holds_with = |text: &'static str| {
+        let values = [(name, crate::document::OwnedValue::Str(text.into()))];
+        let edits = Edits {
+            values: &values,
+            ..Edits::default()
+        };
+        holds(&condition, meta.store(), personne, &edits)
+    };
+    assert!(
+        holds_with("Personne"),
+        "its own stored value is no neighbour"
+    );
+    assert!(!holds_with("Annuaire"));
+    assert!(holds_with("Lieu"));
+}
+
+/// A reference named twice in `among` counts its children once.
+#[test]
+fn unique_among_a_reference_named_twice() {
+    let mut meta = Meta::new();
+    let class = meta.class("Personne");
+    meta.class("Annuaire");
+    let condition = meta.condition(
+        "Class",
+        r#"{ "_type_": "Unique", "path": "name", "among": [{ "reference": "classes" }, { "reference": "classes" }] }"#,
+    );
+    assert_eq!(meta.results(&condition, &[class]), [true]);
 }

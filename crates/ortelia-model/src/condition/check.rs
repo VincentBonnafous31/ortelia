@@ -6,7 +6,7 @@ use crate::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use crate::validation::Feature;
 use crate::value::{is_ordered, parse_storable};
 
-use super::file::{CompareOp, ConditionDef, ConditionListDef};
+use super::file::{AmongDef, CompareOp, ConditionDef, ConditionListDef};
 use super::{CheckedCondition, ConditionError, ConditionErrorKind, Target};
 
 /// Checks `def` against `class`; `location` names it in the errors (`icon.rules[0].when`).
@@ -94,7 +94,7 @@ pub fn check_condition(
             attr?;
             among_ok.then(|| CheckedCondition::Unique {
                 attr: unique.path.clone(),
-                among: unique.among.clone(),
+                among: unique.among.iter().map(|a| a.reference.clone()).collect(),
             })
         }
         ConditionDef::Cycle(cycle) => {
@@ -321,7 +321,7 @@ impl Checker<'_> {
     /// that can contain an object of the class of the condition (one of whose containment
     /// references has for target this class, one of its super classes or, for an object of a
     /// subclass, one of its subclasses). `true` if all are.
-    fn among(&mut self, names: &[String]) -> bool {
+    fn among(&mut self, among: &[AmongDef]) -> bool {
         let model = self.model;
         let class = self.class;
         // The classes that may contain the object; a class declares its inherited references
@@ -337,7 +337,7 @@ impl Checker<'_> {
             .map(|container| container.id())
             .collect();
         let mut ok = true;
-        for name in names {
+        for name in among.iter().map(|a| &a.reference) {
             let known = containers.iter().any(|&container| {
                 model
                     .class(container)

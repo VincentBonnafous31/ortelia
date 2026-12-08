@@ -191,12 +191,12 @@ fn person_without_name_in_the_status_bar() {
     assert_eq!(state.validation_count(), Some("✖ 1 erreur"));
     state.dispatch(Intent::ShowValidation);
     let dialog = state.dialog().expect("dialog");
-    assert_eq!(dialog.title, "Erreurs de validation");
+    assert_eq!(dialog.title, "Problèmes de validation");
     assert_eq!(dialog.buttons.len(), 1);
     assert_eq!(dialog.buttons[0].text, "Fermer");
     assert_eq!(dialog.lines.len(), 1);
     assert!(
-        dialog.lines[0].starts_with("Personne"),
+        dialog.lines[0].starts_with("✖ Personne"),
         "{:?}",
         dialog.lines
     );
@@ -216,7 +216,10 @@ fn missing_labels() {
     for _ in 0..3 {
         state.prepare();
     }
-    assert_eq!(state.status_bar(), Some("⚠ 2 avertissements"));
+    assert_eq!(
+        state.status_bar(),
+        Some("⚠ 2 avertissements de configuration")
+    );
     state.dispatch(Intent::ShowWarnings);
     let dialog = state.dialog().expect("dialog");
     assert_eq!(dialog.title, "Avertissements");

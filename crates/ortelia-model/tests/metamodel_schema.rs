@@ -14,8 +14,9 @@ use ortelia_model::metamodel::Model;
 use serde_json::Value;
 
 /// Each object definition of the schema and the class of the metamodel that describes it. `None`
-/// is the root of the schema (the whole file).
-const PAIRS: [(Option<&str>, &str); 9] = [
+/// is the root of the schema (the whole file). The kinds of conditions, written inside the
+/// definition `ConditionDef`, are paired by their `_type_` (see [`condition_kinds`]).
+const PAIRS: [(Option<&str>, &str); 10] = [
     (None, "Model"),
     (Some("PackageDef"), "Package"),
     (Some("ClassDef"), "Class"),
@@ -25,7 +26,28 @@ const PAIRS: [(Option<&str>, &str); 9] = [
     (Some("EnumDef"), "Enum"),
     (Some("LiteralDef"), "EnumLiteral"),
     (Some("ConstraintDef"), "Constraint"),
+    (Some("AmongDef"), "Among"),
 ];
+
+/// The class that every kind of condition extends.
+const CONDITION: &str = "Condition";
+
+/// The kinds of conditions of the schema: each object of the `oneOf` of `ConditionDef`, and
+/// the value of its key `_type_`, which is also the name of its class in the metamodel.
+fn condition_kinds(schema: &Value) -> Vec<(String, &Value)> {
+    schema["definitions"]["ConditionDef"]["oneOf"]
+        .as_array()
+        .expect("oneOf of ConditionDef")
+        .iter()
+        .map(|kind| {
+            let name = kind["properties"]["_type_"]["const"]
+                .as_str()
+                .or_else(|| kind["properties"]["_type_"]["enum"][0].as_str())
+                .expect("_type_ of a condition");
+            (name.to_owned(), kind)
+        })
+        .collect()
+}
 
 fn repository_schema() -> Value {
     serde_json::from_str(&repository_file("schemas/model.schema.json")).expect("JSON")
@@ -55,11 +77,26 @@ fn differences(schema: &Value, model: &Model) -> Vec<String> {
             ));
         }
     }
-    for (definition, class_name) in PAIRS {
-        let object = match definition {
-            None => schema,
-            Some(name) => &definitions[name],
-        };
+    let mut compared: Vec<(&Value, String)> = PAIRS
+        .iter()
+        .map(|(definition, class_name)| {
+            let object = match definition {
+                None => schema,
+                Some(name) => &definitions[*name],
+            };
+            (object, (*class_name).to_owned())
+        })
+        .collect();
+    for (kind, object) in condition_kinds(schema) {
+        match model.class_id(&kind) {
+            Some(id) if model.is_subclass_of(id, model.class_id(CONDITION).expect(CONDITION)) => {}
+            Some(_) => found.push(format!("class `{kind}` does not extend `{CONDITION}`")),
+            None => {}
+        }
+        compared.push((object, kind));
+    }
+    for (object, class_name) in &compared {
+        let class_name = class_name.as_str();
         let Some(class_id) = model.class_id(class_name) else {
             found.push(format!("no class `{class_name}` in the metamodel"));
             continue;
@@ -71,6 +108,10 @@ fn differences(schema: &Value, model: &Model) -> Vec<String> {
             .map(|keys| keys.iter().filter_map(Value::as_str).collect())
             .unwrap_or_default();
         for (key, key_schema) in properties {
+            // The kind of a condition is its class, not a feature.
+            if key == "_type_" {
+                continue;
+            }
             let is_required = required.contains(&key.as_str());
             let is_list = is_array(key_schema);
             if let Some(id) = class.attribute(key) {
@@ -100,11 +141,10 @@ fn differences(schema: &Value, model: &Model) -> Vec<String> {
                         "key `{key}` is {list}, but reference `{class_name}.{key}` is {kind}"
                     ));
                 }
-                // A containment reference of a model file is never required: a list may be
-                // absent, like an empty one. A non-containment reference (a name) is required as
-                // an attribute is, by its lower bound.
-                let reference = model.reference(id);
-                let must_be_required = !reference.is_containment() && reference.is_required();
+                // A reference is required as an attribute is, by its lower bound: a list of lower
+                // bound 0 may be absent, like an empty one; the condition of a constraint, or the
+                // conditions of an `And`, may not.
+                let must_be_required = model.reference(id).is_required();
                 if is_required != must_be_required {
                     let (presence, other) = if is_required {
                         ("required", "not")

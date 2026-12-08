@@ -103,7 +103,18 @@ pub struct UniqueDef {
     /// The containment references of the container of the object whose objects are its
     /// neighbours. Absent: the reference that contains the object.
     #[serde(default)]
-    pub among: Vec<String>,
+    pub among: Vec<AmongDef>,
+}
+
+/// A containment reference whose objects are neighbours for a `Unique`.
+// An object rather than a bare name: the metamodel describes the model files, and it has no
+// multivalued attributes.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct AmongDef {
+    /// The name of a containment reference of the container of the object.
+    pub reference: String,
 }
 
 /// A test of a cycle of references.

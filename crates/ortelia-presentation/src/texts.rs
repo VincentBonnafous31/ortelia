@@ -108,21 +108,35 @@ pub enum Message<'a> {
     },
     FilterHint,
     ClearFilter,
-    /// The status bar: `⚠ 3 avertissements`.
+    /// The status bar: `⚠ 3 avertissements de configuration`.
     WarningCount {
         count: usize,
     },
-    /// The number of validation errors, in the status bar and in the banner of a form:
-    /// `✖ 2 erreurs`.
-    ValidationCount {
+    /// The numbers of validation problems of each severity, in the status bar and in the banner
+    /// of a form: `✖ 2 erreurs`, `⚠ 1 avertissement`, `ℹ 1 information`.
+    ValidationErrors {
         count: usize,
     },
-    /// The title of the dialog of the validation errors.
+    ValidationWarnings {
+        count: usize,
+    },
+    ValidationInfos {
+        count: usize,
+    },
+    /// The title of the dialog of the validation problems.
     ValidationTitle,
-    /// A line of that dialog: the label of the object, of the property, and the message.
+    /// A line of that dialog: the mark of the severity (`error`, `warning` or `info`), the
+    /// label of the object, of the property, and the message.
     ValidationLine {
+        severity: &'a str,
         object: &'a str,
         feature: &'a str,
+        message: &'a str,
+    },
+    /// A line of that dialog for a problem on the object as a whole.
+    ValidationLineObject {
+        severity: &'a str,
+        object: &'a str,
         message: &'a str,
     },
     /// A line of the banner of a form: the label of the property, and the message.
@@ -234,9 +248,12 @@ impl Message<'_> {
             Message::FilterHint => "filter-hint",
             Message::ClearFilter => "filter-clear",
             Message::WarningCount { .. } => "status-warnings",
-            Message::ValidationCount { .. } => "validation-count",
+            Message::ValidationErrors { .. } => "validation-count-errors",
+            Message::ValidationWarnings { .. } => "validation-count-warnings",
+            Message::ValidationInfos { .. } => "validation-count-infos",
             Message::ValidationTitle => "dialog-validation",
             Message::ValidationLine { .. } => "validation-line",
+            Message::ValidationLineObject { .. } => "validation-line-object",
             Message::ValidationBannerLine { .. } => "validation-banner-line",
             Message::MenuFile => "menu-file",
             Message::MenuView => "menu-view",
@@ -288,7 +305,9 @@ impl Message<'_> {
         match *self {
             Message::MoreLines { count }
             | Message::WarningCount { count }
-            | Message::ValidationCount { count }
+            | Message::ValidationErrors { count }
+            | Message::ValidationWarnings { count }
+            | Message::ValidationInfos { count }
             | Message::DeleteMany { count }
             | Message::DeleteManyWithContent { count } => {
                 args.set("count", count);
@@ -302,12 +321,23 @@ impl Message<'_> {
                 args.set("feature", feature);
             }
             Message::ValidationLine {
+                severity,
                 object,
                 feature,
                 message,
             } => {
+                args.set("severity", severity);
                 args.set("object", object);
                 args.set("feature", feature);
+                args.set("message", message);
+            }
+            Message::ValidationLineObject {
+                severity,
+                object,
+                message,
+            } => {
+                args.set("severity", severity);
+                args.set("object", object);
                 args.set("message", message);
             }
             Message::ValidationBannerLine { feature, message } => {

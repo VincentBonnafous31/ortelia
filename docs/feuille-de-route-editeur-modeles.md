@@ -10,7 +10,7 @@ Ses données sont des fichiers de modèle ; son modèle est le métamodèle (`ex
 |---|---|---|
 | 9 | Lisibilité de l'arbre et du formulaire (terminé) | icônes, au début du second changement (`docs/essais/icones.md`) |
 | 10 | Références non contenantes (terminé) | — |
-| 11 | Validation et contraintes | — |
+| 11 | Validation et contraintes (terminé) | — |
 | 12 | Fichiers | — |
 
 Le métamodèle se compile et lit les fichiers de modèle comme des données depuis l'incrément 7 (`feuille-de-route.md`).
@@ -123,11 +123,13 @@ Avancement : `validation` (terminé et archivé, 2026-12-07) : règles et probl�
   - référence suivie de proche en proche jusqu'à revenir à l'objet (un cycle d'héritage) ;
 - les définitions des conditions passent de `ortelia-config` à `ortelia-model`, puisque les fichiers de modèle s'en servent ;
 - **contraintes déclarées dans le modèle** : la classe `Constraint` du métamodèle porte une condition contenue à la place de son expression en texte (fichiers de modèle au format 0.4), avec sa sévérité (`ERROR`, `WARNING`, `INFO`) et son message, une clé de libellé traduite ; évaluées avec la validation intégrée et montrées comme elle ;
-- **contraintes du métamodèle** : bornes cohérentes, cycle d'héritage, unicité d'un nom dans un package.
+- **contraintes du métamodèle** : bornes cohérentes, cycle d'héritage, unicité d'un nom de package parmi ses voisins (le nom en double d'une classe ou d'un type est déjà l'identifiant en double de la validation intégrée).
 
 L'étape « Contraintes » est coupée en deux changements OpenSpec :
 - `conditions-etendues` (fait, 2026-12-07) : les conditions passent dans `ortelia-model` (module `condition` : définitions, vérification, évaluation, erreurs situées dans la condition), chemins pointés à travers les références simples (`superClass.abstract`), conditions `CompareAttributes`, `InstanceOf`, `Unique` et `Cycle`, évaluation avec la copie de travail d'un formulaire ; `app.json` au format 0.15 ; l'éditeur décore une référence dont le type est une classe abstraite. Les conditions qui exprimeront les deux derniers points du « Fini quand » existent ;
-- `contraintes` (à venir) : contraintes déclarées dans les fichiers de modèle (format 0.4), évaluées par la validation et montrées comme elle, et contraintes du métamodèle.
+- `contraintes` (fait, 2026-12-08) : contraintes déclarées dans les fichiers de modèle (format 0.4 : condition contenue, sévérité, message par clé de libellé, propriété facultative), compilées avec le modèle et évaluées par la validation, `Unique` compté une fois par conteneur ; trois sévérités montrées (marques, cadres, nombres par sévérité) ; `among` en objets (`app.json` au format 0.16) ; le métamodèle décrit les conditions et déclare `bornes`, `cycleHeritage`, `packageUnique` et, en avertissement, `identifiantObligatoire`.
+
+L'incrément 11 est terminé.
 
 **Fini quand** : dans l'éditeur, un nom invalide, une référence obligatoire vidée par une suppression, une classe super-classe d'elle-même et une borne inférieure supérieure à la borne supérieure s'affichent sur l'objet fautif, avec leur sévérité.
 

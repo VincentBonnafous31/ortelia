@@ -549,7 +549,7 @@ fn root_selected() {
     select(&mut state, "Modèle");
     let shown = form(&state, FORM);
     assert!(shown.editable());
-    assert_eq!(value(&state, "Version du format"), text("0.3"));
+    assert_eq!(value(&state, "Version du format"), text("0.4"));
     assert!(!shown.field_editable(field(&state, "Version du format")));
 }
 
@@ -1195,9 +1195,14 @@ fn problems(state: &AppState) -> Vec<ortelia_model::validation::Problem> {
 
 /// The labels of the rows of the tree that carry the mark of an error.
 fn marked(state: &AppState) -> Vec<String> {
+    marked_with(state, Severity::Error)
+}
+
+/// The labels of the rows of the tree that carry the mark of `severity`.
+fn marked_with(state: &AppState, severity: Severity) -> Vec<String> {
     let tree = tree(state);
     (0..tree.row_count())
-        .filter(|&row| tree.marked(row))
+        .filter(|&row| tree.marked(row) == Some(severity))
         .map(|row| tree.label(row))
         .collect()
 }
@@ -1227,7 +1232,9 @@ fn class_with_an_invalid_name() {
     );
     assert_eq!(
         problem.feature,
-        ortelia_model::validation::Feature::Attribute(attr(&state, "Class", "name"))
+        Some(ortelia_model::validation::Feature::Attribute(attr(
+            &state, "Class", "name"
+        )))
     );
     assert_eq!(
         marked(&state),
@@ -1285,7 +1292,10 @@ fn attribute_with_an_invalid_name() {
     assert_eq!(field_problem_lines(&state, "Nom").len(), 1);
     let banner = form(&state, FORM).problems().expect("problems");
     assert_eq!(banner.count, 1);
-    assert!(form(&state, FORM).banner().expect("banner").marked);
+    assert_eq!(
+        form(&state, FORM).banner().expect("banner").marked,
+        Some(Severity::Error)
+    );
     assert_eq!(
         marked(&state),
         [
@@ -1373,12 +1383,14 @@ fn class_created_without_a_name() {
     );
     assert_eq!(
         problem.feature,
-        ortelia_model::validation::Feature::Attribute(attr(&state, "Class", "name"))
+        Some(ortelia_model::validation::Feature::Attribute(attr(
+            &state, "Class", "name"
+        )))
     );
 }
 
-/// A duplicate identifier is reported on the field while the copy keeps it, and no longer once
-/// the copy changes the name, until Apply tells.
+/// A duplicate identifier is reported on the field while the copy keeps the name, and no longer
+/// once the copy changes it, until Apply tells.
 #[test]
 fn duplicate_name_changed_in_the_copy() {
     let mut state = open_editor();
@@ -1387,5 +1399,293 @@ fn duplicate_name_changed_in_the_copy() {
     let name = attr(&state, "Class", "name");
     type_and_leave(&mut state, name, "Annuaire");
     assert_eq!(field_problem_lines(&state, "Nom"), Vec::<String>::new());
+    // Each of the two classes: the duplicate identifier.
     assert_eq!(problems(&state).len(), 2);
+}
+
+// --- Constraints ---
+
+/// The problems of constraints of the document: the object, the name, the severity.
+fn constraint_problems(state: &AppState) -> Vec<(ObjectId, String, Severity)> {
+    problems(state)
+        .into_iter()
+        .filter_map(|p| match p.kind {
+            ortelia_model::validation::ProblemKind::Constraint { name, .. } => {
+                Some((p.object, name, p.severity))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The object shown by the form.
+fn shown(state: &AppState) -> ObjectId {
+    form(state, FORM).object().expect("object shown")
+}
+
+/// Checks the box `identifier` of the attribute `prenom` of `Personne`, and applies.
+fn prenom_made_identifier(state: &mut AppState) {
+    unfold(state, "Classe : Personne");
+    select(state, "Attribut prenom : String");
+    let attr = attr(state, "Attribute", "identifier");
+    form_intent(
+        state,
+        FormIntent::Set {
+            attr,
+            value: OwnedValue::Bool(true),
+        },
+    );
+    form_intent(state, FormIntent::Apply);
+}
+
+/// Scenario "Classe super-classe d'elle-même" (`model-editor`).
+#[test]
+fn class_super_class_of_itself() {
+    let mut state = open_editor();
+    select(&mut state, "Classe : Personne");
+    choose(&mut state, "Super-classe", "Classe : Personne");
+    // Chosen, not applied: the working copy tells it, the document does not.
+    let cell = link_cell(&state, "Super-classe");
+    let lines = form(&state, FORM)
+        .link_problems(cell)
+        .expect("problems")
+        .lines;
+    assert_eq!(lines, ["Une classe ne peut pas hériter d'elle-même."]);
+    assert_eq!(constraint_problems(&state), []);
+    form_intent(&mut state, FormIntent::Apply);
+    let class = shown(&state);
+    assert_eq!(
+        constraint_problems(&state),
+        [(class, "cycleHeritage".to_owned(), Severity::Error)]
+    );
+    let problems = form(&state, FORM)
+        .link_problems(link_cell(&state, "Super-classe"))
+        .expect("problems");
+    assert_eq!(problems.severity, Severity::Error);
+    assert_eq!(
+        problems.lines,
+        ["Une classe ne peut pas hériter d'elle-même."]
+    );
+    let banner = form(&state, FORM).problems().expect("banner");
+    assert_eq!(banner.summary, "✖ 1 erreur");
+    assert_eq!(
+        marked(&state),
+        [
+            "Espace de travail",
+            "Modèle",
+            "Package : annuaire",
+            "Classe : Personne"
+        ]
+    );
+}
+
+/// Scenarios "Borne inférieure supérieure à la borne supérieure" (`model-editor`), "Borne
+/// inférieure trop grande" and "Borne saisie sans appliquer" (`model-constraints`), and
+/// "Message traduit".
+#[test]
+fn lower_bound_above_the_upper_bound() {
+    let mut state = open_editor();
+    unfold(&mut state, "Classe : Annuaire");
+    let label = "Référence personnes : Personne";
+    select(&mut state, label);
+    let (lower, upper) = (
+        attr(&state, "Reference", "lowerBound"),
+        attr(&state, "Reference", "upperBound"),
+    );
+    type_and_leave(&mut state, lower, "3");
+    type_and_leave(&mut state, upper, "2");
+    assert_eq!(
+        field_problem_lines(&state, "Borne inférieure"),
+        ["La borne inférieure dépasse la borne supérieure."]
+    );
+    assert_eq!(constraint_problems(&state), []);
+    form_intent(&mut state, FormIntent::Apply);
+    let reference = shown(&state);
+    assert_eq!(
+        constraint_problems(&state),
+        [(reference, "bornes".to_owned(), Severity::Error)]
+    );
+    let [problem] = &problems(&state)[..] else {
+        panic!("{:?}", problems(&state))
+    };
+    assert_eq!(
+        problem.feature,
+        Some(ortelia_model::validation::Feature::Attribute(lower))
+    );
+    assert!(marked(&state).contains(&label.to_owned()));
+    state.dispatch(Intent::SetLanguage("en".into()));
+    state.prepare();
+    assert_eq!(
+        field_problem_lines(&state, "Lower bound"),
+        ["The lower bound exceeds the upper bound."]
+    );
+}
+
+/// Scenario "Deux classes de même nom": one problem per class, the duplicate identifier, and
+/// no constraint that says it again.
+#[test]
+fn two_classes_of_the_same_name() {
+    let mut state = open_editor();
+    rename(&mut state, "Classe : Annuaire", "Class", "Personne");
+    let found = problems(&state);
+    assert_eq!(found.len(), 2);
+    assert!(
+        found
+            .iter()
+            .all(|p| p.kind == ortelia_model::validation::ProblemKind::DuplicateIdentifier)
+    );
+    assert_ne!(found[0].object, found[1].object);
+    assert_eq!(field_problem_lines(&state, "Nom").len(), 1);
+}
+
+/// Scenarios "Identifiant facultatif" (`model-editor`), "Avertissement" (`tree-view`),
+/// "Avertissements seuls" (`ui-texts`) and "Avertissement d'une contrainte" (`form-view`).
+#[test]
+fn optional_identifier() {
+    let mut state = open_editor();
+    prenom_made_identifier(&mut state);
+    let attribute = shown(&state);
+    assert_eq!(
+        constraint_problems(&state),
+        [(
+            attribute,
+            "identifiantObligatoire".to_owned(),
+            Severity::Warning
+        )]
+    );
+    assert_eq!(state.validation_count(), Some("⚠ 1 avertissement"));
+    let field = form(&state, FORM)
+        .field_problems(field(&state, "Borne inférieure"))
+        .expect("problems");
+    assert_eq!(field.severity, Severity::Warning);
+    assert_eq!(
+        field.lines,
+        ["Un attribut identifiant devrait être obligatoire (borne inférieure 1)."]
+    );
+    assert_eq!(
+        marked_with(&state, Severity::Warning),
+        [
+            "Espace de travail",
+            "Modèle",
+            "Package : annuaire",
+            "Classe : Personne",
+            "Attribut prenom : String"
+        ]
+    );
+    assert_eq!(marked(&state), Vec::<String>::new());
+    assert_eq!(
+        form(&state, FORM).banner().expect("banner").marked,
+        Some(Severity::Warning)
+    );
+}
+
+/// Scenario "La plus grave l'emporte" (`tree-view`).
+#[test]
+fn most_severe_wins() {
+    let mut state = open_editor();
+    prenom_made_identifier(&mut state);
+    rename(&mut state, "Classe : Personne", "Class", "2Personne");
+    assert_eq!(
+        marked_with(&state, Severity::Warning),
+        ["Attribut prenom : String"]
+    );
+    assert_eq!(
+        marked(&state),
+        [
+            "Espace de travail",
+            "Modèle",
+            "Package : annuaire",
+            "Classe : 2Personne"
+        ]
+    );
+    assert_eq!(
+        state.validation_count(),
+        Some("✖ 1 erreur · ⚠ 1 avertissement")
+    );
+}
+
+/// Scenario "Erreur et avertissement" (`form-view`).
+#[test]
+fn error_and_warning_in_the_banner() {
+    let mut state = open_editor();
+    prenom_made_identifier(&mut state);
+    rename(&mut state, "Attribut prenom : String", "Feature", "2prenom");
+    let banner = form(&state, FORM).problems().expect("banner");
+    assert_eq!(banner.count, 2);
+    assert_eq!(banner.summary, "✖ 1 erreur · ⚠ 1 avertissement");
+    assert_eq!(
+        form(&state, FORM).banner().expect("banner").marked,
+        Some(Severity::Error)
+    );
+}
+
+/// The editor on a copy of `examples` whose source `modele` reads the metamodel itself.
+fn metamodel_in_the_editor() -> (TempDir, AppState) {
+    let dir = examples_copy();
+    let app = dir.path().join("model-editor/app.json");
+    let text = std::fs::read_to_string(&app).expect("read");
+    let text = text.replace(
+        "\"../annuaire/annuaire.model.json\"",
+        "\"metamodel.model.json\"",
+    );
+    std::fs::write(&app, text).expect("write");
+    let state = open_editor_at(&app);
+    assert_eq!(state.status_bar(), None);
+    (dir, state)
+}
+
+/// Scenarios "Contrainte du métamodèle", "Libellés d'une comparaison" and "Libellés en
+/// anglais" (`model-editor`).
+#[test]
+fn constraints_of_the_metamodel_in_the_tree() {
+    let (_dir, mut state) = metamodel_in_the_editor();
+    unfold(&mut state, "Classe : Class");
+    unfold(&mut state, "Contrainte : cycleHeritage");
+    unfold(&mut state, "Non");
+    assert_eq!(plain(&state, "Non"), "condition");
+    assert_eq!(plain(&state, "Cycle : superClass"), "condition");
+    unfold(&mut state, "Classe : Feature");
+    unfold(&mut state, "Contrainte : bornes");
+    unfold(&mut state, "Ou");
+    let shown = labels(&state);
+    for label in [
+        "Comparer : upperBound = -1",
+        "Comparer : lowerBound ≤ upperBound",
+    ] {
+        assert!(shown.iter().any(|l| l == label), "{label}: {shown:?}");
+    }
+    state.dispatch(Intent::SetLanguage("en".into()));
+    state.prepare();
+    let shown = labels(&state);
+    for label in ["Not", "Cycle: superClass", "Or", "Compare: upperBound = -1"] {
+        assert!(shown.iter().any(|l| l == label), "{label}: {shown:?}");
+    }
+}
+
+/// Scenario "Sévérité modifiée" (`model-editor`).
+#[test]
+fn severity_changed() {
+    let (_dir, mut state) = metamodel_in_the_editor();
+    unfold(&mut state, "Classe : Class");
+    select(&mut state, "Contrainte : cycleHeritage");
+    let severity = attr(&state, "Constraint", "severity");
+    form_intent(
+        &mut state,
+        FormIntent::Set {
+            attr: severity,
+            value: OwnedValue::Enum(1),
+        },
+    );
+    form_intent(&mut state, FormIntent::Apply);
+    let constraint = shown(&state);
+    let store = state.app.as_ref().expect("app").context.document().store();
+    let model = store.model();
+    let warning = model
+        .enum_id("Severity")
+        .map(|id| model.enum_type(id).literals()[1].clone());
+    assert_eq!(warning.as_deref(), Some("WARNING"));
+    assert_eq!(
+        store.get(constraint, severity),
+        ortelia_model::value::Value::Enum(1)
+    );
 }

@@ -193,7 +193,7 @@ fn form_of_the_directory() {
 /// The model and the `app.json` of an application where `Employe` inherits from `Personne`,
 /// whose window shows the form of `Employe`; `presentations` is given as JSON.
 fn inherited(presentations: &str) -> TempDir {
-    let model = r#"{ "formatVersion": "0.3", "packages": [ { "name": "p", "classes": [
+    let model = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p", "classes": [
         { "name": "Racine", "references": [
             { "name": "employes", "type": "Employe", "upperBound": -1 } ] },
         { "name": "Personne", "attributes": [
@@ -201,7 +201,7 @@ fn inherited(presentations: &str) -> TempDir {
         { "name": "Employe", "superClass": "Personne",
           "attributes": [ { "name": "matricule", "type": "Int" } ] } ] } ] }"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.15", "id": "e", "name": "E", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.16", "id": "e", "name": "E", "languages": ["fr"],
              "model": {{ "files": ["m.model.json"], "root": "Racine" }},
              "presentations": {presentations},
              "window": {{ "content": {{ "_type_": "View", "id": "proprietes",
@@ -432,7 +432,10 @@ fn missing_labels_of_a_form() {
     let dir = without("Personne.nom");
     let state = open_dir(&dir);
     assert_eq!(state.warnings, ["libellé manquant : `Personne.nom` (fr)"]);
-    assert_eq!(state.status_bar(), Some("⚠ 1 avertissement"));
+    assert_eq!(
+        state.status_bar(),
+        Some("⚠ 1 avertissement de configuration")
+    );
 }
 
 // --- The object shown ---

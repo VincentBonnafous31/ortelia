@@ -95,7 +95,7 @@ fn package_of_the_directory() {
     let unique = condition(
         store,
         "Class",
-        r#"{ "_type_": "Unique", "path": "name", "among": ["classes", "enums", "dataTypes"] }"#,
+        r#"{ "_type_": "Unique", "path": "name", "among": [{ "reference": "classes" }, { "reference": "enums" }, { "reference": "dataTypes" }] }"#,
     );
     assert_eq!(results(store, &unique, &classes), [true, true, true]);
     let cycle = condition(

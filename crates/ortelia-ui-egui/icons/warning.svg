@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- The mark of a validation warning, drawn for Ortelia: an amber triangle with a dark
+       exclamation mark, ringed in white so that it stays readable on a dark or a light theme,
+       over any icon. -->
+  <path d="M8 1.2 L15.1 14.3 L0.9 14.3 Z" fill="#f2a900" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M8 5.6 L8 9.6" stroke="#2b2100" stroke-width="2" stroke-linecap="round" fill="none"/>
+  <circle cx="8" cy="12" r="1.1" fill="#2b2100"/>
+</svg>

@@ -1114,9 +1114,8 @@
               "description": "The containment references of the container of the object whose objects are its\nneighbours. Absent: the reference that contains the object.",
               "type": "array",
               "items": {
-                "type": "string"
-              },
-              "default": []
+                "$ref": "#/definitions/AmongDef"
+              }
             }
           },
           "additionalProperties": false,
@@ -1241,6 +1240,20 @@
           "type": "string",
           "const": "GE"
         }
+      ]
+    },
+    "AmongDef": {
+      "description": "A containment reference whose objects are neighbours for a `Unique`.",
+      "type": "object",
+      "properties": {
+        "reference": {
+          "description": "The name of a containment reference of the container of the object.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "reference"
       ]
     },
     "DecorationDef": {

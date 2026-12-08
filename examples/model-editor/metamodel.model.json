@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.3",
+  "formatVersion": "0.4",
   "packages": [
     {
       "name": "ortelia",
@@ -23,6 +23,14 @@
             { "name": "classes", "type": "Class", "upperBound": -1 },
             { "name": "enums", "type": "Enum", "upperBound": -1 },
             { "name": "dataTypes", "type": "DataType", "upperBound": -1 }
+          ],
+          "constraints": [
+            {
+              "name": "packageUnique",
+              "message": "contrainte.package-unique",
+              "feature": "name",
+              "condition": { "_type_": "Unique", "path": "name" }
+            }
           ]
         },
         {
@@ -36,6 +44,14 @@
             { "name": "attributes", "type": "Attribute", "upperBound": -1 },
             { "name": "references", "type": "Reference", "upperBound": -1 },
             { "name": "constraints", "type": "Constraint", "upperBound": -1 }
+          ],
+          "constraints": [
+            {
+              "name": "cycleHeritage",
+              "message": "contrainte.cycle-heritage",
+              "feature": "superClass",
+              "condition": { "_type_": "Not", "condition": { "_type_": "Cycle", "path": "superClass" } }
+            }
           ]
         },
         {
@@ -48,10 +64,24 @@
           ],
           "constraints": [
             {
-              "name": "bounds",
-              "severity": "ERROR",
-              "expression": "self.upperBound == -1 || self.lowerBound <= self.upperBound",
-              "message": "La borne inférieure dépasse la borne supérieure."
+              "name": "bornes",
+              "message": "contrainte.bornes",
+              "feature": "lowerBound",
+              "condition": {
+                "_type_": "Or",
+                "conditions": [
+                  { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "lowerBound" } },
+                  { "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "-1" },
+                  { "_type_": "CompareAttributes", "path": "lowerBound", "op": "LE", "other": "upperBound" },
+                  {
+                    "_type_": "And",
+                    "conditions": [
+                      { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "upperBound" } },
+                      { "_type_": "Compare", "path": "lowerBound", "op": "LE", "value": "1" }
+                    ]
+                  }
+                ]
+              }
             }
           ]
         },
@@ -65,6 +95,21 @@
           ],
           "references": [
             { "name": "type", "type": "Type", "lowerBound": 1, "containment": false }
+          ],
+          "constraints": [
+            {
+              "name": "identifiantObligatoire",
+              "severity": "WARNING",
+              "message": "contrainte.identifiant-obligatoire",
+              "feature": "lowerBound",
+              "condition": {
+                "_type_": "Or",
+                "conditions": [
+                  { "_type_": "Not", "condition": { "_type_": "Compare", "path": "identifier", "op": "EQ", "value": "true" } },
+                  { "_type_": "Compare", "path": "lowerBound", "op": "EQ", "value": "1" }
+                ]
+              }
+            }
           ]
         },
         {
@@ -116,8 +161,94 @@
           "attributes": [
             { "name": "name", "type": "Identifier", "lowerBound": 1 },
             { "name": "severity", "type": "Severity", "defaultValue": "ERROR" },
-            { "name": "expression", "type": "String", "lowerBound": 1 },
-            { "name": "message", "type": "String" }
+            { "name": "message", "type": "String" },
+            { "name": "feature", "type": "String" }
+          ],
+          "references": [
+            { "name": "condition", "type": "Condition", "lowerBound": 1 }
+          ]
+        },
+        {
+          "name": "Condition",
+          "abstract": true
+        },
+        {
+          "name": "Compare",
+          "superClass": "Condition",
+          "attributes": [
+            { "name": "path", "type": "String", "lowerBound": 1 },
+            { "name": "op", "type": "CompareOp", "lowerBound": 1 },
+            { "name": "value", "type": "String", "lowerBound": 1 }
+          ]
+        },
+        {
+          "name": "IsSet",
+          "superClass": "Condition",
+          "attributes": [
+            { "name": "path", "type": "String", "lowerBound": 1 }
+          ]
+        },
+        {
+          "name": "CompareAttributes",
+          "superClass": "Condition",
+          "attributes": [
+            { "name": "path", "type": "String", "lowerBound": 1 },
+            { "name": "op", "type": "CompareOp", "lowerBound": 1 },
+            { "name": "other", "type": "String", "lowerBound": 1 }
+          ]
+        },
+        {
+          "name": "InstanceOf",
+          "superClass": "Condition",
+          "attributes": [
+            { "name": "path", "type": "String" }
+          ],
+          "references": [
+            { "name": "class", "type": "Class", "lowerBound": 1, "containment": false }
+          ]
+        },
+        {
+          "name": "Unique",
+          "superClass": "Condition",
+          "attributes": [
+            { "name": "path", "type": "String", "lowerBound": 1 }
+          ],
+          "references": [
+            { "name": "among", "type": "Among", "upperBound": -1 }
+          ]
+        },
+        {
+          "name": "Among",
+          "attributes": [
+            { "name": "reference", "type": "String", "lowerBound": 1 }
+          ]
+        },
+        {
+          "name": "Cycle",
+          "superClass": "Condition",
+          "attributes": [
+            { "name": "path", "type": "String", "lowerBound": 1 }
+          ]
+        },
+        {
+          "name": "And",
+          "superClass": "Condition",
+          "references": [
+            { "name": "conditions", "type": "Condition", "lowerBound": 1, "upperBound": -1 }
+          ]
+        },
+        {
+          "name": "Or",
+          "superClass": "Condition",
+          "references": [
+            { "name": "conditions", "type": "Condition", "lowerBound": 1, "upperBound": -1 }
+          ]
+        },
+        {
+          "name": "Not",
+          "superClass": "Condition",
+          "references": [
+            { "name": "condition", "type": "Condition", "lowerBound": 1 }
           ]
         }
       ],
@@ -125,6 +256,13 @@
         {
           "name": "Severity",
           "literals": [{ "name": "ERROR" }, { "name": "WARNING" }, { "name": "INFO" }]
+        },
+        {
+          "name": "CompareOp",
+          "literals": [
+            { "name": "EQ" }, { "name": "NE" }, { "name": "LT" },
+            { "name": "LE" }, { "name": "GT" }, { "name": "GE" }
+          ]
         }
       ],
       "dataTypes": [

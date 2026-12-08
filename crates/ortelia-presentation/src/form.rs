@@ -107,9 +107,9 @@ pub enum LinkTarget {
 pub struct Banner {
     pub icon: Option<ObjectIcon>,
     pub label: Option<String>,
-    /// `true` if the document has a problem of severity `ERROR` on the object: its icon
-    /// carries the mark of an error, until the copy is applied.
-    pub marked: bool,
+    /// The most severe problem of the document on the object: the mark its icon carries,
+    /// until the copy is applied; `None` without problem.
+    pub marked: Option<Severity>,
 }
 
 /// The problems of the object shown by a form, for its banner: those of the working copy for
@@ -117,9 +117,11 @@ pub struct Banner {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FormProblems {
     pub count: usize,
-    /// The number, as the banner shows it: `✖ 1 erreur`.
+    /// The most severe: the colour of the numbers.
+    pub severity: Severity,
+    /// The numbers by severity, as the banner shows them: `✖ 1 erreur · ⚠ 1 avertissement`.
     pub summary: String,
-    /// One line per problem: the label of its property and its message.
+    /// One line per problem: the label of its property, if it has one, and its message.
     pub lines: Vec<String>,
 }
 
@@ -156,10 +158,11 @@ impl FormProblemSet<'_> {
             .iter()
             .map(|p| validation::banner_line(catalog, language, &mut lookup, self.store, p))
             .collect();
-        let count = self.problems.len();
+        let counts = validation::Counts::of(self.problems.iter().map(|p| p.severity));
         Some(FormProblems {
-            count,
-            summary: catalog.text(language, &Message::ValidationCount { count }),
+            count: counts.total(),
+            severity: counts.most_severe()?,
+            summary: validation::count_text(catalog, language, counts)?,
             lines,
         })
     }
@@ -175,17 +178,20 @@ impl FormProblemSet<'_> {
     }
 
     fn of(&self, feature: Feature) -> Option<CellProblems> {
-        let (catalog, language) = self.texts?;
+        let ((catalog, language), validation) = (self.texts?, self.validation?);
         let problems: Vec<&Problem> = self
             .problems
             .iter()
-            .filter(|p| p.feature == feature)
+            .filter(|p| p.feature == Some(feature))
             .collect();
+        let severity = validation::most_severe(problems.iter().map(|p| p.severity))?;
+        let model = self.store.model();
+        let mut lookup = LabelLookup::quiet(validation.labels, model, validation.lang);
         Some(CellProblems {
-            severity: validation::most_severe(problems.iter().map(|p| p.severity()))?,
+            severity,
             lines: problems
                 .iter()
-                .map(|p| validation::message(catalog, language, p))
+                .map(|p| validation::message(catalog, language, &mut lookup, p))
                 .collect(),
         })
     }
@@ -1039,12 +1045,12 @@ impl<'a> FormRef<'a> {
             Some(obj) => Banner {
                 icon: names.icons.icon(self.store, obj),
                 label: Some(names.labels.text(self.store, obj)),
-                marked: self.validation.is_some_and(|v| v.state.has_error(obj)),
+                marked: self.validation.and_then(|v| v.state.severity_of(obj)),
             },
             None => Banner {
                 icon: None,
                 label: None,
-                marked: false,
+                marked: None,
             },
         })
     }
@@ -1064,11 +1070,15 @@ impl<'a> FormRef<'a> {
         };
         let mut problems = validate_object(self.store, obj, &edits);
         if let Some(validation) = self.validation {
+            // A global problem of the document is dropped when the copy changes its property:
+            // Apply will tell. A global problem without property (a constraint without
+            // `feature`) stays until Apply, as the document has it.
             let edited = |problem: &Problem| match problem.feature {
-                Feature::Reference(reference) => {
+                Some(Feature::Reference(reference)) => {
                     self.view.link_edits.iter().any(|(r, _)| *r == reference)
                 }
-                Feature::Attribute(attr) => self.view.edits.iter().any(|(a, _)| *a == attr),
+                Some(Feature::Attribute(attr)) => self.view.edits.iter().any(|(a, _)| *a == attr),
+                None => false,
             };
             problems.extend(
                 validation

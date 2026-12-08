@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- The mark of a validation notice, drawn for Ortelia: a blue disc with a white "i", ringed
+       in white so that it stays readable on a dark or a light theme, over any icon. -->
+  <circle cx="8" cy="8" r="7.25" fill="#1e6fd9" stroke="#ffffff" stroke-width="1.5"/>
+  <circle cx="8" cy="4.9" r="1.2" fill="#ffffff"/>
+  <path d="M8 7.4 L8 11.6" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+</svg>
