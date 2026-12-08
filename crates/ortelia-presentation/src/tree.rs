@@ -29,6 +29,7 @@ use crate::object_icon::{ObjectIcon, ObjectIcons};
 use crate::object_label::ObjectLabels;
 use crate::selection::{RowSelection, Selected, VisibleRows};
 use crate::validation::ValidationState;
+use ortelia_config::CheckedMenuEntry;
 
 /// What the user interface asks of a tree.
 #[derive(Debug, Clone, PartialEq)]
@@ -92,8 +93,8 @@ pub struct TreeView {
     /// The nodes unfolded, by object.
     expanded: HashSet<ObjectId>,
     selection: RowSelection,
-    /// The actions of the context menu, indices in `CheckedApp::actions`.
-    context_menu: Vec<usize>,
+    /// The entries of the context menu.
+    context_menu: Vec<CheckedMenuEntry>,
     /// The start object whose first levels were unfolded: at the first preparation that found
     /// it, and again for a new start object (the directory replaced, or created after the
     /// opening).
@@ -406,8 +407,8 @@ impl TreeView {
 
     // --- Actions (module `actions`) ---
 
-    /// The actions of the context menu, indices in `CheckedApp::actions`.
-    pub(crate) fn context_menu(&self) -> &[usize] {
+    /// The entries of the context menu.
+    pub(crate) fn context_menu(&self) -> &[CheckedMenuEntry] {
         &self.context_menu
     }
 

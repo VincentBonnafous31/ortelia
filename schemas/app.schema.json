@@ -53,7 +53,7 @@
       }
     },
     "actions": {
-      "description": "The actions that the widgets propose, in their toolbar or their context menu: create an\nobject, delete the selected objects.",
+      "description": "The actions that the menus propose, in the menu bar, the toolbar of a table or a context\nmenu: create an object, delete the selected objects, save, quit.",
       "type": "array",
       "items": {
         "$ref": "#/definitions/ActionDef"
@@ -218,7 +218,7 @@
       ]
     },
     "ActionDef": {
-      "description": "An action, chosen by `_type_`: defined once, cited by the widgets that propose it.",
+      "description": "An action, chosen by `_type_`: defined once, cited by the entries of the menus that propose\nit.",
       "oneOf": [
         {
           "description": "Creates an empty object in a containment reference.",
@@ -308,6 +308,76 @@
             "_type_",
             "id",
             "label"
+          ]
+        },
+        {
+          "description": "Saves the sources modified since they were read or last saved.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "SaveAll"
+            },
+            "id": {
+              "description": "The identifier of the action, unique among the actions, cited by the menus.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The key of the label of the action (in `labels`). By default, the text of Ortelia:\n« Enregistrer » or « Quitter », in the current language.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "shortcut": {
+              "description": "The keyboard shortcut, as for the other actions. It acts wherever the focus is, and no\nother action may have it.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "id"
+          ]
+        },
+        {
+          "description": "Asks to close the window, after the question of the unsaved changes if there are some.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Quit"
+            },
+            "id": {
+              "description": "The identifier of the action, unique among the actions, cited by the menus.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The key of the label of the action (in `labels`). By default, the text of Ortelia:\n« Enregistrer » or « Quitter », in the current language.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "shortcut": {
+              "description": "The keyboard shortcut, as for the other actions. It acts wherever the focus is, and no\nother action may have it.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "id"
           ]
         }
       ]
@@ -1380,6 +1450,16 @@
           "minimum": 0,
           "default": null
         },
+        "menu": {
+          "description": "The menu bar: menus only, at the first level. By default, the menu « Fichier »\n(Enregistrer, Ctrl+S; Quitter) and the menu « Affichage » (Langue), with the texts of\nOrtelia.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/MenuEntryDef"
+          }
+        },
         "content": {
           "$ref": "#/definitions/Content"
         }
@@ -1387,6 +1467,85 @@
       "additionalProperties": false,
       "required": [
         "content"
+      ]
+    },
+    "MenuEntryDef": {
+      "description": "An entry of a menu, chosen by `_type_`: in the menu bar, the toolbar of a table, a context\nmenu.",
+      "oneOf": [
+        {
+          "description": "A menu: a submenu in a menu, a drop-down button in a toolbar.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Menu"
+            },
+            "label": {
+              "description": "The key of its label (in `labels`).",
+              "type": "string"
+            },
+            "entries": {
+              "description": "Its entries, from top to bottom: at least one.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/MenuEntryDef"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "label",
+            "entries"
+          ]
+        },
+        {
+          "description": "An action: its label and its shortcut are those of the action.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Item"
+            },
+            "action": {
+              "description": "The identifier of an action of `actions`.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "action"
+          ]
+        },
+        {
+          "description": "A line between the entries around it.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Separator"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_"
+          ]
+        },
+        {
+          "description": "One entry per language of `languages`, the current one marked. Only in a menu.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Languages"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_"
+          ]
+        }
       ]
     },
     "Content": {
@@ -1492,20 +1651,18 @@
               "default": []
             },
             "toolbar": {
-              "description": "The actions shown as buttons above the table, on the line of its filter: identifiers of\n`actions`.",
+              "description": "The entries shown above the table, on the line of its filter: a button per action, a\ndrop-down button per menu, a line per separator.",
               "type": "array",
               "items": {
-                "type": "string"
-              },
-              "default": []
+                "$ref": "#/definitions/MenuEntryDef"
+              }
             },
             "contextMenu": {
-              "description": "The actions of the menu opened by a right click: identifiers of `actions`. The menu shows\nthose that apply to the selection.",
+              "description": "The entries of the menu opened by a right click. The menu shows the actions that apply\nto the selection.",
               "type": "array",
               "items": {
-                "type": "string"
-              },
-              "default": []
+                "$ref": "#/definitions/MenuEntryDef"
+              }
             }
           },
           "additionalProperties": false,
@@ -1605,12 +1762,11 @@
               "default": []
             },
             "contextMenu": {
-              "description": "The actions of the menu opened by a right click: identifiers of `actions`. The menu shows\nthose that apply to the selection.",
+              "description": "The entries of the menu opened by a right click. The menu shows the actions that apply\nto the selection.",
               "type": "array",
               "items": {
-                "type": "string"
-              },
-              "default": []
+                "$ref": "#/definitions/MenuEntryDef"
+              }
             }
           },
           "additionalProperties": false,

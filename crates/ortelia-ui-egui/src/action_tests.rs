@@ -337,3 +337,134 @@ fn answers_of_the_dialog_of_a_designated_object() {
         assert_eq!(take_intents(&mut harness), [Intent::ConfirmDelete(fate)]);
     }
 }
+
+// --- Menus (specification `menus`) ---
+
+/// Scenario "Entrée d'un sous-menu contextuel": in the model editor, a right click on the class
+/// `Personne`, then « Nouveau », then « Nouvel attribut ».
+#[test]
+fn entry_of_a_context_submenu() {
+    let mut harness = recorder(crate::tests::model_editor());
+    right_click(&mut harness, |h| tree_row(h, "Classe : Personne"));
+    take_intents(&mut harness);
+    click(&mut harness, |h| h.get_by_label("Nouveau"));
+    assert!(has_entry(&harness, "Nouvel attribut"));
+    click(&mut harness, |h| h.get_by_label("Nouvel attribut"));
+    assert_eq!(
+        take_intents(&mut harness),
+        [Intent::action("arbre", "nouvel-attribut")]
+    );
+    harness.run();
+    assert!(!has_entry(&harness, "Nouvel attribut"), "menu closed");
+    assert!(!has_entry(&harness, "Nouveau"), "menu closed");
+}
+
+/// Scenario "Bouton déroulant": the menu `Plus` of the toolbar opens its entry, whose click asks
+/// the action.
+#[test]
+fn drop_down_button() {
+    let mut app: serde_json::Value =
+        serde_json::from_str(&crate::tests::example("annuaire/app.json")).expect("JSON");
+    let table = &mut app["window"]["content"]["children"][1]["children"][0]["widget"];
+    assert_eq!(table["_type_"], "Table");
+    table["toolbar"] = serde_json::json!([{ "_type_": "Menu", "label": "plus", "entries": [
+        { "_type_": "Item", "action": "ajouter-personne" } ] }]);
+    for (group, text) in [(0, "Plus"), (1, "More")] {
+        app["labels"][group]["entries"]
+            .as_array_mut()
+            .expect("entries")
+            .push(serde_json::json!({ "key": "plus", "text": text }));
+    }
+    let state = crate::tests::directory_with(
+        &app.to_string(),
+        &crate::tests::example("annuaire/personnes.json"),
+    );
+    assert_eq!(state.status_bar(), None);
+    let mut harness = recorder(state);
+    take_intents(&mut harness);
+    assert!(!has_entry(&harness, ADD_ENTRY));
+    click(&mut harness, |h| button(h, "Plus"));
+    assert!(has_entry(&harness, ADD_ENTRY));
+    click(&mut harness, |h| h.get_by_label(ADD_ENTRY));
+    assert_eq!(
+        take_intents(&mut harness),
+        [Intent::action("personnes", "ajouter-personne")]
+    );
+}
+
+/// Scenario "Action d'un sous-menu", end to end: the shortcut Ctrl+Shift+A of `nouvel-attribut`,
+/// placed in the submenu « Nouveau », adds an attribute to the class selected in the tree.
+#[test]
+fn shortcut_of_an_action_of_a_submenu() {
+    let (_dir, state) = crate::tests::model_editor_edited(|app| {
+        let actions = app["actions"].as_array_mut().expect("actions");
+        let action = actions
+            .iter_mut()
+            .find(|a| a["id"] == "nouvel-attribut")
+            .expect("nouvel-attribut");
+        action["shortcut"] = "Ctrl+Shift+A".into();
+    });
+    assert_eq!(state.status_bar(), None);
+    let mut harness = driver(state);
+    click(&mut harness, |h| tree_row(h, "Classe : Personne"));
+    assert!(!harness.state().state.is_modified());
+    press(&mut harness, Modifiers::COMMAND | Modifiers::SHIFT, Key::A);
+    assert!(harness.state().state.is_modified());
+}
+
+/// The directory with the action `Quit` of shortcut `shortcut`, cited by the context menu of the
+/// table.
+fn with_quit(shortcut: &str) -> AppState {
+    let mut app: serde_json::Value =
+        serde_json::from_str(&crate::tests::example("annuaire/app.json")).expect("JSON");
+    app["actions"]
+        .as_array_mut()
+        .expect("actions")
+        .push(serde_json::json!({ "_type_": "Quit", "id": "quitter", "shortcut": shortcut }));
+    let table = &mut app["window"]["content"]["children"][1]["children"][0]["widget"];
+    assert_eq!(table["_type_"], "Table");
+    table["contextMenu"]
+        .as_array_mut()
+        .expect("context menu")
+        .push(serde_json::json!({ "_type_": "Item", "action": "quitter" }));
+    let state = crate::tests::directory_with(
+        &app.to_string(),
+        &crate::tests::example("annuaire/personnes.json"),
+    );
+    assert_eq!(state.status_bar(), None);
+    state
+}
+
+/// A shortcut of the window with Shift, Ctrl+Shift+N, is not taken by the Ctrl+N of the table
+/// that has the focus, which ignores the Shift in excess.
+#[test]
+fn window_shortcut_before_the_view() {
+    let mut harness = recorder(with_quit("Ctrl+Shift+N"));
+    click(&mut harness, |h| cell(h, "Dupont"));
+    take_intents(&mut harness);
+    press(&mut harness, Modifiers::COMMAND | Modifiers::SHIFT, Key::N);
+    assert_eq!(take_intents(&mut harness), [Intent::RequestClose]);
+    press(&mut harness, Modifiers::COMMAND, Key::N);
+    assert_eq!(
+        take_intents(&mut harness),
+        [Intent::action("personnes", "ajouter-personne")]
+    );
+}
+
+/// A shortcut of the window without Ctrl nor Alt, F4, acts outside a text field, and is left to
+/// a text field that has the focus.
+#[test]
+fn window_shortcut_without_ctrl_in_a_field() {
+    // `Dupont` shown before the harness, which only records the intents: the field is enabled.
+    let mut harness = recorder(crate::tests::show(with_quit("F4"), "Dupont"));
+    take_intents(&mut harness);
+    press(&mut harness, Modifiers::NONE, Key::F4);
+    assert_eq!(take_intents(&mut harness), [Intent::RequestClose]);
+    click(&mut harness, |h| {
+        h.get_by_role(Role::Form)
+            .get_by_role_and_label(Role::TextInput, "Nom")
+    });
+    take_intents(&mut harness);
+    press(&mut harness, Modifiers::NONE, Key::F4);
+    assert_eq!(take_intents(&mut harness), []);
+}

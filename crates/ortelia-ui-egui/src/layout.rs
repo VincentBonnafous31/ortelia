@@ -140,15 +140,6 @@ struct LayoutBehavior<'a> {
     resized: bool,
 }
 
-impl LayoutBehavior<'_> {
-    /// The actions chosen in the view `view`, as intents. After the intents of the widget: a
-    /// right click selects a row before the action of its menu runs.
-    fn add_actions(&mut self, view: &str, chosen: Vec<String>) {
-        self.intents
-            .extend(chosen.iter().map(|action| Intent::action(view, action)));
-    }
-}
-
 impl Behavior<Pane> for LayoutBehavior<'_> {
     fn pane_ui(&mut self, ui: &mut egui::Ui, _tile_id: TileId, pane: &mut Pane) -> UiResponse {
         egui::Frame::new().inner_margin(VIEW_MARGIN).show(ui, |ui| {
@@ -163,7 +154,9 @@ impl Behavior<Pane> for LayoutBehavior<'_> {
                             .into_iter()
                             .map(|intent| Intent::table(&pane.view, intent)),
                     );
-                    self.add_actions(&pane.view, actions.chosen);
+                    // After the intents of the widget: a right click selects a row before the
+                    // action of its menu runs.
+                    self.intents.extend(actions.chosen);
                 }
                 // The intents of the form are addressed to its view already.
                 Some(ViewRef::Form(view)) => {
@@ -179,7 +172,9 @@ impl Behavior<Pane> for LayoutBehavior<'_> {
                             .into_iter()
                             .map(|intent| Intent::tree(&pane.view, intent)),
                     );
-                    self.add_actions(&pane.view, actions.chosen);
+                    // After the intents of the widget: a right click selects a row before the
+                    // action of its menu runs.
+                    self.intents.extend(actions.chosen);
                 }
                 // An empty view draws nothing.
                 Some(ViewRef::Empty) | None => {}

@@ -1,6 +1,6 @@
 # Feuille de route
 
-*2026-11-24, complété le 2026-11-25 (lecture des données, scénario de charge de la carte) ; réordonné le 2026-11-30 : le métamodèle décrit avec lui-même (incrément 7), puis l'ajout et la suppression de personnes dans l'annuaire (incrément 8), avant l'éditeur de modèles ; éditeur de modèles redécoupé le 2026-12-02 (incréments 9 à 12), puis réordonné le 2026-12-07 (validation et contraintes avant les fichiers ; contraintes par conditions structurées, essai S2 reporté). Proposé, à valider.*
+*2026-11-24, complété le 2026-11-25 (lecture des données, scénario de charge de la carte) ; réordonné le 2026-11-30 : le métamodèle décrit avec lui-même (incrément 7), puis l'ajout et la suppression de personnes dans l'annuaire (incrément 8), avant l'éditeur de modèles ; éditeur de modèles redécoupé le 2026-12-02 (incréments 9 à 12), puis réordonné le 2026-12-07 (validation et contraintes avant les fichiers ; contraintes par conditions structurées, essai S2 reporté) ; incrément 12 redécoupé le 2026-12-08 (sources, menus et fichiers). Proposé, à valider.*
 
 Le développement avance par **applications jalons** : chacune est construite avec Ortelia et réutilise ce que la précédente a apporté. Chaque application a sa propre feuille de route, découpée en incréments courts. Un incrément donne un ou plusieurs changements OpenSpec (proposition → spécifications → conception → tâches → code → tests → archivage), avec des commits git ; un essai technique qui décide de la conception du reste forme son propre changement. Les incréments sont numérotés à la suite d'une application à l'autre.
 
@@ -10,7 +10,7 @@ Le développement avance par **applications jalons** : chacune est construite av
 | Application 1 « Annuaire des personnes » | 1 à 6 | [`feuille-de-route-annuaire.md`](feuille-de-route-annuaire.md) | terminée : incrément 6 (arbre) terminé |
 | Métamodèle décrit avec lui-même | 7 | ci-dessous | terminé |
 | Application 1, suite : ajouter et supprimer | 8 | [`feuille-de-route-annuaire.md`](feuille-de-route-annuaire.md) | terminé |
-| Application 2 « Éditeur de modèles » | 9 à 12 | [`feuille-de-route-editeur-modeles.md`](feuille-de-route-editeur-modeles.md) | en cours : incréments 9 (lisibilité de l'arbre et du formulaire) et 10 (références non contenantes) terminés |
+| Application 2 « Éditeur de modèles » | 9 à 12 | [`feuille-de-route-editeur-modeles.md`](feuille-de-route-editeur-modeles.md) | en cours : incréments 9 (lisibilité de l'arbre et du formulaire), 10 (références non contenantes) et 11 (validation et contraintes) terminés ; incrément 12 (sources, menus et fichiers) en cours |
 
 La suite se décidera à la fin de l'application 2. Les pistes connues sont en fin de document.
 
@@ -72,6 +72,7 @@ Objectif : **reconstruire entièrement l'application 1 sans éditer de JSON**. C
   - bascule design / run sans redémarrage ; les actions de design n'apparaissent qu'en mode design ;
   - modèle du format de `app.json` (`app.model.json`) ;
   - arbre de la configuration et formulaires générés : sources, libellés, présentation par classe, colonnes. C'est la réutilisation directe de l'application 2 ;
+  - les sources deviennent alors des objets du contexte de l'éditeur, montrés par les vues ordinaires (table des sources, icône d'une source modifiée), et non plus seulement par les moyens intégrés de l'incrément 12 ;
   - éditeur de modèles de l'application 2 inclus dans Ortelia et intégré au mode design : son `app.json`, le métamodèle, la source des types de base et ses icônes deviennent des ressources de l'exécutable ;
   - aperçu immédiat : l'application se redessine à chaque modification de la configuration.
 - Disposition à la souris :
@@ -116,7 +117,11 @@ L'architecture de lecture (`architecture-couches.md`, § 9) est posée dès l'in
 
 ### Autres pistes
 
-- Plugins natifs, SDK et modèle de projet de plugin ; source REST (essai S4 avant).
+- Plugins natifs, SDK et modèle de projet de plugin ; sources `Rest` et `Plugin`, dans la forme des sources posée par l'incrément 12 (essai S4 avant la source REST).
+- **Vue des sources** : un bouton de la barre d'état (libellés des sources modifiées) ouvre une boîte de toutes les sources (libellé, emplacement, état, erreurs de lecture), ou un widget `Sources` déclaré dans `app.json`. Une application sans arbre verrait ainsi ce qui est modifié, et la boîte rassemblerait les erreurs d'une source en échec.
+- **Sources dynamiques** : plusieurs fichiers ouverts pour une même définition de source (plusieurs modèles à la fois dans l'éditeur).
+- Menus des autres widgets et des vues (bandeau d'un arbre ou d'un formulaire, menu porté par la vue), dans la forme des entrées de menu de l'incrément 12 ; entrées dynamiques, comme les fichiers récents d'une source.
+- Valeur par défaut au sens d'EMF : un attribut absent vaut sa valeur par défaut, et n'est pas écrit quand il lui est égal.
 - TreeTable : un arbre avec des colonnes, construit sur l'arbre de l'incrément 6 (dessiné comme une table d'une colonne). À décider alors : colonnes par attribut cherché dans chaque classe, ou déclarées par classe ; tri parmi les frères ; filtre qui garde les ancêtres des lignes trouvées ; largeurs et ordre des colonnes dans l'état de session.
 - Widget graphique : courbes, axe temporel, seuils, marqueurs, sélection synchronisée.
 - Gantt.

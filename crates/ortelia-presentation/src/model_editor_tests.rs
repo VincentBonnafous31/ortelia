@@ -9,7 +9,7 @@ use ortelia_model::metamodel::{Model, ModelFile};
 use tempfile::TempDir;
 
 use super::*;
-use crate::test_support::{examples, form, layout};
+use crate::test_support::{entry_intent, examples, form, layout, outline};
 use crate::tree::tests::{labels, row, toggle, tree, tree_intent};
 
 const TREE: &str = "arbre";
@@ -30,25 +30,7 @@ fn open_editor_at(app: &Path) -> AppState {
 /// of `examples`: `model-editor/` and `annuaire/annuaire.model.json`.
 fn examples_copy() -> TempDir {
     let dir = tempfile::tempdir().expect("temporary folder");
-    for (folder, file) in [
-        ("model-editor", "app.json"),
-        ("model-editor", "metamodel.model.json"),
-        ("model-editor", "editor.model.json"),
-        ("model-editor", "base-types.json"),
-        ("annuaire", "annuaire.model.json"),
-    ] {
-        std::fs::create_dir_all(dir.path().join(folder)).expect("folder");
-        std::fs::copy(
-            examples().join(folder).join(file),
-            dir.path().join(folder).join(file),
-        )
-        .expect("copy");
-    }
-    // The icons of the editor, which its `app.json` cites.
-    ortelia_service::copy_files(
-        &examples().join("model-editor/icons"),
-        &dir.path().join("model-editor/icons"),
-    );
+    ortelia_service::copy_model_editor(&examples(), dir.path());
     dir
 }
 
@@ -216,13 +198,9 @@ fn type_and_leave(state: &mut AppState, attr: AttrId, text: &str) {
     form_intent(state, FormIntent::Commit { attr });
 }
 
-/// The labels of the context menu of a right click on the node `label`.
+/// The context menu of a right click on the node `label`, as lines (see [`outline`]).
 fn menu(state: &AppState, label: &str) -> Vec<String> {
-    state
-        .context_menu(TREE, Some(row(state, label)))
-        .into_iter()
-        .map(|item| item.label.to_owned())
-        .collect()
+    outline(&state.context_menu(TREE, Some(row(state, label))))
 }
 
 // --- Opening ---
@@ -555,26 +533,31 @@ fn root_selected() {
 
 // --- Menus ---
 
-/// Scenario "Menu d'une classe".
+/// Scenarios "Menu d'une classe" (`model-editor`) and "Classe dans l'éditeur" (`menus`): the submenu
+/// « Nouveau », a separator, then the deletion.
 #[test]
 fn menu_of_a_class() {
     let state = open_editor();
     assert_eq!(
         menu(&state, "Classe : Personne"),
         [
-            "Nouvel attribut",
-            "Nouvelle référence",
-            "Nouvelle contrainte",
+            "Nouveau",
+            "  Nouvel attribut",
+            "  Nouvelle référence",
+            "  Nouvelle contrainte",
+            "---",
             "Supprimer"
         ]
     );
     assert_eq!(
         menu(&state, "Package : annuaire"),
         [
-            "Nouveau package",
-            "Nouvelle classe",
-            "Nouvel énuméré",
-            "Nouveau type de donnée",
+            "Nouveau",
+            "  Nouveau package",
+            "  Nouvelle classe",
+            "  Nouvel énuméré",
+            "  Nouveau type de donnée",
+            "---",
             "Supprimer"
         ]
     );
@@ -587,7 +570,7 @@ fn menu_of_a_class() {
 fn menus_of_the_workspace() {
     let mut state = open_editor();
     assert!(menu(&state, "Espace de travail").is_empty());
-    assert_eq!(menu(&state, "Modèle"), ["Nouveau package"]);
+    assert_eq!(menu(&state, "Modèle"), ["Nouveau", "  Nouveau package"]);
     assert!(menu(&state, "Types de base").is_empty());
     assert!(menu(&state, "Type de base : String").is_empty());
     // The same for the selection, which the shortcuts use.
@@ -1687,5 +1670,120 @@ fn severity_changed() {
     assert_eq!(
         store.get(constraint, severity),
         ortelia_model::value::Value::Enum(1)
+    );
+}
+
+// --- Menu bar ---
+
+/// Scenarios "Barre de l'éditeur de modèles", "Séparateur du menu Fichier de l'éditeur"
+/// (`menus`) and "Langues placées par l'éditeur" (`ui-language`).
+#[test]
+fn menu_bar_of_the_editor() {
+    let state = open_editor();
+    let bar = state.menu_bar().expect("menu");
+    assert_eq!(
+        outline(&bar),
+        [
+            "Fichier",
+            "  Enregistrer (Ctrl+S) [off]",
+            "  ---",
+            "  Quitter",
+            "Affichage",
+            "  Langue",
+            "    Français *",
+            "    English",
+        ]
+    );
+    assert_eq!(entry_intent(&bar, "Enregistrer"), Intent::Save);
+    assert_eq!(
+        entry_intent(&bar, "English"),
+        Intent::SetLanguage("en".to_owned())
+    );
+}
+
+/// Scenarios "Barre en anglais" (`model-editor`) and "Clé libre d'un menu" (`labels`).
+#[test]
+fn menu_bar_in_english() {
+    let mut state = open_editor();
+    state.dispatch(Intent::SetLanguage("en".to_owned()));
+    assert_eq!(
+        outline(&state.menu_bar().expect("menu"))[..6],
+        [
+            "File",
+            "  Save (Ctrl+S) [off]",
+            "  ---",
+            "  Quit",
+            "View",
+            "  Language"
+        ]
+    );
+}
+
+/// The `app.json` of a copy of `examples`, changed by `edit`.
+fn edit_editor(dir: &TempDir, edit: impl FnOnce(&mut serde_json::Value)) -> PathBuf {
+    let path = dir.path().join("model-editor/app.json");
+    let mut app: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("JSON");
+    edit(&mut app);
+    std::fs::write(&path, serde_json::to_string_pretty(&app).expect("JSON")).expect("write");
+    path
+}
+
+/// Scenario "Libellé d'un menu manquant" (`labels`).
+#[test]
+fn missing_label_of_a_menu() {
+    let dir = examples_copy();
+    let path = edit_editor(&dir, |app| {
+        crate::test_support::remove_labels(app, "fr", &["menu.fichier"]);
+    });
+    let state = open_editor_at(&path);
+    let missing = &state.app.as_ref().expect("app").missing_labels;
+    assert_eq!(missing, &["menu.fichier"]);
+    assert_eq!(
+        outline(&state.menu_bar().expect("menu"))[0],
+        "#menu.fichier#"
+    );
+}
+
+/// Scenario "Littéral dans l'éditeur": the deletion alone, without submenu nor separator.
+#[test]
+fn menu_of_a_literal() {
+    let mut state = open_editor();
+    unfold(&mut state, "Énuméré : SituationFamiliale");
+    assert_eq!(menu(&state, "CELIBATAIRE"), ["Supprimer"]);
+}
+
+/// Scenario "Action d'un sous-menu" (`actions`): the shortcut of an action placed in the submenu
+/// « Nouveau » of the context menu of the tree.
+#[test]
+fn shortcut_of_an_action_of_a_submenu() {
+    let dir = examples_copy();
+    let path = edit_editor(&dir, |app| {
+        let actions = app["actions"].as_array_mut().expect("actions");
+        let action = actions
+            .iter_mut()
+            .find(|a| a["id"] == "nouvel-attribut")
+            .expect("nouvel-attribut");
+        action["shortcut"] = "Ctrl+Shift+A".into();
+    });
+    let mut state = open_editor_at(&path);
+    assert!(state.warnings.is_empty(), "{:?}", state.warnings);
+    let shortcuts = state.shortcuts(TREE);
+    let shortcut = shortcuts
+        .iter()
+        .find(|s| s.action == "nouvel-attribut")
+        .expect("shortcut of nouvel-attribut");
+    assert!(shortcut.shortcut.ctrl && shortcut.shortcut.shift);
+    let before = attributes_in(&model_file(&dir), "Personne").len();
+    select(&mut state, "Classe : Personne");
+    state.dispatch(Intent::Action {
+        view: TREE.into(),
+        action: "nouvel-attribut".into(),
+    });
+    state.prepare();
+    state.dispatch(Intent::Save);
+    assert_eq!(
+        attributes_in(&model_file(&dir), "Personne").len(),
+        before + 1
     );
 }

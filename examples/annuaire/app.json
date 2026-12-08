@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.16",
+  "formatVersion": "0.17",
   "id": "annuaire",
   "name": "Annuaire des personnes",
   "languages": ["fr", "en"],
@@ -166,7 +166,10 @@
             "expandLevels": 2,
             "send": "personne",
             "receive": ["personne"],
-            "contextMenu": ["ajouter-personne", "supprimer-personne"]
+            "contextMenu": [
+              { "_type_": "Item", "action": "ajouter-personne" },
+              { "_type_": "Item", "action": "supprimer-personne" }
+            ]
           }
         },
         {
@@ -183,8 +186,14 @@
                 "data": "/annuaire/personnes",
                 "send": "personne",
                 "receive": ["personne"],
-                "toolbar": ["ajouter-personne", "supprimer-personne"],
-                "contextMenu": ["ajouter-personne", "supprimer-personne"]
+                "toolbar": [
+                  { "_type_": "Item", "action": "ajouter-personne" },
+                  { "_type_": "Item", "action": "supprimer-personne" }
+                ],
+                "contextMenu": [
+                  { "_type_": "Item", "action": "ajouter-personne" },
+                  { "_type_": "Item", "action": "supprimer-personne" }
+                ]
               }
             },
             {

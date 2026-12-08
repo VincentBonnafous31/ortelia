@@ -11,8 +11,8 @@ use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use crate::app::{
     ActionDef, Align, AppFile, ChannelDef, ColumnDef, ConfigError, ConfigWarning, Content,
     DEFAULT_EXPAND_LEVELS, Direction, LabelDef, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS,
-    MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, PresentationDef, SortDef, SortOrder,
-    SourceDef, SourceFormat, SplitDef, TreeChildDef, ViewDef, Widget, WindowDef,
+    MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, MenuEntryDef, PresentationDef, SortDef,
+    SortOrder, SourceDef, SourceFormat, SplitDef, TreeChildDef, ViewDef, Widget, WindowDef,
 };
 use crate::features::{CheckedFeature, check_features};
 use crate::form::{CheckedGrid, check_form, form_label_keys};
@@ -94,8 +94,9 @@ impl TargetPath {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckedAction {
     pub id: String,
-    /// The key of its label.
-    pub label: String,
+    /// The key of its label; `None` for an action of the window without one, shown by a text
+    /// of Ortelia.
+    pub label: Option<String>,
     pub kind: CheckedActionKind,
     pub shortcut: Option<Shortcut>,
 }
@@ -112,6 +113,57 @@ pub enum CheckedActionKind {
     },
     /// Deletes the selected objects, all of `class` or of a subclass if given.
     Delete { class: Option<ClassId> },
+    /// Saves the modified sources.
+    SaveAll,
+    /// Asks to close the window.
+    Quit,
+}
+
+impl CheckedActionKind {
+    /// `true` for an action that acts on the selection of the widget that proposes it (a
+    /// creation, a deletion): it cannot be in the menu bar. The actions of the window need no
+    /// widget.
+    pub fn needs_widget(&self) -> bool {
+        match self {
+            CheckedActionKind::Create { .. } | CheckedActionKind::Delete { .. } => true,
+            CheckedActionKind::SaveAll | CheckedActionKind::Quit => false,
+        }
+    }
+}
+
+/// An entry of a menu, checked: the action of an entry is its index in `CheckedApp::actions`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CheckedMenuEntry {
+    /// The entry of an action.
+    Item(usize),
+    /// A menu, with the key of its label and its entries (at least one).
+    Menu {
+        label: String,
+        entries: Vec<CheckedMenuEntry>,
+    },
+    Separator,
+    /// One entry per language; always in a menu.
+    Languages,
+}
+
+impl CheckedMenuEntry {
+    /// The actions of `entries`, submenus included, depth first, in their order: an action cited
+    /// in two lists appears twice.
+    pub fn actions(entries: &[CheckedMenuEntry]) -> Vec<usize> {
+        let mut actions = Vec::new();
+        collect_actions(entries, &mut actions);
+        actions
+    }
+}
+
+fn collect_actions(entries: &[CheckedMenuEntry], actions: &mut Vec<usize>) {
+    for entry in entries {
+        match entry {
+            CheckedMenuEntry::Item(index) => actions.push(*index),
+            CheckedMenuEntry::Menu { entries, .. } => collect_actions(entries, actions),
+            CheckedMenuEntry::Separator | CheckedMenuEntry::Languages => {}
+        }
+    }
 }
 
 /// A channel, checked: the widgets that send on it and those that receive it. A widget is named
@@ -189,6 +241,8 @@ pub struct CheckedWindow {
     /// In points.
     pub width: Option<u32>,
     pub height: Option<u32>,
+    /// The menus of the menu bar; `None`: the default menu bar.
+    pub menu: Option<Vec<CheckedMenuEntry>>,
     pub content: CheckedContent,
 }
 
@@ -239,8 +293,8 @@ pub struct CheckedTreeView {
     pub class: ClassId,
     /// The number of levels unfolded when the application opens, 0 to 10.
     pub expand_levels: u32,
-    /// The actions of its context menu, indices in `CheckedApp::actions`, in their order.
-    pub context_menu: Vec<usize>,
+    /// The entries of its context menu.
+    pub context_menu: Vec<CheckedMenuEntry>,
 }
 
 /// A view that shows the objects of a list in a table.
@@ -251,10 +305,10 @@ pub struct CheckedTableView {
     pub data: Vec<RefId>,
     /// The class shown: the type of the list.
     pub class: ClassId,
-    /// The actions of its toolbar, indices in `CheckedApp::actions`, in their order.
-    pub toolbar: Vec<usize>,
-    /// The actions of its context menu, indices in `CheckedApp::actions`, in their order.
-    pub context_menu: Vec<usize>,
+    /// The entries of its toolbar.
+    pub toolbar: Vec<CheckedMenuEntry>,
+    /// The entries of its context menu.
+    pub context_menu: Vec<CheckedMenuEntry>,
 }
 
 impl CheckedContent {
@@ -409,7 +463,15 @@ impl AppFile {
         // the constraints of the model may be free too.
         let mut cited: HashSet<&str> = form_label_keys(&self.presentations).into_iter().collect();
         cited.extend(self.window.title.as_deref());
-        cited.extend(self.actions.iter().map(ActionDef::label));
+        cited.extend(self.actions.iter().filter_map(ActionDef::label));
+        // The labels of the menus: of the menu bar, and of the toolbars and context menus.
+        if let Some(menu) = &self.window.menu {
+            cited.extend(MenuEntryDef::label_keys(menu));
+        }
+        for view in content_views(&self.window.content) {
+            cited.extend(MenuEntryDef::label_keys(view.widget.toolbar()));
+            cited.extend(MenuEntryDef::label_keys(view.widget.context_menu()));
+        }
         cited.extend(
             self.presentations
                 .iter()
@@ -475,6 +537,7 @@ impl AppFile {
             &scope,
             &mut errors,
         );
+        check_window_shortcuts(&actions, self.window.menu.is_none(), &mut errors);
         channel_warnings(&channels, &mut warnings);
 
         match (root, window) {
@@ -773,6 +836,10 @@ fn check_window(
             errors.push(ConfigError::WindowSize { key, value });
         }
     }
+    let menu = window
+        .menu
+        .as_ref()
+        .map(|entries| check_entries(MenuPlace::MenuBar, entries, true, scope, errors));
     let mut seen = Seen {
         ids: Vec::new(),
         channels,
@@ -783,8 +850,17 @@ fn check_window(
         title: window.title.clone(),
         width: window.width,
         height: window.height,
+        menu,
         content,
     })
+}
+
+/// The views of `content`, depth first, in the order of `app.json`.
+fn content_views(content: &Content) -> Vec<&ViewDef> {
+    match content {
+        Content::View(view) => vec![view],
+        Content::Split(split) => split.children.iter().flat_map(content_views).collect(),
+    }
 }
 
 /// What the check of the window gathers while it goes through the tree.
@@ -1288,28 +1364,21 @@ fn check_actions<'a>(
         }
         let error_count = errors.len();
         let kind = check_action_kind(def, model, errors);
-        let shortcut = def.shortcut().and_then(|text| match Shortcut::parse(text) {
-            None => {
+        let shortcut = def.shortcut().and_then(|text| {
+            let shortcut = Shortcut::parse(text);
+            if shortcut.is_none() {
                 errors.push(ConfigError::InvalidShortcut {
                     action: def.id().to_owned(),
                     shortcut: text.to_owned(),
                 });
-                None
             }
-            Some(SAVE_SHORTCUT) => {
-                errors.push(ConfigError::ReservedShortcut {
-                    action: def.id().to_owned(),
-                    shortcut: text.to_owned(),
-                });
-                None
-            }
-            Some(shortcut) => Some(shortcut),
+            shortcut
         });
         let checked = match kind {
             Some(kind) if errors.len() == error_count => {
                 actions.push(CheckedAction {
                     id: def.id().to_owned(),
-                    label: def.label().to_owned(),
+                    label: def.label().map(str::to_owned),
                     kind,
                     shortcut,
                 });
@@ -1340,6 +1409,8 @@ fn check_action_kind(
         class
     };
     match def {
+        ActionDef::SaveAll(_) => Some(CheckedActionKind::SaveAll),
+        ActionDef::Quit(_) => Some(CheckedActionKind::Quit),
         ActionDef::Delete(delete) => match &delete.class {
             None => Some(CheckedActionKind::Delete { class: None }),
             Some(name) => {
@@ -1394,9 +1465,9 @@ fn check_action_kind(
     }
 }
 
-/// Checks the actions that the widget of a view cites: each one declared, once per list, able
-/// to apply to the widget, and with a shortcut of its own among the actions of the widget. Fills
-/// the toolbar and the context menu of the checked view, if any.
+/// Checks the entries that the widget of a view cites (see [`check_entries`]), and its actions:
+/// able to apply to the widget, and with a shortcut of its own among the actions of the widget.
+/// Fills the toolbar and the context menu of the checked view, if any.
 fn check_widget_actions(
     view: &ViewDef,
     checked: Option<&mut CheckedView>,
@@ -1405,12 +1476,21 @@ fn check_widget_actions(
     errors: &mut Vec<ConfigError>,
 ) {
     let id = view.id.as_str();
-    let toolbar = resolve_actions(id, view.widget.toolbar(), scope, errors);
-    let context_menu = resolve_actions(id, view.widget.context_menu(), scope, errors);
+    let place = MenuPlace::View(id);
+    let toolbar = check_entries(place, view.widget.toolbar(), true, scope, errors);
+    let context_menu = check_entries(place, view.widget.context_menu(), true, scope, errors);
 
-    // The actions of the widget, each once, in the order of the toolbar then the menu.
-    let mut proposed: Vec<usize> = toolbar.clone();
-    proposed.extend(context_menu.iter().filter(|i| !toolbar.contains(i)));
+    // The actions of the widget, submenus included, each once, in the order of the toolbar then
+    // the menu.
+    let mut proposed: Vec<usize> = Vec::new();
+    for index in CheckedMenuEntry::actions(&toolbar)
+        .into_iter()
+        .chain(CheckedMenuEntry::actions(&context_menu))
+    {
+        if !proposed.contains(&index) {
+            proposed.push(index);
+        }
+    }
 
     // Can each action apply to the widget? Only when the view itself is correct.
     if let Some(checked) = &checked {
@@ -1436,10 +1516,16 @@ fn check_widget_actions(
         }
     }
 
-    // A shortcut once among the actions of the widget, reported once.
+    // A shortcut once among the actions of the widget, reported once. Those of the actions of
+    // the window are unique among all the actions: see `check_window_shortcuts`.
     let mut shortcuts: Vec<Shortcut> = Vec::new();
     let mut reported: Vec<Shortcut> = Vec::new();
-    for shortcut in proposed.iter().filter_map(|&i| scope.actions[i].shortcut) {
+    let widget_shortcuts = proposed
+        .iter()
+        .map(|&i| &scope.actions[i])
+        .filter(|action| action.kind.needs_widget())
+        .filter_map(|action| action.shortcut);
+    for shortcut in widget_shortcuts {
         if !shortcuts.contains(&shortcut) {
             shortcuts.push(shortcut);
         } else if !reported.contains(&shortcut) {
@@ -1461,43 +1547,171 @@ fn check_widget_actions(
     }
 }
 
-/// Resolves a list of actions of the widget of `view`: each one declared, and once. Gives the
-/// indices of the actions checked without error.
-fn resolve_actions(
-    view: &str,
-    names: &[String],
-    scope: &ActionScope,
-    errors: &mut Vec<ConfigError>,
-) -> Vec<usize> {
-    let mut indices = Vec::new();
-    for (position, name) in names.iter().enumerate() {
-        let earlier = names[..position].iter().filter(|n| *n == name).count();
-        // Reported once, at the second occurrence.
-        if earlier == 1 {
-            errors.push(ConfigError::DuplicateWidgetAction {
+/// Where a list of entries is: the widget of a view, or the menu bar. Its errors name it.
+#[derive(Debug, Clone, Copy)]
+enum MenuPlace<'a> {
+    View(&'a str),
+    MenuBar,
+}
+
+impl MenuPlace<'_> {
+    fn unknown_action(self, action: &str) -> ConfigError {
+        let action = action.to_owned();
+        match self {
+            MenuPlace::View(view) => ConfigError::UnknownAction {
                 view: view.to_owned(),
-                action: name.clone(),
-            });
-        }
-        if earlier > 0 {
-            continue;
-        }
-        match scope.by_id.get(name.as_str()) {
-            None => errors.push(ConfigError::UnknownAction {
-                view: view.to_owned(),
-                action: name.clone(),
-            }),
-            // An action with an error, already reported.
-            Some(None) => {}
-            Some(&Some(index)) => indices.push(index),
+                action,
+            },
+            MenuPlace::MenuBar => ConfigError::MenuBarUnknownAction { action },
         }
     }
-    indices
+
+    fn duplicate_action(self, action: &str) -> ConfigError {
+        let action = action.to_owned();
+        match self {
+            MenuPlace::View(view) => ConfigError::DuplicateWidgetAction {
+                view: view.to_owned(),
+                action,
+            },
+            MenuPlace::MenuBar => ConfigError::MenuBarDuplicateAction { action },
+        }
+    }
+
+    fn empty_menu(self, label: &str) -> ConfigError {
+        let label = label.to_owned();
+        match self {
+            MenuPlace::View(view) => ConfigError::EmptyMenu {
+                view: view.to_owned(),
+                label,
+            },
+            MenuPlace::MenuBar => ConfigError::MenuBarEmptyMenu { label },
+        }
+    }
+}
+
+/// Checks a list of entries at `place`, and the menus it holds, at any depth: each action
+/// declared, once in a list (but maybe in two lists), each menu with an entry, `Languages` in a
+/// menu. In the menu bar, `first_level` holds menus only, and no action needs a widget. Gives
+/// the entries checked; an entry with an error is left out.
+fn check_entries(
+    place: MenuPlace<'_>,
+    entries: &[MenuEntryDef],
+    first_level: bool,
+    scope: &ActionScope,
+    errors: &mut Vec<ConfigError>,
+) -> Vec<CheckedMenuEntry> {
+    let in_bar = matches!(place, MenuPlace::MenuBar);
+    let mut checked = Vec::new();
+    // The actions cited by this list, to report one cited twice.
+    let mut cited: Vec<&str> = Vec::new();
+    for entry in entries {
+        // At the first level of the menu bar, only menus.
+        if in_bar && first_level {
+            let kind = match entry {
+                MenuEntryDef::Menu(_) => None,
+                MenuEntryDef::Item(_) => Some("Item"),
+                MenuEntryDef::Separator(_) => Some("Separator"),
+                MenuEntryDef::Languages(_) => Some("Languages"),
+            };
+            if let Some(entry) = kind {
+                errors.push(ConfigError::MenuBarNotMenu { entry });
+                continue;
+            }
+        }
+        match entry {
+            MenuEntryDef::Item(item) => {
+                let name = item.action.as_str();
+                let earlier = cited.iter().filter(|n| **n == name).count();
+                cited.push(name);
+                // Reported once, at the second occurrence.
+                if earlier == 1 {
+                    errors.push(place.duplicate_action(name));
+                }
+                if earlier > 0 {
+                    continue;
+                }
+                match scope.by_id.get(name) {
+                    None => errors.push(place.unknown_action(name)),
+                    // An action with an error, already reported.
+                    Some(None) => {}
+                    Some(&Some(index)) if in_bar && scope.actions[index].kind.needs_widget() => {
+                        errors.push(ConfigError::MenuBarWidgetAction {
+                            action: name.to_owned(),
+                        });
+                    }
+                    Some(&Some(index)) => checked.push(CheckedMenuEntry::Item(index)),
+                }
+            }
+            MenuEntryDef::Menu(menu) => {
+                if menu.entries.is_empty() {
+                    errors.push(place.empty_menu(&menu.label));
+                }
+                let entries = check_entries(place, &menu.entries, false, scope, errors);
+                checked.push(CheckedMenuEntry::Menu {
+                    label: menu.label.clone(),
+                    entries,
+                });
+            }
+            MenuEntryDef::Separator(_) => checked.push(CheckedMenuEntry::Separator),
+            MenuEntryDef::Languages(_) => match place {
+                MenuPlace::View(view) if first_level => {
+                    errors.push(ConfigError::LanguagesOutsideMenu {
+                        view: view.to_owned(),
+                    });
+                }
+                _ => checked.push(CheckedMenuEntry::Languages),
+            },
+        }
+    }
+    checked
+}
+
+/// Checks the shortcuts of the actions of the window: each one is the shortcut of no other
+/// action, whatever it is. Without a declared menu bar (`default_bar`), the default one counts
+/// as an action `SaveAll` of shortcut Ctrl+S, which a declared `SaveAll` may share: both do the
+/// same.
+fn check_window_shortcuts(
+    actions: &[CheckedAction],
+    default_bar: bool,
+    errors: &mut Vec<ConfigError>,
+) {
+    // The actions that have a shortcut: their name, their shortcut, and whether they are actions
+    // of the window.
+    let mut shortcuts: Vec<(&str, Shortcut, bool)> = actions
+        .iter()
+        .filter_map(|a| Some((a.id.as_str(), a.shortcut?, !a.kind.needs_widget())))
+        .collect();
+    // The default menu bar counts as an action `SaveAll` of shortcut Ctrl+S, named first; a
+    // `SaveAll` declared with Ctrl+S stands for it.
+    let declared_save = actions
+        .iter()
+        .any(|a| a.kind == CheckedActionKind::SaveAll && a.shortcut == Some(SAVE_SHORTCUT));
+    if default_bar && !declared_save {
+        shortcuts.insert(0, ("SaveAll", SAVE_SHORTCUT, true));
+    }
+    let mut reported: Vec<Shortcut> = Vec::new();
+    for &(_, shortcut, window) in &shortcuts {
+        if !window || reported.contains(&shortcut) {
+            continue;
+        }
+        let names: Vec<String> = shortcuts
+            .iter()
+            .filter(|(_, s, _)| *s == shortcut)
+            .map(|(name, _, _)| (*name).to_owned())
+            .collect();
+        if names.len() > 1 {
+            reported.push(shortcut);
+            errors.push(ConfigError::WindowShortcutTaken {
+                shortcut: shortcut.to_string(),
+                actions: names,
+            });
+        }
+    }
 }
 
 /// `true` if an action of kind `kind` can apply to the list of a table: a creation in its list,
 /// held by an object of the owner of the action; a deletion of a class related to the class of
-/// the list.
+/// the list. An action of the window applies anywhere.
 fn table_accepts(
     table: &CheckedTableView,
     kind: CheckedActionKind,
@@ -1517,7 +1731,9 @@ fn table_accepts(
             };
             list == reference && holder.is_some_and(|holder| model.is_subclass_of(holder, owner))
         }
-        CheckedActionKind::Delete { class: None } => true,
+        CheckedActionKind::Delete { class: None }
+        | CheckedActionKind::SaveAll
+        | CheckedActionKind::Quit => true,
         CheckedActionKind::Delete { class: Some(class) } => {
             model.is_subclass_of(class, table.class) || model.is_subclass_of(table.class, class)
         }

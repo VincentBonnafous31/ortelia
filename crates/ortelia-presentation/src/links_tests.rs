@@ -9,7 +9,8 @@ use crate::format::Cell;
 use crate::test_support::{folder, form, open_dir};
 use crate::tree::tests::{labels as tree_labels, row as tree_row, tree_intent};
 use crate::{
-    AppState, FormIntent, Intent, LinkCell, LinkFate, LinkTarget, TableIntent, TreeIntent, ViewRef,
+    AppState, FormIntent, Intent, LinkCell, LinkFate, LinkTarget, MenuNode, TableIntent,
+    TreeIntent, ViewRef,
 };
 use ortelia_model::condition::{CheckedCondition, Target, holds};
 use ortelia_model::store::{LinkRef, ObjectId};
@@ -41,7 +42,7 @@ const ITEMS: &str = r#"[
 /// The application: the tree `arbre` from the root, the table `items` and the form `proprietes`
 /// without class, which share the channel `sel`. `edit` changes `app.json` before it is written.
 fn links_app(edit: impl FnOnce(&mut Value)) -> TempDir {
-    let mut app = json!({ "formatVersion": "0.16", "id": "t", "name": "T", "languages": ["fr"],
+    let mut app = json!({ "formatVersion": "0.17", "id": "t", "name": "T", "languages": ["fr"],
         "model": { "files": ["t.model.json"], "root": "Root" },
         "sources": [
             { "id": "types", "format": "json", "file": "types.json", "target": "/types",
@@ -64,10 +65,13 @@ fn links_app(edit: impl FnOnce(&mut Value)) -> TempDir {
             "children": [
                 { "_type_": "View", "id": "arbre", "widget": { "_type_": "Tree", "data": "/",
                     "expandLevels": 2, "send": "sel", "receive": ["sel"],
-                    "contextMenu": ["add-type", "add-item", "delete"] } },
+                    "contextMenu": [ { "_type_": "Item", "action": "add-type" },
+                        { "_type_": "Item", "action": "add-item" },
+                        { "_type_": "Item", "action": "delete" } ] } },
                 { "_type_": "View", "id": "items", "widget": { "_type_": "Table",
                     "data": "/items", "send": "sel", "receive": ["sel"],
-                    "toolbar": ["add-item", "delete"] } },
+                    "toolbar": [ { "_type_": "Item", "action": "add-item" },
+                                 { "_type_": "Item", "action": "delete" } ] } },
                 { "_type_": "View", "id": "proprietes",
                   "widget": { "_type_": "Form", "receive": ["sel"] } } ] } } });
     edit(&mut app);
@@ -136,7 +140,13 @@ fn menu(state: &AppState, label: &str) -> Vec<String> {
     state
         .context_menu("arbre", Some(tree_row(state, label)))
         .iter()
-        .map(|item| item.action.to_owned())
+        .filter_map(|node| match node {
+            MenuNode::Item {
+                intent: Intent::Action { action, .. },
+                ..
+            } => Some(action.clone()),
+            _ => None,
+        })
         .collect()
 }
 

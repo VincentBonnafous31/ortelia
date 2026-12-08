@@ -90,7 +90,8 @@ fn click_on_save() {
     assert!(harness.query_by_label("Quitter").is_none(), "menu closed");
 }
 
-/// « Fichier > Quitter » emits the request of closing.
+/// Scenario "Quitter dans la barre" (`menus`): « Fichier > Quitter » emits the request of closing,
+/// and the menu closes.
 #[test]
 fn click_on_quit() {
     let dir = directory_copy();
@@ -102,6 +103,7 @@ fn click_on_quit() {
     harness.get_by_label("Quitter").click();
     harness.run();
     assert_eq!(take_intents(&mut harness), [Intent::RequestClose]);
+    assert!(harness.query_by_label(SAVE_ENTRY).is_none(), "menu closed");
 }
 
 /// The commands sent to the window in the last frame.
@@ -215,4 +217,55 @@ fn ctrl_shift_s_is_not_save() {
     harness.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::S);
     harness.run();
     assert_eq!(take_intents(&mut harness), []);
+}
+
+/// Scenario "Ctrl+S dans un champ" (`actions`): the shortcut of an action of the window acts
+/// while a text field has the focus.
+#[test]
+fn ctrl_s_in_a_field() {
+    let dir = directory_copy();
+    let mut harness = recorder(modified(&dir));
+    harness.run();
+    harness
+        .get_by_role(egui::Role::Form)
+        .get_by_role_and_label(egui::Role::TextInput, "Nom")
+        .click();
+    harness.run();
+    take_intents(&mut harness);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::S);
+    harness.run();
+    assert_eq!(take_intents(&mut harness), [Intent::Save]);
+}
+
+/// Scenario "Enregistrer déclaré par l'éditeur": the name of a class changed and applied in the
+/// model editor, whose menu bar is declared, then Ctrl+S.
+#[test]
+fn save_declared_by_the_editor() {
+    let (_dir, state) = crate::tests::model_editor_edited(|_| {});
+    let mut harness = dispatcher_of(Harness::builder().with_size(WINDOW), state);
+    harness.run();
+    harness
+        .get_by_role(egui::Role::Tree)
+        .get_by_label("Classe : Personne")
+        .click();
+    harness.run();
+    fn name<'h>(h: &'h Harness<'_, Recorder>) -> egui_kittest::Node<'h> {
+        h.get_by_role(egui::Role::Form)
+            .get_by_role_and_label(egui::Role::TextInput, "Nom")
+    }
+    name(&harness).click();
+    harness.run();
+    name(&harness).type_text("e");
+    harness.run();
+    harness
+        .get_by_role_and_label(egui::Role::Button, "Appliquer")
+        .click();
+    harness.run();
+    assert!(harness.state().state.is_modified());
+    // From now on, the intents are recorded only.
+    harness.state_mut().dispatch = false;
+    take_intents(&mut harness);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::S);
+    harness.run();
+    assert_eq!(take_intents(&mut harness), [Intent::Save]);
 }

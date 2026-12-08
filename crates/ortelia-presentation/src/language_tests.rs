@@ -9,8 +9,8 @@ use tempfile::TempDir;
 use super::*;
 use crate::test_support::{
     app_errors, assert_parts, capture_log, click, directory_copy, directory_edited_with,
-    directory_with, example, folder, lock_log_tests, open_dir, open_example, row_of,
-    selected_names, split, table, without_labels,
+    directory_with, entry_intent, example, folder, lock_log_tests, open_dir, open_example, outline,
+    row_of, selected_names, split, table, without_labels,
 };
 
 fn app_file(dir: &TempDir) -> PathBuf {
@@ -213,15 +213,11 @@ fn switch_to_english() {
     assert_eq!(texts.clear_filter, "Clear the filter");
     assert_eq!(texts.menu_view, "View");
     assert_eq!(texts.menu_language, "Language");
-    let menu = state.menu().expect("menu");
-    assert_eq!((menu.view, menu.language), ("View", "Language"));
-    let selected: Vec<&str> = menu
-        .items
-        .iter()
-        .filter(|i| i.selected)
-        .map(|i| i.code)
-        .collect();
-    assert_eq!(selected, ["en"]);
+    let menu = outline(&state.menu_bar().expect("menu"));
+    assert_eq!(
+        menu[3..],
+        ["View", "  Language", "    Français", "    English *"]
+    );
 }
 
 /// Scenario "Langue non proposée", and a change to the current language: nothing is computed.
@@ -526,15 +522,15 @@ fn language_found_again() {
 #[test]
 fn menu_of_the_directory() {
     let state = open_example();
-    let menu = state.menu().expect("menu");
-    assert_eq!((menu.view, menu.language), ("Affichage", "Langue"));
-    assert!(menu.enabled);
-    let items: Vec<(&str, &str, bool)> = menu
-        .items
-        .iter()
-        .map(|i| (i.code, i.name.as_str(), i.selected))
-        .collect();
-    assert_eq!(items, [("fr", "Français", true), ("en", "English", false)]);
+    let menu = state.menu_bar().expect("menu");
+    assert_eq!(
+        outline(&menu)[3..],
+        ["Affichage", "  Langue", "    Français *", "    English"]
+    );
+    assert_eq!(
+        entry_intent(&menu, "English"),
+        Intent::SetLanguage("en".to_owned())
+    );
 }
 
 /// Scenario "Une seule langue".
@@ -542,15 +538,16 @@ fn menu_of_the_directory() {
 fn single_language() {
     let dir = directory_in(&["fr"]);
     let state = open_dir(&dir);
-    let menu = state.menu().expect("menu");
-    assert!(!menu.enabled);
-    let names: Vec<&str> = menu.items.iter().map(|i| i.name.as_str()).collect();
-    assert_eq!(names, ["Français"]);
+    // Scenario "Une seule langue" (`menus`): the submenu greyed out, not its menu.
+    assert_eq!(
+        outline(&state.menu_bar().expect("menu"))[3..],
+        ["Affichage", "  Langue [off]", "    Français * [off]"]
+    );
 }
 
 /// Scenario "Application qui ne s'ouvre pas" (`ui-language`, menu).
 #[test]
 fn no_menu_without_application() {
     let dir = broken_app(None);
-    assert_eq!(AppState::open(&app_file(&dir)).menu(), None);
+    assert_eq!(AppState::open(&app_file(&dir)).menu_bar(), None);
 }

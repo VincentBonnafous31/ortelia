@@ -1,8 +1,8 @@
-//! The actions declared in `app.json`, proposed by the widgets: create an object, delete the
-//! selected objects.
+//! The actions declared in `app.json`, proposed by the entries of the menus: create an object,
+//! delete the selected objects; save and quit, the actions of the window (module `menu`).
 //!
-//! An action is defined once (`CheckedApp::actions`) and cited by the widgets, in the toolbar of a
-//! table or in the context menu of a table or a tree. Whether it applies is deduced from its
+//! An action is defined once (`CheckedApp::actions`) and cited by the entries of the menus, in the
+//! toolbar of a table or in the context menu of a table or a tree. Whether it applies is deduced from its
 //! definition and from the selection of the widget, without a condition to write: [`target`]
 //! answers at once "does it apply?" and "to what?". The same computation greys out a button,
 //! hides an entry of a menu, and runs the action: a button enabled always does what it shows.
@@ -21,10 +21,12 @@ use ortelia_service::app::AppContext;
 
 use crate::labels::LabelLookup;
 use crate::layout::ViewContent;
+use crate::menu::{self, MenuNode};
 use crate::object_label::ObjectLabels;
 use crate::selection::Selected;
 use crate::texts::{Catalog, Message, TextLanguage};
 use crate::{AppState, DialogKind, Intent, LinkFate, OpenedApp, broker, object_at_path};
+use ortelia_config::CheckedMenuEntry;
 
 /// The references to the deleted objects listed in the dialog of a deletion, at most; a last
 /// line gives the number of the others.
@@ -34,41 +36,62 @@ const MAX_REFERRER_LINES: usize = 10;
 #[derive(Debug, Clone)]
 pub(crate) struct Action {
     pub(crate) def: CheckedAction,
-    /// The text of its label; empty for an action that no widget proposes, never shown.
-    label: String,
+    /// The text of its label; empty for an action that no entry cites, never shown.
+    pub(crate) label: String,
     /// The text of its shortcut: `Ctrl+N`, `Suppr`.
-    shortcut: Option<String>,
+    pub(crate) shortcut: Option<String>,
+    /// Whether an entry cites it (the menu bar, a toolbar, a context menu): otherwise it is never
+    /// shown, and its shortcut does nothing.
+    pub(crate) cited: bool,
 }
 
 impl Action {
-    /// The actions of `app`, their labels looked up in the language of `lookup` for those that a
-    /// widget of the window proposes (the others are never shown, and their missing labels are
-    /// not reported). The texts of the shortcuts are given by [`Action::retext`].
-    pub(crate) fn all(app: &CheckedApp, lookup: &mut LabelLookup<'_>) -> Vec<Action> {
-        let mut actions: Vec<Action> = app
-            .actions
-            .iter()
+    /// The actions of `app`, then those of the default menu bar if `app` declares none, and the
+    /// entries of the menu bar. Their labels are looked up in the language of `lookup` for those
+    /// that an entry cites (the others are never shown, and their missing labels are not
+    /// reported). The texts of Ortelia (shortcuts, labels by default) are given by
+    /// [`Action::retext`].
+    pub(crate) fn all(
+        app: &CheckedApp,
+        lookup: &mut LabelLookup<'_>,
+    ) -> (Vec<Action>, Vec<CheckedMenuEntry>) {
+        let mut defs = app.actions.clone();
+        let bar = menu::menu_bar(app, &mut defs);
+        let mut actions: Vec<Action> = defs
+            .into_iter()
             .map(|def| Action {
-                def: def.clone(),
+                def,
                 label: String::new(),
                 shortcut: None,
+                cited: false,
             })
             .collect();
-        Action::relabel(&mut actions, app, lookup);
-        actions
+        Action::relabel(&mut actions, app, &bar, lookup);
+        (actions, bar)
     }
 
-    /// The labels in the language of `lookup`, at a change of language.
-    pub(crate) fn relabel(actions: &mut [Action], app: &CheckedApp, lookup: &mut LabelLookup<'_>) {
-        let proposed = proposed(app);
+    /// The labels of the actions cited by an entry (of `bar`, of a toolbar or of a context menu)
+    /// that declare one, in the language of `lookup`: at the opening and at a change of
+    /// language.
+    pub(crate) fn relabel(
+        actions: &mut [Action],
+        app: &CheckedApp,
+        bar: &[CheckedMenuEntry],
+        lookup: &mut LabelLookup<'_>,
+    ) {
+        let cited = menu::cited_actions(app, bar);
         for (index, action) in actions.iter_mut().enumerate() {
-            if proposed.contains(&index) {
-                action.label = lookup.key(&action.def.label);
+            action.cited = cited.contains(&index);
+            if let Some(key) = &action.def.label
+                && action.cited
+            {
+                action.label = lookup.key(key);
             }
         }
     }
 
-    /// The texts of the shortcuts in `language`, with the opening and at each change of
+    /// The texts of the shortcuts in `language`, and the labels of the actions of the window
+    /// that declare none (« Enregistrer », « Quitter »), with the opening and at each change of
     /// language, as the other texts of Ortelia.
     pub(crate) fn retext(actions: &mut [Action], catalog: &Catalog, language: TextLanguage) {
         for action in actions {
@@ -76,25 +99,17 @@ impl Action {
                 .def
                 .shortcut
                 .map(|shortcut| shortcut_text(shortcut, catalog, language));
-        }
-    }
-}
-
-/// The indices of the actions that a widget of the window proposes, in its toolbar or its
-/// context menu.
-fn proposed(app: &CheckedApp) -> HashSet<usize> {
-    let mut proposed = HashSet::new();
-    for view in app.window.content.views() {
-        match view {
-            ortelia_config::CheckedView::Table(table) => {
-                proposed.extend(table.toolbar.iter().chain(&table.context_menu));
+            if action.def.label.is_none() {
+                let message = match action.def.kind {
+                    CheckedActionKind::SaveAll => Message::Save,
+                    CheckedActionKind::Quit => Message::Quit,
+                    // A creation or a deletion always declares its label.
+                    CheckedActionKind::Create { .. } | CheckedActionKind::Delete { .. } => continue,
+                };
+                action.label = catalog.text(language, &message);
             }
-            ortelia_config::CheckedView::Tree(tree) => proposed.extend(&tree.context_menu),
-            ortelia_config::CheckedView::Empty { .. }
-            | ortelia_config::CheckedView::Form { .. } => {}
         }
     }
-    proposed
 }
 
 /// The text of a shortcut in `language`: the names of the modifiers and of the named keys of the
@@ -121,18 +136,6 @@ pub(crate) fn shortcut_text(
         key => key.to_string(),
     });
     parts.join("+")
-}
-
-/// An entry of the toolbar or of the context menu: the action, its label and the text of its
-/// shortcut, and whether it applies. A click asks [`Intent::action`] of the view.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActionItem<'a> {
-    /// The identifier of the action.
-    pub action: &'a str,
-    pub label: &'a str,
-    pub shortcut: Option<&'a str>,
-    /// `false`: greyed out (toolbar); a menu shows only the entries enabled.
-    pub enabled: bool,
 }
 
 /// The keyboard shortcut of an action of a view, for the interface, which reads it while the
@@ -219,6 +222,8 @@ pub(crate) fn target(
                     .collect(),
             })
         }
+        // The actions of the window act on no widget: see `menu::window_action_applies`.
+        CheckedActionKind::SaveAll | CheckedActionKind::Quit => None,
     }
 }
 
@@ -233,6 +238,8 @@ pub(crate) fn applies(
     match action {
         CheckedActionKind::Delete { class } => deletion_applies(class, selected, context),
         CheckedActionKind::Create { .. } => target(action, scope, selected, context).is_some(),
+        // They act on no widget: see `menu::window_action_applies`, which their entries use.
+        CheckedActionKind::SaveAll | CheckedActionKind::Quit => false,
     }
 }
 
@@ -335,8 +342,8 @@ struct Referrer {
 struct ViewActions<'a> {
     scope: ActionScope<'a>,
     selected: Selected<'a>,
-    toolbar: &'a [usize],
-    context_menu: &'a [usize],
+    toolbar: &'a [CheckedMenuEntry],
+    context_menu: &'a [CheckedMenuEntry],
 }
 
 fn view_actions<'a>(
@@ -369,23 +376,26 @@ fn view_actions<'a>(
 impl ViewActions<'_> {
     /// `true` if the view proposes the action of index `index`.
     fn proposes(&self, index: usize) -> bool {
-        self.toolbar.contains(&index) || self.context_menu.contains(&index)
+        [self.toolbar, self.context_menu]
+            .iter()
+            .any(|list| CheckedMenuEntry::actions(list).contains(&index))
     }
 }
 
 impl AppState {
-    /// The buttons of the toolbar of the table of the view `view`, in their order, greyed out
-    /// when their action does not apply. Empty for a view without toolbar.
-    pub fn toolbar(&self, view: &str) -> Vec<ActionItem<'_>> {
-        self.action_items(view, None, true)
+    /// The entries of the toolbar of the table of the view `view`, in their order (see
+    /// `menus`): a button greyed out when its action does not apply. Empty for a view without
+    /// toolbar.
+    pub fn toolbar(&self, view: &str) -> Vec<MenuNode<'_>> {
+        self.view_nodes(view, None)
     }
 
     /// The entries of the context menu of the view `view`, for the selection that a right click
     /// on the row `row` (shown) will give, or the current selection for `None`, a click outside
-    /// the rows: the actions of the menu that apply, in their order. Empty: no menu opens.
-    /// Changes nothing.
-    pub fn context_menu(&self, view: &str, row: Option<usize>) -> Vec<ActionItem<'_>> {
-        self.action_items(view, Some(row), false)
+    /// the rows: the entries whose action applies, in their order, the submenus left empty and
+    /// the separators in excess left out. Empty: no menu opens. Changes nothing.
+    pub fn context_menu(&self, view: &str, row: Option<usize>) -> Vec<MenuNode<'_>> {
+        self.view_nodes(view, Some(row))
     }
 
     /// The application and the actions of the view `view`, if it is a table or a tree.
@@ -399,40 +409,33 @@ impl AppState {
         Some((app, view_actions(&node.content, context)?))
     }
 
-    fn action_items(
-        &self,
-        view: &str,
-        context: Option<Option<usize>>,
-        toolbar: bool,
-    ) -> Vec<ActionItem<'_>> {
-        let Some((app, actions)) = self.view_actions(view, context) else {
+    /// The nodes of the toolbar (`context` `None`) or of the context menu of the view `view`.
+    fn view_nodes(&self, view: &str, context: Option<Option<usize>>) -> Vec<MenuNode<'_>> {
+        let (Some((app, actions)), Some(builder)) =
+            (self.view_actions(view, context), self.node_builder(false))
+        else {
             return Vec::new();
         };
-        let context = &app.context;
-        let indices = if toolbar {
-            actions.toolbar
-        } else {
-            actions.context_menu
+        let entries = match context {
+            None => actions.toolbar,
+            Some(_) => actions.context_menu,
         };
-        indices
-            .iter()
-            .map(|&index| {
-                let action = &app.actions[index];
-                ActionItem {
-                    action: &action.def.id,
-                    label: &action.label,
-                    shortcut: action.shortcut.as_deref(),
-                    enabled: applies(action.def.kind, actions.scope, actions.selected, context),
-                }
-            })
-            // A menu shows only the actions that apply.
-            .filter(|item| toolbar || item.enabled)
-            .collect()
+        let applies = |kind: CheckedActionKind| {
+            if kind.needs_widget() {
+                applies(kind, actions.scope, actions.selected, &app.context)
+            } else {
+                menu::window_action_applies(kind, app.modified)
+            }
+        };
+        // A context menu leaves out what does not apply.
+        builder.build(entries, Some(view), context.is_some(), &applies)
     }
 
-    /// The shortcuts of the actions that the view `view` proposes, in its toolbar or its context
-    /// menu, those with more modifiers first: an interface that ignores the extra modifiers
-    /// (Ctrl+Shift+N taken for Ctrl+N) reads the most precise ones first.
+    /// The shortcuts of the actions of a widget that the view `view` proposes, in the entries of
+    /// its toolbar or its context menu, submenus included, those with more modifiers first: an
+    /// interface that ignores the extra modifiers (Ctrl+Shift+N taken for Ctrl+N) reads the most
+    /// precise ones first. Those of the actions of the window act everywhere: see
+    /// [`AppState::window_shortcuts`].
     pub fn shortcuts(&self, view: &str) -> Vec<ActionShortcut<'_>> {
         let Some((app, actions)) = self.view_actions(view, None) else {
             return Vec::new();
@@ -441,7 +444,7 @@ impl AppState {
             .actions
             .iter()
             .enumerate()
-            .filter(|&(index, _)| actions.proposes(index))
+            .filter(|&(index, action)| action.def.kind.needs_widget() && actions.proposes(index))
             .filter_map(|(_, action)| {
                 action.def.shortcut.map(|shortcut| ActionShortcut {
                     shortcut,

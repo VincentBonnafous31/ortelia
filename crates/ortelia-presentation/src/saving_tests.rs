@@ -9,8 +9,8 @@ use std::path::PathBuf;
 use tempfile::TempDir;
 
 use crate::test_support::{
-    capture_log, click, directory_copy, directory_with, example, lock_log_tests, open_dir,
-    open_example, table,
+    capture_log, click, directory_copy, directory_edited, directory_with, entry_intent, example,
+    lock_log_tests, open_dir, open_example, outline, row_of, table, widget_of,
 };
 use crate::{AppState, AttrId, Cell, DialogViewModel, FormIntent, Intent};
 
@@ -366,34 +366,33 @@ fn answers_out_of_place() {
 
 // --- Menu « Fichier » ---
 
-/// Scenario "Menu de l'annuaire", and the entry enabled once modified.
+/// Scenarios "Menu de l'annuaire" (`data-saving`), "Barre de l'annuaire", "Enregistrer grisé"
+/// and "Enregistrer actif" (`menus`): the default menu bar, its entry Enregistrer enabled once
+/// modified.
 #[test]
 fn menu_of_the_directory() {
     let dir = directory_copy();
     let mut state = open_dir(&dir);
-    let entries = |state: &AppState| {
-        let menu = state.menu().expect("menu");
-        assert_eq!(menu.file, "Fichier");
-        assert_eq!(menu.view, "Affichage");
-        menu.file_entries
-            .iter()
-            .map(|e| (e.text.to_owned(), e.shortcut, e.enabled, e.intent.clone()))
-            .collect::<Vec<_>>()
-    };
+    let menu = state.menu_bar().expect("menu");
     assert_eq!(
-        entries(&state),
+        outline(&menu),
         [
-            (
-                "Enregistrer".to_owned(),
-                Some("Ctrl+S"),
-                false,
-                Intent::Save
-            ),
-            ("Quitter".to_owned(), None, true, Intent::RequestClose),
+            "Fichier",
+            "  Enregistrer (Ctrl+S) [off]",
+            "  Quitter",
+            "Affichage",
+            "  Langue",
+            "    Français *",
+            "    English",
         ]
     );
+    assert_eq!(entry_intent(&menu, "Enregistrer"), Intent::Save);
+    assert_eq!(entry_intent(&menu, "Quitter"), Intent::RequestClose);
     apply_first_name(&mut state);
-    assert!(entries(&state)[0].2);
+    assert_eq!(
+        outline(&state.menu_bar().expect("menu"))[1],
+        "  Enregistrer (Ctrl+S)"
+    );
 }
 
 /// Scenario "Menu en anglais" of `ui-texts`.
@@ -402,20 +401,74 @@ fn menu_in_english() {
     let dir = directory_copy();
     let mut state = open_dir(&dir);
     state.dispatch(Intent::SetLanguage("en".to_owned()));
-    let menu = state.menu().expect("menu");
-    assert_eq!(menu.file, "File");
-    assert_eq!(menu.view, "View");
-    let texts: Vec<&str> = menu.file_entries.iter().map(|e| e.text).collect();
-    assert_eq!(texts, ["Save", "Quit"]);
+    assert_eq!(
+        outline(&state.menu_bar().expect("menu"))[..4],
+        ["File", "  Save (Ctrl+S) [off]", "  Quit", "View"]
+    );
 }
 
-/// « Enregistrer » is greyed out over a dialog, where Save does nothing.
+/// The entries of the menu bar are greyed out over a dialog, where they do nothing.
 #[test]
 fn save_greyed_out_over_a_dialog() {
     let (_dir, mut state) = modified_copy();
     state.dispatch(Intent::RequestClose);
-    let menu = state.menu().expect("menu");
-    assert!(!menu.file_entries[0].enabled);
+    let menu = outline(&state.menu_bar().expect("menu"));
+    assert_eq!(
+        menu[..3],
+        ["Fichier", "  Enregistrer (Ctrl+S) [off]", "  Quitter [off]"]
+    );
+    assert!(state.window_shortcuts(false).is_empty());
     state.dispatch(Intent::CloseDialog);
-    assert!(state.menu().expect("menu").file_entries[0].enabled);
+    let menu = outline(&state.menu_bar().expect("menu"));
+    assert_eq!(
+        menu[..3],
+        ["Fichier", "  Enregistrer (Ctrl+S)", "  Quitter"]
+    );
+}
+
+/// The shortcut Ctrl+S of the default menu bar, once the directory is modified.
+#[test]
+fn shortcut_of_the_default_menu_bar() {
+    let dir = directory_copy();
+    let mut state = open_dir(&dir);
+    assert!(state.window_shortcuts(false).is_empty());
+    apply_first_name(&mut state);
+    let shortcuts = state.window_shortcuts(false);
+    assert_eq!(shortcuts.len(), 1);
+    assert_eq!(shortcuts[0].intent, Intent::Save);
+    assert!(shortcuts[0].shortcut.ctrl);
+}
+
+/// The directory with the action `SaveAll` cited by the context menu of the table, after the
+/// deletion.
+fn with_save_in_the_context_menu() -> TempDir {
+    directory_edited(|app| {
+        app["actions"]
+            .as_array_mut()
+            .expect("actions")
+            .push(serde_json::json!({ "_type_": "SaveAll", "id": "enregistrer" }));
+        widget_of(app, "personnes")["contextMenu"]
+            .as_array_mut()
+            .expect("context menu")
+            .push(serde_json::json!({ "_type_": "Item", "action": "enregistrer" }));
+    })
+}
+
+/// Scenarios "Enregistrer depuis un menu contextuel" and "Rien à enregistrer" (`actions`).
+#[test]
+fn save_from_a_context_menu() {
+    let dir = with_save_in_the_context_menu();
+    let mut state = open_dir(&dir);
+    assert!(state.warnings.is_empty(), "{:?}", state.warnings);
+    let row = row_of(&state, "personnes", "Dupont");
+    assert_eq!(
+        outline(&state.context_menu("personnes", Some(row))),
+        ["Ajouter une personne (Ctrl+N)", "Supprimer (Suppr)"]
+    );
+    apply_first_name(&mut state);
+    let row = row_of(&state, "personnes", "Dupont");
+    let menu = state.context_menu("personnes", Some(row));
+    assert_eq!(outline(&menu)[2], "Enregistrer");
+    state.dispatch(entry_intent(&menu, "Enregistrer"));
+    assert!(!state.is_modified());
 }

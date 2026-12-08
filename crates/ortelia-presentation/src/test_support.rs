@@ -11,8 +11,8 @@ use ortelia_service::app::{AppContext, OpenError};
 use tempfile::TempDir;
 
 use crate::{
-    AppState, Cell, FormRef, Intent, LayoutNode, MainContent, ObjectId, SplitNode, TableIntent,
-    TableRef, ViewRef,
+    AppState, Cell, FormRef, Intent, LayoutNode, MainContent, MenuNode, ObjectId, SplitNode,
+    TableIntent, TableRef, ViewRef,
 };
 
 /// The tests that capture the log run one at a time: each installs its own subscriber. The
@@ -430,4 +430,89 @@ pub fn directory_copy() -> TempDir {
 /// `app.json` of the directory written there: an icon missing prevents the opening.
 pub fn copy_icons(dir: &Path) {
     ortelia_service::copy_files(&examples().join("annuaire/icons"), &dir.join("icons"));
+}
+
+/// The entries of a menu, as lines: a menu by its label, then its entries indented by two
+/// spaces; an action by its label and the text of its shortcut between parentheses; a
+/// separator `---`; a language by its name, `*` after the current one. An entry greyed out ends
+/// with ` [off]`.
+pub fn outline(nodes: &[MenuNode<'_>]) -> Vec<String> {
+    let mut lines = Vec::new();
+    add_outline(nodes, "", &mut lines);
+    lines
+}
+
+fn add_outline(nodes: &[MenuNode<'_>], indent: &str, lines: &mut Vec<String>) {
+    let off = |enabled: bool| if enabled { "" } else { " [off]" };
+    for node in nodes {
+        match node {
+            MenuNode::Menu {
+                label,
+                enabled,
+                entries,
+            } => {
+                lines.push(format!("{indent}{label}{}", off(*enabled)));
+                add_outline(entries, &format!("{indent}  "), lines);
+            }
+            MenuNode::Item {
+                label,
+                shortcut,
+                enabled,
+                ..
+            } => {
+                let shortcut = shortcut.map(|s| format!(" ({s})")).unwrap_or_default();
+                lines.push(format!("{indent}{label}{shortcut}{}", off(*enabled)));
+            }
+            MenuNode::Separator => lines.push(format!("{indent}---")),
+            MenuNode::Language {
+                name,
+                selected,
+                enabled,
+                ..
+            } => {
+                let current = if *selected { " *" } else { "" };
+                lines.push(format!("{indent}{name}{current}{}", off(*enabled)));
+            }
+        }
+    }
+}
+
+/// The entry of `nodes`, submenus included, whose label is `label`.
+pub fn entry<'a, 'n>(nodes: &'n [MenuNode<'a>], label: &str) -> Option<&'n MenuNode<'a>> {
+    nodes.iter().find_map(|node| match node {
+        MenuNode::Item { label: l, .. } if *l == label => Some(node),
+        MenuNode::Language { name, .. } if name == label => Some(node),
+        MenuNode::Menu {
+            label: l, entries, ..
+        } => {
+            if *l == label {
+                Some(node)
+            } else {
+                entry(entries, label)
+            }
+        }
+        _ => None,
+    })
+}
+
+/// The intent of the entry `label` of `nodes`, submenus included.
+pub fn entry_intent(nodes: &[MenuNode<'_>], label: &str) -> Intent {
+    match entry(nodes, label) {
+        Some(MenuNode::Item { intent, .. } | MenuNode::Language { intent, .. }) => intent.clone(),
+        other => panic!("no entry {label}: {other:?}"),
+    }
+}
+
+/// The widget of the view `id` of `app`, an `app.json`, wherever it is in the window.
+pub fn widget_of<'a>(app: &'a mut serde_json::Value, id: &str) -> &'a mut serde_json::Value {
+    fn find<'a>(node: &'a mut serde_json::Value, id: &str) -> Option<&'a mut serde_json::Value> {
+        if node["_type_"] == "View" && node["id"] == id {
+            return Some(&mut node["widget"]);
+        }
+        node.get_mut("children")?
+            .as_array_mut()?
+            .iter_mut()
+            .find_map(|child| find(child, id))
+    }
+    find(&mut app["window"]["content"], id).expect("view")
 }
