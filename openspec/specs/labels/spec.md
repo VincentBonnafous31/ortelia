@@ -97,7 +97,7 @@ Au lancement, chaque élément que la vue affichera sans libellé dans la langue
 - **THEN** il y a un avertissement de libellé manquant qui cite `menu.fichier` et `fr`, et le premier menu de la barre a pour texte `#menu.fichier#`
 
 ### Requirement: Clé qui ne désigne rien
-Au lancement, une clé de `labels` qui ne désigne aucune classe, aucun attribut ni aucun littéral du modèle, qu'aucun formulaire ne cite, qui n'est pas le titre de la fenêtre, qui n'est le libellé d'aucune action ni d'aucun menu, qui n'est le gabarit d'aucun libellé, qui n'est le texte d'aucune valeur décrite et qui n'est le message d'aucune contrainte du modèle, SHALL produire un avertissement qui cite la clé et la langue, sans empêcher l'ouverture.
+Au lancement, une clé de `labels` qui ne désigne aucune classe, aucun attribut ni aucun littéral du modèle, qu'aucun formulaire ne cite, qui n'est pas le titre de la fenêtre, qui n'est le libellé d'aucune action, d'aucun menu ni d'aucune source, qui n'est le gabarit d'aucun libellé, qui n'est le texte d'aucune valeur décrite et qui n'est le message d'aucune contrainte du modèle, SHALL produire un avertissement qui cite la clé et la langue, sans empêcher l'ouverture.
 
 #### Scenario: Faute de frappe
 - **WHEN** le groupe `fr` contient la clé `Personne.nmo`
@@ -126,6 +126,10 @@ Au lancement, une clé de `labels` qui ne désigne aucune classe, aucun attribut
 #### Scenario: Clé du libellé d'un menu
 - **WHEN** le groupe `fr` de l'éditeur de modèles contient la clé `menu.nouveau`, libellé du sous-menu `Nouveau` du menu contextuel de l'arbre
 - **THEN** l'application s'ouvre sans avertissement pour `menu.nouveau`
+
+#### Scenario: Clé citée par une source
+- **WHEN** le groupe `fr` de l'éditeur de modèles contient la clé `source.modele`, libellé de la source `modele`
+- **THEN** cette clé ne produit aucun avertissement
 
 ### Requirement: Clé en double
 Une clé présente deux fois dans le groupe d'une même langue MUST empêcher l'ouverture, avec une erreur qui cite la clé et la langue.
@@ -217,3 +221,10 @@ Au lancement, le message de chaque contrainte du modèle SHALL produire un avert
 #### Scenario: Message d'une contrainte manquant
 - **WHEN** l'éditeur de modèles est ouvert, et que la clé `contrainte.bornes`, message de la contrainte `bornes` du métamodèle, manque en français
 - **THEN** il y a un avertissement de libellé manquant qui cite `contrainte.bornes` et `fr`, et le message d'un problème `bornes` est `#contrainte.bornes#`
+
+### Requirement: Libellé manquant d'une source
+Le libellé d'une source absent de la langue courante SHALL produire l'avertissement de libellé manquant, et la source SHALL être nommée par `#clé#` dans les boîtes.
+
+#### Scenario: Libellé de la source manquant
+- **WHEN** l'éditeur de modèles, dont la clé `source.modele` manque en français, est modifié, puis qu'on choisit Nouveau modèle
+- **THEN** il y a un avertissement de libellé manquant qui cite `source.modele` et `fr`, et la boîte nomme la source `#source.modele#`
