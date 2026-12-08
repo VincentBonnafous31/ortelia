@@ -20,6 +20,7 @@ use crate::condition::{CheckedCondition, ConditionError};
 use crate::json_error::{JsonError, declared_format_version};
 use crate::message::{ToUserMessage, UserMessage};
 use crate::validation::Feature;
+use crate::value::OwnedValue;
 use file::Severity;
 
 pub use file::ModelFile;
@@ -481,6 +482,10 @@ pub struct Model {
     designable: Vec<bool>,
     /// `true` if a class has a non-containment reference.
     has_links: bool,
+    /// The default values, by attribute. A table rather than a field of [`Attribute`]: an
+    /// inherited attribute is copied into the layout of each subclass, with the same identifier,
+    /// so one entry serves them all (like a `HashMap<Integer, Object>` in Java).
+    defaults: HashMap<AttrId, OwnedValue>,
 }
 
 impl Model {
@@ -553,6 +558,24 @@ impl Model {
         self.constraints_of[class.index()]
             .iter()
             .map(|&index| &self.constraints[index])
+    }
+
+    /// The default value of an attribute, read and checked with the model: the value given to it
+    /// when the user creates an object. `None` if the attribute declares none.
+    pub fn default_value(&self, attr: AttrId) -> Option<&OwnedValue> {
+        self.defaults.get(&attr)
+    }
+
+    /// The default values of the attributes of `class`, inherited ones first, in the order of
+    /// [`Class::attributes`].
+    pub fn defaults_of(&self, class: ClassId) -> impl Iterator<Item = (AttrId, &OwnedValue)> + '_ {
+        self.classes[class.index()]
+            .attributes()
+            .iter()
+            .filter_map(|attribute| {
+                let id = attribute.id();
+                self.defaults.get(&id).map(|value| (id, value))
+            })
     }
 
     pub fn enum_type(&self, id: EnumId) -> &EnumType {
@@ -689,6 +712,18 @@ pub enum ModelError {
     },
     /// An attribute has an upper bound other than 1.
     MultiValuedAttribute { class: String, attribute: String },
+    /// The default value of an attribute cannot be read as a value of its type, cannot be kept
+    /// by a store (a non-finite number, an instant finer than the microsecond), or breaks a facet
+    /// of its data type. `type_name` is the type as the file writes it.
+    // `Box<str>` rather than `String` for the last two (16 bytes instead of 24, without the
+    // capacity): with four `String`s, the error would be too large to return cheaply (Clippy's
+    // `result_large_err`).
+    InvalidDefaultValue {
+        class: String,
+        attribute: String,
+        value: Box<str>,
+        type_name: Box<str>,
+    },
     /// The bounds of an attribute or of a reference are inconsistent: a lower bound other than
     /// 0 or 1 for an attribute, a negative lower bound, an upper bound of 0 or below -1, or a
     /// lower bound above a limited upper bound.
@@ -774,6 +809,16 @@ impl fmt::Display for ModelError {
             ModelError::MultiValuedAttribute { class, attribute } => write!(
                 f,
                 "`{class}.{attribute}`: multi-valued attributes are not supported yet"
+            ),
+            // The default value is a text of the model, not a value of the user's data.
+            ModelError::InvalidDefaultValue {
+                class,
+                attribute,
+                value,
+                type_name,
+            } => write!(
+                f,
+                "`{class}.{attribute}`: default value `{value}` is not a value of type `{type_name}`"
             ),
             ModelError::InvalidBounds {
                 class,
@@ -883,6 +928,16 @@ impl ToUserMessage for ModelError {
                     .text("class", class)
                     .text("attribute", attribute)
             }
+            ModelError::InvalidDefaultValue {
+                class,
+                attribute,
+                value,
+                type_name,
+            } => UserMessage::new("model-invalid-default-value")
+                .text("class", class)
+                .text("attribute", attribute)
+                .text("value", value)
+                .text("type_name", type_name),
             // The bounds may be negative: texts rather than counts.
             ModelError::InvalidBounds {
                 class,

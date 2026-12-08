@@ -119,7 +119,7 @@
           "default": 1
         },
         "defaultValue": {
-          "description": "Not used yet.",
+          "description": "The value given to the attribute when the user creates an object, written as in a data\nfile: the text itself, a number with a point, `true` or `false`, an ISO 8601 date, an\nRFC 3339 instant with its offset, or the name of a literal. It must be a value of the type\nof the attribute and respect its facets. A file read keeps its absent attributes without\nvalue.",
           "type": [
             "string",
             "null"
@@ -544,7 +544,7 @@
       ]
     },
     "DataTypeDef": {
-      "description": "A data type derived from another type (`baseType`), with restrictions not used yet.",
+      "description": "A data type derived from another type (`baseType`), whose facets restrict its values.",
       "type": "object",
       "properties": {
         "name": {

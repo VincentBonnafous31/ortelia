@@ -17,59 +17,12 @@ use std::collections::HashSet;
 use std::fmt;
 use std::sync::Arc;
 
-use jiff::Timestamp;
-use jiff::civil::Date;
-
 use crate::fragment::{Fragment, Shape};
 use crate::message::{ToUserMessage, UserMessage, internal_message};
 use crate::metamodel::{AttrId, ClassId, Model, RefId};
 use crate::store::{LinkRef, ObjectId, Position, Store, StoreError};
+pub use crate::value::OwnedValue;
 use crate::value::Value;
-
-/// The owned version of a [`Value`]: a text is a `String` rather than a `&str` borrowed from the
-/// store, so that the journal outlives the following modifications of the store.
-#[derive(Debug, Clone, PartialEq)]
-pub enum OwnedValue {
-    Unset,
-    Int(i64),
-    Float(f64),
-    Bool(bool),
-    Str(String),
-    Enum(u32),
-    Date(Date),
-    DateTime(Timestamp),
-}
-
-impl OwnedValue {
-    /// The value borrowed from this one, to compare it with a value read from a store.
-    pub fn as_value(&self) -> Value<'_> {
-        match self {
-            OwnedValue::Unset => Value::Unset,
-            OwnedValue::Int(v) => Value::Int(*v),
-            OwnedValue::Float(v) => Value::Float(*v),
-            OwnedValue::Bool(v) => Value::Bool(*v),
-            OwnedValue::Str(text) => Value::Str(text),
-            OwnedValue::Enum(v) => Value::Enum(*v),
-            OwnedValue::Date(date) => Value::Date(*date),
-            OwnedValue::DateTime(instant) => Value::DateTime(*instant),
-        }
-    }
-}
-
-impl From<Value<'_>> for OwnedValue {
-    fn from(value: Value<'_>) -> OwnedValue {
-        match value {
-            Value::Unset => OwnedValue::Unset,
-            Value::Int(v) => OwnedValue::Int(v),
-            Value::Float(v) => OwnedValue::Float(v),
-            Value::Bool(v) => OwnedValue::Bool(v),
-            Value::Str(text) => OwnedValue::Str(text.to_owned()),
-            Value::Enum(v) => OwnedValue::Enum(v),
-            Value::Date(date) => OwnedValue::Date(date),
-            Value::DateTime(instant) => OwnedValue::DateTime(instant),
-        }
-    }
-}
 
 /// The owned content of a single non-containment reference, for the journal: a link to an
 /// object, or the identifier kept by an unresolved reference. `None` (an `Option<OwnedLink>`)
@@ -340,6 +293,28 @@ impl Edit<'_> {
             index,
         });
         Ok(obj)
+    }
+
+    /// Gives `obj` the default value of each attribute of its class that declares one (see
+    /// [`Model::defaults_of`]), by [`Edit::set`]: one [`Change::Set`] each, in this
+    /// transaction. An attribute that already has a value keeps it. Called by the creation of an
+    /// object by the user, never by the reading of a file: an object read stays as its file
+    /// describes it.
+    ///
+    /// # Panics
+    /// If `obj` is deleted: a programming error. The values themselves cannot be refused, the
+    /// compilation of the model checked each one against the type of its attribute.
+    pub fn set_defaults(&mut self, obj: ObjectId) {
+        // A shared pointer to the model, like a `std::shared_ptr` copy: the model stays readable
+        // while the store, which owns another pointer to it, is modified.
+        let model = Arc::clone(self.document.store.model_arc());
+        let class = self.document.store.class_of(obj);
+        for (attr, value) in model.defaults_of(class) {
+            if self.document.store.get(obj, attr) == Value::Unset {
+                self.set(obj, attr, value.as_value())
+                    .expect("a default value is checked against its type by the compilation");
+            }
+        }
     }
 
     /// Gives a value to an attribute, or removes it with [`Value::Unset`], and records

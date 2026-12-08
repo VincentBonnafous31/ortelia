@@ -589,6 +589,16 @@ fn menus_of_the_workspace() {
 
 /// The attributes of the class `class` in the model file `file`, as JSON.
 fn attributes_in(file: &Path, class: &str) -> Vec<serde_json::Value> {
+    features_in(file, class, "attributes")
+}
+
+/// The references of the class `class` in the model file `file`, as JSON.
+fn references_in(file: &Path, class: &str) -> Vec<serde_json::Value> {
+    features_in(file, class, "references")
+}
+
+/// The list `key` (`attributes`, `references`) of the class `class` in the model file `file`.
+fn features_in(file: &Path, class: &str, key: &str) -> Vec<serde_json::Value> {
     let text = std::fs::read_to_string(file).expect("read");
     let model: serde_json::Value = serde_json::from_str(&text).expect("JSON");
     model["packages"][0]["classes"]
@@ -596,9 +606,9 @@ fn attributes_in(file: &Path, class: &str) -> Vec<serde_json::Value> {
         .expect("classes")
         .iter()
         .find(|c| c["name"] == class)
-        .unwrap_or_else(|| panic!("no class {class}"))["attributes"]
+        .unwrap_or_else(|| panic!("no class {class}"))[key]
         .as_array()
-        .expect("attributes")
+        .expect(key)
         .clone()
 }
 
@@ -1785,5 +1795,66 @@ fn shortcut_of_an_action_of_a_submenu() {
     assert_eq!(
         attributes_in(&model_file(&dir), "Personne").len(),
         before + 1
+    );
+}
+
+// --- Default values (specification `default-values`, delta of `model-editor`) ---
+
+/// Runs the action `action` of the tree on the node `label`; the form shows the object created.
+fn create_in(state: &mut AppState, label: &str, action: &str) {
+    select(state, label);
+    state.dispatch(Intent::Action {
+        view: TREE.into(),
+        action: action.into(),
+    });
+    state.prepare();
+}
+
+/// Scenario "Attribut créé dans l'éditeur".
+#[test]
+fn attribute_created_with_defaults() {
+    let mut state = open_editor();
+    create_in(&mut state, "Classe : Personne", "nouvel-attribut");
+    assert_eq!(value(&state, "Borne inférieure"), text("0"));
+    assert_eq!(value(&state, "Borne supérieure"), text("1"));
+    assert_eq!(value(&state, "Identifiant"), FieldValue::Check(Some(false)));
+    assert_eq!(value(&state, "Nom"), text(""));
+    assert_eq!(link_value(&state, "Type"), "");
+}
+
+/// Scenario "Contrainte créée dans l'éditeur".
+#[test]
+fn constraint_created_with_defaults() {
+    let mut state = open_editor();
+    create_in(&mut state, "Classe : Personne", "nouvelle-contrainte");
+    assert_eq!(
+        value(&state, "Sévérité"),
+        FieldValue::Choice {
+            selected: Some(0),
+            text: "Erreur".to_owned()
+        }
+    );
+}
+
+/// A class created is not abstract.
+#[test]
+fn class_created_with_defaults() {
+    let mut state = open_editor();
+    create_in(&mut state, "Package : annuaire", "nouvelle-classe");
+    assert_eq!(value(&state, "Abstraite"), FieldValue::Check(Some(false)));
+}
+
+/// Scenario "Valeurs écrites dans le fichier du modèle".
+#[test]
+fn reference_created_saved_with_defaults() {
+    let dir = examples_copy();
+    let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
+    create_in(&mut state, "Classe : Personne", "nouvelle-reference");
+    state.dispatch(Intent::Save);
+    assert!(!state.is_modified());
+    let references = references_in(&model_file(&dir), "Personne");
+    assert_eq!(
+        references.last(),
+        Some(&serde_json::json!({ "lowerBound": 0, "upperBound": 1, "containment": true }))
     );
 }

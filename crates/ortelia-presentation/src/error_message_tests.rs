@@ -265,6 +265,30 @@ fn model_not_found_in_english() {
     assert_eq!(lines, [format!("{}: file not found", model.display())]);
 }
 
+/// Scenario "Erreur en anglais" of `default-values`: a default value unreadable for its type.
+#[test]
+fn invalid_default_value_in_english() {
+    let model = example("annuaire/annuaire.model.json").replace(
+        r#"{ "name": "nombre_enfants", "type": "Int" }"#,
+        r#"{ "name": "nombre_enfants", "type": "Int", "defaultValue": "deux" }"#,
+    );
+    let (lines, path) = open_lines(
+        &[
+            ("app.json", &example("annuaire/app.json")),
+            ("annuaire.model.json", &model),
+        ],
+        TextLanguage::English,
+    );
+    let model = Path::new(&path).with_file_name("annuaire.model.json");
+    assert_eq!(
+        lines,
+        [format!(
+            "{}: `Personne.nombre_enfants`: default value `deux` is not a value of type `Int`",
+            model.display()
+        )]
+    );
+}
+
 /// The lines of the error output and of the log stay in English, by `Display`.
 #[test]
 fn open_errors_stay_in_english() {

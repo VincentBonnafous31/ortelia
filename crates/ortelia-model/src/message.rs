@@ -219,6 +219,12 @@ pub fn samples() -> Vec<UserMessage> {
             class: text("Personne"),
             attribute: text("prenoms"),
         },
+        ModelError::InvalidDefaultValue {
+            class: text("Personne"),
+            attribute: text("nombre_enfants"),
+            value: "deux".into(),
+            type_name: "Int".into(),
+        },
         ModelError::InvalidBounds {
             class: text("Personne"),
             feature: text("nom"),

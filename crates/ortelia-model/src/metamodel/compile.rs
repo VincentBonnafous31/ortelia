@@ -14,6 +14,8 @@ use super::{
     Model, ModelError, RefId, Reference,
 };
 use crate::condition::check_condition;
+use crate::validation::facet_problems;
+use crate::value::{OwnedValue, parse_storable};
 
 /// What a type name designates, before data types are reduced to their base type.
 #[derive(Clone, Copy)]
@@ -274,10 +276,53 @@ pub(super) fn compile(files: &[ModelFile]) -> Result<Model, Located> {
         constraints_of: Vec::new(),
         designable,
         has_links,
+        defaults: HashMap::new(),
     };
     // Pass 5: the constraints, checked against the compiled model, which resolves their paths.
     compile_constraints(&mut model, &decls)?;
+    // Pass 6: the default values, read against the compiled model, which knows the literals of
+    // an enum declared after the class that uses it.
+    compile_defaults(&mut model, &decls)?;
     Ok(model)
+}
+
+/// Reads the default value of every attribute that declares one, in the canonical form of the
+/// data files, and checks it against the facets of its data type. An error is located in the
+/// file of the class.
+fn compile_defaults(model: &mut Model, decls: &Declarations<'_>) -> Result<(), Located> {
+    let mut defaults = HashMap::new();
+    for (index, def) in decls.classes.iter().enumerate() {
+        let class = &model.classes[index];
+        for attr in &def.attributes {
+            let Some(text) = &attr.default_value else {
+                continue;
+            };
+            // The attribute declared by this class: a name is unique in a layout.
+            let id = class
+                .attribute(&attr.name)
+                .expect("a declared attribute is in the layout of its class");
+            let attribute = model.attribute(id);
+            let value = parse_storable(model, attribute.attr_type(), text).filter(|value| {
+                attribute
+                    .facets()
+                    .is_none_or(|facets| facet_problems(facets, value).is_empty())
+            });
+            let Some(value) = value else {
+                return Err(Located::at(
+                    decls.class_files[index],
+                    ModelError::InvalidDefaultValue {
+                        class: def.name.clone(),
+                        attribute: attr.name.clone(),
+                        value: text.as_str().into(),
+                        type_name: attr.type_name.as_str().into(),
+                    },
+                ));
+            };
+            defaults.insert(attribute.id(), OwnedValue::from(value));
+        }
+    }
+    model.defaults = defaults;
+    Ok(())
 }
 
 /// Checks the constraints of every class against it, and prepares the list of those that apply
@@ -716,6 +761,23 @@ mod tests {
             ("notes", "TexteLong")
         );
         assert_eq!(file.packages[0].data_types[0].base_type, "String");
+    }
+
+    /// Scenario "Valeur par défaut égale à la version lue": a model created in the editor gets
+    /// the version of the format Ortelia reads. Fails at the next change of format until the
+    /// metamodel follows.
+    #[test]
+    fn metamodel_default_format_version() {
+        let model = Model::compile(&[example("model-editor/metamodel.model.json")])
+            .expect("compile the metamodel");
+        let class = model.class(model.class_id("Model").expect("Model"));
+        let attr = class.attribute("formatVersion").expect("formatVersion");
+        assert_eq!(
+            model.default_value(attr),
+            Some(&OwnedValue::Str(
+                super::super::MODEL_FORMAT_VERSION.to_owned()
+            ))
+        );
     }
 
     /// Scenario "Compilation du métamodèle".
@@ -1641,5 +1703,131 @@ mod tests {
                 constraint: "bornes".into(),
             }
         );
+    }
+
+    /// A package with a class `Personne` whose attributes are given, and the enum
+    /// `SituationFamiliale` declared after it (the default values are read once it is known).
+    fn person(attributes: &str) -> Result<Model, ModelError> {
+        compile_one(&format!(
+            r#"{{ "name": "p",
+                "classes": [ {{ "name": "Personne", "attributes": [ {attributes} ] }},
+                             {{ "name": "Employe", "superClass": "Personne" }} ],
+                "dataTypes": [ {{ "name": "Code", "baseType": "String", "maxLength": 3 }},
+                               {{ "name": "Note", "baseType": "Int", "min": 0, "max": 20 }} ],
+                "enums": [ {{ "name": "SituationFamiliale", "literals": [
+                    {{ "name": "CELIBATAIRE" }}, {{ "name": "MARIE" }} ] }} ] }}"#
+        ))
+    }
+
+    /// Scenario "Valeurs de chaque type".
+    #[test]
+    fn default_value_of_each_type() {
+        let model = person(
+            r#"{ "name": "nom", "type": "String", "defaultValue": "Inconnu" },
+               { "name": "enfants", "type": "Int", "defaultValue": "2" },
+               { "name": "taille", "type": "Float", "defaultValue": "1.75" },
+               { "name": "contact", "type": "Boolean", "defaultValue": "true" },
+               { "name": "naissance", "type": "Date", "defaultValue": "2000-01-01" },
+               { "name": "inscription", "type": "DateTime", "defaultValue": "2026-01-01T08:00:00Z" },
+               { "name": "situation", "type": "SituationFamiliale", "defaultValue": "MARIE" },
+               { "name": "code", "type": "Code", "defaultValue": "AB" }"#,
+        )
+        .expect("compile");
+        let person = model.class(model.class_id("Personne").expect("Personne"));
+        let default = |name: &str| {
+            let attr = person.attribute(name).expect(name);
+            model.default_value(attr).cloned()
+        };
+        assert_eq!(default("nom"), Some(OwnedValue::Str("Inconnu".into())));
+        assert_eq!(default("enfants"), Some(OwnedValue::Int(2)));
+        assert_eq!(default("taille"), Some(OwnedValue::Float(1.75)));
+        assert_eq!(default("contact"), Some(OwnedValue::Bool(true)));
+        assert_eq!(
+            default("naissance"),
+            Some(OwnedValue::Date(jiff::civil::date(2000, 1, 1)))
+        );
+        assert_eq!(
+            default("inscription"),
+            Some(OwnedValue::DateTime(
+                "2026-01-01T08:00:00Z".parse().expect("instant")
+            ))
+        );
+        assert_eq!(default("situation"), Some(OwnedValue::Enum(1)));
+        assert_eq!(default("code"), Some(OwnedValue::Str("AB".into())));
+    }
+
+    /// Scenario "Attribut sans valeur par défaut", and the defaults of a class, inherited ones
+    /// included, in the order of the attributes.
+    #[test]
+    fn defaults_of_a_class() {
+        let model = person(
+            r#"{ "name": "nom", "type": "String" },
+               { "name": "contact", "type": "Boolean", "defaultValue": "true" },
+               { "name": "enfants", "type": "Int", "defaultValue": "0" }"#,
+        )
+        .expect("compile");
+        let person = model.class(model.class_id("Personne").expect("Personne"));
+        assert_eq!(
+            model.default_value(person.attribute("nom").expect("nom")),
+            None
+        );
+        let employee = model.class_id("Employe").expect("Employe");
+        let defaults: Vec<(AttrId, OwnedValue)> = model
+            .defaults_of(employee)
+            .map(|(attr, value)| (attr, value.clone()))
+            .collect();
+        assert_eq!(
+            defaults,
+            [
+                (
+                    person.attribute("contact").expect("contact"),
+                    OwnedValue::Bool(true)
+                ),
+                (
+                    person.attribute("enfants").expect("enfants"),
+                    OwnedValue::Int(0)
+                ),
+            ]
+        );
+    }
+
+    fn invalid_default(attribute: &str, value: &str, type_name: &str) -> ModelError {
+        ModelError::InvalidDefaultValue {
+            class: "Personne".into(),
+            attribute: attribute.into(),
+            value: value.into(),
+            type_name: type_name.into(),
+        }
+    }
+
+    /// Scenarios "Nombre illisible", "Littéral inconnu" and "Facette non respectée", and the
+    /// values a store would not keep.
+    #[test]
+    fn invalid_default_values() {
+        for (attribute, type_name, value) in [
+            ("nombre_enfants", "Int", "deux"),
+            ("nombre_enfants", "Int", "2.5"),
+            ("situation", "SituationFamiliale", "INCONNU"),
+            ("code", "Code", "abcd"),
+            ("note", "Note", "21"),
+            ("contact", "Boolean", "oui"),
+            ("naissance", "Date", "01/01/2000"),
+            ("taille", "Float", "NaN"),
+            ("inscription", "DateTime", "2026-01-01T08:00:00.0000001Z"),
+        ] {
+            let error = person(&format!(
+                r#"{{ "name": "{attribute}", "type": "{type_name}", "defaultValue": "{value}" }}"#
+            ))
+            .expect_err(value);
+            assert_eq!(
+                error,
+                invalid_default(attribute, value, type_name),
+                "{value}"
+            );
+            let message = error.to_string();
+            for part in ["Personne", attribute, value, type_name] {
+                assert!(message.contains(part), "{part}: {message}");
+            }
+        }
     }
 }

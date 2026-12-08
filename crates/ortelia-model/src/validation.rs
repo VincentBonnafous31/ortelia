@@ -315,8 +315,9 @@ fn check_value(obj: ObjectId, attribute: &Attribute, value: Value<'_>, out: &mut
     }
 }
 
-/// What a value breaks among the facets of its data type.
-fn facet_problems(facets: &Facets, value: &Value<'_>) -> Vec<ProblemKind> {
+/// What a value breaks among the facets of its data type. Also used by the compilation of the
+/// model, which refuses a default value that breaks one.
+pub(crate) fn facet_problems(facets: &Facets, value: &Value<'_>) -> Vec<ProblemKind> {
     let mut kinds = Vec::new();
     match *value {
         Value::Str(text) => {
