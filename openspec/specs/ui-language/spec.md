@@ -55,7 +55,7 @@ L'exécutable `ortelia` SHALL lire les langues préférées du système, dans le
 - **THEN** le journal contient une ligne `INFO` qui cite `en-US` et la langue courante `en`
 
 ### Requirement: Menu de la langue
-La fenêtre d'une application ouverte SHALL avoir en haut une barre de menus, avec le menu « Affichage », qui contient le sous-menu « Langue ». Ce sous-menu SHALL proposer une entrée par langue de `languages`, dans leur ordre, chacune sous son nom (voir « Nom des langues »), et SHALL marquer la langue courante. Avec une seule langue, le sous-menu SHALL être grisé. Une application qui ne s'ouvre pas n'a pas de barre de menus.
+L'entrée `Languages` d'un menu (voir `menus`) SHALL proposer une entrée par langue de `languages`, dans leur ordre, chacune sous son nom (voir « Nom des langues »), la langue courante marquée, et grisée s'il n'y a qu'une langue. La barre par défaut la place dans le sous-menu « Langue » du menu « Affichage ». Une application qui ne s'ouvre pas n'a pas de barre de menus.
 
 #### Scenario: Menu de l'annuaire
 - **WHEN** l'annuaire est ouvert en français, sans interface
@@ -68,6 +68,14 @@ La fenêtre d'une application ouverte SHALL avoir en haut une barre de menus, av
 #### Scenario: Application qui ne s'ouvre pas
 - **WHEN** l'ouverture d'une application a échoué
 - **THEN** la présentation ne fournit aucune barre de menus
+
+#### Scenario: Langues placées par l'éditeur
+- **WHEN** l'éditeur de modèles, dont la barre de menus déclare le menu `Affichage` et son sous-menu `Langue` fait de l'entrée `Languages`, est ouvert en français
+- **THEN** la présentation fournit dans ce sous-menu les entrées `Français`, marquée, puis `English`
+
+#### Scenario: Barre sans langues
+- **WHEN** une application déclare `window.menu` sans entrée `Languages`
+- **THEN** aucune entrée de la barre de menus ne change la langue
 
 ### Requirement: Menu de la langue traduit en intention
 Un clic sur une entrée du sous-menu « Langue » SHALL émettre une intention de changement de langue, avec le code de cette langue, et SHALL fermer le menu.
