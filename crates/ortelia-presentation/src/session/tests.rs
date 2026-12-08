@@ -9,6 +9,7 @@ use crate::test_support::{capture_log, directory_copy, folder, lock_log_tests};
 /// A valid state: the window and the sort of the view `personnes`.
 fn state(order: SortOrder) -> SessionFile {
     SessionFile {
+        sources: Vec::new(),
         format_version: FORMAT_VERSION.to_owned(),
         language: Some("en".to_owned()),
         window: Some(WindowSession {

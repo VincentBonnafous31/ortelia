@@ -60,7 +60,7 @@ Sans modification non enregistrée, une demande de fermeture SHALL fermer la fen
 
 ### Requirement: Réponses à la boîte des modifications non enregistrées
 Dans la boîte des modifications non enregistrées :
-- Enregistrer SHALL enregistrer comme l'intention Enregistrer, puis fermer la fenêtre si toutes les écritures ont réussi ; après un échec, la fenêtre SHALL rester ouverte ;
+- Enregistrer SHALL enregistrer comme l'intention Enregistrer, demandes de fichier comprises pour les sources sans emplacement, puis fermer la fenêtre si toutes les écritures ont réussi ; après un échec ou une demande annulée, la fenêtre SHALL rester ouverte ;
 - Ne pas enregistrer SHALL fermer la fenêtre sans rien écrire ;
 - Annuler, Échap et un clic hors de la boîte SHALL fermer la boîte et laisser la fenêtre ouverte.
 
@@ -75,6 +75,14 @@ Dans la boîte des modifications non enregistrées :
 #### Scenario: Annuler
 - **WHEN** dans cette boîte, on choisit Annuler
 - **THEN** la boîte est fermée, la présentation ne demande pas de quitter, et l'annuaire a toujours des modifications non enregistrées
+
+#### Scenario: Nouveau modèle à la fermeture
+- **WHEN** dans l'éditeur, après Nouveau modèle et une modification appliquée, la fenêtre reçoit une demande de fermeture, qu'on choisit Enregistrer et que la boîte de choix est annulée
+- **THEN** rien n'est écrit, et la présentation ne demande pas de quitter
+
+#### Scenario: Nouveau modèle enregistré à la fermeture
+- **WHEN** même situation, mais la boîte de choix rend un fichier d'un dossier temporaire
+- **THEN** ce fichier contient le modèle, et la présentation demande de quitter
 
 ### Requirement: Fermeture de la fenêtre interceptée
 Quand le système demande la fermeture de la fenêtre (bouton de fermeture) et que l'application a des modifications non enregistrées, l'interface SHALL annuler cette fermeture et émettre la demande de fermeture vers la présentation. Quand la présentation demande de quitter, l'interface SHALL fermer la fenêtre sans annuler cette fermeture.

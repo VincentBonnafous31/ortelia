@@ -11,7 +11,7 @@ use crate::icon::{IconDef, IconSectionDef};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.17";
+pub const APP_FORMAT_VERSION: &str = "0.18";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -82,6 +82,16 @@ pub enum ActionDef {
     Create(CreateActionDef),
     /// Deletes the selected objects, with their content.
     Delete(DeleteActionDef),
+    /// Empties the branch of a source, which loses its location.
+    NewSource(SourceActionDef),
+    /// Reads into the branch of a source a file chosen in a dialog.
+    OpenSource(SourceActionDef),
+    /// Reads again the location of a source.
+    ReloadSource(SourceActionDef),
+    /// Writes a source to its location, or asks for one if it has none.
+    SaveSource(SourceActionDef),
+    /// Writes a source to a file chosen in a dialog, which becomes its location.
+    SaveSourceAs(SourceActionDef),
     /// Saves the sources modified since they were read or last saved.
     SaveAll(WindowActionDef),
     /// Asks to close the window, after the question of the unsaved changes if there are some.
@@ -94,6 +104,11 @@ impl ActionDef {
             ActionDef::Create(action) => &action.id,
             ActionDef::Delete(action) => &action.id,
             ActionDef::SaveAll(action) | ActionDef::Quit(action) => &action.id,
+            ActionDef::NewSource(action)
+            | ActionDef::OpenSource(action)
+            | ActionDef::ReloadSource(action)
+            | ActionDef::SaveSource(action)
+            | ActionDef::SaveSourceAs(action) => &action.id,
         }
     }
 
@@ -104,6 +119,11 @@ impl ActionDef {
             ActionDef::Create(action) => Some(&action.label),
             ActionDef::Delete(action) => Some(&action.label),
             ActionDef::SaveAll(action) | ActionDef::Quit(action) => action.label.as_deref(),
+            ActionDef::NewSource(action)
+            | ActionDef::OpenSource(action)
+            | ActionDef::ReloadSource(action)
+            | ActionDef::SaveSource(action)
+            | ActionDef::SaveSourceAs(action) => action.label.as_deref(),
         }
     }
 
@@ -112,6 +132,11 @@ impl ActionDef {
             ActionDef::Create(action) => action.shortcut.as_deref(),
             ActionDef::Delete(action) => action.shortcut.as_deref(),
             ActionDef::SaveAll(action) | ActionDef::Quit(action) => action.shortcut.as_deref(),
+            ActionDef::NewSource(action)
+            | ActionDef::OpenSource(action)
+            | ActionDef::ReloadSource(action)
+            | ActionDef::SaveSource(action)
+            | ActionDef::SaveSourceAs(action) => action.shortcut.as_deref(),
         }
     }
 }
@@ -131,6 +156,28 @@ pub struct WindowActionDef {
     /// other action may have it.
     #[serde(default)]
     pub shortcut: Option<String>,
+}
+
+/// An action on a source: create it empty, open a file in it, read it again, save it, save it
+/// elsewhere.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct SourceActionDef {
+    /// The identifier of the action, unique among the actions, cited by the menus.
+    pub id: String,
+    /// The key of the label of the action (in `labels`). By default, a text of Ortelia:
+    /// « Nouveau », « Ouvrir… », « Recharger », « Enregistrer » or « Enregistrer sous… ».
+    #[serde(default)]
+    pub label: Option<String>,
+    /// The keyboard shortcut, as for the other actions.
+    #[serde(default)]
+    pub shortcut: Option<String>,
+    /// The identifier of the source it acts on. With it, the action is an action of the window,
+    /// which the menu bar may cite and whose shortcut acts everywhere; without it, the source
+    /// is that of the objects selected in the widget that proposes the action.
+    #[serde(default)]
+    pub source: Option<String>,
 }
 
 /// An entry of a menu, chosen by `_type_`: in the menu bar, the toolbar of a table, a context
@@ -247,15 +294,43 @@ pub struct ModelSection {
     pub root: String,
 }
 
-/// A source of data: a file that fills a branch of the data.
+/// A source of data, chosen by `_type_` after the way it is reached: it fills a branch of the
+/// data. `File` is the only kind.
+//
+// Like a sealed interface in Java with one implementation today; `Rest` and `Plugin` will add
+// variants, each with its own keys.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(tag = "_type_", deny_unknown_fields)]
+pub enum SourceDef {
+    /// A file, read when the application opens and written by the actions that save.
+    File(FileSourceDef),
+}
+
+impl SourceDef {
+    /// The keys of the source, whatever its kind (only `File` today).
+    pub fn file_def(&self) -> &FileSourceDef {
+        match self {
+            SourceDef::File(def) => def,
+        }
+    }
+}
+
+/// A source read from a file.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub struct SourceDef {
+pub struct FileSourceDef {
     pub id: String,
     pub format: SourceFormat,
-    /// The data file, relative to the folder of `app.json`.
-    pub file: String,
+    /// The file opened when the application starts, relative to the folder of `app.json`.
+    /// Without it, the source starts empty.
+    #[serde(default)]
+    pub file: Option<String>,
+    /// The key of the label that names the source in the dialogs; without it, the source is
+    /// named by its identifier.
+    #[serde(default)]
+    pub label: Option<String>,
     /// The branch it fills: `/` for the root, or `/r1/…/rn`, names of containment references.
     pub target: String,
     /// `true` if the source is only read: never written, its objects cannot be modified.
@@ -964,6 +1039,8 @@ pub enum ConfigError {
     DuplicateAction { id: String },
     /// An action names no class of the model (`owner` or `class`).
     UnknownActionClass { action: String, class: String },
+    /// An action on a source names no source of `sources`.
+    UnknownActionSource { action: String, source: String },
     /// The reference of a creation is not a containment reference of its owner.
     UnknownActionReference {
         action: String,
@@ -1417,6 +1494,9 @@ impl fmt::Display for ConfigError {
             }
             ConfigError::UnknownActionClass { action, class } => {
                 write!(f, "action `{action}`: no class `{class}` in the model")
+            }
+            ConfigError::UnknownActionSource { action, source } => {
+                write!(f, "action `{action}`: no source `{source}`")
             }
             ConfigError::UnknownActionReference {
                 action,

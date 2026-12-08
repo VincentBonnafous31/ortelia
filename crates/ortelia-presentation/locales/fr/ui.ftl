@@ -94,6 +94,18 @@ dialog-save-failed = Enregistrement impossible
 dialog-unsaved-changes = Modifications non enregistrées
 dialog-unsaved-changes-text = Les modifications n'ont pas été enregistrées.
 
+## Sources
+
+action-new-source = Nouveau
+action-open-source = Ouvrir…
+action-reload-source = Recharger
+action-save-source-as = Enregistrer sous…
+dialog-save-source-first = Enregistrer les modifications ?
+dialog-save-source-first-text = La source « { $source } » a des modifications non enregistrées.
+dialog-source-open-failed = Ouverture du fichier impossible
+filter-json-files = Fichiers JSON
+warning-source-file-missing = Le fichier { $file } retenu pour la source { $source } n'existe plus.
+
 ## Actions
 
 # The dialog that confirms a deletion: its title, its button, and its text.

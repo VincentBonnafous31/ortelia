@@ -1,4 +1,4 @@
-//! Tests of the actions of `app.json` (specification `app-config`, format 0.17): their reading,
+//! Tests of the actions of `app.json` (specification `app-config`, format 0.18): their reading,
 //! their check against the model and against the widgets that cite them, their shortcuts.
 
 use std::sync::Arc;
@@ -6,7 +6,7 @@ use std::sync::Arc;
 use ortelia_config::{
     ActionDef, AppFile, CheckedActionKind, CheckedApp, CheckedMenuEntry, CheckedView, ConfigError,
     ConfigWarning, CreateActionDef, DeleteActionDef, ItemDef, MenuEntryDef, Shortcut, ShortcutKey,
-    WindowActionDef,
+    SourceActionDef, SourceOp, WindowActionDef,
 };
 use ortelia_model::metamodel::{Model, ModelFile};
 use serde_json::{Value, json};
@@ -349,7 +349,7 @@ fn network_errors(keys: Value) -> Vec<ConfigError> {
     for (key, value) in keys.as_object().expect("object") {
         action[key] = value.clone();
     }
-    let app = json!({ "formatVersion": "0.17", "id": "r", "name": "R", "languages": ["fr"],
+    let app = json!({ "formatVersion": "0.18", "id": "r", "name": "R", "languages": ["fr"],
         "model": { "files": ["reseau.model.json"], "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -382,7 +382,7 @@ fn abstract_class_created() {
                              "owner": "Station", "reference": "equipements",
                              "class": "Thermometre" });
     action["shortcut"] = json!("Insert");
-    let app = json!({ "formatVersion": "0.17", "id": "r", "name": "R", "languages": ["fr"],
+    let app = json!({ "formatVersion": "0.18", "id": "r", "name": "R", "languages": ["fr"],
         "model": { "files": ["reseau.model.json"], "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -1023,19 +1023,42 @@ fn model_editor_model() -> Arc<Model> {
     Arc::new(Model::compile(&files).expect("compile"))
 }
 
-/// Scenario "Actions de la fenêtre de l'éditeur".
+/// Scenarios "Actions de la fenêtre de l'éditeur" and "Libellé de la source de l'éditeur"
+/// (`app-config`), and "Actions de l'éditeur" (`model-editor`).
 #[test]
 fn actions_of_the_window_of_the_editor() {
     let app = parse(&model_editor()).expect("parse");
-    let last: Vec<&ActionDef> = app.actions.iter().rev().take(2).rev().collect();
+    let source = |id: &str, label: &str, shortcut: Option<&str>| SourceActionDef {
+        id: id.into(),
+        label: Some(label.into()),
+        shortcut: shortcut.map(Into::into),
+        source: Some("modele".into()),
+    };
+    let last: Vec<&ActionDef> = app.actions.iter().rev().take(6).rev().collect();
     assert_eq!(
         last,
         [
+            &ActionDef::NewSource(source(
+                "nouveau-modele",
+                "action.nouveau-modele",
+                Some("Ctrl+N")
+            )),
+            &ActionDef::OpenSource(source(
+                "ouvrir-modele",
+                "action.ouvrir-modele",
+                Some("Ctrl+O")
+            )),
+            &ActionDef::ReloadSource(source("recharger-modele", "action.recharger-modele", None)),
             &ActionDef::SaveAll(WindowActionDef {
                 id: "enregistrer".into(),
                 label: None,
                 shortcut: Some("Ctrl+S".into()),
             }),
+            &ActionDef::SaveSourceAs(source(
+                "enregistrer-sous",
+                "action.enregistrer-sous",
+                Some("Ctrl+Shift+S")
+            )),
             &ActionDef::Quit(WindowActionDef {
                 id: "quitter".into(),
                 label: None,
@@ -1044,11 +1067,15 @@ fn actions_of_the_window_of_the_editor() {
         ]
     );
     // The `Create` and `Delete` come before them.
-    let before = &app.actions[..app.actions.len() - 2];
+    let before = &app.actions[..app.actions.len() - 6];
     assert!(
         before
             .iter()
             .all(|a| matches!(a, ActionDef::Create(_) | ActionDef::Delete(_)))
+    );
+    assert_eq!(
+        app.sources[0].file_def().label.as_deref(),
+        Some("source.modele")
     );
 }
 
@@ -1084,4 +1111,150 @@ fn menu_bar_of_the_editor() {
     };
     assert_eq!((label.as_str(), entries.len()), ("menu.nouveau", 9));
     assert_eq!(checked.actions[*delete].id, "supprimer");
+}
+
+// --- Actions on a source ---
+
+/// The directory with the actions on its source `personnes`: `ouvrir` names it, `recharger`
+/// does not.
+fn with_source_actions() -> Value {
+    let mut app = directory();
+    let actions = app["actions"].as_array_mut().expect("actions");
+    actions.push(json!({ "_type_": "OpenSource", "id": "ouvrir", "source": "personnes" }));
+    actions.push(json!({ "_type_": "ReloadSource", "id": "recharger" }));
+    app
+}
+
+/// Scenarios "Ouvrir sans libellé" (its check: no label, the text of Ortelia shows instead) and
+/// "Actions de source citées par un widget" (an action without source, in the context menu of
+/// the table).
+#[test]
+fn actions_on_a_source_checked() {
+    let mut app = with_source_actions();
+    table_widget(&mut app)["contextMenu"] = items(&["recharger", "ouvrir"]);
+    let checked = check(&app).expect("check");
+    let kinds: Vec<(&str, Option<&str>, CheckedActionKind)> = checked.actions[2..]
+        .iter()
+        .map(|a| (a.id.as_str(), a.label.as_deref(), a.kind))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (
+                "ouvrir",
+                None,
+                CheckedActionKind::Source {
+                    op: SourceOp::Open,
+                    source: Some(0)
+                }
+            ),
+            (
+                "recharger",
+                None,
+                CheckedActionKind::Source {
+                    op: SourceOp::Reload,
+                    source: None
+                }
+            )
+        ]
+    );
+    assert!(!checked.actions[2].kind.needs_widget());
+    assert!(checked.actions[3].kind.needs_widget());
+}
+
+/// Each kind of action on a source is read, with its operation.
+#[test]
+fn kinds_of_actions_on_a_source() {
+    let mut app = directory();
+    let kinds = [
+        "NewSource",
+        "OpenSource",
+        "ReloadSource",
+        "SaveSource",
+        "SaveSourceAs",
+    ];
+    let actions = app["actions"].as_array_mut().expect("actions");
+    for kind in kinds {
+        actions.push(json!({ "_type_": kind, "id": kind, "source": "personnes" }));
+    }
+    let checked = check(&app).expect("check");
+    let ops: Vec<CheckedActionKind> = checked.actions[2..].iter().map(|a| a.kind).collect();
+    let expected: Vec<CheckedActionKind> = [
+        SourceOp::New,
+        SourceOp::Open,
+        SourceOp::Reload,
+        SourceOp::Save,
+        SourceOp::SaveAs,
+    ]
+    .into_iter()
+    .map(|op| CheckedActionKind::Source {
+        op,
+        source: Some(0),
+    })
+    .collect();
+    assert_eq!(ops, expected);
+}
+
+/// Scenarios "Source sur Tout enregistrer" and "Classe sur Recharger".
+#[test]
+fn keys_of_an_action_on_a_source() {
+    let mut app = with_window_actions();
+    action(&mut app, "enregistrer")["source"] = json!("personnes");
+    assert!(parse_error(&app).contains("source"));
+    let mut app = with_source_actions();
+    action(&mut app, "recharger")["class"] = json!("Personne");
+    assert!(parse_error(&app).contains("class"));
+}
+
+/// Scenario "Source inconnue".
+#[test]
+fn unknown_source_of_an_action() {
+    let mut app = with_source_actions();
+    action(&mut app, "ouvrir")["source"] = json!("personne");
+    assert_single(
+        &errors(&app),
+        ConfigError::UnknownActionSource {
+            action: "ouvrir".into(),
+            source: "personne".into(),
+        },
+        &["ouvrir", "personne"],
+    );
+}
+
+/// Scenario "Action de source sans source dans la barre"; with its source, the same action is
+/// accepted there.
+#[test]
+fn action_on_a_source_in_the_menu_bar() {
+    let mut app = with_source_actions();
+    with_menu_labels(&mut app, &["menu.fichier"]);
+    app["window"]["menu"] = json!([menu("menu.fichier", items(&["ouvrir", "recharger"]))]);
+    assert_single(
+        &errors(&app),
+        ConfigError::MenuBarWidgetAction {
+            action: "recharger".into(),
+        },
+        &["recharger"],
+    );
+    action(&mut app, "recharger")["source"] = json!("personnes");
+    check(&app).expect("check");
+}
+
+/// Scenario "Ctrl+N de Nouveau modèle", on the directory: the shortcut of an action on a source
+/// that names it is unique among all the actions.
+#[test]
+fn shortcut_of_an_action_on_a_named_source_taken() {
+    let mut app = directory();
+    app["actions"].as_array_mut().expect("actions").push(
+        json!({ "_type_": "NewSource", "id": "nouveau", "source": "personnes",
+                      "shortcut": "Ctrl+N" }),
+    );
+    table_widget(&mut app)["contextMenu"] = items(&["nouveau"]);
+    assert_single(
+        &errors(&app),
+        ConfigError::WindowShortcutTaken {
+            shortcut: "Ctrl+N".into(),
+            actions: vec!["ajouter-personne".into(), "nouveau".into()],
+        },
+        &["Ctrl+N", "ajouter-personne", "nouveau"],
+    );
 }

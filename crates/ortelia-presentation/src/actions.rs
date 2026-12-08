@@ -14,7 +14,9 @@
 
 use std::collections::HashSet;
 
-use ortelia_config::{CheckedAction, CheckedActionKind, CheckedApp, Shortcut, ShortcutKey, Shown};
+use ortelia_config::{
+    CheckedAction, CheckedActionKind, CheckedApp, Shortcut, ShortcutKey, Shown, SourceOp,
+};
 use ortelia_model::metamodel::{ClassId, RefId};
 use ortelia_model::store::{ObjectId, Position, Store};
 use ortelia_service::app::AppContext;
@@ -25,7 +27,7 @@ use crate::menu::{self, MenuNode};
 use crate::object_label::ObjectLabels;
 use crate::selection::Selected;
 use crate::texts::{Catalog, Message, TextLanguage};
-use crate::{AppState, DialogKind, Intent, LinkFate, OpenedApp, broker, object_at_path};
+use crate::{AppState, DialogKind, Intent, LinkFate, OpenedApp, broker, object_at_path, sources};
 use ortelia_config::CheckedMenuEntry;
 
 /// The references to the deleted objects listed in the dialog of a deletion, at most; a last
@@ -103,6 +105,13 @@ impl Action {
                 let message = match action.def.kind {
                     CheckedActionKind::SaveAll => Message::Save,
                     CheckedActionKind::Quit => Message::Quit,
+                    CheckedActionKind::Source { op, .. } => match op {
+                        SourceOp::New => Message::NewSourceAction,
+                        SourceOp::Open => Message::OpenSourceAction,
+                        SourceOp::Reload => Message::ReloadSourceAction,
+                        SourceOp::Save => Message::Save,
+                        SourceOp::SaveAs => Message::SaveSourceAsAction,
+                    },
                     // A creation or a deletion always declares its label.
                     CheckedActionKind::Create { .. } | CheckedActionKind::Delete { .. } => continue,
                 };
@@ -157,6 +166,8 @@ pub(crate) enum ActionTarget {
     },
     /// Delete these objects, alive, the root excluded; in no order.
     Delete { objects: Vec<ObjectId> },
+    /// Do `op` on the source of index `source`.
+    Source { op: SourceOp, source: usize },
 }
 
 /// The widget that proposes an action, as the action sees it.
@@ -170,12 +181,14 @@ pub(crate) enum ActionScope<'a> {
 
 /// What `action` does in the widget `scope` whose selection is `selected`; `None` if it does not
 /// apply. A creation needs no walk of a list, a deletion one look at the class of each object
-/// selected: the toolbar computes it at each frame.
+/// selected, an action on a source one walk up per container of the objects selected: the
+/// toolbar computes it at each frame. `modified`: the flags of modification of the sources.
 pub(crate) fn target(
     action: CheckedActionKind,
     scope: ActionScope<'_>,
     selected: Selected<'_>,
     context: &AppContext,
+    modified: &[bool],
 ) -> Option<ActionTarget> {
     let document = context.document();
     let store = document.store();
@@ -224,6 +237,12 @@ pub(crate) fn target(
         }
         // The actions of the window act on no widget: see `menu::window_action_applies`.
         CheckedActionKind::SaveAll | CheckedActionKind::Quit => None,
+        // The source named, or that of the selection.
+        CheckedActionKind::Source { op, source } => {
+            let source = source.or_else(|| sources::source_of(selected, context))?;
+            sources::applies(op, source, context, modified)
+                .then_some(ActionTarget::Source { op, source })
+        }
     }
 }
 
@@ -234,10 +253,13 @@ pub(crate) fn applies(
     scope: ActionScope<'_>,
     selected: Selected<'_>,
     context: &AppContext,
+    modified: &[bool],
 ) -> bool {
     match action {
         CheckedActionKind::Delete { class } => deletion_applies(class, selected, context),
-        CheckedActionKind::Create { .. } => target(action, scope, selected, context).is_some(),
+        CheckedActionKind::Create { .. } | CheckedActionKind::Source { .. } => {
+            target(action, scope, selected, context, modified).is_some()
+        }
         // They act on no widget: see `menu::window_action_applies`, which their entries use.
         CheckedActionKind::SaveAll | CheckedActionKind::Quit => false,
     }
@@ -422,9 +444,15 @@ impl AppState {
         };
         let applies = |kind: CheckedActionKind| {
             if kind.needs_widget() {
-                applies(kind, actions.scope, actions.selected, &app.context)
+                applies(
+                    kind,
+                    actions.scope,
+                    actions.selected,
+                    &app.context,
+                    &app.modified,
+                )
             } else {
-                menu::window_action_applies(kind, app.modified)
+                menu::window_action_applies(kind, app)
             }
         };
         // A context menu leaves out what does not apply.
@@ -469,6 +497,7 @@ impl AppState {
             layout,
             broker,
             actions,
+            modified,
             ..
         }) = &mut self.app
         else {
@@ -488,7 +517,13 @@ impl AppState {
             if !view_actions.proposes(index) {
                 return;
             }
-            target(kind, view_actions.scope, view_actions.selected, context)
+            target(
+                kind,
+                view_actions.scope,
+                view_actions.selected,
+                context,
+                modified,
+            )
         };
         match target {
             None => {}
@@ -547,6 +582,7 @@ impl AppState {
                 self.dialog = Some(DialogKind::ConfirmDelete);
                 self.deletion_lines = self.deletion_text();
             }
+            Some(ActionTarget::Source { op, source }) => self.run_source_action(op, source),
         }
     }
 

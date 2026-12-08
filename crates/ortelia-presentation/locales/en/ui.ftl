@@ -90,6 +90,18 @@ dialog-save-failed = Cannot save
 dialog-unsaved-changes = Unsaved changes
 dialog-unsaved-changes-text = The changes have not been saved.
 
+## Sources
+
+action-new-source = New
+action-open-source = Open…
+action-reload-source = Reload
+action-save-source-as = Save as…
+dialog-save-source-first = Save the changes?
+dialog-save-source-first-text = The source “{ $source }” has unsaved changes.
+dialog-source-open-failed = Cannot open the file
+filter-json-files = JSON files
+warning-source-file-missing = The file { $file } kept for the source { $source } no longer exists.
+
 ## Actions
 
 # The dialog that confirms a deletion: its title, its button, and its text.

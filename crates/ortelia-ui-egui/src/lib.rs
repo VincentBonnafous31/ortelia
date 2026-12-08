@@ -7,6 +7,7 @@
 mod actions;
 mod calendar;
 mod dialogs;
+mod file_dialog;
 mod form;
 mod icon;
 mod layout;
@@ -15,6 +16,7 @@ mod rows;
 mod table;
 mod tree;
 
+use file_dialog::{Dialogs, FileChooser};
 use layout::LayoutTiles;
 use menu::TitleTracker;
 use ortelia_presentation::{AppState, Intent, MainContent, ViewRef};
@@ -57,11 +59,32 @@ struct OrteliaApp {
     window: WindowTracker,
     /// The title of the native window, which follows the language.
     title: TitleTracker,
+    /// The file chooser dialogs of the requests of the presentation.
+    dialogs: Dialogs,
+}
+
+/// The file chooser of the program: the dialog of the system.
+#[cfg(not(test))]
+fn default_chooser() -> Box<dyn FileChooser> {
+    Box::new(file_dialog::RfdChooser::default())
+}
+
+/// The file chooser of the tests: no dialog of the system ever opens; the tests that answer give
+/// their own chooser to [`OrteliaApp::with_chooser`].
+#[cfg(test)]
+fn default_chooser() -> Box<dyn FileChooser> {
+    Box::new(file_dialog::ScriptedChooser::default())
 }
 
 impl OrteliaApp {
     fn new(state: AppState) -> Self {
+        OrteliaApp::with_chooser(state, default_chooser())
+    }
+
+    /// The application, whose file requests are answered by `chooser`.
+    fn with_chooser(state: AppState, chooser: Box<dyn FileChooser>) -> Self {
         OrteliaApp {
+            dialogs: Dialogs::new(chooser),
             // Built once, from the layout of the state, session state restored. A change of
             // language keeps the layout: the tiles stay.
             layout: LayoutTiles::of(&state),
@@ -89,8 +112,12 @@ impl OrteliaApp {
 
 impl eframe::App for OrteliaApp {
     /// Called by eframe at each frame (immediate mode: the whole UI is redrawn each time).
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.intercept_close(ui.ctx());
+        // The answer of a file chooser dialog, which came between two frames.
+        if let Some(intent) = self.dialogs.answer() {
+            self.state.dispatch(intent);
+        }
         self.state.prepare();
         // Two fields borrowed apart: the state read, the tiles changed.
         let intents = draw_main_window(ui, &self.state, self.layout.as_mut());
@@ -101,6 +128,9 @@ impl eframe::App for OrteliaApp {
         for intent in intents {
             self.state.dispatch(intent);
         }
+        // The dialog of a new file request, once.
+        self.dialogs
+            .start(self.state.file_request(), frame, ui.ctx());
         // The title, after a change of language or of the unsaved changes.
         if let Some(command) = self.title.command(&self.state.window().title) {
             ui.ctx().send_viewport_cmd(command);
@@ -292,3 +322,6 @@ mod saving_tests;
 
 #[cfg(test)]
 mod action_tests;
+
+#[cfg(test)]
+mod source_tests;

@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.17",
+  "formatVersion": "0.18",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "languages": ["fr", "en"],
@@ -119,7 +119,12 @@
         { "key": "menu.fichier", "text": "Fichier" },
         { "key": "menu.affichage", "text": "Affichage" },
         { "key": "menu.langue", "text": "Langue" },
-        { "key": "menu.nouveau", "text": "Nouveau" }
+        { "key": "menu.nouveau", "text": "Nouveau" },
+        { "key": "source.modele", "text": "Modèle" },
+        { "key": "action.nouveau-modele", "text": "Nouveau modèle" },
+        { "key": "action.ouvrir-modele", "text": "Ouvrir un modèle…" },
+        { "key": "action.recharger-modele", "text": "Recharger le modèle" },
+        { "key": "action.enregistrer-sous", "text": "Enregistrer sous…" }
       ]
     },
     {
@@ -236,7 +241,12 @@
         { "key": "menu.fichier", "text": "File" },
         { "key": "menu.affichage", "text": "View" },
         { "key": "menu.langue", "text": "Language" },
-        { "key": "menu.nouveau", "text": "New" }
+        { "key": "menu.nouveau", "text": "New" },
+        { "key": "source.modele", "text": "Model" },
+        { "key": "action.nouveau-modele", "text": "New model" },
+        { "key": "action.ouvrir-modele", "text": "Open a model…" },
+        { "key": "action.recharger-modele", "text": "Reload the model" },
+        { "key": "action.enregistrer-sous", "text": "Save as…" }
       ]
     }
   ],
@@ -266,12 +276,15 @@
 
   "sources": [
     {
+      "_type_": "File",
       "id": "modele",
       "format": "json",
       "file": "../annuaire/annuaire.model.json",
+      "label": "source.modele",
       "target": "/model"
     },
     {
+      "_type_": "File",
       "id": "types-de-base",
       "format": "json",
       "file": "base-types.json",
@@ -351,7 +364,15 @@
       "id": "supprimer",
       "label": "action.supprimer"
     },
+    { "_type_": "NewSource", "id": "nouveau-modele", "label": "action.nouveau-modele",
+      "shortcut": "Ctrl+N", "source": "modele" },
+    { "_type_": "OpenSource", "id": "ouvrir-modele", "label": "action.ouvrir-modele",
+      "shortcut": "Ctrl+O", "source": "modele" },
+    { "_type_": "ReloadSource", "id": "recharger-modele", "label": "action.recharger-modele",
+      "source": "modele" },
     { "_type_": "SaveAll", "id": "enregistrer", "shortcut": "Ctrl+S" },
+    { "_type_": "SaveSourceAs", "id": "enregistrer-sous", "label": "action.enregistrer-sous",
+      "shortcut": "Ctrl+Shift+S", "source": "modele" },
     { "_type_": "Quit", "id": "quitter" }
   ],
 
@@ -518,7 +539,12 @@
         "_type_": "Menu",
         "label": "menu.fichier",
         "entries": [
+          { "_type_": "Item", "action": "nouveau-modele" },
+          { "_type_": "Item", "action": "ouvrir-modele" },
+          { "_type_": "Item", "action": "recharger-modele" },
+          { "_type_": "Separator" },
           { "_type_": "Item", "action": "enregistrer" },
+          { "_type_": "Item", "action": "enregistrer-sous" },
           { "_type_": "Separator" },
           { "_type_": "Item", "action": "quitter" }
         ]

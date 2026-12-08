@@ -128,13 +128,25 @@ mod tests {
             ]
         );
         // Draft 7 puts the definitions under `definitions`.
-        let source = &app["definitions"]["SourceDef"];
+        // A source is polymorphic by `_type_`, `File` being its only kind.
+        let variants = app["definitions"]["SourceDef"]["oneOf"]
+            .as_array()
+            .expect("SourceDef");
+        let [source] = &variants[..] else {
+            panic!("one kind of source")
+        };
+        assert_eq!(source["properties"]["_type_"]["const"], "File");
         // Scenario "Clé `readOnly`": optional, a boolean.
-        assert_eq!(keys(source), ["id", "format", "file", "target", "readOnly"]);
+        assert_eq!(
+            keys(source),
+            [
+                "_type_", "id", "format", "file", "label", "target", "readOnly"
+            ]
+        );
         assert_eq!(source["properties"]["readOnly"]["type"], "boolean");
         assert_eq!(
             source["required"],
-            serde_json::json!(["id", "format", "file", "target"])
+            serde_json::json!(["_type_", "id", "format", "target"])
         );
         assert_eq!(source["additionalProperties"], false);
         assert_eq!(
@@ -167,9 +179,32 @@ mod tests {
         let variants = definitions["ActionDef"]["oneOf"]
             .as_array()
             .expect("ActionDef");
-        let [create, delete, save_all, quit] = &variants[..] else {
-            panic!("four variants of ActionDef")
+        let [create, delete, sources @ .., save_all, quit] = &variants[..] else {
+            panic!("the variants of ActionDef")
         };
+        // The actions on a source: `id` only is required, `source` is optional.
+        let kinds: Vec<&Value> = sources
+            .iter()
+            .map(|a| &a["properties"]["_type_"]["const"])
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                "NewSource",
+                "OpenSource",
+                "ReloadSource",
+                "SaveSource",
+                "SaveSourceAs"
+            ]
+        );
+        for action in sources {
+            assert_eq!(
+                keys(action),
+                ["_type_", "id", "label", "shortcut", "source"]
+            );
+            assert_eq!(action["required"], serde_json::json!(["_type_", "id"]));
+            assert_eq!(action["additionalProperties"], false);
+        }
         assert_eq!(create["properties"]["_type_"]["const"], "Create");
         assert_eq!(delete["properties"]["_type_"]["const"], "Delete");
         assert_eq!(

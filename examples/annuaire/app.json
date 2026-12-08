@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.17",
+  "formatVersion": "0.18",
   "id": "annuaire",
   "name": "Annuaire des personnes",
   "languages": ["fr", "en"],
@@ -71,6 +71,7 @@
 
   "sources": [
     {
+      "_type_": "File",
       "id": "personnes",
       "format": "json",
       "file": "personnes.json",

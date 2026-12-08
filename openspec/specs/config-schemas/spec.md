@@ -15,7 +15,7 @@ La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et
 
 #### Scenario: Clés du schéma de `app.json`
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** il décrit les clés `formatVersion`, `id`, `name`, `languages`, `labels`, `icons`, `model`, `sources`, `channels`, `actions`, `presentations` et `window`, une source y a les clés obligatoires `id`, `format`, `file` et `target`, un canal la clé obligatoire `id`, et une icône les clés obligatoires `id` et `file`, des textes
+- **THEN** il décrit les clés `formatVersion`, `id`, `name`, `languages`, `labels`, `icons`, `model`, `sources`, `channels`, `actions`, `presentations` et `window`, une source y est décrite comme un objet dont `_type_` vaut `File`, avec les clés obligatoires `id`, `format` et `target` et les clés facultatives `file` et `label`, un canal la clé obligatoire `id`, et une icône les clés obligatoires `id` et `file`, des textes
 
 #### Scenario: Actions polymorphes
 - **WHEN** on lit `schemas/app.schema.json`
@@ -115,7 +115,7 @@ Le schéma de `app.json` SHALL décrire la clé facultative `readOnly` d'une sou
 
 #### Scenario: Clé `readOnly`
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** une source y a la clé facultative `readOnly`, un booléen, en plus des clés obligatoires `id`, `format`, `file` et `target`
+- **THEN** une source y a la clé facultative `readOnly`, un booléen, en plus des clés obligatoires `_type_`, `id`, `format` et `target`
 
 #### Scenario: Clé `containment`
 - **WHEN** on lit `schemas/model.schema.json`

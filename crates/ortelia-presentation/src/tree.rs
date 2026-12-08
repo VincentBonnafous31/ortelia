@@ -225,6 +225,13 @@ impl TreeView {
         self.rows = rows;
     }
 
+    /// A branch of the document was replaced (Nouveau, Ouvrir, Recharger on a source): at the
+    /// next revision, the first levels from the start object are unfolded again, as at the
+    /// opening, so that the new objects of the branch show their content.
+    pub(crate) fn branch_replaced(&mut self) {
+        self.unfolded_start = None;
+    }
+
     /// Unfolds the nodes of the first `expand_levels` levels that have children, from `start`.
     /// The nodes of the last of these levels are not pushed: a list of 100 000 leaves is not
     /// walked.
@@ -481,6 +488,7 @@ impl TreeView {
             tree: self,
             store: document.store(),
             validation: None,
+            modified: &[],
         }
     }
 
@@ -550,6 +558,8 @@ pub struct TreeRef<'a> {
     store: &'a Store,
     /// The problems of the document; `None`: no row is marked.
     validation: Option<&'a ValidationState>,
+    /// The objects that hold the branch of a modified source: their labels start with `* `.
+    modified: &'a [ObjectId],
 }
 
 impl<'a> TreeRef<'a> {
@@ -557,6 +567,15 @@ impl<'a> TreeRef<'a> {
     pub(crate) fn validation(self, state: &'a ValidationState) -> TreeRef<'a> {
         TreeRef {
             validation: Some(state),
+            ..self
+        }
+    }
+
+    /// The same tree, whose labels of the objects `holders` start with `* `: they hold the
+    /// branch of a modified source.
+    pub(crate) fn modified(self, holders: &'a [ObjectId]) -> TreeRef<'a> {
+        TreeRef {
+            modified: holders,
             ..self
         }
     }
@@ -596,7 +615,8 @@ impl<'a> TreeRef<'a> {
             .is_some_and(|&r| self.tree.is_unfolded(r))
     }
 
-    /// The label of the object of the row `row`, computed now.
+    /// The label of the object of the row `row`, computed now, preceded by `* ` for an object
+    /// that holds the branch of a modified source.
     pub fn label(&self, row: usize) -> String {
         let Some(r) = self.tree.rows.get(row) else {
             return String::new();
@@ -605,7 +625,13 @@ impl<'a> TreeRef<'a> {
         self.tree
             .computed_labels
             .set(self.tree.computed_labels.get() + 1);
-        self.tree.labels.text(self.store, r.obj)
+        let label = self.tree.labels.text(self.store, r.obj);
+        // Common to both languages, like the asterisk of the title: a few objects at most.
+        if self.modified.contains(&r.obj) {
+            format!("* {label}")
+        } else {
+            label
+        }
     }
 
     /// The icon of the object of the row `row` and its decorations, computed now; `None` without

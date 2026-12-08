@@ -36,6 +36,11 @@ egui_kittest = "0.37.0"
 # Containers of the window (splits; tabs and drag and drop later). Without `serde`: the layout
 # is saved by the presentation, never as egui_tiles trees.
 egui_tiles = { version = "0.18.0", default-features = false }
+# The file chooser dialog of the system (trial `docs/essais/boite-fichier.md`): its default
+# features, the XDG desktop portal and Wayland on Linux, need no system package to build.
+rfd = "0.18.0"
+# Waits for the future of an rfd dialog, on a thread of its own.
+pollster = "1.0.3"
 fastrand = "2.5.0"
 # The catalogs of the texts of Ortelia itself (`ortelia-presentation`, module `texts`).
 fluent-bundle = "0.16.0"

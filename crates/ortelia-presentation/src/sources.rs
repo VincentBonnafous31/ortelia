@@ -1,0 +1,590 @@
+//! The actions on a source: Nouveau, Ouvrir, Recharger, Enregistrer and Enregistrer sous, the
+//! requests of a file that some of them make, and the saving of all the sources modified.
+//!
+//! An action on a source acts on the source it names, or, cited by a widget without one, on
+//! the source deduced from the selection of the widget ([`source_of`]). Whether it applies
+//! depends on the state of the source only ([`applies`]). The execution is a part of
+//! [`AppState`], written here: an operation that would give up the changes of a source asks
+//! first whether to save them; a file to open or to write is asked of the interface by a
+//! [`FileRequest`], whose answer comes back as [`Intent::FileChosen`].
+
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+
+use ortelia_config::{CheckedActionKind, SourceFormat, SourceOp};
+use ortelia_model::document::Target;
+use ortelia_model::store::ObjectId;
+use ortelia_service::app::{AppContext, SaveError, SourceError, SourceStatus};
+
+use crate::labels::LabelLookup;
+use crate::layout::ViewContent;
+use crate::selection::Selected;
+use crate::texts::{Catalog, Message, TextLanguage};
+use crate::{AppState, DialogKind, Intent, OpenedApp};
+
+/// Whether the dialog of the system opens a file or chooses where to write one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileMode {
+    Open,
+    Save,
+}
+
+/// A file asked of the user by the dialog of the system: the interface opens the dialog once
+/// per request, and gives its answer by [`Intent::FileChosen`] with the same `id`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileRequest {
+    /// Increases with each request: an answer to an older request is ignored.
+    pub id: u64,
+    pub mode: FileMode,
+    /// The name of the filter, in the current language: `Fichiers JSON`.
+    pub filter_name: String,
+    /// The extensions of the filter, without the dot: `json`.
+    pub extensions: Vec<String>,
+    /// The folder where the dialog starts: that of the file of the source, else that of the
+    /// application.
+    pub folder: PathBuf,
+    /// The name proposed, to write a file.
+    pub file_name: Option<String>,
+}
+
+/// What waits for the answer of a file request.
+#[derive(Debug)]
+pub(crate) enum Pending {
+    /// Ouvrir: the file read into the source.
+    Open { source: usize },
+    /// Enregistrer sous, or Enregistrer for a source without location: the file where the source
+    /// is written; then the operation `then`, if the writing succeeded (the answer Enregistrer
+    /// of the dialog « Enregistrer les modifications ? »).
+    SaveAs {
+        source: usize,
+        then: Option<SourceOp>,
+    },
+    /// Enregistrer (`SaveAll`): the sources without location still to write, the first one
+    /// being asked; the window closes after them if `close_after` and every writing succeeded.
+    SaveAll {
+        queue: VecDeque<usize>,
+        close_after: bool,
+    },
+}
+
+/// The source of an action without source cited by a widget, deduced from the selection: the
+/// source whose branch holds each object selected; else, for a single object selected, the only
+/// source whose target is a reference of this object. `None` if no source, or several, fit.
+///
+/// Called at each frame for the toolbar: the objects that share their container (those of the
+/// list of a table) are walked up once.
+pub(crate) fn source_of(selected: Selected<'_>, context: &AppContext) -> Option<usize> {
+    let store = context.document().store();
+    let sources = context.sources();
+    let mut alive = selected
+        .iter()
+        .filter(|&obj| store.is_alive(obj))
+        .peekable();
+    let first = alive.next()?;
+    let single = alive.peek().is_none();
+    let found = context.branch_source(first);
+    // The place (container and reference) last walked up, and the source it gave.
+    let mut last = (store.container(first), found);
+    for obj in alive {
+        let place = store.container(obj);
+        let source = if place.is_some() && place == last.0 {
+            last.1
+        } else {
+            let source = context.branch_source(obj);
+            last = (place, source);
+            source
+        };
+        if source != found {
+            return None;
+        }
+    }
+    if found.is_some() || !single {
+        return found;
+    }
+    // A single object outside any branch: the source of one of its references.
+    let mut held = sources.iter().enumerate().filter(
+        |(_, source)| matches!(source.target, Target::Reference { parent, .. } if parent == first),
+    );
+    match (held.next(), held.next()) {
+        (Some((index, _)), None) => Some(index),
+        _ => None,
+    }
+}
+
+/// Whether the operation `op` applies to the source of index `index`, whose flag of
+/// modification is in `modified`: Nouveau and Enregistrer sous not to a source in read-only
+/// mode, Enregistrer sous not to a source that failed, Recharger only to a source with a
+/// location, Enregistrer only to a modified source, Ouvrir always; Nouveau, Ouvrir and
+/// Recharger not to a source whose holder object was deleted.
+pub(crate) fn applies(op: SourceOp, index: usize, context: &AppContext, modified: &[bool]) -> bool {
+    let source = &context.sources()[index];
+    match op {
+        // The object that holds the branch was deleted: nothing can be put back in it.
+        SourceOp::New | SourceOp::Open | SourceOp::Reload if !context.holder_alive(index) => false,
+        SourceOp::New => !source.read_only,
+        SourceOp::SaveAs => !source.read_only && !matches!(source.status, SourceStatus::Failed(_)),
+        SourceOp::Reload => source.location.is_some(),
+        SourceOp::Save => modified[index],
+        SourceOp::Open => true,
+    }
+}
+
+/// The objects that hold the branch of a modified source, one per source at most: the root for
+/// the root, the object of a single reference, the parent of a list. The tree marks them.
+pub(crate) fn modified_holders(context: &AppContext, modified: &[bool]) -> Vec<ObjectId> {
+    let document = context.document();
+    let store = document.store();
+    context
+        .sources()
+        .iter()
+        .zip(modified)
+        .filter(|&(_, &modified)| modified)
+        .filter_map(|(source, _)| match source.target {
+            Target::Root => Some(document.root()),
+            Target::Reference { parent, .. } if !store.is_alive(parent) => None,
+            Target::Reference { parent, reference } => {
+                if store.model().reference(reference).is_many() {
+                    Some(parent)
+                } else {
+                    store.children(parent, reference).first().copied()
+                }
+            }
+        })
+        .collect()
+}
+
+/// The lines of the errors of a source that could not be read from `file`, in `language`: one
+/// per error kept, then the number of the others.
+pub(crate) fn error_lines(
+    catalog: &Catalog,
+    language: TextLanguage,
+    source: &str,
+    error: &SourceError,
+    file: &Path,
+) -> Vec<String> {
+    let text = |message: Message<'_>| catalog.text(language, &message);
+    let mut lines: Vec<String> = error
+        .user_messages(file)
+        .iter()
+        .map(|m| {
+            let detail = catalog.user_text(language, m);
+            text(Message::SourceLine {
+                source,
+                detail: &detail,
+            })
+        })
+        .collect();
+    if let SourceError::Data(failure) = error
+        && failure.error_count > failure.errors.len()
+    {
+        lines.push(text(Message::MoreErrors {
+            source,
+            count: failure.error_count - failure.errors.len(),
+        }));
+    }
+    lines
+}
+
+/// A file that Ouvrir or Recharger could not read: the source, the file, and why.
+#[derive(Debug)]
+pub(crate) struct OpenFailure {
+    pub(crate) source: usize,
+    pub(crate) file: PathBuf,
+    pub(crate) error: SourceError,
+}
+
+/// The extension of the files of `format`, without the dot.
+fn extension(format: SourceFormat) -> &'static str {
+    match format {
+        SourceFormat::Json => "json",
+    }
+}
+
+impl AppState {
+    /// The file request that waits for its answer, if any: the interface opens the dialog of
+    /// the system once for it. While it waits, no action nor dialog acts, as over a dialog.
+    pub fn file_request(&self) -> Option<&FileRequest> {
+        self.waiting.as_ref().map(|(request, _)| request)
+    }
+
+    /// Runs the action of the window `action` ([`Intent::WindowAction`]): an action on the
+    /// source it names. Nothing over a dialog, or if it does not apply.
+    pub(crate) fn run_window_action(&mut self, action: &str) {
+        if self.dialog_shown() {
+            return;
+        }
+        let Some(app) = &self.app else {
+            return;
+        };
+        let Some(action) = app.actions.iter().find(|a| a.def.id == action) else {
+            return;
+        };
+        if let CheckedActionKind::Source {
+            op,
+            source: Some(source),
+        } = action.def.kind
+            && applies(op, source, &app.context, &app.modified)
+        {
+            self.run_source_action(op, source);
+        }
+    }
+
+    /// Runs the operation `op` on the source of index `source`, which applies: Nouveau, Ouvrir
+    /// and Recharger ask first whether to save a modified source.
+    pub(crate) fn run_source_action(&mut self, op: SourceOp, source: usize) {
+        let Some(app) = &self.app else {
+            return;
+        };
+        let has_location = app.context.sources()[source].location.is_some();
+        match op {
+            SourceOp::New | SourceOp::Open | SourceOp::Reload if app.modified[source] => {
+                self.dialog = Some(DialogKind::SaveSourceFirst { source, op });
+                self.dialog_lines = self.source_dialog_text();
+            }
+            SourceOp::New | SourceOp::Open | SourceOp::Reload => self.replace_source(op, source),
+            SourceOp::Save if has_location => self.write_then(source, None, None),
+            SourceOp::Save | SourceOp::SaveAs => self.request_file(
+                FileMode::Save,
+                source,
+                Pending::SaveAs { source, then: None },
+            ),
+        }
+    }
+
+    /// The answer Enregistrer of the dialog « Enregistrer les modifications ? »: the source is
+    /// saved, at its location or in the file asked, then the operation that waited is done if
+    /// the writing succeeded.
+    pub(crate) fn save_source_first(&mut self) {
+        let Some(DialogKind::SaveSourceFirst { source, op }) = self.dialog else {
+            return;
+        };
+        self.close_source_dialog();
+        let Some(app) = &self.app else {
+            return;
+        };
+        if app.context.sources()[source].location.is_none() {
+            self.request_file(
+                FileMode::Save,
+                source,
+                Pending::SaveAs {
+                    source,
+                    then: Some(op),
+                },
+            );
+            return;
+        }
+        self.write_then(source, None, Some(op));
+    }
+
+    /// Writes the source of index `source` at its location, or into `path`, which becomes its
+    /// location; then, if the writing succeeded, the operation `then` (Nouveau, Ouvrir or
+    /// Recharger), else the dialog of the failed writing.
+    fn write_then(&mut self, source: usize, path: Option<&Path>, then: Option<SourceOp>) {
+        self.save_errors.clear();
+        let error = match path {
+            None => self.save_one(source),
+            Some(path) => self.save_as(source, path),
+        };
+        match (error, then) {
+            (Some(error), _) => {
+                self.save_errors.push(error);
+                self.end_saving(false);
+            }
+            (None, Some(op)) => self.replace_source(op, source),
+            (None, None) => self.end_saving(false),
+        }
+    }
+
+    /// The answer Ne pas enregistrer of the dialog « Enregistrer les modifications ? »: the
+    /// operation that waited is done, its changes given up.
+    pub(crate) fn discard_source_changes(&mut self) {
+        let Some(DialogKind::SaveSourceFirst { source, op }) = self.dialog else {
+            return;
+        };
+        self.close_source_dialog();
+        self.replace_source(op, source);
+    }
+
+    fn close_source_dialog(&mut self) {
+        self.dialog = None;
+        self.dialog_lines.clear();
+    }
+
+    /// Nouveau, Ouvrir or Recharger on the source of index `source`, without question.
+    fn replace_source(&mut self, op: SourceOp, source: usize) {
+        let Some(app) = &mut self.app else {
+            return;
+        };
+        match op {
+            SourceOp::New => {
+                app.context.reset_source(source);
+                self.source_replaced(source);
+            }
+            SourceOp::Open => {
+                self.request_file(FileMode::Open, source, Pending::Open { source });
+            }
+            SourceOp::Reload => {
+                let file = app.context.sources()[source].location.clone();
+                let result = app.context.reload_source(source);
+                self.source_read(source, file, result);
+            }
+            SourceOp::Save | SourceOp::SaveAs => {}
+        }
+    }
+
+    /// After Ouvrir or Recharger: the source replaced, or the dialog of the failure.
+    fn source_read(
+        &mut self,
+        source: usize,
+        file: Option<PathBuf>,
+        result: Result<usize, SourceError>,
+    ) {
+        match result {
+            Ok(_) => self.source_replaced(source),
+            Err(error) => {
+                self.open_failure = file.map(|file| OpenFailure {
+                    source,
+                    file,
+                    error,
+                });
+                self.dialog = Some(DialogKind::SourceOpenFailed);
+                self.dialog_lines = self.source_dialog_text();
+            }
+        }
+    }
+
+    /// The branch of the source of index `source` was replaced: it is no longer modified, the
+    /// trees unfold their first levels again, and the widgets give up the objects removed now
+    /// rather than at the next frame (the selection of a table or a tree, and with it the object
+    /// of a form and its copy).
+    fn source_replaced(&mut self, source: usize) {
+        if let Some(app) = &mut self.app {
+            app.modified[source] = false;
+            for view in app.layout.views_mut() {
+                if let ViewContent::Tree(tree) = &mut view.content {
+                    tree.branch_replaced();
+                }
+            }
+        }
+        self.modification_changed();
+        self.prepare();
+    }
+
+    /// Asks the interface for a file, for the source of index `source`; `pending` waits for the
+    /// answer.
+    fn request_file(&mut self, mode: FileMode, source: usize, pending: Pending) {
+        let Some(app) = &self.app else {
+            return;
+        };
+        let context = &app.context;
+        let checked = &context.app().sources[source];
+        let state = &context.sources()[source];
+        let extension = extension(checked.format);
+        let known = state.location.as_deref().or(state.default_file.as_deref());
+        let folder = known
+            .and_then(Path::parent)
+            .unwrap_or(context.folder())
+            .to_owned();
+        let file_name = match mode {
+            FileMode::Open => None,
+            FileMode::Save => Some(
+                known
+                    .and_then(Path::file_name)
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| format!("{}.{extension}", checked.id)),
+            ),
+        };
+        self.next_request += 1;
+        let request = FileRequest {
+            id: self.next_request,
+            mode,
+            filter_name: self.texts.filter_json.clone(),
+            extensions: vec![extension.to_owned()],
+            folder,
+            file_name,
+        };
+        self.waiting = Some((request, pending));
+    }
+
+    /// The answer of the dialog of the system ([`Intent::FileChosen`]): `None` for a dialog
+    /// cancelled. Ignored without request waiting, or for another request.
+    pub(crate) fn file_chosen(&mut self, id: u64, path: Option<PathBuf>) {
+        if self
+            .waiting
+            .as_ref()
+            .is_none_or(|(request, _)| request.id != id)
+        {
+            return;
+        }
+        let Some((_, pending)) = self.waiting.take() else {
+            return;
+        };
+        let Some(path) = path else {
+            // Cancelled: nothing more is asked; the errors of a Save already met are shown.
+            if let Pending::SaveAll { .. } = pending {
+                self.end_saving(false);
+            }
+            return;
+        };
+        let Some(app) = &mut self.app else {
+            return;
+        };
+        match pending {
+            Pending::Open { source } => {
+                let result = app.context.load_source_from(source, &path);
+                self.source_read(source, Some(path), result);
+            }
+            Pending::SaveAs { source, then } => self.write_then(source, Some(&path), then),
+            Pending::SaveAll {
+                mut queue,
+                close_after,
+            } => {
+                if let Some(source) = queue.pop_front()
+                    && let Some(error) = self.save_as(source, &path)
+                {
+                    self.save_errors.push(error);
+                }
+                self.next_in_queue(queue, close_after);
+            }
+        }
+    }
+
+    /// Enregistrer (`SaveAll`): writes each modified source that has a location, in the order
+    /// of `sources`, even after a failure; then asks a file for each modified source without
+    /// location, one after the other. The errors open the dialog of the failed writing, once
+    /// every writing is done or the requests stopped, and the window stays open; otherwise, the
+    /// window closes if `close_after`.
+    pub(crate) fn save_all(&mut self, close_after: bool) {
+        let Some(app) = &self.app else {
+            return;
+        };
+        self.save_errors.clear();
+        let (placed, unplaced): (Vec<usize>, Vec<usize>) = (0..app.modified.len())
+            .filter(|&index| app.modified[index])
+            .partition(|&index| app.context.sources()[index].location.is_some());
+        for index in placed {
+            if let Some(error) = self.save_one(index) {
+                self.save_errors.push(error);
+            }
+        }
+        self.next_in_queue(unplaced.into(), close_after);
+    }
+
+    /// Asks the file of the first source of `queue`, or ends the saving if it is empty.
+    fn next_in_queue(&mut self, queue: VecDeque<usize>, close_after: bool) {
+        match queue.front() {
+            Some(&source) => self.request_file(
+                FileMode::Save,
+                source,
+                Pending::SaveAll { queue, close_after },
+            ),
+            None => self.end_saving(close_after),
+        }
+    }
+
+    /// Writes the source of index `source` at its location; its error, if any.
+    fn save_one(&mut self, source: usize) -> Option<SaveError> {
+        let app = self.app.as_mut()?;
+        let result = app.context.save(source);
+        self.source_saved(source, result)
+    }
+
+    /// Writes the source of index `source` into `path`, which becomes its location; its error,
+    /// if any.
+    fn save_as(&mut self, source: usize, path: &Path) -> Option<SaveError> {
+        let app = self.app.as_mut()?;
+        let result = app.context.save_source_as(source, path);
+        self.source_saved(source, result)
+    }
+
+    fn source_saved(
+        &mut self,
+        source: usize,
+        result: Result<usize, SaveError>,
+    ) -> Option<SaveError> {
+        let error = result.err();
+        if error.is_none()
+            && let Some(app) = &mut self.app
+        {
+            app.modified[source] = false;
+            self.modification_changed();
+        }
+        error
+    }
+
+    /// The end of a saving: the dialog of its errors, if any; else the closing of the window if
+    /// `close_after`.
+    fn end_saving(&mut self, close_after: bool) {
+        if self.save_errors.is_empty() {
+            self.quit_requested |= close_after;
+        } else {
+            self.refresh_texts();
+            self.dialog = Some(DialogKind::SaveFailed);
+        }
+    }
+
+    /// Gives up the file request that waits, and what waited for it: a closing of the window
+    /// asked meanwhile. Its answer, which comes after, is ignored.
+    pub(crate) fn abandon_file_request(&mut self) {
+        self.waiting = None;
+    }
+
+    /// The name of the source of index `source` in the current language: its label, `#key#`
+    /// if missing (reported at the opening), else its identifier.
+    fn source_name(&self, source: usize) -> String {
+        let Some(app) = &self.app else {
+            return String::new();
+        };
+        let checked = app.context.app();
+        let def = &checked.sources[source];
+        match &def.label {
+            Some(key) => LabelLookup::quiet(
+                &checked.labels,
+                app.context.document().model(),
+                &app.language,
+            )
+            .key(key),
+            None => def.id.clone(),
+        }
+    }
+
+    /// The lines of the dialog « Enregistrer les modifications ? » or « Ouverture du fichier
+    /// impossible » if one is shown, in the language of the texts: at its opening and at each
+    /// change of language.
+    pub(crate) fn source_dialog_text(&self) -> Vec<String> {
+        let (catalog, language) = (&self.catalog, self.text_language);
+        match self.dialog {
+            Some(DialogKind::SaveSourceFirst { source, .. }) => {
+                let name = self.source_name(source);
+                vec![catalog.text(language, &Message::SaveSourceFirstText { source: &name })]
+            }
+            Some(DialogKind::SourceOpenFailed) => {
+                let (Some(failure), Some(app)) = (&self.open_failure, &self.app) else {
+                    return Vec::new();
+                };
+                let id = &app.context.sources()[failure.source].id;
+                error_lines(catalog, language, id, &failure.error, &failure.file)
+            }
+            _ => Vec::new(),
+        }
+    }
+}
+
+impl OpenedApp {
+    /// `true` while a source has unsaved changes.
+    pub(crate) fn is_modified(&self) -> bool {
+        self.modified.iter().any(|&m| m)
+    }
+}
+
+impl Intent {
+    /// The action of the window `action`: an entry of the menu bar, a shortcut.
+    pub fn window_action(action: &str) -> Intent {
+        Intent::WindowAction {
+            action: action.to_owned(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

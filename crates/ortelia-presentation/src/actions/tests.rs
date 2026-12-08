@@ -715,7 +715,7 @@ fn parent_selected_after_deletion() {
     assert_eq!(tree_selected(&state).len(), 10);
     act(&mut state, TREE, DELETE);
     dispatch(&mut state, Intent::ConfirmDelete(LinkFate::Keep));
-    assert_eq!(tree_selected(&state), ["Annuaire"]);
+    assert_eq!(tree_selected(&state), ["* Annuaire"]);
 }
 
 /// Scenario "Copie modifiée d'une personne supprimée" (form-editing).

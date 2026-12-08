@@ -52,7 +52,7 @@ fn app_json(model: &str, root: &str, sources: &[(&str, &str, &str)]) -> String {
         .iter()
         .map(|(id, file, target)| {
             format!(
-                r#"{{ "id": "{id}", "format": "json", "file": "{file}", "target": "{target}" }}"#
+                r#"{{ "_type_": "File", "id": "{id}", "format": "json", "file": "{file}", "target": "{target}" }}"#
             )
         })
         .collect();
@@ -63,7 +63,7 @@ fn app_json(model: &str, root: &str, sources: &[(&str, &str, &str)]) -> String {
         _ => "/annuaire/personnes",
     };
     format!(
-        r#"{{ "formatVersion": "0.17", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.18", "id": "test", "name": "Test", "languages": ["fr"],
              "model": {{ "files": ["{model}"], "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -450,7 +450,7 @@ fn data_file_missing() {
     };
     assert!(error.to_string().contains("personnes.json"), "{error}");
     assert_eq!(
-        not_found_lines(&error.user_messages(&source.file)),
+        not_found_lines(&error.user_messages(source.location.as_deref().expect("file"))),
         ["system-file-line"]
     );
 }
@@ -542,7 +542,14 @@ fn link_between_source_and_branch() {
                 .expect("personnes")
         }
     );
-    assert!(source.file.ends_with("personnes.json"));
+    assert!(
+        source
+            .location
+            .as_deref()
+            .expect("file")
+            .ends_with("personnes.json")
+    );
+    assert_eq!(source.location, source.default_file);
     let SourceStatus::Loaded { integrated_at, .. } = source.status else {
         panic!("{:?}", source.status)
     };
@@ -630,7 +637,7 @@ fn folder_in_place_of_a_data_file() {
     let SourceStatus::Failed(error) = &source.status else {
         panic!("{:?}", source.status)
     };
-    let lines = error.user_messages(&source.file);
+    let lines = error.user_messages(source.location.as_deref().expect("file"));
     assert_eq!(
         lines.iter().map(|l| l.id).collect::<Vec<_>>(),
         ["system-file-line"],
@@ -642,3 +649,4 @@ mod icons;
 mod links;
 mod model_files;
 mod saving;
+mod sources;

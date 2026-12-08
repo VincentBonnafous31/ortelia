@@ -10,9 +10,10 @@ use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 
 use crate::app::{
     ActionDef, Align, AppFile, ChannelDef, ColumnDef, ConfigError, ConfigWarning, Content,
-    DEFAULT_EXPAND_LEVELS, Direction, LabelDef, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS,
+    DEFAULT_EXPAND_LEVELS, Direction, FileSourceDef, LabelDef, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS,
     MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, MenuEntryDef, PresentationDef, SortDef,
-    SortOrder, SourceDef, SourceFormat, SplitDef, TreeChildDef, ViewDef, Widget, WindowDef,
+    SortOrder, SourceActionDef, SourceDef, SourceFormat, SplitDef, TreeChildDef, ViewDef, Widget,
+    WindowDef,
 };
 use crate::features::{CheckedFeature, check_features};
 use crate::form::{CheckedGrid, check_form, form_label_keys};
@@ -54,8 +55,11 @@ pub struct CheckedApp {
 pub struct CheckedSource {
     pub id: String,
     pub format: SourceFormat,
-    /// The data file, relative to the folder of `app.json`.
-    pub file: String,
+    /// The file opened at the start, relative to the folder of `app.json`; `None` for a source
+    /// that starts empty.
+    pub file: Option<String>,
+    /// The key of its label; `None` to name it by its identifier.
+    pub label: Option<String>,
     pub target: TargetPath,
     /// `true` for a source that is never written, and whose objects cannot be modified.
     pub read_only: bool,
@@ -113,19 +117,39 @@ pub enum CheckedActionKind {
     },
     /// Deletes the selected objects, all of `class` or of a subclass if given.
     Delete { class: Option<ClassId> },
+    /// Acts on a source: the index of the source in `sources` if the action names it, else
+    /// `None` for the source of the selection of the widget that proposes it.
+    Source { op: SourceOp, source: Option<usize> },
     /// Saves the modified sources.
     SaveAll,
     /// Asks to close the window.
     Quit,
 }
 
+/// What an action on a source does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceOp {
+    /// `NewSource`: empties its branch.
+    New,
+    /// `OpenSource`: reads a file chosen in a dialog.
+    Open,
+    /// `ReloadSource`: reads its location again.
+    Reload,
+    /// `SaveSource`: writes it to its location.
+    Save,
+    /// `SaveSourceAs`: writes it to a file chosen in a dialog.
+    SaveAs,
+}
+
 impl CheckedActionKind {
     /// `true` for an action that acts on the selection of the widget that proposes it (a
-    /// creation, a deletion): it cannot be in the menu bar. The actions of the window need no
-    /// widget.
+    /// creation, a deletion, an action on the source of the selection): it cannot be in the
+    /// menu bar. The actions of the window need no widget: saving all, quitting, and an action
+    /// on a source that it names.
     pub fn needs_widget(&self) -> bool {
         match self {
             CheckedActionKind::Create { .. } | CheckedActionKind::Delete { .. } => true,
+            CheckedActionKind::Source { source, .. } => source.is_none(),
             CheckedActionKind::SaveAll | CheckedActionKind::Quit => false,
         }
     }
@@ -458,12 +482,17 @@ impl AppFile {
         let mut warnings = Vec::new();
         check_languages(&self.languages, &mut errors);
         // A set: each key of each language is looked up in it.
-        // The key of the title of the window, those of the labels of the actions, those of the
-        // templates, those of the texts of the values described and those of the messages of
-        // the constraints of the model may be free too.
+        // The key of the title of the window, those of the labels of the actions and of the
+        // sources, those of the templates, those of the texts of the values described and those
+        // of the messages of the constraints of the model may be free too.
         let mut cited: HashSet<&str> = form_label_keys(&self.presentations).into_iter().collect();
         cited.extend(self.window.title.as_deref());
         cited.extend(self.actions.iter().filter_map(ActionDef::label));
+        cited.extend(
+            self.sources
+                .iter()
+                .filter_map(|s| s.file_def().label.as_deref()),
+        );
         // The labels of the menus: of the menu bar, and of the toolbars and context menus.
         if let Some(menu) = &self.window.menu {
             cited.extend(MenuEntryDef::label_keys(menu));
@@ -522,7 +551,7 @@ impl AppFile {
         );
         icons.warnings(&mut warnings);
         let mut channels = check_channels(&self.channels, &mut errors);
-        let (actions, by_id) = check_actions(&self.actions, model, &mut errors);
+        let (actions, by_id) = check_actions(&self.actions, &self.sources, model, &mut errors);
         let scope = ActionScope {
             actions: &actions,
             by_id,
@@ -657,7 +686,8 @@ fn check_sources(
     errors: &mut Vec<ConfigError>,
 ) -> Vec<CheckedSource> {
     let mut sources: Vec<CheckedSource> = Vec::new();
-    for (index, source) in defs.iter().enumerate() {
+    let defs: Vec<&FileSourceDef> = defs.iter().map(SourceDef::file_def).collect();
+    for (index, &source) in defs.iter().enumerate() {
         // An identifier used several times is reported once, at its second use.
         let earlier = defs[..index].iter().filter(|s| s.id == source.id).count();
         if earlier == 1 {
@@ -681,6 +711,7 @@ fn check_sources(
                     id: source.id.clone(),
                     format: source.format,
                     file: source.file.clone(),
+                    label: source.label.clone(),
                     target,
                     read_only: source.read_only,
                 });
@@ -776,7 +807,7 @@ fn follow(
 fn resolve_target(
     model: &Model,
     root: ClassId,
-    source: &SourceDef,
+    source: &FileSourceDef,
 ) -> Result<TargetPath, ConfigError> {
     if source.target == "/" {
         return Ok(TargetPath {
@@ -1346,6 +1377,7 @@ struct ActionScope<'a> {
 /// and, for each identifier, the index of its action among them (`None`: it has an error).
 fn check_actions<'a>(
     defs: &'a [ActionDef],
+    sources: &[SourceDef],
     model: &Model,
     errors: &mut Vec<ConfigError>,
 ) -> (Vec<CheckedAction>, HashMap<&'a str, Option<usize>>) {
@@ -1363,7 +1395,7 @@ fn check_actions<'a>(
             continue;
         }
         let error_count = errors.len();
-        let kind = check_action_kind(def, model, errors);
+        let kind = check_action_kind(def, sources, model, errors);
         let shortcut = def.shortcut().and_then(|text| {
             let shortcut = Shortcut::parse(text);
             if shortcut.is_none() {
@@ -1394,6 +1426,7 @@ fn check_actions<'a>(
 /// Checks what an action does against the model. `None` if an error was found.
 fn check_action_kind(
     def: &ActionDef,
+    sources: &[SourceDef],
     model: &Model,
     errors: &mut Vec<ConfigError>,
 ) -> Option<CheckedActionKind> {
@@ -1408,7 +1441,30 @@ fn check_action_kind(
         }
         class
     };
+    // The index of the source named by an action on a source; `Some(None)` without a name. When
+    // the application is checked, its sources are those of `sources`, in the same order.
+    let source_of = |def: &SourceActionDef, errors: &mut Vec<ConfigError>| match &def.source {
+        None => Some(None),
+        Some(name) => {
+            let index = sources.iter().position(|s| s.file_def().id == *name);
+            if index.is_none() {
+                errors.push(ConfigError::UnknownActionSource {
+                    action: action.to_owned(),
+                    source: name.clone(),
+                });
+            }
+            index.map(Some)
+        }
+    };
+    let on_source = |op, def, errors: &mut Vec<ConfigError>| {
+        source_of(def, errors).map(|source| CheckedActionKind::Source { op, source })
+    };
     match def {
+        ActionDef::NewSource(d) => on_source(SourceOp::New, d, errors),
+        ActionDef::OpenSource(d) => on_source(SourceOp::Open, d, errors),
+        ActionDef::ReloadSource(d) => on_source(SourceOp::Reload, d, errors),
+        ActionDef::SaveSource(d) => on_source(SourceOp::Save, d, errors),
+        ActionDef::SaveSourceAs(d) => on_source(SourceOp::SaveAs, d, errors),
         ActionDef::SaveAll(_) => Some(CheckedActionKind::SaveAll),
         ActionDef::Quit(_) => Some(CheckedActionKind::Quit),
         ActionDef::Delete(delete) => match &delete.class {
@@ -1732,6 +1788,7 @@ fn table_accepts(
             list == reference && holder.is_some_and(|holder| model.is_subclass_of(holder, owner))
         }
         CheckedActionKind::Delete { class: None }
+        | CheckedActionKind::Source { .. }
         | CheckedActionKind::SaveAll
         | CheckedActionKind::Quit => true,
         CheckedActionKind::Delete { class: Some(class) } => {

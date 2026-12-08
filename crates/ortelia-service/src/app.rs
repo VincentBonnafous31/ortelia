@@ -36,15 +36,37 @@ pub struct AppContext {
     /// The icons, in the order of `app.icons`: an `IconId` is an index here.
     icons: Vec<LoadedIcon>,
     document: Document,
+    /// The model of the document, shared: the readers of the sources build their fragments
+    /// with it.
+    model: Arc<Model>,
+    /// The folder of `app.json`, from which the files of the sources are resolved.
+    folder: PathBuf,
     sources: Vec<SourceState>,
+    /// The files given for the sources at the opening (by the session state) that no longer
+    /// existed: their source was read from its `file` instead.
+    missing_files: Vec<SourceLocation>,
 }
 
-/// A source of the application, and what became of it at the opening.
+/// A file to read a source from at the opening, in place of its `file`: its location when the
+/// application was last closed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceLocation {
+    /// The identifier of the source.
+    pub source: String,
+    pub file: PathBuf,
+}
+
+/// A source of the application, and its state: where it is, whether it was read.
 #[derive(Debug)]
 pub struct SourceState {
     pub id: String,
-    /// The data file, resolved from the folder of `app.json`.
-    pub file: PathBuf,
+    /// The current location: the file read at the opening or by [`AppContext::load_source_from`],
+    /// or written by [`AppContext::save_source_as`]. `None` for a source that started empty, or
+    /// was emptied, and was never saved since. A source that failed keeps the file it could not
+    /// read.
+    pub location: Option<PathBuf>,
+    /// The `file` of `app.json`, resolved from its folder; `None` without one.
+    pub default_file: Option<PathBuf>,
     /// The branch of the document that the source fills.
     pub target: Target,
     /// Declared `"readOnly": true`: never written, never modified.
@@ -54,7 +76,8 @@ pub struct SourceState {
 
 #[derive(Debug)]
 pub enum SourceStatus {
-    /// The source was read and integrated, at revision `integrated_at` of the document.
+    /// The source was read and integrated, or emptied, at revision `integrated_at` of the
+    /// document.
     Loaded {
         integrated_at: u64,
         /// The revision at which its branch was last written to its file, or read from it:
@@ -66,6 +89,17 @@ pub enum SourceStatus {
         holder_alive: bool,
     },
     Failed(SourceError),
+}
+
+impl SourceStatus {
+    /// Read and integrated, or emptied, at `revision`: not modified.
+    fn loaded(revision: u64, holder_alive: bool) -> SourceStatus {
+        SourceStatus::Loaded {
+            integrated_at: revision,
+            saved_at: revision,
+            holder_alive,
+        }
+    }
 }
 
 /// Why a source could not be loaded.
@@ -227,8 +261,16 @@ impl OpenError {
 impl std::error::Error for OpenError {}
 
 impl AppContext {
-    /// Opens the application of `app.json` at `path`.
+    /// Opens the application of `app.json` at `path`, each source read from its `file`.
     pub fn open(path: &Path) -> Result<AppContext, OpenError> {
+        AppContext::open_with(path, &[])
+    }
+
+    /// Opens the application of `app.json` at `path`, as [`Self::open`] does, but reads each
+    /// source named in `locations` from the file given there. If that file does not exist, the
+    /// source is read from its `file` (or starts empty without one), and the file is given by
+    /// [`Self::missing_files`]. A name that is not a source is ignored.
+    pub fn open_with(path: &Path, locations: &[SourceLocation]) -> Result<AppContext, OpenError> {
         let app_error = |errors| OpenError::App {
             file: path.to_owned(),
             errors,
@@ -262,11 +304,30 @@ impl AppContext {
         // resolve to its own objects an identifier that a later source also carries.
         document.set_resolve_on_edit(false);
         let targets = create_skeleton(&mut document, &app);
+        let mut missing_files = Vec::new();
         let sources: Vec<SourceState> = app
             .sources
             .iter()
             .zip(targets)
-            .map(|(source, target)| load_source(&mut document, &model, folder, source, target))
+            .map(|(source, target)| {
+                let default_file = source.file.as_ref().map(|file| folder.join(file));
+                let given = locations.iter().find(|l| l.source == source.id);
+                let file = match given {
+                    Some(given) if given.file.exists() => Some(given.file.clone()),
+                    Some(given) => {
+                        // A path and an identifier, never data of the user.
+                        warn!(
+                            source = %source.id,
+                            file = %given.file.display(),
+                            "source file kept by the session no longer exists"
+                        );
+                        missing_files.push(given.clone());
+                        default_file.clone()
+                    }
+                    None => default_file.clone(),
+                };
+                load_source(&mut document, &model, source, target, file, default_file)
+            })
             .collect();
         document.set_resolve_on_edit(true);
         // Counted, never cited: the identifiers are values of the data.
@@ -282,7 +343,10 @@ impl AppContext {
             app,
             icons,
             document,
+            model,
+            folder: folder.to_owned(),
             sources,
+            missing_files,
         })
     }
 
@@ -305,9 +369,21 @@ impl AppContext {
         &mut self.document
     }
 
+    /// The folder of `app.json`.
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
     /// The sources, in the order of `app.json`.
     pub fn sources(&self) -> &[SourceState] {
         &self.sources
+    }
+
+    /// The files given for the sources at the opening that did not exist (see
+    /// [`Self::open_with`]): their source was read from its `file`, or started empty without
+    /// one.
+    pub fn missing_files(&self) -> &[SourceLocation] {
+        &self.missing_files
     }
 
     /// `true` if `obj` is in the branch of a source in read-only mode: it cannot be changed,
@@ -349,6 +425,32 @@ impl AppContext {
         })
     }
 
+    /// Whether the object that holds the branch of the source of index `index` is alive: always
+    /// for the root. A branch emptied by the deletion of its holder cannot be filled again.
+    ///
+    /// # Panics
+    ///
+    /// If `index` is not that of a source.
+    pub fn holder_alive(&self, index: usize) -> bool {
+        holder_is_alive(self.document.store(), self.sources[index].target)
+    }
+
+    /// The index of the source whose branch holds `obj`: the first target met walking up its
+    /// containers, else the source at the root. The cost is the depth of `obj` times the
+    /// number of sources.
+    pub fn branch_source(&self, obj: ObjectId) -> Option<usize> {
+        let store = self.document.store();
+        let mut current = obj;
+        while let Some((parent, reference)) = store.container(current) {
+            let target = Target::Reference { parent, reference };
+            if let Some(index) = self.sources.iter().position(|s| s.target == target) {
+                return Some(index);
+            }
+            current = parent;
+        }
+        self.sources.iter().position(|s| s.target == Target::Root)
+    }
+
     /// `true` if `obj` is the object of a source whose branch is a single reference: deleting
     /// it would leave the source without its object.
     fn is_single_source_head(&self, obj: ObjectId) -> bool {
@@ -381,18 +483,41 @@ impl AppContext {
     /// identifier walks, in addition, the other branches for the links to its object (only in a
     /// model with non-containment references, where the identifiers are changed by hand).
     pub fn modified_sources(&self) -> Vec<usize> {
+        (0..self.sources.len())
+            .filter(|&index| self.is_source_modified(index))
+            .collect()
+    }
+
+    /// Whether the source of index `index` is loaded, not in read-only mode, and its branch
+    /// changed since it was read, emptied or last written: see [`Self::modified_sources`].
+    ///
+    /// # Panics
+    ///
+    /// If `index` is not that of a source.
+    pub fn is_source_modified(&self, index: usize) -> bool {
+        self.is_source_modified_since(index, 0)
+    }
+
+    /// Whether the source of index `index` is modified, knowing that it was not at revision
+    /// `checked`: only the transactions after `checked` are tested. (A later resolution can
+    /// only spare a change, never make it touch the branch: an older transaction found not to
+    /// touch it still does not.) The presentation calls it at each revision for the sources not
+    /// yet modified, at the cost of the new transactions only.
+    ///
+    /// # Panics
+    ///
+    /// If `index` is not that of a source.
+    pub fn is_source_modified_since(&self, index: usize, checked: u64) -> bool {
         let store = self.document.store();
-        self.sources
-            .iter()
-            .enumerate()
-            .filter(|(_, source)| !source.read_only)
-            .filter(|(_, source)| match source.status {
+        let source = &self.sources[index];
+        !source.read_only
+            && match source.status {
                 SourceStatus::Loaded {
                     saved_at,
                     holder_alive,
                     ..
                 } => {
-                    let transactions = self.document.changes_since(saved_at);
+                    let transactions = self.document.changes_since(saved_at.max(checked));
                     (holder_alive && !holder_is_alive(store, source.target))
                         || transactions.iter().enumerate().any(|(index, transaction)| {
                             // The links made by the resolutions of this transaction and of the
@@ -409,61 +534,149 @@ impl AppContext {
                         })
                 }
                 SourceStatus::Failed(_) => false,
-            })
-            .map(|(index, _)| index)
-            .collect()
+            }
     }
 
-    /// Writes the source of index `index` to its file, through a temporary file renamed
+    /// Writes the source of index `index` to its location, through a temporary file renamed
     /// afterwards, and returns the number of objects written. Its branch is then saved at the
     /// current revision. Its data are written as they are, valid or not: the validation goes on
-    /// reporting their problems. On failure, the file is unchanged and the source stays modified. A source in
-    /// read-only mode is never written: nothing happens, and 0 is returned.
+    /// reporting their problems. On failure, the file is unchanged and the source stays
+    /// modified. A source in read-only mode is never written: nothing happens, and 0 is
+    /// returned.
+    ///
+    /// # Panics
+    ///
+    /// If `index` is not that of a source, or if the source has no location: the caller writes
+    /// such a source by [`Self::save_source_as`].
+    pub fn save(&mut self, index: usize) -> Result<usize, SaveError> {
+        if self.sources[index].read_only {
+            // Never written: its file stays as it was read.
+            return Ok(0);
+        }
+        let path = self.sources[index]
+            .location
+            .clone()
+            .expect("a source saved in place has a location");
+        self.save_at(index, path, "source saved")
+    }
+
+    /// Writes the source of index `index` to `path`, as [`Self::save`] does, and makes `path`
+    /// its location. On failure, nothing changes: its file, its location and its state stay.
+    /// A source in read-only mode is never written: nothing happens, and 0 is returned.
     ///
     /// # Panics
     ///
     /// If `index` is not that of a source.
-    pub fn save(&mut self, index: usize) -> Result<usize, SaveError> {
-        let source = &self.sources[index];
-        if source.read_only {
-            // Never written: its file stays as it was read.
+    pub fn save_source_as(&mut self, index: usize, path: &Path) -> Result<usize, SaveError> {
+        if self.sources[index].read_only {
             return Ok(0);
         }
-        let result = self.write_source(index, &source.file);
-        let count = match result {
+        self.save_at(index, path.to_owned(), "source saved as")
+    }
+
+    /// Writes the source of index `index` to `path`, then makes `path` its location and saves
+    /// its branch at the current revision; `event` is the message of the log.
+    fn save_at(&mut self, index: usize, path: PathBuf, event: &str) -> Result<usize, SaveError> {
+        let id = &self.sources[index].id;
+        let count = match self.write_source(index, &path) {
             Ok(count) => count,
             Err(error) => {
                 // The `Display` of an error of the system: never a value of the data.
-                warn!(
-                    source = %source.id,
-                    file = %source.file.display(),
-                    "source not saved: {error}"
-                );
+                warn!(source = %id, file = %path.display(), "source not saved: {error}");
                 return Err(SaveError {
-                    file: source.file.clone(),
+                    file: path,
                     kind: error.kind(),
                     message: error.to_string(),
                 });
             }
         };
-        info!(
-            source = %source.id,
-            file = %source.file.display(),
-            objects = count,
-            "source saved"
-        );
+        info!(source = %id, file = %path.display(), objects = count, "{event}");
         let revision = self.document.revision();
         let alive = holder_is_alive(self.document.store(), self.sources[index].target);
+        let source = &mut self.sources[index];
+        source.location = Some(path);
         if let SourceStatus::Loaded {
             saved_at,
             holder_alive,
             ..
-        } = &mut self.sources[index].status
+        } = &mut source.status
         {
             *saved_at = revision;
             *holder_alive = alive;
         }
         Ok(count)
+    }
+
+    /// Empties the branch of the source of index `index`, in one transaction (see
+    /// [`Edit::reset`](ortelia_model::document::Edit::reset): a list is left empty, a single
+    /// reference or the root get a new object with its default values). The source then has no
+    /// location, is loaded, and is not modified.
+    ///
+    /// # Panics
+    ///
+    /// If `index` is not that of a source.
+    /// If the object that holds its branch was deleted (the caller checks it first): a branch
+    /// emptied by the deletion of its holder cannot be filled again.
+    pub fn reset_source(&mut self, index: usize) {
+        let target = self.sources[index].target;
+        self.document.edit().reset(target);
+        let revision = self.document.revision();
+        let holder_alive = holder_is_alive(self.document.store(), target);
+        let source = &mut self.sources[index];
+        source.location = None;
+        source.status = SourceStatus::loaded(revision, holder_alive);
+        info!(source = %source.id, "source emptied");
+    }
+
+    /// Reads the file `path` into the branch of the source of index `index`: the file is read
+    /// apart, then, if the reading succeeds, replaces the content of the branch in one
+    /// transaction, and becomes the location of the source, loaded and not modified. Returns the
+    /// number of objects read. On failure, nothing changes: neither the branch, nor the location,
+    /// nor the state of the source.
+    ///
+    /// The references of the other branches to the old objects become unresolved, then are
+    /// resolved again at the end of the transaction, to the new objects of the same identifiers.
+    ///
+    /// # Panics
+    ///
+    /// If `index` is not that of a source.
+    /// If the object that holds its branch was deleted (the caller checks it first): a branch
+    /// emptied by the deletion of its holder cannot be filled again.
+    pub fn load_source_from(&mut self, index: usize, path: &Path) -> Result<usize, SourceError> {
+        let target = self.sources[index].target;
+        let checked = &self.app.sources[index];
+        let id = &self.sources[index].id;
+        match read_and_integrate(&mut self.document, &self.model, path, checked, target) {
+            Ok((objects, revision)) => {
+                info!(source = %id, file = %path.display(), objects, "source opened");
+                let holder_alive = holder_is_alive(self.document.store(), target);
+                let source = &mut self.sources[index];
+                source.location = Some(path.to_owned());
+                source.status = SourceStatus::loaded(revision, holder_alive);
+                Ok(objects)
+            }
+            Err(error) => {
+                // The `Display` form of the errors, which never holds a value of the data.
+                warn!(source = %id, file = %path.display(), "source not opened: {error}");
+                Err(error)
+            }
+        }
+    }
+
+    /// Reads again the location of the source of index `index`, as [`Self::load_source_from`]
+    /// does.
+    ///
+    /// # Panics
+    ///
+    /// If `index` is not that of a source, or if the source has no location.
+    /// If the object that holds its branch was deleted (the caller checks it first): a branch
+    /// emptied by the deletion of its holder cannot be filled again.
+    pub fn reload_source(&mut self, index: usize) -> Result<usize, SourceError> {
+        let path = self.sources[index]
+            .location
+            .clone()
+            .expect("a source reloaded has a location");
+        self.load_source_from(index, &path)
     }
 
     /// Writes the branch of the source of index `index` to the file `path`, as [`Self::save`]
@@ -662,47 +875,52 @@ fn create_skeleton(document: &mut Document, app: &CheckedApp) -> Vec<Target> {
     // `edit` is dropped here: the skeleton is recorded as one transaction.
 }
 
-/// Reads a source and integrates it into its branch, in one transaction.
+/// Reads a source from `file` and integrates it into its branch, in one transaction; without a
+/// file, empties its branch (see [`AppContext::reset_source`]).
 fn load_source(
     document: &mut Document,
     model: &Arc<Model>,
-    folder: &Path,
     source: &CheckedSource,
     target: Target,
+    file: Option<PathBuf>,
+    default_file: Option<PathBuf>,
 ) -> SourceState {
-    let file = folder.join(&source.file);
-    let status = match read_and_integrate(document, model, &file, source, target) {
-        Ok((objects, integrated_at)) => {
-            info!(
-                source = %source.id,
-                file = %file.display(),
-                objects,
-                "source loaded"
-            );
-            SourceStatus::Loaded {
-                integrated_at,
-                saved_at: integrated_at,
-                holder_alive: true,
+    let status = match &file {
+        None => {
+            document.edit().reset(target);
+            info!(source = %source.id, "source started empty");
+            SourceStatus::loaded(document.revision(), true)
+        }
+        Some(file) => match read_and_integrate(document, model, file, source, target) {
+            Ok((objects, integrated_at)) => {
+                info!(
+                    source = %source.id,
+                    file = %file.display(),
+                    objects,
+                    "source loaded"
+                );
+                SourceStatus::loaded(integrated_at, true)
             }
-        }
-        Err(error) => {
-            // The `Display` form of the errors, which never holds a value of the data.
-            let errors = match &error {
-                SourceError::Data(failure) => failure.error_count,
-                _ => 1,
-            };
-            warn!(
-                source = %source.id,
-                file = %file.display(),
-                errors,
-                "source failed: {error}"
-            );
-            SourceStatus::Failed(error)
-        }
+            Err(error) => {
+                // The `Display` form of the errors, which never holds a value of the data.
+                let errors = match &error {
+                    SourceError::Data(failure) => failure.error_count,
+                    _ => 1,
+                };
+                warn!(
+                    source = %source.id,
+                    file = %file.display(),
+                    errors,
+                    "source failed: {error}"
+                );
+                SourceStatus::Failed(error)
+            }
+        },
     };
     SourceState {
         id: source.id.clone(),
-        file,
+        location: file,
+        default_file,
         target,
         read_only: source.read_only,
         status,

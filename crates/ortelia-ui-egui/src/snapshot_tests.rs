@@ -512,3 +512,50 @@ fn model_editor_submenu() {
     harness.run();
     harness.snapshot("model_editor_submenu");
 }
+
+/// The model editor with its class `Personne` renamed `Individu`, applied.
+fn modified_model_editor() -> AppState {
+    use crate::form::tests::{editor_showing, rename_intents};
+    let mut state = editor_showing(None, "Classe : Personne");
+    for intent in rename_intents(&state, "Individu") {
+        state.dispatch(intent);
+    }
+    assert!(state.is_modified());
+    state
+}
+
+/// The model editor with a modified model: the asterisk before the row of the model in the
+/// tree.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn model_editor_modified_source() {
+    let _lock = lock_app_tests();
+    let state = modified_model_editor();
+    let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.run();
+    harness.snapshot("model_editor_modified_source");
+}
+
+/// The menu « Fichier » of the model editor with a modified model, opened: its entries, all
+/// active, Enregistrer included, their shortcuts and its separators. (It covers the top of the
+/// tree: the asterisk is in `model_editor_modified_source`.)
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn model_editor_file_menu() {
+    use egui_kittest::kittest::Queryable as _;
+    let _lock = lock_app_tests();
+    let state = modified_model_editor();
+    let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.get_by_label("Fichier").click();
+    harness.run();
+    harness.run();
+    harness.snapshot("model_editor_file_menu");
+}

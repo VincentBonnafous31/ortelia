@@ -42,13 +42,13 @@ const ITEMS: &str = r#"[
 /// The application: the tree `arbre` from the root, the table `items` and the form `proprietes`
 /// without class, which share the channel `sel`. `edit` changes `app.json` before it is written.
 fn links_app(edit: impl FnOnce(&mut Value)) -> TempDir {
-    let mut app = json!({ "formatVersion": "0.17", "id": "t", "name": "T", "languages": ["fr"],
+    let mut app = json!({ "formatVersion": "0.18", "id": "t", "name": "T", "languages": ["fr"],
         "model": { "files": ["t.model.json"], "root": "Root" },
         "sources": [
-            { "id": "types", "format": "json", "file": "types.json", "target": "/types",
+            { "_type_": "File", "id": "types", "format": "json", "file": "types.json", "target": "/types",
               "readOnly": true },
-            { "id": "items", "format": "json", "file": "items.json", "target": "/items" },
-            { "id": "config", "format": "json", "file": "config.json", "target": "/config" } ],
+            { "_type_": "File", "id": "items", "format": "json", "file": "items.json", "target": "/items" },
+            { "_type_": "File", "id": "config", "format": "json", "file": "config.json", "target": "/config" } ],
         "channels": [ { "id": "sel" } ],
         "actions": [
             { "_type_": "Create", "id": "add-type", "label": "a", "owner": "Root",

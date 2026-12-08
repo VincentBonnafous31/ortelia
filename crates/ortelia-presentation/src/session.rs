@@ -43,6 +43,18 @@ pub struct SessionFile {
     /// change, the key being new and optional.
     #[serde(default)]
     pub containers: Vec<ContainerSession>,
+    /// The sources whose location differs from their `file`: read from there at the next
+    /// opening. A new and optional key, as `containers`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<SourceSession>,
+}
+
+/// The location of a source, named by its identifier: an absolute path.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SourceSession {
+    pub id: String,
+    pub file: std::path::PathBuf,
 }
 
 /// The size of the window, in points. A missing or `null` value is ignored.

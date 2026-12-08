@@ -60,12 +60,12 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         .iter()
         .map(|(id, target)| {
             format!(
-                r#"{{ "id": "{id}", "format": "json", "file": "{id}.json", "target": "{target}" }}"#
+                r#"{{ "_type_": "File", "id": "{id}", "format": "json", "file": "{id}.json", "target": "{target}" }}"#
             )
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.17", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.18", "id": "test", "name": "Test", "languages": ["fr"],
              "model": {{ "files": ["m.model.json"], "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -95,12 +95,12 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.17",
+  "formatVersion": "0.18",
   "id": "a",
   "name": "A",
   "model": { "files": ["m.model.json"], "root": "Racine" },
   "sources": [
-    { "id": "s", "format": "json", "file": "s.json", "target": "/" }
+    { "_type_": "File", "id": "s", "format": "json", "file": "s.json", "target": "/" }
   ],
   "languages": ["fr"],
   "window": { "content": { "_type_": "View", "id": "v", "widget": { "_type_": "Table",
@@ -129,18 +129,18 @@ fn application_of_the_directory() {
     assert_eq!(app.model.files, ["annuaire.model.json"]);
     assert_eq!(app.model.root, "Racine");
     assert_eq!(app.sources.len(), 1);
-    let source = &app.sources[0];
+    let source = app.sources[0].file_def();
     assert_eq!(
         (
             source.id.as_str(),
             source.format,
-            source.file.as_str(),
+            source.file.as_deref(),
             source.target.as_str()
         ),
         (
             "personnes",
             SourceFormat::Json,
-            "personnes.json",
+            Some("personnes.json"),
             "/annuaire/personnes"
         )
     );
@@ -1447,7 +1447,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.17", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.18", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1460,12 +1460,39 @@ fn malformed_file() {
 #[test]
 fn read_only_source() {
     let app = AppFile::parse(VALID).expect("parse");
-    assert!(!app.sources[0].read_only);
+    assert!(!app.sources[0].file_def().read_only);
     let read_only = VALID.replace(r#""target": "/" }"#, r#""target": "/", "readOnly": true }"#);
     let app = AppFile::parse(&read_only).expect("parse");
-    assert!(app.sources[0].read_only);
+    assert!(app.sources[0].file_def().read_only);
     let checked = app.check(&directory_model()).expect("check");
     assert!(checked.sources[0].read_only);
+}
+
+/// Scenario "Source sans fichier" (`app-config`): `file` is optional, and so is `label`.
+#[test]
+fn source_without_file() {
+    let text = VALID.replace(r#""file": "s.json", "#, "");
+    let app = AppFile::parse(&text).expect("parse");
+    assert_eq!(app.sources[0].file_def().file, None);
+    assert_eq!(app.sources[0].file_def().label, None);
+    let checked = app.check(&directory_model()).expect("check");
+    assert_eq!(checked.sources[0].file, None);
+    assert_eq!(checked.sources[0].label, None);
+}
+
+/// Requirement "Genre d'une source": scenarios "Source sans genre" and "Genre inconnu".
+#[test]
+fn kind_of_a_source() {
+    let message = parse_error(&VALID.replace(r#""_type_": "File", "id": "s""#, r#""id": "s""#));
+    assert!(message.contains("_type_"), "{message}");
+    let message = parse_error(&VALID.replace(
+        r#""_type_": "File", "id": "s""#,
+        r#""_type_": "Rest", "id": "s""#,
+    ));
+    assert!(message.contains("Rest"), "{message}");
+    let message =
+        parse_error(&VALID.replace(r#""target": "/" }"#, r#""target": "/", "url": "x" }"#));
+    assert!(message.contains("url"), "{message}");
 }
 
 /// Scenario "Valeur qui n'est pas un booléen".
@@ -1475,25 +1502,26 @@ fn read_only_must_be_a_boolean() {
         r#""target": "/" }"#,
         r#""target": "/", "readOnly": "oui" }"#,
     );
-    // serde_json names the expected type and the position, not the key.
+    // serde_json names the expected type and the position, not the key: the end of the source,
+    // read whole before its `_type_` chooses the variant.
     let message = AppFile::parse(&text).expect_err("readOnly").to_string();
     assert!(message.contains("expected a boolean"), "{message}");
-    assert!(message.starts_with("line 7, column "), "{message}");
+    assert!(message.starts_with("line 8, column "), "{message}");
 }
 
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.17\"", "\"0.16\"")).expect_err("0.16");
+    let error = AppFile::parse(&VALID.replace("\"0.18\"", "\"0.17\"")).expect_err("0.17");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.16".into()
+            found: "0.17".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.16`") && message.contains("`0.17`"),
+        message.contains("`0.17`") && message.contains("`0.18`"),
         "{message}"
     );
 }
@@ -1502,7 +1530,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.17\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.18\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,
@@ -3196,4 +3224,23 @@ fn banner_of_a_form() {
     );
     assert_ne!(without, FORM_CONTENT);
     assert!(!form(&without));
+}
+
+/// Scenario "Clé citée par une source" (`labels`): the label of a source is a key used.
+#[test]
+fn key_cited_by_a_source() {
+    let mut app = with_labels(&format!(
+        "[ {}, {} ]",
+        group("fr", &[("source.s", "Personnes")]),
+        group("en", &[("source.s", "Persons")])
+    ));
+    let ortelia_config::SourceDef::File(file) = &mut app.sources[0];
+    file.label = Some("source.s".to_owned());
+    let checked = app.check(&directory_model()).expect("check");
+    assert!(
+        unknown_keys(&checked.warnings).is_empty(),
+        "{:?}",
+        checked.warnings
+    );
+    assert_eq!(checked.sources[0].label.as_deref(), Some("source.s"));
 }

@@ -78,6 +78,7 @@ config-duplicate-label-group = labels: two groups for the language `{ $lang }`
 config-duplicate-label = labels: key `{ $key }` appears twice in the language `{ $lang }`
 config-duplicate-action = actions: two actions have the identifier `{ $id }`
 config-unknown-action-class = action `{ $action }`: no class `{ $class }` in the model
+config-unknown-action-source = action `{ $action }`: no source `{ $source }`
 config-unknown-action-reference = action `{ $action }`: `{ $reference }` is not a containment reference of `{ $class }`
 config-abstract-action-class = action `{ $action }`: class `{ $class }` is abstract, and cannot be created
 config-action-class-mismatch = action `{ $action }`: class `{ $class }` cannot be held by the reference `{ $reference }`
