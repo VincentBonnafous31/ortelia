@@ -1524,4 +1524,4 @@ fn find_field(grid: &FormGrid, attr: AttrId) -> Option<&FieldCell> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

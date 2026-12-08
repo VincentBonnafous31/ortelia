@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::test_support::{Names, directory_model};
+use jiff::civil::Date;
 
 /// A directory document: root `Racine`, its `Annuaire`, and `count` persons named `P0`, `P1`...
 /// created in one transaction (revision 1).
@@ -1643,5 +1644,91 @@ fn resolution_suspended() {
     assert_eq!(
         document.store().link(item, r#type),
         Some(LinkRef::Unresolved("String"))
+    );
+}
+
+/// A model whose `Personne` declares default values for `contact` and `enfants`, and has the
+/// subclass `Employe`; a `Racine` contains them in `personnes`.
+fn defaults_model() -> Arc<Model> {
+    let text = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p", "classes": [
+        { "name": "Racine", "references": [
+            { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },
+        { "name": "Personne", "attributes": [
+            { "name": "nom", "type": "String" },
+            { "name": "contact", "type": "Boolean", "defaultValue": "true" },
+            { "name": "enfants", "type": "Int", "defaultValue": "0" } ] },
+        { "name": "Employe", "superClass": "Personne" } ] } ] }"#;
+    let file = crate::metamodel::file::ModelFile::parse(text).expect("parse");
+    Arc::new(Model::compile(&[file]).expect("compile"))
+}
+
+/// Scenarios "Valeurs par défaut posées à la création" and "Attribut hérité": the creation and
+/// the default values form one transaction, one `Set` per default value.
+#[test]
+fn defaults_set_in_the_creation_transaction() {
+    let model = defaults_model();
+    let n = Names::new(&model);
+    let mut document = Document::new(model, n.class("Racine")).expect("document");
+    let root = document.root();
+    let personnes = n.reference("Racine", "personnes");
+    let (contact, enfants) = (n.attr("Personne", "contact"), n.attr("Personne", "enfants"));
+    for class in ["Personne", "Employe"] {
+        let revision = document.revision();
+        let mut edit = document.edit();
+        let obj = edit
+            .create_child(root, personnes, Position::End, n.class(class))
+            .expect("create");
+        edit.set_defaults(obj);
+        drop(edit);
+        assert_eq!(document.revision(), revision + 1, "{class}");
+        let changes = &document.journal().last().expect("transaction").changes;
+        assert_eq!(changes.len(), 3, "{class}: {changes:?}");
+        assert_eq!(
+            changes[1..],
+            [
+                Change::Set {
+                    obj,
+                    attr: contact,
+                    old: OwnedValue::Unset,
+                    new: OwnedValue::Bool(true)
+                },
+                Change::Set {
+                    obj,
+                    attr: enfants,
+                    old: OwnedValue::Unset,
+                    new: OwnedValue::Int(0)
+                }
+            ]
+        );
+        let store = document.store();
+        assert_eq!(store.get(obj, n.attr("Personne", "nom")), Value::Unset);
+        assert_eq!(store.get(obj, contact), Value::Bool(true));
+    }
+}
+
+/// An attribute that already has a value keeps it.
+#[test]
+fn defaults_keep_a_value() {
+    let model = defaults_model();
+    let n = Names::new(&model);
+    let mut document = Document::new(model, n.class("Racine")).expect("document");
+    let root = document.root();
+    let contact = n.attr("Personne", "contact");
+    let mut edit = document.edit();
+    let obj = edit
+        .create_child(
+            root,
+            n.reference("Racine", "personnes"),
+            Position::End,
+            n.class("Personne"),
+        )
+        .expect("create");
+    edit.set(obj, contact, Value::Bool(false)).expect("set");
+    edit.set_defaults(obj);
+    drop(edit);
+    assert_eq!(document.store().get(obj, contact), Value::Bool(false));
+    assert_eq!(
+        document.store().get(obj, n.attr("Personne", "enfants")),
+        Value::Int(0)
     );
 }

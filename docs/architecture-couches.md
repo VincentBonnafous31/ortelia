@@ -511,3 +511,21 @@ L'écriture est symétrique de la lecture (§ 9), avec la correspondance identit
 - **D75.** L'interface peint une marque par sévérité, icônes propres à Ortelia incluses dans l'exécutable.
 - **D76.** Le métamodèle décrit les conditions et déclare ses contraintes.
 - **D77.** L'éditeur de modèles montre et édite contraintes et conditions, avec un libellé par genre et l'icône `condition`.
+
+## 23. Valeurs par défaut
+
+*2026-12-08, changement `valeurs-par-defaut`.*
+
+**Une valeur initiale, pas une valeur implicite.** La valeur par défaut d'un attribut (`defaultValue`) est la valeur qu'il reçoit quand l'utilisateur crée un objet ; elle est ensuite une valeur comme une autre, que l'utilisateur change ou efface, et que l'enregistrement écrit. Ce n'est pas le sens d'EMF, où un attribut absent vaut sa valeur par défaut : la lecture d'un fichier, la validation et l'écriture n'en tiennent pas compte, un attribut absent d'un fichier lu reste sans valeur, et l'ouverture ne rend aucune source modifiée. Ce sens implicite reste une piste.
+
+**Vérifiée à la compilation du modèle.** La clé existait déjà dans le format 0.4 sans être lue. Une dernière passe de la compilation, après les contraintes, la lit dans la forme des fichiers de données selon le type de l'attribut, par le lecteur des données, et la contrôle contre les facettes de son type de donnée par la fonction de la validation : une valeur par défaut et une valeur saisie suivent les mêmes règles. Une passe à part, parce qu'il faut le modèle compilé pour trouver le littéral d'un énuméré déclaré après la classe. Une valeur refusée est une erreur du modèle, située dans le fichier de la classe, qui cite la classe, l'attribut, la valeur et le type. Le modèle garde les valeurs dans une table par attribut, et non dans chaque copie d'un attribut hérité.
+
+**Posées par le document, à la demande de la création.** `Edit::set_defaults` donne à un objet les valeurs par défaut de sa classe, héritées comprises, par des `Set` de la transaction en cours. L'action `Create` l'appelle juste après la création, dans la même transaction : la révision augmente de un. La création elle-même reste sans valeur, pour que ni le constructeur qui lit un fichier ni le squelette des branches des sources n'en reçoivent ; l'objet de tête d'une source nouvelle (changement `sources`) l'appellera aussi.
+
+**Décisions**
+
+- **D86.** Les valeurs par défaut sont lues et vérifiées par une dernière passe de la compilation, et gardées par le modèle dans une table par attribut.
+- **D87.** Une seule erreur du modèle couvre une valeur illisible pour le type, qu'un Store ne garderait pas, ou hors des facettes.
+- **D88.** Le contrôle des facettes est partagé entre la validation et la compilation.
+- **D89.** Les valeurs sont posées par `Edit::set_defaults`, que l'action `Create` appelle dans la transaction de la création ; la création seule reste sans valeur.
+- **D90.** `Model.formatVersion` du métamodèle a pour valeur par défaut la version du format des fichiers de modèle, gardée par un test.

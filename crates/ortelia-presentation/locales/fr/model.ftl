@@ -50,6 +50,7 @@ model-unknown-type = `{ $class }.{ $feature }` : type `{ $type_name }` inconnu
 model-data-type-cycle = type dérivé `{ $name }` : ses types de base forment un cycle
 model-duplicate-feature = classe `{ $class }` : `{ $name }` est déjà déclaré dans la classe `{ $declared_in }`
 model-multi-valued-attribute = `{ $class }.{ $attribute }` : les attributs multivalués ne sont pas encore pris en charge
+model-invalid-default-value = `{ $class }.{ $attribute }` : la valeur par défaut `{ $value }` n'est pas une valeur du type `{ $type_name }`
 model-invalid-bounds = `{ $class }.{ $feature }` : bornes incohérentes (lowerBound { $lower }, upperBound { $upper })
 model-duplicate-literal = énuméré `{ $enum_name }` : littéral `{ $literal }` déclaré deux fois
 model-duplicate-identifier = classe `{ $class }` : deux attributs identifiants, `{ $first }` et `{ $second }`

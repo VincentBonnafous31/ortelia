@@ -74,7 +74,7 @@ fn field<'a>(grid: &'a FormGrid, model: &Model, name: &str) -> Option<&'a FieldC
 }
 
 /// The value of the field of the attribute `name` of the form view `proprietes`.
-fn value(state: &AppState, name: &str) -> FieldValue {
+pub(crate) fn value(state: &AppState, name: &str) -> FieldValue {
     let form = form(state, "proprietes");
     let field = field(form.form().expect("a form"), model(state), name)
         .unwrap_or_else(|| panic!("no {name}"));

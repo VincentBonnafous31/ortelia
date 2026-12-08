@@ -4,9 +4,6 @@
 //! `deny_unknown_fields` rejects a misspelt key (serde_json's error then names the key, with its
 //! line and column), and `rename_all = "camelCase"` maps `lowerBound` to `lower_bound`.
 //!
-//! Some keys are read but not used yet (`defaultValue`): a file valid today stays valid when
-//! they start to be used.
-//!
 //! [`Model`]: super::Model
 
 use serde::Deserialize;
@@ -76,7 +73,11 @@ pub struct AttributeDef {
     pub lower_bound: i32,
     #[serde(default = "one")]
     pub upper_bound: i32,
-    /// Not used yet.
+    /// The value given to the attribute when the user creates an object, written as in a data
+    /// file: the text itself, a number with a point, `true` or `false`, an ISO 8601 date, an
+    /// RFC 3339 instant with its offset, or the name of a literal. It must be a value of the type
+    /// of the attribute and respect its facets. A file read keeps its absent attributes without
+    /// value.
     #[serde(default)]
     pub default_value: Option<String>,
     /// The unit of the values (`m`, `kg`…), shown after the label in the headers of tables.
@@ -127,7 +128,7 @@ pub struct LiteralDef {
     pub name: String,
 }
 
-/// A data type derived from another type (`baseType`), with restrictions not used yet.
+/// A data type derived from another type (`baseType`), whose facets restrict its values.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]

@@ -514,10 +514,16 @@ impl AppState {
                     }
                     _ => Position::End,
                 };
-                let created = context
-                    .document_mut()
-                    .edit()
-                    .create_child(parent, reference, position, class);
+                // The object and its default values in one transaction: the `Edit` is dropped at
+                // the end of the block, which records them together.
+                let created = {
+                    let mut edit = context.document_mut().edit();
+                    let created = edit.create_child(parent, reference, position, class);
+                    if let Ok(obj) = created {
+                        edit.set_defaults(obj);
+                    }
+                    created
+                };
                 let obj = match created {
                     Ok(obj) => obj,
                     Err(error) => {

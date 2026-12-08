@@ -801,6 +801,141 @@ fn deletion_saved() {
     assert!(matches!(again.content(), MainContent::Layout(_)));
 }
 
+// --- Default values (specification `default-values`) ---
+
+/// The annuaire in a temporary folder, whose `Personne.contact_autorise` declares the default
+/// value `true`, with the subclass `Employe` of `Personne`, and `app.json` changed by `edit`.
+fn directory_with_default(edit: impl FnOnce(&mut serde_json::Value)) -> tempfile::TempDir {
+    let dir = directory_edited(edit);
+    let model = crate::test_support::example("annuaire/annuaire.model.json")
+        .replace(
+            r#"{ "name": "contact_autorise", "type": "Boolean" }"#,
+            r#"{ "name": "contact_autorise", "type": "Boolean", "defaultValue": "true" }"#,
+        )
+        .replace(
+            r#""classes": ["#,
+            r#""classes": [ { "name": "Employe", "superClass": "Personne" },"#,
+        );
+    assert!(model.contains(r#""defaultValue": "true""#) && model.contains("Employe"));
+    std::fs::write(dir.path().join("annuaire.model.json"), model).expect("write");
+    dir
+}
+
+/// The value of `contact_autorise` of `obj`.
+fn contact(state: &AppState, obj: ObjectId) -> ortelia_model::value::Value<'_> {
+    document(state)
+        .store()
+        .get(obj, attr(state, "contact_autorise"))
+}
+
+/// Scenarios "Personne créée avec une valeur par défaut" and "Valeurs par défaut dans la même
+/// transaction".
+#[test]
+fn person_created_with_a_default_value() {
+    let dir = directory_with_default(|_| {});
+    let mut state = open_dir(&dir);
+    let before = revision(&state);
+    act(&mut state, TABLE, ADD);
+    assert_eq!(revision(&state), before + 1);
+    let created = new_person(&state);
+    assert_eq!(
+        contact(&state, created),
+        ortelia_model::value::Value::Bool(true)
+    );
+    let store = document(&state).store();
+    let class = store.model().class(store.class_of(created));
+    let contact_attr = attr(&state, "contact_autorise");
+    assert!(
+        class
+            .attributes()
+            .iter()
+            .filter(|a| a.id() != contact_attr)
+            .all(|a| store.get(created, a.id()) == ortelia_model::value::Value::Unset)
+    );
+    assert_eq!(shown(&state).as_deref(), Some(""));
+    assert_eq!(
+        crate::form::tests::value(&state, "contact_autorise"),
+        crate::FieldValue::Check(Some(true))
+    );
+    let changes = &document(&state)
+        .journal()
+        .last()
+        .expect("transaction")
+        .changes;
+    assert!(
+        matches!(
+            changes.as_slice(),
+            [
+                ortelia_model::document::Change::Created { obj, .. },
+                ortelia_model::document::Change::Set { obj: set, attr, .. },
+            ] if *obj == created && *set == created && *attr == contact_attr
+        ),
+        "{changes:?}"
+    );
+}
+
+/// Scenario "Attribut hérité": the action creates an `Employe`.
+#[test]
+fn inherited_default_value() {
+    let dir = directory_with_default(|app| {
+        let action = app["actions"]
+            .as_array_mut()
+            .expect("actions")
+            .iter_mut()
+            .find(|action| action["id"] == ADD)
+            .expect(ADD);
+        action["class"] = json!("Employe");
+    });
+    let mut state = open_dir(&dir);
+    act(&mut state, TABLE, ADD);
+    let created = new_person(&state);
+    let store = document(&state).store();
+    assert_eq!(
+        store.model().class(store.class_of(created)).name(),
+        "Employe"
+    );
+    assert_eq!(
+        contact(&state, created),
+        ortelia_model::value::Value::Bool(true)
+    );
+}
+
+/// Scenario "Valeur par défaut enregistrée".
+#[test]
+fn default_value_saved() {
+    let dir = directory_with_default(|_| {});
+    let mut state = open_dir(&dir);
+    act(&mut state, TABLE, ADD);
+    dispatch(&mut state, Intent::Save);
+    assert!(!state.is_modified());
+    let text = std::fs::read_to_string(dir.path().join("personnes.json")).expect("read");
+    let persons: serde_json::Value = serde_json::from_str(&text).expect("json");
+    let created = persons
+        .as_array()
+        .expect("persons")
+        .iter()
+        .find(|person| person.get("nom").is_none())
+        .expect("the new person");
+    // `_type_` too: the subclass `Employe` makes the list polymorphic.
+    assert_eq!(
+        created,
+        &json!({ "_type_": "Personne", "contact_autorise": true })
+    );
+}
+
+/// Scenario "Attribut absent d'un fichier lu": `Moreau` has no `contact_autorise` in the file.
+#[test]
+fn no_default_value_when_reading() {
+    let dir = directory_with_default(|_| {});
+    let state = open_dir(&dir);
+    let moreau = persons(&state)
+        .into_iter()
+        .find(|&p| name(&state, p) == "Moreau")
+        .expect("Moreau");
+    assert_eq!(contact(&state, moreau), ortelia_model::value::Value::Unset);
+    assert!(!state.is_modified());
+}
+
 // --- Context menu ---
 
 /// Scenarios "Menu de l'annuaire dans l'arbre", "Menu d'une personne dans l'arbre" and "Pas de

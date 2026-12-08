@@ -7,7 +7,7 @@
         {
           "name": "Model",
           "attributes": [
-            { "name": "formatVersion", "type": "String", "lowerBound": 1 }
+            { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.4" }
           ],
           "references": [
             { "name": "packages", "type": "Package", "upperBound": -1 }

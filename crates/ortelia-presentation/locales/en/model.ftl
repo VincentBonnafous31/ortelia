@@ -50,6 +50,7 @@ model-unknown-type = `{ $class }.{ $feature }`: unknown type `{ $type_name }`
 model-data-type-cycle = data type `{ $name }`: its base types form a cycle
 model-duplicate-feature = class `{ $class }`: `{ $name }` is already declared in class `{ $declared_in }`
 model-multi-valued-attribute = `{ $class }.{ $attribute }`: multi-valued attributes are not supported yet
+model-invalid-default-value = `{ $class }.{ $attribute }`: default value `{ $value }` is not a value of type `{ $type_name }`
 model-invalid-bounds = `{ $class }.{ $feature }`: invalid bounds (lowerBound { $lower }, upperBound { $upper })
 model-duplicate-literal = enum `{ $enum_name }`: literal `{ $literal }` is declared twice
 model-duplicate-identifier = class `{ $class }`: two identifier attributes, `{ $first }` and `{ $second }`

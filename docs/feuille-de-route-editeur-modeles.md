@@ -169,7 +169,7 @@ Hors de cet incrément (`feuille-de-route.md`, pistes) : vue des sources (bouton
 
 Quatre changements OpenSpec, dans cet ordre :
 1. `menus` (`app.json` au format 0.17, fait le 2026-12-08) : entrées de menu `Menu`, `Item`, `Separator` et `Languages` pour la barre de menus, le bandeau d'une table et les menus contextuels ; actions `SaveAll` et `Quit` ; menu par défaut identique à celui d'aujourd'hui ; `Ctrl+S` libre, raccourcis des actions de la fenêtre uniques ; les deux exemples réécrits, l'éditeur avec sa barre déclarée et le sous-menu « Nouveau » de ses créations ;
-2. `valeurs-par-defaut` : `defaultValue` compilée et posée à la création, version de format par défaut d'un nouveau modèle ;
+2. `valeurs-par-defaut` (fait le 2026-12-08) : `defaultValue` lue et vérifiée à la compilation du modèle (type et facettes), posée par l'action `Create` dans la transaction de la création, version de format par défaut d'un nouveau modèle ; formats inchangés ;
 3. essai de la boîte de choix de fichier (`docs/essais/boite-fichier.md`) : `rfd` sous WSLg, sous Windows et dans le bac à sable ; appel synchrone ou asynchrone ; boîte attachée à la fenêtre ;
 4. `sources` (`app.json` au format 0.18) : source `File` polymorphe, état d'exécution, actions de source, demande d'enregistrement par source, emplacement dans l'état de session, `*` dans l'arbre ; menu « Fichier » de l'éditeur.
 
