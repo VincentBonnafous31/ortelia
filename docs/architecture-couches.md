@@ -529,3 +529,17 @@ L'écriture est symétrique de la lecture (§ 9), avec la correspondance identit
 - **D88.** Le contrôle des facettes est partagé entre la validation et la compilation.
 - **D89.** Les valeurs sont posées par `Edit::set_defaults`, que l'action `Create` appelle dans la transaction de la création ; la création seule reste sans valeur.
 - **D90.** `Model.formatVersion` du métamodèle a pour valeur par défaut la version du format des fichiers de modèle, gardée par un test.
+
+## 24. Boîte de choix de fichier
+
+*2026-12-08, essai `essai-boite-fichier` (`docs/essais/boite-fichier.md`), avant le changement `sources`.*
+
+**La boîte du système, par `rfd`.** Ouvrir, enregistrer sous ou enregistrer une source sans emplacement passera par la boîte de choix de fichier du système : l'Explorateur sous Windows, le portail du bureau sous Linux (GNOME, KDE), par la crate `rfd`. Sans portail, `rfd` lance `zenity` ; sans `zenity` non plus, il rend « rien de choisi », comme une annulation, et l'écrit par la crate `log`, que le journal d'Ortelia relaie. WSLg n'a pas de portail : `zenity` y est installé sur le poste de développement. Une boîte dessinée en egui, prévue en repli, n'est pas nécessaire.
+
+**Dans l'interface, demandée par la présentation.** `rfd` n'entre que dans `ortelia-ui-egui` : la présentation émet une demande (ouvrir ou enregistrer, filtres, dossier et nom de départ) et l'attend comme une boîte ; l'interface ouvre la boîte et répond par une intention, que les tests envoient sans boîte. L'appel est asynchrone : l'appel synchrone s'exécuterait dans `eframe::App::ui`, sur le fil de la boucle d'événements, et aucune image ne serait dessinée tant que la boîte est ouverte.
+
+**Décisions**
+
+- **D92.** La boîte de choix de fichier est celle du système, par `rfd` 0.18 avec ses features par défaut (portail XDG et Wayland) : aucun paquet système à la compilation ; repli `zenity` sous Linux.
+- **D93.** `rfd` n'est qu'une dépendance de `ortelia-ui-egui` ; la présentation émet la demande et attend la réponse, que les tests donnent sans boîte.
+- **D94.** La boîte est ouverte par l'appel asynchrone, attachée à la fenêtre (`set_parent`), et son résultat revient par un canal lu à chaque image.
