@@ -35,6 +35,7 @@ use crate::object_at_path;
 use crate::selection::{RowSelection, Selected, VisibleRows};
 use crate::session::{ColumnSession, SortSession, TableSession};
 use crate::shown::link_text;
+use ortelia_config::CheckedMenuEntry;
 
 /// The separator of the columns in the text of a row prepared for the filter: a word of the
 /// filter, cut at the spaces, cannot hold it, so "each word in at least one column" is "each
@@ -135,9 +136,9 @@ pub struct TableView {
 
     /// The objects selected, shown or hidden by the filter, the anchor and the current row.
     selection: RowSelection,
-    /// The actions of the toolbar and of the context menu, indices in `CheckedApp::actions`.
-    toolbar: Vec<usize>,
-    context_menu: Vec<usize>,
+    /// The entries of the toolbar and of the context menu.
+    toolbar: Vec<CheckedMenuEntry>,
+    context_menu: Vec<CheckedMenuEntry>,
 
     // --- Indexes ---
     revision: Option<u64>,
@@ -492,13 +493,13 @@ impl TableView {
         &self.data
     }
 
-    /// The actions of the toolbar, indices in `CheckedApp::actions`.
-    pub(crate) fn toolbar(&self) -> &[usize] {
+    /// The entries of the toolbar.
+    pub(crate) fn toolbar(&self) -> &[CheckedMenuEntry] {
         &self.toolbar
     }
 
-    /// The actions of the context menu, indices in `CheckedApp::actions`.
-    pub(crate) fn context_menu(&self) -> &[usize] {
+    /// The entries of the context menu.
+    pub(crate) fn context_menu(&self) -> &[CheckedMenuEntry] {
         &self.context_menu
     }
 

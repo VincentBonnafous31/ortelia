@@ -2,22 +2,25 @@
 //! entries of a context menu, and the keyboard shortcuts.
 //!
 //! Drawing only: the entries, whether they apply and the texts of their shortcuts come from the
-//! presentation (`AppState::toolbar`, `context_menu`, `shortcuts`); a click or a shortcut gives
-//! the identifier of the action, which the caller turns into `Intent::Action` of its view.
+//! presentation (`AppState::toolbar`, `context_menu`, `shortcuts`), drawn by `menu::draw_entries`;
+//! a click gives the intent of its entry, a shortcut the identifier of its action, which the caller
+//! turns into `Intent::Action` of its view.
 
 use egui::{Key, KeyboardShortcut, Modifiers};
-use ortelia_presentation::{ActionItem, AppState, Shortcut, ShortcutKey};
+use ortelia_presentation::{AppState, Intent, MenuNode, Shortcut, ShortcutKey};
+
+use crate::menu::{self, Place};
 
 /// What a widget of rows needs to draw the actions of its view, for one frame.
 pub(crate) struct ViewActions<'a> {
-    /// The buttons of the toolbar, in their order; empty for a tree.
-    pub(crate) toolbar: Vec<ActionItem<'a>>,
+    /// The entries of the toolbar, in their order; empty for a tree.
+    pub(crate) toolbar: Vec<MenuNode<'a>>,
     /// The state and the view, for the entries of the context menu: asked only for a right click,
     /// or while a menu is open, not for each row at each frame.
     state: &'a AppState,
     view: &'a str,
-    /// The actions chosen in this frame, by their identifier.
-    pub(crate) chosen: Vec<String>,
+    /// The intents of the entries chosen in this frame.
+    pub(crate) chosen: Vec<Intent>,
 }
 
 impl<'a> ViewActions<'a> {
@@ -31,18 +34,11 @@ impl<'a> ViewActions<'a> {
         }
     }
 
-    /// Draws the buttons of the toolbar: greyed out when their action does not apply, the
-    /// shortcut in the tooltip.
+    /// Draws the entries of the toolbar: a button greyed out when its action does not apply, the
+    /// shortcut in the tooltip; a drop-down button for a menu. A separator after them, before the
+    /// filter.
     pub(crate) fn draw_toolbar(&mut self, ui: &mut egui::Ui) {
-        for item in &self.toolbar {
-            let mut response = ui.add_enabled(item.enabled, egui::Button::new(item.label));
-            if let Some(shortcut) = item.shortcut {
-                response = response.on_hover_text(shortcut);
-            }
-            if response.clicked() {
-                self.chosen.push(item.action.to_owned());
-            }
-        }
+        menu::draw_entries(ui, &self.toolbar, Place::Toolbar, &mut self.chosen);
         if !self.toolbar.is_empty() {
             ui.separator();
         }
@@ -69,21 +65,12 @@ impl<'a> ViewActions<'a> {
         if !right_clicked && !response.context_menu_opened() {
             return false;
         }
-        let items = self.state.context_menu(self.view, row);
-        if items.is_empty() {
+        let entries = self.state.context_menu(self.view, row);
+        if entries.is_empty() {
             return right_clicked;
         }
         response.context_menu(|ui| {
-            for item in &items {
-                let mut button = egui::Button::new(item.label);
-                if let Some(shortcut) = item.shortcut {
-                    button = button.shortcut_text(shortcut);
-                }
-                if ui.add(button).clicked() {
-                    self.chosen.push(item.action.to_owned());
-                    ui.close();
-                }
-            }
+            menu::draw_entries(ui, &entries, Place::Menu, &mut self.chosen);
         });
         right_clicked
     }

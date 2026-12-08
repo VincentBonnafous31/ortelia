@@ -361,9 +361,11 @@ impl ToUserMessage for ConfigError {
             ConfigError::InvalidShortcut { action, shortcut } => m("config-invalid-shortcut")
                 .text("action", action)
                 .text("shortcut", shortcut),
-            ConfigError::ReservedShortcut { action, shortcut } => m("config-reserved-shortcut")
-                .text("action", action)
-                .text("shortcut", shortcut),
+            ConfigError::WindowShortcutTaken { shortcut, actions } => {
+                m("config-window-shortcut-taken")
+                    .text("shortcut", shortcut)
+                    .list("actions", actions)
+            }
             ConfigError::UnknownAction { view, action } => m("config-unknown-action")
                 .text("view", view)
                 .text("action", action),
@@ -371,6 +373,27 @@ impl ToUserMessage for ConfigError {
                 m("config-duplicate-widget-action")
                     .text("view", view)
                     .text("action", action)
+            }
+            ConfigError::EmptyMenu { view, label } => m("config-empty-menu")
+                .text("view", view)
+                .text("label", label),
+            ConfigError::LanguagesOutsideMenu { view } => {
+                m("config-languages-outside-menu").text("view", view)
+            }
+            ConfigError::MenuBarUnknownAction { action } => {
+                m("config-menu-bar-unknown-action").text("action", action)
+            }
+            ConfigError::MenuBarDuplicateAction { action } => {
+                m("config-menu-bar-duplicate-action").text("action", action)
+            }
+            ConfigError::MenuBarEmptyMenu { label } => {
+                m("config-menu-bar-empty-menu").text("label", label)
+            }
+            ConfigError::MenuBarNotMenu { entry } => {
+                m("config-menu-bar-not-menu").text("entry", *entry)
+            }
+            ConfigError::MenuBarWidgetAction { action } => {
+                m("config-menu-bar-widget-action").text("action", action)
             }
             ConfigError::TableActionMismatch { view, action } => m("config-table-action-mismatch")
                 .text("view", view)
@@ -720,9 +743,9 @@ pub fn samples() -> Vec<UserMessage> {
             action: s("supprimer-personne"),
             shortcut: s("Suppr"),
         },
-        ConfigError::ReservedShortcut {
-            action: s("ajouter-personne"),
+        ConfigError::WindowShortcutTaken {
             shortcut: s("Ctrl+S"),
+            actions: vec![s("enregistrer"), s("ajouter-personne")],
         },
         ConfigError::UnknownAction {
             view: s("personnes"),
@@ -730,6 +753,24 @@ pub fn samples() -> Vec<UserMessage> {
         },
         ConfigError::DuplicateWidgetAction {
             view: s("arbre"),
+            action: s("supprimer-personne"),
+        },
+        ConfigError::EmptyMenu {
+            view: s("personnes"),
+            label: s("menu.plus"),
+        },
+        ConfigError::LanguagesOutsideMenu { view: s("arbre") },
+        ConfigError::MenuBarUnknownAction {
+            action: s("enregistrer"),
+        },
+        ConfigError::MenuBarDuplicateAction {
+            action: s("quitter"),
+        },
+        ConfigError::MenuBarEmptyMenu {
+            label: s("menu.fichier"),
+        },
+        ConfigError::MenuBarNotMenu { entry: "Item" },
+        ConfigError::MenuBarWidgetAction {
             action: s("supprimer-personne"),
         },
         ConfigError::TableActionMismatch {

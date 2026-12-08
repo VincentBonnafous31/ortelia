@@ -7,7 +7,7 @@ use serde_json::json;
 use super::*;
 use crate::test_support::{
     annuaire, click, click_with, directory_copy, directory_edited, form, open_dir, open_example,
-    remove_labels, row_of, selected_names,
+    outline, remove_labels, row_of, selected_names,
 };
 use crate::tree::tests::{labels as tree_labels, row as tree_row, tree, tree_intent};
 use crate::{AttrId, FormIntent, MainContent, TableIntent, TreeIntent, ViewRef};
@@ -120,12 +120,17 @@ fn shown(state: &AppState) -> Option<String> {
     form(state, FORM).object().map(|obj| name(state, obj))
 }
 
-/// The labels of the entries, and whether each one is enabled.
-fn entries(items: &[ActionItem<'_>]) -> Vec<(String, bool)> {
+/// The labels of the entries of actions, submenus included, and whether each one is enabled.
+fn entries(nodes: &[MenuNode<'_>]) -> Vec<(String, bool)> {
+    let mut items = Vec::new();
+    for node in nodes {
+        match node {
+            MenuNode::Item { label, enabled, .. } => items.push(((*label).to_owned(), *enabled)),
+            MenuNode::Menu { entries: inner, .. } => items.extend(entries(inner)),
+            MenuNode::Separator | MenuNode::Language { .. } => {}
+        }
+    }
     items
-        .iter()
-        .map(|item| (item.label.to_owned(), item.enabled))
-        .collect()
 }
 
 /// Whether the action `action` applies in the view `view`, as its button or its menu entry says.
@@ -135,9 +140,10 @@ fn applies(state: &AppState, view: &str, action: &str) -> bool {
     } else {
         state.context_menu(view, None)
     };
+    let intent = Intent::action(view, action);
     items
         .iter()
-        .any(|item| item.action == action && item.enabled)
+        .any(|node| matches!(node, MenuNode::Item { intent: i, enabled: true, .. } if *i == intent))
 }
 
 /// Sorts the table by `nom` alone, ascending.
@@ -205,7 +211,8 @@ fn with_tree_action(action: serde_json::Value) -> AppState {
     let dir = directory_edited(|app| {
         let id = action["id"].clone();
         app["actions"].as_array_mut().expect("actions").push(action);
-        app["window"]["content"]["children"][0]["widget"]["contextMenu"] = json!([id]);
+        app["window"]["content"]["children"][0]["widget"]["contextMenu"] =
+            json!([{ "_type_": "Item", "action": id }]);
     });
     let state = open_dir(&dir);
     // The folder is only read at the opening.
@@ -330,7 +337,10 @@ fn missing_label_of_an_action() {
     let state = open_dir(&dir);
     let missing = &state.app.as_ref().expect("app").missing_labels;
     assert_eq!(missing, &["action.supprimer-personne"]);
-    assert_eq!(state.toolbar(TABLE)[1].label, "#action.supprimer-personne#");
+    assert_eq!(
+        entries(&state.toolbar(TABLE))[1].0,
+        "#action.supprimer-personne#"
+    );
 }
 
 /// An action that no widget proposes has no label looked up: its missing label is not
@@ -386,7 +396,7 @@ fn shortcuts_of_a_view() {
     click(&mut state, TABLE, "Dupont");
     dispatch(&mut state, Intent::SetLanguage("en".to_owned()));
     let menu = state.context_menu(TABLE, Some(row_of(&state, TABLE, "Dupont")));
-    assert_eq!(menu[1].shortcut, Some("Delete"));
+    assert_eq!(outline(&menu)[1], "Delete (Delete)");
 }
 
 // --- Creation ---
@@ -863,17 +873,9 @@ fn context_click_on_a_row_selected() {
 fn context_menu_of_the_table() {
     let state = open_example();
     let row = row_of(&state, TABLE, "Dupont");
-    let menu: Vec<(&str, Option<&str>)> = state
-        .context_menu(TABLE, Some(row))
-        .iter()
-        .map(|item| (item.label, item.shortcut))
-        .collect();
     assert_eq!(
-        menu,
-        [
-            ("Ajouter une personne", Some("Ctrl+N")),
-            ("Supprimer", Some("Suppr"))
-        ]
+        outline(&state.context_menu(TABLE, Some(row))),
+        ["Ajouter une personne (Ctrl+N)", "Supprimer (Suppr)"]
     );
     // Outside the rows, without selection: only the creation.
     let menu = state.context_menu(TABLE, None);

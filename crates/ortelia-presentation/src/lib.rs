@@ -18,6 +18,7 @@ pub mod grid;
 pub mod labels;
 mod language;
 pub mod layout;
+mod menu;
 mod object_icon;
 mod object_label;
 mod selection;
@@ -28,6 +29,7 @@ mod texts;
 pub mod tree;
 mod validation;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use ortelia_config::{MAX_WINDOW_SIZE, MIN_WINDOW_SIZE};
@@ -35,7 +37,7 @@ use ortelia_model::message::{ToUserMessage, UserMessage};
 use ortelia_model::metamodel::Model;
 use ortelia_service::app::{AppContext, OpenError, SaveError, SourceError, SourceStatus};
 
-pub use actions::{ActionItem, ActionShortcut};
+pub use actions::ActionShortcut;
 pub use broker::{Event, EventKind};
 pub use form::{
     Banner, CalendarDay, CalendarViewModel, CellProblems, FieldCell, FieldKind, FieldValue,
@@ -45,6 +47,7 @@ pub use form::{
 pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};
 pub use layout::{LayoutNode, SplitNode, ViewNode};
+pub use menu::{MenuNode, WindowShortcut};
 // Re-exported, so that the user interfaces need not depend on `ortelia-config` nor on
 // `ortelia-model`.
 pub use object_icon::ObjectIcon;
@@ -87,8 +90,6 @@ pub(crate) fn object_at_path(
 const DEFAULT_TITLE: &str = "Ortelia";
 /// The initial size of the window, when `app.json` does not give it.
 const DEFAULT_SIZE: (f32, f32) = (1000.0, 700.0);
-/// The keyboard shortcut of « Enregistrer », as the menu shows it.
-const SAVE_SHORTCUT: &str = "Ctrl+S";
 /// The number of lines a dialog shows at most; then, the number of the others.
 const MAX_DIALOG_LINES: usize = 20;
 /// The number of problems the dialog of the validation errors shows at most.
@@ -206,10 +207,10 @@ pub enum Intent {
     /// Closes the window, and ends the program, without question nor writing: the button of the
     /// dialog of an opening that failed, and Ne pas enregistrer of that of the unsaved changes.
     Quit,
-    /// Writes the sources modified since they were read or last written (« Fichier >
-    /// Enregistrer », Ctrl+S).
+    /// Writes the sources modified since they were read or last written: the action `SaveAll`
+    /// (« Fichier > Enregistrer », Ctrl+S in the default menu bar).
     Save,
-    /// The user asks to close the window (its close button, « Fichier > Quitter »): closed at
+    /// The user asks to close the window (its close button, the action `Quit`): closed at
     /// once without unsaved changes, else after the dialog of the unsaved changes.
     RequestClose,
     /// The answer Enregistrer of the dialog of the unsaved changes: save, then close if all the
@@ -279,47 +280,6 @@ pub struct WindowViewModel {
     /// Initial size, in points.
     pub width: f32,
     pub height: f32,
-}
-
-/// The menu bar of the window: the menu « Fichier », then the menu « Affichage » and its
-/// submenu « Langue ».
-#[derive(Debug, Clone, PartialEq)]
-pub struct MenuViewModel<'a> {
-    /// The title of the menu « Fichier ».
-    pub file: &'a str,
-    /// Its entries, from top to bottom: « Enregistrer », « Quitter ».
-    pub file_entries: Vec<MenuEntry<'a>>,
-    /// The title of the menu « Affichage ».
-    pub view: &'a str,
-    /// The title of the submenu « Langue ».
-    pub language: &'a str,
-    /// `false` with a single language: the submenu is greyed out.
-    pub enabled: bool,
-    /// One entry per language of `languages`, in their order.
-    pub items: Vec<LanguageItem<'a>>,
-}
-
-/// An entry of a menu: its text, the text of its keyboard shortcut, whether it can be chosen,
-/// and the intent of a click.
-#[derive(Debug, Clone, PartialEq)]
-pub struct MenuEntry<'a> {
-    pub text: &'a str,
-    /// `Ctrl+S`: the same in both languages.
-    pub shortcut: Option<&'static str>,
-    /// `false`: greyed out, and its shortcut does nothing.
-    pub enabled: bool,
-    pub intent: Intent,
-}
-
-/// An entry of the submenu « Langue ».
-#[derive(Debug, Clone, PartialEq)]
-pub struct LanguageItem<'a> {
-    /// The code of the language, for [`Intent::SetLanguage`].
-    pub code: &'a str,
-    /// Its name in that language itself: `Français`, `English`.
-    pub name: String,
-    /// `true` for the current language.
-    pub selected: bool,
 }
 
 /// What the main window shows.
@@ -451,8 +411,13 @@ struct OpenedApp {
     /// The revision of the document at which `modified` was last computed false: the journal is
     /// read again only for a new revision.
     checked_at: u64,
-    /// The actions of `app.json`, by their index in `CheckedApp::actions`, with their texts.
+    /// The actions of `app.json`, by their index in `CheckedApp::actions`, then those of the
+    /// default menu bar, with their texts.
     actions: Vec<actions::Action>,
+    /// The entries of the menu bar: declared, or the default ones.
+    menu_bar: Vec<ortelia_config::CheckedMenuEntry>,
+    /// The texts of the labels of the declared menus in the current language, by key.
+    menu_labels: HashMap<String, String>,
     /// The validation problems of the document, at its current revision.
     validation: ValidationState,
 }
@@ -653,7 +618,8 @@ impl AppState {
         let mut lookup = LabelLookup::new(&app.labels, model, &initial.language);
         let layout = LayoutNode::build(app, &app.window.content, model, &mut lookup);
         let title = window_title(app, &mut lookup);
-        let actions = actions::Action::all(app, &mut lookup);
+        let (actions, menu_bar) = actions::Action::all(app, &mut lookup);
+        let menu_labels = menu::menu_labels(app, &mut lookup);
         check_constraint_messages(model, &mut lookup);
         let missing_labels = lookup.missing().to_vec();
 
@@ -681,6 +647,8 @@ impl AppState {
             modified: false,
             checked_at: 0,
             actions,
+            menu_bar,
+            menu_labels,
             validation,
         };
         let mut state = AppState::new(window, Some(opened), None, text_language);
@@ -807,43 +775,6 @@ impl AppState {
     /// The fixed texts of Ortelia, in the current language.
     pub fn texts(&self) -> &UiTexts {
         &self.texts
-    }
-
-    /// The menu bar; `None` without application: no menu bar.
-    pub fn menu(&self) -> Option<MenuViewModel<'_>> {
-        let app = self.app.as_ref()?;
-        let languages = &app.context.app().languages;
-        let texts = &self.texts;
-        Some(MenuViewModel {
-            file: &texts.menu_file,
-            file_entries: vec![
-                MenuEntry {
-                    text: &texts.button_save,
-                    shortcut: Some(SAVE_SHORTCUT),
-                    // Not over a dialog, where Save does nothing: its shortcut is then left
-                    // alone.
-                    enabled: app.modified && !self.dialog_shown(),
-                    intent: Intent::Save,
-                },
-                MenuEntry {
-                    text: &texts.button_quit,
-                    shortcut: None,
-                    enabled: true,
-                    intent: Intent::RequestClose,
-                },
-            ],
-            view: &self.texts.menu_view,
-            language: &self.texts.menu_language,
-            enabled: languages.len() > 1,
-            items: languages
-                .iter()
-                .map(|code| LanguageItem {
-                    code,
-                    name: language::name(code),
-                    selected: *code == app.language,
-                })
-                .collect(),
-        })
     }
 
     /// The user interface only gets a shared reference: like a `const&` in C++, it cannot
@@ -1337,7 +1268,8 @@ impl AppState {
             .layout
             .relabel(app, model, opened.context.document().store(), &mut lookup);
         opened.title = window_title(app, &mut lookup);
-        actions::Action::relabel(&mut opened.actions, app, &mut lookup);
+        actions::Action::relabel(&mut opened.actions, app, &opened.menu_bar, &mut lookup);
+        opened.menu_labels = menu::menu_labels(app, &mut lookup);
         check_constraint_messages(model, &mut lookup);
         // The missing labels of the new language replace those of the previous one.
         opened.missing_labels = lookup.missing().to_vec();

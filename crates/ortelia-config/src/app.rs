@@ -11,7 +11,7 @@ use crate::icon::{IconDef, IconSectionDef};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.16";
+pub const APP_FORMAT_VERSION: &str = "0.17";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -56,8 +56,8 @@ pub struct AppFile {
     /// receives some (`receive`).
     #[serde(default)]
     pub channels: Vec<ChannelDef>,
-    /// The actions that the widgets propose, in their toolbar or their context menu: create an
-    /// object, delete the selected objects.
+    /// The actions that the menus propose, in the menu bar, the toolbar of a table or a context
+    /// menu: create an object, delete the selected objects, save, quit.
     #[serde(default)]
     pub actions: Vec<ActionDef>,
     /// How the objects of a class are presented: their label, their table, their form, their
@@ -68,11 +68,12 @@ pub struct AppFile {
     pub window: WindowDef,
 }
 
-/// An action, chosen by `_type_`: defined once, cited by the widgets that propose it.
+/// An action, chosen by `_type_`: defined once, cited by the entries of the menus that propose
+/// it.
 //
 // Each variant repeats `id`, `label` and `shortcut` rather than sharing a flattened struct:
 // serde cannot combine `#[serde(flatten)]` with `deny_unknown_fields`. Like a sealed interface
-// in Java implemented by two records, with the common accessors below.
+// in Java implemented by several records, with the common accessors below.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(tag = "_type_", deny_unknown_fields)]
@@ -81,6 +82,10 @@ pub enum ActionDef {
     Create(CreateActionDef),
     /// Deletes the selected objects, with their content.
     Delete(DeleteActionDef),
+    /// Saves the sources modified since they were read or last saved.
+    SaveAll(WindowActionDef),
+    /// Asks to close the window, after the question of the unsaved changes if there are some.
+    Quit(WindowActionDef),
 }
 
 impl ActionDef {
@@ -88,13 +93,17 @@ impl ActionDef {
         match self {
             ActionDef::Create(action) => &action.id,
             ActionDef::Delete(action) => &action.id,
+            ActionDef::SaveAll(action) | ActionDef::Quit(action) => &action.id,
         }
     }
 
-    pub fn label(&self) -> &str {
+    /// The key of its label; `None` for an action of the window without one, shown by a text of
+    /// Ortelia.
+    pub fn label(&self) -> Option<&str> {
         match self {
-            ActionDef::Create(action) => &action.label,
-            ActionDef::Delete(action) => &action.label,
+            ActionDef::Create(action) => Some(&action.label),
+            ActionDef::Delete(action) => Some(&action.label),
+            ActionDef::SaveAll(action) | ActionDef::Quit(action) => action.label.as_deref(),
         }
     }
 
@@ -102,9 +111,85 @@ impl ActionDef {
         match self {
             ActionDef::Create(action) => action.shortcut.as_deref(),
             ActionDef::Delete(action) => action.shortcut.as_deref(),
+            ActionDef::SaveAll(action) | ActionDef::Quit(action) => action.shortcut.as_deref(),
         }
     }
 }
+
+/// An action of the window: it needs no selection, and may be cited by any menu.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct WindowActionDef {
+    /// The identifier of the action, unique among the actions, cited by the menus.
+    pub id: String,
+    /// The key of the label of the action (in `labels`). By default, the text of Ortelia:
+    /// « Enregistrer » or « Quitter », in the current language.
+    #[serde(default)]
+    pub label: Option<String>,
+    /// The keyboard shortcut, as for the other actions. It acts wherever the focus is, and no
+    /// other action may have it.
+    #[serde(default)]
+    pub shortcut: Option<String>,
+}
+
+/// An entry of a menu, chosen by `_type_`: in the menu bar, the toolbar of a table, a context
+/// menu.
+//
+// Recursive through the `Vec` of `MenuDef`, like `Content` through the children of a split.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(tag = "_type_", deny_unknown_fields)]
+pub enum MenuEntryDef {
+    /// A menu: a submenu in a menu, a drop-down button in a toolbar.
+    Menu(MenuDef),
+    /// An action: its label and its shortcut are those of the action.
+    Item(ItemDef),
+    /// A line between the entries around it.
+    Separator(NoKeys),
+    /// One entry per language of `languages`, the current one marked. Only in a menu.
+    Languages(NoKeys),
+}
+
+impl MenuEntryDef {
+    /// The keys of the labels of the menus of `entries`, submenus included.
+    pub fn label_keys(entries: &[MenuEntryDef]) -> Vec<&str> {
+        let mut keys = Vec::new();
+        for entry in entries {
+            if let MenuEntryDef::Menu(menu) = entry {
+                keys.push(menu.label.as_str());
+                keys.extend(MenuEntryDef::label_keys(&menu.entries));
+            }
+        }
+        keys
+    }
+}
+
+/// A menu and its entries.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct MenuDef {
+    /// The key of its label (in `labels`).
+    pub label: String,
+    /// Its entries, from top to bottom: at least one.
+    pub entries: Vec<MenuEntryDef>,
+}
+
+/// The entry of an action.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ItemDef {
+    /// The identifier of an action of `actions`.
+    pub action: String,
+}
+
+/// An entry without keys.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct NoKeys {}
 
 /// An action that creates an empty object of a class in a containment reference. In a table,
 /// the reference is the list of the table; in a tree, the one of the selected object.
@@ -397,6 +482,11 @@ pub struct WindowDef {
     /// The initial height, in points (200 to 10000).
     #[serde(default)]
     pub height: Option<u32>,
+    /// The menu bar: menus only, at the first level. By default, the menu « Fichier »
+    /// (Enregistrer, Ctrl+S; Quitter) and the menu « Affichage » (Langue), with the texts of
+    /// Ortelia.
+    #[serde(default)]
+    pub menu: Option<Vec<MenuEntryDef>>,
     pub content: Content,
 }
 
@@ -504,16 +594,16 @@ impl Widget {
         }
     }
 
-    /// The actions of the toolbar of the widget: only a table has one.
-    pub fn toolbar(&self) -> &[String] {
+    /// The entries of the toolbar of the widget: only a table has one.
+    pub fn toolbar(&self) -> &[MenuEntryDef] {
         match self {
             Widget::Table(table) => &table.toolbar,
             Widget::Tree(_) | Widget::Empty(_) | Widget::Form(_) => &[],
         }
     }
 
-    /// The actions of the context menu of the widget: a table or a tree.
-    pub fn context_menu(&self) -> &[String] {
+    /// The entries of the context menu of the widget: a table or a tree.
+    pub fn context_menu(&self) -> &[MenuEntryDef] {
         match self {
             Widget::Table(table) => &table.context_menu,
             Widget::Tree(tree) => &tree.context_menu,
@@ -537,14 +627,14 @@ pub struct TableWidget {
     /// The channels whose selections the table receives, sent by other widgets.
     #[serde(default)]
     pub receive: Vec<String>,
-    /// The actions shown as buttons above the table, on the line of its filter: identifiers of
-    /// `actions`.
+    /// The entries shown above the table, on the line of its filter: a button per action, a
+    /// drop-down button per menu, a line per separator.
     #[serde(default)]
-    pub toolbar: Vec<String>,
-    /// The actions of the menu opened by a right click: identifiers of `actions`. The menu shows
-    /// those that apply to the selection.
+    pub toolbar: Vec<MenuEntryDef>,
+    /// The entries of the menu opened by a right click. The menu shows the actions that apply
+    /// to the selection.
     #[serde(default, rename = "contextMenu")]
-    pub context_menu: Vec<String>,
+    pub context_menu: Vec<MenuEntryDef>,
 }
 
 /// A tree of the objects, from a start object, along the containment: the children of an
@@ -566,10 +656,10 @@ pub struct TreeWidget {
     /// The channels whose selections the tree receives, sent by other widgets.
     #[serde(default)]
     pub receive: Vec<String>,
-    /// The actions of the menu opened by a right click: identifiers of `actions`. The menu shows
-    /// those that apply to the selection.
+    /// The entries of the menu opened by a right click. The menu shows the actions that apply
+    /// to the selection.
     #[serde(default)]
-    pub context_menu: Vec<String>,
+    pub context_menu: Vec<MenuEntryDef>,
 }
 
 /// The options of an empty view: none.
@@ -891,12 +981,31 @@ pub enum ConfigError {
     },
     /// The shortcut of an action cannot be read.
     InvalidShortcut { action: String, shortcut: String },
-    /// The shortcut of an action is taken by Ortelia.
-    ReservedShortcut { action: String, shortcut: String },
+    /// The shortcut of an action of the window is that of other actions too: `actions` names
+    /// them all, in the order of `actions`; `SaveAll` stands for the default menu bar.
+    WindowShortcutTaken {
+        shortcut: String,
+        actions: Vec<String>,
+    },
     /// The widget of a view names an action not declared in `actions`.
     UnknownAction { view: String, action: String },
-    /// The toolbar or the context menu of a widget names an action twice.
+    /// The toolbar or the context menu of a widget names an action twice in the same list of
+    /// entries.
     DuplicateWidgetAction { view: String, action: String },
+    /// A menu of the toolbar or of the context menu of a widget has no entry.
+    EmptyMenu { view: String, label: String },
+    /// An entry `Languages` of the toolbar or of the context menu of a widget is not in a menu.
+    LanguagesOutsideMenu { view: String },
+    /// The menu bar names an action not declared in `actions`.
+    MenuBarUnknownAction { action: String },
+    /// The menu bar names an action twice in the same list of entries.
+    MenuBarDuplicateAction { action: String },
+    /// A menu of the menu bar has no entry.
+    MenuBarEmptyMenu { label: String },
+    /// An entry of the first level of the menu bar is not a menu: `entry` is its kind.
+    MenuBarNotMenu { entry: &'static str },
+    /// The menu bar names an action that needs the selection of a widget.
+    MenuBarWidgetAction { action: String },
     /// An action proposed by a table could never apply to its list.
     TableActionMismatch { view: String, action: String },
     /// A creation proposed by a tree creates in a reference that the tree does not show.
@@ -1334,9 +1443,10 @@ impl fmt::Display for ConfigError {
                 "action `{action}`: invalid shortcut `{shortcut}` (expected `Ctrl`, `Shift`, \
                  `Alt` in this order, then a key, separated by `+`)"
             ),
-            ConfigError::ReservedShortcut { action, shortcut } => write!(
+            ConfigError::WindowShortcutTaken { shortcut, actions } => write!(
                 f,
-                "action `{action}`: shortcut `{shortcut}` is taken by Ortelia"
+                "shortcut `{shortcut}` of an action of the window is shared by the actions {}",
+                quoted_list(actions)
             ),
             ConfigError::UnknownAction { view, action } => {
                 write!(f, "view `{view}`: no action `{action}` in `actions`")
@@ -1344,6 +1454,32 @@ impl fmt::Display for ConfigError {
             ConfigError::DuplicateWidgetAction { view, action } => write!(
                 f,
                 "view `{view}`: the action `{action}` is cited twice in the same list"
+            ),
+            ConfigError::EmptyMenu { view, label } => {
+                write!(f, "view `{view}`: the menu `{label}` has no entry")
+            }
+            ConfigError::LanguagesOutsideMenu { view } => write!(
+                f,
+                "view `{view}`: an entry `Languages` must be placed in a menu"
+            ),
+            ConfigError::MenuBarUnknownAction { action } => {
+                write!(f, "menu bar: no action `{action}` in `actions`")
+            }
+            ConfigError::MenuBarDuplicateAction { action } => write!(
+                f,
+                "menu bar: the action `{action}` is cited twice in the same list"
+            ),
+            ConfigError::MenuBarEmptyMenu { label } => {
+                write!(f, "menu bar: the menu `{label}` has no entry")
+            }
+            ConfigError::MenuBarNotMenu { entry } => write!(
+                f,
+                "menu bar: an entry `{entry}` is at its first level, where only menus are allowed"
+            ),
+            ConfigError::MenuBarWidgetAction { action } => write!(
+                f,
+                "menu bar: the action `{action}` needs the selection of a widget, and cannot be \
+                 in the menu bar"
             ),
             ConfigError::TableActionMismatch { view, action } => write!(
                 f,
@@ -1363,3 +1499,9 @@ impl fmt::Display for ConfigError {
 }
 
 impl std::error::Error for ConfigError {}
+
+/// Names for the log: `` `a`, `b` ``.
+fn quoted_list(names: &[String]) -> String {
+    let quoted: Vec<String> = names.iter().map(|name| format!("`{name}`")).collect();
+    quoted.join(", ")
+}

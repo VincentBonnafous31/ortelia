@@ -212,12 +212,22 @@ fn draw_main_window(
     let mut intents = Vec::new();
     // The top and bottom panels are added before the central panel, which takes the remaining
     // space. No menu bar without application.
-    // The shortcuts of the actions before Ctrl+S: a Ctrl+Shift+S declared is not taken by Save,
-    // whose reading ignores the Shift in excess.
-    intents.extend(action_shortcuts(ui.ctx(), state));
-    if let Some(menu) = state.menu() {
-        intents.extend(menu::shortcut_intent(ui.ctx(), &menu));
-        intents.extend(menu::draw_menu_bar(ui, &menu));
+    // The shortcuts of the window first, which act wherever the focus is, then those of the
+    // focused view: a key is consumed once. The window reads its shortcuts exactly, so a
+    // Ctrl+Shift+N of the window is not taken by a Ctrl+N of the view, which ignores the Shift in
+    // excess, and a Ctrl+Shift+S of the view is left to it by a Ctrl+S of the window. Nothing to
+    // look for in most frames: no key pressed.
+    let key_pressed = ui.ctx().input(|i| {
+        i.events
+            .iter()
+            .any(|e| matches!(e, egui::Event::Key { pressed: true, .. }))
+    });
+    if key_pressed {
+        intents.extend(menu::window_shortcut_intents(ui.ctx(), state));
+        intents.extend(action_shortcuts(ui.ctx(), state));
+    }
+    if let Some(menus) = state.menu_bar() {
+        intents.extend(menu::draw_menu_bar(ui, &menus));
     }
     // No status bar without warning nor validation error.
     let (warnings, errors) = (state.status_bar(), state.validation_count());
@@ -249,15 +259,6 @@ fn action_shortcuts(ctx: &egui::Context, state: &AppState) -> Vec<Intent> {
         return Vec::new();
     };
     if state.dialog().is_some() {
-        return Vec::new();
-    }
-    // Nothing to look for in most frames: no key pressed.
-    let key_pressed = ctx.input(|i| {
-        i.events
-            .iter()
-            .any(|e| matches!(e, egui::Event::Key { pressed: true, .. }))
-    });
-    if !key_pressed {
         return Vec::new();
     }
     let focused = layout.views().into_iter().find(|view| {

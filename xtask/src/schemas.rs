@@ -167,8 +167,8 @@ mod tests {
         let variants = definitions["ActionDef"]["oneOf"]
             .as_array()
             .expect("ActionDef");
-        let [create, delete] = &variants[..] else {
-            panic!("two variants of ActionDef")
+        let [create, delete, save_all, quit] = &variants[..] else {
+            panic!("four variants of ActionDef")
         };
         assert_eq!(create["properties"]["_type_"]["const"], "Create");
         assert_eq!(delete["properties"]["_type_"]["const"], "Delete");
@@ -206,6 +206,13 @@ mod tests {
                 "{}",
                 properties["shortcut"]
             );
+        }
+        // The actions of the window: `id` only is required.
+        for (action, name) in [(save_all, "SaveAll"), (quit, "Quit")] {
+            assert_eq!(action["properties"]["_type_"]["const"], name);
+            assert_eq!(keys(action), ["_type_", "id", "label", "shortcut"]);
+            assert_eq!(action["required"], serde_json::json!(["_type_", "id"]));
+            assert_eq!(action["additionalProperties"], false);
         }
     }
 
@@ -319,10 +326,16 @@ mod tests {
             assert_eq!(properties["receive"]["type"], "array");
             assert_eq!(properties["receive"]["items"]["type"], "string");
             assert_eq!(properties["contextMenu"]["type"], "array");
-            assert_eq!(properties["contextMenu"]["items"]["type"], "string");
+            assert_eq!(
+                properties["contextMenu"]["items"]["$ref"],
+                "#/definitions/MenuEntryDef"
+            );
         }
         optional_of(&tree["properties"]["expandLevels"], "integer");
-        assert_eq!(table["properties"]["toolbar"]["items"]["type"], "string");
+        assert_eq!(
+            table["properties"]["toolbar"]["items"]["$ref"],
+            "#/definitions/MenuEntryDef"
+        );
         assert_eq!(keys(form), ["_type_", "class", "receive", "banner"]);
         optional_of(&form["properties"]["banner"], "boolean");
         assert_eq!(form["required"], serde_json::json!(["_type_"]));

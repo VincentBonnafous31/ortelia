@@ -1,68 +1,129 @@
-//! The menu bar of the window: the menu « Fichier », then the menu « Affichage » and its submenu
-//! « Langue ». Drawing only: the texts, the entries greyed out, the languages and the current one
-//! come from the presentation, and a click on an entry or a language becomes an intent.
+//! The menus of the window, as egui draws them: the menu bar, and the entries of the toolbar of a
+//! table and of the context menus (module `actions`), by one recursive function. Drawing only:
+//! the entries, their texts, whether they can be chosen and the intent of each come from the
+//! presentation (`MenuNode`); a click gives the intent of its entry.
 
-use egui::{Key, KeyboardShortcut, Modifiers};
-use ortelia_presentation::{Intent, MenuEntry, MenuViewModel};
+use egui::KeyboardShortcut;
+use ortelia_presentation::{AppState, Intent, MenuNode};
 
-/// The shortcut of « Enregistrer »: `COMMAND` is Ctrl under Windows and Linux.
-const SAVE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
+use crate::actions::keyboard_shortcut;
 
-/// Draws the menu bar in a top panel. To call before the other panels: egui gives each panel
-/// the space the earlier ones left.
-pub(crate) fn draw_menu_bar(ui: &mut egui::Ui, menu: &MenuViewModel<'_>) -> Vec<Intent> {
-    let mut intents = Vec::new();
-    egui::Panel::top("menu_bar").show(ui, |ui| {
-        egui::MenuBar::new().ui(ui, |ui| {
-            ui.menu_button(menu.file, |ui| {
-                for entry in &menu.file_entries {
-                    if draw_entry(ui, entry) {
-                        intents.push(entry.intent.clone());
+/// Where entries are drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Place {
+    /// In a menu (of the menu bar, a context menu, a submenu): an entry with the text of its
+    /// shortcut on its right, a submenu opened by a hover or a click, a horizontal separator.
+    Menu,
+    /// In the toolbar of a table: a button with its shortcut in the tooltip, a drop-down button
+    /// for a menu, a vertical separator.
+    Toolbar,
+}
+
+/// Draws `nodes` in `ui`, at any depth, and adds to `chosen` the intent of the entry clicked.
+/// A click in a menu closes the whole menu, its submenus with it.
+pub(crate) fn draw_entries(
+    ui: &mut egui::Ui,
+    nodes: &[MenuNode<'_>],
+    place: Place,
+    chosen: &mut Vec<Intent>,
+) {
+    for node in nodes {
+        match node {
+            MenuNode::Item {
+                label,
+                shortcut,
+                enabled,
+                intent,
+            } => {
+                let mut button = egui::Button::new(*label);
+                if place == Place::Menu
+                    && let Some(shortcut) = shortcut
+                {
+                    button = button.shortcut_text(*shortcut);
+                }
+                let mut response = ui.add_enabled(*enabled, button);
+                if place == Place::Toolbar
+                    && let Some(shortcut) = shortcut
+                {
+                    response = response.on_hover_text(*shortcut);
+                }
+                if response.clicked() {
+                    chosen.push(intent.clone());
+                    if place == Place::Menu {
                         ui.close();
                     }
                 }
-            });
-            ui.menu_button(menu.view, |ui| {
-                // Within a menu, `menu_button` gives a submenu, opened by a hover or a click.
-                ui.add_enabled_ui(menu.enabled, |ui| {
-                    ui.menu_button(menu.language, |ui| {
-                        for item in &menu.items {
-                            if ui.radio(item.selected, &item.name).clicked() {
-                                intents.push(Intent::SetLanguage(item.code.to_owned()));
-                                // Closes the whole menu, the submenu with it.
-                                ui.close();
-                            }
-                        }
+            }
+            MenuNode::Menu {
+                label,
+                enabled,
+                entries,
+            } => {
+                // Within a menu, `menu_button` gives a submenu; elsewhere (the menu bar, the
+                // toolbar), a button that opens a menu. The entries of either are in a menu.
+                ui.add_enabled_ui(*enabled, |ui| {
+                    ui.menu_button(*label, |ui| {
+                        draw_entries(ui, entries, Place::Menu, chosen);
                     });
                 });
-            });
+            }
+            // Vertical in the horizontal layout of the toolbar.
+            MenuNode::Separator => {
+                ui.separator();
+            }
+            MenuNode::Language {
+                name,
+                selected,
+                enabled,
+                intent,
+            } => {
+                let radio = egui::RadioButton::new(*selected, name.as_str());
+                if ui.add_enabled(*enabled, radio).clicked() {
+                    chosen.push(intent.clone());
+                    if place == Place::Menu {
+                        ui.close();
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Draws the menu bar in a top panel. To call before the other panels: egui gives each panel
+/// the space the earlier ones left.
+pub(crate) fn draw_menu_bar(ui: &mut egui::Ui, menus: &[MenuNode<'_>]) -> Vec<Intent> {
+    let mut intents = Vec::new();
+    egui::Panel::top("menu_bar").show(ui, |ui| {
+        egui::MenuBar::new().ui(ui, |ui| {
+            draw_entries(ui, menus, Place::Menu, &mut intents);
         });
     });
     intents
 }
 
-/// Draws an entry of a menu, greyed out if it is not enabled, with the text of its shortcut;
-/// `true` if it was clicked.
-fn draw_entry(ui: &mut egui::Ui, entry: &MenuEntry<'_>) -> bool {
-    let mut button = egui::Button::new(entry.text);
-    if let Some(shortcut) = entry.shortcut {
-        button = button.shortcut_text(shortcut);
-    }
-    ui.add_enabled(entry.enabled, button).clicked()
+/// The intents of the shortcuts of the actions of the window pressed in this frame, menu closed
+/// or not, wherever the focus is: those that the presentation gives, cited by an entry and
+/// applying. To read before those of the focused view. Not with Shift or Alt as well, which
+/// `consume_shortcut` would accept: Ctrl+Shift+S is not Ctrl+S. While a text field has the
+/// focus, the presentation gives only those with Ctrl or Alt.
+pub(crate) fn window_shortcut_intents(ctx: &egui::Context, state: &AppState) -> Vec<Intent> {
+    let shortcuts = state.window_shortcuts(ctx.egui_wants_keyboard_input());
+    ctx.input_mut(|input| {
+        shortcuts
+            .into_iter()
+            .filter(|s| keyboard_shortcut(s.shortcut).is_some_and(|k| consume_exact(input, &k)))
+            .map(|s| s.intent)
+            .collect()
+    })
 }
 
-/// The intent of a keyboard shortcut of the menu, menu closed or not: Ctrl+S gives that of
-/// « Enregistrer », only while it is enabled (otherwise the keys are left to the widgets). Not with
-/// Shift or Alt as well, which `consume_shortcut` would accept: Ctrl+Shift+S is not Save.
-pub(crate) fn shortcut_intent(ctx: &egui::Context, menu: &MenuViewModel<'_>) -> Option<Intent> {
-    let save = menu
-        .file_entries
-        .iter()
-        .find(|entry| entry.enabled && entry.intent == Intent::Save)?;
-    let pressed = ctx.input_mut(|input| {
-        !input.modifiers.shift && !input.modifiers.alt && input.consume_shortcut(&SAVE)
-    });
-    pressed.then(|| save.intent.clone())
+/// Consumes `shortcut` if it was pressed with its modifiers exactly, without Shift or Alt in
+/// excess.
+fn consume_exact(input: &mut egui::InputState, shortcut: &KeyboardShortcut) -> bool {
+    let wanted = shortcut.modifiers;
+    input.modifiers.shift == wanted.shift
+        && input.modifiers.alt == wanted.alt
+        && input.consume_shortcut(shortcut)
 }
 
 /// Follows the title of the native window: the title of the presentation is asked of the

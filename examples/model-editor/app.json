@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.16",
+  "formatVersion": "0.17",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "languages": ["fr", "en"],
@@ -114,7 +114,12 @@
         { "key": "action.nouvelle-reference", "text": "Nouvelle référence" },
         { "key": "action.nouvelle-contrainte", "text": "Nouvelle contrainte" },
         { "key": "action.nouveau-litteral", "text": "Nouveau littéral" },
-        { "key": "action.supprimer", "text": "Supprimer" }
+        { "key": "action.supprimer", "text": "Supprimer" },
+
+        { "key": "menu.fichier", "text": "Fichier" },
+        { "key": "menu.affichage", "text": "Affichage" },
+        { "key": "menu.langue", "text": "Langue" },
+        { "key": "menu.nouveau", "text": "Nouveau" }
       ]
     },
     {
@@ -226,7 +231,12 @@
         { "key": "action.nouvelle-reference", "text": "New reference" },
         { "key": "action.nouvelle-contrainte", "text": "New constraint" },
         { "key": "action.nouveau-litteral", "text": "New literal" },
-        { "key": "action.supprimer", "text": "Delete" }
+        { "key": "action.supprimer", "text": "Delete" },
+
+        { "key": "menu.fichier", "text": "File" },
+        { "key": "menu.affichage", "text": "View" },
+        { "key": "menu.langue", "text": "Language" },
+        { "key": "menu.nouveau", "text": "New" }
       ]
     }
   ],
@@ -340,7 +350,9 @@
       "_type_": "Delete",
       "id": "supprimer",
       "label": "action.supprimer"
-    }
+    },
+    { "_type_": "SaveAll", "id": "enregistrer", "shortcut": "Ctrl+S" },
+    { "_type_": "Quit", "id": "quitter" }
   ],
 
   "presentations": [
@@ -501,6 +513,28 @@
     "title": "editeur.titre",
     "width": 1000,
     "height": 700,
+    "menu": [
+      {
+        "_type_": "Menu",
+        "label": "menu.fichier",
+        "entries": [
+          { "_type_": "Item", "action": "enregistrer" },
+          { "_type_": "Separator" },
+          { "_type_": "Item", "action": "quitter" }
+        ]
+      },
+      {
+        "_type_": "Menu",
+        "label": "menu.affichage",
+        "entries": [
+          {
+            "_type_": "Menu",
+            "label": "menu.langue",
+            "entries": [ { "_type_": "Languages" } ]
+          }
+        ]
+      }
+    ],
     "content": {
       "_type_": "Split",
       "id": "general",
@@ -516,16 +550,23 @@
             "expandLevels": 3,
             "send": "selection",
             "contextMenu": [
-              "nouveau-package-du-modele",
-              "nouveau-sous-package",
-              "nouvelle-classe",
-              "nouvel-enumere",
-              "nouveau-type-de-donnee",
-              "nouvel-attribut",
-              "nouvelle-reference",
-              "nouvelle-contrainte",
-              "nouveau-litteral",
-              "supprimer"
+              {
+                "_type_": "Menu",
+                "label": "menu.nouveau",
+                "entries": [
+                  { "_type_": "Item", "action": "nouveau-package-du-modele" },
+                  { "_type_": "Item", "action": "nouveau-sous-package" },
+                  { "_type_": "Item", "action": "nouvelle-classe" },
+                  { "_type_": "Item", "action": "nouvel-enumere" },
+                  { "_type_": "Item", "action": "nouveau-type-de-donnee" },
+                  { "_type_": "Item", "action": "nouvel-attribut" },
+                  { "_type_": "Item", "action": "nouvelle-reference" },
+                  { "_type_": "Item", "action": "nouvelle-contrainte" },
+                  { "_type_": "Item", "action": "nouveau-litteral" }
+                ]
+              },
+              { "_type_": "Separator" },
+              { "_type_": "Item", "action": "supprimer" }
             ]
           }
         },

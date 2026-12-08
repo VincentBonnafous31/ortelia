@@ -942,3 +942,20 @@ fn validation_dialog_displayed() {
     harness.run();
     assert!(harness.query_by_label("Problèmes de validation").is_none());
 }
+
+/// The model editor opened from a copy of `examples` in a temporary folder (the places of
+/// `model-editor/` and `annuaire/annuaire.model.json` kept), its `app.json` changed by `edit`.
+pub(crate) fn model_editor_edited(
+    edit: impl FnOnce(&mut serde_json::Value),
+) -> (tempfile::TempDir, AppState) {
+    let dir = tempfile::tempdir().expect("temporary folder");
+    ortelia_service::copy_model_editor(&examples(), dir.path());
+    let path = dir.path().join("model-editor/app.json");
+    let mut app: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("JSON");
+    edit(&mut app);
+    std::fs::write(&path, serde_json::to_string_pretty(&app).expect("JSON")).expect("write");
+    let mut state = AppState::open(&path);
+    state.prepare();
+    (dir, state)
+}

@@ -1,6 +1,6 @@
 # Feuille de route — Application 2 « Éditeur de modèles »
 
-*2026-11-24, renumérotée le 2026-11-29 : le widget arbre passe à l'incrément 6 de l'annuaire, les contraintes à la fin ; renumérotée le 2026-11-30 (incréments 9 à 11) : le métamodèle décrit avec lui-même (incrément 7) et l'ajout et la suppression de personnes dans l'annuaire (incrément 8) passent avant ; redécoupée le 2026-12-02 (incréments 9 à 12) après l'essai d'un premier `app.json` de l'éditeur ; réordonnée le 2026-12-07 : la validation et les contraintes (incrément 11) passent avant les fichiers (incrément 12), et les contraintes s'écrivent avec les conditions structurées, sans langage d'expressions (l'essai S2 passe aux pistes). Proposé, à valider. Vue d'ensemble et principes : [`feuille-de-route.md`](feuille-de-route.md).*
+*2026-11-24, renumérotée le 2026-11-29 : le widget arbre passe à l'incrément 6 de l'annuaire, les contraintes à la fin ; renumérotée le 2026-11-30 (incréments 9 à 11) : le métamodèle décrit avec lui-même (incrément 7) et l'ajout et la suppression de personnes dans l'annuaire (incrément 8) passent avant ; redécoupée le 2026-12-02 (incréments 9 à 12) après l'essai d'un premier `app.json` de l'éditeur ; réordonnée le 2026-12-07 : la validation et les contraintes (incrément 11) passent avant les fichiers (incrément 12), et les contraintes s'écrivent avec les conditions structurées, sans langage d'expressions (l'essai S2 passe aux pistes) ; incrément 12 redécoupé le 2026-12-08 : il ne traitait qu'une source fichier, il pose maintenant la forme générique d'une source, les actions qui la pilotent et les menus qui les placent. Proposé, à valider. Vue d'ensemble et principes : [`feuille-de-route.md`](feuille-de-route.md).*
 
 Ses données sont des fichiers de modèle ; son modèle est le métamodèle (`examples/model-editor/metamodel.model.json`). Son `app.json` est écrit à la main (ou généré par Claude).
 
@@ -11,7 +11,7 @@ Ses données sont des fichiers de modèle ; son modèle est le métamodèle (`ex
 | 9 | Lisibilité de l'arbre et du formulaire (terminé) | icônes, au début du second changement (`docs/essais/icones.md`) |
 | 10 | Références non contenantes (terminé) | — |
 | 11 | Validation et contraintes (terminé) | — |
-| 12 | Fichiers | — |
+| 12 | Sources, menus et fichiers (en cours : `menus` fait) | boîte de choix de fichier, avant le changement `sources` (`docs/essais/boite-fichier.md`) |
 
 Le métamodèle se compile et lit les fichiers de modèle comme des données depuis l'incrément 7 (`feuille-de-route.md`).
 
@@ -135,10 +135,42 @@ L'incrément 11 est terminé.
 
 ---
 
-## Incrément 12 — Fichiers
+## Incrément 12 — Sources, menus et fichiers
 
-Contenu :
-- Nouveau / Ouvrir / Enregistrer sous : le fichier de données est choisi par l'utilisateur, et non plus fixé dans `app.json`.
-- Un objet créé reçoit ses valeurs par défaut (`defaultValue`) ; un nouveau modèle reçoit sa version de format.
+*Redécoupé le 2026-12-08. Prévu d'abord comme « Nouveau / Ouvrir / Enregistrer sous » pour l'unique fichier de l'éditeur, l'incrément ne traitait qu'une source fichier ; une exploration l'a élargi à la forme générique d'une source.*
 
-**Fini quand** : un modèle créé de zéro dans l'éditeur, sans diagnostic de validation, est utilisé tel quel par l'application 1 (boucle complète).
+Une application lit plusieurs sources, qui construisent chacune une branche de l'arbre du contexte (`architecture-couches.md`, § 9) : aujourd'hui des fichiers JSON, plus tard des fichiers XML, des fichiers d'un format propre lus par un plugin, des appels REST. Certaines sont en lecture seule, d'autres sont persistées : fichier réécrit, plus tard appel REST. L'incrément donne une forme générique à une source, et la forme d'actions aux opérations sur une source (créer, ouvrir, recharger, enregistrer), placées par `app.json` dans le menu principal, le bandeau d'une table ou le menu contextuel d'une table ou d'un arbre. Dans les termes d'EMF, une source joue le rôle d'une `Resource` et le contexte celui du `ResourceSet`, à ceci près que chaque source est greffée sur une branche d'un arbre unique.
+
+Décisions de l'exploration du 2026-12-08 :
+- **Sources décrites dans `app.json`, état montré par Ortelia.** L'état d'une source (emplacement courant ; nouvelle, chargée ou en échec ; modifiée) est gardé par l'exécution et montré par des moyens intégrés. Les sources comme objets du contexte, montrées par les vues ordinaires, viendront avec le mode design, où `app.json` deviendra lui-même des données.
+- **Une source par genre d'accès**, polymorphe par `_type_` : `File` (un fichier, de `format` `json`) est seul réalisé ; `Rest` et `Plugin` entreront dans le format avec leurs incréments, et la conception vérifie qu'ils s'y logeront (une source REST enregistrera par changements, que le journal du Document donne déjà). Le genre d'accès détermine les opérations possibles. `file` devient facultatif : c'est le fichier ouvert au démarrage ; sans lui, la source démarre vide. Une clé de libellé `label` nomme la source dans les boîtes.
+- **Opérations sur une source**, des actions polymorphes par `_type_` comme `Create` et `Delete` :
+
+  | Action | Effet | Désactivée si |
+  |---|---|---|
+  | `NewSource` | vide la branche ; pour la racine ou une référence simple, crée l'objet de tête avec ses valeurs par défaut ; la source n'a plus d'emplacement, et n'est pas modifiée tant qu'on n'y touche pas | source en lecture seule |
+  | `OpenSource` | boîte de choix filtrée par l'extension du format ; le fichier est lu dans un fragment, greffé seulement si la lecture réussit (sinon boîte d'erreur, branche intacte) ; l'emplacement devient le fichier choisi | — |
+  | `ReloadSource` | relit l'emplacement courant | source sans emplacement |
+  | `SaveSource` | écrit à l'emplacement ; sans emplacement, comme `SaveSourceAs` | source non modifiée, ou en lecture seule |
+  | `SaveSourceAs` | boîte de choix, écriture, nouvel emplacement | source en lecture seule |
+  | `SaveAll` | écrit les sources modifiées (l'actuel « Fichier > Enregistrer ») ; une source sans emplacement ouvre la boîte de choix | aucune source modifiée |
+  | `Quit` | ferme la fenêtre, après la boîte des modifications non enregistrées | — |
+
+  - la source visée est nommée par la clé `source` de l'action, ou déduite de la sélection du widget qui la cite (la source dont la branche contient l'objet sélectionné, ou que cet objet tient) ; `source` est obligatoire dans le menu principal ;
+  - Nouveau, Ouvrir et Recharger sur une source modifiée demandent d'abord, pour cette source, s'il faut l'enregistrer (Enregistrer, Ne pas enregistrer, Annuler) ;
+  - remplacer une branche rend non résolues les références vers ses anciens objets ; la nouvelle résolution à la fin de la transaction les raccroche si le nouveau contenu porte les mêmes identifiants ;
+  - l'emplacement courant de chaque source est retenu dans l'état de session et rouvert à l'ouverture suivante ; le `file` de `app.json` n'en est que la valeur par défaut, reprise avec un avertissement si le fichier retenu a disparu.
+- **Les actions sont des verbes, les menus de la structure.** Une entrée de menu est contenue et polymorphe par `_type_` : `Menu` (un libellé et des entrées, donc récursif), `Item` (cite une action par son identifiant ; le libellé et le raccourci sont ceux de l'action), `Separator`, `Languages` (se déplie en liste des langues ; d'autres entrées dynamiques suivront, comme les fichiers récents d'une source). La même forme sert à la barre de menus (`window.menu`, des `Menu` au premier niveau), au bandeau d'une table et aux menus contextuels ; un `Menu` dans un bandeau est un bouton déroulant. Les entrées intégrées du menu deviennent des actions (`SaveAll`, `Quit`) ou des entrées (`Languages`) ; sans `window.menu`, le menu est celui d'aujourd'hui. `Ctrl+S` n'est plus réservé : le raccourci d'une action de la fenêtre agit partout et n'est celui d'aucune autre action ; celui d'une action d'un widget reste unique dans le widget.
+- **Source modifiée** : astérisque devant le titre de la fenêtre (existant) ; entrées de menu actives ou grisées par l'applicabilité ; `*` devant le libellé du nœud de l'arbre qui tient la branche de la source (l'objet de tête d'une référence simple, l'objet qui tient une liste, la racine).
+- **Boîte de choix de fichier native** (crate `rfd` : Explorateur sous Windows, portail XDG sous Linux), précédée d'un essai. La présentation émet une demande, l'interface ouvre la boîte et rend le chemin choisi ; les tests répondent sans boîte. Repli sur une boîte dessinée en egui si l'essai échoue sous Linux.
+- **Valeur par défaut** (`defaultValue`) : valeur initiale posée à la création d'un objet (`Create`, objet de tête d'un Nouveau), dans la transaction de création, et écrite dans le fichier comme toute valeur. La lecture et la validation ne changent pas : un attribut absent du fichier reste absent. Elle est lue à la compilation du modèle selon le type de l'attribut ; une valeur illisible ou hors des facettes de son type est une erreur du modèle. `Model.formatVersion` a pour valeur par défaut la version courante du format des fichiers de modèle, gardée à jour par un test.
+
+Hors de cet incrément (`feuille-de-route.md`, pistes) : vue des sources (bouton de la barre d'état et boîte, ou widget `Sources`) ; sources `Rest` et `Plugin` ; sources dynamiques ; menus des autres widgets ou des vues ; valeur par défaut au sens d'EMF.
+
+Quatre changements OpenSpec, dans cet ordre :
+1. `menus` (`app.json` au format 0.17, fait le 2026-12-08) : entrées de menu `Menu`, `Item`, `Separator` et `Languages` pour la barre de menus, le bandeau d'une table et les menus contextuels ; actions `SaveAll` et `Quit` ; menu par défaut identique à celui d'aujourd'hui ; `Ctrl+S` libre, raccourcis des actions de la fenêtre uniques ; les deux exemples réécrits, l'éditeur avec sa barre déclarée et le sous-menu « Nouveau » de ses créations ;
+2. `valeurs-par-defaut` : `defaultValue` compilée et posée à la création, version de format par défaut d'un nouveau modèle ;
+3. essai de la boîte de choix de fichier (`docs/essais/boite-fichier.md`) : `rfd` sous WSLg, sous Windows et dans le bac à sable ; appel synchrone ou asynchrone ; boîte attachée à la fenêtre ;
+4. `sources` (`app.json` au format 0.18) : source `File` polymorphe, état d'exécution, actions de source, demande d'enregistrement par source, emplacement dans l'état de session, `*` dans l'arbre ; menu « Fichier » de l'éditeur.
+
+**Fini quand** : dans l'éditeur, « Fichier > Nouveau modèle », le modèle de l'annuaire construit de zéro sans problème de validation, puis « Enregistrer sous » : le fichier obtenu est utilisé tel quel par l'application 1 (boucle complète). Le `*` du nœud du modèle et l'état des entrées du menu suivent les modifications.

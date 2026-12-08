@@ -100,7 +100,7 @@ Chaque source écrite SHALL être journalisée en `INFO`, avec son identifiant, 
 - **THEN** le journal contient une ligne `INFO` avec `personnes`, le chemin de `personnes.json` et `objects=10`, et aucun nom de personne
 
 ### Requirement: Menu « Fichier »
-La barre de menus d'une application ouverte SHALL avoir, avant le menu « Affichage », le menu « Fichier », avec les entrées « Enregistrer », qui donne le raccourci Ctrl+S, et « Quitter ». « Enregistrer » SHALL être grisé quand le document n'a pas de modification non enregistrée. Un clic sur « Enregistrer », ou Ctrl+S, SHALL émettre l'intention Enregistrer ; un clic sur « Quitter » SHALL émettre la demande de fermeture (voir `unsaved-changes`). Un clic sur une entrée SHALL fermer le menu.
+Sans `window.menu`, la barre de menus SHALL avoir, avant « Affichage », le menu « Fichier » : « Enregistrer » (action `SaveAll`, Ctrl+S), grisé sans modification non enregistrée, puis « Quitter » (action `Quit`) (voir `menus`). « Enregistrer » ou Ctrl+S SHALL émettre l'intention Enregistrer ; « Quitter », la demande de fermeture (voir `unsaved-changes`). Un clic sur une entrée SHALL fermer le menu.
 
 #### Scenario: Menu de l'annuaire
 - **WHEN** l'annuaire est ouvert en français, sans interface
@@ -113,6 +113,10 @@ La barre de menus d'une application ouverte SHALL avoir, avant le menu « Affich
 #### Scenario: Clic sur Enregistrer
 - **WHEN** dans un test sans écran de l'annuaire modifié, on ouvre `Fichier` et qu'on clique sur `Enregistrer`
 - **THEN** l'interface émet l'intention Enregistrer et le menu se ferme
+
+#### Scenario: Enregistrer déclaré par l'éditeur
+- **WHEN** dans un test sans écran de l'éditeur de modèles, dont la barre de menus est déclarée, le nom d'une classe est modifié et appliqué, puis on tape Ctrl+S
+- **THEN** l'interface émet l'intention Enregistrer
 
 ### Requirement: Source dont l'objet qui tient la branche est supprimé
 Quand l'objet qui tient la branche d'une source chargée, ou l'un de ses ancêtres, est supprimé, la source SHALL être considérée comme modifiée, et Enregistrer SHALL l'écrire comme une branche vide : `[]` pour une liste. Enregistrer MUST NOT échouer ni s'interrompre dans ce cas.
