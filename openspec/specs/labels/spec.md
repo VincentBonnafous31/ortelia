@@ -89,7 +89,7 @@ Au lancement, chaque élément que la vue affichera sans libellé dans la langue
 - **THEN** il y a un seul avertissement de libellé manquant pour `action.supprimer-personne`, et le bouton du bandeau a pour texte `#action.supprimer-personne#`
 
 ### Requirement: Clé qui ne désigne rien
-Au lancement, une clé de `labels` qui ne désigne aucune classe, aucun attribut ni aucun littéral du modèle, qu'aucun formulaire ne cite, qui n'est pas le titre de la fenêtre, qui n'est le libellé d'aucune action, qui n'est le gabarit d'aucun libellé et qui n'est le texte d'aucune valeur décrite, SHALL produire un avertissement qui cite la clé et la langue, sans empêcher l'ouverture.
+Au lancement, une clé de `labels` qui ne désigne aucune classe, aucun attribut ni aucun littéral du modèle, qu'aucun formulaire ne cite, qui n'est pas le titre de la fenêtre, qui n'est le libellé d'aucune action, qui n'est le gabarit d'aucun libellé, qui n'est le texte d'aucune valeur décrite et qui n'est le message d'aucune contrainte du modèle, SHALL produire un avertissement qui cite la clé et la langue, sans empêcher l'ouverture.
 
 #### Scenario: Faute de frappe
 - **WHEN** le groupe `fr` contient la clé `Personne.nmo`
@@ -110,6 +110,10 @@ Au lancement, une clé de `labels` qui ne désigne aucune classe, aucun attribut
 #### Scenario: Clé d'un gabarit et clé du texte d'une valeur
 - **WHEN** le groupe `fr` contient la clé `libelle.personne`, gabarit du libellé de `Personne`, et la clé `enfants.aucun`, texte d'une valeur du descripteur de `nombre_enfants`
 - **THEN** l'application s'ouvre sans avertissement pour `libelle.personne` ni pour `enfants.aucun`
+
+#### Scenario: Clé du message d'une contrainte
+- **WHEN** le groupe `fr` contient la clé `contrainte.bornes`, message de la contrainte `bornes` du modèle
+- **THEN** l'application s'ouvre sans avertissement pour `contrainte.bornes`
 
 ### Requirement: Clé en double
 Une clé présente deux fois dans le groupe d'une même langue MUST empêcher l'ouverture, avec une erreur qui cite la clé et la langue.
@@ -187,3 +191,17 @@ Au lancement, pour chaque arbre affiché, la clé du gabarit du libellé de chaq
 #### Scenario: Texte d'une valeur d'un libellé
 - **WHEN** le libellé de `Personne` est `nombre_enfants`, décrit avec la valeur `0` par la clé `enfants.aucun`, qu'aucune table ni aucun formulaire ne montre `nombre_enfants`, que l'annuaire a une vue arbre, et que la clé `enfants.aucun` manque en français
 - **THEN** il y a un avertissement de libellé manquant qui cite `enfants.aucun` et `fr`
+
+### Requirement: Clé libre du message d'une contrainte
+Une clé citée comme message d'une contrainte d'un fichier de modèle SHALL pouvoir être libre, sans rien désigner du modèle (`contrainte.bornes`).
+
+#### Scenario: Message en anglais
+- **WHEN** le groupe `en` de `examples/model-editor/app.json` contient la clé `contrainte.bornes` de texte `The lower bound exceeds the upper bound.`, citée comme message de la contrainte `bornes` du métamodèle
+- **THEN** le message anglais d'un problème `bornes` est `The lower bound exceeds the upper bound.`
+
+### Requirement: Libellé manquant du message d'une contrainte
+Au lancement, le message de chaque contrainte du modèle SHALL produire un avertissement de libellé manquant s'il manque dans la langue courante, qu'un objet viole la contrainte ou non, avec les mêmes règles que les autres libellés manquants : une fois par clé, journalisé au niveau `WARN`, recalculé au changement de langue, et montré `#clé#`.
+
+#### Scenario: Message d'une contrainte manquant
+- **WHEN** l'éditeur de modèles est ouvert, et que la clé `contrainte.bornes`, message de la contrainte `bornes` du métamodèle, manque en français
+- **THEN** il y a un avertissement de libellé manquant qui cite `contrainte.bornes` et `fr`, et le message d'un problème `bornes` est `#contrainte.bornes#`

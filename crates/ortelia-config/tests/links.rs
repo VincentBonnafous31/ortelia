@@ -14,7 +14,7 @@ use ortelia_model::metamodel::{Model, ModelFile};
 use ortelia_model::validation::Feature;
 use serde_json::{Value, json};
 
-const MODEL: &str = r#"{ "formatVersion": "0.3", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p", "classes": [
     { "name": "Package", "references": [
         { "name": "classes", "type": "Class", "upperBound": -1 } ] },
     { "name": "Class",
@@ -37,7 +37,7 @@ fn model() -> Arc<Model> {
 /// An application of root `Package`, with a source of the classes, a table of the classes, and
 /// the labels of the template `libelle.attribut`.
 fn app() -> Value {
-    json!({ "formatVersion": "0.15", "id": "m", "name": "M", "languages": ["fr"],
+    json!({ "formatVersion": "0.16", "id": "m", "name": "M", "languages": ["fr"],
         "labels": [ { "lang": "fr", "entries": [
             { "key": "libelle.attribut", "text": "Attribut {name} : {type}" } ] } ],
         "model": { "files": ["m.model.json"], "root": "Package" },
@@ -303,4 +303,39 @@ fn application_of_the_editor() {
         .map(|s| (s.id.as_str(), s.read_only))
         .collect();
     assert_eq!(sources, [("modele", false), ("types-de-base", true)]);
+}
+
+/// Scenario « Clé du message d'une contrainte » (`labels`): the key of the message of a
+/// constraint of the model is free; a key that nothing cites still gives a warning.
+#[test]
+fn key_of_the_message_of_a_constraint() {
+    let text = MODEL.replace(
+        r#"{ "name": "abstract", "type": "Boolean" } ],"#,
+        r#"{ "name": "abstract", "type": "Boolean" } ],
+      "constraints": [ { "name": "cycleHeritage", "message": "contrainte.cycle-heritage",
+        "condition": { "_type_": "Not", "condition": { "_type_": "Cycle", "path": "superClass" } } } ],"#,
+    );
+    let model =
+        Arc::new(Model::compile(&[ModelFile::parse(&text).expect("parse")]).expect("compile"));
+    let mut app = app();
+    let entries = app["labels"][0]["entries"].as_array_mut().expect("entries");
+    entries.push(
+        json!({ "key": "contrainte.cycle-heritage", "text": "La classe hérite d'elle-même." }),
+    );
+    entries.push(json!({ "key": "contrainte.cycle-heritag", "text": "faute de frappe" }));
+    let file = AppFile::parse(&app.to_string()).unwrap_or_else(|e| panic!("{e}"));
+    let checked = file.check(&model).unwrap_or_else(|e| panic!("{e:?}"));
+    let warnings: Vec<String> = checked.warnings.iter().map(ToString::to_string).collect();
+    assert!(
+        !warnings
+            .iter()
+            .any(|w| w.contains("contrainte.cycle-heritage`")),
+        "{warnings:?}"
+    );
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("contrainte.cycle-heritag`")),
+        "{warnings:?}"
+    );
 }

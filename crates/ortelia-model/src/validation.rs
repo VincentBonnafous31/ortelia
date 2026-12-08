@@ -1,7 +1,7 @@
 //! The validation of the data: rules deduced from the model, valid for every application, which
 //! give *problems* located on an object and one of its features.
 //!
-//! The rules (all of severity `ERROR` for now):
+//! The rules deduced from the model, all of severity `ERROR`:
 //! - a required value missing: an attribute of lower bound 1 without a value, a reference that
 //!   holds fewer elements than its lower bound;
 //! - a value out of the facets of its data type (pattern, `min`, `max`, `minLength`,
@@ -10,15 +10,20 @@
 //!   designate;
 //! - a non-containment reference left unresolved.
 //!
+//! Then the constraints that the model declares for the class of an object (and its super
+//! classes), each of its own severity, whose condition must hold.
+//!
 //! [`validate`] walks the whole document; [`validate_object`] checks the rules proper to one
-//! object (required values, facets) against the working copy of a form. Neither modifies
+//! object (required values, facets, constraints that read the object alone) against the working
+//! copy of a form. Neither modifies
 //! anything: a problem never blocks an edit nor a save.
 
 use std::fmt;
 
+use crate::condition::{Evaluator, holds};
 use crate::document::OwnedValue;
 use crate::message::{ToUserMessage, UserMessage};
-use crate::metamodel::{AttrId, Attribute, Facets, RefId, Reference};
+use crate::metamodel::{AttrId, Attribute, Constraint, Facets, RefId, Reference};
 use crate::store::{LinkRef, ObjectId, Store};
 use crate::value::Value;
 
@@ -35,9 +40,12 @@ pub enum Feature {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Problem {
     pub object: ObjectId,
-    pub feature: Feature,
+    /// `None` for the problem of a constraint that names no feature: the object as a whole.
+    pub feature: Option<Feature>,
     /// The position of the element in a list of non-containment references; 0 otherwise.
     pub position: u32,
+    /// `Error` for the rules deduced from the model; that of the constraint otherwise.
+    pub severity: Severity,
     pub kind: ProblemKind,
 }
 
@@ -74,22 +82,26 @@ pub enum ProblemKind {
         target: String,
         identifier: String,
     },
+    /// A constraint of the model whose condition is false for the object. `message` is the key
+    /// of the label of its message, if the model gives one; `global`: its condition reads the
+    /// neighbours of the object (see [`Constraint::is_global`](crate::metamodel::Constraint)).
+    Constraint {
+        name: String,
+        message: Option<String>,
+        global: bool,
+    },
 }
 
 impl Problem {
-    /// The severity of the problem: `ERROR` for every rule deduced from the model. The
-    /// constraints declared in a model will give theirs.
-    pub fn severity(&self) -> Severity {
-        Severity::Error
-    }
-
     /// `true` for a problem that only the whole document can tell (an identifier carried by
-    /// another object, a reference not resolved), and not the values of the object alone.
+    /// another object, a reference not resolved, a constraint that reads the neighbours), and
+    /// not the values of the object alone.
     pub fn is_global(&self) -> bool {
-        matches!(
-            self.kind,
-            ProblemKind::DuplicateIdentifier | ProblemKind::Unresolved { .. }
-        )
+        match self.kind {
+            ProblemKind::DuplicateIdentifier | ProblemKind::Unresolved { .. } => true,
+            ProblemKind::Constraint { global, .. } => global,
+            _ => false,
+        }
     }
 }
 
@@ -109,6 +121,7 @@ impl fmt::Display for Problem {
             ProblemKind::Unresolved { target, .. } => {
                 write!(f, "unresolved reference to class `{target}`")
             }
+            ProblemKind::Constraint { name, .. } => write!(f, "constraint `{name}` not satisfied"),
         }
     }
 }
@@ -137,6 +150,11 @@ impl ToUserMessage for Problem {
                 UserMessage::new("validation-unresolved")
                     .text("identifier", identifier)
                     .text("target", target)
+            }
+            // The message of the model, when it gives one, is a label of the application: the
+            // presentation renders it instead of this one.
+            ProblemKind::Constraint { name, .. } => {
+                UserMessage::new("validation-constraint").text("name", name)
             }
         }
     }
@@ -180,13 +198,17 @@ impl Edits<'_> {
 
 /// Validates the whole document: the problems, in the order of the document (a depth-first walk
 /// from the root, children in the order of the containment references), then, for an object, in
-/// the order of the features of its class (attributes, then references).
+/// the order of the features of its class (attributes, then references), then in the order of
+/// its constraints (those of its super classes first).
 pub fn validate(store: &Store) -> Vec<Problem> {
     let mut problems = Vec::new();
     let Some(root) = store.root() else {
         return problems;
     };
     let duplicates = store.duplicate_identifiers();
+    // One evaluator for the whole document: the neighbours of a `Unique` are counted once per
+    // container.
+    let mut evaluator = Evaluator::new(store);
     for obj in store.descendants(root) {
         let class = store.model().class(store.class_of(obj));
         for attribute in class.attributes() {
@@ -208,12 +230,17 @@ pub fn validate(store: &Store) -> Vec<Problem> {
         for reference in class.references() {
             check_reference(store, obj, reference, &mut problems);
         }
+        for constraint in store.model().constraints_of(class.id()) {
+            if !evaluator.holds(constraint.condition(), obj, &Edits::default()) {
+                problems.push(constraint_problem(obj, constraint));
+            }
+        }
     }
     problems
 }
 
-/// Validates the rules proper to `obj` (required values, facets) with the values of the working
-/// copy `edits`, read before those of the store: what [`validate`] would give for these rules
+/// Validates the rules proper to `obj` (required values, facets, constraints that do not read
+/// the neighbours) with the values of the working copy `edits`, read before those of the store: what [`validate`] would give for these rules
 /// after the copy is applied. The problems that only the whole document tells
 /// ([`Problem::is_global`]) are not given.
 pub fn validate_object(store: &Store, obj: ObjectId, edits: &Edits<'_>) -> Vec<Problem> {
@@ -231,14 +258,37 @@ pub fn validate_object(store: &Store, obj: ObjectId, edits: &Edits<'_>) -> Vec<P
         };
         check_count(obj, reference, count, &mut problems);
     }
+    // The constraints that read the neighbours are global: the document tells them.
+    for constraint in store.model().constraints_of(class.id()) {
+        if !constraint.is_global() && !holds(constraint.condition(), store, obj, edits) {
+            problems.push(constraint_problem(obj, constraint));
+        }
+    }
     problems
 }
 
+/// The problem of `constraint`, whose condition is false for `obj`.
+fn constraint_problem(obj: ObjectId, constraint: &Constraint) -> Problem {
+    Problem {
+        object: obj,
+        feature: constraint.feature(),
+        position: 0,
+        severity: constraint.severity(),
+        kind: ProblemKind::Constraint {
+            name: constraint.name().to_owned(),
+            message: constraint.message().map(str::to_owned),
+            global: constraint.is_global(),
+        },
+    }
+}
+
+/// A problem of a rule deduced from the model: always on a feature, of severity `Error`.
 fn problem(object: ObjectId, feature: Feature, position: u32, kind: ProblemKind) -> Problem {
     Problem {
         object,
-        feature,
+        feature: Some(feature),
         position,
+        severity: Severity::Error,
         kind,
     }
 }

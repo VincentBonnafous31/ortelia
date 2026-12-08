@@ -87,7 +87,6 @@
           }
         },
         "constraints": {
-          "description": "Not used yet.",
           "type": "array",
           "items": {
             "$ref": "#/definitions/ConstraintDef"
@@ -181,13 +180,23 @@
       ]
     },
     "ConstraintDef": {
-      "description": "A constraint on a class. Not used yet.",
+      "description": "A rule that the objects of the class, and of its subclasses, must respect.",
       "type": "object",
       "properties": {
         "name": {
+          "description": "The name of the constraint, unique among the constraints of the class and of its super\nclasses.",
           "type": "string"
         },
+        "condition": {
+          "description": "What a valid object respects: a problem is reported on an object for which it is false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/ConditionDef"
+            }
+          ]
+        },
         "severity": {
+          "description": "The severity of the problem. Absent: `ERROR`.",
           "anyOf": [
             {
               "$ref": "#/definitions/Severity"
@@ -197,10 +206,16 @@
             }
           ]
         },
-        "expression": {
-          "type": "string"
-        },
         "message": {
+          "description": "The key of the label of `app.json` that gives the message of the problem, in the current\nlanguage. Absent: a message of Ortelia that names the constraint.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "feature": {
+          "description": "An attribute or a reference of the class, inherited ones included, whose field shows the\nproblem. Absent: the problem is about the object as a whole.",
           "type": [
             "string",
             "null"
@@ -211,7 +226,280 @@
       "additionalProperties": false,
       "required": [
         "name",
-        "expression"
+        "condition"
+      ]
+    },
+    "ConditionDef": {
+      "description": "A condition on an object, chosen by `_type_`.",
+      "oneOf": [
+        {
+          "description": "True if the attribute has a value, and its comparison to `value` holds. An attribute\nwithout a value makes every comparison false, `NE` included.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Compare"
+            },
+            "path": {
+              "description": "An attribute of the class, inherited ones included, or a path through single references\nup to an attribute (`superClass.abstract`).",
+              "type": "string"
+            },
+            "op": {
+              "description": "The comparison. `LT`, `LE`, `GT` and `GE` only for an integer, a decimal, a date or a\ndate-time.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/CompareOp"
+                }
+              ]
+            },
+            "value": {
+              "description": "The value, in the form of the data files: a number written with a point (`-1`, `1.5`),\n`true` or `false`, a date `yyyy-MM-dd`, a date-time RFC 3339 with its offset, the name of\nan enum literal, or the text itself.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "path",
+            "op",
+            "value"
+          ]
+        },
+        {
+          "description": "True if the attribute has a value, or if the non-containment reference designates at\nleast one object or keeps an identifier.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "IsSet"
+            },
+            "path": {
+              "description": "An attribute or a non-containment reference of the class, inherited ones included, or a\npath through single references up to one of them (`superClass.name`).",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "path"
+          ]
+        },
+        {
+          "description": "True if both attributes have a value, and the comparison of the first to the second\nholds.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "CompareAttributes"
+            },
+            "path": {
+              "description": "The first attribute, or a path up to it.",
+              "type": "string"
+            },
+            "op": {
+              "description": "The comparison of the first attribute to the second. `LT`, `LE`, `GT` and `GE` only for\nintegers, decimals, dates or date-times.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/CompareOp"
+                }
+              ]
+            },
+            "other": {
+              "description": "The second attribute, of the same type as the first, or a path up to it.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "path",
+            "op",
+            "other"
+          ]
+        },
+        {
+          "description": "True if the object, or the object designated by `path`, is of the class `class` or of one\nof its subclasses.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "InstanceOf"
+            },
+            "path": {
+              "description": "A single reference of the class, or a path through single references: the object it\ndesignates is tested. Absent: the object itself is tested.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "class": {
+              "description": "The name of a class of the model.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "class"
+          ]
+        },
+        {
+          "description": "True if no neighbour of the object has the same value of the attribute `path`.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Unique"
+            },
+            "path": {
+              "description": "An attribute of the class. A neighbour compares the attribute of the same name of its\nclass; a neighbour without one, or a value absent, does not count.",
+              "type": "string"
+            },
+            "among": {
+              "description": "The containment references of the container of the object whose objects are its\nneighbours. Absent: the reference that contains the object.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/AmongDef"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "path"
+          ]
+        },
+        {
+          "description": "True if following the reference `path` from the object, then from the object reached,\nand so on, comes back to the object.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Cycle"
+            },
+            "path": {
+              "description": "A single reference of the class, or a path through single references, whose target class\nis the class of the condition, one of its super classes or one of its subclasses.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "path"
+          ]
+        },
+        {
+          "description": "True if all its conditions hold.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "And"
+            },
+            "conditions": {
+              "description": "At least one condition.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/ConditionDef"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "conditions"
+          ]
+        },
+        {
+          "description": "True if at least one of its conditions holds.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Or"
+            },
+            "conditions": {
+              "description": "At least one condition.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/ConditionDef"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "conditions"
+          ]
+        },
+        {
+          "description": "True if its condition does not hold.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Not"
+            },
+            "condition": {
+              "$ref": "#/definitions/ConditionDef"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "condition"
+          ]
+        }
+      ]
+    },
+    "CompareOp": {
+      "description": "The operator of a comparison.",
+      "oneOf": [
+        {
+          "description": "Equal.",
+          "type": "string",
+          "const": "EQ"
+        },
+        {
+          "description": "Not equal.",
+          "type": "string",
+          "const": "NE"
+        },
+        {
+          "description": "Less than.",
+          "type": "string",
+          "const": "LT"
+        },
+        {
+          "description": "Less than or equal.",
+          "type": "string",
+          "const": "LE"
+        },
+        {
+          "description": "Greater than.",
+          "type": "string",
+          "const": "GT"
+        },
+        {
+          "description": "Greater than or equal.",
+          "type": "string",
+          "const": "GE"
+        }
+      ]
+    },
+    "AmongDef": {
+      "description": "A containment reference whose objects are neighbours for a `Unique`.",
+      "type": "object",
+      "properties": {
+        "reference": {
+          "description": "The name of a containment reference of the container of the object.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "reference"
       ]
     },
     "Severity": {

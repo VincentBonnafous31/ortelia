@@ -825,9 +825,16 @@ fn banner_without_problem() {
     assert_eq!(description(&harness, Role::TextInput, "Nom"), None);
 }
 
-/// The intents of the form of `state` that give the name `name` to the object shown and apply
-/// it: through its field `Nom`, as the interface would build them.
-pub(crate) fn rename_intents(state: &AppState, name: &str) -> Vec<Intent> {
+/// The intents that `build` makes, as the interface would, for the field of label `label` of
+/// the form of `state`.
+fn field_intents(
+    state: &AppState,
+    label: &str,
+    build: impl FnOnce(
+        &ortelia_presentation::FormRef<'_>,
+        &ortelia_presentation::FieldCell,
+    ) -> Vec<Intent>,
+) -> Vec<Intent> {
     use ortelia_presentation::{FormCell, ViewRef};
     let Some(ViewRef::Form(form)) = state.view("proprietes") else {
         panic!("no form")
@@ -838,15 +845,74 @@ pub(crate) fn rename_intents(state: &AppState, name: &str) -> Vec<Intent> {
         .cells
         .windows(2)
         .find_map(|pair| match pair {
-            [FormCell::Label(label), FormCell::Widget(field)] if label == "Nom" => Some(field),
+            [FormCell::Label(shown), FormCell::Widget(field)] if shown == label => Some(field),
             _ => None,
         })
-        .expect("field Nom");
-    vec![
-        form.type_intent(field, name.to_owned()),
-        form.commit_intent(field),
-        form.intent(FormIntent::Apply),
-    ]
+        .unwrap_or_else(|| panic!("field {label}"));
+    build(&form, field)
+}
+
+/// The intents of the form of `state` that give the name `name` to the object shown and apply
+/// it: through its field `Nom`, as the interface would build them.
+pub(crate) fn rename_intents(state: &AppState, name: &str) -> Vec<Intent> {
+    field_intents(state, "Nom", |form, field| {
+        vec![
+            form.type_intent(field, name.to_owned()),
+            form.commit_intent(field),
+            form.intent(FormIntent::Apply),
+        ]
+    })
+}
+
+/// The editor showing the attribute `prenom` of `Personne`, made an identifier and applied: it
+/// has no lower bound, and breaks the constraint `identifiantObligatoire` (`WARNING`).
+pub(crate) fn editor_with_optional_identifier() -> AppState {
+    let mut state = editor_showing(Some("Classe : Personne"), "Attribut prenom : String");
+    let intents = field_intents(&state, "Identifiant", |form, field| {
+        vec![form.toggle_intent(field), form.intent(FormIntent::Apply)]
+    });
+    for intent in intents {
+        state.dispatch(intent);
+    }
+    state.prepare();
+    state
+}
+
+/// The number of textures loaded under the URI `uri`.
+fn loaded(harness: &Harness<'_, Recorder>, uri: &str) -> usize {
+    harness
+        .ctx
+        .tex_manager()
+        .read()
+        .allocated()
+        .filter(|(_, meta)| meta.name == uri)
+        .count()
+}
+
+/// Scenario "Marque d'avertissement peinte" (`tree-view`): the texture of the mark of a warning
+/// is loaded, that of an error is not.
+#[test]
+fn warning_mark_painted() {
+    let harness = driver(editor_with_optional_identifier());
+    harness
+        .get_by_role(Role::Tree)
+        .get_by_label("Attribut prenom : String");
+    assert_eq!(loaded(&harness, crate::icon::WARNING_MARK_URI), 1);
+    assert_eq!(loaded(&harness, crate::icon::ERROR_MARK_URI), 0);
+}
+
+/// Scenario "Champ d'un avertissement" (`form-view`): the number of warnings in the banner, and
+/// the message of the constraint as the description of the field `lowerBound`.
+#[test]
+fn field_of_a_warning() {
+    let harness = driver(editor_with_optional_identifier());
+    harness
+        .get_by_role(Role::Banner)
+        .get_by_label("⚠ 1 avertissement");
+    assert_eq!(
+        description(&harness, Role::TextInput, "Borne inférieure").as_deref(),
+        Some("Un attribut identifiant devrait être obligatoire (borne inférieure 1).")
+    );
 }
 
 /// Scenario "Marque peinte" (`tree-view`): the class `Personne` renamed `2Personne` and applied;
@@ -862,14 +928,7 @@ fn error_mark_painted() {
     harness
         .get_by_role(Role::Tree)
         .get_by_label("Classe : 2Personne");
-    let loaded = harness
-        .ctx
-        .tex_manager()
-        .read()
-        .allocated()
-        .filter(|(_, meta)| meta.name == crate::icon::ERROR_MARK_URI)
-        .count();
-    assert_eq!(loaded, 1);
+    assert_eq!(loaded(&harness, crate::icon::ERROR_MARK_URI), 1);
     // The banner gives the number of problems of the class.
     harness.get_by_role(Role::Banner).get_by_label("✖ 1 erreur");
 }

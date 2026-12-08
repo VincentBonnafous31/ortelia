@@ -405,7 +405,8 @@ impl AppFile {
         check_languages(&self.languages, &mut errors);
         // A set: each key of each language is looked up in it.
         // The key of the title of the window, those of the labels of the actions, those of the
-        // templates and those of the texts of the values described may be free too.
+        // templates, those of the texts of the values described and those of the messages of
+        // the constraints of the model may be free too.
         let mut cited: HashSet<&str> = form_label_keys(&self.presentations).into_iter().collect();
         cited.extend(self.window.title.as_deref());
         cited.extend(self.actions.iter().map(ActionDef::label));
@@ -421,6 +422,7 @@ impl AppFile {
                 .flat_map(|f| &f.values)
                 .map(|v| v.label.as_str()),
         );
+        cited.extend(model.constraints().iter().filter_map(|c| c.message()));
         let labels = check_labels(
             &self.labels,
             &self.languages,

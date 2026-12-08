@@ -5,7 +5,7 @@
 //! The problems stay structured ([`Problem`]): they are rendered in the current language when
 //! they are shown, so that a change of language validates nothing again.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::ops::Range;
 use std::time::Instant;
 
@@ -13,11 +13,49 @@ use ortelia_config::Shown;
 use ortelia_model::document::Document;
 use ortelia_model::message::ToUserMessage;
 use ortelia_model::store::{ObjectId, Store};
-use ortelia_model::validation::{Feature, Problem, Severity, validate};
+use ortelia_model::validation::{Feature, Problem, ProblemKind, Severity, validate};
 
 use crate::labels::LabelLookup;
 use crate::texts::{Catalog, Message, TextLanguage};
 use crate::tree::ancestors;
+
+/// The number of problems of each severity.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Counts {
+    pub errors: usize,
+    pub warnings: usize,
+    pub infos: usize,
+}
+
+impl Counts {
+    /// The counts of `severities`.
+    pub(crate) fn of(severities: impl Iterator<Item = Severity>) -> Counts {
+        let mut counts = Counts::default();
+        for severity in severities {
+            match severity {
+                Severity::Error => counts.errors += 1,
+                Severity::Warning => counts.warnings += 1,
+                Severity::Info => counts.infos += 1,
+            }
+        }
+        counts
+    }
+
+    pub(crate) fn total(&self) -> usize {
+        self.errors + self.warnings + self.infos
+    }
+
+    /// The most severe present; `None` without problem.
+    pub(crate) fn most_severe(&self) -> Option<Severity> {
+        [
+            (self.errors, Severity::Error),
+            (self.warnings, Severity::Warning),
+            (self.infos, Severity::Info),
+        ]
+        .into_iter()
+        .find_map(|(count, severity)| (count > 0).then_some(severity))
+    }
+}
 
 /// The problems of the document at one revision, with the indexes the views read at each frame.
 #[derive(Debug, Default)]
@@ -29,10 +67,10 @@ pub(crate) struct ValidationState {
     /// The problems of each object: contiguous in `problems`, since the walk visits an object
     /// once and gives all its problems together.
     by_object: HashMap<ObjectId, Range<usize>>,
-    /// The objects that have a problem of severity `ERROR`, and their containers up to the
-    /// root: the rows of a tree that lead to an error, folded or not.
-    marked: HashSet<ObjectId>,
-    error_count: usize,
+    /// The objects that have a problem, and their containers up to the root, with the most
+    /// severe problem of their branch: the rows of a tree that lead to a problem, folded or not.
+    marked: HashMap<ObjectId, Severity>,
+    counts: Counts,
     /// The number of validations, for the tests: one per revision.
     #[cfg(test)]
     pub(crate) validations: usize,
@@ -52,7 +90,6 @@ impl ValidationState {
         self.revision = Some(revision);
         self.by_object.clear();
         self.marked.clear();
-        self.error_count = 0;
         // The problems of an object follow one another, in the order of the document.
         let mut start_of_object = 0;
         for chunk in problems.chunk_by(|a, b| a.object == b.object) {
@@ -60,10 +97,10 @@ impl ValidationState {
             self.by_object.insert(chunk[0].object, start_of_object..end);
             start_of_object = end;
         }
-        for problem in problems.iter().filter(|p| p.severity() == Severity::Error) {
-            self.error_count += 1;
-            mark_with_containers(&mut self.marked, store, problem.object);
+        for problem in &problems {
+            mark_with_containers(&mut self.marked, store, problem.object, problem.severity);
         }
+        self.counts = Counts::of(problems.iter().map(|p| p.severity));
         self.problems = problems;
         #[cfg(test)]
         {
@@ -91,52 +128,74 @@ impl ValidationState {
             .map_or(&[], |range| &self.problems[range.clone()])
     }
 
-    /// `true` if `obj` has a problem of severity `ERROR` in the document.
-    pub(crate) fn has_error(&self, obj: ObjectId) -> bool {
-        self.of(obj).iter().any(|p| p.severity() == Severity::Error)
+    /// The most severe problem of `obj` in the document; `None` without problem.
+    pub(crate) fn severity_of(&self, obj: ObjectId) -> Option<Severity> {
+        most_severe(self.of(obj).iter().map(|p| p.severity))
     }
 
-    /// `true` if `obj`, or one of its descendants, has a problem of severity `ERROR`.
-    pub(crate) fn is_marked(&self, obj: ObjectId) -> bool {
-        self.marked.contains(&obj)
+    /// The most severe problem of `obj` and its descendants; `None` without problem.
+    pub(crate) fn mark(&self, obj: ObjectId) -> Option<Severity> {
+        self.marked.get(&obj).copied()
     }
 
-    /// The number of problems of severity `ERROR`.
-    pub(crate) fn error_count(&self) -> usize {
-        self.error_count
+    /// The number of problems of each severity.
+    pub(crate) fn counts(&self) -> Counts {
+        self.counts
     }
 }
 
-/// Adds `obj` and its containers to `marked`, up to the first one already there: the cost is
-/// bounded by the number of objects marked.
-fn mark_with_containers(marked: &mut HashSet<ObjectId>, store: &Store, obj: ObjectId) {
+/// Marks `obj` and its containers with `severity`, up to the first one already marked with a
+/// severity as grave: the containers above it are too. Each object is marked at most once per
+/// severity, which bounds the cost.
+fn mark_with_containers(
+    marked: &mut HashMap<ObjectId, Severity>,
+    store: &Store,
+    obj: ObjectId,
+    severity: Severity,
+) {
     for obj in ancestors(store, obj) {
-        if !marked.insert(obj) {
-            return;
+        match marked.get(&obj) {
+            Some(kept) if kept.gravity() >= severity.gravity() => return,
+            _ => {
+                marked.insert(obj, severity);
+            }
         }
     }
 }
 
-/// The label of the property of a problem on an object of `class`, as a field shows it.
+/// The label of the property of a problem, as a field shows it; `None` for a problem on the
+/// object as a whole.
 pub(crate) fn feature_label(
     lookup: &mut LabelLookup<'_>,
     store: &Store,
     problem: &Problem,
-) -> String {
+) -> Option<String> {
     let class = store.class_of(problem.object);
-    let shown = match problem.feature {
+    let shown = match problem.feature? {
         Feature::Attribute(attr) => Shown::Attribute(attr),
         Feature::Reference(reference) => Shown::Link(reference),
     };
-    lookup.shown(class, shown)
+    Some(lookup.shown(class, shown))
 }
 
-/// The message of `problem` in `language`.
-pub(crate) fn message(catalog: &Catalog, language: TextLanguage, problem: &Problem) -> String {
-    catalog.user_text(language, &problem.user_message())
+/// The message of `problem` in `language`: the label of the message of its constraint if the
+/// model gives one (`#key#` if the application lacks it), else the text of Ortelia.
+pub(crate) fn message(
+    catalog: &Catalog,
+    language: TextLanguage,
+    lookup: &mut LabelLookup<'_>,
+    problem: &Problem,
+) -> String {
+    match &problem.kind {
+        ProblemKind::Constraint {
+            message: Some(key), ..
+        } => lookup.key(key),
+        _ => catalog.user_text(language, &problem.user_message()),
+    }
 }
 
-/// The line of `problem` in the banner of a form: the label of its property and its message.
+/// The line of `problem` in the banner of a form: the label of its property, if it has one,
+/// and its message.
 pub(crate) fn banner_line(
     catalog: &Catalog,
     language: TextLanguage,
@@ -144,23 +203,94 @@ pub(crate) fn banner_line(
     store: &Store,
     problem: &Problem,
 ) -> String {
-    let feature = feature_label(lookup, store, problem);
-    let message = message(catalog, language, problem);
-    catalog.text(
-        language,
-        &Message::ValidationBannerLine {
-            feature: &feature,
-            message: &message,
-        },
-    )
+    let message = message(catalog, language, lookup, problem);
+    match feature_label(lookup, store, problem) {
+        Some(feature) => catalog.text(
+            language,
+            &Message::ValidationBannerLine {
+                feature: &feature,
+                message: &message,
+            },
+        ),
+        // A problem on the object as a whole: its message alone.
+        None => message,
+    }
+}
+
+/// The line of `problem` in the dialog of the validation problems: the mark of its severity,
+/// the label of its object, of its property if it has one, and its message.
+pub(crate) fn dialog_line(
+    catalog: &Catalog,
+    language: TextLanguage,
+    lookup: &mut LabelLookup<'_>,
+    store: &Store,
+    object: &str,
+    problem: &Problem,
+) -> String {
+    let message = message(catalog, language, lookup, problem);
+    let severity = severity_name(problem.severity);
+    match feature_label(lookup, store, problem) {
+        Some(feature) => catalog.text(
+            language,
+            &Message::ValidationLine {
+                severity,
+                object,
+                feature: &feature,
+                message: &message,
+            },
+        ),
+        None => catalog.text(
+            language,
+            &Message::ValidationLineObject {
+                severity,
+                object,
+                message: &message,
+            },
+        ),
+    }
+}
+
+/// The name of a severity, on which the catalogs select its mark.
+fn severity_name(severity: Severity) -> &'static str {
+    match severity {
+        Severity::Error => "error",
+        Severity::Warning => "warning",
+        Severity::Info => "info",
+    }
+}
+
+/// The numbers of problems as the status bar and the banner show them: one part per severity
+/// present, the most severe first (`✖ 1 erreur · ⚠ 2 avertissements`); `None` without
+/// problem.
+pub(crate) fn count_text(
+    catalog: &Catalog,
+    language: TextLanguage,
+    counts: Counts,
+) -> Option<String> {
+    // The message of each severity, built from its number.
+    type CountMessage = fn(usize) -> Message<'static>;
+    let parts: [(usize, CountMessage); 3] = [
+        (counts.errors, |count| Message::ValidationErrors { count }),
+        (counts.warnings, |count| Message::ValidationWarnings {
+            count,
+        }),
+        (counts.infos, |count| Message::ValidationInfos { count }),
+    ];
+    let mut text = String::new();
+    for (count, message) in parts {
+        if count == 0 {
+            continue;
+        }
+        // The separator is common to both languages, like those of the lists of technical names.
+        if !text.is_empty() {
+            text.push_str(" · ");
+        }
+        text.push_str(&catalog.text(language, &message(count)));
+    }
+    (!text.is_empty()).then_some(text)
 }
 
 /// The most severe of `severities`: `ERROR`, then `WARNING`, then `INFO`.
 pub(crate) fn most_severe(severities: impl Iterator<Item = Severity>) -> Option<Severity> {
-    let rank = |severity: &Severity| match severity {
-        Severity::Error => 2,
-        Severity::Warning => 1,
-        Severity::Info => 0,
-    };
-    severities.max_by_key(rank)
+    severities.max_by_key(|severity| severity.gravity())
 }

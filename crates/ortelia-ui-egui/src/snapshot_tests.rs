@@ -361,6 +361,23 @@ fn model_editor_validation() {
     harness.snapshot("model_editor_validation");
 }
 
+/// The model editor after the attribute `prenom` of `Personne` became an identifier, without a
+/// lower bound: the marks of a warning from the attribute up to the workspace, the number of
+/// warnings and the mark of the banner, the field `Borne inférieure` framed, the status bar.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn model_editor_constraint_warning() {
+    let _lock = lock_app_tests();
+    let state = crate::form::tests::editor_with_optional_identifier();
+    let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.run();
+    harness.snapshot("model_editor_constraint_warning");
+}
+
 /// The dialog of an application that could not be opened, with two errors fixed here (not
 /// those of a real file: the image does not change with the messages of the lower layers).
 #[test]

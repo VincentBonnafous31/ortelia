@@ -8,14 +8,14 @@ use crate::document::{Document, Edit, Target};
 use crate::fragment::Shape;
 use crate::metamodel::{Model, ModelFile};
 use crate::store::Position;
-use crate::test_support::{Names, directory_model};
+use crate::test_support::{Meta, Names, directory_model};
 
 /// A model with facets, identifiers and references: a `Root` contains `types` (abstract `Type`,
 /// of identifier `name`, with the subclasses `DataType` and `BaseType`), `items` (identifier
 /// `code`, a required `type`, a list of types it `uses`, a `note` and a `code`… of data types
 /// with facets) and `enums` (whose literals have a `name` that no reference designates).
 fn test_model() -> Arc<Model> {
-    let text = r#"{ "formatVersion": "0.3", "packages": [ { "name": "p",
+    let text = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p",
         "dataTypes": [
             { "name": "Note", "baseType": "Int", "min": 0, "max": 20 },
             { "name": "Mesure", "baseType": "Float", "min": -1.5 },
@@ -138,7 +138,13 @@ fn edit_item(
 fn summary(problems: &[Problem]) -> Vec<(ObjectId, Feature, ProblemKind)> {
     problems
         .iter()
-        .map(|p| (p.object, p.feature, p.kind.clone()))
+        .map(|p| {
+            (
+                p.object,
+                p.feature.expect("a rule on a feature"),
+                p.kind.clone(),
+            )
+        })
         .collect()
 }
 
@@ -192,7 +198,7 @@ fn person_without_name() {
     let (document, n, persons) = directory(10, &[1]);
     let problems = validate(document.store());
     assert_eq!(problems.len(), 1);
-    assert_eq!(problems[0].severity(), Severity::Error);
+    assert_eq!(problems[0].severity, Severity::Error);
     assert_eq!(
         summary(&problems),
         [(
@@ -441,7 +447,11 @@ fn unresolved_reference() {
     let problem = &problems[0];
     assert_eq!(
         (problem.object, problem.feature, problem.position),
-        (item, Feature::Reference(n.reference("Item", "uses")), 1)
+        (
+            item,
+            Some(Feature::Reference(n.reference("Item", "uses"))),
+            1
+        )
     );
     let message = problem.user_message();
     assert_eq!(message.id, "validation-unresolved");
@@ -525,4 +535,336 @@ fn working_copy_of_the_links() {
         links: &emptied,
     };
     assert_eq!(summary(&validate_object(store, item, &edits)), [required]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Constraints
+
+/// The problems of constraints of the document: object, name, feature and severity.
+fn constraints_of(problems: &[Problem]) -> Vec<(ObjectId, &str, Option<Feature>, Severity)> {
+    problems
+        .iter()
+        .filter_map(|p| match &p.kind {
+            ProblemKind::Constraint { name, .. } => {
+                Some((p.object, name.as_str(), p.feature, p.severity))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+impl Meta {
+    fn validate(&self) -> Vec<Problem> {
+        validate(self.store())
+    }
+
+    fn feature(&self, class: &str, name: &str) -> Option<Feature> {
+        let feature = self.n.model.class(self.n.class(class)).feature(name);
+        assert!(feature.is_some(), "{name}");
+        feature
+    }
+}
+
+/// Scenarios "Contrainte d'une classe abstraite", "Borne inférieure trop grande" and
+/// "Contrainte respectée".
+#[test]
+fn constraint_of_an_abstract_class() {
+    let mut meta = Meta::new();
+    let class = meta.class("Annuaire");
+    let attribute = meta.attribute(class, Some(3), Some(2), None);
+    let reference = meta.reference(class, Some(3), Some(2), Some(class));
+    let respected = meta.reference(class, Some(0), Some(-1), Some(class));
+    let lower = meta.feature("Feature", "lowerBound");
+    let problems = meta.validate();
+    let bounds: Vec<_> = constraints_of(&problems)
+        .into_iter()
+        .filter(|p| p.1 == "bornes")
+        .collect();
+    assert_eq!(
+        bounds,
+        [
+            (attribute, "bornes", lower, Severity::Error),
+            (reference, "bornes", lower, Severity::Error),
+        ]
+    );
+    assert!(bounds.iter().all(|p| p.0 != respected));
+    let problem = problems
+        .iter()
+        .find(|p| p.object == reference && matches!(p.kind, ProblemKind::Constraint { .. }))
+        .expect("bornes");
+    assert_eq!(
+        problem.kind,
+        ProblemKind::Constraint {
+            name: "bornes".into(),
+            message: Some("contrainte.bornes".into()),
+            global: false,
+        }
+    );
+    assert!(!problem.is_global());
+}
+
+/// Scenarios "Bornes absentes", "Borne inférieure au-delà de la borne supérieure par défaut" and
+/// "Borne supérieure illimitée".
+#[test]
+fn bounds_of_the_metamodel() {
+    let mut meta = Meta::new();
+    let class = meta.class("Annuaire");
+    let absent = meta.attribute(class, None, None, None);
+    let beyond_default = meta.attribute(class, Some(2), None, None);
+    let unlimited = meta.attribute(class, Some(5), Some(-1), None);
+    let at_default = meta.attribute(class, Some(1), None, None);
+    let failing: Vec<ObjectId> = constraints_of(&meta.validate())
+        .into_iter()
+        .filter(|p| p.1 == "bornes")
+        .map(|p| p.0)
+        .collect();
+    assert_eq!(failing, [beyond_default]);
+    for obj in [absent, unlimited, at_default] {
+        assert!(!failing.contains(&obj));
+    }
+}
+
+/// Scenario "Contrainte sans propriété": a constraint `WARNING` without `feature`.
+#[test]
+fn constraint_without_feature() {
+    let text = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p", "classes": [
+        { "name": "Racine", "references": [
+            { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },
+        { "name": "Personne",
+          "attributes": [ { "name": "nom", "type": "String" }, { "name": "prenom", "type": "String" } ],
+          "constraints": [ { "name": "prenomConseille", "severity": "WARNING",
+            "condition": { "_type_": "IsSet", "path": "prenom" } } ] } ] } ] }"#;
+    let model =
+        Arc::new(Model::compile(&[ModelFile::parse(text).expect("parse")]).expect("compile"));
+    let n = Names::new(&model);
+    let mut document = Document::new(model.clone(), n.class("Racine")).expect("document");
+    let root = document.root();
+    let mut edit = document.edit();
+    let dupont = edit
+        .create_child(
+            root,
+            n.reference("Racine", "personnes"),
+            Position::End,
+            n.class("Personne"),
+        )
+        .expect("Dupont");
+    edit.set(dupont, n.attr("Personne", "nom"), Value::Str("Dupont"))
+        .expect("nom");
+    drop(edit);
+    let problems = validate(document.store());
+    assert_eq!(
+        constraints_of(&problems),
+        [(dupont, "prenomConseille", None, Severity::Warning)]
+    );
+    assert_eq!(
+        problems[0].kind,
+        ProblemKind::Constraint {
+            name: "prenomConseille".into(),
+            message: None,
+            global: false,
+        }
+    );
+    assert_eq!(problems[0].user_message().id, "validation-constraint");
+}
+
+/// Scenario "Règle intégrée avant une contrainte".
+#[test]
+fn built_in_rule_before_a_constraint() {
+    let mut meta = Meta::new();
+    let class = meta.class("2A");
+    meta.set_super(class, Some(class));
+    let problems: Vec<(Option<Feature>, bool)> = meta
+        .validate()
+        .iter()
+        .filter(|p| p.object == class)
+        .map(|p| (p.feature, matches!(p.kind, ProblemKind::Constraint { .. })))
+        .collect();
+    assert_eq!(
+        problems,
+        [
+            (meta.feature("Class", "name"), false),
+            (meta.feature("Class", "superClass"), true),
+        ]
+    );
+}
+
+/// Scenarios "Classe super-classe d'elle-même" and "Cycle indirect".
+#[test]
+fn inheritance_cycles() {
+    let mut meta = Meta::new();
+    let (a, b, c) = (meta.class("A"), meta.class("B"), meta.class("C"));
+    meta.set_super(a, Some(b));
+    meta.set_super(b, Some(a));
+    meta.set_super(c, Some(a));
+    let itself = meta.class("D");
+    meta.set_super(itself, Some(itself));
+    let super_class = meta.feature("Class", "superClass");
+    assert_eq!(
+        constraints_of(&meta.validate()),
+        [
+            (a, "cycleHeritage", super_class, Severity::Error),
+            (b, "cycleHeritage", super_class, Severity::Error),
+            (itself, "cycleHeritage", super_class, Severity::Error),
+        ]
+    );
+}
+
+/// Scenario "Packages voisins de même nom".
+#[test]
+fn neighbour_packages_of_the_same_name() {
+    let mut meta = Meta::new();
+    let packages = meta.n.reference("Package", "packages");
+    let (package_class, name) = (meta.n.class("Package"), meta.n.attr("Package", "name"));
+    let parent = meta.package;
+    let mut edit = meta.document.edit();
+    let mut sub = |text: &str| {
+        let obj = edit
+            .create_child(parent, packages, Position::End, package_class)
+            .expect("package");
+        edit.set(obj, name, Value::Str(text)).expect("name");
+        obj
+    };
+    let (first, second, other) = (sub("x"), sub("x"), sub("y"));
+    drop(edit);
+    let problems = meta.validate();
+    let found = constraints_of(&problems);
+    let package_name = meta.feature("Package", "name");
+    assert_eq!(
+        found,
+        [
+            (first, "packageUnique", package_name, Severity::Error),
+            (second, "packageUnique", package_name, Severity::Error),
+        ]
+    );
+    assert!(found.iter().all(|p| p.0 != other));
+    let unique = problems
+        .iter()
+        .find(|p| p.object == first)
+        .expect("packageUnique");
+    assert!(unique.is_global(), "a Unique reads the neighbours");
+}
+
+/// Scenario "Identifiant facultatif".
+#[test]
+fn optional_identifier() {
+    let mut meta = Meta::new();
+    let class = meta.class("Personne");
+    let optional = meta.attribute(class, None, None, None);
+    let required = meta.attribute(class, Some(1), None, None);
+    let identifier = meta.n.attr("Attribute", "identifier");
+    let mut edit = meta.document.edit();
+    for obj in [optional, required] {
+        edit.set(obj, identifier, Value::Bool(true))
+            .expect("identifier");
+    }
+    drop(edit);
+    assert_eq!(
+        constraints_of(&meta.validate()),
+        [(
+            optional,
+            "identifiantObligatoire",
+            meta.feature("Feature", "lowerBound"),
+            Severity::Warning
+        )]
+    );
+}
+
+/// Scenarios "Borne saisie sans appliquer", "Nom en double saisi sans appliquer" and
+/// "Super-classe choisie sans appliquer": the working copy is validated for the constraints
+/// that read the object alone.
+#[test]
+fn constraints_of_a_working_copy() {
+    let mut meta = Meta::new();
+    let personne = meta.class("Personne");
+    meta.class("Annuaire");
+    let reference = meta.reference(personne, Some(0), Some(-1), Some(personne));
+    assert!(constraints_of(&meta.validate()).is_empty());
+
+    let (lower, upper) = (
+        meta.n.attr("Feature", "lowerBound"),
+        meta.n.attr("Feature", "upperBound"),
+    );
+    let values = [(lower, OwnedValue::Int(3)), (upper, OwnedValue::Int(2))];
+    let edits = Edits {
+        values: &values,
+        ..Edits::default()
+    };
+    let problems = validate_object(meta.store(), reference, &edits);
+    assert_eq!(
+        constraints_of(&problems),
+        [(
+            reference,
+            "bornes",
+            meta.feature("Feature", "lowerBound"),
+            Severity::Error
+        )]
+    );
+
+    // A sub-package renamed after its neighbour in the copy: `packageUnique` reads the
+    // neighbours, the document tells it.
+    let packages = meta.n.reference("Package", "packages");
+    let (package_class, name) = (meta.n.class("Package"), meta.n.attr("Package", "name"));
+    let parent = meta.package;
+    let mut edit = meta.document.edit();
+    let mut sub = |text: &str| {
+        let obj = edit
+            .create_child(parent, packages, Position::End, package_class)
+            .expect("package");
+        edit.set(obj, name, Value::Str(text)).expect("name");
+        obj
+    };
+    let (_, renamed) = (sub("x"), sub("y"));
+    drop(edit);
+    let values = [(name, OwnedValue::Str("x".into()))];
+    let edits = Edits {
+        values: &values,
+        ..Edits::default()
+    };
+    assert!(constraints_of(&validate_object(meta.store(), renamed, &edits)).is_empty());
+
+    let links = [(meta.n.reference("Class", "superClass"), Some(personne))];
+    let edits = Edits {
+        links: &links,
+        ..Edits::default()
+    };
+    assert_eq!(
+        constraints_of(&validate_object(meta.store(), personne, &edits)),
+        [(
+            personne,
+            "cycleHeritage",
+            meta.feature("Class", "superClass"),
+            Severity::Error
+        )]
+    );
+    assert!(constraints_of(&meta.validate()).is_empty());
+}
+
+/// Scenario "Deux types de donnée de même nom": the duplicate identifier alone, no constraint
+/// that says it again.
+#[test]
+fn two_data_types_of_the_same_name() {
+    let mut meta = Meta::new();
+    let first = meta.in_package("dataTypes", "DataType", "Code");
+    let second = meta.in_package("dataTypes", "DataType", "Code");
+    let base_type = meta.n.reference("DataType", "baseType");
+    let mut edit = meta.document.edit();
+    for obj in [first, second] {
+        // A data type of a data type: the base type is required, and not the subject here.
+        edit.set_link(obj, base_type, Some(first))
+            .expect("base type");
+    }
+    drop(edit);
+    let problems = meta.validate();
+    let found: Vec<(ObjectId, &ProblemKind)> = problems
+        .iter()
+        .filter(|p| p.object == first || p.object == second)
+        .map(|p| (p.object, &p.kind))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (first, &ProblemKind::DuplicateIdentifier),
+            (second, &ProblemKind::DuplicateIdentifier),
+        ]
+    );
 }

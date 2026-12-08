@@ -471,3 +471,34 @@ L'écriture est symétrique de la lecture (§ 9), avec la correspondance identit
 - **D65.** Les erreurs de vérification sont données par le modèle, situées dans la condition, et reprises par la configuration sous une seule erreur qui cite la présentation.
 - **D66.** `app.json` passe au format 0.15, sans migration.
 - **D67.** Aucune nouvelle bibliothèque : serde et schemars, déjà employés par les définitions des conditions et du métamodèle.
+
+## 22. Contraintes
+
+*2026-12-08, changement `contraintes`.*
+
+**Des contraintes déclarées dans le modèle.** Une classe d'un fichier de modèle déclare ses contraintes : un nom, une condition contenue (`condition`, § 21), une sévérité (`ERROR` par défaut, `WARNING` ou `INFO`), une clé de message facultative et une propriété facultative (`feature`) dont le champ montrera le problème. Les fichiers de modèle passent au format 0.4, sans migration : la condition remplace l'ancienne `expression`, qu'aucun code ne lisait. Les objets de tout le modèle sont décrits par le métamodèle, conditions comprises : `Condition` abstraite, une classe par genre, `Among` pour les références de voisinage d'un `Unique`, et l'énuméré `CompareOp`. `among` devient pour cela une liste d'objets (`{ "reference": "classes" }`) plutôt qu'une liste de textes, car le métamodèle n'a pas d'attribut multivalué ; `app.json`, qui l'emploie dans les règles d'icône, passe au format 0.16.
+
+**Compilées une fois, avec le modèle.** Une contrainte se vérifie contre sa classe comme une condition d'icône, mais par le modèle lui-même, dans une dernière passe de la compilation, quand les classes et leurs propriétés sont connues : un chemin inconnu, une propriété `feature` qui n'est pas de la classe, ou deux contraintes de même nom pour une classe (les siennes et celles qu'elle hérite) sont des erreurs du modèle, situées dans le fichier de la classe, qui citent la classe, la contrainte et l'endroit dans la condition. Le modèle garde la liste des contraintes qui s'appliquent à chaque classe, celles de ses ancêtres d'abord, préparée une fois comme une table de méthodes virtuelles en C++ (`Model::constraints_of`). Une contrainte qui contient un `Unique` est dite globale : elle lit les voisins de l'objet.
+
+**Le problème d'une contrainte.** La validation (§ 20) évalue, pour chaque objet, les contraintes de sa classe après les règles intégrées. Un problème a désormais une sévérité, celle de sa contrainte (`ERROR` pour les règles intégrées), et une propriété facultative : sans `feature`, il porte sur l'objet seul et aucun champ ne le montre. Il garde le nom de la contrainte et sa clé de message, pour être rendu sans le modèle. La copie de travail d'un formulaire est validée aussi pour les contraintes non globales ; une contrainte globale (un nom de package en double) n'apparaît qu'après Appliquer, comme un identifiant en double.
+
+**`Unique` compté une fois par conteneur.** Évaluer `Unique` objet par objet parcourrait les voisins à chaque fois : un package de *n* classes coûterait *n²*. La validation passe donc par un évaluateur (`condition::Evaluator`) qui, au premier `Unique` d'un conteneur, compte une fois les valeurs de ses voisins dans une table (un `HashMap<String, Integer>` de comptage en Java), puis répond par une recherche. Une valeur sert de clé par elle-même, un flottant par ses bits, ce qui donne exactement l'égalité du document. L'évaluateur ne vit que le temps d'une validation ; `holds`, pour une icône ou un formulaire, évalue sans table : il parcourt les voisins et s'arrête au premier de même valeur.
+
+**Les contraintes du métamodèle.** Le métamodèle déclare les règles que la compilation imposait déjà aux fichiers, pour que l'éditeur de modèles les signale avant l'ouverture : bornes cohérentes (`bornes`), pas de cycle d'héritage (`cycleHeritage`), nom unique d'un package parmi ses voisins (`packageUnique`), et, en avertissement, un attribut identifiant obligatoire (`identifiantObligatoire`). Le nom en double d'une classe, d'un énuméré ou d'un type de donnée n'a pas de contrainte : ces noms sont des identifiants que désignent des références non contenantes, et la règle intégrée de l'identifiant en double le signale déjà dans tout le document, comme la compilation. Une contrainte qui le redirait donnerait deux problèmes pour une faute. Les conditions ne lisent pas les valeurs par défaut : une borne absente est écrite comme telle dans la condition.
+
+**Messages : des libellés de l'application.** Le message d'une contrainte est une clé des libellés de `app.json`, rendue dans la langue courante : le modèle reste neutre, et l'application qui l'utilise choisit ses mots. La configuration compte ces clés parmi les clés libres ; la présentation les cherche à l'ouverture et à chaque changement de langue, pour qu'un libellé manquant soit signalé tout de suite, et non au premier problème. Sans message, le texte d'Ortelia cite le nom de la contrainte.
+
+**Trois sévérités affichées.** La présentation marque chaque objet et ses conteneurs de la sévérité la plus grave de sa branche, en remontant tant que la sévérité gardée est moins grave. La barre d'état et le bandeau donnent un nombre par sévérité présente (`✖ 1 erreur · ⚠ 2 avertissements`) ; la boîte devient « Problèmes de validation », chaque ligne commence par le symbole de sa sévérité, et le bouton des avertissements de la configuration devient « avertissements de configuration », pour ne pas se confondre avec eux. L'interface peint la marque de la sévérité (erreur, avertissement, information : trois icônes propres à Ortelia), encadre un champ et colore les nombres du bandeau dans la couleur du thème de la plus grave.
+
+**Décisions**
+
+- **D68.** Les contraintes sont compilées et vérifiées par le modèle, dans une dernière passe ; le modèle garde la liste des contraintes de chaque classe, héritées d'abord.
+- **D69.** `among` est une liste d'objets décrite par le métamodèle ; `app.json` passe au format 0.16 et les fichiers de modèle au format 0.4.
+- **D70.** Un problème a une sévérité et une propriété facultative ; celui d'une contrainte garde son nom, sa clé de message et son caractère global.
+- **D71.** La validation évalue les conditions par un évaluateur qui compte les voisins d'un `Unique` une fois par conteneur.
+- **D72.** La présentation marque chaque branche de sa sévérité la plus grave et compte les problèmes par sévérité.
+- **D73.** Le message d'une contrainte est un libellé de l'application, vérifié à l'ouverture et au changement de langue.
+- **D74.** Le bouton des avertissements de la configuration est renommé « avertissements de configuration ».
+- **D75.** L'interface peint une marque par sévérité, icônes propres à Ortelia incluses dans l'exécutable.
+- **D76.** Le métamodèle décrit les conditions et déclare ses contraintes.
+- **D77.** L'éditeur de modèles montre et édite contraintes et conditions, avec un libellé par genre et l'icône `condition`.

@@ -35,13 +35,13 @@ fn problem_of_the_data_in_both_languages() {
     let lines = |state: &AppState| state.dialog().expect("dialog").lines.to_vec();
     assert_eq!(
         lines(&state),
-        ["Personne — Nom : valeur obligatoire absente"]
+        ["✖ Personne — Nom : valeur obligatoire absente"]
     );
     let validations = state.app.as_ref().expect("app").validation.validations;
     state.dispatch(Intent::SetLanguage("en".into()));
     assert_eq!(
         lines(&state),
-        ["Person — Last name: required value missing"]
+        ["✖ Person — Last name: required value missing"]
     );
     assert_eq!(
         state.app.as_ref().expect("app").validation.validations,
@@ -177,7 +177,7 @@ fn missing_comma() {
 #[test]
 fn truncated_file() {
     let model = example("annuaire/annuaire.model.json");
-    let version = r#""formatVersion": "0.3""#;
+    let version = r#""formatVersion": "0.4""#;
     let cut = model.find(version).expect("version") + version.len();
     let (lines, _) = open_lines(
         &[

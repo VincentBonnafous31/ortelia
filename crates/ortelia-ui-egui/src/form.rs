@@ -92,9 +92,10 @@ pub(crate) fn draw_form_view(ui: &mut egui::Ui, form: FormRef<'_>, texts: &UiTex
 /// (the tree and the table show the same names). Empty without object, but of the same height,
 /// so that the form of a declared class does not move at the first selection (a view without
 /// class draws nothing, banner included, until it shows an object). A label too long for the
-/// view is cut with an ellipsis: nothing scrolls there. The icon carries the mark of an error
-/// when the document has one on the object; the number of problems of the object, if any,
-/// follows the label, with their list in its tooltip: the height of the banner does not change.
+/// view is cut with an ellipsis: nothing scrolls there. The icon carries the mark of the most
+/// severe problem of the document on the object; the numbers of problems of the object, if any,
+/// follow the label in the colour of the most severe, with their list in its tooltip: the
+/// height of the banner does not change.
 fn draw_banner(ui: &mut egui::Ui, banner: &Banner, problems: Option<FormProblems>) {
     let builder = UiBuilder::new()
         .accessibility_role(Role::Banner)
@@ -104,9 +105,9 @@ fn draw_banner(ui: &mut egui::Ui, banner: &Banner, problems: Option<FormProblems
         if let Some(object_icon) = &banner.icon {
             icon::draw(ui, object_icon, banner.marked);
         }
-        let summary = problems
-            .as_ref()
-            .map(|problems| RichText::new(&problems.summary).color(ui.visuals().error_fg_color));
+        let summary = problems.as_ref().map(|problems| {
+            RichText::new(&problems.summary).color(severity_color(ui.visuals(), problems.severity))
+        });
         if let Some(label) = &banner.label {
             // The number of problems keeps its room: the label is cut before it.
             let reserved = summary.as_ref().map_or(0.0, |summary| {
@@ -128,6 +129,16 @@ fn draw_banner(ui: &mut egui::Ui, banner: &Banner, problems: Option<FormProblems
     });
 }
 
+/// The colour of `severity` in the theme: that of the errors, of the warnings, or of the links
+/// for a notice.
+fn severity_color(visuals: &egui::Visuals, severity: Severity) -> egui::Color32 {
+    match severity {
+        Severity::Error => visuals.error_fg_color,
+        Severity::Warning => visuals.warn_fg_color,
+        Severity::Info => visuals.hyperlink_color,
+    }
+}
+
 /// Frames the widget of `response` in the colour of the most severe of its problems, if it has
 /// any, with their list in its tooltip, which is also its description for the accessibility.
 /// The colours follow the theme.
@@ -140,11 +151,7 @@ fn mark_problems(
         return response;
     };
     let visuals = ui.visuals();
-    let color = match problems.severity {
-        Severity::Error => visuals.error_fg_color,
-        Severity::Warning => visuals.warn_fg_color,
-        Severity::Info => visuals.hyperlink_color,
-    };
+    let color = severity_color(visuals, problems.severity);
     ui.painter().rect_stroke(
         response.rect,
         visuals.widgets.inactive.corner_radius,

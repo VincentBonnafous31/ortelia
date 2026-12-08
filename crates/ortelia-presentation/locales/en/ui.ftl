@@ -41,19 +41,39 @@ tree-collapse = Collapse
 ## Status bar
 
 status-warnings = { $count ->
-    [one] ⚠ { $count } warning
-   *[other] ⚠ { $count } warnings
+    [one] ⚠ { $count } configuration warning
+   *[other] ⚠ { $count } configuration warnings
 }
-# The number of validation errors: in the status bar, and in the banner of a form.
-validation-count = { $count ->
+# The numbers of validation problems of each severity: in the status bar, and in the banner of
+# a form, joined by " · ".
+validation-count-errors = { $count ->
     [one] ✖ { $count } error
    *[other] ✖ { $count } errors
 }
-# The dialog of the validation errors: its title, and the line of a problem (the label of the
-# object, the label of the property, the message of the problem).
-dialog-validation = Validation errors
-validation-line = { $object } — { $feature }: { $message }
-# The line of a problem in the banner of a form: the label of the property and the message.
+validation-count-warnings = { $count ->
+    [one] ⚠ { $count } warning
+   *[other] ⚠ { $count } warnings
+}
+validation-count-infos = { $count ->
+    [one] ℹ { $count } notice
+   *[other] ℹ { $count } notices
+}
+# The dialog of the validation problems: its title, and the line of a problem (the mark of its
+# severity, the label of the object, the label of the property, the message of the problem).
+dialog-validation = Validation problems
+validation-line = { $severity ->
+    [error] ✖
+    [warning] ⚠
+   *[info] ℹ
+} { $object } — { $feature }: { $message }
+# The line of a problem on the object as a whole.
+validation-line-object = { $severity ->
+    [error] ✖
+    [warning] ⚠
+   *[info] ℹ
+} { $object }: { $message }
+# The line of a problem in the banner of a form: the label of the property and the message (a
+# problem on the object as a whole gives its message alone).
 validation-banner-line = { $feature }: { $message }
 
 ## Menu bar
