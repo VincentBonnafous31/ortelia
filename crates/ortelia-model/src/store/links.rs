@@ -26,8 +26,28 @@ pub struct Referrers {
     pub found: Vec<(ObjectId, RefId)>,
 }
 
+/// The objects that the non-containment references of a store can designate, by target class
+/// and identifier, found by [`Store::designations`]: what a resolution would link an
+/// identifier to, kept apart from the store (it owns its identifiers).
+#[derive(Debug, Clone, Default)]
+pub struct Designations {
+    by_class: HashMap<ClassId, HashMap<Box<str>, Candidates>>,
+}
+
+impl Designations {
+    /// The object that a reference of target class `class` would designate by `identifier`:
+    /// the one object of the class or of its subclasses that carries it; `None` if none or
+    /// several do, as a resolution would leave it unresolved.
+    pub fn target(&self, class: ClassId, identifier: &str) -> Option<ObjectId> {
+        match self.by_class.get(&class)?.get(identifier)? {
+            Candidates::One(obj) => Some(*obj),
+            Candidates::Several => None,
+        }
+    }
+}
+
 /// The objects that carry an identifier, for one target class.
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 enum Candidates {
     One(ObjectId),
     Several,
@@ -100,6 +120,24 @@ impl Store {
             left: self.unresolved,
             links,
         }
+    }
+
+    /// The objects that the non-containment references can designate, by the rule of the
+    /// resolution, with their identifiers copied: a walk of the living objects, for a caller
+    /// that looks up many identifiers while the store does not change. Empty for a model
+    /// without non-containment references.
+    pub fn designations(&self) -> Designations {
+        let mut designations = Designations::default();
+        self.for_each_designation(|(class, identifier), obj| {
+            designations
+                .by_class
+                .entry(class)
+                .or_default()
+                .entry(identifier.into())
+                .and_modify(|found| *found = Candidates::Several)
+                .or_insert(Candidates::One(obj));
+        });
+        designations
     }
 
     /// For each class that a non-containment reference targets, the objects that carry each

@@ -767,29 +767,7 @@ fn name_and_condition_applied_together() {
 #[test]
 fn class_of_an_instance() {
     let (_dir, mut state) = new_constraint("Instance d'une classe");
-    let instance = nth_row(&state, "Instance d'une classe", 0);
-    let intent = {
-        let shown = form(&state, FORM);
-        let cell = content_cell(&state);
-        let scoped = shown.row(&cell, &instance);
-        let row_form = shown.row_form(instance.class).expect("row form");
-        let link = row_form
-            .fields
-            .iter()
-            .find_map(|f| match &f.cell {
-                FormCell::Link(link) if link.list() => Some(link),
-                _ => None,
-            })
-            .expect("the list of the class");
-        let target = scoped
-            .link_candidates(link)
-            .into_iter()
-            .find(|entry| entry.text == "Classe : Annuaire")
-            .expect("Annuaire")
-            .target;
-        scoped.link_intent(link, target).expect("intent")
-    };
-    run(&mut state, intent);
+    choose_instance_class(&mut state, "Classe : Annuaire");
     let instance = nth_row(&state, "Instance d'une classe", 0);
     assert!(
         row_values(&state, &instance)
@@ -816,6 +794,70 @@ fn class_of_an_instance() {
         panic!("a linked class");
     };
     assert_eq!(store.identifier_of(target), Some("Annuaire"));
+}
+
+/// Chooses the class `target` in the list of the first instance row: copies the content.
+fn choose_instance_class(state: &mut AppState, target: &str) {
+    let instance = nth_row(state, "Instance d'une classe", 0);
+    let intent = {
+        let shown = form(state, FORM);
+        let cell = content_cell(state);
+        let scoped = shown.row(&cell, &instance);
+        let row_form = shown.row_form(instance.class).expect("row form");
+        let link = row_form
+            .fields
+            .iter()
+            .find_map(|f| match &f.cell {
+                FormCell::Link(link) if link.list() => Some(link),
+                _ => None,
+            })
+            .expect("the list of the class");
+        let entry = scoped
+            .link_candidates(link)
+            .into_iter()
+            .find(|entry| entry.text == target)
+            .unwrap_or_else(|| panic!("no entry {target}"));
+        scoped.link_intent(link, entry.target).expect("intent")
+    };
+    run(state, intent);
+}
+
+/// The target of a row of a draft follows the document, as Apply will resolve it: a later
+/// transaction that gives its identifier to a second class makes it not found.
+#[test]
+fn target_of_a_draft_follows_the_document() {
+    let (_dir, mut state) = new_constraint("Instance d'une classe");
+    choose_instance_class(&mut state, "Classe : Annuaire");
+    let class_value = |state: &AppState| {
+        let instance = nth_row(state, "Instance d'une classe", 0);
+        row_values(state, &instance)
+            .into_iter()
+            .find(|(label, _)| label == "Classe")
+            .map(|(_, value)| value)
+    };
+    assert_eq!(class_value(&state).as_deref(), Some("Classe : Annuaire"));
+    {
+        let document = state.app.as_mut().expect("app").context.document_mut();
+        let store = document.store();
+        let model = store.model();
+        let class = model.class_id("Class").expect("Class");
+        let name = model.class(class).attribute("name").expect("name");
+        let other = store
+            .descendants(document.root())
+            .into_iter()
+            .find(|&obj| {
+                store.class_of(obj) == class && store.identifier_of(obj) != Some("Annuaire")
+            })
+            .expect("another class");
+        let mut edit = document.edit();
+        edit.set(other, name, Value::Str("Annuaire")).expect("name");
+    }
+    state.prepare();
+    assert!(modified(&state));
+    assert_eq!(
+        class_value(&state).as_deref(),
+        Some("Annuaire (introuvable)")
+    );
 }
 
 /// Scenario "Contenu non modifié".

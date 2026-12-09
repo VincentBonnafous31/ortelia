@@ -481,6 +481,23 @@ impl FormView {
         self.content_reset = true;
     }
 
+    /// Keeps the objects a draft can designate in step with the document: found again once per
+    /// revision while a draft holds a target, dropped otherwise.
+    pub(super) fn refresh_designations(&mut self, document: &Document) {
+        let holds_targets = self
+            .drafts
+            .iter()
+            .any(|(_, draft)| draft.store().unresolved_count() > 0);
+        if !holds_targets {
+            self.designations = None;
+            return;
+        }
+        let revision = document.revision();
+        if !matches!(&self.designations, Some((found_at, _)) if *found_at == revision) {
+            self.designations = Some((revision, document.store().designations()));
+        }
+    }
+
     /// `true` once, after a draft was given up: the application then opens its dialog.
     pub(crate) fn take_content_reset(&mut self) -> bool {
         std::mem::take(&mut self.content_reset)
