@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
-  <!-- A reference: an arrow from a dot. Drawn for Ortelia. -->
-  <circle cx="3.5" cy="12.5" r="2" fill="#e07a6f" stroke="#7d2219"/>
-  <path d="M5 11 12.5 3.5" stroke="#7d2219" stroke-width="2" stroke-linecap="round"/>
-  <path d="M8 2.5h6v6z" fill="#e07a6f" stroke="#7d2219" stroke-linejoin="round"/>
+  <!-- A reference: a shorter flat bar with an arrow that points out of it. Drawn for Ortelia. -->
+  <rect x="1.5" y="5.5" width="8" height="5" rx="1" fill="#e07a6f" stroke="#7d2219"/>
+  <path d="M9.5 8H12.5" stroke="#7d2219" stroke-width="1.5"/>
+  <path d="M11.5 4.5 15 8l-3.5 3.5z" fill="#7d2219"/>
 </svg>

@@ -726,9 +726,9 @@ fn kinds_told_apart() {
     }
 }
 
-/// Scenario "Référence multiple et attribut simple".
+/// Scenario "Référence multiple et attributs simples".
 #[test]
-fn multiple_reference_and_single_attribute() {
+fn multiple_reference_and_single_attributes() {
     let mut state = open_editor();
     unfold(&mut state, "Classe : Annuaire");
     unfold(&mut state, "Classe : Personne");
@@ -736,7 +736,38 @@ fn multiple_reference_and_single_attribute() {
         icon_of(&state, "Référence personnes : Personne"),
         (Some("reference".to_owned()), vec!["multiple".to_owned()])
     );
-    assert_eq!(plain(&state, "Attribut nom : String"), "attribut");
+    assert_eq!(
+        icon_of(&state, "Attribut nom : String"),
+        (Some("attribut".to_owned()), vec!["un".to_owned()])
+    );
+    assert_eq!(plain(&state, "Attribut prenom : String"), "attribut");
+}
+
+/// Scenario "Cardinalités": one decoration at most, for the bounds applied; none for `0..1`.
+#[test]
+fn cardinalities() {
+    let mut state = open_editor();
+    unfold(&mut state, "Classe : Personne");
+    let label = "Attribut prenom : String";
+    select(&mut state, label);
+    let lower_bound = attr(&state, "Attribute", "lowerBound");
+    let upper_bound = attr(&state, "Attribute", "upperBound");
+    for (attr, text, decoration) in [
+        (lower_bound, "1", Some("un")),
+        (upper_bound, "*", Some("un-ou-plus")),
+        (lower_bound, "0", Some("multiple")),
+        (upper_bound, "3", Some("intervalle")),
+        (upper_bound, "1", None),
+    ] {
+        type_and_leave(&mut state, attr, text);
+        form_intent(&mut state, FormIntent::Apply);
+        let decorations: Vec<String> = decoration.map(str::to_owned).into_iter().collect();
+        assert_eq!(
+            icon_of(&state, label),
+            (Some("attribut".to_owned()), decorations),
+            "{text}"
+        );
+    }
 }
 
 /// Scenario "Classe rendue abstraite", on a copy of `examples`: the document changes, never the

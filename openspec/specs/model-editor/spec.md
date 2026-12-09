@@ -95,15 +95,19 @@ Un modèle modifié dans l'éditeur puis enregistré SHALL rester un fichier de 
 - **THEN** le fichier de modèle enregistré se compile comme un modèle, et la classe `Personne` y a un attribut `remarques` et plus d'attribut `notes`
 
 ### Requirement: Icônes de l'arbre de l'éditeur
-Chaque nœud de l'arbre de l'éditeur SHALL montrer une icône selon le genre de son objet : `espace` pour l'espace de travail, `modele` pour le modèle, `types-de-base` pour le groupe des types de base, `type-de-base` pour un type de base, `package` pour un package, `classe` pour une classe concrète et `classe-abstraite` pour une classe abstraite, `enumere` pour un énuméré, `type-de-donnee` pour un type de donnée, `attribut` pour un attribut, `reference` pour une référence, `contrainte` pour une contrainte, `litteral` pour un littéral. Un attribut ou une référence dont la borne supérieure vaut -1 ou dépasse 1 SHALL porter la décoration `multiple` (une `*`), en bas à droite. Les icônes sont des fichiers SVG de `examples/model-editor/icons/`, dessinés pour Ortelia.
+Chaque nœud de l'arbre de l'éditeur SHALL montrer une icône selon le genre de son objet : `espace` pour l'espace de travail, `modele` pour le modèle, `types-de-base` pour le groupe des types de base, `type-de-base` pour un type de base, `package` pour un package, `classe` pour une classe concrète et `classe-abstraite` pour une classe abstraite, `enumere` pour un énuméré, `type-de-donnee` pour un type de donnée, `attribut` pour un attribut, `reference` pour une référence, `contrainte` pour une contrainte, `litteral` pour un littéral. Un attribut ou une référence SHALL porter en bas à droite une décoration selon ses bornes, une au plus : aucune pour `0..1` (bornes absentes), `un` (un trait) pour `1`, `multiple` (une `*`) pour `0..*`, `un-ou-plus` (un `+`) pour `1..*`, et `intervalle` (deux points joints par un tiret) pour toutes les autres bornes (`n..m` : borne inférieure de 2 ou plus, ou borne supérieure finie au-delà de 1). Une borne absente vaut sa valeur par défaut (0 pour l'inférieure, 1 pour la supérieure). Les icônes sont des fichiers SVG de `examples/model-editor/icons/`, dessinés pour Ortelia.
 
 #### Scenario: Genres distingués
 - **WHEN** on ouvre `examples/model-editor`
 - **THEN** les lignes `Espace de travail`, `Modèle`, `Package : annuaire`, `Classe : Personne`, `Énuméré : SituationFamiliale`, `Type de donnée : TexteLong`, `Types de base` et `Type de base : String` ont les icônes `espace`, `modele`, `package`, `classe`, `enumere`, `type-de-donnee`, `types-de-base` et `type-de-base`
 
-#### Scenario: Référence multiple et attribut simple
+#### Scenario: Référence multiple et attributs simples
 - **WHEN** on déplie `Classe : Annuaire` et `Classe : Personne`
-- **THEN** la ligne `Référence personnes : Personne` a l'icône `reference` décorée de `multiple`, et la ligne `Attribut nom : String` l'icône `attribut` sans décoration
+- **THEN** la ligne `Référence personnes : Personne` a l'icône `reference` décorée de `multiple`, la ligne `Attribut nom : String` (obligatoire) l'icône `attribut` décorée de `un`, et la ligne `Attribut prenom : String` l'icône `attribut` sans décoration
+
+#### Scenario: Cardinalités
+- **WHEN** on sélectionne `Attribut prenom : String`, puis on applique successivement la borne inférieure `1`, la borne supérieure `*`, la borne inférieure `0`, la borne supérieure `3` et la borne supérieure `1`
+- **THEN** la ligne `Attribut prenom : String` est décorée successivement de `un`, `un-ou-plus`, `multiple`, `intervalle`, puis d'aucune décoration, et jamais de deux à la fois
 
 #### Scenario: Classe rendue abstraite
 - **WHEN** on sélectionne `Classe : Personne`, coche `Abstraite` puis applique

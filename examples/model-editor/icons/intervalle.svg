@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- The decoration of a feature of other bounds (n..m): two dots joined by a dash, a bounded
+       range, on a disc so that it stays readable over an icon. Drawn for Ortelia. -->
+  <circle cx="8" cy="8" r="7.5" fill="#ffffff" stroke="#333333"/>
+  <circle cx="4" cy="8" r="2" fill="#c0392b"/>
+  <circle cx="12" cy="8" r="2" fill="#c0392b"/>
+  <path d="M6.5 8h3" stroke="#c0392b" stroke-width="2" stroke-linecap="round"/>
+</svg>

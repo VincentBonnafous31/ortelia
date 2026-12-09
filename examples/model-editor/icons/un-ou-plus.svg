@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- The decoration of a mandatory multiple feature (bounds 1..*): a plus, on a disc so that it
+       stays readable over an icon. Drawn for Ortelia. -->
+  <circle cx="8" cy="8" r="7.5" fill="#ffffff" stroke="#333333"/>
+  <path d="M8 3.5v9M3.5 8h9" stroke="#c0392b" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
