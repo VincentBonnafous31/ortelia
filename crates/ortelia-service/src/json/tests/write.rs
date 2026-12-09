@@ -191,3 +191,30 @@ fn single_reference_without_object_refused() {
         write_json(&mut bytes, loaded.fragment.store(), network_shape(), &[]).expect_err("refused");
     assert_eq!(error.kind(), io::ErrorKind::InvalidData);
 }
+
+/// Scenario "Liste non ordonnée": three objects of a list declared `"ordered": false` are read,
+/// then written in the same order.
+#[test]
+fn unordered_list_keeps_its_order() {
+    let file = ModelFile::parse(
+        r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
+            { "name": "Texte", "references": [
+                { "name": "mots", "type": "Mot", "upperBound": -1, "ordered": false } ] },
+            { "name": "Mot", "attributes": [ { "name": "valeur", "type": "String" } ] } ] } ] }"#,
+    )
+    .expect("parse");
+    let model = Arc::new(Model::compile(&[file]).expect("compile"));
+    let text = model.class(model.class_id("Texte").expect("Texte"));
+    let shape = Shape::of(&model, text.reference("mots").expect("mots"));
+    let json = r#"[ { "valeur": "c" }, { "valeur": "a" }, { "valeur": "b" } ]"#;
+    let loaded = read_json(json.as_bytes(), model, shape, DataPath::default()).expect("read");
+    let written: serde_json::Value =
+        serde_json::from_str(&write_text(&loaded.fragment, shape)).expect("JSON");
+    let words: Vec<&str> = written
+        .as_array()
+        .expect("an array")
+        .iter()
+        .map(|word| word["valeur"].as_str().expect("valeur"))
+        .collect();
+    assert_eq!(words, ["c", "a", "b"]);
+}

@@ -25,6 +25,7 @@
 
 mod absorb;
 mod links;
+mod moves;
 
 pub use links::Referrers;
 
@@ -336,6 +337,13 @@ impl Store {
     /// The container of `obj` and the reference that holds it; `None` for the root.
     pub fn container(&self, obj: ObjectId) -> Option<(ObjectId, RefId)> {
         self.entry(obj).container
+    }
+
+    /// `true` if the containment reference `reference` of `obj` cannot hold one more object: a
+    /// single reference that holds one, or a list at its upper bound.
+    pub fn is_full(&self, obj: ObjectId, reference: RefId) -> bool {
+        let max = self.model.reference(reference).upper_bound();
+        max.is_some_and(|max| self.children(obj, reference).len() >= max)
     }
 
     /// The children of a containment reference, in order. A single reference gives zero or one.

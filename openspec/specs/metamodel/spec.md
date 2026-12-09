@@ -7,7 +7,7 @@ Décrire les données d'une application par un modèle lu à l'exécution (packa
 ## Requirements
 
 ### Requirement: Lecture des fichiers de modèle
-Le système SHALL lire un modèle depuis un ou plusieurs fichiers `*.model.json` au format 0.5 : packages, éventuellement imbriqués, contenant des classes, des énumérés et des types de données. Une classe déclare ses attributs (`attributes`), ses références (`references`), de contenance ou non (voir « Références non contenantes »), et ses contraintes (`constraints`, voir `model-constraints`). Un fichier mal formé, ou qui contient une clé inconnue, MUST être refusé avec une erreur qui le dit.
+Le système SHALL lire un modèle depuis un ou plusieurs fichiers `*.model.json` au format 0.6 : packages, éventuellement imbriqués, contenant des classes, des énumérés et des types de données. Une classe déclare ses attributs (`attributes`), ses références (`references`), de contenance ou non (voir « Références non contenantes »), et ses contraintes (`constraints`, voir `model-constraints`). Un fichier mal formé, ou qui contient une clé inconnue, MUST être refusé avec une erreur qui le dit.
 
 #### Scenario: Modèle de l'annuaire
 - **WHEN** le système lit `examples/annuaire/annuaire.model.json`
@@ -127,11 +127,11 @@ Une erreur de lecture d'un fichier de modèle SHALL citer ce fichier, avec la li
 - **THEN** la compilation échoue avec une erreur qui cite le second fichier, la classe, l'attribut et le type `Entier`
 
 ### Requirement: Version du format des fichiers de modèle
-La valeur de `formatVersion` d'un fichier de modèle MUST être `0.5`. Une autre version MUST être refusée, avec une erreur qui cite le fichier, la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` d'un fichier de modèle MUST être `0.6`. Une autre version MUST être refusée, avec une erreur qui cite le fichier, la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Version inconnue
-- **WHEN** un fichier de modèle déclare `"formatVersion": "0.4"`
-- **THEN** la lecture échoue avec une erreur qui cite le fichier, `0.4` et `0.5`
+- **WHEN** un fichier de modèle déclare `"formatVersion": "0.5"`
+- **THEN** la lecture échoue avec une erreur qui cite le fichier, `0.5` et `0.6`
 
 ### Requirement: Bornes cohérentes
 La borne inférieure (`lowerBound`) d'un attribut MUST valoir 0 ou 1 : à 1, l'attribut est obligatoire. Pour une référence, la borne inférieure MUST être positive ou nulle, la borne supérieure (`upperBound`) MUST valoir -1 (sans limite) ou au moins 1, et la borne inférieure MUST NOT dépasser une borne supérieure limitée. Sinon, la compilation échoue avec une erreur qui cite la classe, l'attribut ou la référence, et les bornes.
@@ -259,7 +259,7 @@ Le métamodèle SHALL décrire la contrainte d'une classe et ses conditions : un
 
 #### Scenario: Contrainte et conditions
 - **WHEN** on examine le métamodèle compilé
-- **THEN** `Constraint` a les attributs `name` (obligatoire), `severity` (énuméré `Severity`), `message` et `feature`, et la référence de contenance simple obligatoire `condition` vers la classe abstraite `Condition`, dont héritent `Compare`, `IsSet`, `CompareAttributes`, `InstanceOf`, `Unique`, `Cycle`, `And`, `Or` et `Not` ; `InstanceOf.class` est une référence non contenante obligatoire vers `Class` ; `Unique` a la référence de contenance multiple `among` vers `Among`, qui a l'attribut obligatoire `reference` ; `op` est de l'énuméré `CompareOp`
+- **THEN** `Constraint` a les attributs `name` (obligatoire), `severity` (énuméré `Severity`) et `message`, sans attribut `feature`, et la référence de contenance simple obligatoire `condition` vers la classe abstraite `Condition`, dont héritent `Compare`, `IsSet`, `CompareAttributes`, `InstanceOf`, `Unique`, `Cycle`, `And`, `Or` et `Not` ; `InstanceOf.class` est une référence non contenante obligatoire vers `Class` ; `Unique` a la référence de contenance multiple `among` vers `Among`, qui a l'attribut obligatoire `reference` ; `op` est de l'énuméré `CompareOp`
 
 ### Requirement: Contraintes du métamodèle sans problème sur les exemples
 Le métamodèle SHALL déclarer les contraintes `bornes`, `cycleHeritage`, `packageUnique`, `identifiantObligatoire`, `facetteMotif`, `facetteLongueurMin`, `facetteLongueurMax`, `facetteMin` et `facetteMax`, chacune avec une clé de message. Les fichiers de modèle des exemples MUST les respecter.
@@ -302,14 +302,14 @@ La contrainte `packageUnique` du métamodèle (classe `Package`, sévérité `ER
 - **THEN** la contrainte `packageUnique` donne un problème sur chacun
 
 ### Requirement: Identifiant obligatoire
-La contrainte `identifiantObligatoire` du métamodèle (classe `Attribute`, sévérité `WARNING`, propriété `lowerBound`) SHALL signaler un attribut identifiant (`identifier` à `true`) dont la borne inférieure n'est pas 1.
+La contrainte `identifiantObligatoire` du métamodèle (classe `Attribute`, sévérité `WARNING`) SHALL signaler un attribut identifiant (`identifier` à `true`) dont la borne inférieure n'est pas 1.
 
 #### Scenario: Identifiant facultatif
 - **WHEN** un attribut a `identifier` à `true` et pas de borne inférieure
-- **THEN** la contrainte `identifiantObligatoire` donne un problème `WARNING` sur cet attribut et sa propriété `lowerBound`
+- **THEN** la contrainte `identifiantObligatoire` donne un problème `WARNING` sur cet attribut et ses propriétés `lowerBound` et `identifier`
 
 ### Requirement: Facettes selon le type de base dans les données
-Les contraintes `facetteMotif` (propriété `pattern`), `facetteLongueurMin` (`minLength`) et `facetteLongueurMax` (`maxLength`) du métamodèle (classe `DataType`, sévérité `WARNING`) SHALL signaler une facette qui a une valeur alors que le type de base n'est pas `String`. Les contraintes `facetteMin` (`min`) et `facetteMax` (`max`) SHALL signaler une facette qui a une valeur alors que le type de base n'est ni `Int` ni `Float`. Une facette sans valeur n'est jamais signalée.
+Les contraintes `facetteMotif` (`pattern`), `facetteLongueurMin` (`minLength`) et `facetteLongueurMax` (`maxLength`) de `DataType` (sévérité `WARNING`) SHALL signaler une facette qui a une valeur alors que le type de base n'est pas `String`. Les contraintes `facetteMin` (`min`) et `facetteMax` (`max`) SHALL signaler une facette qui a une valeur alors que le type de base n'est ni `Int` ni `Float`. Une facette sans valeur n'est jamais signalée.
 
 #### Scenario: Motif d'un texte
 - **WHEN** un type de donnée de type de base `String` a un motif et une longueur maximale
@@ -317,12 +317,27 @@ Les contraintes `facetteMotif` (propriété `pattern`), `facetteLongueurMin` (`m
 
 #### Scenario: Motif d'un entier
 - **WHEN** un type de donnée de type de base `Int` a un motif
-- **THEN** la contrainte `facetteMotif` donne un problème `WARNING` sur ce type de donnée et sa propriété `pattern`, et aucune autre contrainte de facette n'en donne
+- **THEN** la contrainte `facetteMotif` donne un problème `WARNING` sur ce type de donnée et ses propriétés `pattern` et `baseType`, et aucune autre contrainte de facette n'en donne
 
 #### Scenario: Minimum d'une date
 - **WHEN** un type de donnée de type de base `Date` a un minimum et un maximum
-- **THEN** les contraintes `facetteMin` et `facetteMax` donnent chacune un problème `WARNING`, sur `min` et sur `max`
+- **THEN** les contraintes `facetteMin` et `facetteMax` donnent chacune un problème `WARNING`, sur `min` et `baseType` et sur `max` et `baseType`
 
 #### Scenario: Minimum d'un décimal
 - **WHEN** un type de donnée de type de base `Float` a un minimum
 - **THEN** la contrainte `facetteMin` ne donne aucun problème pour lui
+
+### Requirement: Ordre d'une référence
+Une référence SHALL déclarer si l'ordre de ses objets compte (`ordered`, `true` par défaut, comme dans Ecore). L'ordre ne change ni la lecture, ni l'écriture, ni la validation : les objets d'une référence gardent toujours leur ordre, et une référence non ordonnée est écrite dans l'ordre du document. Il dit seulement si un formulaire propose de déplacer ses objets (voir `form-contents`). Le métamodèle SHALL décrire cette clé par l'attribut booléen `ordered` de `Reference`.
+
+#### Scenario: Ordre par défaut
+- **WHEN** le système lit `examples/annuaire/annuaire.model.json`, dont aucune référence ne déclare `ordered`
+- **THEN** la référence `personnes` d'`Annuaire` est ordonnée
+
+#### Scenario: Liste non ordonnée
+- **WHEN** un modèle déclare la référence `{ "name": "mots", "type": "Mot", "upperBound": -1, "ordered": false }`
+- **THEN** le modèle compilé indique que `mots` n'est pas ordonnée, et un fichier de données qui en contient trois objets est relu, puis écrit, avec ces trois objets dans le même ordre
+
+#### Scenario: Ordre dans le métamodèle
+- **WHEN** on examine le métamodèle compilé
+- **THEN** `Reference` a l'attribut booléen `ordered`, de valeur par défaut `true`

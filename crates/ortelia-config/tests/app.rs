@@ -65,7 +65,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.19", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.20", "id": "test", "name": "Test", "languages": ["fr"],
              "model": {{ "files": ["m.model.json"], "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -95,7 +95,7 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.19",
+  "formatVersion": "0.20",
   "id": "a",
   "name": "A",
   "model": { "files": ["m.model.json"], "root": "Racine" },
@@ -1200,7 +1200,7 @@ fn invalid_patterns() {
 }
 
 /// A model where `Employe` inherits from `Personne`.
-const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "classes": [
+const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [ { "name": "annuaire", "type": "Annuaire" } ] },
     { "name": "Annuaire", "references": [
         { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },
@@ -1272,7 +1272,8 @@ fn forms_of_the_keys() {
 }
 
 /// Scenario "Faute de frappe" (`labels`): a warning, not an error; and other keys that name
-/// nothing.
+/// nothing. A containment reference (`Annuaire.personnes`) names something: the label of its
+/// content field.
 #[test]
 fn key_that_names_nothing() {
     let checked = with_labels(&format!(
@@ -1308,7 +1309,6 @@ fn key_that_names_nothing() {
             "Personn",
             "SituationFamiliale.MARIEE",
             "SituationFamiliale",
-            "Annuaire.personnes"
         ]
     );
     let message = checked.warnings[0].to_string();
@@ -1447,7 +1447,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.19", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.20", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1512,16 +1512,16 @@ fn read_only_must_be_a_boolean() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.19\"", "\"0.18\"")).expect_err("0.18");
+    let error = AppFile::parse(&VALID.replace("\"0.20\"", "\"0.19\"")).expect_err("0.19");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.18".into()
+            found: "0.19".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.18`") && message.contains("`0.19`"),
+        message.contains("`0.19`") && message.contains("`0.20`"),
         "{message}"
     );
 }
@@ -1530,7 +1530,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.19\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.20\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,
@@ -1621,7 +1621,7 @@ fn list_traversed() {
 /// A small model: a root with a single reference to an abstract class, and two classes that
 /// each have a reference named `items`.
 const SMALL_MODEL: &str = r#"{
-  "formatVersion": "0.5",
+  "formatVersion": "0.6",
   "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [
       { "name": "forme", "type": "Forme", "upperBound": 1 },
@@ -3351,4 +3351,50 @@ fn every_error_of_a_visible_condition_is_reported() {
         r#"{ "_type_": "Field", "path": "prenon", "visible": { "_type_": "IsSet", "path": "x" } }"#,
     );
     assert_eq!(errors.len(), 2, "{errors:?}");
+}
+
+/// The form of `Annuaire` with the given elements, checked against the directory model.
+fn directory_form(elements: &str) -> Result<CheckedGrid, Vec<ConfigError>> {
+    let model = directory_model();
+    let app = with_presentations(&format!(
+        r#"[ {{ "class": "Annuaire", "form": {{ "elements": [ {elements} ] }} }} ]"#
+    ));
+    let annuaire = model.class_id("Annuaire").expect("Annuaire");
+    app.check(&model)
+        .map(|checked| checked.presentations[&annuaire].form.clone().expect("form"))
+}
+
+/// Scenario "Champ d'une référence de contenance".
+#[test]
+fn field_of_a_containment_reference() {
+    let grid = directory_form(r#"{ "_type_": "Field", "path": "personnes" }"#)
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    let model = directory_model();
+    let annuaire = model.class(model.class_id("Annuaire").expect("Annuaire"));
+    let [CheckedElement::Content(content)] = grid.elements.as_slice() else {
+        panic!("{:?}", grid.elements);
+    };
+    assert_eq!(Some(content.reference), annuaire.reference("personnes"));
+    assert_eq!(content.label, None);
+}
+
+/// Scenario "Widget d'un contenu".
+#[test]
+fn widget_of_a_content_is_refused() {
+    let errors = directory_form(
+        r#"{ "_type_": "Field", "path": "personnes", "widget": { "_type_": "TextField" } }"#,
+    )
+    .expect_err("refused");
+    assert_eq!(
+        errors,
+        [ConfigError::ContentWidget {
+            class: "Annuaire".into(),
+            location: "form.elements[0]".into(),
+            path: "personnes".into()
+        }]
+    );
+    let message = errors[0].to_string();
+    for part in ["Annuaire", "form.elements[0]", "personnes"] {
+        assert!(message.contains(part), "{part}: {message}");
+    }
 }

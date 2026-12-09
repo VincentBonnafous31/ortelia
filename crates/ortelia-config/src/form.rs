@@ -7,7 +7,7 @@
 //! format left to know.
 
 use ortelia_model::condition::{CheckedCondition, ConditionDef};
-use ortelia_model::metamodel::{AttrType, ClassId, Model, Reference};
+use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId, Reference};
 use serde::Deserialize;
 
 use crate::app::{ConfigError, PresentationDef};
@@ -252,6 +252,8 @@ pub struct CheckedGrid {
 #[derive(Debug, Clone, PartialEq)]
 pub enum CheckedElement {
     Field(CheckedField),
+    /// A field that shows the content of a containment reference in rows.
+    Content(CheckedContentField),
     Group {
         /// The key of the title.
         label: Option<String>,
@@ -287,6 +289,19 @@ pub struct CheckedField {
     pub cell: CheckedCell,
     /// The condition under which the field (its label and its widget) is shown; `None`: always
     /// shown.
+    pub visible: Option<CheckedCondition>,
+}
+
+/// A field of a containment reference, checked: it shows the content of the reference in rows
+/// (specification `form-contents`), and has no widget.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckedContentField {
+    pub reference: RefId,
+    /// The key of the label; `None`: the label of the reference.
+    pub label: Option<String>,
+    pub label_cell: CheckedCell,
+    pub cell: CheckedCell,
+    /// The condition under which the field is shown; `None`: always shown.
     pub visible: Option<CheckedCondition>,
 }
 
@@ -485,9 +500,7 @@ impl FormChecker<'_> {
         // A group and a separator take the whole row by default, a field and a text a column.
         let whole_row = columns.unwrap_or(1);
         match element {
-            Element::Field(field) => self
-                .field(field, columns, location)
-                .map(CheckedElement::Field),
+            Element::Field(field) => self.field(field, columns, location),
             Element::Group(group) => {
                 let cell = self.cell(group.cell.as_ref(), whole_row, columns, location, "cell");
                 let visible = self.visible(group.visible.as_ref(), location);
@@ -577,18 +590,41 @@ impl FormChecker<'_> {
         }
     }
 
-    /// Checks a field: its attribute, its widget and its two cells.
+    /// Checks a field: its attribute, its widget and its two cells. A field of a containment
+    /// reference becomes a [`CheckedContentField`], without widget.
     fn field(
         &mut self,
         field: &FieldDef,
         columns: Option<usize>,
         location: &str,
-    ) -> Option<CheckedField> {
+    ) -> Option<CheckedElement> {
         let label_cell = self.cell(field.label_cell.as_ref(), 1, columns, location, "labelCell");
         let cell = self.cell(field.cell.as_ref(), 1, columns, location, "cell");
         // Checked before the attribute, so that both errors are reported.
         let visible = self.visible(field.visible.as_ref(), location);
         let Some(shown) = resolve_shown(self.model, self.class, &field.path) else {
+            let content = self
+                .model
+                .class(self.class)
+                .reference(&field.path)
+                .filter(|&reference| self.model.reference(reference).is_containment());
+            if let Some(reference) = content {
+                if field.widget.is_some() {
+                    self.errors.push(ConfigError::ContentWidget {
+                        class: self.class_name(),
+                        location: location.to_owned(),
+                        path: field.path.clone(),
+                    });
+                    return None;
+                }
+                return Some(CheckedElement::Content(CheckedContentField {
+                    reference,
+                    label: field.label.clone(),
+                    label_cell,
+                    cell,
+                    visible: visible?,
+                }));
+            }
             self.errors.push(ConfigError::UnknownField {
                 class: self.class_name(),
                 location: location.to_owned(),
@@ -633,14 +669,14 @@ impl FormChecker<'_> {
                 widget
             }
         };
-        Some(CheckedField {
+        Some(CheckedElement::Field(CheckedField {
             shown,
             widget,
             label: field.label.clone(),
             label_cell,
             cell,
             visible: visible?,
-        })
+        }))
     }
 
     /// Checks the options of a widget: the number of lines of a text area, the pattern of a
@@ -701,7 +737,7 @@ mod tests {
     fn default_widgets_are_accepted() {
         let model = ortelia_model::metamodel::Model::compile(&[
             ortelia_model::metamodel::ModelFile::parse(
-                r#"{ "formatVersion": "0.5", "packages": [ { "name": "p",
+                r#"{ "formatVersion": "0.6", "packages": [ { "name": "p",
                      "enums": [ { "name": "E", "literals": [ { "name": "A" } ] } ] } ] }"#,
             )
             .expect("parse"),

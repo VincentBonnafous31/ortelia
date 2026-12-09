@@ -10,7 +10,7 @@ Le développement avance par **applications jalons** : chacune est construite av
 | Application 1 « Annuaire des personnes » | 1 à 6 | [`feuille-de-route-annuaire.md`](feuille-de-route-annuaire.md) | terminée : incrément 6 (arbre) terminé |
 | Métamodèle décrit avec lui-même | 7 | ci-dessous | terminé |
 | Application 1, suite : ajouter et supprimer | 8 | [`feuille-de-route-annuaire.md`](feuille-de-route-annuaire.md) | terminé |
-| Application 2 « Éditeur de modèles » | 9 à 13 | [`feuille-de-route-editeur-modeles.md`](feuille-de-route-editeur-modeles.md) | en cours : incréments 9 (lisibilité de l'arbre et du formulaire), 10 (références non contenantes), 11 (validation et contraintes) et 12 (sources, menus et fichiers) terminés ; incrément 13 (cardinalités, champs selon le type de base et édition des contraintes) prévu |
+| Application 2 « Éditeur de modèles » | 9 à 14 | [`feuille-de-route-editeur-modeles.md`](feuille-de-route-editeur-modeles.md) | en cours : incréments 9 (lisibilité de l'arbre et du formulaire), 10 (références non contenantes), 11 (validation et contraintes), 12 (sources, menus et fichiers) et 13 (cardinalités, champs selon le type de base et édition des contraintes) terminés ; incrément 14 (choix d'un chemin) prévu |
 
 La suite se décidera à la fin de l'application 2. Les pistes connues sont en fin de document.
 

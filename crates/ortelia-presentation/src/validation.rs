@@ -16,6 +16,7 @@ use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::{Feature, Problem, ProblemKind, Severity, validate};
 
 use crate::labels::LabelLookup;
+use crate::shown::LINK_SEPARATOR;
 use crate::texts::{Catalog, Message, TextLanguage};
 use crate::tree::ancestors;
 
@@ -163,7 +164,8 @@ fn mark_with_containers(
     }
 }
 
-/// The label of the property of a problem, as a field shows it; `None` for a problem on the
+/// The labels of the properties of a problem, as their fields show them, separated like the
+/// identifiers of a list of references (common to both languages); `None` for a problem on the
 /// object as a whole.
 pub(crate) fn feature_label(
     lookup: &mut LabelLookup<'_>,
@@ -171,11 +173,21 @@ pub(crate) fn feature_label(
     problem: &Problem,
 ) -> Option<String> {
     let class = store.class_of(problem.object);
-    let shown = match problem.feature? {
-        Feature::Attribute(attr) => Shown::Attribute(attr),
-        Feature::Reference(reference) => Shown::Link(reference),
+    let mut label = |feature: &Feature| {
+        let shown = match *feature {
+            Feature::Attribute(attr) => Shown::Attribute(attr),
+            Feature::Reference(reference) => Shown::Link(reference),
+        };
+        lookup.shown(class, shown)
     };
-    Some(lookup.shown(class, shown))
+    // Usually one property: its label alone, without a list to join.
+    let (first, others) = problem.features().split_first()?;
+    let mut text = label(first);
+    for feature in others {
+        text.push_str(LINK_SEPARATOR);
+        text.push_str(&label(feature));
+    }
+    Some(text)
 }
 
 /// The message of `problem` in `language`: the label of the message of its constraint if the

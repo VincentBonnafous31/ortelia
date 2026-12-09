@@ -58,7 +58,6 @@ model-target-without-identifier = `{ $class }.{ $reference }` : la classe cible 
 model-identifier-not-text = `{ $reference }` : l'identifiant `{ $target }.{ $attribute }` n'est pas un texte
 model-invalid-pattern = type dérivé `{ $data_type }` : `{ $pattern }` n'est pas une expression régulière valide
 model-constraint = classe `{ $class }` : contrainte `{ $constraint }` : condition `{ $location }` : { $detail }
-model-constraint-feature = classe `{ $class }` : contrainte `{ $constraint }` : `{ $feature }` n'est ni un attribut ni une référence de la classe
 model-duplicate-constraint = classe `{ $class }` : deux contraintes s'appellent `{ $constraint }`
 model-too-large = trop { $what ->
         [classes] de classes

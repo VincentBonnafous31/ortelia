@@ -41,9 +41,10 @@ use ortelia_service::app::{AppContext, OpenError, SaveError, SourceLocation, Sou
 pub use actions::ActionShortcut;
 pub use broker::{Event, EventKind};
 pub use form::{
-    Banner, CalendarDay, CalendarViewModel, CellProblems, FieldCell, FieldKind, FieldValue,
-    FormCell, FormGrid, FormIntent, FormLayout, FormProblemSet, FormProblems, FormRef, LinkCell,
-    LinkEntry, LinkTarget, Resolution,
+    AddLine, Banner, CalendarDay, CalendarViewModel, CellProblems, ContentCell, ContentId,
+    ContentLine, FieldCell, FieldKind, FieldValue, FormCell, FormGrid, FormIntent, FormLayout,
+    FormProblemSet, FormProblems, FormRef, LinkCell, LinkEntry, LinkTarget, Owner, Resolution,
+    RowField, RowForm, RowLine, Slot,
 };
 pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};
@@ -57,7 +58,7 @@ pub use ortelia_config::{
     Align, Corner, Direction, IconId, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, Shortcut, ShortcutKey,
 };
 pub use ortelia_model::document::OwnedValue;
-pub use ortelia_model::metamodel::AttrId;
+pub use ortelia_model::metamodel::{AttrId, ClassId, RefId};
 pub use ortelia_model::store::ObjectId;
 pub use ortelia_model::validation::Severity;
 pub use ortelia_service::icons::LoadedIcon;
@@ -123,8 +124,16 @@ pub struct UiTexts {
     pub button_apply: String,
     pub button_cancel: String,
     pub button_discard: String,
+    /// The names of the list of the classes and of the buttons of a row of a content.
+    pub content_class: String,
+    pub content_add: String,
+    pub content_remove: String,
+    pub content_move_up: String,
+    pub content_move_down: String,
     pub title_unapplied_changes: String,
     pub text_unapplied_changes: String,
+    pub title_content_changed: String,
+    pub text_content_changed: String,
     /// The names of the buttons of the calendar, for the accessibility.
     pub calendar: String,
     pub previous_month: String,
@@ -176,8 +185,15 @@ impl UiTexts {
             button_apply: text(Message::Apply),
             button_cancel: text(Message::Cancel),
             button_discard: text(Message::Discard),
+            content_class: text(Message::ContentClass),
+            content_add: text(Message::ContentAdd),
+            content_remove: text(Message::ContentRemove),
+            content_move_up: text(Message::ContentMoveUp),
+            content_move_down: text(Message::ContentMoveDown),
             title_unapplied_changes: text(Message::UnappliedChanges),
             text_unapplied_changes: text(Message::UnappliedChangesText),
+            title_content_changed: text(Message::ContentChanged),
+            text_content_changed: text(Message::ContentChangedText),
             calendar: text(Message::Calendar),
             previous_month: text(Message::PreviousMonth),
             next_month: text(Message::NextMonth),
@@ -371,6 +387,8 @@ enum DialogKind {
     },
     /// A file that Ouvrir or Recharger could not read.
     SourceOpenFailed,
+    /// The draft of a content was given up: its content changed elsewhere.
+    ContentChanged,
 }
 
 /// The state of the application shown by the user interface.
@@ -1008,6 +1026,11 @@ impl AppState {
                 &self.validation_lines,
                 vec![DialogButton::new(&texts.button_close, Intent::CloseDialog)],
             ),
+            DialogKind::ContentChanged => (
+                &texts.title_content_changed,
+                std::slice::from_ref(&texts.text_content_changed),
+                vec![DialogButton::new(&texts.button_close, Intent::CloseDialog)],
+            ),
             DialogKind::SaveFailed => (
                 &texts.title_save_failed,
                 &self.save_lines,
@@ -1167,10 +1190,16 @@ impl AppState {
             return;
         };
         let document = context.document();
+        let mut reset = false;
         for view in layout.views_mut() {
             if let ViewContent::Form(form) = &mut view.content {
                 form.refresh_if_stale(document);
+                reset |= form.take_content_reset();
             }
+        }
+        // Another dialog open keeps its place: the form shows the document again anyway.
+        if reset && self.dialog.is_none() {
+            self.dialog = Some(DialogKind::ContentChanged);
         }
     }
 
@@ -1451,6 +1480,8 @@ fn window_title(app: &ortelia_config::CheckedApp, lookup: &mut LabelLookup<'_>) 
 
 #[cfg(test)]
 mod condition_tests;
+#[cfg(test)]
+mod content_tests;
 #[cfg(test)]
 mod error_message_tests;
 #[cfg(test)]

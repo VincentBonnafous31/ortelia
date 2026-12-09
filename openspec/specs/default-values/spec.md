@@ -37,7 +37,7 @@ Une valeur par défaut illisible pour le type de son attribut, qu'Ortelia ne pou
 - **THEN** la boîte d'erreur d'ouverture contient une ligne en anglais qui cite la classe, l'attribut, `deux` et `Int`
 
 ### Requirement: Valeurs par défaut posées à la création
-Un objet créé par l'utilisateur SHALL recevoir, dans la transaction de sa création, la valeur par défaut de chaque attribut de sa classe qui en déclare une, attributs hérités compris. Ses autres attributs SHALL rester sans valeur. Ces valeurs sont des valeurs ordinaires : l'utilisateur peut les changer ou les effacer, et elles sont enregistrées dans le fichier de la source.
+Un objet créé par l'utilisateur SHALL recevoir la valeur par défaut de chaque attribut de sa classe qui en déclare une, attributs hérités compris : dans la transaction de sa création par une action, ou dans la copie de travail d'un formulaire pour un objet d'un contenu (voir `form-contents`). Ses autres attributs SHALL rester sans valeur. Ces valeurs sont ordinaires : l'utilisateur peut les changer ou les effacer, et elles sont enregistrées dans le fichier de la source.
 
 #### Scenario: Personne créée avec une valeur par défaut
 - **WHEN** l'attribut `contact_autorise` de `Personne` déclare `"defaultValue": "true"`, et qu'on déclenche l'action `ajouter-personne`
@@ -51,6 +51,10 @@ Un objet créé par l'utilisateur SHALL recevoir, dans la transaction de sa cré
 - **WHEN** une personne est créée avec `contact_autorise` à vrai par sa valeur par défaut, puis que l'application est enregistrée
 - **THEN** le fichier des personnes contient, pour la nouvelle personne, la clé `contact_autorise` de valeur `true`
 
+#### Scenario: Objet ajouté à un contenu
+- **WHEN** dans une application d'essai, l'attribut `actif` de la classe `Regle` déclare `"defaultValue": "true"`, et qu'un objet `Regle` est ajouté à un contenu d'un formulaire
+- **THEN** la ligne de la nouvelle règle a la case `actif` cochée, et le document n'a pas changé
+
 ### Requirement: Pas de valeur par défaut hors d'une création
 La lecture d'un fichier, la validation et l'écriture des données SHALL NOT tenir compte des valeurs par défaut : un attribut absent d'un fichier lu SHALL rester sans valeur, même s'il déclare une valeur par défaut, et l'ouverture d'une application SHALL NOT rendre une source modifiée.
 
@@ -63,4 +67,4 @@ L'attribut `formatVersion` de la classe `Model` du métamodèle SHALL avoir pour
 
 #### Scenario: Valeur par défaut égale à la version lue
 - **WHEN** on compile `examples/model-editor/metamodel.model.json`
-- **THEN** l'attribut `formatVersion` de `Model` a pour valeur par défaut `0.5`, la version du format des fichiers de modèle qu'Ortelia lit
+- **THEN** l'attribut `formatVersion` de `Model` a pour valeur par défaut `0.6`, la version du format des fichiers de modèle qu'Ortelia lit

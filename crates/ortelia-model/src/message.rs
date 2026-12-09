@@ -266,11 +266,6 @@ pub fn samples() -> Vec<UserMessage> {
                 kind: crate::condition::ConditionErrorKind::NotAnAttribute { path: text("type") },
             }),
         },
-        ModelError::ConstraintFeature {
-            class: text("Feature"),
-            constraint: text("bornes"),
-            feature: text("lowBound"),
-        },
         ModelError::DuplicateConstraint {
             class: text("Attribute"),
             constraint: text("bornes"),
@@ -400,6 +395,7 @@ pub fn samples() -> Vec<UserMessage> {
             name: text("bornes"),
             message: None,
             global: false,
+            features: std::sync::Arc::from([]),
         },
     ] {
         samples.push(

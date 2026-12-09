@@ -107,6 +107,10 @@ pub struct ReferenceDef {
     /// them by the value of their identifier attribute, written in the data file.
     #[serde(default = "yes")]
     pub containment: bool,
+    /// `true` (the default) if the order of the objects of a list matters: a form then offers
+    /// to move them up and down. The order of a list is always kept, ordered or not.
+    #[serde(default = "yes")]
+    pub ordered: bool,
 }
 
 /// An enum: an ordered list of literals.
@@ -166,10 +170,8 @@ pub struct ConstraintDef {
     /// language. Absent: a message of Ortelia that names the constraint.
     #[serde(default)]
     pub message: Option<String>,
-    /// An attribute or a reference of the class, inherited ones included, whose field shows the
-    /// problem. Absent: the problem is about the object as a whole.
-    #[serde(default)]
-    pub feature: Option<String>,
+    // No `feature`: the properties a problem is shown on are those the condition reads (the
+    // first segment of each of its paths), computed by the compilation.
 }
 
 /// The severity of a constraint.
@@ -202,7 +204,8 @@ fn one() -> i32 {
     1
 }
 
-/// Default of `containment`: a reference contains its objects unless it says otherwise.
+/// Default of `containment` and `ordered`: a reference contains its objects, in an order that
+/// matters, unless it says otherwise.
 fn yes() -> bool {
     true
 }
@@ -235,17 +238,30 @@ mod tests {
         let package = &file.packages[0];
         assert!(package.classes[0].references[0].containment);
         assert!(package.classes[1].references[0].containment);
-        let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "classes": [
+        let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
             { "name": "A", "references": [
                 { "name": "r", "type": "A", "containment": false } ] } ] } ] }"#;
         let file = ModelFile::parse(text).expect("parse");
         assert!(!file.packages[0].classes[0].references[0].containment);
     }
 
+    /// The key `ordered` of a reference, `true` by default.
+    #[test]
+    fn references_ordered_by_default() {
+        let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
+            { "name": "A", "references": [
+                { "name": "r", "type": "A", "upperBound": -1 },
+                { "name": "s", "type": "A", "upperBound": -1, "ordered": false } ] } ] } ] }"#;
+        let file = ModelFile::parse(text).expect("parse");
+        let references = &file.packages[0].classes[0].references;
+        assert!(references[0].ordered);
+        assert!(!references[1].ordered);
+    }
+
     /// Scenario "Clé `refersTo`": the key of format 0.2 is unknown.
     #[test]
     fn refers_to_is_rejected() {
-        let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "classes": [
+        let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
             { "name": "A", "attributes": [
                 { "name": "a", "type": "String", "refersTo": "A" } ] } ] } ] }"#;
         let error = ModelFile::parse(text).expect_err("refersTo");
@@ -255,7 +271,7 @@ mod tests {
     /// Scenario "Clé inconnue dans un fichier de modèle".
     #[test]
     fn misspelt_key_is_rejected_and_named() {
-        let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "classes": [
+        let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
             { "name": "A", "atributes": [] } ] } ] }"#;
         let error = ModelFile::parse(text).expect_err("unknown key");
         assert!(error.to_string().contains("atributes"), "{error}");
@@ -264,7 +280,7 @@ mod tests {
     /// Scenario "Énuméré avec un type de base".
     #[test]
     fn enum_with_a_base_type_is_rejected() {
-        let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "enums": [
+        let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "enums": [
             { "name": "E", "baseType": "String", "literals": [] } ] } ] }"#;
         let error = ModelFile::parse(text).expect_err("baseType");
         assert!(error.to_string().contains("`baseType`"), "{error}");
@@ -273,7 +289,7 @@ mod tests {
     /// The literals of an enum are objects, and optional.
     #[test]
     fn literals_are_objects() {
-        let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "enums": [
+        let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "enums": [
             { "name": "E", "literals": [ { "name": "A" }, { "name": "B" } ] },
             { "name": "Empty" } ] } ] }"#;
         let file = ModelFile::parse(text).expect("parse");
@@ -288,7 +304,7 @@ mod tests {
     fn severity_of_a_constraint() {
         let constraint = |severity: &str| {
             format!(
-                r#"{{ "formatVersion": "0.5", "packages": [ {{ "name": "p", "classes": [
+                r#"{{ "formatVersion": "0.6", "packages": [ {{ "name": "p", "classes": [
                 {{ "name": "A", "constraints": [
                     {{ "name": "c", "severity": "{severity}",
                        "condition": {{ "_type_": "IsSet", "path": "a" }} }} ] }} ] }} ] }}"#
@@ -310,7 +326,7 @@ mod tests {
     /// Scenario "Ancienne clé `expression`": the text expression of format 0.3 is refused.
     #[test]
     fn expression_is_rejected() {
-        let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "classes": [
+        let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
             { "name": "A", "constraints": [ { "name": "c", "expression": "true",
                 "condition": { "_type_": "IsSet", "path": "a" } } ] } ] } ] }"#;
         let error = ModelFile::parse(text).expect_err("expression");
@@ -320,7 +336,7 @@ mod tests {
     /// Scenario "Contrainte sans condition".
     #[test]
     fn constraint_without_condition_is_rejected() {
-        let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "classes": [
+        let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
             { "name": "A", "constraints": [ { "name": "c" } ] } ] } ] }"#;
         let error = ModelFile::parse(text).expect_err("condition");
         assert!(error.to_string().contains("condition"), "{error}");

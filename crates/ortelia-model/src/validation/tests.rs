@@ -15,7 +15,7 @@ use crate::test_support::{Meta, Names, directory_model};
 /// `code`, a required `type`, a list of types it `uses`, a `note` and a `code`… of data types
 /// with facets) and `enums` (whose literals have a `name` that no reference designates).
 fn test_model() -> Arc<Model> {
-    let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p",
+    let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p",
         "dataTypes": [
             { "name": "Note", "baseType": "Int", "min": 0, "max": 20 },
             { "name": "Mesure", "baseType": "Float", "min": -1.5 },
@@ -540,13 +540,17 @@ fn working_copy_of_the_links() {
 // ---------------------------------------------------------------------------------------------
 // Constraints
 
-/// The problems of constraints of the document: object, name, feature and severity.
-fn constraints_of(problems: &[Problem]) -> Vec<(ObjectId, &str, Option<Feature>, Severity)> {
+/// The problems of constraints of the document: object, name, features and severity.
+fn constraints_of(problems: &[Problem]) -> Vec<(ObjectId, &str, Vec<Feature>, Severity)> {
     problems
         .iter()
         .filter_map(|p| match &p.kind {
             ProblemKind::Constraint { name, .. } => {
-                Some((p.object, name.as_str(), p.feature, p.severity))
+                assert_eq!(
+                    p.feature, None,
+                    "the features of a constraint are in its kind"
+                );
+                Some((p.object, name.as_str(), p.features().to_vec(), p.severity))
             }
             _ => None,
         })
@@ -558,10 +562,9 @@ impl Meta {
         validate(self.store())
     }
 
-    fn feature(&self, class: &str, name: &str) -> Option<Feature> {
+    fn feature(&self, class: &str, name: &str) -> Feature {
         let feature = self.n.model.class(self.n.class(class)).feature(name);
-        assert!(feature.is_some(), "{name}");
-        feature
+        feature.expect(name)
     }
 }
 
@@ -574,7 +577,10 @@ fn constraint_of_an_abstract_class() {
     let attribute = meta.attribute(class, Some(3), Some(2), None);
     let reference = meta.reference(class, Some(3), Some(2), Some(class));
     let respected = meta.reference(class, Some(0), Some(-1), Some(class));
-    let lower = meta.feature("Feature", "lowerBound");
+    let bounds_features = vec![
+        meta.feature("Feature", "lowerBound"),
+        meta.feature("Feature", "upperBound"),
+    ];
     let problems = meta.validate();
     let bounds: Vec<_> = constraints_of(&problems)
         .into_iter()
@@ -583,8 +589,18 @@ fn constraint_of_an_abstract_class() {
     assert_eq!(
         bounds,
         [
-            (attribute, "bornes", lower, Severity::Error),
-            (reference, "bornes", lower, Severity::Error),
+            (
+                attribute,
+                "bornes",
+                bounds_features.clone(),
+                Severity::Error
+            ),
+            (
+                reference,
+                "bornes",
+                bounds_features.clone(),
+                Severity::Error
+            ),
         ]
     );
     assert!(bounds.iter().all(|p| p.0 != respected));
@@ -598,8 +614,11 @@ fn constraint_of_an_abstract_class() {
             name: "bornes".into(),
             message: Some("contrainte.bornes".into()),
             global: false,
+            features: bounds_features.into(),
         }
     );
+    // Scenario "Contrainte sur deux propriétés": one problem, on both features.
+    assert!(problem.is_about(meta.feature("Feature", "upperBound")));
     assert!(!problem.is_global());
 }
 
@@ -624,16 +643,18 @@ fn bounds_of_the_metamodel() {
     }
 }
 
-/// Scenario "Contrainte sans propriété": a constraint `WARNING` without `feature`.
+/// Scenario "Contrainte sans propriété": a constraint `WARNING` whose condition reads no
+/// property of the object (an `InstanceOf` without a path).
 #[test]
 fn constraint_without_feature() {
-    let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "classes": [
+    let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
         { "name": "Racine", "references": [
             { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },
         { "name": "Personne",
           "attributes": [ { "name": "nom", "type": "String" }, { "name": "prenom", "type": "String" } ],
           "constraints": [ { "name": "prenomConseille", "severity": "WARNING",
-            "condition": { "_type_": "IsSet", "path": "prenom" } } ] } ] } ] }"#;
+            "condition": { "_type_": "Not",
+                           "condition": { "_type_": "InstanceOf", "class": "Personne" } } } ] } ] } ] }"#;
     let model =
         Arc::new(Model::compile(&[ModelFile::parse(text).expect("parse")]).expect("compile"));
     let n = Names::new(&model);
@@ -654,7 +675,7 @@ fn constraint_without_feature() {
     let problems = validate(document.store());
     assert_eq!(
         constraints_of(&problems),
-        [(dupont, "prenomConseille", None, Severity::Warning)]
+        [(dupont, "prenomConseille", vec![], Severity::Warning)]
     );
     assert_eq!(
         problems[0].kind,
@@ -662,6 +683,7 @@ fn constraint_without_feature() {
             name: "prenomConseille".into(),
             message: None,
             global: false,
+            features: Vec::new().into(),
         }
     );
     assert_eq!(problems[0].user_message().id, "validation-constraint");
@@ -673,17 +695,20 @@ fn built_in_rule_before_a_constraint() {
     let mut meta = Meta::new();
     let class = meta.class("2A");
     meta.set_super(class, Some(class));
-    let problems: Vec<(Option<Feature>, bool)> = meta
+    let problems: Vec<(Vec<Feature>, bool)> = meta
         .validate()
         .iter()
         .filter(|p| p.object == class)
-        .map(|p| (p.feature, matches!(p.kind, ProblemKind::Constraint { .. })))
+        .map(|p| {
+            let constraint = matches!(p.kind, ProblemKind::Constraint { .. });
+            (p.features().to_vec(), constraint)
+        })
         .collect();
     assert_eq!(
         problems,
         [
-            (meta.feature("Class", "name"), false),
-            (meta.feature("Class", "superClass"), true),
+            (vec![meta.feature("Class", "name")], false),
+            (vec![meta.feature("Class", "superClass")], true),
         ]
     );
 }
@@ -698,12 +723,12 @@ fn inheritance_cycles() {
     meta.set_super(c, Some(a));
     let itself = meta.class("D");
     meta.set_super(itself, Some(itself));
-    let super_class = meta.feature("Class", "superClass");
+    let super_class = vec![meta.feature("Class", "superClass")];
     assert_eq!(
         constraints_of(&meta.validate()),
         [
-            (a, "cycleHeritage", super_class, Severity::Error),
-            (b, "cycleHeritage", super_class, Severity::Error),
+            (a, "cycleHeritage", super_class.clone(), Severity::Error),
+            (b, "cycleHeritage", super_class.clone(), Severity::Error),
             (itself, "cycleHeritage", super_class, Severity::Error),
         ]
     );
@@ -728,11 +753,16 @@ fn neighbour_packages_of_the_same_name() {
     drop(edit);
     let problems = meta.validate();
     let found = constraints_of(&problems);
-    let package_name = meta.feature("Package", "name");
+    let package_name = vec![meta.feature("Package", "name")];
     assert_eq!(
         found,
         [
-            (first, "packageUnique", package_name, Severity::Error),
+            (
+                first,
+                "packageUnique",
+                package_name.clone(),
+                Severity::Error
+            ),
             (second, "packageUnique", package_name, Severity::Error),
         ]
     );
@@ -763,7 +793,10 @@ fn optional_identifier() {
         [(
             optional,
             "identifiantObligatoire",
-            meta.feature("Feature", "lowerBound"),
+            vec![
+                meta.feature("Feature", "lowerBound"),
+                meta.feature("Attribute", "identifier")
+            ],
             Severity::Warning
         )]
     );
@@ -795,7 +828,10 @@ fn constraints_of_a_working_copy() {
         [(
             reference,
             "bornes",
-            meta.feature("Feature", "lowerBound"),
+            vec![
+                meta.feature("Feature", "lowerBound"),
+                meta.feature("Feature", "upperBound")
+            ],
             Severity::Error
         )]
     );
@@ -832,7 +868,7 @@ fn constraints_of_a_working_copy() {
         [(
             personne,
             "cycleHeritage",
-            meta.feature("Class", "superClass"),
+            vec![meta.feature("Class", "superClass")],
             Severity::Error
         )]
     );

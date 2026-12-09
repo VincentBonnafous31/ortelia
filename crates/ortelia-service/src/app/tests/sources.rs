@@ -93,7 +93,7 @@ fn empty_model_of_the_editor() {
     let store = context.document().store();
     let model = child(store, context.document().root(), "model");
     assert_eq!(class_name(store, model), "Model");
-    assert_eq!(text(store, model, "formatVersion"), "0.5");
+    assert_eq!(text(store, model, "formatVersion"), "0.6");
     assert!(children(store, model, "packages").is_empty());
     assert_eq!(context.sources()[0].location, None);
     assert!(context.modified_sources().is_empty());

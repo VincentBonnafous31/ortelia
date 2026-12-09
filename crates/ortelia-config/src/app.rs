@@ -11,7 +11,7 @@ use crate::icon::{IconDef, IconSectionDef};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.19";
+pub const APP_FORMAT_VERSION: &str = "0.20";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -990,6 +990,12 @@ pub enum ConfigError {
         location: String,
         path: String,
     },
+    /// A field of a containment reference declares a widget: its rows are not chosen.
+    ContentWidget {
+        class: String,
+        location: String,
+        path: String,
+    },
     /// The widget of a field does not suit the type of its attribute.
     WidgetMismatch {
         class: String,
@@ -1420,6 +1426,15 @@ impl fmt::Display for ConfigError {
                 f,
                 "presentation of `{class}`: {location}: field `{path}` is not an attribute of \
                  `{class}`"
+            ),
+            ConfigError::ContentWidget {
+                class,
+                location,
+                path,
+            } => write!(
+                f,
+                "presentation of `{class}`: {location}: field `{path}` shows a content and \
+                 cannot declare a widget"
             ),
             ConfigError::WidgetMismatch {
                 class,

@@ -1239,7 +1239,7 @@ fn attribute_in_a_path() {
 /// A `Link` designates its `next` `Node`, which may be a `Leaf`, without `next`.
 #[test]
 fn cycle_through_a_super_class() {
-    let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "classes": [
+    let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
         { "name": "Root", "references": [ { "name": "nodes", "type": "Node", "upperBound": -1 } ] },
         { "name": "Node", "abstract": true, "attributes": [
             { "name": "name", "type": "String", "identifier": true } ] },
@@ -1281,7 +1281,7 @@ fn cycle_through_a_super_class() {
 /// `Unique` compares only attributes of the same type: two enums store their literals by index.
 #[test]
 fn unique_among_attributes_of_other_types() {
-    let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p",
+    let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p",
         "enums": [
             { "name": "E1", "literals": [ { "name": "A" } ] },
             { "name": "E2", "literals": [ { "name": "B" } ] } ],

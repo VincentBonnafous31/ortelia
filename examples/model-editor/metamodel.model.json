@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.5",
+  "formatVersion": "0.6",
   "packages": [
     {
       "name": "ortelia",
@@ -7,7 +7,7 @@
         {
           "name": "Model",
           "attributes": [
-            { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.5" }
+            { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.6" }
           ],
           "references": [
             { "name": "packages", "type": "Package", "upperBound": -1 }
@@ -28,7 +28,6 @@
             {
               "name": "packageUnique",
               "message": "contrainte.package-unique",
-              "feature": "name",
               "condition": { "_type_": "Unique", "path": "name" }
             }
           ]
@@ -49,7 +48,6 @@
             {
               "name": "cycleHeritage",
               "message": "contrainte.cycle-heritage",
-              "feature": "superClass",
               "condition": { "_type_": "Not", "condition": { "_type_": "Cycle", "path": "superClass" } }
             }
           ]
@@ -66,7 +64,6 @@
             {
               "name": "bornes",
               "message": "contrainte.bornes",
-              "feature": "lowerBound",
               "condition": {
                 "_type_": "Or",
                 "conditions": [
@@ -101,7 +98,6 @@
               "name": "identifiantObligatoire",
               "severity": "WARNING",
               "message": "contrainte.identifiant-obligatoire",
-              "feature": "lowerBound",
               "condition": {
                 "_type_": "Or",
                 "conditions": [
@@ -116,7 +112,8 @@
           "name": "Reference",
           "superClass": "Feature",
           "attributes": [
-            { "name": "containment", "type": "Boolean", "defaultValue": "true" }
+            { "name": "containment", "type": "Boolean", "defaultValue": "true" },
+            { "name": "ordered", "type": "Boolean", "defaultValue": "true" }
           ],
           "references": [
             { "name": "type", "type": "Class", "lowerBound": 1, "containment": false }
@@ -147,7 +144,6 @@
               "name": "facetteMotif",
               "severity": "WARNING",
               "message": "contrainte.facette-motif",
-              "feature": "pattern",
               "condition": { "_type_": "Or", "conditions": [
                 { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "pattern" } },
                 { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "String" }
@@ -157,7 +153,6 @@
               "name": "facetteLongueurMin",
               "severity": "WARNING",
               "message": "contrainte.facette-longueur-min",
-              "feature": "minLength",
               "condition": { "_type_": "Or", "conditions": [
                 { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "minLength" } },
                 { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "String" }
@@ -167,7 +162,6 @@
               "name": "facetteLongueurMax",
               "severity": "WARNING",
               "message": "contrainte.facette-longueur-max",
-              "feature": "maxLength",
               "condition": { "_type_": "Or", "conditions": [
                 { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "maxLength" } },
                 { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "String" }
@@ -177,7 +171,6 @@
               "name": "facetteMin",
               "severity": "WARNING",
               "message": "contrainte.facette-min",
-              "feature": "min",
               "condition": { "_type_": "Or", "conditions": [
                 { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "min" } },
                 { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "Int" },
@@ -188,7 +181,6 @@
               "name": "facetteMax",
               "severity": "WARNING",
               "message": "contrainte.facette-max",
-              "feature": "max",
               "condition": { "_type_": "Or", "conditions": [
                 { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "max" } },
                 { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "Int" },
@@ -219,8 +211,7 @@
           "attributes": [
             { "name": "name", "type": "Identifier", "lowerBound": 1 },
             { "name": "severity", "type": "Severity", "defaultValue": "ERROR" },
-            { "name": "message", "type": "String" },
-            { "name": "feature", "type": "String" }
+            { "name": "message", "type": "String" }
           ],
           "references": [
             { "name": "condition", "type": "Condition", "lowerBound": 1 }

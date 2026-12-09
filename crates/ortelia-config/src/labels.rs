@@ -86,15 +86,17 @@ pub(crate) fn check_labels(
     labels
 }
 
-/// `true` if `key` names a class, an attribute or a non-containment reference of a class (shown
-/// in a form, as an attribute is), or a literal of an enum.
+/// `true` if `key` names a class, an attribute or a reference of a class (shown in a form, as an
+/// attribute is: a non-containment reference by its targets, a containment reference by its
+/// content), or a literal of an enum.
 fn names_something(model: &Model, key: &str) -> bool {
     match key.split_once('.') {
         None => model.class_id(key).is_some(),
         Some((owner, member)) => {
-            let attribute = model
-                .class_id(owner)
-                .is_some_and(|class| resolve_shown(model, class, member).is_some());
+            let attribute = model.class_id(owner).is_some_and(|class| {
+                resolve_shown(model, class, member).is_some()
+                    || model.class(class).reference(member).is_some()
+            });
             let literal = model
                 .enum_id(owner)
                 .is_some_and(|e| model.enum_type(e).literal(member).is_some());

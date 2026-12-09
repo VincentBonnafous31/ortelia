@@ -13,7 +13,7 @@ use crate::test_support::{entry_intent, examples, form, layout, outline, shown_l
 use crate::tree::tests::{labels, row, toggle, tree, tree_intent};
 
 const TREE: &str = "arbre";
-const FORM: &str = "proprietes";
+pub(crate) const FORM: &str = "proprietes";
 
 /// The editor of `examples/model-editor`, opened and prepared.
 pub(crate) fn open_editor() -> AppState {
@@ -40,7 +40,7 @@ pub(crate) fn model_file(dir: &TempDir) -> PathBuf {
 }
 
 /// Unfolds the node `label` of the tree.
-fn unfold(state: &mut AppState, label: &str) {
+pub(crate) fn unfold(state: &mut AppState, label: &str) {
     let row = row(state, label);
     assert!(!tree(state).expanded(row), "{label} already unfolded");
     toggle(state, label);
@@ -157,7 +157,7 @@ fn icon_name(state: &AppState, entry: &LinkEntry) -> Option<String> {
 }
 
 /// The field of label `label` of the form.
-fn field<'a>(state: &'a AppState, label: &str) -> &'a FieldCell {
+pub(crate) fn field<'a>(state: &'a AppState, label: &str) -> &'a FieldCell {
     let shown = form(state, FORM);
     fields(shown.form().expect("a form"))
         .into_iter()
@@ -166,7 +166,7 @@ fn field<'a>(state: &'a AppState, label: &str) -> &'a FieldCell {
 }
 
 /// The value shown by the field of label `label`.
-fn value(state: &AppState, label: &str) -> FieldValue {
+pub(crate) fn value(state: &AppState, label: &str) -> FieldValue {
     form(state, FORM).value(field(state, label))
 }
 
@@ -179,6 +179,13 @@ pub(crate) fn attr(state: &AppState, class: &str, name: &str) -> AttrId {
     let model = state.app.as_ref().expect("app").context.document().model();
     let class = model.class_id(class).expect(class);
     model.class(class).attribute(name).expect(name)
+}
+
+/// The reference `name` of the class `class` of the metamodel, inherited ones included.
+fn reference(state: &AppState, class: &str, name: &str) -> RefId {
+    let model = state.app.as_ref().expect("app").context.document().model();
+    let class = model.class_id(class).expect(class);
+    model.class(class).reference(name).expect(name)
 }
 
 pub(crate) fn form_intent(state: &mut AppState, intent: FormIntent) {
@@ -545,10 +552,13 @@ fn reference_selected() {
             "Borne inférieure",
             "Borne supérieure",
             "Contenance",
+            "Ordonnée",
             "Type"
         ]
     );
     assert_eq!(value(&state, "Nom"), text("personnes"));
+    // Without the key in the file: indeterminate.
+    assert_eq!(value(&state, "Ordonnée"), FieldValue::Check(None));
     assert_eq!(value(&state, "Borne supérieure"), text("*"));
     assert_eq!(link_value(&state, "Type"), "Personne");
     assert_eq!(list_value(&state, "Type").text, "Classe : Personne");
@@ -562,7 +572,7 @@ fn root_selected() {
     select(&mut state, "Modèle");
     let shown = form(&state, FORM);
     assert!(shown.editable());
-    assert_eq!(value(&state, "Version du format"), text("0.5"));
+    assert_eq!(value(&state, "Version du format"), text("0.6"));
     assert!(!shown.field_editable(field(&state, "Version du format")));
 }
 
@@ -1478,7 +1488,7 @@ fn constraint_problems(state: &AppState) -> Vec<(ObjectId, String, Severity)> {
 }
 
 /// The object shown by the form.
-fn shown(state: &AppState) -> ObjectId {
+pub(crate) fn shown(state: &AppState) -> ObjectId {
     form(state, FORM).object().expect("object shown")
 }
 
@@ -1539,8 +1549,8 @@ fn class_super_class_of_itself() {
 }
 
 /// Scenarios "Borne inférieure supérieure à la borne supérieure" (`model-editor`), "Borne
-/// inférieure trop grande" and "Borne saisie sans appliquer" (`model-constraints`), and
-/// "Message traduit".
+/// inférieure trop grande" and "Borne saisie sans appliquer" (`model-constraints`), "Bornes
+/// inversées" and "Problème sur deux propriétés" (`form-view`), and "Message traduit".
 #[test]
 fn lower_bound_above_the_upper_bound() {
     let mut state = open_editor();
@@ -1553,9 +1563,16 @@ fn lower_bound_above_the_upper_bound() {
     );
     type_and_leave(&mut state, lower, "3");
     type_and_leave(&mut state, upper, "2");
+    for field in ["Borne inférieure", "Borne supérieure"] {
+        assert_eq!(
+            field_problem_lines(&state, field),
+            ["La borne inférieure dépasse la borne supérieure."],
+            "{field}"
+        );
+    }
     assert_eq!(
-        field_problem_lines(&state, "Borne inférieure"),
-        ["La borne inférieure dépasse la borne supérieure."]
+        form(&state, FORM).problems().expect("banner").lines,
+        ["Borne inférieure, Borne supérieure : La borne inférieure dépasse la borne supérieure."]
     );
     assert_eq!(constraint_problems(&state), []);
     form_intent(&mut state, FormIntent::Apply);
@@ -1567,9 +1584,17 @@ fn lower_bound_above_the_upper_bound() {
     let [problem] = &problems(&state)[..] else {
         panic!("{:?}", problems(&state))
     };
+    // One problem, on both bounds.
     assert_eq!(
-        problem.feature,
-        Some(ortelia_model::validation::Feature::Attribute(lower))
+        problem.features(),
+        [
+            ortelia_model::validation::Feature::Attribute(lower),
+            ortelia_model::validation::Feature::Attribute(upper)
+        ]
+    );
+    assert_eq!(
+        form(&state, FORM).problems().expect("banner").summary,
+        "✖ 1 erreur"
     );
     assert!(marked(&state).contains(&label.to_owned()));
     state.dispatch(Intent::SetLanguage("en".into()));
@@ -1577,6 +1602,30 @@ fn lower_bound_above_the_upper_bound() {
     assert_eq!(
         field_problem_lines(&state, "Lower bound"),
         ["The lower bound exceeds the upper bound."]
+    );
+}
+
+/// Scenario "Ligne d'un problème sur deux propriétés" (`ui-texts`): the labels of both
+/// properties of the constraint in the line of the dialog.
+#[test]
+fn dialog_line_of_a_problem_on_two_properties() {
+    let mut state = open_editor();
+    unfold(&mut state, "Classe : Personne");
+    select(&mut state, "Attribut taille : Float");
+    let (lower, upper) = (
+        attr(&state, "Attribute", "lowerBound"),
+        attr(&state, "Attribute", "upperBound"),
+    );
+    type_and_leave(&mut state, lower, "3");
+    type_and_leave(&mut state, upper, "2");
+    form_intent(&mut state, FormIntent::Apply);
+    state.dispatch(Intent::ShowValidation);
+    let lines = state.dialog().expect("dialog").lines.to_vec();
+    assert_eq!(
+        lines,
+        [
+            "✖ Attribut taille : Float — Borne inférieure, Borne supérieure : La borne inférieure dépasse la borne supérieure."
+        ]
     );
 }
 
@@ -1619,6 +1668,11 @@ fn optional_identifier() {
     assert_eq!(field.severity, Severity::Warning);
     assert_eq!(
         field.lines,
+        ["Un attribut identifiant devrait être obligatoire (borne inférieure 1)."]
+    );
+    // The same problem on the other property its condition reads.
+    assert_eq!(
+        field_problem_lines(&state, "Identifiant"),
         ["Un attribut identifiant devrait être obligatoire (borne inférieure 1)."]
     );
     assert_eq!(
@@ -1679,7 +1733,7 @@ fn error_and_warning_in_the_banner() {
 }
 
 /// The editor on a copy of `examples` whose source `modele` reads the metamodel itself.
-fn metamodel_in_the_editor() -> (TempDir, AppState) {
+pub(crate) fn metamodel_in_the_editor() -> (TempDir, AppState) {
     let dir = examples_copy();
     let app = dir.path().join("model-editor/app.json");
     let text = std::fs::read_to_string(&app).expect("read");
@@ -1688,34 +1742,119 @@ fn metamodel_in_the_editor() -> (TempDir, AppState) {
         "\"metamodel.model.json\"",
     );
     std::fs::write(&app, text).expect("write");
-    let state = open_editor_at(&app);
-    assert_eq!(state.status_bar(), None);
+    let mut state = open_editor_at(&app);
+    if state.status_bar().is_some() {
+        state.dispatch(Intent::ShowWarnings);
+        state.prepare();
+        panic!("{:?}", state.dialog());
+    }
     (dir, state)
 }
 
-/// Scenarios "Contrainte du métamodèle", "Libellés d'une comparaison" and "Libellés en
-/// anglais" (`model-editor`).
+/// Scenario "Contrainte du métamodèle" (`model-editor`): a constraint has no child in the tree.
 #[test]
 fn constraints_of_the_metamodel_in_the_tree() {
     let (_dir, mut state) = metamodel_in_the_editor();
     unfold(&mut state, "Classe : Class");
-    unfold(&mut state, "Contrainte : cycleHeritage");
-    unfold(&mut state, "Non");
-    assert_eq!(plain(&state, "Non"), "condition");
-    assert_eq!(plain(&state, "Cycle : superClass"), "condition");
-    unfold(&mut state, "Classe : Feature");
-    unfold(&mut state, "Contrainte : bornes");
-    unfold(&mut state, "Ou");
+    let constraint = row(&state, "Contrainte : cycleHeritage");
+    assert!(!tree(&state).expandable(constraint));
     let shown = labels(&state);
+    for label in ["Non", "Cycle : superClass"] {
+        assert!(!shown.iter().any(|l| l == label), "{label}: {shown:?}");
+    }
+}
+
+/// Scenario "Formulaire d'une contrainte" (`model-editor`).
+#[test]
+fn form_of_a_constraint() {
+    let (_dir, mut state) = metamodel_in_the_editor();
+    unfold(&mut state, "Classe : Feature");
+    select(&mut state, "Contrainte : bornes");
+    assert_eq!(field_labels(&state), ["Nom", "Sévérité", "Message"]);
+    assert_eq!(value(&state, "Nom"), text("bornes"));
+    assert_eq!(
+        value(&state, "Sévérité"),
+        FieldValue::Choice {
+            selected: None,
+            text: String::new()
+        }
+    );
+    assert_eq!(value(&state, "Message"), text("contrainte.bornes"));
+    let shown = form(&state, FORM);
+    let grid = shown.form().expect("a form");
+    let content = grid
+        .cells
+        .windows(2)
+        .find_map(|pair| match pair {
+            [FormCell::Label(label), FormCell::Content(content)] if label == "Condition" => {
+                Some(content)
+            }
+            _ => None,
+        })
+        .expect("the field Condition, last");
+    assert!(matches!(grid.cells.last(), Some(FormCell::Content(_))));
+    let Some(crate::form::ContentLine::Row(first)) = shown.content_lines(content).first().cloned()
+    else {
+        panic!("a first row");
+    };
+    let or = state
+        .app
+        .as_ref()
+        .expect("app")
+        .context
+        .document()
+        .model()
+        .class_id("Or");
+    assert_eq!(Some(first.class), or);
+}
+
+/// The labels of the conditions of the constraints `bornes` and `cycleHeritage`, prepared in
+/// `lang` as the tree and the dialogs prepare them, in the order of the document.
+fn condition_labels(state: &AppState, lang: &str) -> Vec<String> {
+    let app = state.app.as_ref().expect("app");
+    let store = app.context.document().store();
+    let model = store.model();
+    let condition = model.class_id("Condition").expect("Condition");
+    let classes: Vec<_> = model
+        .classes()
+        .iter()
+        .filter(|c| !c.is_abstract() && model.is_subclass_of(c.id(), condition))
+        .map(|c| c.id())
+        .collect();
+    let checked = app.context.app();
+    let mut lookup = crate::labels::LabelLookup::new(&checked.labels, model, lang);
+    let labels = crate::object_label::ObjectLabels::new(checked, model, classes, &mut lookup);
+    let constraint = model.class_id("Constraint").expect("Constraint");
+    let name = model.class(constraint).attribute("name").expect("name");
+    let root = store.root().expect("root");
+    store
+        .descendants(root)
+        .into_iter()
+        .filter(|&obj| store.class_of(obj) == constraint)
+        .filter(|&obj| {
+            matches!(store.get(obj, name), ortelia_model::value::Value::Str(n)
+                if n == "bornes" || n == "cycleHeritage")
+        })
+        .flat_map(|obj| store.descendants(obj).into_iter().skip(1))
+        .map(|obj| labels.text(store, obj))
+        .collect()
+}
+
+/// Scenarios "Libellés d'une comparaison" and "Libellés en anglais" (`model-editor`).
+#[test]
+fn labels_of_the_conditions() {
+    let (_dir, state) = metamodel_in_the_editor();
+    let shown = condition_labels(&state, "fr");
     for label in [
+        "Ou",
         "Comparer : upperBound = -1",
         "Comparer : lowerBound ≤ upperBound",
+        "Non",
+        "Cycle : superClass",
     ] {
         assert!(shown.iter().any(|l| l == label), "{label}: {shown:?}");
     }
-    state.dispatch(Intent::SetLanguage("en".into()));
-    state.prepare();
-    let shown = labels(&state);
+    let shown = condition_labels(&state, "en");
     for label in ["Not", "Cycle: superClass", "Or", "Compare: upperBound = -1"] {
         assert!(shown.iter().any(|l| l == label), "{label}: {shown:?}");
     }
@@ -1882,7 +2021,7 @@ fn shortcut_of_an_action_of_a_submenu() {
 // --- Default values (specification `default-values`, delta of `model-editor`) ---
 
 /// Runs the action `action` of the tree on the node `label`; the form shows the object created.
-fn create_in(state: &mut AppState, label: &str, action: &str) {
+pub(crate) fn create_in(state: &mut AppState, label: &str, action: &str) {
     select(state, label);
     state.dispatch(Intent::Action {
         view: TREE.into(),
@@ -1917,6 +2056,14 @@ fn constraint_created_with_defaults() {
     );
 }
 
+/// Scenario "Référence créée ordonnée".
+#[test]
+fn reference_created_ordered() {
+    let mut state = open_editor();
+    create_in(&mut state, "Classe : Personne", "nouvelle-reference");
+    assert_eq!(value(&state, "Ordonnée"), FieldValue::Check(Some(true)));
+}
+
 /// A class created is not abstract.
 #[test]
 fn class_created_with_defaults() {
@@ -1936,7 +2083,12 @@ fn reference_created_saved_with_defaults() {
     let references = references_in(&model_file(&dir), "Personne");
     assert_eq!(
         references.last(),
-        Some(&serde_json::json!({ "lowerBound": 0, "upperBound": 1, "containment": true }))
+        Some(&serde_json::json!({
+            "lowerBound": 0,
+            "upperBound": 1,
+            "containment": true,
+            "ordered": true
+        }))
     );
 }
 
@@ -2083,13 +2235,23 @@ fn pattern_of_an_integer() {
             )
         })
         .expect("facetteMotif");
+    let base_type =
+        ortelia_model::validation::Feature::Reference(reference(&state, "DataType", "baseType"));
     assert_eq!(
-        problem.feature,
-        Some(ortelia_model::validation::Feature::Attribute(pattern))
+        problem.features(),
+        [
+            ortelia_model::validation::Feature::Attribute(pattern),
+            base_type
+        ]
     );
     let shown_form = form(&state, FORM);
     let field = shown_form.field(pattern).expect("Motif");
     let lines = shown_form.field_problems(field).expect("problems").lines;
+    assert_eq!(lines, ["Un motif ne s'applique qu'au type de base String."]);
+    let lines = shown_form
+        .link_problems(link_cell(&state, "Type de base"))
+        .expect("problems")
+        .lines;
     assert_eq!(lines, ["Un motif ne s'applique qu'au type de base String."]);
     assert_eq!(
         shown_form.problems().expect("banner").summary,

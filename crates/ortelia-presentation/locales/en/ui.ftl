@@ -22,8 +22,16 @@ filter-clear = Clear the filter
 button-apply = Apply
 button-cancel = Cancel
 button-discard = Discard
+# The list of the classes and the buttons of a row of a content.
+content-class = Class
+content-add = Add
+content-remove = Remove
+content-move-up = Move up
+content-move-down = Move down
 dialog-unapplied-changes = Unapplied changes
 dialog-unapplied-changes-text = The changes in the form have not been applied.
+dialog-content-changed = Content changed elsewhere
+dialog-content-changed-text = A content being edited in the form was changed elsewhere: its unapplied changes have been given up.
 # The names of the buttons of the calendar, for the accessibility.
 calendar-open = Calendar
 calendar-previous-month = Previous month
