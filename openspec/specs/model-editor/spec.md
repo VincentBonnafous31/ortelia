@@ -95,15 +95,19 @@ Un modèle modifié dans l'éditeur puis enregistré SHALL rester un fichier de 
 - **THEN** le fichier de modèle enregistré se compile comme un modèle, et la classe `Personne` y a un attribut `remarques` et plus d'attribut `notes`
 
 ### Requirement: Icônes de l'arbre de l'éditeur
-Chaque nœud de l'arbre de l'éditeur SHALL montrer une icône selon le genre de son objet : `espace` pour l'espace de travail, `modele` pour le modèle, `types-de-base` pour le groupe des types de base, `type-de-base` pour un type de base, `package` pour un package, `classe` pour une classe concrète et `classe-abstraite` pour une classe abstraite, `enumere` pour un énuméré, `type-de-donnee` pour un type de donnée, `attribut` pour un attribut, `reference` pour une référence, `contrainte` pour une contrainte, `litteral` pour un littéral. Un attribut ou une référence dont la borne supérieure vaut -1 ou dépasse 1 SHALL porter la décoration `multiple` (une `*`), en bas à droite. Les icônes sont des fichiers SVG de `examples/model-editor/icons/`, dessinés pour Ortelia.
+Chaque nœud de l'arbre de l'éditeur SHALL montrer une icône selon le genre de son objet : `espace` pour l'espace de travail, `modele` pour le modèle, `types-de-base` pour le groupe des types de base, `type-de-base` pour un type de base, `package` pour un package, `classe` pour une classe concrète et `classe-abstraite` pour une classe abstraite, `enumere` pour un énuméré, `type-de-donnee` pour un type de donnée, `attribut` pour un attribut, `reference` pour une référence, `contrainte` pour une contrainte, `litteral` pour un littéral. Un attribut ou une référence SHALL porter en bas à droite une décoration selon ses bornes, une au plus : aucune pour `0..1` (bornes absentes), `un` (un trait) pour `1`, `multiple` (une `*`) pour `0..*`, `un-ou-plus` (un `+`) pour `1..*`, et `intervalle` (deux points joints par un tiret) pour toutes les autres bornes (`n..m` : borne inférieure de 2 ou plus, ou borne supérieure finie au-delà de 1). Une borne absente vaut sa valeur par défaut (0 pour l'inférieure, 1 pour la supérieure). Les icônes sont des fichiers SVG de `examples/model-editor/icons/`, dessinés pour Ortelia.
 
 #### Scenario: Genres distingués
 - **WHEN** on ouvre `examples/model-editor`
 - **THEN** les lignes `Espace de travail`, `Modèle`, `Package : annuaire`, `Classe : Personne`, `Énuméré : SituationFamiliale`, `Type de donnée : TexteLong`, `Types de base` et `Type de base : String` ont les icônes `espace`, `modele`, `package`, `classe`, `enumere`, `type-de-donnee`, `types-de-base` et `type-de-base`
 
-#### Scenario: Référence multiple et attribut simple
+#### Scenario: Référence multiple et attributs simples
 - **WHEN** on déplie `Classe : Annuaire` et `Classe : Personne`
-- **THEN** la ligne `Référence personnes : Personne` a l'icône `reference` décorée de `multiple`, et la ligne `Attribut nom : String` l'icône `attribut` sans décoration
+- **THEN** la ligne `Référence personnes : Personne` a l'icône `reference` décorée de `multiple`, la ligne `Attribut nom : String` (obligatoire) l'icône `attribut` décorée de `un`, et la ligne `Attribut prenom : String` l'icône `attribut` sans décoration
+
+#### Scenario: Cardinalités
+- **WHEN** on sélectionne `Attribut prenom : String`, puis on applique successivement la borne inférieure `1`, la borne supérieure `*`, la borne inférieure `0`, la borne supérieure `3` et la borne supérieure `1`
+- **THEN** la ligne `Attribut prenom : String` est décorée successivement de `un`, `un-ou-plus`, `multiple`, `intervalle`, puis d'aucune décoration, et jamais de deux à la fois
 
 #### Scenario: Classe rendue abstraite
 - **WHEN** on sélectionne `Classe : Personne`, coche `Abstraite` puis applique
@@ -121,7 +125,7 @@ Le formulaire de l'éditeur SHALL montrer dans son bandeau l'icône et le libell
 - **THEN** le bandeau du formulaire a l'icône `reference` décorée de `multiple`, et le libellé `Référence personnes : Personne`
 
 ### Requirement: Types de base de l'éditeur
-L'éditeur SHALL fournir les types de base `String`, `Int`, `Float`, `Boolean`, `Date` et `DateTime` comme des objets `BaseType`, dans cet ordre, lus de `examples/model-editor/base-types.json` par la source en lecture seule `types-de-base`. Le type d'un attribut et le type de base d'un type de donnée désignent ainsi un type de base, un type de donnée ou un énuméré du modèle.
+L'éditeur SHALL fournir les types de base `String`, `Int`, `Float`, `Boolean`, `Date` et `DateTime` comme des objets de la classe `BaseType` du métamodèle, dans cet ordre, lus de `examples/model-editor/base-types.json` par la source en lecture seule `types-de-base`. Le type d'un attribut désigne ainsi un type de base, un type de donnée ou un énuméré du modèle ; le type de base d'un type de donnée, un type de base seulement.
 
 #### Scenario: Types de base dans l'arbre
 - **WHEN** on ouvre `examples/model-editor`
@@ -130,6 +134,10 @@ L'éditeur SHALL fournir les types de base `String`, `Int`, `Float`, `Boolean`, 
 #### Scenario: Type d'un attribut
 - **WHEN** on ouvre `examples/model-editor`, et que l'on lit la référence `type` de l'attribut `taille` de `Personne`
 - **THEN** elle désigne le type de base `Float`
+
+#### Scenario: Type de base d'un type de donnée écrit à la main
+- **WHEN** on ouvre une copie de `examples` où le type de donnée `TexteLong` de `annuaire.model.json` a pour type de base l'énuméré `SituationFamiliale`
+- **THEN** l'éditeur s'ouvre, et la validation donne un problème de référence non résolue sur la référence `baseType` de `TexteLong`
 
 ### Requirement: Renommage suivi à l'enregistrement
 Renommer dans l'éditeur un objet désigné par d'autres (une classe, un type de donnée, un énuméré) SHALL mettre à jour, dans les libellés et dans le fichier enregistré, toutes les références qui le désignent.
@@ -143,7 +151,7 @@ Renommer dans l'éditeur un objet désigné par d'autres (une classe, un type de
 - **THEN** dans le fichier de modèle enregistré, l'attribut `situation` de `Personne` a `"type": "Situation"`
 
 ### Requirement: Références choisies dans l'éditeur
-Dans l'éditeur, la super-classe d'une classe, le type d'un attribut, le type d'une référence et le type de base d'un type de donnée SHALL se choisir dans une liste, sans changer `examples/model-editor/app.json`, et le choix appliqué SHALL être écrit dans le fichier de modèle enregistré.
+Dans l'éditeur, la super-classe d'une classe, le type d'un attribut, le type d'une référence et le type de base d'un type de donnée SHALL se choisir dans une liste, sans changer `examples/model-editor/app.json`, et le choix appliqué SHALL être écrit dans le fichier de modèle enregistré. La liste du type de base d'un type de donnée SHALL ne proposer que les types de base.
 
 #### Scenario: Type d'un attribut enregistré
 - **WHEN** sur une copie de `examples` dans un dossier temporaire, on sélectionne l'attribut `taille` de `Personne`, choisit `Type de base : Int` dans la liste `Type`, applique, puis enregistre
@@ -151,7 +159,7 @@ Dans l'éditeur, la super-classe d'une classe, le type d'un attribut, le type d'
 
 #### Scenario: Type de base d'un type de donnée
 - **WHEN** on sélectionne `Type de donnée : TexteLong`, et que l'on ouvre la liste `Type de base`
-- **THEN** elle montre `Type de base : String`, et propose sans entrée vide `Énuméré : SituationFamiliale`, `Type de donnée : TexteLong` puis les six types de base
+- **THEN** elle montre `Type de base : String`, et propose sans entrée vide les six types de base seulement, de `Type de base : String` à `Type de base : DateTime`, sans énuméré ni type de donnée
 
 ### Requirement: Suppression d'un objet utilisé dans l'éditeur
 Dans l'éditeur, supprimer un objet désigné par d'autres (une classe, un énuméré, un type de donnée) SHALL ouvrir une boîte qui nomme les références qui le désignent et laisse le choix entre les vider, les garder non résolues avec leur identifiant, ou annuler, sans changer `examples/model-editor/app.json`. Le choix appliqué SHALL être écrit dans le fichier de modèle enregistré.
@@ -256,4 +264,4 @@ Dans l'éditeur, un modèle commencé par Nouveau modèle, complété par les ac
 
 #### Scenario: Modèle neuf enregistré
 - **WHEN** dans l'éditeur, on choisit Nouveau modèle, crée un package `essai` puis une classe `Chose` concrète, nomme les deux, puis Enregistrer sous… dans un dossier temporaire
-- **THEN** le fichier écrit se compile comme modèle, avec le format `0.4`, le package `essai` et la classe `Chose`
+- **THEN** le fichier écrit se compile comme modèle, avec le format `0.5`, le package `essai` et la classe `Chose`

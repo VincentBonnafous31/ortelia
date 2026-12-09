@@ -820,7 +820,7 @@ fn new_model_saved_as() {
     let chose = model.class_id("Chose").expect("Chose");
     assert!(!model.class(chose).is_abstract());
     let text: Json = serde_json::from_str(&fs::read_to_string(&file).expect("read")).expect("JSON");
-    assert_eq!(text["formatVersion"], "0.4");
+    assert_eq!(text["formatVersion"], "0.5");
     assert_eq!(text["packages"][0]["name"], "essai");
 }
 

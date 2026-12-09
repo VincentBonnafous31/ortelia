@@ -78,7 +78,7 @@ fn source_without_file() {
     assert!(context.modified_sources().is_empty());
 }
 
-/// Scenario "Modèle vide de l'éditeur": a `Model` of format 0.4, without package.
+/// Scenario "Modèle vide de l'éditeur": a `Model` of format 0.5, without package.
 #[test]
 fn empty_model_of_the_editor() {
     let _lock = lock();
@@ -93,7 +93,7 @@ fn empty_model_of_the_editor() {
     let store = context.document().store();
     let model = child(store, context.document().root(), "model");
     assert_eq!(class_name(store, model), "Model");
-    assert_eq!(text(store, model, "formatVersion"), "0.4");
+    assert_eq!(text(store, model, "formatVersion"), "0.5");
     assert!(children(store, model, "packages").is_empty());
     assert_eq!(context.sources()[0].location, None);
     assert!(context.modified_sources().is_empty());

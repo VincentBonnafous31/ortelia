@@ -10,7 +10,7 @@ use super::*;
 /// A `Root` holds the `types` (identified by `name`, with the subclass `Special`) and the
 /// `items` (identified by `code`), and a single `config`; an item designates its `type` and the
 /// types it `uses`.
-const MODEL: &str = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p",
+const MODEL: &str = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p",
     "classes": [
         { "name": "Root", "references": [
             { "name": "types", "type": "Type", "upperBound": -1 },

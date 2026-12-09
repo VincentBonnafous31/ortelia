@@ -193,7 +193,7 @@ fn presentation_without_tree() {
 /// `Personne`, which declares no child.
 #[test]
 fn tree_inherited_despite_a_presentation_without_tree() {
-    let model = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p", "classes": [
+    let model = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "classes": [
         { "name": "Racine", "references": [
             { "name": "employes", "type": "Employe", "upperBound": -1 } ] },
         { "name": "Personne", "attributes": [ { "name": "nom", "type": "String" } ] },

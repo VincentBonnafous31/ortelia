@@ -266,7 +266,10 @@
     { "id": "condition",        "file": "icons/condition.svg" },
     { "id": "types-de-base",    "file": "icons/types-de-base.svg" },
     { "id": "type-de-base",     "file": "icons/type-de-base.svg" },
-    { "id": "multiple",         "file": "icons/multiple.svg" }
+    { "id": "un",               "file": "icons/un.svg" },
+    { "id": "multiple",         "file": "icons/multiple.svg" },
+    { "id": "un-ou-plus",       "file": "icons/un-ou-plus.svg" },
+    { "id": "intervalle",       "file": "icons/intervalle.svg" }
   ],
 
   "model": {
@@ -438,11 +441,36 @@
         "default": "attribut",
         "decorations": [
           {
-            "when": { "_type_": "Or", "conditions": [
-              { "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "-1" },
-              { "_type_": "Compare", "path": "upperBound", "op": "GT", "value": "1" }
+            "when": { "_type_": "And", "conditions": [
+              { "_type_": "Compare", "path": "lowerBound", "op": "EQ", "value": "1" },
+              { "_type_": "Not", "condition": { "_type_": "Or", "conditions": [
+                { "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "-1" },
+                { "_type_": "Compare", "path": "upperBound", "op": "GT", "value": "1" }
+              ] } }
+            ] },
+            "icon": "un"
+          },
+          {
+            "when": { "_type_": "And", "conditions": [
+              { "_type_": "Not", "condition":
+                { "_type_": "Compare", "path": "lowerBound", "op": "GE", "value": "1" } },
+              { "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "-1" }
             ] },
             "icon": "multiple"
+          },
+          {
+            "when": { "_type_": "And", "conditions": [
+              { "_type_": "Compare", "path": "lowerBound", "op": "EQ", "value": "1" },
+              { "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "-1" }
+            ] },
+            "icon": "un-ou-plus"
+          },
+          {
+            "when": { "_type_": "Or", "conditions": [
+              { "_type_": "Compare", "path": "lowerBound", "op": "GE", "value": "2" },
+              { "_type_": "Compare", "path": "upperBound", "op": "GT", "value": "1" }
+            ] },
+            "icon": "intervalle"
           }
         ]
       }
@@ -454,11 +482,36 @@
         "default": "reference",
         "decorations": [
           {
-            "when": { "_type_": "Or", "conditions": [
-              { "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "-1" },
-              { "_type_": "Compare", "path": "upperBound", "op": "GT", "value": "1" }
+            "when": { "_type_": "And", "conditions": [
+              { "_type_": "Compare", "path": "lowerBound", "op": "EQ", "value": "1" },
+              { "_type_": "Not", "condition": { "_type_": "Or", "conditions": [
+                { "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "-1" },
+                { "_type_": "Compare", "path": "upperBound", "op": "GT", "value": "1" }
+              ] } }
+            ] },
+            "icon": "un"
+          },
+          {
+            "when": { "_type_": "And", "conditions": [
+              { "_type_": "Not", "condition":
+                { "_type_": "Compare", "path": "lowerBound", "op": "GE", "value": "1" } },
+              { "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "-1" }
             ] },
             "icon": "multiple"
+          },
+          {
+            "when": { "_type_": "And", "conditions": [
+              { "_type_": "Compare", "path": "lowerBound", "op": "EQ", "value": "1" },
+              { "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "-1" }
+            ] },
+            "icon": "un-ou-plus"
+          },
+          {
+            "when": { "_type_": "Or", "conditions": [
+              { "_type_": "Compare", "path": "lowerBound", "op": "GE", "value": "2" },
+              { "_type_": "Compare", "path": "upperBound", "op": "GT", "value": "1" }
+            ] },
+            "icon": "intervalle"
           },
           {
             "when": { "_type_": "Compare", "path": "type.abstract", "op": "EQ", "value": "true" },

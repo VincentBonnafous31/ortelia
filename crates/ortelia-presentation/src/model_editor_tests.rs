@@ -445,7 +445,7 @@ fn super_class_chosen_then_emptied() {
     assert_eq!(link_value(&state, "Super-classe"), "");
 }
 
-/// Scenario "Type de base d'un type de donnée".
+/// Scenario "Type de base d'un type de donnée": the base types only, no enum, no data type.
 #[test]
 fn base_type_of_a_data_type() {
     let mut state = open_editor();
@@ -454,7 +454,42 @@ fn base_type_of_a_data_type() {
         list_value(&state, "Type de base").text,
         "Type de base : String"
     );
-    assert_eq!(list_entries(&state, "Type de base"), TYPES);
+    assert_eq!(list_entries(&state, "Type de base"), TYPES[2..]);
+}
+
+/// Scenario "Type de base d'un type de donnée écrit à la main": an enum named as the base type
+/// is not a base type, and the reference stays unresolved.
+#[test]
+fn base_type_written_by_hand() {
+    let dir = examples_copy();
+    let path = model_file(&dir);
+    let text = std::fs::read_to_string(&path).expect("read");
+    let edited = text.replace(
+        r#"{ "name": "TexteLong", "baseType": "String" }"#,
+        r#"{ "name": "TexteLong", "baseType": "SituationFamiliale" }"#,
+    );
+    assert_ne!(edited, text, "TexteLong not found");
+    std::fs::write(&path, edited).expect("write");
+    let state = open_editor_at(&dir.path().join("model-editor/app.json"));
+    let model = state.app.as_ref().expect("app").context.document().model();
+    let base_type = model
+        .class(model.class_id("DataType").expect("DataType"))
+        .reference("baseType")
+        .expect("baseType");
+    let [problem] = &problems(&state)[..] else {
+        panic!("{:?}", problems(&state))
+    };
+    assert_eq!(
+        problem.kind,
+        ortelia_model::validation::ProblemKind::Unresolved {
+            target: "BaseType".into(),
+            identifier: "SituationFamiliale".into()
+        }
+    );
+    assert_eq!(
+        problem.feature,
+        Some(ortelia_model::validation::Feature::Reference(base_type))
+    );
 }
 
 /// Scenarios "Types de base de l'éditeur" (`read-only-sources`) and "Type de base sélectionné",
@@ -527,7 +562,7 @@ fn root_selected() {
     select(&mut state, "Modèle");
     let shown = form(&state, FORM);
     assert!(shown.editable());
-    assert_eq!(value(&state, "Version du format"), text("0.4"));
+    assert_eq!(value(&state, "Version du format"), text("0.5"));
     assert!(!shown.field_editable(field(&state, "Version du format")));
 }
 
@@ -726,9 +761,9 @@ fn kinds_told_apart() {
     }
 }
 
-/// Scenario "Référence multiple et attribut simple".
+/// Scenario "Référence multiple et attributs simples".
 #[test]
-fn multiple_reference_and_single_attribute() {
+fn multiple_reference_and_single_attributes() {
     let mut state = open_editor();
     unfold(&mut state, "Classe : Annuaire");
     unfold(&mut state, "Classe : Personne");
@@ -736,7 +771,38 @@ fn multiple_reference_and_single_attribute() {
         icon_of(&state, "Référence personnes : Personne"),
         (Some("reference".to_owned()), vec!["multiple".to_owned()])
     );
-    assert_eq!(plain(&state, "Attribut nom : String"), "attribut");
+    assert_eq!(
+        icon_of(&state, "Attribut nom : String"),
+        (Some("attribut".to_owned()), vec!["un".to_owned()])
+    );
+    assert_eq!(plain(&state, "Attribut prenom : String"), "attribut");
+}
+
+/// Scenario "Cardinalités": one decoration at most, for the bounds applied; none for `0..1`.
+#[test]
+fn cardinalities() {
+    let mut state = open_editor();
+    unfold(&mut state, "Classe : Personne");
+    let label = "Attribut prenom : String";
+    select(&mut state, label);
+    let lower_bound = attr(&state, "Attribute", "lowerBound");
+    let upper_bound = attr(&state, "Attribute", "upperBound");
+    for (attr, text, decoration) in [
+        (lower_bound, "1", Some("un")),
+        (upper_bound, "*", Some("un-ou-plus")),
+        (lower_bound, "0", Some("multiple")),
+        (upper_bound, "3", Some("intervalle")),
+        (upper_bound, "1", None),
+    ] {
+        type_and_leave(&mut state, attr, text);
+        form_intent(&mut state, FormIntent::Apply);
+        let decorations: Vec<String> = decoration.map(str::to_owned).into_iter().collect();
+        assert_eq!(
+            icon_of(&state, label),
+            (Some("attribut".to_owned()), decorations),
+            "{text}"
+        );
+    }
 }
 
 /// Scenario "Classe rendue abstraite", on a copy of `examples`: the document changes, never the

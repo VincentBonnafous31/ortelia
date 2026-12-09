@@ -15,12 +15,12 @@ use crate::test_support::{Meta, Names, directory_model};
 /// `code`, a required `type`, a list of types it `uses`, a `note` and a `code`… of data types
 /// with facets) and `enums` (whose literals have a `name` that no reference designates).
 fn test_model() -> Arc<Model> {
-    let text = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p",
+    let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p",
         "dataTypes": [
             { "name": "Note", "baseType": "Int", "min": 0, "max": 20 },
             { "name": "Mesure", "baseType": "Float", "min": -1.5 },
             { "name": "Code", "baseType": "String", "minLength": 2, "maxLength": 4 },
-            { "name": "CodeCourt", "baseType": "Code", "maxLength": 3 },
+            { "name": "CodeCourt", "baseType": "String", "minLength": 2, "maxLength": 3 },
             { "name": "Identifier", "baseType": "String", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" } ],
         "classes": [
             { "name": "Root", "references": [
@@ -627,7 +627,7 @@ fn bounds_of_the_metamodel() {
 /// Scenario "Contrainte sans propriété": a constraint `WARNING` without `feature`.
 #[test]
 fn constraint_without_feature() {
-    let text = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p", "classes": [
+    let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "classes": [
         { "name": "Racine", "references": [
             { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },
         { "name": "Personne",
@@ -846,18 +846,14 @@ fn two_data_types_of_the_same_name() {
     let mut meta = Meta::new();
     let first = meta.in_package("dataTypes", "DataType", "Code");
     let second = meta.in_package("dataTypes", "DataType", "Code");
-    let base_type = meta.n.reference("DataType", "baseType");
-    let mut edit = meta.document.edit();
-    for obj in [first, second] {
-        // A data type of a data type: the base type is required, and not the subject here.
-        edit.set_link(obj, base_type, Some(first))
-            .expect("base type");
-    }
-    drop(edit);
+    // The base type is required, and not the subject here: the metamodel alone has no base type
+    // to designate, and its problem is left out.
+    let base_type = Feature::Reference(meta.n.reference("DataType", "baseType"));
     let problems = meta.validate();
     let found: Vec<(ObjectId, &ProblemKind)> = problems
         .iter()
         .filter(|p| p.object == first || p.object == second)
+        .filter(|p| p.feature != Some(base_type))
         .map(|p| (p.object, &p.kind))
         .collect();
     assert_eq!(

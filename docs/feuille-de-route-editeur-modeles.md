@@ -1,6 +1,6 @@
 # Feuille de route — Application 2 « Éditeur de modèles »
 
-*2026-11-24, renumérotée le 2026-11-29 : le widget arbre passe à l'incrément 6 de l'annuaire, les contraintes à la fin ; renumérotée le 2026-11-30 (incréments 9 à 11) : le métamodèle décrit avec lui-même (incrément 7) et l'ajout et la suppression de personnes dans l'annuaire (incrément 8) passent avant ; redécoupée le 2026-12-02 (incréments 9 à 12) après l'essai d'un premier `app.json` de l'éditeur ; réordonnée le 2026-12-07 : la validation et les contraintes (incrément 11) passent avant les fichiers (incrément 12), et les contraintes s'écrivent avec les conditions structurées, sans langage d'expressions (l'essai S2 passe aux pistes) ; incrément 12 redécoupé le 2026-12-08 : il ne traitait qu'une source fichier, il pose maintenant la forme générique d'une source, les actions qui la pilotent et les menus qui les placent. Proposé, à valider. Vue d'ensemble et principes : [`feuille-de-route.md`](feuille-de-route.md).*
+*2026-11-24, renumérotée le 2026-11-29 : le widget arbre passe à l'incrément 6 de l'annuaire, les contraintes à la fin ; renumérotée le 2026-11-30 (incréments 9 à 11) : le métamodèle décrit avec lui-même (incrément 7) et l'ajout et la suppression de personnes dans l'annuaire (incrément 8) passent avant ; redécoupée le 2026-12-02 (incréments 9 à 12) après l'essai d'un premier `app.json` de l'éditeur ; réordonnée le 2026-12-07 : la validation et les contraintes (incrément 11) passent avant les fichiers (incrément 12), et les contraintes s'écrivent avec les conditions structurées, sans langage d'expressions (l'essai S2 passe aux pistes) ; incrément 12 redécoupé le 2026-12-08 : il ne traitait qu'une source fichier, il pose maintenant la forme générique d'une source, les actions qui la pilotent et les menus qui les placent ; incrément 13 ajouté le 2026-12-08, après l'essai de l'éditeur terminé : indicateurs de cardinalité, champs d'un type de donnée selon son type de base, édition d'une contrainte. Proposé, à valider. Vue d'ensemble et principes : [`feuille-de-route.md`](feuille-de-route.md).*
 
 Ses données sont des fichiers de modèle ; son modèle est le métamodèle (`examples/model-editor/metamodel.model.json`). Son `app.json` est écrit à la main (ou généré par Claude).
 
@@ -12,6 +12,7 @@ Ses données sont des fichiers de modèle ; son modèle est le métamodèle (`ex
 | 10 | Références non contenantes (terminé) | — |
 | 11 | Validation et contraintes (terminé) | — |
 | 12 | Sources, menus et fichiers (terminé) | boîte de choix de fichier, avant le changement `sources` (`docs/essais/boite-fichier.md`) |
+| 13 | Cardinalités, champs selon le type de base et édition des contraintes | — |
 
 Le métamodèle se compile et lit les fichiers de modèle comme des données depuis l'incrément 7 (`feuille-de-route.md`).
 
@@ -175,4 +176,42 @@ Quatre changements OpenSpec, dans cet ordre :
 
 **Fini quand** : dans l'éditeur, « Fichier > Nouveau modèle », le modèle de l'annuaire construit de zéro sans problème de validation, puis « Enregistrer sous » : le fichier obtenu est utilisé tel quel par l'application 1 (boucle complète). Le `*` du nœud du modèle et l'état des entrées du menu suivent les modifications.
 
-**Rempli** (tests sans écran) : dans l'éditeur, Nouveau modèle, un package et une classe créés et nommés, puis Enregistrer sous donnent un fichier qui se compile comme modèle ; le modèle de l'annuaire, ouvert par Ouvrir un modèle… et enregistré sous un autre nom, est lu tel quel par l'annuaire, avec ses dix personnes ; le `*` du modèle dans l'arbre et l'état des entrées du menu « Fichier » suivent les modifications (`sources`). `app.json` passe au format 0.18. L'incrément 12 est terminé, et avec lui l'application 2.
+**Rempli** (tests sans écran) : dans l'éditeur, Nouveau modèle, un package et une classe créés et nommés, puis Enregistrer sous donnent un fichier qui se compile comme modèle ; le modèle de l'annuaire, ouvert par Ouvrir un modèle… et enregistré sous un autre nom, est lu tel quel par l'annuaire, avec ses dix personnes ; le `*` du modèle dans l'arbre et l'état des entrées du menu « Fichier » suivent les modifications (`sources`). `app.json` passe au format 0.18. L'incrément 12 est terminé.
+
+---
+
+## Incrément 13 — Cardinalités, champs selon le type de base et édition des contraintes
+
+*Ajouté le 2026-12-08, après l'essai de l'éditeur terminé (incrément 12). Proposé, à valider ; les points « à trancher » le seront par l'exploration de chaque changement. Point 1 tranché et fait le 2026-12-09.*
+
+L'essai de l'éditeur, une fois les fichiers en place, montre trois manques : on ne voit pas dans l'arbre qu'un attribut ou une référence est obligatoire ; le formulaire d'un type de donnée propose toutes les facettes, même celles qui n'ont pas de sens pour son type de base ; une contrainte se crée, mais sa condition ne peut pas être construite dans l'éditeur.
+
+### 1. Cardinalité d'un attribut ou d'une référence (fait)
+
+Jusqu'à l'incrément 12, un attribut ou une référence de borne supérieure -1 ou supérieure à 1 portait la décoration `multiple` (`*`, coin bas droit) ; rien ne signalait une borne inférieure de 1 ou plus.
+- Tranché le 2026-12-09 : une décoration de cardinalité, une au plus, dans le coin bas droit : aucune pour `0..1` (le cas le plus fréquent, l'arbre reste calme), `un` (un trait) pour `1`, `multiple` (`*`) pour `0..*`, `un-ou-plus` (`+`) pour `1..*`, `intervalle` (deux points joints par un tiret) pour toute autre borne (`n..m`). Des pictogrammes sans chiffres, lisibles à 9 points ; les bornes exactes se lisent dans le formulaire. Les quatre conditions s'excluent (une borne absente rend toute comparaison fausse : inférieure 0, supérieure 1) ; une borne inférieure au-delà de la supérieure n'en vérifie aucune, et la contrainte `bornes` la signale.
+- Les icônes d'un attribut (une barre plate) et d'une référence (une barre plus courte avec une flèche) sont redessinées dans le même esprit, et se distinguent de la boîte à en-tête d'une classe.
+- Écartés : une décoration `obligatoire` dans un autre coin (les quatre coins d'une référence auraient pu être pris : cardinalité, classe abstraite, sévérité) ; la cardinalité dans le libellé à la façon d'UML (`[0..*]`), qui demande au gabarit des morceaux conditionnels, puisqu'une borne absente du fichier n'a pas de valeur.
+- Réalisé sans changement OpenSpec : seulement `examples/model-editor/app.json`, ses icônes, un test de l'éditeur et l'exigence « Icônes de l'arbre de l'éditeur » de `model-editor`. Aucun changement de format.
+
+### 2. Champs d'un type de donnée selon son type de base
+
+Les facettes d'un type de donnée n'ont de sens que pour certains types de base : `pattern`, `minLength` et `maxLength` pour `String` ; `min` et `max` pour `Int` et `Float` ; aucune pour `Boolean`, `Date` et `DateTime` (la validation ne contrôle pas de bornes sur une date).
+- **Type de base d'un type de donnée** (tranché le 2026-12-09, changement `types-de-donnee`) : il ne peut être qu'un type de base, comme dans Ecore, où un type de donnée enveloppe un type primitif. Un type de donnée dérivé d'un type de donnée (chaîne) ou d'un énuméré est refusé à la compilation ; la condition de visibilité lit alors le type de base en un saut (`baseType.name`), sans forme de chemin nouvelle. `BaseType` passe de `editor.model.json` au métamodèle et devient la cible de `DataType.baseType` : la liste de l'éditeur ne propose que les six types de base. Fichiers de modèle au format 0.5.
+- **Visibilité d'un élément de formulaire** : un `Field` ou un `Group` d'un formulaire reçoit une condition facultative `visible` (conditions structurées de l'incrément 11), évaluée sur l'objet montré avec sa copie de travail : changer le type de base dans le formulaire montre ou masque les champs aussitôt, avant Appliquer. Un chemin pointé traverse la référence non contenante (`baseType.name` égal à `String`). Un élément masqué ne prend pas de place dans la grille. `app.json` passe au format 0.19.
+- **Formulaire du type de donnée de l'éditeur** déclaré dans son `app.json` (il est aujourd'hui déduit du modèle), avec ces conditions.
+- À trancher : ce que devient la valeur d'une facette masquée (gardée et écrite, ou retirée à Appliquer quand le type de base change) ; une contrainte du métamodèle de sévérité `WARNING` qui signale une facette sans objet pour le type de base (`pattern` sur un `Int`), pour un fichier écrit à la main.
+
+### 3. Édition d'une contrainte
+
+Une contrainte (`Constraint`) contient une condition (`condition`, une `Condition` abstraite) ; `And` et `Or` en contiennent une liste, `Not` une seule, `Unique` des `Among`. L'éditeur montre et valide ces objets (incrément 11), mais n'en crée aucun : il faudrait une action `Create` par classe concrète de condition et par référence qui en contient (neuf classes, quatre références), soit 36 actions de plus dans `app.json`.
+- **Création d'un objet d'une classe abstraite** : une action `Create` dont la référence a pour type une classe abstraite, sans `class`, propose ses sous-classes concrètes dans un sous-menu, une entrée par classe, au libellé de la classe ; une action par référence suffit alors. À trancher : entrées dynamiques calculées par la présentation, comme `Languages` ; ordre des sous-classes (celui du modèle) ; libellé de l'entrée.
+- **Remplacer une condition** par une autre d'un autre genre (une `Compare` qui devient un `Not` qui la contient, par exemple) : une suppression puis une création suffisent d'abord ; envelopper ou remplacer en gardant le contenu reste une piste.
+- **Champs d'une condition** : `path`, `other` et le `feature` d'une contrainte sont du texte libre, contrôlé par la validation du modèle (chemin introuvable : erreur située). À trancher : une liste de choix des propriétés de la classe de la contrainte (candidats calculés comme pour une référence, incrément 10) pour `feature` et le premier maillon d'un chemin ; `op` est déjà une liste (énuméré `CompareOp`, libellés `=`, `≠`…) ; `value` reste du texte, lu selon le type de la propriété du chemin par la validation.
+- **Message d'une contrainte** : une clé de libellé de l'application qui utilise le modèle ; l'éditeur ne connaît pas ses libellés et la montre comme du texte.
+
+Hors de cet incrément : éditer `app.json` (mode design, `feuille-de-route.md`, pistes) ; un langage d'expressions pour les conditions (essai S2, pistes).
+
+Découpage : le point 1 est fait sans changement OpenSpec (configuration de l'éditeur seulement) ; trois changements OpenSpec : `types-de-donnee` (fait : type de base d'un type de donnée limité aux types de base, `BaseType` dans le métamodèle, fichiers de modèle au format 0.5) ; puis, à confirmer par l'exploration, `visibilite-champs` (condition `visible` des éléments de formulaire, `app.json` 0.19, formulaire du type de donnée de l'éditeur) ; `edition-contraintes` (création par sous-classe, champs d'une condition, scénario complet).
+
+**Fini quand** : dans l'éditeur, un attribut obligatoire et une référence multiple se reconnaissent dans l'arbre ; le formulaire d'un type de donnée de base `String` montre `pattern`, `minLength` et `maxLength` et masque `min` et `max`, et inversement pour un `Int`, dès que le type de base change ; la contrainte `bornes` du métamodèle (ou une contrainte de même forme sur une classe de l'annuaire) se construit entièrement dans l'éditeur, condition comprise, sans problème de validation, et le fichier enregistré se compile.

@@ -321,12 +321,10 @@ pub(crate) fn facet_problems(facets: &Facets, value: &Value<'_>) -> Vec<ProblemK
     let mut kinds = Vec::new();
     match *value {
         Value::Str(text) => {
-            for pattern in facets.patterns() {
-                if !pattern.is_match(text) {
-                    kinds.push(ProblemKind::Pattern {
-                        pattern: pattern.as_str().to_owned(),
-                    });
-                }
+            if let Some(pattern) = facets.pattern().filter(|p| !p.is_match(text)) {
+                kinds.push(ProblemKind::Pattern {
+                    pattern: pattern.as_str().to_owned(),
+                });
             }
             if facets.min_length().is_some() || facets.max_length().is_some() {
                 // In characters, not bytes: `é` counts for one.

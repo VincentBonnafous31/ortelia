@@ -380,7 +380,7 @@ fn walk_up_to_the_root() {
 #[test]
 fn container_reports_every_reference() {
     let text = r#"{
-      "formatVersion": "0.4",
+      "formatVersion": "0.5",
       "packages": [{ "name": "p", "classes": [
         { "name": "Root", "references": [
           { "name": "a", "type": "Node", "upperBound": -1 },
@@ -525,7 +525,7 @@ fn descendants_of_a_station() {
 
 /// A model where a node holds nodes, for deep trees.
 fn tree_model() -> Names {
-    let text = r#"{ "formatVersion": "0.4", "packages": [{ "name": "p", "classes": [
+    let text = r#"{ "formatVersion": "0.5", "packages": [{ "name": "p", "classes": [
         { "name": "Node", "references": [ { "name": "next", "type": "Node" },
                                           { "name": "items", "type": "Node", "upperBound": -1 } ] } ] }] }"#;
     let model = Model::compile(&[ModelFile::parse(text).expect("parse")]).expect("compile");

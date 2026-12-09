@@ -1234,29 +1234,54 @@ fn attribute_in_a_path() {
 
 /// A cycle through a reference whose target is a super class of the class of the condition:
 /// the walk reaches an object of a sibling class, which has no such reference, and stops there.
+///
+/// A model of its own: in the metamodel, no reference designates a super class of its class.
+/// A `Link` designates its `next` `Node`, which may be a `Leaf`, without `next`.
 #[test]
 fn cycle_through_a_super_class() {
-    let mut meta = Meta::new();
-    let (data_type, other) = (
-        meta.in_package("dataTypes", "DataType", "Code"),
-        meta.in_package("dataTypes", "DataType", "Texte"),
-    );
-    let enum_type = meta.in_package("enums", "Enum", "Situation");
-    let base_type = meta.n.reference("DataType", "baseType");
-    let mut edit = meta.document.edit();
-    edit.set_link(data_type, base_type, Some(enum_type))
-        .expect("base type");
-    edit.set_link(other, base_type, Some(other))
+    let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "classes": [
+        { "name": "Root", "references": [ { "name": "nodes", "type": "Node", "upperBound": -1 } ] },
+        { "name": "Node", "abstract": true, "attributes": [
+            { "name": "name", "type": "String", "identifier": true } ] },
+        { "name": "Link", "superClass": "Node", "references": [
+            { "name": "next", "type": "Node", "containment": false } ] },
+        { "name": "Leaf", "superClass": "Node" } ] } ] }"#;
+    let file = crate::metamodel::ModelFile::parse(text).expect("parse");
+    let n = Names::new(&std::sync::Arc::new(
+        Model::compile(&[file]).expect("model"),
+    ));
+    let mut document = Document::new(n.model.clone(), n.class("Root")).expect("document");
+    let root = document.root();
+    let mut edit = document.edit();
+    let mut node = |class: &str, name: &str| {
+        let obj = edit
+            .create_child(
+                root,
+                n.reference("Root", "nodes"),
+                Position::End,
+                n.class(class),
+            )
+            .expect(class);
+        edit.set(obj, n.attr("Node", "name"), Value::Str(name))
+            .expect("name");
+        obj
+    };
+    let (to_leaf, leaf, to_itself) = (node("Link", "a"), node("Leaf", "b"), node("Link", "c"));
+    let next = n.reference("Link", "next");
+    edit.set_link(to_leaf, next, Some(leaf)).expect("leaf");
+    edit.set_link(to_itself, next, Some(to_itself))
         .expect("itself");
     drop(edit);
-    let condition = meta.condition("DataType", r#"{ "_type_": "Cycle", "path": "baseType" }"#);
-    assert_eq!(meta.results(&condition, &[data_type, other]), [false, true]);
+    let condition =
+        check(&n.model, "Link", r#"{ "_type_": "Cycle", "path": "next" }"#).expect("cycle");
+    assert!(!holds_on(&document, &condition, to_leaf));
+    assert!(holds_on(&document, &condition, to_itself));
 }
 
 /// `Unique` compares only attributes of the same type: two enums store their literals by index.
 #[test]
 fn unique_among_attributes_of_other_types() {
-    let text = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p",
+    let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p",
         "enums": [
             { "name": "E1", "literals": [ { "name": "A" } ] },
             { "name": "E2", "literals": [ { "name": "B" } ] } ],

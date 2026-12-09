@@ -432,7 +432,7 @@ L'écriture est symétrique de la lecture (§ 9), avec la correspondance identit
 
 **Des règles déduites du modèle, dans la couche 0.** La validation signale ce qui, dans un document, ne respecte pas son modèle : une valeur obligatoire absente ou une référence qui a moins d'éléments que sa borne inférieure, une valeur hors d'une facette de son type de donnée (motif, `min`, `max`, `minLength`, `maxLength`, en caractères), un identifiant porté par plusieurs objets qu'une même référence non contenante peut désigner, une référence non contenante non résolue. Les règles ne lisent que le modèle et le Store : elles sont dans `ortelia-model` (module `validation`), et pourront servir hors de l'interface. Un **problème** donne son objet, sa propriété, sa position dans une liste, son genre de règle et sa sévérité (`ERROR` pour toutes les règles intégrées ; l'énuméré `Severity` des contraintes) ; son message passe par un identifiant et des paramètres (D38), rendu dans la langue courante à l'affichage. Il ne cite jamais la valeur fautive : le journal reste sans donnée, et le cadre est sur le champ qui la montre. Les problèmes sont rangés dans l'ordre du document, que donne un seul parcours en profondeur depuis la racine, sans tri ; un index des identifiants désignables est construit une fois par validation, seulement si le modèle a des références non contenantes.
 
-**Les facettes, compilées par attribut.** La compilation du modèle remonte la chaîne des types de donnée d'un attribut et fusionne leurs facettes (les bornes les plus strictes, tous les motifs) en une `Facets` partagée par `Arc` entre les attributs d'un même type (un `std::shared_ptr<const Facets>`). Les motifs sont compilés une fois, par la crate `regex`, dont la recherche est en temps linéaire : un motif écrit par l'utilisateur ne peut pas bloquer l'interface. Un motif invalide est une erreur du modèle. Comme `pattern` de JSON Schema, un motif cherche une correspondance n'importe où dans le texte : celui qui veut tout le texte s'ancre (`^…$`).
+**Les facettes, compilées par attribut.** La compilation du modèle donne à un attribut les facettes de son type de donnée (jusqu'à D106, elle fusionnait celles d'une chaîne de types de donnée), dans une `Facets` partagée par `Arc` entre les attributs d'un même type (un `std::shared_ptr<const Facets>`). Les motifs sont compilés une fois, par la crate `regex`, dont la recherche est en temps linéaire : un motif écrit par l'utilisateur ne peut pas bloquer l'interface. Un motif invalide est une erreur du modèle. Comme `pattern` de JSON Schema, un motif cherche une correspondance n'importe où dans le texte : celui qui veut tout le texte s'ancre (`^…$`).
 
 **La copie de travail validée.** Les règles propres à un objet (valeur obligatoire, facettes) s'évaluent aussi sur la copie de travail d'un formulaire (§ 12), avec les valeurs qu'Appliquer écrirait (`validate_object`). Le formulaire montre donc, pour l'objet montré, les problèmes de sa copie pour ces règles, et ceux du document pour les autres (identifiant en double, référence non résolue, sauf si la copie a choisi une autre cible). Un texte en cours de frappe dans un nombre ou une date n'est pas encore une valeur : il ne compte pas. Ce calcul porte sur un objet, une douzaine de propriétés : il est refait à chaque image, sans cache.
 
@@ -448,7 +448,7 @@ L'écriture est symétrique de la lecture (§ 9), avec la correspondance identit
 
 - **D53.** Les règles de la validation sont dans `ortelia-model` (module `validation`) ; un problème donne son objet, sa propriété, sa position, son genre et sa sévérité, et un message par identifiant et paramètres, sans valeur des données.
 - **D54.** La validation d'un document est un parcours en profondeur depuis la racine, qui donne les problèmes dans l'ordre du document, avec un index des identifiants désignables construit une fois.
-- **D55.** Les facettes des types de donnée sont fusionnées le long de la chaîne et gardées par attribut, les motifs compilés une fois par la crate `regex` ; un motif invalide est une erreur du modèle.
+- **D55.** Les facettes des types de donnée sont gardées par attribut, les motifs compilés une fois par la crate `regex` ; un motif invalide est une erreur du modèle. (Leur fusion le long d'une chaîne de types de donnée a disparu avec D106.)
 - **D56.** Les règles propres à un objet s'évaluent aussi sur la copie de travail d'un formulaire ; les règles globales restent calculées sur le document.
 - **D57.** Le Document résout de nouveau les références non résolues à la fin de chaque transaction, hors du journal, si le Store en compte ; cette résolution est suspendue pendant l'ouverture, qui résout une fois après la dernière source.
 - **D58.** La présentation garde les problèmes de la révision courante, avec leur tranche par objet et les objets marqués avec leurs conteneurs, et ne revalide qu'à une nouvelle révision.
@@ -573,3 +573,20 @@ L'écriture est symétrique de la lecture (§ 9), avec la correspondance identit
 - **D103.** L'état de session retient l'emplacement d'une source qui diffère de son `file` ; un fichier disparu donne un avertissement.
 - **D104.** `* ` précède dans l'arbre le libellé de l'objet qui tient la branche d'une source modifiée, commun aux deux langues comme l'astérisque du titre.
 - **D105.** L'éditeur de modèles déclare dans son menu « Fichier » Nouveau modèle, Ouvrir un modèle…, Recharger le modèle et Enregistrer sous…, actions de la source `modele`, de libellé « Modèle ».
+
+## 26. Types de donnée
+
+*2026-12-09, changement `types-de-donnee`.*
+
+**Un type de donnée enveloppe un type de base.** Le type de base (`baseType`) d'un type de donnée est l'un des six types de base, jamais un autre type de donnée ni un énuméré, comme dans Ecore, où un type de donnée enveloppe un type primitif. Une chaîne de types de donnée permettait de resserrer les facettes d'un type déjà défini (`NoteHaute` sur `Note`) ; aucun exemple ne s'en servait, et elle cachait le type de base réel au bout d'une chaîne, qu'aucune condition structurée ne sait lire. Avec la règle, le type de base se lit en un saut (`baseType.name`), ce dont la visibilité des champs d'un formulaire a besoin.
+
+**Vérifiée pour chaque type déclaré.** La compilation (`ortelia-model`) vérifie chaque type de donnée déclaré, qu'un attribut l'utilise ou non, et retient son type de base et ses facettes, construites une fois et partagées par les attributs de ce type. L'erreur de cycle de types de donnée et la fusion des facettes le long d'une chaîne disparaissent. Les fichiers de modèle passent au format 0.5 : la syntaxe ne change pas, mais un fichier 0.4 qui chaînait des types n'est plus valide.
+
+**`BaseType` dans le métamodèle.** Le métamodèle déclare la classe `BaseType`, qui hérite de `Type` et ne décrit aucune clé d'un fichier de modèle : comme Ecore définit `EString` ou `EInt` dans son propre package, il décrit les types prédéfinis que les noms désignent. `DataType.baseType` la désigne : la liste de l'éditeur ne propose que les six types de base, et un fichier écrit à la main dont le type de base n'en est pas un s'ouvre avec une référence non résolue.
+
+**Décisions**
+
+- **D106.** Le type de base d'un type de donnée est un type de base ; la compilation le vérifie pour chaque type de donnée déclaré, utilisé ou non, et retient son type de base et ses facettes, sans chaîne ni cache.
+- **D107.** `Facets` n'a plus qu'un motif facultatif, puisqu'un type de donnée n'en déclare qu'un.
+- **D108.** `BaseType` est une classe du métamodèle, cible de `DataType.baseType` ; `editor.model.json` ne garde que la racine de l'éditeur et le groupe des types de base.
+- **D109.** Les fichiers de modèle passent au format 0.5.

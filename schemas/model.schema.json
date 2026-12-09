@@ -544,13 +544,14 @@
       ]
     },
     "DataTypeDef": {
-      "description": "A data type derived from another type (`baseType`), whose facets restrict its values.",
+      "description": "A data type derived from a base type (`baseType`), whose facets restrict its values.",
       "type": "object",
       "properties": {
         "name": {
           "type": "string"
         },
         "baseType": {
+          "description": "The name of a base type: `String`, `Int`, `Float`, `Boolean`, `Date` or `DateTime`. Not a\ndata type, nor an enum.",
           "type": "string"
         },
         "pattern": {
