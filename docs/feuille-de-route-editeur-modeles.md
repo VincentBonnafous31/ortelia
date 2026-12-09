@@ -12,7 +12,8 @@ Ses données sont des fichiers de modèle ; son modèle est le métamodèle (`ex
 | 10 | Références non contenantes (terminé) | — |
 | 11 | Validation et contraintes (terminé) | — |
 | 12 | Sources, menus et fichiers (terminé) | boîte de choix de fichier, avant le changement `sources` (`docs/essais/boite-fichier.md`) |
-| 13 | Cardinalités, champs selon le type de base et édition des contraintes | — |
+| 13 | Cardinalités, champs selon le type de base et édition des contraintes (terminé) | — |
+| 14 | Choix d'un chemin (prévu) | — |
 
 Le métamodèle se compile et lit les fichiers de modèle comme des données depuis l'incrément 7 (`feuille-de-route.md`).
 
@@ -180,9 +181,9 @@ Quatre changements OpenSpec, dans cet ordre :
 
 ---
 
-## Incrément 13 — Cardinalités, champs selon le type de base et édition des contraintes
+## Incrément 13 — Cardinalités, champs selon le type de base et édition des contraintes (terminé)
 
-*Ajouté le 2026-12-08, après l'essai de l'éditeur terminé (incrément 12). Proposé, à valider ; les points « à trancher » le seront par l'exploration de chaque changement. Point 1 tranché et fait le 2026-12-09.*
+*Ajouté le 2026-12-08, après l'essai de l'éditeur terminé (incrément 12). Proposé, à valider ; les points « à trancher » le seront par l'exploration de chaque changement. Points 1 à 3 tranchés et faits le 2026-12-09.*
 
 L'essai de l'éditeur, une fois les fichiers en place, montre trois manques : on ne voit pas dans l'arbre qu'un attribut ou une référence est obligatoire ; le formulaire d'un type de donnée propose toutes les facettes, même celles qui n'ont pas de sens pour son type de base ; une contrainte se crée, mais sa condition ne peut pas être construite dans l'éditeur.
 
@@ -202,16 +203,24 @@ Les facettes d'un type de donnée n'ont de sens que pour certains types de base 
 - **Formulaire du type de donnée de l'éditeur** déclaré dans son `app.json` : nom, type de base, groupe « Chaîne » (`pattern`, `minLength`, `maxLength`) si le type de base est `String`, groupe « Nombre » (`min`, `max`) s'il est `Int` ou `Float`.
 - Tranché le 2026-12-09 : la visibilité ne touche jamais aux données ; la valeur d'une facette masquée reste et s'écrit. Chaque groupe reste visible tant qu'une de ses facettes a une valeur (des `IsSet` dans sa condition) : une valeur sans objet ne disparaît pas de la vue. Cinq contraintes `WARNING` du métamodèle (`facetteMotif`, `facetteLongueurMin`, `facetteLongueurMax`, `facetteMin`, `facetteMax`) signalent une facette sans objet pour le type de base ; la compilation d'un modèle ne la refuse pas.
 
-### 3. Édition d'une contrainte
+### 3. Édition d'une contrainte (fait)
 
-Une contrainte (`Constraint`) contient une condition (`condition`, une `Condition` abstraite) ; `And` et `Or` en contiennent une liste, `Not` une seule, `Unique` des `Among`. L'éditeur montre et valide ces objets (incrément 11), mais n'en crée aucun : il faudrait une action `Create` par classe concrète de condition et par référence qui en contient (neuf classes, quatre références), soit 36 actions de plus dans `app.json`.
-- **Création d'un objet d'une classe abstraite** : une action `Create` dont la référence a pour type une classe abstraite, sans `class`, propose ses sous-classes concrètes dans un sous-menu, une entrée par classe, au libellé de la classe ; une action par référence suffit alors. À trancher : entrées dynamiques calculées par la présentation, comme `Languages` ; ordre des sous-classes (celui du modèle) ; libellé de l'entrée.
-- **Remplacer une condition** par une autre d'un autre genre (une `Compare` qui devient un `Not` qui la contient, par exemple) : une suppression puis une création suffisent d'abord ; envelopper ou remplacer en gardant le contenu reste une piste.
-- **Champs d'une condition** : `path`, `other` et le `feature` d'une contrainte sont du texte libre, contrôlé par la validation du modèle (chemin introuvable : erreur située). À trancher : une liste de choix des propriétés de la classe de la contrainte (candidats calculés comme pour une référence, incrément 10) pour `feature` et le premier maillon d'un chemin ; `op` est déjà une liste (énuméré `CompareOp`, libellés `=`, `≠`…) ; `value` reste du texte, lu selon le type de la propriété du chemin par la validation.
+Une contrainte (`Constraint`) contient une condition (`condition`, une `Condition` abstraite) ; `And` et `Or` en contiennent une liste, `Not` une seule, `Unique` des `Among`. Jusqu'ici, l'éditeur montrait et validait ces objets (incrément 11), mais n'en créait aucun.
+- **Tranché le 2026-12-09, changement `edition-contenu`** : l'arbre s'arrête aux contraintes ; la condition se construit dans le formulaire de la contrainte. Une première piste, une action `Create` par référence d'un type abstrait qui proposerait ses sous-classes concrètes dans un sous-menu de l'arbre, est abandonnée : elle aurait mis chaque condition dans l'arbre et demandé une action par référence.
+- **Champ de contenu** (mécanisme général, pas propre aux conditions) : un champ d'un formulaire peut désigner une référence de contenance ; son contenu s'y montre en lignes compactes, en retrait de leur profondeur. Chaque ligne a la liste des classes de son objet (type de la référence et sous-classes concrètes), les champs du formulaire de sa classe, et ses boutons (monter, descendre, retirer) ; une liste se termine par un bouton d'ajout. Le contenu est copié au premier changement et remplace la branche à Appliquer, dans la même transaction que les valeurs ; Annuler l'abandonne.
+- **Remplacer une condition** par une autre d'un autre genre : changer la classe d'une ligne garde ce que la nouvelle classe sait porter (une `Compare` qui devient `IsSet` garde son chemin, un `Or` qui devient `And` garde ses conditions) ou enveloppe l'objet (une `Compare` qui devient `Not` passe sous lui).
+- **Ordre d'une liste** : propriété `ordered` d'une référence du modèle, `true` par défaut comme dans Ecore ; les boutons monter et descendre ne sont proposés que pour une liste ordonnée. Fichiers de modèle au format 0.6, `app.json` au format 0.20.
+- **Champs d'une condition** : `path` et `other` restent du texte libre, contrôlé par la validation du modèle ; `op` est une liste (énuméré `CompareOp`, libellés `=`, `≠`…) ; `value` reste du texte. Le `feature` d'une contrainte a disparu : les propriétés qui montrent son problème se déduisent des chemins de sa condition (`bornes` encadre la borne inférieure et la borne supérieure).
 - **Message d'une contrainte** : une clé de libellé de l'application qui utilise le modèle ; l'éditeur ne connaît pas ses libellés et la montre comme du texte.
 
 Hors de cet incrément : éditer `app.json` (mode design, `feuille-de-route.md`, pistes) ; un langage d'expressions pour les conditions (essai S2, pistes).
 
-Découpage : le point 1 est fait sans changement OpenSpec (configuration de l'éditeur seulement) ; trois changements OpenSpec : `types-de-donnee` (fait : type de base d'un type de donnée limité aux types de base, `BaseType` dans le métamodèle, fichiers de modèle au format 0.5) ; `visibilite-champs` (fait : condition `visible` des éléments de formulaire, `app.json` 0.19, formulaire du type de donnée de l'éditeur, contraintes des facettes) ; puis, à confirmer par l'exploration, `edition-contraintes` (création par sous-classe, champs d'une condition, scénario complet).
+Découpage : le point 1 est fait sans changement OpenSpec (configuration de l'éditeur seulement) ; trois changements OpenSpec : `types-de-donnee` (fait : type de base d'un type de donnée limité aux types de base, `BaseType` dans le métamodèle, fichiers de modèle au format 0.5) ; `visibilite-champs` (fait : condition `visible` des éléments de formulaire, `app.json` 0.19, formulaire du type de donnée de l'éditeur, contraintes des facettes) ; puis `edition-contenu` (fait : champ de contenu en lignes dans un formulaire, `ordered` d'une référence, formulaire d'une contrainte dans l'éditeur, fichiers de modèle au format 0.6 et `app.json` au format 0.20).
 
 **Fini quand** : dans l'éditeur, un attribut obligatoire et une référence multiple se reconnaissent dans l'arbre ; le formulaire d'un type de donnée de base `String` montre `pattern`, `minLength` et `maxLength` et masque `min` et `max`, et inversement pour un `Int`, dès que le type de base change ; la contrainte `bornes` du métamodèle (ou une contrainte de même forme sur une classe de l'annuaire) se construit entièrement dans l'éditeur, condition comprise, sans problème de validation, et le fichier enregistré se compile.
+
+## Incrément 14 — Choix d'un chemin (prévu)
+
+*Ajouté le 2026-12-09, après l'essai du formulaire d'une contrainte (`edition-contenu`). À explorer.*
+
+Le chemin d'une condition (`path`, `other`) se saisit encore en texte libre, contrôlé seulement par la validation. Un widget de champ propre ouvrirait une boîte qui contient un arbre du modèle en cours d'édition, pour y choisir un attribut ou une référence : depuis la classe qui porte la contrainte, ses attributs et ses références (héritées comprises), une référence simple se dépliant vers les propriétés de sa classe cible, et le chemin pointé (`superClass.abstract`) se formant du choix. À trancher par l'exploration : un widget générique décrit dans `app.json` (objet de départ, références qui donnent les propriétés et l'héritage, référence suivie d'un maillon au suivant, attribut qui nomme un maillon) plutôt qu'un widget propre à l'éditeur ; les seules références simples dépliées ; les cycles ; la saisie libre gardée à côté du bouton ; le même widget pour la propriété (`feature`) d'une contrainte.

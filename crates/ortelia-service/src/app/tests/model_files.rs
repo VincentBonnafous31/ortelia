@@ -16,7 +16,7 @@ use super::*;
 /// source, of target `/model`, is the text `data` (`model.json`), and whose second one, in
 /// read-only mode, the base types of the editor.
 fn model_app_with(data: &str) -> TempDir {
-    let app = r#"{ "formatVersion": "0.19", "id": "models", "name": "Models", "languages": ["en"],
+    let app = r#"{ "formatVersion": "0.20", "id": "models", "name": "Models", "languages": ["en"],
         "model": { "files": ["metamodel.model.json", "editor.model.json"], "root": "Workspace" },
         "sources": [
             { "_type_": "File", "id": "model", "format": "json", "file": "model.json", "target": "/model" },
@@ -70,7 +70,7 @@ fn directory_model_as_data() {
     let store = context.document().store();
     let root = child(store, context.document().root(), "model");
     assert_eq!(class_name(store, root), "Model");
-    assert_eq!(text(store, root, "formatVersion"), "0.5");
+    assert_eq!(text(store, root, "formatVersion"), "0.6");
     let package = child(store, root, "packages");
     assert_eq!(text(store, package, "name"), "annuaire");
     let classes = children(store, package, "classes");

@@ -217,7 +217,7 @@ pub(crate) fn target(
             // Nothing is created in the branch of a source in read-only mode.
             let applies = store.is_alive(parent)
                 && model.is_subclass_of(store.class_of(parent), owner)
-                && !is_full(store, parent, reference)
+                && !store.is_full(parent, reference)
                 && context.can_create_in(parent, reference);
             applies.then_some(ActionTarget::Create {
                 parent,
@@ -281,16 +281,6 @@ fn deletion_applies(class: Option<ClassId>, selected: Selected<'_>, context: &Ap
                     && class.is_none_or(|class| model.is_subclass_of(store.class_of(obj), class))
                     && context.can_delete(obj))
         })
-}
-
-/// `true` if the reference `reference` of `parent` cannot hold one more object: a single
-/// reference that holds one, or a list at its upper bound.
-fn is_full(store: &Store, parent: ObjectId, reference: RefId) -> bool {
-    store
-        .model()
-        .reference(reference)
-        .upper_bound()
-        .is_some_and(|max| store.children(parent, reference).len() >= max)
 }
 
 /// `true` if one of `objects` holds at least one object: it is deleted with its content.

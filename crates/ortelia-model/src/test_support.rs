@@ -27,7 +27,7 @@ pub fn metamodel_model() -> Arc<Model> {
 /// designates its `type`, a list of types it `uses`, and the `next` item (identifier `code`); it
 /// contains its `children` items.
 pub fn links_model() -> Arc<Model> {
-    let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p",
+    let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p",
         "classes": [
             { "name": "Root", "references": [
                 { "name": "types", "type": "Type", "upperBound": -1 },

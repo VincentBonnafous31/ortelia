@@ -63,7 +63,7 @@ fn app_json(model: &str, root: &str, sources: &[(&str, &str, &str)]) -> String {
         _ => "/annuaire/personnes",
     };
     format!(
-        r#"{{ "formatVersion": "0.19", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.20", "id": "test", "name": "Test", "languages": ["fr"],
              "model": {{ "files": ["{model}"], "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -245,7 +245,7 @@ fn app_file_not_found() {
 /// Scenario "Modèle qui ne compile pas".
 #[test]
 fn model_that_does_not_compile() {
-    let model = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "classes": [
+    let model = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
         { "name": "Racine", "attributes": [ { "name": "age", "type": "Entier" } ] } ] } ] }"#;
     let _lock = lock();
     let dir = folder(&[
@@ -336,7 +336,7 @@ fn skeleton_of_the_directory() {
 }
 
 /// A small model: a single reference `a`, whose class has two lists `b` and `c`.
-const SHARED_MODEL: &str = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "classes": [
+const SHARED_MODEL: &str = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [ { "name": "a", "type": "A", "upperBound": 1 } ] },
     { "name": "A", "references": [
         { "name": "b", "type": "X", "upperBound": -1 },

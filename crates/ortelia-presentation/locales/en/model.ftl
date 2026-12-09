@@ -58,7 +58,6 @@ model-target-without-identifier = `{ $class }.{ $reference }`: target class `{ $
 model-identifier-not-text = `{ $reference }`: identifier `{ $target }.{ $attribute }` is not a text
 model-invalid-pattern = data type `{ $data_type }`: `{ $pattern }` is not a valid regular expression
 model-constraint = class `{ $class }`: constraint `{ $constraint }`: condition `{ $location }`: { $detail }
-model-constraint-feature = class `{ $class }`: constraint `{ $constraint }`: `{ $feature }` is neither an attribute nor a reference of the class
 model-duplicate-constraint = class `{ $class }`: two constraints are named `{ $constraint }`
 model-too-large = too many { $what ->
         [classes] classes

@@ -178,10 +178,21 @@ pub enum Message<'a> {
     /// The dialog of the unapplied changes of a form: its title and its text.
     UnappliedChanges,
     UnappliedChangesText,
+    /// The dialog that says the copy of a content was given up, its content having changed
+    /// elsewhere: its title and its text.
+    ContentChanged,
+    ContentChangedText,
     /// The buttons of a form, and that of the dialog of the unapplied changes.
     Apply,
     Cancel,
     Discard,
+    /// The names, for the accessibility and in a tooltip, of the list of the classes and of
+    /// the buttons of a row of a content.
+    ContentClass,
+    ContentAdd,
+    ContentRemove,
+    ContentMoveUp,
+    ContentMoveDown,
     /// The names, for the accessibility, of the buttons of the calendar.
     Calendar,
     PreviousMonth,
@@ -294,9 +305,16 @@ impl Message<'_> {
             Message::MenuLanguage => "menu-language",
             Message::UnappliedChanges => "dialog-unapplied-changes",
             Message::UnappliedChangesText => "dialog-unapplied-changes-text",
+            Message::ContentChanged => "dialog-content-changed",
+            Message::ContentChangedText => "dialog-content-changed-text",
             Message::Apply => "button-apply",
             Message::Cancel => "button-cancel",
             Message::Discard => "button-discard",
+            Message::ContentClass => "content-class",
+            Message::ContentAdd => "content-add",
+            Message::ContentRemove => "content-remove",
+            Message::ContentMoveUp => "content-move-up",
+            Message::ContentMoveDown => "content-move-down",
             Message::Calendar => "calendar-open",
             Message::PreviousMonth => "calendar-previous-month",
             Message::NextMonth => "calendar-next-month",
@@ -420,9 +438,16 @@ impl Message<'_> {
             | Message::MenuLanguage
             | Message::UnappliedChanges
             | Message::UnappliedChangesText
+            | Message::ContentChanged
+            | Message::ContentChangedText
             | Message::Apply
             | Message::Cancel
             | Message::Discard
+            | Message::ContentClass
+            | Message::ContentAdd
+            | Message::ContentRemove
+            | Message::ContentMoveUp
+            | Message::ContentMoveDown
             | Message::Calendar
             | Message::PreviousMonth
             | Message::NextMonth

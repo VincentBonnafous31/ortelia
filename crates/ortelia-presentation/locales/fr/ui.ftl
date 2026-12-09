@@ -25,8 +25,16 @@ filter-clear = Effacer le filtre
 button-apply = Appliquer
 button-cancel = Annuler
 button-discard = Abandonner
+# The list of the classes and the buttons of a row of a content.
+content-class = Classe
+content-add = Ajouter
+content-remove = Retirer
+content-move-up = Monter
+content-move-down = Descendre
 dialog-unapplied-changes = Modifications non appliquées
 dialog-unapplied-changes-text = Les modifications du formulaire n'ont pas été appliquées.
+dialog-content-changed = Contenu modifié ailleurs
+dialog-content-changed-text = Un contenu en cours d'édition dans le formulaire a été modifié ailleurs : ses modifications non appliquées sont abandonnées.
 # The names of the buttons of the calendar, for the accessibility.
 calendar-open = Calendrier
 calendar-previous-month = Mois précédent

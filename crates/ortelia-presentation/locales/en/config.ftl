@@ -64,6 +64,7 @@ config-duplicate-tree-child = presentation of `{ $class }`: tree child `{ $refer
 config-unknown-sort-column = presentation of `{ $class }`: the sort names `{ $path }`, which is not a column of the table
 config-duplicate-sort = presentation of `{ $class }`: `{ $path }` appears twice in the sort
 config-unknown-field = presentation of `{ $class }`: { $location }: field `{ $path }` is not an attribute of `{ $class }`
+config-content-widget = presentation of `{ $class }`: { $location }: field `{ $path }` shows a content and cannot declare a widget
 config-widget-mismatch = presentation of `{ $class }`: { $location }: field `{ $path }`: widget `{ $widget }` cannot show a value of type `{ $attr_type }`
 config-span-out-of-grid = presentation of `{ $class }`: { $location }: `span` { $span } is out of the grid (1 to { $columns } { $columns ->
         [one] column

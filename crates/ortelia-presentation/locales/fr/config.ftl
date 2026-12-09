@@ -64,6 +64,7 @@ config-duplicate-tree-child = présentation de `{ $class }` : l'enfant `{ $refer
 config-unknown-sort-column = présentation de `{ $class }` : le tri nomme `{ $path }`, qui n'est pas une colonne de la table
 config-duplicate-sort = présentation de `{ $class }` : `{ $path }` apparaît deux fois dans le tri
 config-unknown-field = présentation de `{ $class }` : { $location } : le champ `{ $path }` n'est pas un attribut de `{ $class }`
+config-content-widget = présentation de `{ $class }` : { $location } : le champ `{ $path }` montre un contenu et ne peut pas déclarer de widget
 config-widget-mismatch = présentation de `{ $class }` : { $location } : champ `{ $path }` : le widget `{ $widget }` ne peut pas montrer une valeur de type `{ $attr_type }`
 config-span-out-of-grid = présentation de `{ $class }` : { $location } : `span` { $span } sort de la grille (1 à { $columns } { $columns ->
         [one] colonne

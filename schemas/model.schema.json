@@ -171,6 +171,11 @@
           "description": "`true` (the default) if the reference contains its objects; `false` if it designates\nthem by the value of their identifier attribute, written in the data file.",
           "type": "boolean",
           "default": true
+        },
+        "ordered": {
+          "description": "`true` (the default) if the order of the objects of a list matters: a form then offers\nto move them up and down. The order of a list is always kept, ordered or not.",
+          "type": "boolean",
+          "default": true
         }
       },
       "additionalProperties": false,
@@ -208,14 +213,6 @@
         },
         "message": {
           "description": "The key of the label of `app.json` that gives the message of the problem, in the current\nlanguage. Absent: a message of Ortelia that names the constraint.",
-          "type": [
-            "string",
-            "null"
-          ],
-          "default": null
-        },
-        "feature": {
-          "description": "An attribute or a reference of the class, inherited ones included, whose field shows the\nproblem. Absent: the problem is about the object as a whole.",
           "type": [
             "string",
             "null"

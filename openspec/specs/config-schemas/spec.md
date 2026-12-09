@@ -59,7 +59,7 @@ La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et
 - **THEN** une condition y est décrite comme un objet dont `_type_` vaut `Compare`, `IsSet`, `CompareAttributes`, `InstanceOf`, `Unique`, `Cycle`, `And`, `Or` ou `Not` : `Compare` avec les clés obligatoires `path`, `op`, qui n'admet que `EQ`, `NE`, `LT`, `LE`, `GT` et `GE`, et `value`, un texte ; `IsSet` avec la clé obligatoire `path` ; `CompareAttributes` avec les clés obligatoires `path`, `op` et `other` ; `InstanceOf` avec la clé obligatoire `class` et la clé facultative `path` ; `Unique` avec la clé obligatoire `path` et la clé facultative `among`, une liste d'objets de clé obligatoire `reference`, un texte ; `Cycle` avec la clé obligatoire `path` ; `And` et `Or` avec la clé obligatoire `conditions`, une liste de conditions ; `Not` avec la clé obligatoire `condition`, une condition
 #### Scenario: Contraintes d'une classe
 - **WHEN** on lit `schemas/model.schema.json`
-- **THEN** une contrainte d'une classe y a les clés obligatoires `name`, un texte, et `condition`, une condition décrite comme dans le schéma de `app.json`, et les clés facultatives `severity`, qui n'admet que `ERROR`, `WARNING` et `INFO`, `message` et `feature`, des textes ; elle n'a pas de clé `expression`
+- **THEN** une contrainte d'une classe y a les clés obligatoires `name`, un texte, et `condition`, une condition décrite comme dans le schéma de `app.json`, et les clés facultatives `severity`, qui n'admet que `ERROR`, `WARNING` et `INFO`, et `message`, un texte ; elle n'a ni clé `expression` ni clé `feature`
 
 #### Scenario: Génération reproductible
 - **WHEN** on lance deux fois `cargo xtask gen-schemas` sans changer le code
@@ -127,3 +127,10 @@ Le schéma de `app.json` SHALL décrire la clé facultative `visible` d'un champ
 #### Scenario: Clé `visible` des quatre éléments
 - **WHEN** on lit `schemas/app.schema.json`
 - **THEN** les éléments `Field`, `Group`, `Separator` et `Text` d'un formulaire y ont chacun une clé facultative `visible`, une condition dont `_type_` vaut `Compare`, `IsSet`, `CompareAttributes`, `InstanceOf`, `Unique`, `Cycle`, `And`, `Or` ou `Not`
+
+### Requirement: Ordre d'une référence dans le schéma
+Le schéma des fichiers de modèle SHALL décrire la clé facultative `ordered` d'une référence, un booléen, avec sa valeur par défaut `true`.
+
+#### Scenario: Clé `ordered`
+- **WHEN** on lit `schemas/model.schema.json`
+- **THEN** une référence y a la clé facultative `ordered`, un booléen de valeur par défaut `true`, en plus de `containment`

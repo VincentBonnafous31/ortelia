@@ -401,6 +401,24 @@ fn model_editor_constraint_warning() {
     harness.snapshot("model_editor_constraint_warning");
 }
 
+/// The form of a constraint in the model editor: the editor on the metamodel, the constraint
+/// `bornes` of `Feature` selected. Its name, severity, message and property, then its condition
+/// in rows shifted by their depth, each with the list of its class, its fields and its buttons.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn model_editor_constraint() {
+    let _lock = lock_app_tests();
+    let state =
+        crate::form::tests::content::metamodel_showing("Classe : Feature", "Contrainte : bornes");
+    let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.run();
+    harness.snapshot("model_editor_constraint");
+}
+
 /// The dialog of an application that could not be opened, with two errors fixed here (not
 /// those of a real file: the image does not change with the messages of the lower layers).
 #[test]

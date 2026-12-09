@@ -984,3 +984,5 @@ fn hidden_group_of_a_data_type_not_drawn() {
         assert!(form.query_by_label(label).is_none(), "{label}");
     }
 }
+
+pub(crate) mod content;

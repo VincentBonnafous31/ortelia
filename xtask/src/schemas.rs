@@ -748,8 +748,18 @@ mod tests {
         assert!(!keys(attribute).contains(&"refersTo"));
     }
 
+    /// Scenario "Clé `ordered`": an optional boolean of a reference, `true` by default.
+    #[test]
+    fn ordered_of_a_reference() {
+        let model = schema("model.schema.json");
+        let reference = &model["definitions"]["ReferenceDef"];
+        assert!(keys(reference).contains(&"containment"));
+        assert_eq!(reference["properties"]["ordered"]["type"], "boolean");
+        assert_eq!(reference["properties"]["ordered"]["default"], true);
+    }
+
     /// Scenario "Contraintes d'une classe": a name and a condition, as in `app.json`; an
-    /// optional severity, message and feature; no `expression`.
+    /// optional severity and message; neither `expression` nor `feature`.
     #[test]
     fn constraints_of_a_class() {
         let model = schema("model.schema.json");
@@ -757,7 +767,7 @@ mod tests {
         let constraint = &definitions["ConstraintDef"];
         assert_eq!(
             keys(constraint),
-            ["name", "condition", "severity", "message", "feature"]
+            ["name", "condition", "severity", "message"]
         );
         assert_eq!(
             constraint["required"],
@@ -768,13 +778,10 @@ mod tests {
             "#/definitions/ConditionDef"
         );
         assert_eq!(constraint["properties"]["name"]["type"], "string");
-        for key in ["message", "feature"] {
-            assert_eq!(
-                constraint["properties"][key]["type"],
-                serde_json::json!(["string", "null"]),
-                "{key}"
-            );
-        }
+        assert_eq!(
+            constraint["properties"]["message"]["type"],
+            serde_json::json!(["string", "null"])
+        );
         let severities: Vec<&Value> = definitions["Severity"]["enum"]
             .as_array()
             .expect("enum")

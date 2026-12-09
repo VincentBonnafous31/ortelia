@@ -748,7 +748,7 @@ mod write;
 /// A model with non-containment references: a `Root` contains `types` (identified by `name`)
 /// and `items`; an item designates its `type` and the types it `uses`.
 fn links_model() -> Arc<Model> {
-    let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p",
+    let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p",
         "classes": [
             { "name": "Root", "references": [
                 { "name": "types", "type": "Type", "upperBound": -1 },

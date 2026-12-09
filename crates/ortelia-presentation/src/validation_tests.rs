@@ -241,10 +241,19 @@ fn dialog_follows_the_revision() {
 
 // --- Constraints ---
 
-/// The directory whose model gives `Personne` a constraint `WARNING` without `feature`, that
-/// asks for a first name, with the message `message` if any; the labels of the application are
-/// changed by `edit`. Dupont has a first name, the person `Sans prénom` does not.
+/// The condition that asks for a first name: its problem is on the property `prenom`.
+const FIRST_NAME_SET: &str = r#"{ "_type_": "IsSet", "path": "prenom" }"#;
+
+/// A condition that reads no property, false for every person: its problem is on the object
+/// only.
+const NOT_A_PERSON: &str =
+    r#"{ "_type_": "Not", "condition": { "_type_": "InstanceOf", "class": "Personne" } }"#;
+
+/// The directory whose model gives `Personne` a constraint `WARNING` of condition `condition`,
+/// with the message `message` if any; the labels of the application are changed by `edit`.
+/// Dupont has a first name, the person `Sans prénom` does not.
 fn directory_with_constraint(
+    condition: &str,
     message: Option<&str>,
     edit: impl FnOnce(&mut serde_json::Value),
 ) -> tempfile::TempDir {
@@ -254,7 +263,7 @@ fn directory_with_constraint(
         &format!(
             r#""name": "Personne",
           "constraints": [ {{ "name": "prenomConseille", "severity": "WARNING", {message}
-            "condition": {{ "_type_": "IsSet", "path": "prenom" }} }} ],"#
+            "condition": {condition} }} ],"#
         ),
         1,
     );
@@ -280,7 +289,7 @@ fn show(state: &mut AppState, name: &str) {
 /// (`ui-texts`), "Message en anglais" (`labels`) and "Contrainte sans propriété".
 #[test]
 fn constraint_without_feature() {
-    let dir = directory_with_constraint(Some("contrainte.prenom-conseille"), |app| {
+    let dir = directory_with_constraint(NOT_A_PERSON, Some("contrainte.prenom-conseille"), |app| {
         add_label(
             app,
             "fr",
@@ -296,7 +305,7 @@ fn constraint_without_feature() {
     });
     let mut state = open_dir(&dir);
     assert_eq!(state.status_bar(), None);
-    assert_eq!(state.validation_count(), Some("⚠ 1 avertissement"));
+    assert_eq!(state.validation_count(), Some("⚠ 2 avertissements"));
     show(&mut state, "Sans prénom");
     let banner = form(&state, FORM).problems().expect("banner");
     assert_eq!(banner.lines, ["Prénom conseillé."]);
@@ -314,27 +323,33 @@ fn constraint_without_feature() {
     state.dispatch(Intent::ShowValidation);
     let dialog = state.dialog().expect("dialog");
     assert_eq!(dialog.title, "Validation problems");
-    assert_eq!(dialog.lines, ["⚠ Sans prénom: First name advised."]);
+    assert_eq!(
+        dialog.lines,
+        [
+            "⚠ Dupont: First name advised.",
+            "⚠ Sans prénom: First name advised."
+        ]
+    );
 }
 
 /// Scenarios "Sans message" (`model-constraints`) and "Contrainte sans message" (`ui-texts`).
 #[test]
 fn constraint_without_message() {
-    let dir = directory_with_constraint(None, |_| {});
+    let dir = directory_with_constraint(FIRST_NAME_SET, None, |_| {});
     let mut state = open_dir(&dir);
     assert_eq!(state.status_bar(), None);
     show(&mut state, "Sans prénom");
     let banner = form(&state, FORM).problems().expect("banner");
     assert_eq!(
         banner.lines,
-        ["Contrainte `prenomConseille` non respectée."]
+        ["Prénom : Contrainte `prenomConseille` non respectée."]
     );
     state.dispatch(Intent::SetLanguage("en".into()));
     state.prepare();
     let banner = form(&state, FORM).problems().expect("banner");
     assert_eq!(
         banner.lines,
-        ["Constraint `prenomConseille` not satisfied."]
+        ["First name: Constraint `prenomConseille` not satisfied."]
     );
 }
 
@@ -342,7 +357,8 @@ fn constraint_without_message() {
 /// an object breaks the constraint or not, and `#key#` as its message.
 #[test]
 fn missing_message_of_a_constraint() {
-    let dir = directory_with_constraint(Some("contrainte.prenom-conseille"), |_| {});
+    let dir =
+        directory_with_constraint(FIRST_NAME_SET, Some("contrainte.prenom-conseille"), |_| {});
     let mut state = open_dir(&dir);
     assert_eq!(
         state.status_bar(),
@@ -359,7 +375,7 @@ fn missing_message_of_a_constraint() {
     state.dispatch(Intent::CloseDialog);
     show(&mut state, "Sans prénom");
     let banner = form(&state, FORM).problems().expect("banner");
-    assert_eq!(banner.lines, ["#contrainte.prenom-conseille#"]);
+    assert_eq!(banner.lines, ["Prénom : #contrainte.prenom-conseille#"]);
 }
 
 /// Scenario "Plusieurs sévérités" (`ui-texts`): one part per severity present, the most severe

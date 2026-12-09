@@ -238,6 +238,8 @@ pub struct Reference {
     /// The smallest number of elements, as the model file declares it.
     lower_bound: usize,
     containment: bool,
+    /// `true` if the order of a list matters (the default, as in Ecore).
+    ordered: bool,
 }
 
 impl Reference {
@@ -279,6 +281,12 @@ impl Reference {
     /// them, by the value of the identifier attribute of their class.
     pub fn is_containment(&self) -> bool {
         self.containment
+    }
+
+    /// `true` if the order of the objects of a list matters (`ordered`, the default): a form
+    /// offers to move them. Reading, writing and validation keep the order in every case.
+    pub fn is_ordered(&self) -> bool {
+        self.ordered
     }
 }
 
@@ -416,7 +424,9 @@ pub struct Constraint {
     class: ClassId,
     severity: Severity,
     message: Option<String>,
-    feature: Option<Feature>,
+    /// The properties the condition reads on the object, in the order of the class; shared by
+    /// the problems of the constraint (an `Arc`, a shared array without copy).
+    features: Arc<[Feature]>,
     condition: CheckedCondition,
     /// `true` if the condition contains a `Unique`, which reads the neighbours of the object:
     /// the working copy of a form alone cannot tell it.
@@ -443,9 +453,11 @@ impl Constraint {
         self.message.as_deref()
     }
 
-    /// The feature whose field shows the problem; `None`: the object as a whole.
-    pub fn feature(&self) -> Option<Feature> {
-        self.feature
+    /// The properties of the class that the condition reads on the object: the first segment of
+    /// each of its paths, each once, in the order of the class (attributes, then references).
+    /// Empty: a condition that reads nothing of the object, whose problem is on the object only.
+    pub fn features(&self) -> &Arc<[Feature]> {
+        &self.features
     }
 
     pub fn condition(&self) -> &CheckedCondition {
@@ -614,7 +626,7 @@ impl Model {
 }
 
 /// The version of the model file format that this code reads.
-pub const MODEL_FORMAT_VERSION: &str = "0.5";
+pub const MODEL_FORMAT_VERSION: &str = "0.6";
 
 /// The text of a model file, with the name that errors give it (usually its path).
 #[derive(Debug, Clone)]
@@ -762,12 +774,6 @@ pub enum ModelError {
         constraint: String,
         error: Box<ConditionError>,
     },
-    /// The `feature` of a constraint is neither an attribute nor a reference of its class.
-    ConstraintFeature {
-        class: String,
-        constraint: String,
-        feature: String,
-    },
     /// Two constraints that apply to a class, its own or inherited, have the same name.
     DuplicateConstraint { class: String, constraint: String },
 }
@@ -865,14 +871,6 @@ impl fmt::Display for ModelError {
                 constraint,
                 error,
             } => write!(f, "class `{class}`: constraint `{constraint}`: {error}"),
-            ModelError::ConstraintFeature {
-                class,
-                constraint,
-                feature,
-            } => write!(
-                f,
-                "class `{class}`: constraint `{constraint}`: `{feature}` is neither an attribute                  nor a reference of the class"
-            ),
             ModelError::DuplicateConstraint { class, constraint } => write!(
                 f,
                 "class `{class}`: two constraints are named `{constraint}`"
@@ -993,14 +991,6 @@ impl ToUserMessage for ModelError {
                 .text("constraint", constraint)
                 .text("location", &error.location)
                 .message("detail", error.kind.user_message()),
-            ModelError::ConstraintFeature {
-                class,
-                constraint,
-                feature,
-            } => UserMessage::new("model-constraint-feature")
-                .text("class", class)
-                .text("constraint", constraint)
-                .text("feature", feature),
             ModelError::DuplicateConstraint { class, constraint } => {
                 UserMessage::new("model-duplicate-constraint")
                     .text("class", class)
@@ -1022,13 +1012,13 @@ mod tests {
         }
     }
 
-    const FIRST: &str = r#"{ "formatVersion": "0.5", "packages": [ { "name": "a", "classes": [
+    const FIRST: &str = r#"{ "formatVersion": "0.6", "packages": [ { "name": "a", "classes": [
         { "name": "Base", "attributes": [ { "name": "code", "type": "String" } ] } ] } ] }"#;
 
     /// Scenario "Erreur de syntaxe".
     #[test]
     fn syntax_error_names_the_second_file() {
-        let second = "{ \"formatVersion\": \"0.5\", \"packages\": [\n  { \"name\": \"b\", \"classes\": [ { \"name\": \"X\"";
+        let second = "{ \"formatVersion\": \"0.6\", \"packages\": [\n  { \"name\": \"b\", \"classes\": [ { \"name\": \"X\"";
         let error = Model::load(&[named("a.model.json", FIRST), named("b.model.json", second)])
             .expect_err("truncated");
         assert_eq!(error.file.as_deref(), Some("b.model.json"));
@@ -1047,7 +1037,7 @@ mod tests {
     /// Scenario "Type inconnu dans le second fichier".
     #[test]
     fn compile_error_names_the_file_of_the_class() {
-        let second = r#"{ "formatVersion": "0.5", "packages": [ { "name": "b", "classes": [
+        let second = r#"{ "formatVersion": "0.6", "packages": [ { "name": "b", "classes": [
             { "name": "Station", "superClass": "Base",
               "attributes": [ { "name": "altitude", "type": "Entier" } ] } ] } ] }"#;
         let error = Model::load(&[named("a.model.json", FIRST), named("b.model.json", second)])
@@ -1071,19 +1061,19 @@ mod tests {
     /// file of its enum, a data type whose base type is not a base type in its own file.
     #[test]
     fn other_errors_name_their_file() {
-        let duplicate = r#"{ "formatVersion": "0.5", "packages": [ { "name": "b", "classes": [
+        let duplicate = r#"{ "formatVersion": "0.6", "packages": [ { "name": "b", "classes": [
             { "name": "Base" } ] } ] }"#;
         let error = Model::load(&[named("a", FIRST), named("b", duplicate)]).expect_err("dup");
         assert_eq!(error.file.as_deref(), Some("b"));
-        let literal = r#"{ "formatVersion": "0.5", "packages": [ { "name": "b", "enums": [
+        let literal = r#"{ "formatVersion": "0.6", "packages": [ { "name": "b", "enums": [
             { "name": "E", "literals": [ { "name": "X" }, { "name": "X" } ] } ] } ] }"#;
         let error = Model::load(&[named("a", FIRST), named("b", literal)]).expect_err("literal");
         assert_eq!(error.file.as_deref(), Some("b"));
         // A data type derived from a data type of another file: the error is in the file of
         // the derived type, even unused.
-        let base = r#"{ "formatVersion": "0.5", "packages": [ { "name": "b", "dataTypes": [
+        let base = r#"{ "formatVersion": "0.6", "packages": [ { "name": "b", "dataTypes": [
             { "name": "X", "baseType": "String" } ] } ] }"#;
-        let derived = r#"{ "formatVersion": "0.5", "packages": [ { "name": "d", "dataTypes": [
+        let derived = r#"{ "formatVersion": "0.6", "packages": [ { "name": "d", "dataTypes": [
             { "name": "W", "baseType": "X" } ] } ] }"#;
         let error = Model::load(&[named("b", base), named("d", derived)]).expect_err("base type");
         assert_eq!(error.file.as_deref(), Some("d"));
@@ -1095,7 +1085,7 @@ mod tests {
             })
         );
         // An invalid pattern, in the file of its data type, even unused.
-        let pattern = r#"{ "formatVersion": "0.5", "packages": [ { "name": "e", "dataTypes": [
+        let pattern = r#"{ "formatVersion": "0.6", "packages": [ { "name": "e", "dataTypes": [
             { "name": "Code", "baseType": "String", "pattern": "[A-Z" } ] } ] }"#;
         let error = Model::load(&[named("a", FIRST), named("e", pattern)]).expect_err("pattern");
         assert_eq!(error.file.as_deref(), Some("e"));
@@ -1105,19 +1095,19 @@ mod tests {
     /// Scenario "Version inconnue".
     #[test]
     fn unknown_version_is_refused() {
-        let text = FIRST.replace("\"0.5\"", "\"0.4\"");
+        let text = FIRST.replace("\"0.6\"", "\"0.5\"");
         let error = Model::load(&[named("a.model.json", &text)]).expect_err("version");
         assert_eq!(
             error,
             ModelLoadError {
                 file: Some("a.model.json".into()),
                 kind: ModelLoadErrorKind::Version {
-                    found: "0.4".into()
+                    found: "0.5".into()
                 }
             }
         );
         let message = error.to_string();
-        for part in ["a.model.json", "0.5", "0.4"] {
+        for part in ["a.model.json", "0.6", "0.5"] {
             assert!(message.contains(part), "{part}: {message}");
         }
     }
@@ -1157,7 +1147,7 @@ mod tests {
     /// position of the literal.
     #[test]
     fn literal_written_as_a_text_is_refused() {
-        let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "enums": [
+        let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "enums": [
             { "name": "Qualite", "literals": ["BONNE", "DOUTEUSE"] } ] } ] }"#;
         let error = Model::load(&[named("a", text)]).expect_err("literal as a text");
         let ModelLoadErrorKind::Syntax(JsonError {

@@ -271,6 +271,14 @@ impl ToUserMessage for ConfigError {
                 .text("class", class)
                 .text("location", location)
                 .text("path", path),
+            ConfigError::ContentWidget {
+                class,
+                location,
+                path,
+            } => m("config-content-widget")
+                .text("class", class)
+                .text("location", location)
+                .text("path", path),
             ConfigError::WidgetMismatch {
                 class,
                 location,
@@ -682,6 +690,11 @@ pub fn samples() -> Vec<UserMessage> {
             class: class.clone(),
             location: location.clone(),
             path: s("nm"),
+        },
+        ConfigError::ContentWidget {
+            class: class.clone(),
+            location: location.clone(),
+            path: s("personnes"),
         },
         ConfigError::WidgetMismatch {
             class: class.clone(),

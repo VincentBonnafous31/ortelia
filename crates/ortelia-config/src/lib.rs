@@ -1,7 +1,7 @@
 //! Layer 1: the format of `app.json`, the definition of an application.
 //!
 //! Depends only on `ortelia-model`. Two steps, as for a model file:
-//! - [`AppFile::parse`] reads the file (format 0.19), and refuses a malformed one;
+//! - [`AppFile::parse`] reads the file (format 0.20), and refuses a malformed one;
 //! - [`AppFile::check`] checks it against its model (the languages, the class of the root, the
 //!   branch of each source, the presentations and their forms, the splits and views of the
 //!   window, the labels) before any data is read, and gives a [`CheckedApp`], resolved to model
@@ -35,10 +35,10 @@ pub use check::{
 };
 pub use features::{CheckedFeature, folded_value_text};
 pub use form::{
-    CellDef, CheckedCell, CheckedElement, CheckedField, CheckedGrid, CheckedWidget,
-    DEFAULT_TEXT_AREA_ROWS, DateFieldDef, Element, FieldDef, FieldWidget, FormDef, GridColumnDef,
-    GroupDef, NoOptions, SeparatorDef, TEXT_AREA_ROWS, TextAreaDef, TextDef, accepts, default_grid,
-    default_link_widget, default_widget,
+    CellDef, CheckedCell, CheckedContentField, CheckedElement, CheckedField, CheckedGrid,
+    CheckedWidget, DEFAULT_TEXT_AREA_ROWS, DateFieldDef, Element, FieldDef, FieldWidget, FormDef,
+    GridColumnDef, GroupDef, NoOptions, SeparatorDef, TEXT_AREA_ROWS, TextAreaDef, TextDef,
+    accepts, default_grid, default_link_widget, default_widget,
 };
 pub use icon::{
     CheckedDecoration, CheckedIconSection, Corner, DecorationDef, IconDef, IconId, IconRuleDef,

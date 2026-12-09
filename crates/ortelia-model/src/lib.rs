@@ -6,6 +6,7 @@
 pub mod builder;
 pub mod condition;
 pub mod document;
+pub mod draft;
 pub mod fragment;
 pub mod json_error;
 pub mod message;

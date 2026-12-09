@@ -1,5 +1,5 @@
 //! The validation of the data: rules deduced from the model, valid for every application, which
-//! give *problems* located on an object and one of its features.
+//! give *problems* located on an object and the features they are about.
 //!
 //! The rules deduced from the model, all of severity `ERROR`:
 //! - a required value missing: an attribute of lower bound 1 without a value, a reference that
@@ -19,6 +19,7 @@
 //! anything: a problem never blocks an edit nor a save.
 
 use std::fmt;
+use std::sync::Arc;
 
 use crate::condition::{Evaluator, holds};
 use crate::document::OwnedValue;
@@ -36,11 +37,13 @@ pub enum Feature {
     Reference(RefId),
 }
 
-/// A problem of the data: an object, one of its features, and what is wrong.
+/// A problem of the data: an object, the features it is about (see [`Problem::features`]),
+/// and what is wrong.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Problem {
     pub object: ObjectId,
-    /// `None` for the problem of a constraint that names no feature: the object as a whole.
+    /// The feature of a rule deduced from the model; always `None` for a constraint, whose
+    /// features are in its kind (see [`Problem::features`]).
     pub feature: Option<Feature>,
     /// The position of the element in a list of non-containment references; 0 otherwise.
     pub position: u32,
@@ -89,10 +92,27 @@ pub enum ProblemKind {
         name: String,
         message: Option<String>,
         global: bool,
+        /// The features the condition reads, shared with the compiled model (see
+        /// [`Constraint::features`](crate::metamodel::Constraint)); empty: the object only.
+        features: Arc<[Feature]>,
     },
 }
 
 impl Problem {
+    /// The features the problem is about: that of a rule deduced from the model, those of a
+    /// constraint; empty for a problem on the object only.
+    pub fn features(&self) -> &[Feature] {
+        match &self.kind {
+            ProblemKind::Constraint { features, .. } => features,
+            _ => self.feature.as_slice(),
+        }
+    }
+
+    /// `true` if the problem is about `feature`.
+    pub fn is_about(&self, feature: Feature) -> bool {
+        self.features().contains(&feature)
+    }
+
     /// `true` for a problem that only the whole document can tell (an identifier carried by
     /// another object, a reference not resolved, a constraint that reads the neighbours), and
     /// not the values of the object alone.
@@ -271,13 +291,14 @@ pub fn validate_object(store: &Store, obj: ObjectId, edits: &Edits<'_>) -> Vec<P
 fn constraint_problem(obj: ObjectId, constraint: &Constraint) -> Problem {
     Problem {
         object: obj,
-        feature: constraint.feature(),
+        feature: None,
         position: 0,
         severity: constraint.severity(),
         kind: ProblemKind::Constraint {
             name: constraint.name().to_owned(),
             message: constraint.message().map(str::to_owned),
             global: constraint.is_global(),
+            features: Arc::clone(constraint.features()),
         },
     }
 }

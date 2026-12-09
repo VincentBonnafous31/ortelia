@@ -94,6 +94,14 @@ impl<'a> LabelLookup<'a> {
         }
     }
 
+    /// The label of a class, under its name, or else its name: a class is named by its label
+    /// where one is given (the list of the classes of a content), and a missing label is not an
+    /// error.
+    pub fn class(&self, class: ClassId) -> String {
+        let name = self.model.class(class).name();
+        self.labels.text(self.lang, name).unwrap_or(name).to_owned()
+    }
+
     /// The text of a free key, cited by a form (title of a group, fixed text, label of a
     /// field), or `#key#`.
     pub fn key(&mut self, key: &str) -> String {
@@ -150,7 +158,7 @@ mod tests {
     use ortelia_model::metamodel::ModelFile;
 
     /// `Employe` inherits from `Personne`.
-    const MODEL: &str = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p",
+    const MODEL: &str = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p",
         "classes": [
           { "name": "Racine", "references": [
               { "name": "employes", "type": "Employe", "upperBound": -1 } ] },
@@ -167,7 +175,7 @@ mod tests {
     /// The labels of an `app.json` with the given groups.
     fn labels(model: &Model, groups: &str) -> Labels {
         let text = format!(
-            r#"{{ "formatVersion": "0.19", "id": "a", "name": "A", "languages": ["fr", "en"],
+            r#"{{ "formatVersion": "0.20", "id": "a", "name": "A", "languages": ["fr", "en"],
                  "labels": {groups},
                  "model": {{ "files": [], "root": "Racine" }},
                  "window": {{ "content": {{ "_type_": "View", "id": "v",

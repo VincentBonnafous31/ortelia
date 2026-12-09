@@ -12,8 +12,8 @@ use super::{
     AttrId, AttrType, Attribute, BASE_TYPES, Class, ClassId, Constraint, EnumId, EnumType, Facets,
     Model, ModelError, RefId, Reference,
 };
-use crate::condition::check_condition;
-use crate::validation::facet_problems;
+use crate::condition::{CheckedCondition, Target, check_condition};
+use crate::validation::{Feature, facet_problems};
 use crate::value::{OwnedValue, parse_storable};
 
 /// What a type name designates, before data types are reduced to their base type.
@@ -379,26 +379,14 @@ fn compile_constraints(model: &mut Model, decls: &Declarations<'_>) -> Result<()
                     error: Box::new(error),
                 });
             };
-            let feature = match &constraint.feature {
-                None => None,
-                Some(name) => match class.feature(name) {
-                    Some(feature) => Some(feature),
-                    None => {
-                        return fail(ModelError::ConstraintFeature {
-                            class: def.name.clone(),
-                            constraint: constraint.name.clone(),
-                            feature: name.clone(),
-                        });
-                    }
-                },
-            };
+            let features = constraint_features(class, &condition);
             applying.push(constraints.len());
             constraints.push(Constraint {
                 name: constraint.name.clone(),
                 class: id,
                 severity: constraint.severity.unwrap_or(Severity::Error),
                 message: constraint.message.clone(),
-                feature,
+                features,
                 global: condition.reads_neighbours(),
                 condition,
             });
@@ -408,6 +396,50 @@ fn compile_constraints(model: &mut Model, decls: &Declarations<'_>) -> Result<()
     model.constraints = constraints;
     model.constraints_of = constraints_of;
     Ok(())
+}
+
+/// The properties of `class` that `condition` reads on the object: the first segment of each
+/// of its paths, at any depth. A path through a reference gives the reference, the property the
+/// user changes to fix the problem. Each once, in the order of the class: its attributes, then
+/// its references, as the problems of an object.
+fn constraint_features(class: &Class, condition: &CheckedCondition) -> Arc<[Feature]> {
+    fn first(target: &Target) -> Feature {
+        target
+            .via
+            .first()
+            .copied()
+            .map_or(target.feature, Feature::Reference)
+    }
+    fn collect(class: &Class, condition: &CheckedCondition, out: &mut Vec<Feature>) {
+        match condition {
+            CheckedCondition::Compare { target, .. } | CheckedCondition::IsSet(target) => {
+                out.push(first(target));
+            }
+            CheckedCondition::CompareAttributes { path, other, .. } => {
+                out.push(first(path));
+                out.push(first(other));
+            }
+            CheckedCondition::InstanceOf { via, .. } | CheckedCondition::Cycle { via } => {
+                out.extend(via.first().copied().map(Feature::Reference));
+            }
+            // The attribute of the object itself, compared with that of its neighbours.
+            CheckedCondition::Unique { attr, .. } => out.extend(class.feature(attr)),
+            CheckedCondition::And(conditions) | CheckedCondition::Or(conditions) => {
+                for condition in conditions {
+                    collect(class, condition, out);
+                }
+            }
+            CheckedCondition::Not(condition) => collect(class, condition, out),
+        }
+    }
+    let mut features = Vec::new();
+    collect(class, condition, &mut features);
+    features.sort_by_key(|feature| match feature {
+        Feature::Attribute(attr) => (0, attr.index()),
+        Feature::Reference(reference) => (1, reference.index()),
+    });
+    features.dedup();
+    features.into()
 }
 
 impl Context<'_, '_> {
@@ -512,6 +544,7 @@ impl Context<'_, '_> {
                 // Not negative: the bounds were checked above.
                 lower_bound: usize::try_from(reference.lower_bound).unwrap_or(0),
                 containment: reference.containment,
+                ordered: reference.ordered,
             });
         }
         Ok(Layout {
@@ -644,7 +677,7 @@ mod tests {
     /// Builds a model file from the JSON text of its single package.
     fn package(json: &str) -> ModelFile {
         ModelFile::parse(&format!(
-            r#"{{ "formatVersion": "0.5", "packages": [ {json} ] }}"#
+            r#"{{ "formatVersion": "0.6", "packages": [ {json} ] }}"#
         ))
         .expect("parse")
     }
@@ -784,6 +817,43 @@ mod tests {
         assert_eq!(model.class(id("BaseType")).super_class(), Some(id("Type")));
     }
 
+    /// Scenarios "Propriétés de `bornes`", "Chemin à travers une référence" and "Propriété
+    /// héritée": the features of the constraints of the metamodel, by name.
+    #[test]
+    fn features_of_the_metamodel_constraints() {
+        let model = Model::compile(&[example("model-editor/metamodel.model.json")])
+            .expect("compile the metamodel");
+        let features_of = |class_name: &str, constraint: &str| -> Vec<String> {
+            let class = model.class(model.class_id(class_name).expect(class_name));
+            let constraint = model
+                .constraints_of(class.id())
+                .find(|c| c.name() == constraint)
+                .expect(constraint);
+            constraint
+                .features()
+                .iter()
+                .map(|feature| match *feature {
+                    Feature::Attribute(attr) => model.attribute(attr).name().to_owned(),
+                    Feature::Reference(reference) => model.reference(reference).name().to_owned(),
+                })
+                .collect()
+        };
+        assert_eq!(
+            features_of("Feature", "bornes"),
+            ["lowerBound", "upperBound"]
+        );
+        assert_eq!(
+            features_of("DataType", "facetteMotif"),
+            ["pattern", "baseType"]
+        );
+        assert_eq!(
+            features_of("Attribute", "identifiantObligatoire"),
+            ["lowerBound", "identifier"]
+        );
+        assert_eq!(features_of("Class", "cycleHeritage"), ["superClass"]);
+        assert_eq!(features_of("Package", "packageUnique"), ["name"]);
+    }
+
     /// Scenario "Contrainte et conditions".
     #[test]
     fn constraint_and_conditions() {
@@ -796,7 +866,7 @@ mod tests {
             .iter()
             .map(Attribute::name)
             .collect();
-        assert_eq!(attributes, ["name", "severity", "message", "feature"]);
+        assert_eq!(attributes, ["name", "severity", "message"]);
         assert!(
             model
                 .attribute(constraint.attribute("name").expect("name"))
@@ -897,6 +967,13 @@ mod tests {
         let containment = model.class(id("Reference")).attribute("containment");
         assert!(containment.is_some_and(|a| model.attribute(a).attr_type() == AttrType::Boolean));
         assert!(model.class(id("Attribute")).attribute("refersTo").is_none());
+        // Scenario "Ordre dans le métamodèle".
+        let ordered = model
+            .class(id("Reference"))
+            .attribute("ordered")
+            .expect("ordered");
+        assert_eq!(model.attribute(ordered).attr_type(), AttrType::Boolean);
+        assert_eq!(model.default_value(ordered), Some(&OwnedValue::Bool(true)));
     }
 
     /// Scenario "Classes de l'éditeur", and the base types of the editor: `base-types.json`
@@ -1520,6 +1597,30 @@ mod tests {
         assert!(!model.has_links());
     }
 
+    /// Scenario "Ordre par défaut".
+    #[test]
+    fn references_ordered_by_default() {
+        let model = Model::compile(&[example("annuaire/annuaire.model.json")]).expect("compile");
+        let directory = model.class(model.class_id("Annuaire").expect("Annuaire"));
+        let persons = model.reference(directory.reference("personnes").expect("personnes"));
+        assert!(persons.is_ordered());
+    }
+
+    /// Scenario "Liste non ordonnée": the compiled model says so.
+    #[test]
+    fn unordered_list() {
+        let model = compile_one(
+            r#"{ "name": "p", "classes": [
+                { "name": "Texte", "references": [
+                    { "name": "mots", "type": "Mot", "upperBound": -1, "ordered": false } ] },
+                { "name": "Mot", "attributes": [ { "name": "valeur", "type": "String" } ] } ] }"#,
+        )
+        .expect("compile");
+        let text = model.class(model.class_id("Texte").expect("Texte"));
+        let words = model.reference(text.reference("mots").expect("mots"));
+        assert!(!words.is_ordered());
+    }
+
     /// Scenario "Cible sans identifiant".
     #[test]
     fn target_without_identifier() {
@@ -1600,7 +1701,7 @@ mod tests {
         )
     }
 
-    const BOUNDS: &str = r#"{ "name": "bornes", "feature": "lowerBound",
+    const BOUNDS: &str = r#"{ "name": "bornes",
         "message": "contrainte.bornes",
         "condition": { "_type_": "CompareAttributes", "path": "lowerBound", "op": "LE",
                        "other": "upperBound" } }"#;
@@ -1622,7 +1723,14 @@ mod tests {
             .class(feature)
             .attribute("lowerBound")
             .expect("lowerBound");
-        assert_eq!(bounds.feature(), Some(Feature::Attribute(lower)));
+        let upper = model
+            .class(feature)
+            .attribute("upperBound")
+            .expect("upperBound");
+        assert_eq!(
+            &**bounds.features(),
+            [Feature::Attribute(lower), Feature::Attribute(upper)]
+        );
         assert!(!bounds.is_global());
         let inherited: Vec<&str> = model
             .constraints_of(attribute)
@@ -1648,7 +1756,11 @@ mod tests {
         let b = model.constraints_of(attribute).last().expect("b");
         assert_eq!(b.severity(), Severity::Warning);
         assert!(b.is_global(), "a Unique reads the neighbours");
-        assert_eq!(b.feature(), None);
+        let lower = model
+            .class(attribute)
+            .attribute("lowerBound")
+            .expect("lowerBound");
+        assert_eq!(&**b.features(), [Feature::Attribute(lower)]);
     }
 
     /// Scenario "Attribut inconnu dans la condition": the error names the class, the constraint
@@ -1672,7 +1784,7 @@ mod tests {
         let named = crate::metamodel::NamedModelFile {
             name: "a.model.json".into(),
             text: format!(
-                r#"{{ "formatVersion": "0.5", "packages": [ {} ] }}"#,
+                r#"{{ "formatVersion": "0.6", "packages": [ {} ] }}"#,
                 bounded(&BOUNDS.replace("upperBound\"", "upperBond\""), "")
             ),
         };
@@ -1697,19 +1809,93 @@ mod tests {
         assert!(error.to_string().contains("beaucoup"), "{error}");
     }
 
-    /// Scenario "Propriété inconnue".
+    /// Scenario "Propriété inconnue": a path of the condition that names nothing of the class.
     #[test]
     fn unknown_feature() {
-        let constraint = BOUNDS.replace(r#""feature": "lowerBound""#, r#""feature": "lowBound""#);
+        let constraint = BOUNDS.replace(r#""path": "lowerBound""#, r#""path": "lowBound""#);
         let error = compile_one(&bounded(&constraint, "")).expect_err("lowBound");
-        assert_eq!(
+        let ModelError::Constraint {
+            class,
+            constraint,
             error,
-            ModelError::ConstraintFeature {
-                class: "Feature".into(),
-                constraint: "bornes".into(),
-                feature: "lowBound".into(),
-            }
+        } = &error
+        else {
+            panic!("{error:?}");
+        };
+        assert_eq!((class.as_str(), constraint.as_str()), ("Feature", "bornes"));
+        assert!(format!("{error}").contains("lowBound"), "{error}");
+    }
+
+    /// Scenario "Ancienne clé `feature`": refused at the reading, as any unknown key.
+    #[test]
+    fn old_feature_key_refused() {
+        let constraint = BOUNDS.replace(
+            r#""name": "bornes","#,
+            r#""name": "bornes", "feature": "lowerBound","#,
         );
+        let json = format!(
+            r#"{{ "formatVersion": "0.6", "packages": [ {} ] }}"#,
+            bounded(&constraint, "")
+        );
+        let error = ModelFile::parse(&json).expect_err("feature");
+        assert!(error.to_string().contains("feature"), "{error}");
+    }
+
+    /// Scenario "Chemins de chaque genre de condition": the first segment of each path, at any
+    /// depth, each once, in the order of the class; a path through a reference gives it.
+    #[test]
+    fn features_of_every_kind_of_condition() {
+        let model = compile_one(
+            r#"{ "name": "p", "classes": [
+                { "name": "Feature", "abstract": true, "attributes": [
+                    { "name": "lowerBound", "type": "Int" },
+                    { "name": "upperBound", "type": "Int" } ] },
+                { "name": "Attribute", "superClass": "Feature",
+                  "attributes": [ { "name": "name", "type": "String", "identifier": true,
+                                    "lowerBound": 1 },
+                                  { "name": "identifier", "type": "Boolean" } ],
+                  "references": [ { "name": "type", "type": "Attribute", "containment": false } ],
+                  "constraints": [ { "name": "tout", "condition": { "_type_": "Or", "conditions": [
+                      { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "identifier" } },
+                      { "_type_": "And", "conditions": [
+                          { "_type_": "Compare", "path": "type.lowerBound", "op": "EQ", "value": "1" },
+                          { "_type_": "Unique", "path": "name" } ] },
+                      { "_type_": "CompareAttributes", "path": "upperBound", "op": "GE",
+                        "other": "lowerBound" } ] } } ] } ] }"#,
+        )
+        .expect("compile");
+        let attribute = model.class_id("Attribute").expect("Attribute");
+        let class = model.class(attribute);
+        let tout = model
+            .constraints_of(attribute)
+            .find(|c| c.name() == "tout")
+            .expect("tout");
+        let names: Vec<&str> = tout
+            .features()
+            .iter()
+            .map(|feature| match *feature {
+                Feature::Attribute(attr) => class.attributes()[attr.index()].name(),
+                Feature::Reference(reference) => class.references()[reference.index()].name(),
+            })
+            .collect();
+        assert_eq!(
+            names,
+            ["lowerBound", "upperBound", "name", "identifier", "type"]
+        );
+    }
+
+    /// Scenario "Condition sans chemin": an `InstanceOf` of the object itself reads nothing.
+    #[test]
+    fn condition_without_a_path() {
+        let own = r#"{ "name": "instance",
+                       "condition": { "_type_": "InstanceOf", "class": "Attribute" } }"#;
+        let model = compile_one(&bounded(BOUNDS, own)).expect("compile");
+        let attribute = model.class_id("Attribute").expect("Attribute");
+        let instance = model
+            .constraints_of(attribute)
+            .find(|c| c.name() == "instance")
+            .expect("instance");
+        assert!(instance.features().is_empty());
     }
 
     /// Scenario "Nom repris par une sous-classe".

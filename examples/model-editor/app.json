@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.19",
+  "formatVersion": "0.20",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "languages": ["fr", "en"],
@@ -46,6 +46,7 @@
         { "key": "Attribute.unit", "text": "Unité" },
         { "key": "Attribute.identifier", "text": "Identifiant" },
         { "key": "Reference.containment", "text": "Contenance" },
+        { "key": "Reference.ordered", "text": "Ordonnée" },
         { "key": "Reference.type", "text": "Type" },
         { "key": "Type.name", "text": "Nom" },
         { "key": "DataType.baseType", "text": "Type de base" },
@@ -82,7 +83,7 @@
         { "key": "libelle.ou", "text": "Ou" },
         { "key": "libelle.non", "text": "Non" },
         { "key": "libelle.among", "text": "Parmi : {reference}" },
-        { "key": "Constraint.feature", "text": "Propriété" },
+        { "key": "Constraint.condition", "text": "Condition" },
         { "key": "Compare.path", "text": "Chemin" },
         { "key": "Compare.op", "text": "Opérateur" },
         { "key": "Compare.value", "text": "Valeur" },
@@ -176,6 +177,7 @@
         { "key": "Attribute.unit", "text": "Unit" },
         { "key": "Attribute.identifier", "text": "Identifier" },
         { "key": "Reference.containment", "text": "Containment" },
+        { "key": "Reference.ordered", "text": "Ordered" },
         { "key": "Reference.type", "text": "Type" },
         { "key": "Type.name", "text": "Name" },
         { "key": "DataType.baseType", "text": "Base type" },
@@ -212,7 +214,7 @@
         { "key": "libelle.ou", "text": "Or" },
         { "key": "libelle.non", "text": "Not" },
         { "key": "libelle.among", "text": "Among: {reference}" },
-        { "key": "Constraint.feature", "text": "Feature" },
+        { "key": "Constraint.condition", "text": "Condition" },
         { "key": "Compare.path", "text": "Path" },
         { "key": "Compare.op", "text": "Operator" },
         { "key": "Compare.value", "text": "Value" },
@@ -575,7 +577,16 @@
     {
       "class": "Constraint",
       "label": { "text": "libelle.contrainte" },
-      "icon": { "default": "contrainte" }
+      "icon": { "default": "contrainte" },
+      "tree": { "children": [] },
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "name" },
+          { "_type_": "Field", "path": "severity" },
+          { "_type_": "Field", "path": "message" },
+          { "_type_": "Field", "path": "condition" }
+        ]
+      }
     },
     {
       "class": "Compare",

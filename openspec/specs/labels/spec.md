@@ -97,7 +97,7 @@ Au lancement, chaque élément que la vue affichera sans libellé dans la langue
 - **THEN** il y a un avertissement de libellé manquant qui cite `menu.fichier` et `fr`, et le premier menu de la barre a pour texte `#menu.fichier#`
 
 ### Requirement: Clé qui ne désigne rien
-Au lancement, une clé de `labels` qui ne désigne aucune classe, aucun attribut ni aucun littéral du modèle, qu'aucun formulaire ne cite, qui n'est pas le titre de la fenêtre, qui n'est le libellé d'aucune action, d'aucun menu ni d'aucune source, qui n'est le gabarit d'aucun libellé, qui n'est le texte d'aucune valeur décrite et qui n'est le message d'aucune contrainte du modèle, SHALL produire un avertissement qui cite la clé et la langue, sans empêcher l'ouverture.
+Au lancement, une clé de `labels` qui ne désigne aucune classe, aucun attribut, aucune référence ni aucun littéral du modèle, qu'aucun formulaire ne cite, qui n'est pas le titre de la fenêtre, qui n'est le libellé d'aucune action, d'aucun menu ni d'aucune source, qui n'est le gabarit d'aucun libellé, qui n'est le texte d'aucune valeur décrite et qui n'est le message d'aucune contrainte du modèle, SHALL produire un avertissement qui cite la clé et la langue, sans empêcher l'ouverture.
 
 #### Scenario: Faute de frappe
 - **WHEN** le groupe `fr` contient la clé `Personne.nmo`
@@ -129,6 +129,10 @@ Au lancement, une clé de `labels` qui ne désigne aucune classe, aucun attribut
 
 #### Scenario: Clé citée par une source
 - **WHEN** le groupe `fr` de l'éditeur de modèles contient la clé `source.modele`, libellé de la source `modele`
+- **THEN** cette clé ne produit aucun avertissement
+
+#### Scenario: Clé d'un champ de contenu
+- **WHEN** le groupe `fr` de l'éditeur de modèles contient la clé `Constraint.condition`, libellé du champ de contenu `Condition` du formulaire d'une contrainte
 - **THEN** cette clé ne produit aucun avertissement
 
 ### Requirement: Clé en double

@@ -23,6 +23,8 @@ use ortelia_presentation::{
 
 use crate::{calendar, icon};
 
+mod content;
+
 /// The width of the frame of a field that has problems, in points.
 const PROBLEM_STROKE: f32 = 1.5;
 
@@ -298,6 +300,7 @@ impl Drawer<'_> {
                     response.labelled_by(label);
                 }
             }
+            FormCell::Content(cell) => self.draw_content(ui, cell),
             FormCell::Group { title, grid } => {
                 // A group drawn is shown: it has its layout.
                 let layout = group?;
@@ -544,6 +547,8 @@ fn min_width(ui: &egui::Ui, cell: &FormCell, group: Option<&FormLayout>) -> f32 
             inner.max(title) + group_frame(ui).total_margin().sum().x
         }
         FormCell::Separator => 0.0,
+        // The rows take the width they need, and the form scrolls sideways beyond it.
+        FormCell::Content(_) => COMBO_MIN,
     }
 }
 
