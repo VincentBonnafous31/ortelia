@@ -27,7 +27,7 @@ mod absorb;
 mod links;
 mod moves;
 
-pub use links::Referrers;
+pub use links::{Designations, Referrers};
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;

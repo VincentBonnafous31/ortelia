@@ -978,3 +978,29 @@ fn remove_link_from_a_single_reference_panics() {
     let (mut store, n, [_, _, _, a, _]) = links_store();
     let _ = store.remove_link(a, n.reference("Item", "type"), 0);
 }
+
+// --- Objects designated by their identifier ---
+
+/// The designations follow the rule of the resolution: by target class, subclasses included;
+/// an identifier carried by two objects of a target class designates nothing.
+#[test]
+fn designations_by_target_class() {
+    let (mut store, n, [_, string, texte, a, b]) = links_store();
+    let type_class = n.reference("Item", "type");
+    let item_class = n.reference("Item", "next");
+    let (type_class, item_class) = (
+        store.model().reference(type_class).target(),
+        store.model().reference(item_class).target(),
+    );
+    let designations = store.designations();
+    assert_eq!(designations.target(type_class, "String"), Some(string));
+    assert_eq!(designations.target(type_class, "Texte"), Some(texte));
+    assert_eq!(designations.target(item_class, "a"), Some(a));
+    assert_eq!(designations.target(type_class, "a"), None);
+    assert_eq!(designations.target(item_class, "inconnu"), None);
+    // `b` renamed `a`: two items carry `a`.
+    store
+        .set(b, n.attr("Item", "code"), Value::Str("a"))
+        .expect("set");
+    assert_eq!(store.designations().target(item_class, "a"), None);
+}
