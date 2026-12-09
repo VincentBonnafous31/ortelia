@@ -928,6 +928,17 @@
                   "type": "null"
                 }
               ]
+            },
+            "visible": {
+              "description": "The condition under which the element is shown, checked against the class of the\npresentation and evaluated on the object shown, with its changes not yet applied. Without\nit, the element is always shown; while no object is shown, an element with a condition is\nhidden. A hidden element takes no room in the grid, and its values stay unchanged.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ConditionDef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "additionalProperties": false,
@@ -978,6 +989,17 @@
                   "type": "null"
                 }
               ]
+            },
+            "visible": {
+              "description": "The condition under which the element is shown, checked against the class of the\npresentation and evaluated on the object shown, with its changes not yet applied. Without\nit, the element is always shown; while no object is shown, an element with a condition is\nhidden. A hidden element takes no room in the grid, and its values stay unchanged.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ConditionDef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "additionalProperties": false,
@@ -998,6 +1020,17 @@
               "anyOf": [
                 {
                   "$ref": "#/definitions/CellDef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "visible": {
+              "description": "The condition under which the element is shown, checked against the class of the\npresentation and evaluated on the object shown, with its changes not yet applied. Without\nit, the element is always shown; while no object is shown, an element with a condition is\nhidden. A hidden element takes no room in the grid, and its values stay unchanged.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ConditionDef"
                 },
                 {
                   "type": "null"
@@ -1026,6 +1059,17 @@
               "anyOf": [
                 {
                   "$ref": "#/definitions/CellDef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "visible": {
+              "description": "The condition under which the element is shown, checked against the class of the\npresentation and evaluated on the object shown, with its changes not yet applied. Without\nit, the element is always shown; while no object is shown, an element with a condition is\nhidden. A hidden element takes no room in the grid, and its values stay unchanged.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ConditionDef"
                 },
                 {
                   "type": "null"
@@ -1205,89 +1249,6 @@
         }
       },
       "additionalProperties": false
-    },
-    "TreeDef": {
-      "description": "The children of an object of a class in a tree.",
-      "type": "object",
-      "properties": {
-        "children": {
-          "description": "The containment references whose objects are the children, in this order. Empty: the\nobjects of the class are leaves.",
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/TreeChildDef"
-          }
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "children"
-      ]
-    },
-    "TreeChildDef": {
-      "description": "A child reference of a tree.",
-      "type": "object",
-      "properties": {
-        "reference": {
-          "description": "The name of a containment reference of the class, inherited ones included.",
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "reference"
-      ]
-    },
-    "IconSectionDef": {
-      "description": "The icon of the objects of a class: at least one of its three keys.",
-      "type": "object",
-      "properties": {
-        "default": {
-          "description": "The identifier of the icon shown when no rule holds. Absent: no icon then.",
-          "type": [
-            "string",
-            "null"
-          ],
-          "default": null
-        },
-        "rules": {
-          "description": "Rules, in order: the icon of the first one whose condition holds replaces the default.",
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/IconRuleDef"
-          }
-        },
-        "decorations": {
-          "description": "Decorations: for each one whose condition holds, a small icon drawn in its corner, over\nthe icon, in this order.",
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/DecorationDef"
-          }
-        }
-      },
-      "additionalProperties": false
-    },
-    "IconRuleDef": {
-      "description": "A rule of an icon.",
-      "type": "object",
-      "properties": {
-        "when": {
-          "description": "The condition, on the objects of the class.",
-          "allOf": [
-            {
-              "$ref": "#/definitions/ConditionDef"
-            }
-          ]
-        },
-        "icon": {
-          "description": "The identifier of the icon shown when it holds.",
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "when",
-        "icon"
-      ]
     },
     "ConditionDef": {
       "description": "A condition on an object, chosen by `_type_`.",
@@ -1560,6 +1521,89 @@
       "additionalProperties": false,
       "required": [
         "reference"
+      ]
+    },
+    "TreeDef": {
+      "description": "The children of an object of a class in a tree.",
+      "type": "object",
+      "properties": {
+        "children": {
+          "description": "The containment references whose objects are the children, in this order. Empty: the\nobjects of the class are leaves.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/TreeChildDef"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "children"
+      ]
+    },
+    "TreeChildDef": {
+      "description": "A child reference of a tree.",
+      "type": "object",
+      "properties": {
+        "reference": {
+          "description": "The name of a containment reference of the class, inherited ones included.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "reference"
+      ]
+    },
+    "IconSectionDef": {
+      "description": "The icon of the objects of a class: at least one of its three keys.",
+      "type": "object",
+      "properties": {
+        "default": {
+          "description": "The identifier of the icon shown when no rule holds. Absent: no icon then.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "rules": {
+          "description": "Rules, in order: the icon of the first one whose condition holds replaces the default.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/IconRuleDef"
+          }
+        },
+        "decorations": {
+          "description": "Decorations: for each one whose condition holds, a small icon drawn in its corner, over\nthe icon, in this order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DecorationDef"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "IconRuleDef": {
+      "description": "A rule of an icon.",
+      "type": "object",
+      "properties": {
+        "when": {
+          "description": "The condition, on the objects of the class.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/ConditionDef"
+            }
+          ]
+        },
+        "icon": {
+          "description": "The identifier of the icon shown when it holds.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "when",
+        "icon"
       ]
     },
     "DecorationDef": {

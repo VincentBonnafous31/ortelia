@@ -14,6 +14,29 @@ use serde::Deserialize;
 
 use crate::app::{ConfigError, ConfigWarning};
 
+/// Checks the condition `def` of `app.json`, at `location`, against `class`: its errors are
+/// reported as [`ConfigError::Condition`], which names the class.
+pub(crate) fn check_condition_at(
+    model: &Model,
+    class: ClassId,
+    def: &ConditionDef,
+    location: &str,
+    errors: &mut Vec<ConfigError>,
+) -> Option<CheckedCondition> {
+    let mut condition_errors = Vec::new();
+    let condition = check_condition(model, class, def, location, &mut condition_errors);
+    let class_name = model.class(class).name();
+    errors.extend(
+        condition_errors
+            .into_iter()
+            .map(|error| ConfigError::Condition {
+                class: class_name.to_owned(),
+                error,
+            }),
+    );
+    condition
+}
+
 /// An icon of the application.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
@@ -225,23 +248,7 @@ impl IconTable {
         errors: &mut Vec<ConfigError>,
     ) -> Option<(CheckedCondition, IconId)> {
         let icon = self.cite(model, class, location, icon, errors);
-        let mut condition_errors = Vec::new();
-        let condition = check_condition(
-            model,
-            class,
-            when,
-            &format!("{location}.when"),
-            &mut condition_errors,
-        );
-        let class_name = model.class(class).name();
-        errors.extend(
-            condition_errors
-                .into_iter()
-                .map(|error| ConfigError::Condition {
-                    class: class_name.to_owned(),
-                    error,
-                }),
-        );
+        let condition = check_condition_at(model, class, when, &format!("{location}.when"), errors);
         Some((condition?, icon?))
     }
 

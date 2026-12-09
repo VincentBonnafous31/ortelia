@@ -26,10 +26,15 @@ fn model(state: &AppState) -> &Model {
 /// and the kind of a widget, `---` for a separator.
 type Described = (String, usize, usize, usize);
 
+/// The cells of `grid` placed as if all were shown.
+fn all_shown(grid: &FormGrid) -> Grid {
+    FormLayout::of(grid, &mut |_| true).grid
+}
+
 fn describe(grid: &FormGrid, model: &Model) -> Vec<Described> {
     grid.cells
         .iter()
-        .zip(grid.grid.cells())
+        .zip(all_shown(grid).cells())
         .map(|(cell, place)| {
             let what = match cell {
                 FormCell::Label(text) => text.clone(),
@@ -156,8 +161,8 @@ fn form_of_the_directory() {
             cell("notes:TextArea { rows: 5 }", 8, 0, 2),
         ]
     );
-    assert_eq!(form.grid.rows(), 9);
-    assert_eq!(form.grid.grow(), [0.0, 1.0]);
+    assert_eq!(all_shown(form).rows(), 9);
+    assert_eq!(form.grow, [0.0, 1.0]);
     let group = first_group(form);
     assert_eq!(
         describe(group, model),
@@ -170,7 +175,7 @@ fn form_of_the_directory() {
             cell("date_naissance:DateField", 2, 1, 1),
         ]
     );
-    assert_eq!(group.grid.columns(), 2);
+    assert_eq!(all_shown(group).columns(), 2);
     // Each widget knows the cell of its label.
     let notes = field(form, model, "notes").expect("notes");
     assert!(matches!(&form.cells[notes.label_cell()], FormCell::Label(l) if l == "Notes"));
@@ -201,7 +206,7 @@ fn inherited(presentations: &str) -> TempDir {
         { "name": "Employe", "superClass": "Personne",
           "attributes": [ { "name": "matricule", "type": "Int" } ] } ] } ] }"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.18", "id": "e", "name": "E", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.19", "id": "e", "name": "E", "languages": ["fr"],
              "model": {{ "files": ["m.model.json"], "root": "Racine" }},
              "presentations": {presentations},
              "window": {{ "content": {{ "_type_": "View", "id": "proprietes",
@@ -301,7 +306,7 @@ fn form_deduced_from_the_model() {
     }
     // Scenario "Libellé et widget côte à côte".
     assert_eq!(described[0], cell("Nom", 0, 0, 1));
-    assert_eq!(form.grid.grow(), [0.0, 1.0]);
+    assert_eq!(form.grow, [0.0, 1.0]);
 }
 
 /// Scenario "Deux groupes côte à côte".
@@ -721,6 +726,7 @@ fn form_translated() {
 }
 
 mod editing;
+mod visibility;
 
 /// The banner of the view `proprietes`: the identifier of its icon and its label.
 fn banner(state: &AppState) -> Option<(Option<String>, Option<String>)> {

@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.18",
+  "formatVersion": "0.19",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "languages": ["fr", "en"],
@@ -105,6 +105,14 @@
         { "key": "contrainte.cycle-heritage", "text": "Une classe ne peut pas hériter d'elle-même." },
         { "key": "contrainte.package-unique", "text": "Un package voisin porte ce nom." },
         { "key": "contrainte.identifiant-obligatoire", "text": "Un attribut identifiant devrait être obligatoire (borne inférieure 1)." },
+        { "key": "contrainte.facette-motif", "text": "Un motif ne s'applique qu'au type de base String." },
+        { "key": "contrainte.facette-longueur-min", "text": "Une longueur minimale ne s'applique qu'au type de base String." },
+        { "key": "contrainte.facette-longueur-max", "text": "Une longueur maximale ne s'applique qu'au type de base String." },
+        { "key": "contrainte.facette-min", "text": "Un minimum ne s'applique qu'aux types de base Int et Float." },
+        { "key": "contrainte.facette-max", "text": "Un maximum ne s'applique qu'aux types de base Int et Float." },
+
+        { "key": "groupe.chaine", "text": "Chaîne" },
+        { "key": "groupe.nombre", "text": "Nombre" },
 
         { "key": "action.nouveau-package", "text": "Nouveau package" },
         { "key": "action.nouvelle-classe", "text": "Nouvelle classe" },
@@ -227,6 +235,14 @@
         { "key": "contrainte.cycle-heritage", "text": "A class cannot inherit from itself." },
         { "key": "contrainte.package-unique", "text": "A neighbouring package has this name." },
         { "key": "contrainte.identifiant-obligatoire", "text": "An identifier attribute should be required (lower bound 1)." },
+        { "key": "contrainte.facette-motif", "text": "A pattern applies to the String base type only." },
+        { "key": "contrainte.facette-longueur-min", "text": "A minimum length applies to the String base type only." },
+        { "key": "contrainte.facette-longueur-max", "text": "A maximum length applies to the String base type only." },
+        { "key": "contrainte.facette-min", "text": "A minimum applies to the Int and Float base types only." },
+        { "key": "contrainte.facette-max", "text": "A maximum applies to the Int and Float base types only." },
+
+        { "key": "groupe.chaine", "text": "Text" },
+        { "key": "groupe.nombre", "text": "Number" },
 
         { "key": "action.nouveau-package", "text": "New package" },
         { "key": "action.nouvelle-classe", "text": "New class" },
@@ -423,7 +439,42 @@
     {
       "class": "DataType",
       "label": { "text": "libelle.type-de-donnee" },
-      "icon": { "default": "type-de-donnee" }
+      "icon": { "default": "type-de-donnee" },
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "name" },
+          { "_type_": "Field", "path": "baseType" },
+          {
+            "_type_": "Group",
+            "label": "groupe.chaine",
+            "visible": { "_type_": "Or", "conditions": [
+              { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "String" },
+              { "_type_": "IsSet", "path": "pattern" },
+              { "_type_": "IsSet", "path": "minLength" },
+              { "_type_": "IsSet", "path": "maxLength" }
+            ] },
+            "elements": [
+              { "_type_": "Field", "path": "pattern" },
+              { "_type_": "Field", "path": "minLength" },
+              { "_type_": "Field", "path": "maxLength" }
+            ]
+          },
+          {
+            "_type_": "Group",
+            "label": "groupe.nombre",
+            "visible": { "_type_": "Or", "conditions": [
+              { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "Int" },
+              { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "Float" },
+              { "_type_": "IsSet", "path": "min" },
+              { "_type_": "IsSet", "path": "max" }
+            ] },
+            "elements": [
+              { "_type_": "Field", "path": "min" },
+              { "_type_": "Field", "path": "max" }
+            ]
+          }
+        ]
+      }
     },
     {
       "class": "Feature",

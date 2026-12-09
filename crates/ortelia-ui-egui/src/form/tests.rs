@@ -932,3 +932,55 @@ fn error_mark_painted() {
     // The banner gives the number of problems of the class.
     harness.get_by_role(Role::Banner).get_by_label("✖ 1 erreur");
 }
+
+/// Scenario "Affichage des seuls éléments visibles", on the directory: a field hidden by its
+/// condition has neither label nor widget in the accessibility tree, and the field after it
+/// takes its row.
+#[test]
+fn hidden_field_not_drawn() {
+    let mut app: serde_json::Value =
+        serde_json::from_str(&example("annuaire/app.json")).expect("app.json");
+    let person = app["presentations"]
+        .as_array_mut()
+        .expect("presentations")
+        .iter_mut()
+        .find(|p| p["class"] == "Personne")
+        .expect("Personne");
+    person["form"]["elements"] = serde_json::json!([
+        { "_type_": "Field", "path": "nom" },
+        { "_type_": "Field", "path": "prenom", "visible":
+          { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "nom" } } },
+        { "_type_": "Field", "path": "taille" }
+    ]);
+    let state = directory_with(
+        &serde_json::to_string(&app).expect("JSON"),
+        &example("annuaire/personnes.json"),
+    );
+    let harness = harness(show(state, "Dupont"));
+    assert!(form(&harness).query_by_label("Prénom").is_none());
+    let nom = rect(&harness, Role::TextInput, "Nom");
+    let taille = rect(&harness, Role::TextInput, "Taille (m)");
+    // The field after the hidden one is on the next row, right under `nom`.
+    assert!(taille.top() > nom.bottom(), "{nom:?} {taille:?}");
+    assert!(
+        taille.top() - nom.bottom() < nom.height(),
+        "{nom:?} {taille:?}"
+    );
+}
+
+/// Scenario "Groupe masqué absent de l'affichage" (`form-view`): the form of `TexteLong`, of
+/// base type `String`, shows the group `Chaîne` and its field `Motif`, and nothing of the hidden
+/// group `Nombre`.
+#[test]
+fn hidden_group_of_a_data_type_not_drawn() {
+    let harness = driver(editor_showing(None, "Type de donnée : TexteLong"));
+    let form = form(&harness);
+    assert!(form.query_by_label("Chaîne").is_some());
+    assert!(
+        is_enabled(&widget(&harness, Role::TextInput, "Motif")),
+        "Motif disabled"
+    );
+    for label in ["Nombre", "Minimum", "Maximum"] {
+        assert!(form.query_by_label(label).is_none(), "{label}");
+    }
+}

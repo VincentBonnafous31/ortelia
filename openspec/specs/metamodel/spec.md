@@ -262,7 +262,7 @@ Le métamodèle SHALL décrire la contrainte d'une classe et ses conditions : un
 - **THEN** `Constraint` a les attributs `name` (obligatoire), `severity` (énuméré `Severity`), `message` et `feature`, et la référence de contenance simple obligatoire `condition` vers la classe abstraite `Condition`, dont héritent `Compare`, `IsSet`, `CompareAttributes`, `InstanceOf`, `Unique`, `Cycle`, `And`, `Or` et `Not` ; `InstanceOf.class` est une référence non contenante obligatoire vers `Class` ; `Unique` a la référence de contenance multiple `among` vers `Among`, qui a l'attribut obligatoire `reference` ; `op` est de l'énuméré `CompareOp`
 
 ### Requirement: Contraintes du métamodèle sans problème sur les exemples
-Le métamodèle SHALL déclarer les contraintes `bornes`, `cycleHeritage`, `packageUnique` et `identifiantObligatoire`, chacune avec une clé de message. Les fichiers de modèle des exemples MUST les respecter.
+Le métamodèle SHALL déclarer les contraintes `bornes`, `cycleHeritage`, `packageUnique`, `identifiantObligatoire`, `facetteMotif`, `facetteLongueurMin`, `facetteLongueurMax`, `facetteMin` et `facetteMax`, chacune avec une clé de message. Les fichiers de modèle des exemples MUST les respecter.
 
 #### Scenario: Exemples sans problème
 - **WHEN** des copies de `annuaire.model.json`, `reseau.model.json` et `metamodel.model.json` sont chacune ouvertes comme données de l'éditeur
@@ -307,3 +307,22 @@ La contrainte `identifiantObligatoire` du métamodèle (classe `Attribute`, sév
 #### Scenario: Identifiant facultatif
 - **WHEN** un attribut a `identifier` à `true` et pas de borne inférieure
 - **THEN** la contrainte `identifiantObligatoire` donne un problème `WARNING` sur cet attribut et sa propriété `lowerBound`
+
+### Requirement: Facettes selon le type de base dans les données
+Les contraintes `facetteMotif` (propriété `pattern`), `facetteLongueurMin` (`minLength`) et `facetteLongueurMax` (`maxLength`) du métamodèle (classe `DataType`, sévérité `WARNING`) SHALL signaler une facette qui a une valeur alors que le type de base n'est pas `String`. Les contraintes `facetteMin` (`min`) et `facetteMax` (`max`) SHALL signaler une facette qui a une valeur alors que le type de base n'est ni `Int` ni `Float`. Une facette sans valeur n'est jamais signalée.
+
+#### Scenario: Motif d'un texte
+- **WHEN** un type de donnée de type de base `String` a un motif et une longueur maximale
+- **THEN** ces contraintes ne donnent aucun problème pour lui
+
+#### Scenario: Motif d'un entier
+- **WHEN** un type de donnée de type de base `Int` a un motif
+- **THEN** la contrainte `facetteMotif` donne un problème `WARNING` sur ce type de donnée et sa propriété `pattern`, et aucune autre contrainte de facette n'en donne
+
+#### Scenario: Minimum d'une date
+- **WHEN** un type de donnée de type de base `Date` a un minimum et un maximum
+- **THEN** les contraintes `facetteMin` et `facetteMax` donnent chacune un problème `WARNING`, sur `min` et sur `max`
+
+#### Scenario: Minimum d'un décimal
+- **WHEN** un type de donnée de type de base `Float` a un minimum
+- **THEN** la contrainte `facetteMin` ne donne aucun problème pour lui

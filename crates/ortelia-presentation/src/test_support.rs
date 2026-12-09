@@ -11,8 +11,8 @@ use ortelia_service::app::{AppContext, OpenError};
 use tempfile::TempDir;
 
 use crate::{
-    AppState, Cell, FormRef, Intent, LayoutNode, MainContent, MenuNode, ObjectId, SplitNode,
-    TableIntent, TableRef, ViewRef,
+    AppState, Cell, FormCell, FormGrid, FormLayout, FormRef, Intent, LayoutNode, MainContent,
+    MenuNode, ObjectId, SplitNode, TableIntent, TableRef, ViewRef,
 };
 
 /// The tests that capture the log run one at a time: each installs its own subscriber. The
@@ -242,6 +242,33 @@ pub fn describe_children(app: &mut serde_json::Value, french: bool) {
 }
 
 /// The form of the view `id` of an open application.
+/// The labels of the cells shown of `form`, in their order: the label of a field, the title of
+/// a group in brackets, then the labels of its cells.
+pub fn shown_labels(form: &FormRef<'_>) -> Vec<String> {
+    fn collect(grid: &FormGrid, layout: &FormLayout, labels: &mut Vec<String>) {
+        for (index, cell) in grid.cells.iter().enumerate() {
+            if layout.placement(index).is_none() {
+                continue;
+            }
+            match cell {
+                FormCell::Label(text) => labels.push(text.clone()),
+                FormCell::Group { title, grid } => {
+                    labels.push(format!("[{}]", title.as_deref().unwrap_or("")));
+                    collect(grid, layout.group(index).expect("group layout"), labels);
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut labels = Vec::new();
+    collect(
+        form.form().expect("a form"),
+        form.layout().expect("a layout"),
+        &mut labels,
+    );
+    labels
+}
+
 pub fn form<'a>(state: &'a AppState, id: &str) -> FormRef<'a> {
     match state.view(id) {
         Some(ViewRef::Form(form)) => form,

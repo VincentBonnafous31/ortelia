@@ -304,6 +304,29 @@ fn model_editor_reference_list() {
     harness.snapshot("model_editor_reference_list");
 }
 
+/// The form of a data type in the model editor: `TexteLong`, of base type `String`, selected.
+/// The name, the list of the base type, and the group `Chaîne` alone in its frame: no room left
+/// for the hidden group `Nombre`.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn model_editor_data_type() {
+    use egui_kittest::kittest::Queryable as _;
+    let _lock = lock_app_tests();
+    let mut harness =
+        snapshot_harness().build_eframe(|_cc| OrteliaApp::new(crate::tests::model_editor()));
+    harness.run();
+    harness
+        .get_by_role(egui::Role::Tree)
+        .get_by_label("Type de donnée : TexteLong")
+        .click();
+    harness.run();
+    harness.run();
+    harness.snapshot("model_editor_data_type");
+}
+
 /// The dialog of the deletion of a designated object: in the model editor, the class `Personne`
 /// selected, then Supprimer chosen in the context menu of its row. The title, the question, the
 /// announce, the line of the reference `personnes`, and the three buttons.
