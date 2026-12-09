@@ -17,8 +17,8 @@ use egui::{
 };
 use ortelia_presentation::{
     Banner, CellProblems, FieldCell, FieldKind, FieldValue, FormCell, FormGrid, FormIntent,
-    FormProblemSet, FormProblems, FormRef, Intent, LinkCell, LinkEntry, LinkTarget, Severity,
-    UiTexts,
+    FormLayout, FormProblemSet, FormProblems, FormRef, Intent, LinkCell, LinkEntry, LinkTarget,
+    Severity, UiTexts,
 };
 
 use crate::{calendar, icon};
@@ -46,7 +46,7 @@ pub(crate) const GRID_MARGIN: i8 = 4;
 /// views. Gives the intents of the user.
 pub(crate) fn draw_form_view(ui: &mut egui::Ui, form: FormRef<'_>, texts: &UiTexts) -> Vec<Intent> {
     // A view without class that shows no object has no form: nothing is drawn.
-    let Some(grid) = form.form() else {
+    let (Some(grid), Some(layout)) = (form.form(), form.layout()) else {
         return Vec::new();
     };
     // Validated once for the image: the banner and every field read the same set.
@@ -80,7 +80,7 @@ pub(crate) fn draw_form_view(ui: &mut egui::Ui, form: FormRef<'_>, texts: &UiTex
                     .inner_margin(egui::Margin::same(GRID_MARGIN))
                     .show(ui, |ui| {
                         let width = ui.available_width();
-                        drawer.draw_grid(ui, grid, width);
+                        drawer.draw_grid(ui, grid, layout, width);
                     });
             });
     });
@@ -190,18 +190,28 @@ impl Drawer<'_> {
         });
     }
 
-    /// Draws `grid` from the cursor of `ui`, on the width `available`, and reserves its space.
-    fn draw_grid(&mut self, ui: &mut egui::Ui, grid: &FormGrid, available: f32) {
+    /// Draws the cells of `grid` that `layout` places, from the cursor of `ui`, on the width
+    /// `available`, and reserves its space. A hidden cell is neither measured nor drawn.
+    fn draw_grid(
+        &mut self,
+        ui: &mut egui::Ui,
+        grid: &FormGrid,
+        layout: &FormLayout,
+        available: f32,
+    ) {
         let spacing = ui.spacing().item_spacing;
-        let mins: Vec<f32> = grid.cells.iter().map(|cell| min_width(ui, cell)).collect();
-        let widths = grid.grid.widths(&mins, available, spacing.x);
+        let mins = min_widths(ui, grid, layout);
+        let widths = layout.widths(&mins, available, spacing.x);
         let origin = ui.cursor().min;
         // The identifier of the label of each cell drawn, for the widget of its field.
         let mut labels: Vec<Option<Id>> = vec![None; grid.cells.len()];
         let mut top = origin.y;
         let mut bottom = origin.y;
         let mut row = 0;
-        for (index, (cell, place)) in grid.cells.iter().zip(grid.grid.cells()).enumerate() {
+        for (index, cell) in grid.cells.iter().enumerate() {
+            let Some(place) = layout.placement(index) else {
+                continue;
+            };
             // The cells come row by row: a new row starts under the highest cell of the
             // previous.
             if place.row != row {
@@ -221,19 +231,20 @@ impl Drawer<'_> {
                     .id_salt(index)
                     .layout(Layout::top_down(Align::Min)),
             );
-            labels[index] = self.draw_cell(&mut child, cell, &labels);
+            labels[index] = self.draw_cell(&mut child, cell, layout.group(index), &labels);
             bottom = bottom.max(child.min_rect().bottom());
         }
         let size = egui::vec2(widths.total, bottom - origin.y);
         ui.allocate_rect(Rect::from_min_size(origin, size), Sense::hover());
     }
 
-    /// Draws a cell in its own `ui`; gives the identifier of a label, for its widget. `labels`:
-    /// those of the cells already drawn.
+    /// Draws a cell in its own `ui`; gives the identifier of a label, for its widget. `group`:
+    /// the layout of a group; `labels`: those of the cells already drawn.
     fn draw_cell(
         &mut self,
         ui: &mut egui::Ui,
         cell: &FormCell,
+        group: Option<&FormLayout>,
         labels: &[Option<Id>],
     ) -> Option<Id> {
         match cell {
@@ -288,12 +299,14 @@ impl Drawer<'_> {
                 }
             }
             FormCell::Group { title, grid } => {
+                // A group drawn is shown: it has its layout.
+                let layout = group?;
                 group_frame(ui).show(ui, |ui| {
                     if let Some(title) = title {
                         ui.strong(title.as_str());
                     }
                     let width = ui.available_width();
-                    self.draw_grid(ui, grid, width);
+                    self.draw_grid(ui, grid, layout, width);
                 });
             }
             FormCell::Separator => {
@@ -480,8 +493,18 @@ fn entry_atoms(entry: LinkEntry) -> egui::Atoms<'static> {
     }
 }
 
-/// The minimum width of a cell.
-fn min_width(ui: &egui::Ui, cell: &FormCell) -> f32 {
+/// The minimum width of each cell shown of `grid`, in the order of the cells.
+fn min_widths(ui: &egui::Ui, grid: &FormGrid, layout: &FormLayout) -> Vec<f32> {
+    grid.cells
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| layout.placement(*index).is_some())
+        .map(|(index, cell)| min_width(ui, cell, layout.group(index)))
+        .collect()
+}
+
+/// The minimum width of a cell shown; `group`: the layout of a group.
+fn min_width(ui: &egui::Ui, cell: &FormCell, group: Option<&FormLayout>) -> f32 {
     match cell {
         FormCell::Label(text) | FormCell::Text(text) => text_width(ui, text.as_str()),
         FormCell::Link(cell) if cell.list() => COMBO_MIN,
@@ -509,9 +532,12 @@ fn min_width(ui: &egui::Ui, cell: &FormCell) -> f32 {
         },
         FormCell::Group { title, grid } => {
             let spacing = ui.spacing().item_spacing.x;
-            let mins: Vec<f32> = grid.cells.iter().map(|cell| min_width(ui, cell)).collect();
             // Without width available, the grid keeps its minimums: its total is its minimum.
-            let inner = grid.grid.widths(&mins, 0.0, spacing).total;
+            let inner = group.map_or(0.0, |layout| {
+                layout
+                    .widths(&min_widths(ui, grid, layout), 0.0, spacing)
+                    .total
+            });
             let title = title
                 .as_deref()
                 .map_or(0.0, |t| text_width(ui, RichText::new(t).strong()));

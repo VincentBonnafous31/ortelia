@@ -65,7 +65,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.18", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.19", "id": "test", "name": "Test", "languages": ["fr"],
              "model": {{ "files": ["m.model.json"], "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -95,7 +95,7 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.18",
+  "formatVersion": "0.19",
   "id": "a",
   "name": "A",
   "model": { "files": ["m.model.json"], "root": "Racine" },
@@ -1447,7 +1447,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.18", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.19", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1512,16 +1512,16 @@ fn read_only_must_be_a_boolean() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.18\"", "\"0.17\"")).expect_err("0.17");
+    let error = AppFile::parse(&VALID.replace("\"0.19\"", "\"0.18\"")).expect_err("0.18");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.17".into()
+            found: "0.18".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.17`") && message.contains("`0.18`"),
+        message.contains("`0.18`") && message.contains("`0.19`"),
         "{message}"
     );
 }
@@ -1530,7 +1530,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.18\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.19\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,
@@ -1950,7 +1950,8 @@ fn keys_of_a_field() {
             widget: None,
             label: None,
             label_cell: None,
-            cell: None
+            cell: None,
+            visible: None
         }
     );
 }
@@ -1989,7 +1990,8 @@ fn keys_of_a_group_a_separator_and_a_text() {
         grid.elements[2],
         CheckedElement::Text {
             label: "Personne.aide".into(),
-            cell: CheckedCell::ONE
+            cell: CheckedCell::ONE,
+            visible: None
         }
     );
 }
@@ -2015,7 +2017,10 @@ fn grid_of_a_form() {
     assert_eq!((inner.grow.as_slice(), *cell), (&[0.0, 1.0][..], full_row));
     assert_eq!(
         grid.elements[1],
-        CheckedElement::Separator { cell: full_row }
+        CheckedElement::Separator {
+            cell: full_row,
+            visible: None
+        }
     );
     let CheckedElement::Field(field) = &grid.elements[2] else {
         panic!("a field")
@@ -2036,7 +2041,8 @@ fn grid_of_a_form() {
             cell: CheckedCell {
                 span: 4,
                 new_row: false
-            }
+            },
+            visible: None
         }
     );
 
@@ -3243,4 +3249,106 @@ fn key_cited_by_a_source() {
         checked.warnings
     );
     assert_eq!(checked.sources[0].label.as_deref(), Some("source.s"));
+}
+
+// --- Visibility of the elements of a form ---
+
+/// Scenarios "Groupe visible selon le type de base" (on the directory: a group shown by a
+/// comparison through no reference) and "Élément sans condition".
+#[test]
+fn visible_condition_of_an_element() {
+    let form = checked_form(
+        "",
+        r#"{ "_type_": "Group",
+             "visible": { "_type_": "Compare", "path": "nom", "op": "EQ", "value": "Dupont" },
+             "elements": [ { "_type_": "Field", "path": "prenom",
+                             "visible": { "_type_": "IsSet", "path": "nom" } } ] },
+           { "_type_": "Separator" },
+           { "_type_": "Text", "label": "aide",
+             "visible": { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "nom" } } }"#,
+    );
+    let CheckedElement::Group { visible, grid, .. } = &form.elements[0] else {
+        panic!("group");
+    };
+    assert!(visible.is_some());
+    let CheckedElement::Field(field) = &grid.elements[0] else {
+        panic!("field");
+    };
+    assert!(field.visible.is_some());
+    assert!(matches!(
+        form.elements[1],
+        CheckedElement::Separator { visible: None, .. }
+    ));
+    assert!(matches!(
+        form.elements[2],
+        CheckedElement::Text {
+            visible: Some(_),
+            ..
+        }
+    ));
+}
+
+/// Scenario "Condition mal formée": refused by the reading, which cites the missing key.
+#[test]
+fn malformed_visible_condition() {
+    let message = form_parse_error(
+        r#"{ "_type_": "Field", "path": "nom", "visible": { "_type_": "Compare", "path": "nom" } }"#,
+    );
+    assert!(message.contains("op"), "{message}");
+}
+
+/// The location of the only condition error of `errors`.
+fn condition_location(errors: &[ConfigError]) -> &str {
+    match errors {
+        [ConfigError::Condition { class, error }] => {
+            assert_eq!(class, "Personne");
+            &error.location
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Scenarios "Chemin inconnu" and "Condition dans un groupe".
+#[test]
+fn visible_condition_checked_against_the_class() {
+    let errors = form_errors(
+        "",
+        r#"{ "_type_": "Field", "path": "nom" },
+           { "_type_": "Separator", "visible": { "_type_": "IsSet", "path": "prenon" } }"#,
+    );
+    assert_eq!(condition_location(&errors), "form.elements[1].visible");
+    let message = errors[0].to_string();
+    for part in ["Personne", "form.elements[1].visible", "prenon"] {
+        assert!(message.contains(part), "{part}: {message}");
+    }
+    let errors = form_errors(
+        "",
+        r#"{ "_type_": "Group", "elements": [ { "_type_": "Field", "path": "nom" },
+             { "_type_": "Field", "path": "nom" },
+             { "_type_": "Field", "path": "prenom", "visible":
+               { "_type_": "Compare", "path": "nombre_enfants", "op": "EQ", "value": "beaucoup" } } ] }"#,
+    );
+    assert_eq!(
+        condition_location(&errors),
+        "form.elements[0].elements[2].visible"
+    );
+}
+
+/// Scenario "Erreur de condition et erreur d'étendue", and both errors of a field whose
+/// condition and attribute are wrong.
+#[test]
+fn every_error_of_a_visible_condition_is_reported() {
+    let errors = form_errors(
+        "",
+        r#"{ "_type_": "Field", "path": "nom", "visible": { "_type_": "IsSet", "path": "x" } },
+           { "_type_": "Separator", "cell": { "span": 5 } }"#,
+    );
+    assert_eq!(errors.len(), 2, "{errors:?}");
+    assert!(matches!(errors[0], ConfigError::Condition { .. }));
+    assert!(matches!(errors[1], ConfigError::SpanOutOfGrid { .. }));
+    let errors = form_errors(
+        "",
+        r#"{ "_type_": "Field", "path": "prenon", "visible": { "_type_": "IsSet", "path": "x" } }"#,
+    );
+    assert_eq!(errors.len(), 2, "{errors:?}");
 }

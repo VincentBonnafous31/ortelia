@@ -10,11 +10,18 @@
 //! A field gives two cells, its label then its widget; a group gives one cell, which holds a
 //! grid of its own.
 //!
+//! An element may be shown under a condition (`visible`). The grid of the form keeps every cell,
+//! so that their indices never change; the cells shown for the object shown, placed among
+//! themselves, form a [`FormLayout`], computed again after each intent (`refresh_visibility`):
+//! the object, its working copy or the document may have changed.
+//!
 //! The working copy keeps only the values the user changed (`edits`): a field not changed
 //! shows the value of the document, at its current revision. The text of a number or of a date
 //! being typed is kept as text (`typing`), and read when the field loses the focus. The targets
 //! chosen in the list of a non-containment reference are kept apart (`link_edits`). The
 //! document changes only at [`FormIntent::Apply`], in one transaction.
+
+use std::sync::Arc;
 
 use jiff::civil::Date;
 use jiff::tz::Offset;
@@ -23,6 +30,7 @@ use ortelia_config::{
     CheckedApp, CheckedCell, CheckedElement, CheckedField, CheckedGrid, CheckedWidget, Labels,
     Shown, default_grid, default_link_widget, default_widget,
 };
+use ortelia_model::condition::{CheckedCondition, Evaluator};
 use ortelia_model::document::{Document, OwnedValue, same_value};
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use ortelia_model::store::{LinkRef, ObjectId, Store};
@@ -32,7 +40,7 @@ use ortelia_model::value::Value;
 use crate::Intent;
 use crate::broker::Event;
 use crate::format::{Conventions, Read, ValueFormat, default_align, is_reversible};
-use crate::grid::{CellSpec, Grid};
+use crate::grid::{CellSpec, ColumnWidths, Grid, Placement};
 use crate::labels::{LabelLookup, with_unit};
 use crate::object_icon::{ObjectIcon, ObjectIcons};
 use crate::object_label::ObjectLabels;
@@ -69,6 +77,14 @@ pub struct FormView {
     /// The labels and the icons of the objects the banner and the lists of references show;
     /// `None` if the view has neither.
     names: Option<ObjectNames>,
+    /// The cells shown of the form of the object shown, placed; `None` without form.
+    layout: Option<FormLayout>,
+    /// The number of the intents that may have changed the working copy: all those of the
+    /// form, except the typing in a field (`Type`), which counts when the field is left.
+    copy_changes: u64,
+    /// The object shown, the revision of the document and `copy_changes` when `layout` was
+    /// computed: a change of any of them computes it again. `None` before the first time.
+    layout_key: Option<(Option<ObjectId>, u64, u64)>,
 }
 
 /// How a form view names objects, in its banner and in the lists of its references: the
@@ -272,11 +288,106 @@ enum Forms {
     PerClass(Vec<(ClassId, FormGrid)>),
 }
 
-/// A grid of a form: the grid of the cells, and what each cell holds, at the same index.
+/// A grid of a form: what each cell holds, and what it asks of the grid; the cells shown for
+/// an object are placed by its [`FormLayout`].
 #[derive(Debug)]
 pub struct FormGrid {
-    pub grid: Grid,
     pub cells: Vec<FormCell>,
+    /// How the columns share the width left (see [`Grid::new`]).
+    grow: Vec<f32>,
+    /// What each cell asks of the grid, at the same index.
+    specs: Vec<CellSpec>,
+    /// The condition under which each cell is shown; `None`: always. The two cells of a field
+    /// share the same, evaluated once.
+    conditions: Vec<Option<Arc<CheckedCondition>>>,
+}
+
+/// The cells of a grid of a form shown for the object shown, placed among themselves as if the
+/// others did not exist, and the layouts of the groups shown: what the interface draws. Indexed
+/// like the cells of the [`FormGrid`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct FormLayout {
+    /// The cells shown only, placed in a flow.
+    grid: Grid,
+    /// For each cell of the form grid, its index in `grid`; `None` if it is hidden.
+    shown: Vec<Option<usize>>,
+    /// For each cell, the layout of its grid if it is a group shown.
+    groups: Vec<Option<FormLayout>>,
+}
+
+impl FormLayout {
+    /// The layout of `grid`: a cell is shown if it has no condition, or if `shows` holds for
+    /// it. The cells of a hidden group are not looked at.
+    fn of(grid: &FormGrid, shows: &mut dyn FnMut(&CheckedCondition) -> bool) -> FormLayout {
+        let mut specs = Vec::new();
+        let mut shown = Vec::with_capacity(grid.cells.len());
+        let mut groups = Vec::with_capacity(grid.cells.len());
+        // The last condition evaluated and its result: the widget of a field shares the
+        // condition of its label.
+        let mut last: Option<(&Arc<CheckedCondition>, bool)> = None;
+        for (index, cell) in grid.cells.iter().enumerate() {
+            let visible = match &grid.conditions[index] {
+                None => true,
+                Some(condition) => match last {
+                    Some((previous, result)) if Arc::ptr_eq(previous, condition) => result,
+                    _ => {
+                        let result = shows(condition);
+                        last = Some((condition, result));
+                        result
+                    }
+                },
+            };
+            shown.push(visible.then(|| {
+                specs.push(grid.specs[index]);
+                specs.len() - 1
+            }));
+            groups.push(match cell {
+                FormCell::Group { grid: inner, .. } if visible => {
+                    Some(FormLayout::of(inner, shows))
+                }
+                _ => None,
+            });
+        }
+        FormLayout {
+            grid: Grid::new(grid.grow.clone(), &specs),
+            shown,
+            groups,
+        }
+    }
+
+    /// The place of the cell `cell`; `None` if it is hidden (or beyond the grid).
+    pub fn placement(&self, cell: usize) -> Option<Placement> {
+        self.shown
+            .get(cell)
+            .copied()
+            .flatten()
+            .map(|index| self.grid.cells()[index])
+    }
+
+    /// The layout of the grid of the cell `cell`, a group shown; `None` for another cell.
+    pub fn group(&self, cell: usize) -> Option<&FormLayout> {
+        self.groups.get(cell)?.as_ref()
+    }
+
+    /// `true` if the widget of the field of `attr` is shown in `grid`, groups included.
+    fn shows_field(&self, grid: &FormGrid, attr: AttrId) -> bool {
+        grid.cells
+            .iter()
+            .enumerate()
+            .any(|(index, cell)| match cell {
+                FormCell::Widget(field) => field.attr == attr && self.placement(index).is_some(),
+                FormCell::Group { grid: inner, .. } => self
+                    .group(index)
+                    .is_some_and(|layout| layout.shows_field(inner, attr)),
+                _ => false,
+            })
+    }
+
+    /// The widths of the columns (see [`Grid::widths`]), from `cell_min`, the minimum width of
+    /// each cell shown, in the order of the cells.
+    pub fn widths(&self, cell_min: &[f32], available: f32, spacing: f32) -> ColumnWidths {
+        self.grid.widths(cell_min, available, spacing)
+    }
 }
 
 /// What a cell of a form holds.
@@ -432,6 +543,9 @@ impl FormView {
             calendar: None,
             banner,
             names: None,
+            layout: None,
+            copy_changes: 0,
+            layout_key: None,
         };
         view.build_forms(app, model, lookup);
         let classes = view.named_classes(model);
@@ -456,6 +570,7 @@ impl FormView {
     ) {
         self.commit(store);
         self.build_forms(app, model, lookup);
+        self.compute_layout(store);
         if let Some(names) = &mut self.names {
             names.labels.relabel(app, model, lookup);
         }
@@ -585,6 +700,18 @@ impl FormView {
                 || target.is_some_and(|obj| store.check_link_target(*reference, obj).is_err()))
         {
             return;
+        }
+        // The typing changes the copy at once for a text, but counts for the visibility when the
+        // field is left: an element shown while the field has a value would otherwise vanish
+        // under the cursor when its last character is erased.
+        if !matches!(
+            intent,
+            FormIntent::Type { .. }
+                | FormIntent::OpenCalendar { .. }
+                | FormIntent::ShowMonth { .. }
+                | FormIntent::CloseCalendar
+        ) {
+            self.copy_changes += 1;
         }
         match intent {
             FormIntent::Type { attr, text } => self.type_text(attr, text, store),
@@ -749,12 +876,75 @@ impl FormView {
         });
     }
 
+    /// Computes again which cells of the form of the object shown are shown, with the working
+    /// copy, if the object shown, the revision of the document or the copy changed since the
+    /// last time: after each intent and at the beginning of each frame, a comparison only.
+    pub(crate) fn refresh_if_stale(&mut self, document: &Document) {
+        let key = Some((self.object, document.revision(), self.copy_changes));
+        if self.layout_key != key {
+            self.compute_layout(document.store());
+            self.layout_key = key;
+        }
+    }
+
+    /// Computes which cells of the form of the object shown are shown, with the working copy.
+    /// Without object, a cell with a condition is hidden.
+    fn compute_layout(&mut self, store: &Store) {
+        let (object, form) = self.current(store);
+        let layout = form.map(|form| match object {
+            Some(obj) => {
+                let edits = self.working_copy();
+                // One evaluator for the whole form: the neighbours of a `Unique` are counted
+                // once.
+                let mut evaluator = Evaluator::new(store);
+                FormLayout::of(form, &mut |condition| {
+                    evaluator.holds(condition, obj, &edits)
+                })
+            }
+            None => FormLayout::of(form, &mut |_| false),
+        });
+        // The calendar of a field hidden is closed: the interface no longer draws its button,
+        // so nothing else would close it.
+        if let (Some(calendar), Some(form), Some(layout)) = (self.calendar, form, &layout)
+            && !layout.shows_field(form, calendar.attr)
+        {
+            self.calendar = None;
+        }
+        self.layout = layout;
+    }
+
+    /// The values and the links changed by the working copy, as conditions and validation read
+    /// them.
+    fn working_copy(&self) -> Edits<'_> {
+        Edits {
+            values: &self.edits,
+            links: &self.link_edits,
+        }
+    }
+
     /// The form, as the user interface reads it.
     pub fn read<'a>(&'a self, store: &'a Store) -> FormRef<'a> {
+        let (object, form) = self.current(store);
+        FormRef {
+            view: self,
+            store,
+            object,
+            form,
+            layout: form.and(self.layout.as_ref()),
+            read_only: false,
+            texts: None,
+            validation: None,
+        }
+    }
+
+    /// The object shown and its form: `None` for the object if there is none, if it was removed,
+    /// or if it is not of the class of the view; `None` for the form without object and without
+    /// class declared.
+    fn current<'a>(&'a self, store: &Store) -> (Option<ObjectId>, Option<&'a FormGrid>) {
         // Checked at each read, that is at each frame: once removed, its identifier could name
         // another object.
         let alive = self.object.filter(|&obj| store.is_alive(obj));
-        let (object, form) = match &self.forms {
+        match &self.forms {
             // A declared class: its form, empty without object or with an object of another
             // class.
             Forms::Declared(class, form) => {
@@ -771,15 +961,6 @@ impl FormView {
                 });
                 (alive, form)
             }
-        };
-        FormRef {
-            view: self,
-            store,
-            object,
-            form,
-            read_only: false,
-            texts: None,
-            validation: None,
         }
     }
 }
@@ -834,6 +1015,7 @@ fn deduced_form(model: &Model, class: ClassId) -> CheckedGrid {
             label: None,
             label_cell: CheckedCell::ONE,
             cell: CheckedCell::ONE,
+            visible: None,
         })
     };
     let class = model.class(class);
@@ -870,6 +1052,7 @@ impl Builder<'_, '_> {
     fn grid(&mut self, checked: &CheckedGrid) -> FormGrid {
         let mut cells = Vec::new();
         let mut specs = Vec::new();
+        let mut conditions = Vec::new();
         let spec = |cell: &CheckedCell| CellSpec {
             span: cell.span,
             new_row: cell.new_row,
@@ -891,28 +1074,44 @@ impl Builder<'_, '_> {
                         }),
                     });
                     specs.push(spec(&field.cell));
+                    let visible = field.visible.clone().map(Arc::new);
+                    conditions.extend([visible.clone(), visible]);
                 }
-                CheckedElement::Group { label, grid, cell } => {
+                CheckedElement::Group {
+                    label,
+                    grid,
+                    cell,
+                    visible,
+                } => {
                     let title = label.as_deref().map(|key| self.lookup.key(key));
                     cells.push(FormCell::Group {
                         title,
                         grid: Box::new(self.grid(grid)),
                     });
                     specs.push(spec(cell));
+                    conditions.push(visible.clone().map(Arc::new));
                 }
-                CheckedElement::Separator { cell } => {
+                CheckedElement::Separator { cell, visible } => {
                     cells.push(FormCell::Separator);
                     specs.push(spec(cell));
+                    conditions.push(visible.clone().map(Arc::new));
                 }
-                CheckedElement::Text { label, cell } => {
+                CheckedElement::Text {
+                    label,
+                    cell,
+                    visible,
+                } => {
                     cells.push(FormCell::Text(self.lookup.key(label)));
                     specs.push(spec(cell));
+                    conditions.push(visible.clone().map(Arc::new));
                 }
             }
         }
         FormGrid {
-            grid: Grid::new(checked.grow.clone(), &specs),
+            grow: checked.grow.clone(),
             cells,
+            specs,
+            conditions,
         }
     }
 
@@ -973,6 +1172,8 @@ pub struct FormRef<'a> {
     object: Option<ObjectId>,
     /// The form of the object shown, or of the class of the view.
     form: Option<&'a FormGrid>,
+    /// Its cells shown, placed; `Some` with `form`.
+    layout: Option<&'a FormLayout>,
     /// The object shown is in the branch of a source in read-only mode: no field can be edited.
     read_only: bool,
     /// The catalog and the language of the texts of Ortelia, for the mark of a target not found; `None`:
@@ -1027,6 +1228,12 @@ impl<'a> FormRef<'a> {
         self.form
     }
 
+    /// The cells of the form shown for the object shown, placed: what the interface draws.
+    /// `Some` with [`FormRef::form`].
+    pub fn layout(&self) -> Option<&'a FormLayout> {
+        self.layout
+    }
+
     /// The object shown: `None` without object, or if it was removed from the document, or if
     /// it is not of the class of the view.
     pub fn object(&self) -> Option<ObjectId> {
@@ -1064,10 +1271,7 @@ impl<'a> FormRef<'a> {
         let Some(obj) = self.object else {
             return Vec::new();
         };
-        let edits = Edits {
-            values: &self.view.edits,
-            links: &self.view.link_edits,
-        };
+        let edits = self.view.working_copy();
         let mut problems = validate_object(self.store, obj, &edits);
         if let Some(validation) = self.validation {
             // A global problem of the document is dropped when the copy changes its property:

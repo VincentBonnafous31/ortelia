@@ -590,3 +590,26 @@ L'écriture est symétrique de la lecture (§ 9), avec la correspondance identit
 - **D107.** `Facets` n'a plus qu'un motif facultatif, puisqu'un type de donnée n'en déclare qu'un.
 - **D108.** `BaseType` est une classe du métamodèle, cible de `DataType.baseType` ; `editor.model.json` ne garde que la racine de l'éditeur et le groupe des types de base.
 - **D109.** Les fichiers de modèle passent au format 0.5.
+
+## 27. Visibilité des éléments d'un formulaire
+
+*2026-12-09, changement `visibilite-champs`.*
+
+**Une condition par élément.** Un champ, un groupe, un séparateur ou un texte fixe d'un formulaire peut déclarer une condition `visible`, une condition structurée (§ 21). `ortelia-config` la vérifie à l'ouverture contre la classe de la présentation, comme une règle d'icône, et situe une erreur dans le formulaire (`form.elements[2].visible`). Sans condition, l'élément est toujours montré ; sans objet montré, un élément qui en a une est masqué. `app.json` passe au format 0.19.
+
+**Une grille complète, des placements recalculés.** La grille d'un formulaire reste construite une fois par classe, avec toutes ses cellules et la condition de chacune (les deux cellules d'un champ ont la même) : les indices des cellules, que suivent les liens entre un widget et son libellé, les intentions et les problèmes par champ, ne changent jamais. Pour l'objet montré, la présentation place entre elles les seules cellules montrées, par la grille en flux (module `grid`), et descend dans les groupes montrés (`FormLayout`) ; l'interface dessine les cellules placées et saute les autres, sans rien évaluer. Un élément masqué ne prend aucune place.
+
+**Recalculée aux changements.** La visibilité s'évalue sur l'objet montré avec sa copie de travail (§ 12, § 21), par un seul évaluateur pour tout le formulaire : choisir un autre type de base dans un formulaire montre ou masque les champs avant Appliquer. Elle est recalculée quand l'objet montré, la révision du document ou la copie de travail a changé depuis le dernier calcul, ce que la présentation compare après chaque intention et au début de chaque image (une sélection livrée par une table qui a perdu des objets) ; une intention qui ne touche à rien de cela ne recalcule rien. Pas à chaque image : une condition peut contenir un `Unique` ou un `Cycle`. La frappe dans un champ de texte entre aussitôt dans la copie, mais ne compte pour la visibilité qu'au départ du champ : sinon, effacer le dernier caractère d'un motif masquerait le groupe « Chaîne » sous le curseur.
+
+**Les données ne changent pas.** La valeur d'un champ masqué reste dans l'objet, s'écrit et compte pour la validation. Dans l'éditeur de modèles, le formulaire d'un type de donnée montre le groupe `Chaîne` (motif, longueurs) si le type de base est `String`, le groupe `Nombre` (minimum, maximum) s'il est `Int` ou `Float`, et chacun tant qu'une de ses facettes a une valeur : une valeur sans objet ne disparaît pas de la vue. Cinq contraintes `WARNING` du métamodèle la signalent sur sa propriété (`facetteMotif`…) ; la compilation d'un modèle, elle, ne la refuse pas.
+
+**Décisions**
+
+- **D110.** Les quatre éléments d'un formulaire acceptent une condition `visible`, vérifiée par `ortelia-config` contre la classe de la présentation, erreurs reprises par `ConfigError::Condition`.
+- **D111.** La grille d'un formulaire garde toutes ses cellules et leur condition ; la présentation place entre elles les cellules montrées (`FormLayout`), groupes compris.
+- **D112.** La visibilité est recalculée quand l'objet montré, la révision du document ou la copie de travail a changé ; la frappe dans un champ compte à son départ.
+- **D113.** Un seul évaluateur de `ortelia-model` par calcul, avec la copie de travail ; sans objet, un élément qui a une condition est masqué.
+- **D114.** L'interface dessine les seules cellules placées ; une cellule masquée n'est ni mesurée ni dessinée, et n'a pas de nœud d'accessibilité.
+- **D115.** L'éditeur de modèles déclare le formulaire de `DataType` : nom, type de base, groupes `Chaîne` et `Nombre` visibles selon le type de base ou tant qu'une de leurs facettes a une valeur.
+- **D116.** Cinq contraintes `WARNING` de `DataType` dans le métamodèle signalent une facette sans objet pour le type de base ; la compilation n'en tient pas compte.
+- **D117.** `app.json` passe au format 0.19.

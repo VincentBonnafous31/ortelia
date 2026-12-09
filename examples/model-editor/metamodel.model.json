@@ -141,6 +141,60 @@
           ],
           "references": [
             { "name": "baseType", "type": "BaseType", "lowerBound": 1, "containment": false }
+          ],
+          "constraints": [
+            {
+              "name": "facetteMotif",
+              "severity": "WARNING",
+              "message": "contrainte.facette-motif",
+              "feature": "pattern",
+              "condition": { "_type_": "Or", "conditions": [
+                { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "pattern" } },
+                { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "String" }
+              ] }
+            },
+            {
+              "name": "facetteLongueurMin",
+              "severity": "WARNING",
+              "message": "contrainte.facette-longueur-min",
+              "feature": "minLength",
+              "condition": { "_type_": "Or", "conditions": [
+                { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "minLength" } },
+                { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "String" }
+              ] }
+            },
+            {
+              "name": "facetteLongueurMax",
+              "severity": "WARNING",
+              "message": "contrainte.facette-longueur-max",
+              "feature": "maxLength",
+              "condition": { "_type_": "Or", "conditions": [
+                { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "maxLength" } },
+                { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "String" }
+              ] }
+            },
+            {
+              "name": "facetteMin",
+              "severity": "WARNING",
+              "message": "contrainte.facette-min",
+              "feature": "min",
+              "condition": { "_type_": "Or", "conditions": [
+                { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "min" } },
+                { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "Int" },
+                { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "Float" }
+              ] }
+            },
+            {
+              "name": "facetteMax",
+              "severity": "WARNING",
+              "message": "contrainte.facette-max",
+              "feature": "max",
+              "condition": { "_type_": "Or", "conditions": [
+                { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "max" } },
+                { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "Int" },
+                { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "Float" }
+              ] }
+            }
           ]
         },
         {

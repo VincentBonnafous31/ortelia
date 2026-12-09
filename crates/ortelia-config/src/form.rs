@@ -6,10 +6,12 @@
 //! every default (grid, spans, widgets), so that the presentation layer has no rule of the file
 //! format left to know.
 
+use ortelia_model::condition::{CheckedCondition, ConditionDef};
 use ortelia_model::metamodel::{AttrType, ClassId, Model, Reference};
 use serde::Deserialize;
 
 use crate::app::{ConfigError, PresentationDef};
+use crate::icon::check_condition_at;
 use crate::pattern::DatePattern;
 use crate::shown::{Shown, resolve_shown};
 
@@ -100,6 +102,12 @@ pub struct FieldDef {
     /// The cell of the widget.
     #[serde(default)]
     pub cell: Option<CellDef>,
+    /// The condition under which the element is shown, checked against the class of the
+    /// presentation and evaluated on the object shown, with its changes not yet applied. Without
+    /// it, the element is always shown; while no object is shown, an element with a condition is
+    /// hidden. A hidden element takes no room in the grid, and its values stay unchanged.
+    #[serde(default)]
+    pub visible: Option<ConditionDef>,
 }
 
 /// A group: a frame with a title, and a grid of its own.
@@ -118,6 +126,12 @@ pub struct GroupDef {
     /// The cell of the group; by default, the whole row.
     #[serde(default)]
     pub cell: Option<CellDef>,
+    /// The condition under which the element is shown, checked against the class of the
+    /// presentation and evaluated on the object shown, with its changes not yet applied. Without
+    /// it, the element is always shown; while no object is shown, an element with a condition is
+    /// hidden. A hidden element takes no room in the grid, and its values stay unchanged.
+    #[serde(default)]
+    pub visible: Option<ConditionDef>,
 }
 
 /// A separator: a horizontal line.
@@ -128,6 +142,12 @@ pub struct SeparatorDef {
     /// The cell of the separator; by default, the whole row.
     #[serde(default)]
     pub cell: Option<CellDef>,
+    /// The condition under which the element is shown, checked against the class of the
+    /// presentation and evaluated on the object shown, with its changes not yet applied. Without
+    /// it, the element is always shown; while no object is shown, an element with a condition is
+    /// hidden. A hidden element takes no room in the grid, and its values stay unchanged.
+    #[serde(default)]
+    pub visible: Option<ConditionDef>,
 }
 
 /// A fixed text.
@@ -139,6 +159,12 @@ pub struct TextDef {
     pub label: String,
     #[serde(default)]
     pub cell: Option<CellDef>,
+    /// The condition under which the element is shown, checked against the class of the
+    /// presentation and evaluated on the object shown, with its changes not yet applied. Without
+    /// it, the element is always shown; while no object is shown, an element with a condition is
+    /// hidden. A hidden element takes no room in the grid, and its values stay unchanged.
+    #[serde(default)]
+    pub visible: Option<ConditionDef>,
 }
 
 /// The widget of a field, chosen by `_type_`. Each one accepts only the types of attribute it
@@ -231,19 +257,24 @@ pub enum CheckedElement {
         label: Option<String>,
         grid: CheckedGrid,
         cell: CheckedCell,
+        /// The condition under which it is shown; `None`: always shown.
+        visible: Option<CheckedCondition>,
     },
     Separator {
         cell: CheckedCell,
+        visible: Option<CheckedCondition>,
     },
     Text {
         /// The key of the text.
         label: String,
         cell: CheckedCell,
+        visible: Option<CheckedCondition>,
     },
 }
 
 /// A field, checked.
-#[derive(Debug, Clone, PartialEq, Eq)]
+// `PartialEq` without `Eq`: a condition may hold an `f64`.
+#[derive(Debug, Clone, PartialEq)]
 pub struct CheckedField {
     pub shown: Shown,
     /// Declared, or the default of the type of the attribute; it suits that type. For a
@@ -254,6 +285,9 @@ pub struct CheckedField {
     pub label: Option<String>,
     pub label_cell: CheckedCell,
     pub cell: CheckedCell,
+    /// The condition under which the field (its label and its widget) is shown; `None`: always
+    /// shown.
+    pub visible: Option<CheckedCondition>,
 }
 
 /// The place of a cell, checked: `span` is between 1 and the number of columns of its grid.
@@ -456,27 +490,59 @@ impl FormChecker<'_> {
                 .map(CheckedElement::Field),
             Element::Group(group) => {
                 let cell = self.cell(group.cell.as_ref(), whole_row, columns, location, "cell");
+                let visible = self.visible(group.visible.as_ref(), location);
+                // The elements are checked even after an error of the condition.
                 let grid = self.grid(group.columns.as_deref(), &group.elements, location);
                 Some(CheckedElement::Group {
                     label: group.label.clone(),
                     grid,
                     cell,
+                    visible: visible?,
                 })
             }
-            Element::Separator(separator) => Some(CheckedElement::Separator {
-                cell: self.cell(
+            Element::Separator(separator) => {
+                let cell = self.cell(
                     separator.cell.as_ref(),
                     whole_row,
                     columns,
                     location,
                     "cell",
-                ),
-            }),
-            Element::Text(text) => Some(CheckedElement::Text {
-                label: text.label.clone(),
-                cell: self.cell(text.cell.as_ref(), 1, columns, location, "cell"),
-            }),
+                );
+                Some(CheckedElement::Separator {
+                    cell,
+                    visible: self.visible(separator.visible.as_ref(), location)?,
+                })
+            }
+            Element::Text(text) => {
+                let cell = self.cell(text.cell.as_ref(), 1, columns, location, "cell");
+                Some(CheckedElement::Text {
+                    label: text.label.clone(),
+                    cell,
+                    visible: self.visible(text.visible.as_ref(), location)?,
+                })
+            }
         }
+    }
+
+    /// Checks the condition `visible` of the element at `location` against the class of the
+    /// form. `Some(None)` without condition, `Some(Some(..))` for a valid one, `None` after
+    /// errors, which are reported.
+    fn visible(
+        &mut self,
+        visible: Option<&ConditionDef>,
+        location: &str,
+    ) -> Option<Option<CheckedCondition>> {
+        let Some(def) = visible else {
+            return Some(None);
+        };
+        check_condition_at(
+            self.model,
+            self.class,
+            def,
+            &format!("{location}.visible"),
+            self.errors,
+        )
+        .map(Some)
     }
 
     /// Checks a cell: its span, `default` if it declares none, is between 1 and `columns`.
@@ -520,6 +586,8 @@ impl FormChecker<'_> {
     ) -> Option<CheckedField> {
         let label_cell = self.cell(field.label_cell.as_ref(), 1, columns, location, "labelCell");
         let cell = self.cell(field.cell.as_ref(), 1, columns, location, "cell");
+        // Checked before the attribute, so that both errors are reported.
+        let visible = self.visible(field.visible.as_ref(), location);
         let Some(shown) = resolve_shown(self.model, self.class, &field.path) else {
             self.errors.push(ConfigError::UnknownField {
                 class: self.class_name(),
@@ -571,6 +639,7 @@ impl FormChecker<'_> {
             label: field.label.clone(),
             label_cell,
             cell,
+            visible: visible?,
         })
     }
 

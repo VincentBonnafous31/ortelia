@@ -42,8 +42,8 @@ pub use actions::ActionShortcut;
 pub use broker::{Event, EventKind};
 pub use form::{
     Banner, CalendarDay, CalendarViewModel, CellProblems, FieldCell, FieldKind, FieldValue,
-    FormCell, FormGrid, FormIntent, FormProblemSet, FormProblems, FormRef, LinkCell, LinkEntry,
-    LinkTarget, Resolution,
+    FormCell, FormGrid, FormIntent, FormLayout, FormProblemSet, FormProblems, FormRef, LinkCell,
+    LinkEntry, LinkTarget, Resolution,
 };
 pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};
@@ -894,6 +894,8 @@ impl AppState {
         for (source, event) in events {
             broker::publish(layout, broker, document.store(), &source, &event);
         }
+        // A form whose object or document changed since its last intent shows the right cells.
+        self.refresh_forms();
     }
 
     /// The first form view that waits for the answer of the dialog of the unapplied changes:
@@ -1150,8 +1152,26 @@ impl AppState {
     /// modified: only an intent changes the document.
     pub fn dispatch(&mut self, intent: Intent) {
         self.dispatch_one(intent);
+        self.refresh_forms();
         self.refresh_modified();
         self.refresh_validation();
+    }
+
+    /// Computes again which cells each form view shows, if its object, its working copy or the
+    /// document changed since: after each intent and at the beginning of each frame.
+    fn refresh_forms(&mut self) {
+        let Some(OpenedApp {
+            context, layout, ..
+        }) = &mut self.app
+        else {
+            return;
+        };
+        let document = context.document();
+        for view in layout.views_mut() {
+            if let ViewContent::Form(form) = &mut view.content {
+                form.refresh_if_stale(document);
+            }
+        }
     }
 
     fn dispatch_one(&mut self, intent: Intent) {

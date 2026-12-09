@@ -414,7 +414,15 @@ mod tests {
         let (field, group) = (&variants[0], &variants[1]);
         assert_eq!(
             keys(field),
-            ["_type_", "path", "widget", "label", "labelCell", "cell"]
+            [
+                "_type_",
+                "path",
+                "widget",
+                "label",
+                "labelCell",
+                "cell",
+                "visible"
+            ]
         );
         assert_eq!(field["required"], serde_json::json!(["_type_", "path"]));
         assert_eq!(
@@ -440,6 +448,49 @@ mod tests {
             ]
         );
         assert_eq!(keys(&definitions["CellDef"]), ["span", "newRow"]);
+    }
+
+    /// Scenario "Clé `visible` des quatre éléments": an optional condition, the polymorphic
+    /// definition of the conditions of the icon rules.
+    #[test]
+    fn visible_key_of_the_elements_of_a_form() {
+        let app = schema("app.schema.json");
+        let definitions = &app["definitions"];
+        let variants = definitions["Element"]["oneOf"].as_array().expect("oneOf");
+        assert_eq!(variants.len(), 4);
+        for variant in variants {
+            let visible = &variant["properties"]["visible"];
+            assert_eq!(
+                visible["anyOf"][0]["$ref"], "#/definitions/ConditionDef",
+                "{variant}"
+            );
+            let required = variant["required"].as_array().expect("required");
+            assert!(!required.iter().any(|key| key == "visible"), "{variant}");
+        }
+        let kinds: Vec<&str> = definitions["ConditionDef"]["oneOf"]
+            .as_array()
+            .expect("oneOf")
+            .iter()
+            .map(|variant| {
+                variant["properties"]["_type_"]["const"]
+                    .as_str()
+                    .expect("const")
+            })
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                "Compare",
+                "IsSet",
+                "CompareAttributes",
+                "InstanceOf",
+                "Unique",
+                "Cycle",
+                "And",
+                "Or",
+                "Not"
+            ]
+        );
     }
 
     /// Scenario "Libellé et arbre d'une présentation".
