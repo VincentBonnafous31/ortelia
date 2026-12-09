@@ -79,7 +79,7 @@ fn person_named_by_its_name() {
 }
 
 /// A model where `Employe` inherits from `Personne`.
-const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p",
+const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p",
     "classes": [
       { "name": "Racine", "references": [
           { "name": "employes", "type": "Employe", "upperBound": -1 } ] },

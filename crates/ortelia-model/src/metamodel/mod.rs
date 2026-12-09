@@ -117,15 +117,14 @@ pub const BASE_TYPES: [(&str, AttrType); 6] = [
     ("DateTime", AttrType::DateTime),
 ];
 
-/// The limits that a data type puts on the values of an attribute: those of the data type of the
-/// attribute and of every data type it derives from, merged at compilation.
+/// The limits that the data type of an attribute puts on its values (a data type derives from a
+/// base type only, so there is nothing to merge).
 ///
 /// Shared by `Arc` between the attributes of a same data type (a `std::shared_ptr<const Facets>`).
 #[derive(Debug, Clone, Default)]
 pub struct Facets {
-    /// Every pattern of the chain, compiled once: a text must contain a match of each.
-    patterns: Vec<regex::Regex>,
-    /// The strictest bounds of the chain.
+    /// The pattern of the data type, if any, compiled once: a text must contain a match of it.
+    pattern: Option<regex::Regex>,
     min: Option<f64>,
     max: Option<f64>,
     min_length: Option<i64>,
@@ -133,10 +132,9 @@ pub struct Facets {
 }
 
 impl Facets {
-    /// The patterns, as written in the model, from the data type of the attribute down to its
-    /// base type.
-    pub fn patterns(&self) -> impl Iterator<Item = &regex::Regex> {
-        self.patterns.iter()
+    /// The pattern, as written in the model.
+    pub fn pattern(&self) -> Option<&regex::Regex> {
+        self.pattern.as_ref()
     }
 
     pub fn min(&self) -> Option<f64> {
@@ -157,9 +155,9 @@ impl Facets {
         self.max_length
     }
 
-    /// `true` if the data types of the chain declare no facet at all.
+    /// `true` if the data type declares no facet at all.
     fn is_empty(&self) -> bool {
-        self.patterns.is_empty()
+        self.pattern.is_none()
             && self.min.is_none()
             && self.max.is_none()
             && self.min_length.is_none()
@@ -170,12 +168,8 @@ impl Facets {
 /// `Regex` has no `PartialEq`: two facets compare their patterns by their text.
 impl PartialEq for Facets {
     fn eq(&self, other: &Facets) -> bool {
-        self.patterns.len() == other.patterns.len()
-            && self
-                .patterns
-                .iter()
-                .zip(&other.patterns)
-                .all(|(a, b)| a.as_str() == b.as_str())
+        self.pattern.as_ref().map(regex::Regex::as_str)
+            == other.pattern.as_ref().map(regex::Regex::as_str)
             && self.min == other.min
             && self.max == other.max
             && self.min_length == other.min_length
@@ -192,7 +186,7 @@ pub struct Attribute {
     required: bool,
     unit: Option<String>,
     identifier: bool,
-    /// `None` for an attribute of a base type or of an enum, or of data types without facet.
+    /// `None` for an attribute of a base type or of an enum, or of a data type without facet.
     facets: Option<Arc<Facets>>,
 }
 
@@ -224,8 +218,8 @@ impl Attribute {
         self.identifier
     }
 
-    /// The facets of the data type of the attribute and of the data types it derives from;
-    /// `None` for a base type, an enum, or data types that declare no facet.
+    /// The facets of the data type of the attribute; `None` for a base type, an enum, or a data
+    /// type that declares no facet.
     pub fn facets(&self) -> Option<&Facets> {
         self.facets.as_deref()
     }
@@ -620,7 +614,7 @@ impl Model {
 }
 
 /// The version of the model file format that this code reads.
-pub const MODEL_FORMAT_VERSION: &str = "0.4";
+pub const MODEL_FORMAT_VERSION: &str = "0.5";
 
 /// The text of a model file, with the name that errors give it (usually its path).
 #[derive(Debug, Clone)]
@@ -701,8 +695,9 @@ pub enum ModelError {
         class: String,
         feature: String,
     },
-    /// The base types of a data type form a cycle.
-    DataTypeCycle { name: String },
+    /// The base type of a data type is not a base type: a data type, an enum, or an unknown
+    /// name.
+    DataTypeBase { name: String, base_type: String },
     /// A class declares an attribute or a reference whose name it already has, declared in
     /// `declared_in` (the class itself or one of its ancestors).
     DuplicateFeature {
@@ -795,9 +790,10 @@ impl fmt::Display for ModelError {
             } => {
                 write!(f, "`{class}.{feature}`: unknown type `{type_name}`")
             }
-            ModelError::DataTypeCycle { name } => {
-                write!(f, "data type `{name}`: its base types form a cycle")
-            }
+            ModelError::DataTypeBase { name, base_type } => write!(
+                f,
+                "data type `{name}`: its base type `{base_type}` is not a base type (String, Int, Float, Boolean, Date or DateTime)"
+            ),
             ModelError::DuplicateFeature {
                 name,
                 class,
@@ -912,8 +908,10 @@ impl ToUserMessage for ModelError {
                 .text("type_name", type_name)
                 .text("class", class)
                 .text("feature", feature),
-            ModelError::DataTypeCycle { name } => {
-                UserMessage::new("model-data-type-cycle").text("name", name)
+            ModelError::DataTypeBase { name, base_type } => {
+                UserMessage::new("model-data-type-base")
+                    .text("name", name)
+                    .text("base_type", base_type)
             }
             ModelError::DuplicateFeature {
                 name,
@@ -1024,13 +1022,13 @@ mod tests {
         }
     }
 
-    const FIRST: &str = r#"{ "formatVersion": "0.4", "packages": [ { "name": "a", "classes": [
+    const FIRST: &str = r#"{ "formatVersion": "0.5", "packages": [ { "name": "a", "classes": [
         { "name": "Base", "attributes": [ { "name": "code", "type": "String" } ] } ] } ] }"#;
 
     /// Scenario "Erreur de syntaxe".
     #[test]
     fn syntax_error_names_the_second_file() {
-        let second = "{ \"formatVersion\": \"0.4\", \"packages\": [\n  { \"name\": \"b\", \"classes\": [ { \"name\": \"X\"";
+        let second = "{ \"formatVersion\": \"0.5\", \"packages\": [\n  { \"name\": \"b\", \"classes\": [ { \"name\": \"X\"";
         let error = Model::load(&[named("a.model.json", FIRST), named("b.model.json", second)])
             .expect_err("truncated");
         assert_eq!(error.file.as_deref(), Some("b.model.json"));
@@ -1049,7 +1047,7 @@ mod tests {
     /// Scenario "Type inconnu dans le second fichier".
     #[test]
     fn compile_error_names_the_file_of_the_class() {
-        let second = r#"{ "formatVersion": "0.4", "packages": [ { "name": "b", "classes": [
+        let second = r#"{ "formatVersion": "0.5", "packages": [ { "name": "b", "classes": [
             { "name": "Station", "superClass": "Base",
               "attributes": [ { "name": "altitude", "type": "Entier" } ] } ] } ] }"#;
         let error = Model::load(&[named("a.model.json", FIRST), named("b.model.json", second)])
@@ -1070,38 +1068,34 @@ mod tests {
     }
 
     /// A duplicate is reported in the file of its second declaration, a duplicate literal in the
-    /// file of its enum, a cycle of data types in the file of a data type.
+    /// file of its enum, a data type whose base type is not a base type in its own file.
     #[test]
     fn other_errors_name_their_file() {
-        let duplicate = r#"{ "formatVersion": "0.4", "packages": [ { "name": "b", "classes": [
+        let duplicate = r#"{ "formatVersion": "0.5", "packages": [ { "name": "b", "classes": [
             { "name": "Base" } ] } ] }"#;
         let error = Model::load(&[named("a", FIRST), named("b", duplicate)]).expect_err("dup");
         assert_eq!(error.file.as_deref(), Some("b"));
-        let literal = r#"{ "formatVersion": "0.4", "packages": [ { "name": "b", "enums": [
+        let literal = r#"{ "formatVersion": "0.5", "packages": [ { "name": "b", "enums": [
             { "name": "E", "literals": [ { "name": "X" }, { "name": "X" } ] } ] } ] }"#;
         let error = Model::load(&[named("a", FIRST), named("b", literal)]).expect_err("literal");
         assert_eq!(error.file.as_deref(), Some("b"));
-        let cycle = r#"{ "formatVersion": "0.4", "packages": [ { "name": "b", "dataTypes": [
-            { "name": "X", "baseType": "Y" }, { "name": "Y", "baseType": "X" } ] } ] }"#;
-        let user = r#"{ "formatVersion": "0.4", "packages": [ { "name": "c", "classes": [
-            { "name": "C", "attributes": [ { "name": "x", "type": "X" } ] } ] } ] }"#;
-        let error = Model::load(&[named("a", FIRST), named("b", cycle), named("c", user)])
-            .expect_err("cycle");
-        assert_eq!(error.file.as_deref(), Some("b"));
-        // A data type that only leads to a cycle declared in another file: the error names a
-        // type of the cycle, in its file.
-        let lead = r#"{ "formatVersion": "0.4", "packages": [ { "name": "d", "dataTypes": [
+        // A data type derived from a data type of another file: the error is in the file of
+        // the derived type, even unused.
+        let base = r#"{ "formatVersion": "0.5", "packages": [ { "name": "b", "dataTypes": [
+            { "name": "X", "baseType": "String" } ] } ] }"#;
+        let derived = r#"{ "formatVersion": "0.5", "packages": [ { "name": "d", "dataTypes": [
             { "name": "W", "baseType": "X" } ] } ] }"#;
-        let user = user.replace(r#""type": "X""#, r#""type": "W""#);
-        let error = Model::load(&[named("d", lead), named("b", cycle), named("c", &user)])
-            .expect_err("cycle");
-        assert_eq!(error.file.as_deref(), Some("b"));
+        let error = Model::load(&[named("b", base), named("d", derived)]).expect_err("base type");
+        assert_eq!(error.file.as_deref(), Some("d"));
         assert_eq!(
             error.kind,
-            ModelLoadErrorKind::Compile(ModelError::DataTypeCycle { name: "X".into() })
+            ModelLoadErrorKind::Compile(ModelError::DataTypeBase {
+                name: "W".into(),
+                base_type: "X".into()
+            })
         );
         // An invalid pattern, in the file of its data type, even unused.
-        let pattern = r#"{ "formatVersion": "0.4", "packages": [ { "name": "e", "dataTypes": [
+        let pattern = r#"{ "formatVersion": "0.5", "packages": [ { "name": "e", "dataTypes": [
             { "name": "Code", "baseType": "String", "pattern": "[A-Z" } ] } ] }"#;
         let error = Model::load(&[named("a", FIRST), named("e", pattern)]).expect_err("pattern");
         assert_eq!(error.file.as_deref(), Some("e"));
@@ -1111,19 +1105,19 @@ mod tests {
     /// Scenario "Version inconnue".
     #[test]
     fn unknown_version_is_refused() {
-        let text = FIRST.replace("\"0.4\"", "\"0.3\"");
+        let text = FIRST.replace("\"0.5\"", "\"0.4\"");
         let error = Model::load(&[named("a.model.json", &text)]).expect_err("version");
         assert_eq!(
             error,
             ModelLoadError {
                 file: Some("a.model.json".into()),
                 kind: ModelLoadErrorKind::Version {
-                    found: "0.3".into()
+                    found: "0.4".into()
                 }
             }
         );
         let message = error.to_string();
-        for part in ["a.model.json", "0.4", "0.3"] {
+        for part in ["a.model.json", "0.5", "0.4"] {
             assert!(message.contains(part), "{part}: {message}");
         }
     }
@@ -1163,7 +1157,7 @@ mod tests {
     /// position of the literal.
     #[test]
     fn literal_written_as_a_text_is_refused() {
-        let text = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p", "enums": [
+        let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "enums": [
             { "name": "Qualite", "literals": ["BONNE", "DOUTEUSE"] } ] } ] }"#;
         let error = Model::load(&[named("a", text)]).expect_err("literal as a text");
         let ModelLoadErrorKind::Syntax(JsonError {

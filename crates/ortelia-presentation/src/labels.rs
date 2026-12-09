@@ -150,7 +150,7 @@ mod tests {
     use ortelia_model::metamodel::ModelFile;
 
     /// `Employe` inherits from `Personne`.
-    const MODEL: &str = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p",
+    const MODEL: &str = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p",
         "classes": [
           { "name": "Racine", "references": [
               { "name": "employes", "type": "Employe", "upperBound": -1 } ] },

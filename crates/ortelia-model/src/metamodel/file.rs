@@ -1,4 +1,4 @@
-//! The model file format (`*.model.json`, format 0.4), as read by serde.
+//! The model file format (`*.model.json`, format 0.5), as read by serde.
 //!
 //! These structs mirror the file one to one; `compile.rs` turns them into a [`Model`].
 //! `deny_unknown_fields` rejects a misspelt key (serde_json's error then names the key, with its
@@ -128,12 +128,14 @@ pub struct LiteralDef {
     pub name: String,
 }
 
-/// A data type derived from another type (`baseType`), whose facets restrict its values.
+/// A data type derived from a base type (`baseType`), whose facets restrict its values.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct DataTypeDef {
     pub name: String,
+    /// The name of a base type: `String`, `Int`, `Float`, `Boolean`, `Date` or `DateTime`. Not a
+    /// data type, nor an enum.
     pub base_type: String,
     #[serde(default)]
     pub pattern: Option<String>,
@@ -233,7 +235,7 @@ mod tests {
         let package = &file.packages[0];
         assert!(package.classes[0].references[0].containment);
         assert!(package.classes[1].references[0].containment);
-        let text = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p", "classes": [
+        let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "classes": [
             { "name": "A", "references": [
                 { "name": "r", "type": "A", "containment": false } ] } ] } ] }"#;
         let file = ModelFile::parse(text).expect("parse");
@@ -243,7 +245,7 @@ mod tests {
     /// Scenario "Clé `refersTo`": the key of format 0.2 is unknown.
     #[test]
     fn refers_to_is_rejected() {
-        let text = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p", "classes": [
+        let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "classes": [
             { "name": "A", "attributes": [
                 { "name": "a", "type": "String", "refersTo": "A" } ] } ] } ] }"#;
         let error = ModelFile::parse(text).expect_err("refersTo");
@@ -253,7 +255,7 @@ mod tests {
     /// Scenario "Clé inconnue dans un fichier de modèle".
     #[test]
     fn misspelt_key_is_rejected_and_named() {
-        let text = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p", "classes": [
+        let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "classes": [
             { "name": "A", "atributes": [] } ] } ] }"#;
         let error = ModelFile::parse(text).expect_err("unknown key");
         assert!(error.to_string().contains("atributes"), "{error}");
@@ -262,7 +264,7 @@ mod tests {
     /// Scenario "Énuméré avec un type de base".
     #[test]
     fn enum_with_a_base_type_is_rejected() {
-        let text = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p", "enums": [
+        let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "enums": [
             { "name": "E", "baseType": "String", "literals": [] } ] } ] }"#;
         let error = ModelFile::parse(text).expect_err("baseType");
         assert!(error.to_string().contains("`baseType`"), "{error}");
@@ -271,7 +273,7 @@ mod tests {
     /// The literals of an enum are objects, and optional.
     #[test]
     fn literals_are_objects() {
-        let text = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p", "enums": [
+        let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "enums": [
             { "name": "E", "literals": [ { "name": "A" }, { "name": "B" } ] },
             { "name": "Empty" } ] } ] }"#;
         let file = ModelFile::parse(text).expect("parse");
@@ -286,7 +288,7 @@ mod tests {
     fn severity_of_a_constraint() {
         let constraint = |severity: &str| {
             format!(
-                r#"{{ "formatVersion": "0.4", "packages": [ {{ "name": "p", "classes": [
+                r#"{{ "formatVersion": "0.5", "packages": [ {{ "name": "p", "classes": [
                 {{ "name": "A", "constraints": [
                     {{ "name": "c", "severity": "{severity}",
                        "condition": {{ "_type_": "IsSet", "path": "a" }} }} ] }} ] }} ] }}"#
@@ -308,7 +310,7 @@ mod tests {
     /// Scenario "Ancienne clé `expression`": the text expression of format 0.3 is refused.
     #[test]
     fn expression_is_rejected() {
-        let text = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p", "classes": [
+        let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "classes": [
             { "name": "A", "constraints": [ { "name": "c", "expression": "true",
                 "condition": { "_type_": "IsSet", "path": "a" } } ] } ] } ] }"#;
         let error = ModelFile::parse(text).expect_err("expression");
@@ -318,7 +320,7 @@ mod tests {
     /// Scenario "Contrainte sans condition".
     #[test]
     fn constraint_without_condition_is_rejected() {
-        let text = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p", "classes": [
+        let text = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "classes": [
             { "name": "A", "constraints": [ { "name": "c" } ] } ] } ] }"#;
         let error = ModelFile::parse(text).expect_err("condition");
         assert!(error.to_string().contains("condition"), "{error}");

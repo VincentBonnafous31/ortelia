@@ -209,7 +209,10 @@ pub fn samples() -> Vec<UserMessage> {
             class: text("Personne"),
             feature: text("age"),
         },
-        ModelError::DataTypeCycle { name: text("Code") },
+        ModelError::DataTypeBase {
+            name: text("CodeCourt"),
+            base_type: text("Code"),
+        },
         ModelError::DuplicateFeature {
             name: text("nom"),
             class: text("Employe"),

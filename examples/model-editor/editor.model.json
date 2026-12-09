@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.4",
+  "formatVersion": "0.5",
   "packages": [
     {
       "name": "editor",
@@ -16,10 +16,6 @@
           "references": [
             { "name": "types", "type": "BaseType", "upperBound": -1 }
           ]
-        },
-        {
-          "name": "BaseType",
-          "superClass": "Type"
         }
       ]
     }

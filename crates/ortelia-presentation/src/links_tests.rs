@@ -17,7 +17,7 @@ use ortelia_model::store::{LinkRef, ObjectId};
 use ortelia_model::validation::{Edits, Feature};
 use tempfile::TempDir;
 
-const MODEL: &str = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "references": [
         { "name": "types", "type": "Type", "upperBound": -1 },
         { "name": "items", "type": "Item", "upperBound": -1 },

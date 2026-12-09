@@ -445,7 +445,7 @@ fn super_class_chosen_then_emptied() {
     assert_eq!(link_value(&state, "Super-classe"), "");
 }
 
-/// Scenario "Type de base d'un type de donnée".
+/// Scenario "Type de base d'un type de donnée": the base types only, no enum, no data type.
 #[test]
 fn base_type_of_a_data_type() {
     let mut state = open_editor();
@@ -454,7 +454,42 @@ fn base_type_of_a_data_type() {
         list_value(&state, "Type de base").text,
         "Type de base : String"
     );
-    assert_eq!(list_entries(&state, "Type de base"), TYPES);
+    assert_eq!(list_entries(&state, "Type de base"), TYPES[2..]);
+}
+
+/// Scenario "Type de base d'un type de donnée écrit à la main": an enum named as the base type
+/// is not a base type, and the reference stays unresolved.
+#[test]
+fn base_type_written_by_hand() {
+    let dir = examples_copy();
+    let path = model_file(&dir);
+    let text = std::fs::read_to_string(&path).expect("read");
+    let edited = text.replace(
+        r#"{ "name": "TexteLong", "baseType": "String" }"#,
+        r#"{ "name": "TexteLong", "baseType": "SituationFamiliale" }"#,
+    );
+    assert_ne!(edited, text, "TexteLong not found");
+    std::fs::write(&path, edited).expect("write");
+    let state = open_editor_at(&dir.path().join("model-editor/app.json"));
+    let model = state.app.as_ref().expect("app").context.document().model();
+    let base_type = model
+        .class(model.class_id("DataType").expect("DataType"))
+        .reference("baseType")
+        .expect("baseType");
+    let [problem] = &problems(&state)[..] else {
+        panic!("{:?}", problems(&state))
+    };
+    assert_eq!(
+        problem.kind,
+        ortelia_model::validation::ProblemKind::Unresolved {
+            target: "BaseType".into(),
+            identifier: "SituationFamiliale".into()
+        }
+    );
+    assert_eq!(
+        problem.feature,
+        Some(ortelia_model::validation::Feature::Reference(base_type))
+    );
 }
 
 /// Scenarios "Types de base de l'éditeur" (`read-only-sources`) and "Type de base sélectionné",
@@ -527,7 +562,7 @@ fn root_selected() {
     select(&mut state, "Modèle");
     let shown = form(&state, FORM);
     assert!(shown.editable());
-    assert_eq!(value(&state, "Version du format"), text("0.4"));
+    assert_eq!(value(&state, "Version du format"), text("0.5"));
     assert!(!shown.field_editable(field(&state, "Version du format")));
 }
 

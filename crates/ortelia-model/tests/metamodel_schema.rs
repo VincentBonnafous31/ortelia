@@ -2,7 +2,8 @@
 //! schéma des fichiers de modèle"): the metamodel described with itself
 //! (`examples/model-editor/metamodel.model.json`) must accept exactly the keys of the model file
 //! format, as described by its generated JSON Schema (`schemas/model.schema.json`). The classes
-//! of the editor (`editor.model.json`) describe no key of the format: they are not compared.
+//! that describe no key of the format, `BaseType` in the metamodel and those of the editor
+//! (`editor.model.json`), are paired with no definition of the schema: they are not compared.
 //!
 //! The versioned schema is read rather than generated: schemars is only built for `xtask`, and
 //! `cargo xtask gen-schemas --check` already guarantees that the file matches the serde types.

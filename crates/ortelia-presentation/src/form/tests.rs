@@ -193,7 +193,7 @@ fn form_of_the_directory() {
 /// The model and the `app.json` of an application where `Employe` inherits from `Personne`,
 /// whose window shows the form of `Employe`; `presentations` is given as JSON.
 fn inherited(presentations: &str) -> TempDir {
-    let model = r#"{ "formatVersion": "0.4", "packages": [ { "name": "p", "classes": [
+    let model = r#"{ "formatVersion": "0.5", "packages": [ { "name": "p", "classes": [
         { "name": "Racine", "references": [
             { "name": "employes", "type": "Employe", "upperBound": -1 } ] },
         { "name": "Personne", "attributes": [

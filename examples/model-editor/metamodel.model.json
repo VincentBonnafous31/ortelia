@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.4",
+  "formatVersion": "0.5",
   "packages": [
     {
       "name": "ortelia",
@@ -7,7 +7,7 @@
         {
           "name": "Model",
           "attributes": [
-            { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.4" }
+            { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.5" }
           ],
           "references": [
             { "name": "packages", "type": "Package", "upperBound": -1 }
@@ -140,7 +140,7 @@
             { "name": "maxLength", "type": "Int" }
           ],
           "references": [
-            { "name": "baseType", "type": "Type", "lowerBound": 1, "containment": false }
+            { "name": "baseType", "type": "BaseType", "lowerBound": 1, "containment": false }
           ]
         },
         {
@@ -155,6 +155,10 @@
           "attributes": [
             { "name": "name", "type": "Identifier", "lowerBound": 1, "identifier": true }
           ]
+        },
+        {
+          "name": "BaseType",
+          "superClass": "Type"
         },
         {
           "name": "Constraint",
