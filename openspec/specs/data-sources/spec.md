@@ -22,7 +22,7 @@ Une branche vidée (source sans `file`, ou Nouveau) SHALL ne contenir aucun obje
 
 #### Scenario: Modèle vide de l'éditeur
 - **WHEN** une copie de l'éditeur de modèles dont la source `modele` n'a pas de `file` est ouverte
-- **THEN** la branche `/model` contient un objet `Model` de `formatVersion` `0.4`, sans package
+- **THEN** la branche `/model` contient un objet `Model` de `formatVersion` `0.5`, sans package
 
 ### Requirement: Source modifiée
 Une source chargée SHALL être modifiée dès qu'une transaction touche sa branche après sa lecture, son dernier enregistrement ou sa dernière remise à vide, et jusqu'à son prochain enregistrement, sa relecture ou sa remise à vide. Une source en échec ou en lecture seule SHALL NOT être modifiée.
@@ -73,7 +73,7 @@ Sans clé `source`, la source d'une action SHALL être celle dont la branche con
 
 #### Scenario: Nouveau modèle
 - **WHEN** dans l'éditeur de modèles, on choisit Nouveau modèle
-- **THEN** l'arbre montre sous l'espace de travail un modèle vide, de `formatVersion` `0.4`, la source `modele` n'a pas d'emplacement, et l'éditeur n'a pas de modification non enregistrée
+- **THEN** l'arbre montre sous l'espace de travail un modèle vide, de `formatVersion` `0.5`, la source `modele` n'a pas d'emplacement, et l'éditeur n'a pas de modification non enregistrée
 
 ### Requirement: Ouvrir une source
 `OpenSource` SHALL demander un fichier à ouvrir (voir `file-chooser`), filtré par l'extension du format de la source, en partant du dossier de son emplacement. Le fichier choisi SHALL être lu à part. Si la lecture réussit, il SHALL remplacer le contenu de la branche en une transaction, devenir l'emplacement de la source, qui est chargée et non modifiée. L'annulation de la boîte ne change rien.

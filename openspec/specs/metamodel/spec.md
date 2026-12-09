@@ -7,7 +7,7 @@ Décrire les données d'une application par un modèle lu à l'exécution (packa
 ## Requirements
 
 ### Requirement: Lecture des fichiers de modèle
-Le système SHALL lire un modèle depuis un ou plusieurs fichiers `*.model.json` au format 0.4 : packages, éventuellement imbriqués, contenant des classes, des énumérés et des types de données. Une classe déclare ses attributs (`attributes`), ses références (`references`), de contenance ou non (voir « Références non contenantes »), et ses contraintes (`constraints`, voir `model-constraints`). Un fichier mal formé, ou qui contient une clé inconnue, MUST être refusé avec une erreur qui le dit.
+Le système SHALL lire un modèle depuis un ou plusieurs fichiers `*.model.json` au format 0.5 : packages, éventuellement imbriqués, contenant des classes, des énumérés et des types de données. Une classe déclare ses attributs (`attributes`), ses références (`references`), de contenance ou non (voir « Références non contenantes »), et ses contraintes (`constraints`, voir `model-constraints`). Un fichier mal formé, ou qui contient une clé inconnue, MUST être refusé avec une erreur qui le dit.
 
 #### Scenario: Modèle de l'annuaire
 - **WHEN** le système lit `examples/annuaire/annuaire.model.json`
@@ -37,7 +37,7 @@ Le métamodèle SHALL fournir les types de base `String`, `Int` (entier signé d
 - **THEN** la compilation échoue avec une erreur qui cite le type `Entier` et l'attribut concerné
 
 ### Requirement: Énumérés et types dérivés
-Un énuméré SHALL déclarer une liste ordonnée de littéraux, chacun un objet qui porte son nom (`name`), et un attribut de ce type prend l'un de ces littéraux pour valeur. Un énuméré n'a pas de type de base : la clé `baseType` y est inconnue. Un type de données déclaré avec un type de base (`baseType`, obligatoire) SHALL être stocké comme ce type de base.
+Un énuméré SHALL déclarer une liste ordonnée de littéraux, chacun un objet qui porte son nom (`name`), et un attribut de ce type prend l'un de ces littéraux pour valeur. Un énuméré n'a pas de type de base : la clé `baseType` y est inconnue. Un type de données SHALL déclarer un type de base (`baseType`, obligatoire), qui MUST être l'un des types de base (`String`, `Int`, `Float`, `Boolean`, `Date`, `DateTime`), et un attribut de ce type de données SHALL être stocké comme ce type de base. Un type de base qui est un type de données, un énuméré, ou un nom inconnu MUST faire échouer la compilation, avec une erreur qui cite le type de données, le nom de son type de base et le fichier qui le déclare, même si aucun attribut n'utilise ce type de données.
 
 #### Scenario: Littéraux d'un énuméré
 - **WHEN** un modèle déclare l'énuméré `Qualite` avec les littéraux `[{ "name": "BONNE" }, { "name": "DOUTEUSE" }, { "name": "FAUSSE" }]`
@@ -54,6 +54,18 @@ Un énuméré SHALL déclarer une liste ordonnée de littéraux, chacun un objet
 #### Scenario: Type dérivé d'un type de base
 - **WHEN** un modèle déclare le type de données `Identifier` de type de base `String`, et un attribut de type `Identifier`
 - **THEN** cet attribut est stocké comme un `String`
+
+#### Scenario: Type dérivé d'un type de données
+- **WHEN** un modèle déclare le type de données `Code`, de type de base `String`, et le type de données `CodeCourt`, de type de base `Code`
+- **THEN** la compilation échoue avec une erreur qui cite `CodeCourt`, `Code` et le fichier du modèle
+
+#### Scenario: Type dérivé d'un énuméré
+- **WHEN** un modèle déclare l'énuméré `Qualite` et le type de données `QualiteMesuree`, de type de base `Qualite`
+- **THEN** la compilation échoue avec une erreur qui cite `QualiteMesuree` et `Qualite`
+
+#### Scenario: Type de base inconnu d'un type inutilisé
+- **WHEN** un modèle déclare le type de données `Code`, de type de base `Texte`, qu'aucun attribut n'utilise
+- **THEN** la compilation échoue avec une erreur qui cite `Code` et `Texte`
 
 ### Requirement: Héritage simple
 Une classe SHALL pouvoir déclarer une super-classe (`superClass`) au plus ; elle hérite alors de tous les attributs et de toutes les références de ses ancêtres. Une classe déclarée abstraite (`abstract`) MUST NOT être instanciable. Une super-classe introuvable ou un cycle d'héritage MUST faire échouer la compilation.
@@ -115,11 +127,11 @@ Une erreur de lecture d'un fichier de modèle SHALL citer ce fichier, avec la li
 - **THEN** la compilation échoue avec une erreur qui cite le second fichier, la classe, l'attribut et le type `Entier`
 
 ### Requirement: Version du format des fichiers de modèle
-La valeur de `formatVersion` d'un fichier de modèle MUST être `0.4`. Une autre version MUST être refusée, avec une erreur qui cite le fichier, la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` d'un fichier de modèle MUST être `0.5`. Une autre version MUST être refusée, avec une erreur qui cite le fichier, la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Version inconnue
-- **WHEN** un fichier de modèle déclare `"formatVersion": "0.3"`
-- **THEN** la lecture échoue avec une erreur qui cite le fichier, `0.3` et `0.4`
+- **WHEN** un fichier de modèle déclare `"formatVersion": "0.4"`
+- **THEN** la lecture échoue avec une erreur qui cite le fichier, `0.4` et `0.5`
 
 ### Requirement: Bornes cohérentes
 La borne inférieure (`lowerBound`) d'un attribut MUST valoir 0 ou 1 : à 1, l'attribut est obligatoire. Pour une référence, la borne inférieure MUST être positive ou nulle, la borne supérieure (`upperBound`) MUST valoir -1 (sans limite) ou au moins 1, et la borne inférieure MUST NOT dépasser une borne supérieure limitée. Sinon, la compilation échoue avec une erreur qui cite la classe, l'attribut ou la référence, et les bornes.
@@ -163,11 +175,11 @@ La sévérité d'une contrainte d'une classe (`severity`) SHALL valoir `ERROR`, 
 - **THEN** le modèle compilé lui donne la sévérité `ERROR`
 
 ### Requirement: Métamodèle décrit avec lui-même
-Le fichier `examples/model-editor/metamodel.model.json` SHALL décrire le format des fichiers de modèle avec ce même format, et se compiler. Sa racine est la classe `Model`. Il MUST accepter exactement ce que le format accepte : chaque clé d'un fichier de modèle y est un attribut ou une référence de la classe de l'objet, obligatoire là où la clé l'est. Une clé dont la valeur désigne un autre objet du modèle par son nom (super-classe, type d'un attribut ou d'une référence, type de base d'un type de donnée) y est une référence non contenante. Le fichier `examples/model-editor/editor.model.json`, propre à l'éditeur, SHALL déclarer, en plus, les classes qui ne décrivent aucun fichier de modèle : la racine de l'éditeur, `Workspace`, et le type de base, `BaseType`.
+Le fichier `examples/model-editor/metamodel.model.json` SHALL décrire le format des fichiers de modèle avec ce même format, et se compiler. Sa racine est la classe `Model`. Il MUST accepter exactement ce que le format accepte : chaque clé d'un fichier de modèle y est un attribut ou une référence de la classe de l'objet, obligatoire là où la clé l'est. Une clé dont la valeur désigne un autre objet du modèle par son nom (super-classe, type d'un attribut ou d'une référence, type de base d'un type de donnée) y est une référence non contenante. Il SHALL déclarer aussi la classe `BaseType`, qui hérite de `Type` et ne décrit aucune clé d'un fichier de modèle : un type de base, prédéfini, que le type de base d'un type de donnée désigne. Le fichier `examples/model-editor/editor.model.json`, propre à l'éditeur, SHALL déclarer, en plus, les classes qui ne décrivent aucun fichier de modèle et ne servent qu'à l'éditeur : sa racine, `Workspace`, et le groupe des types de base, `BaseTypes`.
 
 #### Scenario: Compilation du métamodèle
 - **WHEN** le système compile `examples/model-editor/metamodel.model.json`
-- **THEN** la compilation réussit, et le modèle contient les classes `Model`, `Package`, `Class`, `Feature`, `Attribute`, `Reference`, `Type`, `DataType`, `Enum`, `EnumLiteral` et `Constraint`, dont `Feature` et `Type` abstraites
+- **THEN** la compilation réussit, et le modèle contient les classes `Model`, `Package`, `Class`, `Feature`, `Attribute`, `Reference`, `Type`, `DataType`, `Enum`, `EnumLiteral`, `BaseType` et `Constraint`, dont `Feature` et `Type` abstraites, et `BaseType` concrète, qui hérite de `Type`
 
 #### Scenario: Littéraux contenus par leur énuméré
 - **WHEN** on examine la classe `Enum` du métamodèle compilé
@@ -175,11 +187,11 @@ Le fichier `examples/model-editor/metamodel.model.json` SHALL décrire le format
 
 #### Scenario: Références par nom
 - **WHEN** on examine le métamodèle compilé
-- **THEN** `Class.superClass` est une référence non contenante simple vers `Class`, `Attribute.type` une référence non contenante obligatoire vers `Type`, `Reference.type` une référence non contenante obligatoire vers `Class`, `DataType.baseType` une référence non contenante obligatoire vers `Type`, `Reference` a l'attribut booléen `containment`, et `Attribute` n'a plus d'attribut `refersTo`
+- **THEN** `Class.superClass` est une référence non contenante simple vers `Class`, `Attribute.type` une référence non contenante obligatoire vers `Type`, `Reference.type` une référence non contenante obligatoire vers `Class`, `DataType.baseType` une référence non contenante obligatoire vers `BaseType`, `Reference` a l'attribut booléen `containment`, et `Attribute` n'a plus d'attribut `refersTo`
 
 #### Scenario: Classes de l'éditeur
 - **WHEN** le système compile `metamodel.model.json` et `editor.model.json` ensemble
-- **THEN** la compilation réussit ; `Workspace` a la référence de contenance simple `model` vers `Model` et la référence de contenance simple `baseTypes` vers `BaseTypes`, qui a la référence de contenance multiple `types` vers `BaseType` ; `BaseType` hérite de `Type`
+- **THEN** la compilation réussit ; `Workspace` a la référence de contenance simple `model` vers `Model` et la référence de contenance simple `baseTypes` vers `BaseTypes`, qui a la référence de contenance multiple `types` vers la classe `BaseType` du métamodèle ; `editor.model.json` ne déclare pas de classe `BaseType`
 
 ### Requirement: Fichiers de modèle lus comme des données
 Un fichier de modèle valide SHALL pouvoir être lu comme les données d'une application dont le modèle est le métamodèle avec les classes de l'éditeur, de racine `Workspace`, avec une source de cible `/model` pour le fichier et la source des types de base, `examples/model-editor/base-types.json`, de cible `/baseTypes/types`. Il MUST s'ouvrir sans problème de validation : chaque nom de classe, de type de base, de type de donnée ou d'énuméré qu'il cite est résolu, et chaque nom respecte le motif `Identifier`. Enregistré, puis relu, il MUST donner les mêmes objets, des mêmes classes, avec les mêmes valeurs et les mêmes cibles de références, dans le même ordre ; le modèle compilé depuis le fichier réécrit MUST être le même que depuis l'original. Une seconde écriture MUST donner exactement les mêmes octets que la première.
@@ -220,15 +232,19 @@ Une référence SHALL déclarer si elle contient ses objets (`containment`, `tru
 - **THEN** la lecture échoue avec une erreur qui cite la clé `refersTo`
 
 ### Requirement: Facettes des types de donnée
-Le modèle compilé SHALL donner, pour chaque attribut d'un type de donnée déclaré, les facettes de ce type et des types dont il dérive : motifs (`pattern`), `min`, `max`, `minLength` et `maxLength`. Un attribut d'un type de base ou d'un énuméré n'a pas de facette. Un motif qui n'est pas une expression régulière valide SHALL faire échouer la compilation, avec une erreur qui cite le type de donnée et son fichier.
+Le modèle compilé SHALL donner, pour chaque attribut d'un type de donnée déclaré, les facettes de ce type : motif (`pattern`), `min`, `max`, `minLength` et `maxLength`. Un attribut d'un type de base ou d'un énuméré n'a pas de facette. Un motif qui n'est pas une expression régulière valide SHALL faire échouer la compilation, avec une erreur qui cite le type de donnée et son fichier.
 
 #### Scenario: Facette du type Identifier
 - **WHEN** on compile le métamodèle, dont le type de donnée `Identifier` déclare le motif `^[A-Za-z_][A-Za-z0-9_]*$`
 - **THEN** l'attribut `name` de `Class` a ce motif pour facette, et reste stocké comme un `String`
 
+#### Scenario: Facettes d'un type de donnée
+- **WHEN** le type `Code` (de type de base `String`) déclare `minLength` 2 et `maxLength` 4, et le type `Note` (de type de base `Int`) déclare `min` 0 et `max` 20
+- **THEN** un attribut de type `Code` a les facettes `minLength` 2 et `maxLength` 4, et un attribut de type `Note` les facettes `min` 0 et `max` 20
+
 #### Scenario: Facettes d'un type dérivé d'un type dérivé
 - **WHEN** le type `Code` (de type de base `String`) déclare `minLength` 2, et le type `CodeCourt` (de type de base `Code`) déclare `maxLength` 3
-- **THEN** un attribut de type `CodeCourt` a les facettes `minLength` 2 et `maxLength` 3
+- **THEN** la compilation échoue sur `CodeCourt` (voir « Énumérés et types dérivés ») : aucune facette n'est fusionnée le long d'une chaîne de types de donnée
 
 #### Scenario: Attribut d'un type de base
 - **WHEN** on compile le modèle de l'annuaire

@@ -125,7 +125,7 @@ Le formulaire de l'éditeur SHALL montrer dans son bandeau l'icône et le libell
 - **THEN** le bandeau du formulaire a l'icône `reference` décorée de `multiple`, et le libellé `Référence personnes : Personne`
 
 ### Requirement: Types de base de l'éditeur
-L'éditeur SHALL fournir les types de base `String`, `Int`, `Float`, `Boolean`, `Date` et `DateTime` comme des objets `BaseType`, dans cet ordre, lus de `examples/model-editor/base-types.json` par la source en lecture seule `types-de-base`. Le type d'un attribut et le type de base d'un type de donnée désignent ainsi un type de base, un type de donnée ou un énuméré du modèle.
+L'éditeur SHALL fournir les types de base `String`, `Int`, `Float`, `Boolean`, `Date` et `DateTime` comme des objets de la classe `BaseType` du métamodèle, dans cet ordre, lus de `examples/model-editor/base-types.json` par la source en lecture seule `types-de-base`. Le type d'un attribut désigne ainsi un type de base, un type de donnée ou un énuméré du modèle ; le type de base d'un type de donnée, un type de base seulement.
 
 #### Scenario: Types de base dans l'arbre
 - **WHEN** on ouvre `examples/model-editor`
@@ -134,6 +134,10 @@ L'éditeur SHALL fournir les types de base `String`, `Int`, `Float`, `Boolean`, 
 #### Scenario: Type d'un attribut
 - **WHEN** on ouvre `examples/model-editor`, et que l'on lit la référence `type` de l'attribut `taille` de `Personne`
 - **THEN** elle désigne le type de base `Float`
+
+#### Scenario: Type de base d'un type de donnée écrit à la main
+- **WHEN** on ouvre une copie de `examples` où le type de donnée `TexteLong` de `annuaire.model.json` a pour type de base l'énuméré `SituationFamiliale`
+- **THEN** l'éditeur s'ouvre, et la validation donne un problème de référence non résolue sur la référence `baseType` de `TexteLong`
 
 ### Requirement: Renommage suivi à l'enregistrement
 Renommer dans l'éditeur un objet désigné par d'autres (une classe, un type de donnée, un énuméré) SHALL mettre à jour, dans les libellés et dans le fichier enregistré, toutes les références qui le désignent.
@@ -147,7 +151,7 @@ Renommer dans l'éditeur un objet désigné par d'autres (une classe, un type de
 - **THEN** dans le fichier de modèle enregistré, l'attribut `situation` de `Personne` a `"type": "Situation"`
 
 ### Requirement: Références choisies dans l'éditeur
-Dans l'éditeur, la super-classe d'une classe, le type d'un attribut, le type d'une référence et le type de base d'un type de donnée SHALL se choisir dans une liste, sans changer `examples/model-editor/app.json`, et le choix appliqué SHALL être écrit dans le fichier de modèle enregistré.
+Dans l'éditeur, la super-classe d'une classe, le type d'un attribut, le type d'une référence et le type de base d'un type de donnée SHALL se choisir dans une liste, sans changer `examples/model-editor/app.json`, et le choix appliqué SHALL être écrit dans le fichier de modèle enregistré. La liste du type de base d'un type de donnée SHALL ne proposer que les types de base.
 
 #### Scenario: Type d'un attribut enregistré
 - **WHEN** sur une copie de `examples` dans un dossier temporaire, on sélectionne l'attribut `taille` de `Personne`, choisit `Type de base : Int` dans la liste `Type`, applique, puis enregistre
@@ -155,7 +159,7 @@ Dans l'éditeur, la super-classe d'une classe, le type d'un attribut, le type d'
 
 #### Scenario: Type de base d'un type de donnée
 - **WHEN** on sélectionne `Type de donnée : TexteLong`, et que l'on ouvre la liste `Type de base`
-- **THEN** elle montre `Type de base : String`, et propose sans entrée vide `Énuméré : SituationFamiliale`, `Type de donnée : TexteLong` puis les six types de base
+- **THEN** elle montre `Type de base : String`, et propose sans entrée vide les six types de base seulement, de `Type de base : String` à `Type de base : DateTime`, sans énuméré ni type de donnée
 
 ### Requirement: Suppression d'un objet utilisé dans l'éditeur
 Dans l'éditeur, supprimer un objet désigné par d'autres (une classe, un énuméré, un type de donnée) SHALL ouvrir une boîte qui nomme les références qui le désignent et laisse le choix entre les vider, les garder non résolues avec leur identifiant, ou annuler, sans changer `examples/model-editor/app.json`. Le choix appliqué SHALL être écrit dans le fichier de modèle enregistré.
@@ -260,4 +264,4 @@ Dans l'éditeur, un modèle commencé par Nouveau modèle, complété par les ac
 
 #### Scenario: Modèle neuf enregistré
 - **WHEN** dans l'éditeur, on choisit Nouveau modèle, crée un package `essai` puis une classe `Chose` concrète, nomme les deux, puis Enregistrer sous… dans un dossier temporaire
-- **THEN** le fichier écrit se compile comme modèle, avec le format `0.4`, le package `essai` et la classe `Chose`
+- **THEN** le fichier écrit se compile comme modèle, avec le format `0.5`, le package `essai` et la classe `Chose`
