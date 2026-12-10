@@ -15,7 +15,7 @@
 use std::collections::HashSet;
 
 use ortelia_config::{
-    CheckedAction, CheckedActionKind, CheckedApp, Shortcut, ShortcutKey, Shown, SourceOp,
+    CheckedAction, CheckedActionKind, CheckedApp, SetId, Shortcut, ShortcutKey, Shown, SourceOp,
 };
 use ortelia_model::metamodel::{ClassId, RefId};
 use ortelia_model::store::{ObjectId, Position, Store};
@@ -203,7 +203,7 @@ pub(crate) fn target(
                 // The object that holds the list, whatever the selection.
                 ActionScope::Table { data } => {
                     let (&last, path) = data.split_last()?;
-                    let parent = object_at_path(document, path)?;
+                    let parent = object_at_path(document.store(), path)?;
                     (last == reference).then_some(parent)?
                 }
                 // The object selected, alone.
@@ -453,8 +453,11 @@ impl AppState {
     /// its toolbar or its context menu, submenus included, those with more modifiers first: an
     /// interface that ignores the extra modifiers (Ctrl+Shift+N taken for Ctrl+N) reads the most
     /// precise ones first. Those of the actions of the window act everywhere: see
-    /// [`AppState::window_shortcuts`].
+    /// [`AppState::window_shortcuts`]. None while a dialog is shown.
     pub fn shortcuts(&self, view: &str) -> Vec<ActionShortcut<'_>> {
+        if self.dialog_shown() {
+            return Vec::new();
+        }
         let Some((app, actions)) = self.view_actions(view, None) else {
             return Vec::new();
         };
@@ -675,7 +678,7 @@ impl AppState {
         }
         classes.sort();
         classes.dedup();
-        let labels = ObjectLabels::new(checked, model, classes, &mut lookup);
+        let labels = ObjectLabels::new(checked, model, SetId::DEFAULT, classes, &mut lookup);
 
         let content = has_content(store, &pending.objects);
         let question = match pending.objects[..] {

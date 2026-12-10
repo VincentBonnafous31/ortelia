@@ -2,7 +2,7 @@
 //! « Décorations d'une icône »), on the directory and on the model editor with sections written
 //! by the tests.
 
-use ortelia_config::{AppFile, CheckedApp, Corner, IconId};
+use ortelia_config::{AppFile, CheckedApp, Corner, IconId, SetId};
 use ortelia_model::metamodel::{AttrId, Model};
 use ortelia_model::store::{ObjectId, Position, Store};
 use ortelia_model::value::Value;
@@ -32,7 +32,7 @@ fn icons_of(app: &CheckedApp, store: &Store, classes: &[&str]) -> ObjectIcons {
         .iter()
         .map(|c| model.class_id(c).expect("class"))
         .collect();
-    ObjectIcons::new(app, model, &classes)
+    ObjectIcons::new(app, model, SetId::DEFAULT, &classes)
 }
 
 /// Scenarios "Icône par défaut" and "Classe sans section", on the directory.

@@ -131,14 +131,19 @@ impl TreeView {
         let children: Vec<Vec<RefId>> = model
             .classes()
             .iter()
-            .map(|class| app.tree_children(model, class.id()))
+            .map(|class| app.tree_children(model, view.set, class.id()))
             .collect();
-        let classes = shown_classes(model, view.class, &children);
+        let classes = reachable_classes(model, [view.class], |class| {
+            let refs = &children[class.index()];
+            refs.iter()
+                .map(|&r| (model.reference(r).target(), true))
+                .collect()
+        });
         TreeView {
             id: view.id.clone(),
             data: view.data.clone(),
-            icons: ObjectIcons::new(app, model, &classes),
-            labels: ObjectLabels::new(app, model, classes, lookup),
+            icons: ObjectIcons::new(app, model, view.set, &classes),
+            labels: ObjectLabels::new(app, model, view.set, classes, lookup),
             children,
             expand_levels: view.expand_levels,
             expanded: HashSet::new(),
@@ -176,7 +181,7 @@ impl TreeView {
         let mut event = None;
         if self.revision != Some(document.revision()) {
             self.revision = Some(document.revision());
-            self.start = object_at_path(document, &self.data);
+            self.start = object_at_path(document.store(), &self.data);
             self.expanded.retain(|&obj| store.is_alive(obj));
             if let Some(start) = self.start
                 && self.unfolded_start != Some(start)
@@ -525,29 +530,61 @@ fn is_below(store: &Store, obj: ObjectId, ancestor: ObjectId) -> bool {
     false
 }
 
-/// The concrete classes whose objects a tree that starts from an object of `start` can show:
-/// from `start`, the types of the child references of each class reached, with all their
-/// subclasses. Computed on the model, not on the data.
-fn shown_classes(model: &Model, start: ClassId, children: &[Vec<RefId>]) -> Vec<ClassId> {
-    // The classes reached, in the order found, and those to look at.
+/// The concrete classes whose objects a tree can show, in the order found: from the classes of
+/// `starts`, the classes that `targets` gives for each class reached, with all their
+/// subclasses. Computed on the model, not on the data; shared by the tree of a view and the
+/// tree of a choice dialog.
+///
+/// `targets(class)` gives the classes the children of an object of `class` reach, each with
+/// `false` if they are put in line: such an object has no row, but its own children do.
+pub(crate) fn reachable_classes(
+    model: &Model,
+    starts: impl IntoIterator<Item = ClassId>,
+    targets: impl Fn(ClassId) -> Vec<(ClassId, bool)>,
+) -> Vec<ClassId> {
+    let count = model.classes().len();
+    // The classes with rows, in the order found; and by class, whether its children were looked
+    // at and whether it has rows.
     let mut reached: Vec<ClassId> = Vec::new();
-    let mut pending: Vec<ClassId> = vec![start];
-    while let Some(declared) = pending.pop() {
+    let mut walked = vec![false; count];
+    let mut shown = vec![false; count];
+    let mut pending: Vec<(ClassId, bool)> = starts.into_iter().map(|c| (c, true)).collect();
+    while let Some((declared, has_rows)) = pending.pop() {
         // The declared type, and every class that inherits from it, in the order of the model.
         for class in model.classes().iter().map(|c| c.id()) {
-            if !model.is_subclass_of(class, declared) || reached.contains(&class) {
+            if !model.is_subclass_of(class, declared) {
                 continue;
             }
-            reached.push(class);
-            pending.extend(
-                children[class.index()]
-                    .iter()
-                    .map(|&r| model.reference(r).target()),
-            );
+            if has_rows && !shown[class.index()] {
+                shown[class.index()] = true;
+                reached.push(class);
+            }
+            if !walked[class.index()] {
+                walked[class.index()] = true;
+                pending.extend(targets(class));
+            }
         }
     }
     reached.retain(|&class| !model.class(class).is_abstract());
     reached
+}
+
+/// A row of a tree as the interface draws it, shared by the tree of a view and the tree of the
+/// choice dialog: the indent of its depth, its triangle, its icon and its mark, its label, and
+/// whether it is highlighted.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NodeView {
+    /// 0 for the start object.
+    pub depth: u32,
+    /// `true` if the node has children: it shows a triangle.
+    pub expandable: bool,
+    /// `true` if the node is unfolded: its children follow it.
+    pub expanded: bool,
+    pub icon: Option<ObjectIcon>,
+    /// The most severe problem of its branch, painted on its icon.
+    pub marked: Option<Severity>,
+    pub label: String,
+    pub selected: bool,
 }
 
 /// A tree, as the user interface reads it: the state of the tree and the store of its values.
@@ -639,6 +676,21 @@ impl<'a> TreeRef<'a> {
     pub fn icon(&self, row: usize) -> Option<ObjectIcon> {
         let r = self.tree.rows.get(row)?;
         self.tree.icons.icon(self.store, r.obj)
+    }
+
+    /// The row `row` as the interface draws it, its label and icon computed now; `None` past
+    /// the last row.
+    pub fn node(&self, row: usize) -> Option<NodeView> {
+        self.tree.rows.get(row)?;
+        Some(NodeView {
+            depth: self.depth(row),
+            expandable: self.expandable(row),
+            expanded: self.expanded(row),
+            icon: self.icon(row),
+            marked: self.marked(row),
+            label: self.label(row),
+            selected: self.is_selected(row),
+        })
     }
 
     /// The object of the row `row`; `None` past the last row.

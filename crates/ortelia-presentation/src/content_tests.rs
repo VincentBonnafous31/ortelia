@@ -219,6 +219,27 @@ fn type_in_row(state: &mut AppState, row: &RowLine, label: &str, text: &str) {
     }
 }
 
+/// Gives the path `text` to the field `label` of `row`, as its choice dialog would: a path
+/// cannot be typed in the editor.
+fn choose_path(state: &mut AppState, row: &RowLine, label: &str, text: &str) {
+    let intent = {
+        let shown = form(state, FORM);
+        let cell = content_cell(state);
+        let scoped = shown.row(&cell, row);
+        let row_form = shown.row_form(row.class).expect("a row form");
+        let field = row_form
+            .fields
+            .iter()
+            .find_map(|f| match &f.cell {
+                FormCell::Widget(widget) if f.label == label => Some(widget),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("no field {label}"));
+        scoped.chosen_intent(field, text.to_owned())
+    };
+    run(state, intent);
+}
+
 /// The editor on the metamodel, with the constraint `bornes` of `Feature` selected.
 fn bornes() -> (TempDir, AppState) {
     let (dir, mut state) = metamodel_in_the_editor();
@@ -371,7 +392,7 @@ const FIXED: &str = r#"[ { "name": "f", "members": [ { "name": "a" }, { "name": 
 /// The application: the tree `arbre` from the root, and the form `proprietes` of `Group`, whose
 /// declared form shows the content field `field`.
 fn groups_app(field: &str) -> TempDir {
-    let app = json!({ "formatVersion": "0.20", "id": "t", "name": "T", "languages": ["fr"],
+    let app = json!({ "formatVersion": "0.21", "id": "t", "name": "T", "languages": ["fr"],
         "model": { "files": ["t.model.json"], "root": "Root" },
         "sources": [
             { "_type_": "File", "id": "groups", "format": "json", "file": "groups.json",
@@ -590,7 +611,7 @@ fn single_class_possible() {
 fn path_kept() {
     let (_dir, mut state) = new_constraint("Comparaison");
     let compare = nth_row(&state, "Comparaison", 0);
-    type_in_row(&mut state, &compare, "Chemin", "nom");
+    choose_path(&mut state, &compare, "Chemin", "nom");
     let compare = nth_row(&state, "Comparaison", 0);
     choose_class(&mut state, &compare, Some("Valeur renseignée"));
     let is_set = nth_row(&state, "Valeur renseignée", 0);
@@ -729,7 +750,7 @@ fn name_and_condition_applied_together() {
     crate::model_editor_tests::type_and_leave(&mut state, name, "nomRenseigne");
     choose_empty(&mut state, "Valeur renseignée");
     let is_set = nth_row(&state, "Valeur renseignée", 0);
-    type_in_row(&mut state, &is_set, "Chemin", "nom");
+    choose_path(&mut state, &is_set, "Chemin", "nom");
     form_intent(&mut state, FormIntent::Apply);
     assert_eq!(revision(&state), created + 1);
     assert!(!modified(&state));
@@ -916,20 +937,30 @@ fn problems_of_a_content() {
     assert!(row_set.field(path).is_some());
 }
 
-/// Scenario "Objet d'un contenu" (`validation`).
+/// Scenario "Objet d'un contenu" (`validation`): the comparison made from the cycle keeps
+/// its path, but has no value.
 #[test]
 fn object_of_a_content() {
     let (_dir, mut state) = cycle();
     let cycle = nth_row(&state, "Cycle", 0);
-    type_in_row(&mut state, &cycle, "Chemin", "");
-    let cycle = nth_row(&state, "Cycle", 0);
+    choose_class(&mut state, &cycle, Some("Comparaison"));
+    let compare = nth_row(&state, "Comparaison", 0);
     let shown = form(&state, FORM);
-    let row_form = shown.row_form(cycle.class).expect("row form");
-    let FormCell::Widget(path) = &row_form.fields[0].cell else {
-        panic!("Chemin");
-    };
+    let row_form = shown.row_form(compare.class).expect("row form");
+    let value = row_form
+        .fields
+        .iter()
+        .find_map(|f| match &f.cell {
+            FormCell::Widget(widget) if f.label == "Valeur" => Some(widget),
+            _ => None,
+        })
+        .expect("Valeur");
     let set = shown.problem_set();
-    assert!(set.row(&content_cell(&state), &cycle).field(path).is_some());
+    assert!(
+        set.row(&content_cell(&state), &compare)
+            .field(value)
+            .is_some()
+    );
     let validation = &state.app.as_ref().expect("app").validation;
     assert_eq!(validation.counts().total(), 0);
 }
@@ -970,11 +1001,14 @@ fn last_row(state: &AppState, class: &str) -> RowLine {
 /// Fills the last comparison: its path, its operator and its value (or other path).
 fn fill(state: &mut AppState, class: &str, path: &str, op: &str, last: (&str, &str)) {
     let row = last_row(state, class);
-    type_in_row(state, &row, "Chemin", path);
+    choose_path(state, &row, "Chemin", path);
     let row = last_row(state, class);
     choose_in_row(state, &row, "Opérateur", op);
     let row = last_row(state, class);
-    type_in_row(state, &row, last.0, last.1);
+    match last.0 {
+        "Autre chemin" => choose_path(state, &row, last.0, last.1),
+        _ => type_in_row(state, &row, last.0, last.1),
+    }
 }
 
 /// Scenario "Copie de `bornes`" (`model-editor`): a whole constraint built in the form, applied,
@@ -990,7 +1024,7 @@ fn copy_of_bornes() {
     add(&mut state, 0, "Non");
     choose_empty(&mut state, "Valeur renseignée");
     let is_set = last_row(&state, "Valeur renseignée");
-    type_in_row(&mut state, &is_set, "Chemin", "lowerBound");
+    choose_path(&mut state, &is_set, "Chemin", "lowerBound");
     add(&mut state, 0, "Comparaison");
     fill(
         &mut state,
@@ -1011,7 +1045,7 @@ fn copy_of_bornes() {
     add(&mut state, 0, "Non");
     choose_empty(&mut state, "Valeur renseignée");
     let is_set = last_row(&state, "Valeur renseignée");
-    type_in_row(&mut state, &is_set, "Chemin", "upperBound");
+    choose_path(&mut state, &is_set, "Chemin", "upperBound");
     add(&mut state, 0, "Comparaison");
     fill(
         &mut state,

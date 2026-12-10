@@ -13,12 +13,14 @@
 //! the application opens. A template was parsed and checked by `ortelia-config` when the
 //! application opened: here it is only a list of texts and attributes.
 
-use ortelia_config::{CheckedApp, CheckedLabel, CheckedPiece, Shown};
+use ortelia_config::{CheckedApp, CheckedLabel, CheckedPiece, SetId, Shown};
 use ortelia_model::metamodel::{ClassId, Model};
 use ortelia_model::store::{ObjectId, Store};
+use ortelia_model::validation::Feature;
 
 use crate::format::{Conventions, ValueFormat, one_line};
 use crate::labels::LabelLookup;
+use crate::object_icon::ObjectIcons;
 use crate::shown::ShownFormat;
 
 /// How the objects of one class are named.
@@ -52,6 +54,8 @@ enum RulePiece {
 /// The labels of the objects of a set of classes, in one language.
 #[derive(Debug, Clone)]
 pub(crate) struct ObjectLabels {
+    /// The set of presentations whose labels and descriptions name the objects.
+    set: SetId,
     /// The classes whose objects can be named, in the order their labels are looked up.
     classes: Vec<ClassId>,
     /// One rule per class of the model, by the index of the class; `None` for a class not in
@@ -60,17 +64,20 @@ pub(crate) struct ObjectLabels {
 }
 
 impl ObjectLabels {
-    /// The labels of the objects of `classes`, in the language of `lookup`. The keys missing in
+    /// The labels of the objects of `classes`, declared in the set `set` or its parents, in the
+    /// language of `lookup`. The keys missing in
     /// this language are gathered by `lookup`: the label of each class, the key of each
     /// template, the labels of the literals of each attribute of a label that is an enum, and
     /// the texts of the values described of each attribute of a label.
     pub(crate) fn new(
         app: &CheckedApp,
         model: &Model,
+        set: SetId,
         classes: Vec<ClassId>,
         lookup: &mut LabelLookup<'_>,
     ) -> ObjectLabels {
         let mut labels = ObjectLabels {
+            set,
             classes,
             rules: Vec::new(),
         };
@@ -96,7 +103,12 @@ impl ObjectLabels {
                     conventions,
                     pattern: None,
                     literals: lookup.literals(model.attribute(attr).attr_type()),
-                    texts: lookup.value_texts(app.feature_of(model, class, attr)),
+                    texts: lookup.value_texts(app.feature_of(
+                        model,
+                        self.set,
+                        class,
+                        Feature::Attribute(attr),
+                    )),
                 },
             },
             Shown::Link(reference) => ShownFormat::Link(reference),
@@ -109,7 +121,7 @@ impl ObjectLabels {
             // Looked up only for a rule that may show it: a key missing there but never shown
             // is not reported.
             let class_label = |lookup: &mut LabelLookup<'_>| lookup.key(model.class(class).name());
-            let rule = match app.label_of(model, class) {
+            let rule = match app.label_of(model, self.set, class) {
                 None => LabelRule::Class(class_label(lookup)),
                 Some(&CheckedLabel::Value(shown)) => LabelRule::Value {
                     shown: format_of(class, shown, lookup),
@@ -188,6 +200,41 @@ impl ObjectLabels {
             // A class the widget does not show: its name, as it is.
             None => store.model().class(class).name().to_owned(),
         }
+    }
+}
+
+/// How a widget names objects: their labels and their icons, prepared by class in a set of
+/// presentations. A form names the objects it shows and those its lists designate, a choice
+/// dialog the objects of its tree.
+#[derive(Debug, Clone)]
+pub(crate) struct ObjectNames {
+    pub(crate) labels: ObjectLabels,
+    pub(crate) icons: ObjectIcons,
+}
+
+impl ObjectNames {
+    /// The names of the objects of `classes`, in the set `set`, in the language of `lookup`.
+    pub(crate) fn new(
+        app: &CheckedApp,
+        model: &Model,
+        set: SetId,
+        classes: Vec<ClassId>,
+        lookup: &mut LabelLookup<'_>,
+    ) -> ObjectNames {
+        ObjectNames {
+            icons: ObjectIcons::new(app, model, set, &classes),
+            labels: ObjectLabels::new(app, model, set, classes, lookup),
+        }
+    }
+
+    /// The labels in the language of `lookup`; an icon does not depend on the language.
+    pub(crate) fn relabel(
+        &mut self,
+        app: &CheckedApp,
+        model: &Model,
+        lookup: &mut LabelLookup<'_>,
+    ) {
+        self.labels.relabel(app, model, lookup);
     }
 }
 

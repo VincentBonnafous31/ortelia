@@ -9,6 +9,7 @@ use ortelia_model::metamodel::{Model, ModelFile};
 use tempfile::TempDir;
 
 use super::*;
+use crate::chooser::tests as chooser_tests;
 use crate::test_support::{entry_intent, examples, form, layout, outline, shown_labels};
 use crate::tree::tests::{labels, row, toggle, tree, tree_intent};
 
@@ -1823,7 +1824,13 @@ fn condition_labels(state: &AppState, lang: &str) -> Vec<String> {
         .collect();
     let checked = app.context.app();
     let mut lookup = crate::labels::LabelLookup::new(&checked.labels, model, lang);
-    let labels = crate::object_label::ObjectLabels::new(checked, model, classes, &mut lookup);
+    let labels = crate::object_label::ObjectLabels::new(
+        checked,
+        model,
+        ortelia_config::SetId::DEFAULT,
+        classes,
+        &mut lookup,
+    );
     let constraint = model.class_id("Constraint").expect("Constraint");
     let name = model.class(constraint).attribute("name").expect("name");
     let root = store.root().expect("root");
@@ -2278,4 +2285,179 @@ fn bounds_of_a_date() {
             ("facetteMax".to_owned(), Severity::Warning)
         ]
     );
+}
+
+// --- Choice dialogs (`boite-de-choix`) ---
+
+/// Scenarios "Propriétés d'un type de donnée", and "Chemin d'une comparaison" (opening) and
+/// "Propriétés héritées" (`object-chooser`): the dialog of the path of `facetteMotif`, titled by
+/// the field, has for root `DataType`, unfolded; the properties of `Type` come first, without a
+/// row for `Type`; `baseType` has only `name`.
+#[test]
+fn properties_of_a_data_type() {
+    let (_dir, state) = chooser_tests::pattern_dialog();
+    let dialog = state.chooser().expect("a dialog");
+    assert_eq!(dialog.title(), "Chemin");
+    let root = dialog.node(0).expect("the root");
+    assert!(root.expanded && root.depth == 0);
+    assert_eq!(chooser_tests::rows(&state)[0], "DataType");
+    assert_eq!(
+        chooser_tests::children_of(&state, 0),
+        [
+            "name",
+            "pattern",
+            "min",
+            "max",
+            "minLength",
+            "maxLength",
+            "baseType"
+        ]
+    );
+    let base_type = chooser_tests::row_at(&state, &["baseType"]);
+    assert_eq!(chooser_tests::children_of(&state, base_type), ["name"]);
+}
+
+/// Scenario "Arbre de la fenêtre inchangé": the sets of the dialogs leave the tree of the window
+/// as it was: the children of `Personne` are its attributes.
+#[test]
+fn tree_of_the_window_unchanged() {
+    let mut state = open_editor();
+    unfold(&mut state, "Classe : Personne");
+    let personne = row(&state, "Classe : Personne");
+    let children: Vec<String> = {
+        let tree = tree(&state);
+        let depth = tree.depth(personne);
+        (personne + 1..tree.row_count())
+            .take_while(|&r| tree.depth(r) > depth)
+            .map(|r| tree.label(r).to_owned())
+            .collect()
+    };
+    let text =
+        std::fs::read_to_string(examples().join("annuaire/annuaire.model.json")).expect("read");
+    let file: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    let personne = file["packages"][0]["classes"]
+        .as_array()
+        .expect("classes")
+        .iter()
+        .find(|c| c["name"] == "Personne")
+        .expect("Personne");
+    let attributes = personne["attributes"].as_array().expect("attributes").len();
+    assert!(personne.get("superClass").is_none() && personne.get("references").is_none());
+    assert_eq!(children.len(), attributes, "{children:?}");
+    assert!(
+        children.iter().all(|c| c.starts_with("Attribut ")),
+        "{children:?}"
+    );
+}
+
+/// Scenario "Chemin d'un cycle": `superClass` selected, chosen and without child; `name` cannot
+/// be chosen.
+#[test]
+fn path_of_a_cycle() {
+    let (_dir, mut state) = chooser_tests::metamodel_editor(|_| {});
+    chooser_tests::select_constraint(&mut state, "Class", "cycleHeritage");
+    chooser_tests::open_from_row(&mut state, "Cycle", 0, "Chemin");
+    assert_eq!(
+        chooser_tests::selected(&state),
+        Some(vec!["superClass".to_owned()])
+    );
+    let dialog = state.chooser().expect("a dialog");
+    let super_class = chooser_tests::row_at(&state, &["superClass"]);
+    assert!(dialog.selectable(super_class));
+    assert!(!dialog.node(super_class).expect("a row").expandable);
+    assert!(!dialog.selectable(chooser_tests::row_at(&state, &["name"])));
+}
+
+/// Scenario "Attribut d'un `Unique`": `name` selected and chosen; `packages` and `classes`
+/// cannot be.
+#[test]
+fn attribute_of_a_unique() {
+    let (_dir, mut state) = chooser_tests::metamodel_editor(|_| {});
+    chooser_tests::select_constraint(&mut state, "Package", "packageUnique");
+    chooser_tests::open_from_row(&mut state, "Unique", 0, "Chemin");
+    assert_eq!(
+        chooser_tests::selected(&state),
+        Some(vec!["name".to_owned()])
+    );
+    let dialog = state.chooser().expect("a dialog");
+    assert!(dialog.selectable(chooser_tests::row_at(&state, &["name"])));
+    for name in ["packages", "classes"] {
+        assert!(
+            !dialog.selectable(chooser_tests::row_at(&state, &[name])),
+            "{name}"
+        );
+    }
+}
+
+/// Opens the dialog of the super class of the class shown.
+fn open_super_class_dialog(state: &mut AppState) {
+    let button = form(state, FORM)
+        .link_chooser(chooser_tests::link_cell(state, "Super-classe"))
+        .expect("a chooser button");
+    state.dispatch(form(state, FORM).chooser_intent(&button));
+    state.prepare();
+    assert!(state.chooser().is_some());
+}
+
+/// Scenarios "Super-classe choisie dans l'arbre" and "Package non choisissable": the package
+/// `annuaire` cannot be chosen; the class `Annuaire` chosen, then applied, is the super class of
+/// `Personne`.
+#[test]
+fn super_class_chosen_in_the_tree() {
+    let mut state = open_editor();
+    select(&mut state, "Classe : Personne");
+    open_super_class_dialog(&mut state);
+    chooser_tests::click(&mut state, &["annuaire"]);
+    assert!(!state.chooser().expect("a dialog").can_choose());
+    chooser_tests::toggle(&mut state, &["annuaire"]);
+    chooser_tests::click(&mut state, &["annuaire", "Annuaire"]);
+    chooser_tests::apply_intent(&mut state, ChooserIntent::Choose);
+    assert!(state.chooser().is_none());
+    form_intent(&mut state, FormIntent::Apply);
+    assert_eq!(list_value(&state, "Super-classe").text, "Classe : Annuaire");
+    let app = state.app.as_ref().expect("app");
+    let store = app.context.document().store();
+    let model = store.model();
+    let class = model.class_id("Class").expect("Class");
+    let super_class = model
+        .class(class)
+        .reference("superClass")
+        .expect("superClass");
+    let personne = shown(&state);
+    let Some(ortelia_model::store::LinkRef::Object(target)) = store.link(personne, super_class)
+    else {
+        panic!("a super class");
+    };
+    assert_eq!(store.identifier_of(target), Some("Annuaire"));
+}
+
+/// Scenario "Chemin pointé choisi et enregistré": `pattern` chosen in the dialog for the
+/// comparison of `facetteMotif`, applied, saved; the file written has this path, and compiles.
+#[test]
+fn dotted_path_chosen_and_saved() {
+    let (dir, mut state) = chooser_tests::pattern_dialog();
+    chooser_tests::click(&mut state, &["pattern"]);
+    chooser_tests::apply_intent(&mut state, ChooserIntent::Choose);
+    form_intent(&mut state, FormIntent::Apply);
+    state.dispatch(Intent::Save);
+    state.prepare();
+    let text = std::fs::read_to_string(dir.path().join("model-editor/metamodel.model.json"))
+        .expect("the model written");
+    Model::compile(&[ModelFile::parse(&text).expect("parse")]).expect("compile");
+    let file: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    let data_type = file["packages"][0]["classes"]
+        .as_array()
+        .expect("classes")
+        .iter()
+        .find(|c| c["name"] == "DataType")
+        .expect("DataType");
+    let constraint = data_type["constraints"]
+        .as_array()
+        .expect("constraints")
+        .iter()
+        .find(|c| c["name"] == "facetteMotif")
+        .expect("facetteMotif");
+    let compare = &constraint["condition"]["conditions"][1];
+    assert_eq!(compare["_type_"], "Compare");
+    assert_eq!(compare["path"], "pattern");
 }

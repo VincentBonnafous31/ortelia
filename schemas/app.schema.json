@@ -66,6 +66,20 @@
         "$ref": "#/definitions/PresentationDef"
       }
     },
+    "presentationSets": {
+      "description": "Named sets of presentations, which a view or a chooser can use instead of the\npresentations above (the default set). A set holds only the presentations that change:\na section it does not declare is taken from its parent, then from the default set.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/PresentationSetDef"
+      }
+    },
+    "choosers": {
+      "description": "The choosers: choice dialogs that show a tree of the objects and give back a dotted path\nor an object. A description of property (`features`) cites one by its identifier, and\nits field then has a button that opens it.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ChooserDef"
+      }
+    },
     "window": {
       "description": "The main window.",
       "allOf": [
@@ -1528,7 +1542,7 @@
       "type": "object",
       "properties": {
         "children": {
-          "description": "The containment references whose objects are the children, in this order. Empty: the\nobjects of the class are leaves.",
+          "description": "The children, in this order: the objects reached by each path. Empty: the objects of the\nclass are leaves.",
           "type": "array",
           "items": {
             "$ref": "#/definitions/TreeChildDef"
@@ -1541,17 +1555,33 @@
       ]
     },
     "TreeChildDef": {
-      "description": "A child reference of a tree.",
+      "description": "A child of a tree: the objects reached by a path of references.",
       "type": "object",
       "properties": {
-        "reference": {
-          "description": "The name of a containment reference of the class, inherited ones included.",
+        "path": {
+          "description": "Names of references separated by points (`superClass.attributes`): each one a reference\nof the class reached by the previous ones, inherited ones included, all single but the\nlast. In a tree of the window, a single containment reference of the class; a path\nthrough other references is only for the tree of a choice dialog.",
           "type": "string"
+        },
+        "inline": {
+          "description": "`true`: the objects reached are not shown, their own children take their place. For the\ntree of a choice dialog only. `false` by default.",
+          "type": "boolean",
+          "default": false
+        },
+        "when": {
+          "description": "The condition under which the child is followed, checked against the class of the\npresentation and evaluated on the object of the node. For the tree of a choice dialog\nonly.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ConditionDef"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
       "required": [
-        "reference"
+        "path"
       ]
     },
     "IconSectionDef": {
@@ -1651,15 +1681,15 @@
       ]
     },
     "FeatureDef": {
-      "description": "The description of an attribute of a class: whether its field can be edited, and the stored\nvalues shown by a text.",
+      "description": "The description of a property of a class: whether the field of an attribute can be edited,\nthe stored values shown by a text, and the chooser of its field.",
       "type": "object",
       "properties": {
         "path": {
-          "description": "The name of an attribute of the class, inherited ones included, described once by the\npresentation.",
+          "description": "The name of a property of the class, inherited ones included, described once by the\npresentation: an attribute, or a reference described only by its `chooser`.",
           "type": "string"
         },
         "editable": {
-          "description": "`false`: the field of the attribute is disabled in every form of the class. `true` by\ndefault.",
+          "description": "`false`: the field of the attribute is disabled in every form of the class; with a\n`chooser`, its value is then only chosen in the dialog. `true` by default.",
           "type": [
             "boolean",
             "null"
@@ -1672,6 +1702,14 @@
           "items": {
             "$ref": "#/definitions/ValueTextDef"
           }
+        },
+        "chooser": {
+          "description": "The identifier of a chooser: the field has a button that opens its dialog, whose answer\nbecomes the value of the field. A `Path` chooser for an attribute of type text, an\n`Objects` chooser for a single non-containment reference.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         }
       },
       "additionalProperties": false,
@@ -1696,6 +1734,119 @@
       "required": [
         "value",
         "label"
+      ]
+    },
+    "PresentationSetDef": {
+      "description": "A named set of presentations.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Its name, distinct from those of the other sets: the key `presentations` of a widget or\nof a chooser cites it.",
+          "type": "string"
+        },
+        "extends": {
+          "description": "The name of the set it extends; without it, the default set (`presentations` of the\napplication). A section the set does not declare, for a class and its super classes, is\nsearched in its parent, and so on up to the default set.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "presentations": {
+          "description": "Its presentations, one per class at most, checked as those of the default set.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PresentationDef"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ]
+    },
+    "ChooserDef": {
+      "description": "A chooser: a choice dialog, opened by the button of a field whose property cites it.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Its identifier, distinct from those of the other choosers: a description cites it.",
+          "type": "string"
+        },
+        "presentations": {
+          "description": "The name of the set of presentations of its tree (children, labels, icons); without it,\nthe default set.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "source": {
+          "description": "The object at the top of its tree: `.` the object shown by the form, `..` its container,\n`/` the root, or `/r1/…/rn`, single containment references from the root.",
+          "type": "string"
+        },
+        "selectable": {
+          "description": "The classes whose objects can be chosen, at least one: an object of one of them, or of a\nsubclass, that meets its condition.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SelectableDef"
+          }
+        },
+        "result": {
+          "description": "What the dialog gives back: `Path`, the identifiers of the objects from the source to the\nobject chosen, joined by points (for an attribute of type text); `Objects`, the object\nchosen (for a single non-containment reference).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/ChooserResult"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "source",
+        "selectable",
+        "result"
+      ]
+    },
+    "SelectableDef": {
+      "description": "A class whose objects can be chosen in a choice dialog.",
+      "type": "object",
+      "properties": {
+        "class": {
+          "description": "The name of a class of the model, abstract or not.",
+          "type": "string"
+        },
+        "when": {
+          "description": "The condition an object of the class must meet to be chosen, checked against the class.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ConditionDef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "class"
+      ]
+    },
+    "ChooserResult": {
+      "description": "What a choice dialog gives back.",
+      "oneOf": [
+        {
+          "description": "The identifiers of the objects from the source to the object chosen, joined by points.",
+          "type": "string",
+          "const": "Path"
+        },
+        {
+          "description": "The object chosen.",
+          "type": "string",
+          "const": "Objects"
+        }
       ]
     },
     "WindowDef": {
@@ -1943,6 +2094,14 @@
               "items": {
                 "$ref": "#/definitions/MenuEntryDef"
               }
+            },
+            "presentations": {
+              "description": "The name of the set of presentations whose sections it uses (labels, icons, columns,\nforms, children, descriptions); without it, the default set.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
             }
           },
           "additionalProperties": false,
@@ -1993,6 +2152,14 @@
               "description": "`false` removes the banner above the form, which shows the icon and the label of the\nobject shown; `true` by default.",
               "type": [
                 "boolean",
+                "null"
+              ],
+              "default": null
+            },
+            "presentations": {
+              "description": "The name of the set of presentations whose sections it uses (labels, icons, columns,\nforms, children, descriptions); without it, the default set.",
+              "type": [
+                "string",
                 "null"
               ],
               "default": null
@@ -2047,6 +2214,14 @@
               "items": {
                 "$ref": "#/definitions/MenuEntryDef"
               }
+            },
+            "presentations": {
+              "description": "The name of the set of presentations whose sections it uses (labels, icons, columns,\nforms, children, descriptions); without it, the default set.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
             }
           },
           "additionalProperties": false,

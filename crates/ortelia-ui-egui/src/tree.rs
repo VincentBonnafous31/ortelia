@@ -8,13 +8,13 @@
 
 use egui::{Id, Layout, Role, Sense, UiBuilder};
 use egui_extras::{Column, TableBuilder};
-use ortelia_presentation::{TreeIntent, TreeRef, UiTexts};
+use ortelia_presentation::{NodeView, TreeIntent, TreeRef, UiTexts};
 
 use crate::actions::ViewActions;
 use crate::rows::{self, Arrows};
 
 /// The height of a row, in points: that of a row of a table.
-const ROW_HEIGHT: f32 = 20.0;
+pub(crate) const ROW_HEIGHT: f32 = 20.0;
 /// The indent of one level of depth, in points.
 const INDENT: f32 = 16.0;
 /// The width of the triangle, kept empty for a leaf, so that the labels of one depth line up.
@@ -95,10 +95,14 @@ fn draw_tree(
     builder.body(|body| {
         body.rows(ROW_HEIGHT, tree.row_count(), |mut row| {
             let index = row.index();
+            // Without a cell, `row.response()` below would panic.
+            let Some(node) = tree.node(index) else {
+                return;
+            };
             // Before the cell: the highlighting applies to the cells added after it.
-            row.set_selected(tree.is_selected(index));
+            row.set_selected(node.selected);
             let mut toggled = false;
-            row.col(|ui| toggled = draw_node(ui, tree, index, texts));
+            row.col(|ui| toggled = draw_node(ui, &node, texts));
             if toggled {
                 intents.push(TreeIntent::Toggle { row: index });
             }
@@ -128,14 +132,14 @@ fn draw_tree(
     intents
 }
 
-/// The cell of the row `row`: the indent, the triangle or its empty place, the icon, the label.
-/// `true` if the triangle was clicked.
-fn draw_node(ui: &mut egui::Ui, tree: TreeRef<'_>, row: usize, texts: &UiTexts) -> bool {
-    ui.add_space(tree.depth(row) as f32 * INDENT);
+/// The cell of a row of a tree, that of a view or that of the choice dialog: the indent, the
+/// triangle or its empty place, the icon, the label. `true` if the triangle was clicked.
+pub(crate) fn draw_node(ui: &mut egui::Ui, node: &NodeView, texts: &UiTexts) -> bool {
+    ui.add_space(node.depth as f32 * INDENT);
     let size = egui::vec2(TRIANGLE_WIDTH, ROW_HEIGHT);
     let mut toggled = false;
-    if tree.expandable(row) {
-        let (glyph, name) = if tree.expanded(row) {
+    if node.expandable {
+        let (glyph, name) = if node.expanded {
             (UNFOLDED, &texts.tree_collapse)
         } else {
             (FOLDED, &texts.tree_expand)
@@ -149,12 +153,16 @@ fn draw_node(ui: &mut egui::Ui, tree: TreeRef<'_>, row: usize, texts: &UiTexts) 
         ui.allocate_exact_size(size, Sense::hover());
     }
     // The icon of the object and its decorations, if it has any: no room kept otherwise.
-    if let Some(icon) = tree.icon(row) {
-        crate::icon::draw(ui, &icon, tree.marked(row));
+    if let Some(icon) = &node.icon {
+        crate::icon::draw(ui, icon, node.marked);
     }
     // Not selectable: a selectable label would take the click from the row. Neither cut nor
     // wrapped: its whole width widens the column.
-    ui.add(egui::Label::new(tree.label(row)).extend().selectable(false));
+    ui.add(
+        egui::Label::new(node.label.as_str())
+            .extend()
+            .selectable(false),
+    );
     toggled
 }
 

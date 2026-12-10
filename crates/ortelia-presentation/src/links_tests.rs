@@ -42,7 +42,7 @@ const ITEMS: &str = r#"[
 /// The application: the tree `arbre` from the root, the table `items` and the form `proprietes`
 /// without class, which share the channel `sel`. `edit` changes `app.json` before it is written.
 fn links_app(edit: impl FnOnce(&mut Value)) -> TempDir {
-    let mut app = json!({ "formatVersion": "0.20", "id": "t", "name": "T", "languages": ["fr"],
+    let mut app = json!({ "formatVersion": "0.21", "id": "t", "name": "T", "languages": ["fr"],
         "model": { "files": ["t.model.json"], "root": "Root" },
         "sources": [
             { "_type_": "File", "id": "types", "format": "json", "file": "types.json", "target": "/types",

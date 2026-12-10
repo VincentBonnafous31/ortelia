@@ -209,7 +209,7 @@ fn inherited(presentations: &str) -> TempDir {
         { "name": "Employe", "superClass": "Personne",
           "attributes": [ { "name": "matricule", "type": "Int" } ] } ] } ] }"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.20", "id": "e", "name": "E", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.21", "id": "e", "name": "E", "languages": ["fr"],
              "model": {{ "files": ["m.model.json"], "root": "Racine" }},
              "presentations": {presentations},
              "window": {{ "content": {{ "_type_": "View", "id": "proprietes",
@@ -638,6 +638,75 @@ fn values_up_to_date() {
         .expect("set");
     state.prepare();
     assert_eq!(value(&state, "prenom"), text("Marie-Anne"));
+}
+
+// --- A form of another set of presentations ---
+
+/// The directory whose view `proprietes` uses the set `compact`, which declares for `Personne` a
+/// form of the fields `nom` and `nombre_enfants`; the default set describes `nombre_enfants`,
+/// whose value 0 is shown by `Aucun` (`None` in English).
+fn directory_with_compact_form() -> TempDir {
+    directory_edited(|app| {
+        app["presentationSets"] = serde_json::json!([ { "name": "compact", "presentations": [
+            { "class": "Personne", "form": { "elements": [
+                { "_type_": "Field", "path": "nom" },
+                { "_type_": "Field", "path": "nombre_enfants" } ] } } ] } ]);
+        app["window"]["content"]["children"][1]["children"][1]["widget"]["presentations"] =
+            "compact".into();
+        person_presentation(app)["features"] = serde_json::json!([ { "path": "nombre_enfants",
+            "values": [ { "value": "0", "label": "enfants.aucun" } ] } ]);
+        add_french_label(app, "enfants.aucun", "Aucun");
+        app["labels"][1]["entries"]
+            .as_array_mut()
+            .expect("entries")
+            .push(serde_json::json!({ "key": "enfants.aucun", "text": "None" }));
+    })
+}
+
+/// Scenarios "Formulaire d'un autre jeu" and "Descripteur pris au jeu parent"
+/// (`class-presentations`): the form of the set, the description of the default set, and the
+/// table, of the default set, keeps its columns; all kept at a change of language.
+#[test]
+fn form_of_another_set() {
+    let dir = directory_with_compact_form();
+    let mut state = open_dir(&dir);
+    assert!(state.warnings.is_empty(), "{:?}", state.warnings);
+    let columns = crate::test_support::table(&state).columns().len();
+    show(&mut state, "Martin");
+    let shown = |state: &AppState| -> Vec<String> {
+        let grid = form(state, "proprietes").form().expect("form");
+        describe(grid, model(state))
+            .into_iter()
+            .map(|d| d.0)
+            .collect()
+    };
+    assert_eq!(
+        shown(&state),
+        [
+            "Nom",
+            "nom:TextField",
+            "Enfants",
+            "nombre_enfants:NumberField"
+        ]
+    );
+    assert_eq!(value(&state, "nombre_enfants"), text("Aucun"));
+    let directory = open_example();
+    assert_eq!(
+        columns,
+        crate::test_support::table(&directory).columns().len()
+    );
+
+    state.dispatch(Intent::SetLanguage("en".into()));
+    assert_eq!(
+        shown(&state),
+        [
+            "Last name",
+            "nom:TextField",
+            "Children",
+            "nombre_enfants:NumberField"
+        ]
+    );
+    assert_eq!(value(&state, "nombre_enfants"), text("None"));
 }
 
 // --- A form view without class ---

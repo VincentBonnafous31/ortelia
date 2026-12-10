@@ -38,7 +38,7 @@ fn harness(state: AppState) -> Harness<'static, Recorder> {
 
 /// The node of the form view: its widgets are looked for in it, apart from those of the table
 /// (whose check boxes are named by their column, `Contact`).
-fn form<'h>(harness: &'h Harness<'_, Recorder>) -> Node<'h> {
+pub(crate) fn form<'h>(harness: &'h Harness<'_, Recorder>) -> Node<'h> {
     harness.get_by_role(Role::Form)
 }
 
@@ -691,11 +691,13 @@ fn choice_in_the_list_of_a_reference() {
 /// reference shown as a text).
 #[test]
 fn reference_field_disabled() {
-    let app = example("model-editor/app.json").replace(
+    // The first occurrence: the presentation of `Reference`, before the sets and the choosers.
+    let app = example("model-editor/app.json").replacen(
         r#""class": "Reference","#,
         r#""class": "Reference", "form": { "elements": [
             { "_type_": "Field", "path": "name" },
             { "_type_": "Field", "path": "type", "widget": { "_type_": "TextField" } } ] },"#,
+        1,
     );
     let state = editor_showing_in(
         editor_with(&app),

@@ -1,7 +1,7 @@
 //! Layer 1: the format of `app.json`, the definition of an application.
 //!
 //! Depends only on `ortelia-model`. Two steps, as for a model file:
-//! - [`AppFile::parse`] reads the file (format 0.20), and refuses a malformed one;
+//! - [`AppFile::parse`] reads the file (format 0.21), and refuses a malformed one;
 //! - [`AppFile::check`] checks it against its model (the languages, the class of the root, the
 //!   branch of each source, the presentations and their forms, the splits and views of the
 //!   window, the labels) before any data is read, and gives a [`CheckedApp`], resolved to model
@@ -9,30 +9,35 @@
 
 mod app;
 mod check;
+mod chooser;
 mod features;
 mod form;
 mod icon;
 mod labels;
 mod message;
 mod pattern;
+mod sets;
 mod shortcut;
 mod shown;
 mod template;
 
 pub use app::{
-    APP_FORMAT_VERSION, ActionDef, Align, AppFile, ChannelDef, ColumnDef, ConfigError,
-    ConfigWarning, Content, CreateActionDef, DEFAULT_EXPAND_LEVELS, DeleteActionDef, Direction,
-    EmptyWidget, FeatureDef, FileSourceDef, FormWidget, ItemDef, LabelDef, LabelEntry, LabelGroup,
-    MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE,
-    MenuDef, MenuEntryDef, ModelSection, NoKeys, PresentationDef, SortDef, SortOrder,
-    SourceActionDef, SourceDef, SourceFormat, SplitDef, TableDef, TableWidget, TreeChildDef,
-    TreeDef, TreeWidget, ValueTextDef, ViewDef, Widget, WindowActionDef, WindowDef,
+    APP_FORMAT_VERSION, ActionDef, Align, AppFile, ChannelDef, ChooserDef, ChooserResult,
+    ColumnDef, ConfigError, ConfigWarning, Content, CreateActionDef, DEFAULT_EXPAND_LEVELS,
+    DeleteActionDef, Direction, EmptyWidget, FeatureDef, FileSourceDef, FormWidget, ItemDef,
+    LabelDef, LabelEntry, LabelGroup, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE,
+    MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, MenuDef, MenuEntryDef, ModelSection, NoKeys,
+    PresentationDef, PresentationSetDef, SelectableDef, SortDef, SortOrder, SourceActionDef,
+    SourceDef, SourceFormat, SplitDef, TableDef, TableWidget, TreeChildDef, TreeDef, TreeWidget,
+    ValueTextDef, ViewDef, Widget, WindowActionDef, WindowDef,
 };
 pub use check::{
     CheckedAction, CheckedActionKind, CheckedApp, CheckedChannel, CheckedColumn, CheckedContent,
     CheckedLabel, CheckedMenuEntry, CheckedPresentation, CheckedSource, CheckedSplit, CheckedTable,
-    CheckedTableView, CheckedTreeView, CheckedView, CheckedWindow, SourceOp, TargetPath,
+    CheckedTableView, CheckedTreeChild, CheckedTreeView, CheckedView, CheckedWindow, SourceOp,
+    TargetPath,
 };
+pub use chooser::{CheckedChooser, ChooserId, ChooserSource};
 pub use features::{CheckedFeature, folded_value_text};
 pub use form::{
     CellDef, CheckedCell, CheckedContentField, CheckedElement, CheckedField, CheckedGrid,
@@ -52,6 +57,7 @@ pub use ortelia_model::condition::{
     NotDef, Target, UniqueDef,
 };
 pub use pattern::{DatePattern, Field, PatternError, PatternItem};
+pub use sets::{CheckedSet, SetId};
 pub use shortcut::{SAVE_SHORTCUT, Shortcut, ShortcutKey};
 pub use shown::Shown;
 pub use template::{CheckedPiece, CheckedTemplate};

@@ -37,7 +37,7 @@ fn model() -> Arc<Model> {
 /// An application of root `Package`, with a source of the classes, a table of the classes, and
 /// the labels of the template `libelle.attribut`.
 fn app() -> Value {
-    json!({ "formatVersion": "0.20", "id": "m", "name": "M", "languages": ["fr"],
+    json!({ "formatVersion": "0.21", "id": "m", "name": "M", "languages": ["fr"],
         "labels": [ { "lang": "fr", "entries": [
             { "key": "libelle.attribut", "text": "Attribut {name} : {type}" } ] } ],
         "model": { "files": ["m.model.json"], "root": "Package" },
@@ -109,13 +109,13 @@ fn reference_shown_by_a_presentation() {
             .expect("superClass"),
     );
     let r#type = Shown::Link(model.class(attribute).reference("type").expect("type"));
-    let presentation = &checked.presentations[&class];
+    let presentation = &checked.presentations()[&class];
     assert_eq!(presentation.label, Some(CheckedLabel::Value(super_class)));
     let table = presentation.table.as_ref().expect("table");
     assert_eq!(table.columns[1].shown, super_class);
     assert_eq!(table.sort[0].0, super_class);
     let widgets = |class| {
-        let form = checked.presentations[&class].form.as_ref().expect("form");
+        let form = checked.presentations()[&class].form.as_ref().expect("form");
         form.elements
             .iter()
             .map(|element| match element {
@@ -145,7 +145,7 @@ fn reference_shown_by_a_presentation() {
             feature: Feature::Reference(super_class_ref),
         })
     );
-    let Some(CheckedLabel::Template(template)) = &checked.presentations[&attribute].label else {
+    let Some(CheckedLabel::Template(template)) = &checked.presentations()[&attribute].label else {
         panic!("a template");
     };
     let pieces = template.by_language[0].as_ref().expect("text");
@@ -225,17 +225,102 @@ fn data_through_a_non_containment_reference() {
     );
 }
 
-/// Scenario « Enfant d'arbre non contenant ».
+/// Scenario « Enfant d'arbre non contenant »: the presentation of `Attribute` is read by a tree
+/// view of the window.
 #[test]
 fn non_containment_tree_child() {
     let mut app = app();
-    presentation(&mut app, "Attribute")["tree"] =
-        json!({ "children": [ { "reference": "type" } ] });
+    app["window"]["content"]["widget"] = json!({ "_type_": "Tree", "data": "/" });
+    presentation(&mut app, "Attribute")["tree"] = json!({ "children": [ { "path": "type" } ] });
     assert_eq!(
-        single_error(&app, &["Attribute", "type"]),
-        ConfigError::NotContainment {
+        single_error(&app, &["`v`", "Attribute", "type"]),
+        ConfigError::WindowTreeChild {
+            view: "v".into(),
             class: "Attribute".into(),
-            reference: "type".into()
+            path: "type".into()
+        }
+    );
+}
+
+/// Scenario « Enfant non contenant dans un jeu de choix », in the default set: a presentation
+/// that no tree view of the window reads may follow a non-containment reference.
+#[test]
+fn non_containment_tree_child_without_tree_view() {
+    let mut app = app();
+    presentation(&mut app, "Attribute")["tree"] = json!({ "children": [ { "path": "type" } ] });
+    check(&app).expect("no tree view");
+}
+
+/// Scenario « Héritage déroulé » (`app-config`): a child through a non-containment reference,
+/// whose objects give way to their children, in a presentation no tree view reads.
+#[test]
+fn inherited_properties_unrolled() {
+    let mut app = app();
+    presentation(&mut app, "Class")["tree"] = json!({ "children": [
+        { "path": "superClass", "inline": true }, { "path": "attributes" } ] });
+    let checked = check(&app).expect("check");
+    let model = model();
+    let class = model.class_id("Class").expect("Class");
+    let children = checked.presentations()[&class].tree.as_ref().expect("tree");
+    let reference = |name| model.class(class).reference(name).expect(name);
+    assert_eq!(children[0].links, [reference("superClass")]);
+    assert!(children[0].inline);
+    assert_eq!(children[1].links, [reference("attributes")]);
+    assert!(!children[1].inline);
+}
+
+/// Scenario « Héritage déroulé dans l'arbre de la fenêtre »: the same child, in a presentation
+/// that a tree view of the window reads, is refused; so is a child with a condition.
+#[test]
+fn inherited_properties_unrolled_in_a_tree_of_the_window() {
+    let mut app = app();
+    app["window"]["content"]["widget"] = json!({ "_type_": "Tree", "data": "/" });
+    presentation(&mut app, "Class")["tree"] =
+        json!({ "children": [ { "path": "superClass", "inline": true } ] });
+    assert_eq!(
+        single_error(&app, &["`v`", "`Class`", "`superClass`"]),
+        ConfigError::WindowTreeChild {
+            view: "v".into(),
+            class: "Class".into(),
+            path: "superClass".into()
+        }
+    );
+    presentation(&mut app, "Class")["tree"] = json!({ "children": [ { "path": "attributes",
+        "when": { "_type_": "IsSet", "path": "superClass" } } ] });
+    assert_eq!(
+        single_error(&app, &["`attributes`"]),
+        ConfigError::WindowTreeChild {
+            view: "v".into(),
+            class: "Class".into(),
+            path: "attributes".into()
+        }
+    );
+    // A path of two links, even of containment references.
+    presentation(&mut app, "Package")["tree"] =
+        json!({ "children": [ { "path": "classes.attributes" } ] });
+    presentation(&mut app, "Class")["tree"] = json!({ "children": [] });
+    single_error(&app, &["`classes.attributes`"]);
+}
+
+/// Scenario « Condition sur une propriété absente » of a child of a tree: its error is located
+/// in the child.
+#[test]
+fn condition_of_a_tree_child_on_an_absent_property() {
+    let mut app = app();
+    presentation(&mut app, "Attribute")["tree"] = json!({ "children": [ { "path": "type",
+        "when": { "_type_": "IsSet", "path": "unit" } } ] });
+    assert_eq!(
+        single_error(&app, &["Attribute", "unit", "tree.children[0].when"]),
+        ConfigError::Condition {
+            class: "Attribute".into(),
+            error: ConditionError {
+                location: "tree.children[0].when".into(),
+                kind: ConditionErrorKind::UnknownSegment {
+                    path: "unit".into(),
+                    segment: "unit".into(),
+                    class: "Attribute".into()
+                },
+            },
         }
     );
 }

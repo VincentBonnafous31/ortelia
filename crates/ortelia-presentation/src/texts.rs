@@ -193,6 +193,11 @@ pub enum Message<'a> {
     ContentRemove,
     ContentMoveUp,
     ContentMoveDown,
+    /// The buttons « Choisir » and « Annuler » of the choice dialog, and the name of the button
+    /// of a field that opens it.
+    ChooserChoose,
+    ChooserCancel,
+    ChooserOpen,
     /// The names, for the accessibility, of the buttons of the calendar.
     Calendar,
     PreviousMonth,
@@ -315,6 +320,9 @@ impl Message<'_> {
             Message::ContentRemove => "content-remove",
             Message::ContentMoveUp => "content-move-up",
             Message::ContentMoveDown => "content-move-down",
+            Message::ChooserChoose => "chooser-choose",
+            Message::ChooserCancel => "chooser-cancel",
+            Message::ChooserOpen => "chooser-open",
             Message::Calendar => "calendar-open",
             Message::PreviousMonth => "calendar-previous-month",
             Message::NextMonth => "calendar-next-month",
@@ -448,6 +456,9 @@ impl Message<'_> {
             | Message::ContentRemove
             | Message::ContentMoveUp
             | Message::ContentMoveDown
+            | Message::ChooserChoose
+            | Message::ChooserCancel
+            | Message::ChooserOpen
             | Message::Calendar
             | Message::PreviousMonth
             | Message::NextMonth

@@ -56,7 +56,7 @@
           "name": "Feature",
           "abstract": true,
           "attributes": [
-            { "name": "name", "type": "Identifier", "lowerBound": 1 },
+            { "name": "name", "type": "Identifier", "lowerBound": 1, "identifier": true },
             { "name": "lowerBound", "type": "Int", "defaultValue": "0" },
             { "name": "upperBound", "type": "Int", "defaultValue": "1" }
           ],

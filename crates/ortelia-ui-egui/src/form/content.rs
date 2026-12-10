@@ -11,7 +11,7 @@ use ortelia_presentation::{
     AddLine, ContentCell, ContentLine, FieldValue, FormCell, FormRef, RefId, RowLine, Slot,
 };
 
-use super::{COMBO_MIN, Drawer, mark_problems, min_width, text_width};
+use super::{COMBO_MIN, Drawer, chooser_extra, mark_problems, text_width, widget_min_width};
 
 impl Drawer<'_> {
     /// Draws the lines of the content of `cell`, one under the other. The identifiers of the
@@ -214,12 +214,13 @@ impl Drawer<'_> {
     }
 }
 
-/// The width of the widget of a field of a row: its minimum, or more, as wide as its value. A
-/// row is drawn on as many lines as it needs: its fields do not share a column, and a field cut
-/// to a fixed width would hide a path or wrap the label of a target over several lines.
+/// The width of the widget of a field of a row: its minimum, or more, as wide as its value, then
+/// the button of its chooser, if it has one. A row is drawn on as many lines as it needs: its
+/// fields do not share a column, and a field cut to a fixed width would hide a path or wrap the
+/// label of a target over several lines.
 fn row_field_width(ui: &egui::Ui, form: FormRef<'_>, cell: &FormCell) -> f32 {
     let spacing = ui.spacing();
-    let minimum = min_width(ui, cell, None).max(COMBO_MIN);
+    let minimum = widget_min_width(ui, cell, None).max(COMBO_MIN);
     let value = match cell {
         FormCell::Widget(field) => match form.value(field) {
             // The margins of a text field, and room for the cursor at the end.
@@ -243,7 +244,7 @@ fn row_field_width(ui: &egui::Ui, form: FormRef<'_>, cell: &FormCell) -> f32 {
         }
         _ => 0.0,
     };
-    minimum.max(value)
+    minimum.max(value) + chooser_extra(ui, cell)
 }
 
 /// The width a closed list adds to its text: its margins and its triangle.

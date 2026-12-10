@@ -13,7 +13,7 @@
 
 use std::sync::Arc;
 
-use ortelia_config::{CheckedApp, CheckedElement, CheckedGrid, CheckedWidget, Shown};
+use ortelia_config::{CheckedApp, CheckedElement, CheckedGrid, SetId, Shown};
 use ortelia_model::condition::{CheckedCondition, Evaluator};
 use ortelia_model::document::{Change, Document, OwnedValue, Target};
 use ortelia_model::draft::Draft;
@@ -22,8 +22,7 @@ use ortelia_model::store::{LinkRef, ObjectId, Store};
 use ortelia_model::validation::{Edits, validate_object};
 
 use super::{
-    Builder, CalendarState, FormCell, FormGrid, FormIntent, FormLayout, FormView, LinkCell,
-    deduced_form,
+    Builder, CalendarState, FormCell, FormGrid, FormIntent, FormLayout, FormView, deduced_form,
 };
 use crate::format::Conventions;
 use crate::labels::LabelLookup;
@@ -166,6 +165,7 @@ pub(super) fn content_references(grid: &FormGrid, refs: &mut Vec<RefId>) {
 pub(super) fn row_forms(
     app: &CheckedApp,
     model: &Model,
+    set: SetId,
     mut refs: Vec<RefId>,
     lookup: &mut LabelLookup<'_>,
 ) -> (Vec<(ClassId, RowForm)>, ClassChoices) {
@@ -190,7 +190,7 @@ pub(super) fn row_forms(
             if forms.iter().any(|(c, _)| *c == class) {
                 continue;
             }
-            let form = row_form_of(app, model, class, lookup);
+            let form = row_form_of(app, model, set, class, lookup);
             for (inner, _) in &form.contents {
                 if !refs.contains(inner) {
                     refs.push(*inner);
@@ -207,11 +207,12 @@ pub(super) fn row_forms(
 fn row_form_of(
     app: &CheckedApp,
     model: &Model,
+    set: SetId,
     class: ClassId,
     lookup: &mut LabelLookup<'_>,
 ) -> RowForm {
     let deduced;
-    let checked = match app.form_of(model, class) {
+    let checked = match app.form_of(model, set, class) {
         Some(form) => form,
         None => {
             deduced = deduced_form(model, class, true);
@@ -221,6 +222,7 @@ fn row_form_of(
     let mut builder = Builder {
         app,
         model,
+        set,
         class,
         conventions: Conventions::of(lookup.lang()),
         lookup,
@@ -252,11 +254,7 @@ impl Builder<'_, '_> {
                 CheckedElement::Field(field) => {
                     let cell = match field.shown {
                         Shown::Attribute(attr) => FormCell::Widget(self.field(field, attr, 0)),
-                        Shown::Link(reference) => FormCell::Link(LinkCell {
-                            reference,
-                            label_cell: 0,
-                            list: field.widget == CheckedWidget::ComboBox,
-                        }),
+                        Shown::Link(reference) => FormCell::Link(self.link(field, reference, 0)),
                     };
                     form.fields.push(RowField {
                         label: self.label(field),

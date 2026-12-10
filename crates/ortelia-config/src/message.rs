@@ -133,6 +133,76 @@ impl ToUserMessage for ConfigError {
             ConfigError::DuplicatePresentation { class } => {
                 m("config-duplicate-presentation").text("class", class)
             }
+            ConfigError::InSet { set, error } => m("config-in-set")
+                .text("set", set)
+                .message("detail", error.user_message()),
+            ConfigError::DuplicatePresentationSet { set } => {
+                m("config-duplicate-presentation-set").text("set", set)
+            }
+            ConfigError::UnknownParentSet { set, parent } => m("config-unknown-parent-set")
+                .text("set", set)
+                .text("parent", parent),
+            ConfigError::PresentationSetCycle { sets } => {
+                m("config-presentation-set-cycle").text("sets", sets.join(" -> "))
+            }
+            ConfigError::UnknownWidgetSet { view, set } => m("config-unknown-widget-set")
+                .text("view", view)
+                .text("set", set),
+            ConfigError::DuplicateChooser { chooser } => {
+                m("config-duplicate-chooser").text("chooser", chooser)
+            }
+            ConfigError::UnknownChooserSet { chooser, set } => m("config-unknown-chooser-set")
+                .text("chooser", chooser)
+                .text("set", set),
+            ConfigError::InvalidChooserSource { chooser, source } => {
+                m("config-invalid-chooser-source")
+                    .text("chooser", chooser)
+                    .text("source", source)
+            }
+            ConfigError::UnknownChooserSourceSegment {
+                chooser,
+                segment,
+                class,
+            } => m("config-unknown-chooser-source-segment")
+                .text("chooser", chooser)
+                .text("segment", segment)
+                .text("class", class),
+            ConfigError::ChooserSourceList { chooser, segment } => m("config-chooser-source-list")
+                .text("chooser", chooser)
+                .text("segment", segment),
+            ConfigError::NoSelectableClass { chooser } => {
+                m("config-no-selectable-class").text("chooser", chooser)
+            }
+            ConfigError::UnknownSelectableClass { chooser, class } => {
+                m("config-unknown-selectable-class")
+                    .text("chooser", chooser)
+                    .text("class", class)
+            }
+            ConfigError::ChooserCondition {
+                chooser,
+                class,
+                error,
+            } => m("config-chooser-condition")
+                .text("chooser", chooser)
+                .text("class", class)
+                .text("location", &error.location)
+                .message("detail", error.kind.user_message()),
+            ConfigError::UnknownFeatureChooser {
+                class,
+                path,
+                chooser,
+            } => m("config-unknown-feature-chooser")
+                .text("class", class)
+                .text("path", path)
+                .text("chooser", chooser),
+            ConfigError::FeatureChooserMismatch {
+                class,
+                path,
+                chooser,
+            } => m("config-feature-chooser-mismatch")
+                .text("class", class)
+                .text("path", path)
+                .text("chooser", chooser),
             ConfigError::NoColumn { class } => m("config-no-column").text("class", class),
             ConfigError::UnknownColumn { class, path } => m("config-unknown-column")
                 .text("class", class)
@@ -243,20 +313,37 @@ impl ToUserMessage for ConfigError {
             ConfigError::EmptyIconSection { class } => {
                 m("config-empty-icon-section").text("class", class)
             }
-            ConfigError::UnknownTreeChild { class, reference } => m("config-unknown-tree-child")
+            ConfigError::UnknownTreeChild {
+                class,
+                path,
+                segment,
+                owner,
+            } => m("config-unknown-tree-child")
                 .text("class", class)
-                .text("reference", reference),
+                .text("path", path)
+                .text("segment", segment)
+                .text("owner", owner),
+            ConfigError::TreeChildList {
+                class,
+                path,
+                segment,
+            } => m("config-tree-child-list")
+                .text("class", class)
+                .text("path", path)
+                .text("segment", segment),
             ConfigError::NotContainment { class, reference } => m("config-not-containment")
                 .text("class", class)
                 .text("reference", reference),
             ConfigError::FeatureReference { class, path } => m("config-feature-reference")
                 .text("class", class)
                 .text("path", path),
-            ConfigError::DuplicateTreeChild { class, reference } => {
-                m("config-duplicate-tree-child")
-                    .text("class", class)
-                    .text("reference", reference)
-            }
+            ConfigError::DuplicateTreeChild { class, path } => m("config-duplicate-tree-child")
+                .text("class", class)
+                .text("path", path),
+            ConfigError::WindowTreeChild { view, class, path } => m("config-window-tree-child")
+                .text("view", view)
+                .text("class", class)
+                .text("path", path),
             ConfigError::UnknownSortColumn { class, path } => m("config-unknown-sort-column")
                 .text("class", class)
                 .text("path", path),
@@ -558,6 +645,73 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigError::DuplicatePresentation {
             class: class.clone(),
         },
+        ConfigError::InSet {
+            set: s("compact"),
+            error: Box::new(ConfigError::DuplicatePresentation {
+                class: class.clone(),
+            }),
+        },
+        ConfigError::DuplicatePresentationSet { set: s("compact") },
+        ConfigError::UnknownParentSet {
+            set: s("compact"),
+            parent: s("court"),
+        },
+        ConfigError::PresentationSetCycle {
+            sets: vec![s("a"), s("b"), s("a")],
+        },
+        ConfigError::UnknownWidgetSet {
+            view: s("proprietes"),
+            set: s("compact"),
+        },
+        ConfigError::DuplicateChooser {
+            chooser: s("classe"),
+        },
+        ConfigError::UnknownChooserSet {
+            chooser: s("classe"),
+            set: s("compact"),
+        },
+        ConfigError::InvalidChooserSource {
+            chooser: s("chemin"),
+            source: s("../.."),
+        },
+        ConfigError::UnknownChooserSourceSegment {
+            chooser: s("chemin"),
+            segment: s("modele"),
+            class: s("Workspace"),
+        },
+        ConfigError::ChooserSourceList {
+            chooser: s("chemin"),
+            segment: s("personnes"),
+        },
+        ConfigError::NoSelectableClass {
+            chooser: s("classe"),
+        },
+        ConfigError::UnknownSelectableClass {
+            chooser: s("chemin"),
+            class: s("Atribute"),
+        },
+        ConfigError::ChooserCondition {
+            chooser: s("chemin"),
+            class: s("Attribute"),
+            error: Box::new(ortelia_model::condition::ConditionError {
+                location: s("selectable[0].when"),
+                kind: ortelia_model::condition::ConditionErrorKind::UnknownSegment {
+                    path: s("containment"),
+                    segment: s("containment"),
+                    class: s("Attribute"),
+                },
+            }),
+        },
+        ConfigError::UnknownFeatureChooser {
+            class: s("Compare"),
+            path: s("path"),
+            chooser: s("chemin"),
+        },
+        ConfigError::FeatureChooserMismatch {
+            class: s("Class"),
+            path: s("superClass"),
+            chooser: s("chemin-attribut"),
+        },
         ConfigError::NoColumn {
             class: class.clone(),
         },
@@ -663,12 +817,24 @@ pub fn samples() -> Vec<UserMessage> {
             class: class.clone(),
         },
         ConfigError::UnknownTreeChild {
-            class: s("Annuaire"),
-            reference: s("personne"),
+            class: s("Racine"),
+            path: s("annuaire.personne"),
+            segment: s("personne"),
+            owner: s("Annuaire"),
+        },
+        ConfigError::TreeChildList {
+            class: s("Racine"),
+            path: s("annuaire.personnes.nom"),
+            segment: s("personnes"),
         },
         ConfigError::DuplicateTreeChild {
             class: s("Annuaire"),
-            reference: s("personnes"),
+            path: s("personnes"),
+        },
+        ConfigError::WindowTreeChild {
+            view: s("arbre"),
+            class: s("Class"),
+            path: s("superClass"),
         },
         ConfigError::NotContainment {
             class: s("Class"),

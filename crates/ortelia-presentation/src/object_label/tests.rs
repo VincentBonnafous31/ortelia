@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use ortelia_config::{AppFile, CheckedApp};
+use ortelia_config::{AppFile, CheckedApp, SetId};
 use ortelia_model::document::Document;
 use ortelia_model::metamodel::{ClassId, Model, ModelFile};
 use ortelia_model::store::{ObjectId, Position};
@@ -23,7 +23,7 @@ fn labels_in(context: &AppContext, lang: &str) -> (ObjectLabels, Vec<String>) {
     let (app, model) = (context.app(), context.document().model());
     let classes: Vec<ClassId> = model.classes().iter().map(|c| c.id()).collect();
     let mut lookup = LabelLookup::new(&app.labels, model, lang);
-    let labels = ObjectLabels::new(app, model, classes, &mut lookup);
+    let labels = ObjectLabels::new(app, model, SetId::DEFAULT, classes, &mut lookup);
     (labels, lookup.missing().to_vec())
 }
 
@@ -93,7 +93,7 @@ fn employee_label(presentations: &str) -> String {
         Model::compile(&[ModelFile::parse(INHERITED_MODEL).expect("parse")]).expect("compile"),
     );
     let text = format!(
-        r#"{{ "formatVersion": "0.20", "id": "a", "name": "A", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.21", "id": "a", "name": "A", "languages": ["fr"],
              "labels": [ {{ "lang": "fr", "entries": [
                  {{ "key": "Personne", "text": "Personne" }},
                  {{ "key": "Employe", "text": "Employé" }} ] }} ],
@@ -121,7 +121,7 @@ fn employee_label(presentations: &str) -> String {
         leroy
     };
     let mut lookup = LabelLookup::new(&app.labels, &model, "fr");
-    let labels = ObjectLabels::new(&app, &model, vec![employe], &mut lookup);
+    let labels = ObjectLabels::new(&app, &model, SetId::DEFAULT, vec![employe], &mut lookup);
     labels.text(document.store(), leroy)
 }
 

@@ -6,6 +6,7 @@
 
 mod actions;
 mod calendar;
+mod chooser;
 mod dialogs;
 mod file_dialog;
 mod form;
@@ -252,6 +253,7 @@ fn draw_main_window(
             .iter()
             .any(|e| matches!(e, egui::Event::Key { pressed: true, .. }))
     });
+    // The presentation gives none while a dialog is shown.
     if key_pressed {
         intents.extend(menu::window_shortcut_intents(ui.ctx(), state));
         intents.extend(action_shortcuts(ui.ctx(), state));
@@ -279,18 +281,18 @@ fn draw_main_window(
     if let Some(dialog) = state.dialog() {
         intents.extend(dialogs::draw_dialog(ui.ctx(), &dialog));
     }
+    if let Some(chooser) = state.chooser() {
+        intents.extend(chooser::draw_chooser(ui.ctx(), chooser, state.texts()));
+    }
     intents
 }
 
 /// The actions whose shortcut was pressed, for the table or the tree that has the focus. None
-/// over a dialog.
+/// over a dialog: the presentation gives no shortcut then.
 fn action_shortcuts(ctx: &egui::Context, state: &AppState) -> Vec<Intent> {
     let MainContent::Layout(layout) = state.content() else {
         return Vec::new();
     };
-    if state.dialog().is_some() {
-        return Vec::new();
-    }
     let focused = layout.views().into_iter().find(|view| {
         let focus_id = match state.view(view.id()) {
             Some(ViewRef::Table(_)) => table::focus_id(view.id()),

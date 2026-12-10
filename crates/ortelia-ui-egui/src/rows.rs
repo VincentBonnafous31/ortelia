@@ -39,12 +39,18 @@ pub(crate) fn scroll_target(
     cursor_moves: u64,
     cursor_row: impl FnOnce() -> Option<usize>,
 ) -> Option<usize> {
+    counter_changed(ui, id, cursor_moves, false)
+        .then(cursor_row)
+        .flatten()
+}
+
+/// `true` if the counter `counter` of the widget `id` changed since the previous frame; the
+/// first time it is seen, `first`.
+pub(crate) fn counter_changed(ui: &egui::Ui, id: Id, counter: u64, first: bool) -> bool {
     let key = id.with("cursor_moves");
-    let moved = ui
-        .data(|d| d.get_temp::<u64>(key))
-        .is_some_and(|seen| seen != cursor_moves);
-    ui.data_mut(|d| d.insert_temp(key, cursor_moves));
-    if moved { cursor_row() } else { None }
+    let seen = ui.data(|d| d.get_temp::<u64>(key));
+    ui.data_mut(|d| d.insert_temp(key, counter));
+    seen.map_or(first, |seen| seen != counter)
 }
 
 /// The arrows pressed, if the zone of focus `focus_id` has the focus; it then keeps `arrows`,

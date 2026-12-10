@@ -25,7 +25,7 @@ use crate::metamodel::{ClassId, RefId};
 use crate::validation::Feature;
 
 pub use check::check_condition;
-pub use eval::{Evaluator, holds};
+pub use eval::{Evaluator, holds, reach};
 pub use file::{
     AmongDef, CompareAttributesDef, CompareDef, CompareOp, ConditionDef, ConditionListDef,
     CycleDef, InstanceOfDef, IsSetDef, NotDef, UniqueDef,

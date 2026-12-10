@@ -5,10 +5,10 @@ use std::sync::Arc;
 
 use ortelia_config::{
     AppFile, CheckedApp, CheckedCell, CheckedChannel, CheckedContent, CheckedElement, CheckedGrid,
-    CheckedLabel, CheckedPiece, CheckedTemplate, CheckedTreeView, CheckedView, CheckedWidget,
-    ConfigError, ConfigWarning, Content, Direction, Element, FieldDef, FormWidget, ItemDef,
-    MenuEntryDef, PatternError, Shown, SortOrder, SourceFormat, SplitDef, TableWidget, TreeWidget,
-    ViewDef, Widget,
+    CheckedLabel, CheckedPiece, CheckedTemplate, CheckedTreeChild, CheckedTreeView, CheckedView,
+    CheckedWidget, ConfigError, ConfigWarning, Content, Direction, Element, FieldDef, FormWidget,
+    ItemDef, MenuEntryDef, PatternError, SetId, Shown, SortOrder, SourceFormat, SplitDef,
+    TableWidget, TreeWidget, ViewDef, Widget,
 };
 use ortelia_model::builder::DataPath;
 use ortelia_model::fragment::Shape;
@@ -65,7 +65,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.20", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.21", "id": "test", "name": "Test", "languages": ["fr"],
              "model": {{ "files": ["m.model.json"], "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -95,7 +95,7 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.20",
+  "formatVersion": "0.21",
   "id": "a",
   "name": "A",
   "model": { "files": ["m.model.json"], "root": "Racine" },
@@ -171,7 +171,7 @@ fn application_of_the_directory() {
     assert_eq!(classes, ["Racine", "Annuaire", "Personne"]);
     let children = |index: usize| -> Vec<&str> {
         let tree = app.presentations[index].tree.as_ref().expect("tree");
-        tree.children.iter().map(|c| c.reference.as_str()).collect()
+        tree.children.iter().map(|c| c.path.as_str()).collect()
     };
     assert_eq!(children(0), ["annuaire"]);
     assert_eq!(children(1), ["personnes"]);
@@ -203,7 +203,8 @@ fn application_of_the_directory() {
                 expand_levels: Some(2),
                 send: Some("personne".into()),
                 receive: vec!["personne".into()],
-                context_menu: items(&["ajouter-personne", "supprimer-personne"])
+                context_menu: items(&["ajouter-personne", "supprimer-personne"]),
+                presentations: None
             }),
         })
     );
@@ -224,7 +225,8 @@ fn application_of_the_directory() {
                     send: Some("personne".into()),
                     receive: vec!["personne".into()],
                     toolbar: items(&["ajouter-personne", "supprimer-personne"]),
-                    context_menu: items(&["ajouter-personne", "supprimer-personne"])
+                    context_menu: items(&["ajouter-personne", "supprimer-personne"]),
+                    presentations: None
                 }),
             }),
             Content::View(ViewDef {
@@ -232,7 +234,8 @@ fn application_of_the_directory() {
                 widget: Widget::Form(FormWidget {
                     class: Some("Personne".into()),
                     receive: vec!["personne".into()],
-                    banner: None
+                    banner: None,
+                    presentations: None
                 }),
             })
         ]
@@ -243,7 +246,8 @@ fn application_of_the_directory() {
         &CheckedView::Form {
             id: "proprietes".into(),
             class: Some(personne),
-            banner: true
+            banner: true,
+            set: SetId::DEFAULT
         }
     );
     // Scenario "Canal de l'annuaire": one channel, between the tree, the table and the form, in
@@ -261,7 +265,7 @@ fn application_of_the_directory() {
     assert_eq!(views[0].id, "personnes");
     assert_eq!(views[0].class, personne);
     assert_eq!(views[0].data, target.refs);
-    let table = checked.presentations[&personne]
+    let table = checked.presentations()[&personne]
         .table
         .as_ref()
         .expect("table");
@@ -435,7 +439,8 @@ fn table_view() {
                 send: None,
                 receive: vec![],
                 toolbar: vec![],
-                context_menu: vec![]
+                context_menu: vec![],
+                presentations: None
             }),
         })
     );
@@ -470,7 +475,8 @@ fn form_view() {
             widget: Widget::Form(FormWidget {
                 class: Some("Personne".into()),
                 receive: vec![],
-                banner: None
+                banner: None,
+                presentations: None
             }),
         })
     );
@@ -481,7 +487,8 @@ fn form_view() {
         &CheckedView::Form {
             id: "proprietes".into(),
             class: Some(model.class_id("Personne").expect("Personne")),
-            banner: true
+            banner: true,
+            set: SetId::DEFAULT
         }
     );
     // A form is not a table view.
@@ -500,7 +507,8 @@ fn form_without_class() {
         &CheckedView::Form {
             id: "proprietes".into(),
             class: None,
-            banner: true
+            banner: true,
+            set: SetId::DEFAULT
         }
     );
 }
@@ -992,7 +1000,7 @@ fn presentation_without_table() {
         .check(&model)
         .expect("check");
     let personne = model.class_id("Personne").expect("Personne");
-    assert_eq!(checked.presentations[&personne].table, None);
+    assert_eq!(checked.presentations()[&personne].table, None);
 }
 
 /// Scenario "Attribut inconnu".
@@ -1056,7 +1064,7 @@ fn column_of_an_inherited_attribute() {
     .expect("check");
     let employe = model.class_id("Employe").expect("Employe");
     let personne = model.class_id("Personne").expect("Personne");
-    let columns = &checked.presentations[&employe]
+    let columns = &checked.presentations()[&employe]
         .table
         .as_ref()
         .expect("table")
@@ -1124,7 +1132,7 @@ fn default_sort_order() {
     .check(&model)
     .expect("check");
     let personne = model.class_id("Personne").expect("Personne");
-    let orders: Vec<SortOrder> = checked.presentations[&personne]
+    let orders: Vec<SortOrder> = checked.presentations()[&personne]
         .table
         .as_ref()
         .expect("table")
@@ -1447,7 +1455,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.20", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.21", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1512,16 +1520,16 @@ fn read_only_must_be_a_boolean() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.20\"", "\"0.19\"")).expect_err("0.19");
+    let error = AppFile::parse(&VALID.replace("\"0.21\"", "\"0.20\"")).expect_err("0.20");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.19".into()
+            found: "0.20".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.19`") && message.contains("`0.20`"),
+        message.contains("`0.20`") && message.contains("`0.21`"),
         "{message}"
     );
 }
@@ -1530,7 +1538,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.20\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.21\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,
@@ -1818,7 +1826,10 @@ fn checked_form(columns: &str, elements: &str) -> CheckedGrid {
         .check(&model)
         .unwrap_or_else(|e| panic!("{e:?}"));
     let personne = model.class_id("Personne").expect("Personne");
-    checked.presentations[&personne].form.clone().expect("form")
+    checked.presentations()[&personne]
+        .form
+        .clone()
+        .expect("form")
 }
 
 /// The errors of the application `VALID` with the given form.
@@ -1848,7 +1859,7 @@ fn presentation_with_a_form_only() {
         .check(&model)
         .expect("check");
     let personne = model.class_id("Personne").expect("Personne");
-    let presentation = &checked.presentations[&personne];
+    let presentation = &checked.presentations()[&personne];
     assert_eq!(presentation.table, None);
     assert!(presentation.form.is_some());
 }
@@ -1895,7 +1906,7 @@ fn form_of_the_directory() {
     let model = directory_model();
     let checked = app.check(&model).expect("check");
     let personne = model.class_id("Personne").expect("Personne");
-    let grid = checked.presentations[&personne]
+    let grid = checked.presentations()[&personne]
         .form
         .as_ref()
         .expect("form");
@@ -2145,7 +2156,10 @@ fn fields_checked_against_the_model() {
     .check(&model)
     .expect("check");
     let employe = model.class_id("Employe").expect("Employe");
-    let form = checked.presentations[&employe].form.as_ref().expect("form");
+    let form = checked.presentations()[&employe]
+        .form
+        .as_ref()
+        .expect("form");
     let CheckedElement::Field(field) = &form.elements[0] else {
         panic!("a field")
     };
@@ -2703,7 +2717,8 @@ fn tree_view() {
             expand_levels: Some(2),
             send: None,
             receive: vec![],
-            context_menu: vec![]
+            context_menu: vec![],
+            presentations: None
         })
     );
     let model = directory_model();
@@ -2715,7 +2730,8 @@ fn tree_view() {
             data: vec![],
             class: model.class_id("Racine").expect("Racine"),
             expand_levels: 2,
-            context_menu: vec![]
+            context_menu: vec![],
+            set: SetId::DEFAULT
         })
     );
 }
@@ -2826,22 +2842,35 @@ fn levels_of_a_tree() {
     assert_eq!(errors.len(), 2, "{errors:?}");
 }
 
+/// The children of a tree, as paths of reference names.
+fn child_paths(model: &Model, tree: Option<&Vec<CheckedTreeChild>>) -> Vec<Vec<String>> {
+    tree.expect("tree")
+        .iter()
+        .map(|child| {
+            assert!(!child.inline && child.when.is_none());
+            child
+                .links
+                .iter()
+                .map(|&link| model.reference(link).name().to_owned())
+                .collect()
+        })
+        .collect()
+}
+
 /// Scenario "Présentation avec arbre seul", and the presentations of the directory.
 #[test]
 fn presentation_with_a_tree_only() {
     let model = directory_model();
     let checked = with_presentations(
-        r#"[ { "class": "Racine", "tree": { "children": [ { "reference": "annuaire" } ] } } ]"#,
+        r#"[ { "class": "Racine", "tree": { "children": [ { "path": "annuaire" } ] } } ]"#,
     )
     .check(&model)
     .expect("check");
     let racine = model.class_id("Racine").expect("Racine");
-    let presentation = &checked.presentations[&racine];
+    let presentation = &checked.presentations()[&racine];
     assert_eq!(
-        presentation.tree,
-        Some(vec![
-            model.class(racine).reference("annuaire").expect("ref")
-        ])
+        child_paths(&model, presentation.tree.as_ref()),
+        [["annuaire"]]
     );
     assert_eq!(presentation.label, None);
     assert_eq!(presentation.table, None);
@@ -2854,13 +2883,15 @@ fn presentation_with_a_tree_only() {
     let annuaire = model.class_id("Annuaire").expect("Annuaire");
     let personne = model.class_id("Personne").expect("Personne");
     assert_eq!(
-        checked.presentations[&annuaire].tree,
-        Some(vec![
-            model.class(annuaire).reference("personnes").expect("ref")
-        ])
+        child_paths(&model, checked.presentations()[&annuaire].tree.as_ref()),
+        [["personnes"]]
     );
     assert_eq!(
-        checked.presentations[&personne].label,
+        checked.tree_children(&model, SetId::DEFAULT, annuaire),
+        [model.class(annuaire).reference("personnes").expect("ref")]
+    );
+    assert_eq!(
+        checked.presentations()[&personne].label,
         model
             .class(personne)
             .attribute("nom")
@@ -2876,26 +2907,30 @@ fn tree_without_children() {
         .check(&model)
         .expect("check");
     let annuaire = model.class_id("Annuaire").expect("Annuaire");
-    assert_eq!(checked.presentations[&annuaire].tree, Some(vec![]));
+    assert_eq!(checked.presentations()[&annuaire].tree, Some(vec![]));
 }
 
 /// Scenarios "Référence inconnue", "Attribut cité comme enfant" and "Référence en double".
 #[test]
 fn wrong_children_of_a_tree() {
     let errors = presentation_errors(
-        r#"[ { "class": "Annuaire", "tree": { "children": [ { "reference": "personne" } ] } },
-             { "class": "Personne", "tree": { "children": [ { "reference": "nom" } ] } } ]"#,
+        r#"[ { "class": "Annuaire", "tree": { "children": [ { "path": "personne" } ] } },
+             { "class": "Personne", "tree": { "children": [ { "path": "nom" } ] } } ]"#,
     );
     assert_eq!(
         errors,
         [
             ConfigError::UnknownTreeChild {
                 class: "Annuaire".into(),
-                reference: "personne".into()
+                path: "personne".into(),
+                segment: "personne".into(),
+                owner: "Annuaire".into()
             },
             ConfigError::UnknownTreeChild {
                 class: "Personne".into(),
-                reference: "nom".into()
+                path: "nom".into(),
+                segment: "nom".into(),
+                owner: "Personne".into()
             }
         ]
     );
@@ -2906,13 +2941,13 @@ fn wrong_children_of_a_tree() {
     );
     let errors = presentation_errors(
         r#"[ { "class": "Annuaire", "tree": { "children": [
-               { "reference": "personnes" }, { "reference": "personnes" } ] } } ]"#,
+               { "path": "personnes" }, { "path": "personnes" } ] } } ]"#,
     );
     assert_eq!(
         errors,
         [ConfigError::DuplicateTreeChild {
             class: "Annuaire".into(),
-            reference: "personnes".into()
+            path: "personnes".into()
         }]
     );
     let message = errors[0].to_string();
@@ -2920,6 +2955,68 @@ fn wrong_children_of_a_tree() {
         message.contains("`Annuaire`") && message.contains("`personnes`"),
         "{message}"
     );
+}
+
+/// Scenario "Liste avant le dernier maillon", then a path of several links, and a link unknown
+/// in the class reached.
+#[test]
+fn path_of_a_tree_child() {
+    let errors = presentation_errors(
+        r#"[ { "class": "Racine", "tree": { "children": [
+               { "path": "annuaire.personnes.nom" } ] } } ]"#,
+    );
+    assert_eq!(
+        errors,
+        [ConfigError::TreeChildList {
+            class: "Racine".into(),
+            path: "annuaire.personnes.nom".into(),
+            segment: "personnes".into()
+        }]
+    );
+    let message = errors[0].to_string();
+    assert!(
+        message.contains("`Racine`") && message.contains("`annuaire.personnes.nom`"),
+        "{message}"
+    );
+
+    // No tree view in `VALID`: a path of several links is accepted.
+    let model = directory_model();
+    let checked = with_presentations(
+        r#"[ { "class": "Racine", "tree": { "children": [ { "path": "annuaire.personnes" } ] } } ]"#,
+    )
+    .check(&model)
+    .expect("check");
+    let racine = model.class_id("Racine").expect("Racine");
+    assert_eq!(
+        child_paths(&model, checked.presentations()[&racine].tree.as_ref()),
+        [["annuaire", "personnes"]]
+    );
+
+    let errors = presentation_errors(
+        r#"[ { "class": "Racine", "tree": { "children": [ { "path": "annuaire.personne" } ] } } ]"#,
+    );
+    assert_eq!(
+        errors,
+        [ConfigError::UnknownTreeChild {
+            class: "Racine".into(),
+            path: "annuaire.personne".into(),
+            segment: "personne".into(),
+            owner: "Annuaire".into()
+        }]
+    );
+}
+
+/// Scenario "Ancienne clé": the key `reference` of a child, as in format 0.20, is refused.
+#[test]
+fn old_key_of_a_tree_child() {
+    let message = AppFile::parse(&VALID.replace(
+        r#""languages""#,
+        r#""presentations": [ { "class": "Annuaire",
+               "tree": { "children": [ { "reference": "personnes" } ] } } ], "languages""#,
+    ))
+    .expect_err("reference")
+    .to_string();
+    assert!(message.contains("`reference`"), "{message}");
 }
 
 /// Scenarios "Attribut inconnu" and "Attribut booléen" of the label.
@@ -3029,7 +3126,7 @@ fn valid_template() {
     };
     let expected = vec![attr("prenom"), CheckedPiece::Text(" ".into()), attr("nom")];
     assert_eq!(
-        checked.presentations[&personne].label,
+        checked.presentations()[&personne].label,
         Some(CheckedLabel::Template(CheckedTemplate {
             key: "libelle.personne".into(),
             by_language: vec![Some(expected.clone()), Some(expected)],
@@ -3039,7 +3136,7 @@ fn valid_template() {
     let checked = with_template(Some("{nom}"), None)
         .check(&model)
         .expect("check");
-    let Some(CheckedLabel::Template(template)) = &checked.presentations[&personne].label else {
+    let Some(CheckedLabel::Template(template)) = &checked.presentations()[&personne].label else {
         panic!("a template");
     };
     assert_eq!(template.by_language[1], None);
@@ -3121,7 +3218,8 @@ fn inherited_label() {
         .expect("check");
     let employe = model.class_id("Employe").expect("Employe");
     let personne = model.class_id("Personne").expect("Personne");
-    let Some(CheckedLabel::Value(Shown::Attribute(label))) = checked.presentations[&employe].label
+    let Some(CheckedLabel::Value(Shown::Attribute(label))) =
+        checked.presentations()[&employe].label
     else {
         panic!("an attribute");
     };
@@ -3156,12 +3254,12 @@ fn subclass_that_declares_only_a_table() {
         one_field_form("nom")
     ));
     assert_eq!(
-        checked.table_of(&model, employe),
-        checked.presentations[&employe].table.as_ref()
+        checked.table_of(&model, SetId::DEFAULT, employe),
+        checked.presentations()[&employe].table.as_ref()
     );
-    assert!(checked.table_of(&model, employe).is_some());
+    assert!(checked.table_of(&model, SetId::DEFAULT, employe).is_some());
     assert_eq!(
-        checked.label_of(&model, employe),
+        checked.label_of(&model, SetId::DEFAULT, employe),
         model
             .class(personne)
             .attribute("nom")
@@ -3169,10 +3267,10 @@ fn subclass_that_declares_only_a_table() {
             .as_ref()
     );
     assert_eq!(
-        checked.form_of(&model, employe),
-        checked.presentations[&personne].form.as_ref()
+        checked.form_of(&model, SetId::DEFAULT, employe),
+        checked.presentations()[&personne].form.as_ref()
     );
-    assert!(checked.form_of(&model, employe).is_some());
+    assert!(checked.form_of(&model, SetId::DEFAULT, employe).is_some());
 }
 
 /// Scenario "Section redéclarée".
@@ -3183,9 +3281,11 @@ fn section_declared_again() {
         one_field_form("nom"),
         one_field_form("matricule")
     ));
-    let form = checked.form_of(&model, employe).expect("form");
-    assert_eq!(Some(form), checked.presentations[&employe].form.as_ref());
-    assert_ne!(Some(form), checked.presentations[&personne].form.as_ref());
+    let form = checked
+        .form_of(&model, SetId::DEFAULT, employe)
+        .expect("form");
+    assert_eq!(Some(form), checked.presentations()[&employe].form.as_ref());
+    assert_ne!(Some(form), checked.presentations()[&personne].form.as_ref());
 }
 
 /// Scenario "Classe sans présentation".
@@ -3194,9 +3294,14 @@ fn class_without_presentation() {
     let (model, checked, personne, employe) = inherited_sections(
         r#"[ { "class": "Personne", "table": { "columns": [ { "path": "nom" } ] } } ]"#,
     );
-    assert!(!checked.presentations.contains_key(&employe));
-    let table = checked.table_of(&model, employe).expect("table");
-    assert_eq!(Some(table), checked.presentations[&personne].table.as_ref());
+    assert!(!checked.presentations().contains_key(&employe));
+    let table = checked
+        .table_of(&model, SetId::DEFAULT, employe)
+        .expect("table");
+    assert_eq!(
+        Some(table),
+        checked.presentations()[&personne].table.as_ref()
+    );
 }
 
 /// Scenario "Section déclarée par aucune classe".
@@ -3206,7 +3311,7 @@ fn section_declared_by_no_class() {
         r#"[ { "class": "Personne", "table": { "columns": [ { "path": "nom" } ] } },
              { "class": "Employe", "label": { "path": "nom" } } ]"#,
     );
-    assert_eq!(checked.form_of(&model, employe), None);
+    assert_eq!(checked.form_of(&model, SetId::DEFAULT, employe), None);
 }
 
 /// Scenarios "Bandeau retiré" and "Bandeau par défaut" (`app-config`, « Bandeau d'un formulaire
@@ -3360,8 +3465,12 @@ fn directory_form(elements: &str) -> Result<CheckedGrid, Vec<ConfigError>> {
         r#"[ {{ "class": "Annuaire", "form": {{ "elements": [ {elements} ] }} }} ]"#
     ));
     let annuaire = model.class_id("Annuaire").expect("Annuaire");
-    app.check(&model)
-        .map(|checked| checked.presentations[&annuaire].form.clone().expect("form"))
+    app.check(&model).map(|checked| {
+        checked.presentations()[&annuaire]
+            .form
+            .clone()
+            .expect("form")
+    })
 }
 
 /// Scenario "Champ d'une référence de contenance".

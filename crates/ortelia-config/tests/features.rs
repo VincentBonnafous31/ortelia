@@ -4,9 +4,10 @@
 
 use std::sync::Arc;
 
-use ortelia_config::{AppFile, CheckedApp, ConfigError, ConfigWarning};
+use ortelia_config::{AppFile, CheckedApp, ConfigError, ConfigWarning, SetId};
 use ortelia_model::document::OwnedValue;
 use ortelia_model::metamodel::{ClassId, Model, ModelFile};
+use ortelia_model::validation::Feature;
 use serde_json::{Value, json};
 
 fn example(path: &str) -> String {
@@ -89,11 +90,11 @@ fn presentation_with_features_only() {
         "features": [ { "path": "nom", "editable": false } ] });
     let checked = check_with(&app, &model).expect("check");
     let personne = model.class_id("Personne").expect("Personne");
-    let feature = &checked.presentations[&personne].features[0];
+    let feature = &checked.presentations()[&personne].features[0];
     assert_eq!(
-        (feature.attr, feature.editable, feature.values.len()),
+        (feature.feature, feature.editable, feature.values.len()),
         (
-            model.class(personne).attribute("nom").expect("nom"),
+            Feature::Attribute(model.class(personne).attribute("nom").expect("nom")),
             false,
             0
         )
@@ -120,7 +121,7 @@ fn valid_features() {
         checked.warnings
     );
     let personne = model.class_id("Personne").expect("Personne");
-    let feature = &checked.presentations[&personne].features[0];
+    let feature = &checked.presentations()[&personne].features[0];
     assert!(feature.editable);
     assert_eq!(
         feature.values,
@@ -219,7 +220,7 @@ fn values_described() {
     let checked = check_with(&values("date_naissance", &["1900-01-01"]), &model).expect("check");
     let personne = model.class_id("Personne").expect("Personne");
     assert_eq!(
-        checked.presentations[&personne].features[0].values[0].0,
+        checked.presentations()[&personne].features[0].values[0].0,
         OwnedValue::Date("1900-01-01".parse().expect("date"))
     );
     check_with(
@@ -284,15 +285,15 @@ fn entry_inherited_despite_a_section_declared_again() {
         json!([ { "path": "nombre_enfants", "editable": false } ]),
         json!({ "class": "Employe", "features": [ { "path": "taille", "editable": false } ] }),
     );
-    let attr = |name| model.class(personne).attribute(name).expect(name);
+    let attr = |name| Feature::Attribute(model.class(personne).attribute(name).expect(name));
     let nombre = checked
-        .feature_of(&model, employe, attr("nombre_enfants"))
+        .feature_of(&model, SetId::DEFAULT, employe, attr("nombre_enfants"))
         .expect("nombre_enfants");
-    assert_eq!(nombre, &checked.presentations[&personne].features[0]);
+    assert_eq!(nombre, &checked.presentations()[&personne].features[0]);
     let taille = checked
-        .feature_of(&model, employe, attr("taille"))
+        .feature_of(&model, SetId::DEFAULT, employe, attr("taille"))
         .expect("taille");
-    assert_eq!(taille, &checked.presentations[&employe].features[0]);
+    assert_eq!(taille, &checked.presentations()[&employe].features[0]);
 }
 
 /// Scenario "Entrée redéclarée prise en entier".
@@ -304,18 +305,20 @@ fn entry_declared_again_taken_as_a_whole() {
         json!({ "class": "Employe", "features": [ { "path": "nombre_enfants",
             "values": [ { "value": "0", "label": "enfants.aucun" } ] } ] }),
     );
-    let nombre = model
-        .class(personne)
-        .attribute("nombre_enfants")
-        .expect("nombre_enfants");
+    let nombre = Feature::Attribute(
+        model
+            .class(personne)
+            .attribute("nombre_enfants")
+            .expect("nombre_enfants"),
+    );
     let feature = checked
-        .feature_of(&model, employe, nombre)
+        .feature_of(&model, SetId::DEFAULT, employe, nombre)
         .expect("feature");
     assert!(feature.editable);
     assert_eq!(feature.values.len(), 1);
     assert!(
         !checked
-            .feature_of(&model, personne, nombre)
+            .feature_of(&model, SetId::DEFAULT, personne, nombre)
             .expect("feature")
             .editable
     );
@@ -327,8 +330,11 @@ fn attribute_not_described() {
     let model = directory_model();
     let checked = check_with(&directory(), &model).expect("check");
     let personne = model.class_id("Personne").expect("Personne");
-    let taille = model.class(personne).attribute("taille").expect("taille");
-    assert_eq!(checked.feature_of(&model, personne, taille), None);
+    let taille = Feature::Attribute(model.class(personne).attribute("taille").expect("taille"));
+    assert_eq!(
+        checked.feature_of(&model, SetId::DEFAULT, personne, taille),
+        None
+    );
 }
 
 /// Two values that cite the same key missing in a language are both shown `#key#` there: the

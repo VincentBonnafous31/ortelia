@@ -1,6 +1,6 @@
 # Feuille de route — Application 2 « Éditeur de modèles »
 
-*2026-11-24, renumérotée le 2026-11-29 : le widget arbre passe à l'incrément 6 de l'annuaire, les contraintes à la fin ; renumérotée le 2026-11-30 (incréments 9 à 11) : le métamodèle décrit avec lui-même (incrément 7) et l'ajout et la suppression de personnes dans l'annuaire (incrément 8) passent avant ; redécoupée le 2026-12-02 (incréments 9 à 12) après l'essai d'un premier `app.json` de l'éditeur ; réordonnée le 2026-12-07 : la validation et les contraintes (incrément 11) passent avant les fichiers (incrément 12), et les contraintes s'écrivent avec les conditions structurées, sans langage d'expressions (l'essai S2 passe aux pistes) ; incrément 12 redécoupé le 2026-12-08 : il ne traitait qu'une source fichier, il pose maintenant la forme générique d'une source, les actions qui la pilotent et les menus qui les placent ; incrément 13 ajouté le 2026-12-08, après l'essai de l'éditeur terminé : indicateurs de cardinalité, champs d'un type de donnée selon son type de base, édition d'une contrainte. Proposé, à valider. Vue d'ensemble et principes : [`feuille-de-route.md`](feuille-de-route.md).*
+*2026-11-24, renumérotée le 2026-11-29 : le widget arbre passe à l'incrément 6 de l'annuaire, les contraintes à la fin ; renumérotée le 2026-11-30 (incréments 9 à 11) : le métamodèle décrit avec lui-même (incrément 7) et l'ajout et la suppression de personnes dans l'annuaire (incrément 8) passent avant ; redécoupée le 2026-12-02 (incréments 9 à 12) après l'essai d'un premier `app.json` de l'éditeur ; réordonnée le 2026-12-07 : la validation et les contraintes (incrément 11) passent avant les fichiers (incrément 12), et les contraintes s'écrivent avec les conditions structurées, sans langage d'expressions (l'essai S2 passe aux pistes) ; incrément 12 redécoupé le 2026-12-08 : il ne traitait qu'une source fichier, il pose maintenant la forme générique d'une source, les actions qui la pilotent et les menus qui les placent ; incrément 13 ajouté le 2026-12-08, après l'essai de l'éditeur terminé : indicateurs de cardinalité, champs d'un type de donnée selon son type de base, édition d'une contrainte ; incrément 14 réécrit le 2026-12-10 après son exploration (jeux de présentations, sélecteurs, boîte de choix). Proposé, à valider. Vue d'ensemble et principes : [`feuille-de-route.md`](feuille-de-route.md).*
 
 Ses données sont des fichiers de modèle ; son modèle est le métamodèle (`examples/model-editor/metamodel.model.json`). Son `app.json` est écrit à la main (ou généré par Claude).
 
@@ -13,7 +13,7 @@ Ses données sont des fichiers de modèle ; son modèle est le métamodèle (`ex
 | 11 | Validation et contraintes (terminé) | — |
 | 12 | Sources, menus et fichiers (terminé) | boîte de choix de fichier, avant le changement `sources` (`docs/essais/boite-fichier.md`) |
 | 13 | Cardinalités, champs selon le type de base et édition des contraintes (terminé) | — |
-| 14 | Choix d'un chemin (prévu) | — |
+| 14 | Boîte de choix dans le modèle (terminé) | — |
 
 Le métamodèle se compile et lit les fichiers de modèle comme des données depuis l'incrément 7 (`feuille-de-route.md`).
 
@@ -219,11 +219,25 @@ Découpage : le point 1 est fait sans changement OpenSpec (configuration de l'é
 
 **Fini quand** : dans l'éditeur, un attribut obligatoire et une référence multiple se reconnaissent dans l'arbre ; le formulaire d'un type de donnée de base `String` montre `pattern`, `minLength` et `maxLength` et masque `min` et `max`, et inversement pour un `Int`, dès que le type de base change ; la contrainte `bornes` du métamodèle (ou une contrainte de même forme sur une classe de l'annuaire) se construit entièrement dans l'éditeur, condition comprise, sans problème de validation, et le fichier enregistré se compile.
 
-## Incrément 14 — Choix d'un chemin (prévu)
+## Incrément 14 — Boîte de choix dans le modèle (fait)
 
-*Ajouté le 2026-12-09, après l'essai du formulaire d'une contrainte (`edition-contenu`). À explorer.*
+*Ajouté le 2026-12-09, après l'essai du formulaire d'une contrainte (`edition-contenu`) ; exploré, puis réalisé le 2026-12-10 en un changement OpenSpec, `boite-de-choix`.*
 
-Le chemin d'une condition (`path`, `other`) se saisit encore en texte libre, contrôlé seulement par la validation. Un widget de champ propre ouvrirait une boîte qui contient un arbre du modèle en cours d'édition, pour y choisir un attribut ou une référence : depuis la classe qui porte la contrainte, ses attributs et ses références (héritées comprises), une référence simple se dépliant vers les propriétés de sa classe cible, et le chemin pointé (`superClass.abstract`) se formant du choix. À trancher par l'exploration : un widget générique décrit dans `app.json` (objet de départ, références qui donnent les propriétés et l'héritage, référence suivie d'un maillon au suivant, attribut qui nomme un maillon) plutôt qu'un widget propre à l'éditeur ; les seules références simples dépliées ; les cycles ; la saisie libre gardée à côté du bouton.
+Le chemin d'une condition (`path`, `other`) se tapait en texte libre, contrôlé seulement par la validation : il fallait connaître par cœur les noms des propriétés, celles des super-classes et celles des classes atteintes par une référence. La classe d'un `InstanceOf`, le type d'une référence ou une super-classe se choisissaient dans une longue liste à plat de toutes les classes du modèle.
+
+Tranché à l'exploration :
+- **Un mécanisme général, pas propre à l'éditeur.** Un champ peut ouvrir une boîte de choix qui montre, dans un arbre, des objets du document à partir d'un objet source ; les classes qu'on peut y choisir sont données en paramètre, et la réponse revient au champ comme une saisie.
+- **La structure de l'arbre vient de `app.json`**, par des jeux de présentations nommés (`presentationSets`) : un jeu dérive d'un autre (`extends`, le jeu par défaut sinon) et ne redéclare que ce qui change, ici les enfants de l'arbre. Un enfant d'arbre désigne ses objets par un chemin (`path`), qui peut traverser des références simples, se dérouler à la place de l'objet atteint (`inline`) et n'être suivi que si une condition est vraie (`when`). L'arbre de la fenêtre garde ses seuls enfants de contenance.
+- **Des sélecteurs** (`choosers`), cités par les descripteurs de propriété (`chooser`) : source (`.`, `..` ou un chemin absolu), jeu de l'arbre, classes choisissables, forme de la réponse (`Path`, le chemin pointé des identifiants des lignes ; `Objects`, l'objet choisi, pour une référence non contenante simple).
+- **La boîte** s'ouvre par un bouton `…` après le widget du champ, dans le formulaire comme dans une ligne de contenu. La valeur actuelle y est dépliée et sélectionnée ; « Choisir » ou un double-clic écrit la réponse dans la copie de travail ou le brouillon ; Annuler ne change rien. La saisie libre reste possible.
+- **Dans l'éditeur**, trois jeux : `choix-propriete` (les propriétés d'une classe, celles de ses super-classes déroulées en tête, et celles de la cible d'une référence simple), `choix-propriete-directe` (sans dépliage des références, pour `Unique` et `Cycle`), `choix-classe` (les packages et leurs classes). Un attribut ou une référence est choisi par son nom : le métamodèle déclare `Feature.name` identifiant.
+- `app.json` passe au format 0.21 (la clé `reference` d'un enfant d'arbre devient `path`).
+
+Hors de cet incrément : la sélection multiple et l'édition d'une référence non contenante multiple ; un champ de recherche dans la boîte ; les enfants par chemin dans un arbre de la fenêtre ; le choix du `reference` d'un `Among` (sa classe n'est pas connue par la contrainte) et celui du type d'un attribut (la liste reste).
+
+**Fini quand** : dans l'éditeur, le chemin d'une condition se choisit dans un arbre qui part de la classe de la contrainte, avec ses propriétés héritées, et où une référence simple se déplie vers les propriétés de sa classe cible ; le choix donne le chemin pointé (`superClass.abstract`) ; la classe d'un `InstanceOf`, le type d'une référence et la super-classe d'une classe se choisissent dans l'arbre des packages du modèle ; la saisie libre reste possible.
+
+**Rempli** (tests sans écran) : sur une copie de `examples` dont la source `modele` lit le métamodèle, le chemin `pattern` choisi dans la boîte pour la comparaison de `facetteMotif`, appliqué et enregistré, est écrit dans le fichier, qui se compile ; la super-classe `Annuaire` de `Personne` se choisit dans l'arbre des packages, où un package n'est pas choisissable. L'incrément 14 est terminé.
 
 ## Piste — Cibles d'un brouillon gardées par objet
 

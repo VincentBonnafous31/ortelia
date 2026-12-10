@@ -11,6 +11,7 @@
 
 mod actions;
 pub mod broker;
+mod chooser;
 pub mod fold;
 pub mod form;
 pub mod format;
@@ -33,7 +34,7 @@ mod validation;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use ortelia_config::{MAX_WINDOW_SIZE, MIN_WINDOW_SIZE, SourceOp};
+use ortelia_config::{MAX_WINDOW_SIZE, MIN_WINDOW_SIZE, SetId, SourceOp};
 use ortelia_model::message::{ToUserMessage, UserMessage};
 use ortelia_model::metamodel::Model;
 use ortelia_service::app::{AppContext, OpenError, SaveError, SourceLocation, SourceStatus};
@@ -53,6 +54,7 @@ pub use menu::{MenuNode, WindowShortcut};
 pub use sources::{FileMode, FileRequest};
 // Re-exported, so that the user interfaces need not depend on `ortelia-config` nor on
 // `ortelia-model`.
+pub use chooser::{ChooserButton, ChooserIntent, ChooserRef};
 pub use object_icon::ObjectIcon;
 pub use ortelia_config::{
     Align, Corner, Direction, IconId, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, Shortcut, ShortcutKey,
@@ -60,10 +62,11 @@ pub use ortelia_config::{
 pub use ortelia_model::document::OwnedValue;
 pub use ortelia_model::metamodel::{AttrId, ClassId, RefId};
 pub use ortelia_model::store::ObjectId;
+use ortelia_model::validation::Feature;
 pub use ortelia_model::validation::Severity;
 pub use ortelia_service::icons::LoadedIcon;
 pub use table::{Column, TableIntent, TableRef, TableView};
-pub use tree::{TreeIntent, TreeRef, TreeView};
+pub use tree::{NodeView, TreeIntent, TreeRef, TreeView};
 
 use broker::Broker;
 use labels::LabelLookup;
@@ -80,11 +83,10 @@ use validation::ValidationState;
 /// first child; `None` if an object of the path is missing. The start object of a tree, and the
 /// holder of the list of a table.
 pub(crate) fn object_at_path(
-    document: &ortelia_model::document::Document,
+    store: &ortelia_model::store::Store,
     data: &[ortelia_model::metamodel::RefId],
 ) -> Option<ObjectId> {
-    let store = document.store();
-    let mut obj = document.root();
+    let mut obj = store.root()?;
     for &reference in data {
         obj = *store.children(obj, reference).first()?;
     }
@@ -130,6 +132,10 @@ pub struct UiTexts {
     pub content_remove: String,
     pub content_move_up: String,
     pub content_move_down: String,
+    /// The buttons of the choice dialog, and the name of the button of a field that opens it.
+    pub chooser_choose: String,
+    pub chooser_cancel: String,
+    pub chooser_open: String,
     pub title_unapplied_changes: String,
     pub text_unapplied_changes: String,
     pub title_content_changed: String,
@@ -190,6 +196,9 @@ impl UiTexts {
             content_remove: text(Message::ContentRemove),
             content_move_up: text(Message::ContentMoveUp),
             content_move_down: text(Message::ContentMoveDown),
+            chooser_choose: text(Message::ChooserChoose),
+            chooser_cancel: text(Message::ChooserCancel),
+            chooser_open: text(Message::ChooserOpen),
             title_unapplied_changes: text(Message::UnappliedChanges),
             text_unapplied_changes: text(Message::UnappliedChangesText),
             title_content_changed: text(Message::ContentChanged),
@@ -274,6 +283,15 @@ pub enum Intent {
     /// The answer of the dialog of the system to the file request `id`: the path chosen, or
     /// `None` if it was cancelled.
     FileChosen { id: u64, path: Option<PathBuf> },
+    /// A click on the button `…` of the field of `feature` of `owner`, in the form of the view
+    /// `view`: opens the choice dialog of the chooser that its description cites.
+    OpenChooser {
+        view: String,
+        owner: Owner,
+        feature: Feature,
+    },
+    /// An intent of the choice dialog open.
+    Chooser(ChooserIntent),
 }
 
 /// What a deletion makes of the non-containment references that designate the deleted objects.
@@ -482,6 +500,13 @@ struct OpenedApp {
     menu_labels: HashMap<String, String>,
     /// The validation problems of the document, at its current revision.
     validation: ValidationState,
+    /// The children by class, the labels and the icons of the tree of each chooser, by the index
+    /// of the chooser.
+    chooser_trees: Vec<chooser::ChooserTree>,
+    /// The choice dialog open, if any.
+    chooser: Option<chooser::ChooserState>,
+    /// The number of choice dialogs opened so far: the number of the last opening.
+    chooser_openings: u64,
 }
 
 impl AppState {
@@ -720,6 +745,7 @@ impl AppState {
         let title = window_title(app, &mut lookup);
         let (actions, menu_bar) = actions::Action::all(app, &mut lookup);
         let menu_labels = menu::menu_labels(app, &mut lookup);
+        let chooser_trees = chooser::ChooserTree::all(app, model, &layout, &mut lookup);
         check_constraint_messages(model, &mut lookup);
         check_source_labels(app, &mut lookup);
         let missing_labels = lookup.missing().to_vec();
@@ -753,6 +779,9 @@ impl AppState {
             menu_bar,
             menu_labels,
             validation,
+            chooser_trees,
+            chooser: None,
+            chooser_openings: 0,
         };
         let mut state = AppState::new(window, Some(opened), None, text_language);
         if sources_failed {
@@ -934,7 +963,15 @@ impl AppState {
     /// `true` while a dialog is shown over the window: one opened by the application, or that of
     /// a form that waits. The intents of the window (Save, the warnings) do nothing then.
     fn dialog_shown(&self) -> bool {
-        self.dialog.is_some() || self.waiting_form().is_some() || self.waiting.is_some()
+        self.dialog.is_some()
+            || self.waiting_form().is_some()
+            || self.waiting.is_some()
+            || self.has_chooser()
+    }
+
+    /// `true` while a choice dialog is open: the rest of the window receives nothing.
+    fn has_chooser(&self) -> bool {
+        self.app.as_ref().is_some_and(|app| app.chooser.is_some())
     }
 
     /// What the window shows.
@@ -1160,7 +1197,8 @@ impl AppState {
         let mut classes: Vec<_> = shown.iter().map(|p| store.class_of(p.object)).collect();
         classes.sort();
         classes.dedup();
-        let labels = object_label::ObjectLabels::new(checked, model, classes, &mut lookup);
+        let labels =
+            object_label::ObjectLabels::new(checked, model, SetId::DEFAULT, classes, &mut lookup);
         let (catalog, language) = (&self.catalog, self.text_language);
         shown
             .iter()
@@ -1204,7 +1242,21 @@ impl AppState {
     }
 
     fn dispatch_one(&mut self, intent: Intent) {
+        // While a choice dialog is open, the rest of the window receives nothing.
+        if self.has_chooser()
+            && matches!(
+                intent,
+                Intent::Form { .. } | Intent::Table { .. } | Intent::Tree { .. }
+            )
+        {
+            return;
+        }
         match intent {
+            Intent::OpenChooser {
+                view,
+                owner,
+                feature,
+            } => self.open_chooser(view, owner, feature),
             Intent::Form { view, intent } => {
                 let Some(OpenedApp {
                     context, layout, ..
@@ -1305,6 +1357,7 @@ impl AppState {
             Intent::SaveSourceFirst => self.save_source_first(),
             Intent::DiscardSourceChanges => self.discard_source_changes(),
             Intent::FileChosen { id, path } => self.file_chosen(id, path),
+            Intent::Chooser(intent) => self.apply_chooser(intent),
             Intent::Quit => self.quit_requested = true,
             Intent::Save => {
                 // Not over a dialog: the interface draws none of its entries then.
@@ -1392,6 +1445,88 @@ impl AppState {
         }
     }
 
+    /// Opens the choice dialog of the field of `feature` of `owner` in the form of `view`, if
+    /// its button is active and no dialog is shown: the source unfolded, the current value of
+    /// the field unfolded and selected.
+    fn open_chooser(&mut self, view: String, owner: Owner, feature: Feature) {
+        if self.dialog_shown() {
+            return;
+        }
+        let Some(opened) = &mut self.app else {
+            return;
+        };
+        let Some(field) = owned_form(opened, &view, owner).and_then(|f| f.chooser_field(feature))
+        else {
+            return;
+        };
+        opened.chooser_openings += 1;
+        let opening = opened.chooser_openings;
+        let walker = chooser::Walker::new(
+            opened.context.app(),
+            opened.context.document().store(),
+            &opened.chooser_trees,
+            field.chooser,
+        );
+        let opener = chooser::Opener {
+            view,
+            owner,
+            feature,
+        };
+        let state = chooser::ChooserState::open(&walker, opener, field, opening);
+        opened.chooser = Some(state);
+    }
+
+    /// Applies an intent of the choice dialog open: « Choisir » closes it, then writes its
+    /// answer in its field by the intents of that field, as if they came from the interface.
+    fn apply_chooser(&mut self, intent: ChooserIntent) {
+        let Some(opened) = &mut self.app else {
+            return;
+        };
+        let Some(state) = &mut opened.chooser else {
+            return;
+        };
+        let walker = chooser::Walker::new(
+            opened.context.app(),
+            opened.context.document().store(),
+            &opened.chooser_trees,
+            state.chooser,
+        );
+        let answer = match state.apply(intent, &walker) {
+            chooser::Outcome::Open => return,
+            chooser::Outcome::Cancelled => {
+                opened.chooser = None;
+                return;
+            }
+            chooser::Outcome::Chosen(answer) => answer,
+        };
+        let opener = opened.chooser.take().expect("a dialog open").opener;
+        let intents = owned_form(opened, &opener.view, opener.owner)
+            .map(|form| form.answer_intents(opener.feature, answer))
+            .unwrap_or_default();
+        for intent in intents {
+            self.dispatch_one(intent);
+        }
+    }
+
+    /// The choice dialog open, as the interface reads it, its title the label of its field in
+    /// the current language; `None` without one. A dialog of the application (that of the
+    /// unsaved changes, at a close) is drawn instead: the choice dialog comes back after it.
+    pub fn chooser(&self) -> Option<ChooserRef<'_>> {
+        if self.dialog.is_some() {
+            return None;
+        }
+        let app = self.app.as_ref()?;
+        let state = app.chooser.as_ref()?;
+        let title = owned_form(app, &state.opener.view, state.opener.owner)?
+            .field_label(state.opener.feature)?;
+        Some(state.read(
+            title,
+            &app.chooser_trees[state.chooser.index()],
+            app.context.document().store(),
+            &self.texts,
+        ))
+    }
+
     /// Makes `language` the current language, if `languages` has it: it becomes the choice of
     /// the user, saved in the session state. If it is already the current one, nothing is
     /// computed; otherwise everything that depends on the language is computed again, by the
@@ -1419,6 +1554,7 @@ impl AppState {
         opened.title = window_title(app, &mut lookup);
         actions::Action::relabel(&mut opened.actions, app, &opened.menu_bar, &mut lookup);
         opened.menu_labels = menu::menu_labels(app, &mut lookup);
+        chooser::ChooserTree::relabel(&mut opened.chooser_trees, app, model, &mut lookup);
         check_constraint_messages(model, &mut lookup);
         check_source_labels(app, &mut lookup);
         // The missing labels of the new language replace those of the previous one.
@@ -1509,4 +1645,18 @@ fn shows_read_only(context: &AppContext, form: &form::FormView) -> bool {
     form.read(context.document().store())
         .object()
         .is_some_and(|obj| context.is_read_only(obj))
+}
+
+/// The form of the view `view`, which reads the fields of `owner`: those of the object shown,
+/// or of a row of a content; `None` if the view is not a form.
+fn owned_form<'a>(opened: &'a OpenedApp, view: &str, owner: Owner) -> Option<FormRef<'a>> {
+    let ViewContent::Form(form) = &opened.layout.view(view)?.content else {
+        return None;
+    };
+    let read_only = shows_read_only(&opened.context, form);
+    Some(
+        form.read(opened.context.document().store())
+            .read_only(read_only)
+            .owned(owner),
+    )
 }
