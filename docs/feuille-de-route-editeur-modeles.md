@@ -239,6 +239,8 @@ Hors de cet incrément : la sélection multiple et l'édition d'une référence 
 
 **Rempli** (tests sans écran) : sur une copie de `examples` dont la source `modele` lit le métamodèle, le chemin `pattern` choisi dans la boîte pour la comparaison de `facetteMotif`, appliqué et enregistré, est écrit dans le fichier, qui se compile ; la super-classe `Annuaire` de `Personne` se choisit dans l'arbre des packages, où un package n'est pas choisissable. L'incrément 14 est terminé.
 
+**Test manuel** (2026-12-10) : à sa demande, un chemin ne se saisit plus, il se choisit (descripteur `editable: false` qui garde le bouton actif). Ses autres retours, les comparaisons selon le type de l'attribut désigné (opérateurs, widget de la valeur, même type des deux chemins d'une comparaison d'attributs), vont à un incrément suivant.
+
 ## Piste — Cibles d'un brouillon gardées par objet
 
 *Ajouté le 2026-12-09, après la revue du changement `edition-contenu`. Sans effet dans l'éditeur de modèles : à reprendre quand un contenu édité dans un formulaire désignera des objets du document dans une autre application.*
