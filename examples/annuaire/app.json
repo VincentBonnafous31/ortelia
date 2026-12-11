@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.20",
+  "formatVersion": "0.21",
   "id": "annuaire",
   "name": "Annuaire des personnes",
   "languages": ["fr", "en"],
@@ -102,12 +102,12 @@
   "presentations": [
     {
       "class": "Racine",
-      "tree": { "children": [ { "reference": "annuaire" } ] }
+      "tree": { "children": [ { "path": "annuaire" } ] }
     },
     {
       "class": "Annuaire",
       "icon": { "default": "annuaire" },
-      "tree": { "children": [ { "reference": "personnes" } ] }
+      "tree": { "children": [ { "path": "personnes" } ] }
     },
     {
       "class": "Personne",

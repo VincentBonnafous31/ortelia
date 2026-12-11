@@ -280,7 +280,8 @@ fn count_values<'s>(
 
 /// The object reached from `obj` by the single references `via` (`obj` itself if there is
 /// none); `None` if one of them is empty or not resolved. The first step reads the working copy.
-fn reach(store: &Store, obj: ObjectId, via: &[RefId], edits: &Edits<'_>) -> Option<ObjectId> {
+/// A containment reference reaches its only child, another reference its target.
+pub fn reach(store: &Store, obj: ObjectId, via: &[RefId], edits: &Edits<'_>) -> Option<ObjectId> {
     let Some((&first, rest)) = via.split_first() else {
         return Some(obj);
     };

@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use ortelia_config::{
     AppFile, CheckedApp, CheckedCondition, CompareOp, ConditionError, ConditionErrorKind,
-    ConfigError, ConfigWarning, Corner, IconId, Target,
+    ConfigError, ConfigWarning, Corner, IconId, SetId, Target,
 };
 use ortelia_model::document::OwnedValue;
 use ortelia_model::metamodel::{Model, ModelFile};
@@ -109,7 +109,9 @@ fn icons_of_the_directory() {
         ]
     );
     let annuaire = model.class_id("Annuaire").unwrap();
-    let section = checked.icon_of(&model, annuaire).expect("icon");
+    let section = checked
+        .icon_of(&model, SetId::DEFAULT, annuaire)
+        .expect("icon");
     assert_eq!(section.default_icon, Some(IconId(0)));
     assert!(section.rules.is_empty() && section.decorations.is_empty());
     assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
@@ -198,7 +200,9 @@ fn section_of_the_editor() {
     let checked = check_with(&app, &model).expect("check");
     let class = model.class_id("Class").unwrap();
     let abstract_attr = model.class(class).attribute("abstract").unwrap();
-    let section = checked.icon_of(&model, class).expect("icon");
+    let section = checked
+        .icon_of(&model, SetId::DEFAULT, class)
+        .expect("icon");
     assert_eq!(section.default_icon, Some(IconId(0)));
     assert_eq!(
         section.rules,
@@ -234,7 +238,7 @@ fn decorations_and_corners() {
     });
     let checked = check_with(&app, &model).expect("check");
     let section = checked
-        .icon_of(&model, model.class_id("Attribute").unwrap())
+        .icon_of(&model, SetId::DEFAULT, model.class_id("Attribute").unwrap())
         .expect("icon");
     let corners: Vec<(IconId, Corner)> = section
         .decorations
@@ -329,11 +333,14 @@ fn icon_inherited() {
     let employe = model.class_id("Employe").unwrap();
     let personne = model.class_id("Personne").unwrap();
     assert_eq!(
-        checked.icon_of(&model, employe),
-        checked.presentations[&personne].icon.as_ref()
+        checked.icon_of(&model, SetId::DEFAULT, employe),
+        checked.presentations()[&personne].icon.as_ref()
     );
     assert_eq!(
-        checked.icon_of(&model, employe).unwrap().default_icon,
+        checked
+            .icon_of(&model, SetId::DEFAULT, employe)
+            .unwrap()
+            .default_icon,
         Some(IconId(1))
     );
 }
@@ -351,7 +358,7 @@ fn icon_declared_again_as_a_whole() {
     presentation(&mut app, "Employe")["icon"] = json!({ "default": "annuaire" });
     let checked = check_with(&app, &model).expect("check");
     let section = checked
-        .icon_of(&model, model.class_id("Employe").unwrap())
+        .icon_of(&model, SetId::DEFAULT, model.class_id("Employe").unwrap())
         .expect("icon");
     assert_eq!(section.default_icon, Some(IconId(0)));
     assert!(section.decorations.is_empty());

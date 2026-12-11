@@ -1,0 +1,688 @@
+//! The choice dialog (specification `object-chooser`, design D137 and D138): a tree of the
+//! objects of the document from the source of a chooser, in which the user picks the dotted path
+//! or the object that becomes the value of a field.
+//!
+//! The children of a row follow the tree (`tree`) of the class of its object in the set of the
+//! chooser: each declared child reaches objects through its path, references contained or not,
+//! single then the last one in the order of its list; an `inline` child puts the children of the
+//! objects it reaches in its place (inherited properties), and a child with a condition `when`
+//! is followed only if it holds. A row is named by the objects from the root down to it
+//! ([`RowPath`]): an object may show on several rows, each unfolded apart.
+//!
+//! The dialog is modal: the document does not change while it is open, and its rows depend only
+//! on the nodes unfolded.
+
+use std::collections::HashSet;
+
+use ortelia_config::{
+    CheckedApp, CheckedChooser, CheckedTreeChild, ChooserId, ChooserResult, ChooserSource,
+};
+use ortelia_model::condition::{holds, reach};
+use ortelia_model::metamodel::{ClassId, Model, RefId};
+use ortelia_model::store::{LinkRef, ObjectId, Store};
+use ortelia_model::validation::{Edits, Feature};
+
+use crate::Intent;
+use crate::form::Owner;
+use crate::labels::LabelLookup;
+use crate::layout::{LayoutNode, ViewContent};
+use crate::object_label::ObjectNames;
+use crate::tree::NodeView;
+
+/// What the user interface asks of the choice dialog open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChooserIntent {
+    /// A click on the triangle of the row `row`: unfolds or folds it, without selecting it.
+    Toggle { row: usize },
+    /// A click on the row `row`: selects it, alone.
+    Click { row: usize },
+    /// A double click on the row `row`: chooses it if it can be chosen, else unfolds or folds
+    /// it.
+    DoubleClick { row: usize },
+    /// The button « Choisir »: gives the row selected to the field, and closes the dialog.
+    Choose,
+    /// The button « Annuler », Escape, or a click outside: closes the dialog, nothing changed.
+    Cancel,
+}
+
+/// The button of a field whose property cites a chooser: whether it can be clicked. Its intent
+/// is built on the click, by [`FormRef::chooser_intent`](crate::FormRef::chooser_intent).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ChooserButton {
+    pub enabled: bool,
+    pub(crate) feature: Feature,
+}
+
+/// The chooser of a field, as the form keeps it: the chooser, and its source, resolved for the
+/// object shown when the button is read.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct FieldChooser {
+    pub(crate) id: ChooserId,
+    pub(crate) source: ChooserSource,
+}
+
+/// The object at the top of the tree of a chooser of source `source`, for a form that shows
+/// `shown`: the object shown, its container, or an object from the root; `None` if it does not
+/// exist.
+pub(crate) fn source_object(
+    store: &Store,
+    shown: Option<ObjectId>,
+    source: &ChooserSource,
+) -> Option<ObjectId> {
+    match source {
+        ChooserSource::Shown => shown,
+        ChooserSource::Container => store.container(shown?).map(|(parent, _)| parent),
+        ChooserSource::Absolute(refs) => crate::object_at_path(store, refs),
+    }
+}
+
+/// What the tree of a chooser needs, prepared once at the opening of the application: the
+/// children of each class in the set of the chooser, and the labels and icons of the classes
+/// that can show there.
+#[derive(Debug)]
+pub(crate) struct ChooserTree {
+    /// By the index of the class.
+    children: Vec<ClassChildren>,
+    names: ObjectNames,
+}
+
+/// The children of an object of a class in the tree of a chooser, resolved once by class: the
+/// lookup through the sets and the ancestors is not done again for each row.
+#[derive(Debug)]
+enum ClassChildren {
+    /// Those of the section `tree` of the nearest class that declares it, in the set.
+    Declared(Vec<CheckedTreeChild>),
+    /// No class declares its tree: its containment references, as in a tree view.
+    Contained(Vec<RefId>),
+}
+
+impl ChooserTree {
+    /// Those of each chooser of `app`, in the order of `choosers`, in the language of `lookup`;
+    /// the forms of `layout` open them.
+    pub(crate) fn all(
+        app: &CheckedApp,
+        model: &Model,
+        layout: &LayoutNode,
+        lookup: &mut LabelLookup<'_>,
+    ) -> Vec<ChooserTree> {
+        app.choosers
+            .iter()
+            .enumerate()
+            .map(|(index, chooser)| {
+                let children: Vec<ClassChildren> = model
+                    .classes()
+                    .iter()
+                    .map(
+                        |class| match app.tree_section(model, chooser.set, class.id()) {
+                            Some(section) => ClassChildren::Declared(section.clone()),
+                            None => ClassChildren::Contained(app.tree_children(
+                                model,
+                                chooser.set,
+                                class.id(),
+                            )),
+                        },
+                    )
+                    .collect();
+                let classes = shown_classes(app, model, layout, index, &children);
+                ChooserTree {
+                    names: ObjectNames::new(app, model, chooser.set, classes, lookup),
+                    children,
+                }
+            })
+            .collect()
+    }
+
+    /// The labels in the language of `lookup`.
+    pub(crate) fn relabel(
+        trees: &mut [ChooserTree],
+        app: &CheckedApp,
+        model: &Model,
+        lookup: &mut LabelLookup<'_>,
+    ) {
+        for tree in trees {
+            tree.names.relabel(app, model, lookup);
+        }
+    }
+}
+
+/// The classes whose objects can have a row in the tree of the chooser of index `index`: as
+/// for a tree view, only their labels are looked up, and a key missing for a class that never
+/// shows is not reported.
+///
+/// The top of the tree is of the class of its source: for `.`, a class of the objects that a
+/// form shows with a button that opens the chooser (or a subclass); for `..`, a class that can
+/// contain one. Below, each child of the tree of the set reaches the target of the last
+/// reference of its path, or a subclass; an object put in line has no row, but its children do.
+fn shown_classes(
+    app: &CheckedApp,
+    model: &Model,
+    layout: &LayoutNode,
+    index: usize,
+    children: &[ClassChildren],
+) -> Vec<ClassId> {
+    let citing: Vec<ClassId> = layout
+        .views()
+        .into_iter()
+        .filter_map(|view| match &view.content {
+            ViewContent::Form(form) => Some(form.chooser_classes(index)),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    let starts: Vec<ClassId> = match &app.choosers[index].source {
+        ChooserSource::Shown => citing,
+        // A containment reference holds an object of a citing class if its type is one of its
+        // ancestors or one of its subclasses.
+        ChooserSource::Container => model
+            .classes()
+            .iter()
+            .filter(|class| {
+                class.references().iter().any(|reference| {
+                    let target = reference.target();
+                    reference.is_containment()
+                        && citing.iter().any(|&cited| {
+                            model.is_subclass_of(cited, target)
+                                || model.is_subclass_of(target, cited)
+                        })
+                })
+            })
+            .map(|class| class.id())
+            .collect(),
+        ChooserSource::Absolute(refs) => vec![
+            refs.last()
+                .map_or(app.root, |&reference| model.reference(reference).target()),
+        ],
+    };
+    let target = |reference: RefId| model.reference(reference).target();
+    crate::tree::reachable_classes(model, starts, |class| match &children[class.index()] {
+        ClassChildren::Declared(section) => section
+            .iter()
+            .filter_map(|child| Some((target(*child.links.last()?), !child.inline)))
+            .collect(),
+        ClassChildren::Contained(refs) => refs.iter().map(|&r| (target(r), true)).collect(),
+    })
+}
+
+/// A row of the choice tree: the objects from the source down to its own, one per row above it
+/// (an object put in line has no row).
+// A `Vec` of `ObjectId` can be hashed: a `HashSet<RowPath>` is a `Set<List<Long>>` of Java.
+pub(crate) type RowPath = Vec<ObjectId>;
+
+/// A visible row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ChoiceRow {
+    path: RowPath,
+    /// `true` if its object has at least one child in the tree.
+    expandable: bool,
+    /// `true` if it is unfolded: it has children, and its children follow it.
+    expanded: bool,
+    /// `true` if the row can be chosen.
+    selectable: bool,
+}
+
+/// The children and the rows of the tree of a chooser, read in the document.
+pub(crate) struct Walker<'a> {
+    store: &'a Store,
+    chooser: &'a CheckedChooser,
+    tree: &'a ChooserTree,
+}
+
+impl<'a> Walker<'a> {
+    /// The walker of the chooser `chooser` of `app`, whose trees are `trees`.
+    pub(crate) fn new(
+        app: &'a CheckedApp,
+        store: &'a Store,
+        trees: &'a [ChooserTree],
+        chooser: ChooserId,
+    ) -> Walker<'a> {
+        Walker {
+            store,
+            chooser: app.chooser(chooser),
+            tree: &trees[chooser.index()],
+        }
+    }
+
+    /// The objects of the children rows of an object `obj`, in order.
+    fn children(&self, obj: ObjectId) -> Vec<ObjectId> {
+        let mut children = Vec::new();
+        self.push_children(obj, obj, &mut Vec::new(), &mut children, usize::MAX);
+        children
+    }
+
+    /// `true` if an object `obj` has a child row: its children are looked for up to the first.
+    fn has_children(&self, obj: ObjectId) -> bool {
+        let mut children = Vec::new();
+        self.push_children(obj, obj, &mut Vec::new(), &mut children, 1);
+        !children.is_empty()
+    }
+
+    /// Pushes the children of `obj` to `children`, up to `limit` children in all, those put in
+    /// line replaced by their own. `row` is the object of the row, `inlined` the objects put in
+    /// line for it so far: each one once, and an inheritance cycle stops.
+    // Recursive, unlike the walk of the rows: its depth is that of the objects put in line
+    // (a chain of super classes), each one once.
+    fn push_children(
+        &self,
+        obj: ObjectId,
+        row: ObjectId,
+        inlined: &mut Vec<ObjectId>,
+        children: &mut Vec<ObjectId>,
+        limit: usize,
+    ) {
+        let section = match &self.tree.children[self.store.class_of(obj).index()] {
+            ClassChildren::Declared(section) => section,
+            ClassChildren::Contained(refs) => {
+                for &reference in refs {
+                    let room = limit - children.len();
+                    children.extend(self.store.children(obj, reference).iter().take(room));
+                    if children.len() == limit {
+                        return;
+                    }
+                }
+                return;
+            }
+        };
+        for child in section {
+            if let Some(when) = &child.when
+                && !holds(when, self.store, obj, &Edits::default())
+            {
+                continue;
+            }
+            let Some((&last, via)) = child.links.split_last() else {
+                continue;
+            };
+            let Some(holder) = reach(self.store, obj, via, &Edits::default()) else {
+                continue;
+            };
+            for reached in self.reached(holder, last) {
+                if !child.inline {
+                    children.push(reached);
+                } else if reached != row && !inlined.contains(&reached) {
+                    inlined.push(reached);
+                    self.push_children(reached, row, inlined, children, limit);
+                }
+                if children.len() == limit {
+                    return;
+                }
+            }
+        }
+    }
+
+    /// The objects of the reference `reference` of `obj`: contained, or designated and
+    /// resolved.
+    fn reached(&self, obj: ObjectId, reference: RefId) -> Vec<ObjectId> {
+        if self.store.model().reference(reference).is_containment() {
+            return self.store.children(obj, reference).to_vec();
+        }
+        self.store
+            .links(obj, reference)
+            .into_iter()
+            .filter_map(|link| match link {
+                LinkRef::Object(target) => Some(target),
+                LinkRef::Unresolved(_) => None,
+            })
+            .collect()
+    }
+
+    /// `true` if the row of `path` can be chosen: not the source; its object of a selectable
+    /// class, or of a subclass, that meets the condition of that entry; for a dotted path, each
+    /// object below the source with an identifier.
+    fn selectable(&self, path: &[ObjectId]) -> bool {
+        let Some((&obj, [_, ..])) = path.split_last() else {
+            return false;
+        };
+        let model = self.store.model();
+        let class = self.store.class_of(obj);
+        let accepted = self.chooser.selectable.iter().any(|(selectable, when)| {
+            model.is_subclass_of(class, *selectable)
+                && when
+                    .as_ref()
+                    .is_none_or(|when| holds(when, self.store, obj, &Edits::default()))
+        });
+        accepted
+            && (self.chooser.result == ChooserResult::Objects
+                || path[1..]
+                    .iter()
+                    .all(|&o| self.store.identifier_of(o).is_some()))
+    }
+}
+
+/// The field that opened the dialog: its view, the object it belongs to, its property.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Opener {
+    pub(crate) view: String,
+    pub(crate) owner: Owner,
+    pub(crate) feature: Feature,
+}
+
+/// The value of the field when the dialog opens: the text of a dotted path, or the target of a
+/// reference.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum CurrentValue {
+    Text(String),
+    Target(Option<ObjectId>),
+}
+
+/// The field whose choice dialog opens, read in its form.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct OpenField {
+    pub(crate) chooser: ChooserId,
+    /// The object at the top of the tree.
+    pub(crate) source: ObjectId,
+    pub(crate) current: CurrentValue,
+}
+
+/// The answer of the dialog: the text of a dotted path, or an object.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Answer {
+    Path(String),
+    Object(ObjectId),
+}
+
+/// What an intent of the dialog leads to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Outcome {
+    /// The dialog stays open.
+    Open,
+    /// Closed, nothing given.
+    Cancelled,
+    /// Closed, with its answer to write in the field.
+    Chosen(Answer),
+}
+
+/// The choice dialog open.
+#[derive(Debug)]
+pub(crate) struct ChooserState {
+    pub(crate) opener: Opener,
+    pub(crate) chooser: ChooserId,
+    source: ObjectId,
+    expanded: HashSet<RowPath>,
+    /// The row selected, and whether it can be chosen.
+    selected: Option<(RowPath, bool)>,
+    /// The visible rows, depth first.
+    rows: Vec<ChoiceRow>,
+    /// The number of this opening, different for each: the interface scrolls to the row
+    /// selected the first time it draws an opening.
+    opening: u64,
+}
+
+impl ChooserState {
+    /// The dialog of `opener` for its field `field`, the opening number `opening`: the source
+    /// unfolded, then the current value unfolded and selected, if it is found.
+    pub(crate) fn open(
+        walker: &Walker<'_>,
+        opener: Opener,
+        field: OpenField,
+        opening: u64,
+    ) -> ChooserState {
+        let mut state = ChooserState {
+            opener,
+            chooser: field.chooser,
+            source: field.source,
+            expanded: HashSet::from([vec![field.source]]),
+            selected: None,
+            rows: Vec::new(),
+            opening,
+        };
+        state.find_current(walker, &field.current);
+        state.compute_rows(walker);
+        state
+    }
+
+    /// Unfolds the rows of the current value, and selects its last one if all are found: each
+    /// segment of a dotted path among the children of the row before it, by the identifier of
+    /// their objects, the first in order; for a target, its containers from the source down,
+    /// each a child of the row before it.
+    fn find_current(&mut self, walker: &Walker<'_>, current: &CurrentValue) {
+        // The objects found below the source, one per row, as long as each is found.
+        let mut found: Vec<ObjectId> = Vec::new();
+        let complete = match current {
+            CurrentValue::Text(text) if !text.is_empty() => text.split('.').all(|segment| {
+                let parent = found.last().copied().unwrap_or(self.source);
+                let child = walker
+                    .children(parent)
+                    .into_iter()
+                    .find(|&child| walker.store.identifier_of(child) == Some(segment));
+                child.inspect(|&child| found.push(child)).is_some()
+            }),
+            CurrentValue::Target(Some(target)) => {
+                // The containers of the target up to the source, then down again.
+                let chain: Vec<ObjectId> = crate::tree::ancestors(walker.store, *target).collect();
+                let Some(at) = chain.iter().position(|&obj| obj == self.source) else {
+                    return;
+                };
+                chain[..at].iter().rev().all(|&obj| {
+                    let parent = found.last().copied().unwrap_or(self.source);
+                    let child = walker.children(parent).contains(&obj);
+                    if child {
+                        found.push(obj);
+                    }
+                    child
+                })
+            }
+            _ => return,
+        };
+        if !complete {
+            self.unfold_found(&found);
+            return;
+        }
+        let Some((_, above)) = found.split_last() else {
+            return;
+        };
+        self.unfold_found(above);
+        let path: RowPath = std::iter::once(self.source).chain(found).collect();
+        let selectable = walker.selectable(&path);
+        self.selected = Some((path, selectable));
+    }
+
+    /// Unfolds the rows of `objects`, found below the source one after the other.
+    fn unfold_found(&mut self, objects: &[ObjectId]) {
+        let mut path = vec![self.source];
+        for &obj in objects {
+            path.push(obj);
+            self.expanded.insert(path.clone());
+        }
+    }
+
+    /// The visible rows: a walk, depth first, of the rows unfolded only, with an explicit stack
+    /// as for a tree view. The children of a folded row are only looked for up to the first.
+    fn compute_rows(&mut self, walker: &Walker<'_>) {
+        let mut rows = Vec::new();
+        let mut stack: Vec<RowPath> = vec![vec![self.source]];
+        while let Some(path) = stack.pop() {
+            let obj = *path.last().expect("a path has its source");
+            let (expandable, expanded) = if self.expanded.contains(&path) {
+                let children = walker.children(obj);
+                // Pushed in reverse, so that the first child is the next one taken.
+                stack.extend(children.iter().rev().map(|&child| {
+                    let mut child_path = path.clone();
+                    child_path.push(child);
+                    child_path
+                }));
+                (!children.is_empty(), !children.is_empty())
+            } else {
+                (walker.has_children(obj), false)
+            };
+            rows.push(ChoiceRow {
+                selectable: walker.selectable(&path),
+                expandable,
+                expanded,
+                path,
+            });
+        }
+        self.rows = rows;
+    }
+
+    /// Applies an intent of the dialog.
+    pub(crate) fn apply(&mut self, intent: ChooserIntent, walker: &Walker<'_>) -> Outcome {
+        match intent {
+            ChooserIntent::Toggle { row } => self.toggle(row, walker),
+            ChooserIntent::Click { row } => self.select(row),
+            ChooserIntent::DoubleClick { row } => {
+                self.select(row);
+                if self.can_choose() {
+                    return self.answer(walker.store, walker.chooser);
+                }
+                self.toggle(row, walker);
+            }
+            ChooserIntent::Choose => {
+                if self.can_choose() {
+                    return self.answer(walker.store, walker.chooser);
+                }
+            }
+            ChooserIntent::Cancel => return Outcome::Cancelled,
+        }
+        Outcome::Open
+    }
+
+    fn toggle(&mut self, row: usize, walker: &Walker<'_>) {
+        let Some(row) = self.rows.get(row).filter(|r| r.expandable) else {
+            return;
+        };
+        let (path, selectable) = (row.path.clone(), row.selectable);
+        if self.expanded.remove(&path) {
+            // A row selected below the folded one is hidden: the selection moves to it, as in a
+            // tree view, and « Choisir » follows.
+            if self.selected.as_ref().is_some_and(|(selected, _)| {
+                selected.len() > path.len() && selected.starts_with(&path)
+            }) {
+                self.selected = Some((path, selectable));
+            }
+        } else {
+            self.expanded.insert(path);
+        }
+        self.compute_rows(walker);
+    }
+
+    fn select(&mut self, row: usize) {
+        if let Some(row) = self.rows.get(row) {
+            self.selected = Some((row.path.clone(), row.selectable));
+        }
+    }
+
+    /// `true` if the row selected can be chosen: « Choisir » is active.
+    fn can_choose(&self) -> bool {
+        self.selected
+            .as_ref()
+            .is_some_and(|(_, selectable)| *selectable)
+    }
+
+    /// The answer of the row selected: the identifiers of the objects below the source, joined
+    /// by points, or its object.
+    fn answer(&self, store: &Store, chooser: &CheckedChooser) -> Outcome {
+        let Some((path, _)) = &self.selected else {
+            return Outcome::Open;
+        };
+        let answer = match chooser.result {
+            ChooserResult::Path => Answer::Path(
+                path[1..]
+                    .iter()
+                    .filter_map(|&obj| store.identifier_of(obj))
+                    .collect::<Vec<_>>()
+                    .join("."),
+            ),
+            ChooserResult::Objects => Answer::Object(*path.last().expect("a path")),
+        };
+        Outcome::Chosen(answer)
+    }
+
+    /// The dialog as the user interface reads it, with the title `title`.
+    pub(crate) fn read<'a>(
+        &'a self,
+        title: &'a str,
+        tree: &'a ChooserTree,
+        store: &'a Store,
+        texts: &'a crate::UiTexts,
+    ) -> ChooserRef<'a> {
+        ChooserRef {
+            state: self,
+            title,
+            names: &tree.names,
+            store,
+            texts,
+        }
+    }
+}
+
+/// The choice dialog, as the user interface reads it: its title, its rows, its buttons, and
+/// the intents of its interactions.
+#[derive(Clone, Copy)]
+pub struct ChooserRef<'a> {
+    state: &'a ChooserState,
+    title: &'a str,
+    names: &'a ObjectNames,
+    store: &'a Store,
+    texts: &'a crate::UiTexts,
+}
+
+impl<'a> ChooserRef<'a> {
+    /// The title: the label of the field.
+    pub fn title(&self) -> &'a str {
+        self.title
+    }
+
+    /// The number of rows shown.
+    pub fn row_count(&self) -> usize {
+        self.state.rows.len()
+    }
+
+    /// The row `row` as the interface draws it, its label and icon computed now; `None` past
+    /// the last row.
+    pub fn node(&self, row: usize) -> Option<NodeView> {
+        let r = self.state.rows.get(row)?;
+        let obj = *r.path.last()?;
+        Some(NodeView {
+            depth: u32::try_from(r.path.len() - 1).unwrap_or(u32::MAX),
+            expandable: r.expandable,
+            expanded: r.expanded,
+            icon: self.names.icons.icon(self.store, obj),
+            marked: None,
+            label: self.names.labels.text(self.store, obj),
+            selected: self
+                .state
+                .selected
+                .as_ref()
+                .is_some_and(|(path, _)| *path == r.path),
+        })
+    }
+
+    /// The number of this opening of the dialog, different for each: the first time the
+    /// interface draws it, it scrolls to [`ChooserRef::selected_row`].
+    pub fn opening(&self) -> u64 {
+        self.state.opening
+    }
+
+    /// The row selected; `None` without selection.
+    pub fn selected_row(&self) -> Option<usize> {
+        let (path, _) = self.state.selected.as_ref()?;
+        self.state.rows.iter().position(|r| r.path == *path)
+    }
+
+    /// `true` if the row `row` can be chosen.
+    pub fn selectable(&self, row: usize) -> bool {
+        self.state.rows.get(row).is_some_and(|r| r.selectable)
+    }
+
+    /// `true` if « Choisir » is active: the row selected can be chosen.
+    pub fn can_choose(&self) -> bool {
+        self.state.can_choose()
+    }
+
+    /// The texts of the buttons « Choisir » and « Annuler », and the names of the triangle of
+    /// a row.
+    pub fn choose_text(&self) -> &'a str {
+        &self.texts.chooser_choose
+    }
+
+    pub fn cancel_text(&self) -> &'a str {
+        &self.texts.chooser_cancel
+    }
+
+    /// The intent of `intent` of the dialog.
+    pub fn intent(&self, intent: ChooserIntent) -> Intent {
+        Intent::Chooser(intent)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests;

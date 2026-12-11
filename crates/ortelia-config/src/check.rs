@@ -5,8 +5,10 @@
 use std::collections::{HashMap, HashSet};
 
 use ortelia_model::builder::{DataPath, PathSegment};
+use ortelia_model::condition::CheckedCondition;
 use ortelia_model::fragment::Shape;
-use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
+use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
+use ortelia_model::validation::Feature;
 
 use crate::app::{
     ActionDef, Align, AppFile, ChannelDef, ColumnDef, ConfigError, ConfigWarning, Content,
@@ -15,11 +17,13 @@ use crate::app::{
     SortOrder, SourceActionDef, SourceDef, SourceFormat, SplitDef, TreeChildDef, ViewDef, Widget,
     WindowDef,
 };
+use crate::chooser::{CheckedChooser, ChooserId, Choosers, check_choosers};
 use crate::features::{CheckedFeature, check_features};
 use crate::form::{CheckedGrid, check_form, form_label_keys};
-use crate::icon::{CheckedIconSection, IconDef, IconTable};
+use crate::icon::{CheckedIconSection, IconDef, IconTable, check_condition_at};
 use crate::labels::{Labels, check_labels};
 use crate::pattern::DatePattern;
+use crate::sets::{self, CheckedSet, SetId, SetNames};
 use crate::shortcut::{SAVE_SHORTCUT, Shortcut};
 use crate::shown::{Shown, resolve_shown};
 use crate::template::{CheckedTemplate, check_template};
@@ -38,8 +42,11 @@ pub struct CheckedApp {
     pub root: ClassId,
     /// The sources, in the order of `app.json`.
     pub sources: Vec<CheckedSource>,
-    /// The presentations, by class.
-    pub presentations: HashMap<ClassId, CheckedPresentation>,
+    /// The sets of presentations, indexed by [`SetId`]: the default set first, then the named
+    /// sets in the order of `presentationSets`.
+    pub sets: Vec<CheckedSet>,
+    /// The choosers, in the order of `choosers`; a [`ChooserId`] is an index here.
+    pub choosers: Vec<CheckedChooser>,
     pub window: CheckedWindow,
     /// The routes of the events: for each channel, the widgets that send on it and those that
     /// receive it. In the order of `channels`.
@@ -210,9 +217,9 @@ pub struct CheckedChannel {
 pub struct CheckedPresentation {
     /// How an object is named; deduced: by the label of its class.
     pub label: Option<CheckedLabel>,
-    /// The child references in a tree, in their order; deduced: all the containment references
-    /// of the class, in the order of the model.
-    pub tree: Option<Vec<RefId>>,
+    /// The children in a tree, in their order; deduced: all the containment references of the
+    /// class, in the order of the model.
+    pub tree: Option<Vec<CheckedTreeChild>>,
     /// Deduced: the columns are the attributes of the class.
     pub table: Option<CheckedTable>,
     /// The grid of the form, every default resolved; deduced: one field per attribute.
@@ -222,6 +229,18 @@ pub struct CheckedPresentation {
     pub features: Vec<CheckedFeature>,
     /// The icon of an object; deduced: no icon.
     pub icon: Option<CheckedIconSection>,
+}
+
+/// A child of a tree, checked: the objects reached by a path of references.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckedTreeChild {
+    /// The references of the path, from the class of the presentation: all single but the last.
+    /// A single containment reference in a tree of the window.
+    pub links: Vec<RefId>,
+    /// `true`: the objects reached are not shown, their own children take their place.
+    pub inline: bool,
+    /// The condition under which the child is followed, evaluated on the object of the node.
+    pub when: Option<CheckedCondition>,
 }
 
 /// The label of the objects of a class, checked: a sum type, like a sealed class with two
@@ -302,6 +321,8 @@ pub enum CheckedView {
         class: Option<ClassId>,
         /// `true` if the form has a banner: the icon and the label of the object shown.
         banner: bool,
+        /// The set of presentations of its forms, descriptions, banner and lists.
+        set: SetId,
     },
     Tree(CheckedTreeView),
 }
@@ -319,6 +340,8 @@ pub struct CheckedTreeView {
     pub expand_levels: u32,
     /// The entries of its context menu.
     pub context_menu: Vec<CheckedMenuEntry>,
+    /// The set of presentations of its children, labels and icons.
+    pub set: SetId,
 }
 
 /// A view that shows the objects of a list in a table.
@@ -333,6 +356,8 @@ pub struct CheckedTableView {
     pub toolbar: Vec<CheckedMenuEntry>,
     /// The entries of its context menu.
     pub context_menu: Vec<CheckedMenuEntry>,
+    /// The set of presentations of its columns and of the texts of its values.
+    pub set: SetId,
 }
 
 impl CheckedContent {
@@ -392,76 +417,123 @@ impl CheckedView {
 /// Each section of a presentation (the label, the table, the form, the tree, the icon) is
 /// inherited on its own: for a class, it is the section declared by the nearest class that
 /// declares it, the class itself then its ancestors, nearest first. A presentation that does not
-/// declare a section does not hide that of a class higher up.
+/// declare a section does not hide that of a class higher up. Each lookup is made in a set of
+/// presentations (design D132): in the set first, then in its parent, up to the default set.
 impl CheckedApp {
+    /// The presentations of the default set, by class.
+    pub fn presentations(&self) -> &HashMap<ClassId, CheckedPresentation> {
+        &self.sets[SetId::DEFAULT.index()].presentations
+    }
+
+    /// The set of presentations named `name`; `None` if no set has that name.
+    pub fn set_id(&self, name: &str) -> Option<SetId> {
+        self.sets
+            .iter()
+            .position(|set| set.name.as_deref() == Some(name))
+            .map(SetId::of_index)
+    }
+
+    /// The set of presentations `set`.
+    pub fn set(&self, set: SetId) -> &CheckedSet {
+        &self.sets[set.index()]
+    }
+
+    /// The chooser `chooser`.
+    pub fn chooser(&self, chooser: ChooserId) -> &CheckedChooser {
+        &self.choosers[chooser.index()]
+    }
+
     /// The label of the objects of `class`; `None`: the label of their class.
-    pub fn label_of(&self, model: &Model, class: ClassId) -> Option<&CheckedLabel> {
-        nearest_section(&self.presentations, model, class, |p| p.label.as_ref())
+    pub fn label_of(&self, model: &Model, set: SetId, class: ClassId) -> Option<&CheckedLabel> {
+        nearest_section(&self.sets, model, set, class, |p| p.label.as_ref())
     }
 
     /// The table of `class`; `None`: its columns are deduced from the model.
-    pub fn table_of(&self, model: &Model, class: ClassId) -> Option<&CheckedTable> {
-        nearest_section(&self.presentations, model, class, |p| p.table.as_ref())
+    pub fn table_of(&self, model: &Model, set: SetId, class: ClassId) -> Option<&CheckedTable> {
+        nearest_section(&self.sets, model, set, class, |p| p.table.as_ref())
     }
 
     /// The form of `class`; `None`: it is deduced from the model.
-    pub fn form_of(&self, model: &Model, class: ClassId) -> Option<&CheckedGrid> {
-        nearest_section(&self.presentations, model, class, |p| p.form.as_ref())
+    pub fn form_of(&self, model: &Model, set: SetId, class: ClassId) -> Option<&CheckedGrid> {
+        nearest_section(&self.sets, model, set, class, |p| p.form.as_ref())
     }
 
-    /// The child references of an object of `class` in a tree, in their order: those of the
-    /// nearest class that declares its tree, else all the containment references of `class`.
-    pub fn tree_children(&self, model: &Model, class: ClassId) -> Vec<RefId> {
-        tree_children(&self.presentations, model, class)
+    /// The child references of an object of `class` in a tree of the window, in their order:
+    /// those of the nearest class that declares its tree, else all the containment references
+    /// of `class`. The check of the trees of the window gives each child a single link.
+    pub fn tree_children(&self, model: &Model, set: SetId, class: ClassId) -> Vec<RefId> {
+        tree_children(&self.sets, model, set, class)
+    }
+
+    /// The children of an object of `class` in a tree, as declared by the nearest class that
+    /// declares its tree, with their paths and their options; `None`: no class declares it, the
+    /// children are all the containment references of `class`.
+    pub fn tree_section(
+        &self,
+        model: &Model,
+        set: SetId,
+        class: ClassId,
+    ) -> Option<&Vec<CheckedTreeChild>> {
+        nearest_section(&self.sets, model, set, class, |p| p.tree.as_ref())
     }
 
     /// The icon of the objects of `class`; `None`: they have no icon.
-    pub fn icon_of(&self, model: &Model, class: ClassId) -> Option<&CheckedIconSection> {
-        nearest_section(&self.presentations, model, class, |p| p.icon.as_ref())
+    pub fn icon_of(
+        &self,
+        model: &Model,
+        set: SetId,
+        class: ClassId,
+    ) -> Option<&CheckedIconSection> {
+        nearest_section(&self.sets, model, set, class, |p| p.icon.as_ref())
     }
 
-    /// The description of the attribute `attr` for the objects of `class`: the entry of the
+    /// The description of the property `feature` for the objects of `class`: the entry of the
     /// nearest class that describes it, `class` itself then its ancestors, taken as a whole.
-    /// `None`: the attribute can be edited, and all its values are formatted.
+    /// `None`: an attribute can be edited, all its values are formatted, and no field has a
+    /// chooser.
     pub fn feature_of(
         &self,
         model: &Model,
+        set: SetId,
         class: ClassId,
-        attr: AttrId,
+        feature: Feature,
     ) -> Option<&CheckedFeature> {
-        nearest_section(&self.presentations, model, class, |p| {
-            p.features.iter().find(|f| f.attr == attr)
+        nearest_section(&self.sets, model, set, class, |p| {
+            p.features.iter().find(|f| f.feature == feature)
         })
     }
 }
 
 /// The section of the nearest class that declares it, `class` itself then its ancestors,
-/// nearest first. `section` picks the section in a presentation: a closure, the equivalent of a
-/// `Function<CheckedPresentation, Optional<T>>` in Java. The lifetime `'a` says that the section
-/// returned is borrowed from `presentations`, like a C++ reference that must not outlive its
+/// nearest first, in the set `set`, then in its parent, up to the default set: the set comes
+/// before the class. `section` picks the section in a presentation: a closure, the equivalent
+/// of a `Function<CheckedPresentation, Optional<T>>` in Java. The lifetime `'a` says that the
+/// section returned is borrowed from `sets`, like a C++ reference that must not outlive its
 /// object.
 fn nearest_section<'a, T>(
-    presentations: &'a HashMap<ClassId, CheckedPresentation>,
+    sets: &'a [CheckedSet],
     model: &Model,
+    set: SetId,
     class: ClassId,
     section: impl Fn(&'a CheckedPresentation) -> Option<&'a T>,
 ) -> Option<&'a T> {
-    std::iter::once(class)
-        .chain(model.class(class).ancestors())
-        .find_map(|c| presentations.get(&c).and_then(&section))
+    sets::chain(sets, set).find_map(|set| {
+        std::iter::once(class)
+            .chain(model.class(class).ancestors())
+            .find_map(|c| set.presentations.get(&c).and_then(&section))
+    })
 }
 
-/// The child references of an object of `class` in a tree: those that the nearest `tree`
-/// declares (see [`nearest_section`]), or else all its containment references, inherited ones
-/// first. Shared by the check of the actions of a tree and by the tree of the presentation
-/// layer.
-fn tree_children(
-    presentations: &HashMap<ClassId, CheckedPresentation>,
-    model: &Model,
-    class: ClassId,
-) -> Vec<RefId> {
-    match nearest_section(presentations, model, class, |p| p.tree.as_ref()) {
-        Some(children) => children.clone(),
+/// The child references of an object of `class` in a tree: the last link of each child that
+/// the nearest `tree` declares (see [`nearest_section`]), or else all its containment
+/// references, inherited ones first. Shared by the check of the actions of a tree and by the
+/// tree of the presentation layer.
+fn tree_children(sets: &[CheckedSet], model: &Model, set: SetId, class: ClassId) -> Vec<RefId> {
+    match nearest_section(sets, model, set, class, |p| p.tree.as_ref()) {
+        Some(children) => children
+            .iter()
+            .filter_map(|c| c.links.last().copied())
+            .collect(),
         None => model
             .class(class)
             .references()
@@ -473,6 +545,14 @@ fn tree_children(
 }
 
 impl AppFile {
+    /// The presentations of each set, the default set first, then the named sets in the order
+    /// of `presentationSets`: indexed like the [`SetId`]s.
+    fn set_presentations(&self) -> Vec<&[PresentationDef]> {
+        std::iter::once(&self.presentations[..])
+            .chain(self.presentation_sets.iter().map(|s| &s.presentations[..]))
+            .collect()
+    }
+
     /// Checks the application against its model: the root must be a concrete class, each
     /// target a branch of the model, and each source must fill its own branch; the view, the
     /// presentations and the labels must name what the model has. Gives all the errors found,
@@ -481,11 +561,16 @@ impl AppFile {
         let mut errors = Vec::new();
         let mut warnings = Vec::new();
         check_languages(&self.languages, &mut errors);
+        let set_defs = self.set_presentations();
         // A set: each key of each language is looked up in it.
         // The key of the title of the window, those of the labels of the actions and of the
         // sources, those of the templates, those of the texts of the values described and those
-        // of the messages of the constraints of the model may be free too.
-        let mut cited: HashSet<&str> = form_label_keys(&self.presentations).into_iter().collect();
+        // of the messages of the constraints of the model may be free too. The presentations of
+        // every set cite keys.
+        let mut cited: HashSet<&str> = set_defs
+            .iter()
+            .flat_map(|defs| form_label_keys(defs))
+            .collect();
         cited.extend(self.window.title.as_deref());
         cited.extend(self.actions.iter().filter_map(ActionDef::label));
         cited.extend(
@@ -501,14 +586,10 @@ impl AppFile {
             cited.extend(MenuEntryDef::label_keys(view.widget.toolbar()));
             cited.extend(MenuEntryDef::label_keys(view.widget.context_menu()));
         }
+        let all_presentations = || set_defs.iter().flat_map(|defs| defs.iter());
+        cited.extend(all_presentations().filter_map(|p| p.label.as_ref()?.text.as_deref()));
         cited.extend(
-            self.presentations
-                .iter()
-                .filter_map(|p| p.label.as_ref()?.text.as_deref()),
-        );
-        cited.extend(
-            self.presentations
-                .iter()
+            all_presentations()
                 .flat_map(|p| &p.features)
                 .flat_map(|f| &f.values)
                 .map(|v| v.label.as_str()),
@@ -541,21 +622,39 @@ impl AppFile {
 
         let sources = check_sources(&self.sources, model, root, &mut errors);
         let mut icons = IconTable::new(&self.icons, &mut errors);
-        let presentations = check_presentations(
-            &self.presentations,
+        // The names and the parents first, then the presentations of each set (design D132).
+        let set_names = SetNames::check(&self.presentation_sets, &mut errors);
+        // Before the presentations, whose descriptions cite them.
+        let choosers = check_choosers(&self.choosers, model, root, &set_names, &mut errors);
+        let scope = PresentationScope {
             model,
-            &self.languages,
-            &labels,
-            &mut icons,
-            &mut errors,
-        );
+            languages: &self.languages,
+            labels: &labels,
+            choosers: &choosers,
+        };
+        let sets: Vec<CheckedSet> = set_names
+            .parts()
+            .zip(&set_defs)
+            .map(|((name, parent), defs)| {
+                let mut set_errors = Vec::new();
+                let presentations = check_presentations(defs, &scope, &mut icons, &mut set_errors);
+                let set = name.as_deref();
+                errors.extend(set_errors.into_iter().map(|error| in_set(set, error)));
+                CheckedSet {
+                    presentations,
+                    name,
+                    parent,
+                }
+            })
+            .collect();
         icons.warnings(&mut warnings);
         let mut channels = check_channels(&self.channels, &mut errors);
         let (actions, by_id) = check_actions(&self.actions, &self.sources, model, &mut errors);
         let scope = ActionScope {
             actions: &actions,
             by_id,
-            presentations: &presentations,
+            sets: &sets,
+            set_names: &set_names,
             root,
         };
         let window = check_window(
@@ -566,6 +665,9 @@ impl AppFile {
             &scope,
             &mut errors,
         );
+        if let Some(window) = &window {
+            check_window_trees(window, &set_defs, &sets, model, &mut errors);
+        }
         check_window_shortcuts(&actions, self.window.menu.is_none(), &mut errors);
         channel_warnings(&channels, &mut warnings);
 
@@ -578,7 +680,8 @@ impl AppFile {
                 icons: icons.icons,
                 root,
                 sources,
-                presentations,
+                sets,
+                choosers: choosers.checked,
                 window,
                 channels,
                 actions,
@@ -723,7 +826,7 @@ fn check_sources(
 }
 
 /// Why a path `/r1/…/rn` of the model cannot be followed.
-enum PathError {
+pub(crate) enum PathError {
     /// Not `/r1/…/rn`: no leading `/`, or an empty segment.
     Invalid,
     UnknownSegment {
@@ -748,7 +851,7 @@ enum PathError {
 /// Follows a path `/r1/…/rn` of containment references from the class of the root: all the
 /// references but the last must be single. With `abstract_allowed` false, a reference whose
 /// type is abstract cannot be traversed either. Gives the references.
-fn follow(
+pub(crate) fn follow(
     model: &Model,
     root: ClassId,
     path: &str,
@@ -923,7 +1026,7 @@ fn check_content(
     match content {
         Content::View(view) => {
             check_widget_channels(&view.id, &view.widget, seen.channels, errors);
-            let mut checked = check_view(view, model, root, errors);
+            let mut checked = check_view(view, model, root, seen.scope.set_names, errors);
             check_widget_actions(view, checked.as_mut(), model, seen.scope, errors);
             checked.map(CheckedContent::View)
         }
@@ -999,9 +1102,17 @@ fn check_view(
     view: &ViewDef,
     model: &Model,
     root: Option<ClassId>,
+    sets: &SetNames,
     errors: &mut Vec<ConfigError>,
 ) -> Option<CheckedView> {
     let id = view.id.clone();
+    // An unknown set is reported, and the view checked further in the default set.
+    let set = sets.resolve(view.widget.presentations(), errors, || {
+        ConfigError::UnknownWidgetSet {
+            view: id.clone(),
+            set: view.widget.presentations().unwrap_or_default().to_owned(),
+        }
+    });
     let checked = match &view.widget {
         Widget::Empty(_) => Ok(CheckedView::Empty { id }),
         Widget::Form(form) => {
@@ -1011,6 +1122,7 @@ fn check_view(
                     id,
                     class: None,
                     banner,
+                    set,
                 }),
                 // An abstract class is accepted: the objects shown will have a concrete subclass.
                 Some(name) => match model.class_id(name) {
@@ -1018,6 +1130,7 @@ fn check_view(
                         id,
                         class: Some(class),
                         banner,
+                        set,
                     }),
                     None => Err(ConfigError::UnknownFormClass {
                         view: id,
@@ -1026,9 +1139,8 @@ fn check_view(
                 },
             }
         }
-        Widget::Table(table) => {
-            check_table_data(&id, &table.data, model, root?).map(CheckedView::Table)
-        }
+        Widget::Table(table) => check_table_data(&id, &table.data, model, root?)
+            .map(|table| CheckedView::Table(CheckedTableView { set, ..table })),
         Widget::Tree(tree) => {
             let expand_levels = tree.expand_levels.unwrap_or(DEFAULT_EXPAND_LEVELS);
             // Reported before the data, which needs the root.
@@ -1051,6 +1163,7 @@ fn check_view(
                 class,
                 expand_levels,
                 context_menu: Vec::new(),
+                set,
             }))
         }
     };
@@ -1134,17 +1247,45 @@ fn check_table_data(
         data,
         toolbar: Vec::new(),
         context_menu: Vec::new(),
+        set: SetId::DEFAULT,
     })
 }
 
+/// What the checking of the presentations of every set reads: the model, the languages and the
+/// labels of the application, and its choosers, which the descriptions cite.
+struct PresentationScope<'a> {
+    model: &'a Model,
+    languages: &'a [String],
+    labels: &'a Labels,
+    choosers: &'a Choosers,
+}
+
+/// `error`, found in a presentation of the set `set`, wrapped with the name of the set if it is
+/// a named set (`None`: the default set, whose errors stay as they are).
+fn in_set(set: Option<&str>, error: ConfigError) -> ConfigError {
+    match set {
+        None => error,
+        Some(set) => ConfigError::InSet {
+            set: set.to_owned(),
+            error: Box::new(error),
+        },
+    }
+}
+
+/// Checks the presentations of a set: one per class at most.
 fn check_presentations(
     defs: &[PresentationDef],
-    model: &Model,
-    languages: &[String],
-    labels: &Labels,
+    scope: &PresentationScope<'_>,
     icons: &mut IconTable,
     errors: &mut Vec<ConfigError>,
 ) -> HashMap<ClassId, CheckedPresentation> {
+    // References copied out of the scope: shorter names below.
+    let &PresentationScope {
+        model,
+        languages,
+        labels,
+        choosers,
+    } = scope;
     let mut presentations = HashMap::new();
     for def in defs {
         let Some(class) = model.class_id(&def.class) else {
@@ -1169,7 +1310,15 @@ fn check_presentations(
             .tree
             .as_ref()
             .and_then(|tree| check_tree_children(model, class, &tree.children, errors));
-        let features = check_features(model, class, &def.features, languages, labels, errors);
+        let features = check_features(
+            model,
+            class,
+            &def.features,
+            languages,
+            labels,
+            choosers,
+            errors,
+        );
         let icon = def
             .icon
             .as_ref()
@@ -1234,37 +1383,122 @@ fn check_label(
     Some(CheckedLabel::Value(shown))
 }
 
-/// Checks the children of the tree of `class`: containment references of the class, each once.
-/// `None` if an error was found.
+/// Checks the children of the tree of `class`: each one a path of references, each path once,
+/// and the condition `when` against `class`. `None` if an error was found.
 fn check_tree_children(
     model: &Model,
     class: ClassId,
     children: &[TreeChildDef],
     errors: &mut Vec<ConfigError>,
-) -> Option<Vec<RefId>> {
+) -> Option<Vec<CheckedTreeChild>> {
     let error_count = errors.len();
-    let mut refs: Vec<RefId> = Vec::new();
-    let class_name = || model.class(class).name().to_owned();
-    for child in children {
-        match model.class(class).reference(&child.reference) {
-            None => errors.push(ConfigError::UnknownTreeChild {
-                class: class_name(),
-                reference: child.reference.clone(),
-            }),
-            Some(id) if !model.reference(id).is_containment() => {
-                errors.push(ConfigError::NotContainment {
-                    class: class_name(),
-                    reference: child.reference.clone(),
-                });
+    let mut checked: Vec<CheckedTreeChild> = Vec::new();
+    for (index, child) in children.iter().enumerate() {
+        let links = tree_child_links(model, class, &child.path, errors);
+        let when = child.when.as_ref().and_then(|def| {
+            let location = format!("tree.children[{index}].when");
+            check_condition_at(model, class, def, &location, errors)
+        });
+        let Some(links) = links else {
+            continue;
+        };
+        if checked.iter().any(|c| c.links == links) {
+            errors.push(ConfigError::DuplicateTreeChild {
+                class: model.class(class).name().to_owned(),
+                path: child.path.clone(),
+            });
+            continue;
+        }
+        checked.push(CheckedTreeChild {
+            links,
+            inline: child.inline,
+            when,
+        });
+    }
+    (errors.len() == error_count).then_some(checked)
+}
+
+/// Checks the children of the trees of the window (design D135): in the presentations a tree
+/// view of the window reads, each child is a single containment reference, without `inline`
+/// nor `when`. The other children are for the tree of a choice dialog, whose objects are not
+/// those of the window: a tree of the window shares its selection, creates and deletes.
+fn check_window_trees(
+    window: &CheckedWindow,
+    set_defs: &[&[PresentationDef]],
+    sets: &[CheckedSet],
+    model: &Model,
+    errors: &mut Vec<ConfigError>,
+) {
+    for view in window.content.views() {
+        let CheckedView::Tree(tree) = view else {
+            continue;
+        };
+        // The set of the view and its parents, each presentation in the order of `app.json`:
+        // the errors come in a stable order. A child shadowed by a nearer set is checked too.
+        let chain = std::iter::successors(Some(tree.set), |set| sets[set.index()].parent);
+        for (set, def) in chain.flat_map(|set| set_defs[set.index()].iter().map(move |d| (set, d)))
+        {
+            let (Some(tree_def), Some(class)) = (&def.tree, model.class_id(&def.class)) else {
+                continue;
+            };
+            // A tree with errors was not kept; once kept, its children follow those of the file.
+            let presentation = sets[set.index()].presentations.get(&class);
+            let Some(children) = presentation.and_then(|p| p.tree.as_ref()) else {
+                continue;
+            };
+            for (child, child_def) in children.iter().zip(&tree_def.children) {
+                let containment = match child.links[..] {
+                    [link] => model.reference(link).is_containment(),
+                    _ => false,
+                };
+                if !containment || child.inline || child.when.is_some() {
+                    let error = ConfigError::WindowTreeChild {
+                        view: tree.id.clone(),
+                        class: def.class.clone(),
+                        path: child_def.path.clone(),
+                    };
+                    errors.push(in_set(sets[set.index()].name.as_deref(), error));
+                }
             }
-            Some(id) if refs.contains(&id) => errors.push(ConfigError::DuplicateTreeChild {
-                class: class_name(),
-                reference: child.reference.clone(),
-            }),
-            Some(id) => refs.push(id),
         }
     }
-    (errors.len() == error_count).then_some(refs)
+}
+
+/// The references of the path `path` of a child of the tree of `class`: each one a reference
+/// of the class reached by the previous ones, inherited ones included, all single but the last.
+/// `None` after an error.
+fn tree_child_links(
+    model: &Model,
+    class: ClassId,
+    path: &str,
+    errors: &mut Vec<ConfigError>,
+) -> Option<Vec<RefId>> {
+    let segments: Vec<&str> = path.split('.').collect();
+    let mut owner = class;
+    let mut links = Vec::with_capacity(segments.len());
+    for (index, &segment) in segments.iter().enumerate() {
+        let Some(reference) = model.class(owner).reference(segment) else {
+            errors.push(ConfigError::UnknownTreeChild {
+                class: model.class(class).name().to_owned(),
+                path: path.to_owned(),
+                segment: segment.to_owned(),
+                owner: model.class(owner).name().to_owned(),
+            });
+            return None;
+        };
+        let reference = model.reference(reference);
+        if index + 1 < segments.len() && reference.is_many() {
+            errors.push(ConfigError::TreeChildList {
+                class: model.class(class).name().to_owned(),
+                path: path.to_owned(),
+                segment: segment.to_owned(),
+            });
+            return None;
+        }
+        links.push(reference.id());
+        owner = reference.target();
+    }
+    Some(links)
 }
 
 /// Checks the columns and the sort of the table of `class`. `None` if an error was found.
@@ -1360,14 +1594,17 @@ fn check_table(
     })
 }
 
-/// The actions, as the check of the widgets sees them.
+/// The actions and the sets of presentations, as the check of the widgets sees them.
 struct ActionScope<'a> {
     /// The actions checked without error, in the order of `actions`.
     actions: &'a [CheckedAction],
     /// For each identifier of `actions`, the index of its action in `actions`, or `None` if it
     /// has an error (already reported).
     by_id: HashMap<&'a str, Option<usize>>,
-    presentations: &'a HashMap<ClassId, CheckedPresentation>,
+    /// The sets of presentations, checked: the children of a tree.
+    sets: &'a [CheckedSet],
+    /// The names of the sets, which a widget cites.
+    set_names: &'a SetNames,
     /// The class of the root, if it is correct.
     root: Option<ClassId>,
 }
@@ -1559,11 +1796,11 @@ fn check_widget_actions(
                     errors.push(ConfigError::TableActionMismatch { view, action });
                 }
                 (
-                    CheckedView::Tree(_),
+                    CheckedView::Tree(tree),
                     CheckedActionKind::Create {
                         owner, reference, ..
                     },
-                ) if !tree_children(scope.presentations, model, owner).contains(&reference) => {
+                ) if !tree_children(scope.sets, model, tree.set, owner).contains(&reference) => {
                     let (view, action) = error();
                     errors.push(ConfigError::TreeActionHidden { view, action });
                 }

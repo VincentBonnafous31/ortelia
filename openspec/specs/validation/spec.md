@@ -108,8 +108,8 @@ Les règles propres à un objet (valeur obligatoire, facettes) et les contrainte
 - **THEN** le champ `superClass` donne le problème `cycleHeritage`, et la validation du document n'en donne aucun
 
 #### Scenario: Objet d'un contenu
-- **WHEN** dans l'éditeur, la contrainte `cycleHeritage` du métamodèle est montrée, et que l'on vide le chemin de sa condition `Cycle` sans appliquer
-- **THEN** le champ `Chemin` de la ligne `Cycle` a un problème de valeur obligatoire, et la validation du document n'en donne aucun
+- **WHEN** dans l'éditeur, la contrainte `cycleHeritage` du métamodèle est montrée, et que l'on change la classe de sa condition `Cycle` en `Comparaison` sans appliquer
+- **THEN** le champ `Valeur` de la ligne `Comparaison` a un problème de valeur obligatoire, et la validation du document n'en donne aucun
 
 ### Requirement: Validation jamais bloquante
 Les problèmes de validation SHALL NOT empêcher Appliquer, la création, la suppression ni l'enregistrement, ni ouvrir de boîte de confirmation.

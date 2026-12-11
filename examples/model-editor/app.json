@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.20",
+  "formatVersion": "0.21",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "languages": ["fr", "en"],
@@ -401,7 +401,7 @@
     {
       "class": "Workspace",
       "icon": { "default": "espace" },
-      "tree": { "children": [ { "reference": "model" }, { "reference": "baseTypes" } ] }
+      "tree": { "children": [ { "path": "model" }, { "path": "baseTypes" } ] }
     },
     {
       "class": "BaseTypes",
@@ -425,6 +425,7 @@
     {
       "class": "Class",
       "label": { "text": "libelle.classe" },
+      "features": [ { "path": "superClass", "chooser": "classe" } ],
       "icon": {
         "default": "classe",
         "rules": [
@@ -531,6 +532,7 @@
     {
       "class": "Reference",
       "label": { "text": "libelle.reference" },
+      "features": [ { "path": "type", "chooser": "classe" } ],
       "icon": {
         "default": "reference",
         "decorations": [
@@ -591,32 +593,44 @@
     {
       "class": "Compare",
       "label": { "text": "libelle.compare" },
-      "icon": { "default": "condition" }
+      "icon": { "default": "condition" },
+      "features": [ { "path": "path", "editable": false, "chooser": "chemin-attribut" } ]
     },
     {
       "class": "IsSet",
       "label": { "text": "libelle.is-set" },
-      "icon": { "default": "condition" }
+      "icon": { "default": "condition" },
+      "features": [ { "path": "path", "editable": false, "chooser": "chemin-attribut-ou-reference" } ]
     },
     {
       "class": "CompareAttributes",
       "label": { "text": "libelle.compare-attributes" },
-      "icon": { "default": "condition" }
+      "icon": { "default": "condition" },
+      "features": [
+        { "path": "path", "editable": false, "chooser": "chemin-attribut" },
+        { "path": "other", "editable": false, "chooser": "chemin-attribut" }
+      ]
     },
     {
       "class": "InstanceOf",
       "label": { "text": "libelle.instance-of" },
-      "icon": { "default": "condition" }
+      "icon": { "default": "condition" },
+      "features": [
+        { "path": "path", "editable": false, "chooser": "chemin-reference-simple" },
+        { "path": "class", "chooser": "classe" }
+      ]
     },
     {
       "class": "Unique",
       "label": { "text": "libelle.unique" },
-      "icon": { "default": "condition" }
+      "icon": { "default": "condition" },
+      "features": [ { "path": "path", "editable": false, "chooser": "attribut-direct" } ]
     },
     {
       "class": "Cycle",
       "label": { "text": "libelle.cycle" },
-      "icon": { "default": "condition" }
+      "icon": { "default": "condition" },
+      "features": [ { "path": "path", "editable": false, "chooser": "reference-directe" } ]
     },
     {
       "class": "And",
@@ -643,6 +657,81 @@
       "label": { "path": "name" },
       "icon": { "default": "litteral" }
     }
+  ],
+
+  "presentationSets": [
+    {
+      "name": "choix-propriete",
+      "presentations": [
+        {
+          "class": "Class",
+          "tree": { "children": [
+            { "path": "superClass", "inline": true },
+            { "path": "attributes" },
+            { "path": "references" }
+          ] }
+        },
+        {
+          "class": "Reference",
+          "tree": { "children": [
+            { "path": "type", "inline": true,
+              "when": { "_type_": "Or", "conditions": [
+                { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "upperBound" } },
+                { "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "1" }
+              ] } }
+          ] }
+        }
+      ]
+    },
+    {
+      "name": "choix-propriete-directe",
+      "extends": "choix-propriete",
+      "presentations": [
+        { "class": "Reference", "tree": { "children": [] } }
+      ]
+    },
+    {
+      "name": "choix-classe",
+      "presentations": [
+        { "class": "Model", "tree": { "children": [ { "path": "packages" } ] } },
+        { "class": "Package", "tree": { "children": [ { "path": "packages" }, { "path": "classes" } ] } },
+        { "class": "Class", "tree": { "children": [] } }
+      ]
+    }
+  ],
+
+  "choosers": [
+    { "id": "chemin-attribut", "presentations": "choix-propriete", "source": "..",
+      "selectable": [ { "class": "Attribute" } ], "result": "Path" },
+    { "id": "chemin-attribut-ou-reference", "presentations": "choix-propriete", "source": "..",
+      "selectable": [
+        { "class": "Attribute" },
+        { "class": "Reference",
+          "when": { "_type_": "Compare", "path": "containment", "op": "EQ", "value": "false" } }
+      ],
+      "result": "Path" },
+    { "id": "chemin-reference-simple", "presentations": "choix-propriete", "source": "..",
+      "selectable": [
+        { "class": "Reference",
+          "when": { "_type_": "Or", "conditions": [
+            { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "upperBound" } },
+            { "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "1" }
+          ] } }
+      ],
+      "result": "Path" },
+    { "id": "attribut-direct", "presentations": "choix-propriete-directe", "source": "..",
+      "selectable": [ { "class": "Attribute" } ], "result": "Path" },
+    { "id": "reference-directe", "presentations": "choix-propriete-directe", "source": "..",
+      "selectable": [
+        { "class": "Reference",
+          "when": { "_type_": "Or", "conditions": [
+            { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "upperBound" } },
+            { "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "1" }
+          ] } }
+      ],
+      "result": "Path" },
+    { "id": "classe", "presentations": "choix-classe", "source": "/model",
+      "selectable": [ { "class": "Class" } ], "result": "Objects" }
   ],
 
   "window": {

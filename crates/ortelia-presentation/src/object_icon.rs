@@ -6,7 +6,7 @@
 //! [`ObjectLabels`](crate::object_label::ObjectLabels): the icon of a visible row is then an
 //! evaluation of a few conditions. Unlike a label, an icon does not depend on the language.
 
-use ortelia_config::{CheckedApp, CheckedIconSection, Corner, IconId};
+use ortelia_config::{CheckedApp, CheckedIconSection, Corner, IconId, SetId};
 use ortelia_model::condition::holds;
 use ortelia_model::metamodel::{ClassId, Model};
 use ortelia_model::store::{ObjectId, Store};
@@ -31,11 +31,16 @@ pub(crate) struct ObjectIcons {
 
 impl ObjectIcons {
     /// The icons of the objects of `classes`: for each one, the section of its presentation or
-    /// of its nearest super class that declares one.
-    pub(crate) fn new(app: &CheckedApp, model: &Model, classes: &[ClassId]) -> ObjectIcons {
+    /// of its nearest super class that declares one, in the set `set` or its parents.
+    pub(crate) fn new(
+        app: &CheckedApp,
+        model: &Model,
+        set: SetId,
+        classes: &[ClassId],
+    ) -> ObjectIcons {
         let mut sections = vec![None; model.classes().len()];
         for &class in classes {
-            sections[class.index()] = app.icon_of(model, class).cloned();
+            sections[class.index()] = app.icon_of(model, set, class).cloned();
         }
         ObjectIcons { sections }
     }

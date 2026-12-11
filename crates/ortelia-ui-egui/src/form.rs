@@ -16,9 +16,9 @@ use egui::{
     TextStyle, TextWrapMode, UiBuilder, WidgetText,
 };
 use ortelia_presentation::{
-    Banner, CellProblems, FieldCell, FieldKind, FieldValue, FormCell, FormGrid, FormIntent,
-    FormLayout, FormProblemSet, FormProblems, FormRef, Intent, LinkCell, LinkEntry, LinkTarget,
-    Severity, UiTexts,
+    Banner, CellProblems, ChooserButton, FieldCell, FieldKind, FieldValue, FormCell, FormGrid,
+    FormIntent, FormLayout, FormProblemSet, FormProblems, FormRef, Intent, LinkCell, LinkEntry,
+    LinkTarget, Severity, UiTexts,
 };
 
 use crate::{calendar, icon};
@@ -264,11 +264,12 @@ impl Drawer<'_> {
                 let label = labels[field.label_cell()];
                 // Without object, nothing to edit: the widgets are disabled; so is the widget of
                 // an attribute that its description makes read-only.
-                let response = ui
-                    .add_enabled_ui(self.form.field_editable(field), |ui| {
-                        self.draw_field(ui, field)
-                    })
-                    .inner;
+                let editable = self.form.field_editable(field);
+                let button = self.form.chooser(field);
+                let response = self.with_chooser(ui, button, |drawer, ui| {
+                    ui.add_enabled_ui(editable, |ui| drawer.draw_field(ui, field))
+                        .inner
+                });
                 let response = mark_problems(ui, response, self.problems.field(field));
                 if let Some(label) = label {
                     response.labelled_by(label);
@@ -276,11 +277,12 @@ impl Drawer<'_> {
             }
             FormCell::Link(cell) if cell.list() => {
                 // Disabled without object, or for an object of a source in read-only mode.
-                let response = ui
-                    .add_enabled_ui(self.form.link_editable(cell), |ui| {
-                        self.draw_link_list(ui, cell)
-                    })
-                    .inner;
+                let editable = self.form.link_editable(cell);
+                let button = self.form.link_chooser(cell);
+                let response = self.with_chooser(ui, button, |drawer, ui| {
+                    ui.add_enabled_ui(editable, |ui| drawer.draw_link_list(ui, cell))
+                        .inner
+                });
                 let response = mark_problems(ui, response, self.problems.link(cell));
                 if let Some(label) = labels[cell.label_cell()] {
                     response.labelled_by(label);
@@ -289,12 +291,15 @@ impl Drawer<'_> {
             FormCell::Link(cell) => {
                 // Never edited: a text field always disabled, with the identifiers of the targets.
                 let mut text = self.form.link_text(cell);
-                let response = ui.add_enabled(
-                    false,
-                    egui::TextEdit::singleline(&mut text)
-                        .id_salt("link")
-                        .desired_width(ui.available_width()),
-                );
+                let button = self.form.link_chooser(cell);
+                let response = self.with_chooser(ui, button, |_, ui| {
+                    ui.add_enabled(
+                        false,
+                        egui::TextEdit::singleline(&mut text)
+                            .id_salt("link")
+                            .desired_width(ui.available_width()),
+                    )
+                });
                 let response = mark_problems(ui, response, self.problems.link(cell));
                 if let Some(label) = labels[cell.label_cell()] {
                     response.labelled_by(label);
@@ -320,6 +325,42 @@ impl Drawer<'_> {
             }
         }
         None
+    }
+
+    /// Draws the widget of a field by `draw` and, if the field has a chooser, its button `…`
+    /// on its right, on the same line: the widget takes the width the button leaves. Gives the
+    /// response of the widget, which its frame of problems and its label follow.
+    fn with_chooser(
+        &mut self,
+        ui: &mut egui::Ui,
+        button: Option<ChooserButton>,
+        draw: impl FnOnce(&mut Self, &mut egui::Ui) -> egui::Response,
+    ) -> egui::Response {
+        let Some(button) = button else {
+            return draw(self, ui);
+        };
+        let width = ui.available_width();
+        let height = ui.spacing().interact_size.y;
+        let layout = Layout::left_to_right(Align::Center);
+        ui.allocate_ui_with_layout(egui::vec2(width, height), layout, |ui| {
+            let widget = egui::vec2(width - side_button_room(ui), height);
+            let response = ui
+                .allocate_ui_with_layout(widget, Layout::top_down(Align::Min), |ui| draw(self, ui))
+                .inner;
+            // Named for the accessibility, and in a tooltip: « Choisir… ».
+            let name = &self.texts.chooser_open;
+            let size = egui::vec2(calendar::button_width(ui), height);
+            let clicked = ui
+                .add_enabled(button.enabled, egui::Button::new("…").min_size(size))
+                .accessible_name(name)
+                .on_hover_text(name)
+                .clicked();
+            if clicked {
+                self.intents.push(self.form.chooser_intent(&button));
+            }
+            response
+        })
+        .inner
     }
 
     /// Draws the list of the targets of a reference: closed, the target of the copy; open, the
@@ -419,12 +460,11 @@ impl Drawer<'_> {
             }
             (FieldKind::DateField, FieldValue::Text(text)) => {
                 // The text, then the button of the calendar on its right.
-                let button = calendar::button_width(ui);
-                let spacing = ui.spacing().item_spacing.x;
+                let room = side_button_room(ui);
                 let layout = Layout::left_to_right(Align::Center);
                 let size = egui::vec2(width, ui.spacing().interact_size.y);
                 ui.allocate_ui_with_layout(size, layout, |ui| {
-                    let response = self.draw_text_field(ui, field, text, width - button - spacing);
+                    let response = self.draw_text_field(ui, field, text, width - room);
                     self.intents
                         .extend(calendar::draw(ui, form, field, self.texts));
                     response
@@ -506,8 +546,34 @@ fn min_widths(ui: &egui::Ui, grid: &FormGrid, layout: &FormLayout) -> Vec<f32> {
         .collect()
 }
 
-/// The minimum width of a cell shown; `group`: the layout of a group.
+/// The minimum width of a cell shown, the button of its chooser included; `group`: the layout
+/// of a group.
 fn min_width(ui: &egui::Ui, cell: &FormCell, group: Option<&FormLayout>) -> f32 {
+    widget_min_width(ui, cell, group) + chooser_extra(ui, cell)
+}
+
+/// The room a button takes on the right of a widget (that of a chooser, or of the calendar of a
+/// date): its width and a space.
+fn side_button_room(ui: &egui::Ui) -> f32 {
+    calendar::button_width(ui) + ui.spacing().item_spacing.x
+}
+
+/// The room of the button of the chooser of `cell`, if it has one.
+fn chooser_extra(ui: &egui::Ui, cell: &FormCell) -> f32 {
+    let has_chooser = match cell {
+        FormCell::Widget(field) => field.has_chooser(),
+        FormCell::Link(link) => link.has_chooser(),
+        _ => false,
+    };
+    if has_chooser {
+        side_button_room(ui)
+    } else {
+        0.0
+    }
+}
+
+/// The minimum width of a cell shown, without the button of its chooser.
+fn widget_min_width(ui: &egui::Ui, cell: &FormCell, group: Option<&FormLayout>) -> f32 {
     match cell {
         FormCell::Label(text) | FormCell::Text(text) => text_width(ui, text.as_str()),
         FormCell::Link(cell) if cell.list() => COMBO_MIN,

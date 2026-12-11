@@ -122,7 +122,7 @@ fn configured_columns() {
     let context = directory();
     let mut app = context.app().clone();
     let personne = app.window.content.table_views()[0].class;
-    let table_def = app
+    let table_def = app.sets[0]
         .presentations
         .get_mut(&personne)
         .and_then(|p| p.table.as_mut())
@@ -145,7 +145,7 @@ fn configured_columns() {
 fn columns_deduced_from_the_model() {
     let context = directory();
     let mut app = context.app().clone();
-    app.presentations.clear();
+    app.sets[0].presentations.clear();
     let table = table_of(&app, &context);
     let model = context.document().model();
     assert_eq!(
@@ -201,7 +201,7 @@ fn inherited_app(presentations: &str, labels: &str) -> (Model, CheckedApp) {
     let model =
         Model::compile(&[ModelFile::parse(INHERITED_MODEL).expect("parse")]).expect("compile");
     let text = format!(
-        r#"{{ "formatVersion": "0.20", "id": "a", "name": "A", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.21", "id": "a", "name": "A", "languages": ["fr"],
              "labels": [ {{ "lang": "fr", "entries": {labels} }} ],
              "model": {{ "files": [], "root": "Racine" }},
              "presentations": {presentations},
@@ -281,7 +281,10 @@ fn directory_presentation_without_table() {
     let context = directory();
     let mut app = context.app().clone();
     let personne = app.window.content.table_views()[0].class;
-    let presentation = app.presentations.get_mut(&personne).expect("Personne");
+    let presentation = app.sets[0]
+        .presentations
+        .get_mut(&personne)
+        .expect("Personne");
     presentation.table = None;
     presentation.form = None;
     assert!(presentation.label.is_some());

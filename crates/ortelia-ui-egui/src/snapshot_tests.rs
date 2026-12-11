@@ -600,3 +600,21 @@ fn model_editor_file_menu() {
     harness.run();
     harness.snapshot("model_editor_file_menu");
 }
+
+/// The choice dialog of the model editor: the editor on the metamodel, the constraint
+/// `facetteMotif` of `DataType` selected, and the dialog of the path `baseType.name` of its
+/// comparison open over the window: the row of `DataType`, its properties indented, the row
+/// `name` under `baseType` highlighted, « Choisir » and « Annuler ».
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn model_editor_chooser() {
+    let _lock = lock_app_tests();
+    let state = crate::chooser::tests::with_dialog(crate::chooser::tests::pattern_constraint());
+    let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.run();
+    harness.snapshot("model_editor_chooser");
+}

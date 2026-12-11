@@ -124,6 +124,8 @@ mod tests {
                 "channels",
                 "actions",
                 "presentations",
+                "presentationSets",
+                "choosers",
                 "window"
             ]
         );
@@ -339,7 +341,8 @@ mod tests {
                 "send",
                 "receive",
                 "toolbar",
-                "contextMenu"
+                "contextMenu",
+                "presentations"
             ]
         );
         assert_eq!(
@@ -350,7 +353,8 @@ mod tests {
                 "expandLevels",
                 "send",
                 "receive",
-                "contextMenu"
+                "contextMenu",
+                "presentations"
             ]
         );
         for widget in [table, tree] {
@@ -371,8 +375,15 @@ mod tests {
             table["properties"]["toolbar"]["items"]["$ref"],
             "#/definitions/MenuEntryDef"
         );
-        assert_eq!(keys(form), ["_type_", "class", "receive", "banner"]);
+        assert_eq!(
+            keys(form),
+            ["_type_", "class", "receive", "banner", "presentations"]
+        );
         optional_of(&form["properties"]["banner"], "boolean");
+        // The set of presentations of a widget, by its name.
+        for widget in [table, form, tree] {
+            optional_of(&widget["properties"]["presentations"], "string");
+        }
         assert_eq!(form["required"], serde_json::json!(["_type_"]));
         assert_eq!(keys(empty), ["_type_"]);
         assert_eq!(empty["required"], serde_json::json!(["_type_"]));
@@ -493,7 +504,7 @@ mod tests {
         );
     }
 
-    /// Scenario "Libellé et arbre d'une présentation".
+    /// Scenarios "Libellé et arbre d'une présentation" and "Enfant d'arbre dans le schéma".
     #[test]
     fn label_and_tree_of_a_presentation() {
         let app = schema("app.schema.json");
@@ -528,11 +539,87 @@ mod tests {
             "#/definitions/TreeChildDef"
         );
         let child = &definitions["TreeChildDef"];
-        assert_eq!(keys(child), ["reference"]);
-        assert_eq!(child["required"], serde_json::json!(["reference"]));
+        assert_eq!(keys(child), ["path", "inline", "when"]);
+        assert_eq!(child["required"], serde_json::json!(["path"]));
+        assert_eq!(child["properties"]["inline"]["type"], "boolean");
+        assert_eq!(
+            optional_ref(&child["properties"]["when"]),
+            "#/definitions/ConditionDef"
+        );
         for name in ["LabelDef", "TreeDef", "TreeChildDef"] {
             assert_eq!(definitions[name]["additionalProperties"], false, "{name}");
         }
+    }
+
+    /// The sets of presentations: a name, an optional parent, and presentations described as
+    /// those of the default set.
+    #[test]
+    fn sets_of_presentations() {
+        let app = schema("app.schema.json");
+        let definitions = &app["definitions"];
+        let sets = &app["properties"]["presentationSets"];
+        assert_eq!(sets["type"], "array");
+        assert_eq!(sets["items"]["$ref"], "#/definitions/PresentationSetDef");
+        let set = &definitions["PresentationSetDef"];
+        assert_eq!(keys(set), ["name", "extends", "presentations"]);
+        assert_eq!(set["required"], serde_json::json!(["name"]));
+        assert_eq!(set["additionalProperties"], false);
+        assert_eq!(
+            set["properties"]["extends"]["type"],
+            serde_json::json!(["string", "null"])
+        );
+        assert_eq!(
+            set["properties"]["presentations"]["items"]["$ref"],
+            "#/definitions/PresentationDef"
+        );
+    }
+
+    /// Scenario "Sélecteur dans le schéma": the keys of a chooser, its answer limited to `Path`
+    /// and `Objects`, and its selectable classes.
+    #[test]
+    fn choosers_in_the_schema() {
+        let app = schema("app.schema.json");
+        let definitions = &app["definitions"];
+        let choosers = &app["properties"]["choosers"];
+        assert_eq!(choosers["type"], "array");
+        assert_eq!(choosers["items"]["$ref"], "#/definitions/ChooserDef");
+        let chooser = &definitions["ChooserDef"];
+        assert_eq!(
+            keys(chooser),
+            ["id", "presentations", "source", "selectable", "result"]
+        );
+        assert_eq!(
+            chooser["required"],
+            serde_json::json!(["id", "source", "selectable", "result"])
+        );
+        assert_eq!(chooser["additionalProperties"], false);
+        let properties = &chooser["properties"];
+        assert_eq!(
+            properties["presentations"]["type"],
+            serde_json::json!(["string", "null"])
+        );
+        assert_eq!(
+            properties["selectable"]["items"]["$ref"],
+            "#/definitions/SelectableDef"
+        );
+        assert_eq!(
+            properties["result"]["allOf"][0]["$ref"],
+            "#/definitions/ChooserResult"
+        );
+        let results: Vec<&Value> = definitions["ChooserResult"]["oneOf"]
+            .as_array()
+            .expect("oneOf")
+            .iter()
+            .map(|variant| &variant["const"])
+            .collect();
+        assert_eq!(results, ["Path", "Objects"]);
+        let selectable = &definitions["SelectableDef"];
+        assert_eq!(keys(selectable), ["class", "when"]);
+        assert_eq!(selectable["required"], serde_json::json!(["class"]));
+        assert_eq!(
+            selectable["properties"]["when"]["anyOf"][0]["$ref"],
+            "#/definitions/ConditionDef"
+        );
     }
 
     /// Scenario "Descripteurs d'une présentation".
@@ -544,13 +631,17 @@ mod tests {
         assert_eq!(features["type"], "array");
         assert_eq!(features["items"]["$ref"], "#/definitions/FeatureDef");
         let feature = &definitions["FeatureDef"];
-        assert_eq!(keys(feature), ["path", "editable", "values"]);
+        assert_eq!(keys(feature), ["path", "editable", "values", "chooser"]);
         assert_eq!(feature["required"], serde_json::json!(["path"]));
         let properties = &feature["properties"];
         assert_eq!(properties["path"]["type"], "string");
         assert_eq!(
             properties["editable"]["type"],
             serde_json::json!(["boolean", "null"])
+        );
+        assert_eq!(
+            properties["chooser"]["type"],
+            serde_json::json!(["string", "null"])
         );
         assert_eq!(properties["values"]["type"], "array");
         assert_eq!(

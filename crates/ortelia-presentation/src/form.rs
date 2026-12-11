@@ -29,7 +29,8 @@ use jiff::tz::Offset;
 use ortelia_config::Align;
 use ortelia_config::{
     CheckedApp, CheckedCell, CheckedContentField, CheckedElement, CheckedField, CheckedGrid,
-    CheckedWidget, Labels, Shown, default_grid, default_link_widget, default_widget,
+    CheckedWidget, ChooserId, Labels, SetId, Shown, default_grid, default_link_widget,
+    default_widget,
 };
 use ortelia_model::condition::{CheckedCondition, Evaluator};
 use ortelia_model::document::{Document, OwnedValue, Target, same_value};
@@ -41,11 +42,12 @@ use ortelia_model::value::Value;
 
 use crate::Intent;
 use crate::broker::Event;
+use crate::chooser::{self, Answer, ChooserButton, CurrentValue, FieldChooser, OpenField};
 use crate::format::{Conventions, Read, ValueFormat, default_align, is_reversible};
 use crate::grid::{CellSpec, ColumnWidths, Grid, Placement};
 use crate::labels::{LabelLookup, with_unit};
-use crate::object_icon::{ObjectIcon, ObjectIcons};
-use crate::object_label::ObjectLabels;
+use crate::object_icon::ObjectIcon;
+use crate::object_label::ObjectNames;
 use crate::shown::link_text;
 use crate::texts::{Catalog, Message, TextLanguage};
 use crate::validation::{self, ValidationState};
@@ -63,6 +65,8 @@ pub struct FormView {
     id: String,
     /// The class declared by the view; `None`: that of the object shown.
     class: Option<ClassId>,
+    /// The set of presentations of its forms, descriptions, banner and lists.
+    set: SetId,
     forms: Forms,
     object: Option<ObjectId>,
     /// The values of the working copy that differ from the object: one per attribute changed,
@@ -114,14 +118,6 @@ pub struct FormView {
     /// The problems of the objects of the drafts that have some, by content field and object
     /// of the draft, computed with `layout`.
     draft_problems: Vec<(RefId, ObjectId, Vec<Problem>)>,
-}
-
-/// How a form view names objects, in its banner and in the lists of its references: the
-/// objects it can show, and those its lists can designate.
-#[derive(Debug, Clone)]
-struct ObjectNames {
-    labels: ObjectLabels,
-    icons: ObjectIcons,
 }
 
 /// An entry of the list of a reference: the value of the list closed, or one of its choices.
@@ -312,6 +308,12 @@ pub enum FormIntent {
         attr: AttrId,
         value: OwnedValue,
     },
+    /// The choice dialog of the field of `attr` gave a value: written as by `Set`, even in a
+    /// field that cannot be typed in (`editable: false`), whose description cites a chooser.
+    Chosen {
+        attr: AttrId,
+        value: OwnedValue,
+    },
     /// The list of a non-containment reference gave a target, or `None`: its empty entry.
     Link {
         reference: RefId,
@@ -376,6 +378,7 @@ impl FormIntent {
             FormIntent::Type { .. }
                 | FormIntent::Commit { .. }
                 | FormIntent::Set { .. }
+                | FormIntent::Chosen { .. }
                 | FormIntent::Link { .. }
                 | FormIntent::OpenCalendar { .. }
         )
@@ -543,12 +546,19 @@ pub struct LinkCell {
     label_cell: usize,
     /// `true` for a list of the targets, `false` for a text.
     list: bool,
+    /// The chooser cited by the description of the reference: a button follows the list.
+    chooser: Option<FieldChooser>,
 }
 
 impl LinkCell {
     /// The reference shown.
     pub fn reference(&self) -> RefId {
         self.reference
+    }
+
+    /// `true` if a button follows the list, which opens a choice dialog.
+    pub fn has_chooser(&self) -> bool {
+        self.chooser.is_some()
     }
 
     /// `true` if the reference is chosen in a list (`ComboBox`), `false` if it is shown as a
@@ -595,11 +605,18 @@ pub struct FieldCell {
     /// `false`: the description of the attribute makes its field read-only, in every form of
     /// the class.
     editable: bool,
+    /// The chooser cited by the description of the attribute: a button follows the widget.
+    chooser: Option<FieldChooser>,
 }
 
 impl FieldCell {
     pub fn kind(&self) -> FieldKind {
         self.kind
+    }
+
+    /// `true` if a button follows the widget, which opens a choice dialog.
+    pub fn has_chooser(&self) -> bool {
+        self.chooser.is_some()
     }
 
     /// `true` for a field whose text is read when it loses the focus: a number, a date, a
@@ -651,12 +668,14 @@ impl FormView {
         id: &str,
         class: Option<ClassId>,
         banner: bool,
+        set: SetId,
         model: &Model,
         lookup: &mut LabelLookup<'_>,
     ) -> FormView {
         let mut view = FormView {
             id: id.to_owned(),
             class,
+            set,
             forms: Forms::PerClass(Vec::new()),
             object: None,
             edits: Vec::new(),
@@ -681,10 +700,7 @@ impl FormView {
         view.build_forms(app, model, lookup);
         let classes = view.named_classes(model);
         if !classes.is_empty() {
-            view.names = Some(ObjectNames {
-                icons: ObjectIcons::new(app, model, &classes),
-                labels: ObjectLabels::new(app, model, classes, lookup),
-            });
+            view.names = Some(ObjectNames::new(app, model, set, classes, lookup));
         }
         view
     }
@@ -703,7 +719,7 @@ impl FormView {
         self.build_forms(app, model, lookup);
         self.compute_layout(store);
         if let Some(names) = &mut self.names {
-            names.labels.relabel(app, model, lookup);
+            names.relabel(app, model, lookup);
         }
     }
 
@@ -741,6 +757,33 @@ impl FormView {
             .collect()
     }
 
+    /// The classes of the objects this view shows with a button that opens the chooser of index
+    /// `chooser`, in a field of their form or in a line of one of its content fields: the source
+    /// of the chooser (`.`, `..`) is found from them. A form with a content field counts as soon
+    /// as a row form of the view cites the chooser. A declared class stands for its subclasses.
+    pub(crate) fn chooser_classes(&self, chooser: usize) -> Vec<ClassId> {
+        let rows_cite = self
+            .rows
+            .iter()
+            .any(|(_, row)| row.fields.iter().any(|f| cell_cites(&f.cell, chooser)));
+        let cites = |grid: &FormGrid| {
+            grid_cites(grid, chooser)
+                || rows_cite && {
+                    let mut refs = Vec::new();
+                    content::content_references(grid, &mut refs);
+                    !refs.is_empty()
+                }
+        };
+        match &self.forms {
+            Forms::Declared(class, grid) => cites(grid).then_some(*class).into_iter().collect(),
+            Forms::PerClass(forms) => forms
+                .iter()
+                .filter(|(_, grid)| cites(grid))
+                .map(|&(class, _)| class)
+                .collect(),
+        }
+    }
+
     /// `true` if the view can show an object of the class `class`: of the class declared or of
     /// a subclass, or of any class.
     fn shows_class(&self, model: &Model, class: ClassId) -> bool {
@@ -751,7 +794,7 @@ impl FormView {
     /// Builds the forms in the language of `lookup`.
     fn build_forms(&mut self, app: &CheckedApp, model: &Model, lookup: &mut LabelLookup<'_>) {
         self.forms = match self.class {
-            Some(class) => Forms::Declared(class, form_of(app, model, class, lookup)),
+            Some(class) => Forms::Declared(class, form_of(app, model, self.set, class, lookup)),
             // A form per concrete class: an object always has a concrete class. A few dozens
             // in a real model.
             None => Forms::PerClass(
@@ -759,7 +802,7 @@ impl FormView {
                     .classes()
                     .iter()
                     .filter(|c| !c.is_abstract())
-                    .map(|c| (c.id(), form_of(app, model, c.id(), lookup)))
+                    .map(|c| (c.id(), form_of(app, model, self.set, c.id(), lookup)))
                     .collect(),
             ),
         };
@@ -772,7 +815,7 @@ impl FormView {
                 }
             }
         }
-        (self.rows, self.classes) = content::row_forms(app, model, refs, lookup);
+        (self.rows, self.classes) = content::row_forms(app, model, self.set, refs, lookup);
     }
 
     /// Applies an event received from another widget: its object if it has only one, and
@@ -858,20 +901,30 @@ impl FormView {
         };
         // A disabled widget emits nothing, but the presentation does not rely on the interface:
         // an intent that would change a read-only field (or any field of an object in read-only
-        // mode), or a field the form does not show, or open its calendar, is ignored.
+        // mode), or a field the form does not show, or open its calendar, is ignored. The answer
+        // of a choice dialog only needs a field that cites a chooser.
         let target = match &intent {
             FormIntent::Type { attr, .. }
             | FormIntent::Commit { attr }
             | FormIntent::Set { attr, .. }
+            | FormIntent::Chosen { attr, .. }
             | FormIntent::OpenCalendar { attr } => Some(*attr),
             _ => None,
         };
+        let chosen = matches!(intent, FormIntent::Chosen { .. });
         if let Some(attr) = target
             && self
                 .read(store)
                 .owned(owner)
                 .field(attr)
-                .is_none_or(|field| !field.editable || read_only)
+                .is_none_or(|field| {
+                    read_only
+                        || if chosen {
+                            field.chooser.is_none()
+                        } else {
+                            !field.editable
+                        }
+                })
         {
             return;
         }
@@ -910,7 +963,7 @@ impl FormView {
                     self.commit(store);
                 }
             }
-            FormIntent::Set { attr, value } => {
+            FormIntent::Set { attr, value } | FormIntent::Chosen { attr, value } => {
                 self.commit(store);
                 // The commit may have copied the content of the row.
                 let owner = self.translate_owner(owner);
@@ -1244,16 +1297,36 @@ fn list_targets(grid: &FormGrid, model: &Model, targets: &mut Vec<ClassId>) {
     }
 }
 
+/// `true` if a field of `grid`, or of one of its groups, has a button that opens the chooser of
+/// index `chooser`.
+fn grid_cites(grid: &FormGrid, chooser: usize) -> bool {
+    grid.cells.iter().any(|cell| match cell {
+        FormCell::Group { grid, .. } => grid_cites(grid, chooser),
+        cell => cell_cites(cell, chooser),
+    })
+}
+
+/// `true` if the field of `cell` has a button that opens the chooser of index `chooser`.
+fn cell_cites(cell: &FormCell, chooser: usize) -> bool {
+    let cited = match cell {
+        FormCell::Widget(field) => field.chooser.as_ref(),
+        FormCell::Link(link) => link.chooser.as_ref(),
+        _ => None,
+    };
+    cited.is_some_and(|cited| cited.id.index() == chooser)
+}
+
 /// The form of `class`: that of its presentation, or of its nearest super class that declares
 /// one, or else the form deduced from the model.
 fn form_of(
     app: &CheckedApp,
     model: &Model,
+    set: SetId,
     class: ClassId,
     lookup: &mut LabelLookup<'_>,
 ) -> FormGrid {
     let deduced;
-    let checked = match app.form_of(model, class) {
+    let checked = match app.form_of(model, set, class) {
         Some(form) => form,
         None => {
             deduced = deduced_form(model, class, false);
@@ -1263,6 +1336,7 @@ fn form_of(
     let mut builder = Builder {
         app,
         model,
+        set,
         class,
         conventions: Conventions::of(lookup.lang()),
         lookup,
@@ -1322,6 +1396,8 @@ fn deduced_form(model: &Model, class: ClassId, contents: bool) -> CheckedGrid {
 struct Builder<'a, 'b> {
     app: &'a CheckedApp,
     model: &'a Model,
+    /// The set of presentations of the forms and of the descriptions.
+    set: SetId,
     class: ClassId,
     conventions: Conventions,
     lookup: &'a mut LabelLookup<'b>,
@@ -1347,11 +1423,9 @@ impl Builder<'_, '_> {
                         Shown::Attribute(attr) => {
                             FormCell::Widget(self.field(field, attr, label_cell))
                         }
-                        Shown::Link(reference) => FormCell::Link(LinkCell {
-                            reference,
-                            label_cell,
-                            list: field.widget == CheckedWidget::ComboBox,
-                        }),
+                        Shown::Link(reference) => {
+                            FormCell::Link(self.link(field, reference, label_cell))
+                        }
                     });
                     specs.push(spec(&field.cell));
                     let visible = field.visible.clone().map(Arc::new);
@@ -1436,7 +1510,9 @@ impl Builder<'_, '_> {
         // not be read back (`MMMM yyyy`, `dd/MM/yy`) gives way to that of the language.
         let with_time = kind == FieldKind::DateTimeField;
         let pattern = pattern.filter(|p| is_reversible(p, with_time));
-        let feature = self.app.feature_of(self.model, self.class, attr);
+        let feature =
+            self.app
+                .feature_of(self.model, self.set, self.class, Feature::Attribute(attr));
         FieldCell {
             attr,
             attr_type,
@@ -1450,7 +1526,33 @@ impl Builder<'_, '_> {
                 texts: self.lookup.value_texts(feature),
             },
             editable: feature.is_none_or(|f| f.editable),
+            chooser: feature.and_then(|f| self.chooser(f.chooser)),
         }
+    }
+
+    /// The field of a non-containment reference, with the chooser of its description.
+    fn link(&self, field: &CheckedField, reference: RefId, label_cell: usize) -> LinkCell {
+        let feature = self.app.feature_of(
+            self.model,
+            self.set,
+            self.class,
+            Feature::Reference(reference),
+        );
+        LinkCell {
+            reference,
+            label_cell,
+            list: field.widget == CheckedWidget::ComboBox,
+            chooser: feature.and_then(|f| self.chooser(f.chooser)),
+        }
+    }
+
+    /// The chooser `id` of a description, with its source.
+    fn chooser(&self, id: Option<ChooserId>) -> Option<FieldChooser> {
+        let id = id?;
+        Some(FieldChooser {
+            id,
+            source: self.app.chooser(id).source.clone(),
+        })
     }
 }
 
@@ -1951,6 +2053,119 @@ impl<'a> FormRef<'a> {
         }))
     }
 
+    /// The button of the chooser of `field`, if the description of its attribute cites one:
+    /// active if an object is shown, not in a source in read-only mode, and the chooser has an
+    /// object at the top of its tree. A field that cannot be typed in (`editable: false`) keeps
+    /// it: its value is then only chosen.
+    pub fn chooser(&self, field: &FieldCell) -> Option<ChooserButton> {
+        let chooser = field.chooser.as_ref()?;
+        Some(ChooserButton {
+            enabled: self.content_editable() && self.chooser_source(chooser).is_some(),
+            feature: Feature::Attribute(field.attr),
+        })
+    }
+
+    /// The button of the chooser of the list of `cell`, as [`FormRef::chooser`].
+    pub fn link_chooser(&self, cell: &LinkCell) -> Option<ChooserButton> {
+        let chooser = cell.chooser.as_ref()?;
+        Some(ChooserButton {
+            enabled: self.link_editable(cell) && self.chooser_source(chooser).is_some(),
+            feature: Feature::Reference(cell.reference),
+        })
+    }
+
+    /// The intent of a click on `button`: opens the choice dialog of its field.
+    pub fn chooser_intent(&self, button: &ChooserButton) -> Intent {
+        Intent::OpenChooser {
+            view: self.view.id.clone(),
+            owner: self.owner,
+            feature: button.feature,
+        }
+    }
+
+    /// The object at the top of the tree of `chooser`: from the object shown, even for a field
+    /// of a row.
+    fn chooser_source(&self, chooser: &FieldChooser) -> Option<ObjectId> {
+        chooser::source_object(self.store, self.object, &chooser.source)
+    }
+
+    /// The field of `feature` whose choice dialog opens, if its button is active: its chooser,
+    /// the object at the top of the dialog, and its value in the copy, as the field shows it.
+    pub(crate) fn chooser_field(&self, feature: Feature) -> Option<OpenField> {
+        let (chooser, editable, current) = match self.labelled(feature)?.1 {
+            FormCell::Widget(field) => {
+                let text = match self.value(field) {
+                    FieldValue::Text(text) => text,
+                    _ => String::new(),
+                };
+                let editable = self.content_editable();
+                (field.chooser.as_ref()?, editable, CurrentValue::Text(text))
+            }
+            FormCell::Link(link) => {
+                let target = match self.copy_link(link.reference) {
+                    Some(LinkRef::Object(obj)) => Some(obj),
+                    _ => None,
+                };
+                let editable = self.link_editable(link);
+                (
+                    link.chooser.as_ref()?,
+                    editable,
+                    CurrentValue::Target(target),
+                )
+            }
+            _ => return None,
+        };
+        if !editable {
+            return None;
+        }
+        Some(OpenField {
+            chooser: chooser.id,
+            source: self.chooser_source(chooser)?,
+            current,
+        })
+    }
+
+    /// The label of the field of `feature`: the title of its choice dialog.
+    pub(crate) fn field_label(&self, feature: Feature) -> Option<&'a str> {
+        self.labelled(feature).map(|(label, _)| label)
+    }
+
+    /// The intents that write `answer` in the field of `feature`: the text of a path, even in a
+    /// field that cannot be typed in, or the target chosen in the list, as the user would.
+    pub(crate) fn answer_intents(&self, feature: Feature, answer: Answer) -> Vec<Intent> {
+        match (self.labelled(feature).map(|(_, cell)| cell), answer) {
+            (Some(FormCell::Widget(field)), Answer::Path(text)) => {
+                vec![self.chosen_intent(field, text)]
+            }
+            (Some(FormCell::Link(link)), Answer::Object(obj)) => self
+                .link_intent(link, LinkTarget::Object(obj))
+                .into_iter()
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The intent that writes the text `text`, answer of a choice dialog, in `field`.
+    pub fn chosen_intent(&self, field: &FieldCell, text: String) -> Intent {
+        self.intent(FormIntent::Chosen {
+            attr: field.attr,
+            value: OwnedValue::Str(text),
+        })
+    }
+
+    /// The first field of `feature` of this form, groups included, with its label.
+    fn labelled(&self, feature: Feature) -> Option<(&'a str, &'a FormCell)> {
+        match self.owner {
+            Owner::Shown => find_labelled(self.form?, feature),
+            Owner::Row { .. } => self
+                .row?
+                .fields
+                .iter()
+                .find(|f| shows(&f.cell, feature))
+                .map(|f| (f.label.as_str(), &f.cell)),
+        }
+    }
+
     /// The intent `intent` of this form.
     pub fn intent(&self, intent: FormIntent) -> Intent {
         Intent::form(&self.view.id, owned_intent(self.owner, intent))
@@ -2025,8 +2240,8 @@ impl<'a> FormRef<'a> {
             .map_or(&[][..], |(_, classes)| classes)
     }
 
-    /// `true` if the contents can be changed: an object is shown, not in a source in read-only
-    /// mode.
+    /// `true` if the contents can be changed, and a value chosen in a choice dialog: an object
+    /// is shown, not in a source in read-only mode.
     pub fn content_editable(&self) -> bool {
         self.editable() && !self.read_only
     }
@@ -2258,6 +2473,31 @@ fn find_link_list(grid: &FormGrid, reference: RefId) -> Option<&LinkCell> {
         FormCell::Link(link) if link.list && link.reference == reference => Some(link),
         FormCell::Group { grid, .. } => find_link_list(grid, reference),
         _ => None,
+    })
+}
+
+/// `true` if `cell` is the widget or the list of `feature`.
+fn shows(cell: &FormCell, feature: Feature) -> bool {
+    match (cell, feature) {
+        (FormCell::Widget(field), Feature::Attribute(attr)) => field.attr == attr,
+        (FormCell::Link(link), Feature::Reference(reference)) => link.reference == reference,
+        _ => false,
+    }
+}
+
+/// The first field of `feature` in `grid`, groups included, with the text of its label.
+fn find_labelled(grid: &FormGrid, feature: Feature) -> Option<(&str, &FormCell)> {
+    grid.cells.iter().find_map(|cell| {
+        let label_cell = match cell {
+            FormCell::Group { grid, .. } => return find_labelled(grid, feature),
+            FormCell::Widget(field) if shows(cell, feature) => field.label_cell,
+            FormCell::Link(link) if shows(cell, feature) => link.label_cell,
+            _ => return None,
+        };
+        match &grid.cells[label_cell] {
+            FormCell::Label(text) => Some((text.as_str(), cell)),
+            _ => None,
+        }
     })
 }
 

@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ortelia_model::condition::{CheckedCondition, ConditionDef, check_condition};
+use ortelia_model::condition::{CheckedCondition, ConditionDef, ConditionError, check_condition};
 use ortelia_model::metamodel::{ClassId, Model};
 use serde::Deserialize;
 
@@ -23,18 +23,26 @@ pub(crate) fn check_condition_at(
     location: &str,
     errors: &mut Vec<ConfigError>,
 ) -> Option<CheckedCondition> {
-    let mut condition_errors = Vec::new();
-    let condition = check_condition(model, class, def, location, &mut condition_errors);
+    let (condition, found) = condition_errors(model, class, def, location);
     let class_name = model.class(class).name();
-    errors.extend(
-        condition_errors
-            .into_iter()
-            .map(|error| ConfigError::Condition {
-                class: class_name.to_owned(),
-                error,
-            }),
-    );
+    errors.extend(found.into_iter().map(|error| ConfigError::Condition {
+        class: class_name.to_owned(),
+        error,
+    }));
     condition
+}
+
+/// Checks the condition `def` against `class`, at `location`: the condition, `None` after an
+/// error, and the errors, for a caller that wraps them in its own way.
+pub(crate) fn condition_errors(
+    model: &Model,
+    class: ClassId,
+    def: &ConditionDef,
+    location: &str,
+) -> (Option<CheckedCondition>, Vec<ConditionError>) {
+    let mut errors = Vec::new();
+    let condition = check_condition(model, class, def, location, &mut errors);
+    (condition, errors)
 }
 
 /// An icon of the application.

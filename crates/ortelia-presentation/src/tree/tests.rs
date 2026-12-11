@@ -161,6 +161,44 @@ fn leaves_declared() {
     assert!(!tree(&state).expandable(1));
 }
 
+/// Scenario "Arbre d'un jeu nommé": the set `plat` makes `Annuaire` a leaf in the view `arbre`
+/// only; its labels and icons come from the default set, its parent.
+#[test]
+fn tree_of_a_named_set() {
+    let mut widget = tree_widget();
+    widget["presentations"] = json!("plat");
+    let (_dir, state) = open_tree(widget, |app| {
+        app["presentationSets"] = json!([ { "name": "plat", "presentations": [
+            { "class": "Annuaire", "tree": { "children": [] } } ] } ]);
+    });
+    assert_eq!(labels(&state), ["Racine", "Annuaire"]);
+    assert!(!tree(&state).expandable(1));
+    assert!(tree(&state).icon(1).is_some());
+    // The table, in the default set, still shows the persons.
+    assert_eq!(
+        crate::test_support::table(&state).row_count(),
+        PERSONS.len()
+    );
+}
+
+/// Scenario "Jeu inconnu": the application does not open, and its error cites the view and the
+/// set.
+#[test]
+fn unknown_set_of_a_tree() {
+    let mut widget = tree_widget();
+    widget["presentations"] = json!("plat");
+    let dir = tree_app_with(widget, &example("annuaire/personnes.json"), |_| {});
+    let state = AppState::open(&dir.path().join("app.json"));
+    assert_eq!(state.exit_code(), 1);
+    let errors = state.open_errors();
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("`arbre`") && e.contains("`plat`")),
+        "{errors:?}"
+    );
+}
+
 /// Scenario "Annuaire sans présentations de Racine et Annuaire": the children deduced.
 #[test]
 fn children_deduced() {
@@ -201,7 +239,7 @@ fn tree_inherited_despite_a_presentation_without_tree() {
             { "name": "badges", "type": "Badge", "upperBound": -1 } ] },
         { "name": "Badge", "attributes": [ { "name": "code", "type": "String" } ] } ] } ] }"#;
     let data = r#"{ "employes": [ { "nom": "Leroy", "badges": [ { "code": "B1" } ] } ] }"#;
-    let app = json!({ "formatVersion": "0.20", "id": "e", "name": "E", "languages": ["fr"],
+    let app = json!({ "formatVersion": "0.21", "id": "e", "name": "E", "languages": ["fr"],
         "model": { "files": ["m.model.json"], "root": "Racine" },
         "sources": [ { "_type_": "File", "id": "e", "format": "json", "file": "e.json", "target": "/" } ],
         "presentations": [
@@ -223,7 +261,7 @@ fn tree_inherited_despite_a_presentation_without_tree() {
 /// An application of the network model, from its example file, whose window is the tree view
 /// `arbre` from the root, three levels unfolded; with the given presentations.
 fn network(presentations: Json) -> (TempDir, AppState) {
-    let app = json!({ "formatVersion": "0.20", "id": "r", "name": "R", "languages": ["fr"],
+    let app = json!({ "formatVersion": "0.21", "id": "r", "name": "R", "languages": ["fr"],
         "model": { "files": ["reseau.model.json"], "root": "Reseau" },
         "sources": [ { "_type_": "File", "id": "r", "format": "json", "file": "reseau.json", "target": "/" } ],
         "presentations": presentations,
@@ -261,7 +299,7 @@ fn classes_at(state: &AppState, from: usize, depth: u32) -> Vec<String> {
 #[test]
 fn declared_order() {
     let (_dir, state) = network(json!([ { "class": "Reseau", "tree": { "children": [
-        { "reference": "zones" }, { "reference": "stations" } ] } } ]));
+        { "path": "zones" }, { "path": "stations" } ] } } ]));
     let classes = classes_at(&state, 1, 1);
     let first_station = classes
         .iter()

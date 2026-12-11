@@ -223,7 +223,7 @@ fn fields_of_a_row_as_wide_as_their_value() {
                 _ => None,
             })
             .expect("the field Chemin");
-        row.type_intent(field, path.to_owned())
+        row.chosen_intent(field, path.to_owned())
     });
     in_row(&mut state, |row, row_form| {
         let link = row_form

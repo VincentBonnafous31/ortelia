@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use ortelia_model::condition::ConditionError;
+use ortelia_model::condition::{ConditionDef, ConditionError};
 use ortelia_model::json_error::{JsonError, declared_format_version};
 use serde::{Deserialize, Serialize};
 
@@ -11,7 +11,7 @@ use crate::icon::{IconDef, IconSectionDef};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.20";
+pub const APP_FORMAT_VERSION: &str = "0.21";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -64,8 +64,82 @@ pub struct AppFile {
     /// children in a tree.
     #[serde(default)]
     pub presentations: Vec<PresentationDef>,
+    /// Named sets of presentations, which a view or a chooser can use instead of the
+    /// presentations above (the default set). A set holds only the presentations that change:
+    /// a section it does not declare is taken from its parent, then from the default set.
+    #[serde(default)]
+    pub presentation_sets: Vec<PresentationSetDef>,
+    /// The choosers: choice dialogs that show a tree of the objects and give back a dotted path
+    /// or an object. A description of property (`features`) cites one by its identifier, and
+    /// its field then has a button that opens it.
+    #[serde(default)]
+    pub choosers: Vec<ChooserDef>,
     /// The main window.
     pub window: WindowDef,
+}
+
+/// A chooser: a choice dialog, opened by the button of a field whose property cites it.
+// A key `multiple` (false by default) may come later, for a choice of several objects.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ChooserDef {
+    /// Its identifier, distinct from those of the other choosers: a description cites it.
+    pub id: String,
+    /// The name of the set of presentations of its tree (children, labels, icons); without it,
+    /// the default set.
+    #[serde(default)]
+    pub presentations: Option<String>,
+    /// The object at the top of its tree: `.` the object shown by the form, `..` its container,
+    /// `/` the root, or `/r1/…/rn`, single containment references from the root.
+    pub source: String,
+    /// The classes whose objects can be chosen, at least one: an object of one of them, or of a
+    /// subclass, that meets its condition.
+    pub selectable: Vec<SelectableDef>,
+    /// What the dialog gives back: `Path`, the identifiers of the objects from the source to the
+    /// object chosen, joined by points (for an attribute of type text); `Objects`, the object
+    /// chosen (for a single non-containment reference).
+    pub result: ChooserResult,
+}
+
+/// A class whose objects can be chosen in a choice dialog.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct SelectableDef {
+    /// The name of a class of the model, abstract or not.
+    pub class: String,
+    /// The condition an object of the class must meet to be chosen, checked against the class.
+    #[serde(default)]
+    pub when: Option<ConditionDef>,
+}
+
+/// What a choice dialog gives back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+pub enum ChooserResult {
+    /// The identifiers of the objects from the source to the object chosen, joined by points.
+    Path,
+    /// The object chosen.
+    Objects,
+}
+
+/// A named set of presentations.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct PresentationSetDef {
+    /// Its name, distinct from those of the other sets: the key `presentations` of a widget or
+    /// of a chooser cites it.
+    pub name: String,
+    /// The name of the set it extends; without it, the default set (`presentations` of the
+    /// application). A section the set does not declare, for a class and its super classes, is
+    /// searched in its parent, and so on up to the default set.
+    #[serde(default)]
+    pub extends: Option<String>,
+    /// Its presentations, one per class at most, checked as those of the default set.
+    #[serde(default)]
+    pub presentations: Vec<PresentationDef>,
 }
 
 /// An action, chosen by `_type_`: defined once, cited by the entries of the menus that propose
@@ -407,17 +481,17 @@ pub struct PresentationDef {
     pub features: Vec<FeatureDef>,
 }
 
-/// The description of an attribute of a class: whether its field can be edited, and the stored
-/// values shown by a text.
+/// The description of a property of a class: whether the field of an attribute can be edited,
+/// the stored values shown by a text, and the chooser of its field.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct FeatureDef {
-    /// The name of an attribute of the class, inherited ones included, described once by the
-    /// presentation.
+    /// The name of a property of the class, inherited ones included, described once by the
+    /// presentation: an attribute, or a reference described only by its `chooser`.
     pub path: String,
-    /// `false`: the field of the attribute is disabled in every form of the class. `true` by
-    /// default.
+    /// `false`: the field of the attribute is disabled in every form of the class; with a
+    /// `chooser`, its value is then only chosen in the dialog. `true` by default.
     #[serde(default)]
     pub editable: Option<bool>,
     /// Stored values shown by a text, in the cells of a table, the fields of a form and the
@@ -425,6 +499,11 @@ pub struct FeatureDef {
     /// decimal, a date or a date-time.
     #[serde(default)]
     pub values: Vec<ValueTextDef>,
+    /// The identifier of a chooser: the field has a button that opens its dialog, whose answer
+    /// becomes the value of the field. A `Path` chooser for an attribute of type text, an
+    /// `Objects` chooser for a single non-containment reference.
+    #[serde(default)]
+    pub chooser: Option<String>,
 }
 
 /// A stored value shown by a text.
@@ -463,20 +542,32 @@ pub struct LabelDef {
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct TreeDef {
-    /// The containment references whose objects are the children, in this order. Empty: the
-    /// objects of the class are leaves.
+    /// The children, in this order: the objects reached by each path. Empty: the objects of the
+    /// class are leaves.
     pub children: Vec<TreeChildDef>,
 }
 
-/// A child reference of a tree.
-// An object rather than a name: each child may get options later (an intermediate node, a
-// sort) without a change of format.
+/// A child of a tree: the objects reached by a path of references.
+// An object rather than a name: each child has options (`inline`, `when`), and may get others
+// later (an intermediate node, a sort) without a change of format.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct TreeChildDef {
-    /// The name of a containment reference of the class, inherited ones included.
-    pub reference: String,
+    /// Names of references separated by points (`superClass.attributes`): each one a reference
+    /// of the class reached by the previous ones, inherited ones included, all single but the
+    /// last. In a tree of the window, a single containment reference of the class; a path
+    /// through other references is only for the tree of a choice dialog.
+    pub path: String,
+    /// `true`: the objects reached are not shown, their own children take their place. For the
+    /// tree of a choice dialog only. `false` by default.
+    #[serde(default)]
+    pub inline: bool,
+    /// The condition under which the child is followed, checked against the class of the
+    /// presentation and evaluated on the object of the node. For the tree of a choice dialog
+    /// only.
+    #[serde(default)]
+    pub when: Option<ConditionDef>,
 }
 
 /// The table of a class: its columns and its initial sort.
@@ -685,6 +776,17 @@ impl Widget {
             Widget::Empty(_) | Widget::Form(_) => &[],
         }
     }
+
+    /// The name of the set of presentations of the widget, if it names one: none for an empty
+    /// view.
+    pub fn presentations(&self) -> Option<&str> {
+        match self {
+            Widget::Table(table) => table.presentations.as_deref(),
+            Widget::Tree(tree) => tree.presentations.as_deref(),
+            Widget::Form(form) => form.presentations.as_deref(),
+            Widget::Empty(_) => None,
+        }
+    }
 }
 
 /// A table of the objects of a list, presented as their class says.
@@ -710,6 +812,10 @@ pub struct TableWidget {
     /// to the selection.
     #[serde(default, rename = "contextMenu")]
     pub context_menu: Vec<MenuEntryDef>,
+    /// The name of the set of presentations whose sections it uses (labels, icons, columns,
+    /// forms, children, descriptions); without it, the default set.
+    #[serde(default)]
+    pub presentations: Option<String>,
 }
 
 /// A tree of the objects, from a start object, along the containment: the children of an
@@ -735,6 +841,10 @@ pub struct TreeWidget {
     /// to the selection.
     #[serde(default)]
     pub context_menu: Vec<MenuEntryDef>,
+    /// The name of the set of presentations whose sections it uses (labels, icons, columns,
+    /// forms, children, descriptions); without it, the default set.
+    #[serde(default)]
+    pub presentations: Option<String>,
 }
 
 /// The options of an empty view: none.
@@ -762,6 +872,10 @@ pub struct FormWidget {
     /// object shown; `true` by default.
     #[serde(default)]
     pub banner: Option<bool>,
+    /// The name of the set of presentations whose sections it uses (labels, icons, columns,
+    /// forms, children, descriptions); without it, the default set.
+    #[serde(default)]
+    pub presentations: Option<String>,
 }
 
 /// The format of a source.
@@ -877,6 +991,62 @@ pub enum ConfigError {
     UnknownPresentationClass { class: String },
     /// Two presentations name the same class.
     DuplicatePresentation { class: String },
+    /// An error in a presentation of the named set `set`: the error of the default set, with
+    /// the name of the set.
+    // A `Box`: `ConfigError` holds itself.
+    InSet {
+        set: String,
+        error: Box<ConfigError>,
+    },
+    /// Two sets of presentations have the same name.
+    DuplicatePresentationSet { set: String },
+    /// A set of presentations extends a set that is not declared.
+    UnknownParentSet { set: String, parent: String },
+    /// Sets of presentations extend each other: `sets` lists the cycle, its first set again at
+    /// its end.
+    PresentationSetCycle { sets: Vec<String> },
+    /// The widget of a view names a set of presentations that is not declared.
+    UnknownWidgetSet { view: String, set: String },
+    /// Two choosers have the same identifier.
+    DuplicateChooser { chooser: String },
+    /// A chooser names a set of presentations that is not declared.
+    UnknownChooserSet { chooser: String, set: String },
+    /// The source of a chooser is neither `.`, `..`, nor a path `/r1/…/rn`.
+    InvalidChooserSource { chooser: String, source: String },
+    /// A segment of the source of a chooser names no reference of `class`.
+    UnknownChooserSourceSegment {
+        chooser: String,
+        segment: String,
+        class: String,
+    },
+    /// A reference of the source of a chooser is a list: the source is one object.
+    ChooserSourceList { chooser: String, segment: String },
+    /// A chooser has no selectable class.
+    NoSelectableClass { chooser: String },
+    /// A selectable class of a chooser is not in the model.
+    UnknownSelectableClass { chooser: String, class: String },
+    /// The condition of a selectable class of a chooser has an error.
+    ChooserCondition {
+        chooser: String,
+        class: String,
+        // Boxed: the variant would make every `ConfigError` larger (clippy `result_large_err`).
+        error: Box<ConditionError>,
+    },
+    /// A description of property cites a chooser that is not declared.
+    UnknownFeatureChooser {
+        class: String,
+        path: String,
+        chooser: String,
+    },
+    /// A description of property cites a chooser whose answer does not fit the property: a
+    /// `Path` for an attribute that is not a text, an `Objects` for a property that is not a
+    /// single non-containment reference whose target is that of each selectable class or one
+    /// of its super classes.
+    FeatureChooserMismatch {
+        class: String,
+        path: String,
+        chooser: String,
+    },
     /// The table of a presentation has no column.
     NoColumn { class: String },
     /// A column names no attribute of the class.
@@ -969,16 +1139,35 @@ pub enum ConfigError {
     },
     /// The section `icon` of a presentation has no default, no rule and no decoration.
     EmptyIconSection { class: String },
-    /// A child of the tree of a presentation names no containment reference of the class.
-    UnknownTreeChild { class: String, reference: String },
-    /// A branch of the tree of objects (a target, the data of a view, a child of a tree, the
-    /// reference of a creation) goes through a reference of `class` that does not contain its
-    /// objects.
+    /// A link of the path of a child of the tree of a presentation names no reference of the
+    /// class reached (`owner`).
+    UnknownTreeChild {
+        class: String,
+        path: String,
+        segment: String,
+        owner: String,
+    },
+    /// A link before the last of the path of a child of a tree is a list.
+    TreeChildList {
+        class: String,
+        path: String,
+        segment: String,
+    },
+    /// A branch of the tree of objects (a target, the data of a view, the reference of a
+    /// creation) goes through a reference of `class` that does not contain its objects.
     NotContainment { class: String, reference: String },
-    /// A description of attribute (`features`) names a reference.
+    /// A description of property (`features`) names a reference without `chooser`, or with
+    /// `editable` or `values`.
     FeatureReference { class: String, path: String },
-    /// A child reference appears twice in the tree of a presentation.
-    DuplicateTreeChild { class: String, reference: String },
+    /// A path appears twice among the children of the tree of a presentation.
+    DuplicateTreeChild { class: String, path: String },
+    /// A child of the tree of a presentation that a tree view of the window reads is not a
+    /// single containment reference, or has `inline` or `when`.
+    WindowTreeChild {
+        view: String,
+        class: String,
+        path: String,
+    },
     /// A criterion of the sort names no column of the table.
     UnknownSortColumn { class: String, path: String },
     /// A column appears twice in the sort.
@@ -1264,6 +1453,80 @@ impl fmt::Display for ConfigError {
             ConfigError::DuplicatePresentation { class } => {
                 write!(f, "two presentations of the class `{class}`")
             }
+            ConfigError::InSet { set, error } => write!(f, "set `{set}`: {error}"),
+            ConfigError::DuplicatePresentationSet { set } => {
+                write!(f, "two sets of presentations are named `{set}`")
+            }
+            ConfigError::UnknownParentSet { set, parent } => write!(
+                f,
+                "set `{set}` extends `{parent}`, which is not a declared set of presentations"
+            ),
+            ConfigError::PresentationSetCycle { sets } => write!(
+                f,
+                "sets of presentations extend each other: {}",
+                sets.join(" -> ")
+            ),
+            ConfigError::UnknownWidgetSet { view, set } => write!(
+                f,
+                "view `{view}`: `{set}` is not a declared set of presentations"
+            ),
+            ConfigError::DuplicateChooser { chooser } => {
+                write!(f, "two choosers have the identifier `{chooser}`")
+            }
+            ConfigError::UnknownChooserSet { chooser, set } => write!(
+                f,
+                "chooser `{chooser}`: `{set}` is not a declared set of presentations"
+            ),
+            ConfigError::InvalidChooserSource { chooser, source } => write!(
+                f,
+                "chooser `{chooser}`: the source `{source}` is neither `.`, `..`, `/` nor a path \
+                 `/r1/…/rn`"
+            ),
+            ConfigError::UnknownChooserSourceSegment {
+                chooser,
+                segment,
+                class,
+            } => write!(
+                f,
+                "chooser `{chooser}`: the source names `{segment}`, which is not a reference of \
+                 `{class}`"
+            ),
+            ConfigError::ChooserSourceList { chooser, segment } => write!(
+                f,
+                "chooser `{chooser}`: the reference `{segment}` of the source is a list, the \
+                 source must be one object"
+            ),
+            ConfigError::NoSelectableClass { chooser } => {
+                write!(f, "chooser `{chooser}`: `selectable` names no class")
+            }
+            ConfigError::UnknownSelectableClass { chooser, class } => write!(
+                f,
+                "chooser `{chooser}`: `selectable` names `{class}`, which is not a class of the \
+                 model"
+            ),
+            ConfigError::ChooserCondition {
+                chooser,
+                class,
+                error,
+            } => write!(f, "chooser `{chooser}`, class `{class}`: {error}"),
+            ConfigError::UnknownFeatureChooser {
+                class,
+                path,
+                chooser,
+            } => write!(
+                f,
+                "presentation of `{class}`: `features` cites the chooser `{chooser}` for \
+                 `{path}`, which is not declared"
+            ),
+            ConfigError::FeatureChooserMismatch {
+                class,
+                path,
+                chooser,
+            } => write!(
+                f,
+                "presentation of `{class}`: the answer of the chooser `{chooser}` does not fit \
+                 `{path}`"
+            ),
             ConfigError::NoColumn { class } => {
                 write!(f, "presentation of `{class}`: the table has no column")
             }
@@ -1388,10 +1651,24 @@ impl fmt::Display for ConfigError {
                 "presentation of `{class}`: the section `icon` has no default, no rule and no \
                  decoration"
             ),
-            ConfigError::UnknownTreeChild { class, reference } => write!(
+            ConfigError::UnknownTreeChild {
+                class,
+                path,
+                segment,
+                owner,
+            } => write!(
                 f,
-                "presentation of `{class}`: tree child `{reference}` is not a containment \
-                 reference of `{class}`"
+                "presentation of `{class}`: in tree child `{path}`, `{segment}` is not a \
+                 reference of `{owner}`"
+            ),
+            ConfigError::TreeChildList {
+                class,
+                path,
+                segment,
+            } => write!(
+                f,
+                "presentation of `{class}`: in tree child `{path}`, reference `{segment}` is a \
+                 list: only the last link may be one"
             ),
             ConfigError::NotContainment { class, reference } => write!(
                 f,
@@ -1400,12 +1677,17 @@ impl fmt::Display for ConfigError {
             ),
             ConfigError::FeatureReference { class, path } => write!(
                 f,
-                "presentation of `{class}`: `features` describes `{path}`, a reference, not an \
-                 attribute"
+                "presentation of `{class}`: `features` describes the reference `{path}`, which \
+                 only a `chooser` can describe"
             ),
-            ConfigError::DuplicateTreeChild { class, reference } => write!(
+            ConfigError::DuplicateTreeChild { class, path } => write!(
                 f,
-                "presentation of `{class}`: tree child `{reference}` appears twice"
+                "presentation of `{class}`: tree child `{path}` appears twice"
+            ),
+            ConfigError::WindowTreeChild { view, class, path } => write!(
+                f,
+                "view `{view}`: tree child `{path}` of `{class}` must be a single containment \
+                 reference, without `inline` nor `when`, in a tree of the window"
             ),
             ConfigError::UnknownSortColumn { class, path } => write!(
                 f,

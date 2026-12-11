@@ -19,12 +19,13 @@ use std::cmp::Ordering;
 use std::collections::HashSet;
 
 use ortelia_config::{
-    Align, CheckedApp, CheckedColumn, CheckedTableView, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, Shown,
-    SortOrder,
+    Align, CheckedApp, CheckedColumn, CheckedTableView, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, SetId,
+    Shown, SortOrder,
 };
 use ortelia_model::document::Document;
 use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
 use ortelia_model::store::{ObjectId, Store};
+use ortelia_model::validation::Feature;
 use ortelia_model::value::Value;
 
 use crate::broker::Event;
@@ -123,6 +124,8 @@ pub struct TableView {
     id: String,
     /// The class shown: the labels of the attributes are those of this class.
     class: ClassId,
+    /// The set of presentations of its columns and of the texts of its values.
+    set: SetId,
     /// The containment references from the root to the list (all single but the last).
     data: Vec<RefId>,
     /// In the order shown.
@@ -180,7 +183,7 @@ impl TableView {
         lookup: &mut LabelLookup<'_>,
     ) -> TableView {
         let class = view.class;
-        let (defs, sort) = match app.table_of(model, class) {
+        let (defs, sort) = match app.table_of(model, view.set, class) {
             Some(table) => (table.columns.clone(), table.sort.clone()),
             // Deduced from the model: the attributes, inherited ones first.
             None => (
@@ -202,6 +205,7 @@ impl TableView {
         let mut table = TableView {
             id: view.id.clone(),
             class,
+            set: view.set,
             data: view.data.clone(),
             columns,
             sort,
@@ -241,8 +245,9 @@ impl TableView {
             column.header = match column.shown {
                 Shown::Attribute(attr) => {
                     column.format.literals = lookup.literals(model.attribute(attr).attr_type());
-                    column.format.texts =
-                        lookup.value_texts(app.feature_of(model, self.class, attr));
+                    let feature =
+                        app.feature_of(model, self.set, self.class, Feature::Attribute(attr));
+                    column.format.texts = lookup.value_texts(feature);
                     with_unit(label, model.attribute(attr).unit())
                 }
                 Shown::Link(_) => label,
@@ -698,7 +703,7 @@ fn list(document: &Document, data: &[RefId]) -> (Option<(ObjectId, RefId)>, Vec<
     let Some((&last, intermediates)) = data.split_last() else {
         return (None, Vec::new());
     };
-    match object_at_path(document, intermediates) {
+    match object_at_path(document.store(), intermediates) {
         Some(parent) => (
             Some((parent, last)),
             document.store().children(parent, last).to_vec(),
