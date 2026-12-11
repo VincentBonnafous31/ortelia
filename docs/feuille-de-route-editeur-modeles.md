@@ -235,3 +235,11 @@ Le brouillon d'un champ de contenu a son propre `Store` : une référence non co
 - un objet du contenu renommé par une ligne n'est plus désigné par les références qui le visaient (d'ailleurs ou du brouillon même).
 
 Correction envisagée : le brouillon garde, à côté de son `Store`, une table des liens vers les objets du document (objet du brouillon et référence vers l'`ObjectId` de la cible), posée à la copie et au choix d'une cible, et `Draft::into_fragment` la rend au `Fragment` pour qu'Appliquer relie ces liens par objet et non par identifiant. Le lien suit alors un renommage et n'est plus ambigu, et la table des identifiants que le formulaire tient pour retrouver les cibles d'un brouillon (`Store::designations`, une fois par révision) disparaît. Pour que les conditions traversent ces liens, l'évaluateur (`condition::Evaluator`) devrait lire dans deux `Store`, celui du brouillon et celui du document. Le suivi des renommages d'objets du contenu demanderait en plus une table des anciens objets vers les nouveaux. Un changement OpenSpec à part, avec un delta de `form-contents`.
+
+## Piste — Brouillon revenu à l'état du document
+
+*Ajouté le 2026-12-09, après la revue du changement `edition-contenu`.*
+
+Un brouillon de contenu compte comme une modification dès qu'il existe : si l'utilisateur défait à la main ce qu'il a changé (retire la ligne qu'il venait d'ajouter, remet l'ancienne valeur), le formulaire reste modifié, Appliquer reste actif et la boîte « Modifications non appliquées » s'ouvre quand la sélection change. Appliquer écrit alors une branche identique, dans une transaction qui rend la source modifiée. La copie de travail des valeurs n'a pas ce défaut : une valeur remise à l'identique sort de la copie.
+
+Correction envisagée : comparer le brouillon à la branche du document (mêmes classes, mêmes valeurs, mêmes cibles, même ordre, profondeur comprise) après chaque intention qui le change, et l'abandonner s'il est identique. La comparaison parcourt le contenu, petit dans les usages visés ; une empreinte gardée à la copie l'éviterait sur un gros contenu. À faire avec un delta de `form-contents`.
