@@ -112,6 +112,17 @@ pub enum ContentLine {
     Add(AddLine),
 }
 
+impl ContentLine {
+    /// The depth of the line in the content: its shift.
+    pub fn depth(&self) -> usize {
+        match self {
+            ContentLine::Row(row) => row.depth,
+            ContentLine::Empty { depth, .. } => *depth,
+            ContentLine::Add(add) => add.depth,
+        }
+    }
+}
+
 /// The row of an object of a content.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RowLine {
@@ -130,6 +141,10 @@ pub struct RowLine {
     pub moves: Option<(bool, bool)>,
     /// `true` for the object of a list: its button removes it.
     pub removable: bool,
+    /// For a value among of an enum (a condition `In` of the metamodel), one box per literal,
+    /// in their order: its name, and `true` if one of the values is this literal. The rows of
+    /// those values are not shown. `None` for any other row.
+    pub literals: Option<Vec<(String, bool)>>,
 }
 
 /// The button that adds an object at the end of a list.
@@ -363,6 +378,7 @@ impl Walker<'_> {
                 single: !shape.is_many(),
                 moves: (shape.is_many() && shape.is_ordered()).then_some((index > 0, index < last)),
                 removable: shape.is_many(),
+                literals: None,
             }));
             for (inner, conditions) in form.map_or(&[][..], |f| &f.contents) {
                 if conditions
@@ -688,6 +704,25 @@ impl FormView {
                     draft.move_by(obj, up)
                 });
             }
+            FormIntent::ContentLiteral {
+                field,
+                object,
+                literal,
+                on,
+            } => {
+                // The literals as the row shows them: the boxes clicked.
+                let names: Option<Vec<String>> = self
+                    .row_line(field, object)
+                    .and_then(|row| row.literals.as_ref())
+                    .map(|boxes| boxes.iter().map(|(name, _)| name.clone()).collect());
+                let (Some(names), Some(conditions)) = (names, self.conditions) else {
+                    return;
+                };
+                let object = self.translate(field, object);
+                self.edit_content(field, Some(object), store, |draft, obj| {
+                    conditions.toggle_literal(draft, obj, &names, &literal, on)
+                });
+            }
             _ => {}
         }
     }
@@ -768,17 +803,21 @@ impl FormView {
     /// `true` if the field of `attr` is shown in a row of the object `object` of the content of
     /// `field`: the calendar of a field no longer drawn is closed.
     pub(super) fn shows_row_field(&self, field: RefId, object: ContentId, attr: AttrId) -> bool {
-        let Some((_, lines)) = self.lines.iter().find(|(r, _)| *r == field) else {
-            return false;
-        };
-        lines.iter().any(|line| match line {
-            ContentLine::Row(row) if row.object == object => row_form(&self.rows, row.class)
-                .is_some_and(|form| {
-                    row.fields.iter().any(
-                        |&i| matches!(&form.fields[i].cell, FormCell::Widget(f) if f.attr == attr),
-                    )
-                }),
-            _ => false,
+        self.row_line(field, object).is_some_and(|row| {
+            row_form(&self.rows, row.class).is_some_and(|form| {
+                row.fields
+                    .iter()
+                    .any(|&i| matches!(&form.fields[i].cell, FormCell::Widget(f) if f.attr == attr))
+            })
+        })
+    }
+
+    /// The row of `object` among the lines of the content field `field`.
+    fn row_line(&self, field: RefId, object: ContentId) -> Option<&RowLine> {
+        let (_, lines) = self.lines.iter().find(|(r, _)| *r == field)?;
+        lines.iter().find_map(|line| match line {
+            ContentLine::Row(row) if row.object == object => Some(row),
+            _ => None,
         })
     }
 }

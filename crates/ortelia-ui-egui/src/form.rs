@@ -395,6 +395,8 @@ impl Drawer<'_> {
     /// to its label.
     fn draw_field(&mut self, ui: &mut egui::Ui, field: &FieldCell) -> egui::Response {
         let form = self.form;
+        // The field as it is shown: the value of a comparison is typed by its path.
+        let field = form.shown_field(field);
         let width = ui.available_width();
         match (field.kind(), form.value(field)) {
             (FieldKind::CheckBox, FieldValue::Check(checked)) => {
@@ -572,33 +574,38 @@ fn chooser_extra(ui: &egui::Ui, cell: &FormCell) -> f32 {
     }
 }
 
+/// The minimum width of the widget of a field.
+pub(super) fn field_min_width(ui: &egui::Ui, field: &FieldCell) -> f32 {
+    match field.kind() {
+        FieldKind::TextField => TEXT_MIN,
+        FieldKind::TextArea { .. } => TEXT_AREA_MIN,
+        FieldKind::NumberField => NUMBER_MIN,
+        FieldKind::CheckBox => ui.spacing().interact_size.x,
+        FieldKind::ComboBox => COMBO_MIN,
+        FieldKind::DateField => DATE_MIN,
+        FieldKind::DateTimeField => DATE_TIME_MIN,
+        // Each button: its circle, a space, its label; a space between two buttons.
+        FieldKind::RadioGroup => {
+            let spacing = ui.spacing();
+            let button = spacing.icon_width + spacing.icon_spacing;
+            let gaps = spacing.item_spacing.x * field.choices().len().saturating_sub(1) as f32;
+            field
+                .choices()
+                .iter()
+                .map(|choice| button + text_width(ui, choice.as_str()))
+                .sum::<f32>()
+                + gaps
+        }
+    }
+}
+
 /// The minimum width of a cell shown, without the button of its chooser.
 fn widget_min_width(ui: &egui::Ui, cell: &FormCell, group: Option<&FormLayout>) -> f32 {
     match cell {
         FormCell::Label(text) | FormCell::Text(text) => text_width(ui, text.as_str()),
         FormCell::Link(cell) if cell.list() => COMBO_MIN,
         FormCell::Link(_) => TEXT_MIN,
-        FormCell::Widget(field) => match field.kind() {
-            FieldKind::TextField => TEXT_MIN,
-            FieldKind::TextArea { .. } => TEXT_AREA_MIN,
-            FieldKind::NumberField => NUMBER_MIN,
-            FieldKind::CheckBox => ui.spacing().interact_size.x,
-            FieldKind::ComboBox => COMBO_MIN,
-            FieldKind::DateField => DATE_MIN,
-            FieldKind::DateTimeField => DATE_TIME_MIN,
-            // Each button: its circle, a space, its label; a space between two buttons.
-            FieldKind::RadioGroup => {
-                let spacing = ui.spacing();
-                let button = spacing.icon_width + spacing.icon_spacing;
-                let gaps = spacing.item_spacing.x * field.choices().len().saturating_sub(1) as f32;
-                field
-                    .choices()
-                    .iter()
-                    .map(|choice| button + text_width(ui, choice.as_str()))
-                    .sum::<f32>()
-                    + gaps
-            }
-        },
+        FormCell::Widget(field) => field_min_width(ui, field),
         FormCell::Group { title, grid } => {
             let spacing = ui.spacing().item_spacing.x;
             // Without width available, the grid keeps its minimums: its total is its minimum.

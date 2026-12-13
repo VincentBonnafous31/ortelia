@@ -197,7 +197,7 @@ fn single_reference_without_object_refused() {
 #[test]
 fn unordered_list_keeps_its_order() {
     let file = ModelFile::parse(
-        r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
+        r#"{ "formatVersion": "0.7", "packages": [ { "name": "p", "classes": [
             { "name": "Texte", "references": [
                 { "name": "mots", "type": "Mot", "upperBound": -1, "ordered": false } ] },
             { "name": "Mot", "attributes": [ { "name": "valeur", "type": "String" } ] } ] } ] }"#,

@@ -21,7 +21,9 @@ use ortelia_config::{AppFile, CheckedApp, CheckedSource, ConfigError, ConfigWarn
 use ortelia_model::builder::{LoadErrorKind, LoadFailure};
 use ortelia_model::document::{Change, Document, IntegrateError, Target};
 use ortelia_model::message::{ToUserMessage, UserMessage, file_line, io_message};
-use ortelia_model::metamodel::{Model, ModelLoadError, NamedModelFile, RefId};
+use ortelia_model::metamodel::{
+    BuiltinModel, Model, ModelLoadError, ModelLoadErrorKind, NamedModelFile, RefId, builtin,
+};
 use ortelia_model::store::{LinkRef, ObjectId, Position, Store};
 use tracing::{info, warn};
 
@@ -193,8 +195,9 @@ pub enum OpenError {
         file: PathBuf,
         errors: Vec<ConfigError>,
     },
-    /// A model file is malformed, or the model does not compile; the error names the file.
-    Model(ModelLoadError),
+    /// Model files are malformed, or the model does not compile: every error, each naming its
+    /// file.
+    Model(Vec<ModelLoadError>),
     /// Icons could not be read, or are not valid SVG files; one error per icon.
     Icons(Vec<IconError>),
 }
@@ -207,7 +210,7 @@ impl fmt::Display for OpenError {
                 write!(f, "{}: ", file.display())?;
                 write_joined(f, errors)
             }
-            OpenError::Model(error) => write!(f, "{error}"),
+            OpenError::Model(errors) => write_joined(f, errors),
             OpenError::Icons(errors) => write_joined(f, errors),
         }
     }
@@ -238,20 +241,21 @@ impl OpenError {
                 .iter()
                 .map(|error| file_line(file, error.user_message()))
                 .collect(),
-            // The error of a model names its file.
-            OpenError::Model(error) => vec![error.user_message()],
+            // Each error of a model names its file.
+            OpenError::Model(errors) => errors.iter().map(ToUserMessage::user_message).collect(),
             OpenError::Icons(errors) => errors.iter().map(ToUserMessage::user_message).collect(),
         }
     }
 
     /// The lines of the error in English, for the log and the error output: one per error of
-    /// `app.json`, else one.
+    /// `app.json`, of the model or of the icons, else one.
     pub fn lines(&self) -> Vec<String> {
         match self {
             OpenError::App { file, errors } => errors
                 .iter()
                 .map(|error| format!("{}: {error}", file.display()))
                 .collect(),
+            OpenError::Model(errors) => errors.iter().map(ToString::to_string).collect(),
             OpenError::Icons(errors) => errors.iter().map(ToString::to_string).collect(),
             other => vec![other.to_string()],
         }
@@ -276,20 +280,31 @@ impl AppContext {
             errors,
         };
         let app = AppFile::parse(&read_text(path)?).map_err(|e| app_error(vec![e]))?;
-        // The files of `app.json` are relative to its folder.
+        // The files of `app.json` are relative to its folder; a reserved name (`ortelia:metamodel`)
+        // designates a model built into Ortelia, not a file.
         let folder = path.parent().unwrap_or(Path::new(""));
-        let files = app
-            .model
-            .files
-            .iter()
-            .map(|file| {
-                let path = folder.join(file);
-                Ok(NamedModelFile {
-                    text: read_text(&path)?,
-                    name: path.display().to_string(),
-                })
-            })
-            .collect::<Result<Vec<_>, OpenError>>()?;
+        let mut files = Vec::with_capacity(app.model.files.len());
+        let mut unknown = Vec::new();
+        for file in &app.model.files {
+            if file.starts_with(builtin::PREFIX) {
+                match BuiltinModel::by_name(file) {
+                    Some(model) => files.push(model.file()),
+                    None => unknown.push(ModelLoadError {
+                        file: None,
+                        kind: ModelLoadErrorKind::UnknownBuiltin { name: file.clone() },
+                    }),
+                }
+                continue;
+            }
+            let path = folder.join(file);
+            files.push(NamedModelFile::new(
+                path.display().to_string(),
+                read_text(&path)?,
+            ));
+        }
+        if !unknown.is_empty() {
+            return Err(OpenError::Model(unknown));
+        }
         let model = Arc::new(Model::load(&files).map_err(OpenError::Model)?);
         let app = app.check(&model).map_err(app_error)?;
         for warning in &app.warnings {

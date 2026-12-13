@@ -3,6 +3,7 @@
 //!
 //! Depends on no other Ortelia crate.
 
+pub mod analysis;
 pub mod builder;
 pub mod condition;
 pub mod document;

@@ -492,6 +492,7 @@ mod tests {
             kinds,
             [
                 "Compare",
+                "In",
                 "IsSet",
                 "CompareAttributes",
                 "InstanceOf",
@@ -728,6 +729,7 @@ mod tests {
             names,
             [
                 &serde_json::json!("Compare"),
+                &serde_json::json!("In"),
                 &serde_json::json!("IsSet"),
                 &serde_json::json!("CompareAttributes"),
                 &serde_json::json!("InstanceOf"),
@@ -753,10 +755,19 @@ mod tests {
             .collect();
         assert_eq!(
             ops,
-            ["EQ", "NE", "LT", "LE", "GT", "GE"]
-                .map(serde_json::Value::from)
-                .iter()
-                .collect::<Vec<_>>()
+            [
+                "EQ",
+                "NE",
+                "LT",
+                "LE",
+                "GT",
+                "GE",
+                "CONTAINS",
+                "STARTS_WITH"
+            ]
+            .map(serde_json::Value::from)
+            .iter()
+            .collect::<Vec<_>>()
         );
         assert_eq!(keys(kind("IsSet")), ["_type_", "path"]);
         let compare_attributes = kind("CompareAttributes");

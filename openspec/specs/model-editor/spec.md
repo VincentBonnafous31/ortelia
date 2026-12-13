@@ -7,7 +7,7 @@ Décrire l'application de l'éditeur de modèles (`examples/model-editor`), cons
 ## Requirements
 
 ### Requirement: Application de l'éditeur de modèles
-`examples/model-editor/app.json` SHALL décrire une application dont le modèle est le métamodèle avec les classes de l'éditeur (`metamodel.model.json` et `editor.model.json`), de racine `Workspace`, avec deux sources au format `json` : `modele`, qui lit `../annuaire/annuaire.model.json` dans la branche `/model`, et `types-de-base`, en lecture seule, qui lit `base-types.json` dans la branche `/baseTypes/types`. Ouverte sans état de session, elle SHALL s'ouvrir sans erreur, sans avertissement ni problème de validation, dans chacune de ses langues, `fr` et `en`.
+`examples/model-editor/app.json` SHALL décrire une application dont le modèle est le métamodèle avec les classes de l'éditeur (le métamodèle intégré, cité par `ortelia:metamodel`, et `editor.model.json`), de racine `Workspace`, avec deux sources au format `json` : `modele`, qui lit `../annuaire/annuaire.model.json` dans la branche `/model`, et `types-de-base`, en lecture seule, qui lit `base-types.json` dans la branche `/baseTypes/types`. Ouverte sans état de session, elle SHALL s'ouvrir sans erreur, sans avertissement ni problème de validation, dans chacune de ses langues, `fr` et `en`.
 
 #### Scenario: Ouverture en français
 - **WHEN** on ouvre `examples/model-editor`, sans état de session
@@ -16,6 +16,10 @@ Décrire l'application de l'éditeur de modèles (`examples/model-editor`), cons
 #### Scenario: Ouverture en anglais
 - **WHEN** on ouvre `examples/model-editor`, puis que la langue courante passe à `en`
 - **THEN** il n'y a toujours aucun avertissement, et la fenêtre a pour titre `Model editor`
+
+#### Scenario: Métamodèle intégré cité
+- **WHEN** le système lit `examples/model-editor/app.json`
+- **THEN** `model.files` vaut `["ortelia:metamodel", "editor.model.json"]`
 
 ### Requirement: Disposition de l'éditeur
 La fenêtre de l'éditeur SHALL être partagée entre la vue arbre `arbre`, à gauche, qui part de la racine avec trois niveaux dépliés, et la vue formulaire `proprietes`, à droite, sans classe déclarée.
@@ -272,7 +276,7 @@ Dans l'éditeur, un modèle commencé par Nouveau modèle, complété par les ac
 
 #### Scenario: Modèle neuf enregistré
 - **WHEN** dans l'éditeur, on choisit Nouveau modèle, crée un package `essai` puis une classe `Chose` concrète, nomme les deux, puis Enregistrer sous… dans un dossier temporaire
-- **THEN** le fichier écrit se compile comme modèle, avec le format `0.6`, le package `essai` et la classe `Chose`
+- **THEN** le fichier écrit se compile comme modèle, avec le format `0.7`, le package `essai` et la classe `Chose`
 
 ### Requirement: Formulaire d'un type de donnée
 La présentation de `DataType` de l'éditeur SHALL déclarer un formulaire : le champ `Nom`, la liste `Type de base`, puis le groupe `Chaîne` (`Motif`, `Longueur minimale`, `Longueur maximale`) et le groupe `Nombre` (`Minimum`, `Maximum`). Le groupe `Chaîne` SHALL être visible si le type de base est `String` ou si l'une de ses facettes a une valeur ; le groupe `Nombre`, si le type de base est `Int` ou `Float` ou si l'une de ses facettes a une valeur.
@@ -363,3 +367,50 @@ Dans l'éditeur, la classe d'un `InstanceOf`, le type d'une référence et la su
 #### Scenario: Package non choisissable
 - **WHEN** dans cette boîte, on sélectionne la ligne du package `annuaire`
 - **THEN** « Choisir » est grisé
+
+### Requirement: Modèles des exemples sans erreur de compilation
+Ouvert sur chacun des fichiers de modèle des exemples (`annuaire.model.json`, `reseau.model.json`, `metamodel.model.json`), l'éditeur SHALL n'en signaler aucune erreur de compilation : le modèle édité est compilé et ne donne aucun problème de compilation.
+
+#### Scenario: Annuaire
+- **WHEN** on ouvre `examples/model-editor`, sans état de session
+- **THEN** le modèle édité est compilé, et la barre d'état n'indique aucune erreur
+
+#### Scenario: Réseau météo et métamodèle
+- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `../reseau-meteo/reseau.model.json`, puis sur une autre dont elle lit `metamodel.model.json`
+- **THEN** dans chacune, l'analyse ne rend aucune erreur de compilation
+
+### Requirement: Erreurs de compilation dans l'éditeur
+Dans l'éditeur de modèles, une erreur de compilation du modèle édité SHALL être signalée sur l'objet et le champ fautifs après Appliquer (voir `model-analysis`), sauf si la validation y signale déjà une erreur sur la même propriété.
+
+#### Scenario: Attribut qui redéclare un attribut hérité
+- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `../reseau-meteo/reseau.model.json`, et que l'on ajoute à la classe `Thermometre` un attribut `modele` de type `String`, puis applique
+- **THEN** l'attribut ajouté a une erreur de compilation sur `name`, que son champ `Nom` donne, et la ligne de `Thermometre` a la marque d'erreur
+
+#### Scenario: Motif invalide
+- **WHEN** dans l'éditeur, on donne au type de donnée `TexteLong` le motif `[a-z` et applique
+- **THEN** `TexteLong` a une erreur de compilation sur `pattern`, que son champ `Motif` donne
+
+#### Scenario: Classe cible sans identifiant
+- **WHEN** dans l'éditeur, on ajoute à la classe `Annuaire` une référence non contenante `responsable` de type `Personne`, qui n'a pas d'attribut identifiant, et applique
+- **THEN** la référence `responsable` a une erreur de compilation sur `type`
+
+### Requirement: Valeur parmi dans l'éditeur
+L'éditeur SHALL présenter une condition `In` sous le nom de classe `Valeur parmi` (`Value among`), de libellé `Valeur parmi : {path}` (`Value among: {path}`), avec l'icône `condition`, son chemin choisi dans la boîte du sélecteur `chemin-attribut` et non modifiable ; et une valeur `InValue` sous le nom de classe `Valeur` (`Value`), de libellé `{value}`.
+
+#### Scenario: Valeur parmi construite
+- **WHEN** dans l'éditeur, on crée une contrainte dans la classe `Personne`, choisit `Valeur parmi` comme classe de sa condition, choisit le chemin `nombre_enfants` dans la boîte, ajoute deux valeurs `1` et `2`, nomme la contrainte `peuDEnfants` et applique
+- **THEN** la contrainte a pour condition `{ "_type_": "In", "path": "nombre_enfants", "values": [{ "value": "1" }, { "value": "2" }] }`, et l'analyse ne rend aucune erreur de compilation
+
+### Requirement: Libellés des opérateurs de texte
+L'éditeur SHALL nommer les littéraux `CONTAINS` et `STARTS_WITH` de `CompareOp` `contient` et `commence par` en français, `contains` et `starts with` en anglais.
+
+#### Scenario: Opérateurs d'un texte
+- **WHEN** dans l'éditeur, la ligne `Comparaison` d'une contrainte de `Personne` a le chemin `nom`, et que l'on ouvre sa liste `Opérateur`
+- **THEN** la liste propose `=`, `≠`, `contient`, `commence par` et `parmi…`, et en anglais `=`, `≠`, `contains`, `starts with` et `among…`
+
+### Requirement: Facettes de type écrites avec une valeur parmi
+Les contraintes `facetteMin` et `facetteMax` du métamodèle SHALL s'écrire avec une condition `In` sur `baseType.name`, de valeurs `Int` et `Float`, et garder leur comportement (voir `metamodel`, « Facettes selon le type de base dans les données »).
+
+#### Scenario: Contrainte facetteMin dans l'éditeur
+- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `metamodel.model.json`, et que l'on sélectionne la contrainte `facetteMin` de `DataType`
+- **THEN** sa condition montre une ligne `Ou`, puis une ligne `Non` et sa ligne `Valeur renseignée` de chemin `min`, puis une ligne `Valeur parmi` de chemin `baseType.name` suivie de deux lignes `Valeur`, `Int` et `Float`

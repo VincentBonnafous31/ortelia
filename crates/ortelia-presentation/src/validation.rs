@@ -4,16 +4,23 @@
 //! changes at Apply, at a creation, a deletion or an integration, never while the user types.
 //! The problems stay structured ([`Problem`]): they are rendered in the current language when
 //! they are shown, so that a change of language validates nothing again.
+//!
+//! The same revision analyses the models of Ortelia that the document holds, as the editor of
+//! models does (`ortelia_model::analysis`): their errors of compilation are problems among the
+//! others, and the partial model compiled is kept for the analysis.
 
 use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::Arc;
 use std::time::Instant;
 
 use ortelia_config::Shown;
+use ortelia_model::analysis::{Analysis, analyze};
 use ortelia_model::document::Document;
 use ortelia_model::message::ToUserMessage;
+use ortelia_model::metamodel::{ClassId, Model};
 use ortelia_model::store::{ObjectId, Store};
-use ortelia_model::validation::{Feature, Problem, ProblemKind, Severity, validate};
+use ortelia_model::validation::{Feature, Problem, ProblemKind, Severity, validate_with};
 
 use crate::labels::LabelLookup;
 use crate::shown::LINK_SEPARATOR;
@@ -72,14 +79,22 @@ pub(crate) struct ValidationState {
     /// severe problem of their branch: the rows of a tree that lead to a problem, folded or not.
     marked: HashMap<ObjectId, Severity>,
     counts: Counts,
+    /// The analysis of the models of Ortelia of the document at this revision: the partial
+    /// model compiled (`None` without such a model) and the class of each object `Class`. Its
+    /// problems are moved into `problems`.
+    analysis: Analysis,
     /// The number of validations, for the tests: one per revision.
     #[cfg(test)]
     pub(crate) validations: usize,
+    /// The number of compilations of the models of the document, for the tests.
+    #[cfg(test)]
+    pub(crate) analyses: usize,
 }
 
 impl ValidationState {
-    /// Validates the document if its revision changed since the last validation. `true` if it
-    /// was validated.
+    /// Validates the document if its revision changed since the last validation, with the
+    /// errors of the compilation of its models of Ortelia, compiled once per revision. `true`
+    /// if it was validated.
     pub(crate) fn refresh(&mut self, document: &Document) -> bool {
         let revision = document.revision();
         if self.revision == Some(revision) {
@@ -87,7 +102,9 @@ impl ValidationState {
         }
         let start = Instant::now();
         let store = document.store();
-        let problems = validate(store);
+        let mut analysis = analyze(store);
+        let compile_errors = analysis.problem_count();
+        let problems = validate_with(store, &std::mem::take(&mut analysis.problems));
         self.revision = Some(revision);
         self.by_object.clear();
         self.marked.clear();
@@ -106,15 +123,31 @@ impl ValidationState {
         #[cfg(test)]
         {
             self.validations += 1;
+            self.analyses += usize::from(analysis.model.is_some());
         }
-        // Counts only: a problem may cite a value of the data.
+        // Counts only: a problem may cite a value of the data, and the names of a model edited
+        // are data of the user.
         tracing::debug!(
             revision,
             problems = self.problems.len(),
+            compile_errors,
             micros = start.elapsed().as_micros(),
             "document validated"
         );
+        self.analysis = analysis;
         true
+    }
+
+    /// The partial model compiled from the models of Ortelia of the document at the revision
+    /// validated; `None` without such a model.
+    pub(crate) fn analysis_model(&self) -> Option<&Arc<Model>> {
+        self.analysis.model.as_ref()
+    }
+
+    /// The class of the model of the analysis compiled from the object `Class` `obj` of the
+    /// document, at the revision validated (see [`Analysis::class_of_object`]).
+    pub(crate) fn class_of_object(&self, obj: ObjectId) -> Option<ClassId> {
+        self.analysis.class_of_object(obj)
     }
 
     /// Every problem of the document, in its order.

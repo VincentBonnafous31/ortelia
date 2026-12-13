@@ -17,9 +17,11 @@ pub fn directory_model() -> Arc<Model> {
     example_model("annuaire/annuaire.model.json")
 }
 
-/// The compiled metamodel, described with itself.
+/// The compiled metamodel, described with itself: the one built into Ortelia, whose classes
+/// [`Model::metamodel_class`] finds.
 pub fn metamodel_model() -> Arc<Model> {
-    example_model("model-editor/metamodel.model.json")
+    let file = crate::metamodel::BuiltinModel::Metamodel.file();
+    Arc::new(Model::load(&[file]).expect("metamodel"))
 }
 
 /// A small model with non-containment references: a `Root` contains `Type`s (abstract, of
@@ -27,7 +29,7 @@ pub fn metamodel_model() -> Arc<Model> {
 /// designates its `type`, a list of types it `uses`, and the `next` item (identifier `code`); it
 /// contains its `children` items.
 pub fn links_model() -> Arc<Model> {
-    let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p",
+    let text = r#"{ "formatVersion": "0.7", "packages": [ { "name": "p",
         "classes": [
             { "name": "Root", "references": [
                 { "name": "types", "type": "Type", "upperBound": -1 },

@@ -157,7 +157,7 @@ fn network_model() -> Result<Arc<Model>, String> {
     let file = ModelFile::parse(&text).map_err(|e| format!("{path}: {e}"))?;
     Model::compile(&[file])
         .map(Arc::new)
-        .map_err(|e| format!("{path}: {e}"))
+        .map_err(|e| format!("{path}: {e:?}"))
 }
 
 /// Runs one case and returns its measures.

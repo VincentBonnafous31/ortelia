@@ -270,10 +270,17 @@ pub fn samples() -> Vec<UserMessage> {
             class: text("Attribute"),
             constraint: text("bornes"),
         },
+        ModelError::ReservedPackage {
+            name: text("ortelia"),
+        },
     ];
     samples.extend(model_errors.iter().map(ToUserMessage::user_message));
     for kind in [
         ModelLoadErrorKind::Version { found: text("0.0") },
+        ModelLoadErrorKind::UnknownBuiltin {
+            name: text("ortelia:inconnu"),
+        },
+        ModelLoadErrorKind::BuiltinTwice,
         ModelLoadErrorKind::Compile(ModelError::DuplicateClass {
             name: text("Personne"),
         }),

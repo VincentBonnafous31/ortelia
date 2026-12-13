@@ -18,13 +18,14 @@
 //! copy of a form. Neither modifies
 //! anything: a problem never blocks an edit nor a save.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
 use crate::condition::{Evaluator, holds};
 use crate::document::OwnedValue;
 use crate::message::{ToUserMessage, UserMessage};
-use crate::metamodel::{AttrId, Attribute, Constraint, Facets, RefId, Reference};
+use crate::metamodel::{AttrId, Attribute, Constraint, Facets, ModelError, RefId, Reference};
 use crate::store::{LinkRef, ObjectId, Store};
 use crate::value::Value;
 
@@ -96,6 +97,9 @@ pub enum ProblemKind {
         /// [`Constraint::features`](crate::metamodel::Constraint)); empty: the object only.
         features: Arc<[Feature]>,
     },
+    /// An error of the compilation of a model of Ortelia held by the document (see
+    /// [`crate::analysis`]), on the object and the feature that cause it.
+    Compile(ModelError),
 }
 
 impl Problem {
@@ -118,7 +122,9 @@ impl Problem {
     /// not the values of the object alone.
     pub fn is_global(&self) -> bool {
         match self.kind {
-            ProblemKind::DuplicateIdentifier | ProblemKind::Unresolved { .. } => true,
+            ProblemKind::DuplicateIdentifier
+            | ProblemKind::Unresolved { .. }
+            | ProblemKind::Compile(_) => true,
             ProblemKind::Constraint { global, .. } => global,
             _ => false,
         }
@@ -142,6 +148,7 @@ impl fmt::Display for Problem {
                 write!(f, "unresolved reference to class `{target}`")
             }
             ProblemKind::Constraint { name, .. } => write!(f, "constraint `{name}` not satisfied"),
+            ProblemKind::Compile(error) => write!(f, "model: {error}"),
         }
     }
 }
@@ -176,6 +183,7 @@ impl ToUserMessage for Problem {
             ProblemKind::Constraint { name, .. } => {
                 UserMessage::new("validation-constraint").text("name", name)
             }
+            ProblemKind::Compile(error) => error.user_message(),
         }
     }
 }
@@ -221,6 +229,16 @@ impl Edits<'_> {
 /// the order of the features of its class (attributes, then references), then in the order of
 /// its constraints (those of its super classes first).
 pub fn validate(store: &Store) -> Vec<Problem> {
+    validate_with(store, &HashMap::new())
+}
+
+/// Validates the whole document as [`validate`] does, and adds the problems of the compilation
+/// of its models (`compiled`, by object, see [`crate::analysis`]): after the problems of each
+/// object, those whose feature none of its errors is about. The validation prevails: a field is
+/// never framed twice for the same fault. A warning or an information does not mask an error of
+/// the compilation: the field would then show a lesser severity than the fault, which refuses
+/// the model at the opening of an application.
+pub fn validate_with(store: &Store, compiled: &HashMap<ObjectId, Vec<Problem>>) -> Vec<Problem> {
     let mut problems = Vec::new();
     let Some(root) = store.root() else {
         return problems;
@@ -230,6 +248,7 @@ pub fn validate(store: &Store) -> Vec<Problem> {
     // container.
     let mut evaluator = Evaluator::new(store);
     for obj in store.descendants(root) {
+        let first = problems.len();
         let class = store.model().class(store.class_of(obj));
         for attribute in class.attributes() {
             check_value(
@@ -253,6 +272,19 @@ pub fn validate(store: &Store) -> Vec<Problem> {
         for constraint in store.model().constraints_of(class.id()) {
             if !evaluator.holds(constraint.condition(), obj, &Edits::default()) {
                 problems.push(constraint_problem(obj, constraint));
+            }
+        }
+        if let Some(errors) = compiled.get(&obj) {
+            let own = first..problems.len();
+            for error in errors {
+                let masked = error.feature.is_some_and(|feature| {
+                    problems[own.clone()].iter().any(|problem| {
+                        problem.severity == Severity::Error && problem.is_about(feature)
+                    })
+                });
+                if !masked {
+                    problems.push(error.clone());
+                }
             }
         }
     }

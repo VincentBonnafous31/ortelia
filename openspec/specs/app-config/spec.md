@@ -51,11 +51,11 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.21`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.22`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.20"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.20` et `0.21`
+- **WHEN** `app.json` déclare `"formatVersion": "0.21"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.21` et `0.22`
 
 ### Requirement: Racine vérifiée contre le modèle
 La classe désignée par `model.root` MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
@@ -1122,3 +1122,18 @@ Le `chooser` d'un descripteur SHALL nommer un sélecteur déclaré. Un sélecteu
 #### Scenario: Classe choisie hors de la cible
 - **WHEN** la présentation de `Class` décrit `{ "path": "superClass", "chooser": "attribut" }`, sélecteur de réponse `Objects` qui accepte `Attribute`
 - **THEN** la vérification échoue avec une erreur qui cite `Class`, `superClass` et `attribut`
+
+### Requirement: Modèle intégré cité par son nom réservé
+Une entrée de `model.files` qui commence par `ortelia:` SHALL désigner un modèle intégré à Ortelia, et non un fichier : `ortelia:metamodel` désigne le métamodèle intégré (voir `metamodel`, « Métamodèle intégré à Ortelia »). Un nom réservé inconnu MUST faire échouer l'ouverture avec une erreur qui le cite. Le format de `app.json` ne change pas.
+
+#### Scenario: Métamodèle cité par son nom réservé
+- **WHEN** une application déclare `"files": ["ortelia:metamodel", "editor.model.json"]`, et son dossier ne contient pas de fichier `ortelia:metamodel`
+- **THEN** l'application s'ouvre, et son modèle contient les classes du métamodèle et celles de `editor.model.json`
+
+#### Scenario: Nom réservé inconnu
+- **WHEN** une application déclare `"files": ["ortelia:inconnu"]`
+- **THEN** l'ouverture échoue avec une erreur qui cite `ortelia:inconnu`
+
+#### Scenario: Métamodèle cité deux fois
+- **WHEN** une application déclare `"files": ["ortelia:metamodel", "ortelia:metamodel"]`
+- **THEN** l'ouverture échoue avec une erreur qui cite `ortelia:metamodel`

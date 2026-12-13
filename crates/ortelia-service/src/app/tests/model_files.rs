@@ -6,6 +6,7 @@
 
 use std::fs;
 
+use ortelia_model::analysis;
 use ortelia_model::metamodel::{Model, ModelFile};
 use ortelia_model::store::LinkRef;
 use ortelia_model::validation::{Feature, Problem, ProblemKind, validate};
@@ -16,8 +17,8 @@ use super::*;
 /// source, of target `/model`, is the text `data` (`model.json`), and whose second one, in
 /// read-only mode, the base types of the editor.
 fn model_app_with(data: &str) -> TempDir {
-    let app = r#"{ "formatVersion": "0.21", "id": "models", "name": "Models", "languages": ["en"],
-        "model": { "files": ["metamodel.model.json", "editor.model.json"], "root": "Workspace" },
+    let app = r#"{ "formatVersion": "0.22", "id": "models", "name": "Models", "languages": ["en"],
+        "model": { "files": ["ortelia:metamodel", "editor.model.json"], "root": "Workspace" },
         "sources": [
             { "_type_": "File", "id": "model", "format": "json", "file": "model.json", "target": "/model" },
             { "_type_": "File", "id": "base", "format": "json", "file": "base-types.json",
@@ -25,10 +26,6 @@ fn model_app_with(data: &str) -> TempDir {
         "window": { "content": { "_type_": "View", "id": "v", "widget": { "_type_": "Empty" } } } }"#;
     folder(&[
         ("app.json", app),
-        (
-            "metamodel.model.json",
-            &example("model-editor/metamodel.model.json"),
-        ),
         (
             "editor.model.json",
             &example("model-editor/editor.model.json"),
@@ -70,7 +67,7 @@ fn directory_model_as_data() {
     let store = context.document().store();
     let root = child(store, context.document().root(), "model");
     assert_eq!(class_name(store, root), "Model");
-    assert_eq!(text(store, root, "formatVersion"), "0.6");
+    assert_eq!(text(store, root, "formatVersion"), "0.7");
     let package = child(store, root, "packages");
     assert_eq!(text(store, package, "name"), "annuaire");
     let classes = children(store, package, "classes");
@@ -96,6 +93,49 @@ fn directory_model_as_data() {
     );
 }
 
+/// The conversion of the analysis keeps to the format: each of the three examples, read as
+/// data then converted, gives the model file read directly; and none has an error of
+/// compilation (scenarios "Modèles des exemples sans erreur de compilation" and "Métamodèle
+/// édité comme des données"). The model of the editor is the only model recognised.
+#[test]
+fn examples_converted_back_to_model_files() {
+    let _lock = lock();
+    for example_file in [
+        "annuaire/annuaire.model.json",
+        "reseau-meteo/reseau.model.json",
+        "model-editor/metamodel.model.json",
+    ] {
+        let dir = model_app(example_file);
+        let context = open_cleanly(&dir);
+        let store = context.document().store();
+        let model = child(store, context.document().root(), "model");
+        assert_eq!(analysis::models_of(store), [model], "{example_file}");
+        assert_eq!(
+            analysis::to_model_file(store, model),
+            model_file(&example(example_file)),
+            "{example_file}"
+        );
+        let found = analysis::analyze(store);
+        assert!(found.model.is_some(), "{example_file}");
+        assert_eq!(
+            found.problem_count(),
+            0,
+            "{example_file}: {:?}",
+            found.problems
+        );
+    }
+}
+
+/// Scenario "Annuaire sans modèle": no model of Ortelia in its document.
+#[test]
+fn directory_holds_no_model() {
+    let _lock = lock();
+    let context = open(&directory_app(Some(&example("annuaire/personnes.json"))));
+    let store = context.document().store();
+    assert!(analysis::models_of(store).is_empty());
+    assert!(analysis::analyze(store).model.is_none());
+}
+
 /// Scenarios "Aller-retour des trois exemples" and "Écriture stable".
 #[test]
 fn round_trip_of_the_three_examples() {
@@ -118,7 +158,7 @@ fn round_trip_of_the_three_examples() {
         // the two files are the same too.
         let rewritten_file = model_file(&first);
         assert_eq!(rewritten_file, model_file(&original), "{example_file}");
-        Model::compile(&[rewritten_file]).unwrap_or_else(|e| panic!("{example_file}: {e}"));
+        Model::compile(&[rewritten_file]).unwrap_or_else(|e| panic!("{example_file}: {e:?}"));
 
         // The rewritten file read back, then written a second time: the same bytes.
         fs::write(dir.path().join("model.json"), &first).expect("write");

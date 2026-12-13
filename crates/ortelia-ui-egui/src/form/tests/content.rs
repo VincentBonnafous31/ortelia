@@ -268,3 +268,79 @@ fn fields_of_a_row_as_wide_as_their_value() {
         field.rect().width()
     );
 }
+
+/// The constraint created in `Personne` with a condition of class `class` whose path is `path`.
+pub(crate) fn condition_on(class: &str, path: &str) -> AppState {
+    let mut state = new_constraint(class);
+    in_row(&mut state, |row, row_form| {
+        let field = row_form
+            .fields
+            .iter()
+            .find_map(|f| match &f.cell {
+                FormCell::Widget(widget) if f.label == "Chemin" => Some(widget),
+                _ => None,
+            })
+            .expect("the field Chemin");
+        row.chosen_intent(field, path.to_owned())
+    });
+    state
+}
+
+/// Scenarios "Nombre décimal en français" and "Date choisie dans le calendrier" in the
+/// interface: the value of a comparison of `taille` is a number field, that of a comparison of
+/// `date_naissance` a date field with its calendar button.
+#[test]
+fn typed_value_of_a_comparison() {
+    let harness = driver(condition_on("Comparaison", "taille"));
+    assert!(
+        form(&harness)
+            .query_all_by_label("Calendrier")
+            .next()
+            .is_none()
+    );
+    let value = form(&harness).get_by_role_and_label(Role::TextInput, "Valeur");
+    assert_eq!(value.value().as_deref(), Some(""));
+    let mut harness = driver(condition_on("Comparaison", "date_naissance"));
+    form(&harness)
+        .get_by_role_and_label(Role::Button, "Calendrier")
+        .click();
+    harness.run();
+    harness.run();
+    assert!(harness.query_by_label("Mois précédent").is_some());
+}
+
+/// Scenarios "Cases cochées" and "Cocher et décocher" in the interface: a value among of
+/// `situation` shows one box per literal, without a button that adds; a click checks it.
+#[test]
+fn boxes_of_the_literals() {
+    let mut harness = driver(condition_on("Valeur parmi", "situation"));
+    for literal in ["CELIBATAIRE", "MARIE", "PACSE", "DIVORCE", "VEUF"] {
+        let node = form(&harness).get_by_role_and_label(Role::CheckBox, literal);
+        assert_eq!(
+            node.accesskit_node().toggled(),
+            Some(egui::accesskit::Toggled::False)
+        );
+    }
+    assert!(
+        form(&harness)
+            .query_all_by_label("Ajouter")
+            .next()
+            .is_none()
+    );
+    form(&harness)
+        .get_by_role_and_label(Role::CheckBox, "MARIE")
+        .click();
+    harness.run();
+    harness.run();
+    let marie = form(&harness).get_by_role_and_label(Role::CheckBox, "MARIE");
+    assert_eq!(
+        marie.accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::True)
+    );
+    assert!(
+        !harness
+            .get_by_role_and_label(Role::Button, "Appliquer")
+            .accesskit_node()
+            .is_disabled()
+    );
+}

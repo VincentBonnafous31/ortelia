@@ -24,11 +24,11 @@ use crate::message::{ToUserMessage, UserMessage};
 use crate::metamodel::{ClassId, RefId};
 use crate::validation::Feature;
 
-pub use check::check_condition;
+pub use check::{ResolvedAttribute, check_condition, resolve_attribute};
 pub use eval::{Evaluator, holds, reach};
 pub use file::{
     AmongDef, CompareAttributesDef, CompareDef, CompareOp, ConditionDef, ConditionListDef,
-    CycleDef, InstanceOfDef, IsSetDef, NotDef, UniqueDef,
+    CycleDef, InDef, InValueDef, InstanceOfDef, IsSetDef, NotDef, UniqueDef, in_allowed,
 };
 
 /// A condition, checked against its class.
@@ -41,6 +41,12 @@ pub enum CheckedCondition {
         target: Target,
         op: CompareOp,
         value: OwnedValue,
+    },
+    /// The feature of the target is an attribute of a type that [`in_allowed`] accepts; the
+    /// values, at least one, are never `OwnedValue::Unset`, and are of its type.
+    In {
+        target: Target,
+        values: Vec<OwnedValue>,
     },
     /// An attribute has a value, or a non-containment reference designates at least one object
     /// (or keeps an identifier).
@@ -85,6 +91,7 @@ impl CheckedCondition {
             }
             CheckedCondition::Not(condition) => condition.reads_neighbours(),
             CheckedCondition::Compare { .. }
+            | CheckedCondition::In { .. }
             | CheckedCondition::IsSet(_)
             | CheckedCondition::CompareAttributes { .. }
             | CheckedCondition::InstanceOf { .. }
@@ -135,12 +142,15 @@ pub enum ConditionErrorKind {
     NotASingleReference { path: String },
     /// The value of a comparison cannot be read as a value of the attribute of `path`.
     InvalidValue { path: String, value: String },
-    /// An order (`LT`, `LE`, `GT`, `GE`) compares an attribute that is neither an integer, a
-    /// decimal, a date nor a date-time.
-    UnorderedComparison { path: String, op: String },
+    /// The operator `op` may not compare the attribute of `path`, by its type (see
+    /// [`CompareOp::allowed_for`]): an order on a text, `NE` on a boolean, `CONTAINS` on an
+    /// integer…
+    OperatorNotAllowed { path: String, op: String },
+    /// The attribute of `path` of an `In` is of a type that [`in_allowed`] refuses.
+    InNotAllowed { path: String },
     /// The two attributes of a `CompareAttributes` are not of the same type.
     DifferentTypes { path: String, other: String },
-    /// An `And` or an `Or` (`kind`) has no condition.
+    /// An `And` or an `Or` has no condition, or an `In` no value (`kind`).
     EmptyList { kind: String },
     /// The class of an `InstanceOf` is not in the model.
     UnknownClass { class: String },
@@ -191,15 +201,18 @@ impl fmt::Display for ConditionErrorKind {
             ConditionErrorKind::InvalidValue { path, value } => {
                 write!(f, "`{value}` is not a value of the type of `{path}`")
             }
-            ConditionErrorKind::UnorderedComparison { path, op } => write!(
+            ConditionErrorKind::OperatorNotAllowed { path, op } => write!(
                 f,
-                "`{op}` compares `{path}`, which is neither an integer, a decimal, a date nor a \
-                 date-time"
+                "`{op}` cannot compare `{path}`: its type does not allow it"
+            ),
+            ConditionErrorKind::InNotAllowed { path } => write!(
+                f,
+                "`In` cannot test `{path}`: only a text, an integer, a date or an enum can be"
             ),
             ConditionErrorKind::DifferentTypes { path, other } => {
                 write!(f, "`{path}` and `{other}` are not of the same type")
             }
-            ConditionErrorKind::EmptyList { kind } => write!(f, "`{kind}` has no condition"),
+            ConditionErrorKind::EmptyList { kind } => write!(f, "`{kind}` has an empty list"),
             ConditionErrorKind::UnknownClass { class } => {
                 write!(f, "class `{class}` is not in the model")
             }
@@ -252,10 +265,13 @@ impl ToUserMessage for ConditionErrorKind {
             ConditionErrorKind::InvalidValue { path, value } => m("condition-invalid-value")
                 .text("path", path)
                 .text("value", value),
-            ConditionErrorKind::UnorderedComparison { path, op } => {
-                m("condition-unordered-comparison")
+            ConditionErrorKind::OperatorNotAllowed { path, op } => {
+                m("condition-operator-not-allowed")
                     .text("path", path)
                     .text("op", op)
+            }
+            ConditionErrorKind::InNotAllowed { path } => {
+                m("condition-in-not-allowed").text("path", path)
             }
             ConditionErrorKind::DifferentTypes { path, other } => m("condition-different-types")
                 .text("path", path)
@@ -303,10 +319,11 @@ pub(crate) fn samples() -> Vec<ConditionErrorKind> {
             path: s("upperBound"),
             value: s("beaucoup"),
         },
-        ConditionErrorKind::UnorderedComparison {
+        ConditionErrorKind::OperatorNotAllowed {
             path: s("nom"),
             op: s("LT"),
         },
+        ConditionErrorKind::InNotAllowed { path: s("taille") },
         ConditionErrorKind::DifferentTypes {
             path: s("name"),
             other: s("upperBound"),

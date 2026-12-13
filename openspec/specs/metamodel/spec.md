@@ -7,7 +7,7 @@ Décrire les données d'une application par un modèle lu à l'exécution (packa
 ## Requirements
 
 ### Requirement: Lecture des fichiers de modèle
-Le système SHALL lire un modèle depuis un ou plusieurs fichiers `*.model.json` au format 0.6 : packages, éventuellement imbriqués, contenant des classes, des énumérés et des types de données. Une classe déclare ses attributs (`attributes`), ses références (`references`), de contenance ou non (voir « Références non contenantes »), et ses contraintes (`constraints`, voir `model-constraints`). Un fichier mal formé, ou qui contient une clé inconnue, MUST être refusé avec une erreur qui le dit.
+Le système SHALL lire un modèle depuis un ou plusieurs fichiers `*.model.json` au format 0.7 : packages, éventuellement imbriqués, contenant des classes, des énumérés et des types de données. Une classe déclare ses attributs (`attributes`), ses références (`references`), de contenance ou non (voir « Références non contenantes »), et ses contraintes (`constraints`, voir `model-constraints`). Un fichier mal formé, ou qui contient une clé inconnue, MUST être refusé avec une erreur qui le dit.
 
 #### Scenario: Modèle de l'annuaire
 - **WHEN** le système lit `examples/annuaire/annuaire.model.json`
@@ -127,11 +127,11 @@ Une erreur de lecture d'un fichier de modèle SHALL citer ce fichier, avec la li
 - **THEN** la compilation échoue avec une erreur qui cite le second fichier, la classe, l'attribut et le type `Entier`
 
 ### Requirement: Version du format des fichiers de modèle
-La valeur de `formatVersion` d'un fichier de modèle MUST être `0.6`. Une autre version MUST être refusée, avec une erreur qui cite le fichier, la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` d'un fichier de modèle MUST être `0.7`. Une autre version MUST être refusée, avec une erreur qui cite le fichier, la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Version inconnue
-- **WHEN** un fichier de modèle déclare `"formatVersion": "0.5"`
-- **THEN** la lecture échoue avec une erreur qui cite le fichier, `0.5` et `0.6`
+- **WHEN** un fichier de modèle déclare `"formatVersion": "0.6"`
+- **THEN** la lecture échoue avec une erreur qui cite le fichier, `0.6` et `0.7`
 
 ### Requirement: Bornes cohérentes
 La borne inférieure (`lowerBound`) d'un attribut MUST valoir 0 ou 1 : à 1, l'attribut est obligatoire. Pour une référence, la borne inférieure MUST être positive ou nulle, la borne supérieure (`upperBound`) MUST valoir -1 (sans limite) ou au moins 1, et la borne inférieure MUST NOT dépasser une borne supérieure limitée. Sinon, la compilation échoue avec une erreur qui cite la classe, l'attribut ou la référence, et les bornes.
@@ -259,7 +259,7 @@ Le métamodèle SHALL décrire la contrainte d'une classe et ses conditions : un
 
 #### Scenario: Contrainte et conditions
 - **WHEN** on examine le métamodèle compilé
-- **THEN** `Constraint` a les attributs `name` (obligatoire), `severity` (énuméré `Severity`) et `message`, sans attribut `feature`, et la référence de contenance simple obligatoire `condition` vers la classe abstraite `Condition`, dont héritent `Compare`, `IsSet`, `CompareAttributes`, `InstanceOf`, `Unique`, `Cycle`, `And`, `Or` et `Not` ; `InstanceOf.class` est une référence non contenante obligatoire vers `Class` ; `Unique` a la référence de contenance multiple `among` vers `Among`, qui a l'attribut obligatoire `reference` ; `op` est de l'énuméré `CompareOp`
+- **THEN** `Constraint` a les attributs `name` (obligatoire), `severity` (énuméré `Severity`) et `message`, sans attribut `feature`, et la référence de contenance simple obligatoire `condition` vers la classe abstraite `Condition`, dont héritent `Compare`, `In`, `IsSet`, `CompareAttributes`, `InstanceOf`, `Unique`, `Cycle`, `And`, `Or` et `Not` ; `InstanceOf.class` est une référence non contenante obligatoire vers `Class` ; `Unique` a la référence de contenance multiple `among` vers `Among`, qui a l'attribut obligatoire `reference` ; `In` a l'attribut obligatoire `path` et la référence de contenance multiple obligatoire `values` vers `InValue`, qui a l'attribut obligatoire `value` ; `op` est de l'énuméré `CompareOp`, de littéraux `EQ`, `NE`, `LT`, `LE`, `GT`, `GE`, `CONTAINS` et `STARTS_WITH`
 
 ### Requirement: Contraintes du métamodèle sans problème sur les exemples
 Le métamodèle SHALL déclarer les contraintes `bornes`, `cycleHeritage`, `packageUnique`, `identifiantObligatoire`, `facetteMotif`, `facetteLongueurMin`, `facetteLongueurMax`, `facetteMin` et `facetteMax`, chacune avec une clé de message. Les fichiers de modèle des exemples MUST les respecter.
@@ -341,3 +341,75 @@ Une référence SHALL déclarer si l'ordre de ses objets compte (`ordered`, `tru
 #### Scenario: Ordre dans le métamodèle
 - **WHEN** on examine le métamodèle compilé
 - **THEN** `Reference` a l'attribut booléen `ordered`, de valeur par défaut `true`
+
+### Requirement: Compilation tolérante
+La compilation d'un modèle SHALL continuer après une erreur et rendre toutes ses erreurs, chacune une seule fois et située comme toute erreur de compilation (fichier, classe, propriété). Elle SHALL rendre aussi un modèle partiel : les éléments fautifs y sont écartés, les éléments sains compilés. Un modèle qui a au moins une erreur MUST NOT servir à ouvrir une application.
+
+#### Scenario: Deux erreurs dans deux classes
+- **WHEN** le système compile un modèle dont la classe `A` a un attribut de type `Entier` et la classe `B` un attribut de type `Reel`, deux types inconnus
+- **THEN** la compilation rend deux erreurs, l'une qui cite `A` et `Entier`, l'autre qui cite `B` et `Reel`
+
+#### Scenario: Attribut au type inconnu écarté
+- **WHEN** le système compile un modèle dont la classe `Personne` a l'attribut `nom` de type `String` et l'attribut `age` de type `Entier`
+- **THEN** la compilation rend une erreur qui cite `age` et `Entier`, et le modèle partiel contient `Personne` avec l'attribut `nom`, sans attribut `age`
+
+#### Scenario: Super-classe inconnue ignorée
+- **WHEN** le système compile un modèle dont la classe `Releve` a pour super-classe `Inconnue`, qui n'existe pas, et déclare l'attribut `valeur`
+- **THEN** la compilation rend une erreur qui cite `Releve` et `Inconnue`, et le modèle partiel contient `Releve`, sans super-classe, avec l'attribut `valeur`
+
+#### Scenario: Cycle d'héritage coupé
+- **WHEN** le système compile un modèle dont la classe `A` hérite de `B`, et `B` de `A`
+- **THEN** la compilation rend une seule erreur de cycle, qui cite `A` et `B`, et dans le modèle partiel, ni `A` ni `B` n'a de super-classe
+
+#### Scenario: Contrainte fautive écartée
+- **WHEN** le système compile un modèle dont la classe `Personne` a deux contraintes, `ageConnu`, dont la condition a pour chemin `age`, qui ne désigne rien, puis `nomConnu`, dont la condition a pour chemin `nom`, un attribut de `Personne`
+- **THEN** la compilation rend une erreur qui cite `Personne`, `ageConnu` et `age`, et dans le modèle partiel, `Personne` a la seule contrainte `nomConnu`
+
+#### Scenario: Classe en double
+- **WHEN** le système compile un modèle dont deux packages déclarent chacun une classe `Point`, la première avec l'attribut `x`
+- **THEN** la compilation rend une erreur qui cite `Point`, et dans le modèle partiel, la classe `Point` est la première déclarée, avec l'attribut `x`
+
+#### Scenario: Pas d'erreur en cascade
+- **WHEN** le système compile un modèle dont la classe `Releve` a pour super-classe `Inconnue`, et dont la classe `Station` a une référence de contenance `releves` vers `Releve`
+- **THEN** la compilation rend une seule erreur, qui cite `Releve` et `Inconnue`
+
+### Requirement: Erreurs de lecture de tous les fichiers
+Le chargement d'un modèle réparti sur plusieurs fichiers SHALL rendre l'erreur de lecture (syntaxe, clé inconnue, version) de chaque fichier fautif, et non du premier seulement. Les fichiers ne sont compilés que si tous ont été lus.
+
+#### Scenario: Deux fichiers illisibles
+- **WHEN** le système charge trois fichiers de modèle, dont le premier s'arrête au milieu d'une classe et le troisième contient la clé `atributes`
+- **THEN** le chargement rend deux erreurs, l'une qui cite le premier fichier, la ligne et la colonne, l'autre qui cite le troisième fichier et la clé `atributes`, et aucune erreur de compilation
+
+#### Scenario: Erreurs de compilation de plusieurs fichiers
+- **WHEN** le système charge deux fichiers de modèle lisibles, dont chacun déclare un attribut d'un type inconnu
+- **THEN** le chargement rend deux erreurs de compilation, chacune qui cite son fichier
+
+### Requirement: Métamodèle intégré à Ortelia
+Ortelia SHALL inclure dans l'exécutable le métamodèle (`examples/model-editor/metamodel.model.json`). Une application le cite dans `model.files` par le nom réservé `ortelia:metamodel`, sans fichier à côté de `app.json` (voir `app-config`). Les classes, énumérés et types de donnée qui en viennent SHALL être reconnus comme ceux du métamodèle intégré (voir `model-analysis`). Le métamodèle intégré MUST se compiler sans erreur ; un test le vérifie.
+
+#### Scenario: Métamodèle intégré compilé
+- **WHEN** le système compile le métamodèle intégré
+- **THEN** la compilation réussit, sans erreur, et la classe `Model` du modèle compilé est reconnue comme celle du métamodèle intégré
+
+#### Scenario: Classes de l'éditeur avec le métamodèle intégré
+- **WHEN** le système charge le métamodèle intégré, cité par `ortelia:metamodel`, avec `examples/model-editor/editor.model.json`
+- **THEN** le chargement réussit ; `Workspace.model` a pour type la classe `Model` du métamodèle intégré, et `BaseTypes.types` la classe `BaseType` du métamodèle intégré
+
+#### Scenario: Classe homonyme d'un autre fichier
+- **WHEN** le système charge un fichier de modèle d'une application qui ne cite pas `ortelia:metamodel` et déclare, dans le package `donnees`, une classe `Model`
+- **THEN** le chargement réussit, et cette classe `Model` n'est pas reconnue comme celle du métamodèle intégré
+
+### Requirement: Package `ortelia` réservé
+Un fichier de modèle d'une application, autre que le métamodèle intégré, MUST NOT déclarer de package nommé `ortelia`, à quelque profondeur que ce soit : son chargement échoue avec une erreur qui cite le fichier et le package `ortelia`. Cette règle vaut pour les fichiers de modèle d'une application, cités par `model.files` ; un modèle compilé comme les données d'une application, tel celui qu'édite l'éditeur de modèles, n'est pas concerné.
+
+#### Scenario: Package `ortelia` déclaré par une application
+- **WHEN** le système charge un fichier de modèle d'une application qui déclare un package `ortelia`
+- **THEN** le chargement échoue avec une erreur qui cite le fichier et le package `ortelia`
+
+#### Scenario: Copie du métamodèle citée par son chemin
+- **WHEN** une application cite dans `model.files` une copie de `metamodel.model.json` par son chemin, au lieu de `ortelia:metamodel`
+- **THEN** le chargement échoue avec une erreur qui cite cette copie et le package `ortelia`
+
+#### Scenario: Métamodèle édité comme des données
+- **WHEN** l'éditeur de modèles est ouvert sur une copie de `examples` dont la source `modele` lit `metamodel.model.json`
+- **THEN** l'éditeur s'ouvre sans erreur, et l'analyse du modèle édité ne rend aucune erreur de compilation

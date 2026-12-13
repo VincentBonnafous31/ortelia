@@ -1,0 +1,261 @@
+//! Tests of the analysis (specification `model-analysis`) on documents of the metamodel built
+//! object by object. The models of the examples, read as data, are tested by ortelia-service,
+//! and the scenarios of the editor by ortelia-presentation.
+
+use super::*;
+use crate::document::Document;
+use crate::metamodel::ModelError;
+use crate::store::Position;
+use crate::test_support::{Meta, directory_model};
+use crate::validation::{Feature, validate_with};
+
+/// A child of `parent` in its reference `reference`, of class `class`.
+fn child(meta: &mut Meta, parent: ObjectId, reference: (&str, &str), class: &str) -> ObjectId {
+    let (reference, class) = (
+        meta.n.reference(reference.0, reference.1),
+        meta.n.class(class),
+    );
+    meta.document
+        .edit()
+        .create_child(parent, reference, Position::End, class)
+        .expect("child")
+}
+
+/// Sets the attribute `class.name` of `obj`.
+fn set(meta: &mut Meta, obj: ObjectId, attr: (&str, &str), value: Value<'_>) {
+    let attr = meta.n.attr(attr.0, attr.1);
+    meta.document.edit().set(obj, attr, value).expect("set");
+}
+
+/// An attribute of `class`, named `name`, of type `type`.
+fn attribute(meta: &mut Meta, class: ObjectId, name: &str, r#type: ObjectId) -> ObjectId {
+    let attr = meta.attribute(class, None, None, Some(r#type));
+    set(meta, attr, ("Feature", "name"), Value::Str(name));
+    attr
+}
+
+/// A document with a class `Personne` and an enum `Etat` (literal `A`), and the attributes of
+/// `Personne` named `names`, of type `Etat`.
+fn person(names: &[&str]) -> (Meta, ObjectId, ObjectId, Vec<ObjectId>) {
+    let mut meta = Meta::new();
+    let state = meta.in_package("enums", "Enum", "Etat");
+    meta.literal(state, Some("A"));
+    let person = meta.class("Personne");
+    let attributes = names
+        .iter()
+        .map(|name| attribute(&mut meta, person, name, state))
+        .collect();
+    (meta, person, state, attributes)
+}
+
+/// The problems of the compilation of `obj`, by the names of their features.
+fn problems_of(meta: &Meta, obj: ObjectId) -> Vec<(Option<String>, ModelError)> {
+    let analysis = analyze(meta.store());
+    let model = meta.store().model();
+    analysis
+        .problems
+        .get(&obj)
+        .into_iter()
+        .flatten()
+        .map(|problem| {
+            let name = problem.feature.map(|feature| match feature {
+                Feature::Attribute(attr) => model.attribute(attr).name().to_owned(),
+                Feature::Reference(reference) => model.reference(reference).name().to_owned(),
+            });
+            let ProblemKind::Compile(error) = &problem.kind else {
+                panic!("{problem:?}");
+            };
+            assert_eq!(problem.severity, Severity::Error);
+            (name, error.clone())
+        })
+        .collect()
+}
+
+/// The names of the features of `problems`.
+fn keys(problems: &[(Option<String>, ModelError)]) -> Vec<Option<&str>> {
+    problems.iter().map(|(key, _)| key.as_deref()).collect()
+}
+
+/// A document of the metamodel is a model: its root.
+#[test]
+fn model_recognised_by_its_class() {
+    let meta = Meta::new();
+    assert_eq!(models_of(meta.store()), [meta.document.root()]);
+    let analysis = analyze(meta.store());
+    assert!(analysis.model.is_some());
+    assert_eq!(analysis.problem_count(), 0);
+}
+
+/// Scenario "Annuaire sans modèle": nothing is walked nor compiled.
+#[test]
+fn directory_without_model() {
+    let model = directory_model();
+    let root = model.class_id("Racine").expect("Racine");
+    let document = Document::new(model, root).expect("document");
+    assert!(models_of(document.store()).is_empty());
+    assert!(analyze(document.store()).model.is_none());
+}
+
+/// Scenario "Classe homonyme d'une application".
+#[test]
+fn homonym_class_of_an_application() {
+    let text = r#"{ "formatVersion": "0.7", "packages": [ { "name": "donnees", "classes": [
+        { "name": "Model" } ] } ] }"#;
+    let model = Arc::new(Model::compile(&[ModelFile::parse(text).expect("parse")]).expect("model"));
+    let root = model.class_id("Model").expect("Model");
+    let document = Document::new(model, root).expect("document");
+    assert!(models_of(document.store()).is_empty());
+}
+
+/// Scenario "Propriété déclarée deux fois": the second attribute, on its name.
+#[test]
+fn feature_declared_twice() {
+    let (meta, _, _, attributes) = person(&["nom", "nom"]);
+    assert!(problems_of(&meta, attributes[0]).is_empty());
+    let problems = problems_of(&meta, attributes[1]);
+    assert_eq!(keys(&problems), [Some("name")]);
+    assert!(matches!(problems[0].1, ModelError::DuplicateFeature { .. }));
+}
+
+/// Scenarios "Attribut multivalué" and "Valeur par défaut illisible".
+#[test]
+fn multi_valued_attribute_and_default_value() {
+    let (mut meta, _, _, attributes) = person(&["notes", "etat"]);
+    set(
+        &mut meta,
+        attributes[0],
+        ("Feature", "upperBound"),
+        Value::Int(-1),
+    );
+    set(
+        &mut meta,
+        attributes[1],
+        ("Attribute", "defaultValue"),
+        Value::Str("deux"),
+    );
+    assert_eq!(
+        keys(&problems_of(&meta, attributes[0])),
+        [Some("upperBound")]
+    );
+    assert_eq!(
+        keys(&problems_of(&meta, attributes[1])),
+        [Some("defaultValue")]
+    );
+}
+
+/// Scenario "Chemin d'une condition qui ne désigne plus rien": on the condition, nested in a
+/// `Not`, and not on the constraint.
+#[test]
+fn path_of_a_condition() {
+    let (mut meta, person, _, _) = person(&["nom"]);
+    let constraint = child(&mut meta, person, ("Class", "constraints"), "Constraint");
+    set(
+        &mut meta,
+        constraint,
+        ("Constraint", "name"),
+        Value::Str("c"),
+    );
+    let not = child(&mut meta, constraint, ("Constraint", "condition"), "Not");
+    let is_set = child(&mut meta, not, ("Not", "condition"), "IsSet");
+    set(&mut meta, is_set, ("IsSet", "path"), Value::Str("inconnu"));
+    assert!(problems_of(&meta, constraint).is_empty());
+    assert_eq!(keys(&problems_of(&meta, is_set)), [Some("path")]);
+    // Complete again: no error.
+    set(&mut meta, is_set, ("IsSet", "path"), Value::Str("nom"));
+    assert_eq!(analyze(meta.store()).problem_count(), 0);
+}
+
+/// Scenario "Attribut créé sans nom ni type": left out, without error.
+#[test]
+fn incomplete_attribute_left_out() {
+    let (mut meta, person, _, _) = person(&["nom"]);
+    meta.attribute(person, None, None, None);
+    let analysis = analyze(meta.store());
+    assert_eq!(analysis.problem_count(), 0);
+    let model = analysis.model.expect("model");
+    let class = model.class(model.class_id("Personne").expect("Personne"));
+    let names: Vec<&str> = class.attributes().iter().map(|a| a.name()).collect();
+    assert_eq!(names, ["nom"]);
+    // An incomplete condition leaves its constraint out.
+    let constraint = child(&mut meta, person, ("Class", "constraints"), "Constraint");
+    set(
+        &mut meta,
+        constraint,
+        ("Constraint", "name"),
+        Value::Str("c"),
+    );
+    child(&mut meta, constraint, ("Constraint", "condition"), "IsSet");
+    let analysis = analyze(meta.store());
+    assert_eq!(analysis.problem_count(), 0);
+    assert!(analysis.model.expect("model").constraints().is_empty());
+}
+
+/// The problems of the compilation come after those of the validation of their object, except
+/// those of a feature a problem of the validation is about.
+#[test]
+fn validation_prevails() {
+    let (mut meta, _, _, attributes) = person(&["nom", "nom"]);
+    // `bornes` is broken: a problem of the validation on `lowerBound` and `upperBound`.
+    set(
+        &mut meta,
+        attributes[1],
+        ("Feature", "lowerBound"),
+        Value::Int(5),
+    );
+    let analysis = analyze(meta.store());
+    let problems = validate_with(meta.store(), &analysis.problems);
+    let kinds: Vec<&ProblemKind> = problems
+        .iter()
+        .filter(|problem| problem.object == attributes[1])
+        .map(|problem| &problem.kind)
+        .collect();
+    assert!(
+        matches!(
+            kinds[..],
+            [
+                ProblemKind::Constraint { .. },
+                ProblemKind::Compile(ModelError::DuplicateFeature { .. })
+            ]
+        ),
+        "{kinds:?}"
+    );
+    // Two classes of the same name: the identifier in double prevails over the class declared
+    // twice, on the same feature.
+    let mut meta = Meta::new();
+    let first = meta.class("Personne");
+    let second = meta.class("Personne");
+    let analysis = analyze(meta.store());
+    assert_eq!(keys(&problems_of(&meta, second)), [Some("name")]);
+    let problems = validate_with(meta.store(), &analysis.problems);
+    for class in [first, second] {
+        let kinds: Vec<&ProblemKind> = problems
+            .iter()
+            .filter(|problem| problem.object == class)
+            .map(|problem| &problem.kind)
+            .collect();
+        assert_eq!(kinds, [&ProblemKind::DuplicateIdentifier]);
+    }
+}
+
+/// A bound beyond the range of an `i32`: reported on its key, the feature kept.
+#[test]
+fn bound_out_of_range() {
+    let (mut meta, _, _, attributes) = person(&["etat", "autre"]);
+    set(
+        &mut meta,
+        attributes[0],
+        ("Feature", "upperBound"),
+        Value::Int(3_000_000_000),
+    );
+    set(
+        &mut meta,
+        attributes[1],
+        ("Feature", "lowerBound"),
+        Value::Int(3_000_000_000),
+    );
+    for (attribute, key) in [(attributes[0], "upperBound"), (attributes[1], "lowerBound")] {
+        let problems = problems_of(&meta, attribute);
+        assert_eq!(keys(&problems), [Some(key)]);
+        assert!(matches!(problems[0].1, ModelError::InvalidBounds { .. }));
+    }
+}

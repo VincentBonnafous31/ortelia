@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.21",
+  "formatVersion": "0.22",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "languages": ["fr", "en"],
@@ -64,6 +64,7 @@
         { "key": "Severity.INFO", "text": "Information" },
 
         { "key": "Compare", "text": "Comparaison" },
+        { "key": "In", "text": "Valeur parmi" },
         { "key": "IsSet", "text": "Valeur renseignée" },
         { "key": "CompareAttributes", "text": "Comparaison d'attributs" },
         { "key": "InstanceOf", "text": "Instance d'une classe" },
@@ -73,7 +74,9 @@
         { "key": "Or", "text": "Ou" },
         { "key": "Not", "text": "Non" },
         { "key": "Among", "text": "Voisinage" },
+        { "key": "InValue", "text": "Valeur" },
         { "key": "libelle.compare", "text": "Comparer : {path} {op} {value}" },
+        { "key": "libelle.in", "text": "Valeur parmi : {path}" },
         { "key": "libelle.is-set", "text": "Renseigné : {path}" },
         { "key": "libelle.compare-attributes", "text": "Comparer : {path} {op} {other}" },
         { "key": "libelle.instance-of", "text": "Instance de : {class}" },
@@ -83,10 +86,14 @@
         { "key": "libelle.ou", "text": "Ou" },
         { "key": "libelle.non", "text": "Non" },
         { "key": "libelle.among", "text": "Parmi : {reference}" },
+        { "key": "libelle.in-value", "text": "{value}" },
         { "key": "Constraint.condition", "text": "Condition" },
         { "key": "Compare.path", "text": "Chemin" },
         { "key": "Compare.op", "text": "Opérateur" },
         { "key": "Compare.value", "text": "Valeur" },
+        { "key": "In.path", "text": "Chemin" },
+        { "key": "In.values", "text": "Valeurs" },
+        { "key": "InValue.value", "text": "Valeur" },
         { "key": "IsSet.path", "text": "Chemin" },
         { "key": "CompareAttributes.path", "text": "Chemin" },
         { "key": "CompareAttributes.op", "text": "Opérateur" },
@@ -102,6 +109,8 @@
         { "key": "CompareOp.LE", "text": "≤" },
         { "key": "CompareOp.GT", "text": ">" },
         { "key": "CompareOp.GE", "text": "≥" },
+        { "key": "CompareOp.CONTAINS", "text": "contient" },
+        { "key": "CompareOp.STARTS_WITH", "text": "commence par" },
         { "key": "contrainte.bornes", "text": "La borne inférieure dépasse la borne supérieure." },
         { "key": "contrainte.cycle-heritage", "text": "Une classe ne peut pas hériter d'elle-même." },
         { "key": "contrainte.package-unique", "text": "Un package voisin porte ce nom." },
@@ -195,6 +204,7 @@
         { "key": "Severity.INFO", "text": "Information" },
 
         { "key": "Compare", "text": "Comparison" },
+        { "key": "In", "text": "Value among" },
         { "key": "IsSet", "text": "Value set" },
         { "key": "CompareAttributes", "text": "Comparison of attributes" },
         { "key": "InstanceOf", "text": "Instance of a class" },
@@ -204,7 +214,9 @@
         { "key": "Or", "text": "Or" },
         { "key": "Not", "text": "Not" },
         { "key": "Among", "text": "Neighbourhood" },
+        { "key": "InValue", "text": "Value" },
         { "key": "libelle.compare", "text": "Compare: {path} {op} {value}" },
+        { "key": "libelle.in", "text": "Value among: {path}" },
         { "key": "libelle.is-set", "text": "Is set: {path}" },
         { "key": "libelle.compare-attributes", "text": "Compare: {path} {op} {other}" },
         { "key": "libelle.instance-of", "text": "Instance of: {class}" },
@@ -214,10 +226,14 @@
         { "key": "libelle.ou", "text": "Or" },
         { "key": "libelle.non", "text": "Not" },
         { "key": "libelle.among", "text": "Among: {reference}" },
+        { "key": "libelle.in-value", "text": "{value}" },
         { "key": "Constraint.condition", "text": "Condition" },
         { "key": "Compare.path", "text": "Path" },
         { "key": "Compare.op", "text": "Operator" },
         { "key": "Compare.value", "text": "Value" },
+        { "key": "In.path", "text": "Path" },
+        { "key": "In.values", "text": "Values" },
+        { "key": "InValue.value", "text": "Value" },
         { "key": "IsSet.path", "text": "Path" },
         { "key": "CompareAttributes.path", "text": "Path" },
         { "key": "CompareAttributes.op", "text": "Operator" },
@@ -233,6 +249,8 @@
         { "key": "CompareOp.LE", "text": "≤" },
         { "key": "CompareOp.GT", "text": ">" },
         { "key": "CompareOp.GE", "text": "≥" },
+        { "key": "CompareOp.CONTAINS", "text": "contains" },
+        { "key": "CompareOp.STARTS_WITH", "text": "starts with" },
         { "key": "contrainte.bornes", "text": "The lower bound exceeds the upper bound." },
         { "key": "contrainte.cycle-heritage", "text": "A class cannot inherit from itself." },
         { "key": "contrainte.package-unique", "text": "A neighbouring package has this name." },
@@ -291,7 +309,7 @@
   ],
 
   "model": {
-    "files": ["metamodel.model.json", "editor.model.json"],
+    "files": ["ortelia:metamodel", "editor.model.json"],
     "root": "Workspace"
   },
 
@@ -597,6 +615,12 @@
       "features": [ { "path": "path", "editable": false, "chooser": "chemin-attribut" } ]
     },
     {
+      "class": "In",
+      "label": { "text": "libelle.in" },
+      "icon": { "default": "condition" },
+      "features": [ { "path": "path", "editable": false, "chooser": "chemin-attribut" } ]
+    },
+    {
       "class": "IsSet",
       "label": { "text": "libelle.is-set" },
       "icon": { "default": "condition" },
@@ -650,6 +674,11 @@
     {
       "class": "Among",
       "label": { "text": "libelle.among" },
+      "icon": { "default": "condition" }
+    },
+    {
+      "class": "InValue",
+      "label": { "text": "libelle.in-value" },
       "icon": { "default": "condition" }
     },
     {

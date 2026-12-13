@@ -125,6 +125,13 @@ impl<'s> Evaluator<'s> {
                     None => false,
                 }
             }
+            CheckedCondition::In { target, values } => {
+                read(store, obj, target, edits).is_some_and(|stored| {
+                    values
+                        .iter()
+                        .any(|value| compare(&stored, CompareOp::Eq, &value.as_value()))
+                })
+            }
             CheckedCondition::IsSet(target) => is_set(store, obj, target, edits),
             CheckedCondition::CompareAttributes { path, op, other } => {
                 match (
@@ -361,6 +368,15 @@ fn compare(stored: &Value<'_>, op: CompareOp, expected: &Value<'_>) -> bool {
         CompareOp::Le => matches!(ordering(), Some(Ordering::Less | Ordering::Equal)),
         CompareOp::Gt => ordering() == Some(Ordering::Greater),
         CompareOp::Ge => matches!(ordering(), Some(Ordering::Greater | Ordering::Equal)),
+        // Case-sensitive, as the equality of texts.
+        CompareOp::Contains => match (stored, expected) {
+            (Value::Str(text), Value::Str(part)) => text.contains(part),
+            _ => false,
+        },
+        CompareOp::StartsWith => match (stored, expected) {
+            (Value::Str(text), Value::Str(start)) => text.starts_with(start),
+            _ => false,
+        },
     }
 }
 

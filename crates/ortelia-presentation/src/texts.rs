@@ -206,6 +206,13 @@ pub enum Message<'a> {
     CalendarYear,
     /// The name, for the accessibility, of the empty entry of a list.
     NoValue,
+    /// The entries of a list of a boolean value (`true`, `false`): the value of a typed comparison
+    /// in the editor of models.
+    ValueTrue,
+    ValueFalse,
+    /// The last entry of the list of the operators of a comparison, which changes it into a
+    /// value among.
+    OperatorAmong,
     /// The names, for the accessibility, of the triangle of a node of a tree: folded, then
     /// unfolded.
     TreeExpand,
@@ -329,6 +336,9 @@ impl Message<'_> {
             Message::CalendarMonth => "calendar-month",
             Message::CalendarYear => "calendar-year",
             Message::NoValue => "choice-none",
+            Message::ValueTrue => "value-true",
+            Message::ValueFalse => "value-false",
+            Message::OperatorAmong => "operator-among",
             Message::UnresolvedLink { .. } => "form-unresolved-link",
             Message::TreeExpand => "tree-expand",
             Message::TreeCollapse => "tree-collapse",
@@ -465,6 +475,9 @@ impl Message<'_> {
             | Message::CalendarMonth
             | Message::CalendarYear
             | Message::NoValue
+            | Message::ValueTrue
+            | Message::ValueFalse
+            | Message::OperatorAmong
             | Message::TreeExpand
             | Message::TreeCollapse
             | Message::ValidationTitle

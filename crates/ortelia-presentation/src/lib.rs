@@ -148,6 +148,11 @@ pub struct UiTexts {
     pub calendar_year: String,
     /// The name of the empty entry of a list, which removes the value.
     pub no_value: String,
+    /// The entries of the list of a boolean value of a condition: `vrai`, `faux`.
+    pub value_true: String,
+    pub value_false: String,
+    /// The entry « parmi » of the list of the operators of a comparison.
+    pub operator_among: String,
     /// The names of the triangle of a node of a tree, for the accessibility: it unfolds a
     /// folded node, and folds an unfolded one.
     pub tree_expand: String,
@@ -209,6 +214,9 @@ impl UiTexts {
             calendar_month: text(Message::CalendarMonth),
             calendar_year: text(Message::CalendarYear),
             no_value: text(Message::NoValue),
+            value_true: text(Message::ValueTrue),
+            value_false: text(Message::ValueFalse),
+            operator_among: text(Message::OperatorAmong),
             tree_expand: text(Message::TreeExpand),
             tree_collapse: text(Message::TreeCollapse),
             button_save: text(Message::Save),
@@ -941,7 +949,9 @@ impl AppState {
         for (source, event) in events {
             broker::publish(layout, broker, document.store(), &source, &event);
         }
-        // A form whose object or document changed since its last intent shows the right cells.
+        // A form whose object or document changed since its last intent shows the right cells,
+        // with the analysis of the revision (validated once per revision).
+        self.refresh_validation();
         self.refresh_forms();
     }
 
@@ -1158,6 +1168,14 @@ impl AppState {
         self.validation_count.as_deref()
     }
 
+    /// The partial model compiled from the models of Ortelia that the document holds (the model
+    /// the editor of models edits), at the revision validated: its sound elements compiled, its
+    /// faulty ones left out. `None` without such a model. It serves the analysis of the
+    /// document, never to run an application.
+    pub fn analysis_model(&self) -> Option<&std::sync::Arc<Model>> {
+        self.app.as_ref()?.validation.analysis_model()
+    }
+
     /// Validates the document again if its revision changed, and renders again what shows its
     /// problems: at most once per intent and per revision.
     fn refresh_validation(&mut self) {
@@ -1213,25 +1231,37 @@ impl AppState {
     /// modified: only an intent changes the document.
     pub fn dispatch(&mut self, intent: Intent) {
         self.dispatch_one(intent);
+        // The validation first: the forms type the fields of the conditions by the analysis
+        // of the revision.
+        self.refresh_validation();
         self.refresh_forms();
         self.refresh_modified();
-        self.refresh_validation();
     }
 
     /// Computes again which cells each form view shows, if its object, its working copy or the
     /// document changed since: after each intent and at the beginning of each frame.
     fn refresh_forms(&mut self) {
         let Some(OpenedApp {
-            context, layout, ..
+            context,
+            layout,
+            validation,
+            ..
         }) = &mut self.app
         else {
             return;
         };
         let document = context.document();
+        let typing = form::TypingContext {
+            validation,
+            texts: form::TypingTexts {
+                booleans: [&self.texts.value_true, &self.texts.value_false],
+                among: &self.texts.operator_among,
+            },
+        };
         let mut reset = false;
         for view in layout.views_mut() {
             if let ViewContent::Form(form) = &mut view.content {
-                form.refresh_if_stale(document);
+                form.refresh_if_stale(document, &typing);
                 reset |= form.take_content_reset();
             }
         }
@@ -1614,6 +1644,8 @@ fn window_title(app: &ortelia_config::CheckedApp, lookup: &mut LabelLookup<'_>) 
     }
 }
 
+#[cfg(test)]
+mod analysis_tests;
 #[cfg(test)]
 mod condition_tests;
 #[cfg(test)]

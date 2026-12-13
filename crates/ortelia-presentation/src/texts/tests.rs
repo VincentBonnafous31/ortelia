@@ -84,6 +84,9 @@ impl Message<'static> {
             Message::CalendarMonth,
             Message::CalendarYear,
             Message::NoValue,
+            Message::ValueTrue,
+            Message::ValueFalse,
+            Message::OperatorAmong,
             Message::TreeExpand,
             Message::TreeCollapse,
             Message::UnresolvedLink {

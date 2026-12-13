@@ -19,22 +19,12 @@ use crate::value::Value;
 /// The model of the directory and the metamodel, loaded together: their classes do not clash.
 fn model() -> Model {
     let files = [
-        (
+        NamedModelFile::new(
             "annuaire.model.json",
             include_str!("../../../../examples/annuaire/annuaire.model.json"),
         ),
-        (
-            "metamodel.model.json",
-            include_str!("../../../../examples/model-editor/metamodel.model.json"),
-        ),
+        crate::metamodel::BuiltinModel::Metamodel.file(),
     ];
-    let files: Vec<NamedModelFile> = files
-        .iter()
-        .map(|(name, text)| NamedModelFile {
-            name: (*name).to_owned(),
-            text: (*text).to_owned(),
-        })
-        .collect();
     Model::load(&files).expect("model")
 }
 
@@ -269,7 +259,7 @@ fn order_on_a_text() {
             "Personne",
             r#"{ "_type_": "Compare", "path": "nom", "op": "LT", "value": "M" }"#,
         ),
-        vec![ConditionErrorKind::UnorderedComparison {
+        vec![ConditionErrorKind::OperatorNotAllowed {
             path: s("nom"),
             op: s("LT"),
         }]
@@ -539,7 +529,7 @@ fn compare_attributes_checked() {
         kinds_of(
             r#"{ "_type_": "CompareAttributes", "path": "name", "op": "LT", "other": "name" }"#
         ),
-        vec![ConditionErrorKind::UnorderedComparison {
+        vec![ConditionErrorKind::OperatorNotAllowed {
             path: s("name"),
             op: s("LT"),
         }]
@@ -964,7 +954,7 @@ fn path_through_a_reference() {
     assert_eq!(meta.results(&named, &[a, c]), [true, false]);
     let not_abstract = meta.condition(
         "Class",
-        r#"{ "_type_": "Compare", "path": "superClass.abstract", "op": "NE", "value": "true" }"#,
+        r#"{ "_type_": "Compare", "path": "superClass.abstract", "op": "EQ", "value": "false" }"#,
     );
     assert_eq!(meta.results(&not_abstract, &[b, c]), [true, false]);
 }
@@ -1239,7 +1229,7 @@ fn attribute_in_a_path() {
 /// A `Link` designates its `next` `Node`, which may be a `Leaf`, without `next`.
 #[test]
 fn cycle_through_a_super_class() {
-    let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
+    let text = r#"{ "formatVersion": "0.7", "packages": [ { "name": "p", "classes": [
         { "name": "Root", "references": [ { "name": "nodes", "type": "Node", "upperBound": -1 } ] },
         { "name": "Node", "abstract": true, "attributes": [
             { "name": "name", "type": "String", "identifier": true } ] },
@@ -1281,7 +1271,7 @@ fn cycle_through_a_super_class() {
 /// `Unique` compares only attributes of the same type: two enums store their literals by index.
 #[test]
 fn unique_among_attributes_of_other_types() {
-    let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p",
+    let text = r#"{ "formatVersion": "0.7", "packages": [ { "name": "p",
         "enums": [
             { "name": "E1", "literals": [ { "name": "A" } ] },
             { "name": "E2", "literals": [ { "name": "B" } ] } ],
@@ -1386,4 +1376,303 @@ fn unique_among_a_reference_named_twice() {
         r#"{ "_type_": "Unique", "path": "name", "among": [{ "reference": "classes" }, { "reference": "classes" }] }"#,
     );
     assert_eq!(meta.results(&condition, &[class]), [true]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Operators allowed by type, text operators and `In` (change `comparaisons-typees`)
+
+/// The kinds of the errors of a check of `json` against `Personne` of the directory.
+fn person_kinds(json: &str) -> Vec<ConditionErrorKind> {
+    kinds(&model(), "Personne", json)
+}
+
+/// Scenarios "Contient sur un entier", "Différent d'un booléen" and "Différent d'un littéral".
+#[test]
+fn operators_refused_by_type() {
+    for (path, op, value) in [
+        ("nombre_enfants", "CONTAINS", "2"),
+        ("contact_autorise", "NE", "true"),
+        ("situation", "LT", "MARIE"),
+    ] {
+        let json = format!(
+            r#"{{ "_type_": "Compare", "path": "{path}", "op": "{op}", "value": "{value}" }}"#
+        );
+        let kinds = person_kinds(&json);
+        assert_eq!(
+            kinds,
+            vec![ConditionErrorKind::OperatorNotAllowed {
+                path: s(path),
+                op: s(op),
+            }]
+        );
+        let message = kinds[0].to_string();
+        assert!(message.contains(op) && message.contains(path), "{message}");
+    }
+    let model = model();
+    let ne_literal =
+        r#"{ "_type_": "Compare", "path": "situation", "op": "NE", "value": "MARIE" }"#;
+    assert!(check(&model, "Personne", ne_literal).is_ok());
+}
+
+/// Scenario "Ordre de deux booléens".
+#[test]
+fn order_of_two_booleans() {
+    assert_eq!(
+        kinds(
+            &model(),
+            "Attribute",
+            r#"{ "_type_": "CompareAttributes", "path": "identifier", "op": "LT", "other": "identifier" }"#,
+        ),
+        vec![ConditionErrorKind::OperatorNotAllowed {
+            path: s("identifier"),
+            op: s("LT"),
+        }]
+    );
+}
+
+/// The table of the operators allowed by type, in the order of the enum.
+#[test]
+fn operators_allowed() {
+    use crate::metamodel::AttrType;
+    let names = |attr_type| {
+        CompareOp::allowed(attr_type)
+            .map(CompareOp::name)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        names(AttrType::String),
+        ["EQ", "NE", "CONTAINS", "STARTS_WITH"]
+    );
+    for ordered in [
+        AttrType::Int,
+        AttrType::Float,
+        AttrType::Date,
+        AttrType::DateTime,
+    ] {
+        assert_eq!(names(ordered), ["EQ", "NE", "LT", "LE", "GT", "GE"]);
+    }
+    assert_eq!(names(AttrType::Boolean), ["EQ"]);
+    let model = model();
+    let situation = model.attribute(attribute_of(&model, "Personne", "situation"));
+    assert_eq!(names(situation.attr_type()), ["EQ", "NE"]);
+    for op in CompareOp::ALL {
+        assert_eq!(CompareOp::by_name(op.name()), Some(op));
+    }
+    assert_eq!(CompareOp::by_name("STARTSWITH"), None);
+}
+
+/// Scenarios "Opérateurs de texte lus" and "Contient sur un type de donnée texte".
+#[test]
+fn text_operators_read() {
+    let compare = |op| {
+        ConditionDef::Compare(CompareDef {
+            path: s("nom"),
+            op,
+            value: s("on"),
+        })
+    };
+    assert_eq!(
+        parse(r#"{ "_type_": "Compare", "path": "nom", "op": "CONTAINS", "value": "on" }"#)
+            .expect("contains"),
+        compare(CompareOp::Contains)
+    );
+    assert_eq!(
+        parse(r#"{ "_type_": "Compare", "path": "nom", "op": "STARTS_WITH", "value": "on" }"#)
+            .expect("starts with"),
+        compare(CompareOp::StartsWith)
+    );
+    let model = model();
+    let notes = r#"{ "_type_": "Compare", "path": "notes", "op": "CONTAINS", "value": "urgent" }"#;
+    assert!(check(&model, "Personne", notes).is_ok());
+}
+
+/// Scenarios "Texte qui contient" and "Texte qui commence par un autre".
+#[test]
+fn text_contains_and_starts_with() {
+    let (mut document, n, dupont, moreau) = directory();
+    for (json, expected) in [
+        (
+            r#"{ "_type_": "Compare", "path": "nom", "op": "CONTAINS", "value": "pon" }"#,
+            true,
+        ),
+        (
+            r#"{ "_type_": "Compare", "path": "nom", "op": "CONTAINS", "value": "PON" }"#,
+            false,
+        ),
+        (
+            r#"{ "_type_": "Compare", "path": "nom", "op": "STARTS_WITH", "value": "Du" }"#,
+            true,
+        ),
+        (
+            r#"{ "_type_": "Compare", "path": "nom", "op": "STARTS_WITH", "value": "pont" }"#,
+            false,
+        ),
+    ] {
+        assert_eq!(
+            holds_on(&document, &person_condition(&n, json), dupont),
+            expected,
+            "{json}"
+        );
+    }
+    let starts = person_condition(
+        &n,
+        r#"{ "_type_": "CompareAttributes", "path": "nom", "op": "STARTS_WITH", "other": "prenom" }"#,
+    );
+    let mut edit = document.edit();
+    edit.set(
+        moreau,
+        n.attr("Personne", "nom"),
+        Value::Str("Marie-Claire"),
+    )
+    .expect("nom");
+    edit.set(moreau, n.attr("Personne", "prenom"), Value::Str("Marie"))
+        .expect("prenom");
+    edit.set(dupont, n.attr("Personne", "prenom"), Value::Str("Jean"))
+        .expect("prenom");
+    drop(edit);
+    assert!(holds_on(&document, &starts, moreau));
+    assert!(!holds_on(&document, &starts, dupont));
+}
+
+const IN_SITUATION: &str = r#"{ "_type_": "In", "path": "situation", "values": [{ "value": "MARIE" }, { "value": "PACSE" }] }"#;
+
+/// Scenarios "Valeur parmi lue" and "Valeurs d'un In en textes refusées".
+#[test]
+fn in_read() {
+    assert_eq!(
+        parse(IN_SITUATION).expect("in"),
+        ConditionDef::In(InDef {
+            path: s("situation"),
+            values: vec![
+                InValueDef { value: s("MARIE") },
+                InValueDef { value: s("PACSE") },
+            ],
+        })
+    );
+    assert!(
+        parse(r#"{ "_type_": "In", "path": "situation", "values": ["MARIE", "PACSE"] }"#).is_err()
+    );
+}
+
+/// Scenarios "Valeur parmi des décimaux" and "Valeur parmi une liste vide", and the other types
+/// that an `In` refuses or accepts.
+#[test]
+fn in_checked() {
+    let kinds =
+        person_kinds(r#"{ "_type_": "In", "path": "taille", "values": [{ "value": "1.80" }] }"#);
+    assert_eq!(
+        kinds,
+        vec![ConditionErrorKind::InNotAllowed { path: s("taille") }]
+    );
+    let message = kinds[0].to_string();
+    assert!(
+        message.contains("`In`") && message.contains("taille"),
+        "{message}"
+    );
+    assert_eq!(
+        person_kinds(
+            r#"{ "_type_": "In", "path": "contact_autorise", "values": [{ "value": "true" }] }"#
+        ),
+        vec![ConditionErrorKind::InNotAllowed {
+            path: s("contact_autorise")
+        }]
+    );
+    let kinds = person_kinds(r#"{ "_type_": "In", "path": "situation", "values": [] }"#);
+    assert_eq!(kinds, vec![ConditionErrorKind::EmptyList { kind: s("In") }]);
+    assert!(kinds[0].to_string().contains("`In`"));
+    let model = model();
+    for json in [
+        IN_SITUATION,
+        r#"{ "_type_": "In", "path": "nom", "values": [{ "value": "Dupont" }] }"#,
+        r#"{ "_type_": "In", "path": "nombre_enfants", "values": [{ "value": "1" }, { "value": "2" }] }"#,
+        r#"{ "_type_": "In", "path": "date_naissance", "values": [{ "value": "1985-03-12" }] }"#,
+    ] {
+        assert!(check(&model, "Personne", json).is_ok(), "{json}");
+    }
+}
+
+/// Scenario "Valeur illisible dans une liste": the error is located in the faulty value.
+#[test]
+fn unreadable_value_in_a_list() {
+    let errors = check(
+        &model(),
+        "Personne",
+        r#"{ "_type_": "In", "path": "nombre_enfants", "values": [{ "value": "1" }, { "value": "deux" }] }"#,
+    )
+    .expect_err("unreadable");
+    assert_eq!(
+        errors,
+        vec![ConditionError {
+            location: s("when.values[1]"),
+            kind: ConditionErrorKind::InvalidValue {
+                path: s("nombre_enfants"),
+                value: s("deux"),
+            },
+        }]
+    );
+}
+
+/// Scenario "Valeur parmi des littéraux", with the working copy of a form.
+#[test]
+fn in_literals() {
+    let (mut document, n, dupont, moreau) = directory();
+    let condition = person_condition(&n, IN_SITUATION);
+    // Moreau has no situation.
+    assert!(holds_on(&document, &condition, dupont));
+    assert!(!holds_on(&document, &condition, moreau));
+    let situation = n.attr("Personne", "situation");
+    // `CELIBATAIRE` is the first literal.
+    document
+        .edit()
+        .set(moreau, situation, Value::Enum(0))
+        .expect("situation");
+    assert!(!holds_on(&document, &condition, moreau));
+    let values = [(situation, OwnedValue::Enum(2))];
+    let edits = Edits {
+        values: &values,
+        links: &[],
+    };
+    assert!(holds(&condition, document.store(), moreau, &edits));
+}
+
+/// Scenario "Attribut et type désignés par un chemin".
+#[test]
+fn attribute_resolved() {
+    use crate::metamodel::AttrType;
+    let model = model();
+    let personne = model.class_id("Personne").expect("Personne");
+    let situation = resolve_attribute(&model, personne, "situation").expect("situation");
+    assert_eq!(
+        situation.attribute,
+        attribute_of(&model, "Personne", "situation")
+    );
+    assert!(situation.references.is_empty());
+    let AttrType::Enum(literals) = situation.attr_type else {
+        panic!("{situation:?}");
+    };
+    assert_eq!(model.enum_type(literals).name(), "SituationFamiliale");
+    assert_eq!(
+        resolve_attribute(&model, personne, "notes")
+            .expect("notes")
+            .attr_type,
+        AttrType::String
+    );
+    let class = model.class_id("Class").expect("Class");
+    let abstract_super = resolve_attribute(&model, class, "superClass.abstract").expect("abstract");
+    assert_eq!(
+        abstract_super.references,
+        [reference_of(&model, "Class", "superClass")]
+    );
+    assert_eq!(
+        abstract_super.attribute,
+        attribute_of(&model, "Class", "abstract")
+    );
+    assert_eq!(abstract_super.attr_type, AttrType::Boolean);
+    assert_eq!(
+        resolve_attribute(&model, class, "attributes.name"),
+        Err(ConditionErrorKind::ListInPath {
+            path: s("attributes.name"),
+            segment: s("attributes"),
+        })
+    );
 }

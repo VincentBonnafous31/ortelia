@@ -108,7 +108,7 @@ Le métamodèle (`examples/model-editor/metamodel.model.json`) et le schéma des
 
 #### Scenario: Conditions décrites par le métamodèle
 - **WHEN** le test compare le métamodèle et le schéma pour les conditions d'une contrainte
-- **THEN** chaque genre de condition du schéma (valeur de `_type_`) a la classe de même nom dans le métamodèle, sous-classe de `Condition`, avec exactement ses clés, et l'objet d'une liste `among` a la classe `Among`
+- **THEN** chaque genre de condition du schéma (valeur de `_type_`) a la classe de même nom dans le métamodèle, sous-classe de `Condition`, avec exactement ses clés, l'objet d'une liste `among` a la classe `Among`, et l'objet d'une liste `values` la classe `InValue`
 
 ### Requirement: Lecture seule et contenance dans les schémas
 Le schéma de `app.json` SHALL décrire la clé facultative `readOnly` d'une source, un booléen. Le schéma des fichiers de modèle SHALL décrire la clé facultative `containment` d'une référence, un booléen, et MUST NOT décrire de clé `refersTo` pour un attribut.

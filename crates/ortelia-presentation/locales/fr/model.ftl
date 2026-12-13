@@ -59,6 +59,9 @@ model-identifier-not-text = `{ $reference }` : l'identifiant `{ $target }.{ $att
 model-invalid-pattern = type dérivé `{ $data_type }` : `{ $pattern }` n'est pas une expression régulière valide
 model-constraint = classe `{ $class }` : contrainte `{ $constraint }` : condition `{ $location }` : { $detail }
 model-duplicate-constraint = classe `{ $class }` : deux contraintes s'appellent `{ $constraint }`
+model-reserved-package = le package `{ $name }` est réservé au métamodèle intégré à Ortelia
+model-unknown-builtin = `{ $name }` ne désigne aucun modèle intégré à Ortelia
+model-builtin-twice = cité deux fois
 model-too-large = trop { $what ->
         [classes] de classes
         [enums] d'énumérés
@@ -75,9 +78,10 @@ condition-not-an-attribute = `{ $path }` n'est pas un attribut
 condition-containment-not-set = `{ $path }` est une référence de contenance : `IsSet` teste un attribut ou une référence non contenante
 condition-not-a-single-reference = `{ $path }` n'est pas une référence simple
 condition-invalid-value = `{ $value }` n'est pas une valeur du type de `{ $path }`
-condition-unordered-comparison = `{ $op }` compare `{ $path }`, qui n'est ni un entier, ni un décimal, ni une date, ni une date et heure
+condition-operator-not-allowed = `{ $op }` ne peut pas comparer `{ $path }` : son type ne le permet pas
+condition-in-not-allowed = `In` ne peut pas tester `{ $path }` : seul un texte, un entier, une date ou un énuméré le peut
 condition-different-types = `{ $path }` et `{ $other }` ne sont pas du même type
-condition-empty-list = `{ $kind }` n'a aucune condition
+condition-empty-list = `{ $kind }` a une liste vide
 condition-unknown-class = la classe `{ $class }` n'est pas dans le modèle
 condition-unknown-sibling = `{ $name }` n'est pas une référence de contenance qui peut tenir les voisins de l'objet
 condition-cycle-impossible = suivre `{ $path }` ne peut jamais ramener à l'objet : sa classe cible n'est liée à celle de la condition par aucun héritage

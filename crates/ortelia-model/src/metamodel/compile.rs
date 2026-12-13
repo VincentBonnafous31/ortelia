@@ -1,8 +1,17 @@
-//! Compilation of model files into a [`Model`], in four passes:
-//! 1. index the classes, enums and data types by name;
+//! Compilation of model files into a [`Model`], in passes:
+//! 1. index the classes, enums and data types by name, and check every data type;
 //! 2. resolve the super classes and compute each chain of ancestors;
 //! 3. build the layout of each class, ancestors first, resolving the types on the way;
-//! 4. record which classes have subclasses.
+//! 4. assemble the classes, record which ones have subclasses, check the non-containment
+//!    references and the enums;
+//! 5. check the constraints against the compiled model;
+//! 6. read the default values.
+//!
+//! The compilation is tolerant: an error is recorded with its site and the faulty element is left
+//! out (an attribute of an unknown type, a super class not found, a constraint whose condition
+//! does not check…), and the compilation goes on, as a Java compiler reports every diagnostic to
+//! its listener. It gives every error and a partial model, which serves the analysis of a model
+//! edited as data, never to run an application ([`Model::load`] refuses a model with an error).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -12,9 +21,90 @@ use super::{
     AttrId, AttrType, Attribute, BASE_TYPES, Class, ClassId, Constraint, EnumId, EnumType, Facets,
     Model, ModelError, RefId, Reference,
 };
-use crate::condition::{CheckedCondition, Target, check_condition};
+use crate::condition::{
+    CheckedCondition, ConditionDef, ConditionErrorKind, Target, check_condition,
+};
 use crate::validation::{Feature, facet_problems};
 use crate::value::{OwnedValue, parse_storable};
+
+/// Where a declaration (class, enum, data type) is in the files: its file, the indices of the
+/// packages from the file down to the one that declares it, and its index in the list of that
+/// package.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DeclPath {
+    pub file: usize,
+    pub packages: Vec<usize>,
+    pub index: usize,
+}
+
+/// The list of a class that holds a feature.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FeatureList {
+    Attributes,
+    References,
+}
+
+/// The declaration a compilation error is about, by its position in the files rather than by
+/// its name: two declarations of the same name are precisely an error, and the position tells
+/// the second one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Site {
+    /// No declaration in particular (a model too large).
+    Model,
+    Class(DeclPath),
+    /// The feature at `index` of the list `list` of the class, as the file declares it.
+    Feature {
+        class: DeclPath,
+        list: FeatureList,
+        index: usize,
+    },
+    Enum(DeclPath),
+    Literal {
+        enumeration: DeclPath,
+        index: usize,
+    },
+    DataType(DeclPath),
+    Constraint {
+        class: DeclPath,
+        index: usize,
+    },
+    /// A condition of the constraint `constraint` of the class, at `location`
+    /// (`condition.conditions[1]`, see [`location_steps`]).
+    Condition {
+        class: DeclPath,
+        constraint: usize,
+        location: String,
+    },
+}
+
+impl Site {
+    /// The index of the file of the declaration; `None` for the whole model.
+    pub fn file(&self) -> Option<usize> {
+        match self {
+            Site::Model => None,
+            Site::Class(path) | Site::Enum(path) | Site::DataType(path) => Some(path.file),
+            Site::Feature { class, .. }
+            | Site::Constraint { class, .. }
+            | Site::Condition { class, .. } => Some(class.file),
+            Site::Literal { enumeration, .. } => Some(enumeration.file),
+        }
+    }
+}
+
+/// A compilation error: the declaration in cause, the key of the file in cause (`name`, `type`,
+/// `superClass`, `upperBound`, `path`…), and what is wrong.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CompileError {
+    pub site: Site,
+    pub key: Option<&'static str>,
+    pub error: ModelError,
+}
+
+/// What the compilation gives: the partial model, and every error (none: the model is whole).
+pub(crate) struct Compiled {
+    pub model: Model,
+    pub errors: Vec<CompileError>,
+}
 
 /// What a type name designates, before data types are reduced to their base type.
 #[derive(Clone, Copy)]
@@ -25,55 +115,45 @@ enum TypeEntry {
     Data(usize),
 }
 
-/// A compilation error, with the index of the file that declares the class, enum or data type
-/// in cause (`None` for an error about the whole model, such as [`ModelError::TooLarge`]).
-#[derive(Debug)]
-pub(super) struct Located {
-    pub file: Option<usize>,
-    pub error: ModelError,
-}
-
-impl Located {
-    fn at(file: usize, error: ModelError) -> Located {
-        Located {
-            file: Some(file),
-            error,
-        }
-    }
-}
-
-/// An error without a file: lets `?` convert the errors of [`small`].
-impl From<ModelError> for Located {
-    fn from(error: ModelError) -> Located {
-        Located { file: None, error }
-    }
-}
-
-/// The declarations of all the files, flattened (nested packages included), each with the index
-/// of its file in a parallel vector.
+/// The declarations of all the files, flattened (nested packages included), each with its
+/// position in a parallel vector.
 #[derive(Default)]
 struct Declarations<'f> {
     classes: Vec<&'f ClassDef>,
-    class_files: Vec<usize>,
+    class_paths: Vec<DeclPath>,
+    /// Parallel to `classes`: `true` for a class of the metamodel built into Ortelia.
+    class_builtin: Vec<bool>,
     enums: Vec<&'f EnumDef>,
-    enum_files: Vec<usize>,
+    enum_paths: Vec<DeclPath>,
     data_types: Vec<&'f DataTypeDef>,
-    data_type_files: Vec<usize>,
+    data_type_paths: Vec<DeclPath>,
 }
 
 impl<'f> Declarations<'f> {
-    fn collect(&mut self, package: &'f PackageDef, file: usize) {
-        self.classes.extend(&package.classes);
-        self.class_files
-            .extend(std::iter::repeat_n(file, package.classes.len()));
-        self.enums.extend(&package.enums);
-        self.enum_files
-            .extend(std::iter::repeat_n(file, package.enums.len()));
-        self.data_types.extend(&package.data_types);
-        self.data_type_files
-            .extend(std::iter::repeat_n(file, package.data_types.len()));
-        for nested in &package.packages {
-            self.collect(nested, file);
+    /// Collects the declarations of `package`, whose position is `packages` in `file`.
+    fn collect(&mut self, package: &'f PackageDef, file: usize, packages: &[usize], builtin: bool) {
+        let path = |index| DeclPath {
+            file,
+            packages: packages.to_vec(),
+            index,
+        };
+        for (index, class) in package.classes.iter().enumerate() {
+            self.classes.push(class);
+            self.class_paths.push(path(index));
+            self.class_builtin.push(builtin);
+        }
+        for (index, e) in package.enums.iter().enumerate() {
+            self.enums.push(e);
+            self.enum_paths.push(path(index));
+        }
+        for (index, d) in package.data_types.iter().enumerate() {
+            self.data_types.push(d);
+            self.data_type_paths.push(path(index));
+        }
+        for (index, nested) in package.packages.iter().enumerate() {
+            let mut inner = packages.to_vec();
+            inner.push(index);
+            self.collect(nested, file, &inner, builtin);
         }
     }
 }
@@ -85,9 +165,25 @@ struct Layout {
     references: Vec<Reference>,
 }
 
+/// What became of the features a class declares, indexed like its lists in the file: the
+/// identifier of each one compiled, `None` for one left out.
+#[derive(Default)]
+struct Own {
+    attributes: Vec<Option<AttrId>>,
+    references: Vec<Option<RefId>>,
+}
+
 /// A type name resolved: how its values are stored, and the facets of its data type, if it is
 /// one that declares facets.
 type ResolvedType = (AttrType, Option<Arc<Facets>>);
+
+/// A type name looked up.
+enum Resolution {
+    Type(ResolvedType),
+    /// A data type whose base type is not one: its error is reported once, on the data type.
+    Faulty,
+    Unknown,
+}
 
 /// What pass 3 needs to lay out a class.
 struct Context<'d, 'f> {
@@ -95,68 +191,118 @@ struct Context<'d, 'f> {
     class_by_name: &'d HashMap<String, ClassId>,
     types: &'d HashMap<&'f str, TypeEntry>,
     /// Indexed like the data types: the base type of each one and its facets, resolved in
-    /// pass 1, shared by the attributes of that type.
-    data_types: &'d [ResolvedType],
+    /// pass 1, shared by the attributes of that type; `None` for a faulty one.
+    data_types: &'d [Option<ResolvedType>],
 }
 
-pub(super) fn compile(files: &[ModelFile]) -> Result<Model, Located> {
+/// Records an error of `site`, about its key `key`.
+fn report(errors: &mut Vec<CompileError>, site: &Site, key: &'static str, error: ModelError) {
+    errors.push(CompileError {
+        site: site.clone(),
+        key: Some(key),
+        error,
+    });
+}
+
+/// The identifier of the class at `index`, checked to fit by [`compile`].
+fn class_id(index: usize) -> ClassId {
+    ClassId(u16::try_from(index).expect("number of classes checked"))
+}
+
+/// The largest number of classes or enums that the `u16` identifiers can number.
+const MAX_DECLARATIONS: usize = u16::MAX as usize + 1;
+
+/// Compiles `files`; `builtin[i]` is `true` if file `i` is the metamodel built into Ortelia
+/// (missing: `false`).
+pub(crate) fn compile(files: &[ModelFile], builtin: &[bool]) -> Compiled {
     let mut decls = Declarations::default();
     for (file, model_file) in files.iter().enumerate() {
-        for package in &model_file.packages {
-            decls.collect(package, file);
+        let is_builtin = builtin.get(file).copied().unwrap_or(false);
+        for (index, package) in model_file.packages.iter().enumerate() {
+            decls.collect(package, file, &[index], is_builtin);
+        }
+    }
+    let mut errors = Vec::new();
+    // A model too large stops the compilation: its identifiers would not fit.
+    for (count, what) in [
+        (decls.classes.len(), "classes"),
+        (decls.enums.len(), "enums"),
+    ] {
+        if count > MAX_DECLARATIONS {
+            errors.push(CompileError {
+                site: Site::Model,
+                key: None,
+                error: ModelError::TooLarge { what },
+            });
+            return Compiled {
+                model: Model::default(),
+                errors,
+            };
         }
     }
 
-    // Pass 1: names. A duplicate is reported in the file of its second declaration.
+    // Pass 1: names. A duplicate is reported on its second declaration; the name designates the
+    // first one.
     let mut class_by_name = HashMap::new();
     for (index, class) in decls.classes.iter().enumerate() {
-        let id = ClassId(small(index, "classes")?);
-        if class_by_name.insert(class.name.clone(), id).is_some() {
-            let error = ModelError::DuplicateClass {
-                name: class.name.clone(),
-            };
-            return Err(Located::at(decls.class_files[index], error));
+        if class_by_name.contains_key(&class.name) {
+            let site = Site::Class(decls.class_paths[index].clone());
+            let name = class.name.clone();
+            report(
+                &mut errors,
+                &site,
+                "name",
+                ModelError::DuplicateClass { name },
+            );
+        } else {
+            class_by_name.insert(class.name.clone(), class_id(index));
         }
     }
     let mut types: HashMap<&str, TypeEntry> = HashMap::new();
     for (name, base) in BASE_TYPES {
         types.insert(name, TypeEntry::Base(base));
     }
-    for (index, e) in decls.enums.iter().enumerate() {
-        let entry = TypeEntry::Enum(EnumId(small(index, "enums")?));
-        if types.insert(&e.name, entry).is_some() {
-            let error = ModelError::DuplicateType {
-                name: e.name.clone(),
-            };
-            return Err(Located::at(decls.enum_files[index], error));
-        }
-    }
-    for (index, d) in decls.data_types.iter().enumerate() {
-        if types.insert(&d.name, TypeEntry::Data(index)).is_some() {
-            let error = ModelError::DuplicateType {
-                name: d.name.clone(),
-            };
-            return Err(Located::at(decls.data_type_files[index], error));
+    let enum_entries = decls.enums.iter().enumerate().map(|(index, e)| {
+        let id = EnumId(u16::try_from(index).expect("number of enums checked"));
+        let site = Site::Enum(decls.enum_paths[index].clone());
+        (e.name.as_str(), TypeEntry::Enum(id), site)
+    });
+    let data_entries = decls.data_types.iter().enumerate().map(|(index, d)| {
+        let site = Site::DataType(decls.data_type_paths[index].clone());
+        (d.name.as_str(), TypeEntry::Data(index), site)
+    });
+    for (name, entry, site) in enum_entries.chain(data_entries) {
+        if types.contains_key(name) {
+            let name = name.to_owned();
+            report(
+                &mut errors,
+                &site,
+                "name",
+                ModelError::DuplicateType { name },
+            );
+        } else {
+            types.insert(name, entry);
         }
     }
     // Every data type, used or not: its pattern, compiled once, and its base type, which must be
     // a base type (no chain of data types, no enum).
     let mut data_types = Vec::with_capacity(decls.data_types.len());
     for (index, d) in decls.data_types.iter().enumerate() {
-        let file = decls.data_type_files[index];
-        let pattern = match &d.pattern {
-            None => None,
-            Some(pattern) => match regex::Regex::new(pattern) {
+        let site = Site::DataType(decls.data_type_paths[index].clone());
+        let pattern = d
+            .pattern
+            .as_ref()
+            .and_then(|pattern| match regex::Regex::new(pattern) {
                 Ok(regex) => Some(regex),
                 Err(_) => {
                     let error = ModelError::InvalidPattern {
                         data_type: d.name.clone(),
                         pattern: pattern.clone(),
                     };
-                    return Err(Located::at(file, error));
+                    report(&mut errors, &site, "pattern", error);
+                    None
                 }
-            },
-        };
+            });
         let facets = Facets {
             pattern,
             min: d.min,
@@ -164,38 +310,60 @@ pub(super) fn compile(files: &[ModelFile]) -> Result<Model, Located> {
             min_length: d.min_length,
             max_length: d.max_length,
         };
-        let Some(TypeEntry::Base(base)) = types.get(d.base_type.as_str()) else {
-            let error = ModelError::DataTypeBase {
-                name: d.name.clone(),
-                base_type: d.base_type.clone(),
-            };
-            return Err(Located::at(file, error));
+        let resolved = match types.get(d.base_type.as_str()) {
+            Some(TypeEntry::Base(base)) => {
+                Some((*base, (!facets.is_empty()).then(|| Arc::new(facets))))
+            }
+            _ => {
+                let error = ModelError::DataTypeBase {
+                    name: d.name.clone(),
+                    base_type: d.base_type.clone(),
+                };
+                report(&mut errors, &site, "baseType", error);
+                None
+            }
         };
-        data_types.push((*base, (!facets.is_empty()).then(|| Arc::new(facets))));
+        data_types.push(resolved);
     }
 
-    // Pass 2: super classes and chains of ancestors.
+    // Pass 2: super classes and chains of ancestors. An unknown super class is ignored; the
+    // classes of a cycle lose theirs.
     let mut super_of = Vec::with_capacity(decls.classes.len());
     for (index, class) in decls.classes.iter().enumerate() {
-        let super_class = match &class.super_class {
-            None => None,
-            Some(name) => match class_by_name.get(name) {
-                Some(id) => Some(*id),
-                None => {
-                    let error = ModelError::UnknownSuperClass {
-                        class: class.name.clone(),
-                        super_class: name.clone(),
-                    };
-                    return Err(Located::at(decls.class_files[index], error));
-                }
-            },
-        };
+        let super_class = class.super_class.as_ref().and_then(|name| {
+            let found = class_by_name.get(name).copied();
+            if found.is_none() {
+                let site = Site::Class(decls.class_paths[index].clone());
+                let error = ModelError::UnknownSuperClass {
+                    class: class.name.clone(),
+                    super_class: name.clone(),
+                };
+                report(&mut errors, &site, "superClass", error);
+            }
+            found
+        });
         super_of.push(super_class);
     }
     let mut displays = Vec::with_capacity(decls.classes.len());
     for index in 0..decls.classes.len() {
-        let display = display_of(index, &super_of, &decls.classes)
-            .map_err(|error| Located::at(decls.class_files[index], error))?;
+        // A class whose chain goes through a cycle meets it here first: the cycle is broken, and
+        // the chain computed again. The chains computed before do not go through it.
+        let display = loop {
+            match display_of(index, &super_of) {
+                Ok(display) => break display,
+                Err(cycle) => {
+                    let name = |id: &ClassId| decls.classes[id.index()].name.clone();
+                    let mut names: Vec<String> = cycle.iter().map(name).collect();
+                    names.push(name(&cycle[0]));
+                    let site = Site::Class(decls.class_paths[cycle[0].index()].clone());
+                    let error = ModelError::InheritanceCycle { classes: names };
+                    report(&mut errors, &site, "superClass", error);
+                    for class in &cycle {
+                        super_of[class.index()] = None;
+                    }
+                }
+            }
+        };
         displays.push(display);
     }
 
@@ -203,6 +371,7 @@ pub(super) fn compile(files: &[ModelFile]) -> Result<Model, Located> {
     let mut order: Vec<usize> = (0..decls.classes.len()).collect();
     order.sort_by_key(|&index| displays[index].len());
     let mut layouts: Vec<Option<Layout>> = vec![None; decls.classes.len()];
+    let mut owns: Vec<Own> = (0..decls.classes.len()).map(|_| Own::default()).collect();
     let context = Context {
         decls: &decls,
         class_by_name: &class_by_name,
@@ -216,7 +385,9 @@ pub(super) fn compile(files: &[ModelFile]) -> Result<Model, Located> {
                 .expect("parent laid out first"),
             None => Layout::default(),
         };
-        layouts[index] = Some(context.lay_out(index, inherited)?);
+        let (layout, own) = context.lay_out(index, inherited, &mut errors);
+        layouts[index] = Some(layout);
+        owns[index] = own;
     }
 
     // Pass 4: assemble the classes, and record which ones have subclasses.
@@ -231,21 +402,11 @@ pub(super) fn compile(files: &[ModelFile]) -> Result<Model, Located> {
             .filter(|a| a.required)
             .map(|a| a.id)
             .collect();
-        // At most one identifier attribute, declared or inherited.
-        let mut identifiers = attributes.iter().filter(|a| a.identifier);
-        let identifier = identifiers.next();
-        if let (Some(first), Some(second)) = (identifier, identifiers.next()) {
-            let error = ModelError::DuplicateIdentifier {
-                class: def.name.clone(),
-                first: first.name.clone(),
-                second: second.name.clone(),
-            };
-            return Err(Located::at(decls.class_files[index], error));
-        }
-        let identifier = identifier.map(|a| a.id);
+        // At most one identifier attribute: a second one lost its role in pass 3.
+        let identifier = attributes.iter().find(|a| a.identifier).map(|a| a.id);
         classes.push(Class {
             name: def.name.clone(),
-            id: ClassId(small(index, "classes")?),
+            id: class_id(index),
             is_abstract: def.is_abstract,
             display: displays[index].clone(),
             has_subclasses: false,
@@ -258,22 +419,28 @@ pub(super) fn compile(files: &[ModelFile]) -> Result<Model, Located> {
     for parent in super_of.iter().flatten() {
         classes[parent.index()].has_subclasses = true;
     }
-    let designable = check_links(&classes, &decls)?;
+    let designable = check_links(&classes, &decls, &owns, &mut errors);
     let has_links = classes
         .iter()
         .any(|c| c.references.iter().any(|r| !r.containment));
 
     let mut enums = Vec::with_capacity(decls.enums.len());
     for (index, e) in decls.enums.iter().enumerate() {
-        let literals: Vec<String> = e.literals.iter().map(|l| l.name.clone()).collect();
-        // Enums are short: a quadratic search for a duplicate costs nothing.
-        for (position, literal) in literals.iter().enumerate() {
-            if literals[..position].contains(literal) {
+        let mut literals: Vec<String> = Vec::with_capacity(e.literals.len());
+        for (position, literal) in e.literals.iter().enumerate() {
+            // Enums are short: a quadratic search for a duplicate costs nothing.
+            if literals.contains(&literal.name) {
+                let site = Site::Literal {
+                    enumeration: decls.enum_paths[index].clone(),
+                    index: position,
+                };
                 let error = ModelError::DuplicateLiteral {
                     enum_name: e.name.clone(),
-                    literal: literal.clone(),
+                    literal: literal.name.clone(),
                 };
-                return Err(Located::at(decls.enum_files[index], error));
+                report(&mut errors, &site, "name", error);
+            } else {
+                literals.push(literal.name.clone());
             }
         }
         enums.push(EnumType {
@@ -290,30 +457,33 @@ pub(super) fn compile(files: &[ModelFile]) -> Result<Model, Located> {
         designable,
         has_links,
         defaults: HashMap::new(),
+        builtin: decls.class_builtin.clone(),
+        model_walk: std::sync::OnceLock::new(),
     };
     // Pass 5: the constraints, checked against the compiled model, which resolves their paths.
-    compile_constraints(&mut model, &decls)?;
+    compile_constraints(&mut model, &decls, &mut errors);
     // Pass 6: the default values, read against the compiled model, which knows the literals of
     // an enum declared after the class that uses it.
-    compile_defaults(&mut model, &decls)?;
-    Ok(model)
+    compile_defaults(&mut model, &decls, &owns, &mut errors);
+    Compiled { model, errors }
 }
 
-/// Reads the default value of every attribute that declares one, in the canonical form of the
-/// data files, and checks it against the facets of its data type. An error is located in the
-/// file of the class.
-fn compile_defaults(model: &mut Model, decls: &Declarations<'_>) -> Result<(), Located> {
+/// Reads the default value of every attribute compiled that declares one, in the canonical form
+/// of the data files, and checks it against the facets of its data type. A faulty one is
+/// ignored.
+fn compile_defaults(
+    model: &mut Model,
+    decls: &Declarations<'_>,
+    owns: &[Own],
+    errors: &mut Vec<CompileError>,
+) {
     let mut defaults = HashMap::new();
     for (index, def) in decls.classes.iter().enumerate() {
-        let class = &model.classes[index];
-        for attr in &def.attributes {
-            let Some(text) = &attr.default_value else {
+        for (position, attr) in def.attributes.iter().enumerate() {
+            let (Some(text), Some(id)) = (&attr.default_value, owns[index].attributes[position])
+            else {
                 continue;
             };
-            // The attribute declared by this class: a name is unique in a layout.
-            let id = class
-                .attribute(&attr.name)
-                .expect("a declared attribute is in the layout of its class");
             let attribute = model.attribute(id);
             let value = parse_storable(model, attribute.attr_type(), text).filter(|value| {
                 attribute
@@ -321,26 +491,34 @@ fn compile_defaults(model: &mut Model, decls: &Declarations<'_>) -> Result<(), L
                     .is_none_or(|facets| facet_problems(facets, value).is_empty())
             });
             let Some(value) = value else {
-                return Err(Located::at(
-                    decls.class_files[index],
-                    ModelError::InvalidDefaultValue {
-                        class: def.name.clone(),
-                        attribute: attr.name.clone(),
-                        value: text.as_str().into(),
-                        type_name: attr.type_name.as_str().into(),
-                    },
-                ));
+                let site = Site::Feature {
+                    class: decls.class_paths[index].clone(),
+                    list: FeatureList::Attributes,
+                    index: position,
+                };
+                let error = ModelError::InvalidDefaultValue {
+                    class: def.name.clone(),
+                    attribute: attr.name.clone(),
+                    value: text.as_str().into(),
+                    type_name: attr.type_name.as_str().into(),
+                };
+                report(errors, &site, "defaultValue", error);
+                continue;
             };
             defaults.insert(attribute.id(), OwnedValue::from(value));
         }
     }
     model.defaults = defaults;
-    Ok(())
 }
 
 /// Checks the constraints of every class against it, and prepares the list of those that apply
-/// to each class, inherited ones first. An error is located in the file of the class.
-fn compile_constraints(model: &mut Model, decls: &Declarations<'_>) -> Result<(), Located> {
+/// to each class, inherited ones first. A faulty constraint is left out, with one error per
+/// error of its condition.
+fn compile_constraints(
+    model: &mut Model,
+    decls: &Declarations<'_>,
+    errors: &mut Vec<CompileError>,
+) {
     let mut constraints: Vec<Constraint> = Vec::new();
     let mut constraints_of: Vec<Vec<usize>> = vec![Vec::new(); decls.classes.len()];
     // Super classes before their subclasses, whose lists start with those of their parent.
@@ -350,34 +528,55 @@ fn compile_constraints(model: &mut Model, decls: &Declarations<'_>) -> Result<()
         let class = &model.classes[index];
         let id = class.id;
         let def = decls.classes[index];
-        let fail = |error| Err(Located::at(decls.class_files[index], error));
+        let path = &decls.class_paths[index];
         let mut applying = match class.super_class() {
             Some(parent) => constraints_of[parent.index()].clone(),
             None => Vec::new(),
         };
-        for constraint in &def.constraints {
+        for (position, constraint) in def.constraints.iter().enumerate() {
             let duplicate = applying
                 .iter()
                 .any(|&other| constraints[other].name == constraint.name);
             if duplicate {
-                return fail(ModelError::DuplicateConstraint {
+                let site = Site::Constraint {
+                    class: path.clone(),
+                    index: position,
+                };
+                let error = ModelError::DuplicateConstraint {
                     class: def.name.clone(),
                     constraint: constraint.name.clone(),
-                });
+                };
+                report(errors, &site, "name", error);
+                continue;
             }
-            let mut errors = Vec::new();
-            let condition =
-                check_condition(model, id, &constraint.condition, "condition", &mut errors);
-            let Some(condition) = condition.filter(|_| errors.is_empty()) else {
-                let error = errors
-                    .into_iter()
-                    .next()
-                    .expect("an error without a condition");
-                return fail(ModelError::Constraint {
+            let mut condition_errors = Vec::new();
+            let condition = check_condition(
+                model,
+                id,
+                &constraint.condition,
+                "condition",
+                &mut condition_errors,
+            );
+            let condition = condition.filter(|_| condition_errors.is_empty());
+            for error in condition_errors {
+                let key = condition_key(
+                    &error.kind,
+                    condition_at(&constraint.condition, &error.location),
+                );
+                let site = Site::Condition {
+                    class: path.clone(),
+                    constraint: position,
+                    location: error.location.clone(),
+                };
+                let error = ModelError::Constraint {
                     class: def.name.clone(),
                     constraint: constraint.name.clone(),
                     error: Box::new(error),
-                });
+                };
+                report(errors, &site, key, error);
+            }
+            let Some(condition) = condition else {
+                continue;
             };
             let features = constraint_features(class, &condition);
             applying.push(constraints.len());
@@ -395,7 +594,72 @@ fn compile_constraints(model: &mut Model, decls: &Declarations<'_>) -> Result<()
     }
     model.constraints = constraints;
     model.constraints_of = constraints_of;
-    Ok(())
+}
+
+/// The steps of the location of a condition in its constraint (`condition.conditions[1]`): the
+/// name of each reference followed, with the index of the element in a list (`conditions`), from
+/// the `condition` of the constraint down. `None` for a text of another form.
+pub(crate) fn location_steps(location: &str) -> Option<Vec<(&str, Option<usize>)>> {
+    location
+        .split('.')
+        .map(|segment| match segment.split_once('[') {
+            None => Some((segment, None)),
+            Some((name, rest)) => {
+                let index = rest.strip_suffix(']')?.parse().ok()?;
+                Some((name, Some(index)))
+            }
+        })
+        .collect()
+}
+
+/// The condition at `location` in the condition `root` of a constraint: the first step is the
+/// `condition` of the constraint itself, the others go down the `conditions` of an `And` or an
+/// `Or` and the `condition` of a `Not`.
+fn condition_at<'c>(root: &'c ConditionDef, location: &str) -> Option<&'c ConditionDef> {
+    let steps = location_steps(location)?;
+    let mut current = root;
+    for step in steps.get(1..)? {
+        current = match (current, *step) {
+            (ConditionDef::And(list) | ConditionDef::Or(list), ("conditions", Some(index))) => {
+                list.conditions.get(index)?
+            }
+            (ConditionDef::Not(not), ("condition", None)) => &not.condition,
+            _ => return None,
+        };
+    }
+    Some(current)
+}
+
+/// The key of the faulty condition `def` that an error of kind `kind` is about: its path (or
+/// `other`, the second path of a `CompareAttributes`), its value (that of a value of an `In`,
+/// located in it), its operator, its class, its conditions, its values or its `among`.
+fn condition_key(kind: &ConditionErrorKind, def: Option<&ConditionDef>) -> &'static str {
+    match kind {
+        ConditionErrorKind::InvalidValue { .. } => "value",
+        ConditionErrorKind::OperatorNotAllowed { .. } => "op",
+        ConditionErrorKind::UnknownClass { .. } => "class",
+        ConditionErrorKind::EmptyList { .. } => match def {
+            Some(ConditionDef::In(_)) => "values",
+            _ => "conditions",
+        },
+        ConditionErrorKind::UnknownSibling { .. } => "among",
+        ConditionErrorKind::DifferentTypes { .. } => "other",
+        ConditionErrorKind::UnknownSegment { path, .. }
+        | ConditionErrorKind::ListInPath { path, .. }
+        | ConditionErrorKind::AttributeInPath { path, .. }
+        | ConditionErrorKind::NotAnAttribute { path }
+        | ConditionErrorKind::InNotAllowed { path }
+        | ConditionErrorKind::ContainmentNotSet { path }
+        | ConditionErrorKind::NotASingleReference { path }
+        | ConditionErrorKind::CycleImpossible { path } => match def {
+            Some(ConditionDef::CompareAttributes(compare))
+                if compare.path != *path && compare.other == *path =>
+            {
+                "other"
+            }
+            _ => "path",
+        },
+    }
 }
 
 /// The properties of `class` that `condition` reads on the object: the first segment of each
@@ -412,7 +676,9 @@ fn constraint_features(class: &Class, condition: &CheckedCondition) -> Arc<[Feat
     }
     fn collect(class: &Class, condition: &CheckedCondition, out: &mut Vec<Feature>) {
         match condition {
-            CheckedCondition::Compare { target, .. } | CheckedCondition::IsSet(target) => {
+            CheckedCondition::Compare { target, .. }
+            | CheckedCondition::In { target, .. }
+            | CheckedCondition::IsSet(target) => {
                 out.push(first(target));
             }
             CheckedCondition::CompareAttributes { path, other, .. } => {
@@ -444,17 +710,22 @@ fn constraint_features(class: &Class, condition: &CheckedCondition) -> Arc<[Feat
 
 impl Context<'_, '_> {
     /// Lays out class `index`: the inherited features, then its own, with their types resolved.
-    /// An error is located in the file of the class (the data types are checked in pass 1).
-    fn lay_out(&self, index: usize, inherited: Layout) -> Result<Layout, Located> {
+    /// A faulty feature is reported and left out, or kept with default bounds.
+    fn lay_out(
+        &self,
+        index: usize,
+        inherited: Layout,
+        errors: &mut Vec<CompileError>,
+    ) -> (Layout, Own) {
         let Layout {
             mut attributes,
             mut references,
         } = inherited;
+        let mut own = Own::default();
         let decls = self.decls;
         let def = decls.classes[index];
-        let file = decls.class_files[index];
-        let fail = |error| Err(Located::at(file, error));
-        let id = ClassId(small(index, "classes")?);
+        let path = &decls.class_paths[index];
+        let id = class_id(index);
         let declared_in = |name: &str, attributes: &[Attribute], references: &[Reference]| {
             let owner = attributes
                 .iter()
@@ -468,133 +739,216 @@ impl Context<'_, '_> {
                 })?;
             Some(decls.classes[owner.index()].name.clone())
         };
+        let site = |list, index| Site::Feature {
+            class: path.clone(),
+            list,
+            index,
+        };
 
-        for attr in &def.attributes {
+        for (position, attr) in def.attributes.iter().enumerate() {
+            own.attributes.push(None);
+            let site = site(FeatureList::Attributes, position);
             if let Some(declared_in) = declared_in(&attr.name, &attributes, &references) {
-                return fail(duplicate(&attr.name, def, declared_in));
+                report(
+                    errors,
+                    &site,
+                    "name",
+                    duplicate(&attr.name, def, declared_in),
+                );
+                continue;
             }
             // An attribute holds at most one value, so its lower bound is 0 or 1; an upper bound
-            // other than 1 is valid but not supported yet.
+            // other than 1 is valid but not supported yet. Invalid bounds give way to the
+            // default ones.
+            let mut required = attr.lower_bound == 1;
+            let mut keep = true;
             if !matches!(attr.lower_bound, 0 | 1) || !valid_bounds(0, attr.upper_bound) {
-                return fail(invalid_bounds(
-                    def,
-                    &attr.name,
-                    attr.lower_bound,
-                    attr.upper_bound,
-                ));
-            }
-            if attr.upper_bound != 1 {
-                return fail(ModelError::MultiValuedAttribute {
+                let key = bound_key(attr.lower_bound, 1);
+                let error = invalid_bounds(def, &attr.name, attr.lower_bound, attr.upper_bound);
+                report(errors, &site, key, error);
+                required = false;
+            } else if attr.upper_bound != 1 {
+                let error = ModelError::MultiValuedAttribute {
                     class: def.name.clone(),
                     attribute: attr.name.clone(),
-                });
+                };
+                report(errors, &site, "upperBound", error);
+                keep = false;
             }
-            let Some((attr_type, facets)) = self.resolve_type(&attr.type_name) else {
-                return fail(ModelError::UnknownType {
-                    type_name: attr.type_name.clone(),
-                    class: def.name.clone(),
-                    feature: attr.name.clone(),
-                });
+            let resolved = match self.resolve_type(&attr.type_name) {
+                Resolution::Type(resolved) => Some(resolved),
+                Resolution::Faulty => None,
+                Resolution::Unknown => {
+                    let error = ModelError::UnknownType {
+                        type_name: attr.type_name.clone(),
+                        class: def.name.clone(),
+                        feature: attr.name.clone(),
+                    };
+                    report(errors, &site, "type", error);
+                    None
+                }
             };
-            let position = small(attributes.len(), "attributes")?;
+            let Some((attr_type, facets)) = resolved.filter(|_| keep) else {
+                continue;
+            };
+            let Ok(position_in_layout) = u16::try_from(attributes.len()) else {
+                let error = ModelError::TooLarge { what: "attributes" };
+                report(errors, &site, "name", error);
+                continue;
+            };
+            // At most one identifier attribute, declared or inherited: a second one loses its
+            // role, so that the subclasses do not report it again.
+            let mut identifier = attr.identifier;
+            if identifier && let Some(first) = attributes.iter().find(|a| a.identifier) {
+                let error = ModelError::DuplicateIdentifier {
+                    class: def.name.clone(),
+                    first: first.name.clone(),
+                    second: attr.name.clone(),
+                };
+                report(errors, &site, "identifier", error);
+                identifier = false;
+            }
+            let attr_id = AttrId {
+                owner: id,
+                index: position_in_layout,
+            };
             attributes.push(Attribute {
                 name: attr.name.clone(),
-                id: AttrId {
-                    owner: id,
-                    index: position,
-                },
+                id: attr_id,
                 attr_type,
-                required: attr.lower_bound == 1,
+                required,
                 unit: attr.unit.clone(),
-                identifier: attr.identifier,
+                identifier,
                 facets,
             });
+            own.attributes[position] = Some(attr_id);
         }
 
-        for reference in &def.references {
+        for (position, reference) in def.references.iter().enumerate() {
+            own.references.push(None);
+            let site = site(FeatureList::References, position);
             if let Some(declared_in) = declared_in(&reference.name, &attributes, &references) {
-                return fail(duplicate(&reference.name, def, declared_in));
+                report(
+                    errors,
+                    &site,
+                    "name",
+                    duplicate(&reference.name, def, declared_in),
+                );
+                continue;
             }
-            if !valid_bounds(reference.lower_bound, reference.upper_bound) {
-                return fail(invalid_bounds(
-                    def,
-                    &reference.name,
-                    reference.lower_bound,
-                    reference.upper_bound,
-                ));
+            let (mut lower, mut upper) = (reference.lower_bound, reference.upper_bound);
+            if !valid_bounds(lower, upper) {
+                let key = bound_key(lower, i32::MAX);
+                report(
+                    errors,
+                    &site,
+                    key,
+                    invalid_bounds(def, &reference.name, lower, upper),
+                );
+                (lower, upper) = (0, 1);
             }
             let Some(&target) = self.class_by_name.get(&reference.type_name) else {
-                return fail(ModelError::UnknownType {
+                let error = ModelError::UnknownType {
                     type_name: reference.type_name.clone(),
                     class: def.name.clone(),
                     feature: reference.name.clone(),
-                });
+                };
+                report(errors, &site, "type", error);
+                continue;
             };
-            let position = small(references.len(), "references")?;
+            let Ok(position_in_layout) = u16::try_from(references.len()) else {
+                let error = ModelError::TooLarge { what: "references" };
+                report(errors, &site, "name", error);
+                continue;
+            };
+            let ref_id = RefId {
+                owner: id,
+                index: position_in_layout,
+            };
             references.push(Reference {
                 name: reference.name.clone(),
-                id: RefId {
-                    owner: id,
-                    index: position,
-                },
+                id: ref_id,
                 target,
-                many: reference.upper_bound != 1,
+                many: upper != 1,
                 // -1 (unbounded) does not convert; the bounds were checked above.
-                upper_bound: usize::try_from(reference.upper_bound).ok(),
+                upper_bound: usize::try_from(upper).ok(),
                 // Not negative: the bounds were checked above.
-                lower_bound: usize::try_from(reference.lower_bound).unwrap_or(0),
+                lower_bound: usize::try_from(lower).unwrap_or(0),
                 containment: reference.containment,
                 ordered: reference.ordered,
             });
+            own.references[position] = Some(ref_id);
         }
-        Ok(Layout {
-            attributes,
-            references,
-        })
+        (
+            Layout {
+                attributes,
+                references,
+            },
+            own,
+        )
     }
 
-    /// Resolves a type name to the way its values are stored, with the facets of its data type.
-    /// `None` if the name is unknown.
-    fn resolve_type(&self, name: &str) -> Option<ResolvedType> {
-        match self.types.get(name)? {
-            TypeEntry::Base(base) => Some((*base, None)),
-            TypeEntry::Enum(id) => Some((AttrType::Enum(*id), None)),
-            TypeEntry::Data(index) => Some(self.data_types[*index].clone()),
+    /// Looks up a type name: the way its values are stored, with the facets of its data type.
+    fn resolve_type(&self, name: &str) -> Resolution {
+        match self.types.get(name) {
+            None => Resolution::Unknown,
+            Some(TypeEntry::Base(base)) => Resolution::Type((*base, None)),
+            Some(TypeEntry::Enum(id)) => Resolution::Type((AttrType::Enum(*id), None)),
+            Some(TypeEntry::Data(index)) => match &self.data_types[*index] {
+                Some(resolved) => Resolution::Type(resolved.clone()),
+                None => Resolution::Faulty,
+            },
         }
     }
 }
 
 /// Checks the non-containment references: the target class of each must have an identifier
-/// attribute stored as a text. Returns, indexed by class, `true` for the classes that such a
-/// reference may designate: its target class and the subclasses of it. An error is located in
-/// the file of the class that declares the reference.
-fn check_links(classes: &[Class], decls: &Declarations<'_>) -> Result<Vec<bool>, Located> {
+/// attribute stored as a text. A faulty one is reported and kept. Returns, indexed by class,
+/// `true` for the classes that such a reference may designate: its target class and the
+/// subclasses of it.
+fn check_links(
+    classes: &[Class],
+    decls: &Declarations<'_>,
+    owns: &[Own],
+    errors: &mut Vec<CompileError>,
+) -> Vec<bool> {
     let mut designable = vec![false; classes.len()];
     for class in classes {
-        // Only the references declared by the class: an inherited one is checked once, in the
-        // class that declares it.
-        let declared = class
+        // Only the references declared by the class, at their positions in its declaration
+        // (`None` for one left out): an inherited one is checked once, in the class that
+        // declares it.
+        let declared = owns[class.id.index()]
             .references
             .iter()
-            .filter(|r| !r.containment && r.id.owner == class.id);
-        for reference in declared {
+            .enumerate()
+            .filter_map(|(position, id)| Some((position, &class.references[id.as_ref()?.index()])))
+            .filter(|(_, reference)| !reference.containment);
+        for (position, reference) in declared {
             let target = &classes[reference.target.index()];
-            let fail = |error| Err(Located::at(decls.class_files[class.id.index()], error));
+            let site = Site::Feature {
+                class: decls.class_paths[class.id.index()].clone(),
+                list: FeatureList::References,
+                index: position,
+            };
             let Some(identifier) = target.identifier else {
-                return fail(ModelError::TargetWithoutIdentifier {
+                let error = ModelError::TargetWithoutIdentifier {
                     class: class.name.clone(),
                     reference: reference.name.clone(),
                     target: target.name.clone(),
-                });
+                };
+                report(errors, &site, "type", error);
+                continue;
             };
             let attribute = &classes[identifier.owner.index()].attributes[identifier.index()];
             // A data type derived from `String` is stored as a `String`.
             if attribute.attr_type != AttrType::String {
-                return fail(ModelError::IdentifierNotText {
+                let error = ModelError::IdentifierNotText {
                     reference: format!("{}.{}", class.name, reference.name),
                     target: target.name.clone(),
                     attribute: attribute.name.clone(),
-                });
+                };
+                report(errors, &site, "type", error);
+                continue;
             }
             // The target and its subclasses: the classes whose chain of ancestors holds it at
             // its depth (see `Model::is_subclass_of`).
@@ -606,26 +960,17 @@ fn check_links(classes: &[Class], decls: &Declarations<'_>) -> Result<Vec<bool>,
             }
         }
     }
-    Ok(designable)
+    designable
 }
 
-/// Chain of ancestors of a class, from the root class down to the class itself.
-fn display_of(
-    index: usize,
-    super_of: &[Option<ClassId>],
-    classes: &[&ClassDef],
-) -> Result<Vec<ClassId>, ModelError> {
-    let mut chain = vec![ClassId(small(index, "classes")?)];
+/// Chain of ancestors of a class, from the root class down to the class itself; or, if walking
+/// up meets a cycle, the classes of the cycle, from the first one met.
+fn display_of(index: usize, super_of: &[Option<ClassId>]) -> Result<Vec<ClassId>, Vec<ClassId>> {
+    let mut chain = vec![class_id(index)];
     let mut current = super_of[index];
     while let Some(parent) = current {
         if let Some(start) = chain.iter().position(|&c| c == parent) {
-            // Walking up reached a class already met: report the cycle, closed on its start.
-            let mut names: Vec<String> = chain[start..]
-                .iter()
-                .map(|c| classes[c.index()].name.clone())
-                .collect();
-            names.push(classes[parent.index()].name.clone());
-            return Err(ModelError::InheritanceCycle { classes: names });
+            return Err(chain.split_off(start));
         }
         chain.push(parent);
         current = super_of[parent.index()];
@@ -649,6 +994,16 @@ fn valid_bounds(lower: i32, upper: i32) -> bool {
     lower >= 0 && (upper == -1 || (upper >= 1 && lower <= upper))
 }
 
+/// The key in cause of inconsistent bounds: the lower bound if it is negative or above
+/// `max_lower` (1 for an attribute), else the upper bound.
+fn bound_key(lower: i32, max_lower: i32) -> &'static str {
+    if lower < 0 || lower > max_lower {
+        "lowerBound"
+    } else {
+        "upperBound"
+    }
+}
+
 fn invalid_bounds(class: &ClassDef, feature: &str, lower: i32, upper: i32) -> ModelError {
     ModelError::InvalidBounds {
         class: class.name.clone(),
@@ -656,11 +1011,6 @@ fn invalid_bounds(class: &ClassDef, feature: &str, lower: i32, upper: i32) -> Mo
         lower,
         upper,
     }
-}
-
-/// Converts a position to the `u16` of identifiers, or fails if the model is too large.
-fn small(index: usize, what: &'static str) -> Result<u16, ModelError> {
-    u16::try_from(index).map_err(|_| ModelError::TooLarge { what })
 }
 
 #[cfg(test)]
@@ -677,13 +1027,21 @@ mod tests {
     /// Builds a model file from the JSON text of its single package.
     fn package(json: &str) -> ModelFile {
         ModelFile::parse(&format!(
-            r#"{{ "formatVersion": "0.6", "packages": [ {json} ] }}"#
+            r#"{{ "formatVersion": "0.7", "packages": [ {json} ] }}"#
         ))
         .expect("parse")
     }
 
+    /// The result of a compilation that gives one error at most: that error.
+    fn single(result: Result<Model, Vec<ModelError>>) -> Result<Model, ModelError> {
+        result.map_err(|mut errors| {
+            assert_eq!(errors.len(), 1, "{errors:?}");
+            errors.remove(0)
+        })
+    }
+
     fn compile_one(json: &str) -> Result<Model, ModelError> {
-        Model::compile(&[package(json)])
+        single(Model::compile(&[package(json)]))
     }
 
     fn names(class: &Class) -> Vec<&str> {
@@ -795,11 +1153,13 @@ mod tests {
                 "Constraint",
                 "Condition",
                 "Compare",
+                "In",
                 "IsSet",
                 "CompareAttributes",
                 "InstanceOf",
                 "Unique",
                 "Among",
+                "InValue",
                 "Cycle",
                 "And",
                 "Or",
@@ -884,6 +1244,7 @@ mod tests {
         assert!(model.class(id("Condition")).is_abstract());
         for kind in [
             "Compare",
+            "In",
             "IsSet",
             "CompareAttributes",
             "InstanceOf",
@@ -908,10 +1269,43 @@ mod tests {
             .attribute("reference")
             .expect("reference");
         assert!(model.attribute(reference).is_required());
+        let in_class = model.class(id("In"));
+        let path = in_class.attribute("path").expect("path");
+        assert!(model.attribute(path).is_required());
+        let values = model.reference(in_class.reference("values").expect("values"));
+        assert!(values.is_containment() && values.is_many() && values.is_required());
+        assert_eq!(values.target(), id("InValue"));
+        let value = model
+            .class(id("InValue"))
+            .attribute("value")
+            .expect("value");
+        assert!(model.attribute(value).is_required());
         let op = model.class(id("Compare")).attribute("op").expect("op");
+        let compare_op = model.enum_id("CompareOp").expect("CompareOp");
+        assert_eq!(model.attribute(op).attr_type(), AttrType::Enum(compare_op));
+        let literals: Vec<&str> = model
+            .enum_type(compare_op)
+            .literals()
+            .iter()
+            .map(String::as_str)
+            .collect();
         assert_eq!(
-            model.attribute(op).attr_type(),
-            AttrType::Enum(model.enum_id("CompareOp").expect("CompareOp"))
+            literals,
+            [
+                "EQ",
+                "NE",
+                "LT",
+                "LE",
+                "GT",
+                "GE",
+                "CONTAINS",
+                "STARTS_WITH"
+            ]
+        );
+        // The same names and order as the operators of the conditions.
+        assert_eq!(
+            literals,
+            crate::condition::CompareOp::ALL.map(crate::condition::CompareOp::name)
         );
     }
 
@@ -1348,7 +1742,7 @@ mod tests {
     fn duplicate_class() {
         let first = package(r#"{ "name": "a", "classes": [ { "name": "Point" } ] }"#);
         let second = package(r#"{ "name": "b", "classes": [ { "name": "Point" } ] }"#);
-        let error = Model::compile(&[first, second]).expect_err("duplicate");
+        let error = single(Model::compile(&[first, second])).expect_err("duplicate");
         assert_eq!(
             error,
             ModelError::DuplicateClass {
@@ -1781,15 +2175,16 @@ mod tests {
         assert_eq!(error.location, "condition");
         let text = error.to_string();
         assert!(text.contains("upperBond"), "{text}");
-        let named = crate::metamodel::NamedModelFile {
-            name: "a.model.json".into(),
-            text: format!(
-                r#"{{ "formatVersion": "0.6", "packages": [ {} ] }}"#,
+        let named = crate::metamodel::NamedModelFile::new(
+            "a.model.json",
+            format!(
+                r#"{{ "formatVersion": "0.7", "packages": [ {} ] }}"#,
                 bounded(&BOUNDS.replace("upperBound\"", "upperBond\""), "")
             ),
-        };
-        let error = Model::load(&[named]).expect_err("upperBond");
-        let message = error.to_string();
+        );
+        let errors = Model::load(&[named]).expect_err("upperBond");
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        let message = errors[0].to_string();
         for part in ["a.model.json", "Feature", "bornes", "upperBond"] {
             assert!(message.contains(part), "{part}: {message}");
         }
@@ -1834,7 +2229,7 @@ mod tests {
             r#""name": "bornes", "feature": "lowerBound","#,
         );
         let json = format!(
-            r#"{{ "formatVersion": "0.6", "packages": [ {} ] }}"#,
+            r#"{{ "formatVersion": "0.7", "packages": [ {} ] }}"#,
             bounded(&constraint, "")
         );
         let error = ModelFile::parse(&json).expect_err("feature");
@@ -2035,5 +2430,391 @@ mod tests {
                 assert!(message.contains(part), "{part}: {message}");
             }
         }
+    }
+
+    // --- Tolerant compilation ---
+
+    /// Compiles one package, tolerantly.
+    fn partial(json: &str) -> Compiled {
+        compile(&[package(json)], &[])
+    }
+
+    /// The errors of a compilation, without their sites.
+    fn errors_of(compiled: &Compiled) -> Vec<&ModelError> {
+        compiled.errors.iter().map(|error| &error.error).collect()
+    }
+
+    /// The position of the declaration at `index` in the single package of a test file.
+    fn decl(index: usize) -> DeclPath {
+        DeclPath {
+            file: 0,
+            packages: vec![0],
+            index,
+        }
+    }
+
+    /// Scenario "Deux erreurs dans deux classes".
+    #[test]
+    fn two_errors_in_two_classes() {
+        let compiled = partial(
+            r#"{ "name": "p", "classes": [
+                { "name": "A", "attributes": [ { "name": "x", "type": "Entier" } ] },
+                { "name": "B", "attributes": [ { "name": "y", "type": "Reel" } ] } ] }"#,
+        );
+        let messages: Vec<String> = errors_of(&compiled)
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(messages.len(), 2, "{messages:?}");
+        assert!(messages[0].contains('A') && messages[0].contains("Entier"));
+        assert!(messages[1].contains('B') && messages[1].contains("Reel"));
+    }
+
+    /// Scenario "Attribut au type inconnu écarté".
+    #[test]
+    fn attribute_of_an_unknown_type_left_out() {
+        let compiled = partial(
+            r#"{ "name": "p", "classes": [ { "name": "Personne", "attributes": [
+                { "name": "nom", "type": "String" }, { "name": "age", "type": "Entier" } ] } ] }"#,
+        );
+        assert_eq!(
+            errors_of(&compiled),
+            [&ModelError::UnknownType {
+                type_name: "Entier".into(),
+                class: "Personne".into(),
+                feature: "age".into()
+            }]
+        );
+        let model = &compiled.model;
+        let person = model.class(model.class_id("Personne").expect("Personne"));
+        assert_eq!(names(person), ["nom"]);
+    }
+
+    /// Scenario "Super-classe inconnue ignorée".
+    #[test]
+    fn unknown_super_class_ignored() {
+        let compiled = partial(
+            r#"{ "name": "p", "classes": [ { "name": "Releve", "superClass": "Inconnue",
+                "attributes": [ { "name": "valeur", "type": "Float" } ] } ] }"#,
+        );
+        assert_eq!(
+            errors_of(&compiled),
+            [&ModelError::UnknownSuperClass {
+                class: "Releve".into(),
+                super_class: "Inconnue".into()
+            }]
+        );
+        let model = &compiled.model;
+        let releve = model.class(model.class_id("Releve").expect("Releve"));
+        assert_eq!(releve.super_class(), None);
+        assert_eq!(names(releve), ["valeur"]);
+    }
+
+    /// Scenario "Cycle d'héritage coupé".
+    #[test]
+    fn inheritance_cycle_broken() {
+        let compiled = partial(
+            r#"{ "name": "p", "classes": [ { "name": "A", "superClass": "B" },
+                                            { "name": "B", "superClass": "A" } ] }"#,
+        );
+        assert_eq!(
+            errors_of(&compiled),
+            [&ModelError::InheritanceCycle {
+                classes: vec!["A".into(), "B".into(), "A".into()]
+            }]
+        );
+        let model = &compiled.model;
+        for name in ["A", "B"] {
+            let class = model.class(model.class_id(name).expect(name));
+            assert_eq!(class.super_class(), None, "{name}");
+        }
+        assert!(
+            !model
+                .class(model.class_id("A").expect("A"))
+                .has_subclasses()
+        );
+    }
+
+    /// A class whose chain leads into a cycle keeps its super class; the cycle is reported once.
+    #[test]
+    fn class_leading_into_a_cycle() {
+        let compiled = partial(
+            r#"{ "name": "p", "classes": [ { "name": "C", "superClass": "A" },
+                                            { "name": "A", "superClass": "B" },
+                                            { "name": "B", "superClass": "A" } ] }"#,
+        );
+        assert_eq!(compiled.errors.len(), 1, "{:?}", compiled.errors);
+        assert_eq!(compiled.errors[0].site, Site::Class(decl(1)));
+        let model = &compiled.model;
+        let c = model.class(model.class_id("C").expect("C"));
+        assert_eq!(c.super_class(), model.class_id("A"));
+    }
+
+    /// Scenario "Contrainte fautive écartée".
+    #[test]
+    fn faulty_constraint_left_out() {
+        let compiled = partial(
+            r#"{ "name": "p", "classes": [ { "name": "Personne",
+                "attributes": [ { "name": "nom", "type": "String" } ],
+                "constraints": [
+                    { "name": "ageConnu", "condition": { "_type_": "IsSet", "path": "age" } },
+                    { "name": "nomConnu", "condition": { "_type_": "IsSet", "path": "nom" } } ] } ] }"#,
+        );
+        assert_eq!(compiled.errors.len(), 1, "{:?}", compiled.errors);
+        let message = compiled.errors[0].error.to_string();
+        for part in ["Personne", "ageConnu", "age"] {
+            assert!(message.contains(part), "{part}: {message}");
+        }
+        let model = &compiled.model;
+        let person = model.class_id("Personne").expect("Personne");
+        let constraints: Vec<&str> = model.constraints_of(person).map(Constraint::name).collect();
+        assert_eq!(constraints, ["nomConnu"]);
+    }
+
+    /// Scenario "Classe en double".
+    #[test]
+    fn duplicate_class_keeps_the_first() {
+        let first = package(
+            r#"{ "name": "a", "classes": [ { "name": "Point",
+                "attributes": [ { "name": "x", "type": "Int" } ] } ] }"#,
+        );
+        let second = package(r#"{ "name": "b", "classes": [ { "name": "Point" } ] }"#);
+        let compiled = compile(&[first, second], &[]);
+        assert_eq!(
+            errors_of(&compiled),
+            [&ModelError::DuplicateClass {
+                name: "Point".into()
+            }]
+        );
+        assert_eq!(
+            compiled.errors[0].site,
+            Site::Class(DeclPath {
+                file: 1,
+                packages: vec![0],
+                index: 0
+            })
+        );
+        let model = &compiled.model;
+        let point = model.class(model.class_id("Point").expect("Point"));
+        assert_eq!(point.id(), ClassId(0));
+        assert_eq!(names(point), ["x"]);
+    }
+
+    /// Scenario "Pas d'erreur en cascade".
+    #[test]
+    fn no_cascade() {
+        let compiled = partial(
+            r#"{ "name": "p", "classes": [
+                { "name": "Releve", "superClass": "Inconnue" },
+                { "name": "Station", "references": [
+                    { "name": "releves", "type": "Releve", "upperBound": -1 } ] } ] }"#,
+        );
+        assert_eq!(compiled.errors.len(), 1, "{:?}", compiled.errors);
+        // A faulty data type: its error only, not one per attribute of that type.
+        let compiled = partial(
+            r#"{ "name": "p", "dataTypes": [ { "name": "Code", "baseType": "Texte" } ],
+                "classes": [ { "name": "A", "attributes": [
+                    { "name": "a", "type": "Code" }, { "name": "b", "type": "Code" } ] } ] }"#,
+        );
+        assert_eq!(compiled.errors.len(), 1, "{:?}", compiled.errors);
+        let model = &compiled.model;
+        assert!(model.class(ClassId(0)).attributes().is_empty());
+        // A second identifier loses its role: the subclass does not report it again.
+        let compiled = partial(
+            r#"{ "name": "p", "classes": [
+                { "name": "A", "attributes": [
+                    { "name": "code", "type": "String", "identifier": true },
+                    { "name": "nom", "type": "String", "identifier": true } ] },
+                { "name": "B", "superClass": "A" } ] }"#,
+        );
+        assert_eq!(compiled.errors.len(), 1, "{:?}", compiled.errors);
+        let model = &compiled.model;
+        let code = model.class(ClassId(0)).attribute("code");
+        assert_eq!(model.class(ClassId(1)).identifier(), code);
+    }
+
+    /// Invalid bounds give way to the default ones; an invalid default value and an invalid
+    /// pattern are ignored; a duplicate feature, literal or constraint is left out.
+    #[test]
+    fn faulty_elements_in_the_partial_model() {
+        let compiled = partial(
+            r#"{ "name": "p",
+                "dataTypes": [ { "name": "Code", "baseType": "String", "pattern": "[A-Z",
+                                 "maxLength": 3 } ],
+                "enums": [ { "name": "E", "literals": [ { "name": "X" }, { "name": "X" } ] } ],
+                "classes": [ { "name": "A",
+                    "attributes": [
+                        { "name": "n", "type": "Int", "lowerBound": 2, "defaultValue": "deux" },
+                        { "name": "n", "type": "String" },
+                        { "name": "c", "type": "Code" } ],
+                    "references": [ { "name": "r", "type": "A", "lowerBound": 3, "upperBound": 2 } ],
+                    "constraints": [
+                        { "name": "k", "condition": { "_type_": "IsSet", "path": "n" } },
+                        { "name": "k", "condition": { "_type_": "IsSet", "path": "c" } } ] } ] }"#,
+        );
+        assert_eq!(compiled.errors.len(), 7, "{:#?}", compiled.errors);
+        let model = &compiled.model;
+        let a = model.class(ClassId(0));
+        assert_eq!(names(a), ["n", "c"]);
+        let n = model.attribute(a.attribute("n").expect("n"));
+        assert!(!n.is_required());
+        assert_eq!(n.attr_type(), AttrType::Int);
+        assert_eq!(model.default_value(n.id()), None);
+        let code = model
+            .attribute(a.attribute("c").expect("c"))
+            .facets()
+            .expect("facets");
+        assert_eq!(
+            (code.pattern().is_none(), code.max_length()),
+            (true, Some(3))
+        );
+        let r = model.reference(a.reference("r").expect("r"));
+        assert_eq!((r.lower_bound(), r.is_many()), (0, false));
+        assert_eq!(model.enum_type(EnumId(0)).literals(), ["X"]);
+        assert_eq!(model.constraints().len(), 1);
+    }
+
+    /// The site and the key of each error: the declaration in cause, by its position, and the
+    /// key of the file; in the order of the passes.
+    #[test]
+    fn sites_of_the_errors() {
+        let compiled = partial(
+            r#"{ "name": "p",
+                "packages": [ { "name": "q", "classes": [
+                    { "name": "Q", "superClass": "Inconnue" } ] } ],
+                "dataTypes": [ { "name": "Code", "baseType": "Texte" },
+                               { "name": "Motif", "baseType": "String", "pattern": "[" },
+                               { "name": "Code", "baseType": "String" } ],
+                "enums": [ { "name": "E", "literals": [ { "name": "X" }, { "name": "X" } ] } ],
+                "classes": [
+                    { "name": "A",
+                      "attributes": [
+                        { "name": "id", "type": "Int", "identifier": true },
+                        { "name": "id", "type": "String" },
+                        { "name": "t", "type": "Inconnu" },
+                        { "name": "m", "type": "String", "upperBound": -1 },
+                        { "name": "b", "type": "String", "lowerBound": -1 },
+                        { "name": "d", "type": "Int", "defaultValue": "x" },
+                        { "name": "id2", "type": "String", "identifier": true } ],
+                      "references": [
+                        { "name": "s", "type": "S", "containment": false },
+                        { "name": "a", "type": "A", "containment": false },
+                        { "name": "u", "type": "A", "upperBound": 0 } ],
+                      "constraints": [
+                        { "name": "k", "condition": { "_type_": "IsSet", "path": "id" } },
+                        { "name": "k", "condition": { "_type_": "IsSet", "path": "id" } },
+                        { "name": "n", "condition": { "_type_": "And", "conditions": [
+                            { "_type_": "IsSet", "path": "id" },
+                            { "_type_": "Not", "condition":
+                                { "_type_": "CompareAttributes", "path": "id", "op": "EQ",
+                                  "other": "inconnu" } } ] } },
+                        { "name": "v", "condition": { "_type_": "Compare", "path": "d",
+                                                      "op": "LT", "value": "x" } } ] },
+                    { "name": "S" },
+                    { "name": "A" } ] }"#,
+        );
+        // The name of the variant of each error.
+        let found: Vec<(Site, Option<&str>, String)> = compiled
+            .errors
+            .iter()
+            .map(|error| {
+                let debug = format!("{:?}", error.error);
+                let kind = debug
+                    .split([' ', '{'])
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned();
+                (error.site.clone(), error.key, kind)
+            })
+            .collect();
+        let feature = |list, index| Site::Feature {
+            class: decl(0),
+            list,
+            index,
+        };
+        let attribute = |index| feature(FeatureList::Attributes, index);
+        let reference = |index| feature(FeatureList::References, index);
+        let condition = |constraint, location: &str| Site::Condition {
+            class: decl(0),
+            constraint,
+            location: location.to_owned(),
+        };
+        let nested = Site::Class(DeclPath {
+            file: 0,
+            packages: vec![0, 0],
+            index: 0,
+        });
+        let expected = [
+            (Site::Class(decl(2)), "name", "DuplicateClass"),
+            (Site::DataType(decl(2)), "name", "DuplicateType"),
+            (Site::DataType(decl(0)), "baseType", "DataTypeBase"),
+            (Site::DataType(decl(1)), "pattern", "InvalidPattern"),
+            (nested, "superClass", "UnknownSuperClass"),
+            (attribute(1), "name", "DuplicateFeature"),
+            (attribute(2), "type", "UnknownType"),
+            (attribute(3), "upperBound", "MultiValuedAttribute"),
+            (attribute(4), "lowerBound", "InvalidBounds"),
+            (attribute(6), "identifier", "DuplicateIdentifier"),
+            (reference(2), "upperBound", "InvalidBounds"),
+            (reference(0), "type", "TargetWithoutIdentifier"),
+            (reference(1), "type", "IdentifierNotText"),
+            (
+                Site::Literal {
+                    enumeration: decl(0),
+                    index: 1,
+                },
+                "name",
+                "DuplicateLiteral",
+            ),
+            (
+                Site::Constraint {
+                    class: decl(0),
+                    index: 1,
+                },
+                "name",
+                "DuplicateConstraint",
+            ),
+            (
+                condition(2, "condition.conditions[1].condition"),
+                "other",
+                "Constraint",
+            ),
+            (condition(3, "condition"), "value", "Constraint"),
+            (attribute(5), "defaultValue", "InvalidDefaultValue"),
+        ];
+        let expected: Vec<(Site, Option<&str>, String)> = expected
+            .into_iter()
+            .map(|(site, key, kind)| (site, Some(key), kind.to_owned()))
+            .collect();
+        assert_eq!(found, expected);
+    }
+
+    /// A model too large stops the compilation: one error, about the whole model.
+    #[test]
+    fn too_large() {
+        let classes: Vec<String> = (0..=MAX_DECLARATIONS)
+            .map(|i| format!(r#"{{ "name": "C{i}" }}"#))
+            .collect();
+        let compiled = partial(&format!(
+            r#"{{ "name": "p", "classes": [ {} ] }}"#,
+            classes.join(",")
+        ));
+        assert_eq!(compiled.errors.len(), 1);
+        assert_eq!(compiled.errors[0].site, Site::Model);
+        assert!(compiled.model.classes().is_empty());
+    }
+
+    /// The steps of a location, and the condition they lead to.
+    #[test]
+    fn locations_of_the_conditions() {
+        assert_eq!(
+            location_steps("condition.conditions[1].condition"),
+            Some(vec![
+                ("condition", None),
+                ("conditions", Some(1)),
+                ("condition", None)
+            ])
+        );
+        assert_eq!(location_steps("condition.conditions[x]"), None);
     }
 }

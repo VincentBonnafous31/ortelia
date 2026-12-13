@@ -4,7 +4,7 @@
 
 Ses données sont des fichiers de modèle ; son modèle est le métamodèle (`examples/model-editor/metamodel.model.json`). Son `app.json` est écrit à la main (ou généré par Claude).
 
-**L'éditeur sera inclus dans Ortelia.** Le mode design (application 3, [`feuille-de-route-annuaire-design.md`](feuille-de-route-annuaire-design.md), incrément 16) s'en servira pour éditer le modèle d'une application : son `app.json`, le métamodèle, la source des types de base et ses icônes deviendront alors des ressources de l'exécutable. En attendant, ce sont des fichiers de `examples/model-editor/`.
+**L'éditeur sera inclus dans Ortelia.** Le mode design (application 3, [`feuille-de-route-annuaire-design.md`](feuille-de-route-annuaire-design.md), incrément 17) s'en servira pour éditer le modèle d'une application : son `app.json`, le métamodèle, la source des types de base et ses icônes deviendront alors des ressources de l'exécutable. En attendant, ce sont des fichiers de `examples/model-editor/`.
 
 | Inc. | Contenu | Essai technique en début d'incrément |
 |---|---|---|
@@ -239,7 +239,7 @@ Hors de cet incrément : la sélection multiple et l'édition d'une référence 
 
 **Rempli** (tests sans écran) : sur une copie de `examples` dont la source `modele` lit le métamodèle, le chemin `pattern` choisi dans la boîte pour la comparaison de `facetteMotif`, appliqué et enregistré, est écrit dans le fichier, qui se compile ; la super-classe `Annuaire` de `Personne` se choisit dans l'arbre des packages, où un package n'est pas choisissable. L'incrément 14 est terminé.
 
-**Test manuel** (2026-12-10) : à sa demande, un chemin ne se saisit plus, il se choisit (descripteur `editable: false` qui garde le bouton actif). Ses autres retours, les comparaisons selon le type de l'attribut désigné (opérateurs, widget de la valeur, même type des deux chemins d'une comparaison d'attributs), vont à l'incrément 15 (application 3).
+**Test manuel** (2026-12-10) : à sa demande, un chemin ne se saisit plus, il se choisit (descripteur `editable: false` qui garde le bouton actif). Ses autres retours, les comparaisons selon le type de l'attribut désigné (opérateurs, widget de la valeur, même type des deux chemins d'une comparaison d'attributs), vont à l'incrément 15 (application 3). Ils sont traités par le changement `comparaisons-typees` (2026-12-11).
 
 ## Piste — Cibles d'un brouillon gardées par objet
 

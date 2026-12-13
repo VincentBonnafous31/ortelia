@@ -419,6 +419,47 @@ fn model_editor_constraint() {
     harness.snapshot("model_editor_constraint");
 }
 
+/// Scenario "Cases des littéraux rendues": a constraint of `Personne` whose condition is a
+/// value among of `situation`, `MARIE` and `PACSE` checked: one box per literal, after the path.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn model_editor_in_literals() {
+    let _lock = lock_app_tests();
+    let mut state = crate::form::tests::content::condition_on("Valeur parmi", "situation");
+    for literal in ["MARIE", "PACSE"] {
+        let intent = {
+            let Some(ortelia_presentation::ViewRef::Form(form)) = state.view("proprietes") else {
+                panic!("the form view");
+            };
+            let cell = form
+                .form()
+                .expect("a form")
+                .cells
+                .iter()
+                .find_map(|cell| match cell {
+                    ortelia_presentation::FormCell::Content(content) => Some(content.clone()),
+                    _ => None,
+                })
+                .expect("the field Condition");
+            let Some(ortelia_presentation::ContentLine::Row(row)) =
+                form.content_lines(&cell).first().cloned()
+            else {
+                panic!("a row");
+            };
+            form.literal_intent(&cell, &row, literal, true)
+        };
+        state.dispatch(intent);
+        state.prepare();
+    }
+    let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.run();
+    harness.snapshot("model_editor_in_literals");
+}
+
 /// The dialog of an application that could not be opened, with two errors fixed here (not
 /// those of a real file: the image does not change with the messages of the lower layers).
 #[test]

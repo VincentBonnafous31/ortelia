@@ -22,11 +22,11 @@ Une ligne SHALL commencer par la liste des classes concrètes que la référence
 
 #### Scenario: Classes d'une condition
 - **WHEN** la contrainte `bornes` est sélectionnée dans cette copie
-- **THEN** la liste de la ligne `Ou` propose `Comparaison`, `Valeur renseignée`, `Comparaison d'attributs`, `Instance d'une classe`, `Unicité`, `Cycle`, `Et`, `Ou` et `Non`, et `Ou` y est choisie
+- **THEN** la liste de la ligne `Ou` propose `Comparaison`, `Valeur parmi`, `Valeur renseignée`, `Comparaison d'attributs`, `Instance d'une classe`, `Unicité`, `Cycle`, `Et`, `Ou` et `Non`, et `Ou` y est choisie
 
 #### Scenario: Classes en anglais
 - **WHEN** la langue courante passe ensuite à `en`
-- **THEN** la même liste propose `Comparison`, `Value set`, `Comparison of attributes`, `Instance of a class`, `Uniqueness`, `Cycle`, `And`, `Or` et `Not`
+- **THEN** la même liste propose `Comparison`, `Value among`, `Value set`, `Comparison of attributes`, `Instance of a class`, `Uniqueness`, `Cycle`, `And`, `Or` et `Not`
 
 ### Requirement: Champs d'une ligne
 Après la liste des classes, une ligne SHALL montrer à la suite les champs du formulaire de la classe de son objet (voir `form-view`), chacun par son libellé puis son widget, groupes compris, sans séparateur ni texte fixe, et selon leur condition `visible`. Dans une ligne, le formulaire déduit d'une classe SHALL avoir aussi un champ par référence de contenance, héritées comprises, dans l'ordre du modèle ; un tel champ n'a pas de libellé, et ses lignes suivent celle de l'objet.

@@ -59,6 +59,9 @@ model-identifier-not-text = `{ $reference }`: identifier `{ $target }.{ $attribu
 model-invalid-pattern = data type `{ $data_type }`: `{ $pattern }` is not a valid regular expression
 model-constraint = class `{ $class }`: constraint `{ $constraint }`: condition `{ $location }`: { $detail }
 model-duplicate-constraint = class `{ $class }`: two constraints are named `{ $constraint }`
+model-reserved-package = package `{ $name }` is reserved to the metamodel built into Ortelia
+model-unknown-builtin = `{ $name }` is no model built into Ortelia
+model-builtin-twice = cited twice
 model-too-large = too many { $what ->
         [classes] classes
         [enums] enums
@@ -75,9 +78,10 @@ condition-not-an-attribute = `{ $path }` is not an attribute
 condition-containment-not-set = `{ $path }` is a containment reference: `IsSet` tests an attribute or a non-containment reference
 condition-not-a-single-reference = `{ $path }` is not a single reference
 condition-invalid-value = `{ $value }` is not a value of the type of `{ $path }`
-condition-unordered-comparison = `{ $op }` compares `{ $path }`, which is neither an integer, a decimal, a date nor a date-time
+condition-operator-not-allowed = `{ $op }` cannot compare `{ $path }`: its type does not allow it
+condition-in-not-allowed = `In` cannot test `{ $path }`: only a text, an integer, a date or an enum can be
 condition-different-types = `{ $path }` and `{ $other }` are not of the same type
-condition-empty-list = `{ $kind }` has no condition
+condition-empty-list = `{ $kind }` has an empty list
 condition-unknown-class = class `{ $class }` is not in the model
 condition-unknown-sibling = `{ $name }` is no containment reference that can hold the neighbours of the object
 condition-cycle-impossible = following `{ $path }` can never come back to the object: its target class is related to the class of the condition by no inheritance

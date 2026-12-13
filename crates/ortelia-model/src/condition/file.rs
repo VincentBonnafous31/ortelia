@@ -5,6 +5,9 @@
 
 use serde::Deserialize;
 
+use crate::metamodel::AttrType;
+use crate::value::is_ordered;
+
 /// A condition on an object, chosen by `_type_`.
 // `Box` for `Not`: an enum is stored by value, and a type that contains itself directly would
 // have an infinite size; a `Box` is an owning pointer, like a `std::unique_ptr` in C++. The
@@ -16,6 +19,8 @@ pub enum ConditionDef {
     /// True if the attribute has a value, and its comparison to `value` holds. An attribute
     /// without a value makes every comparison false, `NE` included.
     Compare(CompareDef),
+    /// True if the attribute has a value equal to one of `values`.
+    In(InDef),
     /// True if the attribute has a value, or if the non-containment reference designates at
     /// least one object or keeps an identifier.
     IsSet(IsSetDef),
@@ -46,12 +51,35 @@ pub struct CompareDef {
     /// An attribute of the class, inherited ones included, or a path through single references
     /// up to an attribute (`superClass.abstract`).
     pub path: String,
-    /// The comparison. `LT`, `LE`, `GT` and `GE` only for an integer, a decimal, a date or a
-    /// date-time.
+    /// The comparison, allowed by the type of the attribute: `EQ` for any type; `NE` for any
+    /// type but a boolean; `LT`, `LE`, `GT` and `GE` for an integer, a decimal, a date or a
+    /// date-time; `CONTAINS` and `STARTS_WITH` for a text.
     pub op: CompareOp,
     /// The value, in the form of the data files: a number written with a point (`-1`, `1.5`),
     /// `true` or `false`, a date `yyyy-MM-dd`, a date-time RFC 3339 with its offset, the name of
     /// an enum literal, or the text itself.
+    pub value: String,
+}
+
+/// A test of an attribute against a list of values.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct InDef {
+    /// An attribute of the class, or a path through single references up to an attribute: a
+    /// text, an integer, a date or an enum.
+    pub path: String,
+    /// At least one value.
+    pub values: Vec<InValueDef>,
+}
+
+/// A value of an `In`.
+// An object rather than a bare text, as `among`: the metamodel has no multivalued attributes.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct InValueDef {
+    /// The value, written as that of a `Compare`.
     pub value: String,
 }
 
@@ -72,8 +100,8 @@ pub struct IsSetDef {
 pub struct CompareAttributesDef {
     /// The first attribute, or a path up to it.
     pub path: String,
-    /// The comparison of the first attribute to the second. `LT`, `LE`, `GT` and `GE` only for
-    /// integers, decimals, dates or date-times.
+    /// The comparison of the first attribute to the second, allowed by their type as for a
+    /// `Compare`.
     pub op: CompareOp,
     /// The second attribute, of the same type as the first, or a path up to it.
     pub other: String,
@@ -161,9 +189,27 @@ pub enum CompareOp {
     Gt,
     /// Greater than or equal.
     Ge,
+    /// The text contains the value (case-sensitive).
+    Contains,
+    /// The text starts with the value (case-sensitive).
+    // `rename_all = "UPPERCASE"` would give `STARTSWITH`.
+    #[serde(rename = "STARTS_WITH")]
+    StartsWith,
 }
 
 impl CompareOp {
+    /// Every operator, in the order of the enum (and of the enum `CompareOp` of the metamodel).
+    pub const ALL: [CompareOp; 8] = [
+        CompareOp::Eq,
+        CompareOp::Ne,
+        CompareOp::Lt,
+        CompareOp::Le,
+        CompareOp::Gt,
+        CompareOp::Ge,
+        CompareOp::Contains,
+        CompareOp::StartsWith,
+    ];
+
     /// The name of the operator in the files.
     pub fn name(self) -> &'static str {
         match self {
@@ -173,11 +219,42 @@ impl CompareOp {
             CompareOp::Le => "LE",
             CompareOp::Gt => "GT",
             CompareOp::Ge => "GE",
+            CompareOp::Contains => "CONTAINS",
+            CompareOp::StartsWith => "STARTS_WITH",
         }
     }
 
-    /// `true` for an operator that needs an order: `LT`, `LE`, `GT`, `GE`.
-    pub fn is_order(self) -> bool {
-        !matches!(self, CompareOp::Eq | CompareOp::Ne)
+    /// The operator of name `name` in the files; `None` for an unknown name.
+    pub fn by_name(name: &str) -> Option<CompareOp> {
+        CompareOp::ALL.into_iter().find(|op| op.name() == name)
     }
+
+    /// `true` if the operator may compare values of type `attr_type` (a data type is already
+    /// reduced to its base type). The one table of the operators allowed by type: the check of
+    /// a condition and the editor of models both read it.
+    pub fn allowed_for(self, attr_type: AttrType) -> bool {
+        match self {
+            CompareOp::Eq => true,
+            CompareOp::Ne => attr_type != AttrType::Boolean,
+            CompareOp::Lt | CompareOp::Le | CompareOp::Gt | CompareOp::Ge => is_ordered(attr_type),
+            CompareOp::Contains | CompareOp::StartsWith => attr_type == AttrType::String,
+        }
+    }
+
+    /// The operators allowed for `attr_type`, in the order of the enum.
+    pub fn allowed(attr_type: AttrType) -> impl Iterator<Item = CompareOp> {
+        CompareOp::ALL
+            .into_iter()
+            .filter(move |op| op.allowed_for(attr_type))
+    }
+}
+
+/// `true` if an `In` may test an attribute of type `attr_type`: a text, an integer, a date or an
+/// enum. Not a decimal (an equality of decimals is fragile), a date-time nor a boolean (a
+/// `Compare` says it).
+pub fn in_allowed(attr_type: AttrType) -> bool {
+    matches!(
+        attr_type,
+        AttrType::String | AttrType::Int | AttrType::Date | AttrType::Enum(_)
+    )
 }

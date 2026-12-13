@@ -13,12 +13,13 @@
 //! on the nodes unfolded.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use ortelia_config::{
     CheckedApp, CheckedChooser, CheckedTreeChild, ChooserId, ChooserResult, ChooserSource,
 };
-use ortelia_model::condition::{holds, reach};
-use ortelia_model::metamodel::{ClassId, Model, RefId};
+use ortelia_model::condition::{holds, reach, resolve_attribute};
+use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
 use ortelia_model::store::{LinkRef, ObjectId, Store};
 use ortelia_model::validation::{Edits, Feature};
 
@@ -364,12 +365,43 @@ pub(crate) enum CurrentValue {
 }
 
 /// The field whose choice dialog opens, read in its form.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub(crate) struct OpenField {
     pub(crate) chooser: ChooserId,
     /// The object at the top of the tree.
     pub(crate) source: ObjectId,
     pub(crate) current: CurrentValue,
+    /// The rows that can be chosen are, in addition, those this filter accepts.
+    pub(crate) filter: Option<PathFilter>,
+}
+
+/// The paths of the same type as another one (design D8): the dialog of the second attribute
+/// of a comparison of attributes offers only the attributes of the type of the first.
+#[derive(Debug, Clone)]
+pub(crate) struct PathFilter {
+    /// The model of the analysis and the class the paths start from.
+    pub(crate) analysis: Arc<Model>,
+    pub(crate) class: ClassId,
+    /// The type of the attribute designated by the first path, a data type reduced to its
+    /// base type.
+    pub(crate) attr_type: AttrType,
+}
+
+impl PathFilter {
+    /// `true` if the dotted path `path` designates an attribute of the type of the filter.
+    fn accepts(&self, path: &str) -> bool {
+        resolve_attribute(&self.analysis, self.class, path)
+            .is_ok_and(|resolved| resolved.attr_type == self.attr_type)
+    }
+}
+
+/// The dotted path of the row of `path`: the identifiers of its objects below the source.
+fn dotted(store: &Store, path: &[ObjectId]) -> String {
+    path[1..]
+        .iter()
+        .filter_map(|&obj| store.identifier_of(obj))
+        .collect::<Vec<_>>()
+        .join(".")
 }
 
 /// The answer of the dialog: the text of a dotted path, or an object.
@@ -404,6 +436,8 @@ pub(crate) struct ChooserState {
     /// The number of this opening, different for each: the interface scrolls to the row
     /// selected the first time it draws an opening.
     opening: u64,
+    /// The filter of the rows that can be chosen, if the field gives one.
+    filter: Option<PathFilter>,
 }
 
 impl ChooserState {
@@ -423,6 +457,7 @@ impl ChooserState {
             selected: None,
             rows: Vec::new(),
             opening,
+            filter: field.filter,
         };
         state.find_current(walker, &field.current);
         state.compute_rows(walker);
@@ -471,7 +506,7 @@ impl ChooserState {
         };
         self.unfold_found(above);
         let path: RowPath = std::iter::once(self.source).chain(found).collect();
-        let selectable = walker.selectable(&path);
+        let selectable = self.selectable(walker, &path);
         self.selected = Some((path, selectable));
     }
 
@@ -504,13 +539,23 @@ impl ChooserState {
                 (walker.has_children(obj), false)
             };
             rows.push(ChoiceRow {
-                selectable: walker.selectable(&path),
+                selectable: self.selectable(walker, &path),
                 expandable,
                 expanded,
                 path,
             });
         }
         self.rows = rows;
+    }
+
+    /// `true` if the row of `path` can be chosen: by the chooser, and by the filter of the
+    /// field, if it has one.
+    fn selectable(&self, walker: &Walker<'_>, path: &[ObjectId]) -> bool {
+        walker.selectable(path)
+            && self
+                .filter
+                .as_ref()
+                .is_none_or(|filter| filter.accepts(&dotted(walker.store, path)))
     }
 
     /// Applies an intent of the dialog.
@@ -574,13 +619,7 @@ impl ChooserState {
             return Outcome::Open;
         };
         let answer = match chooser.result {
-            ChooserResult::Path => Answer::Path(
-                path[1..]
-                    .iter()
-                    .filter_map(|&obj| store.identifier_of(obj))
-                    .collect::<Vec<_>>()
-                    .join("."),
-            ),
+            ChooserResult::Path => Answer::Path(dotted(store, path)),
             ChooserResult::Objects => Answer::Object(*path.last().expect("a path")),
         };
         Outcome::Chosen(answer)

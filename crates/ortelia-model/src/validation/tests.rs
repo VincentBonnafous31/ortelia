@@ -15,7 +15,7 @@ use crate::test_support::{Meta, Names, directory_model};
 /// `code`, a required `type`, a list of types it `uses`, a `note` and a `code`… of data types
 /// with facets) and `enums` (whose literals have a `name` that no reference designates).
 fn test_model() -> Arc<Model> {
-    let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p",
+    let text = r#"{ "formatVersion": "0.7", "packages": [ { "name": "p",
         "dataTypes": [
             { "name": "Note", "baseType": "Int", "min": 0, "max": 20 },
             { "name": "Mesure", "baseType": "Float", "min": -1.5 },
@@ -647,7 +647,7 @@ fn bounds_of_the_metamodel() {
 /// property of the object (an `InstanceOf` without a path).
 #[test]
 fn constraint_without_feature() {
-    let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
+    let text = r#"{ "formatVersion": "0.7", "packages": [ { "name": "p", "classes": [
         { "name": "Racine", "references": [
             { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },
         { "name": "Personne",

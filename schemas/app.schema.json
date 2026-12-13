@@ -1280,7 +1280,7 @@
               "type": "string"
             },
             "op": {
-              "description": "The comparison. `LT`, `LE`, `GT` and `GE` only for an integer, a decimal, a date or a\ndate-time.",
+              "description": "The comparison, allowed by the type of the attribute: `EQ` for any type; `NE` for any\ntype but a boolean; `LT`, `LE`, `GT` and `GE` for an integer, a decimal, a date or a\ndate-time; `CONTAINS` and `STARTS_WITH` for a text.",
               "allOf": [
                 {
                   "$ref": "#/definitions/CompareOp"
@@ -1298,6 +1298,33 @@
             "path",
             "op",
             "value"
+          ]
+        },
+        {
+          "description": "True if the attribute has a value equal to one of `values`.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "In"
+            },
+            "path": {
+              "description": "An attribute of the class, or a path through single references up to an attribute: a\ntext, an integer, a date or an enum.",
+              "type": "string"
+            },
+            "values": {
+              "description": "At least one value.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/InValueDef"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "path",
+            "values"
           ]
         },
         {
@@ -1332,7 +1359,7 @@
               "type": "string"
             },
             "op": {
-              "description": "The comparison of the first attribute to the second. `LT`, `LE`, `GT` and `GE` only for\nintegers, decimals, dates or date-times.",
+              "description": "The comparison of the first attribute to the second, allowed by their type as for a\n`Compare`.",
               "allOf": [
                 {
                   "$ref": "#/definitions/CompareOp"
@@ -1520,7 +1547,31 @@
           "description": "Greater than or equal.",
           "type": "string",
           "const": "GE"
+        },
+        {
+          "description": "The text contains the value (case-sensitive).",
+          "type": "string",
+          "const": "CONTAINS"
+        },
+        {
+          "description": "The text starts with the value (case-sensitive).",
+          "type": "string",
+          "const": "STARTS_WITH"
         }
+      ]
+    },
+    "InValueDef": {
+      "description": "A value of an `In`.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "description": "The value, written as that of a `Compare`.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
       ]
     },
     "AmongDef": {

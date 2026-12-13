@@ -106,7 +106,7 @@ fn link_value(state: &AppState, label: &str) -> String {
 }
 
 /// The cell of the reference of label `label`.
-fn link_cell<'a>(state: &'a AppState, label: &str) -> &'a LinkCell {
+pub(crate) fn link_cell<'a>(state: &'a AppState, label: &str) -> &'a LinkCell {
     let shown = form(state, FORM);
     shown
         .form()
@@ -135,7 +135,7 @@ fn list_entries(state: &AppState, label: &str) -> Vec<String> {
 }
 
 /// Chooses the entry of text `entry` in the list of the reference of label `label`.
-fn choose(state: &mut AppState, label: &str, entry: &str) {
+pub(crate) fn choose(state: &mut AppState, label: &str, entry: &str) {
     let intent = {
         let shown = form(state, FORM);
         let cell = link_cell(state, label);
@@ -573,7 +573,7 @@ fn root_selected() {
     select(&mut state, "Modèle");
     let shown = form(&state, FORM);
     assert!(shown.editable());
-    assert_eq!(value(&state, "Version du format"), text("0.6"));
+    assert_eq!(value(&state, "Version du format"), text("0.7"));
     assert!(!shown.field_editable(field(&state, "Version du format")));
 }
 
@@ -1253,7 +1253,7 @@ fn designated_enum_deleted_keeping() {
 // --- Validation ---
 
 /// The problems of the document, as the presentation keeps them.
-fn problems(state: &AppState) -> Vec<ortelia_model::validation::Problem> {
+pub(crate) fn problems(state: &AppState) -> Vec<ortelia_model::validation::Problem> {
     state
         .app
         .as_ref()
@@ -1264,7 +1264,7 @@ fn problems(state: &AppState) -> Vec<ortelia_model::validation::Problem> {
 }
 
 /// The labels of the rows of the tree that carry the mark of an error.
-fn marked(state: &AppState) -> Vec<String> {
+pub(crate) fn marked(state: &AppState) -> Vec<String> {
     marked_with(state, Severity::Error)
 }
 
@@ -1278,7 +1278,7 @@ fn marked_with(state: &AppState, severity: Severity) -> Vec<String> {
 }
 
 /// The messages of the problems of the field of label `label` of the form.
-fn field_problem_lines(state: &AppState, label: &str) -> Vec<String> {
+pub(crate) fn field_problem_lines(state: &AppState, label: &str) -> Vec<String> {
     form(state, FORM)
         .field_problems(field(state, label))
         .map(|p| p.lines)
@@ -1476,7 +1476,7 @@ fn duplicate_name_changed_in_the_copy() {
 // --- Constraints ---
 
 /// The problems of constraints of the document: the object, the name, the severity.
-fn constraint_problems(state: &AppState) -> Vec<(ObjectId, String, Severity)> {
+pub(crate) fn constraint_problems(state: &AppState) -> Vec<(ObjectId, String, Severity)> {
     problems(state)
         .into_iter()
         .filter_map(|p| match p.kind {
@@ -2285,6 +2285,21 @@ fn bounds_of_a_date() {
             ("facetteMax".to_owned(), Severity::Warning)
         ]
     );
+}
+
+/// Scenario "Valeur parmi à travers une référence" (`conditions`): `facetteMin` and
+/// `facetteMax` test `baseType.name` among `Int` and `Float`, through the reference to the base
+/// type; a date is warned by `bounds_of_a_date`.
+#[test]
+fn bounds_of_numbers() {
+    for base_type in ["Type de base : Int", "Type de base : Float"] {
+        let mut state = data_type_selected();
+        choose(&mut state, "Type de base", base_type);
+        type_facet(&mut state, "min", "1");
+        type_facet(&mut state, "max", "9");
+        form_intent(&mut state, FormIntent::Apply);
+        assert_eq!(facet_problems(&state), [], "{base_type}");
+    }
 }
 
 // --- Choice dialogs (`boite-de-choix`) ---

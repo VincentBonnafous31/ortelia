@@ -95,7 +95,7 @@ L'exécutable SHALL accepter un argument facultatif, le chemin de l'application.
 - **THEN** l'application ouverte est celle de `examples/annuaire/app.json`
 
 ### Requirement: Application qui ne s'ouvre pas
-Si l'application ne peut pas s'ouvrir (fichier introuvable, `app.json` ou modèle fautif), la fenêtre SHALL afficher une boîte modale « Impossible d'ouvrir l'application » qui liste les erreurs, vingt au plus, suivies du nombre des autres, avec un bouton « Quitter » qui ferme la fenêtre. Les erreurs SHALL aussi être écrites sur la sortie d'erreur et journalisées au niveau `ERROR`, et le processus MUST se terminer avec le code 1, quelle que soit la façon dont la fenêtre est fermée.
+Si l'application ne peut pas s'ouvrir (fichier introuvable, `app.json` ou modèle fautif), la fenêtre SHALL afficher une boîte modale « Impossible d'ouvrir l'application » qui liste les erreurs, toutes celles du modèle comprises (erreurs de lecture de chaque fichier, ou toutes les erreurs de compilation), vingt au plus, suivies du nombre des autres, avec un bouton « Quitter » qui ferme la fenêtre. Les erreurs SHALL aussi être écrites sur la sortie d'erreur et journalisées au niveau `ERROR`, et le processus MUST se terminer avec le code 1, quelle que soit la façon dont la fenêtre est fermée.
 
 #### Scenario: Dossier sans `app.json`
 - **WHEN** on lance `ortelia` sur un dossier qui ne contient pas de `app.json`
@@ -112,6 +112,10 @@ Si l'application ne peut pas s'ouvrir (fichier introuvable, `app.json` ou modèl
 #### Scenario: Code de sortie
 - **WHEN** on lance `ortelia` sous Linux sans affichage, sur un dossier qui ne contient pas de `app.json`
 - **THEN** la sortie d'erreur cite le fichier `app.json` attendu, et le code de sortie est 1
+
+#### Scenario: Modèle à plusieurs erreurs
+- **WHEN** on ouvre une application dont le fichier de modèle déclare deux attributs de types inconnus, `Entier` et `Reel`, dans deux classes
+- **THEN** la boîte d'erreur d'ouverture cite les deux erreurs, l'une avec `Entier`, l'autre avec `Reel`, et chacune cite le fichier de modèle
 
 ### Requirement: Source en échec
 Si l'application s'ouvre mais qu'une source n'a pas pu être chargée, la fenêtre SHALL afficher l'application, et par-dessus une boîte modale « Certaines données n'ont pas pu être chargées » qui liste les erreurs de chaque source en échec, avec un bouton « Continuer » qui ferme la boîte.
