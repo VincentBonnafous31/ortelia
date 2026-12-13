@@ -11,7 +11,7 @@ use crate::icon::{IconDef, IconSectionDef};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.22";
+pub const APP_FORMAT_VERSION: &str = "0.23";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -796,6 +796,11 @@ impl Widget {
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct TableWidget {
+    /// The document shown: `ortelia:problems`, the problems of validation of the application,
+    /// computed by Ortelia, whose list is `/problems`; without it, the document of the
+    /// application.
+    #[serde(default)]
+    pub document: Option<String>,
     /// The data shown: `/r1/…/rn`, containment references from the root, the last one a list.
     pub data: String,
     /// The channel on which the table sends its selection, at each change.
@@ -837,6 +842,11 @@ pub struct TreeWidget {
     /// The channels whose selections the tree receives, sent by other widgets.
     #[serde(default)]
     pub receive: Vec<String>,
+    /// Gives the tree a button "Follow selection", active if `true`: while it is active, a
+    /// selection received unfolds the parents of each object, selects it and scrolls to it. The
+    /// tree must receive a channel.
+    #[serde(default)]
+    pub follow_selection: Option<bool>,
     /// The entries of the menu opened by a right click. The menu shows the actions that apply
     /// to the selection.
     #[serde(default)]
@@ -969,6 +979,13 @@ pub enum ConfigError {
     TreeDataList { view: String, segment: String },
     /// The number of levels a tree unfolds is out of its range.
     ExpandLevels { view: String, value: u32 },
+    /// The widget of a table names a document that is not `ortelia:problems`.
+    UnknownDocument { view: String, document: String },
+    /// A table of the document of the problems has a key it does not accept: `receive`,
+    /// `toolbar`, `contextMenu` or `presentations`.
+    ProblemsTableKey { view: String, key: String },
+    /// A tree declares `followSelection` but receives no channel: its button would do nothing.
+    FollowWithoutReceive { view: String },
     /// Two channels have the same identifier.
     DuplicateChannel { channel: String },
     /// The widget of a view names a channel not declared in `channels`.
@@ -1411,6 +1428,18 @@ impl fmt::Display for ConfigError {
             ConfigError::ExpandLevels { view, value } => write!(
                 f,
                 "view `{view}`: `expandLevels` {value} is out of range (0 to {MAX_EXPAND_LEVELS})"
+            ),
+            ConfigError::UnknownDocument { view, document } => write!(
+                f,
+                "view `{view}`: unknown document `{document}` (expected `ortelia:problems`)"
+            ),
+            ConfigError::ProblemsTableKey { view, key } => write!(
+                f,
+                "view `{view}`: a table of the document of the problems cannot have `{key}`"
+            ),
+            ConfigError::FollowWithoutReceive { view } => write!(
+                f,
+                "view `{view}`: `followSelection` needs a channel received by the tree"
             ),
             ConfigError::DuplicateChannel { channel } => {
                 write!(f, "channels: `{channel}` is declared twice")

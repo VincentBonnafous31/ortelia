@@ -822,6 +822,57 @@ impl FormView {
     }
 }
 
+impl FormView {
+    /// The object the view shows for `obj` received: `obj`, unless a row of a content field
+    /// shows it in the form of one of its ancestors; then the nearest such ancestor, and the
+    /// same rule again from it (specification `form-view`, design D10). The form of an
+    /// ancestor is the one the view would show for it; its rows are those of the walk of the
+    /// contents in the document, with the conditions of the cells and of the rows.
+    pub(super) fn shown_for(&self, store: &Store, obj: ObjectId) -> ObjectId {
+        let mut shown = obj;
+        while let Some(ancestor) = crate::tree::ancestors(store, shown)
+            .skip(1)
+            .find(|&a| self.shows_in_line(store, a, shown))
+        {
+            shown = ancestor;
+        }
+        shown
+    }
+
+    /// `true` if the form the view shows for `holder` has a row of `obj` in one of its content
+    /// fields shown.
+    fn shows_in_line(&self, store: &Store, holder: ObjectId, obj: ObjectId) -> bool {
+        let Some(grid) = self.grid_for(store, holder) else {
+            return false;
+        };
+        // The cells shown for `holder` as the view would place them, then their content fields.
+        let edits = Edits::default();
+        let mut evaluator = Evaluator::new(store);
+        let layout = FormLayout::of(grid, &mut |condition| {
+            evaluator.holds(condition, holder, &edits)
+        });
+        let mut refs = Vec::new();
+        shown_contents(grid, &layout, &mut refs);
+        // Only the contents that hold `obj`, at any depth, are walked.
+        refs.into_iter()
+            .filter(|&field| in_content(store, obj, holder, field))
+            .any(|field| {
+                let mut walker = Walker {
+                    store,
+                    forms: &self.rows,
+                    top: holder,
+                    draft: false,
+                    evaluator: Evaluator::new(store),
+                    lines: Vec::new(),
+                };
+                walker.walk(holder, field, 0);
+                walker.lines.iter().any(
+                    |line| matches!(line, ContentLine::Row(row) if row.object == ContentId::Document(obj)),
+                )
+            })
+    }
+}
+
 /// `true` if `obj` is in the content of the reference `field` of `shown`: one of its ancestors,
 /// or itself, is held by `field` in `shown`.
 fn in_content(store: &Store, obj: ObjectId, shown: ObjectId, field: RefId) -> bool {

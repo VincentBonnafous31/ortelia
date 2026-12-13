@@ -959,3 +959,38 @@ pub(crate) fn model_editor_edited(
     state.prepare();
     (dir, state)
 }
+
+/// The table of the problems of the model editor, drawn by the table of a view (`problems-view`):
+/// its headers in French and the cells of its only problem, an attribute renamed `pré nom` in
+/// the model file of a copy of `examples`; a click on a row gives the click of the table
+/// `problemes`.
+#[test]
+fn table_of_the_problems_displayed() {
+    let dir = tempfile::tempdir().expect("temporary folder");
+    ortelia_service::copy_model_editor(&examples(), dir.path());
+    let model = dir.path().join("annuaire/annuaire.model.json");
+    let text = std::fs::read_to_string(&model).expect("read");
+    std::fs::write(
+        &model,
+        text.replace(r#""name": "prenom""#, r#""name": "pré nom""#),
+    )
+    .expect("write");
+    let mut state = AppState::open(&dir.path().join("model-editor/app.json"));
+    state.prepare();
+    let mut harness = recorder_of(Harness::builder().with_size(WINDOW), state);
+    harness.run();
+    for header in ["Sévérité", "Message", "Objet", "Propriété", "Emplacement"] {
+        harness.get_by_role_and_label(Role::ColumnHeader, header);
+    }
+    cell(&harness, "✖ Erreur");
+    cell(&harness, "Classe : Personne");
+    cell(&harness, "✖ Erreur").click();
+    harness.run();
+    assert!(harness.state().intents.iter().any(|intent| matches!(
+        intent,
+        Intent::Table {
+            view,
+            intent: ortelia_presentation::TableIntent::ClickRow { row: 0, .. }
+        } if view == "problemes"
+    )));
+}

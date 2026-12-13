@@ -23,10 +23,14 @@ const DECORATION_SIZE: f32 = 9.0;
 pub(crate) const ERROR_MARK_URI: &str = "bytes://ortelia/builtin/error.svg";
 pub(crate) const WARNING_MARK_URI: &str = "bytes://ortelia/builtin/warning.svg";
 pub(crate) const INFO_MARK_URI: &str = "bytes://ortelia/builtin/info.svg";
-const MARKS: [(&str, &[u8]); 3] = [
+/// The URI of the icon of the button "Follow selection" of a tree.
+pub(crate) const FOLLOW_URI: &str = "bytes://ortelia/builtin/follow.svg";
+/// The icons of Ortelia itself: the marks, and the button of a tree.
+const BUILTIN: [(&str, &[u8]); 4] = [
     (ERROR_MARK_URI, include_bytes!("../icons/error.svg")),
     (WARNING_MARK_URI, include_bytes!("../icons/warning.svg")),
     (INFO_MARK_URI, include_bytes!("../icons/info.svg")),
+    (FOLLOW_URI, include_bytes!("../icons/follow.svg")),
 ];
 
 /// The URI of the mark of `severity`.
@@ -58,7 +62,7 @@ pub(crate) fn register(ctx: &egui::Context, icons: &[LoadedIcon]) {
         // `Arc<[u8]>` becomes `Bytes::Shared`: the bytes are shared, not copied.
         ctx.include_bytes(uri(IconId(index)), icon.bytes.clone());
     }
-    for (uri, bytes) in MARKS {
+    for (uri, bytes) in BUILTIN {
         ctx.include_bytes(uri, bytes);
     }
     ctx.data_mut(|data| data.insert_temp(flag, true));

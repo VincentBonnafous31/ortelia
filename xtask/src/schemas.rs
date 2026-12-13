@@ -337,6 +337,7 @@ mod tests {
             keys(table),
             [
                 "_type_",
+                "document",
                 "data",
                 "send",
                 "receive",
@@ -353,6 +354,7 @@ mod tests {
                 "expandLevels",
                 "send",
                 "receive",
+                "followSelection",
                 "contextMenu",
                 "presentations"
             ]
@@ -371,6 +373,10 @@ mod tests {
             );
         }
         optional_of(&tree["properties"]["expandLevels"], "integer");
+        // Scenario "Clés dans le schéma": the document of a table, the following of the selection
+        // by a tree, and neither in a form.
+        optional_of(&table["properties"]["document"], "string");
+        optional_of(&tree["properties"]["followSelection"], "boolean");
         assert_eq!(
             table["properties"]["toolbar"]["items"]["$ref"],
             "#/definitions/MenuEntryDef"

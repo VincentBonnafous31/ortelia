@@ -852,13 +852,18 @@ impl FormView {
     /// for later ([`FormView::pending`]): the dialog of the unapplied changes asks what to do
     /// with the copy, and the view shows the objects of the last event kept once it is answered.
     pub(crate) fn receive(&mut self, event: &Event, store: &Store) {
+        // An object shown in line in the form of an ancestor is shown by it.
+        let objects: Vec<ObjectId> = match event.objects[..] {
+            [obj] if store.is_alive(obj) => vec![self.shown_for(store, obj)],
+            _ => event.objects.clone(),
+        };
         let form = self.read(store);
-        let same_object = matches!(event.objects[..], [obj] if Some(obj) == form.object());
+        let same_object = matches!(objects[..], [obj] if Some(obj) == form.object());
         if form.modified() && !same_object {
-            self.pending = Some(event.objects.clone());
+            self.pending = Some(objects);
             return;
         }
-        self.show(&event.objects);
+        self.show(&objects);
     }
 
     /// Shows the object of `objects` if there is only one, else none: a selection kept for the
@@ -1525,6 +1530,19 @@ impl FormView {
         }
     }
 
+    /// The form the view shows for `obj`: that of the class declared, if `obj` is of it, or
+    /// that of its class.
+    fn grid_for(&self, store: &Store, obj: ObjectId) -> Option<&FormGrid> {
+        let class = store.class_of(obj);
+        match &self.forms {
+            Forms::Declared(declared, form) => store
+                .model()
+                .is_subclass_of(class, *declared)
+                .then_some(form),
+            Forms::PerClass(forms) => forms.iter().find(|(c, _)| *c == class).map(|(_, f)| f),
+        }
+    }
+
     /// The object shown and its form: `None` for the object if there is none, if it was removed,
     /// or if it is not of the class of the view; `None` for the form without object and without
     /// class declared.
@@ -1535,20 +1553,13 @@ impl FormView {
         match &self.forms {
             // A declared class: its form, empty without object or with an object of another
             // class.
-            Forms::Declared(class, form) => {
-                let of_class =
-                    |&obj: &ObjectId| store.model().is_subclass_of(store.class_of(obj), *class);
-                (alive.filter(of_class), Some(form))
-            }
+            Forms::Declared(_, form) => (
+                alive.filter(|&obj| self.grid_for(store, obj).is_some()),
+                Some(form),
+            ),
             // The form of the class of the object, by a linear search on its exact class, at
             // each frame: a few dozen classes. No form without object.
-            Forms::PerClass(forms) => {
-                let form = alive.and_then(|obj| {
-                    let class = store.class_of(obj);
-                    forms.iter().find(|(c, _)| *c == class).map(|(_, f)| f)
-                });
-                (alive, form)
-            }
+            Forms::PerClass(_) => (alive, alive.and_then(|obj| self.grid_for(store, obj))),
         }
     }
 }

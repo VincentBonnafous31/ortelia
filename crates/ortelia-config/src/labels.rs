@@ -24,6 +24,14 @@ pub struct Labels {
 }
 
 impl Labels {
+    /// Labels of a single language `lang`, by key: those that Ortelia gives to a document of its
+    /// own (the headers of the table of the problems), looked up like those of `app.json`.
+    pub fn of_language(lang: &str, entries: impl IntoIterator<Item = (String, String)>) -> Labels {
+        Labels {
+            by_lang: HashMap::from([(lang.to_owned(), entries.into_iter().collect())]),
+        }
+    }
+
     /// The text of `key` in the language `lang`, if it has one.
     pub fn text(&self, lang: &str, key: &str) -> Option<&str> {
         self.by_lang.get(lang)?.get(key).map(String::as_str)

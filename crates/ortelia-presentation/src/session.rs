@@ -47,6 +47,18 @@ pub struct SessionFile {
     /// opening. A new and optional key, as `containers`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<SourceSession>,
+    /// The state of the button "Follow selection" of each tree that has it. A new and optional
+    /// key, as `containers`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trees: Vec<TreeSession>,
+}
+
+/// A tree, named by the identifier of its view: the state of its button "Follow selection".
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TreeSession {
+    pub view: String,
+    pub follow_selection: bool,
 }
 
 /// The location of a source, named by its identifier: an absolute path.

@@ -10,6 +10,7 @@ use crate::test_support::{capture_log, directory_copy, folder, lock_log_tests};
 fn state(order: SortOrder) -> SessionFile {
     SessionFile {
         sources: Vec::new(),
+        trees: Vec::new(),
         format_version: FORMAT_VERSION.to_owned(),
         language: Some("en".to_owned()),
         window: Some(WindowSession {

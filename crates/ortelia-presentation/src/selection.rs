@@ -240,6 +240,13 @@ impl RowSelection {
         self.selected = objects.into_iter().collect();
     }
 
+    /// The selection received by a tree that follows it: `objects`, the first of them the anchor
+    /// and the current row, to which the interface scrolls once.
+    pub(crate) fn replace_and_reveal(&mut self, objects: Vec<ObjectId>) {
+        self.replace(objects);
+        self.cursor_moves += 1;
+    }
+
     /// Keeps in the selection, the anchor and the cursor only the objects for which `kept` is
     /// true: in O(k) for k objects selected. `true` if the selection changed.
     pub(crate) fn retain_alive(&mut self, kept: &dyn Fn(ObjectId) -> bool) -> bool {
@@ -248,6 +255,15 @@ impl RowSelection {
         let count = self.selected.len();
         self.selected.retain(|&obj| kept(obj));
         self.selected.len() != count
+    }
+
+    /// Replaces each object of the selection, the anchor and the current row by its image by
+    /// `image`, or removes it if it has none: the objects of a document rebuilt, found again by
+    /// their keys. Nothing scrolls, and no event follows.
+    pub(crate) fn remap(&mut self, image: &dyn Fn(ObjectId) -> Option<ObjectId>) {
+        self.anchor = self.anchor.and_then(image);
+        self.cursor = self.cursor.and_then(image);
+        self.selected = self.selected.iter().filter_map(|&obj| image(obj)).collect();
     }
 
     /// Replaces the selection: `true` if it changed.

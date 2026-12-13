@@ -1,0 +1,32 @@
+{
+  "formatVersion": "0.7",
+  "packages": [
+    {
+      "name": "ortelia",
+      "classes": [
+        {
+          "name": "Problems",
+          "references": [
+            { "name": "problems", "type": "Problem", "upperBound": -1 }
+          ]
+        },
+        {
+          "name": "Problem",
+          "attributes": [
+            { "name": "severity", "type": "Severity", "lowerBound": 1 },
+            { "name": "message", "type": "String", "lowerBound": 1 },
+            { "name": "object", "type": "String", "lowerBound": 1 },
+            { "name": "feature", "type": "String" },
+            { "name": "location", "type": "String" }
+          ]
+        }
+      ],
+      "enums": [
+        {
+          "name": "Severity",
+          "literals": [{ "name": "ERROR" }, { "name": "WARNING" }, { "name": "INFO" }]
+        }
+      ]
+    }
+  ]
+}

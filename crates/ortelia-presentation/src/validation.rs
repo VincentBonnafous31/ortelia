@@ -70,8 +70,9 @@ impl Counts {
 pub(crate) struct ValidationState {
     /// The revision validated; `None` before the first validation.
     revision: Option<u64>,
-    /// In the order of the document.
-    problems: Vec<Problem>,
+    /// In the order of the document. Shared with the document of the problems, which keeps
+    /// them as the keys of its objects: an `Arc`, like a `std::shared_ptr`, not a copy.
+    problems: Arc<Vec<Problem>>,
     /// The problems of each object: contiguous in `problems`, since the walk visits an object
     /// once and gives all its problems together.
     by_object: HashMap<ObjectId, Range<usize>>,
@@ -119,7 +120,7 @@ impl ValidationState {
             mark_with_containers(&mut self.marked, store, problem.object, problem.severity);
         }
         self.counts = Counts::of(problems.iter().map(|p| p.severity));
-        self.problems = problems;
+        self.problems = Arc::new(problems);
         #[cfg(test)]
         {
             self.validations += 1;
@@ -160,6 +161,22 @@ impl ValidationState {
         self.by_object
             .get(&obj)
             .map_or(&[], |range| &self.problems[range.clone()])
+    }
+
+    /// The problems of the document, shared: the keys of the document of the problems.
+    pub(crate) fn shared_problems(&self) -> &Arc<Vec<Problem>> {
+        &self.problems
+    }
+
+    /// The positions in [`ValidationState::problems`] of the problems of `obj`: empty without
+    /// problem.
+    pub(crate) fn range_of(&self, obj: ObjectId) -> Range<usize> {
+        self.by_object.get(&obj).cloned().unwrap_or_default()
+    }
+
+    /// The revision validated; `None` before the first validation.
+    pub(crate) fn revision(&self) -> Option<u64> {
+        self.revision
     }
 
     /// The most severe problem of `obj` in the document; `None` without problem.

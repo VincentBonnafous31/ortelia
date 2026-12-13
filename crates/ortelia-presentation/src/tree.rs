@@ -55,6 +55,9 @@ pub enum TreeIntent {
     /// A right click on the row at `row` (shown): the row alone if it is not selected, as by a
     /// click; the selection as it is otherwise. The interface opens the context menu.
     ContextClick { row: usize },
+    /// A click on the button "Follow selection": makes it active if it is inactive, inactive
+    /// otherwise. Neither the selection nor the nodes unfolded change; nothing is sent.
+    ToggleFollow,
 }
 
 /// A visible row of the tree.
@@ -90,6 +93,10 @@ pub struct TreeView {
     /// The icons of the same classes; they do not depend on the language.
     icons: ObjectIcons,
     expand_levels: u32,
+    /// The state of the button "Follow selection": `None` without the button (no
+    /// `followSelection`); `Some(true)` while it is active, a selection received unfolds the
+    /// parents of its objects and scrolls to them.
+    follow: Option<bool>,
     /// The nodes unfolded, by object.
     expanded: HashSet<ObjectId>,
     selection: RowSelection,
@@ -146,6 +153,7 @@ impl TreeView {
             labels: ObjectLabels::new(app, model, view.set, classes, lookup),
             children,
             expand_levels: view.expand_levels,
+            follow: view.follow_selection,
             expanded: HashSet::new(),
             selection: RowSelection::default(),
             context_menu: view.context_menu.clone(),
@@ -287,6 +295,12 @@ impl TreeView {
             }
             TreeIntent::CollapseOrParent => self.collapse_or_parent(store),
             TreeIntent::ExpandOrFirstChild => self.expand_or_first_child(store),
+            TreeIntent::ToggleFollow => {
+                if let Some(follow) = &mut self.follow {
+                    *follow = !*follow;
+                }
+                false
+            }
         };
         let event = changed.then(|| self.selection_event(store));
         self.record(&event);
@@ -381,10 +395,16 @@ impl TreeView {
         Event::select(objects)
     }
 
-    /// Applies an event received from another widget: the selection becomes the objects of the
-    /// event that the tree can show, folded or not, the first of them the anchor and the current
-    /// row. Nothing unfolds, nothing scrolls, nothing is sent back.
+    /// Applies an event received from another widget. Without the following of the selection,
+    /// or while its button is inactive: the selection becomes the objects of the event that the
+    /// tree can show, folded or not, the first of them the anchor and the current row; nothing
+    /// unfolds, nothing scrolls. While it is active, see [`TreeView::receive_followed`]. Nothing
+    /// is ever sent back.
     pub(crate) fn receive(&mut self, event: &Event, store: &Store) {
+        if self.follow == Some(true) {
+            self.receive_followed(event, store);
+            return;
+        }
         let objects: Vec<ObjectId> = event
             .objects
             .iter()
@@ -392,6 +412,59 @@ impl TreeView {
             .filter(|&obj| self.can_show(store, obj))
             .collect();
         self.selection.replace(objects);
+    }
+
+    /// Applies an event received while the following of the selection is active: each object
+    /// the tree cannot show is replaced by its nearest ancestor that it can show (an object
+    /// without one is left out), each once, in the order received; the nodes above each of them
+    /// unfold, up to the start object; they become the selection, the first of them the anchor
+    /// and the current row, to which the interface scrolls.
+    fn receive_followed(&mut self, event: &Event, store: &Store) {
+        // The order of the event is kept by `objects`; `seen` makes the check of a double
+        // constant, a selection holding up to every row of a table.
+        let mut objects: Vec<ObjectId> = Vec::new();
+        let mut seen: HashSet<ObjectId> = HashSet::new();
+        for &obj in &event.objects {
+            if !store.is_alive(obj) {
+                continue;
+            }
+            let shown = ancestors(store, obj).find(|&a| self.can_show(store, a));
+            if let Some(shown) = shown
+                && seen.insert(shown)
+            {
+                objects.push(shown);
+            }
+        }
+        let start = self.start;
+        let mut unfolded = false;
+        for &obj in &objects {
+            // The containers of `obj` up to the start object, which the tree shows: `obj` is
+            // reached from it.
+            for parent in ancestors(store, obj).skip(1) {
+                unfolded |= self.expanded.insert(parent);
+                if Some(parent) == start {
+                    break;
+                }
+            }
+        }
+        self.selection.replace_and_reveal(objects);
+        // The rows change only if a node was unfolded.
+        if unfolded {
+            self.compute_rows(store);
+        }
+    }
+
+    /// The state of the button "Follow selection"; `None` without the button.
+    pub(crate) fn follow(&self) -> Option<bool> {
+        self.follow
+    }
+
+    /// Restores the state of the button "Follow selection" saved in the session state: only
+    /// for a tree that has the button.
+    pub(crate) fn restore_follow(&mut self, follow: bool) {
+        if self.follow.is_some() {
+            self.follow = Some(follow);
+        }
     }
 
     /// `true` if `obj` is the start object, or is reached from it by children: each step up to
@@ -627,6 +700,12 @@ impl<'a> TreeRef<'a> {
     /// The identifier of the view: a key for the state the interface keeps.
     pub fn id(&self) -> &'a str {
         &self.tree.id
+    }
+
+    /// The button "Follow selection": `Some(true)` active, `Some(false)` inactive; `None`
+    /// without the button. A click on it gives [`TreeIntent::ToggleFollow`].
+    pub fn follow(&self) -> Option<bool> {
+        self.tree.follow
     }
 
     /// The number of rows shown.

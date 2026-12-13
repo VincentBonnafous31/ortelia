@@ -11,7 +11,7 @@ Le développement avance par **applications jalons** : chacune est construite av
 | Métamodèle décrit avec lui-même | 7 | ci-dessous | terminé |
 | Application 1, suite : ajouter et supprimer | 8 | [`feuille-de-route-annuaire.md`](feuille-de-route-annuaire.md) | terminé |
 | Application 2 « Éditeur de modèles » | 9 à 14 | [`feuille-de-route-editeur-modeles.md`](feuille-de-route-editeur-modeles.md) | terminée : incréments 9 (lisibilité de l'arbre et du formulaire), 10 (références non contenantes), 11 (validation et contraintes), 12 (sources, menus et fichiers), 13 (cardinalités, champs selon le type de base et édition des contraintes) et 14 (boîte de choix dans le modèle) |
-| Application 3 « Annuaire des personnes » en mode design | 15 à 23 | [`feuille-de-route-annuaire-design.md`](feuille-de-route-annuaire-design.md) | en cours : incrément 15 (le modèle compris pendant l'édition) |
+| Application 3 « Annuaire des personnes » en mode design | 15 à 23 | [`feuille-de-route-annuaire-design.md`](feuille-de-route-annuaire-design.md) | en cours : incrément 15 (le modèle compris pendant l'édition) terminé, incrément 16 (plusieurs modèles) à suivre |
 
 L'application 3 refait l'annuaire en mode design. Les autres pistes connues sont en fin de document.
 
@@ -124,10 +124,4 @@ L'architecture de lecture (`architecture-couches.md`, § 9) est posée dès l'in
 - Imports XML/XSD, CSV, JSON Schema → modèle ; export d'un modèle en JSON Schema ; déduction d'un modèle à partir de données.
 - Rafraîchissement périodique d'une source.
 - Plusieurs fenêtres du système d'exploitation pour l'application elle-même (la fenêtre de design en ouvre une seconde dès l'incrément 17).
-- **Vue des problèmes** : une table de synthèse des problèmes de validation (incrément 11), dont la sélection montre l'objet fautif dans les autres vues, comme la vue Problèmes d'Eclipse. Pour qu'elle soit une table générique, configurée dans `app.json` (colonnes, tri, filtre, état de session), les problèmes seraient des objets d'un modèle propre à Ortelia (`Problem` : sévérité, message, propriété, référence vers l'objet fautif), dans un document dérivé, reconstruit à chaque révision et en lecture seule. La conception actuelle devra alors accueillir :
-  - plusieurs documents par application, ou une source calculée (produite par Ortelia et non lue dans un fichier) ;
-  - des références d'un document vers un autre ;
-  - un broker qui envoie la cible d'une référence de l'objet sélectionné, et non l'objet lui-même ;
-  - une identité stable des problèmes d'une révision à l'autre, pour garder la sélection, et leur reconstruction au changement de langue.
-
-  Ces concepts serviront aussi au mode design (éditer la configuration et le modèle d'une application à côté de ses données) : ils méritent leur propre exploration. La forme d'un problème est choisie dès l'incrément 11 pour s'y prêter. La sélection de l'objet fautif depuis la barre des avertissements viendra avec cette vue.
+- **Vue des problèmes** : faite à l'incrément 15 (changement `vue-problemes`), par un document dérivé de modèle intégré, montré par une table générique ; le lien d'un problème vers son objet fautif est tenu à côté du document, et la table envoie les objets fautifs. Restent : des colonnes configurables dans `app.json`, une liste `documents` déclarée (vue des sources, incrément 18), des références d'un document vers un autre, et la sélection de l'objet fautif depuis la barre des avertissements de la configuration.

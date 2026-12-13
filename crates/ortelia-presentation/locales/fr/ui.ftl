@@ -54,6 +54,21 @@ form-unresolved-link = { $identifier } (introuvable)
 # The names, for the accessibility, of the triangle of a node of a tree.
 tree-expand = Déplier
 tree-collapse = Replier
+# The button of a tree that unfolds and selects the objects it receives, and its tooltip.
+tree-follow-selection = Suivre la sélection
+
+## Table of the problems
+
+# The headers of its columns.
+problems-severity = Sévérité
+problems-message = Message
+problems-object = Objet
+problems-feature = Propriété
+problems-location = Emplacement
+# The texts of the severities, each with its mark.
+problems-error = ✖ Erreur
+problems-warning = ⚠ Avertissement
+problems-info = ℹ Information
 
 ## Status bar
 

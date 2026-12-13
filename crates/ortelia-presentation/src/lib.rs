@@ -22,6 +22,7 @@ pub mod layout;
 mod menu;
 mod object_icon;
 mod object_label;
+mod problems;
 mod selection;
 pub mod session;
 mod shown;
@@ -34,7 +35,7 @@ mod validation;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use ortelia_config::{MAX_WINDOW_SIZE, MIN_WINDOW_SIZE, SetId, SourceOp};
+use ortelia_config::{MAX_WINDOW_SIZE, MIN_WINDOW_SIZE, SetId, SourceOp, TableDocument};
 use ortelia_model::message::{ToUserMessage, UserMessage};
 use ortelia_model::metamodel::Model;
 use ortelia_service::app::{AppContext, OpenError, SaveError, SourceLocation, SourceStatus};
@@ -73,7 +74,8 @@ use labels::LabelLookup;
 use language::Initial;
 use layout::ViewContent;
 use session::{
-    ContainerSession, SessionFile, SourceSession, SplitSession, ViewSession, WindowSession,
+    ContainerSession, SessionFile, SourceSession, SplitSession, TreeSession, ViewSession,
+    WindowSession,
 };
 pub use texts::TextLanguage;
 use texts::{Catalog, Message};
@@ -157,6 +159,8 @@ pub struct UiTexts {
     /// folded node, and folds an unfolded one.
     pub tree_expand: String,
     pub tree_collapse: String,
+    /// The name and the tooltip of the button of a tree that follows the selection.
+    pub follow_selection: String,
     pub button_save: String,
     pub button_dont_save: String,
     pub title_save_failed: String,
@@ -219,6 +223,7 @@ impl UiTexts {
             operator_among: text(Message::OperatorAmong),
             tree_expand: text(Message::TreeExpand),
             tree_collapse: text(Message::TreeCollapse),
+            follow_selection: text(Message::FollowSelection),
             button_save: text(Message::Save),
             button_dont_save: text(Message::DontSave),
             title_save_failed: text(Message::SaveFailed),
@@ -508,6 +513,9 @@ struct OpenedApp {
     menu_labels: HashMap<String, String>,
     /// The validation problems of the document, at its current revision.
     validation: ValidationState,
+    /// The document of the problems, if a view shows it: built from `validation`, again at each
+    /// revision validated and at each change of language.
+    problems: Option<problems::ProblemsDocument>,
     /// The children by class, the labels and the icons of the tree of each chooser, by the index
     /// of the chooser.
     chooser_trees: Vec<chooser::ChooserTree>,
@@ -609,6 +617,14 @@ impl AppState {
             // Two fields borrowed apart: the model read, the tables changed.
             let model = context.document().model();
             for view in layout.views_mut() {
+                // The following of the selection of a tree that still has the button; the first
+                // entry of the identifier counts, as for the tables.
+                let saved_tree = saved.trees.iter().find(|t| t.view == view.id());
+                if let ViewContent::Tree(tree) = &mut view.content
+                    && let Some(saved_tree) = saved_tree
+                {
+                    tree.restore_follow(saved_tree.follow_selection);
+                }
                 // The first table of the identifier counts: a newer version may describe
                 // another widget of the same view, without `table`, before it.
                 let saved_table = saved
@@ -619,7 +635,7 @@ impl AppState {
                 if let ViewContent::Table(table) = &mut view.content
                     && let Some(saved_table) = saved_table
                 {
-                    table.restore(saved_table, model);
+                    table.restore(saved_table, layout::table_model(table.document(), model));
                     restored += 1;
                 }
             }
@@ -670,7 +686,7 @@ impl AppState {
                 .filter_map(|view| match &view.content {
                     ViewContent::Table(table) => Some(ViewSession {
                         id: view.id().to_owned(),
-                        table: Some(table.session(app.context.document().model())),
+                        table: Some(table.session(app.table_model(table))),
                     }),
                     // A form keeps nothing in the session state, nor a tree: the identifiers of
                     // its objects last only for the session.
@@ -710,6 +726,18 @@ impl AppState {
                     })
                 })
                 .collect(),
+            trees: app
+                .layout
+                .views()
+                .into_iter()
+                .filter_map(|view| match &view.content {
+                    ViewContent::Tree(tree) => Some(TreeSession {
+                        view: view.id().to_owned(),
+                        follow_selection: tree.follow()?,
+                    }),
+                    _ => None,
+                })
+                .collect(),
         })
     }
 
@@ -741,6 +769,7 @@ impl AppState {
             None,
             Some(error),
             language,
+            Catalog::new(),
         )
     }
 
@@ -748,8 +777,17 @@ impl AppState {
     fn opened(context: AppContext, initial: Initial) -> AppState {
         let app = context.app();
         let model = context.document().model();
+        let catalog = Catalog::new();
+        let text_language = TextLanguage::of(&initial.language);
         let mut lookup = LabelLookup::new(&app.labels, model, &initial.language);
-        let layout = LayoutNode::build(app, &app.window.content, model, &mut lookup);
+        let problem_labels = problems::labels(&catalog, text_language, &initial.language);
+        let layout = LayoutNode::build(
+            app,
+            &app.window.content,
+            model,
+            &mut lookup,
+            &problem_labels,
+        );
         let title = window_title(app, &mut lookup);
         let (actions, menu_bar) = actions::Action::all(app, &mut lookup);
         let menu_labels = menu::menu_labels(app, &mut lookup);
@@ -769,9 +807,25 @@ impl AppState {
             .iter()
             .any(|s| matches!(s.status, SourceStatus::Failed(_)));
         let source_count = context.sources().len();
-        let text_language = TextLanguage::of(&initial.language);
         let mut validation = ValidationState::default();
         validation.refresh(context.document());
+        // Built only if a view shows it.
+        let shows_problems = app
+            .window
+            .content
+            .table_views()
+            .iter()
+            .any(|view| view.document == TableDocument::Problems);
+        let problems = shows_problems.then(|| {
+            problems::ProblemsDocument::new().rebuild(&problems::Sources {
+                app,
+                store: context.document().store(),
+                validation: &validation,
+                language: &initial.language,
+                catalog: &catalog,
+                text_language,
+            })
+        });
         let opened = OpenedApp {
             broker: Broker::new(&app.channels),
             context,
@@ -787,11 +841,12 @@ impl AppState {
             menu_bar,
             menu_labels,
             validation,
+            problems,
             chooser_trees,
             chooser: None,
             chooser_openings: 0,
         };
-        let mut state = AppState::new(window, Some(opened), None, text_language);
+        let mut state = AppState::new(window, Some(opened), None, text_language, catalog);
         if sources_failed {
             state.dialog = Some(DialogKind::SourcesFailed);
         }
@@ -804,8 +859,8 @@ impl AppState {
         app: Option<OpenedApp>,
         open_error: Option<OpenError>,
         text_language: TextLanguage,
+        catalog: Catalog,
     ) -> AppState {
-        let catalog = Catalog::new();
         let mut state = AppState {
             window,
             dialog: app.is_none().then_some(DialogKind::OpenFailed),
@@ -931,6 +986,7 @@ impl AppState {
             context,
             layout,
             broker,
+            problems,
             ..
         }) = &mut self.app
         else {
@@ -938,11 +994,12 @@ impl AppState {
         };
         // Three fields borrowed apart: the document read, the layout changed, the broker read.
         let document = context.document();
+        let problems = problems.as_ref().map(problems::ProblemsDocument::document);
         // All the tables first, then the events: a table that receives one has its list up to
         // date. (The loop holds every view mutably: nothing could be delivered within it.)
         let mut events = Vec::new();
         for view in layout.views_mut() {
-            if let Some(event) = view.prepare(document) {
+            if let Some(event) = view.prepare(document, problems) {
                 events.push((view.id().to_owned(), event));
             }
         }
@@ -997,7 +1054,7 @@ impl AppState {
     pub fn view(&self, id: &str) -> Option<ViewRef<'_>> {
         let app = self.app.as_ref()?;
         Some(match &app.layout.view(id)?.content {
-            ViewContent::Table(table) => ViewRef::Table(table.read(app.context.document())),
+            ViewContent::Table(table) => ViewRef::Table(table.read(app.table_document(table)?)),
             ViewContent::Form(form) => {
                 let read_only = shows_read_only(&app.context, form);
                 ViewRef::Form(
@@ -1168,6 +1225,16 @@ impl AppState {
         self.validation_count.as_deref()
     }
 
+    /// Changes the document of the application by `change`, outside the user interface: for the
+    /// programs of measure (`table-bench`), which time the `prepare` that follows. Nothing else
+    /// follows until then. Nothing without an application.
+    #[doc(hidden)]
+    pub fn change_document(&mut self, change: impl FnOnce(&mut ortelia_model::document::Document)) {
+        if let Some(app) = &mut self.app {
+            change(app.context.document_mut());
+        }
+    }
+
     /// The partial model compiled from the models of Ortelia that the document holds (the model
     /// the editor of models edits), at the revision validated: its sound elements compiled, its
     /// faulty ones left out. `None` without such a model. It serves the analysis of the
@@ -1185,6 +1252,53 @@ impl AppState {
         if app.validation.refresh(app.context.document()) {
             self.render_validation();
         }
+        self.refresh_problems();
+    }
+
+    /// Rebuilds the document of the problems, if a view shows it and if it is not that of the
+    /// revision validated in the current language. Each table of the problems keeps the problems
+    /// it had selected that still exist, found again by their keys, and sends nothing.
+    fn refresh_problems(&mut self) {
+        let Some(OpenedApp {
+            context,
+            layout,
+            validation,
+            problems: Some(current),
+            language,
+            ..
+        }) = &mut self.app
+        else {
+            return;
+        };
+        if !current.is_stale(validation.revision().unwrap_or(0), language) {
+            return;
+        }
+        let rebuilt = current.rebuild(&problems::Sources {
+            app: context.app(),
+            store: context.document().store(),
+            validation,
+            language,
+            catalog: &self.catalog,
+            text_language: self.text_language,
+        });
+        // The image of an object of the previous document: the object of the new one that has
+        // its key.
+        let image = |obj| {
+            current
+                .key(obj)
+                .and_then(|key| rebuilt.object_of(key, validation))
+        };
+        for view in layout.views_mut() {
+            if let ViewContent::Table(table) = &mut view.content
+                && table.document() == TableDocument::Problems
+            {
+                table.remap(&image);
+                // Prepared at once, so that the table never reads the new document with the
+                // indexes of the previous one. Its event is thrown away: a rebuild sends nothing.
+                let _ = table.prepare(rebuilt.document());
+            }
+        }
+        *current = rebuilt;
     }
 
     /// Renders in the language of the texts the numbers of validation problems, and the lines
@@ -1308,6 +1422,7 @@ impl AppState {
                     context,
                     layout,
                     broker,
+                    problems,
                     ..
                 }) = &mut self.app
                 else {
@@ -1319,7 +1434,16 @@ impl AppState {
                 let event = if let Some(node) = layout.view_mut(&view)
                     && let ViewContent::Table(table) = &mut node.content
                 {
-                    table.apply(intent)
+                    let event = table.apply(intent);
+                    match (table.document(), problems.as_ref()) {
+                        (TableDocument::App, _) => event,
+                        // The problems selected are replaced by their faulty objects: an object
+                        // of the document of the problems never reaches the broker.
+                        (TableDocument::Problems, Some(problems)) => {
+                            event.map(|event| Event::select(problems.targets(&event.objects)))
+                        }
+                        (TableDocument::Problems, None) => None,
+                    }
                 } else {
                     None
                 };
@@ -1578,9 +1702,15 @@ impl AppState {
         opened.language = language.to_owned();
         let model = opened.context.document().model();
         let mut lookup = LabelLookup::new(&app.labels, model, language);
-        opened
-            .layout
-            .relabel(app, model, opened.context.document().store(), &mut lookup);
+        let text_language = TextLanguage::of(language);
+        let problem_labels = problems::labels(&self.catalog, text_language, language);
+        opened.layout.relabel(
+            app,
+            model,
+            opened.context.document().store(),
+            &mut lookup,
+            &problem_labels,
+        );
         opened.title = window_title(app, &mut lookup);
         actions::Action::relabel(&mut opened.actions, app, &opened.menu_bar, &mut lookup);
         opened.menu_labels = menu::menu_labels(app, &mut lookup);
@@ -1589,9 +1719,11 @@ impl AppState {
         check_source_labels(app, &mut lookup);
         // The missing labels of the new language replace those of the previous one.
         opened.missing_labels = lookup.missing().to_vec();
-        self.text_language = TextLanguage::of(language);
+        self.text_language = text_language;
         self.refresh_texts();
         self.refresh_title();
+        // The texts of the problems in the new language.
+        self.refresh_problems();
     }
 
     /// `true` once the user asked to quit: the interface closes the window.
@@ -1670,6 +1802,24 @@ mod test_support;
 mod tests;
 #[cfg(test)]
 mod validation_tests;
+
+impl OpenedApp {
+    /// The document that the table `table` shows: that of the application, or that of the
+    /// problems; `None` for a table of the problems that has none (cannot happen: it is built
+    /// when a view shows it).
+    fn table_document(&self, table: &TableView) -> Option<&ortelia_model::document::Document> {
+        match table.document() {
+            TableDocument::App => Some(self.context.document()),
+            TableDocument::Problems => self.problems.as_ref().map(|p| p.document()),
+        }
+    }
+
+    /// The model of the document that the table `table` shows: the names of its columns in the
+    /// session state.
+    fn table_model(&self, table: &TableView) -> &Model {
+        layout::table_model(table.document(), self.context.document().model())
+    }
+}
 
 /// `true` if the form `form` shows an object of a source in read-only mode: none of its fields
 /// can be edited, and an intent that would change one is ignored.

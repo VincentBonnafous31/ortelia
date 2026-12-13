@@ -217,6 +217,19 @@ pub enum Message<'a> {
     /// unfolded.
     TreeExpand,
     TreeCollapse,
+    /// The name of the button of a tree that follows the selection, and its tooltip.
+    FollowSelection,
+    /// The headers of the columns of a table of the document of the problems, in their order
+    /// (`ProblemsText` heads the message: a variant ending with `Message` would repeat the enum).
+    ProblemsSeverity,
+    ProblemsText,
+    ProblemsObject,
+    ProblemsFeature,
+    ProblemsLocation,
+    /// The texts of the severities in such a table, each with its mark.
+    ProblemsError,
+    ProblemsWarning,
+    ProblemsInfo,
     /// The value of the list of a reference that is not resolved: the identifier it keeps,
     /// marked as not found.
     UnresolvedLink {
@@ -342,6 +355,15 @@ impl Message<'_> {
             Message::UnresolvedLink { .. } => "form-unresolved-link",
             Message::TreeExpand => "tree-expand",
             Message::TreeCollapse => "tree-collapse",
+            Message::FollowSelection => "tree-follow-selection",
+            Message::ProblemsSeverity => "problems-severity",
+            Message::ProblemsText => "problems-message",
+            Message::ProblemsObject => "problems-object",
+            Message::ProblemsFeature => "problems-feature",
+            Message::ProblemsLocation => "problems-location",
+            Message::ProblemsError => "problems-error",
+            Message::ProblemsWarning => "problems-warning",
+            Message::ProblemsInfo => "problems-info",
             Message::MissingLabel { .. } => "missing-label",
             Message::SourceLine { .. } => "source-line",
             Message::MoreErrors { .. } => "source-more-errors",
@@ -480,6 +502,15 @@ impl Message<'_> {
             | Message::OperatorAmong
             | Message::TreeExpand
             | Message::TreeCollapse
+            | Message::FollowSelection
+            | Message::ProblemsSeverity
+            | Message::ProblemsText
+            | Message::ProblemsObject
+            | Message::ProblemsFeature
+            | Message::ProblemsLocation
+            | Message::ProblemsError
+            | Message::ProblemsWarning
+            | Message::ProblemsInfo
             | Message::ValidationTitle
             | Message::DeleteTitle
             | Message::DeleteButton

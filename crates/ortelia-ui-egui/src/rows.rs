@@ -31,8 +31,8 @@ pub(crate) fn focus_id(id: Id) -> Id {
 
 /// The row to scroll to in this frame: the current row, once, when the counter of its moves by
 /// the arrows (`cursor_moves`) changed since the previous frame. A selection received from
-/// another widget does not move it, and does not scroll. `cursor_row` is called only then: it
-/// searches the rows.
+/// another widget does not move it, and does not scroll, except in a tree that follows the
+/// selection, whose counter it advances. `cursor_row` is called only then: it searches the rows.
 pub(crate) fn scroll_target(
     ui: &egui::Ui,
     id: Id,

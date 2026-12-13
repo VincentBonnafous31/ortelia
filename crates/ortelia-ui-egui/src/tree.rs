@@ -11,6 +11,7 @@ use egui_extras::{Column, TableBuilder};
 use ortelia_presentation::{NodeView, TreeIntent, TreeRef, UiTexts};
 
 use crate::actions::ViewActions;
+use crate::icon;
 use crate::rows::{self, Arrows};
 
 /// The height of a row, in points: that of a row of a table.
@@ -37,17 +38,43 @@ pub(crate) fn draw_tree_view(
     texts: &UiTexts,
     actions: &mut ViewActions<'_>,
 ) -> Vec<TreeIntent> {
+    // The button "Follow selection", above the rows, on the right; outside the node `Tree`.
+    let mut intents = Vec::new();
+    if let Some(active) = tree.follow() {
+        // A panel of the view, as the banner of a form: the rows below get exactly the height
+        // left, and scroll to a row within it.
+        egui::Panel::top(("tree_follow", tree.id()))
+            .resizable(false)
+            .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(0, 2)))
+            .show(ui, |ui| {
+                ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
+                    let image = egui::Image::new(icon::FOLLOW_URI)
+                        .fit_to_exact_size(egui::vec2(icon::ICON_SIZE, icon::ICON_SIZE));
+                    let response = ui
+                        .add(egui::Button::selectable(active, image))
+                        .on_hover_text(&texts.follow_selection)
+                        // `selectable` gives the button its state for AccessKit (`Toggled`).
+                        .accessible_name(&texts.follow_selection);
+                    if response.clicked() {
+                        intents.push(TreeIntent::ToggleFollow);
+                    }
+                });
+            });
+    }
     let builder = UiBuilder::new().accessibility_role(Role::Tree);
-    ui.scope_builder(builder, |ui| {
-        // Labels wider than the view scroll sideways, as the columns of a table; the tree
-        // scrolls its rows itself. The whole view, not shrunk to the rows: the scroll bar stays
-        // at the bottom of the view.
-        egui::ScrollArea::horizontal()
-            .auto_shrink(false)
-            .show(ui, |ui| draw_tree(ui, tree, texts, actions))
-            .inner
-    })
-    .inner
+    let rows = ui
+        .scope_builder(builder, |ui| {
+            // Labels wider than the view scroll sideways, as the columns of a table; the tree
+            // scrolls its rows itself. The whole view, not shrunk to the rows: the scroll bar stays
+            // at the bottom of the view.
+            egui::ScrollArea::horizontal()
+                .auto_shrink(false)
+                .show(ui, |ui| draw_tree(ui, tree, texts, actions))
+                .inner
+        })
+        .inner;
+    intents.extend(rows);
+    intents
 }
 
 fn draw_tree(

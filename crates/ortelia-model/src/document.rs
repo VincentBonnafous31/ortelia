@@ -135,12 +135,24 @@ impl Document {
     /// A document whose root is a new, empty object of class `root`. Its revision is 0 and its
     /// journal is empty.
     pub fn new(model: Arc<Model>, root: ClassId) -> Result<Document, StoreError> {
+        Document::starting_at(model, root, 0)
+    }
+
+    /// A document like [`Document::new`], whose revision starts at `revision` instead of 0: its
+    /// first transaction gives `revision + 1`. A document rebuilt from scratch to replace another
+    /// (the document of the problems) continues the revisions of the one it replaces, so that a
+    /// view that kept the last revision it saw recognises a new content.
+    pub fn starting_at(
+        model: Arc<Model>,
+        root: ClassId,
+        revision: u64,
+    ) -> Result<Document, StoreError> {
         let mut store = Store::new(model);
         store.create_root(root)?;
         Ok(Document {
             store,
             root_class: root,
-            revision: 0,
+            revision,
             journal: Vec::new(),
             resolve_on_edit: true,
         })

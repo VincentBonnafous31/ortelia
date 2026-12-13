@@ -1352,6 +1352,34 @@ mod tests {
         assert_eq!(BuiltinModel::by_name("ortelia:inconnu"), None);
     }
 
+    /// Scenario "Modèle intégré compilé" (problems-view): the model of the document of the
+    /// problems, which no application cites.
+    #[test]
+    fn builtin_problems_model_compiles() {
+        let model = builtin::problems_model();
+        let root = model.class(model.class_id("Problems").expect("Problems"));
+        let problems = model.reference(root.reference("problems").expect("problems"));
+        assert!(problems.is_many() && problems.is_containment());
+        let problem = model.class_id("Problem").expect("Problem");
+        assert_eq!(problems.target(), problem);
+        let names: Vec<&str> = model
+            .class(problem)
+            .attributes()
+            .iter()
+            .map(Attribute::name)
+            .collect();
+        assert_eq!(
+            names,
+            ["severity", "message", "object", "feature", "location"]
+        );
+        let severity = model.enum_type(model.enum_id("Severity").expect("Severity"));
+        assert_eq!(severity.literals(), ["ERROR", "WARNING", "INFO"]);
+        // Compiled once, then shared.
+        assert!(Arc::ptr_eq(model, builtin::problems_model()));
+        // An application cannot cite it.
+        assert_eq!(BuiltinModel::by_name("ortelia:problems"), None);
+    }
+
     /// Scenario "Classes de l'éditeur avec le métamodèle intégré".
     #[test]
     fn editor_classes_with_the_builtin_metamodel() {

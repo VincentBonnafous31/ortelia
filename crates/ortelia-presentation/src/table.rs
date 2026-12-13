@@ -20,7 +20,7 @@ use std::collections::HashSet;
 
 use ortelia_config::{
     Align, CheckedApp, CheckedColumn, CheckedTableView, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, SetId,
-    Shown, SortOrder,
+    Shown, SortOrder, TableDocument,
 };
 use ortelia_model::document::Document;
 use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
@@ -122,6 +122,9 @@ impl Column {
 #[derive(Debug)]
 pub struct TableView {
     id: String,
+    /// The document shown: that of the application, or that of the problems, whose model gives
+    /// `class`, `data` and the columns.
+    document: TableDocument,
     /// The class shown: the labels of the attributes are those of this class.
     class: ClassId,
     /// The set of presentations of its columns and of the texts of its values.
@@ -183,7 +186,12 @@ impl TableView {
         lookup: &mut LabelLookup<'_>,
     ) -> TableView {
         let class = view.class;
-        let (defs, sort) = match app.table_of(model, view.set, class) {
+        // The document of the problems has no presentation: its columns are those of Ortelia.
+        let declared = match view.document {
+            TableDocument::App => app.table_of(model, view.set, class),
+            TableDocument::Problems => None,
+        };
+        let (defs, sort) = match declared {
             Some(table) => (table.columns.clone(), table.sort.clone()),
             // Deduced from the model: the attributes, inherited ones first.
             None => (
@@ -204,6 +212,7 @@ impl TableView {
         let columns = defs.into_iter().map(|spec| column(model, spec)).collect();
         let mut table = TableView {
             id: view.id.clone(),
+            document: view.document,
             class,
             set: view.set,
             data: view.data.clone(),
@@ -245,8 +254,12 @@ impl TableView {
             column.header = match column.shown {
                 Shown::Attribute(attr) => {
                     column.format.literals = lookup.literals(model.attribute(attr).attr_type());
-                    let feature =
-                        app.feature_of(model, self.set, self.class, Feature::Attribute(attr));
+                    let feature = match self.document {
+                        TableDocument::App => {
+                            app.feature_of(model, self.set, self.class, Feature::Attribute(attr))
+                        }
+                        TableDocument::Problems => None,
+                    };
                     column.format.texts = lookup.value_texts(feature);
                     with_unit(label, model.attribute(attr).unit())
                 }
@@ -481,6 +494,18 @@ impl TableView {
     /// The identifier of the view.
     pub fn id(&self) -> &str {
         &self.id
+    }
+
+    /// The document shown.
+    pub(crate) fn document(&self) -> TableDocument {
+        self.document
+    }
+
+    /// Replaces the selection, the anchor and the current row by their images in a document
+    /// rebuilt (the document of the problems), found again by `image`; an object without image
+    /// leaves the selection. No event: a rebuild sends nothing.
+    pub(crate) fn remap(&mut self, image: &dyn Fn(ObjectId) -> Option<ObjectId>) {
+        self.selection.remap(image);
     }
 
     /// The table, as the user interface reads it.

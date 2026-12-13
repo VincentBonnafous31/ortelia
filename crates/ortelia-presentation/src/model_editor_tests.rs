@@ -253,12 +253,18 @@ fn source_outside_the_folder_of_the_application() {
     assert!(matches!(source.status, SourceStatus::Loaded { .. }));
 }
 
-/// Scenario "Deux vues".
+/// Scenarios "Deux vues", "Table des problèmes en bas" and "Suivi actif à l'ouverture": the
+/// split `ecran`, from top to bottom, holds the split `general` (tree, form) and the table of
+/// the problems.
 #[test]
 fn two_views() {
     let state = open_editor();
     let views: Vec<&str> = layout(&state).views().iter().map(|v| v.id()).collect();
-    assert_eq!(views, [TREE, FORM]);
+    assert_eq!(views, [TREE, FORM, "problemes"]);
+    let ecran = crate::test_support::split(&state, "ecran");
+    assert_eq!(ecran.direction(), ortelia_config::Direction::Vertical);
+    assert!(matches!(state.view("problemes"), Some(ViewRef::Table(t)) if t.row_count() == 0));
+    assert_eq!(crate::tree::tests::tree(&state).follow(), Some(true));
     assert!(matches!(state.view(TREE), Some(ViewRef::Tree(_))));
     assert_eq!(form(&state, FORM).object(), None);
 }

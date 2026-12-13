@@ -1,8 +1,9 @@
 //! Measure of the table view on a directory application, for the thresholds of the
 //! specification (sort and filter under 200 ms, preparation of the filter under a second), of the
 //! unfolding of the directory in the tree (under 200 ms), of the validation of the document
-//! (under 200 ms), and of the writing of its first source (aim: under a second for 100 000
-//! persons).
+//! (under 200 ms), of the writing of its first source (aim: under a second for 100 000
+//! persons), and of the rebuild of the document of the problems after the name of each person
+//! was emptied (under 200 ms for 100 000 problems).
 //!
 //! ```text
 //! cargo xtask gen-data --model annuaire --count 100000 --out ~/annuaire-100k
@@ -110,6 +111,7 @@ fn measure(path: &Path) -> Result<Vec<Step>, Vec<String>> {
     let context = AppContext::open(path).map_err(|error| vec![error.to_string()])?;
     steps.push(timed_validation(&context));
     steps.push(timed_writing(&context)?);
+    steps.push(timed_problems(path)?);
     Ok(steps)
 }
 
@@ -186,6 +188,76 @@ fn timed_writing(context: &AppContext) -> Result<Step, Vec<String>> {
     })
 }
 
+/// Times the rebuild of the document of the problems: the application opened again from a
+/// temporary `app.json` whose window is a table of the problems alone (its files cited by
+/// their absolute paths), the attribute `nom` of each person emptied by one transaction, then
+/// the `prepare` that follows, timed: the validation of the document, the rebuild of the
+/// document of the problems and the preparation of its table. The rows are those of the table.
+fn timed_problems(path: &Path) -> Result<Step, Vec<String>> {
+    let error = |e: &dyn std::fmt::Display| vec![e.to_string()];
+    let folder = path.parent().unwrap_or(Path::new("."));
+    let text = std::fs::read_to_string(path).map_err(|e| error(&e))?;
+    let mut app: serde_json::Value = serde_json::from_str(&text).map_err(|e| error(&e))?;
+    let absolute = |value: &mut serde_json::Value| {
+        if let Some(file) = value.as_str() {
+            *value = serde_json::Value::from(folder.join(file).to_string_lossy().into_owned());
+        }
+    };
+    for file in app["model"]["files"].as_array_mut().into_iter().flatten() {
+        absolute(file);
+    }
+    for key in ["sources", "icons"] {
+        for entry in app[key].as_array_mut().into_iter().flatten() {
+            absolute(&mut entry["file"]);
+        }
+    }
+    app["window"]["menu"] = serde_json::Value::Null;
+    app["window"]["content"] = serde_json::json!({
+        "_type_": "View",
+        "id": "problemes",
+        "widget": { "_type_": "Table", "document": "ortelia:problems", "data": "/problems" }
+    });
+    if let Some(object) = app["window"].as_object_mut() {
+        object.retain(|_, value| !value.is_null());
+    }
+    let dir = tempfile::tempdir().map_err(|e| error(&e))?;
+    let file = dir.path().join("app.json");
+    std::fs::write(&file, app.to_string()).map_err(|e| error(&e))?;
+    let mut state = AppState::open(&file);
+    if !state.open_errors().is_empty() {
+        return Err(state.open_errors());
+    }
+    state.prepare();
+    // One transaction: the name of each person removed.
+    state.change_document(|document| {
+        let store = document.store();
+        let model = store.model();
+        let Some(person) = model.class_id("Personne") else {
+            return;
+        };
+        let Some(name) = model.class(person).attribute("nom") else {
+            return;
+        };
+        let persons: Vec<_> = store
+            .descendants(document.root())
+            .into_iter()
+            .filter(|&obj| store.class_of(obj) == person)
+            .collect();
+        let mut edit = document.edit();
+        for obj in persons {
+            edit.set(obj, name, ortelia_model::value::Value::Unset)
+                .expect("an optional value removed");
+        }
+    });
+    let start = Instant::now();
+    state.prepare();
+    Ok(Step {
+        name: "rebuild of the problems (validation and table included)",
+        time: start.elapsed(),
+        rows: Some(rows(&state, "problemes")),
+    })
+}
+
 /// The identifier of the first view of the window whose widget is `wanted`.
 fn first_view(state: &AppState, wanted: impl Fn(&ViewRef<'_>) -> bool) -> Option<String> {
     let MainContent::Layout(layout) = state.content() else {
@@ -233,8 +305,8 @@ mod tests {
         let rows: Vec<usize> = steps.iter().filter_map(|step| step.rows).collect();
         // 10 persons; `d` is in `Dupont`, `Durand`, `Richard`… and `dup` only in `Dupont`.
         // Then the tree unfolded (the root, the directory and its 10 persons), no validation
-        // problem, and the 10 persons written.
-        assert_eq!(rows, [10, 10, rows[2], 1, 12, 0, 10]);
+        // problem, the 10 persons written, and one problem per person once their names emptied.
+        assert_eq!(rows, [10, 10, rows[2], 1, 12, 0, 10, 10]);
         assert!(rows[2] < 10, "{rows:?}");
         let report = report(&steps);
         assert_eq!(report.lines().count(), 2 + steps.len(), "{report}");

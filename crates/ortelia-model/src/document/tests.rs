@@ -57,6 +57,31 @@ fn new_document() {
     assert!(document.journal().is_empty());
 }
 
+/// A document that continues the revisions of another: its first transaction gives the starting
+/// revision plus one.
+#[test]
+fn document_starting_at_a_revision() {
+    let model = directory_model();
+    let n = Names::new(&model);
+    let mut document = Document::starting_at(model, n.class("Racine"), 41).expect("document");
+    assert_eq!(document.revision(), 41);
+    assert!(document.journal().is_empty());
+    assert!(document.changes_since(41).is_empty());
+    let root = document.root();
+    let mut edit = document.edit();
+    edit.create_child(
+        root,
+        n.reference("Racine", "annuaire"),
+        Position::End,
+        n.class("Annuaire"),
+    )
+    .expect("annuaire");
+    drop(edit);
+    assert_eq!(document.revision(), 42);
+    assert_eq!(document.changes_since(41).len(), 1);
+    assert_eq!(document.journal()[0].revision, 42);
+}
+
 /// Scenario "Racine abstraite refusée".
 #[test]
 fn abstract_root_is_refused() {

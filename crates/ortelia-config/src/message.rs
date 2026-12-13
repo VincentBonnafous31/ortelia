@@ -100,6 +100,15 @@ impl ToUserMessage for ConfigError {
                 .text("view", view)
                 .count("value", count(*value))
                 .count("max", count(MAX_EXPAND_LEVELS)),
+            ConfigError::UnknownDocument { view, document } => m("config-unknown-document")
+                .text("view", view)
+                .text("document", document),
+            ConfigError::ProblemsTableKey { view, key } => m("config-problems-table-key")
+                .text("view", view)
+                .text("key", key),
+            ConfigError::FollowWithoutReceive { view } => {
+                m("config-follow-without-receive").text("view", view)
+            }
             ConfigError::DuplicateChannel { channel } => {
                 m("config-duplicate-channel").text("channel", channel)
             }
@@ -614,6 +623,15 @@ pub fn samples() -> Vec<UserMessage> {
             view: s("arbre"),
             value: 11,
         },
+        ConfigError::UnknownDocument {
+            view: s("problemes"),
+            document: s("ortelia:sources"),
+        },
+        ConfigError::ProblemsTableKey {
+            view: s("problemes"),
+            key: s("receive"),
+        },
+        ConfigError::FollowWithoutReceive { view: s("arbre") },
         ConfigError::DuplicateChannel {
             channel: s("personne"),
         },

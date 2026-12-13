@@ -7,15 +7,16 @@ use std::collections::{HashMap, HashSet};
 use ortelia_model::builder::{DataPath, PathSegment};
 use ortelia_model::condition::CheckedCondition;
 use ortelia_model::fragment::Shape;
-use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
+use ortelia_model::metamodel::builtin::problems_model;
+use ortelia_model::metamodel::{AttrType, BuiltinModel, ClassId, Model, RefId};
 use ortelia_model::validation::Feature;
 
 use crate::app::{
     ActionDef, Align, AppFile, ChannelDef, ColumnDef, ConfigError, ConfigWarning, Content,
     DEFAULT_EXPAND_LEVELS, Direction, FileSourceDef, LabelDef, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS,
     MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, MenuEntryDef, PresentationDef, SortDef,
-    SortOrder, SourceActionDef, SourceDef, SourceFormat, SplitDef, TreeChildDef, ViewDef, Widget,
-    WindowDef,
+    SortOrder, SourceActionDef, SourceDef, SourceFormat, SplitDef, TableWidget, TreeChildDef,
+    ViewDef, Widget, WindowDef,
 };
 use crate::chooser::{CheckedChooser, ChooserId, Choosers, check_choosers};
 use crate::features::{CheckedFeature, check_features};
@@ -338,19 +339,35 @@ pub struct CheckedTreeView {
     pub class: ClassId,
     /// The number of levels unfolded when the application opens, 0 to 10.
     pub expand_levels: u32,
+    /// The initial state of its button "Follow selection"; `None`: the tree has no such
+    /// button (no `followSelection`).
+    pub follow_selection: Option<bool>,
     /// The entries of its context menu.
     pub context_menu: Vec<CheckedMenuEntry>,
     /// The set of presentations of its children, labels and icons.
     pub set: SetId,
 }
 
+/// The document that a table shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TableDocument {
+    /// The document of the application.
+    App,
+    /// The document of the problems, `ortelia:problems`, computed by Ortelia: its model is
+    /// [`problems_model`](ortelia_model::metamodel::builtin::problems_model).
+    Problems,
+}
+
 /// A view that shows the objects of a list in a table.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckedTableView {
     pub id: String,
-    /// The containment references from the root, all single but the last, a list.
+    /// The document shown, whose model `data` and `class` are read in.
+    pub document: TableDocument,
+    /// The containment references from the root of its document, all single but the last, a
+    /// list.
     pub data: Vec<RefId>,
-    /// The class shown: the type of the list.
+    /// The class shown: the type of the list, in the model of its document.
     pub class: ClassId,
     /// The entries of its toolbar.
     pub toolbar: Vec<CheckedMenuEntry>,
@@ -1139,8 +1156,17 @@ fn check_view(
                 },
             }
         }
-        Widget::Table(table) => check_table_data(&id, &table.data, model, root?)
-            .map(|table| CheckedView::Table(CheckedTableView { set, ..table })),
+        Widget::Table(table) => match table.document.as_deref() {
+            None => check_table_data(&id, &table.data, model, root?)
+                .map(|table| CheckedView::Table(CheckedTableView { set, ..table })),
+            Some(name) if name == BuiltinModel::Problems.name() => {
+                return check_problems_table(id, table, errors);
+            }
+            Some(name) => Err(ConfigError::UnknownDocument {
+                view: id,
+                document: name.to_owned(),
+            }),
+        },
         Widget::Tree(tree) => {
             let expand_levels = tree.expand_levels.unwrap_or(DEFAULT_EXPAND_LEVELS);
             // Reported before the data, which needs the root.
@@ -1151,10 +1177,15 @@ fn check_view(
                     value: expand_levels,
                 });
             }
+            // A button that would never do anything would mislead.
+            let follow_ok = tree.follow_selection.is_none() || !tree.receive.is_empty();
+            if !follow_ok {
+                errors.push(ConfigError::FollowWithoutReceive { view: id.clone() });
+            }
             let (data, class) = check_tree_data(&id, &tree.data, model, root?)
                 .map_err(|e| errors.push(e))
                 .ok()?;
-            if !levels_ok {
+            if !(levels_ok && follow_ok) {
                 return None;
             }
             Ok(CheckedView::Tree(CheckedTreeView {
@@ -1162,12 +1193,47 @@ fn check_view(
                 data,
                 class,
                 expand_levels,
+                follow_selection: tree.follow_selection,
                 context_menu: Vec::new(),
                 set,
             }))
         }
     };
     checked.map_err(|e| errors.push(e)).ok()
+}
+
+/// Checks a table view of the document of the problems: no key that would make it receive a
+/// selection, propose actions or take columns from a set of presentations, and its data
+/// followed in the model of that document. `None` if an error was found.
+fn check_problems_table(
+    view: String,
+    table: &TableWidget,
+    errors: &mut Vec<ConfigError>,
+) -> Option<CheckedView> {
+    let error_count = errors.len();
+    let refused = [
+        ("receive", !table.receive.is_empty()),
+        ("toolbar", !table.toolbar.is_empty()),
+        ("contextMenu", !table.context_menu.is_empty()),
+        ("presentations", table.presentations.is_some()),
+    ];
+    for (key, _) in refused.into_iter().filter(|(_, present)| *present) {
+        errors.push(ConfigError::ProblemsTableKey {
+            view: view.clone(),
+            key: key.to_owned(),
+        });
+    }
+    let model = problems_model();
+    let root = model
+        .class_id("Problems")
+        .expect("the model of the problems has the class `Problems`");
+    let checked = check_table_data(&view, &table.data, model, root)
+        .map_err(|e| errors.push(e))
+        .ok()?;
+    (errors.len() == error_count).then_some(CheckedView::Table(CheckedTableView {
+        document: TableDocument::Problems,
+        ..checked
+    }))
 }
 
 /// Checks the data of a tree view: `/`, or a path of single references, like a target. Gives
@@ -1243,6 +1309,7 @@ fn check_table_data(
     }
     Ok(CheckedTableView {
         id,
+        document: TableDocument::App,
         class: last.target(),
         data,
         toolbar: Vec::new(),

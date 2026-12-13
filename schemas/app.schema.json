@@ -2112,6 +2112,14 @@
               "type": "string",
               "const": "Table"
             },
+            "document": {
+              "description": "The document shown: `ortelia:problems`, the problems of validation of the application,\ncomputed by Ortelia, whose list is `/problems`; without it, the document of the\napplication.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
             "data": {
               "description": "The data shown: `/r1/…/rn`, containment references from the root, the last one a list.",
               "type": "string"
@@ -2258,6 +2266,14 @@
                 "type": "string"
               },
               "default": []
+            },
+            "followSelection": {
+              "description": "Gives the tree a button \"Follow selection\", active if `true`: while it is active, a\nselection received unfolds the parents of each object, selects it and scrolls to it. The\ntree must receive a channel.",
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "default": null
             },
             "contextMenu": {
               "description": "The entries of the menu opened by a right click. The menu shows the actions that apply\nto the selection.",

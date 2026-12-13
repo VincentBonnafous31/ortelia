@@ -303,3 +303,48 @@ fn two_rows_selected() {
         .collect();
     assert_eq!(rows, [1, 3]);
 }
+
+/// Scenario "Objet hors de l'arbre" (`tree-view`): a tree that follows the selection ignores
+/// the root, above its start object, and unfolds nothing more for `Dupont`.
+#[test]
+fn object_outside_the_tree_followed() {
+    let (_dir, mut state) = open_tree(
+        json!({
+            "_type_": "Tree",
+            "data": "/annuaire",
+            "receive": ["c"],
+            "followSelection": true
+        }),
+        |app| {
+            app["channels"]
+                .as_array_mut()
+                .expect("channels")
+                .push(json!({ "id": "c" }));
+        },
+    );
+    assert_eq!(tree(&state).follow(), Some(true));
+    let root = state.app.as_ref().expect("app").context.document().root();
+    let dupont = person(&state, "Dupont");
+    let app = state.app.as_mut().expect("app");
+    let channel = app.broker.channel("c").expect("channel c").clone();
+    let event = crate::Event::select(vec![root, dupont]);
+    crate::broker::deliver(
+        &mut app.layout,
+        app.context.document().store(),
+        &channel,
+        None,
+        &event,
+    );
+    state.prepare();
+    assert_eq!(selected(&state), ["Dupont"]);
+    assert_eq!(highlighted(&state), ["Dupont"]);
+    assert_eq!(tree_view(&state).selection.cursor(), Some(dupont));
+    assert_eq!(sent_count(&state), 0);
+}
+
+/// Scenario "Arbre sans bouton" (`tree-view`).
+#[test]
+fn tree_without_button() {
+    let (_dir, state) = open_directory_tree();
+    assert_eq!(tree(&state).follow(), None);
+}

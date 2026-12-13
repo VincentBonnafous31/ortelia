@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.22",
+  "formatVersion": "0.23",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "languages": ["fr", "en"],
@@ -796,43 +796,63 @@
     ],
     "content": {
       "_type_": "Split",
-      "id": "general",
-      "direction": "horizontal",
-      "weights": [40, 60],
+      "id": "ecran",
+      "direction": "vertical",
+      "weights": [75, 25],
       "children": [
         {
-          "_type_": "View",
-          "id": "arbre",
-          "widget": {
-            "_type_": "Tree",
-            "data": "/",
-            "expandLevels": 3,
-            "send": "selection",
-            "contextMenu": [
-              {
-                "_type_": "Menu",
-                "label": "menu.nouveau",
-                "entries": [
-                  { "_type_": "Item", "action": "nouveau-package-du-modele" },
-                  { "_type_": "Item", "action": "nouveau-sous-package" },
-                  { "_type_": "Item", "action": "nouvelle-classe" },
-                  { "_type_": "Item", "action": "nouvel-enumere" },
-                  { "_type_": "Item", "action": "nouveau-type-de-donnee" },
-                  { "_type_": "Item", "action": "nouvel-attribut" },
-                  { "_type_": "Item", "action": "nouvelle-reference" },
-                  { "_type_": "Item", "action": "nouvelle-contrainte" },
-                  { "_type_": "Item", "action": "nouveau-litteral" }
+          "_type_": "Split",
+          "id": "general",
+          "direction": "horizontal",
+          "weights": [40, 60],
+          "children": [
+            {
+              "_type_": "View",
+              "id": "arbre",
+              "widget": {
+                "_type_": "Tree",
+                "data": "/",
+                "expandLevels": 3,
+                "send": "selection",
+                "receive": ["selection"],
+                "followSelection": true,
+                "contextMenu": [
+                  {
+                    "_type_": "Menu",
+                    "label": "menu.nouveau",
+                    "entries": [
+                      { "_type_": "Item", "action": "nouveau-package-du-modele" },
+                      { "_type_": "Item", "action": "nouveau-sous-package" },
+                      { "_type_": "Item", "action": "nouvelle-classe" },
+                      { "_type_": "Item", "action": "nouvel-enumere" },
+                      { "_type_": "Item", "action": "nouveau-type-de-donnee" },
+                      { "_type_": "Item", "action": "nouvel-attribut" },
+                      { "_type_": "Item", "action": "nouvelle-reference" },
+                      { "_type_": "Item", "action": "nouvelle-contrainte" },
+                      { "_type_": "Item", "action": "nouveau-litteral" }
+                    ]
+                  },
+                  { "_type_": "Separator" },
+                  { "_type_": "Item", "action": "supprimer" }
                 ]
-              },
-              { "_type_": "Separator" },
-              { "_type_": "Item", "action": "supprimer" }
-            ]
-          }
+              }
+            },
+            {
+              "_type_": "View",
+              "id": "proprietes",
+              "widget": { "_type_": "Form", "receive": ["selection"] }
+            }
+          ]
         },
         {
           "_type_": "View",
-          "id": "proprietes",
-          "widget": { "_type_": "Form", "receive": ["selection"] }
+          "id": "problemes",
+          "widget": {
+            "_type_": "Table",
+            "document": "ortelia:problems",
+            "data": "/problems",
+            "send": "selection"
+          }
         }
       ]
     }

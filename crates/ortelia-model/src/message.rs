@@ -8,7 +8,7 @@
 //! text of the log.
 
 /// A message to show to the user, in a language chosen by the presentation.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct UserMessage {
     /// The identifier of the message in the catalogs, as `config-unknown-root`, prefixed by its
     /// origin (`config`, `pattern`, `model`, `json`, `data`, `system`, `open`, `source`,
@@ -19,7 +19,7 @@ pub struct UserMessage {
 }
 
 /// A parameter of a [`UserMessage`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum MessageArg {
     /// A text shown as it is: a name, a path, a value.
     Text(String),
