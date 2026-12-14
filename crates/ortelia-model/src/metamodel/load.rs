@@ -41,8 +41,10 @@ pub enum ReadError {
     },
 }
 
-/// The reader of [`Model::load_from`]: the key of the file that imports (`None` for the root)
-/// and the import as it is written give the file.
+/// The reader of [`Model::load_from`]: the name of the file that imports (`None` for the root)
+/// and the import as it is written give the file. The name, not the key: an import relative to
+/// it is then named as the user knows it (the key of a file on the disk, its canonical path,
+/// starts with `\\?\` under Windows).
 pub type Reader<'r> = dyn FnMut(Option<&str>, &str) -> Result<ReadFile, ReadError> + 'r;
 
 /// A file read, parsed and kept for the compilation.
@@ -93,7 +95,7 @@ impl Walk<'_, '_> {
             let name = model.name().to_owned();
             (name.clone(), name, Cow::Borrowed(model.text()), true)
         } else {
-            match (self.read)(importer.map(|(key, _)| key), import) {
+            match (self.read)(importer.map(|(_, name)| name), import) {
                 Ok(file) => (file.key, file.name, Cow::Owned(file.text), false),
                 Err(error) => {
                     let import = import.to_owned();

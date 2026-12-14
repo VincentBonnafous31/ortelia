@@ -920,8 +920,8 @@ fn in_branch(store: &Store, obj: ObjectId, target: Target) -> bool {
     false
 }
 
-/// Reads the model file that `importer` (the key of a file read before, its canonical path;
-/// `None` for the root, cited by `app.json` in `folder`) imports as `import`. Its key is its
+/// Reads the model file that `importer` (the name of a file read before, the path as the user
+/// wrote it; `None` for the root, cited by `app.json` in `folder`) imports as `import`. Its key is its
 /// canonical path, so that two paths to the same file designate it once; its name is the path
 /// joined, as the user wrote it. A failure gives the path tried and the error of the system.
 fn read_model_file(
