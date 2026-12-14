@@ -47,22 +47,81 @@ pub enum ReadError {
 /// starts with `\\?\` under Windows).
 pub type Reader<'r> = dyn FnMut(Option<&str>, &str) -> Result<ReadFile, ReadError> + 'r;
 
-/// A file read, parsed and kept for the compilation.
-struct Loaded {
-    name: String,
-    builtin: bool,
-    file: ModelFile,
-    /// The indices, in the list of the files loaded, of the files that this one imports
-    /// directly, without repetition.
-    imports: Vec<usize>,
+/// A file reached by the imports, read and parsed once.
+#[derive(Debug, Clone)]
+pub struct GraphFile {
+    /// What identifies the file (see [`ReadFile::key`]; the reserved name of a built-in model).
+    pub key: String,
+    /// The name of the file in the messages.
+    pub name: String,
+    /// The import that loaded the file, as it is written (`rh.model.json`,
+    /// `ortelia:metamodel`): the first one that reached it.
+    pub written: String,
+    /// The text of the file, as read; that of a built-in model is not copied.
+    pub text: Cow<'static, str>,
+    /// `true` for a model built into Ortelia, imported by its reserved name.
+    pub builtin: bool,
+    pub file: ModelFile,
+    /// What each import of the file gives, in the order of [`ModelFile::imports`].
+    pub imports: Vec<ImportOutcome>,
+}
+
+impl GraphFile {
+    /// The indices, in the files of the graph, of the files that this one imports directly,
+    /// without repetition.
+    fn imported(&self) -> Vec<usize> {
+        let mut indices = Vec::new();
+        for outcome in &self.imports {
+            if let ImportOutcome::File(index) = outcome
+                && !indices.contains(index)
+            {
+                indices.push(*index);
+            }
+        }
+        indices
+    }
+}
+
+/// What an import gives.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImportOutcome {
+    /// The file of this index in [`ImportGraph::files`].
+    File(usize),
+    /// The error of its loading: the file cannot be read, has another version, is badly
+    /// formed, closes a cycle, or the reserved name is unknown.
+    Failed(ModelLoadErrorKind),
+    /// An import without model (only in the imports of a start of [`ImportGraph::walk`]).
+    Missing,
+}
+
+impl From<Result<usize, ModelLoadErrorKind>> for ImportOutcome {
+    /// What a visit of an import gives: the index of its file, or the error of its loading.
+    fn from(visited: Result<usize, ModelLoadErrorKind>) -> ImportOutcome {
+        match visited {
+            Ok(index) => ImportOutcome::File(index),
+            Err(kind) => ImportOutcome::Failed(kind),
+        }
+    }
+}
+
+/// The files that the imports reach, from file to file, each read once: the walk of
+/// [`Model::load_from`], without the compilation.
+#[derive(Debug, Default)]
+pub struct ImportGraph {
+    /// The files, the imports of a file before it (post-order).
+    pub files: Vec<GraphFile>,
+    /// What each import of the start gives, in its order.
+    pub start: Vec<ImportOutcome>,
+    /// Every error of loading, each located in the file that imports (or the one being read).
+    pub errors: Vec<ModelLoadError>,
 }
 
 /// Where the walk is with a file, by its key.
 enum State {
     /// Being visited: its imports are being loaded. Met again, it closes a cycle.
     Visiting,
-    /// Visited: its index in the list of the files loaded, or `None` if it could not be read.
-    Done(Option<usize>),
+    /// Visited: its index in the list of the files loaded, or the error of its loading.
+    Done(Result<usize, ModelLoadErrorKind>),
 }
 
 /// A depth-first walk of the imports, the imports of a file loaded before it (post-order).
@@ -71,26 +130,47 @@ struct Walk<'r, 'a> {
     states: HashMap<String, State>,
     /// The files being visited, from the root down: the keys and the names.
     stack: Vec<(String, String)>,
-    loaded: Vec<Loaded>,
+    loaded: Vec<GraphFile>,
     errors: Vec<ModelLoadError>,
 }
 
-impl Walk<'_, '_> {
+impl<'r, 'a> Walk<'r, 'a> {
+    fn new(read: &'a mut Reader<'r>) -> Walk<'r, 'a> {
+        Walk {
+            read,
+            states: HashMap::new(),
+            stack: Vec::new(),
+            loaded: Vec::new(),
+            errors: Vec::new(),
+        }
+    }
+
+    /// Records the error `kind`, located in `file`, and gives it back for the outcome of the
+    /// import.
+    fn fail(&mut self, file: Option<&str>, kind: ModelLoadErrorKind) -> ModelLoadErrorKind {
+        self.errors.push(ModelLoadError {
+            file: file.map(str::to_owned),
+            kind: kind.clone(),
+        });
+        kind
+    }
+
     /// Loads the file that `importer` (its key and name; `None` for the root) imports as
-    /// `import`, and the files it imports: its index in the files loaded, `None` if it, or the
-    /// file it designates, cannot be read.
-    fn visit(&mut self, importer: Option<(&str, &str)>, import: &str) -> Option<usize> {
-        let located = |kind| ModelLoadError {
-            file: importer.map(|(_, name)| name.to_owned()),
-            kind,
-        };
+    /// `import`, and the files it imports: its index in the files loaded, or the error of its
+    /// loading (recorded once, where it happens; met again, a file that failed gives the same
+    /// error without recording it again).
+    fn visit(
+        &mut self,
+        importer: Option<(&str, &str)>,
+        import: &str,
+    ) -> Result<usize, ModelLoadErrorKind> {
+        let importer_name = importer.map(|(_, name)| name);
         let (key, name, text, builtin) = if import.starts_with(builtin::PREFIX) {
             let Some(model) = BuiltinModel::by_name(import) else {
-                self.errors
-                    .push(located(ModelLoadErrorKind::UnknownBuiltin {
-                        name: import.to_owned(),
-                    }));
-                return None;
+                let kind = ModelLoadErrorKind::UnknownBuiltin {
+                    name: import.to_owned(),
+                };
+                return Err(self.fail(importer_name, kind));
             };
             let name = model.name().to_owned();
             (name.clone(), name, Cow::Borrowed(model.text()), true)
@@ -99,7 +179,7 @@ impl Walk<'_, '_> {
                 Ok(file) => (file.key, file.name, Cow::Owned(file.text), false),
                 Err(error) => {
                     let import = import.to_owned();
-                    self.errors.push(located(match error {
+                    let kind = match error {
                         ReadError::NotFound => ModelLoadErrorKind::ImportNotFound { import },
                         ReadError::Unreadable { kind, message } => {
                             ModelLoadErrorKind::ImportUnreadable {
@@ -108,13 +188,13 @@ impl Walk<'_, '_> {
                                 message,
                             }
                         }
-                    }));
-                    return None;
+                    };
+                    return Err(self.fail(importer_name, kind));
                 }
             }
         };
         match self.states.get(&key) {
-            Some(State::Done(index)) => return *index,
+            Some(State::Done(outcome)) => return outcome.clone(),
             Some(State::Visiting) => {
                 // The files of the stack from the one imported again, then that one again.
                 let start = (self.stack.iter())
@@ -123,72 +203,97 @@ impl Walk<'_, '_> {
                 let mut files: Vec<String> =
                     self.stack[start..].iter().map(|(_, n)| n.clone()).collect();
                 files.push(name);
-                self.errors
-                    .push(located(ModelLoadErrorKind::ImportCycle { files }));
-                return None;
+                return Err(self.fail(importer_name, ModelLoadErrorKind::ImportCycle { files }));
             }
             None => {}
         }
-        let Some(file) = self.parse(&name, &text, builtin) else {
-            self.states.insert(key, State::Done(None));
-            return None;
+        let file = match self.parse(&name, &text, builtin) {
+            Ok(file) => file,
+            Err(kind) => {
+                self.states.insert(key, State::Done(Err(kind.clone())));
+                return Err(kind);
+            }
         };
         self.states.insert(key.clone(), State::Visiting);
         self.stack.push((key.clone(), name.clone()));
-        let mut imports = Vec::new();
-        for imported in &file.imports {
-            let index = self.visit(Some((&key, &name)), &imported.model);
-            if let Some(index) = index
-                && !imports.contains(&index)
-            {
-                imports.push(index);
-            }
-        }
+        let imports = (file.imports.iter())
+            .map(|imported| self.visit(Some((&key, &name)), &imported.model).into())
+            .collect();
         self.stack.pop();
         let index = self.loaded.len();
-        self.loaded.push(Loaded {
+        self.loaded.push(GraphFile {
+            key: key.clone(),
             name,
+            written: import.to_owned(),
+            text,
             builtin,
             file,
             imports,
         });
-        self.states.insert(key, State::Done(Some(index)));
-        Some(index)
+        self.states.insert(key, State::Done(Ok(index)));
+        Ok(index)
     }
 
     /// Reads the text of the file `name`: its version first (a file of another format is
     /// refused for its version), then the whole file. A file of an application may not declare
     /// the package reserved to the metamodel.
-    fn parse(&mut self, name: &str, text: &str, builtin: bool) -> Option<ModelFile> {
-        let located = |kind| ModelLoadError {
-            file: Some(name.to_owned()),
-            kind,
-        };
+    fn parse(
+        &mut self,
+        name: &str,
+        text: &str,
+        builtin: bool,
+    ) -> Result<ModelFile, ModelLoadErrorKind> {
         if let Some(found) = declared_format_version(text)
             && found != MODEL_FORMAT_VERSION
         {
-            self.errors
-                .push(located(ModelLoadErrorKind::Version { found }));
-            return None;
+            return Err(self.fail(Some(name), ModelLoadErrorKind::Version { found }));
         }
         let file = match ModelFile::parse(text) {
             Ok(file) => file,
             Err(error) => {
-                self.errors
-                    .push(located(ModelLoadErrorKind::Syntax(JsonError::from_serde(
-                        &error,
-                    ))));
-                return None;
+                let kind = ModelLoadErrorKind::Syntax(JsonError::from_serde(&error));
+                return Err(self.fail(Some(name), kind));
             }
         };
         if !builtin && declares_reserved_package(&file.packages) {
-            self.errors.push(located(ModelLoadErrorKind::Compile(
-                ModelError::ReservedPackage {
+            // Recorded, but the file is kept: its other errors are found too.
+            self.fail(
+                Some(name),
+                ModelLoadErrorKind::Compile(ModelError::ReservedPackage {
                     name: builtin::RESERVED_PACKAGE.to_owned(),
-                },
-            )));
+                }),
+            );
         }
-        Some(file)
+        Ok(file)
+    }
+}
+
+impl ImportGraph {
+    /// Walks the imports `imports` of a start that is not read (a model of a document): each
+    /// `None` is an import without model. `start`, its key and name if it has a file, closes a
+    /// cycle when a file imports it again, and is given to `read` as the file that imports;
+    /// without it, `read` receives `None` for the imports of the start.
+    pub fn walk(
+        start: Option<(&str, &str)>,
+        imports: &[Option<&str>],
+        read: &mut Reader<'_>,
+    ) -> ImportGraph {
+        let mut walk = Walk::new(read);
+        if let Some((key, name)) = start {
+            walk.states.insert(key.to_owned(), State::Visiting);
+            walk.stack.push((key.to_owned(), name.to_owned()));
+        }
+        let start_outcomes = (imports.iter())
+            .map(|import| match import {
+                None => ImportOutcome::Missing,
+                Some(import) => walk.visit(start, import).into(),
+            })
+            .collect();
+        ImportGraph {
+            files: walk.loaded,
+            start: start_outcomes,
+            errors: walk.errors,
+        }
     }
 }
 
@@ -200,24 +305,19 @@ impl Model {
     /// every error of the compilation. An error names the file in cause: the file being read,
     /// the one whose import fails, or the one that declares the element in cause.
     pub fn load_from(root: &str, read: &mut Reader<'_>) -> Result<Model, Vec<ModelLoadError>> {
-        let mut walk = Walk {
-            read,
-            states: HashMap::new(),
-            stack: Vec::new(),
-            loaded: Vec::new(),
-            errors: Vec::new(),
-        };
-        walk.visit(None, root);
+        let mut walk = Walk::new(read);
+        // The root failing is recorded as an error of the walk, like an import.
+        let _ = walk.visit(None, root);
         if !walk.errors.is_empty() {
             return Err(walk.errors);
         }
         let mut files = Vec::with_capacity(walk.loaded.len());
         let mut info = Vec::with_capacity(walk.loaded.len());
         for (index, loaded) in walk.loaded.into_iter().enumerate() {
-            files.push(loaded.file);
             // A file sees its own names and those of the files it imports directly.
             let mut scope = vec![index];
-            scope.extend(loaded.imports);
+            scope.extend(loaded.imported());
+            files.push(loaded.file);
             info.push(FileInfo {
                 name: loaded.name,
                 builtin: loaded.builtin,
@@ -310,6 +410,108 @@ mod tests {
         let mut errors = result.expect_err("an error");
         assert_eq!(errors.len(), 1, "{errors:?}");
         errors.remove(0)
+    }
+
+    /// Walks the imports `imports` of a start of key and name `start`, among the texts
+    /// `files` named by their imports.
+    fn graph(start: Option<&str>, imports: &[Option<&str>], files: &[(&str, &str)]) -> ImportGraph {
+        let mut read = |_: Option<&str>, import: &str| {
+            (files.iter())
+                .find(|(name, _)| *name == import)
+                .map(|(name, text)| ReadFile {
+                    key: (*name).to_owned(),
+                    name: (*name).to_owned(),
+                    text: (*text).to_owned(),
+                })
+                .ok_or(ReadError::NotFound)
+        };
+        ImportGraph::walk(start.map(|name| (name, name)), imports, &mut read)
+    }
+
+    /// The names of the files of `graph`.
+    fn names(graph: &ImportGraph) -> Vec<&str> {
+        graph.files.iter().map(|file| file.name.as_str()).collect()
+    }
+
+    /// Scenarios "Imports de proche en proche" and "Fichier importé deux fois" of the source of
+    /// the imported models: each file once, the imports of a file before it.
+    #[test]
+    fn graph_from_file_to_file() {
+        let a = file(&["commun"], "a", &[("A", None)]);
+        let b = file(&["commun"], "b", &[("B", None)]);
+        let commun = file(&[], "commun", &[("C", None)]);
+        let files = [("a", a.as_str()), ("b", &b), ("commun", &commun)];
+        let graph = graph(Some("edite"), &[Some("a"), Some("b")], &files);
+        assert_eq!(names(&graph), ["commun", "a", "b"]);
+        assert_eq!(
+            graph.start,
+            [ImportOutcome::File(1), ImportOutcome::File(2)]
+        );
+        assert_eq!(graph.files[1].imports, [ImportOutcome::File(0)]);
+        assert_eq!(graph.files[2].imports, [ImportOutcome::File(0)]);
+        assert!(graph.errors.is_empty());
+    }
+
+    /// A built-in model by its reserved name, and an import without model.
+    #[test]
+    fn graph_with_a_builtin_model_and_an_import_without_model() {
+        let graph = graph(None, &[Some("ortelia:metamodel"), None], &[]);
+        assert_eq!(names(&graph), ["ortelia:metamodel"]);
+        assert!(graph.files[0].builtin);
+        assert_eq!(
+            graph.start,
+            [ImportOutcome::File(0), ImportOutcome::Missing]
+        );
+    }
+
+    /// Scenarios "Modèle suivi importé par un de ses imports" and "Cycle par le modèle suivi":
+    /// the start is never loaded; the import that comes back to it closes a cycle.
+    #[test]
+    fn graph_back_to_the_start() {
+        let a = file(&["edite"], "a", &[("A", None)]);
+        // The start is a file the reader finds: the cycle is found by its key, before reading it.
+        let edite = file(&["a"], "edite", &[]);
+        let graph = graph(Some("edite"), &[Some("a")], &[("a", &a), ("edite", &edite)]);
+        assert_eq!(names(&graph), ["a"]);
+        assert_eq!(graph.start, [ImportOutcome::File(0)]);
+        assert!(matches!(
+            &graph.files[0].imports[..],
+            [ImportOutcome::Failed(ModelLoadErrorKind::ImportCycle { files })] if files == &["edite", "a", "edite"]
+        ));
+    }
+
+    /// Scenario "Import introuvable", a file of another version and an unknown reserved name:
+    /// each import gives its error, met again without recording it twice.
+    #[test]
+    fn graph_errors_of_the_imports() {
+        let old = r#"{ "formatVersion": "0.7", "packages": [] }"#;
+        let imports = [
+            Some("absent"),
+            Some("ancien"),
+            Some("ancien"),
+            Some("ortelia:inconnu"),
+        ];
+        let graph = graph(Some("edite"), &imports, &[("ancien", old)]);
+        assert!(graph.files.is_empty());
+        let absent = ModelLoadErrorKind::ImportNotFound {
+            import: "absent".into(),
+        };
+        let version = ModelLoadErrorKind::Version {
+            found: "0.7".into(),
+        };
+        let unknown = ModelLoadErrorKind::UnknownBuiltin {
+            name: "ortelia:inconnu".into(),
+        };
+        assert_eq!(
+            graph.start,
+            [
+                ImportOutcome::Failed(absent),
+                ImportOutcome::Failed(version.clone()),
+                ImportOutcome::Failed(version),
+                ImportOutcome::Failed(unknown),
+            ]
+        );
+        assert_eq!(graph.errors.len(), 3, "{:?}", graph.errors);
     }
 
     /// Scenario "Modèle réparti par un import".

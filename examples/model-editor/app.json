@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.24",
+  "formatVersion": "0.25",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "languages": ["fr", "en"],
@@ -12,6 +12,7 @@
 
         { "key": "Workspace", "text": "Espace de travail" },
         { "key": "BaseTypes", "text": "Types de base" },
+        { "key": "ImportedModels", "text": "Modèles importés" },
         { "key": "BaseType", "text": "Type de base" },
         { "key": "Model", "text": "Modèle" },
         { "key": "Package", "text": "Package" },
@@ -143,6 +144,7 @@
         { "key": "menu.langue", "text": "Langue" },
         { "key": "menu.nouveau", "text": "Nouveau" },
         { "key": "source.modele", "text": "Modèle" },
+        { "key": "source.modeles-importes", "text": "Modèles importés" },
         { "key": "action.nouveau-modele", "text": "Nouveau modèle" },
         { "key": "action.ouvrir-modele", "text": "Ouvrir un modèle…" },
         { "key": "action.recharger-modele", "text": "Recharger le modèle" },
@@ -156,6 +158,7 @@
 
         { "key": "Workspace", "text": "Workspace" },
         { "key": "BaseTypes", "text": "Base types" },
+        { "key": "ImportedModels", "text": "Imported models" },
         { "key": "BaseType", "text": "Base type" },
         { "key": "Model", "text": "Model" },
         { "key": "Package", "text": "Package" },
@@ -287,6 +290,7 @@
         { "key": "menu.langue", "text": "Language" },
         { "key": "menu.nouveau", "text": "New" },
         { "key": "source.modele", "text": "Model" },
+        { "key": "source.modeles-importes", "text": "Imported models" },
         { "key": "action.nouveau-modele", "text": "New model" },
         { "key": "action.ouvrir-modele", "text": "Open a model…" },
         { "key": "action.recharger-modele", "text": "Reload the model" },
@@ -338,6 +342,13 @@
       "file": "base-types.json",
       "target": "/baseTypes/types",
       "readOnly": true
+    },
+    {
+      "_type_": "ModelImports",
+      "id": "modeles-importes",
+      "of": "modele",
+      "label": "source.modeles-importes",
+      "target": "/imported/models"
     }
   ],
 
@@ -435,10 +446,14 @@
     {
       "class": "Workspace",
       "icon": { "default": "espace" },
-      "tree": { "children": [ { "path": "model" }, { "path": "baseTypes" } ] }
+      "tree": { "children": [ { "path": "model" }, { "path": "baseTypes" }, { "path": "imported" } ] }
     },
     {
       "class": "BaseTypes",
+      "icon": { "default": "types-de-base" }
+    },
+    {
+      "class": "ImportedModels",
       "icon": { "default": "types-de-base" }
     },
     {
@@ -744,6 +759,8 @@
     {
       "name": "choix-classe",
       "presentations": [
+        { "class": "Workspace", "tree": { "children": [ { "path": "model" }, { "path": "imported" } ] } },
+        { "class": "ImportedModels", "tree": { "children": [ { "path": "models" } ] } },
         { "class": "Model", "tree": { "children": [ { "path": "packages" } ] } },
         { "class": "Package", "tree": { "children": [ { "path": "packages" }, { "path": "classes" } ] } },
         { "class": "Class", "tree": { "children": [] } }
@@ -781,7 +798,7 @@
           ] } }
       ],
       "result": "Path" },
-    { "id": "classe", "presentations": "choix-classe", "source": "/model",
+    { "id": "classe", "presentations": "choix-classe", "source": "/",
       "selectable": [ { "class": "Class" } ], "result": "Objects" }
   ],
 

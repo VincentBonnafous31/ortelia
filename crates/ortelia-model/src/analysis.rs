@@ -12,7 +12,7 @@
 //! application that only has the same name. A document without such a class is not walked.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::condition::{
@@ -26,11 +26,41 @@ use crate::metamodel::file::{
 };
 use crate::metamodel::{
     AttrType, ClassId, CompileError, DeclPath, FeatureList, FileInfo, MODEL_FORMAT_VERSION, Model,
-    ModelError, ModelFile, Site, compile, location_steps,
+    ModelError, ModelFile, ModelLoadErrorKind, Site, compile, location_steps,
 };
 use crate::store::{ObjectId, Store};
 use crate::validation::{Feature, Problem, ProblemKind};
 use crate::value::Value;
+
+/// Where the imports of the models of the document lead, when the files they import are loaded
+/// in the document too (a source of the imported models): given by the service, which reads
+/// the files, to the analysis, which reads none.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ImportLinks {
+    /// For each object `Import` reached: the object `Model` of the document it designates, or
+    /// the error of its loading. An import without model has no entry.
+    pub targets: HashMap<ObjectId, Result<ObjectId, ModelLoadErrorKind>>,
+    /// The objects `Model` read from a reserved name, with that name.
+    pub builtin: HashMap<ObjectId, BuiltinModel>,
+    /// The name of the file of each object `Model` loaded, as the imports wrote it: the
+    /// messages cite the file that declares a name not imported.
+    pub names: HashMap<ObjectId, String>,
+    /// The objects `Model` whose imports the links follow: the models followed by a source of
+    /// the imported models, and the models it loaded. Another model of the document, whose
+    /// imports nobody followed, sees all the models of the document, as without links.
+    pub covered: HashSet<ObjectId>,
+}
+
+impl ImportLinks {
+    /// Adds the links of `other`, those of another source of the imported models: the objects
+    /// of two sources are distinct.
+    pub fn extend(&mut self, other: &ImportLinks) {
+        self.targets.extend(other.targets.clone());
+        self.builtin.extend(&other.builtin);
+        self.names.extend(other.names.clone());
+        self.covered.extend(&other.covered);
+    }
+}
 
 /// What the analysis of a revision gives.
 #[derive(Debug, Default)]
@@ -43,6 +73,9 @@ pub struct Analysis {
     /// The class of `model` compiled from each object `Class` of the document that the
     /// conversion kept.
     classes: HashMap<ObjectId, ClassId>,
+    /// With links: for each model of the document, the models of the document it sees, itself
+    /// included. `None` without links: every model sees every other one.
+    visible: Option<HashMap<ObjectId, Vec<ObjectId>>>,
 }
 
 impl Analysis {
@@ -57,11 +90,66 @@ impl Analysis {
     pub fn problem_count(&self) -> usize {
         self.problems.values().map(Vec::len).sum()
     }
+
+    /// `true` if `target` may be designated from `from`: one of the two is in no model of
+    /// Ortelia, or the model of `target` is one that the model of `from` sees (itself, or a
+    /// model its imports designate). Always without links, and from a model they do not cover. The cost is the depth of the two
+    /// objects.
+    pub fn visible(&self, store: &Store, from: ObjectId, target: ObjectId) -> bool {
+        self.visible_from(store, from).sees(store, target)
+    }
+
+    /// The models that the model of `from` sees, found once to test many targets
+    /// ([`VisibleModels::sees`]).
+    pub fn visible_from(&self, store: &Store, from: ObjectId) -> VisibleModels<'_> {
+        let models = (self.visible.as_ref())
+            .zip(model_of(store, from))
+            .and_then(|(visible, from)| visible.get(&from));
+        VisibleModels(models.map(Vec::as_slice))
+    }
+}
+
+/// The models that one model sees ([`Analysis::visible_from`]); all of them when `None`.
+#[derive(Debug, Clone, Copy)]
+pub struct VisibleModels<'a>(Option<&'a [ObjectId]>);
+
+impl VisibleModels<'_> {
+    /// `true` if `target` may be designated: it is in no model of Ortelia, or in a model seen.
+    pub fn sees(&self, store: &Store, target: ObjectId) -> bool {
+        let Some(models) = self.0 else {
+            return true;
+        };
+        model_of(store, target).is_none_or(|target| models.contains(&target))
+    }
+}
+
+/// The model of Ortelia that holds `obj`, or is it: its first container, from itself, of the
+/// class `Model` of the metamodel built into Ortelia or of a subclass.
+fn model_of(store: &Store, obj: ObjectId) -> Option<ObjectId> {
+    let model = store.model();
+    let model_class = model.model_walk().model_class?;
+    let mut current = obj;
+    loop {
+        if model.is_subclass_of(store.class_of(current), model_class) {
+            return Some(current);
+        }
+        current = store.container(current)?.0;
+    }
 }
 
 /// Analyses the models of Ortelia held by the document of `store`: compiles them together, and
-/// attaches each error to its object. Nothing to do for a document without such a model.
+/// attaches each error to its object. Nothing to do for a document without such a model. Each
+/// model of the document sees every model of the document: see [`analyze_with`].
 pub fn analyze(store: &Store) -> Analysis {
+    analyze_with(store, None)
+}
+
+/// Analyses the models of Ortelia held by the document of `store`, as [`analyze`] does. With
+/// `links`, where the imports lead (the models imported, loaded in the document), each model of
+/// the document sees only itself and the models its imports designate, as at the opening of an
+/// application; an import whose model could not be loaded has a problem; a model read from a
+/// reserved name is compiled as that built-in model, which is not added again.
+pub fn analyze_with(store: &Store, links: Option<&ImportLinks>) -> Analysis {
     let models = models_of(store);
     if models.is_empty() {
         return Analysis::default();
@@ -70,16 +158,37 @@ pub fn analyze(store: &Store) -> Analysis {
     let (documents, origins): (Vec<ModelFile>, Vec<Origins>) =
         models.iter().map(|&model| reader.model_file(model)).unzip();
     let mut problems: HashMap<ObjectId, Vec<Problem>> = HashMap::new();
-    let mut add = |object: ObjectId, feature: Option<Feature>, error: ModelError| {
+    let mut add = |object: ObjectId, feature: Option<Feature>, kind: ProblemKind| {
         problems.entry(object).or_default().push(Problem {
             object,
             feature,
             position: 0,
             severity: Severity::Error,
-            kind: ProblemKind::Compile(error),
+            kind,
         });
     };
-    let imports = BuiltinImports::of(store, &documents, &origins, &mut add);
+    let imports = BuiltinImports::of(store, &models, &documents, &origins, links, &mut add);
+    // For each model of the document that the links cover: the models of the document it
+    // sees, itself and those its imports designate, by their indices; `None` for the others.
+    let seen: Vec<Option<Vec<usize>>> = (models.iter().enumerate())
+        .map(|(index, model)| {
+            links
+                .filter(|links| links.covered.contains(model))
+                .map(|_| {
+                    std::iter::once(index)
+                        .chain(imports.documents_of[index].iter().copied())
+                        .collect()
+                })
+        })
+        .collect();
+    let visible = links.map(|_| {
+        (models.iter().zip(&seen))
+            .filter_map(|(&model, seen)| {
+                let seen = seen.as_ref()?;
+                Some((model, seen.iter().map(|&d| models[d]).collect()))
+            })
+            .collect()
+    });
     // The built-in models imported first, then the models of the document.
     let builtin_count = imports.models.len();
     let mut files = Vec::with_capacity(builtin_count + documents.len());
@@ -92,26 +201,39 @@ pub fn analyze(store: &Store) -> Analysis {
             scope: Some(vec![index]),
         });
     }
-    // A model of the document sees the models of the document, which may be the files it
-    // imports (the analysis does not follow those), and the built-in models it imports.
-    let documents_scope: Vec<usize> = (builtin_count..builtin_count + documents.len()).collect();
+    // Without links, a model of the document sees the models of the document, which may be the
+    // files it imports (the analysis does not follow those); with links, itself and the models
+    // its imports designate. And the built-in models it imports, outside the document.
+    let all_documents: Vec<usize> = (builtin_count..builtin_count + documents.len()).collect();
+    // The classes of the built-in models outside the document, compiled first: they have no
+    // object in the document.
+    let builtin_classes: usize = imports.models.iter().map(|m| class_count(m.file())).sum();
     for (index, file) in documents.into_iter().enumerate() {
-        let mut scope = documents_scope.clone();
+        let model = models[index];
+        let mut scope = match &seen[index] {
+            None => all_documents.clone(),
+            Some(seen) => seen.iter().map(|d| builtin_count + d).collect(),
+        };
         scope.extend(&imports.of_document[index]);
+        let builtin = links.and_then(|links| links.builtin.get(&model));
+        let name = match builtin {
+            Some(builtin) => builtin.name().to_owned(),
+            None => (links.and_then(|links| links.names.get(&model)))
+                .cloned()
+                .unwrap_or_default(),
+        };
         files.push(file);
         info.push(FileInfo {
-            name: String::new(),
-            builtin: false,
+            name,
+            builtin: builtin.is_some(),
             scope: Some(scope),
         });
     }
     let compiled = compile(&files, &info);
     for error in compiled.errors {
         let (object, feature) = locate(store, &origins, builtin_count, &error);
-        add(object, feature, error.error);
+        add(object, feature, ProblemKind::Compile(error.error));
     }
-    let builtin_classes = (compiled.model.classes())
-        .partition_point(|class| compiled.model.is_builtin_class(class.id()));
     // The compilation numbers the classes in the order of their declarations: file by file,
     // and in each package its classes, then those of its nested packages.
     let mut class_objects = Vec::new();
@@ -129,6 +251,7 @@ pub fn analyze(store: &Store) -> Analysis {
         model: Some(Arc::new(compiled.model)),
         problems,
         classes,
+        visible,
     }
 }
 
@@ -225,40 +348,68 @@ impl ModelWalk {
     }
 }
 
-/// The built-in models that the models of the document import.
+/// Where the imports of the models of the document lead.
 struct BuiltinImports {
-    /// Each one once, in the order of their first import.
+    /// The built-in models imported that are not in the document: each one once, in the order
+    /// of their first import.
     models: Vec<BuiltinModel>,
     /// Indexed like the models of the document: the indices in `models` of those it imports.
     of_document: Vec<Vec<usize>>,
+    /// Indexed like the models of the document: the indices of the models of the document that
+    /// its imports designate, by the links.
+    documents_of: Vec<Vec<usize>>,
 }
 
 impl BuiltinImports {
-    /// The built-in models imported by `documents`; an import of a reserved name that is no
-    /// built-in model is reported by `add` on its object. An import of a file is not followed:
-    /// the analysis reads nothing.
+    /// The imports of `documents`, the models `models` of the document: an import that the
+    /// links lead to a model of the document designates it; one whose model could not be
+    /// loaded is reported by `add` on its object; otherwise, an import of a reserved name
+    /// designates the built-in model, and one that is no built-in model is reported. An import
+    /// of a file without links is not followed: the analysis reads nothing.
     fn of(
         store: &Store,
+        models: &[ObjectId],
         documents: &[ModelFile],
         origins: &[Origins],
-        add: &mut impl FnMut(ObjectId, Option<Feature>, ModelError),
+        links: Option<&ImportLinks>,
+        add: &mut impl FnMut(ObjectId, Option<Feature>, ProblemKind),
     ) -> BuiltinImports {
         let mut imports = BuiltinImports {
             models: Vec::new(),
             of_document: Vec::with_capacity(documents.len()),
+            documents_of: Vec::with_capacity(documents.len()),
+        };
+        let feature = |object: ObjectId| {
+            let class = store.model().class(store.class_of(object));
+            class.feature("model")
         };
         for (file, origin) in documents.iter().zip(origins) {
             let mut seen = Vec::new();
+            let mut designated = Vec::new();
             for (import, &object) in file.imports.iter().zip(&origin.imports) {
+                match links.and_then(|links| links.targets.get(&object)) {
+                    Some(Ok(target)) => {
+                        // A model of the document; one that the walk left out falls back on
+                        // the reserved name, below.
+                        if let Some(index) = models.iter().position(|m| m == target) {
+                            designated.push(index);
+                            continue;
+                        }
+                    }
+                    Some(Err(kind)) => {
+                        add(object, feature(object), ProblemKind::Import(kind.clone()));
+                        continue;
+                    }
+                    None => {}
+                }
                 if !import.model.starts_with(builtin::PREFIX) {
                     continue;
                 }
                 let Some(model) = BuiltinModel::by_name(&import.model) else {
-                    let class = store.model().class(store.class_of(object));
                     let error = ModelError::UnknownBuiltin {
                         name: import.model.clone(),
                     };
-                    add(object, class.feature("model"), error);
+                    add(object, feature(object), ProblemKind::Compile(error));
                     continue;
                 };
                 let index = match imports.models.iter().position(|&m| m == model) {
@@ -271,9 +422,19 @@ impl BuiltinImports {
                 seen.push(index);
             }
             imports.of_document.push(seen);
+            imports.documents_of.push(designated);
         }
         imports
     }
+}
+
+/// The number of classes `file` declares, its nested packages included: the compilation
+/// numbers the classes file by file, in the order of their declarations.
+fn class_count(file: &ModelFile) -> usize {
+    fn in_package(package: &PackageDef) -> usize {
+        package.classes.len() + package.packages.iter().map(in_package).sum::<usize>()
+    }
+    file.packages.iter().map(in_package).sum()
 }
 
 /// The object and the feature of the document that an error is about. The files of the

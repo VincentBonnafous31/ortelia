@@ -595,7 +595,11 @@ pub(crate) fn editor_showing(unfold: Option<&str>, label: &str) -> AppState {
 
 /// The editor `state`, its tree unfolded on `unfold` (if any), its form showing the row
 /// `label`.
-fn editor_showing_in(mut state: AppState, unfold: Option<&str>, label: &str) -> AppState {
+pub(crate) fn editor_showing_in(
+    mut state: AppState,
+    unfold: Option<&str>,
+    label: &str,
+) -> AppState {
     use ortelia_presentation::{TreeIntent, ViewRef};
     state.prepare();
     let row_of = |state: &AppState, label: &str| match state.view("arbre") {

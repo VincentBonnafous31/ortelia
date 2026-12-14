@@ -13,10 +13,10 @@ use ortelia_model::validation::Feature;
 
 use crate::app::{
     ActionDef, Align, AppFile, ChannelDef, ColumnDef, ConfigError, ConfigWarning, Content,
-    DEFAULT_EXPAND_LEVELS, Direction, FileSourceDef, LabelDef, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS,
-    MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, MenuEntryDef, PresentationDef, SortDef,
-    SortOrder, SourceActionDef, SourceDef, SourceFormat, SplitDef, TableWidget, TreeChildDef,
-    ViewDef, Widget, WindowDef,
+    DEFAULT_EXPAND_LEVELS, Direction, LabelDef, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS,
+    MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, MenuEntryDef, ModelImportsSourceDef,
+    PresentationDef, SortDef, SortOrder, SourceActionDef, SourceDef, SourceFormat, SplitDef,
+    TableWidget, TreeChildDef, ViewDef, Widget, WindowDef,
 };
 use crate::chooser::{CheckedChooser, ChooserId, Choosers, check_choosers};
 use crate::features::{CheckedFeature, check_features};
@@ -41,8 +41,11 @@ pub struct CheckedApp {
     pub icons: Vec<IconDef>,
     /// The class of the root object.
     pub root: ClassId,
-    /// The sources, in the order of `app.json`.
+    /// The sources read from a file, in the order of `app.json`: an action or the session state
+    /// designates one by its index here.
     pub sources: Vec<CheckedSource>,
+    /// The sources of the imported models, in the order of `app.json`.
+    pub model_imports: Vec<CheckedModelImports>,
     /// The sets of presentations, indexed by [`SetId`]: the default set first, then the named
     /// sets in the order of `presentationSets`.
     pub sets: Vec<CheckedSet>,
@@ -71,6 +74,18 @@ pub struct CheckedSource {
     pub target: TargetPath,
     /// `true` for a source that is never written, and whose objects cannot be modified.
     pub read_only: bool,
+}
+
+/// A source of the imported models checked against the model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedModelImports {
+    pub id: String,
+    /// The index, in [`CheckedApp::sources`], of the source whose model's imports it follows.
+    pub of: usize,
+    /// The key of its label; `None` to name it by its identifier.
+    pub label: Option<String>,
+    /// A containment list of models.
+    pub target: TargetPath,
 }
 
 /// The branch a source fills, as a static path in the model: the containment references from
@@ -590,11 +605,7 @@ impl AppFile {
             .collect();
         cited.extend(self.window.title.as_deref());
         cited.extend(self.actions.iter().filter_map(ActionDef::label));
-        cited.extend(
-            self.sources
-                .iter()
-                .filter_map(|s| s.file_def().label.as_deref()),
-        );
+        cited.extend(self.sources.iter().filter_map(SourceDef::label));
         // The labels of the menus: of the menu bar, and of the toolbars and context menus.
         if let Some(menu) = &self.window.menu {
             cited.extend(MenuEntryDef::label_keys(menu));
@@ -635,7 +646,7 @@ impl AppFile {
             Some(class) => Some(class),
         };
 
-        let sources = check_sources(&self.sources, model, root, &mut errors);
+        let (sources, model_imports) = check_sources(&self.sources, model, root, &mut errors);
         let mut icons = IconTable::new(&self.icons, &mut errors);
         // The names and the parents first, then the presentations of each set (design D132).
         let set_names = SetNames::check(&self.presentation_sets, &mut errors);
@@ -695,6 +706,7 @@ impl AppFile {
                 icons: icons.icons,
                 root,
                 sources,
+                model_imports,
                 sets,
                 choosers: choosers.checked,
                 window,
@@ -797,47 +809,113 @@ fn check_languages(languages: &[String], errors: &mut Vec<ConfigError>) {
     }
 }
 
+/// Checks the sources: each identifier once, each target against the model, no two branches
+/// one inside the other, whatever their kind; then the source followed and the target of each
+/// source of the imported models. Gives the sources read from a file and those of the imported
+/// models, each in the order of `app.json`.
 fn check_sources(
     defs: &[SourceDef],
     model: &Model,
     root: Option<ClassId>,
     errors: &mut Vec<ConfigError>,
-) -> Vec<CheckedSource> {
+) -> (Vec<CheckedSource>, Vec<CheckedModelImports>) {
     let mut sources: Vec<CheckedSource> = Vec::new();
-    let defs: Vec<&FileSourceDef> = defs.iter().map(SourceDef::file_def).collect();
-    for (index, &source) in defs.iter().enumerate() {
+    // The branches resolved so far, of both kinds, with their source.
+    let mut branches: Vec<(String, TargetPath)> = Vec::new();
+    // The sources of the imported models resolved, checked once every file source is known.
+    let mut imports: Vec<(&ModelImportsSourceDef, TargetPath)> = Vec::new();
+    for (index, def) in defs.iter().enumerate() {
+        let id = def.id();
         // An identifier used several times is reported once, at its second use.
-        let earlier = defs[..index].iter().filter(|s| s.id == source.id).count();
+        let earlier = defs[..index].iter().filter(|s| s.id() == id).count();
         if earlier == 1 {
-            errors.push(ConfigError::DuplicateSource {
-                id: source.id.clone(),
-            });
+            errors.push(ConfigError::DuplicateSource { id: id.to_owned() });
         }
         // Without a root, no target can be resolved.
         let Some(root) = root else { continue };
-        match resolve_target(model, root, source) {
-            Ok(target) => {
-                for other in &sources {
-                    if other.target.contains(&target) || target.contains(&other.target) {
-                        errors.push(ConfigError::SourceConflict {
-                            first: other.id.clone(),
-                            second: source.id.clone(),
-                        });
-                    }
-                }
-                sources.push(CheckedSource {
-                    id: source.id.clone(),
-                    format: source.format,
-                    file: source.file.clone(),
-                    label: source.label.clone(),
-                    target,
-                    read_only: source.read_only,
+        let target = match resolve_target(model, root, id, def.target()) {
+            Ok(target) => target,
+            Err(error) => {
+                errors.push(error);
+                continue;
+            }
+        };
+        for (other, branch) in &branches {
+            if branch.contains(&target) || target.contains(branch) {
+                errors.push(ConfigError::SourceConflict {
+                    first: other.clone(),
+                    second: id.to_owned(),
                 });
             }
-            Err(error) => errors.push(error),
+        }
+        branches.push((id.to_owned(), target.clone()));
+        match def {
+            SourceDef::File(source) => sources.push(CheckedSource {
+                id: source.id.clone(),
+                format: source.format,
+                file: source.file.clone(),
+                label: source.label.clone(),
+                target,
+                read_only: source.read_only,
+            }),
+            SourceDef::ModelImports(source) => imports.push((source, target)),
         }
     }
-    sources
+    let model_imports = (imports.into_iter())
+        .filter_map(|(def, target)| check_model_imports(def, target, &sources, defs, model, errors))
+        .collect();
+    (sources, model_imports)
+}
+
+/// Checks the source followed and the target of a source of the imported models: the source
+/// `of` reads a model of Ortelia (an object of the class `Model` of the metamodel built into
+/// Ortelia, or of a subclass), and the target is a list that holds such objects.
+fn check_model_imports(
+    def: &ModelImportsSourceDef,
+    target: TargetPath,
+    sources: &[CheckedSource],
+    defs: &[SourceDef],
+    model: &Model,
+    errors: &mut Vec<ConfigError>,
+) -> Option<CheckedModelImports> {
+    let model_class = model.metamodel_class("Model");
+    let of = sources.iter().position(|source| source.id == def.of);
+    let reads_a_model = |index: usize| {
+        let shape = sources[index].target.shape;
+        model_class.is_some_and(|class| model.is_subclass_of(shape.class, class))
+    };
+    let of = match of {
+        Some(index) if reads_a_model(index) => Some(index),
+        // A file source with an error of its own is reported for it.
+        None if defs
+            .iter()
+            .any(|d| d.as_file().is_some_and(|f| f.id == def.of)) =>
+        {
+            None
+        }
+        _ => {
+            errors.push(ConfigError::ModelImportsOf {
+                source: def.id.clone(),
+                of: def.of.clone(),
+            });
+            None
+        }
+    };
+    let holds_models = target.shape.many
+        && model_class.is_some_and(|class| model.is_subclass_of(class, target.shape.class));
+    if !holds_models {
+        errors.push(ConfigError::ModelImportsTarget {
+            source: def.id.clone(),
+            target: def.target.clone(),
+        });
+        return None;
+    }
+    Some(CheckedModelImports {
+        id: def.id.clone(),
+        of: of?,
+        label: def.label.clone(),
+        target,
+    })
 }
 
 /// Why a path `/r1/…/rn` of the model cannot be followed.
@@ -925,9 +1003,10 @@ pub(crate) fn follow(
 fn resolve_target(
     model: &Model,
     root: ClassId,
-    source: &FileSourceDef,
+    id: &str,
+    target: &str,
 ) -> Result<TargetPath, ConfigError> {
-    if source.target == "/" {
+    if target == "/" {
         return Ok(TargetPath {
             refs: Vec::new(),
             shape: Shape::root(root),
@@ -935,12 +1014,12 @@ fn resolve_target(
     }
     // An intermediate object is created by the application when it opens, if no source
     // provides it: there must be one at most, of a known class.
-    let refs = follow(model, root, &source.target, false).map_err(|error| {
-        let id = source.id.clone();
+    let refs = follow(model, root, target, false).map_err(|error| {
+        let id = id.to_owned();
         match error {
             PathError::Invalid => ConfigError::InvalidTarget {
                 source: id,
-                target: source.target.clone(),
+                target: target.to_owned(),
             },
             PathError::UnknownSegment { segment, class } => ConfigError::UnknownSegment {
                 source: id,
@@ -1749,12 +1828,23 @@ fn check_action_kind(
     let source_of = |def: &SourceActionDef, errors: &mut Vec<ConfigError>| match &def.source {
         None => Some(None),
         Some(name) => {
-            let index = sources.iter().position(|s| s.file_def().id == *name);
+            // Its index among the sources read from a file, as in `CheckedApp::sources`.
+            let index = (sources.iter())
+                .filter_map(SourceDef::as_file)
+                .position(|s| s.id == *name);
             if index.is_none() {
-                errors.push(ConfigError::UnknownActionSource {
-                    action: action.to_owned(),
-                    source: name.clone(),
-                });
+                let error = if sources.iter().any(|s| s.id() == name) {
+                    ConfigError::ActionSourceNotFile {
+                        action: action.to_owned(),
+                        source: name.clone(),
+                    }
+                } else {
+                    ConfigError::UnknownActionSource {
+                        action: action.to_owned(),
+                        source: name.clone(),
+                    }
+                };
+                errors.push(error);
             }
             index.map(Some)
         }

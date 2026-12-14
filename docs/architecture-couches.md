@@ -823,3 +823,30 @@ L'écriture est symétrique de la lecture (§ 9), avec la correspondance identit
 - **D186.** `app.json` au format 0.24 : `model.file`, un seul fichier racine ou nom réservé.
 - **D187.** L'analyse compile les modèles intégrés importés par les modèles du document, sans lire de fichier.
 - **D188.** L'éditeur de modèles importe le métamodèle intégré, montre les imports avant les packages et en crée par « Nouveau > Nouvel import ».
+
+## 35. Modèles importés dans l'espace de travail
+
+*2026-12-14, changement `modeles-importes` (incrément 16).*
+
+**Une source qui suit les imports d'une autre.** Une source `ModelImports` de `app.json` (format 0.25 : `id`, `of`, `target`, `label`) suit la source `File` nommée par `of`, qui lit un modèle du métamodèle intégré. Elle tient, dans sa cible, une liste de `Model`, un objet par fichier atteint par les imports de ce modèle, de proche en proche, chaque fichier une fois, noms réservés compris : c'est le premier cas des sources dynamiques, dont le nombre de fichiers vient des données. Elle est toujours en lecture seule : ses objets ont des champs désactivés, aucune action ne crée ni ne supprime en eux, Enregistrer ne l'écrit jamais, et son état ne va pas dans `app.session.json`. Les sources `ModelImports` forment une liste à part des sources `File` (`CheckedApp.model_imports`, `AppContext.model_imports`) : les indices des sources des actions, l'état de session et Enregistrer ne changent pas.
+
+**Le même parcours pour la compilation et pour la source.** `ImportGraph::walk(départ, imports, lecteur)` (`ortelia-model`) rend les fichiers atteints, en ordre postfixe, avec ce que donne chaque import (`ImportOutcome` : un fichier, une erreur de chargement, ou rien pour un import sans modèle) ; `Model::load_from` le compile, la source le lit comme données. Le lecteur est celui de l'ouverture : un import relatif au fichier qui importe, au départ l'emplacement de la source suivie ; sans emplacement (Nouveau), seuls les noms réservés se chargent.
+
+**Recalcul par signature.** `AppContext::refresh_model_imports` compare la signature de la source suivie (son emplacement, et les objets `Import` de ses modèles avec leur texte) à la dernière : égale, rien n'est lu ; sinon, le parcours est refait, les fichiers qui entrent sont lus par `read_json` et ajoutés à la fin de la liste par `Edit::append` (changement `Change::Appended`), ceux qui sortent supprimés, dans une transaction ; ceux qui restent gardent leur objet. Le service l'appelle à l'ouverture et à la fin de ses opérations de source (Nouveau, Ouvrir, Recharger, Enregistrer sous), la présentation après chaque intention, avant la validation : un import ajouté et appliqué dans le formulaire charge son modèle aussitôt.
+
+**Les vrais périmètres dans l'analyse.** Le service relie chaque objet `Import` atteint au modèle chargé qu'il désigne, ou à l'erreur de son chargement (`analysis::ImportLinks` : cibles, modèles lus depuis un nom réservé, nom écrit de chaque fichier). Avec ces liens (`analyze_with`), un modèle du document voit lui-même et les modèles que désignent ses imports directs, comme à l'ouverture d'une application : l'éditeur et `Model::load_from` portent le même jugement sur un modèle. Un modèle lu depuis un nom réservé est compilé comme intégré et remplace le modèle intégré (pas de seconde compilation). Un import en échec est un problème `ProblemKind::Import` sur la propriété `model` de l'objet `Import`.
+
+**Cibles visibles.** `Analysis::visible(store, depuis, cible)` remonte au modèle de chacun : vrai si l'un n'est dans aucun modèle (les types de base) ou si le modèle de la cible est visible depuis celui de l'objet. La liste d'une référence ne propose que les cibles visibles, la cible actuelle restant montrée ; la boîte de choix d'un sélecteur de réponse `Objects` montre tout l'arbre mais ne laisse choisir que les objets visibles.
+
+**Le nom écrit dans l'arbre.** Le libellé de l'objet qui tient un modèle importé, dans l'arbre comme dans une boîte de choix, est suivi du nom du fichier tel que l'import l'écrit (`Modèle (ortelia:metamodel)`, `Modèle (rh.model.json)`), commun aux deux langues comme le `* ` d'une source modifiée (`AppContext::imported_entry_name`, `tree::with_entry_name`).
+
+**Décisions**
+
+- **D189.** Le parcours des imports (`ImportGraph`) est séparé de la compilation, pour l'ouverture d'une application et pour la source des modèles importés.
+- **D190.** La source `ModelImports` (`app.json` 0.25) suit une source `File` qui lit un `Model`, dans une liste de `Model` ; elle est à part des sources `File`, et une action de source ne la cite pas.
+- **D191.** Recalcul par signature des imports, par le service à ses opérations de source et par la présentation après chaque intention ; fichiers qui entrent ajoutés par `Edit::append` dans une transaction, ceux qui restent gardés.
+- **D192.** La correspondance des imports (`ImportLinks`) est construite par le service et passée à l'analyse, qui donne à chaque modèle son vrai périmètre ; import en échec en problème sur l'import.
+- **D193.** Un modèle intégré chargé comme donnée remplace le modèle intégré dans l'analyse.
+- **D194.** Les listes de référence et les boîtes de choix d'objets ne proposent que les cibles visibles depuis le modèle de l'objet édité.
+- **D195.** Le nom écrit du fichier suit le libellé d'un modèle importé, dans l'arbre et dans les boîtes de choix.
+- **D196.** L'éditeur de modèles : `Workspace.imported` (`ImportedModels`), source `modeles-importes`, nœud « Modèles importés » après les types de base, sélecteur `classe` depuis la racine (modèle édité puis modèles importés).

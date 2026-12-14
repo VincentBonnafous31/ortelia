@@ -102,6 +102,13 @@ pub enum Change {
         target: Target,
         objects: Vec<ObjectId>,
     },
+    /// Objects read from a fragment, with their descendants and values, were put at the end of
+    /// the list `reference` of `parent` (see [`Edit::append`]).
+    Appended {
+        parent: ObjectId,
+        reference: RefId,
+        objects: Vec<ObjectId>,
+    },
 }
 
 /// The changes of a transaction, in the order of its operations.
@@ -200,6 +207,22 @@ impl Document {
     /// something.
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    /// Refuses `fragment` if it was built with another model than that of the document, or
+    /// has not the shape `expected`.
+    fn check_fragment(&self, fragment: &Fragment, expected: Shape) -> Result<(), IntegrateError> {
+        if !Arc::ptr_eq(fragment.store().model_arc(), self.store.model_arc()) {
+            return Err(IntegrateError::OtherModel);
+        }
+        if fragment.shape() != expected {
+            let model = self.store.model();
+            return Err(IntegrateError::WrongShape {
+                expected: expected.describe(model),
+                found: fragment.shape().describe(model),
+            });
+        }
+        Ok(())
     }
 
     /// Every transaction since the creation of the document, oldest first.
@@ -505,17 +528,7 @@ impl Edit<'_> {
     /// given before; the identifiers of the other branches stay valid.
     pub fn replace(&mut self, target: Target, fragment: Fragment) -> Result<(), IntegrateError> {
         let document = &mut *self.document;
-        if !Arc::ptr_eq(fragment.store().model_arc(), document.store.model_arc()) {
-            return Err(IntegrateError::OtherModel);
-        }
-        let expected = document.shape_of(target);
-        if fragment.shape() != expected {
-            let model = document.store.model();
-            return Err(IntegrateError::WrongShape {
-                expected: expected.describe(model),
-                found: fragment.shape().describe(model),
-            });
-        }
+        document.check_fragment(&fragment, document.shape_of(target))?;
         if target == Target::Root && fragment.heads().is_empty() {
             return Err(IntegrateError::EmptyRoot);
         }
@@ -537,6 +550,52 @@ impl Edit<'_> {
             objects: heads,
         });
         Ok(())
+    }
+
+    /// Puts the objects of a fragment at the end of the containment list `reference` of
+    /// `parent`, in their order, and records a single [`Change::Appended`]: a branch that grows
+    /// by whole objects, without touching the objects already there (the models imported, one
+    /// per file). Returns the objects put.
+    ///
+    /// The fragment must have been built with the model of the document, and have the shape of
+    /// one object of the type of the list ([`Shape::of`] of a single reference); otherwise
+    /// nothing changes. As for [`Edit::replace`], its objects are moved, with new identifiers.
+    ///
+    /// # Panics
+    /// If `reference` is not a containment list of the class of `parent`: a programming error.
+    pub fn append(
+        &mut self,
+        parent: ObjectId,
+        reference: RefId,
+        fragment: Fragment,
+    ) -> Result<Vec<ObjectId>, IntegrateError> {
+        let document = &mut *self.document;
+        let model = document.store.model();
+        let def = model.reference(reference);
+        assert!(
+            def.is_containment() && def.is_many(),
+            "objects are appended to a containment list"
+        );
+        let one = Shape {
+            many: false,
+            ..Shape::of(model, reference)
+        };
+        document.check_fragment(&fragment, one)?;
+        let (store, heads) = fragment.into_parts();
+        let heads = document.store.absorb(store, heads);
+        let end = document.store.children(parent, reference).len();
+        for (index, &head) in (end..).zip(&heads) {
+            document
+                .store
+                .attach_at(parent, reference, index, head)
+                .expect("an object of the type of the list goes at its end");
+        }
+        self.changes.push(Change::Appended {
+            parent,
+            reference,
+            objects: heads.clone(),
+        });
+        Ok(heads)
     }
 
     /// Empties a branch, as a new source starts it, and records a single [`Change::Replaced`]:

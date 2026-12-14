@@ -14,15 +14,17 @@ use ortelia_model::validation::{Feature, Problem, ProblemKind, validate};
 use super::*;
 
 /// An application whose model is the metamodel with the classes of the editor, whose first
-/// source, of target `/model`, is the text `data` (`model.json`), and whose second one, in
-/// read-only mode, the base types of the editor.
+/// source, of target `/model`, is the text `data` (`model.json`), whose second one, in
+/// read-only mode, the base types of the editor, and whose third one the models it imports.
 fn model_app_with(data: &str) -> TempDir {
-    let app = r#"{ "formatVersion": "0.24", "id": "models", "name": "Models", "languages": ["en"],
+    let app = r#"{ "formatVersion": "0.25", "id": "models", "name": "Models", "languages": ["en"],
         "model": { "file": "editor.model.json", "root": "Workspace" },
         "sources": [
             { "_type_": "File", "id": "model", "format": "json", "file": "model.json", "target": "/model" },
             { "_type_": "File", "id": "base", "format": "json", "file": "base-types.json",
-              "target": "/baseTypes/types", "readOnly": true } ],
+              "target": "/baseTypes/types", "readOnly": true },
+            { "_type_": "ModelImports", "id": "imports", "of": "model",
+              "target": "/imported/models" } ],
         "window": { "content": { "_type_": "View", "id": "v", "widget": { "_type_": "Empty" } } } }"#;
     folder(&[
         ("app.json", app),

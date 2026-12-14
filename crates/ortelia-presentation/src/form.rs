@@ -2330,11 +2330,13 @@ impl<'a> FormRef<'a> {
     /// The entries of the list of `cell` open: the unresolved reference of the copy, if any;
     /// the empty entry, for an optional reference; then the living objects of the target class
     /// and of its subclasses, in the order of the document (a depth-first walk of the
-    /// containments from the root). Computed only while the list is open. Empty without object.
+    /// containments from the root), that the object shown may designate by the imports of its
+    /// model (see [`Analysis::visible`](ortelia_model::analysis::Analysis::visible)), the
+    /// current target always. Computed only while the list is open. Empty without object.
     pub fn link_candidates(&self, cell: &LinkCell) -> Vec<LinkEntry> {
-        if self.object.is_none() {
+        let Some(shown) = self.object else {
             return Vec::new();
-        }
+        };
         let current = self.copy_link(cell.reference);
         let mut entries = Vec::new();
         if let Some(LinkRef::Unresolved(identifier)) = current {
@@ -2346,11 +2348,16 @@ impl<'a> FormRef<'a> {
             entries.push(Self::empty_entry(current.is_none()));
         }
         let target = model.reference(cell.reference).target();
+        // The models that the model of the object shown sees, found once for every candidate.
+        let seen = (self.validation.as_ref()).map(|v| v.state.visible_from(self.store, shown));
+        let visible = |obj: ObjectId| seen.is_none_or(|seen| seen.sees(self.store, obj));
         if let Some(root) = self.store.root() {
             for obj in self.store.descendants(root) {
                 if model.is_subclass_of(self.store.class_of(obj), target) {
                     let selected = current == Some(LinkRef::Object(obj));
-                    entries.push(self.object_entry(obj, selected));
+                    if selected || visible(obj) {
+                        entries.push(self.object_entry(obj, selected));
+                    }
                 }
             }
         }
@@ -2441,6 +2448,7 @@ impl<'a> FormRef<'a> {
             source: self.chooser_source(chooser)?,
             current,
             filter: self.path_filter(feature),
+            from: self.object?,
         })
     }
 

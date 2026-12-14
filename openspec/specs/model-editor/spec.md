@@ -7,7 +7,7 @@ Décrire l'application de l'éditeur de modèles (`examples/model-editor`), cons
 ## Requirements
 
 ### Requirement: Application de l'éditeur de modèles
-`examples/model-editor/app.json` SHALL décrire une application dont le modèle racine est `editor.model.json`, qui déclare les classes de l'éditeur et importe le métamodèle intégré (`ortelia:metamodel`), de racine `Workspace`, avec deux sources au format `json` : `modele`, qui lit `../annuaire/annuaire.model.json` dans la branche `/model`, et `types-de-base`, en lecture seule, qui lit `base-types.json` dans la branche `/baseTypes/types`. Ouverte sans état de session, elle SHALL s'ouvrir sans erreur, sans avertissement ni problème de validation, dans chacune de ses langues, `fr` et `en`.
+`examples/model-editor/app.json` SHALL décrire une application dont le modèle racine est `editor.model.json`, qui déclare les classes de l'éditeur et importe le métamodèle intégré (`ortelia:metamodel`), de racine `Workspace`, avec trois sources : `modele`, au format `json`, qui lit `../annuaire/annuaire.model.json` dans la branche `/model` ; `types-de-base`, au format `json`, en lecture seule, qui lit `base-types.json` dans la branche `/baseTypes/types` ; et `modeles-importes`, source `ModelImports` qui suit `modele` et remplit la branche `/imported/models`. Ouverte sans état de session, elle SHALL s'ouvrir sans erreur, sans avertissement ni problème de validation, dans chacune de ses langues, `fr` et `en`.
 
 #### Scenario: Ouverture en français
 - **WHEN** on ouvre `examples/model-editor`, sans état de session
@@ -366,7 +366,7 @@ Dans l'éditeur, le `path` d'un `Unique`, un attribut de la classe, et celui d'u
 - **THEN** la ligne `name` est sélectionnée et choisissable, et les lignes `packages` et `classes` ne le sont pas
 
 ### Requirement: Classes choisies dans l'arbre des packages
-Dans l'éditeur, la classe d'un `InstanceOf`, le type d'une référence et la super-classe d'une classe SHALL se choisir aussi dans une boîte de source `/model`, du jeu `choix-classe`, où seules les classes sont choisissables. La liste de ces champs reste.
+Dans l'éditeur, la classe d'un `InstanceOf`, le type d'une référence et la super-classe d'une classe SHALL se choisir aussi dans une boîte de source `/`, du jeu `choix-classe`, qui montre le modèle édité puis les modèles importés, et où seules les classes visibles depuis l'objet du champ sont choisissables. La liste de ces champs reste.
 
 #### Scenario: Super-classe choisie dans l'arbre
 - **WHEN** l'éditeur montre la classe `Personne` de l'annuaire, que l'on ouvre la boîte du champ `Super-classe`, choisit la classe `Annuaire` dans le package `annuaire`, puis applique
@@ -375,6 +375,10 @@ Dans l'éditeur, la classe d'un `InstanceOf`, le type d'une référence et la su
 #### Scenario: Package non choisissable
 - **WHEN** dans cette boîte, on sélectionne la ligne du package `annuaire`
 - **THEN** « Choisir » est grisé
+
+#### Scenario: Classe importée choisie dans l'arbre
+- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `editor.model.json`, montre la référence `model` de `Workspace`, et que l'on ouvre la boîte du champ `Type`
+- **THEN** la boîte montre le modèle édité puis `Modèle (ortelia:metamodel)`, et la classe `Model` du package `ortelia` y est choisissable
 
 ### Requirement: Modèles des exemples sans erreur de compilation
 Ouvert sur chacun des fichiers de modèle des exemples (`annuaire.model.json`, `reseau.model.json`, `metamodel.model.json`), l'éditeur SHALL n'en signaler aucune erreur de compilation : le modèle édité est compilé et ne donne aucun problème de compilation.
@@ -459,3 +463,14 @@ L'éditeur SHALL montrer chaque import du modèle édité dans l'arbre, sous le 
 #### Scenario: Import créé et enregistré
 - **WHEN** dans une copie de `examples`, l'éditeur crée un import dans le modèle, lui donne pour modèle `ortelia:metamodel`, applique puis enregistre
 - **THEN** l'arbre montre `Import : ortelia:metamodel` avant `Package : annuaire`, avec l'icône `import`, et `annuaire/annuaire.model.json` a pour `imports` la liste `[{ "model": "ortelia:metamodel" }]`
+
+### Requirement: Modèles importés dans l'éditeur
+`editor.model.json` SHALL déclarer la classe `ImportedModels`, de liste de contenance `models` de `Model`, et la référence de contenance obligatoire `imported` de `Workspace`, de type `ImportedModels`. L'arbre de l'éditeur SHALL montrer le nœud `Modèles importés` (`Imported models` en anglais), avec son icône, après les types de base, déplié à l'ouverture comme eux, et sous lui un modèle par fichier importé, déplié à l'ouverture comme le modèle édité, ses packages repliés. Ouvert sur `editor.model.json`, l'éditeur SHALL n'avoir aucune référence non résolue, aucune erreur de compilation, et proposer les classes du métamodèle dans les listes de types.
+
+#### Scenario: Éditeur ouvert sur son propre modèle
+- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `editor.model.json`
+- **THEN** il n'y a aucune référence non résolue, aucune erreur de compilation, et l'arbre montre, sous `Modèles importés`, la ligne `Modèle (ortelia:metamodel)`, dépliée, puis la ligne repliée `Package : ortelia`
+
+#### Scenario: Nœud vide
+- **WHEN** on ouvre `examples/model-editor`, dont le modèle édité n'a pas d'import
+- **THEN** l'arbre montre le nœud `Modèles importés`, sans enfant, après `Types de base`

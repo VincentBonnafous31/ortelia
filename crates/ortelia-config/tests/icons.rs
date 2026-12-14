@@ -27,16 +27,13 @@ fn directory_model() -> Arc<Model> {
     compile(&example("annuaire/annuaire.model.json"))
 }
 
-/// The model of the editor: the metamodel and the classes of the editor.
+/// The model of the editor, loaded as Ortelia loads it: `editor.model.json` and the metamodel
+/// built into Ortelia, which it imports.
 fn metamodel() -> Arc<Model> {
-    let files: Vec<ModelFile> = [
-        "model-editor/metamodel.model.json",
-        "model-editor/editor.model.json",
-    ]
-    .iter()
-    .map(|path| ModelFile::parse(&example(path)).expect("parse"))
-    .collect();
-    Arc::new(Model::compile(&files).expect("compile"))
+    let text = example("model-editor/editor.model.json");
+    Arc::new(
+        Model::load_texts("editor.model.json", &[("editor.model.json", &text)]).expect("model"),
+    )
 }
 
 fn presentation<'a>(app: &'a mut Value, class: &str) -> &'a mut Value {

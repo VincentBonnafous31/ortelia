@@ -21,6 +21,7 @@ use ortelia_model::document::Document;
 use ortelia_model::metamodel::{ClassId, Model, RefId};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::Severity;
+use ortelia_service::app::AppContext;
 
 use crate::broker::Event;
 use crate::labels::LabelLookup;
@@ -567,6 +568,7 @@ impl TreeView {
             store: document.store(),
             validation: None,
             modified: &[],
+            context: None,
         }
     }
 
@@ -670,6 +672,8 @@ pub struct TreeRef<'a> {
     validation: Option<&'a ValidationState>,
     /// The objects that hold the branch of a modified source: their labels start with `* `.
     modified: &'a [ObjectId],
+    /// The application, for the names of the files of the models imported; `None`: no name.
+    context: Option<&'a AppContext>,
 }
 
 impl<'a> TreeRef<'a> {
@@ -686,6 +690,15 @@ impl<'a> TreeRef<'a> {
     pub(crate) fn modified(self, holders: &'a [ObjectId]) -> TreeRef<'a> {
         TreeRef {
             modified: holders,
+            ..self
+        }
+    }
+
+    /// The same tree, whose labels of the models imported by `context` end with the name of
+    /// their file.
+    pub(crate) fn entry_names(self, context: &'a AppContext) -> TreeRef<'a> {
+        TreeRef {
+            context: Some(context),
             ..self
         }
     }
@@ -732,7 +745,8 @@ impl<'a> TreeRef<'a> {
     }
 
     /// The label of the object of the row `row`, computed now, preceded by `* ` for an object
-    /// that holds the branch of a modified source.
+    /// that holds the branch of a modified source, and followed by the name of its file for a
+    /// model imported.
     pub fn label(&self, row: usize) -> String {
         let Some(r) = self.tree.rows.get(row) else {
             return String::new();
@@ -741,7 +755,11 @@ impl<'a> TreeRef<'a> {
         self.tree
             .computed_labels
             .set(self.tree.computed_labels.get() + 1);
-        let label = self.tree.labels.text(self.store, r.obj);
+        let label = with_entry_name(
+            self.tree.labels.text(self.store, r.obj),
+            self.context
+                .and_then(|context| context.imported_entry_name(r.obj)),
+        );
         // Common to both languages, like the asterisk of the title: a few objects at most.
         if self.modified.contains(&r.obj) {
             format!("* {label}")
@@ -792,6 +810,16 @@ impl<'a> TreeRef<'a> {
     /// The row of the current row; `None` without current row, or if a folded node hides it.
     pub fn cursor_row(&self) -> Option<usize> {
         self.tree.cursor_row().map(|(row, _)| row)
+    }
+}
+
+/// The label of an object followed by the name of the file it was read from, if it is a model
+/// imported (`Modèle (ortelia:metamodel)`): common to both languages, like the `* ` of a
+/// modified source.
+pub(crate) fn with_entry_name(label: String, name: Option<&str>) -> String {
+    match name {
+        Some(name) => format!("{label} ({name})"),
+        None => label,
     }
 }
 

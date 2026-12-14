@@ -585,6 +585,65 @@ fn replace_a_list() {
     assert!(last[0] > *new_stations.last().expect("station"));
 }
 
+/// A fragment of one station named `name`, for the end of the branch `stations`.
+fn one_station(model: &Arc<Model>, n: &Names, name: &str) -> Fragment {
+    let shape = Shape {
+        class: n.class("Station"),
+        many: false,
+    };
+    let mut builder = Builder::new(model.clone(), shape, branch_path(&["stations"]));
+    assert!(builder.begin_head(n.class("Station")));
+    builder.set_text(n.attr("Station", "nom"), name);
+    builder.end_object();
+    fragment_of(builder)
+}
+
+/// `Edit::append`: the objects of a fragment go at the end of a list, the others stay, and
+/// the transaction records one `Change::Appended`; a fragment of a list is refused.
+#[test]
+fn append_to_a_list() {
+    let Network {
+        mut document,
+        n,
+        stations: old_stations,
+        ..
+    } = network();
+    let model = document.store().model_arc().clone();
+    let stations = n.reference("Reseau", "stations");
+    let root = document.root();
+    let revision = document.revision();
+    let appended = {
+        let mut edit = document.edit();
+        edit.append(root, stations, one_station(&model, &n, "Z"))
+            .expect("append")
+    };
+    let store = document.store();
+    store.assert_consistent(&[root]);
+    let children = store.children(root, stations);
+    assert_eq!(&children[..old_stations.len()], &old_stations[..]);
+    assert_eq!(&children[old_stations.len()..], &appended[..]);
+    assert_eq!(name_of(store, &n, appended[0]), "Z");
+    assert_eq!(document.revision(), revision + 1);
+    assert_eq!(
+        document.journal().last().expect("transaction").changes,
+        [Change::Appended {
+            parent: root,
+            reference: stations,
+            objects: appended,
+        }]
+    );
+
+    // A fragment of a list is not one object of the list: nothing changes.
+    let list = stations_fragment(&model, &n, &["A"]);
+    let before = document.store().children(root, stations).len();
+    let error = document.edit().append(root, stations, list);
+    assert!(
+        matches!(error, Err(IntegrateError::WrongShape { .. })),
+        "{error:?}"
+    );
+    assert_eq!(document.store().children(root, stations).len(), before);
+}
+
 /// Scenario "Valeurs intactes après intégration": every base type, a text longer than a block
 /// of the string arena, children, and identifiers never given before.
 #[test]

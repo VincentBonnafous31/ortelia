@@ -12,7 +12,7 @@ use crate::icon::{IconDef, IconSectionDef};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.24";
+pub const APP_FORMAT_VERSION: &str = "0.25";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -372,7 +372,7 @@ pub struct ModelSection {
 }
 
 /// A source of data, chosen by `_type_` after the way it is reached: it fills a branch of the
-/// data. `File` is the only kind.
+/// data. `File` reads a file; `ModelImports` reads the models that a model imports.
 //
 // Like a sealed interface in Java with one implementation today; `Rest` and `Plugin` will add
 // variants, each with its own keys.
@@ -382,15 +382,61 @@ pub struct ModelSection {
 pub enum SourceDef {
     /// A file, read when the application opens and written by the actions that save.
     File(FileSourceDef),
+    /// The models that the model of another source imports, from file to file, one object per
+    /// file; only read.
+    ModelImports(ModelImportsSourceDef),
 }
 
 impl SourceDef {
-    /// The keys of the source, whatever its kind (only `File` today).
-    pub fn file_def(&self) -> &FileSourceDef {
+    /// The identifier of the source, whatever its kind.
+    pub fn id(&self) -> &str {
         match self {
-            SourceDef::File(def) => def,
+            SourceDef::File(def) => &def.id,
+            SourceDef::ModelImports(def) => &def.id,
         }
     }
+
+    /// The branch it fills.
+    pub fn target(&self) -> &str {
+        match self {
+            SourceDef::File(def) => &def.target,
+            SourceDef::ModelImports(def) => &def.target,
+        }
+    }
+
+    /// The key of its label, if it declares one.
+    pub fn label(&self) -> Option<&str> {
+        match self {
+            SourceDef::File(def) => def.label.as_deref(),
+            SourceDef::ModelImports(def) => def.label.as_deref(),
+        }
+    }
+
+    /// The keys of a source read from a file; `None` for another kind.
+    pub fn as_file(&self) -> Option<&FileSourceDef> {
+        match self {
+            SourceDef::File(def) => Some(def),
+            SourceDef::ModelImports(_) => None,
+        }
+    }
+}
+
+/// A source of the models imported by the model of another source: one object `Model` per
+/// file that its imports reach, from file to file, each once. Never written.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ModelImportsSourceDef {
+    pub id: String,
+    /// The identifier of the source of kind `File` that reads the model whose imports are
+    /// followed.
+    pub of: String,
+    /// The key of the label that names the source; without it, the source is named by its
+    /// identifier.
+    #[serde(default)]
+    pub label: Option<String>,
+    /// The branch it fills: a containment list of models (`/r1/…/rn`).
+    pub target: String,
 }
 
 /// A source read from a file.
@@ -1263,6 +1309,13 @@ pub enum ConfigError {
     UnknownActionClass { action: String, class: String },
     /// An action on a source names no source of `sources`.
     UnknownActionSource { action: String, source: String },
+    /// An action on a source names a source that is not read from a file.
+    ActionSourceNotFile { action: String, source: String },
+    /// The source `of` of a source of the imported models is not a source of kind `File` that
+    /// reads a model of Ortelia.
+    ModelImportsOf { source: String, of: String },
+    /// The target of a source of the imported models is not a containment list of models.
+    ModelImportsTarget { source: String, target: String },
     /// The reference of a creation is not a containment reference of its owner.
     UnknownActionReference {
         action: String,
@@ -1855,6 +1908,20 @@ impl fmt::Display for ConfigError {
             ConfigError::UnknownActionSource { action, source } => {
                 write!(f, "action `{action}`: no source `{source}`")
             }
+            ConfigError::ActionSourceNotFile { action, source } => {
+                write!(
+                    f,
+                    "action `{action}`: the source `{source}` is not read from a file"
+                )
+            }
+            ConfigError::ModelImportsOf { source, of } => write!(
+                f,
+                "source `{source}`: `of` must name a source of kind `File` that reads a model of Ortelia, which `{of}` is not"
+            ),
+            ConfigError::ModelImportsTarget { source, target } => write!(
+                f,
+                "source `{source}`: the target `{target}` must be a containment list of models"
+            ),
             ConfigError::UnknownActionReference {
                 action,
                 class,

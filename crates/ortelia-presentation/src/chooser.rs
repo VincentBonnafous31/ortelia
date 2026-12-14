@@ -29,6 +29,8 @@ use crate::labels::LabelLookup;
 use crate::layout::{LayoutNode, ViewContent};
 use crate::object_label::ObjectNames;
 use crate::tree::NodeView;
+use crate::validation::ValidationState;
+use ortelia_service::app::AppContext;
 
 /// What the user interface asks of the choice dialog open.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -226,6 +228,8 @@ pub(crate) struct Walker<'a> {
     store: &'a Store,
     chooser: &'a CheckedChooser,
     tree: &'a ChooserTree,
+    /// The analysis of the revision validated: which objects a field may designate.
+    validation: &'a ValidationState,
 }
 
 impl<'a> Walker<'a> {
@@ -235,8 +239,10 @@ impl<'a> Walker<'a> {
         store: &'a Store,
         trees: &'a [ChooserTree],
         chooser: ChooserId,
+        validation: &'a ValidationState,
     ) -> Walker<'a> {
         Walker {
+            validation,
             store,
             chooser: app.chooser(chooser),
             tree: &trees[chooser.index()],
@@ -373,6 +379,9 @@ pub(crate) struct OpenField {
     pub(crate) current: CurrentValue,
     /// The rows that can be chosen are, in addition, those this filter accepts.
     pub(crate) filter: Option<PathFilter>,
+    /// The object of the field: in an answer `Objects`, only the objects it may designate by
+    /// the imports of its model can be chosen.
+    pub(crate) from: ObjectId,
 }
 
 /// The paths of the same type as another one (design D8): the dialog of the second attribute
@@ -438,6 +447,8 @@ pub(crate) struct ChooserState {
     opening: u64,
     /// The filter of the rows that can be chosen, if the field gives one.
     filter: Option<PathFilter>,
+    /// The object of the field (see [`OpenField::from`]).
+    from: ObjectId,
 }
 
 impl ChooserState {
@@ -458,6 +469,7 @@ impl ChooserState {
             rows: Vec::new(),
             opening,
             filter: field.filter,
+            from: field.from,
         };
         state.find_current(walker, &field.current);
         state.compute_rows(walker);
@@ -548,14 +560,18 @@ impl ChooserState {
         self.rows = rows;
     }
 
-    /// `true` if the row of `path` can be chosen: by the chooser, and by the filter of the
-    /// field, if it has one.
+    /// `true` if the row of `path` can be chosen: by the chooser, by the filter of the field,
+    /// if it has one, and, in an answer `Objects`, if the object of the field may designate its
+    /// object (a path goes through the references, and is not filtered so).
     fn selectable(&self, walker: &Walker<'_>, path: &[ObjectId]) -> bool {
+        let obj = *path.last().expect("a path has its source");
         walker.selectable(path)
             && self
                 .filter
                 .as_ref()
                 .is_none_or(|filter| filter.accepts(&dotted(walker.store, path)))
+            && (walker.chooser.result != ChooserResult::Objects
+                || walker.validation.visible(walker.store, self.from, obj))
     }
 
     /// Applies an intent of the dialog.
@@ -630,15 +646,15 @@ impl ChooserState {
         &'a self,
         title: &'a str,
         tree: &'a ChooserTree,
-        store: &'a Store,
+        context: &'a AppContext,
         texts: &'a crate::UiTexts,
     ) -> ChooserRef<'a> {
         ChooserRef {
             state: self,
             title,
             names: &tree.names,
-            store,
             texts,
+            context,
         }
     }
 }
@@ -650,8 +666,9 @@ pub struct ChooserRef<'a> {
     state: &'a ChooserState,
     title: &'a str,
     names: &'a ObjectNames,
-    store: &'a Store,
     texts: &'a crate::UiTexts,
+    /// The application: its document, and the names of the files of the models imported.
+    context: &'a AppContext,
 }
 
 impl<'a> ChooserRef<'a> {
@@ -670,13 +687,17 @@ impl<'a> ChooserRef<'a> {
     pub fn node(&self, row: usize) -> Option<NodeView> {
         let r = self.state.rows.get(row)?;
         let obj = *r.path.last()?;
+        let store = self.context.document().store();
         Some(NodeView {
             depth: u32::try_from(r.path.len() - 1).unwrap_or(u32::MAX),
             expandable: r.expandable,
             expanded: r.expanded,
-            icon: self.names.icons.icon(self.store, obj),
+            icon: self.names.icons.icon(store, obj),
             marked: None,
-            label: self.names.labels.text(self.store, obj),
+            label: crate::tree::with_entry_name(
+                self.names.labels.text(store, obj),
+                self.context.imported_entry_name(obj),
+            ),
             selected: self
                 .state
                 .selected

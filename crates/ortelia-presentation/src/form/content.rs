@@ -930,6 +930,11 @@ fn changes_content(store: &Store, change: &Change, holder: ObjectId, reference: 
             reference: held_in,
             ..
         }
+        | Change::Appended {
+            parent,
+            reference: held_in,
+            ..
+        }
         | Change::Replaced {
             target:
                 Target::Reference {

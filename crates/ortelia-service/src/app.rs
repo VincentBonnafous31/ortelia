@@ -18,12 +18,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ortelia_config::{AppFile, CheckedApp, CheckedSource, ConfigError, ConfigWarning};
+use ortelia_model::analysis::ImportLinks;
 use ortelia_model::builder::{LoadErrorKind, LoadFailure};
 use ortelia_model::document::{Change, Document, IntegrateError, Target};
 use ortelia_model::message::{ToUserMessage, UserMessage, file_line, io_message};
 use ortelia_model::metamodel::{Model, ModelLoadError, ReadError, ReadFile, RefId};
 use ortelia_model::store::{LinkRef, ObjectId, Position, Store};
 use tracing::{info, warn};
+
+pub use model_imports::{ImportedEntry, ModelImportsState};
 
 use crate::fs::write_atomically;
 use crate::icons::{IconError, LoadedIcon, load_icons};
@@ -42,6 +45,10 @@ pub struct AppContext {
     /// The folder of `app.json`, from which the files of the sources are resolved.
     folder: PathBuf,
     sources: Vec<SourceState>,
+    /// The sources of the imported models, in the order of `app.json`.
+    model_imports: Vec<ModelImportsState>,
+    /// The links of all the sources of the imported models, joined; `None` without one.
+    import_links: Option<ImportLinks>,
     /// The files given for the sources at the opening (by the session state) that no longer
     /// existed: their source was read from its `file` instead.
     missing_files: Vec<SourceLocation>,
@@ -293,17 +300,10 @@ impl AppContext {
         let mut root_error = None;
         let mut read = |importer: Option<&str>, import: &str| {
             read_model_file(folder, importer, import).map_err(|(file, error)| {
-                let failure = match error.kind() {
-                    std::io::ErrorKind::NotFound => ReadError::NotFound,
-                    kind => ReadError::Unreadable {
-                        kind,
-                        message: error.to_string(),
-                    },
-                };
                 if importer.is_none() {
                     root_error = Some(io_error(file, &error));
                 }
-                failure
+                read_error(&error)
             })
         };
         let loaded = Model::load_from(&app.model.file, &mut read);
@@ -323,7 +323,8 @@ impl AppContext {
         // The references are resolved once every source is read: a source read first would
         // resolve to its own objects an identifier that a later source also carries.
         document.set_resolve_on_edit(false);
-        let targets = create_skeleton(&mut document, &app);
+        let mut targets = create_skeleton(&mut document, &app);
+        let import_targets = targets.split_off(app.sources.len());
         let mut missing_files = Vec::new();
         let sources: Vec<SourceState> = app
             .sources
@@ -349,16 +350,10 @@ impl AppContext {
                 load_source(&mut document, &model, source, target, file, default_file)
             })
             .collect();
-        document.set_resolve_on_edit(true);
-        // Counted, never cited: the identifiers are values of the data.
-        let unresolved = document.resolve_links();
-        info!(
-            app = %app.id,
-            sources = app.sources.len(),
-            icons = icons.len(),
-            unresolved,
-            "application opened"
-        );
+        let model_imports = (app.model_imports.iter())
+            .zip(import_targets)
+            .map(|(checked, target)| ModelImportsState::new(checked, target))
+            .collect();
         let mut context = AppContext {
             app,
             icons,
@@ -366,8 +361,22 @@ impl AppContext {
             model,
             folder: folder.to_owned(),
             sources,
+            model_imports,
+            import_links: None,
             missing_files,
         };
+        // Once the sources read from a file are read: the models that they import.
+        context.refresh_model_imports();
+        context.document.set_resolve_on_edit(true);
+        // Counted, never cited: the identifiers are values of the data.
+        let unresolved = context.document.resolve_links();
+        info!(
+            app = %context.app.id,
+            sources = context.app.sources.len(),
+            icons = context.icons.len(),
+            unresolved,
+            "application opened"
+        );
         // Once every link is resolved: the names they write.
         for index in 0..context.sources.len() {
             context.record_link_names(index);
@@ -415,18 +424,26 @@ impl AppContext {
     /// nor deleted, nor receive a new object.
     pub fn is_read_only(&self, obj: ObjectId) -> bool {
         let store = self.document.store();
-        self.sources
-            .iter()
-            .any(|source| source.read_only && in_branch(store, obj, source.target))
+        self.read_only_targets()
+            .any(|target| in_branch(store, obj, target))
+    }
+
+    /// The branches whose objects cannot be changed: those of the sources in read-only mode,
+    /// and those of the imported models.
+    fn read_only_targets(&self) -> impl Iterator<Item = Target> + '_ {
+        let files = (self.sources.iter())
+            .filter(|source| source.read_only)
+            .map(|source| source.target);
+        files.chain(self.model_imports.iter().map(|state| state.target))
     }
 
     /// `true` if an object can be created in `reference` of `parent`: neither is in, nor is, the
     /// branch of a source in read-only mode.
     pub fn can_create_in(&self, parent: ObjectId, reference: RefId) -> bool {
         !self.is_read_only(parent)
-            && !self.sources.iter().any(|source| {
-                source.read_only && source.target == Target::Reference { parent, reference }
-            })
+            && !self
+                .read_only_targets()
+                .any(|target| target == Target::Reference { parent, reference })
     }
 
     /// `true` if `obj` can be deleted, as far as the sources go: it is not in the branch of a
@@ -442,11 +459,9 @@ impl AppContext {
     /// branch, or one of its ancestors. Deleting it would delete the branch.
     fn holds_read_only(&self, obj: ObjectId) -> bool {
         let store = self.document.store();
-        self.sources.iter().any(|source| match source.target {
-            Target::Reference { parent, .. } if source.read_only => {
-                parent == obj || in_subtree(store, parent, obj)
-            }
-            _ => false,
+        self.read_only_targets().any(|target| match target {
+            Target::Reference { parent, .. } => parent == obj || in_subtree(store, parent, obj),
+            Target::Root => false,
         })
     }
 
@@ -640,6 +655,9 @@ impl AppContext {
             *holder_alive = alive;
         }
         self.record_link_names(index);
+        // A new location: the imports of a model are relative to its file. Once the names
+        // written are recorded: a model loaded now may make the file need writing again.
+        self.refresh_model_imports();
         Ok(count)
     }
 
@@ -677,6 +695,8 @@ impl AppContext {
         source.location = None;
         source.status = SourceStatus::loaded(revision, holder_alive);
         info!(source = %source.id, "source emptied");
+        // Before the names are recorded: the links resolve to the models imported.
+        self.refresh_model_imports();
         self.record_link_names(index);
     }
 
@@ -705,6 +725,8 @@ impl AppContext {
                 let source = &mut self.sources[index];
                 source.location = Some(path.to_owned());
                 source.status = SourceStatus::loaded(revision, holder_alive);
+                // Before the names are recorded: the links resolve to the models imported.
+                self.refresh_model_imports();
                 self.record_link_names(index);
                 Ok(objects)
             }
@@ -811,6 +833,9 @@ fn touches(
         }
         | Change::Deleted {
             parent, reference, ..
+        }
+        | Change::Appended {
+            parent, reference, ..
         } => holds(store, parent, reference, target),
         Change::Replaced {
             target: replaced, ..
@@ -828,7 +853,10 @@ fn touches(
 fn touches_names(store: &Store, change: &Change) -> bool {
     match *change {
         Change::Set { attr, .. } => store.model().attribute(attr).is_identifier(),
-        Change::Created { .. } | Change::Deleted { .. } | Change::Replaced { .. } => true,
+        Change::Created { .. }
+        | Change::Deleted { .. }
+        | Change::Replaced { .. }
+        | Change::Appended { .. } => true,
         Change::Linked { .. } | Change::Unlinked { .. } => false,
     }
 }
@@ -934,13 +962,30 @@ fn read_model_file(
         None => folder,
     };
     let path = base.join(import);
-    let key = std::fs::canonicalize(&path).map_err(|error| (path.clone(), error))?;
+    let key = model_file_key(&path).map_err(|error| (path.clone(), error))?;
     let text = std::fs::read_to_string(&key).map_err(|error| (path.clone(), error))?;
     Ok(ReadFile {
-        key: key.to_string_lossy().into_owned(),
+        key,
         name: path.display().to_string(),
         text,
     })
+}
+
+/// The key of the model file `path`, which identifies it among the files the imports reach:
+/// its canonical path. A file reached by two paths has one key.
+fn model_file_key(path: &Path) -> std::io::Result<String> {
+    Ok(std::fs::canonicalize(path)?.to_string_lossy().into_owned())
+}
+
+/// The failure of the reader of the model files for the error of the system `error`.
+fn read_error(error: &std::io::Error) -> ReadError {
+    match error.kind() {
+        std::io::ErrorKind::NotFound => ReadError::NotFound,
+        kind => ReadError::Unreadable {
+            kind,
+            message: error.to_string(),
+        },
+    }
 }
 
 fn read_text(path: &Path) -> Result<String, OpenError> {
@@ -957,15 +1002,17 @@ fn io_error(file: PathBuf, error: &std::io::Error) -> OpenError {
 }
 
 /// Creates, in one transaction, the intermediate objects of the targets, each of the declared
-/// type of its reference, and returns the branch of each source. Two targets that share a
-/// beginning (`/a/b` and `/a/c`) share its objects.
+/// type of its reference, and returns the branch of each source read from a file, then of each
+/// source of the imported models. Two targets that share a beginning (`/a/b` and `/a/c`) share
+/// its objects.
 fn create_skeleton(document: &mut Document, app: &CheckedApp) -> Vec<Target> {
     let mut edit = document.edit();
     let root = edit.root();
-    app.sources
-        .iter()
-        .map(|source| {
-            let Some((&last, intermediates)) = source.target.refs.split_last() else {
+    let files = app.sources.iter().map(|source| &source.target);
+    files
+        .chain(app.model_imports.iter().map(|source| &source.target))
+        .map(|target| {
+            let Some((&last, intermediates)) = target.refs.split_last() else {
                 return Target::Root;
             };
             let mut parent: ObjectId = root;
@@ -1067,6 +1114,8 @@ fn read_and_integrate(
         .map_err(SourceError::Integrate)?;
     Ok((objects, document.revision()))
 }
+
+mod model_imports;
 
 #[cfg(test)]
 mod tests;

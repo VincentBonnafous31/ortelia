@@ -66,6 +66,7 @@ model-unknown-builtin = `{ $name }` ne désigne aucun modèle intégré à Ortel
 model-import-not-found = import `{ $import }` : fichier introuvable
 model-import-unreadable = import `{ $import }` : { $detail }
 model-import-cycle = cycle d'imports : { $files }
+model-import-not-model-data = import `{ $import }` : le fichier ne se lit pas comme un modèle
 model-too-large = trop { $what ->
         [classes] de classes
         [enums] d'énumérés

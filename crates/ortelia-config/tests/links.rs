@@ -37,7 +37,7 @@ fn model() -> Arc<Model> {
 /// An application of root `Package`, with a source of the classes, a table of the classes, and
 /// the labels of the template `libelle.attribut`.
 fn app() -> Value {
-    json!({ "formatVersion": "0.24", "id": "m", "name": "M", "languages": ["fr"],
+    json!({ "formatVersion": "0.25", "id": "m", "name": "M", "languages": ["fr"],
         "labels": [ { "lang": "fr", "entries": [
             { "key": "libelle.attribut", "text": "Attribut {name} : {type}" } ] } ],
         "model": { "file": "m.model.json", "root": "Package" },
@@ -374,11 +374,11 @@ fn application_of_the_editor() {
         );
         std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
     };
-    let files: Vec<ModelFile> = ["metamodel.model.json", "editor.model.json"]
-        .iter()
-        .map(|path| ModelFile::parse(&example(path)).expect("parse"))
-        .collect();
-    let model = Arc::new(Model::compile(&files).expect("compile"));
+    // Loaded as Ortelia loads it: with the metamodel built into Ortelia, which it imports.
+    let text = example("editor.model.json");
+    let model = Arc::new(
+        Model::load_texts("editor.model.json", &[("editor.model.json", &text)]).expect("model"),
+    );
     let file = AppFile::parse(&example("app.json")).unwrap_or_else(|e| panic!("{e}"));
     let checked = file.check(&model).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
@@ -388,6 +388,11 @@ fn application_of_the_editor() {
         .map(|s| (s.id.as_str(), s.read_only))
         .collect();
     assert_eq!(sources, [("modele", false), ("types-de-base", true)]);
+    // The source of the imported models follows `modele`.
+    let imports = &checked.model_imports;
+    assert_eq!(imports.len(), 1);
+    assert_eq!(imports[0].id, "modeles-importes");
+    assert_eq!(checked.sources[imports[0].of].id, "modele");
 }
 
 /// Scenario « Clé du message d'une contrainte » (`labels`): the key of the message of a

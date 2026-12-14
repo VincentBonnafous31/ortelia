@@ -698,3 +698,30 @@ fn model_editor_chooser() {
     harness.run();
     harness.snapshot("model_editor_chooser");
 }
+
+/// The model editor on its own model, `editor.model.json`, in a temporary copy of
+/// `examples`: the model edited and the base types folded, the node « Modèles importés » and, under it,
+/// the metamodel imported, `Modèle (ortelia:metamodel)`, selected, its packages unfolded below
+/// it; the form shows it, without a field to modify.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn model_editor_imports() {
+    let _lock = lock_app_tests();
+    let (_dir, state) = crate::tests::model_editor_edited(|app| {
+        app["sources"][0]["file"] = serde_json::json!("editor.model.json");
+    });
+    // The model edited, then the base types, folded: the imported models come up.
+    let state = crate::form::tests::editor_showing_in(state, Some("Modèle"), "Types de base");
+    let state = crate::form::tests::editor_showing_in(
+        state,
+        Some("Types de base"),
+        "Modèle (ortelia:metamodel)",
+    );
+    let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.run();
+    harness.snapshot("model_editor_imports");
+}

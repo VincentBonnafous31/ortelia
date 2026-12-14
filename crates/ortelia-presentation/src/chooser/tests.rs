@@ -650,10 +650,14 @@ fn current_class() {
             .expanded
             .contains(&dialog(&state).rows[0].path)
     );
-    assert!(node(&state, &["ortelia"]).expanded);
+    assert!(node(&state, &["[Model]", "ortelia"]).expanded);
     assert_eq!(
         selected(&state),
-        Some(vec!["ortelia".to_owned(), "Type".to_owned()])
+        Some(vec![
+            "[Model]".to_owned(),
+            "ortelia".to_owned(),
+            "Type".to_owned()
+        ])
     );
 }
 
@@ -726,8 +730,9 @@ fn class_chosen() {
     state.dispatch(form(&state, FORM).chooser_intent(&button));
     state.prepare();
     assert_eq!(selected(&state), None);
-    toggle(&mut state, &["annuaire"]);
-    click(&mut state, &["annuaire", "Personne"]);
+    toggle(&mut state, &["[Model]"]);
+    toggle(&mut state, &["[Model]", "annuaire"]);
+    click(&mut state, &["[Model]", "annuaire", "Personne"]);
     apply_intent(&mut state, ChooserIntent::Choose);
     let shown_form = form(&state, FORM);
     let choice = shown_form.link_choice(link_cell(&state, "Super-classe"));
@@ -865,7 +870,7 @@ fn labels_of_an_absolute_source() {
     let (_dir, state) = metamodel_editor(|_| {});
     assert_eq!(
         prepared_classes(&state, "classe"),
-        ["Class", "Model", "Package"]
+        ["Class", "ImportedModels", "Model", "Package", "Workspace"]
     );
 }
 

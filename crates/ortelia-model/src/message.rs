@@ -302,6 +302,9 @@ pub fn samples() -> Vec<UserMessage> {
         ModelLoadErrorKind::ImportCycle {
             files: names(&["a.model.json", "b.model.json", "a.model.json"]),
         },
+        ModelLoadErrorKind::ImportNotModelData {
+            import: text("rh.model.json"),
+        },
         ModelLoadErrorKind::Compile(ModelError::DuplicateClass {
             name: text("Personne"),
         }),
@@ -438,6 +441,9 @@ pub fn samples() -> Vec<UserMessage> {
             global: false,
             features: std::sync::Arc::from([]),
         },
+        ProblemKind::Import(crate::metamodel::ModelLoadErrorKind::ImportNotFound {
+            import: text("rh.model.json"),
+        }),
     ] {
         samples.push(
             Problem {

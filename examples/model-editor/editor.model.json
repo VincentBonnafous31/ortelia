@@ -13,13 +13,20 @@
           "name": "Workspace",
           "references": [
             { "name": "model", "type": "Model", "lowerBound": 1 },
-            { "name": "baseTypes", "type": "BaseTypes", "lowerBound": 1 }
+            { "name": "baseTypes", "type": "BaseTypes", "lowerBound": 1 },
+            { "name": "imported", "type": "ImportedModels", "lowerBound": 1 }
           ]
         },
         {
           "name": "BaseTypes",
           "references": [
             { "name": "types", "type": "BaseType", "upperBound": -1 }
+          ]
+        },
+        {
+          "name": "ImportedModels",
+          "references": [
+            { "name": "models", "type": "Model", "upperBound": -1 }
           ]
         }
       ]

@@ -15,12 +15,13 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use ortelia_config::Shown;
-use ortelia_model::analysis::{Analysis, analyze};
-use ortelia_model::document::Document;
+use ortelia_model::analysis::{Analysis, VisibleModels, analyze_with};
 use ortelia_model::message::ToUserMessage;
 use ortelia_model::metamodel::{ClassId, Model};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::{Feature, Problem, ProblemKind, Severity, validate_with};
+
+use ortelia_service::app::AppContext;
 
 use crate::labels::LabelLookup;
 use crate::shown::LINK_SEPARATOR;
@@ -93,17 +94,18 @@ pub(crate) struct ValidationState {
 }
 
 impl ValidationState {
-    /// Validates the document if its revision changed since the last validation, with the
-    /// errors of the compilation of its models of Ortelia, compiled once per revision. `true`
-    /// if it was validated.
-    pub(crate) fn refresh(&mut self, document: &Document) -> bool {
+    /// Validates the document of `context` if its revision changed since the last validation,
+    /// with the errors of the compilation of its models of Ortelia, compiled once per revision,
+    /// with the links of its sources of the imported models. `true` if it was validated.
+    pub(crate) fn refresh(&mut self, context: &AppContext) -> bool {
+        let document = context.document();
         let revision = document.revision();
         if self.revision == Some(revision) {
             return false;
         }
         let start = Instant::now();
         let store = document.store();
-        let mut analysis = analyze(store);
+        let mut analysis = analyze_with(store, context.import_links());
         let compile_errors = analysis.problem_count();
         let problems = validate_with(store, &std::mem::take(&mut analysis.problems));
         self.revision = Some(revision);
@@ -149,6 +151,18 @@ impl ValidationState {
     /// document, at the revision validated (see [`Analysis::class_of_object`]).
     pub(crate) fn class_of_object(&self, obj: ObjectId) -> Option<ClassId> {
         self.analysis.class_of_object(obj)
+    }
+
+    /// `true` if `target` may be designated from `from`, by the imports of their models at the
+    /// revision validated (see [`Analysis::visible`]): always without a source of the imported
+    /// models.
+    pub(crate) fn visible(&self, store: &Store, from: ObjectId, target: ObjectId) -> bool {
+        self.analysis.visible(store, from, target)
+    }
+
+    /// The models that the model of `from` sees, to test many targets (`Analysis::visible_from`).
+    pub(crate) fn visible_from(&self, store: &Store, from: ObjectId) -> VisibleModels<'_> {
+        self.analysis.visible_from(store, from)
     }
 
     /// Every problem of the document, in its order.

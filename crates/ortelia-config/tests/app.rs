@@ -65,7 +65,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.24", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.25", "id": "test", "name": "Test", "languages": ["fr"],
              "model": {{ "file": "m.model.json", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -95,7 +95,7 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.24",
+  "formatVersion": "0.25",
   "id": "a",
   "name": "A",
   "model": { "file": "m.model.json", "root": "Racine" },
@@ -129,7 +129,7 @@ fn application_of_the_directory() {
     assert_eq!(app.model.file, "annuaire.model.json");
     assert_eq!(app.model.root, "Racine");
     assert_eq!(app.sources.len(), 1);
-    let source = app.sources[0].file_def();
+    let source = app.sources[0].as_file().expect("a file source");
     assert_eq!(
         (
             source.id.as_str(),
@@ -1469,7 +1469,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.24", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.25", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1482,10 +1482,10 @@ fn malformed_file() {
 #[test]
 fn read_only_source() {
     let app = AppFile::parse(VALID).expect("parse");
-    assert!(!app.sources[0].file_def().read_only);
+    assert!(!app.sources[0].as_file().expect("a file source").read_only);
     let read_only = VALID.replace(r#""target": "/" }"#, r#""target": "/", "readOnly": true }"#);
     let app = AppFile::parse(&read_only).expect("parse");
-    assert!(app.sources[0].file_def().read_only);
+    assert!(app.sources[0].as_file().expect("a file source").read_only);
     let checked = app.check(&directory_model()).expect("check");
     assert!(checked.sources[0].read_only);
 }
@@ -1495,8 +1495,8 @@ fn read_only_source() {
 fn source_without_file() {
     let text = VALID.replace(r#""file": "s.json", "#, "");
     let app = AppFile::parse(&text).expect("parse");
-    assert_eq!(app.sources[0].file_def().file, None);
-    assert_eq!(app.sources[0].file_def().label, None);
+    assert_eq!(app.sources[0].as_file().expect("a file source").file, None);
+    assert_eq!(app.sources[0].as_file().expect("a file source").label, None);
     let checked = app.check(&directory_model()).expect("check");
     assert_eq!(checked.sources[0].file, None);
     assert_eq!(checked.sources[0].label, None);
@@ -1534,16 +1534,16 @@ fn read_only_must_be_a_boolean() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.24\"", "\"0.23\"")).expect_err("0.23");
+    let error = AppFile::parse(&VALID.replace("\"0.25\"", "\"0.24\"")).expect_err("0.24");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.23".into()
+            found: "0.24".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.23`") && message.contains("`0.24`"),
+        message.contains("`0.24`") && message.contains("`0.25`"),
         "{message}"
     );
 }
@@ -1552,7 +1552,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.24\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.25\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,
@@ -3361,7 +3361,9 @@ fn key_cited_by_a_source() {
         group("fr", &[("source.s", "Personnes")]),
         group("en", &[("source.s", "Persons")])
     ));
-    let ortelia_config::SourceDef::File(file) = &mut app.sources[0];
+    let ortelia_config::SourceDef::File(file) = &mut app.sources[0] else {
+        panic!("a file source")
+    };
     file.label = Some("source.s".to_owned());
     let checked = app.check(&directory_model()).expect("check");
     assert!(

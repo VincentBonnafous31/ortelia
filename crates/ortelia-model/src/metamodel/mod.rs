@@ -32,7 +32,7 @@ pub(crate) use compile::{
     CompileError, DeclPath, FeatureList, FileInfo, Site, compile, location_steps,
 };
 pub use file::ModelFile;
-pub use load::{ReadError, ReadFile, Reader};
+pub use load::{GraphFile, ImportGraph, ImportOutcome, ReadError, ReadFile, Reader};
 
 /// Identifier of a class in a compiled [`Model`].
 ///
@@ -556,11 +556,6 @@ impl Model {
             .map(|class| class.id)
     }
 
-    /// `true` if the class `class` is declared by a model built into Ortelia.
-    pub(crate) fn is_builtin_class(&self, class: ClassId) -> bool {
-        self.builtin[class.index()]
-    }
-
     /// `true` if some class has a non-containment reference: otherwise, nothing has to be
     /// resolved, and no deletion has links to update.
     pub fn has_links(&self) -> bool {
@@ -780,6 +775,9 @@ pub enum ModelLoadErrorKind {
     /// A file imports itself, directly or not: `files` lists the cycle, from the file imported
     /// again to the file that imports it, then that file again.
     ImportCycle { files: Vec<String> },
+    /// The file that an import designates is a model file, but cannot be read as data of the
+    /// metamodel built into Ortelia (a source of the imported models).
+    ImportNotModelData { import: String },
 }
 
 impl fmt::Display for ModelLoadError {
@@ -808,6 +806,12 @@ impl fmt::Display for ModelLoadError {
             ModelLoadErrorKind::ImportCycle { files } => {
                 write!(f, "cycle of imports: {}", files.join(" -> "))
             }
+            ModelLoadErrorKind::ImportNotModelData { import } => {
+                write!(
+                    f,
+                    "import `{import}`: not readable as data of the metamodel"
+                )
+            }
         }
     }
 }
@@ -816,7 +820,21 @@ impl std::error::Error for ModelLoadError {}
 
 impl ToUserMessage for ModelLoadError {
     fn user_message(&self) -> UserMessage {
-        let detail = match &self.kind {
+        let detail = self.kind.user_message();
+        match &self.file {
+            Some(file) => UserMessage::new("model-file")
+                .text("file", file)
+                .message("detail", detail),
+            None => detail,
+        }
+    }
+}
+
+/// The message of the error, without the file in cause: on its own for an import in error of a
+/// model analysed in a document, whose problem is on the import.
+impl ToUserMessage for ModelLoadErrorKind {
+    fn user_message(&self) -> UserMessage {
+        match self {
             ModelLoadErrorKind::Syntax(error) => error.user_message(),
             ModelLoadErrorKind::Version { found } => UserMessage::new("model-version")
                 .text("found", found)
@@ -838,12 +856,9 @@ impl ToUserMessage for ModelLoadError {
             ModelLoadErrorKind::ImportCycle { files } => {
                 UserMessage::new("model-import-cycle").text("files", files.join(" -> "))
             }
-        };
-        match &self.file {
-            Some(file) => UserMessage::new("model-file")
-                .text("file", file)
-                .message("detail", detail),
-            None => detail,
+            ModelLoadErrorKind::ImportNotModelData { import } => {
+                UserMessage::new("model-import-not-model-data").text("import", import)
+            }
         }
     }
 }

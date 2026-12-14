@@ -130,12 +130,12 @@ mod tests {
             ]
         );
         // Draft 7 puts the definitions under `definitions`.
-        // A source is polymorphic by `_type_`, `File` being its only kind.
+        // A source is polymorphic by `_type_`: `File`, then `ModelImports`.
         let variants = app["definitions"]["SourceDef"]["oneOf"]
             .as_array()
             .expect("SourceDef");
-        let [source] = &variants[..] else {
-            panic!("one kind of source")
+        let [source, imports] = &variants[..] else {
+            panic!("two kinds of source")
         };
         assert_eq!(source["properties"]["_type_"]["const"], "File");
         // Scenario "Clé `readOnly`": optional, a boolean.
@@ -151,6 +151,14 @@ mod tests {
             serde_json::json!(["_type_", "id", "format", "target"])
         );
         assert_eq!(source["additionalProperties"], false);
+        // Scenario "Fichier d'une source des modèles importés" (`app-config`): no `file`.
+        assert_eq!(imports["properties"]["_type_"]["const"], "ModelImports");
+        assert_eq!(keys(imports), ["_type_", "id", "of", "label", "target"]);
+        assert_eq!(
+            imports["required"],
+            serde_json::json!(["_type_", "id", "of", "target"])
+        );
+        assert_eq!(imports["additionalProperties"], false);
         assert_eq!(
             app["definitions"]["SourceFormat"]["enum"],
             serde_json::json!(["json"])

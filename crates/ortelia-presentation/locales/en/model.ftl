@@ -66,6 +66,7 @@ model-unknown-builtin = `{ $name }` is no model built into Ortelia
 model-import-not-found = import `{ $import }`: file not found
 model-import-unreadable = import `{ $import }`: { $detail }
 model-import-cycle = cycle of imports: { $files }
+model-import-not-model-data = import `{ $import }`: the file cannot be read as a model
 model-too-large = too many { $what ->
         [classes] classes
         [enums] enums

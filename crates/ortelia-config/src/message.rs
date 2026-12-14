@@ -451,6 +451,17 @@ impl ToUserMessage for ConfigError {
                     .text("action", action)
                     .text("source", source)
             }
+            ConfigError::ActionSourceNotFile { action, source } => {
+                m("config-action-source-not-file")
+                    .text("action", action)
+                    .text("source", source)
+            }
+            ConfigError::ModelImportsOf { source, of } => m("config-model-imports-of")
+                .text("source", source)
+                .text("of", of),
+            ConfigError::ModelImportsTarget { source, target } => m("config-model-imports-target")
+                .text("source", source)
+                .text("target", target),
             ConfigError::UnknownActionReference {
                 action,
                 class,
@@ -945,6 +956,18 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigError::UnknownActionSource {
             action: s("ouvrir-modele"),
             source: s("modeles"),
+        },
+        ConfigError::ActionSourceNotFile {
+            action: s("recharger-modele"),
+            source: s("modeles-importes"),
+        },
+        ConfigError::ModelImportsOf {
+            source: s("modeles-importes"),
+            of: s("types-de-base"),
+        },
+        ConfigError::ModelImportsTarget {
+            source: s("modeles-importes"),
+            target: s("/model"),
         },
         ConfigError::UnknownActionReference {
             action: s("a"),

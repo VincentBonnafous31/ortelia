@@ -7,7 +7,7 @@ use super::*;
 /// window.
 fn app_with_root(model: &str, root: &str) -> String {
     format!(
-        r#"{{ "formatVersion": "0.24", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.25", "id": "test", "name": "Test", "languages": ["fr"],
              "model": {{ "file": "{model}", "root": "{root}" }},
              "sources": [],
              "window": {{ "content": {{ "_type_": "View", "id": "v",

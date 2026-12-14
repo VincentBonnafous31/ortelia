@@ -26,7 +26,8 @@ use crate::condition::{Evaluator, holds};
 use crate::document::OwnedValue;
 use crate::message::{ToUserMessage, UserMessage};
 use crate::metamodel::{
-    AttrId, Attribute, ClassId, Constraint, Facets, Model, ModelError, RefId, Reference,
+    AttrId, Attribute, ClassId, Constraint, Facets, Model, ModelError, ModelLoadError,
+    ModelLoadErrorKind, RefId, Reference,
 };
 use crate::store::{LinkRef, ObjectId, Store};
 use crate::value::Value;
@@ -114,6 +115,9 @@ pub enum ProblemKind {
     /// An error of the compilation of a model of Ortelia held by the document (see
     /// [`crate::analysis`]), on the object and the feature that cause it.
     Compile(ModelError),
+    /// An import of a model of the document whose model could not be loaded (see
+    /// [`crate::analysis::ImportLinks`]), on the feature `model` of the import.
+    Import(ModelLoadErrorKind),
 }
 
 impl Problem {
@@ -139,7 +143,8 @@ impl Problem {
             ProblemKind::DuplicateIdentifier
             | ProblemKind::Unresolved { .. }
             | ProblemKind::AmbiguousReference { .. }
-            | ProblemKind::Compile(_) => true,
+            | ProblemKind::Compile(_)
+            | ProblemKind::Import(_) => true,
             ProblemKind::Constraint { global, .. } => global,
             _ => false,
         }
@@ -177,6 +182,15 @@ impl fmt::Display for Problem {
             ),
             ProblemKind::Constraint { name, .. } => write!(f, "constraint `{name}` not satisfied"),
             ProblemKind::Compile(error) => write!(f, "model: {error}"),
+            // The file and the error of a model file: never a value of the data.
+            ProblemKind::Import(kind) => write!(
+                f,
+                "import: {}",
+                ModelLoadError {
+                    file: None,
+                    kind: kind.clone()
+                }
+            ),
         }
     }
 }
@@ -221,6 +235,7 @@ impl ToUserMessage for Problem {
                 UserMessage::new("validation-constraint").text("name", name)
             }
             ProblemKind::Compile(error) => error.user_message(),
+            ProblemKind::Import(kind) => kind.user_message(),
         }
     }
 }

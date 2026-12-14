@@ -207,7 +207,7 @@ pub(crate) fn type_and_leave(state: &mut AppState, attr: AttrId, text: &str) {
 }
 
 /// The context menu of a right click on the node `label`, as lines (see [`outline`]).
-fn menu(state: &AppState, label: &str) -> Vec<String> {
+pub(crate) fn menu(state: &AppState, label: &str) -> Vec<String> {
     outline(&state.context_menu(TREE, Some(row(state, label))))
 }
 
@@ -298,15 +298,21 @@ fn first_levels() {
         "Types de base",
     ];
     expected.extend(BASE_TYPES);
+    // The node of the imported models, empty: the model of the directory imports nothing.
+    expected.push("Modèles importés");
     assert_eq!(labels(&state), expected);
     let tree = tree(&state);
     for row in 3..8 {
         assert!(!tree.expanded(row), "{}", tree.label(row));
         assert_eq!(tree.depth(row), 3);
     }
-    for row in 9..tree.row_count() {
+    // The base types, below their node; then the node of the imported models.
+    let last = tree.row_count() - 1;
+    for row in 9..last {
         assert_eq!(tree.depth(row), 2);
     }
+    assert_eq!(tree.depth(last), 1);
+    assert!(!tree.expandable(last));
 }
 
 /// Scenario "Attributs et références".
@@ -1129,7 +1135,7 @@ fn editor_revision(state: &AppState) -> u64 {
 }
 
 /// Selects `label` in the tree and asks to delete it: the dialog opens.
-fn ask_deletion(state: &mut AppState, label: &str) {
+pub(crate) fn ask_deletion(state: &mut AppState, label: &str) {
     select(state, label);
     state.dispatch(Intent::Action {
         view: TREE.into(),
@@ -2494,10 +2500,12 @@ fn super_class_chosen_in_the_tree() {
     let mut state = open_editor();
     select(&mut state, "Classe : Personne");
     open_super_class_dialog(&mut state);
-    chooser_tests::click(&mut state, &["annuaire"]);
+    // The dialog starts at the workspace: the model edited, then the models imported.
+    chooser_tests::toggle(&mut state, &["[Model]"]);
+    chooser_tests::click(&mut state, &["[Model]", "annuaire"]);
     assert!(!state.chooser().expect("a dialog").can_choose());
-    chooser_tests::toggle(&mut state, &["annuaire"]);
-    chooser_tests::click(&mut state, &["annuaire", "Annuaire"]);
+    chooser_tests::toggle(&mut state, &["[Model]", "annuaire"]);
+    chooser_tests::click(&mut state, &["[Model]", "annuaire", "Annuaire"]);
     chooser_tests::apply_intent(&mut state, ChooserIntent::Choose);
     assert!(state.chooser().is_none());
     form_intent(&mut state, FormIntent::Apply);

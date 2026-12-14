@@ -808,7 +808,7 @@ impl AppState {
             .any(|s| matches!(s.status, SourceStatus::Failed(_)));
         let source_count = context.sources().len();
         let mut validation = ValidationState::default();
-        validation.refresh(context.document());
+        validation.refresh(&context);
         // Built only if a view shows it.
         let shows_problems = app
             .window
@@ -1067,7 +1067,8 @@ impl AppState {
             ViewContent::Tree(tree) => ViewRef::Tree(
                 tree.read(app.context.document())
                     .validation(&app.validation)
-                    .modified(&app.modified_holders),
+                    .modified(&app.modified_holders)
+                    .entry_names(&app.context),
             ),
             ViewContent::Empty => ViewRef::Empty,
         })
@@ -1249,7 +1250,7 @@ impl AppState {
         let Some(app) = &mut self.app else {
             return;
         };
-        if app.validation.refresh(app.context.document()) {
+        if app.validation.refresh(&app.context) {
             self.render_validation();
         }
         self.refresh_problems();
@@ -1345,6 +1346,11 @@ impl AppState {
     /// modified: only an intent changes the document.
     pub fn dispatch(&mut self, intent: Intent) {
         self.dispatch_one(intent);
+        // An import changed, added or removed by the intent loads or unloads its models, in a
+        // transaction of its own; at the cost of a signature otherwise.
+        if let Some(app) = &mut self.app {
+            app.context.refresh_model_imports();
+        }
         // The validation first: the forms type the fields of the conditions by the analysis
         // of the revision.
         self.refresh_validation();
@@ -1620,6 +1626,7 @@ impl AppState {
             opened.context.document().store(),
             &opened.chooser_trees,
             field.chooser,
+            &opened.validation,
         );
         let opener = chooser::Opener {
             view,
@@ -1644,6 +1651,7 @@ impl AppState {
             opened.context.document().store(),
             &opened.chooser_trees,
             state.chooser,
+            &opened.validation,
         );
         let answer = match state.apply(intent, &walker) {
             chooser::Outcome::Open => return,
@@ -1676,7 +1684,7 @@ impl AppState {
         Some(state.read(
             title,
             &app.chooser_trees[state.chooser.index()],
-            app.context.document().store(),
+            &app.context,
             &self.texts,
         ))
     }
@@ -1786,6 +1794,8 @@ mod content_tests;
 mod error_message_tests;
 #[cfg(test)]
 mod feature_tests;
+#[cfg(test)]
+mod imported_models_tests;
 #[cfg(test)]
 mod language_tests;
 #[cfg(test)]

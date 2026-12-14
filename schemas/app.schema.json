@@ -176,7 +176,7 @@
       ]
     },
     "SourceDef": {
-      "description": "A source of data, chosen by `_type_` after the way it is reached: it fills a branch of the\ndata. `File` is the only kind.",
+      "description": "A source of data, chosen by `_type_` after the way it is reached: it fills a branch of the\ndata. `File` reads a file; `ModelImports` reads the models that a model imports.",
       "oneOf": [
         {
           "description": "A file, read when the application opens and written by the actions that save.",
@@ -223,6 +223,42 @@
             "_type_",
             "id",
             "format",
+            "target"
+          ]
+        },
+        {
+          "description": "The models that the model of another source imports, from file to file, one object per\nfile; only read.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "ModelImports"
+            },
+            "id": {
+              "type": "string"
+            },
+            "of": {
+              "description": "The identifier of the source of kind `File` that reads the model whose imports are\nfollowed.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The key of the label that names the source; without it, the source is named by its\nidentifier.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "target": {
+              "description": "The branch it fills: a containment list of models (`/r1/…/rn`).",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "id",
+            "of",
             "target"
           ]
         }

@@ -349,7 +349,7 @@ fn network_errors(keys: Value) -> Vec<ConfigError> {
     for (key, value) in keys.as_object().expect("object") {
         action[key] = value.clone();
     }
-    let app = json!({ "formatVersion": "0.24", "id": "r", "name": "R", "languages": ["fr"],
+    let app = json!({ "formatVersion": "0.25", "id": "r", "name": "R", "languages": ["fr"],
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -382,7 +382,7 @@ fn abstract_class_created() {
                              "owner": "Station", "reference": "equipements",
                              "class": "Thermometre" });
     action["shortcut"] = json!("Insert");
-    let app = json!({ "formatVersion": "0.24", "id": "r", "name": "R", "languages": ["fr"],
+    let app = json!({ "formatVersion": "0.25", "id": "r", "name": "R", "languages": ["fr"],
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -1015,12 +1015,13 @@ fn model_editor() -> Value {
     serde_json::from_str(&example("model-editor/app.json")).expect("JSON")
 }
 
+/// The model of the editor, loaded as Ortelia loads it: `editor.model.json` and the metamodel
+/// built into Ortelia, which it imports.
 fn model_editor_model() -> Arc<Model> {
-    let files: Vec<ModelFile> = ["metamodel.model.json", "editor.model.json"]
-        .iter()
-        .map(|f| ModelFile::parse(&example(&format!("model-editor/{f}"))).expect("parse"))
-        .collect();
-    Arc::new(Model::compile(&files).expect("compile"))
+    let text = example("model-editor/editor.model.json");
+    Arc::new(
+        Model::load_texts("editor.model.json", &[("editor.model.json", &text)]).expect("model"),
+    )
 }
 
 /// Scenarios "Actions de la fenêtre de l'éditeur" and "Libellé de la source de l'éditeur"
@@ -1074,7 +1075,11 @@ fn actions_of_the_window_of_the_editor() {
             .all(|a| matches!(a, ActionDef::Create(_) | ActionDef::Delete(_)))
     );
     assert_eq!(
-        app.sources[0].file_def().label.as_deref(),
+        app.sources[0]
+            .as_file()
+            .expect("a file source")
+            .label
+            .as_deref(),
         Some("source.modele")
     );
 }
