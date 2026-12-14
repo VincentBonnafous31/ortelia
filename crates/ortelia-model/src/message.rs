@@ -197,6 +197,10 @@ pub fn samples() -> Vec<UserMessage> {
         ModelError::DuplicateType {
             name: text("Situation"),
         },
+        ModelError::AmbiguousName {
+            name: text("Personne"),
+            candidates: vec![text("annuaire.Personne"), text("rh.Personne")],
+        },
         ModelError::UnknownSuperClass {
             class: text("Personne"),
             super_class: text("Etre"),
@@ -273,6 +277,13 @@ pub fn samples() -> Vec<UserMessage> {
         ModelError::ReservedPackage {
             name: text("ortelia"),
         },
+        ModelError::NotImported {
+            name: text("Forme"),
+            file: text("formes.model.json"),
+        },
+        ModelError::UnknownBuiltin {
+            name: text("ortelia:inconnu"),
+        },
     ];
     samples.extend(model_errors.iter().map(ToUserMessage::user_message));
     for kind in [
@@ -280,7 +291,17 @@ pub fn samples() -> Vec<UserMessage> {
         ModelLoadErrorKind::UnknownBuiltin {
             name: text("ortelia:inconnu"),
         },
-        ModelLoadErrorKind::BuiltinTwice,
+        ModelLoadErrorKind::ImportNotFound {
+            import: text("rh.model.json"),
+        },
+        ModelLoadErrorKind::ImportUnreadable {
+            import: text("rh.model.json"),
+            kind: std::io::ErrorKind::PermissionDenied,
+            message: text("Permission denied (os error 13)"),
+        },
+        ModelLoadErrorKind::ImportCycle {
+            files: names(&["a.model.json", "b.model.json", "a.model.json"]),
+        },
         ModelLoadErrorKind::Compile(ModelError::DuplicateClass {
             name: text("Personne"),
         }),
@@ -324,6 +345,13 @@ pub fn samples() -> Vec<UserMessage> {
         (
             LoadErrorKind::UnknownClass {
                 name: text("Robot"),
+            },
+            None,
+        ),
+        (
+            LoadErrorKind::AmbiguousClass {
+                name: text("Capteur"),
+                candidates: vec![text("a.Capteur"), text("b.Capteur")],
             },
             None,
         ),
@@ -394,9 +422,15 @@ pub fn samples() -> Vec<UserMessage> {
         ProblemKind::MinLength { min: 2 },
         ProblemKind::MaxLength { max: 4 },
         ProblemKind::DuplicateIdentifier,
+        ProblemKind::IdentifierSeparator,
         ProblemKind::Unresolved {
             target: text("Class"),
             identifier: text("Personnes"),
+        },
+        ProblemKind::AmbiguousReference {
+            target: text("Class"),
+            identifier: text("Personne"),
+            candidates: vec![text("annuaire.Personne"), text("rh.Personne")],
         },
         ProblemKind::Constraint {
             name: text("bornes"),

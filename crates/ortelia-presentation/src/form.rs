@@ -36,7 +36,7 @@ use ortelia_model::condition::{CheckedCondition, Evaluator, resolve_attribute};
 use ortelia_model::document::{Document, OwnedValue, Target, same_value};
 use ortelia_model::draft::Draft;
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
-use ortelia_model::store::{Designations, LinkRef, ObjectId, Store};
+use ortelia_model::store::{LinkRef, ObjectId, Store};
 use ortelia_model::validation::{Edits, Feature, Problem, ProblemKind, Severity, validate_object};
 use ortelia_model::value::Value;
 
@@ -107,10 +107,6 @@ pub struct FormView {
     drafts_revision: u64,
     /// `true` once a draft was given up, until the application reads it to open its dialog.
     content_reset: bool,
-    /// The objects of the document that a draft can designate by identifier, with the revision
-    /// they were found at: a draft keeps its targets by identifier, and its rows look them up
-    /// at each frame. `None` while no draft holds a target.
-    designations: Option<(u64, Designations)>,
     /// The row form of each class that can appear in a content, built with the forms.
     rows: Vec<(ClassId, RowForm)>,
     /// The classes each reference of a content accepts, with their labels.
@@ -714,7 +710,6 @@ impl FormView {
             drafts: Vec::new(),
             drafts_revision: 0,
             content_reset: false,
-            designations: None,
             rows: Vec::new(),
             classes: Vec::new(),
             lines: Vec::new(),
@@ -1292,7 +1287,6 @@ impl FormView {
     /// last time: after each intent and at the beginning of each frame, a comparison only.
     pub(crate) fn refresh_if_stale(&mut self, document: &Document, context: &TypingContext<'_>) {
         self.drop_stale_drafts(document);
-        self.refresh_designations(document);
         let key = Some((self.object, document.revision(), self.copy_changes));
         if self.layout_key != key {
             self.compute_layout(document.store());
@@ -2272,16 +2266,12 @@ impl<'a> FormRef<'a> {
         }
     }
 
-    /// The object of the document of identifier `identifier` that the reference `reference` can
-    /// designate, as Apply will resolve it: `None` if no object or several carry it. Looked up
-    /// in the table kept by the view; a draft made by the intent being read has none yet, and
-    /// the table is then found for this lookup only.
+    /// The object of the document of name `identifier` that the reference `reference` can
+    /// designate, as Apply will resolve it: `None` if no object or several fit it. Looked up in
+    /// the names the store keeps until its next change.
     fn find_target(&self, reference: RefId, identifier: &str) -> Option<ObjectId> {
         let target = self.store.model().reference(reference).target();
-        match &self.view.designations {
-            Some((_, designations)) => designations.target(target, identifier),
-            None => self.store.designations().target(target, identifier),
-        }
+        self.store.designations().target(target, identifier)
     }
 
     /// The entry of an object, with its icon and its label, as in the tree.

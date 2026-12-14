@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.23",
+  "formatVersion": "0.24",
   "id": "annuaire",
   "name": "Annuaire des personnes",
   "languages": ["fr", "en"],
@@ -65,7 +65,7 @@
   ],
 
   "model": {
-    "files": ["annuaire.model.json"],
+    "file": "annuaire.model.json",
     "root": "Racine"
   },
 

@@ -24,7 +24,9 @@ use crate::message::{ToUserMessage, UserMessage};
 use crate::metamodel::{ClassId, RefId};
 use crate::validation::Feature;
 
-pub use check::{ResolvedAttribute, check_condition, resolve_attribute};
+pub use check::{
+    ClassNames, ResolvedAttribute, check_condition, check_condition_in, resolve_attribute,
+};
 pub use eval::{Evaluator, holds, reach};
 pub use file::{
     AmongDef, CompareAttributesDef, CompareDef, CompareOp, ConditionDef, ConditionListDef,
@@ -154,6 +156,15 @@ pub enum ConditionErrorKind {
     EmptyList { kind: String },
     /// The class of an `InstanceOf` is not in the model.
     UnknownClass { class: String },
+    /// The class of an `InstanceOf` is a name that fits several classes of the model (see
+    /// [`crate::naming`]): `candidates`, their full names, sorted.
+    AmbiguousClass {
+        class: String,
+        candidates: Vec<String>,
+    },
+    /// The class of an `InstanceOf` of a constraint is declared only by a model file that the
+    /// file of the constraint does not import: `file`.
+    NotImported { class: String, file: String },
     /// A name of the `among` of a `Unique` is no containment reference of a class that can
     /// contain the objects of the class of the condition.
     UnknownSibling { name: String },
@@ -216,6 +227,15 @@ impl fmt::Display for ConditionErrorKind {
             ConditionErrorKind::UnknownClass { class } => {
                 write!(f, "class `{class}` is not in the model")
             }
+            ConditionErrorKind::AmbiguousClass { class, candidates } => write!(
+                f,
+                "class name `{class}` is ambiguous: it fits {}",
+                crate::metamodel::quoted_list(candidates)
+            ),
+            ConditionErrorKind::NotImported { class, file } => write!(
+                f,
+                "class `{class}` is declared in `{file}`, which this file does not import"
+            ),
             ConditionErrorKind::UnknownSibling { name } => write!(
                 f,
                 "`{name}` is no containment reference that can hold the neighbours of the object"
@@ -280,6 +300,14 @@ impl ToUserMessage for ConditionErrorKind {
             ConditionErrorKind::UnknownClass { class } => {
                 m("condition-unknown-class").text("class", class)
             }
+            ConditionErrorKind::AmbiguousClass { class, candidates } => {
+                m("condition-ambiguous-class")
+                    .text("class", class)
+                    .list("candidates", candidates)
+            }
+            ConditionErrorKind::NotImported { class, file } => m("condition-not-imported")
+                .text("class", class)
+                .text("file", file),
             ConditionErrorKind::UnknownSibling { name } => {
                 m("condition-unknown-sibling").text("name", name)
             }
@@ -331,6 +359,14 @@ pub(crate) fn samples() -> Vec<ConditionErrorKind> {
         ConditionErrorKind::EmptyList { kind: s("And") },
         ConditionErrorKind::UnknownClass {
             class: s("Enumere"),
+        },
+        ConditionErrorKind::AmbiguousClass {
+            class: s("Personne"),
+            candidates: vec![s("annuaire.Personne"), s("rh.Personne")],
+        },
+        ConditionErrorKind::NotImported {
+            class: s("Cercle"),
+            file: s("formes.model.json"),
         },
         ConditionErrorKind::UnknownSibling { name: s("types") },
         ConditionErrorKind::CycleImpossible { path: s("type") },

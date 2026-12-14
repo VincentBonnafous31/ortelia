@@ -7,6 +7,13 @@
     "formatVersion": {
       "type": "string"
     },
+    "imports": {
+      "description": "The models whose types this file uses: a file relative to this one, or a model built into\nOrtelia by its reserved name (`ortelia:metamodel`).",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ImportDef"
+      }
+    },
     "packages": {
       "type": "array",
       "items": {
@@ -19,6 +26,20 @@
     "formatVersion"
   ],
   "definitions": {
+    "ImportDef": {
+      "description": "An import of a model file.",
+      "type": "object",
+      "properties": {
+        "model": {
+          "description": "The model imported: a path relative to the folder of the file that imports it, or the\nreserved name of a model built into Ortelia (`ortelia:metamodel`).",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model"
+      ]
+    },
     "PackageDef": {
       "description": "A package: classes, enums, data types, and nested packages.",
       "type": "object",

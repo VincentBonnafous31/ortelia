@@ -21,9 +21,7 @@ use ortelia_config::{AppFile, CheckedApp, CheckedSource, ConfigError, ConfigWarn
 use ortelia_model::builder::{LoadErrorKind, LoadFailure};
 use ortelia_model::document::{Change, Document, IntegrateError, Target};
 use ortelia_model::message::{ToUserMessage, UserMessage, file_line, io_message};
-use ortelia_model::metamodel::{
-    BuiltinModel, Model, ModelLoadError, ModelLoadErrorKind, NamedModelFile, RefId, builtin,
-};
+use ortelia_model::metamodel::{Model, ModelLoadError, ReadError, ReadFile, RefId};
 use ortelia_model::store::{LinkRef, ObjectId, Position, Store};
 use tracing::{info, warn};
 
@@ -89,6 +87,11 @@ pub enum SourceStatus {
         /// afterwards (deleted with the branch), the source is modified: its file still holds
         /// the objects, and must be emptied.
         holder_alive: bool,
+        /// The names that the links of the branch write, in the order of the branch, as at
+        /// `saved_at` (see [`crate::app`], design D5 of the qualified names): a transaction that
+        /// touches the names of the document may change them without changing the branch.
+        /// Empty in a model without non-containment references.
+        link_names: Vec<String>,
     },
     Failed(SourceError),
 }
@@ -100,6 +103,7 @@ impl SourceStatus {
             integrated_at: revision,
             saved_at: revision,
             holder_alive,
+            link_names: Vec::new(),
         }
     }
 }
@@ -280,32 +284,33 @@ impl AppContext {
             errors,
         };
         let app = AppFile::parse(&read_text(path)?).map_err(|e| app_error(vec![e]))?;
-        // The files of `app.json` are relative to its folder; a reserved name (`ortelia:metamodel`)
-        // designates a model built into Ortelia, not a file.
+        // The root model file is relative to the folder of `app.json`, each import to the folder
+        // of the file that imports it; a reserved name (`ortelia:metamodel`) designates a model
+        // built into Ortelia, not a file.
         let folder = path.parent().unwrap_or(Path::new(""));
-        let mut files = Vec::with_capacity(app.model.files.len());
-        let mut unknown = Vec::new();
-        for file in &app.model.files {
-            if file.starts_with(builtin::PREFIX) {
-                match BuiltinModel::by_name(file) {
-                    Some(model) => files.push(model.file()),
-                    None => unknown.push(ModelLoadError {
-                        file: None,
-                        kind: ModelLoadErrorKind::UnknownBuiltin { name: file.clone() },
-                    }),
+        // A root file that cannot be read is an error of the system on its path, like that of
+        // `app.json`: the reader keeps it aside; the errors of the imports are those of the model.
+        let mut root_error = None;
+        let mut read = |importer: Option<&str>, import: &str| {
+            read_model_file(folder, importer, import).map_err(|(file, error)| {
+                let failure = match error.kind() {
+                    std::io::ErrorKind::NotFound => ReadError::NotFound,
+                    kind => ReadError::Unreadable {
+                        kind,
+                        message: error.to_string(),
+                    },
+                };
+                if importer.is_none() {
+                    root_error = Some(io_error(file, &error));
                 }
-                continue;
-            }
-            let path = folder.join(file);
-            files.push(NamedModelFile::new(
-                path.display().to_string(),
-                read_text(&path)?,
-            ));
+                failure
+            })
+        };
+        let loaded = Model::load_from(&app.model.file, &mut read);
+        if let Some(error) = root_error {
+            return Err(error);
         }
-        if !unknown.is_empty() {
-            return Err(OpenError::Model(unknown));
-        }
-        let model = Arc::new(Model::load(&files).map_err(OpenError::Model)?);
+        let model = Arc::new(loaded.map_err(OpenError::Model)?);
         let app = app.check(&model).map_err(app_error)?;
         for warning in &app.warnings {
             // Names of the configuration (label keys), never data of the user.
@@ -354,7 +359,7 @@ impl AppContext {
             unresolved,
             "application opened"
         );
-        Ok(AppContext {
+        let mut context = AppContext {
             app,
             icons,
             document,
@@ -362,7 +367,12 @@ impl AppContext {
             folder: folder.to_owned(),
             sources,
             missing_files,
-        })
+        };
+        // Once every link is resolved: the names they write.
+        for index in 0..context.sources.len() {
+            context.record_link_names(index);
+        }
+        Ok(context)
     }
 
     /// The application, as checked against its model.
@@ -530,6 +540,7 @@ impl AppContext {
                 SourceStatus::Loaded {
                     saved_at,
                     holder_alive,
+                    ref link_names,
                     ..
                 } => {
                     let transactions = self.document.changes_since(saved_at.max(checked));
@@ -547,6 +558,15 @@ impl AppContext {
                                 touches(store, change, source.target, &resolved_since)
                             })
                         })
+                        // A homonym created or deleted, a container renamed: the links of the
+                        // branch may write other names, the branch unchanged. Found again only
+                        // after a transaction that touches the names.
+                        || (store.model().has_links()
+                            && transactions
+                                .iter()
+                                .any(|t| t.changes.iter().any(|c| touches_names(store, c)))
+                            && branch_link_names(store, source.target)
+                                != *link_names)
                 }
                 SourceStatus::Failed(_) => false,
             }
@@ -619,7 +639,23 @@ impl AppContext {
             *saved_at = revision;
             *holder_alive = alive;
         }
+        self.record_link_names(index);
         Ok(count)
+    }
+
+    /// Records the names that the links of the branch of the source of index `index` write
+    /// now: at the reading, the emptying or the writing of the source. Nothing in a model
+    /// without non-containment references, or for a source in read-only mode, never modified.
+    fn record_link_names(&mut self, index: usize) {
+        let store = self.document.store();
+        let source = &self.sources[index];
+        if !store.model().has_links() || source.read_only {
+            return;
+        }
+        let names = branch_link_names(store, source.target);
+        if let SourceStatus::Loaded { link_names, .. } = &mut self.sources[index].status {
+            *link_names = names;
+        }
     }
 
     /// Empties the branch of the source of index `index`, in one transaction (see
@@ -641,6 +677,7 @@ impl AppContext {
         source.location = None;
         source.status = SourceStatus::loaded(revision, holder_alive);
         info!(source = %source.id, "source emptied");
+        self.record_link_names(index);
     }
 
     /// Reads the file `path` into the branch of the source of index `index`: the file is read
@@ -668,6 +705,7 @@ impl AppContext {
                 let source = &mut self.sources[index];
                 source.location = Some(path.to_owned());
                 source.status = SourceStatus::loaded(revision, holder_alive);
+                self.record_link_names(index);
                 Ok(objects)
             }
             Err(error) => {
@@ -784,6 +822,55 @@ fn touches(
     }
 }
 
+/// `true` if `change` may change the full name of an object that a non-containment reference
+/// can designate, or make a name ambiguous: a new identifier, an object created or deleted, a
+/// branch replaced. A superset of the changes that touch the names, cheap to test.
+fn touches_names(store: &Store, change: &Change) -> bool {
+    match *change {
+        Change::Set { attr, .. } => store.model().attribute(attr).is_identifier(),
+        Change::Created { .. } | Change::Deleted { .. } | Change::Replaced { .. } => true,
+        Change::Linked { .. } | Change::Unlinked { .. } => false,
+    }
+}
+
+/// The objects of the branch `target`: the root, or the children of the reference of the
+/// target (none when the object that holds it was deleted).
+fn branch_heads(store: &Store, target: Target) -> Vec<ObjectId> {
+    match target {
+        Target::Root => store.root().into_iter().collect(),
+        Target::Reference { parent, reference } if store.is_alive(parent) => {
+            store.children(parent, reference).to_vec()
+        }
+        Target::Reference { .. } => Vec::new(),
+    }
+}
+
+/// The non-containment references of the objects of the branch `target`, with their holders:
+/// in the order of the branch (a depth-first walk), then of the references of each object.
+fn branch_references(store: &Store, target: Target) -> impl Iterator<Item = (ObjectId, RefId)> {
+    let model = store.model();
+    branch_heads(store, target)
+        .into_iter()
+        .flat_map(|head| store.descendants(head))
+        .flat_map(move |holder| {
+            model
+                .class(store.class_of(holder))
+                .references()
+                .iter()
+                .filter(|reference| !reference.is_containment())
+                .map(move |reference| (holder, reference.id()))
+        })
+}
+
+/// The names that the links of the branch `target` write, in order: what its file holds of
+/// them.
+fn branch_link_names(store: &Store, target: Target) -> Vec<String> {
+    branch_references(store, target)
+        .flat_map(|(holder, reference)| store.link_names(holder, reference))
+        .map(|name| name.into_owned())
+        .collect()
+}
+
 /// `true` if the reference `reference` of `parent` is the branch `target` or lies within it.
 fn holds(store: &Store, parent: ObjectId, reference: RefId, target: Target) -> bool {
     target == Target::Reference { parent, reference }
@@ -797,27 +884,12 @@ fn branch_has_link(
     target: Target,
     wanted: impl Fn(ObjectId, LinkRef<'_>) -> bool,
 ) -> bool {
-    let heads: Vec<ObjectId> = match target {
-        Target::Root => store.root().into_iter().collect(),
-        Target::Reference { parent, reference } => store.children(parent, reference).to_vec(),
-    };
-    let model = store.model();
-    heads
-        .into_iter()
-        .flat_map(|head| store.descendants(head))
-        .any(|holder| {
-            model
-                .class(store.class_of(holder))
-                .references()
-                .iter()
-                .filter(|reference| !reference.is_containment())
-                .any(|reference| {
-                    store
-                        .links(holder, reference.id())
-                        .into_iter()
-                        .any(|link| wanted(holder, link))
-                })
-        })
+    branch_references(store, target).any(|(holder, reference)| {
+        store
+            .links(holder, reference)
+            .into_iter()
+            .any(|link| wanted(holder, link))
+    })
 }
 
 /// `true` if `obj` is a descendant of `ancestor`, `ancestor` excluded.
@@ -848,12 +920,40 @@ fn in_branch(store: &Store, obj: ObjectId, target: Target) -> bool {
     false
 }
 
+/// Reads the model file that `importer` (the key of a file read before, its canonical path;
+/// `None` for the root, cited by `app.json` in `folder`) imports as `import`. Its key is its
+/// canonical path, so that two paths to the same file designate it once; its name is the path
+/// joined, as the user wrote it. A failure gives the path tried and the error of the system.
+fn read_model_file(
+    folder: &Path,
+    importer: Option<&str>,
+    import: &str,
+) -> Result<ReadFile, (PathBuf, std::io::Error)> {
+    let base = match importer {
+        Some(importer) => Path::new(importer).parent().unwrap_or(Path::new("")),
+        None => folder,
+    };
+    let path = base.join(import);
+    let key = std::fs::canonicalize(&path).map_err(|error| (path.clone(), error))?;
+    let text = std::fs::read_to_string(&key).map_err(|error| (path.clone(), error))?;
+    Ok(ReadFile {
+        key: key.to_string_lossy().into_owned(),
+        name: path.display().to_string(),
+        text,
+    })
+}
+
 fn read_text(path: &Path) -> Result<String, OpenError> {
-    std::fs::read_to_string(path).map_err(|error| OpenError::Io {
-        file: path.to_owned(),
+    std::fs::read_to_string(path).map_err(|error| io_error(path.to_owned(), &error))
+}
+
+/// The error of the system `error` on the file `file`.
+fn io_error(file: PathBuf, error: &std::io::Error) -> OpenError {
+    OpenError::Io {
+        file,
         kind: error.kind(),
         message: error.to_string(),
-    })
+    }
 }
 
 /// Creates, in one transaction, the intermediate objects of the targets, each of the declared

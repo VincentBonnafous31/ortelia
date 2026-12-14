@@ -11,6 +11,7 @@
 //! Ortelia, or one of its subclasses ([`Model::metamodel_class`]): never a class of an
 //! application that only has the same name. A document without such a class is not walked.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -18,13 +19,14 @@ use crate::condition::{
     AmongDef, CompareAttributesDef, CompareDef, CompareOp, ConditionDef, ConditionListDef,
     CycleDef, InDef, InValueDef, InstanceOfDef, IsSetDef, NotDef, UniqueDef,
 };
+use crate::metamodel::builtin::{self, BuiltinModel};
 use crate::metamodel::file::{
-    AttributeDef, ClassDef, ConstraintDef, DataTypeDef, EnumDef, LiteralDef, PackageDef,
+    AttributeDef, ClassDef, ConstraintDef, DataTypeDef, EnumDef, ImportDef, LiteralDef, PackageDef,
     ReferenceDef, Severity,
 };
 use crate::metamodel::{
-    AttrType, ClassId, CompileError, DeclPath, FeatureList, MODEL_FORMAT_VERSION, Model, ModelFile,
-    Site, compile, location_steps,
+    AttrType, ClassId, CompileError, DeclPath, FeatureList, FileInfo, MODEL_FORMAT_VERSION, Model,
+    ModelError, ModelFile, Site, compile, location_steps,
 };
 use crate::store::{ObjectId, Store};
 use crate::validation::{Feature, Problem, ProblemKind};
@@ -65,30 +67,63 @@ pub fn analyze(store: &Store) -> Analysis {
         return Analysis::default();
     }
     let reader = Reader::new(store);
-    let (files, origins): (Vec<ModelFile>, Vec<Origins>) =
+    let (documents, origins): (Vec<ModelFile>, Vec<Origins>) =
         models.iter().map(|&model| reader.model_file(model)).unzip();
-    let compiled = compile(&files, &[]);
     let mut problems: HashMap<ObjectId, Vec<Problem>> = HashMap::new();
-    for error in compiled.errors {
-        let (object, feature) = locate(store, &origins, &error);
+    let mut add = |object: ObjectId, feature: Option<Feature>, error: ModelError| {
         problems.entry(object).or_default().push(Problem {
             object,
             feature,
             position: 0,
             severity: Severity::Error,
-            kind: ProblemKind::Compile(error.error),
+            kind: ProblemKind::Compile(error),
+        });
+    };
+    let imports = BuiltinImports::of(store, &documents, &origins, &mut add);
+    // The built-in models imported first, then the models of the document.
+    let builtin_count = imports.models.len();
+    let mut files = Vec::with_capacity(builtin_count + documents.len());
+    let mut info = Vec::with_capacity(builtin_count + documents.len());
+    for (index, model) in imports.models.iter().enumerate() {
+        files.push(model.file().clone());
+        info.push(FileInfo {
+            name: model.name().to_owned(),
+            builtin: true,
+            scope: Some(vec![index]),
         });
     }
+    // A model of the document sees the models of the document, which may be the files it
+    // imports (the analysis does not follow those), and the built-in models it imports.
+    let documents_scope: Vec<usize> = (builtin_count..builtin_count + documents.len()).collect();
+    for (index, file) in documents.into_iter().enumerate() {
+        let mut scope = documents_scope.clone();
+        scope.extend(&imports.of_document[index]);
+        files.push(file);
+        info.push(FileInfo {
+            name: String::new(),
+            builtin: false,
+            scope: Some(scope),
+        });
+    }
+    let compiled = compile(&files, &info);
+    for error in compiled.errors {
+        let (object, feature) = locate(store, &origins, builtin_count, &error);
+        add(object, feature, error.error);
+    }
+    let builtin_classes = (compiled.model.classes())
+        .partition_point(|class| compiled.model.is_builtin_class(class.id()));
     // The compilation numbers the classes in the order of their declarations: file by file,
     // and in each package its classes, then those of its nested packages.
     let mut class_objects = Vec::new();
     for file in &origins {
         file.class_objects(&mut class_objects);
     }
+    // The classes of the built-in models, compiled first, have no object in the document.
+    let compiled_classes = &compiled.model.classes()[builtin_classes..];
     let classes = class_objects
         .into_iter()
-        .take(compiled.model.classes().len())
-        .zip(compiled.model.classes().iter().map(|class| class.id()))
+        .take(compiled_classes.len())
+        .zip(compiled_classes.iter().map(|class| class.id()))
         .collect();
     Analysis {
         model: Some(Arc::new(compiled.model)),
@@ -190,10 +225,71 @@ impl ModelWalk {
     }
 }
 
-/// The object and the feature of the document that an error is about.
-fn locate(store: &Store, origins: &[Origins], error: &CompileError) -> (ObjectId, Option<Feature>) {
-    // An error about the whole compilation goes to the first model.
-    let Some(file) = error.site.file() else {
+/// The built-in models that the models of the document import.
+struct BuiltinImports {
+    /// Each one once, in the order of their first import.
+    models: Vec<BuiltinModel>,
+    /// Indexed like the models of the document: the indices in `models` of those it imports.
+    of_document: Vec<Vec<usize>>,
+}
+
+impl BuiltinImports {
+    /// The built-in models imported by `documents`; an import of a reserved name that is no
+    /// built-in model is reported by `add` on its object. An import of a file is not followed:
+    /// the analysis reads nothing.
+    fn of(
+        store: &Store,
+        documents: &[ModelFile],
+        origins: &[Origins],
+        add: &mut impl FnMut(ObjectId, Option<Feature>, ModelError),
+    ) -> BuiltinImports {
+        let mut imports = BuiltinImports {
+            models: Vec::new(),
+            of_document: Vec::with_capacity(documents.len()),
+        };
+        for (file, origin) in documents.iter().zip(origins) {
+            let mut seen = Vec::new();
+            for (import, &object) in file.imports.iter().zip(&origin.imports) {
+                if !import.model.starts_with(builtin::PREFIX) {
+                    continue;
+                }
+                let Some(model) = BuiltinModel::by_name(&import.model) else {
+                    let class = store.model().class(store.class_of(object));
+                    let error = ModelError::UnknownBuiltin {
+                        name: import.model.clone(),
+                    };
+                    add(object, class.feature("model"), error);
+                    continue;
+                };
+                let index = match imports.models.iter().position(|&m| m == model) {
+                    Some(index) => index,
+                    None => {
+                        imports.models.push(model);
+                        imports.models.len() - 1
+                    }
+                };
+                seen.push(index);
+            }
+            imports.of_document.push(seen);
+        }
+        imports
+    }
+}
+
+/// The object and the feature of the document that an error is about. The files of the
+/// compilation are the `builtin_count` built-in models, then the models of the document.
+fn locate(
+    store: &Store,
+    origins: &[Origins],
+    builtin_count: usize,
+    error: &CompileError,
+) -> (ObjectId, Option<Feature>) {
+    // An error about the whole compilation, or in a built-in model, goes to the first model.
+    let Some(file) = error
+        .site
+        .file()
+        .and_then(|file| file.checked_sub(builtin_count))
+    else {
         return (origins[0].model, None);
     };
     let object = origins[file].object(store, &error.site);
@@ -206,6 +302,8 @@ fn locate(store: &Store, origins: &[Origins], error: &CompileError) -> (ObjectId
 #[derive(Debug)]
 struct Origins {
     model: ObjectId,
+    /// The objects of the imports kept, in the order of `ModelFile::imports`.
+    imports: Vec<ObjectId>,
     packages: Vec<PackageOrigin>,
 }
 
@@ -309,15 +407,23 @@ impl<'s> Reader<'s> {
     /// come from.
     fn model_file(&self, model: ObjectId) -> (ModelFile, Origins) {
         let (packages, package_origins) = self.packages(model);
+        // An import without model is left out: the validation reports the value missing.
+        let (imports, import_origins) = self.list(model, "imports", |import| {
+            Some(ImportDef {
+                model: self.text(import, "model")?,
+            })
+        });
         let file = ModelFile {
             // Not checked by the compilation; a model without one is reported by the validation.
             format_version: self
                 .text(model, "formatVersion")
                 .unwrap_or_else(|| MODEL_FORMAT_VERSION.to_owned()),
+            imports,
             packages,
         };
         let origins = Origins {
             model,
+            imports: import_origins,
             packages: package_origins,
         };
         (file, origins)
@@ -636,15 +742,18 @@ impl<'s> Reader<'s> {
         self.children(obj, name).first().copied()
     }
 
-    /// The identifier that a single non-containment reference designates, as a file writes it:
-    /// that of its target, or the one an unresolved reference keeps.
+    /// The name that a single non-containment reference designates, as a file writes it: the
+    /// written name of its target, or the text an unresolved reference keeps. The written name
+    /// fits no other object that the reference may designate, and so no other declaration of
+    /// the compilation.
     fn link(&self, obj: ObjectId, name: &str) -> Option<String> {
         let class = self.store.model().class(self.store.class_of(obj));
         let reference = class.reference(name)?;
         self.store
-            .link_identifiers(obj, reference)
-            .first()
-            .map(|&identifier| identifier.to_owned())
+            .link_names(obj, reference)
+            .into_iter()
+            .next()
+            .map(Cow::into_owned)
     }
 }
 

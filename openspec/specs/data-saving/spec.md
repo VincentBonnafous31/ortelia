@@ -32,11 +32,15 @@ Chaque valeur SHALL être écrite dans une forme que la lecture accepte : un ent
 - **THEN** l'objet de `Dupont` a `"date_naissance": "1985-03-12"`, `"nombre_enfants": 2`, `"taille": 1.68`, `"contact_autorise": true`, `"situation": "MARIE"` et `"inscription": "2024-01-15T09:30:00Z"`
 
 ### Requirement: Classe concrète écrite par `_type_`
-Quand la classe déclarée de la référence qui contient un objet a des sous-classes, l'objet SHALL être écrit avec la clé `_type_`, en première clé, qui donne le nom de sa classe concrète. Sinon, `_type_` SHALL être omis.
+Quand la classe déclarée de la référence qui contient un objet a des sous-classes, l'objet SHALL être écrit avec la clé `_type_`, en première clé, qui donne la forme écrite du nom de sa classe concrète parmi les classes du modèle (voir `qualified-names`). Sinon, `_type_` SHALL être omis.
 
 #### Scenario: Liste polymorphe
 - **WHEN** le fichier `examples/reseau-meteo/reseau-exemple.json` est lu puis écrit
 - **THEN** chaque équipement a pour première clé `_type_` avec le nom de sa classe (`Thermometre`…), et les personnes de l'annuaire écrit n'ont pas de clé `_type_`
+
+#### Scenario: Classe homonyme
+- **WHEN** le modèle a les classes `a.Capteur` et `b.Capteur`, et qu'un objet de classe `b.Capteur` est écrit dans une liste polymorphe
+- **THEN** il a pour `_type_` la valeur `b.Capteur`
 
 ### Requirement: Relecture identique
 Un fichier écrit puis relu SHALL donner les mêmes objets, dans le même ordre, avec les mêmes classes et les mêmes valeurs, sans erreur.

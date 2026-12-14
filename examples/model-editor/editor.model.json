@@ -1,5 +1,10 @@
 {
-  "formatVersion": "0.7",
+  "formatVersion": "0.8",
+  "imports": [
+    {
+      "model": "ortelia:metamodel"
+    }
+  ],
   "packages": [
     {
       "name": "editor",

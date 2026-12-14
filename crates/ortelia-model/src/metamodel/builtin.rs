@@ -1,6 +1,6 @@
 //! The models built into Ortelia: the metamodel, which describes the model files, and the model
-//! of the document of the problems. An application cites the metamodel in `model.files` by its
-//! reserved name, `ortelia:metamodel`, without a file next to `app.json`. The model of the
+//! of the document of the problems. A model file imports the metamodel by its
+//! reserved name, `ortelia:metamodel`, without a file on the disk. The model of the
 //! problems, `ortelia:problems`, is never cited: it is the model of a document of its own, apart
 //! from the application's, compiled once ([`problems_model`]).
 //!
@@ -11,7 +11,7 @@
 
 use std::sync::{Arc, LazyLock};
 
-use super::{Model, NamedModelFile};
+use super::{Model, ModelFile};
 
 /// The text of the metamodel.
 const METAMODEL: &str = include_str!("../../../../examples/model-editor/metamodel.model.json");
@@ -19,7 +19,7 @@ const METAMODEL: &str = include_str!("../../../../examples/model-editor/metamode
 /// The text of the model of the document of the problems.
 const PROBLEMS: &str = include_str!("../../builtin/problems.model.json");
 
-/// The prefix of the reserved names of `model.files`.
+/// The prefix of the reserved names of the models built into Ortelia, in an import or `model.file`.
 pub const PREFIX: &str = "ortelia:";
 
 /// The name of the package of the built-in models, which no other model file of an application
@@ -37,7 +37,7 @@ pub enum BuiltinModel {
 }
 
 impl BuiltinModel {
-    /// Every built-in model an application may cite in `model.files`.
+    /// Every built-in model a model file may import.
     pub const ALL: [BuiltinModel; 1] = [BuiltinModel::Metamodel];
 
     /// The built-in model of reserved name `name` (`ortelia:metamodel`) that an application may
@@ -64,12 +64,18 @@ impl BuiltinModel {
         }
     }
 
-    /// The model file, named by its reserved name, for [`Model::load`](super::Model::load).
-    pub fn file(self) -> NamedModelFile {
-        NamedModelFile {
-            name: self.name().to_owned(),
-            text: self.text().to_owned(),
-            builtin: Some(self),
+    /// The model file, read at its first use, then shared: the analysis of an edited model
+    /// compiles the metamodel it imports at each revision, without reading it again.
+    pub(crate) fn file(self) -> &'static ModelFile {
+        static METAMODEL_FILE: LazyLock<ModelFile> =
+            LazyLock::new(|| read(BuiltinModel::Metamodel));
+        static PROBLEMS_FILE: LazyLock<ModelFile> = LazyLock::new(|| read(BuiltinModel::Problems));
+        fn read(model: BuiltinModel) -> ModelFile {
+            ModelFile::parse(model.text()).expect("a built-in model is a valid file")
+        }
+        match self {
+            BuiltinModel::Metamodel => &METAMODEL_FILE,
+            BuiltinModel::Problems => &PROBLEMS_FILE,
         }
     }
 }
@@ -78,11 +84,7 @@ impl BuiltinModel {
 /// use, then shared. Like a `static` local variable of C++ initialised at its first pass, or the
 /// lazy "holder" idiom of Java.
 pub fn problems_model() -> &'static Arc<Model> {
-    static MODEL: LazyLock<Arc<Model>> = LazyLock::new(|| {
-        Arc::new(
-            Model::load(&[BuiltinModel::Problems.file()])
-                .expect("the model of the problems is built into Ortelia and compiles"),
-        )
-    });
+    static MODEL: LazyLock<Arc<Model>> =
+        LazyLock::new(|| Arc::new(Model::load_builtin(BuiltinModel::Problems)));
     &MODEL
 }

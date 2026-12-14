@@ -7,6 +7,7 @@ data-located-found = { $path }: { $detail }, found `{ $found }`
 data-unknown-key = unknown key
 data-wrong-value-type = attribute `{ $attribute }` expects a value of type `{ $expected }`
 data-unknown-class = unknown class name in `_type_`
+data-ambiguous-class = ambiguous class name in `_type_`: it fits { $candidates }
 data-abstract-class = class `{ $class }` is abstract
 data-non-conforming-class = class `{ $class }` is not a `{ $expected }`
 data-reference-already-set = single reference `{ $reference }` holds more than one object
@@ -35,5 +36,7 @@ validation-max-length = { $max ->
        *[other] value must have at most { $max } characters
     }
 validation-duplicate-identifier = identifier carried by another object
+validation-identifier-separator = an identifier that a reference can designate must not contain `.`, which separates the parts of a qualified name
 validation-unresolved = `{ $identifier }` designates no single object of class `{ $target }`
+validation-ambiguous-reference = `{ $identifier }` is ambiguous for class `{ $target }`: it fits { $candidates }
 validation-constraint = Constraint `{ $name }` not satisfied.

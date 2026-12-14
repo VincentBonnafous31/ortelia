@@ -2,17 +2,41 @@
 //! read, every rule of the specification `conditions` verified once, when the file is opened.
 
 use crate::document::OwnedValue;
-use crate::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
+use crate::metamodel::{AttrId, AttrType, ClassId, Model, NameError, RefId};
 use crate::validation::Feature;
 use crate::value::parse_storable;
 
 use super::file::{AmongDef, CompareOp, ConditionDef, ConditionListDef, InDef, in_allowed};
 use super::{CheckedCondition, ConditionError, ConditionErrorKind, Target};
 
+/// Where the class of an `InstanceOf` is looked up.
+#[derive(Clone, Copy)]
+pub enum ClassNames<'a> {
+    /// Among all the classes of the model (`app.json`).
+    Model,
+    /// By the resolver of a scope: the classes that a model file sees (the condition of a
+    /// constraint). The resolver gives the class, or the error to report.
+    Scope(&'a dyn Fn(&str) -> Result<ClassId, ConditionErrorKind>),
+}
+
 /// Checks `def` against `class`; `location` names it in the errors (`icon.rules[0].when`).
-/// Every error is reported; `None` if there is one.
+/// Every error is reported; `None` if there is one. The class of an `InstanceOf` is looked up
+/// among all the classes of the model.
 pub fn check_condition(
     model: &Model,
+    class: ClassId,
+    def: &ConditionDef,
+    location: &str,
+    errors: &mut Vec<ConditionError>,
+) -> Option<CheckedCondition> {
+    check_condition_in(model, ClassNames::Model, class, def, location, errors)
+}
+
+/// Checks `def` against `class`, as [`check_condition`] does, the class of an `InstanceOf`
+/// looked up by `names`.
+pub fn check_condition_in(
+    model: &Model,
+    names: ClassNames<'_>,
     class: ClassId,
     def: &ConditionDef,
     location: &str,
@@ -78,12 +102,31 @@ pub fn check_condition(
                 Some(path) => checker.single_references(path).map(|(via, _)| via),
                 None => Some(Vec::new()),
             };
-            let tested = model.class_id(&instance_of.class);
-            if tested.is_none() {
-                checker.push(ConditionErrorKind::UnknownClass {
-                    class: instance_of.class.clone(),
-                });
-            }
+            let found = match names {
+                ClassNames::Model => {
+                    model
+                        .find_class(&instance_of.class)
+                        .map_err(|error| match error {
+                            NameError::Unknown => ConditionErrorKind::UnknownClass {
+                                class: instance_of.class.clone(),
+                            },
+                            NameError::Ambiguous(candidates) => {
+                                ConditionErrorKind::AmbiguousClass {
+                                    class: instance_of.class.clone(),
+                                    candidates,
+                                }
+                            }
+                        })
+                }
+                ClassNames::Scope(resolve) => resolve(&instance_of.class),
+            };
+            let tested = match found {
+                Ok(class) => Some(class),
+                Err(kind) => {
+                    checker.push(kind);
+                    None
+                }
+            };
             Some(CheckedCondition::InstanceOf {
                 via: via?,
                 class: tested?,
@@ -109,13 +152,17 @@ pub fn check_condition(
             }
             Some(CheckedCondition::Cycle { via })
         }
-        ConditionDef::And(list) => check_list(model, class, list, "And", location, checker.errors)
-            .map(CheckedCondition::And),
-        ConditionDef::Or(list) => {
-            check_list(model, class, list, "Or", location, checker.errors).map(CheckedCondition::Or)
+        ConditionDef::And(list) => {
+            check_list(model, names, class, list, "And", location, checker.errors)
+                .map(CheckedCondition::And)
         }
-        ConditionDef::Not(not) => check_condition(
+        ConditionDef::Or(list) => {
+            check_list(model, names, class, list, "Or", location, checker.errors)
+                .map(CheckedCondition::Or)
+        }
+        ConditionDef::Not(not) => check_condition_in(
             model,
+            names,
             class,
             &not.condition,
             &format!("{location}.condition"),
@@ -164,6 +211,7 @@ pub fn resolve_attribute(
 /// Checks the conditions of an `And` or an `Or` (`kind`): at least one, each checked.
 fn check_list(
     model: &Model,
+    names: ClassNames<'_>,
     class: ClassId,
     list: &ConditionListDef,
     kind: &str,
@@ -185,8 +233,9 @@ fn check_list(
         .iter()
         .enumerate()
         .map(|(i, def)| {
-            check_condition(
+            check_condition_in(
                 model,
+                names,
                 class,
                 def,
                 &format!("{location}.conditions[{i}]"),

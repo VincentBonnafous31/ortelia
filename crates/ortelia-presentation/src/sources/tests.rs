@@ -499,8 +499,8 @@ fn reload_from_the_menu_of_the_table() {
 /// `data/stations.json`, and `zones`, without file.
 fn network() -> TempDir {
     let model = crate::test_support::example("reseau-meteo/reseau.model.json");
-    let app = r#"{ "formatVersion": "0.23", "id": "test", "name": "Test", "languages": ["fr"],
-        "model": { "files": ["reseau.model.json"], "root": "Reseau" },
+    let app = r#"{ "formatVersion": "0.24", "id": "test", "name": "Test", "languages": ["fr"],
+        "model": { "file": "reseau.model.json", "root": "Reseau" },
         "sources": [
             { "_type_": "File", "id": "stations", "format": "json", "file": "data/stations.json",
               "target": "/stations" },
@@ -784,7 +784,7 @@ fn model_of_the_directory_saved_again() {
     let app_file = directory.join("app.json");
     let mut app: Json =
         serde_json::from_str(&fs::read_to_string(&app_file).expect("read")).expect("JSON");
-    app["model"]["files"] = json!(["copie.model.json"]);
+    app["model"]["file"] = json!("copie.model.json");
     fs::write(&app_file, serde_json::to_string_pretty(&app).expect("JSON")).expect("write");
     let directory = open_editor_at(&app_file);
     assert!(directory.dialog().is_none(), "{:?}", directory.dialog());
@@ -820,7 +820,7 @@ fn new_model_saved_as() {
     let chose = model.class_id("Chose").expect("Chose");
     assert!(!model.class(chose).is_abstract());
     let text: Json = serde_json::from_str(&fs::read_to_string(&file).expect("read")).expect("JSON");
-    assert_eq!(text["formatVersion"], "0.7");
+    assert_eq!(text["formatVersion"], "0.8");
     assert_eq!(text["packages"][0]["name"], "essai");
 }
 

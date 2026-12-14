@@ -373,7 +373,7 @@ fn classes_of_a_condition() {
 
 // --- A small application: groups, their members (two at most) and their rules (not ordered) ---
 
-const MODEL: &str = r#"{ "formatVersion": "0.7", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "references": [
         { "name": "groups", "type": "Group", "upperBound": -1 },
         { "name": "fixed", "type": "Group", "upperBound": -1 } ] },
@@ -396,8 +396,8 @@ const FIXED: &str = r#"[ { "name": "f", "members": [ { "name": "a" }, { "name": 
 /// The application: the tree `arbre` from the root, and the form `proprietes` of `Group`, whose
 /// declared form shows the content field `field`.
 fn groups_app(field: &str) -> TempDir {
-    let app = json!({ "formatVersion": "0.23", "id": "t", "name": "T", "languages": ["fr"],
-        "model": { "files": ["t.model.json"], "root": "Root" },
+    let app = json!({ "formatVersion": "0.24", "id": "t", "name": "T", "languages": ["fr"],
+        "model": { "file": "t.model.json", "root": "Root" },
         "sources": [
             { "_type_": "File", "id": "groups", "format": "json", "file": "groups.json",
               "target": "/groups" },
@@ -891,8 +891,9 @@ fn choose_instance_class(state: &mut AppState, target: &str) {
     run(state, intent);
 }
 
-/// The target of a row of a draft follows the document, as Apply will resolve it: a later
-/// transaction that gives its identifier to a second class makes it not found.
+/// The target chosen in a row of a draft follows the document, as Apply will resolve it: a
+/// later transaction that gives its full name to a second class makes it designate nothing, and
+/// the draft is given up (design D180), as for a target copied from the document.
 #[test]
 fn target_of_a_draft_follows_the_document() {
     let (_dir, mut state) = new_constraint("Instance d'une classe");
@@ -922,11 +923,11 @@ fn target_of_a_draft_follows_the_document() {
         edit.set(other, name, Value::Str("Annuaire")).expect("name");
     }
     state.prepare();
-    assert!(modified(&state));
     assert_eq!(
-        class_value(&state).as_deref(),
-        Some("Annuaire (introuvable)")
+        state.dialog().expect("dialog").title,
+        "Contenu modifié ailleurs"
     );
+    assert!(!modified(&state));
 }
 
 /// Scenario "Contenu non modifié".

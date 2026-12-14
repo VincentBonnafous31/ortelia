@@ -3,11 +3,13 @@
 //!
 //! A child module of `store`, so it sees the private fields of [`Store`].
 
+use std::borrow::Cow;
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
 use super::{Link, LinkRef, ObjectId, Slot, Store, StoreError, check_class};
 use crate::metamodel::{ClassId, RefId};
+use crate::naming::{NameIndex, Resolved, join};
 use crate::value::Value;
 
 /// The non-containment references that designate objects about to be deleted, found by
@@ -27,30 +29,60 @@ pub struct Referrers {
 }
 
 /// The objects that the non-containment references of a store can designate, by target class
-/// and identifier, found by [`Store::designations`]: what a resolution would link an
-/// identifier to, kept apart from the store (it owns its identifiers).
+/// and name (see [`crate::naming`]), found by [`Store::designations`]: what a resolution would
+/// link a name to, and the name a file writes for a target, kept apart from the store (it owns
+/// its names).
 #[derive(Debug, Clone, Default)]
 pub struct Designations {
-    by_class: HashMap<ClassId, HashMap<Box<str>, Candidates>>,
+    by_class: HashMap<ClassId, NameIndex<'static, ObjectId>>,
+    /// The full name of each object indexed, in segments.
+    names: HashMap<ObjectId, Box<[Box<str>]>>,
 }
 
 impl Designations {
-    /// The object that a reference of target class `class` would designate by `identifier`:
-    /// the one object of the class or of its subclasses that carries it; `None` if none or
-    /// several do, as a resolution would leave it unresolved.
-    pub fn target(&self, class: ClassId, identifier: &str) -> Option<ObjectId> {
-        match self.by_class.get(&class)?.get(identifier)? {
-            Candidates::One(obj) => Some(*obj),
-            Candidates::Several => None,
+    /// What a reference of target class `class` designates by `name`: the object of the class
+    /// or of its subclasses whose full name it is, else the single one whose full name ends
+    /// with it.
+    pub fn resolve(&self, class: ClassId, name: &str) -> Resolved<ObjectId> {
+        match self.by_class.get(&class) {
+            Some(index) => index.resolve(name),
+            None => Resolved::None,
         }
     }
-}
 
-/// The objects that carry an identifier, for one target class.
-#[derive(Debug, Clone, Copy)]
-enum Candidates {
-    One(ObjectId),
-    Several,
+    /// The object that a reference of target class `class` would designate by `name`; `None`
+    /// if none or several fit, as a resolution would leave it unresolved.
+    pub fn target(&self, class: ClassId, name: &str) -> Option<ObjectId> {
+        self.resolve(class, name).one()
+    }
+
+    /// The name that a reference of target class `class` writes for `obj`: the shortest suffix
+    /// of its full name that designates it. `None` for an object that such a reference cannot
+    /// designate (no identifier, or not of the class).
+    pub fn written(&self, class: ClassId, obj: ObjectId) -> Option<Cow<'_, str>> {
+        let index = self.by_class.get(&class)?;
+        let segments = self.names.get(&obj)?;
+        Some(index.written(segments, obj))
+    }
+
+    /// The full name of `obj`, if it is indexed.
+    pub fn full_name(&self, obj: ObjectId) -> Option<String> {
+        self.names.get(&obj).map(|segments| join(segments))
+    }
+
+    /// The full names, sorted, of the objects that `name` fits when it is ambiguous for a
+    /// reference of target class `class`; empty otherwise.
+    pub fn candidates(&self, class: ClassId, name: &str) -> Vec<String> {
+        let Resolved::Ambiguous(objects) = self.resolve(class, name) else {
+            return Vec::new();
+        };
+        let mut names: Vec<String> = objects
+            .into_iter()
+            .filter_map(|obj| self.full_name(obj))
+            .collect();
+        names.sort();
+        names
+    }
 }
 
 /// What a resolution did: the references left unresolved, and the links it made.
@@ -74,20 +106,16 @@ impl Store {
         if self.unresolved == 0 {
             return Resolution::default();
         }
-        let index = self.identifier_index();
+        // The names kept by the store: a link does not change them, so they stay valid while the
+        // links are made.
+        let index = self.designations();
         // The changes are collected first, then applied: the identifiers are read from the
         // arena while the slots would change.
         let mut singles: Vec<(ObjectId, usize, ObjectId)> = Vec::new();
         let mut in_lists: Vec<(ObjectId, u32, usize, ObjectId)> = Vec::new();
         for (obj, reference, slot_index) in self.link_slots() {
             let target_class = self.model.reference(reference).target();
-            let resolve = |text| {
-                let identifier: &str = self.strings.get(text);
-                match index.get(&(target_class, identifier)) {
-                    Some(Candidates::One(target)) => Some(*target),
-                    _ => None,
-                }
-            };
+            let resolve = |text| index.target(target_class, self.strings.get(text));
             match self.entry(obj).slots[slot_index] {
                 Slot::Unresolved(text) => {
                     if let Some(target) = resolve(text) {
@@ -123,40 +151,46 @@ impl Store {
     }
 
     /// The objects that the non-containment references can designate, by the rule of the
-    /// resolution, with their identifiers copied: a walk of the living objects, for a caller
-    /// that looks up many identifiers while the store does not change. Empty for a model
-    /// without non-containment references.
-    pub fn designations(&self) -> Designations {
-        let mut designations = Designations::default();
-        self.for_each_designation(|(class, identifier), obj| {
-            designations
-                .by_class
-                .entry(class)
-                .or_default()
-                .entry(identifier.into())
-                .and_modify(|found| *found = Candidates::Several)
-                .or_insert(Candidates::One(obj));
-        });
-        designations
+    /// resolution, with their names copied: for a caller that looks up many names, or writes
+    /// or shows many links. Built by a walk of the living objects at the first call after a
+    /// change of the objects or of their containers, then kept until the next one (once per
+    /// revision shown). Empty for a model without non-containment references.
+    pub fn designations(&self) -> &Designations {
+        self.designations.get_or_init(|| self.build_designations())
     }
 
-    /// For each class that a non-containment reference targets, the objects that carry each
-    /// identifier: the living objects of the class and of its subclasses.
-    fn identifier_index(&self) -> HashMap<(ClassId, &str), Candidates> {
-        let mut index = HashMap::new();
-        self.for_each_designation(|key, obj| {
-            index
-                .entry(key)
-                .and_modify(|found| *found = Candidates::Several)
-                .or_insert(Candidates::One(obj));
+    /// Forgets the designations kept: called by every change of the objects, their identifiers
+    /// or their containers. Changing a link does not change them.
+    pub(super) fn names_changed(&mut self) {
+        self.designations.take();
+    }
+
+    fn build_designations(&self) -> Designations {
+        if !self.model.has_links() {
+            return Designations::default();
+        }
+        let mut names = HashMap::new();
+        let mut by_class: HashMap<ClassId, NameIndex<ObjectId>> = HashMap::new();
+        self.for_each_designation(|class, segments, obj| {
+            by_class.entry(class).or_default().insert(segments, obj);
+            names
+                .entry(obj)
+                .or_insert_with(|| segments.iter().map(|&segment| segment.into()).collect());
         });
-        index
+        Designations {
+            by_class: by_class
+                .into_iter()
+                .map(|(class, index)| (class, index.into_owned()))
+                .collect(),
+            names,
+        }
     }
 
     /// Calls `visit` for each living object that a non-containment reference may designate by
-    /// its identifier, once per target class of such a reference that its class is or derives
-    /// from: the rule shared by the resolution and the duplicate identifiers.
-    fn for_each_designation<'s>(&'s self, mut visit: impl FnMut((ClassId, &'s str), ObjectId)) {
+    /// its name, with the segments of its full name, once per target class of such a reference
+    /// that its class is or derives from: the rule shared by the resolution, the written names
+    /// and the duplicate identifiers.
+    fn for_each_designation<'s>(&'s self, mut visit: impl FnMut(ClassId, &[&'s str], ObjectId)) {
         let model = &self.model;
         let targets = self.link_targets();
         for (position, entry) in self.objects.iter().enumerate() {
@@ -165,12 +199,12 @@ impl Store {
                 continue;
             }
             let obj = ObjectId::from_index(position);
-            let Some(text) = self.identifier_of(obj) else {
+            let Some(segments) = self.name_segments(obj) else {
                 continue;
             };
             for &target in &targets {
                 if model.is_subclass_of(entry.class, target) {
-                    visit((target, text), obj);
+                    visit(target, &segments, obj);
                 }
             }
         }
@@ -195,8 +229,8 @@ impl Store {
             .sum()
     }
 
-    /// The living objects whose identifier is carried by another object that a same
-    /// non-containment reference may designate: objects of a same target class or of its
+    /// The living objects whose full name (see [`crate::naming`]) is that of another object that
+    /// a same non-containment reference may designate: objects of a same target class or of its
     /// subclasses. Each once, even when counted under two target classes. Empty for a model
     /// without non-containment references.
     pub fn duplicate_identifiers(&self) -> HashSet<ObjectId> {
@@ -204,15 +238,17 @@ impl Store {
         if !self.model.has_links() {
             return duplicates;
         }
-        // The first object met with each identifier, by target class.
-        let mut first: HashMap<(ClassId, &str), ObjectId> = HashMap::new();
-        self.for_each_designation(|key, obj| match first.entry(key) {
-            Entry::Occupied(other) => {
-                duplicates.insert(*other.get());
-                duplicates.insert(obj);
-            }
-            Entry::Vacant(vacant) => {
-                vacant.insert(obj);
+        // The first object met with each full name, by target class.
+        let mut first: HashMap<(ClassId, Vec<&str>), ObjectId> = HashMap::new();
+        self.for_each_designation(|class, segments, obj| {
+            match first.entry((class, segments.to_vec())) {
+                Entry::Occupied(other) => {
+                    duplicates.insert(*other.get());
+                    duplicates.insert(obj);
+                }
+                Entry::Vacant(vacant) => {
+                    vacant.insert(obj);
+                }
             }
         });
         duplicates
@@ -252,9 +288,10 @@ impl Store {
 
 impl Store {
     /// Before the deletion of `heads` and their descendants: every link of another object to
-    /// one of them becomes an unresolved reference, with the identifier of its target at this
-    /// moment, so that nothing is lost when the file is written. A link to an object without
-    /// identifier is removed.
+    /// one of them becomes an unresolved reference, with the name the reference writes for its
+    /// target at this moment (its written form: qualified if the identifier alone fits another
+    /// object), so that nothing is lost when the file is written and the name never designates
+    /// a homonym once the target is deleted. A link to an object without identifier is removed.
     ///
     /// Costs nothing unless a deleted object may be designated: deleting persons of a
     /// directory, whose model has no non-containment reference, walks nothing more.
@@ -262,19 +299,23 @@ impl Store {
         if !self.model.has_links() {
             return;
         }
-        let deleted: HashMap<ObjectId, Option<String>> = self
-            .designable_descendants(heads)
-            .into_iter()
-            .map(|obj| (obj, self.identifier_of(obj).map(str::to_owned)))
-            .collect();
+        let deleted: HashSet<ObjectId> = self.designable_descendants(heads).into_iter().collect();
         if deleted.is_empty() {
             return;
         }
-        for (obj, _, slot_index) in self.link_slots() {
+        let slots = self.link_slots();
+        let names = self.deleted_names(&deleted, &slots);
+        if names.is_empty() {
+            return;
+        }
+        // The designations built for the names still hold the objects about to be deleted.
+        self.names_changed();
+        for (obj, reference, slot_index) in slots {
+            let class = self.model.reference(reference).target();
             match self.entry(obj).slots[slot_index] {
                 Slot::Link(target) => {
-                    if let Some(identifier) = deleted.get(&target) {
-                        let slot = match identifier {
+                    if let Some(name) = names.get(&(target, class)) {
+                        let slot = match name {
                             Some(text) => {
                                 self.unresolved += 1;
                                 Slot::Unresolved(self.strings.push(text))
@@ -289,7 +330,7 @@ impl Store {
                     let mut kept = Vec::with_capacity(links.len());
                     for link in links {
                         match link {
-                            Link::Object(target) => match deleted.get(&target) {
+                            Link::Object(target) => match names.get(&(target, class)) {
                                 Some(Some(text)) => {
                                     self.unresolved += 1;
                                     kept.push(Link::Unresolved(self.strings.push(text)));
@@ -305,6 +346,36 @@ impl Store {
                 _ => {}
             }
         }
+    }
+
+    /// The name that a reference of target class `class` writes for each object of `deleted`
+    /// that one of `slots` designates, by `(object, class)`: its written form, `None` for an
+    /// object without identifier. The designations are built only if a link designates one.
+    fn deleted_names(
+        &self,
+        deleted: &HashSet<ObjectId>,
+        slots: &[(ObjectId, RefId, usize)],
+    ) -> HashMap<(ObjectId, ClassId), Option<String>> {
+        let designated: HashSet<(ObjectId, ClassId)> = (slots.iter())
+            .flat_map(|&(obj, reference, _)| {
+                let class = self.model.reference(reference).target();
+                (self.links(obj, reference).into_iter()).filter_map(move |link| match link {
+                    LinkRef::Object(target) if deleted.contains(&target) => Some((target, class)),
+                    _ => None,
+                })
+            })
+            .collect();
+        if designated.is_empty() {
+            return HashMap::new();
+        }
+        let designations = self.designations();
+        (designated.into_iter())
+            .map(|(target, class)| {
+                let name = (designations.written(class, target).map(Cow::into_owned))
+                    .or_else(|| self.identifier_of(target).map(str::to_owned));
+                ((target, class), name)
+            })
+            .collect()
     }
 }
 
@@ -476,15 +547,53 @@ impl Store {
         }
     }
 
-    /// The identifiers that a non-containment reference of `obj` designates, in order, as a
-    /// file holds them: the current identifier of each target, or the identifier kept by an
-    /// unresolved reference. A target without identifier gives nothing.
-    pub fn link_identifiers(&self, obj: ObjectId, reference: RefId) -> Vec<&str> {
+    /// The full name of `obj`, in segments (see [`crate::naming`]): the identifiers of its
+    /// containers that have one, not empty, from the farthest to the nearest, then its own.
+    /// `None` for an object without identifier.
+    pub fn name_segments(&self, obj: ObjectId) -> Option<Vec<&str>> {
+        let mut segments = vec![self.identifier_of(obj)?];
+        let mut current = obj;
+        while let Some((container, _)) = self.container(current) {
+            if let Some(identifier) = self.identifier_of(container).filter(|id| !id.is_empty()) {
+                segments.push(identifier);
+            }
+            current = container;
+        }
+        segments.reverse();
+        Some(segments)
+    }
+
+    /// The full name of `obj` (`annuaire.Personne`), if it has an identifier.
+    pub fn full_name(&self, obj: ObjectId) -> Option<String> {
+        self.name_segments(obj).map(|segments| join(&segments))
+    }
+
+    /// The names that a non-containment reference of `obj` designates, in order, as a file
+    /// writes them: the written name of each target among the objects that the reference may
+    /// designate (see [`Store::designations`]), or the text kept by an unresolved reference.
+    /// A target without identifier gives nothing.
+    pub fn link_names(&self, obj: ObjectId, reference: RefId) -> Vec<Cow<'_, str>> {
+        let designations = self.designations();
+        let class = self.model.reference(reference).target();
         self.links(obj, reference)
             .into_iter()
             .filter_map(|link| match link {
-                LinkRef::Object(target) => self.identifier_of(target),
-                LinkRef::Unresolved(text) => Some(text),
+                LinkRef::Object(target) => designations.written(class, target),
+                LinkRef::Unresolved(text) => Some(Cow::Borrowed(text)),
+            })
+            .collect()
+    }
+
+    /// The names that a non-containment reference of `obj` designates, in order: the full name
+    /// of each target, or the text kept by an unresolved reference. A target without identifier
+    /// gives nothing. A full name designates its target exactly, wherever the names are read
+    /// again: in a draft, or in a model file compiled.
+    pub fn link_full_names(&self, obj: ObjectId, reference: RefId) -> Vec<Cow<'_, str>> {
+        self.links(obj, reference)
+            .into_iter()
+            .filter_map(|link| match link {
+                LinkRef::Object(target) => self.full_name(target).map(Cow::Owned),
+                LinkRef::Unresolved(text) => Some(Cow::Borrowed(text)),
             })
             .collect()
     }

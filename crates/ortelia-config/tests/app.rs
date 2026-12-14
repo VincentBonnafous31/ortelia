@@ -65,8 +65,8 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.23", "id": "test", "name": "Test", "languages": ["fr"],
-             "model": {{ "files": ["m.model.json"], "root": "{root}" }},
+        r#"{{ "formatVersion": "0.24", "id": "test", "name": "Test", "languages": ["fr"],
+             "model": {{ "file": "m.model.json", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
                  "widget": {{ "_type_": "Table", "data": "{data}" }} }} }} }}"#,
@@ -95,10 +95,10 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.23",
+  "formatVersion": "0.24",
   "id": "a",
   "name": "A",
-  "model": { "files": ["m.model.json"], "root": "Racine" },
+  "model": { "file": "m.model.json", "root": "Racine" },
   "sources": [
     { "_type_": "File", "id": "s", "format": "json", "file": "s.json", "target": "/" }
   ],
@@ -126,7 +126,7 @@ fn application_of_the_directory() {
             ("personne", "icons/personne.svg")
         ]
     );
-    assert_eq!(app.model.files, ["annuaire.model.json"]);
+    assert_eq!(app.model.file, "annuaire.model.json");
     assert_eq!(app.model.root, "Racine");
     assert_eq!(app.sources.len(), 1);
     let source = app.sources[0].file_def();
@@ -1211,7 +1211,7 @@ fn invalid_patterns() {
 }
 
 /// A model where `Employe` inherits from `Personne`.
-const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.7", "packages": [ { "name": "p", "classes": [
+const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [ { "name": "annuaire", "type": "Annuaire" } ] },
     { "name": "Annuaire", "references": [
         { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },
@@ -1425,6 +1425,17 @@ fn unknown_key() {
     assert!(expected.contains(&"sources".to_owned()), "{expected:?}");
 }
 
+/// Scenario "Liste de fichiers de modèle refusée": `model.files` of format 0.23 is an unknown key.
+#[test]
+fn list_of_model_files_refused() {
+    let text = VALID.replace(r#""file": "m.model.json""#, r#""files": ["m.model.json"]"#);
+    assert_ne!(text, VALID);
+    let JsonErrorKind::UnknownKey { key, .. } = json_error(&text).kind else {
+        panic!("{}", parse_error(&text))
+    };
+    assert_eq!(key, "files");
+}
+
 /// Scenario "Clé obligatoire absente".
 #[test]
 fn missing_key() {
@@ -1458,7 +1469,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.23", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.24", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1523,16 +1534,16 @@ fn read_only_must_be_a_boolean() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.23\"", "\"0.22\"")).expect_err("0.22");
+    let error = AppFile::parse(&VALID.replace("\"0.24\"", "\"0.23\"")).expect_err("0.23");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.22".into()
+            found: "0.23".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.22`") && message.contains("`0.23`"),
+        message.contains("`0.23`") && message.contains("`0.24`"),
         "{message}"
     );
 }
@@ -1541,7 +1552,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.23\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.24\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,
@@ -1632,7 +1643,7 @@ fn list_traversed() {
 /// A small model: a root with a single reference to an abstract class, and two classes that
 /// each have a reference named `items`.
 const SMALL_MODEL: &str = r#"{
-  "formatVersion": "0.7",
+  "formatVersion": "0.8",
   "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [
       { "name": "forme", "type": "Forme", "upperBound": 1 },
@@ -3546,7 +3557,7 @@ fn table_of_the_problems() {
 #[test]
 fn class_problem_of_the_application() {
     let model = compile(
-        r#"{ "formatVersion": "0.7", "packages": [ { "name": "p", "classes": [
+        r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
             { "name": "Racine", "references": [
                 { "name": "annuaire", "type": "Problem" } ] },
             { "name": "Problem", "references": [

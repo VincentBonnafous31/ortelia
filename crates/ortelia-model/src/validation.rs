@@ -25,7 +25,9 @@ use std::sync::Arc;
 use crate::condition::{Evaluator, holds};
 use crate::document::OwnedValue;
 use crate::message::{ToUserMessage, UserMessage};
-use crate::metamodel::{AttrId, Attribute, Constraint, Facets, ModelError, RefId, Reference};
+use crate::metamodel::{
+    AttrId, Attribute, ClassId, Constraint, Facets, Model, ModelError, RefId, Reference,
+};
 use crate::store::{LinkRef, ObjectId, Store};
 use crate::value::Value;
 
@@ -80,11 +82,23 @@ pub enum ProblemKind {
     /// Another object that a same non-containment reference may designate has the same
     /// identifier.
     DuplicateIdentifier,
+    /// The identifier of an object that a non-containment reference may designate contains the
+    /// separator of the qualified names (`.`, see [`crate::naming`]): a reference could not
+    /// tell it from the name of an object in a container.
+    IdentifierSeparator,
     /// A non-containment reference not resolved. `target` is the name of its target class;
     /// `identifier` is a value of the data, never in the log.
     Unresolved {
         target: String,
         identifier: String,
+    },
+    /// A non-containment reference not resolved because its name fits several objects (see
+    /// [`crate::naming`]): `candidates` are their full names, sorted, ten at most. `target` and
+    /// `identifier` as for [`ProblemKind::Unresolved`].
+    AmbiguousReference {
+        target: String,
+        identifier: String,
+        candidates: Vec<String>,
     },
     /// A constraint of the model whose condition is false for the object. `message` is the key
     /// of the label of its message, if the model gives one; `global`: its condition reads the
@@ -124,6 +138,7 @@ impl Problem {
         match self.kind {
             ProblemKind::DuplicateIdentifier
             | ProblemKind::Unresolved { .. }
+            | ProblemKind::AmbiguousReference { .. }
             | ProblemKind::Compile(_) => true,
             ProblemKind::Constraint { global, .. } => global,
             _ => false,
@@ -144,9 +159,22 @@ impl fmt::Display for Problem {
             ProblemKind::MinLength { min } => write!(f, "fewer than {min} characters"),
             ProblemKind::MaxLength { max } => write!(f, "more than {max} characters"),
             ProblemKind::DuplicateIdentifier => write!(f, "identifier carried by another object"),
+            ProblemKind::IdentifierSeparator => write!(
+                f,
+                "identifier contains `{}`, the separator of qualified names",
+                crate::naming::SEPARATOR
+            ),
             ProblemKind::Unresolved { target, .. } => {
                 write!(f, "unresolved reference to class `{target}`")
             }
+            // The candidates are names of the data: not in the log.
+            ProblemKind::AmbiguousReference {
+                target, candidates, ..
+            } => write!(
+                f,
+                "ambiguous reference to class `{target}` ({} candidates)",
+                candidates.len()
+            ),
             ProblemKind::Constraint { name, .. } => write!(f, "constraint `{name}` not satisfied"),
             ProblemKind::Compile(error) => write!(f, "model: {error}"),
         }
@@ -173,11 +201,20 @@ impl ToUserMessage for Problem {
                 UserMessage::new("validation-max-length").count("max", count(*max))
             }
             ProblemKind::DuplicateIdentifier => UserMessage::new("validation-duplicate-identifier"),
+            ProblemKind::IdentifierSeparator => UserMessage::new("validation-identifier-separator"),
             ProblemKind::Unresolved { target, identifier } => {
                 UserMessage::new("validation-unresolved")
                     .text("identifier", identifier)
                     .text("target", target)
             }
+            ProblemKind::AmbiguousReference {
+                target,
+                identifier,
+                candidates,
+            } => UserMessage::new("validation-ambiguous-reference")
+                .text("identifier", identifier)
+                .text("target", target)
+                .list("candidates", candidates),
             // The message of the model, when it gives one, is a label of the application: the
             // presentation renders it instead of this one.
             ProblemKind::Constraint { name, .. } => {
@@ -251,10 +288,14 @@ pub fn validate_with(store: &Store, compiled: &HashMap<ObjectId, Vec<Problem>>) 
         let first = problems.len();
         let class = store.model().class(store.class_of(obj));
         for attribute in class.attributes() {
-            check_value(
+            let value = store.get(obj, attribute.id());
+            check_value(obj, attribute, value, &mut problems);
+            check_separator(
+                store.model(),
+                class.id(),
                 obj,
                 attribute,
-                store.get(obj, attribute.id()),
+                value,
                 &mut problems,
             );
             if attribute.is_identifier() && duplicates.contains(&obj) {
@@ -299,8 +340,16 @@ pub fn validate_object(store: &Store, obj: ObjectId, edits: &Edits<'_>) -> Vec<P
     let mut problems = Vec::new();
     let class = store.model().class(store.class_of(obj));
     for attribute in class.attributes() {
-        let id = attribute.id();
-        check_value(obj, attribute, edits.get(store, obj, id), &mut problems);
+        let value = edits.get(store, obj, attribute.id());
+        check_value(obj, attribute, value, &mut problems);
+        check_separator(
+            store.model(),
+            class.id(),
+            obj,
+            attribute,
+            value,
+            &mut problems,
+        );
     }
     for reference in class.references() {
         let id = reference.id();
@@ -348,6 +397,30 @@ fn problem(object: ObjectId, feature: Feature, position: u32, kind: ProblemKind)
 
 /// The required value and the facets of one attribute. A value absent is not checked by the
 /// facets.
+/// The identifier of an object of a class that a non-containment reference may designate must
+/// not contain the separator of the qualified names: `J.Dupont` would read as the object
+/// `Dupont` in a container `J`.
+fn check_separator(
+    model: &Model,
+    class: ClassId,
+    obj: ObjectId,
+    attribute: &Attribute,
+    value: Value<'_>,
+    out: &mut Vec<Problem>,
+) {
+    if attribute.is_identifier()
+        && model.is_designable(class)
+        && matches!(value, Value::Str(text) if text.contains(crate::naming::SEPARATOR))
+    {
+        out.push(problem(
+            obj,
+            Feature::Attribute(attribute.id()),
+            0,
+            ProblemKind::IdentifierSeparator,
+        ));
+    }
+}
+
 fn check_value(obj: ObjectId, attribute: &Attribute, value: Value<'_>, out: &mut Vec<Problem>) {
     let feature = Feature::Attribute(attribute.id());
     if matches!(value, Value::Unset) {
@@ -407,7 +480,12 @@ fn check_bounds(facets: &Facets, number: f64, kinds: &mut Vec<ProblemKind>) {
     }
 }
 
-/// The lower bound of a reference, then, for a non-containment one, its unresolved elements.
+/// The largest number of candidates that the problem of an ambiguous reference cites.
+const MAX_CANDIDATES: usize = 10;
+
+/// The lower bound of a reference, then, for a non-containment one, its unresolved elements:
+/// ambiguous among the names kept by the store (built only when a reference is unresolved),
+/// or not found.
 fn check_reference(store: &Store, obj: ObjectId, reference: &Reference, out: &mut Vec<Problem>) {
     if reference.is_containment() {
         if reference.lower_bound() > 0 {
@@ -420,15 +498,26 @@ fn check_reference(store: &Store, obj: ObjectId, reference: &Reference, out: &mu
     check_count(obj, reference, links.len(), out);
     for (position, link) in links.iter().enumerate() {
         if let LinkRef::Unresolved(identifier) = link {
-            let target = store.model().class(reference.target()).name();
+            let target = store.model().class_name(reference.target()).into_owned();
+            let identifier = (*identifier).to_owned();
+            let mut candidates = store
+                .designations()
+                .candidates(reference.target(), &identifier);
+            let kind = if candidates.is_empty() {
+                ProblemKind::Unresolved { target, identifier }
+            } else {
+                candidates.truncate(MAX_CANDIDATES);
+                ProblemKind::AmbiguousReference {
+                    target,
+                    identifier,
+                    candidates,
+                }
+            };
             out.push(problem(
                 obj,
                 Feature::Reference(reference.id()),
                 u32::try_from(position).unwrap_or(u32::MAX),
-                ProblemKind::Unresolved {
-                    target: target.to_owned(),
-                    identifier: (*identifier).to_owned(),
-                },
+                kind,
             ));
         }
     }

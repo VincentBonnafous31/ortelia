@@ -27,6 +27,9 @@ impl ToUserMessage for ConfigError {
                 .text("found", found)
                 .text("expected", APP_FORMAT_VERSION),
             ConfigError::UnknownRoot { class } => m("config-unknown-root").text("class", class),
+            ConfigError::AmbiguousClass { class, candidates } => m("config-ambiguous-class")
+                .text("class", class)
+                .list("candidates", candidates),
             ConfigError::AbstractRoot { class } => m("config-abstract-root").text("class", class),
             ConfigError::InvalidTarget { source, target } => m("config-invalid-target")
                 .text("source", source)
@@ -525,6 +528,14 @@ impl ToUserMessage for ConfigWarning {
                     .text("lang", lang)
                     .text("key", key)
             }
+            ConfigWarning::AmbiguousLabelKey {
+                lang,
+                key,
+                candidates,
+            } => UserMessage::new("config-ambiguous-label-key")
+                .text("lang", lang)
+                .text("key", key)
+                .list("candidates", candidates),
             ConfigWarning::ChannelWithoutSender { channel } => {
                 UserMessage::new("config-channel-without-sender").text("channel", channel)
             }
@@ -562,6 +573,10 @@ pub fn samples() -> Vec<UserMessage> {
     let errors = [
         ConfigError::Version { found: s("0.7") },
         ConfigError::UnknownRoot { class: s("Racin") },
+        ConfigError::AmbiguousClass {
+            class: s("Personne"),
+            candidates: vec![s("annuaire.Personne"), s("rh.Personne")],
+        },
         ConfigError::AbstractRoot { class: s("Base") },
         ConfigError::InvalidTarget {
             source: s("personnes"),
@@ -996,6 +1011,11 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigWarning::UnknownLabelKey {
             lang: s("fr"),
             key: s("Persone"),
+        },
+        ConfigWarning::AmbiguousLabelKey {
+            lang: s("fr"),
+            key: s("Personne.nom"),
+            candidates: vec![s("annuaire.Personne"), s("rh.Personne")],
         },
         ConfigWarning::ChannelWithoutSender {
             channel: s("personne"),

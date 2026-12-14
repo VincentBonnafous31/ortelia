@@ -160,12 +160,9 @@
       "description": "The model of the application.",
       "type": "object",
       "properties": {
-        "files": {
-          "description": "The model files, relative to the folder of `app.json`.",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
+        "file": {
+          "description": "The root model file, relative to the folder of `app.json`, or the reserved name of a\nmodel built into Ortelia (`ortelia:metamodel`). The other model files are those that it\nimports, from file to file.",
+          "type": "string"
         },
         "root": {
           "description": "The name of the class of the root object.",
@@ -174,7 +171,7 @@
       },
       "additionalProperties": false,
       "required": [
-        "files",
+        "file",
         "root"
       ]
     },

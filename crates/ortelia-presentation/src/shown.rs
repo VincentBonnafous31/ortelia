@@ -1,5 +1,5 @@
 //! The text of a value shown (specification `object-references`): an attribute formatted as in
-//! a cell, or the targets of a non-containment reference, by their identifiers. One function
+//! a cell, or the targets of a non-containment reference, by their written names. One function
 //! for the cells of a table (their sort and filter included), the labels and templates of the
 //! objects, and the fields of a form.
 
@@ -36,9 +36,12 @@ impl ShownFormat {
     }
 }
 
-/// The text of a non-containment reference of `obj`: the current identifier of each target, or
-/// the identifier kept by an unresolved reference, joined by `, `, on one line; `None` if it is empty.
+/// The text of a non-containment reference of `obj`: the current written name of each target
+/// (its identifier, qualified when another object of the target class carries it, see
+/// [`ortelia_model::naming`]), or the identifier kept by an unresolved reference, joined by
+/// `, `, on one line; `None` if it is empty. The names come from the table the store keeps
+/// until its next change, built once per revision shown.
 pub(crate) fn link_text(store: &Store, obj: ObjectId, reference: RefId) -> Option<String> {
-    let identifiers = store.link_identifiers(obj, reference);
-    (!identifiers.is_empty()).then(|| one_line(&identifiers.join(LINK_SEPARATOR)))
+    let names = store.link_names(obj, reference);
+    (!names.is_empty()).then(|| one_line(&names.join(LINK_SEPARATOR)))
 }

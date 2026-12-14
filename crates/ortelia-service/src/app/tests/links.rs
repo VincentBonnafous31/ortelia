@@ -2,7 +2,7 @@
 //! `object-references`), and of its sources in read-only mode (`read-only-sources`): an
 //! application of two sources, the types and the items that designate them.
 
-use ortelia_model::store::LinkRef;
+use ortelia_model::store::{LinkRef, Position};
 use ortelia_model::validation::{ProblemKind, validate};
 
 use super::*;
@@ -10,7 +10,7 @@ use super::*;
 /// A `Root` holds the `types` (identified by `name`, with the subclass `Special`) and the
 /// `items` (identified by `code`), and a single `config`; an item designates its `type` and the
 /// types it `uses`.
-const MODEL: &str = r#"{ "formatVersion": "0.7", "packages": [ { "name": "p",
+const MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p",
     "classes": [
         { "name": "Root", "references": [
             { "name": "types", "type": "Type", "upperBound": -1 },
@@ -29,8 +29,8 @@ const MODEL: &str = r#"{ "formatVersion": "0.7", "packages": [ { "name": "p",
 /// The application: the sources `types` (read-only if `read_only`), `items` and `config`.
 fn links_app(types: &str, items: &str, read_only: bool) -> TempDir {
     let app = format!(
-        r#"{{ "formatVersion": "0.23", "id": "test", "name": "Test", "languages": ["fr"],
-             "model": {{ "files": ["links.model.json"], "root": "Root" }},
+        r#"{{ "formatVersion": "0.24", "id": "test", "name": "Test", "languages": ["fr"],
+             "model": {{ "file": "links.model.json", "root": "Root" }},
              "sources": [
                  {{ "_type_": "File", "id": "types", "format": "json", "file": "types.json", "target": "/types",
                     "readOnly": {read_only} }},
@@ -98,7 +98,15 @@ fn references_resolved_at_opening() {
             (types[2], ProblemKind::DuplicateIdentifier),
             (types[3], ProblemKind::DuplicateIdentifier),
             (items[0], unresolved("Inconnu")),
-            (items[1], unresolved("Double")),
+            // Two types of the same full name: the name is ambiguous.
+            (
+                items[1],
+                ProblemKind::AmbiguousReference {
+                    target: "Type".into(),
+                    identifier: "Double".into(),
+                    candidates: vec!["Double".into(), "Double".into()],
+                }
+            ),
         ]
     );
     assert!(context.modified_sources().is_empty());
@@ -170,6 +178,113 @@ fn links_written_by_the_current_identifiers() {
 ]"#;
     assert_eq!(written.trim_end(), expected);
     assert_eq!(context.modified_sources(), [0]);
+}
+
+/// A `Root` holds `groups` (identified by `name`, with a `note`), which hold `members`
+/// (identified by `name`), and `items` that designate a `member`: the members have qualified
+/// names, `p.x`.
+const GROUPS_MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": "g",
+    "classes": [
+        { "name": "Root", "references": [
+            { "name": "groups", "type": "Group", "upperBound": -1 },
+            { "name": "items", "type": "Item", "upperBound": -1 } ] },
+        { "name": "Group", "attributes": [
+            { "name": "name", "type": "String", "identifier": true },
+            { "name": "note", "type": "String" } ],
+          "references": [ { "name": "members", "type": "Member", "upperBound": -1 } ] },
+        { "name": "Member", "attributes": [
+            { "name": "name", "type": "String", "identifier": true } ] },
+        { "name": "Item", "attributes": [
+            { "name": "code", "type": "String", "identifier": true } ],
+          "references": [
+            { "name": "member", "type": "Member", "containment": false } ] } ] } ] }"#;
+
+/// The application of [`GROUPS_MODEL`]: the sources `groups` (the groups `p`, with a member
+/// `x`, and `q`) and `items` (an item that designates `x`).
+fn groups_app() -> TempDir {
+    let app = r#"{ "formatVersion": "0.24", "id": "test", "name": "Test", "languages": ["fr"],
+         "model": { "file": "groups.model.json", "root": "Root" },
+         "sources": [
+             { "_type_": "File", "id": "groups", "format": "json", "file": "groups.json", "target": "/groups" },
+             { "_type_": "File", "id": "items", "format": "json", "file": "items.json", "target": "/items" } ],
+         "window": { "content": { "_type_": "View", "id": "v",
+             "widget": { "_type_": "Table", "data": "/items" } } } }"#;
+    folder(&[
+        ("app.json", app),
+        ("groups.model.json", GROUPS_MODEL),
+        (
+            "groups.json",
+            r#"[ { "name": "p", "members": [ { "name": "x" } ] }, { "name": "q" } ]"#,
+        ),
+        ("items.json", r#"[ { "code": "a", "member": "x" } ]"#),
+    ])
+}
+
+/// Scenario "Homonyme créé dans une autre source": a member `x` created in `q` makes the item,
+/// in the other source, write `p.x`; its source is modified, and written so.
+#[test]
+fn homonym_created_in_another_source() {
+    let _lock = lock();
+    let dir = groups_app();
+    let mut context = open(&dir);
+    assert!(context.modified_sources().is_empty());
+    let store = context.document().store();
+    let groups = children(store, context.document().root(), "groups").to_vec();
+    let model = store.model().clone();
+    let group = model.class(store.class_of(groups[1]));
+    let members = group.reference("members").expect("members");
+    let member = model.class_id("Member").expect("Member");
+    let name = model.class(member).attribute("name").expect("name");
+    {
+        let mut edit = context.document_mut().edit();
+        let x = edit
+            .create_child(groups[1], members, Position::End, member)
+            .expect("member");
+        edit.set(x, name, Value::Str("x")).expect("name");
+    }
+    assert_eq!(context.modified_sources(), [0, 1]);
+    assert_eq!(context.save(1), Ok(1));
+    let written = std::fs::read_to_string(dir.path().join("items.json")).expect("read");
+    assert!(written.contains(r#""member": "p.x""#), "{written}");
+    assert_eq!(context.modified_sources(), [0]);
+}
+
+/// A transaction that touches no name (a value that is no identifier) modifies only its own
+/// source, whatever the links of the others.
+#[test]
+fn a_transaction_without_names_modifies_its_source_only() {
+    let _lock = lock();
+    let dir = groups_app();
+    let mut context = open(&dir);
+    let store = context.document().store();
+    let groups = children(store, context.document().root(), "groups").to_vec();
+    let note = store
+        .model()
+        .class(store.class_of(groups[0]))
+        .attribute("note")
+        .expect("note");
+    context
+        .document_mut()
+        .edit()
+        .set(groups[0], note, Value::Str("n"))
+        .expect("note");
+    assert_eq!(context.modified_sources(), [0]);
+    // The group of the target renamed: the item writes `x` still, its source is not modified.
+    rename_group(&mut context, 1, "r");
+    assert_eq!(context.modified_sources(), [0]);
+}
+
+/// Sets the `name` of the group of index `index` to `name`, in one transaction.
+fn rename_group(context: &mut AppContext, index: usize, name: &str) {
+    let store = context.document().store();
+    let obj = children(store, context.document().root(), "groups")[index];
+    let attr = store
+        .model()
+        .class(store.class_of(obj))
+        .attribute("name")
+        .expect("name");
+    let mut edit = context.document_mut().edit();
+    edit.set(obj, attr, Value::Str(name)).expect("set");
 }
 
 /// A change of identifier of a type that no item designates leaves the items unmodified.

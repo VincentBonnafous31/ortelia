@@ -4,6 +4,7 @@ use std::fmt;
 
 use ortelia_model::condition::{ConditionDef, ConditionError};
 use ortelia_model::json_error::{JsonError, declared_format_version};
+use ortelia_model::naming::quoted_list;
 use serde::{Deserialize, Serialize};
 
 use crate::form::{FormDef, TEXT_AREA_ROWS};
@@ -11,7 +12,7 @@ use crate::icon::{IconDef, IconSectionDef};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.23";
+pub const APP_FORMAT_VERSION: &str = "0.24";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -362,8 +363,10 @@ pub struct DeleteActionDef {
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct ModelSection {
-    /// The model files, relative to the folder of `app.json`.
-    pub files: Vec<String>,
+    /// The root model file, relative to the folder of `app.json`, or the reserved name of a
+    /// model built into Ortelia (`ortelia:metamodel`). The other model files are those that it
+    /// imports, from file to file.
+    pub file: String,
     /// The name of the class of the root object.
     pub root: String,
 }
@@ -924,6 +927,13 @@ pub enum ConfigError {
     Version { found: String },
     /// `model.root` names no class of the model.
     UnknownRoot { class: String },
+    /// A class name of the file (the root, a presentation, a form, an action, a chooser) fits
+    /// several classes of the model (see [`ortelia_model::naming`]): `candidates`, their full
+    /// names, sorted.
+    AmbiguousClass {
+        class: String,
+        candidates: Vec<String>,
+    },
     /// `model.root` names an abstract class.
     AbstractRoot { class: String },
     /// A target is not `/` nor a path `/r1/…/rn` of names.
@@ -1308,6 +1318,13 @@ pub enum ConfigError {
 pub enum ConfigWarning {
     /// A label key names no class, attribute or enum literal of the model.
     UnknownLabelKey { lang: String, key: String },
+    /// The class or enum named by a label key fits several of the model (see
+    /// [`ortelia_model::naming`]): the key labels nothing. `candidates`: their full names, sorted.
+    AmbiguousLabelKey {
+        lang: String,
+        key: String,
+        candidates: Vec<String>,
+    },
     /// A channel is received by a widget, but no widget sends on it.
     ChannelWithoutSender { channel: String },
     /// A channel is neither sent nor received by any widget.
@@ -1322,6 +1339,15 @@ impl fmt::Display for ConfigWarning {
             ConfigWarning::UnknownLabelKey { lang, key } => write!(
                 f,
                 "label `{key}` ({lang}) names no class, attribute or enum literal of the model"
+            ),
+            ConfigWarning::AmbiguousLabelKey {
+                lang,
+                key,
+                candidates,
+            } => write!(
+                f,
+                "label `{key}` ({lang}) is ambiguous: it fits {}",
+                quoted_list(candidates)
             ),
             ConfigWarning::ChannelWithoutSender { channel } => write!(
                 f,
@@ -1348,6 +1374,11 @@ impl fmt::Display for ConfigError {
             ConfigError::UnknownRoot { class } => {
                 write!(f, "model.root: no class `{class}` in the model")
             }
+            ConfigError::AmbiguousClass { class, candidates } => write!(
+                f,
+                "class name `{class}` is ambiguous: it fits {}",
+                quoted_list(candidates)
+            ),
             ConfigError::AbstractRoot { class } => {
                 write!(f, "model.root: class `{class}` is abstract")
             }
@@ -1905,9 +1936,3 @@ impl fmt::Display for ConfigError {
 }
 
 impl std::error::Error for ConfigError {}
-
-/// Names for the log: `` `a`, `b` ``.
-fn quoted_list(names: &[String]) -> String {
-    let quoted: Vec<String> = names.iter().map(|name| format!("`{name}`")).collect();
-    quoted.join(", ")
-}

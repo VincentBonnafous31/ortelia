@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.7",
+  "formatVersion": "0.8",
   "packages": [
     {
       "name": "ortelia",
@@ -7,10 +7,17 @@
         {
           "name": "Model",
           "attributes": [
-            { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.7" }
+            { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.8" }
           ],
           "references": [
+            { "name": "imports", "type": "Import", "upperBound": -1 },
             { "name": "packages", "type": "Package", "upperBound": -1 }
+          ]
+        },
+        {
+          "name": "Import",
+          "attributes": [
+            { "name": "model", "type": "String", "lowerBound": 1 }
           ]
         },
         {

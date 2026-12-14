@@ -17,8 +17,9 @@ use serde_json::Value;
 /// Each object definition of the schema and the class of the metamodel that describes it. `None`
 /// is the root of the schema (the whole file). The kinds of conditions, written inside the
 /// definition `ConditionDef`, are paired by their `_type_` (see [`condition_kinds`]).
-const PAIRS: [(Option<&str>, &str); 11] = [
+const PAIRS: [(Option<&str>, &str); 12] = [
     (None, "Model"),
+    (Some("ImportDef"), "Import"),
     (Some("PackageDef"), "Package"),
     (Some("ClassDef"), "Class"),
     (Some("AttributeDef"), "Attribute"),

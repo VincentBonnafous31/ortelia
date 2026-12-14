@@ -12,12 +12,13 @@
 //! as in an object read from a file: the resolution at the end of the transaction of Apply
 //! links them again.
 
-use std::collections::{HashMap, VecDeque};
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use crate::fragment::{Fragment, Shape};
 use crate::metamodel::{AttrId, ClassId, RefId};
-use crate::store::{ObjectId, Position, Store, StoreError};
+use crate::store::{LinkRef, ObjectId, Position, Store, StoreError};
 use crate::value::{OwnedValue, Value};
 
 #[cfg(test)]
@@ -32,6 +33,21 @@ pub struct Draft {
     reference: RefId,
     /// The copy of each object of the document copied, by its identifier in the document.
     copies: HashMap<ObjectId, ObjectId>,
+    /// The names of the targets that designated an object of the document when the draft was
+    /// last checked against it, or chosen since among its objects, with the target class of
+    /// their reference (see [`Draft::lost_targets`]).
+    found: HashSet<TargetName>,
+}
+
+/// The name of a target of the draft, with the target class of its reference.
+type TargetName = (ClassId, Box<str>);
+
+/// The names of `names` that designate an object.
+fn designating(names: &HashMap<TargetName, bool>) -> HashSet<TargetName> {
+    (names.iter())
+        .filter(|(_, designates)| **designates)
+        .map(|(name, _)| name.clone())
+        .collect()
 }
 
 impl Draft {
@@ -84,18 +100,61 @@ impl Draft {
                             .map(|&child| (child, copy, id)),
                     );
                 } else {
-                    for identifier in source.link_identifiers(original, id) {
-                        store.add_unresolved(copy, id, identifier);
+                    // By full name: it designates its target exactly when the draft is applied.
+                    for name in source.link_full_names(original, id) {
+                        store.add_unresolved(copy, id, &name);
                     }
                 }
             }
         }
-        Draft {
+        let mut draft = Draft {
             store,
             holder,
             reference,
             copies,
+            found: HashSet::new(),
+        };
+        // The names that fit an object of the document now: those a later check compares.
+        draft.found = designating(&draft.names(source));
+        draft
+    }
+
+    /// `true` if a target that the draft still holds, and that designated an object of
+    /// `source` (the document it was copied from) when the draft was last checked or when it
+    /// was chosen, no longer fits an object there: a container of the target, or the target
+    /// itself, was renamed or deleted. Apply would leave the reference unresolved; the caller
+    /// gives the draft up (design D131). A name that the draft no longer holds (a target
+    /// replaced, a row removed) is not lost. Then remembers the names that designate an object
+    /// now.
+    pub fn lost_targets(&mut self, source: &Store) -> bool {
+        let names = self.names(source);
+        // A name held that no longer designates anything.
+        let lost = (self.found.iter()).any(|key| names.get(key) == Some(&false));
+        self.found = designating(&names);
+        lost
+    }
+
+    /// The names of the targets of the draft, each with `true` if it designates an object of
+    /// `source`. None, without walking, for a draft that holds no target: every link of a draft
+    /// is kept by name, so unresolved in its store.
+    fn names(&self, source: &Store) -> HashMap<TargetName, bool> {
+        let mut names = HashMap::new();
+        if self.store.unresolved_count() == 0 {
+            return names;
         }
+        let designations = source.designations();
+        for obj in self.store.descendants(self.holder) {
+            let class = self.store.model().class(self.store.class_of(obj));
+            for reference in class.references().iter().filter(|r| !r.is_containment()) {
+                for link in self.store.links(obj, reference.id()) {
+                    if let LinkRef::Unresolved(name) = link {
+                        let designates = designations.target(reference.target(), name).is_some();
+                        names.insert((reference.target(), Box::from(name)), designates);
+                    }
+                }
+            }
+        }
+        names
     }
 
     /// The objects of the draft, to read them. The objects of the content are the descendants
@@ -201,9 +260,15 @@ impl Draft {
 
     /// Makes the single non-containment reference `reference` of `obj` designate the object of
     /// identifier `identifier`, or empties it with `None`.
+    /// The identifier is chosen among the objects of the document: it designates one of them,
+    /// and is checked from now on (see [`Draft::lost_targets`]).
     pub fn set_target(&mut self, obj: ObjectId, reference: RefId, identifier: Option<&str>) {
         match identifier {
-            Some(identifier) => self.store.add_unresolved(obj, reference, identifier),
+            Some(identifier) => {
+                let target = self.store.model().reference(reference).target();
+                self.found.insert((target, Box::from(identifier)));
+                self.store.add_unresolved(obj, reference, identifier);
+            }
             None => self
                 .store
                 .set_link(obj, reference, None)
@@ -288,9 +353,9 @@ impl Draft {
                 // Owned: the identifiers are read from the store they are added to.
                 let kept: Vec<String> = self
                     .store
-                    .link_identifiers(obj, old_ref)
+                    .link_full_names(obj, old_ref)
                     .into_iter()
-                    .map(str::to_owned)
+                    .map(Cow::into_owned)
                     .collect();
                 let limit = if reference.is_many() { kept.len() } else { 1 };
                 for identifier in kept.into_iter().take(limit) {

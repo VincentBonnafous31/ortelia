@@ -14,7 +14,7 @@ use ortelia_model::metamodel::{Model, ModelFile};
 use ortelia_model::validation::Feature;
 use serde_json::{Value, json};
 
-const MODEL: &str = r#"{ "formatVersion": "0.7", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
     { "name": "Package", "references": [
         { "name": "classes", "type": "Class", "upperBound": -1 } ] },
     { "name": "Class",
@@ -37,10 +37,10 @@ fn model() -> Arc<Model> {
 /// An application of root `Package`, with a source of the classes, a table of the classes, and
 /// the labels of the template `libelle.attribut`.
 fn app() -> Value {
-    json!({ "formatVersion": "0.23", "id": "m", "name": "M", "languages": ["fr"],
+    json!({ "formatVersion": "0.24", "id": "m", "name": "M", "languages": ["fr"],
         "labels": [ { "lang": "fr", "entries": [
             { "key": "libelle.attribut", "text": "Attribut {name} : {type}" } ] } ],
-        "model": { "files": ["m.model.json"], "root": "Package" },
+        "model": { "file": "m.model.json", "root": "Package" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json", "target": "/classes" } ],
         "presentations": [],
         "window": { "content": { "_type_": "View", "id": "v",

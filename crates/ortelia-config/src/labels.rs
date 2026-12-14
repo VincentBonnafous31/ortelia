@@ -1,15 +1,17 @@
 //! The labels of `app.json`: checked against the model, then gathered in a lookup table.
 //!
 //! A key names a class (`Personne`), an attribute or a non-containment reference of a class
-//! (`Personne.nom`, `Class.superClass`, inherited ones included) or a literal of an enum (`SituationFamiliale.MARIE`); a key cited by a
-//! form (title of a group, fixed text, label of a field) or as the title of the window may be
-//! free (`Personne.identite`, `annuaire.titre`).
+//! (`Personne.nom`, `Class.superClass`, inherited ones included) or a literal of an enum
+//! (`SituationFamiliale.MARIE`); the name of the class or the enum is resolved by the rule of
+//! qualified names (`rh.Personne`, `rh.Personne.nom`, see [`ortelia_model::naming`]). A key cited
+//! by a form (title of a group, fixed text, label of a field) or as the title of the window may
+//! be free (`Personne.identite`, `annuaire.titre`).
 //! The lookup itself,
 //! with the inheritance and the `#key#` of a missing label, belongs to the presentation layer.
 
 use std::collections::{HashMap, HashSet};
 
-use ortelia_model::metamodel::Model;
+use ortelia_model::metamodel::{Model, NameError};
 
 use crate::app::{ConfigError, ConfigWarning, LabelGroup};
 use crate::shown::resolve_shown;
@@ -73,11 +75,20 @@ pub(crate) fn check_labels(
         }
         let table = labels.by_lang.entry(group.lang.clone()).or_default();
         for entry in &group.entries {
-            if !names_something(model, &entry.key) && !cited.contains(&entry.key.as_str()) {
-                warnings.push(ConfigWarning::UnknownLabelKey {
+            let cited = cited.contains(&entry.key.as_str());
+            // A key cited by a form or as the title is used as it is: it may be free.
+            match names_something(model, &entry.key) {
+                Named::Something => {}
+                Named::Nothing | Named::Ambiguous(_) if cited => {}
+                Named::Nothing => warnings.push(ConfigWarning::UnknownLabelKey {
                     lang: group.lang.clone(),
                     key: entry.key.clone(),
-                });
+                }),
+                Named::Ambiguous(candidates) => warnings.push(ConfigWarning::AmbiguousLabelKey {
+                    lang: group.lang.clone(),
+                    key: entry.key.clone(),
+                    candidates,
+                }),
             }
             // `insert` returns the previous value: a key already there is a duplicate.
             if table
@@ -94,21 +105,53 @@ pub(crate) fn check_labels(
     labels
 }
 
-/// `true` if `key` names a class, an attribute or a reference of a class (shown in a form, as an
+/// What a label key names.
+enum Named {
+    Something,
+    Nothing,
+    /// The name of a class or an enum of the key fits several: their full names, sorted.
+    Ambiguous(Vec<String>),
+}
+
+/// What `key` names: a class, an attribute or a reference of a class (shown in a form, as an
 /// attribute is: a non-containment reference by its targets, a containment reference by its
-/// content), or a literal of an enum.
-fn names_something(model: &Model, key: &str) -> bool {
-    match key.split_once('.') {
-        None => model.class_id(key).is_some(),
-        Some((owner, member)) => {
-            let attribute = model.class_id(owner).is_some_and(|class| {
-                resolve_shown(model, class, member).is_some()
-                    || model.class(class).reference(member).is_some()
-            });
-            let literal = model
-                .enum_id(owner)
-                .is_some_and(|e| model.enum_type(e).literal(member).is_some());
-            attribute || literal
+/// content), or a literal of an enum. The whole key is first read as a class name (`Personne`,
+/// `rh.Personne`); else its last segment is the name of a feature or a literal, and the rest a
+/// class or enum name (`rh.Personne.nom`, `SituationFamiliale.MARIE`).
+fn names_something(model: &Model, key: &str) -> Named {
+    let whole = match model.find_class(key) {
+        Ok(_) => return Named::Something,
+        Err(NameError::Ambiguous(candidates)) => return Named::Ambiguous(candidates),
+        Err(NameError::Unknown) => Named::Nothing,
+    };
+    let Some((owner, member)) = key.rsplit_once('.') else {
+        return whole;
+    };
+    let mut candidates = Vec::new();
+    match model.find_class(owner) {
+        Ok(class) => {
+            if resolve_shown(model, class, member).is_some()
+                || model.class(class).reference(member).is_some()
+            {
+                return Named::Something;
+            }
         }
+        Err(NameError::Ambiguous(found)) => candidates.extend(found),
+        Err(NameError::Unknown) => {}
+    }
+    match model.find_enum(owner) {
+        Ok(e) => {
+            if model.enum_type(e).literal(member).is_some() {
+                return Named::Something;
+            }
+        }
+        Err(NameError::Ambiguous(found)) => candidates.extend(found),
+        Err(NameError::Unknown) => {}
+    }
+    if candidates.is_empty() {
+        Named::Nothing
+    } else {
+        candidates.sort();
+        Named::Ambiguous(candidates)
     }
 }

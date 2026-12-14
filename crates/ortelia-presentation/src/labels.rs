@@ -58,30 +58,39 @@ impl<'a> LabelLookup<'a> {
 
     /// The label of the feature `name` of `owner`, for the objects of `class`, a subclass of
     /// `owner`: `Class.name` of `class` or of the nearest ancestor that has one, up to `owner`.
+    /// A class is named in a key by its written name, or a longer suffix of its full name
+    /// (`Personne`, `rh.Personne`, see [`ortelia_model::naming`]).
     fn feature(&mut self, class: ClassId, name: &str, owner_class: ClassId) -> String {
         let shown = self.model.class(class);
         // The class itself, then its ancestors, nearest first, until the declaring class.
         let owners = std::iter::once(class).chain(shown.ancestors());
         for owner in owners {
-            let key = format!("{}.{name}", self.model.class(owner).name());
-            if let Some(text) = self.labels.text(self.lang, &key) {
-                return text.to_owned();
+            for class_name in self.model.designating_class_names(owner) {
+                if let Some(text) = self.labels.text(self.lang, &format!("{class_name}.{name}")) {
+                    return text.to_owned();
+                }
             }
             if owner == owner_class {
                 break;
             }
         }
-        self.missing_label(format!("{}.{name}", shown.name()))
+        self.missing_label(format!("{}.{name}", self.model.class_name(class)))
     }
 
-    /// The label of the literal `index` of an enum, or `#Enum.LITERAL#`.
+    /// The label of the literal `index` of an enum, or `#Enum.LITERAL#`; the enum named as a
+    /// class is in [`LabelLookup::feature`].
     pub fn literal(&mut self, enum_id: EnumId, index: usize) -> String {
-        let enum_type = self.model.enum_type(enum_id);
-        let key = format!("{}.{}", enum_type.name(), enum_type.literals()[index]);
-        match self.labels.text(self.lang, &key) {
-            Some(text) => text.to_owned(),
-            None => self.missing_label(key),
+        let literal = &self.model.enum_type(enum_id).literals()[index];
+        for enum_name in self.model.designating_enum_names(enum_id) {
+            if let Some(text) = self
+                .labels
+                .text(self.lang, &format!("{enum_name}.{literal}"))
+            {
+                return text.to_owned();
+            }
         }
+        let key = format!("{}.{literal}", self.model.enum_name(enum_id));
+        self.missing_label(key)
     }
 
     /// The labels of the literals of an enum type, in their order; none for another type.
@@ -98,8 +107,26 @@ impl<'a> LabelLookup<'a> {
     /// where one is given (the list of the classes of a content), and a missing label is not an
     /// error.
     pub fn class(&self, class: ClassId) -> String {
-        let name = self.model.class(class).name();
-        self.labels.text(self.lang, name).unwrap_or(name).to_owned()
+        // Without label, its written name: a homonym is told apart.
+        self.class_text(class)
+            .map_or_else(|| self.model.class_name(class).into_owned(), str::to_owned)
+    }
+
+    /// The label of a class, under one of the names that designate it, or `#Class#` with its
+    /// written name.
+    pub fn class_label(&mut self, class: ClassId) -> String {
+        match self.class_text(class) {
+            Some(text) => text.to_owned(),
+            None => self.missing_label(self.model.class_name(class).into_owned()),
+        }
+    }
+
+    /// The label given under the first name that designates `class`, if any.
+    fn class_text(&self, class: ClassId) -> Option<&'a str> {
+        self.model
+            .designating_class_names(class)
+            .iter()
+            .find_map(|name| self.labels.text(self.lang, name))
     }
 
     /// The text of a free key, cited by a form (title of a group, fixed text, label of a
@@ -158,7 +185,7 @@ mod tests {
     use ortelia_model::metamodel::ModelFile;
 
     /// `Employe` inherits from `Personne`.
-    const MODEL: &str = r#"{ "formatVersion": "0.7", "packages": [ { "name": "p",
+    const MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p",
         "classes": [
           { "name": "Racine", "references": [
               { "name": "employes", "type": "Employe", "upperBound": -1 } ] },
@@ -175,9 +202,9 @@ mod tests {
     /// The labels of an `app.json` with the given groups.
     fn labels(model: &Model, groups: &str) -> Labels {
         let text = format!(
-            r#"{{ "formatVersion": "0.23", "id": "a", "name": "A", "languages": ["fr", "en"],
+            r#"{{ "formatVersion": "0.24", "id": "a", "name": "A", "languages": ["fr", "en"],
                  "labels": {groups},
-                 "model": {{ "files": [], "root": "Racine" }},
+                 "model": {{ "file": "m.model.json", "root": "Racine" }},
                  "window": {{ "content": {{ "_type_": "View", "id": "v",
                      "widget": {{ "_type_": "Table", "data": "/employes" }} }} }} }}"#
         );
@@ -292,5 +319,47 @@ mod tests {
     fn label_with_unit() {
         assert_eq!(with_unit("Taille".into(), Some("m")), "Taille (m)");
         assert_eq!(with_unit("Nom".into(), None), "Nom");
+    }
+
+    /// Scenario "Clé qualifiée" (`labels`): two classes `Personne`, each found under its
+    /// qualified keys; the key of a missing label is the written name.
+    #[test]
+    fn qualified_keys() {
+        let _lock = crate::test_support::lock_log_tests();
+        let text = r#"{ "formatVersion": "0.8", "packages": [
+            { "name": "annuaire", "classes": [
+                { "name": "Racine", "references": [
+                    { "name": "employes", "type": "rh.Personne", "upperBound": -1 } ] },
+                { "name": "Personne", "attributes": [ { "name": "nom", "type": "String" } ] } ],
+              "enums": [ { "name": "Etat", "literals": [ { "name": "ACTIF" } ] } ] },
+            { "name": "rh", "classes": [
+                { "name": "Personne", "attributes": [ { "name": "nom", "type": "String" } ] } ],
+              "enums": [ { "name": "Etat", "literals": [ { "name": "ACTIF" } ] } ] } ] }"#;
+        let model = Model::compile(&[ModelFile::parse(text).expect("parse")]).expect("compile");
+        let labels = labels(
+            &model,
+            r#"[ { "lang": "fr", "entries": [ { "key": "rh.Personne", "text": "Salarié" },
+                   { "key": "rh.Personne.nom", "text": "Nom du salarié" },
+                   { "key": "rh.Etat.ACTIF", "text": "En poste" } ] } ]"#,
+        );
+        let rh = model.find_class("rh.Personne").expect("rh.Personne");
+        let annuaire = model.find_class("annuaire.Personne").expect("annuaire");
+        let nom = |class: ClassId| model.class(class).attribute("nom").expect("nom");
+        let etat = |name: &str| model.find_enum(name).expect("Etat");
+        let mut lookup = LabelLookup::new(&labels, &model, "fr");
+        assert_eq!(lookup.class(rh), "Salarié");
+        assert_eq!(lookup.class_label(rh), "Salarié");
+        assert_eq!(lookup.attribute(rh, nom(rh)), "Nom du salarié");
+        assert_eq!(lookup.literal(etat("rh.Etat"), 0), "En poste");
+        // Without label: the written names, qualified.
+        assert_eq!(lookup.class(annuaire), "annuaire.Personne");
+        assert_eq!(
+            lookup.attribute(annuaire, nom(annuaire)),
+            "#annuaire.Personne.nom#"
+        );
+        assert_eq!(
+            lookup.literal(etat("annuaire.Etat"), 0),
+            "#annuaire.Etat.ACTIF#"
+        );
     }
 }

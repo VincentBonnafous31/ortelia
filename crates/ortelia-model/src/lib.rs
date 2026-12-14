@@ -12,6 +12,7 @@ pub mod fragment;
 pub mod json_error;
 pub mod message;
 pub mod metamodel;
+pub mod naming;
 pub mod store;
 pub mod strings;
 pub mod validation;

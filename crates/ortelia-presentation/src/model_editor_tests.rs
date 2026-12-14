@@ -579,7 +579,7 @@ fn root_selected() {
     select(&mut state, "Modèle");
     let shown = form(&state, FORM);
     assert!(shown.editable());
-    assert_eq!(value(&state, "Version du format"), text("0.7"));
+    assert_eq!(value(&state, "Version du format"), text("0.8"));
     assert!(!shown.field_editable(field(&state, "Version du format")));
 }
 
@@ -622,7 +622,10 @@ fn menu_of_a_class() {
 fn menus_of_the_workspace() {
     let mut state = open_editor();
     assert!(menu(&state, "Espace de travail").is_empty());
-    assert_eq!(menu(&state, "Modèle"), ["Nouveau", "  Nouveau package"]);
+    assert_eq!(
+        menu(&state, "Modèle"),
+        ["Nouveau", "  Nouvel import", "  Nouveau package"]
+    );
     assert!(menu(&state, "Types de base").is_empty());
     assert!(menu(&state, "Type de base : String").is_empty());
     // The same for the selection, which the shortcuts use.
@@ -635,6 +638,69 @@ fn menus_of_the_workspace() {
         state.prepare();
         assert!(state.dialog().is_none(), "{label}");
     }
+}
+
+// --- Imports ---
+
+/// Scenario "Import créé et enregistré": the import is shown before the packages, with its
+/// icon, and written in the model file.
+#[test]
+fn import_created_and_saved() {
+    let dir = examples_copy();
+    let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
+    create_in(&mut state, "Modèle", "nouvel-import");
+    let model = attr(&state, "Import", "model");
+    type_and_leave(&mut state, model, "ortelia:metamodel");
+    form_intent(&mut state, FormIntent::Apply);
+    let shown = labels(&state);
+    let position = |label: &str| {
+        (shown.iter())
+            .position(|shown| shown == label)
+            .unwrap_or_else(|| panic!("{label} in {shown:?}"))
+    };
+    assert!(position("Import : ortelia:metamodel") < position("Package : annuaire"));
+    assert_eq!(
+        icon_of(&state, "Import : ortelia:metamodel"),
+        (Some("import".to_owned()), Vec::new())
+    );
+    // The built-in model imported: no problem of compilation.
+    assert_eq!(problems(&state), []);
+    state.dispatch(Intent::Save);
+    assert!(!state.is_modified());
+    let text = std::fs::read_to_string(model_file(&dir)).expect("read");
+    let file: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(
+        file["imports"],
+        serde_json::json!([ { "model": "ortelia:metamodel" } ])
+    );
+}
+
+/// Scenario "Modèle de l'éditeur analysé avec le métamodèle importé" (`model-analysis`): the
+/// editor edits its own model, `editor.model.json`, which imports the built-in metamodel.
+#[test]
+fn editor_model_analysed_with_the_metamodel_imported() {
+    let dir = examples_copy();
+    let app_file = dir.path().join("model-editor/app.json");
+    let app = std::fs::read_to_string(&app_file).expect("read");
+    let app = app.replace("../annuaire/annuaire.model.json", "editor.model.json");
+    std::fs::write(&app_file, app).expect("write");
+    let state = open_editor_at(&app_file);
+    assert!(state.open_errors().is_empty(), "{:?}", state.open_errors());
+    // No error of compilation. The types `Model` and `BaseType` are not objects of the
+    // document: the validation reports them unresolved, which is not the analysis.
+    let compile: Vec<_> = (problems(&state).into_iter())
+        .filter(|problem| {
+            matches!(
+                problem.kind,
+                ortelia_model::validation::ProblemKind::Compile(_)
+            )
+        })
+        .collect();
+    assert_eq!(compile, []);
+    let model = state.analysis_model().expect("partial model");
+    let workspace = model.class(model.class_id("Workspace").expect("Workspace"));
+    let reference = model.reference(workspace.reference("model").expect("model"));
+    assert_eq!(Some(reference.target()), model.metamodel_class("Model"));
 }
 
 // --- Saving (on a copy of `examples`) ---
@@ -2481,4 +2547,91 @@ fn dotted_path_chosen_and_saved() {
     let compare = &constraint["condition"]["conditions"][1];
     assert_eq!(compare["_type_"], "Compare");
     assert_eq!(compare["path"], "pattern");
+}
+
+/// Runs the action `action` of the tree on its selection.
+fn tree_action(state: &mut AppState, action: &str) {
+    state.dispatch(Intent::Action {
+        view: TREE.into(),
+        action: action.into(),
+    });
+    state.prepare();
+}
+
+/// Gives the name `name` to the object shown by the form, of class `class`, and applies.
+fn name_shown(state: &mut AppState, class: &str, name: &str) {
+    let attr = attr(state, class, "name");
+    type_and_leave(state, attr, name);
+    form_intent(state, FormIntent::Apply);
+}
+
+/// Scenarios "Deux classes Personne" (`model-editor`) and "Libellé qualifié par un homonyme"
+/// (`object-references`).
+#[test]
+fn two_classes_personne() {
+    let dir = examples_copy();
+    let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
+    // A package `rh`, a class `Personne` in it, then a reference of this class: each created
+    // object is selected, and shown by the form.
+    select(&mut state, "Modèle");
+    tree_action(&mut state, "nouveau-package-du-modele");
+    name_shown(&mut state, "Package", "rh");
+    tree_action(&mut state, "nouvelle-classe");
+    name_shown(&mut state, "Class", "Personne");
+    tree_action(&mut state, "nouvelle-reference");
+    let name = attr(&state, "Reference", "name");
+    type_and_leave(&mut state, name, "collegue");
+    // The two classes have the same label: that of `rh` comes after, in the order of the
+    // document.
+    let intent = {
+        let shown = form(&state, FORM);
+        let cell = link_cell(&state, "Type");
+        let entries = shown.link_candidates(cell);
+        let personnes: Vec<_> = entries
+            .iter()
+            .filter(|e| e.text == "Classe : Personne")
+            .collect();
+        assert_eq!(personnes.len(), 2, "{entries:?}");
+        shown
+            .link_intent(cell, personnes[1].target)
+            .expect("intent")
+    };
+    state.dispatch(intent);
+    state.prepare();
+    form_intent(&mut state, FormIntent::Apply);
+
+    assert_eq!(problems(&state), []);
+    let shown = labels(&state);
+    assert!(
+        shown
+            .iter()
+            .any(|l| l == "Référence collegue : rh.Personne"),
+        "{shown:?}"
+    );
+    if !shown
+        .iter()
+        .any(|l| l == "Référence personnes : annuaire.Personne")
+    {
+        unfold(&mut state, "Classe : Annuaire");
+    }
+    let shown = labels(&state);
+    assert!(
+        shown
+            .iter()
+            .any(|l| l == "Référence personnes : annuaire.Personne"),
+        "{shown:?}"
+    );
+
+    state.dispatch(Intent::Save);
+    assert!(!state.is_modified());
+    let file = model_file(&dir);
+    assert_eq!(
+        reference_in(&file, "Annuaire", "personnes")["type"],
+        "annuaire.Personne"
+    );
+    let text = std::fs::read_to_string(&file).expect("read");
+    let model = Model::compile(&[ModelFile::parse(&text).expect("parse")]).expect("compile");
+    let rh = model.find_class("rh.Personne").expect("rh.Personne");
+    let collegue = model.class(rh).reference("collegue").expect("collegue");
+    assert_eq!(model.reference(collegue).target(), rh);
 }

@@ -12,7 +12,7 @@ use ortelia_model::validation::Feature;
 use serde_json::{Value, json};
 
 /// A model where `Employe` inherits from `Personne`, and an `Annuaire` designates its `doyen`.
-const MODEL: &str = r#"{ "formatVersion": "0.7", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [ { "name": "annuaire", "type": "Annuaire" } ] },
     { "name": "Annuaire", "references": [
         { "name": "personnes", "type": "Personne", "upperBound": -1 },
@@ -28,8 +28,8 @@ fn model() -> Arc<Model> {
 
 /// An application with the given default presentations and sets, and a table of the persons.
 fn app(presentations: Value, sets: Value) -> Value {
-    json!({ "formatVersion": "0.23", "id": "a", "name": "A", "languages": ["fr"],
-        "model": { "files": ["m.model.json"], "root": "Racine" },
+    json!({ "formatVersion": "0.24", "id": "a", "name": "A", "languages": ["fr"],
+        "model": { "file": "m.model.json", "root": "Racine" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
                        "target": "/" } ],
         "presentations": presentations,

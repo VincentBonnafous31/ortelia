@@ -21,6 +21,7 @@ impl Store {
         class: ClassId,
         declared: ClassId,
     ) -> Result<ObjectId, StoreError> {
+        self.names_changed();
         check_class(&self.model, class, Some(declared))?;
         Ok(self.new_entry(class, None))
     }
@@ -37,6 +38,7 @@ impl Store {
     /// # Panics
     /// If the objects would not fit in 32-bit identifiers.
     pub(crate) fn absorb(&mut self, other: Store, heads: Vec<ObjectId>) -> Vec<ObjectId> {
+        self.names_changed();
         let objects = self.objects.len();
         let lists = u32::try_from(self.lists.len()).expect("too many lists");
         let link_lists = u32::try_from(self.link_lists.len()).expect("too many lists");
@@ -92,6 +94,7 @@ impl Store {
     /// Deletes all the children of a containment reference of `parent`, with their
     /// descendants.
     pub(crate) fn clear_reference(&mut self, parent: ObjectId, reference: RefId) {
+        self.names_changed();
         let slot_index = self.ref_slot(self.entry(parent).class, reference);
         let children = match self.entry(parent).slots[slot_index] {
             Slot::One(child) => {
@@ -117,6 +120,7 @@ impl Store {
     /// If the reference is not empty, or if `children` holds more than one object for a single
     /// reference.
     pub(crate) fn attach(&mut self, parent: ObjectId, reference: RefId, children: Vec<ObjectId>) {
+        self.names_changed();
         for &child in &children {
             let entry = self.entry_mut(child);
             assert!(entry.container.is_none(), "child already attached");
@@ -142,6 +146,7 @@ impl Store {
     /// Replaces the root: deletes the old one with all its descendants, and makes `new_root`,
     /// an object without a container, the root.
     pub(crate) fn replace_root(&mut self, new_root: ObjectId) {
+        self.names_changed();
         assert!(
             self.entry(new_root).container.is_none(),
             "the new root has a container"

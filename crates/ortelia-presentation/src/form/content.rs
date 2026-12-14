@@ -462,7 +462,9 @@ impl FormView {
     /// tells whether it changed something. A copy made for nothing is given up.
     /// Gives up the drafts whose content a transaction changed since they were checked: Apply
     /// would replace the branch with an old copy, and bring back an object deleted elsewhere
-    /// or drop one added there (design D131). A comparison only while the revision is the same.
+    /// or drop one added there (design D131). Gives up too a draft one of whose targets no
+    /// longer fits its name, kept by full name: a container of the target renamed elsewhere
+    /// (`Draft::lost_targets`). A comparison only while the revision is the same.
     pub(super) fn drop_stale_drafts(&mut self, document: &Document) {
         let revision = document.revision();
         if self.drafts_revision == revision {
@@ -479,10 +481,14 @@ impl FormView {
             .flat_map(|transaction| &transaction.changes)
             .collect();
         let before = self.drafts.len();
-        self.drafts.retain(|(reference, _)| {
-            !changes
-                .iter()
-                .any(|change| changes_content(store, change, holder, *reference))
+        // Each draft is checked against the names, even one whose content changed: it remembers
+        // the names that fit now.
+        self.drafts.retain_mut(|(reference, draft)| {
+            let lost = draft.lost_targets(store);
+            !lost
+                && !changes
+                    .iter()
+                    .any(|change| changes_content(store, change, holder, *reference))
         });
         if self.drafts.len() == before {
             return;
@@ -493,23 +499,6 @@ impl FormView {
         }
         self.copy_changes += 1;
         self.content_reset = true;
-    }
-
-    /// Keeps the objects a draft can designate in step with the document: found again once per
-    /// revision while a draft holds a target, dropped otherwise.
-    pub(super) fn refresh_designations(&mut self, document: &Document) {
-        let holds_targets = self
-            .drafts
-            .iter()
-            .any(|(_, draft)| draft.store().unresolved_count() > 0);
-        if !holds_targets {
-            self.designations = None;
-            return;
-        }
-        let revision = document.revision();
-        if !matches!(&self.designations, Some((found_at, _)) if *found_at == revision) {
-            self.designations = Some((revision, document.store().designations()));
-        }
     }
 
     /// `true` once, after a draft was given up: the application then opens its dialog.
@@ -627,9 +616,10 @@ impl FormView {
         {
             return;
         }
+        // By full name: it designates the target exactly, homonyms or not.
         let identifier = match target {
-            Some(target) => match store.identifier_of(target) {
-                Some(identifier) => Some(identifier.to_owned()),
+            Some(target) => match store.full_name(target) {
+                Some(name) => Some(name),
                 None => return,
             },
             None => None,

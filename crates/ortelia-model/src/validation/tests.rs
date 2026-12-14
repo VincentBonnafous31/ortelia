@@ -15,7 +15,7 @@ use crate::test_support::{Meta, Names, directory_model};
 /// `code`, a required `type`, a list of types it `uses`, a `note` and a `code`… of data types
 /// with facets) and `enums` (whose literals have a `name` that no reference designates).
 fn test_model() -> Arc<Model> {
-    let text = r#"{ "formatVersion": "0.7", "packages": [ { "name": "p",
+    let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p",
         "dataTypes": [
             { "name": "Note", "baseType": "Int", "min": 0, "max": 20 },
             { "name": "Mesure", "baseType": "Float", "min": -1.5 },
@@ -362,8 +362,8 @@ fn pattern() {
     assert!(problems[0].to_string().contains("^[A-Za-z_]"));
 }
 
-/// Scenario "Type de donnée nommé comme un type de base": both carry the identifier, each gets
-/// one problem; the reference that names it stays unresolved.
+/// Two types of the same full name (`String`, without identified container): both carry the
+/// identifier, each gets one problem; the reference that names it stays unresolved, ambiguous.
 #[test]
 fn duplicate_identifier() {
     let (document, n) = document(
@@ -391,9 +391,44 @@ fn duplicate_identifier() {
             (types[1], name, ProblemKind::DuplicateIdentifier),
         ]
     );
-    assert!(matches!(summary[2].2, ProblemKind::Unresolved { .. }));
+    assert!(matches!(
+        &summary[2].2,
+        ProblemKind::AmbiguousReference { candidates, .. } if candidates == &["String", "String"]
+    ));
     assert_eq!(summary.len(), 3);
     assert!(problems[0].is_global());
+}
+
+/// Scenario "Identifiant qui contient le séparateur" (`qualified-names`): a type that a
+/// reference may designate is named `J.Dupont`; an item, whose class no reference designates,
+/// may carry a dot.
+#[test]
+fn identifier_with_the_separator() {
+    let (document, n) = document(
+        &[("DataType", "J.Dupont"), ("BaseType", "Int")],
+        &[Item {
+            code: "A.B",
+            r#type: Some("Int"),
+            uses: &[],
+            parts: 2,
+        }],
+    );
+    let store = document.store();
+    let types = store.children(document.root(), n.reference("Root", "types"));
+    let name = Feature::Attribute(n.attr("Type", "name"));
+    let separator = |problems: &[Problem]| -> Vec<(ObjectId, Feature, bool)> {
+        problems
+            .iter()
+            .filter(|p| p.kind == ProblemKind::IdentifierSeparator)
+            .map(|p| (p.object, p.feature.expect("feature"), p.is_global()))
+            .collect()
+    };
+    assert_eq!(separator(&validate(store)), [(types[0], name, false)]);
+    // The same for the working copy of the form.
+    assert_eq!(
+        separator(&validate_object(store, types[0], &Edits::default())),
+        [(types[0], name, false)]
+    );
 }
 
 /// Scenario "Littéraux de même nom dans deux énumérés": no reference designates a literal.
@@ -647,7 +682,7 @@ fn bounds_of_the_metamodel() {
 /// property of the object (an `InstanceOf` without a path).
 #[test]
 fn constraint_without_feature() {
-    let text = r#"{ "formatVersion": "0.7", "packages": [ { "name": "p", "classes": [
+    let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
         { "name": "Racine", "references": [
             { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },
         { "name": "Personne",

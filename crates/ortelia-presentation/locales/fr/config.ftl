@@ -3,6 +3,7 @@
 
 config-version = version de format `{ $found }` non prise en charge (`{ $expected }` attendue)
 config-unknown-root = model.root : aucune classe `{ $class }` dans le modèle
+config-ambiguous-class = le nom de classe `{ $class }` est ambigu : il convient à { $candidates }
 config-abstract-root = model.root : la classe `{ $class }` est abstraite
 config-invalid-target = source `{ $source }` : cible `{ $target }` invalide (`/` ou `/r1/.../rn` attendu)
 config-unknown-segment = source `{ $source }` : `{ $segment }` n'est pas une référence de contenance de `{ $class }`
@@ -121,6 +122,7 @@ config-duplicate-shortcut = vue `{ $view }` : deux actions ont le raccourci `{ $
 ## Warnings
 
 config-unknown-label-key = le libellé `{ $key }` ({ $lang }) ne nomme aucune classe, aucun attribut ni aucun littéral d'énuméré du modèle
+config-ambiguous-label-key = le libellé `{ $key }` ({ $lang }) est ambigu : il convient à { $candidates }
 config-channel-without-sender = canal `{ $channel }` reçu, mais aucun widget n'y envoie
 config-unused-channel = canal `{ $channel }` ni envoyé ni reçu
 config-unused-icon = icône `{ $icon }` citée par aucune présentation

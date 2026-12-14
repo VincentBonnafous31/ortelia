@@ -549,7 +549,8 @@ impl ToUserMessage for LoadError {
         let found = match (&self.kind, &self.value) {
             (_, Some(value)) => Some(value.clone()),
             (LoadErrorKind::UnknownKey { key: text }, None)
-            | (LoadErrorKind::UnknownClass { name: text }, None) => Some(shorten(text)),
+            | (LoadErrorKind::UnknownClass { name: text }, None)
+            | (LoadErrorKind::AmbiguousClass { name: text, .. }, None) => Some(shorten(text)),
             _ => None,
         };
         let id = if found.is_some() {
@@ -579,6 +580,9 @@ impl ToUserMessage for LoadErrorKind {
                 .text("attribute", attribute)
                 .text("expected", expected),
             LoadErrorKind::UnknownClass { .. } => UserMessage::new("data-unknown-class"),
+            LoadErrorKind::AmbiguousClass { candidates, .. } => {
+                UserMessage::new("data-ambiguous-class").list("candidates", candidates)
+            }
             LoadErrorKind::AbstractClass { class } => {
                 UserMessage::new("data-abstract-class").text("class", class)
             }
@@ -614,6 +618,12 @@ pub enum LoadErrorKind {
     WrongValueType { attribute: String, expected: String },
     /// `_type_` names no class of the model.
     UnknownClass { name: String },
+    /// `_type_` is a name that fits several classes of the model (see [`crate::naming`]):
+    /// `candidates`, their full names, sorted.
+    AmbiguousClass {
+        name: String,
+        candidates: Vec<String>,
+    },
     /// The class of an object is abstract.
     AbstractClass { class: String },
     /// The class of an object is neither the declared type nor one of its subclasses.
@@ -650,6 +660,13 @@ impl fmt::Display for LoadError {
                 )
             }
             LoadErrorKind::UnknownClass { .. } => f.write_str("unknown class name in `_type_`"),
+            // The name read is a value of the file: not in the log; the candidates are names of
+            // the model.
+            LoadErrorKind::AmbiguousClass { candidates, .. } => write!(
+                f,
+                "ambiguous class name in `_type_`: it fits {}",
+                crate::metamodel::quoted_list(candidates)
+            ),
             LoadErrorKind::AbstractClass { class } => write!(f, "class `{class}` is abstract"),
             LoadErrorKind::NonConformingClass { class, expected } => {
                 write!(f, "class `{class}` is not a `{expected}`")

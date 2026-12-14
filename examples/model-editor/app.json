@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.23",
+  "formatVersion": "0.24",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "languages": ["fr", "en"],
@@ -15,6 +15,7 @@
         { "key": "BaseType", "text": "Type de base" },
         { "key": "Model", "text": "Modèle" },
         { "key": "Package", "text": "Package" },
+        { "key": "Import", "text": "Import" },
         { "key": "Class", "text": "Classe" },
         { "key": "Enum", "text": "Énuméré" },
         { "key": "DataType", "text": "Type de donnée" },
@@ -23,6 +24,7 @@
         { "key": "Constraint", "text": "Contrainte" },
         { "key": "EnumLiteral", "text": "Littéral" },
 
+        { "key": "libelle.import", "text": "Import : {model}" },
         { "key": "libelle.package", "text": "Package : {name}" },
         { "key": "libelle.classe", "text": "Classe : {name}" },
         { "key": "libelle.enumere", "text": "Énuméré : {name}" },
@@ -34,6 +36,7 @@
         { "key": "borne.illimitee", "text": "*" },
 
         { "key": "Model.formatVersion", "text": "Version du format" },
+        { "key": "Import.model", "text": "Modèle" },
         { "key": "Package.name", "text": "Nom" },
         { "key": "Class.name", "text": "Nom" },
         { "key": "Class.superClass", "text": "Super-classe" },
@@ -124,6 +127,7 @@
         { "key": "groupe.chaine", "text": "Chaîne" },
         { "key": "groupe.nombre", "text": "Nombre" },
 
+        { "key": "action.nouvel-import", "text": "Nouvel import" },
         { "key": "action.nouveau-package", "text": "Nouveau package" },
         { "key": "action.nouvelle-classe", "text": "Nouvelle classe" },
         { "key": "action.nouvel-enumere", "text": "Nouvel énuméré" },
@@ -155,6 +159,7 @@
         { "key": "BaseType", "text": "Base type" },
         { "key": "Model", "text": "Model" },
         { "key": "Package", "text": "Package" },
+        { "key": "Import", "text": "Import" },
         { "key": "Class", "text": "Class" },
         { "key": "Enum", "text": "Enum" },
         { "key": "DataType", "text": "Data type" },
@@ -163,6 +168,7 @@
         { "key": "Constraint", "text": "Constraint" },
         { "key": "EnumLiteral", "text": "Literal" },
 
+        { "key": "libelle.import", "text": "Import: {model}" },
         { "key": "libelle.package", "text": "Package: {name}" },
         { "key": "libelle.classe", "text": "Class: {name}" },
         { "key": "libelle.enumere", "text": "Enum: {name}" },
@@ -174,6 +180,7 @@
         { "key": "borne.illimitee", "text": "*" },
 
         { "key": "Model.formatVersion", "text": "Format version" },
+        { "key": "Import.model", "text": "Model" },
         { "key": "Package.name", "text": "Name" },
         { "key": "Class.name", "text": "Name" },
         { "key": "Class.superClass", "text": "Superclass" },
@@ -264,6 +271,7 @@
         { "key": "groupe.chaine", "text": "Text" },
         { "key": "groupe.nombre", "text": "Number" },
 
+        { "key": "action.nouvel-import", "text": "New import" },
         { "key": "action.nouveau-package", "text": "New package" },
         { "key": "action.nouvelle-classe", "text": "New class" },
         { "key": "action.nouvel-enumere", "text": "New enum" },
@@ -290,6 +298,7 @@
   "icons": [
     { "id": "espace",           "file": "icons/espace.svg" },
     { "id": "modele",           "file": "icons/modele.svg" },
+    { "id": "import",           "file": "icons/import.svg" },
     { "id": "package",          "file": "icons/package.svg" },
     { "id": "classe",           "file": "icons/classe.svg" },
     { "id": "classe-abstraite", "file": "icons/classe-abstraite.svg" },
@@ -309,7 +318,7 @@
   ],
 
   "model": {
-    "files": ["ortelia:metamodel", "editor.model.json"],
+    "file": "editor.model.json",
     "root": "Workspace"
   },
 
@@ -335,6 +344,13 @@
   "channels": [ { "id": "selection" } ],
 
   "actions": [
+    {
+      "_type_": "Create",
+      "id": "nouvel-import",
+      "label": "action.nouvel-import",
+      "owner": "Model",
+      "reference": "imports"
+    },
     {
       "_type_": "Create",
       "id": "nouveau-package-du-modele",
@@ -433,7 +449,13 @@
     {
       "class": "Model",
       "icon": { "default": "modele" },
-      "features": [ { "path": "formatVersion", "editable": false } ]
+      "features": [ { "path": "formatVersion", "editable": false } ],
+      "tree": { "children": [ { "path": "imports" }, { "path": "packages" } ] }
+    },
+    {
+      "class": "Import",
+      "label": { "text": "libelle.import" },
+      "icon": { "default": "import" }
     },
     {
       "class": "Package",
@@ -821,6 +843,7 @@
                     "_type_": "Menu",
                     "label": "menu.nouveau",
                     "entries": [
+                      { "_type_": "Item", "action": "nouvel-import" },
                       { "_type_": "Item", "action": "nouveau-package-du-modele" },
                       { "_type_": "Item", "action": "nouveau-sous-package" },
                       { "_type_": "Item", "action": "nouvelle-classe" },

@@ -3,6 +3,7 @@
 
 config-version = unsupported formatVersion `{ $found }` (expected `{ $expected }`)
 config-unknown-root = model.root: no class `{ $class }` in the model
+config-ambiguous-class = class name `{ $class }` is ambiguous: it fits { $candidates }
 config-abstract-root = model.root: class `{ $class }` is abstract
 config-invalid-target = source `{ $source }`: invalid target `{ $target }` (expected `/` or `/r1/.../rn`)
 config-unknown-segment = source `{ $source }`: `{ $segment }` is not a containment reference of `{ $class }`
@@ -121,6 +122,7 @@ config-duplicate-shortcut = view `{ $view }`: two actions have the shortcut `{ $
 ## Warnings
 
 config-unknown-label-key = label `{ $key }` ({ $lang }) names no class, attribute or enum literal of the model
+config-ambiguous-label-key = label `{ $key }` ({ $lang }) is ambiguous: it fits { $candidates }
 config-channel-without-sender = channel `{ $channel }` is received, but no widget sends on it
 config-unused-channel = channel `{ $channel }` is neither sent nor received
 config-unused-icon = icon `{ $icon }` is cited by no presentation

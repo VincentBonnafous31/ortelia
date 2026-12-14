@@ -99,7 +99,7 @@ fn directory_without_model() {
 /// Scenario "Classe homonyme d'une application".
 #[test]
 fn homonym_class_of_an_application() {
-    let text = r#"{ "formatVersion": "0.7", "packages": [ { "name": "donnees", "classes": [
+    let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "donnees", "classes": [
         { "name": "Model" } ] } ] }"#;
     let model = Arc::new(Model::compile(&[ModelFile::parse(text).expect("parse")]).expect("model"));
     let root = model.class_id("Model").expect("Model");
@@ -258,4 +258,84 @@ fn bound_out_of_range() {
         assert_eq!(keys(&problems), [Some(key)]);
         assert!(matches!(problems[0].1, ModelError::InvalidBounds { .. }));
     }
+}
+
+/// An import of the root model of `meta`, of model `model` (none: an import created empty).
+fn import(meta: &mut Meta, model: Option<&str>) -> ObjectId {
+    let root = meta.document.root();
+    let import = child(meta, root, ("Model", "imports"), "Import");
+    if let Some(model) = model {
+        set(meta, import, ("Import", "model"), Value::Str(model));
+    }
+    import
+}
+
+/// Scenario "Modèle de l'éditeur analysé avec le métamodèle importé", in the model: the
+/// built-in model imported is compiled first, recognised as built-in, and the classes of the
+/// document keep their objects.
+#[test]
+fn builtin_model_imported() {
+    let mut meta = Meta::new();
+    let person = meta.class("Personne");
+    import(&mut meta, Some("ortelia:metamodel"));
+    // Imported twice: compiled once.
+    import(&mut meta, Some("ortelia:metamodel"));
+    let analysis = analyze(meta.store());
+    assert_eq!(analysis.problem_count(), 0, "{:?}", analysis.problems);
+    let model = analysis.model.as_ref().expect("model");
+    let model_class = model
+        .metamodel_class("Model")
+        .expect("Model of the metamodel");
+    let models = (model.classes().iter())
+        .filter(|class| class.name() == "Model")
+        .count();
+    assert_eq!(models, 1);
+    let class = analysis.class_of_object(person).expect("class of Personne");
+    assert_eq!(model.class(class).name(), "Personne");
+    assert_ne!(class, model_class);
+}
+
+/// Scenario "Import d'un modèle intégré inconnu".
+#[test]
+fn unknown_builtin_model_imported() {
+    let mut meta = Meta::new();
+    let unknown = import(&mut meta, Some("ortelia:inconnu"));
+    assert_eq!(
+        problems_of(&meta, unknown),
+        [(
+            Some("model".to_owned()),
+            ModelError::UnknownBuiltin {
+                name: "ortelia:inconnu".into()
+            }
+        )]
+    );
+}
+
+/// Scenario "Import d'un fichier non suivi": nothing is read, no problem.
+#[test]
+fn import_of_a_file_not_followed() {
+    let mut meta = Meta::new();
+    meta.class("Personne");
+    let file = import(&mut meta, Some("rh.model.json"));
+    let analysis = analyze(meta.store());
+    assert_eq!(analysis.problem_count(), 0, "{:?}", analysis.problems);
+    assert!(problems_of(&meta, file).is_empty());
+}
+
+/// Scenario "Import créé": an import without model is left out, without compilation error;
+/// the validation reports the value missing.
+#[test]
+fn import_without_model_left_out() {
+    let mut meta = Meta::new();
+    let empty = import(&mut meta, None);
+    let analysis = analyze(meta.store());
+    assert_eq!(analysis.problem_count(), 0, "{:?}", analysis.problems);
+    let file = to_model_file(meta.store(), meta.document.root());
+    assert!(file.imports.is_empty());
+    let problems = validate_with(meta.store(), &analysis.problems);
+    assert!(
+        problems.iter().any(|problem| problem.object == empty
+            && matches!(problem.kind, ProblemKind::Required { .. })),
+        "{problems:?}"
+    );
 }

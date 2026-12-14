@@ -672,7 +672,7 @@ fn operator_field(
 
 #[cfg(test)]
 mod tests {
-    use ortelia_model::metamodel::{Model, NamedModelFile};
+    use ortelia_model::metamodel::Model;
 
     use super::Conditions;
 
@@ -680,7 +680,7 @@ mod tests {
     /// does not cite `ortelia:metamodel` types nothing.
     #[test]
     fn homonym_class_of_an_application() {
-        let text = r#"{ "formatVersion": "0.7", "packages": [ { "name": "p", "classes": [
+        let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
             { "name": "Compare", "attributes": [
                 { "name": "path", "type": "String" },
                 { "name": "op", "type": "String" },
@@ -690,10 +690,9 @@ mod tests {
             { "name": "CompareAttributes", "attributes": [
                 { "name": "path", "type": "String" },
                 { "name": "op", "type": "String" } ] } ] } ] }"#;
-        let model = Model::load(&[NamedModelFile::new("a.model.json", text)]).expect("model");
+        let model = Model::load_texts("a.model.json", &[("a.model.json", text)]).expect("model");
         assert!(Conditions::of(&model).is_none());
-        let metamodel = Model::load(&[ortelia_model::metamodel::BuiltinModel::Metamodel.file()])
-            .expect("metamodel");
+        let metamodel = Model::load_texts("ortelia:metamodel", &[]).expect("metamodel");
         assert!(Conditions::of(&metamodel).is_some());
     }
 }

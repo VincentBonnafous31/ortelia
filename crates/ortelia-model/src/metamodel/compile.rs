@@ -22,8 +22,9 @@ use super::{
     Model, ModelError, RefId, Reference,
 };
 use crate::condition::{
-    CheckedCondition, ConditionDef, ConditionErrorKind, Target, check_condition,
+    CheckedCondition, ClassNames, ConditionDef, ConditionErrorKind, Target, check_condition_in,
 };
+use crate::naming::{NameIndex, Resolved, join};
 use crate::validation::{Feature, facet_problems};
 use crate::value::{OwnedValue, parse_storable};
 
@@ -107,7 +108,7 @@ pub(crate) struct Compiled {
 }
 
 /// What a type name designates, before data types are reduced to their base type.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 enum TypeEntry {
     Base(AttrType),
     Enum(EnumId),
@@ -116,46 +117,317 @@ enum TypeEntry {
 }
 
 /// The declarations of all the files, flattened (nested packages included), each with its
-/// position in a parallel vector.
+/// position and its full name (the names of its packages, then its own) in parallel vectors.
 #[derive(Default)]
 struct Declarations<'f> {
     classes: Vec<&'f ClassDef>,
     class_paths: Vec<DeclPath>,
+    class_names: Vec<Vec<&'f str>>,
     /// Parallel to `classes`: `true` for a class of the metamodel built into Ortelia.
     class_builtin: Vec<bool>,
     enums: Vec<&'f EnumDef>,
     enum_paths: Vec<DeclPath>,
+    enum_names: Vec<Vec<&'f str>>,
     data_types: Vec<&'f DataTypeDef>,
     data_type_paths: Vec<DeclPath>,
+    data_type_names: Vec<Vec<&'f str>>,
 }
 
 impl<'f> Declarations<'f> {
-    /// Collects the declarations of `package`, whose position is `packages` in `file`.
-    fn collect(&mut self, package: &'f PackageDef, file: usize, packages: &[usize], builtin: bool) {
+    /// Collects the declarations of `package`, whose position is `packages` in `file` and whose
+    /// full name is `names` (the names of the packages that contain it, then its own).
+    fn collect(
+        &mut self,
+        package: &'f PackageDef,
+        file: usize,
+        (packages, names): (&[usize], &[&'f str]),
+        builtin: bool,
+    ) {
         let path = |index| DeclPath {
             file,
             packages: packages.to_vec(),
             index,
         };
+        let full_name = |name: &'f str| {
+            let mut full = names.to_vec();
+            full.push(name);
+            full
+        };
         for (index, class) in package.classes.iter().enumerate() {
             self.classes.push(class);
             self.class_paths.push(path(index));
+            self.class_names.push(full_name(&class.name));
             self.class_builtin.push(builtin);
         }
         for (index, e) in package.enums.iter().enumerate() {
             self.enums.push(e);
             self.enum_paths.push(path(index));
+            self.enum_names.push(full_name(&e.name));
         }
         for (index, d) in package.data_types.iter().enumerate() {
             self.data_types.push(d);
             self.data_type_paths.push(path(index));
+            self.data_type_names.push(full_name(&d.name));
         }
         for (index, nested) in package.packages.iter().enumerate() {
             let mut inner = packages.to_vec();
             inner.push(index);
-            self.collect(nested, file, &inner, builtin);
+            self.collect(nested, file, (&inner, &full_name(&nested.name)), builtin);
         }
     }
+
+    /// The full names of the types `candidates`, sorted: for the error of an ambiguous name.
+    fn type_names(&self, candidates: &[TypeEntry]) -> Vec<String> {
+        let mut names: Vec<String> = candidates
+            .iter()
+            .map(|entry| match *entry {
+                TypeEntry::Base(base) => base_type_name(base).to_owned(),
+                TypeEntry::Enum(id) => join(&self.enum_names[usize::from(id.0)]),
+                TypeEntry::Data(index) => join(&self.data_type_names[index]),
+            })
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// The full names of the classes `candidates`, sorted.
+    fn class_full_names(&self, candidates: &[ClassId]) -> Vec<String> {
+        let mut names: Vec<String> = candidates
+            .iter()
+            .map(|id| join(&self.class_names[id.index()]))
+            .collect();
+        names.sort();
+        names
+    }
+}
+
+/// What the compilation knows of a file besides its text.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct FileInfo {
+    /// The name of the file in the messages (`NotImported`).
+    pub name: String,
+    /// `true` if the file is the metamodel built into Ortelia.
+    pub builtin: bool,
+    /// The files whose names this one sees, by their indices, itself included: itself and the
+    /// files it imports directly. `None`: every file (tools and tests).
+    pub scope: Option<Vec<usize>>,
+}
+
+/// The indexes of the names that the files of a same scope see: the classes and the types that
+/// they declare, a duplicate left out (it is not in the global indexes either).
+struct Scope<'f> {
+    classes: NameIndex<'f, ClassId>,
+    types: NameIndex<'f, TypeEntry>,
+}
+
+/// A name looked up in the scope of a file.
+enum Lookup<T> {
+    One(T),
+    /// Several elements of the scope fit: those of the scope.
+    Ambiguous(Vec<T>),
+    Unknown,
+    /// No element of the scope fits, but a single one of all the files: `T`, declared by a file
+    /// that this one does not import.
+    NotImported(T),
+}
+
+/// The scopes of the files: each distinct one indexed once.
+struct Scopes<'f> {
+    list: Vec<Scope<'f>>,
+    /// Indexed by file: the index of its scope in `list`, `None` if it sees every file.
+    of_file: Vec<Option<usize>>,
+}
+
+impl<'f> Scopes<'f> {
+    fn of(&self, file: usize) -> Option<&Scope<'f>> {
+        let index = (*self.of_file.get(file)?)?;
+        Some(&self.list[index])
+    }
+
+    /// Looks up the class of an `InstanceOf` of a constraint of `file` (pass 5, once the
+    /// global index is in `model`): the class, or the error of the condition.
+    fn condition_class(
+        &self,
+        model: &Model,
+        decls: &Declarations<'_>,
+        info: &[FileInfo],
+        file: usize,
+        name: &str,
+    ) -> Result<ClassId, ConditionErrorKind> {
+        let class = name.to_owned();
+        match lookup(self.of(file).map(|s| &s.classes), &model.class_names, name) {
+            Lookup::One(id) => Ok(id),
+            Lookup::Ambiguous(ids) => Err(ConditionErrorKind::AmbiguousClass {
+                class,
+                candidates: decls.class_full_names(&ids),
+            }),
+            Lookup::NotImported(id) => Err(ConditionErrorKind::NotImported {
+                class,
+                file: file_name(info, decls.class_paths[id.index()].file),
+            }),
+            Lookup::Unknown => Err(ConditionErrorKind::UnknownClass { class }),
+        }
+    }
+}
+
+/// Looks up `name` in the index `scope` of the names a file sees (`None`: it sees every
+/// file), and in `global`, the index of every file, for a name that only a file not imported
+/// declares.
+fn lookup<T: Copy + PartialEq>(
+    scope: Option<&NameIndex<'_, T>>,
+    global: &NameIndex<'_, T>,
+    name: &str,
+) -> Lookup<T> {
+    let Some(scope) = scope else {
+        return Lookup::from(global.resolve(name));
+    };
+    match scope.resolve(name) {
+        Resolved::None => match global.resolve(name) {
+            Resolved::One(value) => Lookup::NotImported(value),
+            _ => Lookup::Unknown,
+        },
+        resolved => Lookup::from(resolved),
+    }
+}
+
+/// The name of the file `file` in the messages.
+fn file_name(info: &[FileInfo], file: usize) -> String {
+    info.get(file).map(|i| i.name.clone()).unwrap_or_default()
+}
+
+/// The names that each file sees (pass 1): the global indexes, and those of each scope.
+struct Names<'d, 'f> {
+    decls: &'d Declarations<'f>,
+    info: &'d [FileInfo],
+    classes: &'d NameIndex<'f, ClassId>,
+    types: &'d NameIndex<'f, TypeEntry>,
+    scopes: Scopes<'f>,
+}
+
+impl<'d, 'f> Names<'d, 'f> {
+    /// Builds the index of each distinct scope once: files of the same scope share it.
+    fn new(
+        decls: &'d Declarations<'f>,
+        info: &'d [FileInfo],
+        classes: &'d NameIndex<'f, ClassId>,
+        types: &'d NameIndex<'f, TypeEntry>,
+        file_count: usize,
+    ) -> Names<'d, 'f> {
+        let mut list = Vec::new();
+        let mut known: HashMap<Vec<usize>, usize> = HashMap::new();
+        let mut of_file = Vec::with_capacity(file_count);
+        for file in 0..file_count {
+            let Some(scope) = info.get(file).and_then(|i| i.scope.as_ref()) else {
+                of_file.push(None);
+                continue;
+            };
+            let mut key = scope.clone();
+            key.sort_unstable();
+            key.dedup();
+            // A scope of every file is the global index.
+            if key.len() == file_count {
+                of_file.push(None);
+                continue;
+            }
+            let index = *known.entry(key).or_insert_with_key(|key| {
+                list.push(Scope::new(decls, classes, types, key));
+                list.len() - 1
+            });
+            of_file.push(Some(index));
+        }
+        Names {
+            decls,
+            info,
+            classes,
+            types,
+            scopes: Scopes { list, of_file },
+        }
+    }
+
+    /// Looks up the class name `name` written in `file`.
+    fn class(&self, file: usize, name: &str) -> Lookup<ClassId> {
+        lookup(self.scopes.of(file).map(|s| &s.classes), self.classes, name)
+    }
+
+    /// Looks up the type name `name` written in `file`.
+    fn type_entry(&self, file: usize, name: &str) -> Lookup<TypeEntry> {
+        lookup(self.scopes.of(file).map(|s| &s.types), self.types, name)
+    }
+
+    /// The name of the file that declares the class `id`.
+    fn class_file(&self, id: ClassId) -> String {
+        file_name(self.info, self.decls.class_paths[id.index()].file)
+    }
+
+    /// The name of the file that declares the type `entry` (an enum or a data type: a base
+    /// type is in every scope).
+    fn type_file(&self, entry: TypeEntry) -> String {
+        match entry {
+            TypeEntry::Base(_) => String::new(),
+            TypeEntry::Enum(id) => {
+                file_name(self.info, self.decls.enum_paths[usize::from(id.0)].file)
+            }
+            TypeEntry::Data(index) => file_name(self.info, self.decls.data_type_paths[index].file),
+        }
+    }
+}
+
+impl<'f> Scope<'f> {
+    /// The index of the declarations of the files `files` (sorted), each designated by its full
+    /// name in the global indexes.
+    fn new(
+        decls: &Declarations<'f>,
+        classes: &NameIndex<'f, ClassId>,
+        types: &NameIndex<'f, TypeEntry>,
+        files: &[usize],
+    ) -> Scope<'f> {
+        let visible = |path: &DeclPath| files.binary_search(&path.file).is_ok();
+        let mut scope = Scope {
+            classes: NameIndex::default(),
+            types: NameIndex::default(),
+        };
+        for (index, segments) in decls.class_names.iter().enumerate() {
+            let id = class_id(index);
+            if visible(&decls.class_paths[index]) && classes.designates(&join(segments), id) {
+                scope.classes.insert(segments, id);
+            }
+        }
+        for (name, base) in BASE_TYPES {
+            scope.types.insert(&[name], TypeEntry::Base(base));
+        }
+        let enums = (decls.enum_names.iter().zip(&decls.enum_paths).enumerate())
+            .map(|(index, (segments, path))| (segments, path, TypeEntry::Enum(enum_id(index))));
+        let data = (decls
+            .data_type_names
+            .iter()
+            .zip(&decls.data_type_paths)
+            .enumerate())
+        .map(|(index, (segments, path))| (segments, path, TypeEntry::Data(index)));
+        for (segments, path, entry) in enums.chain(data) {
+            if visible(path) && types.designates(&join(segments), entry) {
+                scope.types.insert(segments, entry);
+            }
+        }
+        scope
+    }
+}
+
+impl<T> From<Resolved<T>> for Lookup<T> {
+    fn from(resolved: Resolved<T>) -> Lookup<T> {
+        match resolved {
+            Resolved::One(value) => Lookup::One(value),
+            Resolved::Ambiguous(values) => Lookup::Ambiguous(values),
+            Resolved::None => Lookup::Unknown,
+        }
+    }
+}
+
+/// The name of a base type.
+fn base_type_name(base: AttrType) -> &'static str {
+    BASE_TYPES
+        .iter()
+        .find(|(_, t)| *t == base)
+        .map_or("?", |(name, _)| *name)
 }
 
 /// The features of a class, inherited ones first.
@@ -183,13 +455,16 @@ enum Resolution {
     /// A data type whose base type is not one: its error is reported once, on the data type.
     Faulty,
     Unknown,
+    /// The full names of the types that the name fits, sorted.
+    Ambiguous(Vec<String>),
+    /// Declared by a file that the file of the name does not import: that file.
+    NotImported(String),
 }
 
 /// What pass 3 needs to lay out a class.
 struct Context<'d, 'f> {
     decls: &'d Declarations<'f>,
-    class_by_name: &'d HashMap<String, ClassId>,
-    types: &'d HashMap<&'f str, TypeEntry>,
+    names: &'d Names<'d, 'f>,
     /// Indexed like the data types: the base type of each one and its facets, resolved in
     /// pass 1, shared by the attributes of that type; `None` for a faulty one.
     data_types: &'d [Option<ResolvedType>],
@@ -209,17 +484,22 @@ fn class_id(index: usize) -> ClassId {
     ClassId(u16::try_from(index).expect("number of classes checked"))
 }
 
+/// The identifier of the enum at `index`, checked to fit by [`compile`].
+fn enum_id(index: usize) -> EnumId {
+    EnumId(u16::try_from(index).expect("number of enums checked"))
+}
+
 /// The largest number of classes or enums that the `u16` identifiers can number.
 const MAX_DECLARATIONS: usize = u16::MAX as usize + 1;
 
-/// Compiles `files`; `builtin[i]` is `true` if file `i` is the metamodel built into Ortelia
-/// (missing: `false`).
-pub(crate) fn compile(files: &[ModelFile], builtin: &[bool]) -> Compiled {
+/// Compiles `files`; `info[i]` tells what the compilation knows of file `i` besides its text
+/// (missing: a file of an application that sees every file).
+pub(crate) fn compile(files: &[ModelFile], info: &[FileInfo]) -> Compiled {
     let mut decls = Declarations::default();
     for (file, model_file) in files.iter().enumerate() {
-        let is_builtin = builtin.get(file).copied().unwrap_or(false);
+        let is_builtin = info.get(file).is_some_and(|i| i.builtin);
         for (index, package) in model_file.packages.iter().enumerate() {
-            decls.collect(package, file, &[index], is_builtin);
+            decls.collect(package, file, (&[index], &[&package.name]), is_builtin);
         }
     }
     let mut errors = Vec::new();
@@ -241,13 +521,13 @@ pub(crate) fn compile(files: &[ModelFile], builtin: &[bool]) -> Compiled {
         }
     }
 
-    // Pass 1: names. A duplicate is reported on its second declaration; the name designates the
-    // first one.
-    let mut class_by_name = HashMap::new();
-    for (index, class) in decls.classes.iter().enumerate() {
-        if class_by_name.contains_key(&class.name) {
+    // Pass 1: full names (see `crate::naming`). A full name declared twice is reported on its
+    // second declaration; the name designates the first one.
+    let mut class_names: NameIndex<ClassId> = NameIndex::default();
+    for (index, segments) in decls.class_names.iter().enumerate() {
+        let name = join(segments);
+        if class_names.has_full_name(&name) {
             let site = Site::Class(decls.class_paths[index].clone());
-            let name = class.name.clone();
             report(
                 &mut errors,
                 &site,
@@ -255,25 +535,34 @@ pub(crate) fn compile(files: &[ModelFile], builtin: &[bool]) -> Compiled {
                 ModelError::DuplicateClass { name },
             );
         } else {
-            class_by_name.insert(class.name.clone(), class_id(index));
+            class_names.insert(segments, class_id(index));
         }
     }
-    let mut types: HashMap<&str, TypeEntry> = HashMap::new();
+    // The base types have their name for full name; enums and data types are in packages.
+    let mut types: NameIndex<TypeEntry> = NameIndex::default();
     for (name, base) in BASE_TYPES {
-        types.insert(name, TypeEntry::Base(base));
+        types.insert(&[name], TypeEntry::Base(base));
     }
-    let enum_entries = decls.enums.iter().enumerate().map(|(index, e)| {
-        let id = EnumId(u16::try_from(index).expect("number of enums checked"));
-        let site = Site::Enum(decls.enum_paths[index].clone());
-        (e.name.as_str(), TypeEntry::Enum(id), site)
-    });
-    let data_entries = decls.data_types.iter().enumerate().map(|(index, d)| {
-        let site = Site::DataType(decls.data_type_paths[index].clone());
-        (d.name.as_str(), TypeEntry::Data(index), site)
-    });
-    for (name, entry, site) in enum_entries.chain(data_entries) {
-        if types.contains_key(name) {
-            let name = name.to_owned();
+    let enum_entries = decls
+        .enum_names
+        .iter()
+        .enumerate()
+        .map(|(index, segments)| {
+            let id = enum_id(index);
+            let site = Site::Enum(decls.enum_paths[index].clone());
+            (segments, TypeEntry::Enum(id), site)
+        });
+    let data_entries = decls
+        .data_type_names
+        .iter()
+        .enumerate()
+        .map(|(index, segments)| {
+            let site = Site::DataType(decls.data_type_paths[index].clone());
+            (segments, TypeEntry::Data(index), site)
+        });
+    for (segments, entry, site) in enum_entries.chain(data_entries) {
+        let name = join(segments);
+        if types.has_full_name(&name) {
             report(
                 &mut errors,
                 &site,
@@ -281,9 +570,11 @@ pub(crate) fn compile(files: &[ModelFile], builtin: &[bool]) -> Compiled {
                 ModelError::DuplicateType { name },
             );
         } else {
-            types.insert(name, entry);
+            types.insert(segments, entry);
         }
     }
+    // The names that each file sees: its own declarations and those of the files it imports.
+    let names = Names::new(&decls, info, &class_names, &types, files.len());
     // Every data type, used or not: its pattern, compiled once, and its base type, which must be
     // a base type (no chain of data types, no enum).
     let mut data_types = Vec::with_capacity(decls.data_types.len());
@@ -310,9 +601,19 @@ pub(crate) fn compile(files: &[ModelFile], builtin: &[bool]) -> Compiled {
             min_length: d.min_length,
             max_length: d.max_length,
         };
-        let resolved = match types.get(d.base_type.as_str()) {
-            Some(TypeEntry::Base(base)) => {
-                Some((*base, (!facets.is_empty()).then(|| Arc::new(facets))))
+        let file = decls.data_type_paths[index].file;
+        // A base type is in every scope: a name declared by a file not imported is not one.
+        let resolved = match names.type_entry(file, &d.base_type) {
+            Lookup::One(TypeEntry::Base(base)) => {
+                Some((base, (!facets.is_empty()).then(|| Arc::new(facets))))
+            }
+            Lookup::Ambiguous(candidates) => {
+                let error = ModelError::AmbiguousName {
+                    name: d.base_type.clone(),
+                    candidates: decls.type_names(&candidates),
+                };
+                report(&mut errors, &site, "baseType", error);
+                None
             }
             _ => {
                 let error = ModelError::DataTypeBase {
@@ -331,16 +632,24 @@ pub(crate) fn compile(files: &[ModelFile], builtin: &[bool]) -> Compiled {
     let mut super_of = Vec::with_capacity(decls.classes.len());
     for (index, class) in decls.classes.iter().enumerate() {
         let super_class = class.super_class.as_ref().and_then(|name| {
-            let found = class_by_name.get(name).copied();
-            if found.is_none() {
-                let site = Site::Class(decls.class_paths[index].clone());
-                let error = ModelError::UnknownSuperClass {
+            let site = Site::Class(decls.class_paths[index].clone());
+            let error = match names.class(decls.class_paths[index].file, name) {
+                Lookup::One(found) => return Some(found),
+                Lookup::Ambiguous(candidates) => ModelError::AmbiguousName {
+                    name: name.clone(),
+                    candidates: decls.class_full_names(&candidates),
+                },
+                Lookup::NotImported(found) => ModelError::NotImported {
+                    name: name.clone(),
+                    file: names.class_file(found),
+                },
+                Lookup::Unknown => ModelError::UnknownSuperClass {
                     class: class.name.clone(),
                     super_class: name.clone(),
-                };
-                report(&mut errors, &site, "superClass", error);
-            }
-            found
+                },
+            };
+            report(&mut errors, &site, "superClass", error);
+            None
         });
         super_of.push(super_class);
     }
@@ -374,8 +683,7 @@ pub(crate) fn compile(files: &[ModelFile], builtin: &[bool]) -> Compiled {
     let mut owns: Vec<Own> = (0..decls.classes.len()).map(|_| Own::default()).collect();
     let context = Context {
         decls: &decls,
-        class_by_name: &class_by_name,
-        types: &types,
+        names: &names,
         data_types: &data_types,
     };
     for index in order {
@@ -448,10 +756,41 @@ pub(crate) fn compile(files: &[ModelFile], builtin: &[bool]) -> Compiled {
             literals,
         });
     }
+    // The scopes outlive the global indexes, moved into the model: pass 5 needs them.
+    let scopes = names.scopes;
+    // The enums by full name, a duplicate left out: the index of `Model::find_enum`.
+    let mut enum_names: NameIndex<EnumId> = NameIndex::default();
+    for (index, segments) in decls.enum_names.iter().enumerate() {
+        let id = enum_id(index);
+        if types.designates(&join(segments), TypeEntry::Enum(id)) {
+            enum_names.insert(segments, id);
+        }
+    }
+    let owned = |names: &[Vec<&str>]| -> Vec<Box<[String]>> {
+        names
+            .iter()
+            .map(|segments| segments.iter().map(|s| (*s).to_owned()).collect())
+            .collect()
+    };
+    // The names that designate each class and each enum: the keys of their labels.
+    let class_keys = (decls.class_names.iter().enumerate())
+        .map(|(index, segments)| class_names.designating(segments, class_id(index)).into())
+        .collect();
+    let enum_keys = (decls.enum_names.iter().enumerate())
+        .map(|(index, segments)| {
+            let id = enum_id(index);
+            enum_names.designating(segments, id).into()
+        })
+        .collect();
     let mut model = Model {
         classes,
         enums,
-        class_by_name,
+        class_keys,
+        enum_keys,
+        class_names: class_names.into_owned(),
+        class_full_names: owned(&decls.class_names),
+        enum_names: enum_names.into_owned(),
+        enum_full_names: owned(&decls.enum_names),
         constraints: Vec::new(),
         constraints_of: Vec::new(),
         designable,
@@ -461,7 +800,8 @@ pub(crate) fn compile(files: &[ModelFile], builtin: &[bool]) -> Compiled {
         model_walk: std::sync::OnceLock::new(),
     };
     // Pass 5: the constraints, checked against the compiled model, which resolves their paths.
-    compile_constraints(&mut model, &decls, &mut errors);
+    (model.constraints, model.constraints_of) =
+        compile_constraints(&model, &decls, &scopes, info, &mut errors);
     // Pass 6: the default values, read against the compiled model, which knows the literals of
     // an enum declared after the class that uses it.
     compile_defaults(&mut model, &decls, &owns, &mut errors);
@@ -515,10 +855,12 @@ fn compile_defaults(
 /// to each class, inherited ones first. A faulty constraint is left out, with one error per
 /// error of its condition.
 fn compile_constraints(
-    model: &mut Model,
+    model: &Model,
     decls: &Declarations<'_>,
+    scopes: &Scopes<'_>,
+    info: &[FileInfo],
     errors: &mut Vec<CompileError>,
-) {
+) -> (Vec<Constraint>, Vec<Vec<usize>>) {
     let mut constraints: Vec<Constraint> = Vec::new();
     let mut constraints_of: Vec<Vec<usize>> = vec![Vec::new(); decls.classes.len()];
     // Super classes before their subclasses, whose lists start with those of their parent.
@@ -550,8 +892,11 @@ fn compile_constraints(
                 continue;
             }
             let mut condition_errors = Vec::new();
-            let condition = check_condition(
+            // The class of an `InstanceOf` is looked up in the scope of the file of the class.
+            let resolve = |name: &str| scopes.condition_class(model, decls, info, path.file, name);
+            let condition = check_condition_in(
                 model,
+                ClassNames::Scope(&resolve),
                 id,
                 &constraint.condition,
                 "condition",
@@ -592,8 +937,7 @@ fn compile_constraints(
         }
         constraints_of[index] = applying;
     }
-    model.constraints = constraints;
-    model.constraints_of = constraints_of;
+    (constraints, constraints_of)
 }
 
 /// The steps of the location of a condition in its constraint (`condition.conditions[1]`): the
@@ -637,7 +981,9 @@ fn condition_key(kind: &ConditionErrorKind, def: Option<&ConditionDef>) -> &'sta
     match kind {
         ConditionErrorKind::InvalidValue { .. } => "value",
         ConditionErrorKind::OperatorNotAllowed { .. } => "op",
-        ConditionErrorKind::UnknownClass { .. } => "class",
+        ConditionErrorKind::UnknownClass { .. }
+        | ConditionErrorKind::AmbiguousClass { .. }
+        | ConditionErrorKind::NotImported { .. } => "class",
         ConditionErrorKind::EmptyList { .. } => match def {
             Some(ConditionDef::In(_)) => "values",
             _ => "conditions",
@@ -775,9 +1121,25 @@ impl Context<'_, '_> {
                 report(errors, &site, "upperBound", error);
                 keep = false;
             }
-            let resolved = match self.resolve_type(&attr.type_name) {
+            let resolved = match self.resolve_type(path.file, &attr.type_name) {
                 Resolution::Type(resolved) => Some(resolved),
                 Resolution::Faulty => None,
+                Resolution::Ambiguous(candidates) => {
+                    let error = ModelError::AmbiguousName {
+                        name: attr.type_name.clone(),
+                        candidates,
+                    };
+                    report(errors, &site, "type", error);
+                    None
+                }
+                Resolution::NotImported(file) => {
+                    let error = ModelError::NotImported {
+                        name: attr.type_name.clone(),
+                        file,
+                    };
+                    report(errors, &site, "type", error);
+                    None
+                }
                 Resolution::Unknown => {
                     let error = ModelError::UnknownType {
                         type_name: attr.type_name.clone(),
@@ -847,14 +1209,33 @@ impl Context<'_, '_> {
                 );
                 (lower, upper) = (0, 1);
             }
-            let Some(&target) = self.class_by_name.get(&reference.type_name) else {
-                let error = ModelError::UnknownType {
-                    type_name: reference.type_name.clone(),
-                    class: def.name.clone(),
-                    feature: reference.name.clone(),
-                };
-                report(errors, &site, "type", error);
-                continue;
+            let target = match self.names.class(path.file, &reference.type_name) {
+                Lookup::One(target) => target,
+                Lookup::NotImported(found) => {
+                    let error = ModelError::NotImported {
+                        name: reference.type_name.clone(),
+                        file: self.names.class_file(found),
+                    };
+                    report(errors, &site, "type", error);
+                    continue;
+                }
+                Lookup::Ambiguous(candidates) => {
+                    let error = ModelError::AmbiguousName {
+                        name: reference.type_name.clone(),
+                        candidates: decls.class_full_names(&candidates),
+                    };
+                    report(errors, &site, "type", error);
+                    continue;
+                }
+                Lookup::Unknown => {
+                    let error = ModelError::UnknownType {
+                        type_name: reference.type_name.clone(),
+                        class: def.name.clone(),
+                        feature: reference.name.clone(),
+                    };
+                    report(errors, &site, "type", error);
+                    continue;
+                }
             };
             let Ok(position_in_layout) = u16::try_from(references.len()) else {
                 let error = ModelError::TooLarge { what: "references" };
@@ -889,12 +1270,17 @@ impl Context<'_, '_> {
     }
 
     /// Looks up a type name: the way its values are stored, with the facets of its data type.
-    fn resolve_type(&self, name: &str) -> Resolution {
-        match self.types.get(name) {
-            None => Resolution::Unknown,
-            Some(TypeEntry::Base(base)) => Resolution::Type((*base, None)),
-            Some(TypeEntry::Enum(id)) => Resolution::Type((AttrType::Enum(*id), None)),
-            Some(TypeEntry::Data(index)) => match &self.data_types[*index] {
+    /// `name` is written in `file`, whose scope it is looked up in.
+    fn resolve_type(&self, file: usize, name: &str) -> Resolution {
+        match self.names.type_entry(file, name) {
+            Lookup::Unknown => Resolution::Unknown,
+            Lookup::NotImported(entry) => Resolution::NotImported(self.names.type_file(entry)),
+            Lookup::Ambiguous(candidates) => {
+                Resolution::Ambiguous(self.decls.type_names(&candidates))
+            }
+            Lookup::One(TypeEntry::Base(base)) => Resolution::Type((base, None)),
+            Lookup::One(TypeEntry::Enum(id)) => Resolution::Type((AttrType::Enum(id), None)),
+            Lookup::One(TypeEntry::Data(index)) => match &self.data_types[index] {
                 Some(resolved) => Resolution::Type(resolved.clone()),
                 None => Resolution::Faulty,
             },
@@ -1016,6 +1402,7 @@ fn invalid_bounds(class: &ClassDef, feature: &str, lower: i32, upper: i32) -> Mo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::metamodel::NameError;
     use crate::validation::Feature;
 
     fn example(path: &str) -> ModelFile {
@@ -1027,7 +1414,7 @@ mod tests {
     /// Builds a model file from the JSON text of its single package.
     fn package(json: &str) -> ModelFile {
         ModelFile::parse(&format!(
-            r#"{{ "formatVersion": "0.7", "packages": [ {json} ] }}"#
+            r#"{{ "formatVersion": "0.8", "packages": [ {json} ] }}"#
         ))
         .expect("parse")
     }
@@ -1140,6 +1527,7 @@ mod tests {
             classes,
             [
                 "Model",
+                "Import",
                 "Package",
                 "Class",
                 "Feature",
@@ -1175,6 +1563,29 @@ mod tests {
         assert_eq!(abstract_classes, ["Feature", "Type", "Condition"]);
         let id = |name: &str| model.class_id(name).expect(name);
         assert_eq!(model.class(id("BaseType")).super_class(), Some(id("Type")));
+    }
+
+    /// Scenario "Imports d'un modèle": `Model.imports`, before `packages`, holds `Import`
+    /// objects whose `model` is a required `String`.
+    #[test]
+    fn metamodel_describes_the_imports() {
+        let model = Model::compile(&[example("model-editor/metamodel.model.json")])
+            .expect("compile the metamodel");
+        let id = |name: &str| model.class_id(name).expect(name);
+        let class = model.class(id("Model"));
+        let names: Vec<&str> = class.references().iter().map(|r| r.name()).collect();
+        assert_eq!(names, ["imports", "packages"]);
+        let imports = &class.references()[0];
+        assert!(imports.is_containment());
+        assert_eq!(imports.target(), id("Import"));
+        assert_eq!(imports.upper_bound(), None);
+        let model_attr = model
+            .class(id("Import"))
+            .attribute("model")
+            .expect("Import.model");
+        let attr = model.attribute(model_attr);
+        assert_eq!(attr.attr_type(), AttrType::String);
+        assert!(attr.is_required());
     }
 
     /// Scenarios "Propriétés de `bornes`", "Chemin à travers une référence" and "Propriété
@@ -1740,16 +2151,162 @@ mod tests {
     /// Scenario "Classe en double".
     #[test]
     fn duplicate_class() {
-        let first = package(r#"{ "name": "a", "classes": [ { "name": "Point" } ] }"#);
-        let second = package(r#"{ "name": "b", "classes": [ { "name": "Point" } ] }"#);
-        let error = single(Model::compile(&[first, second])).expect_err("duplicate");
+        let geo = package(
+            r#"{ "name": "geo", "classes": [ { "name": "Point" }, { "name": "Point" } ] }"#,
+        );
+        let error = single(Model::compile(&[geo])).expect_err("duplicate");
         assert_eq!(
             error,
             ModelError::DuplicateClass {
-                name: "Point".into()
+                name: "geo.Point".into()
             }
         );
         assert!(error.to_string().contains("Point"));
+    }
+
+    /// Two packages `geo` and `dessin`, each with a class `Point`, and a class `Figure` whose
+    /// reference `point` has for type `point_type`.
+    fn two_points(point_type: &str) -> Vec<ModelFile> {
+        let geo = package(r#"{ "name": "geo", "classes": [ { "name": "Point" } ] }"#);
+        let dessin = package(&format!(
+            r#"{{ "name": "dessin", "classes": [ {{ "name": "Point" }},
+                {{ "name": "Figure", "references": [
+                    {{ "name": "point", "type": "{point_type}" }} ] }} ] }}"#
+        ));
+        vec![geo, dessin]
+    }
+
+    /// Scenario "Classes de même nom dans deux packages".
+    #[test]
+    fn classes_of_a_same_name_in_two_packages() {
+        for (written, package) in [("geo.Point", 0), ("dessin.Point", 1)] {
+            let model = Model::compile(&two_points(written)).expect("compile");
+            let figure = model.class(model.class_id("Figure").expect("Figure"));
+            let point = model.reference(figure.reference("point").expect("point"));
+            assert_eq!(point.target(), ClassId(package), "{written}");
+            assert_eq!(model.full_name(point.target()), written);
+            // A homonym: the written name of each class is qualified.
+            assert_eq!(model.class_name(point.target()), written);
+        }
+        let model = Model::compile(&two_points("geo.Point")).expect("compile");
+        assert_eq!(model.class_name(ClassId(2)), "Figure");
+        assert_eq!(model.find_class("dessin.Figure"), Ok(ClassId(2)));
+        assert_eq!(
+            model.find_class("Point"),
+            Err(NameError::Ambiguous(vec![
+                "dessin.Point".into(),
+                "geo.Point".into()
+            ]))
+        );
+        assert_eq!(model.find_class("Inconnue"), Err(NameError::Unknown));
+        assert_eq!(model.class_id("Point"), None);
+    }
+
+    /// Scenario "Nom ambigu" (`metamodel`), and "Deux classes de même nom" (`qualified-names`).
+    #[test]
+    fn an_ambiguous_name_is_an_error_on_its_key() {
+        let compiled = compile(&two_points("Point"), &[]);
+        let expected = ModelError::AmbiguousName {
+            name: "Point".into(),
+            candidates: vec!["dessin.Point".into(), "geo.Point".into()],
+        };
+        assert_eq!(errors_of(&compiled), [&expected]);
+        assert_eq!(compiled.errors[0].key, Some("type"));
+        assert!(matches!(
+            compiled.errors[0].site,
+            Site::Feature {
+                list: FeatureList::References,
+                index: 0,
+                ..
+            }
+        ));
+        let message = expected.to_string();
+        for part in ["`Point`", "`dessin.Point`", "`geo.Point`"] {
+            assert!(message.contains(part), "{message}");
+        }
+
+        // A super class, then the type of an attribute and the base type of a data type.
+        let super_class = package(
+            r#"{ "name": "p", "packages": [
+                { "name": "a", "classes": [ { "name": "X" } ],
+                  "enums": [ { "name": "E", "literals": [ { "name": "L" } ] } ],
+                  "dataTypes": [ { "name": "Texte", "baseType": "String" } ] },
+                { "name": "b", "classes": [ { "name": "X" } ],
+                  "enums": [ { "name": "E", "literals": [ { "name": "L" } ] } ],
+                  "dataTypes": [ { "name": "Texte", "baseType": "String" } ] } ],
+              "classes": [ { "name": "Y", "superClass": "X",
+                  "attributes": [ { "name": "e", "type": "E" }, { "name": "t", "type": "b.Texte" } ] } ],
+              "dataTypes": [ { "name": "Code", "baseType": "Texte" } ] }"#,
+        );
+        let compiled = compile(&[super_class], &[]);
+        let found: Vec<(Option<&str>, &ModelError)> = compiled
+            .errors
+            .iter()
+            .map(|error| (error.key, &error.error))
+            .collect();
+        let ambiguous = |name: &str, candidates: [&str; 2]| ModelError::AmbiguousName {
+            name: name.into(),
+            candidates: candidates.map(String::from).to_vec(),
+        };
+        assert_eq!(
+            found,
+            [
+                (
+                    Some("baseType"),
+                    &ambiguous("Texte", ["p.a.Texte", "p.b.Texte"])
+                ),
+                (Some("superClass"), &ambiguous("X", ["p.a.X", "p.b.X"])),
+                (Some("type"), &ambiguous("E", ["p.a.E", "p.b.E"])),
+            ]
+        );
+        // The qualified type resolves.
+        let model = &compiled.model;
+        let y = model.class(model.class_id("Y").expect("Y"));
+        assert_eq!(names(y), ["t"]);
+        assert_eq!(
+            model.find_enum("E"),
+            Err(NameError::Ambiguous(vec!["p.a.E".into(), "p.b.E".into()]))
+        );
+        let b_e = model.find_enum("b.E").expect("b.E");
+        assert_eq!(model.enum_full_name(b_e), "p.b.E");
+        assert_eq!(model.enum_name(b_e), "b.E");
+    }
+
+    /// Scenario "Type de donnée nommé comme un type de base".
+    #[test]
+    fn a_data_type_named_like_a_base_type() {
+        let annuaire = package(
+            r#"{ "name": "annuaire",
+                "dataTypes": [ { "name": "String", "baseType": "String", "maxLength": 3 } ],
+                "classes": [ { "name": "Personne", "attributes": [
+                    { "name": "nom", "type": "String" },
+                    { "name": "code", "type": "annuaire.String" } ] } ] }"#,
+        );
+        let model = Model::compile(&[annuaire]).expect("compile");
+        let person = model.class(model.class_id("Personne").expect("Personne"));
+        let nom = model.attribute(person.attribute("nom").expect("nom"));
+        assert_eq!(
+            (nom.attr_type(), nom.facets().is_none()),
+            (AttrType::String, true)
+        );
+        let code = model.attribute(person.attribute("code").expect("code"));
+        assert_eq!(code.facets().and_then(|f| f.max_length()), Some(3));
+    }
+
+    /// Scenario "Packages imbriqués" (`qualified-names`).
+    #[test]
+    fn nested_packages_make_the_full_name() {
+        let rh = package(
+            r#"{ "name": "rh", "packages": [ { "name": "paie", "classes": [
+                { "name": "Bulletin" } ] } ],
+              "classes": [ { "name": "Salarie", "references": [
+                { "name": "bulletins", "type": "paie.Bulletin", "upperBound": -1 } ] } ] }"#,
+        );
+        let model = Model::compile(&[rh]).expect("compile");
+        let bulletin = model.find_class("rh.paie.Bulletin").expect("Bulletin");
+        assert_eq!(model.full_name(bulletin), "rh.paie.Bulletin");
+        assert_eq!(model.class_name(bulletin), "Bulletin");
+        assert_eq!(model.find_class("paie.Bulletin"), Ok(bulletin));
     }
 
     /// Scenario "Attribut qui redéclare un attribut hérité".
@@ -2175,14 +2732,12 @@ mod tests {
         assert_eq!(error.location, "condition");
         let text = error.to_string();
         assert!(text.contains("upperBond"), "{text}");
-        let named = crate::metamodel::NamedModelFile::new(
-            "a.model.json",
-            format!(
-                r#"{{ "formatVersion": "0.7", "packages": [ {} ] }}"#,
-                bounded(&BOUNDS.replace("upperBound\"", "upperBond\""), "")
-            ),
+        let text = format!(
+            r#"{{ "formatVersion": "0.8", "packages": [ {} ] }}"#,
+            bounded(&BOUNDS.replace("upperBound\"", "upperBond\""), "")
         );
-        let errors = Model::load(&[named]).expect_err("upperBond");
+        let errors =
+            Model::load_texts("a.model.json", &[("a.model.json", &text)]).expect_err("upperBond");
         assert_eq!(errors.len(), 1, "{errors:?}");
         let message = errors[0].to_string();
         for part in ["a.model.json", "Feature", "bornes", "upperBond"] {
@@ -2229,7 +2784,7 @@ mod tests {
             r#""name": "bornes", "feature": "lowerBound","#,
         );
         let json = format!(
-            r#"{{ "formatVersion": "0.7", "packages": [ {} ] }}"#,
+            r#"{{ "formatVersion": "0.8", "packages": [ {} ] }}"#,
             bounded(&constraint, "")
         );
         let error = ModelFile::parse(&json).expect_err("feature");
@@ -2578,12 +3133,13 @@ mod tests {
             r#"{ "name": "a", "classes": [ { "name": "Point",
                 "attributes": [ { "name": "x", "type": "Int" } ] } ] }"#,
         );
-        let second = package(r#"{ "name": "b", "classes": [ { "name": "Point" } ] }"#);
+        // The same package in a second file: the same full name.
+        let second = package(r#"{ "name": "a", "classes": [ { "name": "Point" } ] }"#);
         let compiled = compile(&[first, second], &[]);
         assert_eq!(
             errors_of(&compiled),
             [&ModelError::DuplicateClass {
-                name: "Point".into()
+                name: "a.Point".into()
             }]
         );
         assert_eq!(

@@ -839,8 +839,12 @@ mod tests {
     #[test]
     fn keys_of_the_model_schema() {
         let model = schema("model.schema.json");
-        assert_eq!(keys(&model), ["formatVersion", "packages"]);
+        assert_eq!(keys(&model), ["formatVersion", "imports", "packages"]);
         assert_eq!(model["required"], serde_json::json!(["formatVersion"]));
+        let import = &model["definitions"]["ImportDef"];
+        assert_eq!(keys(import), ["model"]);
+        assert_eq!(import["required"], serde_json::json!(["model"]));
+        assert_eq!(import["additionalProperties"], false);
     }
 
     /// Scenario "Clé `containment`": an optional boolean of a reference; no `refersTo` key for

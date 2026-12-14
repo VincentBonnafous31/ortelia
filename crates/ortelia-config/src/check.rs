@@ -8,7 +8,7 @@ use ortelia_model::builder::{DataPath, PathSegment};
 use ortelia_model::condition::CheckedCondition;
 use ortelia_model::fragment::Shape;
 use ortelia_model::metamodel::builtin::problems_model;
-use ortelia_model::metamodel::{AttrType, BuiltinModel, ClassId, Model, RefId};
+use ortelia_model::metamodel::{AttrType, BuiltinModel, ClassId, Model, NameError, RefId};
 use ortelia_model::validation::Feature;
 
 use crate::app::{
@@ -621,13 +621,11 @@ impl AppFile {
             &mut warnings,
         );
 
-        let root = match model.class_id(&self.model.root) {
-            None => {
-                errors.push(ConfigError::UnknownRoot {
-                    class: self.model.root.clone(),
-                });
-                None
-            }
+        let unknown_root = || ConfigError::UnknownRoot {
+            class: self.model.root.clone(),
+        };
+        let root = match find_class(model, &self.model.root, &mut errors, unknown_root) {
+            None => None,
             Some(class) if model.class(class).is_abstract() => {
                 errors.push(ConfigError::AbstractRoot {
                     class: self.model.root.clone(),
@@ -1142,16 +1140,20 @@ fn check_view(
                     set,
                 }),
                 // An abstract class is accepted: the objects shown will have a concrete subclass.
-                Some(name) => match model.class_id(name) {
-                    Some(class) => Ok(CheckedView::Form {
+                Some(name) => match model.find_class(name) {
+                    Ok(class) => Ok(CheckedView::Form {
                         id,
                         class: Some(class),
                         banner,
                         set,
                     }),
-                    None => Err(ConfigError::UnknownFormClass {
+                    Err(NameError::Unknown) => Err(ConfigError::UnknownFormClass {
                         view: id,
                         class: name.clone(),
+                    }),
+                    Err(NameError::Ambiguous(candidates)) => Err(ConfigError::AmbiguousClass {
+                        class: name.clone(),
+                        candidates,
                     }),
                 },
             }
@@ -1355,10 +1357,10 @@ fn check_presentations(
     } = scope;
     let mut presentations = HashMap::new();
     for def in defs {
-        let Some(class) = model.class_id(&def.class) else {
-            errors.push(ConfigError::UnknownPresentationClass {
-                class: def.class.clone(),
-            });
+        let unknown = || ConfigError::UnknownPresentationClass {
+            class: def.class.clone(),
+        };
+        let Some(class) = find_class(model, &def.class, errors, unknown) else {
             continue;
         };
         let table = def
@@ -1736,14 +1738,11 @@ fn check_action_kind(
 ) -> Option<CheckedActionKind> {
     let action = def.id();
     let class_id = |name: &str, errors: &mut Vec<ConfigError>| {
-        let class = model.class_id(name);
-        if class.is_none() {
-            errors.push(ConfigError::UnknownActionClass {
-                action: action.to_owned(),
-                class: name.to_owned(),
-            });
-        }
-        class
+        let unknown = || ConfigError::UnknownActionClass {
+            action: action.to_owned(),
+            class: name.to_owned(),
+        };
+        find_class(model, name, errors, unknown)
     };
     // The index of the source named by an action on a source; `Some(None)` without a name. When
     // the application is checked, its sources are those of `sources`, in the same order.
@@ -2097,6 +2096,31 @@ fn table_accepts(
         | CheckedActionKind::Quit => true,
         CheckedActionKind::Delete { class: Some(class) } => {
             model.is_subclass_of(class, table.class) || model.is_subclass_of(table.class, class)
+        }
+    }
+}
+
+/// Finds the class named `name` in a key of `app.json`, by the rule of qualified names (see
+/// [`ortelia_model::naming`]). An unknown name records the error `unknown()` (that of the key);
+/// an ambiguous one, [`ConfigError::AmbiguousClass`] with the full names of the classes it fits.
+pub(crate) fn find_class(
+    model: &Model,
+    name: &str,
+    errors: &mut Vec<ConfigError>,
+    unknown: impl FnOnce() -> ConfigError,
+) -> Option<ClassId> {
+    match model.find_class(name) {
+        Ok(class) => Some(class),
+        Err(NameError::Unknown) => {
+            errors.push(unknown());
+            None
+        }
+        Err(NameError::Ambiguous(candidates)) => {
+            errors.push(ConfigError::AmbiguousClass {
+                class: name.to_owned(),
+                candidates,
+            });
+            None
         }
     }
 }

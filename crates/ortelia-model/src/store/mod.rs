@@ -31,7 +31,7 @@ pub use links::{Designations, Referrers};
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use crate::message::{ToUserMessage, UserMessage, internal_message};
 use crate::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
@@ -221,6 +221,10 @@ pub struct Store {
     /// and elements of lists), kept up to date by every write: a transaction resolves again only
     /// when it is not zero.
     unresolved: usize,
+    /// The names of the objects that the links can designate, built at the first call of
+    /// [`Store::designations`] and forgotten by every change of the objects (like a
+    /// `std::sync::OnceLock`: set once, readable from several threads).
+    designations: OnceLock<Designations>,
 }
 
 impl Store {
@@ -252,6 +256,7 @@ impl Store {
             strings: StringArena::new(),
             root: None,
             unresolved: 0,
+            designations: OnceLock::new(),
         }
     }
 
@@ -261,6 +266,7 @@ impl Store {
 
     /// Creates the root object.
     pub(crate) fn create_root(&mut self, class: ClassId) -> Result<ObjectId, StoreError> {
+        self.names_changed();
         if self.root.is_some() {
             return Err(StoreError::RootAlreadyExists);
         }
@@ -287,6 +293,7 @@ impl Store {
         position: Position,
         class: ClassId,
     ) -> Result<ObjectId, StoreError> {
+        self.names_changed();
         let slot_index = self.ref_slot(self.entry(parent).class, reference);
         check_class(
             &self.model,
@@ -488,6 +495,10 @@ impl Store {
         attr: AttrId,
         value: Value<'_>,
     ) -> Result<(), StoreError> {
+        // Only an identifier is part of a name, its own or that of the objects it contains.
+        if self.model.attribute(attr).is_identifier() {
+            self.names_changed();
+        }
         let class = self.entry(obj).class;
         check_owner(&self.model, class, attr.owner());
         check_value(&self.model, attr, &value)?;
@@ -514,6 +525,7 @@ impl Store {
     /// If the object does not exist, or is the root: the [`Document`](crate::Document) refuses
     /// the root before calling.
     pub(crate) fn delete(&mut self, obj: ObjectId) -> (ObjectId, RefId, usize) {
+        self.names_changed();
         self.unlink_deleted(&[obj]);
         // Remove the object from its container.
         let (parent, reference) = self.entry(obj).container.expect("cannot delete the root");
@@ -552,6 +564,7 @@ impl Store {
         &mut self,
         objs: &[ObjectId],
     ) -> Vec<(ObjectId, ObjectId, RefId, usize)> {
+        self.names_changed();
         let batch: HashSet<ObjectId> = objs.iter().copied().collect();
         // The objects to remove from their containers: those without an ancestor in the batch,
         // each once, in the order of `objs`.

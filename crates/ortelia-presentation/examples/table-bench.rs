@@ -203,9 +203,7 @@ fn timed_problems(path: &Path) -> Result<Step, Vec<String>> {
             *value = serde_json::Value::from(folder.join(file).to_string_lossy().into_owned());
         }
     };
-    for file in app["model"]["files"].as_array_mut().into_iter().flatten() {
-        absolute(file);
-    }
+    absolute(&mut app["model"]["file"]);
     for key in ["sources", "icons"] {
         for entry in app[key].as_array_mut().into_iter().flatten() {
             absolute(&mut entry["file"]);

@@ -8,7 +8,7 @@ use std::fs;
 
 use ortelia_model::analysis;
 use ortelia_model::metamodel::{Model, ModelFile};
-use ortelia_model::store::LinkRef;
+use ortelia_model::store::{LinkRef, Position};
 use ortelia_model::validation::{Feature, Problem, ProblemKind, validate};
 
 use super::*;
@@ -17,8 +17,8 @@ use super::*;
 /// source, of target `/model`, is the text `data` (`model.json`), and whose second one, in
 /// read-only mode, the base types of the editor.
 fn model_app_with(data: &str) -> TempDir {
-    let app = r#"{ "formatVersion": "0.23", "id": "models", "name": "Models", "languages": ["en"],
-        "model": { "files": ["ortelia:metamodel", "editor.model.json"], "root": "Workspace" },
+    let app = r#"{ "formatVersion": "0.24", "id": "models", "name": "Models", "languages": ["en"],
+        "model": { "file": "editor.model.json", "root": "Workspace" },
         "sources": [
             { "_type_": "File", "id": "model", "format": "json", "file": "model.json", "target": "/model" },
             { "_type_": "File", "id": "base", "format": "json", "file": "base-types.json",
@@ -67,7 +67,7 @@ fn directory_model_as_data() {
     let store = context.document().store();
     let root = child(store, context.document().root(), "model");
     assert_eq!(class_name(store, root), "Model");
-    assert_eq!(text(store, root, "formatVersion"), "0.7");
+    assert_eq!(text(store, root, "formatVersion"), "0.8");
     let package = child(store, root, "packages");
     assert_eq!(text(store, package, "name"), "annuaire");
     let classes = children(store, package, "classes");
@@ -126,6 +126,40 @@ fn examples_converted_back_to_model_files() {
     }
 }
 
+/// The two implementations of the rule of names agree (design D3): on the three examples read
+/// as data, the full name of each object `Class` in the store is the one the compiled model
+/// gives to its class.
+#[test]
+fn full_names_of_the_store_and_of_the_compilation_agree() {
+    let _lock = lock();
+    for example_file in [
+        "annuaire/annuaire.model.json",
+        "reseau-meteo/reseau.model.json",
+        "model-editor/metamodel.model.json",
+    ] {
+        let dir = model_app(example_file);
+        let context = open_cleanly(&dir);
+        let store = context.document().store();
+        let found = analysis::analyze(store);
+        let compiled = found.model.as_ref().expect("model");
+        let class_class = store.model().class_id("Class").expect("Class");
+        let mut count = 0;
+        for obj in store.descendants(context.document().root()) {
+            if store.class_of(obj) != class_class {
+                continue;
+            }
+            let class = found.class_of_object(obj).expect("compiled class");
+            assert_eq!(
+                store.full_name(obj),
+                Some(compiled.full_name(class)),
+                "{example_file}"
+            );
+            count += 1;
+        }
+        assert_eq!(count, compiled.classes().len(), "{example_file}");
+    }
+}
+
 /// Scenario "Annuaire sans modèle": no model of Ortelia in its document.
 #[test]
 fn directory_holds_no_model() {
@@ -169,6 +203,86 @@ fn round_trip_of_the_three_examples() {
         let second = fs::read_to_string(&second).expect("read");
         assert_eq!(second, first, "{example_file}");
     }
+}
+
+/// Scenario "Fichiers des exemples inchangés" (`qualified-names`): the model files of the
+/// examples, read as data then written, hold the same keys and values, names included (their
+/// layout is not that of Ortelia); the data of the directory, in the form of Ortelia, is
+/// written back byte for byte.
+#[test]
+fn example_files_unchanged() {
+    let _lock = lock();
+    for example_file in [
+        "annuaire/annuaire.model.json",
+        "reseau-meteo/reseau.model.json",
+        "model-editor/metamodel.model.json",
+    ] {
+        let dir = model_app(example_file);
+        let rewritten = dir.path().join("rewritten.json");
+        open_cleanly(&dir)
+            .write_source(0, &rewritten)
+            .unwrap_or_else(|e| panic!("{example_file}: {e}"));
+        let written = fs::read_to_string(&rewritten).expect("read");
+        let json = |text: &str| serde_json::from_str::<serde_json::Value>(text).expect("JSON");
+        assert_eq!(
+            json(&written),
+            json(&example(example_file)),
+            "{example_file}"
+        );
+    }
+    let dir = directory_app(Some(&example("annuaire/personnes.json")));
+    let rewritten = dir.path().join("rewritten.json");
+    open(&dir).write_source(0, &rewritten).expect("write");
+    let written = fs::read_to_string(&rewritten).expect("read");
+    assert_eq!(written, example("annuaire/personnes.json"));
+}
+
+/// Scenario "Cible qui reçoit un homonyme" (`object-references`): a package `rh` with a class
+/// `Personne` added to the model, the reference `personnes` of `Annuaire` is written
+/// `annuaire.Personne`, and the file compiles.
+#[test]
+fn a_target_that_receives_a_homonym() {
+    let _lock = lock();
+    let dir = model_app("annuaire/annuaire.model.json");
+    let mut context = open_cleanly(&dir);
+    let store = context.document().store();
+    let model = store.model().clone();
+    let id = |name: &str| model.class_id(name).expect(name);
+    let reference = |class: &str, name: &str| model.class(id(class)).reference(name).expect(name);
+    let name = |class: &str| model.class(id(class)).attribute("name").expect("name");
+    let root = child(store, context.document().root(), "model");
+    {
+        let mut edit = context.document_mut().edit();
+        let rh = edit
+            .create_child(
+                root,
+                reference("Model", "packages"),
+                Position::End,
+                id("Package"),
+            )
+            .expect("package");
+        edit.set(rh, name("Package"), Value::Str("rh"))
+            .expect("name");
+        let personne = edit
+            .create_child(
+                rh,
+                reference("Package", "classes"),
+                Position::End,
+                id("Class"),
+            )
+            .expect("class");
+        edit.set(personne, name("Class"), Value::Str("Personne"))
+            .expect("name");
+    }
+    // The reference stays linked to its target: no problem.
+    assert!(validate(context.document().store()).is_empty());
+    let rewritten = dir.path().join("rewritten.json");
+    context.write_source(0, &rewritten).expect("write");
+    let text = fs::read_to_string(&rewritten).expect("read");
+    assert!(text.contains(r#""type": "annuaire.Personne""#), "{text}");
+    // The other references keep their simple names.
+    assert!(text.contains(r#""type": "Annuaire""#), "{text}");
+    Model::compile(&[model_file(&text)]).unwrap_or_else(|e| panic!("{e:?}"));
 }
 
 /// The single link of the reference `reference` of `obj`.
@@ -293,9 +407,10 @@ fn identifier_not_found() {
     );
 }
 
-/// Scenario "Identifiant ambigu".
+/// Scenarios "Nom complet exact" (`object-references`), "Nom complet exact prioritaire"
+/// (`qualified-names`) and "Type de donnée nommé comme un type de base" (`validation`).
 #[test]
-fn ambiguous_identifier() {
+fn exact_full_name() {
     let _lock = lock();
     let data = example("annuaire/annuaire.model.json").replacen(
         r#""dataTypes": ["#,
@@ -303,19 +418,142 @@ fn ambiguous_identifier() {
         1,
     );
     let dir = model_app_with(&data);
-    let context = open(&dir);
+    let context = open_cleanly(&dir);
     let nom = attribute_of(&context, "Personne", "nom");
     let store = context.document().store();
-    assert_eq!(
-        link(store, nom, "type"),
-        Some(LinkRef::Unresolved("String"))
+    let string = named(
+        store,
+        child(store, context.document().root(), "baseTypes"),
+        "BaseType",
+        "String",
     );
-    // The two types named `String` carry the same identifier.
-    let duplicates = validate(store)
-        .iter()
+    assert_eq!(link(store, nom, "type"), Some(LinkRef::Object(string)));
+    assert_eq!(store.full_name(string).as_deref(), Some("String"));
+    let data_type = named(store, context.document().root(), "DataType", "String");
+    assert_eq!(
+        store.full_name(data_type).as_deref(),
+        Some("annuaire.String")
+    );
+}
+
+/// Scenarios "Classe dans un package" and "Contenant sans identifiant" (`qualified-names`).
+#[test]
+fn full_names_of_the_objects() {
+    let _lock = lock();
+    let dir = model_app("annuaire/annuaire.model.json");
+    let context = open_cleanly(&dir);
+    let store = context.document().store();
+    let personne = named(store, context.document().root(), "Class", "Personne");
+    assert_eq!(
+        store.full_name(personne).as_deref(),
+        Some("annuaire.Personne")
+    );
+    let nom = attribute_of(&context, "Personne", "nom");
+    assert_eq!(
+        store.full_name(nom).as_deref(),
+        Some("annuaire.Personne.nom")
+    );
+    let string = named(store, context.document().root(), "BaseType", "String");
+    assert_eq!(store.full_name(string).as_deref(), Some("String"));
+}
+
+/// The model of the directory with a second package `rh` that declares a class `Personne`.
+fn with_rh_personne() -> String {
+    example("annuaire/annuaire.model.json").replacen(
+        r#""packages": ["#,
+        r#""packages": [ { "name": "rh", "classes": [ { "name": "Personne" } ] },"#,
+        1,
+    )
+}
+
+/// Scenario "Identifiant ambigu".
+#[test]
+fn ambiguous_identifier() {
+    let _lock = lock();
+    let dir = model_app_with(&with_rh_personne());
+    let context = open(&dir);
+    let store = context.document().store();
+    let annuaire = named(store, context.document().root(), "Class", "Annuaire");
+    let personnes = child(store, annuaire, "references");
+    assert_eq!(
+        link(store, personnes, "type"),
+        Some(LinkRef::Unresolved("Personne"))
+    );
+    // Two classes of a same name in two packages are no duplicate; the reference is reported
+    // as ambiguous, with the full names of the two classes (scenario "Nom ambigu",
+    // `validation`).
+    let r#type = store
+        .model()
+        .class(store.class_of(personnes))
+        .reference("type")
+        .expect("type");
+    assert_eq!(
+        validate(store),
+        [Problem {
+            object: personnes,
+            feature: Some(Feature::Reference(r#type)),
+            severity: ortelia_model::validation::Severity::Error,
+            position: 0,
+            kind: ProblemKind::AmbiguousReference {
+                target: "Class".into(),
+                identifier: "Personne".into(),
+                candidates: vec!["annuaire.Personne".into(), "rh.Personne".into()],
+            }
+        }]
+    );
+    // A qualified name resolves.
+    let qualified =
+        with_rh_personne().replacen(r#""type": "Personne""#, r#""type": "annuaire.Personne""#, 1);
+    let dir = model_app_with(&qualified);
+    let context = open_cleanly(&dir);
+    let store = context.document().store();
+    let root = context.document().root();
+    let annuaire = named(store, root, "Class", "Annuaire");
+    let personnes = child(store, annuaire, "references");
+    let target = store
+        .descendants(root)
+        .into_iter()
+        .find(|&obj| store.full_name(obj).as_deref() == Some("annuaire.Personne"))
+        .expect("annuaire.Personne");
+    assert_eq!(
+        link(store, personnes, "type"),
+        Some(LinkRef::Object(target))
+    );
+}
+
+/// Scenarios "Deux types de donnée de même nom dans un package" and "Littéraux de même nom dans
+/// deux énumérés" (`validation`, "Identifiant en double").
+#[test]
+fn duplicates_by_full_name() {
+    let _lock = lock();
+    let data = example("annuaire/annuaire.model.json").replacen(
+        r#""dataTypes": ["#,
+        r#""dataTypes": [ { "name": "Code", "baseType": "String" },
+                          { "name": "Code", "baseType": "String" },"#,
+        1,
+    );
+    let dir = model_app_with(&data);
+    let context = open(&dir);
+    let store = context.document().store();
+    let duplicates: Vec<_> = validate(store)
+        .into_iter()
         .filter(|p| p.kind == ProblemKind::DuplicateIdentifier)
-        .count();
-    assert_eq!(duplicates, 2);
+        .collect();
+    assert_eq!(duplicates.len(), 2);
+    let codes: Vec<_> = duplicates.iter().map(|p| p.object).collect();
+    assert!(
+        codes
+            .iter()
+            .all(|&obj| store.full_name(obj).as_deref() == Some("annuaire.Code"))
+    );
+    // A literal `AUTRE` in two enums: no problem.
+    let literals = example("annuaire/annuaire.model.json").replacen(
+        r#""enums": ["#,
+        r#""enums": [ { "name": "A", "literals": [ { "name": "AUTRE" } ] },
+                      { "name": "B", "literals": [ { "name": "AUTRE" } ] },"#,
+        1,
+    );
+    open_cleanly(&model_app_with(&literals));
 }
 
 /// Scenario "Super-classe écrite" (`data-saving`): `"superClass": "Feature"` after the key

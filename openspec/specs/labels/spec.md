@@ -14,7 +14,7 @@ Donner aux éléments affichés d'une application (classes, attributs, littérau
 - **THEN** les langues sont `fr` puis `en`, et la clé `Personne.nom` a pour texte `Nom` en français et `Last name` en anglais
 
 ### Requirement: Forme des clés
-Une clé SHALL désigner une classe (`Personne`), un attribut d'une classe (`Personne.nom`) ou un littéral d'un énuméré (`SituationFamiliale.MARIE`). Une clé citée par un formulaire, comme titre de groupe, texte fixe ou libellé d'un champ, citée comme titre de la fenêtre, comme libellé d'une action ou comme libellé d'un menu, SHALL pouvoir être libre, sans rien désigner du modèle (`Personne.identite`, `annuaire.titre`, `action.ajouter-personne`, `menu.fichier`).
+Une clé SHALL désigner une classe (`Personne`), un attribut d'une classe (`Personne.nom`) ou un littéral d'un énuméré (`SituationFamiliale.MARIE`). Le nom de la classe ou de l'énuméré se résout par la règle des noms qualifiés (voir `qualified-names`) : `rh.Personne` et `rh.Personne.nom` désignent la classe `Personne` du package `rh` et son attribut. Une clé citée par un formulaire, comme titre de groupe, texte fixe ou libellé d'un champ, citée comme titre de la fenêtre, comme libellé d'une action ou comme libellé d'un menu, SHALL pouvoir être libre, sans rien désigner du modèle (`Personne.identite`, `annuaire.titre`, `action.ajouter-personne`, `menu.fichier`).
 
 #### Scenario: Libellé d'un littéral
 - **WHEN** le groupe `fr` contient la clé `SituationFamiliale.MARIE` de texte `Marié(e)`
@@ -35,6 +35,10 @@ Une clé SHALL désigner une classe (`Personne`), un attribut d'une classe (`Per
 #### Scenario: Clé libre d'un menu
 - **WHEN** le groupe `en` de l'éditeur de modèles contient la clé `menu.fichier` de texte `File`, citée comme libellé d'un menu de la barre
 - **THEN** le menu a pour texte anglais `File`
+
+#### Scenario: Clé qualifiée
+- **WHEN** le modèle a les classes `annuaire.Personne` et `rh.Personne`, et que le groupe `fr` contient les clés `rh.Personne` de texte `Salarié` et `rh.Personne.nom` de texte `Nom du salarié`
+- **THEN** le libellé français de la classe `Personne` du package `rh` est `Salarié`, et celui de son attribut `nom` est `Nom du salarié`
 
 ### Requirement: Langue courante
 Les libellés SHALL être cherchés dans la langue courante de l'application (voir `ui-language`), et dans elle seule.
@@ -232,3 +236,10 @@ Le libellé d'une source absent de la langue courante SHALL produire l'avertisse
 #### Scenario: Libellé de la source manquant
 - **WHEN** l'éditeur de modèles, dont la clé `source.modele` manque en français, est modifié, puis qu'on choisit Nouveau modèle
 - **THEN** il y a un avertissement de libellé manquant qui cite `source.modele` et `fr`, et la boîte nomme la source `#source.modele#`
+
+### Requirement: Clé ambiguë
+Au lancement, une clé de `labels` dont le nom de classe ou d'énuméré est ambigu SHALL produire un avertissement qui cite la clé, la langue et les noms complets qui conviennent, sans empêcher l'ouverture. Une clé ambiguë ne donne de libellé à aucun objet.
+
+#### Scenario: Clé d'une classe homonyme
+- **WHEN** le modèle a les classes `annuaire.Personne` et `rh.Personne`, et que le groupe `fr` contient la clé `Personne.nom`
+- **THEN** l'application s'ouvre, avec un avertissement qui cite `Personne.nom`, `fr`, `annuaire.Personne` et `rh.Personne`

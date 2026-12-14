@@ -7,14 +7,14 @@ Lire la définition d'une application, `app.json`, et la vérifier contre son mo
 ## Requirements
 
 ### Requirement: Contenu de `app.json`
-Le système SHALL lire un fichier `app.json` au format 0.18, qui contient : `formatVersion`, `id` (identifiant de l'application), `name` (son nom), `languages`, `labels` (optionnel), `icons` (optionnel, voir `icons`), `model` (liste des fichiers de modèle, `files`, et classe de la racine, `root`), `sources`, `channels` (optionnel), `actions` (optionnel), `presentations` (optionnel), `window`. Une source est polymorphe par `_type_` (voir « Genre d'une source ») ; une source `File` a un identifiant (`id`), un format (`json`), un fichier facultatif (`file`), une cible (`target`), une clé de libellé facultative (`label`) et, en option, la lecture seule (`readOnly`, voir « Source en lecture seule déclarée »). Les chemins de fichiers sont relatifs au dossier de `app.json`.
+Le système SHALL lire un fichier `app.json` au format 0.24, qui contient : `formatVersion`, `id` (identifiant de l'application), `name` (son nom), `languages`, `labels` (optionnel), `icons` (optionnel, voir `icons`), `model` (fichier du modèle racine, `file`, et classe de la racine, `root`), `sources`, `channels` (optionnel), `actions` (optionnel), `presentations` (optionnel), `window`. Une source est polymorphe par `_type_` (voir « Genre d'une source ») ; une source `File` a un identifiant (`id`), un format (`json`), un fichier facultatif (`file`), une cible (`target`), une clé de libellé facultative (`label`) et, en option, la lecture seule (`readOnly`, voir « Source en lecture seule déclarée »). Les chemins de fichiers sont relatifs au dossier de `app.json` ; les autres fichiers de modèle sont atteints par les imports du modèle racine (voir `model-imports`).
 
 #### Scenario: Application de l'annuaire
 - **WHEN** le système lit `examples/annuaire/app.json`
 - **THEN** il obtient :
   - l'identifiant `annuaire`, les langues `fr` et `en` ;
   - les icônes `annuaire` et `personne` ;
-  - le fichier de modèle `annuaire.model.json` et la racine `Racine` ;
+  - le fichier du modèle racine `annuaire.model.json` et la racine `Racine` ;
   - une source `personnes` de genre `File`, au format `json`, de fichier `personnes.json` et de cible `/annuaire/personnes`, qui n'est pas en lecture seule ;
   - le canal `personne` ;
   - l'action `ajouter-personne`, de genre `Create`, de libellé `action.ajouter-personne`, qui crée une `Personne` dans la référence `personnes` de `Annuaire`, de raccourci `Ctrl+N`, puis l'action `supprimer-personne`, de genre `Delete`, de libellé `action.supprimer-personne`, pour la classe `Personne`, de raccourci `Delete` ;
@@ -30,6 +30,10 @@ Le système SHALL lire un fichier `app.json` au format 0.18, qui contient : `for
 #### Scenario: Source sans fichier
 - **WHEN** une source `File` n'a pas de clé `file`
 - **THEN** la vérification réussit, et la source n'a pas de fichier
+
+#### Scenario: Liste de fichiers de modèle refusée
+- **WHEN** `app.json` déclare `"model": { "files": ["annuaire.model.json"], "root": "Racine" }`
+- **THEN** la lecture échoue avec une erreur qui cite la clé `files`
 
 ### Requirement: Fichier `app.json` mal formé refusé
 Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auquel il manque une clé obligatoire, ou dont une valeur n'a pas le type attendu MUST être refusé, avec une erreur qui cite la clé quand il y en a une, la ligne et la colonne. Un format de source autre que `json` MUST être refusé. La clé `$schema` est une clé inconnue comme une autre.
@@ -51,11 +55,11 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.23`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.24`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.22"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.22` et `0.23`
+- **WHEN** `app.json` déclare `"formatVersion": "0.23"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.23` et `0.24`
 
 ### Requirement: Racine vérifiée contre le modèle
 La classe désignée par `model.root` MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
@@ -1124,19 +1128,23 @@ Le `chooser` d'un descripteur SHALL nommer un sélecteur déclaré. Un sélecteu
 - **THEN** la vérification échoue avec une erreur qui cite `Class`, `superClass` et `attribut`
 
 ### Requirement: Modèle intégré cité par son nom réservé
-Une entrée de `model.files` qui commence par `ortelia:` SHALL désigner un modèle intégré à Ortelia, et non un fichier : `ortelia:metamodel` désigne le métamodèle intégré (voir `metamodel`, « Métamodèle intégré à Ortelia »). Un nom réservé inconnu MUST faire échouer l'ouverture avec une erreur qui le cite. Le format de `app.json` ne change pas.
+Un `model.file` qui commence par `ortelia:` SHALL désigner un modèle intégré à Ortelia, et non un fichier : `ortelia:metamodel` désigne le métamodèle intégré (voir `metamodel`, « Métamodèle intégré à Ortelia »). Un nom réservé inconnu MUST faire échouer l'ouverture avec une erreur qui le cite. Un fichier de modèle importe un modèle intégré de la même façon (voir `model-imports`).
 
 #### Scenario: Métamodèle cité par son nom réservé
-- **WHEN** une application déclare `"files": ["ortelia:metamodel", "editor.model.json"]`, et son dossier ne contient pas de fichier `ortelia:metamodel`
+- **WHEN** une application déclare `"file": "editor.model.json"`, qui importe `ortelia:metamodel`, et son dossier ne contient pas de fichier `ortelia:metamodel`
 - **THEN** l'application s'ouvre, et son modèle contient les classes du métamodèle et celles de `editor.model.json`
 
+#### Scenario: Métamodèle comme modèle racine
+- **WHEN** une application déclare `"file": "ortelia:metamodel"` et la racine `Model`
+- **THEN** l'application s'ouvre, et son modèle est le métamodèle intégré
+
 #### Scenario: Nom réservé inconnu
-- **WHEN** une application déclare `"files": ["ortelia:inconnu"]`
+- **WHEN** une application déclare `"file": "ortelia:inconnu"`
 - **THEN** l'ouverture échoue avec une erreur qui cite `ortelia:inconnu`
 
 #### Scenario: Métamodèle cité deux fois
-- **WHEN** une application déclare `"files": ["ortelia:metamodel", "ortelia:metamodel"]`
-- **THEN** l'ouverture échoue avec une erreur qui cite `ortelia:metamodel`
+- **WHEN** le modèle racine d'une application importe `ortelia:metamodel`, et le fichier qu'il importe aussi
+- **THEN** l'application s'ouvre, et le métamodèle n'est compilé qu'une fois
 
 ### Requirement: Document d'une table
 Le widget `Table` SHALL accepter une clé facultative `document`, qui MUST valoir `ortelia:problems`, le document des problèmes (voir `problems-view`). Sans cette clé, la table montre le document de l'application. Son chemin `data` est alors vérifié contre le modèle du document des problèmes, et MUST être `/problems`. Les widgets `Tree`, `Form` et `Empty`, et la vue, MUST NOT avoir de clé `document`.
@@ -1190,3 +1198,10 @@ Le widget `Tree` SHALL accepter une clé facultative `followSelection`, un bool�
 #### Scenario: Arbre sans la clé
 - **WHEN** le widget arbre de la vue `arbre` de l'annuaire ne déclare pas `followSelection`
 - **THEN** la lecture réussit, et l'arbre n'a pas de bouton de suivi
+
+### Requirement: Modèle racine introuvable
+Un `model.file` qui désigne un fichier absent ou illisible MUST faire échouer l'ouverture avec une erreur qui cite ce fichier.
+
+#### Scenario: Fichier du modèle racine absent
+- **WHEN** une application déclare `"file": "absent.model.json"`, qui n'existe pas
+- **THEN** l'ouverture échoue avec une erreur qui cite `absent.model.json`

@@ -349,8 +349,8 @@ fn network_errors(keys: Value) -> Vec<ConfigError> {
     for (key, value) in keys.as_object().expect("object") {
         action[key] = value.clone();
     }
-    let app = json!({ "formatVersion": "0.23", "id": "r", "name": "R", "languages": ["fr"],
-        "model": { "files": ["reseau.model.json"], "root": "Reseau" },
+    let app = json!({ "formatVersion": "0.24", "id": "r", "name": "R", "languages": ["fr"],
+        "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
             "widget": { "_type_": "Table", "data": "/stations" } } } });
@@ -382,8 +382,8 @@ fn abstract_class_created() {
                              "owner": "Station", "reference": "equipements",
                              "class": "Thermometre" });
     action["shortcut"] = json!("Insert");
-    let app = json!({ "formatVersion": "0.23", "id": "r", "name": "R", "languages": ["fr"],
-        "model": { "files": ["reseau.model.json"], "root": "Reseau" },
+    let app = json!({ "formatVersion": "0.24", "id": "r", "name": "R", "languages": ["fr"],
+        "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
             "widget": { "_type_": "Table", "data": "/stations" } } } });
@@ -1109,7 +1109,7 @@ fn menu_bar_of_the_editor() {
     else {
         panic!("{:?}", tree.context_menu)
     };
-    assert_eq!((label.as_str(), entries.len()), ("menu.nouveau", 9));
+    assert_eq!((label.as_str(), entries.len()), ("menu.nouveau", 10));
     assert_eq!(checked.actions[*delete].id, "supprimer");
 }
 

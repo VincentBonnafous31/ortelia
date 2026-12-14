@@ -1675,7 +1675,7 @@ fn resolution_suspended() {
 /// A model whose `Personne` declares default values for `contact` and `enfants`, and has the
 /// subclass `Employe`; a `Racine` contains them in `personnes`.
 fn defaults_model() -> Arc<Model> {
-    let text = r#"{ "formatVersion": "0.7", "packages": [ { "name": "p", "classes": [
+    let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
         { "name": "Racine", "references": [
             { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },
         { "name": "Personne", "attributes": [
@@ -1791,7 +1791,7 @@ fn reset_a_list() {
 /// A model whose root holds a single `Personne` with default values, and a single abstract
 /// `Chose`.
 fn reset_model() -> Arc<Model> {
-    let text = r#"{ "formatVersion": "0.7", "packages": [ { "name": "p", "classes": [
+    let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
         { "name": "Racine", "attributes": [
             { "name": "titre", "type": "String", "defaultValue": "Sans titre" } ],
           "references": [
@@ -1900,4 +1900,49 @@ fn reset_an_abstract_single_reference() {
     assert_eq!(head, None);
     assert!(!document.store().is_alive(old));
     assert!(document.store().children(root, chose).is_empty());
+}
+
+/// A deleted target whose identifier alone fits a homonym: the reference keeps its written
+/// form (`rh.Personne`), and is not resolved to the homonym (`p.Personne`).
+#[test]
+fn deleted_target_kept_by_its_written_form() {
+    use crate::test_support::Meta;
+    let mut meta = Meta::new();
+    let homonym = meta.class("Personne");
+    let n = meta.n.clone();
+    let root = meta.document.root();
+    let mut edit = meta.document.edit();
+    let rh = edit
+        .create_child(
+            root,
+            n.reference("Model", "packages"),
+            Position::End,
+            n.class("Package"),
+        )
+        .expect("package");
+    edit.set(rh, n.attr("Package", "name"), Value::Str("rh"))
+        .expect("name");
+    let target = edit
+        .create_child(
+            rh,
+            n.reference("Package", "classes"),
+            Position::End,
+            n.class("Class"),
+        )
+        .expect("class");
+    edit.set(target, n.attr("Class", "name"), Value::Str("Personne"))
+        .expect("name");
+    drop(edit);
+    let owner = meta.class("Service");
+    let reference = meta.reference(owner, None, None, Some(target));
+    meta.delete(target);
+    let type_ref = n.reference("Reference", "type");
+    assert_eq!(
+        meta.store().link(reference, type_ref),
+        Some(LinkRef::Unresolved("rh.Personne"))
+    );
+    assert_ne!(
+        meta.store().link(reference, type_ref),
+        Some(LinkRef::Object(homonym))
+    );
 }
