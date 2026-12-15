@@ -29,7 +29,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p",
 /// The application: the sources `types` (read-only if `read_only`), `items` and `config`.
 fn links_app(types: &str, items: &str, read_only: bool) -> TempDir {
     let app = format!(
-        r#"{{ "formatVersion": "0.25", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.26", "id": "test", "name": "Test", "languages": ["fr"],
              "model": {{ "file": "links.model.json", "root": "Root" }},
              "sources": [
                  {{ "_type_": "File", "id": "types", "format": "json", "file": "types.json", "target": "/types",
@@ -202,7 +202,7 @@ const GROUPS_MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": 
 /// The application of [`GROUPS_MODEL`]: the sources `groups` (the groups `p`, with a member
 /// `x`, and `q`) and `items` (an item that designates `x`).
 fn groups_app() -> TempDir {
-    let app = r#"{ "formatVersion": "0.25", "id": "test", "name": "Test", "languages": ["fr"],
+    let app = r#"{ "formatVersion": "0.26", "id": "test", "name": "Test", "languages": ["fr"],
          "model": { "file": "groups.model.json", "root": "Root" },
          "sources": [
              { "_type_": "File", "id": "groups", "format": "json", "file": "groups.json", "target": "/groups" },

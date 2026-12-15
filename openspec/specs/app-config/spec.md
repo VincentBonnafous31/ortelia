@@ -24,8 +24,8 @@ Le système SHALL lire un fichier `app.json` au format 0.24, qui contient : `for
     - puis le split horizontal `principal`, de poids `[65, 35]`, qui contient la vue `personnes`, dont le widget est une table de données `/annuaire/personnes`, qui envoie sur le canal `personne` et le reçoit, et dont le bandeau et le menu contextuel proposent `ajouter-personne` puis `supprimer-personne`, puis la vue `proprietes`, dont le widget est un formulaire de la classe `Personne`, avec son bandeau, qui reçoit ce canal.
 
 #### Scenario: Source hors du dossier de l'application
-- **WHEN** le système lit `examples/model-editor/app.json`, dont la source `modele` a pour fichier `../annuaire/annuaire.model.json`
-- **THEN** la source lit le fichier `examples/annuaire/annuaire.model.json`
+- **WHEN** dans une copie de `examples`, le système lit le `app.json` d'un dossier voisin de `annuaire`, dont la source `modele` a pour fichier `../annuaire/annuaire.model.json`
+- **THEN** la source lit le fichier `annuaire/annuaire.model.json` de la copie
 
 #### Scenario: Source sans fichier
 - **WHEN** une source `File` n'a pas de clé `file`
@@ -55,11 +55,11 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.25`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.26`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.24"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.24` et `0.25`
+- **WHEN** `app.json` déclare `"formatVersion": "0.25"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.25` et `0.26`
 
 ### Requirement: Racine vérifiée contre le modèle
 La classe désignée par `model.root` MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
@@ -578,7 +578,7 @@ Le nombre de niveaux dépliés à l'ouverture (`expandLevels`) du widget `Tree` 
 - **THEN** la lecture réussit, et l'arbre a un niveau déplié à l'ouverture
 
 ### Requirement: Actions déclarées
-`app.json` SHALL pouvoir déclarer dans `actions` une liste d'actions, chacune polymorphe par `_type_` (`Create`, `Delete`, `NewSource`, `OpenSource`, `ReloadSource`, `SaveSource`, `SaveSourceAs`, `SaveAll` ou `Quit`), avec un identifiant (`id`), une clé de libellé (`label`) et un raccourci facultatif (`shortcut`). Deux actions MUST NOT avoir le même identifiant : sinon, la vérification échoue avec une erreur qui cite l'identifiant.
+`app.json` SHALL pouvoir déclarer dans `actions` une liste d'actions, chacune polymorphe par `_type_` (`Create`, `Delete`, `NewSource`, `OpenSource`, `ReloadSource`, `SaveSource`, `SaveSourceAs`, `SaveAll`, `Quit` ou `ToggleDesign`), avec un identifiant (`id`), une clé de libellé (`label`) et un raccourci facultatif (`shortcut`). Deux actions MUST NOT avoir le même identifiant : sinon, la vérification échoue avec une erreur qui cite l'identifiant.
 
 #### Scenario: Actions de l'annuaire
 - **WHEN** le système lit `examples/annuaire/app.json`
@@ -593,8 +593,12 @@ Le nombre de niveaux dépliés à l'ouverture (`expandLevels`) du widget `Tree` 
 - **THEN** la lecture échoue avec une erreur qui cite `Move`
 
 #### Scenario: Actions de la fenêtre de l'éditeur
-- **WHEN** le système lit `examples/model-editor/app.json`
-- **THEN** il obtient, après les actions `Create` et `Delete`, l'action `nouveau-modele` de genre `NewSource`, de source `modele`, de raccourci `Ctrl+N`, l'action `ouvrir-modele` de genre `OpenSource`, de raccourci `Ctrl+O`, l'action `recharger-modele` de genre `ReloadSource`, l'action `enregistrer` de genre `SaveAll`, de raccourci `Ctrl+S`, l'action `enregistrer-sous` de genre `SaveSourceAs`, de raccourci `Ctrl+Shift+S`, ces trois-là de source `modele`, puis l'action `quitter` de genre `Quit`
+- **WHEN** le système lit `ortelia:design/app.json`
+- **THEN** il obtient, après les actions `Create` et `Delete`, l'action `recharger-modele` de genre `ReloadSource`, de source `modele`, l'action `enregistrer` de genre `SaveAll`, de raccourci `Ctrl+S`, l'action `quitter` de genre `Quit`, puis l'action `mode-design` de genre `ToggleDesign`, de raccourci `Ctrl+Shift+D`
+
+#### Scenario: Actions de la fenêtre de l'éditeur d'essai
+- **WHEN** le système lit le `app.json` de l'éditeur d'essai
+- **THEN** il obtient, après les actions `Create` et `Delete`, l'action `nouveau-modele` de genre `NewSource`, de source `modele`, de raccourci `Ctrl+N`, l'action `ouvrir-modele` de genre `OpenSource`, de raccourci `Ctrl+O`, l'action `recharger-modele` de genre `ReloadSource`, l'action `enregistrer` de genre `SaveAll`, de raccourci `Ctrl+S`, l'action `enregistrer-sous` de genre `SaveSourceAs`, de raccourci `Ctrl+Shift+S`, ces trois-là de source `modele`, l'action `quitter` de genre `Quit`, puis l'action `mode-design` de genre `ToggleDesign`
 
 ### Requirement: Clés d'une action
 Une action `Create` SHALL avoir les clés obligatoires `label`, `owner` (une classe) et `reference` (une référence de cette classe), et la clé facultative `class`. Une action `Delete` SHALL avoir la clé obligatoire `label` et la clé facultative `class`. Une action `SaveAll` ou `Quit` SHALL avoir pour seules clés facultatives `label` et `shortcut`. Toute autre clé MUST être refusée par la lecture, avec une erreur qui la cite.
@@ -842,7 +846,7 @@ Le widget `Form` SHALL accepter une clé facultative `banner`, un booléen : `tr
 Le système SHALL accepter dans une source la clé facultative `readOnly`, un booléen, `false` par défaut (voir `read-only-sources`).
 
 #### Scenario: Sources de l'éditeur
-- **WHEN** le système lit `examples/model-editor/app.json`
+- **WHEN** le système lit `ortelia:design/app.json`
 - **THEN** la source `modele` n'est pas en lecture seule, et la source `types-de-base` l'est
 
 #### Scenario: Valeur qui n'est pas un booléen
@@ -853,7 +857,7 @@ Le système SHALL accepter dans une source la clé facultative `readOnly`, un bo
 Là où la configuration désigne un attribut à montrer, elle SHALL accepter aussi une référence non contenante de la classe, héritée comprise, simple ou multiple : le `path` d'un libellé, un attribut cité par un gabarit de libellé, le `path` d'une colonne et celui d'un champ, et le `path` d'une condition `IsSet`. Le champ d'une référence non contenante simple MUST avoir le widget `ComboBox` (une liste des cibles, par défaut) ou `TextField` (un texte non modifiable) ; celui d'une référence multiple MUST avoir le widget `TextField`, déclaré ou par défaut. Un autre widget fait échouer la vérification, avec une erreur qui cite le chemin et le widget. Un descripteur de propriété (`features`) MUST NOT désigner une référence.
 
 #### Scenario: Gabarit de l'éditeur
-- **WHEN** `examples/model-editor/app.json` est vérifié, dont le gabarit `libelle.attribut` cite `{type}`, une référence non contenante de `Attribute`
+- **WHEN** `ortelia:design/app.json` est vérifié, dont le gabarit `libelle.attribut` cite `{type}`, une référence non contenante de `Attribute`
 - **THEN** la vérification réussit
 
 #### Scenario: Case pour une référence
@@ -917,7 +921,7 @@ Un `Menu` MUST avoir au moins une entrée, et `Languages` MUST être placée dan
 `window.menu`, facultatif, SHALL être une liste d'entrées dont chacune est un `Menu`. Elle MUST NOT citer, à aucun niveau, une action qui demande la sélection d'un widget : `Create`, `Delete`, ou une action de source sans clé `source`. Une action qu'elle cite MUST être déclarée. Sinon, la vérification échoue avec une erreur qui cite la barre de menus et l'entrée ou l'action fautive.
 
 #### Scenario: Barre de l'éditeur de modèles
-- **WHEN** le système lit `examples/model-editor/app.json`
+- **WHEN** le système lit `ortelia:design/app.json`
 - **THEN** la vérification réussit, avec les menus `menu.fichier` puis `menu.affichage`
 
 #### Scenario: Entrée hors d'un menu
@@ -933,7 +937,7 @@ Un `Menu` MUST avoir au moins une entrée, et `Languages` MUST être placée dan
 - **THEN** la vérification échoue avec une erreur qui cite la barre de menus et `recharger`
 
 ### Requirement: Raccourci d'une action de la fenêtre unique
-Le raccourci d'une action de la fenêtre (`SaveAll`, `Quit`, ou une action de source qui nomme sa source) MUST NOT être aussi celui d'une autre action, quelle qu'elle soit. Sans `window.menu`, la barre par défaut compte comme une action `SaveAll` de raccourci `Ctrl+S`. Sinon, la vérification échoue avec une erreur qui cite le raccourci et les actions qui le partagent.
+Le raccourci d'une action de la fenêtre (`SaveAll`, `Quit`, `ToggleDesign`, ou une action de source qui nomme sa source) MUST NOT être aussi celui d'une autre action, quelle qu'elle soit. Sans `window.menu`, la barre par défaut compte comme une action `SaveAll` de raccourci `Ctrl+S` et une action `ToggleDesign` de raccourci `Ctrl+Shift+D`. Sinon, la vérification échoue avec une erreur qui cite le raccourci et les actions qui le partagent.
 
 #### Scenario: Ctrl+S pris deux fois
 - **WHEN** l'action `enregistrer`, de genre `SaveAll`, et l'action `ajouter-personne` déclarent toutes deux `"shortcut": "Ctrl+S"`
@@ -944,7 +948,7 @@ Le raccourci d'une action de la fenêtre (`SaveAll`, `Quit`, ou une action de so
 - **THEN** la vérification échoue avec une erreur qui cite `Ctrl+S` et `ajouter-personne`
 
 #### Scenario: Ctrl+N de Nouveau modèle
-- **WHEN** l'éditeur de modèles déclare aussi `"shortcut": "Ctrl+N"` pour l'action `nouvelle-classe`
+- **WHEN** l'éditeur d'essai déclare aussi `"shortcut": "Ctrl+N"` pour l'action `nouvelle-classe`
 - **THEN** la vérification échoue avec une erreur qui cite `Ctrl+N`, `nouveau-modele` et `nouvelle-classe`
 
 ### Requirement: Genre d'une source
@@ -966,18 +970,18 @@ Une source SHALL déclarer son genre par `_type_` : `File` ou `ModelImports`. Un
 La clé `label` d'une source, si elle est déclarée, SHALL être une clé de libellé, rendue dans la langue courante comme le libellé d'une action (voir `labels`). Sans `label`, la source est nommée par son identifiant.
 
 #### Scenario: Libellé de la source de l'éditeur
-- **WHEN** le système lit `examples/model-editor/app.json`
+- **WHEN** le système lit `ortelia:design/app.json`
 - **THEN** la source `modele` a pour libellé `source.modele`
 
 ### Requirement: Source d'une action vérifiée
 La clé `source` d'une action de source MUST désigner une source `File` de `sources`. Sinon, la vérification échoue avec une erreur qui cite l'action et la source.
 
 #### Scenario: Source inconnue
-- **WHEN** l'action `ouvrir-modele` déclare `"source": "modeles"`
+- **WHEN** l'action `ouvrir-modele` de l'éditeur d'essai déclare `"source": "modeles"`
 - **THEN** la vérification échoue avec une erreur qui cite `ouvrir-modele` et `modeles`
 
 #### Scenario: Source des modèles importés
-- **WHEN** l'action `recharger-modele` déclare `"source": "modeles-importes"`, une source `ModelImports`
+- **WHEN** l'action `recharger-modele` de l'éditeur d'essai déclare `"source": "modeles-importes"`, une source `ModelImports`
 - **THEN** la vérification échoue avec une erreur qui cite `recharger-modele` et `modeles-importes`
 
 ### Requirement: Clés d'une action de source
@@ -1230,5 +1234,16 @@ La clé `of` d'une source `ModelImports` MUST désigner une source `File` dont l
 - **THEN** la vérification échoue avec une erreur qui cite `modeles-importes` et `target`
 
 #### Scenario: Source de l'éditeur
-- **WHEN** le système vérifie `examples/model-editor/app.json`
+- **WHEN** le système vérifie `ortelia:design/app.json`
 - **THEN** la source `modeles-importes` suit `modele` et a pour cible `/imported/models`, sans erreur
+
+### Requirement: Action de bascule du mode design
+Une action `ToggleDesign` SHALL avoir pour seules clés facultatives `label` et `shortcut`, comme `SaveAll` et `Quit` ; toute autre clé MUST être refusée par la lecture, avec une erreur qui la cite. Elle est une action de la fenêtre : elle ne dépend d'aucune sélection, et la barre de menus déclarée peut la citer (voir `design-mode`).
+
+#### Scenario: Bascule déclarée
+- **WHEN** `app.json` déclare `{ "_type_": "ToggleDesign", "id": "design", "shortcut": "Ctrl+Shift+D" }` et la cite dans `window.menu`
+- **THEN** la vérification réussit, et l'action `design` est de genre `ToggleDesign`
+
+#### Scenario: Clé en trop
+- **WHEN** l'action `design` déclare `"source": "modele"`
+- **THEN** la lecture échoue avec une erreur qui cite `source`

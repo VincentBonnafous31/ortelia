@@ -7,6 +7,7 @@
 mod actions;
 mod calendar;
 mod chooser;
+mod design;
 mod dialogs;
 mod file_dialog;
 mod form;
@@ -14,6 +15,7 @@ mod icon;
 mod layout;
 mod menu;
 mod rows;
+mod scope;
 mod table;
 mod tree;
 
@@ -21,6 +23,7 @@ use file_dialog::{Dialogs, FileChooser};
 use layout::LayoutTiles;
 use menu::TitleTracker;
 use ortelia_presentation::{AppState, Intent, MainContent, ViewRef};
+use scope::Scope;
 
 /// Opens the main window and runs the event loop until the window is closed.
 ///
@@ -62,6 +65,8 @@ struct OrteliaApp {
     title: TitleTracker,
     /// The file chooser dialogs of the requests of the presentation.
     dialogs: Dialogs,
+    /// The window of design, while the design mode is on.
+    design: Option<design::DesignWindow>,
 }
 
 /// The file chooser of the program: the dialog of the system.
@@ -88,12 +93,13 @@ impl OrteliaApp {
             dialogs: Dialogs::new(chooser),
             // Built once, from the layout of the state, session state restored. A change of
             // language keeps the layout: the tiles stay.
-            layout: LayoutTiles::of(&state),
+            layout: LayoutTiles::of(&state, Scope::Main),
             title: TitleTracker::new(&state.window().title),
             state,
             first_frame_logged: false,
             close_sent: false,
             window: WindowTracker::default(),
+            design: None,
         }
     }
 }
@@ -104,7 +110,7 @@ impl OrteliaApp {
     /// from the presentation itself (`close_sent`): it has already been answered.
     fn intercept_close(&mut self, ctx: &egui::Context) {
         let close_requested = ctx.input(|input| input.viewport().close_requested());
-        if close_requested && !self.close_sent && self.state.is_modified() {
+        if close_requested && !self.close_sent && self.state.close_needs_question() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.state.dispatch(Intent::RequestClose);
         }
@@ -129,6 +135,8 @@ impl eframe::App for OrteliaApp {
         for intent in intents {
             self.state.dispatch(intent);
         }
+        // The window of design, after the main window: its own frame, in its own viewport.
+        design::show(ui.ctx(), frame, &mut self.state, &mut self.design);
         // The dialog of a new file request, once.
         self.dialogs
             .start(self.state.file_request(), frame, ui.ctx());
@@ -204,21 +212,25 @@ fn is_user_action(event: &egui::Event) -> bool {
     )
 }
 
+/// `true` if `size` is a size that the user gave to the window: not when it is maximized, in
+/// full screen or minimized (an unknown state, `None`, counts as not), nor when its surface is
+/// null (a minimized window may measure 0 × 0 on Windows without `minimized` being known).
+fn has_own_size(size: egui::Vec2, viewport: &egui::ViewportInfo) -> bool {
+    let set = |flag: Option<bool>| flag == Some(true);
+    !(set(viewport.maximized) || set(viewport.fullscreen) || set(viewport.minimized))
+        && size.x > 0.0
+        && size.y > 0.0
+}
+
 /// The intent of the size `size` of the window, in points, if it is to be signalled: not when
-/// the window is maximized, in full screen or minimized (an unknown state, `None`, counts as
-/// not), nor when its surface is null (a minimized window may measure 0 × 0 on Windows without
-/// `minimized` being known), nor when it differs by less than [`SIZE_TOLERANCE`] from the last
+/// the window has no size of its own ([`has_own_size`]), nor when it differs by less than [`SIZE_TOLERANCE`] from the last
 /// size signalled, `reported`.
 fn window_intent(
     size: egui::Vec2,
     viewport: &egui::ViewportInfo,
     reported: (f32, f32),
 ) -> Option<Intent> {
-    let set = |flag: Option<bool>| flag == Some(true);
-    if set(viewport.maximized) || set(viewport.fullscreen) || set(viewport.minimized) {
-        return None;
-    }
-    if size.x <= 0.0 || size.y <= 0.0 {
+    if !has_own_size(size, viewport) {
         return None;
     }
     let (width, height) = reported;
@@ -295,8 +307,8 @@ fn action_shortcuts(ctx: &egui::Context, state: &AppState) -> Vec<Intent> {
     };
     let focused = layout.views().into_iter().find(|view| {
         let focus_id = match state.view(view.id()) {
-            Some(ViewRef::Table(_)) => table::focus_id(view.id()),
-            Some(ViewRef::Tree(_)) => tree::focus_id(view.id()),
+            Some(ViewRef::Table(_)) => table::focus_id(ctx, view.id()),
+            Some(ViewRef::Tree(_)) => tree::focus_id(ctx, view.id()),
             _ => return false,
         };
         ctx.memory(|m| m.has_focus(focus_id))
@@ -327,3 +339,6 @@ mod action_tests;
 
 #[cfg(test)]
 mod source_tests;
+
+#[cfg(test)]
+mod design_tests;

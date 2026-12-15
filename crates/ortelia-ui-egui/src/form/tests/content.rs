@@ -8,12 +8,12 @@ use egui_kittest::kittest::{NodeT as _, Queryable};
 use ortelia_presentation::{AppState, ContentLine, FormCell, Intent, Slot, ViewRef};
 
 use super::{driver, editor_showing_in, editor_with, form, form_intents};
-use crate::tests::{Recorder, example};
+use crate::tests::Recorder;
 
 /// The editor on a copy of `examples` whose source `modele` reads the metamodel itself, its form
 /// showing the constraint `label` of the class `class`.
 pub(crate) fn metamodel_showing(class: &str, label: &str) -> AppState {
-    let app = example("model-editor/app.json").replace(
+    let app = ortelia_service::test_apps::model_editor_app().replace(
         "\"../annuaire/annuaire.model.json\"",
         "\"metamodel.model.json\"",
     );

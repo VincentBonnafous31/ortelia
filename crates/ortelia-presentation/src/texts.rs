@@ -154,6 +154,12 @@ pub enum Message<'a> {
     NewSourceAction,
     OpenSourceAction,
     ReloadSourceAction,
+    /// The entry of the menu « Affichage » that enters the design mode or leaves it.
+    ToggleDesignAction,
+    /// The title of the window of design: that of the application, then ` — Design`.
+    DesignTitle {
+        title: &'a str,
+    },
     SaveSourceAsAction,
     /// The dialog that asks whether to save a source before an operation that replaces its
     /// branch: its title, and its text, naming the source.
@@ -318,6 +324,8 @@ impl Message<'_> {
             Message::NewSourceAction => "action-new-source",
             Message::OpenSourceAction => "action-open-source",
             Message::ReloadSourceAction => "action-reload-source",
+            Message::ToggleDesignAction => "action-toggle-design",
+            Message::DesignTitle { .. } => "design-title",
             Message::SaveSourceAsAction => "action-save-source-as",
             Message::SaveSourceFirst => "dialog-save-source-first",
             Message::SaveSourceFirstText { .. } => "dialog-save-source-first-text",
@@ -453,6 +461,9 @@ impl Message<'_> {
                 args.set("file", file);
                 args.set("source", source);
             }
+            Message::DesignTitle { title } => {
+                args.set("title", title);
+            }
             Message::OpenFailed
             | Message::SourcesFailed
             | Message::Warnings
@@ -468,6 +479,7 @@ impl Message<'_> {
             | Message::NewSourceAction
             | Message::OpenSourceAction
             | Message::ReloadSourceAction
+            | Message::ToggleDesignAction
             | Message::SaveSourceAsAction
             | Message::SaveSourceFirst
             | Message::SourceOpenFailed

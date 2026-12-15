@@ -696,7 +696,7 @@ fn choice_in_the_list_of_a_reference() {
 #[test]
 fn reference_field_disabled() {
     // The first occurrence: the presentation of `Reference`, before the sets and the choosers.
-    let app = example("model-editor/app.json").replacen(
+    let app = ortelia_service::test_apps::model_editor_app().replacen(
         r#""class": "Reference","#,
         r#""class": "Reference", "form": { "elements": [
             { "_type_": "Field", "path": "name" },
@@ -727,7 +727,7 @@ fn reference_field_disabled() {
 /// gives no intent.
 #[test]
 fn reference_list_disabled_in_read_only_mode() {
-    let app = example("model-editor/app.json").replace(
+    let app = ortelia_service::test_apps::model_editor_app().replace(
         r#""file": "../annuaire/annuaire.model.json","#,
         r#""file": "../annuaire/annuaire.model.json", "readOnly": true,"#,
     );
@@ -753,26 +753,10 @@ fn reference_list_disabled_in_read_only_mode() {
 /// `examples`.
 fn editor_with(app: &str) -> AppState {
     let dir = tempfile::tempdir().expect("temporary folder");
-    for (folder, file) in [
-        ("model-editor", "metamodel.model.json"),
-        ("model-editor", "editor.model.json"),
-        ("model-editor", "base-types.json"),
-        ("annuaire", "annuaire.model.json"),
-    ] {
-        std::fs::create_dir_all(dir.path().join(folder)).expect("folder");
-        std::fs::write(
-            dir.path().join(folder).join(file),
-            example(&format!("{folder}/{file}")),
-        )
-        .expect("write");
-    }
-    std::fs::write(dir.path().join("model-editor/app.json"), app).expect("write");
-    ortelia_service::copy_files(
-        &crate::tests::examples().join("model-editor/icons"),
-        &dir.path().join("model-editor/icons"),
-    );
+    let path = ortelia_service::test_apps::copy_model_editor(dir.path());
+    std::fs::write(&path, app).expect("write");
     // Everything is read at the opening: the folder can go.
-    AppState::open(&dir.path().join("model-editor/app.json"))
+    AppState::open(&path)
 }
 
 /// Scenario "Type de base sélectionné" (`read-only-sources`) in the interface: the field `Nom`

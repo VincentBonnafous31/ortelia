@@ -25,7 +25,7 @@ use crate::icon::{CheckedIconSection, IconDef, IconTable, check_condition_at};
 use crate::labels::{Labels, check_labels};
 use crate::pattern::DatePattern;
 use crate::sets::{self, CheckedSet, SetId, SetNames};
-use crate::shortcut::{SAVE_SHORTCUT, Shortcut};
+use crate::shortcut::{DESIGN_SHORTCUT, SAVE_SHORTCUT, Shortcut};
 use crate::shown::{Shown, resolve_shown};
 use crate::template::{CheckedTemplate, check_template};
 
@@ -147,6 +147,8 @@ pub enum CheckedActionKind {
     SaveAll,
     /// Asks to close the window.
     Quit,
+    /// Enters the design mode, or leaves it.
+    ToggleDesign,
 }
 
 /// What an action on a source does.
@@ -173,7 +175,9 @@ impl CheckedActionKind {
         match self {
             CheckedActionKind::Create { .. } | CheckedActionKind::Delete { .. } => true,
             CheckedActionKind::Source { source, .. } => source.is_none(),
-            CheckedActionKind::SaveAll | CheckedActionKind::Quit => false,
+            CheckedActionKind::SaveAll
+            | CheckedActionKind::Quit
+            | CheckedActionKind::ToggleDesign => false,
         }
     }
 }
@@ -1860,6 +1864,7 @@ fn check_action_kind(
         ActionDef::SaveSourceAs(d) => on_source(SourceOp::SaveAs, d, errors),
         ActionDef::SaveAll(_) => Some(CheckedActionKind::SaveAll),
         ActionDef::Quit(_) => Some(CheckedActionKind::Quit),
+        ActionDef::ToggleDesign(_) => Some(CheckedActionKind::ToggleDesign),
         ActionDef::Delete(delete) => match &delete.class {
             None => Some(CheckedActionKind::Delete { class: None }),
             Some(name) => {
@@ -2117,8 +2122,8 @@ fn check_entries(
 
 /// Checks the shortcuts of the actions of the window: each one is the shortcut of no other
 /// action, whatever it is. Without a declared menu bar (`default_bar`), the default one counts
-/// as an action `SaveAll` of shortcut Ctrl+S, which a declared `SaveAll` may share: both do the
-/// same.
+/// as an action `SaveAll` of shortcut Ctrl+S and an action `ToggleDesign` of shortcut
+/// Ctrl+Shift+D, which a declared action of the same kind may share: both do the same.
 fn check_window_shortcuts(
     actions: &[CheckedAction],
     default_bar: bool,
@@ -2137,6 +2142,13 @@ fn check_window_shortcuts(
         .any(|a| a.kind == CheckedActionKind::SaveAll && a.shortcut == Some(SAVE_SHORTCUT));
     if default_bar && !declared_save {
         shortcuts.insert(0, ("SaveAll", SAVE_SHORTCUT, true));
+    }
+    // And as an action `ToggleDesign` of shortcut Ctrl+Shift+D, which a declared one may share.
+    let declared_design = actions
+        .iter()
+        .any(|a| a.kind == CheckedActionKind::ToggleDesign && a.shortcut == Some(DESIGN_SHORTCUT));
+    if default_bar && !declared_design {
+        shortcuts.insert(0, ("ToggleDesign", DESIGN_SHORTCUT, true));
     }
     let mut reported: Vec<Shortcut> = Vec::new();
     for &(_, shortcut, window) in &shortcuts {
@@ -2183,7 +2195,8 @@ fn table_accepts(
         CheckedActionKind::Delete { class: None }
         | CheckedActionKind::Source { .. }
         | CheckedActionKind::SaveAll
-        | CheckedActionKind::Quit => true,
+        | CheckedActionKind::Quit
+        | CheckedActionKind::ToggleDesign => true,
         CheckedActionKind::Delete { class: Some(class) } => {
             model.is_subclass_of(class, table.class) || model.is_subclass_of(table.class, class)
         }

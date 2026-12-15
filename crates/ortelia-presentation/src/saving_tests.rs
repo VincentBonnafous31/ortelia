@@ -381,6 +381,7 @@ fn menu_of_the_directory() {
             "  Enregistrer (Ctrl+S) [off]",
             "  Quitter",
             "Affichage",
+            "  Mode design (Ctrl+Maj+D) [ ]",
             "  Langue",
             "    Français *",
             "    English",
@@ -431,12 +432,20 @@ fn save_greyed_out_over_a_dialog() {
 fn shortcut_of_the_default_menu_bar() {
     let dir = directory_copy();
     let mut state = open_dir(&dir);
-    assert!(state.window_shortcuts(false).is_empty());
+    // Only the toggle of the design mode, Ctrl+Shift+D, before a modification.
+    let intents = |state: &AppState| -> Vec<Intent> {
+        state
+            .window_shortcuts(false)
+            .into_iter()
+            .map(|s| s.intent)
+            .collect()
+    };
+    assert_eq!(intents(&state), [Intent::ToggleDesign]);
     apply_first_name(&mut state);
     let shortcuts = state.window_shortcuts(false);
-    assert_eq!(shortcuts.len(), 1);
-    assert_eq!(shortcuts[0].intent, Intent::Save);
-    assert!(shortcuts[0].shortcut.ctrl);
+    // The one with more modifiers first.
+    assert_eq!(intents(&state), [Intent::ToggleDesign, Intent::Save]);
+    assert!(shortcuts[1].shortcut.ctrl && !shortcuts[1].shortcut.shift);
 }
 
 /// The directory with the action `SaveAll` cited by the context menu of the table, after the

@@ -18,10 +18,10 @@ Avec l'option `--help`, l'exécutable SHALL écrire sur la sortie standard un co
 
 #### Scenario: Aide demandée
 - **WHEN** on lance `ortelia --help`
-- **THEN** la sortie standard mentionne `--version`, `--help` et le chemin de l'application, et le code de sortie est 0
+- **THEN** la sortie standard mentionne `--version`, `--help`, `--design` et le chemin de l'application, et le code de sortie est 0
 
 ### Requirement: Argument non reconnu
-Un argument qui commence par `-` et n'est pas une option reconnue, ou un argument de plus après le chemin de l'application ou après une option, MUST provoquer un message d'erreur sur la sortie d'erreur, qui cite l'argument et rappelle `--help`, et la fin du programme avec le code 2, sans ouvrir de fenêtre.
+Un argument qui commence par `-` et n'est pas une option reconnue, ou un second chemin de l'application, ou un argument après `--version` ou `--help`, MUST provoquer un message d'erreur sur la sortie d'erreur, qui cite l'argument et rappelle `--help`, et la fin du programme avec le code 2, sans ouvrir de fenêtre.
 
 #### Scenario: Option inconnue
 - **WHEN** on lance `ortelia --frobnicate`
@@ -29,6 +29,10 @@ Un argument qui commence par `-` et n'est pas une option reconnue, ou un argumen
 
 #### Scenario: Deux chemins
 - **WHEN** on lance `ortelia examples/annuaire autre`
+- **THEN** la sortie d'erreur contient `autre` et `--help`, et le code de sortie est 2
+
+#### Scenario: Deux chemins avec le mode design
+- **WHEN** on lance `ortelia --design examples/annuaire autre`
 - **THEN** la sortie d'erreur contient `autre` et `--help`, et le code de sortie est 2
 
 ### Requirement: Contenu de la fenêtre principale fourni par la présentation
@@ -168,3 +172,14 @@ Un clic sur le nombre d'erreurs de validation SHALL ouvrir une boîte modale « 
 #### Scenario: Boîte affichée
 - **WHEN** dans un test sans écran de l'application egui complète, l'annuaire a une erreur de validation et l'on clique sur son nombre dans la barre d'état
 - **THEN** l'interface émet l'intention d'ouvrir la boîte, qui est affichée à l'image suivante, et « Fermer » la ferme
+
+### Requirement: Ouverture en mode design
+Avec l'option `--design`, avant ou après le chemin de l'application, l'exécutable SHALL ouvrir l'application en mode design (voir `design-mode`) : la fenêtre de design s'ouvre avec la fenêtre principale. Si l'application ne s'ouvre pas, ou si son modèle racine est un nom réservé, l'option est sans effet sur l'erreur affichée, et un avertissement en anglais le dit dans le journal.
+
+#### Scenario: Annuaire en mode design
+- **WHEN** on lance `ortelia --design examples/annuaire`
+- **THEN** l'annuaire s'ouvre, et la présentation tient l'application de design ouverte sur `annuaire.model.json`
+
+#### Scenario: Option après le chemin
+- **WHEN** on lance `ortelia examples/annuaire --design`
+- **THEN** l'annuaire s'ouvre en mode design

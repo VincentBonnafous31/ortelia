@@ -90,5 +90,5 @@ L'interface SHALL dessiner une icône à la taille d'une ligne de texte (16 poin
 - **THEN** la ligne `Dupont` de l'arbre contient une image, à gauche de son libellé
 
 #### Scenario: Icône nette à l'échelle 2
-- **WHEN** l'application de `examples/model-editor` est rendue à l'échelle 2
+- **WHEN** l'éditeur de modèles est rendue à l'échelle 2
 - **THEN** l'icône est tramée à 32 pixels de côté

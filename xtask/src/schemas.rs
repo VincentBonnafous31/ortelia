@@ -189,7 +189,7 @@ mod tests {
         let variants = definitions["ActionDef"]["oneOf"]
             .as_array()
             .expect("ActionDef");
-        let [create, delete, sources @ .., save_all, quit] = &variants[..] else {
+        let [create, delete, sources @ .., save_all, quit, toggle_design] = &variants[..] else {
             panic!("the variants of ActionDef")
         };
         // The actions on a source: `id` only is required, `source` is optional.
@@ -253,7 +253,11 @@ mod tests {
             );
         }
         // The actions of the window: `id` only is required.
-        for (action, name) in [(save_all, "SaveAll"), (quit, "Quit")] {
+        for (action, name) in [
+            (save_all, "SaveAll"),
+            (quit, "Quit"),
+            (toggle_design, "ToggleDesign"),
+        ] {
             assert_eq!(action["properties"]["_type_"]["const"], name);
             assert_eq!(keys(action), ["_type_", "id", "label", "shortcut"]);
             assert_eq!(action["required"], serde_json::json!(["_type_", "id"]));
@@ -978,11 +982,16 @@ mod tests {
         let root = repository_root();
         let mut files = Vec::new();
         configuration_files(&root.join("examples"), &mut files);
+        // The files built into Ortelia: the metamodel and the application of design.
+        configuration_files(&root.join("crates/ortelia-model/builtin"), &mut files);
+        configuration_files(&root.join("crates/ortelia-service/builtin"), &mut files);
         for example in [
             "examples/annuaire/app.json",
             "examples/annuaire/annuaire.model.json",
             "examples/reseau-meteo/reseau.model.json",
-            "examples/model-editor/metamodel.model.json",
+            "crates/ortelia-model/builtin/metamodel.model.json",
+            "crates/ortelia-service/builtin/design/app.json",
+            "crates/ortelia-service/builtin/design/editor.model.json",
         ] {
             assert!(files.contains(&root.join(example)), "{example}");
         }

@@ -50,6 +50,8 @@ impl Message<'static> {
             Message::NewSourceAction,
             Message::OpenSourceAction,
             Message::ReloadSourceAction,
+            Message::ToggleDesignAction,
+            Message::DesignTitle { title: "Annuaire" },
             Message::SaveSourceAsAction,
             Message::SaveSourceFirst,
             Message::SaveSourceFirstText { source: "Modèle" },

@@ -11,7 +11,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::model_editor_tests::{
-    edit_editor, examples_copy, model_file, open_editor, open_editor_at, rename, select,
+    edit_editor, model_file, open_editor_at, rename, select, test_editor_copy,
 };
 use crate::saving_tests::{apply_first_name, buttons, modified_copy};
 use crate::test_support::{
@@ -75,13 +75,21 @@ fn source<'a>(state: &'a AppState, id: &str) -> &'a ortelia_service::app::Source
         .unwrap_or_else(|| panic!("no source {id}"))
 }
 
+/// The test editor, on a copy of the model of the directory: its actions of a source never
+/// reach the files of the repository.
+fn test_editor() -> (TempDir, AppState) {
+    let dir = test_editor_copy();
+    let state = open_editor_at(&dir.path().join("model-editor/app.json"));
+    (dir, state)
+}
+
 fn same_file(a: &Path, b: &Path) -> bool {
     fs::canonicalize(a).expect("a") == fs::canonicalize(b).expect("b")
 }
 
 /// The editor of a copy of `examples`, its class `Personne` renamed `Individu`.
 fn modified_editor() -> (TempDir, AppState) {
-    let dir = examples_copy();
+    let dir = test_editor_copy();
     let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
     rename(&mut state, "Classe : Personne", "Class", "Individu");
     (dir, state)
@@ -167,7 +175,7 @@ fn source_deduced_from_the_selection() {
 /// Scenario "Types de base en lecture seule".
 #[test]
 fn base_types_in_read_only_mode() {
-    let dir = examples_copy();
+    let dir = test_editor_copy();
     let path = edit_editor(&dir, |app| {
         for (kind, id) in [
             ("NewSource", "types-nouveau"),
@@ -197,7 +205,7 @@ fn base_types_in_read_only_mode() {
 /// Scenario "Enregistrer sans modification".
 #[test]
 fn save_without_modification() {
-    let dir = examples_copy();
+    let dir = test_editor_copy();
     let path = edit_editor(&dir, |app| {
         add_to_menu_bar(
             app,
@@ -215,7 +223,7 @@ fn save_without_modification() {
 /// "Sélection abandonnée".
 #[test]
 fn new_model() {
-    let mut state = open_editor();
+    let (_dir, mut state) = test_editor();
     select(&mut state, "Classe : Personne");
     assert!(enabled(&state, "Recharger le modèle"));
     act(&mut state, "nouveau-modele");
@@ -241,14 +249,14 @@ fn new_model() {
 /// anglais" (`ui-texts`).
 #[test]
 fn file_requests() {
-    let mut state = open_editor();
+    let (dir, mut state) = test_editor();
     act(&mut state, "ouvrir-modele");
     let request = state.file_request().expect("request").clone();
     assert_eq!(request.mode, FileMode::Open);
     assert_eq!(request.filter_name, "Fichiers JSON");
     assert_eq!(request.extensions, ["json"]);
     assert_eq!(request.file_name, None);
-    let annuaire = examples().join("annuaire");
+    let annuaire = dir.path().join("annuaire");
     assert!(same_file(request.folder.as_path(), &annuaire));
     answer(&mut state, None);
 
@@ -271,12 +279,12 @@ fn file_requests() {
 /// Scenarios "Raccourci pendant la demande" and "Réponse sans demande".
 #[test]
 fn request_acts_as_a_dialog() {
-    let mut state = open_editor();
+    let (_dir, mut state) = test_editor();
     run(
         &mut state,
         Intent::FileChosen {
             id: 1,
-            path: Some(examples().join("model-editor/metamodel.model.json")),
+            path: Some(ortelia_service::test_apps::metamodel_file()),
         },
     );
     assert_eq!(labels(&state)[2], "Package : annuaire");
@@ -322,9 +330,9 @@ fn closing_during_save_as() {
 #[test]
 fn model_opened() {
     let _lock = lock_log_tests();
-    let mut state = open_editor();
+    let (_dir, mut state) = test_editor();
     act(&mut state, "ouvrir-modele");
-    let metamodel = examples().join("model-editor/metamodel.model.json");
+    let metamodel = ortelia_service::test_apps::metamodel_file();
     let ((), log) = capture_log(|| answer(&mut state, Some(&metamodel)));
     assert_eq!(labels(&state)[2], "Package : ortelia");
     assert_eq!(source(&state, "modele").location, Some(metamodel));
@@ -345,7 +353,7 @@ fn opening_cancelled_or_failed() {
     let dir = TempDir::new().expect("temporary folder");
     let invalid = dir.path().join("mauvais.json");
     fs::write(&invalid, "{ ").expect("write");
-    let mut state = open_editor();
+    let (_dir, mut state) = test_editor();
     let location = source(&state, "modele").location.clone();
     act(&mut state, "ouvrir-modele");
     answer(&mut state, None);
@@ -452,7 +460,7 @@ fn save_as_failed() {
 /// Scenarios "Recharger depuis la barre" (`actions`) and "Types de base relus".
 #[test]
 fn reload_from_the_menu_bar() {
-    let dir = examples_copy();
+    let dir = test_editor_copy();
     let path = edit_editor(&dir, |app| {
         add_to_menu_bar(
             app,
@@ -499,7 +507,7 @@ fn reload_from_the_menu_of_the_table() {
 /// `data/stations.json`, and `zones`, without file.
 fn network() -> TempDir {
     let model = crate::test_support::example("reseau-meteo/reseau.model.json");
-    let app = r#"{ "formatVersion": "0.25", "id": "test", "name": "Test", "languages": ["fr"],
+    let app = r#"{ "formatVersion": "0.26", "id": "test", "name": "Test", "languages": ["fr"],
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "sources": [
             { "_type_": "File", "id": "stations", "format": "json", "file": "data/stations.json",
@@ -579,7 +587,7 @@ fn failure_then_request() {
 /// Scenarios "Nouveau modèle enregistré" and "Demande annulée" (`data-saving`).
 #[test]
 fn new_model_saved() {
-    let mut state = open_editor();
+    let (_dir, mut state) = test_editor();
     act(&mut state, "nouveau-modele");
     add_package(&mut state);
     assert!(state.is_modified());
@@ -611,7 +619,7 @@ fn add_package(state: &mut AppState) {
 /// (`unsaved-changes`).
 #[test]
 fn new_model_at_the_closing() {
-    let mut state = open_editor();
+    let (_dir, mut state) = test_editor();
     act(&mut state, "nouveau-modele");
     add_package(&mut state);
     run(&mut state, Intent::RequestClose);
@@ -667,7 +675,7 @@ fn source_without_label_in_english() {
 /// Scenario "Libellé de la source manquant" (`labels`).
 #[test]
 fn missing_label_of_the_source() {
-    let dir = examples_copy();
+    let dir = test_editor_copy();
     let path = edit_editor(&dir, |app| remove_labels(app, "fr", &["source.modele"]));
     let mut state = open_editor_at(&path);
     assert!(
@@ -733,7 +741,7 @@ fn session_with(dir: &TempDir, file: &Path) -> PathBuf {
 /// français" (`ui-texts`).
 #[test]
 fn locations_restored() {
-    let dir = examples_copy();
+    let dir = test_editor_copy();
     let other = dir.path().join("autre.model.json");
     fs::copy(dir.path().join("model-editor/metamodel.model.json"), &other).expect("copy");
     let app = session_with(&dir, &other);
@@ -766,7 +774,7 @@ fn locations_restored() {
 /// opened by the editor and saved as another file, is read by the directory as it is.
 #[test]
 fn model_of_the_directory_saved_again() {
-    let dir = examples_copy();
+    let dir = test_editor_copy();
     // The whole directory beside the model: its application, its persons and its icons.
     let directory = dir.path().join("annuaire");
     for file in ["app.json", "personnes.json"] {
@@ -801,7 +809,7 @@ fn name_shown(state: &mut AppState, class: &str, name: &str) {
 /// Scenario "Modèle neuf enregistré" (`model-editor`).
 #[test]
 fn new_model_saved_as() {
-    let mut state = open_editor();
+    let (_dir, mut state) = test_editor();
     act(&mut state, "nouveau-modele");
     add_package(&mut state);
     name_shown(&mut state, "Package", "essai");
@@ -829,7 +837,7 @@ fn new_model_saved_as() {
 /// a person in the directory.
 #[test]
 fn mixed_selection_without_source() {
-    let state = open_editor();
+    let (_dir, state) = test_editor();
     let app = state.app.as_ref().expect("app");
     let store = app.context.document().store();
     let root = app.context.document().root();

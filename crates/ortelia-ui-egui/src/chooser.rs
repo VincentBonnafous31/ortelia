@@ -5,11 +5,12 @@
 //! Drawing only: the rows, their texts and the state of « Choisir » come from the presentation
 //! (`ChooserRef`), and every interaction becomes an intent of the dialog.
 
-use egui::{Id, Layout, Role, Sense, UiBuilder};
+use egui::{Layout, Role, Sense, UiBuilder};
 use egui_extras::{Column, TableBuilder};
 use ortelia_presentation::{ChooserIntent, ChooserRef, Intent, UiTexts};
 
 use crate::rows;
+use crate::scope;
 use crate::tree::{ROW_HEIGHT, draw_node};
 
 /// The size of the dialog, in points: wide enough for the label of a property, high enough for
@@ -25,7 +26,7 @@ pub(crate) fn draw_chooser(
     texts: &UiTexts,
 ) -> Vec<Intent> {
     let mut intents = Vec::new();
-    let response = egui::Modal::new(Id::unique("chooser")).show(ctx, |ui| {
+    let response = egui::Modal::new(scope::id(ctx, "chooser")).show(ctx, |ui| {
         ui.set_width(WIDTH);
         ui.heading(chooser.title());
         ui.separator();
@@ -64,7 +65,7 @@ fn draw_rows(ui: &mut egui::Ui, chooser: ChooserRef<'_>, texts: &UiTexts) -> Vec
     let mut intents = Vec::new();
     // The first time an opening is drawn, the row selected (the current value) is brought into
     // view: egui keeps the offset of the previous opening under the same identifier.
-    let id = Id::unique("chooser_table");
+    let id = scope::id(ui.ctx(), "chooser_table");
     let scroll_to = rows::counter_changed(ui, id, chooser.opening(), true)
         .then(|| chooser.selected_row())
         .flatten();

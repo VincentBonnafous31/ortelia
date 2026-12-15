@@ -17,7 +17,7 @@ use super::*;
 /// source, of target `/model`, is the text `data` (`model.json`), whose second one, in
 /// read-only mode, the base types of the editor, and whose third one the models it imports.
 fn model_app_with(data: &str) -> TempDir {
-    let app = r#"{ "formatVersion": "0.25", "id": "models", "name": "Models", "languages": ["en"],
+    let app = r#"{ "formatVersion": "0.26", "id": "models", "name": "Models", "languages": ["en"],
         "model": { "file": "editor.model.json", "root": "Workspace" },
         "sources": [
             { "_type_": "File", "id": "model", "format": "json", "file": "model.json", "target": "/model" },
@@ -30,9 +30,12 @@ fn model_app_with(data: &str) -> TempDir {
         ("app.json", app),
         (
             "editor.model.json",
-            &example("model-editor/editor.model.json"),
+            &crate::test_apps::design_text("editor.model.json"),
         ),
-        ("base-types.json", &example("model-editor/base-types.json")),
+        (
+            "base-types.json",
+            &crate::test_apps::design_text("base-types.json"),
+        ),
         ("model.json", data),
     ])
 }
@@ -105,7 +108,7 @@ fn examples_converted_back_to_model_files() {
     for example_file in [
         "annuaire/annuaire.model.json",
         "reseau-meteo/reseau.model.json",
-        "model-editor/metamodel.model.json",
+        "../crates/ortelia-model/builtin/metamodel.model.json",
     ] {
         let dir = model_app(example_file);
         let context = open_cleanly(&dir);
@@ -137,7 +140,7 @@ fn full_names_of_the_store_and_of_the_compilation_agree() {
     for example_file in [
         "annuaire/annuaire.model.json",
         "reseau-meteo/reseau.model.json",
-        "model-editor/metamodel.model.json",
+        "../crates/ortelia-model/builtin/metamodel.model.json",
     ] {
         let dir = model_app(example_file);
         let context = open_cleanly(&dir);
@@ -179,7 +182,7 @@ fn round_trip_of_the_three_examples() {
     for example_file in [
         "annuaire/annuaire.model.json",
         "reseau-meteo/reseau.model.json",
-        "model-editor/metamodel.model.json",
+        "../crates/ortelia-model/builtin/metamodel.model.json",
     ] {
         let dir = model_app(example_file);
         let original = fs::read_to_string(dir.path().join("model.json")).expect("read");
@@ -217,7 +220,7 @@ fn example_files_unchanged() {
     for example_file in [
         "annuaire/annuaire.model.json",
         "reseau-meteo/reseau.model.json",
-        "model-editor/metamodel.model.json",
+        "../crates/ortelia-model/builtin/metamodel.model.json",
     ] {
         let dir = model_app(example_file);
         let rewritten = dir.path().join("rewritten.json");
@@ -316,7 +319,7 @@ fn attribute_of(context: &AppContext, class: &str, name: &str) -> ObjectId {
 #[test]
 fn super_class_of_a_class() {
     let _lock = lock();
-    let dir = model_app("model-editor/metamodel.model.json");
+    let dir = model_app("../crates/ortelia-model/builtin/metamodel.model.json");
     let context = open_cleanly(&dir);
     let store = context.document().store();
     let root = context.document().root();
@@ -563,7 +566,7 @@ fn duplicates_by_full_name() {
 #[test]
 fn super_class_written() {
     let _lock = lock();
-    let dir = model_app("model-editor/metamodel.model.json");
+    let dir = model_app("../crates/ortelia-model/builtin/metamodel.model.json");
     let rewritten = dir.path().join("rewritten.json");
     open_cleanly(&dir)
         .write_source(0, &rewritten)

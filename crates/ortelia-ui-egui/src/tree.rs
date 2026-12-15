@@ -6,6 +6,7 @@
 //! view of the tree. A table of one column rather than a widget of tree: the tree with columns
 //! will add columns to the same table.
 
+use crate::scope;
 use egui::{Id, Layout, Role, Sense, UiBuilder};
 use egui_extras::{Column, TableBuilder};
 use ortelia_presentation::{NodeView, TreeIntent, TreeRef, UiTexts};
@@ -26,8 +27,8 @@ const FOLDED: &str = "⏵";
 
 /// The identifier of the zone of focus of the tree of the view `view`: its shortcuts are read
 /// while it has the focus.
-pub(crate) fn focus_id(view: &str) -> Id {
-    rows::focus_id(Id::unique(("tree", view)))
+pub(crate) fn focus_id(ctx: &egui::Context, view: &str) -> Id {
+    rows::focus_id(scope::id(ctx, ("tree", view)))
 }
 
 /// Draws a tree view. Its rows are in a node of role `Tree` for the accessibility, where the
@@ -83,7 +84,7 @@ fn draw_tree(
     texts: &UiTexts,
     actions: &mut ViewActions<'_>,
 ) -> Vec<TreeIntent> {
-    let id = Id::unique(("tree", tree.id()));
+    let id = scope::id(ui.ctx(), ("tree", tree.id()));
     let scroll_to = rows::scroll_target(ui, id, tree.cursor_moves(), || tree.cursor_row());
 
     // The keyboard: the tree has the focus after a click on one of its rows, and keeps the four

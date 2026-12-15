@@ -14,7 +14,7 @@ Une source de format `json` SHALL être écrite avec la correspondance identité
 - **THEN** le fichier écrit contient `Référente` tel quel, sans séquence `\u`
 
 #### Scenario: Super-classe écrite
-- **WHEN** une copie de `examples/model-editor/metamodel.model.json` est ouverte comme données du métamodèle, puis écrite
+- **WHEN** une copie de `crates/ortelia-model/builtin/metamodel.model.json` est ouverte comme données du métamodèle, puis écrite
 - **THEN** la classe `Attribute` a `"superClass": "Feature"`, après la clé `name` et avant la clé `attributes`
 
 ### Requirement: Ordre et omission des clés
@@ -137,12 +137,12 @@ Quand l'objet qui tient la branche d'une source chargée, ou l'un de ses ancêtr
 L'intention Enregistrer SHALL demander un fichier où enregistrer (voir `file-chooser`) pour chaque source modifiée qui n'a pas d'emplacement, l'une après l'autre dans l'ordre de `sources`, après avoir écrit les sources modifiées qui en ont un. Le fichier choisi est écrit et devient l'emplacement de la source, comme par `SaveSourceAs` (voir `data-sources`). Une annulation SHALL arrêter les demandes restantes ; les sources déjà écrites le restent.
 
 #### Scenario: Nouveau modèle enregistré
-- **WHEN** dans l'éditeur, on choisit Nouveau modèle, qu'un package y est créé, puis qu'on tape Ctrl+S et que la boîte rend `annuaire.model.json` dans un dossier temporaire
-- **THEN** ce fichier contient le modèle, la source `modele` a ce fichier pour emplacement, et l'éditeur n'a plus de modification non enregistrée
+- **WHEN** dans l'éditeur d'essai, on choisit Nouveau modèle, qu'un package y est créé, puis qu'on tape Ctrl+S et que la boîte rend `annuaire.model.json` dans un dossier temporaire
+- **THEN** ce fichier contient le modèle, la source `modele` a ce fichier pour emplacement, et l'éditeur d'essai n'a plus de modification non enregistrée
 
 #### Scenario: Demande annulée
 - **WHEN** même situation, et que la boîte est annulée
-- **THEN** rien n'est écrit, et l'éditeur a toujours des modifications non enregistrées
+- **THEN** rien n'est écrit, et l'éditeur d'essai a toujours des modifications non enregistrées
 
 ### Requirement: Échecs rassemblés après les demandes
 Les erreurs d'écriture d'un même Enregistrer, demandes de fichier comprises, SHALL être montrées ensemble dans la boîte « Enregistrement impossible », une fois toutes les écritures faites ou les demandes arrêtées.

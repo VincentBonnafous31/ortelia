@@ -1,6 +1,6 @@
 //! Guard of the metamodel (specification `config-schemas`, requirement "Métamodèle conforme au
 //! schéma des fichiers de modèle"): the metamodel described with itself
-//! (`examples/model-editor/metamodel.model.json`) must accept exactly the keys of the model file
+//! (`crates/ortelia-model/builtin/metamodel.model.json`) must accept exactly the keys of the model file
 //! format, as described by its generated JSON Schema (`schemas/model.schema.json`). The classes
 //! that describe no key of the format, `BaseType` in the metamodel and those of the editor
 //! (`editor.model.json`), are paired with no definition of the schema: they are not compared.
@@ -206,7 +206,7 @@ fn key_added_to_the_format_only() {
 /// `name` of a package is required by the schema, and optional in a modified metamodel.
 #[test]
 fn required_key_optional_in_the_metamodel() {
-    let mut file = example_file("model-editor/metamodel.model.json");
+    let mut file = example_file("../crates/ortelia-model/builtin/metamodel.model.json");
     let package = file.packages[0]
         .classes
         .iter_mut()
@@ -226,7 +226,7 @@ fn required_key_optional_in_the_metamodel() {
 /// Scenario "Référence non contenante obligatoire".
 #[test]
 fn required_reference_optional_in_the_metamodel() {
-    let mut file = example_file("model-editor/metamodel.model.json");
+    let mut file = example_file("../crates/ortelia-model/builtin/metamodel.model.json");
     let attribute = file.packages[0]
         .classes
         .iter_mut()

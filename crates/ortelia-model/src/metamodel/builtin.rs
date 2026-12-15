@@ -6,15 +6,14 @@
 //!
 //! The text is included in the executable when it is compiled (`include_str!`), like a resource
 //! of a Java jar read by `getResourceAsStream`; Cargo compiles the crate again when the file
-//! changes. The metamodel stays in `examples/model-editor/`, where the scenarios of the editor
-//! open it as data; the model of the problems is in `builtin/` of this crate.
+//! changes. Both files are in `builtin/` of this crate.
 
 use std::sync::{Arc, LazyLock};
 
 use super::{Model, ModelFile};
 
 /// The text of the metamodel.
-const METAMODEL: &str = include_str!("../../../../examples/model-editor/metamodel.model.json");
+const METAMODEL: &str = include_str!("../../builtin/metamodel.model.json");
 
 /// The text of the model of the document of the problems.
 const PROBLEMS: &str = include_str!("../../builtin/problems.model.json");

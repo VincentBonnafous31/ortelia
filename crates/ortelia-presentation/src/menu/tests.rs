@@ -91,8 +91,12 @@ fn shortcuts_of_the_window() {
 
     let state = with_menu(quit, serde_json::Value::Null, &[]);
     assert!(state.warnings.is_empty(), "{:?}", state.warnings);
-    // Only the Ctrl+S of the default menu bar, which does not apply without modification.
-    assert!(state.window_shortcuts(false).is_empty());
+    // The Ctrl+S of the default menu bar does not apply without modification; its Ctrl+Shift+D
+    // does.
+    let shortcuts = state.window_shortcuts(false);
+    assert_eq!(shortcuts.len(), 1);
+    assert_eq!(shortcuts[0].intent, Intent::ToggleDesign);
+    assert!(shortcuts[0].shortcut.ctrl && shortcuts[0].shortcut.shift);
 }
 
 /// Scenario "Bouton déroulant" (presentation): a menu of the toolbar is a node with its entries,

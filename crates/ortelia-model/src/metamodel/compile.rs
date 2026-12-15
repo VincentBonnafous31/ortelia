@@ -1505,8 +1505,10 @@ mod tests {
     /// metamodel follows.
     #[test]
     fn metamodel_default_format_version() {
-        let model = Model::compile(&[example("model-editor/metamodel.model.json")])
-            .expect("compile the metamodel");
+        let model = Model::compile(&[example(
+            "../crates/ortelia-model/builtin/metamodel.model.json",
+        )])
+        .expect("compile the metamodel");
         let class = model.class(model.class_id("Model").expect("Model"));
         let attr = class.attribute("formatVersion").expect("formatVersion");
         assert_eq!(
@@ -1520,8 +1522,10 @@ mod tests {
     /// Scenario "Compilation du métamodèle".
     #[test]
     fn metamodel_compiles() {
-        let model = Model::compile(&[example("model-editor/metamodel.model.json")])
-            .expect("compile the metamodel");
+        let model = Model::compile(&[example(
+            "../crates/ortelia-model/builtin/metamodel.model.json",
+        )])
+        .expect("compile the metamodel");
         let classes: Vec<&str> = model.classes().iter().map(Class::name).collect();
         assert_eq!(
             classes,
@@ -1569,8 +1573,10 @@ mod tests {
     /// objects whose `model` is a required `String`.
     #[test]
     fn metamodel_describes_the_imports() {
-        let model = Model::compile(&[example("model-editor/metamodel.model.json")])
-            .expect("compile the metamodel");
+        let model = Model::compile(&[example(
+            "../crates/ortelia-model/builtin/metamodel.model.json",
+        )])
+        .expect("compile the metamodel");
         let id = |name: &str| model.class_id(name).expect(name);
         let class = model.class(id("Model"));
         let names: Vec<&str> = class.references().iter().map(|r| r.name()).collect();
@@ -1592,8 +1598,10 @@ mod tests {
     /// héritée": the features of the constraints of the metamodel, by name.
     #[test]
     fn features_of_the_metamodel_constraints() {
-        let model = Model::compile(&[example("model-editor/metamodel.model.json")])
-            .expect("compile the metamodel");
+        let model = Model::compile(&[example(
+            "../crates/ortelia-model/builtin/metamodel.model.json",
+        )])
+        .expect("compile the metamodel");
         let features_of = |class_name: &str, constraint: &str| -> Vec<String> {
             let class = model.class(model.class_id(class_name).expect(class_name));
             let constraint = model
@@ -1628,8 +1636,10 @@ mod tests {
     /// Scenario "Contrainte et conditions".
     #[test]
     fn constraint_and_conditions() {
-        let model = Model::compile(&[example("model-editor/metamodel.model.json")])
-            .expect("compile the metamodel");
+        let model = Model::compile(&[example(
+            "../crates/ortelia-model/builtin/metamodel.model.json",
+        )])
+        .expect("compile the metamodel");
         let id = |name: &str| model.class_id(name).expect(name);
         let constraint = model.class(id("Constraint"));
         let attributes: Vec<&str> = constraint
@@ -1723,7 +1733,7 @@ mod tests {
     /// Scenario "Littéraux contenus par leur énuméré".
     #[test]
     fn literals_are_contained_by_their_enum() {
-        let file = example("model-editor/metamodel.model.json");
+        let file = example("../crates/ortelia-model/builtin/metamodel.model.json");
         let model = Model::compile(std::slice::from_ref(&file)).expect("compile");
         let id = |name: &str| model.class_id(name).expect(name);
         let enum_class = model.class(id("Enum"));
@@ -1748,8 +1758,10 @@ mod tests {
     /// Scenario "Références par nom".
     #[test]
     fn references_by_name() {
-        let model =
-            Model::compile(&[example("model-editor/metamodel.model.json")]).expect("compile");
+        let model = Model::compile(&[example(
+            "../crates/ortelia-model/builtin/metamodel.model.json",
+        )])
+        .expect("compile");
         let id = |name: &str| model.class_id(name).expect(name);
         let reference = |class: &str, name: &str| {
             let class = model.class(id(class));
@@ -1787,8 +1799,8 @@ mod tests {
     #[test]
     fn classes_of_the_editor() {
         let model = Model::compile(&[
-            example("model-editor/metamodel.model.json"),
-            example("model-editor/editor.model.json"),
+            example("../crates/ortelia-model/builtin/metamodel.model.json"),
+            example("../crates/ortelia-service/builtin/design/editor.model.json"),
         ])
         .expect("compile");
         let id = |name: &str| model.class_id(name).expect(name);
@@ -1810,7 +1822,7 @@ mod tests {
             );
         }
         assert_eq!(model.class(id("BaseType")).super_class(), Some(id("Type")));
-        let editor = example("model-editor/editor.model.json");
+        let editor = example("../crates/ortelia-service/builtin/design/editor.model.json");
         assert!(
             editor.packages[0]
                 .classes
@@ -1820,7 +1832,7 @@ mod tests {
         );
 
         let path = format!(
-            "{}/../../examples/model-editor/base-types.json",
+            "{}/../ortelia-service/builtin/design/base-types.json",
             env!("CARGO_MANIFEST_DIR")
         );
         let text = std::fs::read_to_string(&path).expect("base-types.json");
@@ -1974,8 +1986,10 @@ mod tests {
     /// Scenario "Facette du type Identifier".
     #[test]
     fn identifier_facet() {
-        let model =
-            Model::compile(&[example("model-editor/metamodel.model.json")]).expect("compile");
+        let model = Model::compile(&[example(
+            "../crates/ortelia-model/builtin/metamodel.model.json",
+        )])
+        .expect("compile");
         let class = model.class(model.class_id("Class").expect("Class"));
         let name = model.attribute(class.attribute("name").expect("name"));
         assert_eq!(name.attr_type(), AttrType::String);

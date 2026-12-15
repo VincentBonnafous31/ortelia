@@ -1,14 +1,16 @@
 //! The modal dialogs and the status bar.
 
-use egui::{Id, Layout};
+use egui::Layout;
 use ortelia_presentation::{DialogViewModel, Intent};
+
+use crate::scope;
 
 /// Draws a modal dialog; gives the intent of a button when it is clicked, or the closing of
 /// the dialog when the user presses Escape or clicks outside (the presentation decides whether
 /// it closes).
 pub(crate) fn draw_dialog(ctx: &egui::Context, dialog: &DialogViewModel<'_>) -> Option<Intent> {
     let mut intent = None;
-    let response = egui::Modal::new(Id::unique("dialog")).show(ctx, |ui| {
+    let response = egui::Modal::new(scope::id(ctx, "dialog")).show(ctx, |ui| {
         ui.set_max_width(560.0);
         ui.heading(dialog.title);
         ui.separator();

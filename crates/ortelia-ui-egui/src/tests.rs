@@ -63,10 +63,19 @@ pub(crate) fn directory() -> AppState {
     AppState::open(&examples().join("annuaire/app.json"))
 }
 
-/// The state of `examples/model-editor`, which edits `examples/annuaire/annuaire.model.json`:
-/// a test never saves it.
+/// The model editor, the application of design opened on
+/// `examples/annuaire/annuaire.model.json`: a test never saves it.
 pub(crate) fn model_editor() -> AppState {
-    AppState::open(&examples().join("model-editor/app.json"))
+    AppState::open_design_on(&examples().join("annuaire/annuaire.model.json"))
+}
+
+/// The test editor (the model editor with the actions New, Open and Save as), on a copy of the
+/// model of the directory: its actions of a source never reach the files of the repository.
+pub(crate) fn test_editor() -> (tempfile::TempDir, AppState) {
+    let dir = tempfile::tempdir().expect("temporary folder");
+    let app = ortelia_service::test_apps::copy_test_editor(dir.path());
+    let state = AppState::open(&app);
+    (dir, state)
 }
 
 /// The directory application with another `app.json` and `personnes.json`, written in a
@@ -135,7 +144,7 @@ fn harness_of(
     dispatch: bool,
 ) -> Harness<'static, Recorder> {
     builder.build_eframe(|_cc| Recorder {
-        layout: LayoutTiles::of(&state),
+        layout: LayoutTiles::of(&state, crate::Scope::Main),
         state,
         intents: Vec::new(),
         dispatch,
@@ -949,8 +958,7 @@ pub(crate) fn model_editor_edited(
     edit: impl FnOnce(&mut serde_json::Value),
 ) -> (tempfile::TempDir, AppState) {
     let dir = tempfile::tempdir().expect("temporary folder");
-    ortelia_service::copy_model_editor(&examples(), dir.path());
-    let path = dir.path().join("model-editor/app.json");
+    let path = ortelia_service::test_apps::copy_model_editor(dir.path());
     let mut app: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("JSON");
     edit(&mut app);
@@ -967,7 +975,7 @@ pub(crate) fn model_editor_edited(
 #[test]
 fn table_of_the_problems_displayed() {
     let dir = tempfile::tempdir().expect("temporary folder");
-    ortelia_service::copy_model_editor(&examples(), dir.path());
+    ortelia_service::test_apps::copy_model_editor(dir.path());
     let model = dir.path().join("annuaire/annuaire.model.json");
     let text = std::fs::read_to_string(&model).expect("read");
     std::fs::write(

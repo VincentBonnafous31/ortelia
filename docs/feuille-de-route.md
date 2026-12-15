@@ -19,7 +19,7 @@ L'application 3 refait l'annuaire en mode design. Les autres pistes connues sont
 
 ## Principe directeur : Ortelia se décrit avec ses propres modèles
 
-- **Le métamodèle est lui-même un modèle Ortelia** (`examples/model-editor/metamodel.model.json`). Un fichier de modèle est donc une donnée comme une autre, et l'application 2 l'édite avec les widgets génériques (arbre, formulaires).
+- **Le métamodèle est lui-même un modèle Ortelia** (`crates/ortelia-model/builtin/metamodel.model.json`, dans `examples/model-editor/` jusqu'à l'incrément 17). Un fichier de modèle est donc une donnée comme une autre, et l'application 2 l'édite avec les widgets génériques (arbre, formulaires).
 - **Le format de `app.json` sera lui aussi décrit par un modèle Ortelia.** Le mode design réutilisera alors l'arbre et les formulaires de l'application 2 pour éditer la configuration.
 
 **Conséquence dès l'incrément 1** : les fichiers de configuration n'utilisent que ce que le métamodèle sait décrire.

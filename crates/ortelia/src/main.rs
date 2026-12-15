@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use cli::Command;
-use ortelia_presentation::AppState;
+use ortelia_presentation::{AppState, Intent};
 
 /// Exit code when the main window cannot be opened (also the one of an application that does
 /// not open, given by the presentation).
@@ -37,12 +37,13 @@ fn main() -> ExitCode {
             print!("{}", cli::HELP);
             ExitCode::SUCCESS
         }
-        Command::Run { path } => run(path.as_deref()),
+        Command::Run { path, design } => run(path.as_deref(), design),
     }
 }
 
-/// Opens the application at `path`, then its window; returns when the window is closed.
-fn run(path: Option<&Path>) -> ExitCode {
+/// Opens the application at `path`, in design mode with `design`, then its window; returns when
+/// the window is closed.
+fn run(path: Option<&Path>, design: bool) -> ExitCode {
     // 2. Logging. The guard flushes the log when dropped, at the end of this function: it
     //    must be bound to a named variable (`_log_guard`), not to `_`.
     let _log_guard = logging::init(
@@ -67,7 +68,16 @@ fn run(path: Option<&Path>) -> ExitCode {
     tracing::info!(languages = ?system, "system languages");
     // With its session state: the layout and the language of the last closing, saved again at
     // this one.
-    let state = AppState::open_with_session(&file, &system);
+    let mut state = AppState::open_with_session(&file, &system);
+    if design {
+        // Without effect on an application that did not open, or whose root model is a
+        // reserved name: the errors shown stay those of the application.
+        if state.can_toggle_design() {
+            state.dispatch(Intent::ToggleDesign);
+        } else {
+            tracing::warn!("--design ignored: no model file of the application to edit");
+        }
+    }
     if let Some(language) = state.language() {
         tracing::info!(language, "current language");
     }

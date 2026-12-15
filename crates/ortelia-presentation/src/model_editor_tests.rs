@@ -1,4 +1,4 @@
-//! Tests of the application of the model editor, `examples/model-editor` (specification
+//! Tests of the model editor, the application of design built into Ortelia (specification
 //! `model-editor`): its opening in each language, its tree, its form, its menus, and the model
 //! saved. Opened without session state; the tests that save work on a copy of `examples` in a
 //! temporary folder.
@@ -16,9 +16,12 @@ use crate::tree::tests::{labels, row, toggle, tree, tree_intent};
 const TREE: &str = "arbre";
 pub(crate) const FORM: &str = "proprietes";
 
-/// The editor of `examples/model-editor`, opened and prepared.
+/// The model editor (the application of design) opened on the model of the directory, and
+/// prepared.
 pub(crate) fn open_editor() -> AppState {
-    open_editor_at(&examples().join("model-editor/app.json"))
+    let mut state = AppState::open_design_on(&examples().join("annuaire/annuaire.model.json"));
+    state.prepare();
+    state
 }
 
 pub(crate) fn open_editor_at(app: &Path) -> AppState {
@@ -31,7 +34,15 @@ pub(crate) fn open_editor_at(app: &Path) -> AppState {
 /// of `examples`: `model-editor/` and `annuaire/annuaire.model.json`.
 pub(crate) fn examples_copy() -> TempDir {
     let dir = tempfile::tempdir().expect("temporary folder");
-    ortelia_service::copy_model_editor(&examples(), dir.path());
+    ortelia_service::test_apps::copy_model_editor(dir.path());
+    dir
+}
+
+/// A copy of the test editor (the model editor with the actions of its source: new, open,
+/// save as) and of the model it edits, in the places of [`examples_copy`].
+pub(crate) fn test_editor_copy() -> TempDir {
+    let dir = tempfile::tempdir().expect("temporary folder");
+    ortelia_service::test_apps::copy_test_editor(dir.path());
     dir
 }
 
@@ -364,7 +375,7 @@ fn class_selected() {
 fn class_of_the_metamodel() {
     let dir = examples_copy();
     std::fs::copy(
-        examples().join("model-editor/metamodel.model.json"),
+        ortelia_service::test_apps::metamodel_file(),
         model_file(&dir),
     )
     .expect("copy");
@@ -1986,25 +1997,20 @@ fn menu_bar_of_the_editor() {
         outline(&bar),
         [
             "Fichier",
-            "  Nouveau modèle (Ctrl+N)",
-            "  Ouvrir un modèle… (Ctrl+O)",
             "  Recharger le modèle",
             "  ---",
             "  Enregistrer (Ctrl+S) [off]",
-            "  Enregistrer sous… (Ctrl+Maj+S)",
             "  ---",
             "  Quitter",
             "Affichage",
+            "  Mode design (Ctrl+Maj+D) [x]",
             "  Langue",
             "    Français *",
             "    English",
         ]
     );
     assert_eq!(entry_intent(&bar, "Enregistrer"), Intent::Save);
-    assert_eq!(
-        entry_intent(&bar, "Ouvrir un modèle…"),
-        Intent::window_action("ouvrir-modele")
-    );
+    assert_eq!(entry_intent(&bar, "Mode design"), Intent::ToggleDesign);
     assert_eq!(
         entry_intent(&bar, "English"),
         Intent::SetLanguage("en".to_owned())
@@ -2017,18 +2023,16 @@ fn menu_bar_in_english() {
     let mut state = open_editor();
     state.dispatch(Intent::SetLanguage("en".to_owned()));
     assert_eq!(
-        outline(&state.menu_bar().expect("menu"))[..11],
+        outline(&state.menu_bar().expect("menu"))[..9],
         [
             "File",
-            "  New model (Ctrl+N)",
-            "  Open a model… (Ctrl+O)",
             "  Reload the model",
             "  ---",
             "  Save (Ctrl+S) [off]",
-            "  Save as… (Ctrl+Shift+S)",
             "  ---",
             "  Quit",
             "View",
+            "  Design mode (Ctrl+Shift+D) [x]",
             "  Language"
         ]
     );
@@ -2642,4 +2646,28 @@ fn two_classes_personne() {
     let rh = model.find_class("rh.Personne").expect("rh.Personne");
     let collegue = model.class(rh).reference("collegue").expect("collegue");
     assert_eq!(model.reference(collegue).target(), rh);
+}
+
+/// Scenario "Ouverture de l'éditeur d'essai" (`model-editor`).
+#[test]
+fn test_editor_opened() {
+    let dir = test_editor_copy();
+    let state = open_editor_at(&dir.path().join("model-editor/app.json"));
+    assert!(state.open_errors().is_empty(), "{:?}", state.open_errors());
+    assert!(state.warnings.is_empty(), "{:?}", state.warnings);
+    assert_eq!(state.validation_count(), None);
+    assert_eq!(
+        outline(&state.menu_bar().expect("menu"))[..9],
+        [
+            "Fichier",
+            "  Nouveau modèle (Ctrl+N)",
+            "  Ouvrir un modèle… (Ctrl+O)",
+            "  Recharger le modèle",
+            "  ---",
+            "  Enregistrer (Ctrl+S) [off]",
+            "  Enregistrer sous… (Ctrl+Maj+S)",
+            "  ---",
+            "  Quitter",
+        ]
+    );
 }

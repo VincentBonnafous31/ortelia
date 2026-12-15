@@ -14,7 +14,7 @@ Le nom complet d'un objet SHALL être la suite des identifiants de ses contenant
 - **THEN** la classe `Personne` a pour nom complet `annuaire.Personne`, et son attribut `nom` `annuaire.Personne.nom`
 
 #### Scenario: Contenant sans identifiant
-- **WHEN** l'éditeur de modèles ouvre `examples/model-editor`
+- **WHEN** l'éditeur de modèles est ouvert
 - **THEN** le type de base `String`, contenu par un objet `BaseTypes` sans identifiant, a pour nom complet `String`
 
 #### Scenario: Packages imbriqués

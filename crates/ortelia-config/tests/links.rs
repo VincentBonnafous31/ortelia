@@ -37,7 +37,7 @@ fn model() -> Arc<Model> {
 /// An application of root `Package`, with a source of the classes, a table of the classes, and
 /// the labels of the template `libelle.attribut`.
 fn app() -> Value {
-    json!({ "formatVersion": "0.25", "id": "m", "name": "M", "languages": ["fr"],
+    json!({ "formatVersion": "0.26", "id": "m", "name": "M", "languages": ["fr"],
         "labels": [ { "lang": "fr", "entries": [
             { "key": "libelle.attribut", "text": "Attribut {name} : {type}" } ] } ],
         "model": { "file": "m.model.json", "root": "Package" },
@@ -362,14 +362,14 @@ fn comparison_of_a_reference() {
     );
 }
 
-/// Scenarios « Sources de l'éditeur » and « Gabarit de l'éditeur »: `examples/model-editor/app.json`
+/// Scenarios « Sources de l'éditeur » and « Gabarit de l'éditeur »: the `app.json` of the application of design
 /// is checked against the metamodel and the classes of the editor; its template
 /// `libelle.attribut` cites `{type}`, a non-containment reference of `Attribute`.
 #[test]
 fn application_of_the_editor() {
     let example = |path: &str| {
         let path = format!(
-            "{}/../../examples/model-editor/{path}",
+            "{}/../ortelia-service/builtin/design/{path}",
             env!("CARGO_MANIFEST_DIR")
         );
         std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))

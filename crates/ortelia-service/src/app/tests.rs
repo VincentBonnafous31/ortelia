@@ -63,7 +63,7 @@ fn app_json(model: &str, root: &str, sources: &[(&str, &str, &str)]) -> String {
         _ => "/annuaire/personnes",
     };
     format!(
-        r#"{{ "formatVersion": "0.25", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.26", "id": "test", "name": "Test", "languages": ["fr"],
              "model": {{ "file": "{model}", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -311,18 +311,20 @@ fn reserved_names_refused() {
 #[test]
 fn metamodel_cited_by_its_reserved_name() {
     let _lock = lock();
-    let folder = examples().join("model-editor");
-    assert!(!folder.join("ortelia:metamodel").exists());
+    let dir = TempDir::new().expect("temporary folder");
+    let path = crate::test_apps::copy_model_editor(dir.path());
+    assert!(!path.with_file_name("ortelia:metamodel").exists());
     // Scenario "Métamodèle intégré cité" (`model-editor`).
-    let app = ortelia_config::AppFile::parse(&example("model-editor/app.json")).expect("app");
+    let app =
+        ortelia_config::AppFile::parse(&crate::test_apps::design_text("app.json")).expect("app");
     assert_eq!(app.model.file, "editor.model.json");
-    let editor =
-        ortelia_model::metamodel::ModelFile::parse(&example("model-editor/editor.model.json"))
-            .expect("editor.model.json");
+    let editor = ortelia_model::metamodel::ModelFile::parse(&crate::test_apps::design_text(
+        "editor.model.json",
+    ))
+    .expect("editor.model.json");
     let imports: Vec<&str> = editor.imports.iter().map(|i| i.model.as_str()).collect();
     assert_eq!(imports, ["ortelia:metamodel"]);
-    let context =
-        AppContext::open(&folder.join("app.json")).unwrap_or_else(|error| panic!("{error}"));
+    let context = AppContext::open(&path).unwrap_or_else(|error| panic!("{error}"));
     let model = context.document().store().model();
     assert!(model.metamodel_class("Model").is_some());
     assert!(model.class_id("Workspace").is_some());
@@ -714,3 +716,49 @@ mod model_files;
 mod model_imports;
 mod saving;
 mod sources;
+
+/// Scenarios "Application de design ouverte sur l'annuaire" and "Icônes incluses" (`design-mode`): the application of design is read from the files built into Ortelia, its
+/// icons included, and its source `modele` from the model file given.
+#[test]
+fn application_of_design_opened_on_a_model() {
+    let _lock = lock();
+    let model = examples().join("annuaire/annuaire.model.json");
+    let context = AppContext::open_design(&model).unwrap_or_else(|error| panic!("{error}"));
+    assert!(context.warnings().is_empty(), "{:?}", context.warnings());
+    assert_eq!(context.app().icons.len(), context.icons().len());
+    assert!(!context.icons().is_empty());
+    let source = &context.sources()[0];
+    assert_eq!(source.location.as_deref(), Some(model.as_path()));
+    assert!(
+        matches!(source.status, SourceStatus::Loaded { .. }),
+        "{:?}",
+        source.status
+    );
+    // The types of base, a built-in file read as data.
+    assert!(matches!(
+        context.sources()[1].status,
+        SourceStatus::Loaded { .. }
+    ));
+    // Its model is never written to a built-in file.
+    let error = crate::fs::write_atomically(&crate::builtin::design_app(), |_| Ok(()))
+        .expect_err("refused");
+    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+}
+
+/// Scenario "Fichier inclus introuvable" (`design-mode`): a built-in name that designates no
+/// file is an error of the system on that name.
+#[test]
+fn unknown_built_in_application() {
+    let _lock = lock();
+    let error = AppContext::open(Path::new("ortelia:design/absent.json")).expect_err("absent");
+    assert!(
+        matches!(
+            &error,
+            OpenError::Io {
+                kind: std::io::ErrorKind::NotFound,
+                ..
+            }
+        ),
+        "{error}"
+    );
+}

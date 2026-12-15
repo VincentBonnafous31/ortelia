@@ -725,3 +725,18 @@ fn model_editor_imports() {
     harness.run();
     harness.snapshot("model_editor_imports");
 }
+
+/// Scenario "Fenêtre de design capturée" (`ui-snapshots`): the directory in design mode, the
+/// window of design drawn inside the main one, with its title, its menu bar and the tree of the
+/// model editor on `annuaire.model.json`.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn design_window() {
+    let _lock = lock_app_tests();
+    let (_dir, mut harness) = crate::design_tests::in_design(snapshot_harness());
+    harness.run();
+    harness.snapshot("design_window");
+}

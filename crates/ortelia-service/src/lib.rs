@@ -3,9 +3,12 @@
 //! Depends on the model, configuration and expression layers.
 
 pub mod app;
+pub mod builtin;
 pub mod fs;
 pub mod icons;
 pub mod json;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_apps;
 
 /// One example of each error, warning and diagnostic of this crate that can be shown, for the
 /// tests of the catalogs in ortelia-presentation (feature `test-support`).
@@ -75,30 +78,4 @@ pub fn copy_files(source: &std::path::Path, target: &std::path::Path) {
         let name = path.file_name().expect("file name");
         std::fs::copy(&path, target.join(name)).expect("copy");
     }
-}
-
-/// Copies the model editor of `examples` (the folder `examples/` of the repository) into
-/// `target`, keeping the places of `model-editor/` and of `annuaire/annuaire.model.json`, the
-/// model it edits, for the tests that open or save a copy of the editor.
-#[cfg(any(test, feature = "test-support"))]
-pub fn copy_model_editor(examples: &std::path::Path, target: &std::path::Path) {
-    for (folder, file) in [
-        ("model-editor", "app.json"),
-        ("model-editor", "metamodel.model.json"),
-        ("model-editor", "editor.model.json"),
-        ("model-editor", "base-types.json"),
-        ("annuaire", "annuaire.model.json"),
-    ] {
-        std::fs::create_dir_all(target.join(folder)).expect("create the folder");
-        std::fs::copy(
-            examples.join(folder).join(file),
-            target.join(folder).join(file),
-        )
-        .expect("copy");
-    }
-    // The icons of the editor, which its `app.json` cites.
-    copy_files(
-        &examples.join("model-editor/icons"),
-        &target.join("model-editor/icons"),
-    );
 }

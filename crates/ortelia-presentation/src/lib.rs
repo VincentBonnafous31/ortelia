@@ -12,6 +12,7 @@
 mod actions;
 pub mod broker;
 mod chooser;
+mod design;
 pub mod fold;
 pub mod form;
 pub mod format;
@@ -56,6 +57,7 @@ pub use sources::{FileMode, FileRequest};
 // Re-exported, so that the user interfaces need not depend on `ortelia-config` nor on
 // `ortelia-model`.
 pub use chooser::{ChooserButton, ChooserIntent, ChooserRef};
+pub use design::DesignWindow;
 pub use object_icon::ObjectIcon;
 pub use ortelia_config::{
     Align, Corner, Direction, IconId, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, Shortcut, ShortcutKey,
@@ -272,6 +274,13 @@ pub enum Intent {
     /// The window has a new size, in points, while neither maximized, nor in full screen,
     /// nor minimized.
     WindowResized { width: f32, height: f32 },
+    /// The window of design has a new size, in points, and a new position, when the system
+    /// gives it (never under Wayland).
+    DesignWindowChanged {
+        width: f32,
+        height: f32,
+        position: Option<(f32, f32)>,
+    },
     /// The user moved a separator of the split `split`: the shares of its children, in order,
     /// as the interface has them (they need not add up to 1).
     SplitResized { split: String, shares: Vec<f32> },
@@ -305,6 +314,14 @@ pub enum Intent {
     },
     /// An intent of the choice dialog open.
     Chooser(ChooserIntent),
+    /// The action `ToggleDesign`: enters the design mode, or leaves it.
+    ToggleDesign,
+    /// The close button of the window of design: leaves the design mode, after the dialog of
+    /// the unsaved changes of the models if they have some.
+    CloseDesign,
+    /// An intent of the window of design, for the application of design: the interface wraps in
+    /// it every intent of that window.
+    Design(Box<Intent>),
 }
 
 /// What a deletion makes of the non-containment references that designate the deleted objects.
@@ -475,6 +492,16 @@ pub struct AppState {
     waiting: Option<(FileRequest, sources::Pending)>,
     /// The identifier of the last file request.
     next_request: u64,
+    /// The application of design, while the design mode is on.
+    design: Option<Box<design::DesignSession>>,
+    /// `true` for the application of design itself.
+    is_design: bool,
+    /// The preferred languages of the system, given at the opening: those of the application
+    /// of design when it does not offer the current language.
+    system_languages: Vec<String>,
+    /// The size and position of the window of design given last, or restored from the session
+    /// state; `None` before.
+    design_window: Option<design::DesignWindow>,
 }
 
 #[derive(Debug)]
@@ -523,6 +550,9 @@ struct OpenedApp {
     chooser: Option<chooser::ChooserState>,
     /// The number of choice dialogs opened so far: the number of the last opening.
     chooser_openings: u64,
+    /// Whether the action `ToggleDesign` applies: the root model has a file to edit, or this is
+    /// the application of design, where it leaves the design mode.
+    can_toggle_design: bool,
 }
 
 impl AppState {
@@ -559,6 +589,7 @@ impl AppState {
             })
             .collect();
         let mut state = AppState::open_in(path, saved_language, system, &locations);
+        state.system_languages = system.to_vec();
         if state.app.is_some() {
             if let Some(saved) = &saved {
                 state.restore(saved, &file);
@@ -592,6 +623,7 @@ impl AppState {
     /// application does not have are ignored, as are the shares of a split that are not one
     /// per child, each finite and strictly positive.
     fn restore(&mut self, saved: &SessionFile, file: &Path) {
+        self.design_window = saved.design.and_then(design::DesignWindow::restored);
         if let Some(window) = &saved.window {
             if let Some(width) = window
                 .width
@@ -738,6 +770,7 @@ impl AppState {
                     _ => None,
                 })
                 .collect(),
+            design: self.design_window.map(design::DesignWindow::session),
         })
     }
 
@@ -802,6 +835,7 @@ impl AppState {
             width: window.width.map_or(DEFAULT_SIZE.0, |w| w as f32),
             height: window.height.map_or(DEFAULT_SIZE.1, |h| h as f32),
         };
+        let can_toggle_design = context.model_file().is_some();
         let sources_failed = context
             .sources()
             .iter()
@@ -845,6 +879,7 @@ impl AppState {
             chooser_trees,
             chooser: None,
             chooser_openings: 0,
+            can_toggle_design,
         };
         let mut state = AppState::new(window, Some(opened), None, text_language, catalog);
         if sources_failed {
@@ -887,6 +922,10 @@ impl AppState {
             open_failure: None,
             waiting: None,
             next_request: 0,
+            design: None,
+            is_design: false,
+            system_languages: Vec::new(),
+            design_window: None,
         };
         state.refresh_texts();
         state
@@ -982,6 +1021,7 @@ impl AppState {
     /// Brings the indexes up to date, at the beginning of a frame. A table whose selection lost
     /// objects removed from the document sends its new selection.
     pub fn prepare(&mut self) {
+        self.prepare_design();
         let Some(OpenedApp {
             context,
             layout,
@@ -1346,6 +1386,7 @@ impl AppState {
     /// modified: only an intent changes the document.
     pub fn dispatch(&mut self, intent: Intent) {
         self.dispatch_one(intent);
+        self.settle_design_closing();
         // An import changed, added or removed by the intent loads or unloads its models, in a
         // transaction of its own; at the cost of a signature otherwise.
         if let Some(app) = &mut self.app {
@@ -1510,7 +1551,10 @@ impl AppState {
                     self.open_failure = None;
                 }
             }
-            Intent::SetLanguage(language) => self.set_language(&language),
+            Intent::SetLanguage(language) => {
+                self.set_language(&language);
+                self.design_follows_language(&language);
+            }
             Intent::Action { view, action } => self.run_action(&view, &action),
             Intent::ConfirmDelete(fate) => self.confirm_deletion(fate),
             Intent::WindowAction { action } => self.run_window_action(&action),
@@ -1531,22 +1575,39 @@ impl AppState {
                     self.save_all(true);
                 }
             }
-            Intent::RequestClose => {
-                // A file request that waits is given up, with what waited for it.
-                self.abandon_file_request();
-                if self.is_modified() {
-                    // Over any other dialog but that of an opening that failed, which has no
-                    // application, hence no change.
-                    self.dialog = Some(DialogKind::UnsavedChanges);
-                } else {
-                    self.quit_requested = true;
-                }
-            }
+            Intent::RequestClose => self.request_close(),
+            Intent::ToggleDesign => self.toggle_design(),
+            Intent::CloseDesign => self.dispatch_design(Intent::CloseDesign),
+            Intent::Design(intent) => self.dispatch_design(*intent),
             Intent::WindowResized { width, height } => {
                 if width.is_finite() && height.is_finite() {
                     self.reported_size = Some((width, height));
                 }
             }
+            Intent::DesignWindowChanged {
+                width,
+                height,
+                position,
+            } => self.design_window_changed(width, height, position),
+        }
+    }
+
+    /// The user asks to close the window (its close button, the action `Quit`): the application
+    /// of design asks first, by its dialog, if its models have unsaved changes; then the
+    /// application closes, at once without unsaved changes, else after the dialog of the unsaved
+    /// changes.
+    fn request_close(&mut self) {
+        if self.close_design_first() {
+            return;
+        }
+        // A file request that waits is given up, with what waited for it.
+        self.abandon_file_request();
+        if self.is_modified() {
+            // Over any other dialog but that of an opening that failed, which has no
+            // application, hence no change.
+            self.dialog = Some(DialogKind::UnsavedChanges);
+        } else {
+            self.quit_requested = true;
         }
     }
 

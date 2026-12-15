@@ -125,6 +125,12 @@ action-new-source = New
 action-open-source = Open…
 action-reload-source = Reload
 action-save-source-as = Save as…
+
+## Design mode
+
+action-toggle-design = Design mode
+# The title of the window of design: that of the application, then « — Design ».
+design-title = { $title } — Design
 dialog-save-source-first = Save the changes?
 dialog-save-source-first-text = The source “{ $source }” has unsaved changes.
 dialog-source-open-failed = Cannot open the file

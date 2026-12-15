@@ -485,10 +485,17 @@ fn add_outline(nodes: &[MenuNode<'_>], indent: &str, lines: &mut Vec<String>) {
                 label,
                 shortcut,
                 enabled,
+                checked,
                 ..
             } => {
                 let shortcut = shortcut.map(|s| format!(" ({s})")).unwrap_or_default();
-                lines.push(format!("{indent}{label}{shortcut}{}", off(*enabled)));
+                // A check box: `[x]` checked, `[ ]` not.
+                let check = match checked {
+                    Some(true) => " [x]",
+                    Some(false) => " [ ]",
+                    None => "",
+                };
+                lines.push(format!("{indent}{label}{shortcut}{check}{}", off(*enabled)));
             }
             MenuNode::Separator => lines.push(format!("{indent}---")),
             MenuNode::Language {

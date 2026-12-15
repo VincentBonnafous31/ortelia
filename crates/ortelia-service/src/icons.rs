@@ -85,7 +85,7 @@ pub(crate) fn load_icons(
             file: file.clone(),
             kind,
         };
-        let bytes = match std::fs::read(&file) {
+        let bytes = match crate::builtin::read(&file) {
             Ok(bytes) => bytes,
             Err(e) => {
                 errors.push(error(IconErrorKind::Io {

@@ -1,0 +1,382 @@
+//! The design mode: the model of the application edited, beside it, by the application of
+//! design built into Ortelia (the model editor), drawn in a second window.
+//!
+//! The application holds the application of design while the design mode is on
+//! ([`DesignSession`]): an [`AppState`] of its own, opened on the file of the root model of the
+//! application. The interface draws it as it draws the application, and wraps its intents in
+//! [`Intent::Design`], which the application hands to it. The application decides when the
+//! design mode ends: the toggle ([`Intent::ToggleDesign`]), in either window, or the close
+//! button of the window of design ([`Intent::CloseDesign`]), ask the application of design to
+//! close, as its own window would: at once without unsaved changes, else after its dialog of the
+//! unsaved changes, whose answers save, give up or stay. Its closing ends the design mode.
+//!
+//! The closing of the main window asks first for the models, then for the data, each by its own
+//! dialog ([`Closing`]). The application of design is held until the last answer: Annuler to
+//! either keeps both windows, and the changes of the models.
+
+use std::path::Path;
+
+use ortelia_service::app::AppContext;
+use tracing::{info, warn};
+
+use crate::session::DesignWindowSession;
+use crate::texts::Message;
+use crate::{AppState, DialogKind, Intent, bounded_window_size, language};
+
+/// The size of the window of design, in points, and its position on the screen when known: kept
+/// in the session state, and given to the window at its opening.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DesignWindow {
+    pub width: f32,
+    pub height: f32,
+    pub position: Option<(f32, f32)>,
+}
+
+impl DesignWindow {
+    /// The window of the session state: a size that is not finite is ignored, the position kept
+    /// only if finite.
+    pub(crate) fn restored(saved: DesignWindowSession) -> Option<DesignWindow> {
+        let (width, height) = (saved.width?, saved.height?);
+        if !(width.is_finite() && height.is_finite()) {
+            return None;
+        }
+        let position = saved
+            .x
+            .zip(saved.y)
+            .filter(|(x, y)| x.is_finite() && y.is_finite());
+        Some(DesignWindow {
+            width,
+            height,
+            position,
+        })
+    }
+
+    /// The window to open: its size within the bounds of that of the main window.
+    fn bounded(self) -> DesignWindow {
+        DesignWindow {
+            width: bounded_window_size(self.width),
+            height: bounded_window_size(self.height),
+            ..self
+        }
+    }
+
+    pub(crate) fn session(self) -> DesignWindowSession {
+        DesignWindowSession {
+            width: Some(self.width),
+            height: Some(self.height),
+            x: self.position.map(|(x, _)| x),
+            y: self.position.map(|(_, y)| y),
+        }
+    }
+}
+
+/// Where the closing of the main window is, in design mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Closing {
+    /// Not asked.
+    No,
+    /// The dialog of the application of design asks for the models.
+    Models,
+    /// The question of the models is answered, or had no reason to be: the application asks
+    /// for its data. The window of design waits, as under a dialog.
+    Data,
+}
+
+/// The application of design held while the design mode is on.
+#[derive(Debug)]
+pub(crate) struct DesignSession {
+    /// The application of design, opened on the model of the application.
+    pub(crate) state: AppState,
+    closing: Closing,
+    /// How many times its dialog of the unsaved changes was asked for: the interface brings the
+    /// window to the front when it changes.
+    questions: u64,
+}
+
+impl DesignSession {
+    /// Asks the application of design to close, as its own window would.
+    fn request_close(&mut self) {
+        self.state.dispatch(Intent::RequestClose);
+        if self.state.dialog == Some(DialogKind::UnsavedChanges) {
+            self.questions += 1;
+        }
+    }
+}
+
+impl AppState {
+    /// The application of design, while the design mode is on: the interface draws it in the
+    /// window of design. `None` out of the design mode.
+    pub fn design(&self) -> Option<&AppState> {
+        self.design.as_deref().map(|session| &session.state)
+    }
+
+    /// The title of the window of design: that of the application in the current language,
+    /// then ` — Design`, preceded by `*` while the models have unsaved changes. `None` out of
+    /// the design mode.
+    pub fn design_title(&self) -> Option<String> {
+        let session = self.design.as_deref()?;
+        let app = self.app.as_ref()?;
+        let title = self.catalog.text(
+            self.text_language,
+            &Message::DesignTitle { title: &app.title },
+        );
+        Some(if session.state.is_modified() {
+            format!("*{title}")
+        } else {
+            title
+        })
+    }
+
+    /// `true` while the window of design waits for the answer to the question of the main window
+    /// on its data, when closing: it receives nothing.
+    pub fn design_waits(&self) -> bool {
+        self.design
+            .as_deref()
+            .is_some_and(|session| session.closing == Closing::Data)
+    }
+
+    /// A number that changes each time the window of design has a question to ask: the question
+    /// may come from the main window, and the window of design be behind it or minimized.
+    pub fn design_questions(&self) -> u64 {
+        self.design
+            .as_deref()
+            .map_or(0, |session| session.questions)
+    }
+
+    /// The size and the position of the window of design at its opening: those it had when
+    /// last closed, within the bounds of a window, else the size of the window of the
+    /// application of design. `None` out of the design mode.
+    pub fn design_window(&self) -> Option<DesignWindow> {
+        self.reported_design_window().map(DesignWindow::bounded)
+    }
+
+    /// The last size and position given by [`Intent::DesignWindowChanged`], as received, or
+    /// else those of the opening: the interface signals those that differ from them.
+    pub fn reported_design_window(&self) -> Option<DesignWindow> {
+        let design = self.design()?;
+        Some(self.design_window.unwrap_or(DesignWindow {
+            width: design.window.width,
+            height: design.window.height,
+            position: None,
+        }))
+    }
+
+    /// The window of design changed size or place: kept for its next opening and for the
+    /// session state.
+    pub(crate) fn design_window_changed(
+        &mut self,
+        width: f32,
+        height: f32,
+        position: Option<(f32, f32)>,
+    ) {
+        if self.design.is_none() {
+            return;
+        }
+        self.design_window = DesignWindow::restored(DesignWindowSession {
+            width: Some(width),
+            height: Some(height),
+            x: position.map(|(x, _)| x),
+            y: position.map(|(_, y)| y),
+        })
+        .or(self.design_window);
+    }
+
+    /// `true` if the design mode can be entered: an application opened, whose root model is a
+    /// file (not a reserved name). Used by the executable for `--design`.
+    pub fn can_toggle_design(&self) -> bool {
+        !self.is_design && self.app.as_ref().is_some_and(|app| app.can_toggle_design)
+    }
+
+    /// `true` if the entry « Mode design » is checked: the design mode is on, which the
+    /// application of design always is.
+    pub(crate) fn design_checked(&self) -> bool {
+        self.is_design || self.design.is_some()
+    }
+
+    /// Enters the design mode, or leaves it: the action `ToggleDesign`, in either window.
+    pub(crate) fn toggle_design(&mut self) {
+        if self.design.is_some() {
+            self.leave_design();
+        } else {
+            self.enter_design();
+        }
+    }
+
+    /// Opens the application of design on the file of the root model, in the current language
+    /// if it offers it. Nothing over a dialog, without application, or for a root model built
+    /// into Ortelia.
+    fn enter_design(&mut self) {
+        if self.dialog_shown() || self.is_design {
+            return;
+        }
+        let Some(app) = &self.app else {
+            return;
+        };
+        let Some(model_file) = app.context.model_file() else {
+            return;
+        };
+        let state = AppState::open_design_in(
+            model_file,
+            Some(&app.language),
+            &self.system_languages,
+            self.text_language,
+        );
+        info!(model = %model_file.display(), "design mode entered");
+        self.design = Some(Box::new(DesignSession {
+            state,
+            closing: Closing::No,
+            questions: 0,
+        }));
+    }
+
+    /// Opens the application of design alone on the model file `model`, in its first language,
+    /// without session state: the model editor of the tests and of the snapshots.
+    pub fn open_design_on(model: &Path) -> AppState {
+        AppState::open_design_in(model, None, &[], crate::texts::TextLanguage::of(""))
+    }
+
+    /// The application of design opened on `model`, in the language `current` if it offers it,
+    /// else by the rule of the opening with the languages of the system `system`.
+    fn open_design_in(
+        model: &Path,
+        current: Option<&str>,
+        system: &[String],
+        text_language: crate::texts::TextLanguage,
+    ) -> AppState {
+        let mut state = match AppContext::open_design(model) {
+            Ok(context) => {
+                let initial = language::initial(&context.app().languages, current, system);
+                AppState::opened(context, initial)
+            }
+            // The application of design is part of Ortelia: an error here is one of Ortelia,
+            // shown in the window of design by the dialog of the opening.
+            Err(error) => {
+                warn!("the application of design did not open: {error}");
+                AppState::with_open_error(error, text_language)
+            }
+        };
+        state.is_design = true;
+        if let Some(opened) = &mut state.app {
+            opened.can_toggle_design = true;
+        }
+        state
+    }
+
+    /// Asks the application of design to close: at once without unsaved changes, else after
+    /// its dialog.
+    fn leave_design(&mut self) {
+        if self.design_waits() {
+            return;
+        }
+        if let Some(session) = &mut self.design {
+            session.request_close();
+        }
+        self.after_design();
+    }
+
+    /// An intent of the window of design: the toggle and its close button end the design mode,
+    /// the others go to the application of design. None while it waits for the application.
+    pub(crate) fn dispatch_design(&mut self, intent: Intent) {
+        if self.design_waits() {
+            return;
+        }
+        match intent {
+            Intent::ToggleDesign | Intent::CloseDesign => self.leave_design(),
+            intent => {
+                if let Some(session) = &mut self.design {
+                    session.state.dispatch(intent);
+                }
+                self.after_design();
+            }
+        }
+    }
+
+    /// Ends the design mode once the application of design asked to close; or, when the main
+    /// window is closing, goes on with the question of the application. That closing is given up
+    /// when the dialog of the application of design is answered Annuler, or its saving failed.
+    fn after_design(&mut self) {
+        let Some(session) = &mut self.design else {
+            return;
+        };
+        if session.state.quit_requested {
+            if session.closing == Closing::Models {
+                // Kept until the answer on the data, which may be Annuler.
+                session.state.quit_requested = false;
+                session.state.dialog = None;
+                session.closing = Closing::Data;
+                self.request_close();
+            } else {
+                self.end_design();
+            }
+        } else if session.closing == Closing::Models
+            && session.state.dialog != Some(DialogKind::UnsavedChanges)
+        {
+            session.closing = Closing::No;
+        }
+    }
+
+    /// The closing of the main window asked while in design mode: the question of the models
+    /// first. `true` if the closing waits for it (they have unsaved changes, and the question is
+    /// not answered yet).
+    pub(crate) fn close_design_first(&mut self) -> bool {
+        let Some(session) = &mut self.design else {
+            return false;
+        };
+        if session.closing == Closing::Data || !session.state.is_modified() {
+            session.closing = Closing::Data;
+            return false;
+        }
+        session.closing = Closing::Models;
+        session.request_close();
+        true
+    }
+
+    /// After each intent: the closing of the main window, once its question on the data is
+    /// answered, ends the design mode, or is given up and leaves the window of design as it was.
+    pub(crate) fn settle_design_closing(&mut self) {
+        if !self.design_waits() {
+            return;
+        }
+        if self.quit_requested {
+            self.end_design();
+        } else if self.dialog != Some(DialogKind::UnsavedChanges)
+            // Enregistrer may wait for the file of a source without location.
+            && self.waiting.is_none()
+            && let Some(session) = &mut self.design
+        {
+            session.closing = Closing::No;
+        }
+    }
+
+    fn end_design(&mut self) {
+        self.design = None;
+        info!("design mode left");
+    }
+
+    /// The language of the application changed: the application of design follows, if it
+    /// offers it.
+    pub(crate) fn design_follows_language(&mut self, language: &str) {
+        if let Some(session) = &mut self.design {
+            session
+                .state
+                .dispatch(Intent::SetLanguage(language.to_owned()));
+        }
+    }
+
+    /// Brings the application of design up to date at the beginning of a frame, as the
+    /// application.
+    pub(crate) fn prepare_design(&mut self) {
+        if let Some(session) = &mut self.design {
+            session.state.prepare();
+        }
+    }
+
+    /// `true` if the closing of the main window needs a question: the data, or the models in
+    /// design mode, have unsaved changes.
+    pub fn close_needs_question(&self) -> bool {
+        self.is_modified() || self.design().is_some_and(AppState::is_modified)
+    }
+}
+
+#[cfg(test)]
+mod tests;

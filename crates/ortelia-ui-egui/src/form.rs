@@ -370,12 +370,12 @@ impl Drawer<'_> {
         let form = self.form;
         let width = ui.available_width();
         egui::ComboBox::from_id_salt("link")
-            .selected_text(entry_atoms(form.link_choice(cell)))
+            .selected_text(entry_atoms(ui.ctx(), form.link_choice(cell)))
             .width(width)
             .show_ui(ui, |ui| {
                 for entry in form.link_candidates(cell) {
                     let (selected, target) = (entry.selected, entry.target);
-                    let mut response = ui.selectable_label(selected, entry_atoms(entry));
+                    let mut response = ui.selectable_label(selected, entry_atoms(ui.ctx(), entry));
                     // The empty entry has no text: named for the accessibility.
                     if target == LinkTarget::Empty {
                         response = response.accessible_name(&self.texts.no_value);
@@ -526,13 +526,13 @@ fn text_width(ui: &egui::Ui, text: impl Into<WidgetText>) -> f32 {
 
 /// The content of an entry of the list of a reference: its icon, if any, then its text; a space
 /// for the empty entry, which has no text.
-fn entry_atoms(entry: LinkEntry) -> egui::Atoms<'static> {
+fn entry_atoms(ctx: &egui::Context, entry: LinkEntry) -> egui::Atoms<'static> {
     let text = if entry.text.is_empty() {
         " ".to_owned()
     } else {
         entry.text
     };
-    match entry.icon.as_ref().and_then(icon::image) {
+    match entry.icon.as_ref().and_then(|icon| icon::image(ctx, icon)) {
         Some(image) => (image, text).into_atoms(),
         None => text.into_atoms(),
     }

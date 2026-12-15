@@ -83,8 +83,7 @@ fn source_without_file() {
 fn empty_model_of_the_editor() {
     let _lock = lock();
     let dir = TempDir::new().expect("temporary folder");
-    crate::copy_model_editor(&examples(), dir.path());
-    let path = dir.path().join("model-editor/app.json");
+    let path = crate::test_apps::copy_model_editor(dir.path());
     let app = fs::read_to_string(&path)
         .expect("read")
         .replace(r#""file": "../annuaire/annuaire.model.json","#, "");

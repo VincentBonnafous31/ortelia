@@ -12,7 +12,7 @@ use crate::icon::{IconDef, IconSectionDef};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.25";
+pub const APP_FORMAT_VERSION: &str = "0.26";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -171,6 +171,9 @@ pub enum ActionDef {
     SaveAll(WindowActionDef),
     /// Asks to close the window, after the question of the unsaved changes if there are some.
     Quit(WindowActionDef),
+    /// Enters the design mode, or leaves it: the model of the application edited in a second
+    /// window.
+    ToggleDesign(WindowActionDef),
 }
 
 impl ActionDef {
@@ -178,7 +181,9 @@ impl ActionDef {
         match self {
             ActionDef::Create(action) => &action.id,
             ActionDef::Delete(action) => &action.id,
-            ActionDef::SaveAll(action) | ActionDef::Quit(action) => &action.id,
+            ActionDef::SaveAll(action)
+            | ActionDef::Quit(action)
+            | ActionDef::ToggleDesign(action) => &action.id,
             ActionDef::NewSource(action)
             | ActionDef::OpenSource(action)
             | ActionDef::ReloadSource(action)
@@ -193,7 +198,9 @@ impl ActionDef {
         match self {
             ActionDef::Create(action) => Some(&action.label),
             ActionDef::Delete(action) => Some(&action.label),
-            ActionDef::SaveAll(action) | ActionDef::Quit(action) => action.label.as_deref(),
+            ActionDef::SaveAll(action)
+            | ActionDef::Quit(action)
+            | ActionDef::ToggleDesign(action) => action.label.as_deref(),
             ActionDef::NewSource(action)
             | ActionDef::OpenSource(action)
             | ActionDef::ReloadSource(action)
@@ -206,7 +213,9 @@ impl ActionDef {
         match self {
             ActionDef::Create(action) => action.shortcut.as_deref(),
             ActionDef::Delete(action) => action.shortcut.as_deref(),
-            ActionDef::SaveAll(action) | ActionDef::Quit(action) => action.shortcut.as_deref(),
+            ActionDef::SaveAll(action)
+            | ActionDef::Quit(action)
+            | ActionDef::ToggleDesign(action) => action.shortcut.as_deref(),
             ActionDef::NewSource(action)
             | ActionDef::OpenSource(action)
             | ActionDef::ReloadSource(action)

@@ -216,7 +216,13 @@ fn switch_to_english() {
     let menu = outline(&state.menu_bar().expect("menu"));
     assert_eq!(
         menu[3..],
-        ["View", "  Language", "    Français", "    English *"]
+        [
+            "View",
+            "  Design mode (Ctrl+Shift+D) [ ]",
+            "  Language",
+            "    Français",
+            "    English *"
+        ]
     );
 }
 
@@ -525,7 +531,13 @@ fn menu_of_the_directory() {
     let menu = state.menu_bar().expect("menu");
     assert_eq!(
         outline(&menu)[3..],
-        ["Affichage", "  Langue", "    Français *", "    English"]
+        [
+            "Affichage",
+            "  Mode design (Ctrl+Maj+D) [ ]",
+            "  Langue",
+            "    Français *",
+            "    English"
+        ]
     );
     assert_eq!(
         entry_intent(&menu, "English"),
@@ -541,7 +553,13 @@ fn single_language() {
     // Scenario "Une seule langue" (`menus`): the submenu greyed out, not its menu.
     assert_eq!(
         outline(&state.menu_bar().expect("menu"))[3..],
-        ["Affichage", "  Langue [off]", "    Français * [off]"]
+        [
+            "Affichage",
+            // Greyed out under the dialog of the persons that could not be read.
+            "  Mode design (Ctrl+Maj+D) [ ] [off]",
+            "  Langue [off]",
+            "    Français * [off]"
+        ]
     );
 }
 

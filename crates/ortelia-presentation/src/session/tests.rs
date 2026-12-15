@@ -11,6 +11,7 @@ fn state(order: SortOrder) -> SessionFile {
     SessionFile {
         sources: Vec::new(),
         trees: Vec::new(),
+        design: None,
         format_version: FORMAT_VERSION.to_owned(),
         language: Some("en".to_owned()),
         window: Some(WindowSession {

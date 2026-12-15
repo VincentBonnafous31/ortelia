@@ -22,7 +22,7 @@ fn opened(dir: &TempDir) -> AppState {
 }
 
 /// The directory of a copy, with the first name of `Dupont` typed and applied.
-fn modified(dir: &TempDir) -> AppState {
+pub(crate) fn modified(dir: &TempDir) -> AppState {
     let mut state = show(opened(dir), "Dupont");
     let typed = field_intent(&state, "Prénom", |form, field| {
         form.type_intent(field, "Anne".into())

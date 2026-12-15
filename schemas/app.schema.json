@@ -662,6 +662,41 @@
             "_type_",
             "id"
           ]
+        },
+        {
+          "description": "Enters the design mode, or leaves it: the model of the application edited in a second\nwindow.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "ToggleDesign"
+            },
+            "id": {
+              "description": "The identifier of the action, unique among the actions, cited by the menus.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The key of the label of the action (in `labels`). By default, the text of Ortelia:\n« Enregistrer » or « Quitter », in the current language.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "shortcut": {
+              "description": "The keyboard shortcut, as for the other actions. It acts wherever the focus is, and no\nother action may have it.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "id"
+          ]
         }
       ]
     },

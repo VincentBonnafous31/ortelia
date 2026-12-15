@@ -349,7 +349,7 @@ fn network_errors(keys: Value) -> Vec<ConfigError> {
     for (key, value) in keys.as_object().expect("object") {
         action[key] = value.clone();
     }
-    let app = json!({ "formatVersion": "0.25", "id": "r", "name": "R", "languages": ["fr"],
+    let app = json!({ "formatVersion": "0.26", "id": "r", "name": "R", "languages": ["fr"],
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -382,7 +382,7 @@ fn abstract_class_created() {
                              "owner": "Station", "reference": "equipements",
                              "class": "Thermometre" });
     action["shortcut"] = json!("Insert");
-    let app = json!({ "formatVersion": "0.25", "id": "r", "name": "R", "languages": ["fr"],
+    let app = json!({ "formatVersion": "0.26", "id": "r", "name": "R", "languages": ["fr"],
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -756,6 +756,52 @@ fn save_all_with_the_shortcut_of_the_default_bar() {
     check(&app).expect("check");
 }
 
+/// Scenario "Bascule déclarée" (`app-config`): an action of the window, cited by the menu bar.
+#[test]
+fn toggle_design_declared() {
+    let mut app = directory();
+    app["actions"]
+        .as_array_mut()
+        .expect("actions")
+        .push(json!({ "_type_": "ToggleDesign", "id": "design", "shortcut": "Ctrl+Shift+D" }));
+    app["window"]["menu"] = json!([menu("menu.affichage", items(&["design"]))]);
+    let checked = check(&app).expect("check");
+    let design = checked
+        .actions
+        .iter()
+        .find(|a| a.id == "design")
+        .expect("design");
+    assert_eq!(design.kind, CheckedActionKind::ToggleDesign);
+    assert!(!design.kind.needs_widget());
+}
+
+/// Scenario "Clé en trop" of the toggle (`app-config`).
+#[test]
+fn toggle_design_with_a_source() {
+    let mut app = directory();
+    app["actions"]
+        .as_array_mut()
+        .expect("actions")
+        .push(json!({ "_type_": "ToggleDesign", "id": "design", "source": "modele" }));
+    let message = parse_error(&app);
+    assert!(message.contains("source"), "{message}");
+}
+
+/// The default menu bar has Ctrl+Shift+D, for its entry « Mode design » (`menus`).
+#[test]
+fn ctrl_shift_d_taken_by_the_default_bar() {
+    let mut app = directory();
+    action(&mut app, "ajouter-personne")["shortcut"] = json!("Ctrl+Shift+D");
+    assert_single(
+        &errors(&app),
+        ConfigError::WindowShortcutTaken {
+            shortcut: "Ctrl+Shift+D".into(),
+            actions: vec!["ToggleDesign".into(), "ajouter-personne".into()],
+        },
+        &["Ctrl+Shift+D", "ajouter-personne"],
+    );
+}
+
 /// Scenario "Même raccourci dans un sous-menu".
 #[test]
 fn same_shortcut_in_a_submenu() {
@@ -1012,13 +1058,16 @@ fn free_keys_of_the_menus() {
 // --- The model editor ---
 
 fn model_editor() -> Value {
-    serde_json::from_str(&example("model-editor/app.json")).expect("JSON")
+    serde_json::from_str(&example(
+        "../crates/ortelia-service/builtin/design/app.json",
+    ))
+    .expect("JSON")
 }
 
 /// The model of the editor, loaded as Ortelia loads it: `editor.model.json` and the metamodel
 /// built into Ortelia, which it imports.
 fn model_editor_model() -> Arc<Model> {
-    let text = example("model-editor/editor.model.json");
+    let text = example("../crates/ortelia-service/builtin/design/editor.model.json");
     Arc::new(
         Model::load_texts("editor.model.json", &[("editor.model.json", &text)]).expect("model"),
     )
@@ -1035,40 +1084,30 @@ fn actions_of_the_window_of_the_editor() {
         shortcut: shortcut.map(Into::into),
         source: Some("modele".into()),
     };
-    let last: Vec<&ActionDef> = app.actions.iter().rev().take(6).rev().collect();
+    let last: Vec<&ActionDef> = app.actions.iter().rev().take(4).rev().collect();
     assert_eq!(
         last,
         [
-            &ActionDef::NewSource(source(
-                "nouveau-modele",
-                "action.nouveau-modele",
-                Some("Ctrl+N")
-            )),
-            &ActionDef::OpenSource(source(
-                "ouvrir-modele",
-                "action.ouvrir-modele",
-                Some("Ctrl+O")
-            )),
             &ActionDef::ReloadSource(source("recharger-modele", "action.recharger-modele", None)),
             &ActionDef::SaveAll(WindowActionDef {
                 id: "enregistrer".into(),
                 label: None,
                 shortcut: Some("Ctrl+S".into()),
             }),
-            &ActionDef::SaveSourceAs(source(
-                "enregistrer-sous",
-                "action.enregistrer-sous",
-                Some("Ctrl+Shift+S")
-            )),
             &ActionDef::Quit(WindowActionDef {
                 id: "quitter".into(),
                 label: None,
                 shortcut: None,
             }),
+            &ActionDef::ToggleDesign(WindowActionDef {
+                id: "mode-design".into(),
+                label: None,
+                shortcut: Some("Ctrl+Shift+D".into()),
+            }),
         ]
     );
     // The `Create` and `Delete` come before them.
-    let before = &app.actions[..app.actions.len() - 6];
+    let before = &app.actions[..app.actions.len() - 4];
     assert!(
         before
             .iter()

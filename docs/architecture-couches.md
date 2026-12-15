@@ -850,3 +850,33 @@ L'écriture est symétrique de la lecture (§ 9), avec la correspondance identit
 - **D194.** Les listes de référence et les boîtes de choix d'objets ne proposent que les cibles visibles depuis le modèle de l'objet édité.
 - **D195.** Le nom écrit du fichier suit le libellé d'un modèle importé, dans l'arbre et dans les boîtes de choix.
 - **D196.** L'éditeur de modèles : `Workspace.imported` (`ImportedModels`), source `modeles-importes`, nœud « Modèles importés » après les types de base, sélecteur `classe` depuis la racine (modèle édité puis modèles importés).
+
+## 36. Fenêtre de design
+
+*2026-12-14, changement `fenetre-design` (incrément 17).*
+
+**L'éditeur devient une ressource.** L'application de design (l'éditeur de modèles : `app.json`, `editor.model.json`, `base-types.json`, icônes) est incluse dans `ortelia-service` (`crates/ortelia-service/builtin/design/`, `include_bytes!`) et lue en mémoire sous les noms `ortelia:design/…`. Le module `builtin` du service est le seul point de lecture des fichiers : `app.json`, modèles, sources et icônes ; il lit le disque pour tout autre chemin. Un nom relatif cité par un fichier inclus se résout comme un chemin relatif, à partir de `ortelia:design/`. Rien n'est jamais écrit sous un nom inclus. Le métamodèle passe dans `crates/ortelia-model/builtin/`, à côté de `problems.model.json` ; `examples/model-editor/` disparaît.
+
+**Ouverte sur le modèle de l'application.** `AppContext::open_design(modèle)` ouvre `ortelia:design/app.json` avec, pour sa source `modele` (sans `file`), le modèle racine de l'application (`AppContext::model_file`, `None` pour un nom réservé). Sa source `modeles-importes` suit ses imports (incrément 16). Son menu « Fichier » n'a que Recharger, Enregistrer et Quitter : ouvrir un autre fichier la détacherait de l'application.
+
+**Le mode design dans la présentation.** `AppState` tient l'application de design (`DesignSession`, module `design`). Les intentions de la fenêtre de design lui sont passées enveloppées (`Intent::Design`) ; `ToggleDesign` et `CloseDesign` sont traitées par l'application. Sortir du mode design, c'est fermer l'application de design : sa boîte « Modifications non enregistrées » décide si ses modèles sont modifiés. La fermeture de la fenêtre principale demande d'abord pour les modèles, puis pour les données ; l'application de design est gardée jusqu'à la dernière réponse, et Annuler, à l'une ou l'autre, garde les deux fenêtres. L'application de design suit la langue de l'application quand elle l'offre. Les données de l'application restent modifiables.
+
+**Une action de la fenêtre.** `ToggleDesign` (`app.json` 0.26) est une action de la fenêtre comme `SaveAll` et `Quit` ; la barre par défaut l'ajoute dans « Affichage », case « Mode design », Ctrl+Maj+D ; une entrée de menu à bascule a un état coché (`MenuNode::Item::checked`). Elle est grisée quand le modèle racine est un nom réservé. `ortelia --design [chemin]` l'envoie avant la première image.
+
+**Une seconde fenêtre native.** L'interface dessine l'application de design par `show_viewport_immediate`, après la fenêtre principale, par la même fonction que celle-ci (`draw_main_window`), avec ses tuiles à elle. Les identifiants d'egui de ses widgets et les URI de ses icônes sont salés par application (module `scope` de l'interface ; `ui.push_id` pour les identifiants relatifs). Sa taille et sa position (sauf sous Wayland) vont dans l'état de session (clé `design`), jamais le mode lui-même.
+
+**Les tests.** Un éditeur d'essai (`ortelia_service::test_apps`, feature `test-support`), écrit dans un dossier temporaire à partir des fichiers inclus, garde Nouveau, Ouvrir et Enregistrer sous pour les tests des actions de source ; `AppState::open_design_on` ouvre l'application de design seule sur un modèle.
+
+**Décisions**
+
+- **D197.** Les fichiers de l'application de design sont inclus dans l'exécutable et lus en mémoire sous des noms réservés `ortelia:design/…`, par un seul module de lecture du service.
+- **D198.** Chaque ressource est dans la crate qui l'inclut : le métamodèle dans `ortelia-model`, l'application de design dans `ortelia-service`.
+- **D199.** Un éditeur d'essai, écrit par les tests à partir des fichiers inclus, garde les actions de source que l'éditeur inclus n'a plus.
+- **D200.** L'application de design s'ouvre sur le modèle racine de l'application (`open_design`), sans état de session à elle.
+- **D201.** La présentation tient l'application de design dans `AppState` ; les intentions de la fenêtre de design sont enveloppées.
+- **D202.** `ToggleDesign` est une action de la fenêtre (`app.json` 0.26), case cochée de la barre par défaut, Ctrl+Maj+D.
+- **D203.** La fenêtre de design est une seconde fenêtre native, dessinée comme la principale, ses identifiants et ses icônes salés par application.
+- **D204.** Sortir du mode design ferme l'application de design, après sa boîte des modifications ; la fermeture de la fenêtre principale demande pour les modèles puis pour les données ; la langue suit celle de l'application.
+- **D205.** Taille et position de la fenêtre de design dans l'état de session, pas le mode.
+- **D206.** `ortelia --design [chemin]` ouvre directement en mode design.
+- **D207.** Deux textes d'Ortelia : `action-toggle-design` et `design-title`.

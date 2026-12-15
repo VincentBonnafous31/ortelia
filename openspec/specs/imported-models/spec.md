@@ -26,7 +26,7 @@ Une source `ModelImports` SHALL suivre une source `File` qui lit un modèle d'Or
 - **THEN** la branche contient le seul modèle de `a.model.json`
 
 #### Scenario: Modèle sans import
-- **WHEN** l'éditeur de modèles est ouvert sur `examples/model-editor`, dont le modèle édité n'a pas d'import
+- **WHEN** l'éditeur de modèles est ouvert, dont le modèle édité n'a pas d'import
 - **THEN** la branche `/imported/models` est vide
 
 ### Requirement: Modèles importés en lecture seule
@@ -44,7 +44,7 @@ Une source `ModelImports` SHALL être en lecture seule, comme une source déclar
 L'ensemble des fichiers d'une source `ModelImports` SHALL être calculé à l'ouverture de l'application, puis de nouveau quand la source suivie est remplacée (Nouveau, Ouvrir, Recharger), quand elle change d'emplacement (Enregistrer sous), et après chaque transaction qui change le texte d'un import de la branche de la source suivie, ou en ajoute ou en retire un. Le recalcul SHALL lire seulement les fichiers qui entrent dans l'ensemble, retirer de la branche les objets des fichiers qui en sortent, et garder ceux des fichiers qui y restent ; les objets d'un fichier qui entre sont ajoutés à la fin de la branche. Il SHALL se faire dans une transaction du document, après laquelle les références non contenantes sont résolues de nouveau. Une transaction qui ne change aucun import MUST NOT déclencher de recalcul.
 
 #### Scenario: Import ajouté dans l'éditeur
-- **WHEN** dans l'éditeur ouvert sur `examples/model-editor`, on crée un import dans le modèle, lui donne pour modèle `ortelia:metamodel` et applique
+- **WHEN** dans l'éditeur, on crée un import dans le modèle, lui donne pour modèle `ortelia:metamodel` et applique
 - **THEN** la branche `/imported/models` contient le métamodèle, et la classe `Model` du métamodèle est proposée par la liste du champ `Type` d'une référence du modèle édité
 
 #### Scenario: Import retiré
@@ -56,7 +56,7 @@ L'ensemble des fichiers d'une source `ModelImports` SHALL être calculé à l'ou
 - **THEN** aucun fichier n'est lu, et l'objet du métamodèle importé est le même avant et après
 
 #### Scenario: Modèle neuf
-- **WHEN** l'éditeur exécute Nouveau modèle, puis crée un import de modèle `rh.model.json` et un import de modèle `ortelia:metamodel`
+- **WHEN** l'éditeur d'essai exécute Nouveau modèle, puis crée un import de modèle `rh.model.json` et un import de modèle `ortelia:metamodel`
 - **THEN** la branche contient seulement le métamodèle : sans emplacement du modèle édité, un import relatif ne se charge pas
 
 ### Requirement: Correspondance des imports

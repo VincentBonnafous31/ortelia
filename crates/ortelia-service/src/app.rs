@@ -12,7 +12,6 @@
 //! thread, in the order of `app.json`) will be split.
 
 use std::fmt;
-use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -28,6 +27,7 @@ use tracing::{info, warn};
 
 pub use model_imports::{ImportedEntry, ModelImportsState};
 
+use crate::builtin;
 use crate::fs::write_atomically;
 use crate::icons::{IconError, LoadedIcon, load_icons};
 use crate::json::{read_json, write_json};
@@ -44,6 +44,9 @@ pub struct AppContext {
     model: Arc<Model>,
     /// The folder of `app.json`, from which the files of the sources are resolved.
     folder: PathBuf,
+    /// The file of the root model (`model.file`), resolved from `folder`; `None` for a model
+    /// built into Ortelia, which has no file to edit.
+    model_file: Option<PathBuf>,
     sources: Vec<SourceState>,
     /// The sources of the imported models, in the order of `app.json`.
     model_imports: Vec<ModelImportsState>,
@@ -281,6 +284,26 @@ impl AppContext {
         AppContext::open_with(path, &[])
     }
 
+    /// Opens the application of design built into Ortelia (`ortelia:design/app.json`, the model
+    /// editor) on the model file `model`: its source `modele`, which has no `file`, is read from
+    /// there, and saved there. A model file that does not exist is an error.
+    pub fn open_design(model: &Path) -> Result<AppContext, OpenError> {
+        let context = AppContext::open_with(
+            &builtin::design_app(),
+            &[SourceLocation {
+                source: builtin::DESIGN_MODEL_SOURCE.to_owned(),
+                file: model.to_owned(),
+            }],
+        )?;
+        // The model to edit is the only file given: without it, the source would start empty,
+        // without location to write to.
+        if !context.missing_files().is_empty() {
+            let error = std::io::Error::from(std::io::ErrorKind::NotFound);
+            return Err(io_error(model.to_owned(), &error));
+        }
+        Ok(context)
+    }
+
     /// Opens the application of `app.json` at `path`, as [`Self::open`] does, but reads each
     /// source named in `locations` from the file given there. If that file does not exist, the
     /// source is read from its `file` (or starts empty without one), and the file is given by
@@ -311,6 +334,7 @@ impl AppContext {
             return Err(error);
         }
         let model = Arc::new(loaded.map_err(OpenError::Model)?);
+        let model_file = root_model_file(folder, &app.model.file);
         let app = app.check(&model).map_err(app_error)?;
         for warning in &app.warnings {
             // Names of the configuration (label keys), never data of the user.
@@ -360,6 +384,7 @@ impl AppContext {
             document,
             model,
             folder: folder.to_owned(),
+            model_file,
             sources,
             model_imports,
             import_links: None,
@@ -406,6 +431,12 @@ impl AppContext {
     /// The folder of `app.json`.
     pub fn folder(&self) -> &Path {
         &self.folder
+    }
+
+    /// The file of the root model of the application, which the design mode edits; `None` for a
+    /// model built into Ortelia (`ortelia:metamodel`, or a file of the application of design).
+    pub fn model_file(&self) -> Option<&Path> {
+        self.model_file.as_deref()
     }
 
     /// The sources, in the order of `app.json`.
@@ -963,7 +994,7 @@ fn read_model_file(
     };
     let path = base.join(import);
     let key = model_file_key(&path).map_err(|error| (path.clone(), error))?;
-    let text = std::fs::read_to_string(&key).map_err(|error| (path.clone(), error))?;
+    let text = builtin::read_to_string(&path).map_err(|error| (path.clone(), error))?;
     Ok(ReadFile {
         key,
         name: path.display().to_string(),
@@ -972,9 +1003,22 @@ fn read_model_file(
 }
 
 /// The key of the model file `path`, which identifies it among the files the imports reach:
-/// its canonical path. A file reached by two paths has one key.
+/// its canonical path. A file reached by two paths has one key. A built-in file (`ortelia:design/…`)
+/// has its reserved name, with `/` between its segments.
 fn model_file_key(path: &Path) -> std::io::Result<String> {
+    if builtin::is_builtin(path) {
+        builtin::read(path)?;
+        return Ok(path.to_string_lossy().replace('\\', "/"));
+    }
     Ok(std::fs::canonicalize(path)?.to_string_lossy().into_owned())
+}
+
+/// The file of the root model `file` of an application whose `app.json` is in `folder`; `None`
+/// for a reserved name or a file built into Ortelia.
+fn root_model_file(folder: &Path, file: &str) -> Option<PathBuf> {
+    let path = folder.join(file);
+    (!file.starts_with(ortelia_model::metamodel::builtin::PREFIX) && !builtin::is_builtin(&path))
+        .then_some(path)
 }
 
 /// The failure of the reader of the model files for the error of the system `error`.
@@ -989,7 +1033,7 @@ fn read_error(error: &std::io::Error) -> ReadError {
 }
 
 fn read_text(path: &Path) -> Result<String, OpenError> {
-    std::fs::read_to_string(path).map_err(|error| io_error(path.to_owned(), &error))
+    builtin::read_to_string(path).map_err(|error| io_error(path.to_owned(), &error))
 }
 
 /// The error of the system `error` on the file `file`.
@@ -1099,7 +1143,7 @@ fn read_and_integrate(
     source: &CheckedSource,
     target: Target,
 ) -> Result<Integrated, SourceError> {
-    let reader = File::open(file).map_err(|error| SourceError::Io {
+    let reader = builtin::open(file).map_err(|error| SourceError::Io {
         file: file.to_owned(),
         kind: error.kind(),
         message: error.to_string(),

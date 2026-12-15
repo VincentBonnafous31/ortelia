@@ -6,6 +6,7 @@
 
 use crate::actions::ViewActions;
 use crate::rows::{self, Arrows};
+use crate::scope;
 use egui::{Align2, Id, Layout, Role, Sense, WidgetInfo};
 use egui_extras::{Column, TableBuilder};
 use ortelia_presentation::{
@@ -34,8 +35,8 @@ struct ColumnDrag {
 
 /// The identifier of the zone of focus of the table of the view `view`: its shortcuts are read
 /// while it has the focus.
-pub(crate) fn focus_id(view: &str) -> Id {
-    rows::focus_id(Id::unique(("table", view)))
+pub(crate) fn focus_id(ctx: &egui::Context, view: &str) -> Id {
+    rows::focus_id(scope::id(ctx, ("table", view)))
 }
 
 /// Draws a table view: its toolbar and its filter bar, then the table. The actions chosen are
@@ -106,7 +107,7 @@ fn draw_table(
     let mut intents = Vec::new();
     let mut header_intents = Vec::new();
     let columns = table.columns();
-    let id = Id::unique(("table", table.id()));
+    let id = scope::id(ui.ctx(), ("table", table.id()));
 
     // egui keeps the widths by position: after a move of columns, its widths are forgotten and
     // it starts again from the widths of the presentation, which followed their columns.

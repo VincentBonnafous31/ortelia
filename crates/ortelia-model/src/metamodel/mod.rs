@@ -1495,7 +1495,10 @@ mod tests {
     fn builtin_metamodel_compiles() {
         let builtin = BuiltinModel::by_name("ortelia:metamodel").expect("builtin");
         assert_eq!(builtin, BuiltinModel::Metamodel);
-        assert_eq!(builtin.text(), example("model-editor/metamodel.model.json"));
+        assert_eq!(
+            builtin.text(),
+            example("../crates/ortelia-model/builtin/metamodel.model.json")
+        );
         let model = load("ortelia:metamodel", &[]).expect("metamodel");
         let class = model.class_id("Model").expect("Model");
         assert_eq!(model.metamodel_class("Model"), Some(class));
@@ -1533,7 +1536,7 @@ mod tests {
     /// Scenario "Classes de l'éditeur avec le métamodèle intégré".
     #[test]
     fn editor_classes_with_the_builtin_metamodel() {
-        let editor = example("model-editor/editor.model.json");
+        let editor = example("../crates/ortelia-service/builtin/design/editor.model.json");
         let model = load("editor.model.json", &[("editor.model.json", &editor)]).expect("editor");
         let id = |name: &str| model.class_id(name).expect(name);
         let target = |class: &str, reference: &str| {
@@ -1589,7 +1592,7 @@ mod tests {
     /// Scenario "Copie du métamodèle citée par son chemin": imported by its path.
     #[test]
     fn copy_of_the_metamodel_cited_by_its_path() {
-        let copy = example("model-editor/metamodel.model.json");
+        let copy = example("../crates/ortelia-model/builtin/metamodel.model.json");
         let root = importing(&["copie/metamodel.model.json"]);
         let files = [("a", root.as_str()), ("copie/metamodel.model.json", &copy)];
         let errors = load("a", &files).expect_err("reserved");
