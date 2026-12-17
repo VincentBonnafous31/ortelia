@@ -12,11 +12,12 @@
 //! thread, in the order of `app.json`) will be split.
 
 use std::fmt;
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use ortelia_config::{AppFile, CheckedApp, CheckedSource, ConfigError, ConfigWarning};
+use ortelia_config::{AppFile, CheckedApp, CheckedSource, ConfigError, ConfigWarning, TargetPath};
 use ortelia_model::analysis::ImportLinks;
 use ortelia_model::builder::{LoadErrorKind, LoadFailure};
 use ortelia_model::document::{Change, Document, IntegrateError, Target};
@@ -26,6 +27,8 @@ use ortelia_model::store::{LinkRef, ObjectId, Position, Store};
 use tracing::{info, warn};
 
 pub use model_imports::{ImportedEntry, ModelImportsState};
+pub use rebuild::Rebuilt;
+use rebuild::SourceHistory;
 
 use crate::builtin;
 use crate::fs::write_atomically;
@@ -35,9 +38,11 @@ use crate::json::{read_json, write_json};
 /// An open application.
 #[derive(Debug)]
 pub struct AppContext {
+    /// `app.json` as read, checked again when the model changes ([`AppContext::rebuild`]).
+    file: Arc<AppFile>,
     app: CheckedApp,
     /// The icons, in the order of `app.icons`: an `IconId` is an index here.
-    icons: Vec<LoadedIcon>,
+    icons: Arc<[LoadedIcon]>,
     document: Document,
     /// The model of the document, shared: the readers of the sources build their fragments
     /// with it.
@@ -47,6 +52,8 @@ pub struct AppContext {
     /// The file of the root model (`model.file`), resolved from `folder`; `None` for a model
     /// built into Ortelia, which has no file to edit.
     model_file: Option<PathBuf>,
+    /// The model files read at the opening, to know whether they changed since.
+    model_reads: Arc<[ModelRead]>,
     sources: Vec<SourceState>,
     /// The sources of the imported models, in the order of `app.json`.
     model_imports: Vec<ModelImportsState>,
@@ -55,6 +62,21 @@ pub struct AppContext {
     /// The files given for the sources at the opening (by the session state) that no longer
     /// existed: their source was read from its `file` instead.
     missing_files: Vec<SourceLocation>,
+}
+
+/// The reading of a model file at the opening: what was asked to the reader, and a hash of the
+/// text it gave.
+#[derive(Debug)]
+struct ModelRead {
+    importer: Option<String>,
+    import: String,
+    text: u64,
+}
+
+fn text_hash(text: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
 }
 
 /// A file to read a source from at the opening, in place of its `file`: its location when the
@@ -67,7 +89,7 @@ pub struct SourceLocation {
 }
 
 /// A source of the application, and its state: where it is, whether it was read.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct SourceState {
     pub id: String,
     /// The current location: the file read at the opening or by [`AppContext::load_source_from`],
@@ -84,7 +106,7 @@ pub struct SourceState {
     pub status: SourceStatus,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum SourceStatus {
     /// The source was read and integrated, or emptied, at revision `integrated_at` of the
     /// document.
@@ -102,6 +124,8 @@ pub enum SourceStatus {
         /// touches the names of the document may change them without changing the branch.
         /// Empty in a model without non-containment references.
         link_names: Vec<String>,
+        /// What the conversions of the data to another model did to it.
+        history: SourceHistory,
     },
     Failed(SourceError),
 }
@@ -114,12 +138,13 @@ impl SourceStatus {
             saved_at: revision,
             holder_alive,
             link_names: Vec::new(),
+            history: SourceHistory::default(),
         }
     }
 }
 
 /// Why a source could not be loaded.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum SourceError {
     /// The file could not be opened: the kind of the error, and the text of the system.
     Io {
@@ -313,7 +338,7 @@ impl AppContext {
             file: path.to_owned(),
             errors,
         };
-        let app = AppFile::parse(&read_text(path)?).map_err(|e| app_error(vec![e]))?;
+        let file = AppFile::parse(&read_text(path)?).map_err(|e| app_error(vec![e]))?;
         // The root model file is relative to the folder of `app.json`, each import to the folder
         // of the file that imports it; a reserved name (`ortelia:metamodel`) designates a model
         // built into Ortelia, not a file.
@@ -321,21 +346,28 @@ impl AppContext {
         // A root file that cannot be read is an error of the system on its path, like that of
         // `app.json`: the reader keeps it aside; the errors of the imports are those of the model.
         let mut root_error = None;
+        let mut model_reads = Vec::new();
         let mut read = |importer: Option<&str>, import: &str| {
-            read_model_file(folder, importer, import).map_err(|(file, error)| {
+            let read = read_model_file(folder, importer, import).map_err(|(file, error)| {
                 if importer.is_none() {
                     root_error = Some(io_error(file, &error));
                 }
                 read_error(&error)
-            })
+            })?;
+            model_reads.push(ModelRead {
+                importer: importer.map(str::to_owned),
+                import: import.to_owned(),
+                text: text_hash(&read.text),
+            });
+            Ok(read)
         };
-        let loaded = Model::load_from(&app.model.file, &mut read);
+        let loaded = Model::load_from(&file.model.file, &mut read);
         if let Some(error) = root_error {
             return Err(error);
         }
         let model = Arc::new(loaded.map_err(OpenError::Model)?);
-        let model_file = root_model_file(folder, &app.model.file);
-        let app = app.check(&model).map_err(app_error)?;
+        let model_file = root_model_file(folder, &file.model.file);
+        let app = file.check(&model).map_err(app_error)?;
         for warning in &app.warnings {
             // Names of the configuration (label keys), never data of the user.
             warn!(file = %path.display(), "configuration: {warning}");
@@ -347,7 +379,10 @@ impl AppContext {
         // The references are resolved once every source is read: a source read first would
         // resolve to its own objects an identifier that a later source also carries.
         document.set_resolve_on_edit(false);
-        let mut targets = create_skeleton(&mut document, &app);
+        let targets = (app.sources.iter().map(|source| &source.target))
+            .chain(app.model_imports.iter().map(|source| &source.target))
+            .map(|target| (target, None));
+        let mut targets = create_skeleton(&mut document, targets);
         let import_targets = targets.split_off(app.sources.len());
         let mut missing_files = Vec::new();
         let sources: Vec<SourceState> = app
@@ -379,12 +414,14 @@ impl AppContext {
             .map(|(checked, target)| ModelImportsState::new(checked, target))
             .collect();
         let mut context = AppContext {
+            file: Arc::new(file),
             app,
-            icons,
+            icons: icons.into(),
             document,
             model,
             folder: folder.to_owned(),
             model_file,
+            model_reads: model_reads.into(),
             sources,
             model_imports,
             import_links: None,
@@ -437,6 +474,15 @@ impl AppContext {
     /// model built into Ortelia (`ortelia:metamodel`, or a file of the application of design).
     pub fn model_file(&self) -> Option<&Path> {
         self.model_file.as_deref()
+    }
+
+    /// `true` if a model file no longer holds the text read at the opening, or cannot be read:
+    /// changed outside Ortelia, or written by the window of design.
+    pub fn model_files_changed(&self) -> bool {
+        self.model_reads.iter().any(|read| {
+            read_model_file(&self.folder, read.importer.as_deref(), &read.import)
+                .map_or(true, |now| text_hash(&now.text) != read.text)
+        })
     }
 
     /// The sources, in the order of `app.json`.
@@ -569,7 +615,18 @@ impl AppContext {
         self.is_source_modified_since(index, 0)
     }
 
-    /// Whether the source of index `index` is modified, knowing that it was not at revision
+    /// Whether the source of index `index` is modified, as [`Self::is_source_modified`], knowing
+    /// that it was not at revision `checked`: see [`Self::is_source_edited_since`].
+    ///
+    /// # Panics
+    ///
+    /// If `index` is not that of a source.
+    pub fn is_source_modified_since(&self, index: usize, checked: u64) -> bool {
+        self.is_source_rewritten(index) || self.is_source_edited_since(index, checked)
+    }
+
+    /// Whether the user modified the source of index `index`, the changes that the conversions
+    /// of the data to another model made apart, knowing that it was not at revision
     /// `checked`: only the transactions after `checked` are tested. (A later resolution can
     /// only spare a change, never make it touch the branch: an older transaction found not to
     /// touch it still does not.) The presentation calls it at each revision for the sources not
@@ -578,7 +635,7 @@ impl AppContext {
     /// # Panics
     ///
     /// If `index` is not that of a source.
-    pub fn is_source_modified_since(&self, index: usize, checked: u64) -> bool {
+    pub fn is_source_edited_since(&self, index: usize, checked: u64) -> bool {
         let store = self.document.store();
         let source = &self.sources[index];
         !source.read_only
@@ -587,10 +644,12 @@ impl AppContext {
                     saved_at,
                     holder_alive,
                     ref link_names,
+                    ref history,
                     ..
                 } => {
                     let transactions = self.document.changes_since(saved_at.max(checked));
-                    (holder_alive && !holder_is_alive(store, source.target))
+                    history.edited
+                        || (holder_alive && !holder_is_alive(store, source.target))
                         || transactions.iter().enumerate().any(|(index, transaction)| {
                             // The links made by the resolutions of this transaction and of the
                             // later ones: their files hold the identifier of their target
@@ -679,11 +738,14 @@ impl AppContext {
         if let SourceStatus::Loaded {
             saved_at,
             holder_alive,
+            history,
             ..
         } = &mut source.status
         {
             *saved_at = revision;
             *holder_alive = alive;
+            // Its file now has the form of the current model.
+            *history = SourceHistory::default();
         }
         self.record_link_names(index);
         // A new location: the imports of a model are relative to its file. Once the names
@@ -1045,20 +1107,27 @@ fn io_error(file: PathBuf, error: &std::io::Error) -> OpenError {
     }
 }
 
-/// Creates, in one transaction, the intermediate objects of the targets, each of the declared
-/// type of its reference, and returns the branch of each source read from a file, then of each
-/// source of the imported models. Two targets that share a beginning (`/a/b` and `/a/c`) share
-/// its objects.
-fn create_skeleton(document: &mut Document, app: &CheckedApp) -> Vec<Target> {
+/// Creates, in one transaction, the intermediate objects of `targets` that do not exist yet,
+/// each of the declared type of its reference, and returns the branch of each target. Two
+/// targets that share a beginning (`/a/b` and `/a/c`) share its objects. A target given with
+/// the identifier of a deleted holder gets no object: that identifier holds its branch.
+fn create_skeleton<'t>(
+    document: &mut Document,
+    targets: impl Iterator<Item = (&'t TargetPath, Option<ObjectId>)>,
+) -> Vec<Target> {
     let mut edit = document.edit();
     let root = edit.root();
-    let files = app.sources.iter().map(|source| &source.target);
-    files
-        .chain(app.model_imports.iter().map(|source| &source.target))
-        .map(|target| {
+    targets
+        .map(|(target, deleted)| {
             let Some((&last, intermediates)) = target.refs.split_last() else {
                 return Target::Root;
             };
+            if let Some(parent) = deleted {
+                return Target::Reference {
+                    parent,
+                    reference: last,
+                };
+            }
             let mut parent: ObjectId = root;
             for &reference in intermediates {
                 // A single reference (checked): its child, if already created for another
@@ -1160,6 +1229,7 @@ fn read_and_integrate(
 }
 
 mod model_imports;
+mod rebuild;
 
 #[cfg(test)]
 mod tests;

@@ -714,6 +714,7 @@ mod imports;
 mod links;
 mod model_files;
 mod model_imports;
+mod rebuild;
 mod saving;
 mod sources;
 

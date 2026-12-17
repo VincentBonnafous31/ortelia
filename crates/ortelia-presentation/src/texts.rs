@@ -169,6 +169,29 @@ pub enum Message<'a> {
     },
     /// The dialog of a file that Ouvrir or Recharger could not read.
     SourceOpenFailed,
+    /// The preview does not follow the models: the status bar, and the title of the dialog of its
+    /// reasons.
+    PreviewStale,
+    /// The reason when the models have errors.
+    PreviewModelErrors {
+        count: usize,
+    },
+    /// The status bar: `3 valeurs absentes de l'aperçu`.
+    PreviewLost {
+        count: usize,
+    },
+    /// The warning of an application that cannot follow the model saved.
+    PreviewLeftBehind,
+    /// The dialog of a model about to be written whose data would not follow.
+    SaveModel,
+    SaveModelText,
+    SaveBoth,
+    SaveModelOnly,
+    /// The dialogs of data about to be written that follow a model not saved.
+    SaveData,
+    SaveDataText,
+    ModelToFix,
+    FormFirst,
     /// The name of the filter of the file chooser for the format `json`.
     JsonFiles,
     /// A warning: the file kept by the session state for a source no longer exists.
@@ -330,6 +353,18 @@ impl Message<'_> {
             Message::SaveSourceFirst => "dialog-save-source-first",
             Message::SaveSourceFirstText { .. } => "dialog-save-source-first-text",
             Message::SourceOpenFailed => "dialog-source-open-failed",
+            Message::PreviewModelErrors { .. } => "preview-model-errors",
+            Message::PreviewLost { .. } => "preview-lost",
+            Message::PreviewStale => "preview-stale",
+            Message::PreviewLeftBehind => "warning-preview-left-behind",
+            Message::SaveModel => "dialog-save-model",
+            Message::SaveModelText => "dialog-save-model-text",
+            Message::SaveBoth => "button-save-model-and-data",
+            Message::SaveModelOnly => "button-save-model-only",
+            Message::SaveData => "dialog-save-data",
+            Message::SaveDataText => "dialog-save-data-text",
+            Message::ModelToFix => "dialog-save-data-model-to-fix",
+            Message::FormFirst => "dialog-save-data-form-first",
             Message::JsonFiles => "filter-json-files",
             Message::SourceFileMissing { .. } => "warning-source-file-missing",
             Message::SaveFailed => "dialog-save-failed",
@@ -400,6 +435,8 @@ impl Message<'_> {
         match *self {
             Message::MoreLines { count }
             | Message::WarningCount { count }
+            | Message::PreviewModelErrors { count }
+            | Message::PreviewLost { count }
             | Message::ValidationErrors { count }
             | Message::ValidationWarnings { count }
             | Message::ValidationInfos { count }
@@ -483,6 +520,16 @@ impl Message<'_> {
             | Message::SaveSourceAsAction
             | Message::SaveSourceFirst
             | Message::SourceOpenFailed
+            | Message::PreviewStale
+            | Message::PreviewLeftBehind
+            | Message::SaveModel
+            | Message::SaveModelText
+            | Message::SaveBoth
+            | Message::SaveModelOnly
+            | Message::SaveData
+            | Message::SaveDataText
+            | Message::ModelToFix
+            | Message::FormFirst
             | Message::JsonFiles
             | Message::SaveFailed
             | Message::UnsavedChanges

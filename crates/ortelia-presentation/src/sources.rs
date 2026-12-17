@@ -18,6 +18,7 @@ use ortelia_service::app::{AppContext, SaveError, SourceError, SourceStatus};
 
 use crate::labels::LabelLookup;
 use crate::layout::ViewContent;
+use crate::preview::SaveStep;
 use crate::selection::Selected;
 use crate::texts::{Catalog, Message, TextLanguage};
 use crate::{AppState, DialogKind, Intent, OpenedApp};
@@ -111,20 +112,36 @@ pub(crate) fn source_of(selected: Selected<'_>, context: &AppContext) -> Option<
     }
 }
 
-/// Whether the operation `op` applies to the source of index `index`, whose flag of
-/// modification is in `modified`: Nouveau and Enregistrer sous not to a source in read-only
-/// mode, Enregistrer sous not to a source that failed, Recharger only to a source with a
-/// location, Enregistrer only to a modified source, Ouvrir always; Nouveau, Ouvrir and
-/// Recharger not to a source whose holder object was deleted.
-pub(crate) fn applies(op: SourceOp, index: usize, context: &AppContext, modified: &[bool]) -> bool {
+/// What the state of the sources in the document does not say.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SourceFlags<'a> {
+    /// The flag of modification of each source.
+    pub(crate) modified: &'a [bool],
+    /// `true` while the application follows a model not saved, in design mode: the files follow
+    /// that of its file, and cannot be read with it.
+    pub(crate) reads_blocked: bool,
+}
+
+/// Whether the operation `op` applies to the source of index `index`, with the flags `flags`:
+/// Nouveau and Enregistrer sous not to a source in read-only mode, Enregistrer sous not to a
+/// source that failed, Recharger only to a source with a location, Enregistrer only to a
+/// modified source, Ouvrir always; Nouveau, Ouvrir and Recharger not to a source whose holder
+/// object was deleted; Ouvrir and Recharger not while the readings are blocked.
+pub(crate) fn applies(
+    op: SourceOp,
+    index: usize,
+    context: &AppContext,
+    flags: SourceFlags<'_>,
+) -> bool {
     let source = &context.sources()[index];
     match op {
         // The object that holds the branch was deleted: nothing can be put back in it.
         SourceOp::New | SourceOp::Open | SourceOp::Reload if !context.holder_alive(index) => false,
+        SourceOp::Open | SourceOp::Reload if flags.reads_blocked => false,
         SourceOp::New => !source.read_only,
         SourceOp::SaveAs => !source.read_only && !matches!(source.status, SourceStatus::Failed(_)),
         SourceOp::Reload => source.location.is_some(),
-        SourceOp::Save => modified[index],
+        SourceOp::Save => flags.modified[index],
         SourceOp::Open => true,
     }
 }
@@ -223,7 +240,7 @@ impl AppState {
             op,
             source: Some(source),
         } = action.def.kind
-            && applies(op, source, &app.context, &app.modified)
+            && applies(op, source, &app.context, app.source_flags())
         {
             self.run_source_action(op, source);
         }
@@ -232,6 +249,11 @@ impl AppState {
     /// Runs the operation `op` on the source of index `source`, which applies: Nouveau, Ouvrir
     /// and Recharger ask first whether to save a modified source.
     pub(crate) fn run_source_action(&mut self, op: SourceOp, source: usize) {
+        if matches!(op, SourceOp::Save | SourceOp::SaveAs)
+            && self.save_waits(SaveStep::Action { op, source })
+        {
+            return;
+        }
         let Some(app) = &self.app else {
             return;
         };
@@ -259,6 +281,14 @@ impl AppState {
             return;
         };
         self.close_source_dialog();
+        self.save_first(op, source);
+    }
+
+    /// Writes the source of index `source`, then does the operation `op` that waited.
+    pub(crate) fn save_first(&mut self, op: SourceOp, source: usize) {
+        if self.save_waits(SaveStep::First { op, source }) {
+            return;
+        }
         let Some(app) = &self.app else {
             return;
         };
@@ -455,6 +485,10 @@ impl AppState {
     /// every writing is done or the requests stopped, and the window stays open; otherwise, the
     /// window closes if `close_after`.
     pub(crate) fn save_all(&mut self, close_after: bool) {
+        // Without change, nothing is written: no question.
+        if self.is_modified() && self.save_waits(SaveStep::All { close_after }) {
+            return;
+        }
         let Some(app) = &self.app else {
             return;
         };
@@ -508,6 +542,7 @@ impl AppState {
         {
             app.modified[source] = false;
             self.modification_changed();
+            self.data_written();
         }
         error
     }
@@ -574,6 +609,13 @@ impl OpenedApp {
     /// `true` while a source has unsaved changes.
     pub(crate) fn is_modified(&self) -> bool {
         self.modified.iter().any(|&m| m)
+    }
+
+    pub(crate) fn source_flags(&self) -> SourceFlags<'_> {
+        SourceFlags {
+            modified: &self.modified,
+            reads_blocked: self.reads_blocked,
+        }
     }
 }
 

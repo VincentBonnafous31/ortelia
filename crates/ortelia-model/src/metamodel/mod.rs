@@ -638,6 +638,14 @@ impl Model {
             })
     }
 
+    /// Every enum of the model, with its identifier, in the order of their declarations.
+    pub fn enums(&self) -> impl ExactSizeIterator<Item = (EnumId, &EnumType)> + '_ {
+        (self.enums.iter().enumerate()).map(|(index, e)| {
+            let id = u16::try_from(index).expect("the compilation refuses more enums");
+            (EnumId(id), e)
+        })
+    }
+
     pub fn enum_type(&self, id: EnumId) -> &EnumType {
         &self.enums[usize::from(id.0)]
     }

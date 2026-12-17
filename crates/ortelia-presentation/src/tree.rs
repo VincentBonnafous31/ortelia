@@ -455,6 +455,14 @@ impl TreeView {
         }
     }
 
+    /// Takes the nodes unfolded and the selection of `old`, the same tree before the model of
+    /// the application changed, by the `image` of their objects.
+    pub(crate) fn carry(&mut self, old: &TreeView, image: &dyn Fn(ObjectId) -> Option<ObjectId>) {
+        self.expanded = old.expanded.iter().filter_map(|&obj| image(obj)).collect();
+        self.unfolded_start = old.unfolded_start.and_then(image);
+        self.selection = old.selection.carried(image);
+    }
+
     /// The state of the button "Follow selection"; `None` without the button.
     pub(crate) fn follow(&self) -> Option<bool> {
         self.follow

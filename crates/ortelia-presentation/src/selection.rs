@@ -83,7 +83,7 @@ impl Selected<'_> {
 }
 
 /// The selection of a widget of rows.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct RowSelection {
     /// The objects selected, shown or hidden. A `HashSet`, like a `java.util.HashSet`: "is this
     /// row selected?" in constant time, for each visible row.
@@ -264,6 +264,14 @@ impl RowSelection {
         self.anchor = self.anchor.and_then(image);
         self.cursor = self.cursor.and_then(image);
         self.selected = self.selected.iter().filter_map(|&obj| image(obj)).collect();
+    }
+
+    /// The selection of a widget built again for a document converted: each object replaced as
+    /// by [`RowSelection::remap`], the number of the moves kept, so that nothing scrolls.
+    pub(crate) fn carried(&self, image: &dyn Fn(ObjectId) -> Option<ObjectId>) -> RowSelection {
+        let mut carried = self.clone();
+        carried.remap(image);
+        carried
     }
 
     /// Replaces the selection: `true` if it changed.

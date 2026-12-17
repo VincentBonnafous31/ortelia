@@ -273,11 +273,7 @@ fn draw_main_window(
     if let Some(menus) = state.menu_bar() {
         intents.extend(menu::draw_menu_bar(ui, &menus));
     }
-    // No status bar without warning nor validation error.
-    let (warnings, errors) = (state.status_bar(), state.validation_count());
-    if warnings.is_some() || errors.is_some() {
-        intents.extend(dialogs::draw_status_bar(ui, warnings, errors));
-    }
+    intents.extend(dialogs::draw_status_bar(ui, state));
     match layout {
         // Without margin: the tiles reach the edges of the window, each view has its own.
         Some(layout) => {

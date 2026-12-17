@@ -285,6 +285,14 @@ impl Store {
         self.objects.len()
     }
 
+    /// Gives an identifier that designates no object, now or later: it stands for an object
+    /// deleted before the store was filled.
+    pub(crate) fn dead_id(&mut self) -> ObjectId {
+        let id = ObjectId::from_index(self.objects.len());
+        self.objects.push(None);
+        id
+    }
+
     /// Creates an object of class `class` in the containment reference `reference` of `parent`.
     pub(crate) fn create_child(
         &mut self,
@@ -434,8 +442,6 @@ impl Store {
     ///
     /// # Panics
     /// If the reference is a containment reference, or `target` does not exist.
-    // Only the tests set a link directly for now; the choice of a target by the user will.
-    #[cfg(test)]
     pub(crate) fn add_link_to(&mut self, obj: ObjectId, reference: RefId, target: ObjectId) {
         assert!(self.is_alive(target), "link to a deleted object");
         let slot_index = self.ref_slot(self.entry(obj).class, reference);

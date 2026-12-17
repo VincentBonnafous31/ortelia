@@ -19,6 +19,7 @@ use crate::condition::{
     AmongDef, CompareAttributesDef, CompareDef, CompareOp, ConditionDef, ConditionListDef,
     CycleDef, InDef, InValueDef, InstanceOfDef, IsSetDef, NotDef, UniqueDef,
 };
+use crate::elements::{Element, ModelElements};
 use crate::metamodel::builtin::{self, BuiltinModel};
 use crate::metamodel::file::{
     AttributeDef, ClassDef, ConstraintDef, DataTypeDef, EnumDef, ImportDef, LiteralDef, PackageDef,
@@ -76,9 +77,28 @@ pub struct Analysis {
     /// With links: for each model of the document, the models of the document it sees, itself
     /// included. `None` without links: every model sees every other one.
     visible: Option<HashMap<ObjectId, Vec<ObjectId>>>,
+    whole: Option<EditedModel>,
+}
+
+/// The models of a document compiled without error, with what tells them from another state of
+/// the same document: what the preview of an application follows.
+#[derive(Debug, Clone)]
+pub struct EditedModel {
+    pub model: Arc<Model>,
+    /// The objects of the document that declare the elements of `model`.
+    pub elements: Arc<ModelElements>,
+    /// The models of the document as model files, in the order of the document: two states of
+    /// the document that declare the same thing have equal files.
+    pub files: Arc<[ModelFile]>,
 }
 
 impl Analysis {
+    /// The model compiled, when the compilation met no error: no declaration compiled is left
+    /// out of it. `None` after an error, even in an import, or without model in the document.
+    pub fn whole(&self) -> Option<&EditedModel> {
+        self.whole.as_ref()
+    }
+
     /// The class of the partial model compiled from the object `Class` `obj` of the document;
     /// `None` for another object, or one that the conversion left out (a class without name).
     /// By the object, not by its name: a class renamed in a working copy keeps its class.
@@ -230,29 +250,83 @@ pub fn analyze_with(store: &Store, links: Option<&ImportLinks>) -> Analysis {
         });
     }
     let compiled = compile(&files, &info);
+    let compiled_whole = compiled.errors.is_empty();
     for error in compiled.errors {
         let (object, feature) = locate(store, &origins, builtin_count, &error);
         add(object, feature, ProblemKind::Compile(error.error));
     }
     // The compilation numbers the classes in the order of their declarations: file by file,
     // and in each package its classes, then those of its nested packages.
-    let mut class_objects = Vec::new();
-    for file in &origins {
-        file.class_objects(&mut class_objects);
-    }
+    let (class_origins, enum_origins) = declarations(&origins);
     // The classes of the built-in models, compiled first, have no object in the document.
     let compiled_classes = &compiled.model.classes()[builtin_classes..];
-    let classes = class_objects
-        .into_iter()
-        .take(compiled_classes.len())
+    let classes = (class_origins.iter().map(|class| class.object))
         .zip(compiled_classes.iter().map(|class| class.id()))
         .collect();
+    let model = Arc::new(compiled.model);
+    // An import that leads nowhere is an error too, though the compilation does not see it.
+    let whole = (compiled_whole && problems.is_empty()).then(|| EditedModel {
+        elements: Arc::new(elements_of(&model, &class_origins, &enum_origins)),
+        model: Arc::clone(&model),
+        files: files.split_off(builtin_count).into(),
+    });
     Analysis {
-        model: Some(Arc::new(compiled.model)),
+        model: Some(model),
         problems,
         classes,
         visible,
+        whole,
     }
+}
+
+/// The declarations of the classes and of the enums of `origins`, in the order in which the
+/// compilation numbers them: file by file, and in each package its own, then those of its
+/// nested packages.
+fn declarations(origins: &[Origins]) -> (Vec<&ClassOrigin>, Vec<&EnumOrigin>) {
+    fn collect<'o>(
+        origin: &'o PackageOrigin,
+        classes: &mut Vec<&'o ClassOrigin>,
+        enums: &mut Vec<&'o EnumOrigin>,
+    ) {
+        classes.extend(&origin.classes);
+        enums.extend(&origin.enums);
+        for nested in &origin.packages {
+            collect(nested, classes, enums);
+        }
+    }
+    let (mut classes, mut enums) = (Vec::new(), Vec::new());
+    for origin in origins.iter().flat_map(|file| &file.packages) {
+        collect(origin, &mut classes, &mut enums);
+    }
+    (classes, enums)
+}
+
+/// The object of each declaration compiled, from the declarations of the document (see
+/// [`declarations`]): the compilation, without error, kept every one, in their order, after
+/// those of the built-in models outside the document.
+fn elements_of(model: &Model, classes: &[&ClassOrigin], enums: &[&EnumOrigin]) -> ModelElements {
+    let builtin_classes = model.classes().len() - classes.len();
+    let mut elements = ModelElements::default();
+    for (class, origin) in model.classes()[builtin_classes..].iter().zip(classes) {
+        elements.insert(Element::Class(class.id()), origin.object);
+        // The layout of a class ends with its own features, in the order of its declaration.
+        let own = (class.attributes().iter()).filter(|a| a.id().owner() == class.id());
+        for (attribute, &object) in own.zip(&origin.attributes) {
+            elements.insert(Element::Attribute(attribute.id()), object);
+        }
+        let own = (class.references().iter()).filter(|r| r.id().owner() == class.id());
+        for (reference, &object) in own.zip(&origin.references) {
+            elements.insert(Element::Reference(reference.id()), object);
+        }
+    }
+    let builtin_enums = model.enums().len() - enums.len();
+    for ((id, _), origin) in model.enums().skip(builtin_enums).zip(enums) {
+        elements.insert(Element::Enum(id), origin.object);
+        for (index, &literal) in (0..).zip(&origin.literals) {
+            elements.insert(Element::Literal(id, index), literal);
+        }
+    }
+    elements
 }
 
 /// The model of Ortelia `model` of the document of `store` as a model file: what writing it would
@@ -491,19 +565,6 @@ struct EnumOrigin {
 }
 
 impl Origins {
-    /// Appends the objects of the classes of this file, in the order of their compilation.
-    fn class_objects(&self, out: &mut Vec<ObjectId>) {
-        fn package(origin: &PackageOrigin, out: &mut Vec<ObjectId>) {
-            out.extend(origin.classes.iter().map(|class| class.object));
-            for nested in &origin.packages {
-                package(nested, out);
-            }
-        }
-        for origin in &self.packages {
-            package(origin, out);
-        }
-    }
-
     /// The object of the declaration of `site`, in this file.
     fn object(&self, store: &Store, site: &Site) -> ObjectId {
         let package = |packages: &[usize]| {

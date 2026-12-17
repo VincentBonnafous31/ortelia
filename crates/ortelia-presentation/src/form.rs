@@ -877,6 +877,12 @@ impl FormView {
         self.object = object;
     }
 
+    /// Shows the object that `old`, the same form before the model of the application changed,
+    /// showed, by its `image`. `old` has no change to apply: the conversion waited for it.
+    pub(crate) fn carry(&mut self, old: &FormView, image: &dyn Fn(ObjectId) -> Option<ObjectId>) {
+        self.object = old.object.and_then(image);
+    }
+
     /// Gives up the changes of the copy and the text being typed.
     fn discard(&mut self) {
         self.edits.clear();

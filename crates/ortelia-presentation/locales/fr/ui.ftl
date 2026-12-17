@@ -141,6 +141,28 @@ dialog-source-open-failed = Ouverture du fichier impossible
 filter-json-files = Fichiers JSON
 warning-source-file-missing = Le fichier { $file } retenu pour la source { $source } n'existe plus.
 
+## Aperçu du modèle
+
+# The status bar of both windows, and the title of the dialog of the reasons.
+preview-stale = Aperçu non à jour
+preview-model-errors = { $count ->
+    [one] Le modèle a { $count } erreur.
+   *[other] Le modèle a { $count } erreurs.
+}
+preview-lost = { $count ->
+    [one] { $count } valeur absente de l'aperçu
+   *[other] { $count } valeurs absentes de l'aperçu
+}
+warning-preview-left-behind = L'application ne suit pas le modèle enregistré, qui ne correspond plus à app.json.
+dialog-save-model = Enregistrer le modèle
+dialog-save-model-text = Les fichiers de données ne correspondraient plus au modèle.
+button-save-model-and-data = Enregistrer le modèle et les données
+button-save-model-only = Le modèle seul
+dialog-save-data = Enregistrer les données
+dialog-save-data-text = Les données suivent un modèle qui n'est pas enregistré.
+dialog-save-data-model-to-fix = Les données ne suivent pas le modèle enregistré, et l'aperçu n'est pas à jour. Corrigez d'abord le modèle.
+dialog-save-data-form-first = Le modèle a changé pendant la saisie en cours dans un formulaire. Appliquez ou annulez d'abord cette saisie.
+
 ## Actions
 
 # The dialog that confirms a deletion: its title, its button, and its text.

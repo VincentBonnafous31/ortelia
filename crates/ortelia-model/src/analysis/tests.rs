@@ -339,3 +339,53 @@ fn import_without_model_left_out() {
         "{problems:?}"
     );
 }
+
+/// The elements of the model compiled, with the objects that declare them: the features of the
+/// class that declares them, the classes and the enums of a nested package after the others.
+#[test]
+fn elements_declared_by_their_objects() {
+    let (mut meta, person, state, attributes) = person(&["etat", "ancien"]);
+    let literal = meta.literal(state, Some("B"));
+    let package = meta.package;
+    let nested = child(&mut meta, package, ("Package", "packages"), "Package");
+    set(&mut meta, nested, ("Package", "name"), Value::Str("q"));
+    let worker = child(&mut meta, nested, ("Package", "classes"), "Class");
+    set(&mut meta, worker, ("Class", "name"), Value::Str("Employe"));
+    meta.set_super(worker, Some(person));
+    let own = attribute(&mut meta, worker, "contrat", state);
+
+    let analysis = analyze(meta.store());
+    let whole = analysis.whole().expect("no error");
+    let (model, elements) = (&whole.model, &whole.elements);
+    let class = |name| model.class_id(name).expect("class");
+    assert_eq!(
+        elements.get(Element::Class(class("Personne"))),
+        Some(person)
+    );
+    assert_eq!(elements.get(Element::Class(class("Employe"))), Some(worker));
+    let attr = |owner, name| {
+        let id = model.class(class(owner)).attribute(name).expect("attr");
+        elements.get(Element::Attribute(id)).expect("an object")
+    };
+    assert_eq!(attr("Personne", "etat"), attributes[0]);
+    assert_eq!(attr("Employe", "ancien"), attributes[1], "inherited");
+    assert_eq!(attr("Employe", "contrat"), own);
+    let id = model.enum_id("Etat").expect("enum");
+    assert_eq!(elements.get(Element::Enum(id)), Some(state));
+    assert_eq!(elements.get(Element::Literal(id, 1)), Some(literal));
+    assert_eq!(whole.files.len(), 1);
+
+    // The declarations tell two states apart, and only them.
+    let files = whole.files.clone();
+    set(&mut meta, own, ("Feature", "name"), Value::Str("bail"));
+    assert_ne!(analyze(meta.store()).whole().expect("whole").files, files);
+    set(&mut meta, own, ("Feature", "name"), Value::Str("contrat"));
+    assert_eq!(analyze(meta.store()).whole().expect("whole").files, files);
+}
+
+/// An error leaves something out of the model: it is not whole.
+#[test]
+fn model_with_an_error_not_whole() {
+    let (meta, ..) = person(&["nom", "nom"]);
+    assert!(analyze(meta.store()).whole().is_none());
+}

@@ -740,3 +740,21 @@ fn design_window() {
     harness.run();
     harness.snapshot("design_window");
 }
+
+/// Scenario "Capture comparée" (`ui-snapshots`): the main window of the directory whose preview
+/// is not up to date, `prenom` renamed in the window of design: the text in the status bar, and
+/// the dialog of its reasons. Drawn without the window of design, which would hide it here.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn preview_stale() {
+    let _lock = lock_app_tests();
+    let dir = crate::tests::directory_copy();
+    let mut state = crate::design_tests::stale_preview(&dir);
+    state.dispatch(ortelia_presentation::Intent::ShowPreview);
+    let mut harness = crate::tests::recorder_of(snapshot_harness(), state);
+    harness.run();
+    harness.snapshot("preview_stale");
+}

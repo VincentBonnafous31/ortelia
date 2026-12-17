@@ -319,7 +319,7 @@ pub(crate) fn window_action_applies(kind: CheckedActionKind, app: &OpenedApp) ->
         CheckedActionKind::Source {
             op,
             source: Some(source),
-        } => sources::applies(op, source, &app.context, &app.modified),
+        } => sources::applies(op, source, &app.context, app.source_flags()),
         CheckedActionKind::Create { .. }
         | CheckedActionKind::Delete { .. }
         | CheckedActionKind::Source { source: None, .. } => false,

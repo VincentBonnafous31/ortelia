@@ -6,8 +6,10 @@
 pub mod analysis;
 pub mod builder;
 pub mod condition;
+pub mod convert;
 pub mod document;
 pub mod draft;
+pub mod elements;
 pub mod fragment;
 pub mod json_error;
 pub mod message;

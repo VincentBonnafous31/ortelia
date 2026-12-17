@@ -880,3 +880,34 @@ L'écriture est symétrique de la lecture (§ 9), avec la correspondance identit
 - **D205.** Taille et position de la fenêtre de design dans l'état de session, pas le mode.
 - **D206.** `ortelia --design [chemin]` ouvre directement en mode design.
 - **D207.** Deux textes d'Ortelia : `action-toggle-design` et `design-title`.
+
+## 37. Aperçu du modèle
+
+*2026-12-15, changement `apercu-modele` (incrément 17).*
+
+**Le modèle de l'analyse.** En mode design, l'application suit les modèles de la fenêtre de design. Leur analyse les compile déjà à chaque révision : sans erreur, son modèle est complet (`Analysis::whole`) et sert tel quel à l'aperçu. Aucune seconde compilation.
+
+**L'identité des éléments.** L'analyse dit quel objet de l'éditeur déclare chaque classe, attribut, référence, énuméré et littéral (`ModelElements`). `ElementMap` fait correspondre deux modèles par ces objets, puis par les noms pour ce qui reste : un renommage garde les valeurs. Le modèle lu à l'ouverture de l'application, qui n'a pas d'objets, est associé par les noms ; Recharger, qui donne des objets neufs, traduit les anciens.
+
+**Une conversion de document à document.** Un Store est lié à son modèle : changer de modèle demande un nouveau Store. `convert` (`ortelia-model`) recrée les objets dans leur ordre, copie ou relit les valeurs, pose les liens ensuite, et compte ce que le nouveau modèle n'accepte pas. `AppContext::rebuild` (`ortelia-service`) vérifie d'abord `app.json` contre le nouveau modèle, sans rien changer en cas d'erreur, puis convertit et reprend les sources. Une source est modifiée si elle l'était, ou si sa forme écrite n'est plus celle du fichier (comparaison de leurs empreintes).
+
+**L'état de référence.** Une conversion ne part jamais d'un document converti, auquel des valeurs peuvent manquer, mais de la référence : les données de l'entrée en mode design, puis celles de l'application après chaque modification ou écriture. Un type changé puis remis rend donc ses valeurs. Tant que rien n'est converti, la référence est l'application elle-même : pas de second document en mémoire.
+
+**Quand.** `AppState::refresh_preview` finit chaque intention (module `preview`). La reconstruction attend qu'aucune boîte ni saisie non appliquée n'occupe la fenêtre principale. Modèles en erreur, ou `app.json` qui n'est plus valide : l'application garde son dernier état, et la barre d'état des deux fenêtres dit « Aperçu non à jour ».
+
+**Les vues.** Elles sont construites comme à l'ouverture, reçoivent l'état de session, puis la sélection, le pliage et l'objet montré des anciennes, traduits par la table des objets. Les tuiles d'egui ne changent pas : `app.json` est le même.
+
+**Le modèle et les données d'accord.** Toute écriture des données qui suivent un modèle non enregistré passe par une boîte, qui écrit le modèle d'abord. Enregistrer un modèle auquel les fichiers de données ne correspondraient plus propose de les écrire aussi. À la sortie, l'application revient au modèle du fichier par la même conversion ; à la fermeture, une conversion d'essai dit si les données ont d'autres modifications que celles du modèle abandonné.
+
+**Décisions**
+
+- **D208.** Le modèle de l'aperçu est celui de l'analyse, quand aucun problème n'est une erreur.
+- **D209.** Les éléments de deux modèles se correspondent par l'objet de l'éditeur qui les déclare, puis par le nom.
+- **D210.** Les données sont converties de document à document (`convert`), sans JSON.
+- **D211.** `AppContext::rebuild` rend un nouveau contexte sans toucher à l'ancien ; une source est réécrite si la forme écrite de sa branche diffère de celle du fichier.
+- **D212.** Chaque conversion part de l'état de référence, que chaque modification ou écriture des données fait avancer.
+- **D213.** La reconstruction finit chaque intention, une fois par révision des modèles, et attend une fenêtre principale libre.
+- **D214.** Les vues sont construites comme à l'ouverture, puis reprennent leur état ; les tuiles sont gardées.
+- **D215.** Le modèle est écrit avant les données qui le suivent ; une boîte le demande, dans la fenêtre qui enregistre.
+- **D216.** La sortie revient au modèle du fichier ; la fermeture ne compte pas les modifications dues à un modèle abandonné.
+- **D217.** Deux indicateurs dans la barre d'état : aperçu non à jour, et nombre de valeurs absentes.

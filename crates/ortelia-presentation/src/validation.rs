@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use ortelia_config::Shown;
-use ortelia_model::analysis::{Analysis, VisibleModels, analyze_with};
+use ortelia_model::analysis::{Analysis, EditedModel, VisibleModels, analyze_with};
 use ortelia_model::message::ToUserMessage;
 use ortelia_model::metamodel::{ClassId, Model};
 use ortelia_model::store::{ObjectId, Store};
@@ -145,6 +145,16 @@ impl ValidationState {
     /// validated; `None` without such a model.
     pub(crate) fn analysis_model(&self) -> Option<&Arc<Model>> {
         self.analysis.model.as_ref()
+    }
+
+    /// The models of the document, compiled whole, or the number of errors that prevent it: the
+    /// errors of the validation count, since an element incomplete is left out of the analysis.
+    pub(crate) fn edited_model(&self) -> Result<&EditedModel, usize> {
+        match self.analysis.whole() {
+            Some(model) if self.counts.errors == 0 => Ok(model),
+            // Without any model in the document, no problem may say it.
+            _ => Err(self.counts.errors.max(1)),
+        }
     }
 
     /// The class of the model of the analysis compiled from the object `Class` `obj` of the

@@ -165,6 +165,24 @@ impl Document {
         })
     }
 
+    /// The document of `store`, filled apart, whose root is of class `root_class` or of a
+    /// subclass (see [`crate::convert`]): its revision is `revision`, its journal is empty.
+    pub(crate) fn of_store(store: Store, root_class: ClassId, revision: u64) -> Document {
+        Document {
+            store,
+            root_class,
+            revision,
+            journal: Vec::new(),
+            resolve_on_edit: true,
+        }
+    }
+
+    /// The objects alone, for the tests that fill a store as a reader does.
+    #[cfg(test)]
+    pub(crate) fn into_store(self) -> Store {
+        self.store
+    }
+
     /// The shape of a branch of this document: what a fragment must have to replace its
     /// content.
     pub fn shape_of(&self, target: Target) -> Shape {

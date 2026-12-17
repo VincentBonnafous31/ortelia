@@ -508,6 +508,16 @@ impl TableView {
         self.selection.remap(image);
     }
 
+    /// Takes the selection of `old`, the same table before the model of the application changed,
+    /// by the `image` of its objects; the columns may differ, which the interface is told.
+    pub(crate) fn carry(&mut self, old: &TableView, image: &dyn Fn(ObjectId) -> Option<ObjectId>) {
+        // The problems are those of another model: none of them stays selected.
+        if self.document == TableDocument::App {
+            self.selection = old.selection.carried(image);
+        }
+        self.layout = old.layout + 1;
+    }
+
     /// The table, as the user interface reads it.
     pub fn read<'a>(&'a self, document: &'a Document) -> TableRef<'a> {
         TableRef {

@@ -23,6 +23,7 @@ pub mod layout;
 mod menu;
 mod object_icon;
 mod object_label;
+mod preview;
 mod problems;
 mod selection;
 pub mod session;
@@ -182,6 +183,18 @@ pub struct UiTexts {
     pub title_source_open_failed: String,
     /// The name of the filter of the file chooser for the JSON files.
     pub filter_json: String,
+    /// The status bar, and the title of its dialog, when the preview does not follow the models.
+    pub preview_stale: String,
+    /// The dialog of a model written alone or with the data, in the window of design.
+    pub title_save_model: String,
+    pub text_save_model: String,
+    pub button_save_both: String,
+    pub button_save_model_only: String,
+    /// The dialogs of data that follow a model not saved.
+    pub title_save_data: String,
+    pub text_save_data: String,
+    pub text_model_to_fix: String,
+    pub text_form_first: String,
 }
 
 impl UiTexts {
@@ -239,6 +252,15 @@ impl UiTexts {
             title_save_source_first: text(Message::SaveSourceFirst),
             title_source_open_failed: text(Message::SourceOpenFailed),
             filter_json: text(Message::JsonFiles),
+            preview_stale: text(Message::PreviewStale),
+            title_save_model: text(Message::SaveModel),
+            text_save_model: text(Message::SaveModelText),
+            button_save_both: text(Message::SaveBoth),
+            button_save_model_only: text(Message::SaveModelOnly),
+            title_save_data: text(Message::SaveData),
+            text_save_data: text(Message::SaveDataText),
+            text_model_to_fix: text(Message::ModelToFix),
+            text_form_first: text(Message::FormFirst),
         }
     }
 }
@@ -256,6 +278,12 @@ pub enum Intent {
     ShowWarnings,
     /// Opens the list of the validation problems.
     ShowValidation,
+    /// Opens the reasons why the preview does not follow the models, in the window of the intent.
+    ShowPreview,
+    /// The answer « Enregistrer le modèle et les données » of a dialog of either window.
+    SaveModelAndData,
+    /// The answer « Le modèle seul » of the dialog of the window of design.
+    SaveModelOnly,
     /// Closes the dialog shown.
     CloseDialog,
     /// Closes the window, and ends the program, without question nor writing: the button of the
@@ -437,6 +465,17 @@ enum DialogKind {
     SourceOpenFailed,
     /// The draft of a content was given up: its content changed elsewhere.
     ContentChanged,
+    /// Why the preview does not follow the models, in design mode.
+    Preview,
+    /// The model is about to be written, and the files of the data would not follow it: in the
+    /// window of design.
+    SaveDataWithModel,
+    /// The data are about to be written, and follow a model not saved.
+    SaveModelWithData,
+    /// The same, but the models must be corrected first.
+    ModelToFix,
+    /// The same, but a form has changes to apply or to give up first.
+    FormFirst,
 }
 
 /// The state of the application shown by the user interface.
@@ -502,6 +541,23 @@ pub struct AppState {
     /// The size and position of the window of design given last, or restored from the session
     /// state; `None` before.
     design_window: Option<design::DesignWindow>,
+    /// The preview of the models edited, from the design mode until the application follows the
+    /// model of the file again.
+    preview: Option<Box<preview::Preview>>,
+    /// Why the application does not follow the models, for both windows, and the lines of its
+    /// dialog in the language of the texts.
+    stale: Option<std::sync::Arc<preview::Stale>>,
+    stale_lines: Vec<String>,
+    /// The number of values absent from the preview, as the status bar shows it.
+    lost_text: Option<String>,
+    /// The writing that waits for the answer of the dialog `SaveModelWithData`.
+    pending_save: Option<preview::SaveStep>,
+    /// The declarations that the application followed at the end of the last design mode;
+    /// `None` for those of its opening.
+    followed_files: Option<preview::ModelFiles>,
+    /// `true` if the application could not follow the model of the file at that end: a warning
+    /// says it.
+    left_behind: bool,
 }
 
 #[derive(Debug)]
@@ -529,6 +585,9 @@ struct OpenedApp {
     /// The revision of the document at which `modified` was last computed: the journal is read
     /// again only for a new revision, and only for the sources not modified yet.
     checked_at: u64,
+    /// `true` while the application follows a model not saved: no source is read (module
+    /// `preview`).
+    reads_blocked: bool,
     /// The objects that hold the branch of a modified source, marked by the tree.
     modified_holders: Vec<ObjectId>,
     /// The actions of `app.json`, by their index in `CheckedApp::actions`, then those of the
@@ -553,6 +612,76 @@ struct OpenedApp {
     /// Whether the action `ToggleDesign` applies: the root model has a file to edit, or this is
     /// the application of design, where it leaves the design mode.
     can_toggle_design: bool,
+}
+
+impl OpenedApp {
+    /// The views of the application of `context`, in the language `initial`: at its opening,
+    /// and when the preview rebuilds it.
+    fn new(context: AppContext, initial: Initial, catalog: &Catalog) -> OpenedApp {
+        let app = context.app();
+        let model = context.document().model();
+        let text_language = TextLanguage::of(&initial.language);
+        let mut lookup = LabelLookup::new(&app.labels, model, &initial.language);
+        let problem_labels = problems::labels(catalog, text_language, &initial.language);
+        let layout = LayoutNode::build(
+            app,
+            &app.window.content,
+            model,
+            &mut lookup,
+            &problem_labels,
+        );
+        let title = window_title(app, &mut lookup);
+        let (actions, menu_bar) = actions::Action::all(app, &mut lookup);
+        let menu_labels = menu::menu_labels(app, &mut lookup);
+        let chooser_trees = chooser::ChooserTree::all(app, model, &layout, &mut lookup);
+        check_constraint_messages(model, &mut lookup);
+        check_source_labels(app, &mut lookup);
+        let missing_labels = lookup.missing().to_vec();
+
+        let can_toggle_design = context.model_file().is_some();
+        let source_count = context.sources().len();
+        let mut validation = ValidationState::default();
+        validation.refresh(&context);
+        // Built only if a view shows it.
+        let shows_problems = app
+            .window
+            .content
+            .table_views()
+            .iter()
+            .any(|view| view.document == TableDocument::Problems);
+        let problems = shows_problems.then(|| {
+            problems::ProblemsDocument::new().rebuild(&problems::Sources {
+                app,
+                store: context.document().store(),
+                validation: &validation,
+                language: &initial.language,
+                catalog,
+                text_language,
+            })
+        });
+        OpenedApp {
+            broker: Broker::new(&app.channels),
+            context,
+            layout,
+            chosen_language: initial.chosen.then(|| initial.language.clone()),
+            language: initial.language,
+            missing_labels,
+            title,
+            modified: vec![false; source_count],
+            checked_at: 0,
+            reads_blocked: false,
+            modified_holders: Vec::new(),
+            actions,
+            menu_bar,
+            menu_labels,
+            validation,
+            problems,
+            chooser_trees,
+            chooser: None,
+            chooser_openings: 0,
+            can_toggle_design,
+        }
+    }
 }
 
 impl AppState {
@@ -640,6 +769,13 @@ impl AppState {
                 self.window.height = height;
             }
         }
+        let (views, containers) = self.restore_views(saved);
+        tracing::info!(path = %file.display(), views, containers, "session state restored");
+    }
+
+    /// Restores the tables, the following of the trees and the shares of the splits of `saved`:
+    /// the numbers of the tables and of the splits restored.
+    fn restore_views(&mut self, saved: &SessionFile) -> (usize, usize) {
         let mut restored = 0;
         let mut restored_containers = 0;
         if let Some(OpenedApp {
@@ -688,12 +824,7 @@ impl AppState {
                 }
             });
         }
-        tracing::info!(
-            path = %file.display(),
-            views = restored,
-            containers = restored_containers,
-            "session state restored"
-        );
+        (restored, restored_containers)
     }
 
     /// The session state of the application: the size of the window, kept within bounds, the
@@ -808,80 +939,18 @@ impl AppState {
 
     /// The state of an opened application, in the language `initial`.
     fn opened(context: AppContext, initial: Initial) -> AppState {
-        let app = context.app();
-        let model = context.document().model();
         let catalog = Catalog::new();
         let text_language = TextLanguage::of(&initial.language);
-        let mut lookup = LabelLookup::new(&app.labels, model, &initial.language);
-        let problem_labels = problems::labels(&catalog, text_language, &initial.language);
-        let layout = LayoutNode::build(
-            app,
-            &app.window.content,
-            model,
-            &mut lookup,
-            &problem_labels,
-        );
-        let title = window_title(app, &mut lookup);
-        let (actions, menu_bar) = actions::Action::all(app, &mut lookup);
-        let menu_labels = menu::menu_labels(app, &mut lookup);
-        let chooser_trees = chooser::ChooserTree::all(app, model, &layout, &mut lookup);
-        check_constraint_messages(model, &mut lookup);
-        check_source_labels(app, &mut lookup);
-        let missing_labels = lookup.missing().to_vec();
-
-        let window = &app.window;
+        let app = OpenedApp::new(context, initial, &catalog);
+        let window = &app.context.app().window;
         let window = WindowViewModel {
-            title: title.clone(),
+            title: app.title.clone(),
             width: window.width.map_or(DEFAULT_SIZE.0, |w| w as f32),
             height: window.height.map_or(DEFAULT_SIZE.1, |h| h as f32),
         };
-        let can_toggle_design = context.model_file().is_some();
-        let sources_failed = context
-            .sources()
-            .iter()
-            .any(|s| matches!(s.status, SourceStatus::Failed(_)));
-        let source_count = context.sources().len();
-        let mut validation = ValidationState::default();
-        validation.refresh(&context);
-        // Built only if a view shows it.
-        let shows_problems = app
-            .window
-            .content
-            .table_views()
-            .iter()
-            .any(|view| view.document == TableDocument::Problems);
-        let problems = shows_problems.then(|| {
-            problems::ProblemsDocument::new().rebuild(&problems::Sources {
-                app,
-                store: context.document().store(),
-                validation: &validation,
-                language: &initial.language,
-                catalog: &catalog,
-                text_language,
-            })
-        });
-        let opened = OpenedApp {
-            broker: Broker::new(&app.channels),
-            context,
-            layout,
-            chosen_language: initial.chosen.then(|| initial.language.clone()),
-            language: initial.language,
-            missing_labels,
-            title,
-            modified: vec![false; source_count],
-            checked_at: 0,
-            modified_holders: Vec::new(),
-            actions,
-            menu_bar,
-            menu_labels,
-            validation,
-            problems,
-            chooser_trees,
-            chooser: None,
-            chooser_openings: 0,
-            can_toggle_design,
-        };
-        let mut state = AppState::new(window, Some(opened), None, text_language, catalog);
+        let sources_failed =
+            (app.context.sources().iter()).any(|s| matches!(s.status, SourceStatus::Failed(_)));
+        let mut state = AppState::new(window, Some(app), None, text_language, catalog);
         if sources_failed {
             state.dialog = Some(DialogKind::SourcesFailed);
         }
@@ -926,6 +995,13 @@ impl AppState {
             is_design: false,
             system_languages: Vec::new(),
             design_window: None,
+            preview: None,
+            stale: None,
+            stale_lines: Vec::new(),
+            lost_text: None,
+            pending_save: None,
+            followed_files: None,
+            left_behind: false,
         };
         state.refresh_texts();
         state
@@ -943,6 +1019,8 @@ impl AppState {
         self.deletion_lines = self.deletion_text();
         self.dialog_lines = self.source_dialog_text();
         self.render_validation();
+        self.render_stale();
+        self.render_lost();
         // Only the catalog is borrowed by the closure: the other fields stay free.
         let catalog = &self.catalog;
         let text = |message: Message<'_>| catalog.text(language, &message);
@@ -969,6 +1047,7 @@ impl AppState {
                     source: &missing.source,
                 })
             }));
+            warnings.extend(self.left_behind.then(|| text(Message::PreviewLeftBehind)));
             warnings.extend(app.missing_labels.iter().map(|key| {
                 text(Message::MissingLabel {
                     key,
@@ -1176,6 +1255,38 @@ impl AppState {
                 std::slice::from_ref(&texts.text_content_changed),
                 vec![DialogButton::new(&texts.button_close, Intent::CloseDialog)],
             ),
+            DialogKind::Preview => (
+                &texts.preview_stale,
+                &self.stale_lines,
+                vec![DialogButton::new(&texts.button_close, Intent::CloseDialog)],
+            ),
+            DialogKind::SaveDataWithModel => (
+                &texts.title_save_model,
+                std::slice::from_ref(&texts.text_save_model),
+                vec![
+                    DialogButton::new(&texts.button_save_both, Intent::SaveModelAndData),
+                    DialogButton::new(&texts.button_save_model_only, Intent::SaveModelOnly),
+                    DialogButton::new(&texts.button_cancel, Intent::CloseDialog),
+                ],
+            ),
+            DialogKind::SaveModelWithData => (
+                &texts.title_save_data,
+                std::slice::from_ref(&texts.text_save_data),
+                vec![
+                    DialogButton::new(&texts.button_save_both, Intent::SaveModelAndData),
+                    DialogButton::new(&texts.button_cancel, Intent::CloseDialog),
+                ],
+            ),
+            DialogKind::ModelToFix => (
+                &texts.title_save_data,
+                std::slice::from_ref(&texts.text_model_to_fix),
+                vec![DialogButton::new(&texts.button_close, Intent::CloseDialog)],
+            ),
+            DialogKind::FormFirst => (
+                &texts.title_save_data,
+                std::slice::from_ref(&texts.text_form_first),
+                vec![DialogButton::new(&texts.button_close, Intent::CloseDialog)],
+            ),
             DialogKind::SaveFailed => (
                 &texts.title_save_failed,
                 &self.save_lines,
@@ -1254,8 +1365,9 @@ impl AppState {
         })
     }
 
-    /// The text of the status bar: the number of warnings; `None` without warning. Without
-    /// warning nor validation error, there is no status bar.
+    /// The text of the status bar: the number of warnings; `None` without warning. The status
+    /// bar also has [`AppState::validation_count`], [`AppState::preview_stale`] and
+    /// [`AppState::preview_lost`]; without any of them, it is not shown.
     pub fn status_bar(&self) -> Option<&str> {
         self.status_bar.as_deref()
     }
@@ -1397,6 +1509,7 @@ impl AppState {
         self.refresh_validation();
         self.refresh_forms();
         self.refresh_modified();
+        self.refresh_preview();
     }
 
     /// Computes again which cells each form view shows, if its object, its working copy or the
@@ -1539,6 +1652,14 @@ impl AppState {
                     self.validation_lines = self.validation_text();
                 }
             }
+            Intent::ShowPreview => {
+                if !self.dialog_shown() && self.stale.is_some() {
+                    self.dialog = Some(DialogKind::Preview);
+                }
+            }
+            Intent::SaveModelAndData => self.save_model_then_data(),
+            // Of the window of design: see `dispatch_design`.
+            Intent::SaveModelOnly => {}
             Intent::CloseDialog => {
                 // The dialog of an opening that failed only closes with the window; that of the
                 // unapplied changes is not stored, and closes by one of its answers only.
@@ -1549,6 +1670,7 @@ impl AppState {
                     self.validation_lines.clear();
                     self.dialog_lines.clear();
                     self.open_failure = None;
+                    self.pending_save = None;
                 }
             }
             Intent::SetLanguage(language) => {
@@ -1572,6 +1694,7 @@ impl AppState {
             Intent::SaveAndClose => {
                 if self.dialog == Some(DialogKind::UnsavedChanges) {
                     self.dialog = None;
+                    self.install_trial();
                     self.save_all(true);
                 }
             }
@@ -1602,7 +1725,7 @@ impl AppState {
         }
         // A file request that waits is given up, with what waited for it.
         self.abandon_file_request();
-        if self.is_modified() {
+        if self.data_modified_at_close() {
             // Over any other dialog but that of an opening that failed, which has no
             // application, hence no change.
             self.dialog = Some(DialogKind::UnsavedChanges);

@@ -893,6 +893,6 @@ fn source_without_holder() {
     document.edit().delete(directory).expect("delete");
     let app = state.app.as_ref().expect("app");
     for op in [SourceOp::New, SourceOp::Open, SourceOp::Reload] {
-        assert!(!applies(op, 0, &app.context, &app.modified), "{op:?}");
+        assert!(!applies(op, 0, &app.context, app.source_flags()), "{op:?}");
     }
 }

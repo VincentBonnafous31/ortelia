@@ -19,7 +19,7 @@ use ortelia_model::document::OwnedValue;
 use ortelia_model::draft::Draft;
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use ortelia_model::store::{ObjectId, Store};
-use ortelia_model::value::{Value, parse_storable};
+use ortelia_model::value::{Value, canonical_text, parse_storable};
 
 use super::{FieldCell, FieldKind};
 use crate::format::{ValueFormat, default_align};
@@ -130,22 +130,10 @@ impl Typed {
     }
 }
 
-/// A value of a base type as the data files write it, as a `Compare` reads it back
-/// ([`parse_storable`]): a number with a point, `true` / `false`, an ISO 8601 date, an
-/// RFC 3339 instant.
+/// A value of a base type as the data files write it, as a `Compare` reads it back; empty for
+/// none. An enum is not given here: it is a list of names.
 fn data_text(value: &OwnedValue) -> String {
-    match value {
-        OwnedValue::Unset => String::new(),
-        OwnedValue::Int(number) => number.to_string(),
-        // `Display` writes the shortest text that reads back as the same `f64`, with a point.
-        OwnedValue::Float(number) => number.to_string(),
-        OwnedValue::Bool(flag) => flag.to_string(),
-        OwnedValue::Str(text) => text.clone(),
-        // Not given by a typed field: an enum is a list of names.
-        OwnedValue::Enum(index) => index.to_string(),
-        OwnedValue::Date(date) => date.to_string(),
-        OwnedValue::DateTime(instant) => instant.to_string(),
-    }
+    canonical_text(&value.as_value()).unwrap_or_default()
 }
 
 /// The classes of the conditions of the metamodel built into Ortelia in the model of the

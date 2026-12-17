@@ -227,6 +227,7 @@ impl AppState {
             closing: Closing::No,
             questions: 0,
         }));
+        self.start_preview();
     }
 
     /// Opens the application of design alone on the model file `model`, in its first language,
@@ -282,6 +283,24 @@ impl AppState {
         }
         match intent {
             Intent::ToggleDesign | Intent::CloseDesign => self.leave_design(),
+            // Only the application sees both the models and the data.
+            Intent::Save if self.model_leaves_data() && !self.design_shows_dialog() => {
+                if let Some(session) = &mut self.design {
+                    session.state.dialog = Some(DialogKind::SaveDataWithModel);
+                }
+            }
+            Intent::SaveModelAndData | Intent::SaveModelOnly => {
+                let Some(session) = &mut self.design else {
+                    return;
+                };
+                if session.state.dialog != Some(DialogKind::SaveDataWithModel) {
+                    return;
+                }
+                session.state.dialog = None;
+                if self.save_model() && intent == Intent::SaveModelAndData {
+                    self.save_all(false);
+                }
+            }
             intent => {
                 if let Some(session) = &mut self.design {
                     session.state.dispatch(intent);
@@ -291,10 +310,31 @@ impl AppState {
         }
     }
 
+    /// `true` while a dialog is shown over the window of design.
+    fn design_shows_dialog(&self) -> bool {
+        self.design().is_some_and(AppState::dialog_shown)
+    }
+
+    /// Writes the models of the application of design; `false` if they could not be: its window
+    /// shows why, and comes to the front.
+    pub(crate) fn save_model(&mut self) -> bool {
+        let Some(session) = &mut self.design else {
+            return false;
+        };
+        session.state.save_all(false);
+        let saved = !session.state.is_modified();
+        if !saved {
+            session.questions += 1;
+        }
+        saved
+    }
+
     /// Ends the design mode once the application of design asked to close; or, when the main
     /// window is closing, goes on with the question of the application. That closing is given up
     /// when the dialog of the application of design is answered Annuler, or its saving failed.
     fn after_design(&mut self) {
+        // The model may have just been written: noted before its window goes.
+        self.sync_preview();
         let Some(session) = &mut self.design else {
             return;
         };
@@ -334,6 +374,7 @@ impl AppState {
     /// After each intent: the closing of the main window, once its question on the data is
     /// answered, ends the design mode, or is given up and leaves the window of design as it was.
     pub(crate) fn settle_design_closing(&mut self) {
+        self.drop_trial();
         if !self.design_waits() {
             return;
         }
@@ -372,9 +413,11 @@ impl AppState {
     }
 
     /// `true` if the closing of the main window needs a question: the data, or the models in
-    /// design mode, have unsaved changes.
+    /// design mode, have unsaved changes, or the data do not follow the model of the file yet.
     pub fn close_needs_question(&self) -> bool {
-        self.is_modified() || self.design().is_some_and(AppState::is_modified)
+        self.is_modified()
+            || self.design().is_some_and(AppState::is_modified)
+            || self.data_behind_model()
     }
 }
 

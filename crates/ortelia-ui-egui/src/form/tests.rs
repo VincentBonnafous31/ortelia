@@ -817,7 +817,7 @@ fn banner_without_problem() {
 
 /// The intents that `build` makes, as the interface would, for the field of label `label` of
 /// the form of `state`.
-fn field_intents(
+pub(crate) fn field_intents(
     state: &AppState,
     label: &str,
     build: impl FnOnce(

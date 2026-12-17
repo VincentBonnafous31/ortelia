@@ -102,6 +102,21 @@ pub fn parse_storable<'a>(model: &Model, attr_type: AttrType, text: &'a str) -> 
     })
 }
 
+/// The text of a value of a base type in the form of the data files, as [`parse_canonical`]
+/// reads it back; `None` for an absent value, or a literal, whose name its enum gives.
+pub fn canonical_text(value: &Value<'_>) -> Option<String> {
+    Some(match value {
+        Value::Unset | Value::Enum(_) => return None,
+        Value::Int(number) => number.to_string(),
+        // `Display` writes the shortest text that reads back as the same `f64`, with a point.
+        Value::Float(number) => number.to_string(),
+        Value::Bool(flag) => flag.to_string(),
+        Value::Str(text) => (*text).to_owned(),
+        Value::Date(date) => date.to_string(),
+        Value::DateTime(instant) => instant.to_string(),
+    })
+}
+
 /// `true` for the types whose values are ordered: numbers and dates. Their values can be
 /// described by a text (descriptions of attributes), and compared by an order in a condition.
 pub fn is_ordered(attr_type: AttrType) -> bool {
