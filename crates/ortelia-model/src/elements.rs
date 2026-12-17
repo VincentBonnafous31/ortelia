@@ -5,16 +5,19 @@
 //!
 //! An attribute renamed is the same object of the editor: its values follow it. A model read
 //! again has new objects: the names take over.
+//!
+//! [`ElementNames`] finds an element by its name, as the labels of an application do.
 
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
-use crate::metamodel::{AttrId, ClassId, EnumId, Model, RefId};
+use crate::metamodel::{AttrId, ClassId, EnumId, Model, NameError, RefId};
+use crate::naming::{NameIndex, join};
 use crate::store::ObjectId;
 
 /// An element of a model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum Element {
+pub enum Element {
     Class(ClassId),
     /// By the identifier of the attribute, that of the class that declares it.
     Attribute(AttrId),
@@ -22,6 +25,89 @@ pub(crate) enum Element {
     Enum(EnumId),
     /// By enum and index of the literal in it.
     Literal(EnumId, u32),
+}
+
+impl Element {
+    /// The name that the element has where it is declared.
+    pub fn name(self, model: &Model) -> &str {
+        match self {
+            Element::Class(class) => model.class(class).name(),
+            Element::Attribute(attr) => model.attribute(attr).name(),
+            Element::Reference(reference) => model.reference(reference).name(),
+            Element::Enum(id) => model.enum_type(id).name(),
+            Element::Literal(id, literal) => &model.enum_type(id).literals()[literal as usize],
+        }
+    }
+
+    /// The class that declares the element: `None` but for an attribute or a reference.
+    pub fn declaring_class(self) -> Option<ClassId> {
+        match self {
+            Element::Attribute(attr) => Some(attr.owner()),
+            Element::Reference(reference) => Some(reference.owner()),
+            Element::Class(_) | Element::Enum(_) | Element::Literal(..) => None,
+        }
+    }
+
+    /// The full name of the element in `model`, in segments: that of the class or of the enum
+    /// that declares it, then its own.
+    fn full_name(self, model: &Model) -> Vec<&str> {
+        let mut segments = match self {
+            Element::Class(class) => return model.class_segments(class),
+            Element::Enum(id) => return model.enum_segments(id),
+            Element::Attribute(attr) => model.class_segments(attr.owner()),
+            Element::Reference(reference) => model.class_segments(reference.owner()),
+            Element::Literal(id, _) => model.enum_segments(id),
+        };
+        segments.push(self.name(model));
+        segments
+    }
+}
+
+/// The classes of a model, the attributes and references that each one declares, and the
+/// literals of its enums, by the rule of qualified names (see [`crate::naming`]): `Personne`,
+/// `Personne.nom`, `SituationFamiliale.MARIE`, or a longer or shorter name that fits a single
+/// one of them.
+///
+/// An enum itself is not among them: nothing shows its name. An inherited attribute has a single
+/// name, with the class that declares it.
+#[derive(Debug)]
+pub struct ElementNames<'m> {
+    model: &'m Model,
+    index: NameIndex<'m, Element>,
+}
+
+impl<'m> ElementNames<'m> {
+    /// The names of the elements of `model`: built for a series of searches, then thrown away.
+    pub fn new(model: &'m Model) -> ElementNames<'m> {
+        let mut index = NameIndex::default();
+        let mut add = |element: Element| index.insert(&element.full_name(model), element);
+        for class in model.classes() {
+            add(Element::Class(class.id()));
+            // An inherited feature is added with the class that declares it.
+            for attribute in class.attributes() {
+                if attribute.id().owner() == class.id() {
+                    add(Element::Attribute(attribute.id()));
+                }
+            }
+            for reference in class.references() {
+                if reference.id().owner() == class.id() {
+                    add(Element::Reference(reference.id()));
+                }
+            }
+        }
+        for (id, enum_type) in model.enums() {
+            for (literal, _) in (0..).zip(enum_type.literals()) {
+                add(Element::Literal(id, literal));
+            }
+        }
+        ElementNames { model, index }
+    }
+
+    /// The element that `name` designates; the full names that fit, sorted, if it is ambiguous.
+    pub fn find(&self, name: &str) -> Result<Element, NameError> {
+        let full_name = |element: Element| join(&element.full_name(self.model));
+        self.index.find(name, full_name)
+    }
 }
 
 /// The objects of an edited document that declare the elements of a model. An element of a

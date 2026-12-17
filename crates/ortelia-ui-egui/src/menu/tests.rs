@@ -59,12 +59,12 @@ fn choice_of_english() {
 fn single_language_greyed_out() {
     let mut app: serde_json::Value =
         serde_json::from_str(&example("annuaire/app.json")).expect("app.json");
-    app["languages"] = serde_json::json!(["fr"]);
-    // The English labels go with their language.
-    app["labels"]
-        .as_array_mut()
-        .expect("labels")
-        .retain(|group| group["lang"] == "fr");
+    app["languages"] = serde_json::json!([{ "code": "fr" }]);
+    // The English texts go with their language.
+    for label in app["labels"].as_array_mut().expect("labels") {
+        let texts = label["texts"].as_array_mut().expect("texts");
+        texts.retain(|text| text["lang"] == "fr");
+    }
     let app = serde_json::to_string(&app).expect("JSON");
     let mut harness = recorder(directory_with(&app, &example("annuaire/personnes.json")));
     harness.run();

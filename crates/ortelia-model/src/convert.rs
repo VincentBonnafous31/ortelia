@@ -60,14 +60,15 @@ impl ObjectMap {
 }
 
 /// Copies the objects of `old` into a new document of `model`, whose root is of class
-/// `root_class`, concrete. `map` gives the elements of the model of `old` in `model`.
+/// `root_class`, concrete; `None` when `old` has no root: the new document has none either.
+/// `map` gives the elements of the model of `old` in `model`.
 ///
 /// The order of the objects is kept, and the links too, resolved or not. The new document is at
 /// `revision`, with an empty journal.
 pub fn convert(
     old: &Document,
     model: &Arc<Model>,
-    root_class: ClassId,
+    root_class: Option<ClassId>,
     map: &ElementMap,
     revision: u64,
 ) -> Converted {
@@ -80,9 +81,11 @@ pub fn convert(
         lost: 0,
     };
     let dead = conversion.to.dead_id();
-    conversion.copy_objects(old.root(), root_class);
-    // Once every object is there: a link may designate an object that comes after its own.
-    conversion.copy_links(old.root());
+    if let (Some(root), Some(root_class)) = (old.store().root(), root_class) {
+        conversion.copy_objects(root, root_class);
+        // Once every object is there: a link may designate an object that comes after its own.
+        conversion.copy_links(root);
+    }
     let Conversion {
         to, objects, lost, ..
     } = conversion;

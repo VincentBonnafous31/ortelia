@@ -318,7 +318,7 @@ fn toolbar_of_the_directory() {
     assert!(state.toolbar(FORM).is_empty());
 }
 
-/// Scenario "Clé libre d'une action": the label in English.
+/// Scenario "Libellé d'une action": the label in English.
 #[test]
 fn toolbar_in_english() {
     let mut state = open_example();
@@ -333,13 +333,13 @@ fn toolbar_in_english() {
 /// Scenario "Libellé d'une action manquant".
 #[test]
 fn missing_label_of_an_action() {
-    let dir = directory_edited(|app| remove_labels(app, "fr", &["action.supprimer-personne"]));
+    let dir = directory_edited(|app| remove_labels(app, "fr", &["action-supprimer-personne"]));
     let state = open_dir(&dir);
     let missing = &state.app.as_ref().expect("app").missing_labels;
-    assert_eq!(missing, &["action.supprimer-personne"]);
+    assert_eq!(missing, &["action-supprimer-personne"]);
     assert_eq!(
         entries(&state.toolbar(TABLE))[1].0,
-        "#action.supprimer-personne#"
+        "#action-supprimer-personne#"
     );
 }
 
@@ -351,7 +351,7 @@ fn label_of_an_action_not_proposed() {
         app["actions"]
             .as_array_mut()
             .expect("actions")
-            .push(json!({ "_type_": "Delete", "id": "d", "label": "action.d" }));
+            .push(json!({ "_type_": "Delete", "id": "d", "label": "action-d" }));
     });
     let state = open_dir(&dir);
     assert!(state.app.as_ref().expect("app").missing_labels.is_empty());

@@ -13,10 +13,10 @@ use ortelia_model::validation::Feature;
 
 use crate::app::{
     ActionDef, Align, AppFile, ChannelDef, ColumnDef, ConfigError, ConfigWarning, Content,
-    DEFAULT_EXPAND_LEVELS, Direction, LabelDef, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS,
-    MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, MenuEntryDef, ModelImportsSourceDef,
-    PresentationDef, SortDef, SortOrder, SourceActionDef, SourceDef, SourceFormat, SplitDef,
-    TableWidget, TreeChildDef, ViewDef, Widget, WindowDef,
+    DEFAULT_EXPAND_LEVELS, DeclarationKind, Direction, LabelDef, MAX_COLUMN_WIDTH,
+    MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, MenuEntryDef,
+    ModelImportsSourceDef, Need, PresentationDef, SortDef, SortOrder, SourceActionDef, SourceDef,
+    SourceFormat, SplitDef, TableWidget, TreeChildDef, ViewDef, Widget, WindowDef,
 };
 use crate::chooser::{CheckedChooser, ChooserId, Choosers, check_choosers};
 use crate::features::{CheckedFeature, check_features};
@@ -39,8 +39,9 @@ pub struct CheckedApp {
     pub labels: Labels,
     /// The icons, in the order of `icons`; an [`IconId`](crate::IconId) is an index here.
     pub icons: Vec<IconDef>,
-    /// The class of the root object.
-    pub root: ClassId,
+    /// The class of the root object; `None` without model, or for a model without root: the
+    /// application has no data, no source, and no view that shows data.
+    pub root: Option<ClassId>,
     /// The sources read from a file, in the order of `app.json`: an action or the session state
     /// designates one by its index here.
     pub sources: Vec<CheckedSource>,
@@ -306,7 +307,8 @@ pub struct CheckedWindow {
     pub height: Option<u32>,
     /// The menus of the menu bar; `None`: the default menu bar.
     pub menu: Option<Vec<CheckedMenuEntry>>,
-    pub content: CheckedContent,
+    /// `None`: an empty window.
+    pub content: Option<CheckedContent>,
 }
 
 /// The content of the window, checked: a tree of splits whose leaves are views.
@@ -396,15 +398,17 @@ pub struct CheckedTableView {
     pub set: SetId,
 }
 
-impl CheckedContent {
-    /// The views of the tree, depth first, in the order of `app.json`.
+impl CheckedWindow {
+    /// The views of the window, depth first, in the order of `app.json`.
     pub fn views(&self) -> Vec<&CheckedView> {
         let mut views = Vec::new();
-        self.collect_views(&mut views);
+        if let Some(content) = &self.content {
+            content.collect_views(&mut views);
+        }
         views
     }
 
-    /// The table views of the tree, depth first, in the order of `app.json`.
+    /// The table views of the window, depth first, in the order of `app.json`.
     pub fn table_views(&self) -> Vec<&CheckedTableView> {
         self.views()
             .into_iter()
@@ -415,7 +419,7 @@ impl CheckedContent {
             .collect()
     }
 
-    /// The tree views of the tree, depth first, in the order of `app.json`.
+    /// The tree views of the window, depth first, in the order of `app.json`.
     pub fn tree_views(&self) -> Vec<&CheckedTreeView> {
         self.views()
             .into_iter()
@@ -427,7 +431,9 @@ impl CheckedContent {
             })
             .collect()
     }
+}
 
+impl CheckedContent {
     fn collect_views<'a>(&'a self, views: &mut Vec<&'a CheckedView>) {
         match self {
             CheckedContent::View(view) => views.push(view),
@@ -589,20 +595,74 @@ impl AppFile {
             .collect()
     }
 
-    /// Checks the application against its model: the root must be a concrete class, each
-    /// target a branch of the model, and each source must fill its own branch; the view, the
-    /// presentations and the labels must name what the model has. Gives all the errors found,
-    /// in the order of the file.
-    pub fn check(&self, model: &Model) -> Result<CheckedApp, Vec<ConfigError>> {
+    /// An error for each declaration that needs `absent`, the model or the root, which
+    /// `app.json` does not declare.
+    fn needing(&self, absent: Need) -> Vec<ConfigError> {
         let mut errors = Vec::new();
+        // `set`: the named set of a presentation.
+        let mut add = |need: Need, set: Option<&str>, kind, name: &str| {
+            if need < absent {
+                return;
+            }
+            let name = name.to_owned();
+            let error = match absent {
+                Need::Root => ConfigError::NoRoot { kind, name },
+                Need::Model | Need::Nothing => ConfigError::NoModel { kind, name },
+            };
+            errors.push(in_set(set, error));
+        };
+        for source in &self.sources {
+            add(Need::Root, None, DeclarationKind::Source, source.id());
+        }
+        for chooser in &self.choosers {
+            // `.` and `..` start from the object of the form.
+            let from_root = chooser.source.starts_with('/');
+            let need = if from_root { Need::Root } else { Need::Model };
+            add(need, None, DeclarationKind::Chooser, &chooser.id);
+        }
+        let named = self.presentation_sets.iter();
+        let named = named.map(|set| (Some(set.name.as_str()), &set.presentations));
+        for (set, defs) in std::iter::once((None, &self.presentations)).chain(named) {
+            for def in defs {
+                add(Need::Model, set, DeclarationKind::Presentation, &def.class);
+            }
+        }
+        for action in &self.actions {
+            add(action.need(), None, DeclarationKind::Action, action.id());
+        }
+        for view in self.views() {
+            add(view.widget.need(), None, DeclarationKind::View, &view.id);
+        }
+        errors
+    }
+
+    /// The views of the window, depth first, in the order of `app.json`.
+    fn views(&self) -> Vec<&ViewDef> {
+        (self.window.content.as_ref()).map_or_else(Vec::new, content_views)
+    }
+
+    /// Checks the application against its model, an empty one if it declares none: the root must
+    /// be a concrete class, each target a branch of the model, and each source must fill its own
+    /// branch; the view, the presentations and the labels must name what the model has. Gives
+    /// all the errors found, in the order of the file.
+    pub fn check(&self, model: &Model) -> Result<CheckedApp, Vec<ConfigError>> {
+        let mut errors = match &self.model {
+            None => self.needing(Need::Model),
+            Some(section) if section.root.is_none() => self.needing(Need::Root),
+            Some(_) => Vec::new(),
+        };
+        // Without model, these errors alone: every class they name would give another one, which
+        // would not tell the cause.
+        if self.model.is_none() && !errors.is_empty() {
+            return Err(errors);
+        }
         let mut warnings = Vec::new();
-        check_languages(&self.languages, &mut errors);
+        let languages: Vec<String> = self.languages.iter().map(|l| l.code.clone()).collect();
+        check_languages(&languages, &mut errors);
         let set_defs = self.set_presentations();
-        // A set: each key of each language is looked up in it.
-        // The key of the title of the window, those of the labels of the actions and of the
-        // sources, those of the templates, those of the texts of the values described and those
-        // of the messages of the constraints of the model may be free too. The presentations of
-        // every set cite keys.
+        // The keys of the texts cited: by the forms of every set, by the title of the window, by
+        // the actions, the sources and the menus, by the templates, by the values described, and
+        // by the messages of the constraints of the model.
         let mut cited: HashSet<&str> = set_defs
             .iter()
             .flat_map(|defs| form_label_keys(defs))
@@ -614,7 +674,7 @@ impl AppFile {
         if let Some(menu) = &self.window.menu {
             cited.extend(MenuEntryDef::label_keys(menu));
         }
-        for view in content_views(&self.window.content) {
+        for view in self.views() {
             cited.extend(MenuEntryDef::label_keys(view.widget.toolbar()));
             cited.extend(MenuEntryDef::label_keys(view.widget.context_menu()));
         }
@@ -629,26 +689,24 @@ impl AppFile {
         cited.extend(model.constraints().iter().filter_map(|c| c.message()));
         let labels = check_labels(
             &self.labels,
-            &self.languages,
+            &languages,
             model,
             &cited,
             &mut errors,
             &mut warnings,
         );
 
-        let unknown_root = || ConfigError::UnknownRoot {
-            class: self.model.root.clone(),
-        };
-        let root = match find_class(model, &self.model.root, &mut errors, unknown_root) {
-            None => None,
-            Some(class) if model.class(class).is_abstract() => {
-                errors.push(ConfigError::AbstractRoot {
-                    class: self.model.root.clone(),
-                });
-                None
+        let root_name = (self.model.as_ref()).and_then(|section| section.root.as_deref());
+        let root = root_name.and_then(|name| {
+            let class = || name.to_owned();
+            let unknown = || ConfigError::UnknownRoot { class: class() };
+            let root = find_class(model, name, &mut errors, unknown)?;
+            if model.class(root).is_abstract() {
+                errors.push(ConfigError::AbstractRoot { class: class() });
+                return None;
             }
-            Some(class) => Some(class),
-        };
+            Some(root)
+        });
 
         let (sources, model_imports) = check_sources(&self.sources, model, root, &mut errors);
         let mut icons = IconTable::new(&self.icons, &mut errors);
@@ -658,7 +716,7 @@ impl AppFile {
         let choosers = check_choosers(&self.choosers, model, root, &set_names, &mut errors);
         let scope = PresentationScope {
             model,
-            languages: &self.languages,
+            languages: &languages,
             labels: &labels,
             choosers: &choosers,
         };
@@ -701,11 +759,12 @@ impl AppFile {
         check_window_shortcuts(&actions, self.window.menu.is_none(), &mut errors);
         channel_warnings(&channels, &mut warnings);
 
-        match (root, window) {
-            (Some(root), Some(window)) if errors.is_empty() => Ok(CheckedApp {
+        // What has no value because of an error was reported: the errors are not empty then.
+        match window {
+            Some(window) if errors.is_empty() => Ok(CheckedApp {
                 id: self.id.clone(),
                 name: self.name.clone(),
-                languages: self.languages.clone(),
+                languages,
                 labels,
                 icons: icons.icons,
                 root,
@@ -945,6 +1004,17 @@ pub(crate) enum PathError {
     },
 }
 
+/// The segments of a path `/r1/…/rn`: `/annuaire/personnes` gives `annuaire` and `personnes`; an
+/// empty segment (`//`, or a trailing `/`) is refused.
+pub(crate) fn path_segments(path: &str) -> Result<Vec<&str>, PathError> {
+    let path = path.strip_prefix('/').ok_or(PathError::Invalid)?;
+    let segments: Vec<&str> = path.split('/').collect();
+    if segments.iter().any(|s| s.is_empty()) {
+        return Err(PathError::Invalid);
+    }
+    Ok(segments)
+}
+
 /// Follows a path `/r1/…/rn` of containment references from the class of the root: all the
 /// references but the last must be single. With `abstract_allowed` false, a reference whose
 /// type is abstract cannot be traversed either. Gives the references.
@@ -954,17 +1024,16 @@ pub(crate) fn follow(
     path: &str,
     abstract_allowed: bool,
 ) -> Result<Vec<RefId>, PathError> {
-    // `/annuaire/personnes` gives `annuaire` and `personnes`; an empty segment (`//`, or a
-    // trailing `/`) is refused.
-    let segments: Vec<&str> = path
-        .strip_prefix('/')
-        .ok_or(PathError::Invalid)?
-        .split('/')
-        .collect();
-    if segments.iter().any(|s| s.is_empty()) {
-        return Err(PathError::Invalid);
-    }
+    follow_segments(model, root, &path_segments(path)?, abstract_allowed)
+}
 
+/// [`follow`], for the segments of a path.
+pub(crate) fn follow_segments(
+    model: &Model,
+    root: ClassId,
+    segments: &[&str],
+    abstract_allowed: bool,
+) -> Result<Vec<RefId>, PathError> {
     let mut class = root;
     let mut refs = Vec::new();
     for (i, &segment) in segments.iter().enumerate() {
@@ -1077,7 +1146,11 @@ fn check_window(
         channels,
         scope,
     };
-    let content = check_content(&window.content, model, root, &mut seen, errors)?;
+    let content = match &window.content {
+        // `?`: an error was found in the content.
+        Some(content) => Some(check_content(content, model, root, &mut seen, errors)?),
+        None => None,
+    };
     Some(CheckedWindow {
         title: window.title.clone(),
         width: window.width,
@@ -1121,6 +1194,11 @@ fn check_content(
         errors.push(ConfigError::DuplicateContentId { id: id.to_owned() });
     }
     seen.ids.push(id.to_owned());
+    // The weight of the content of the window is checked too, though it has no effect.
+    let weight_ok = content.weight().is_none_or(|w| w.is_finite() && w > 0.0);
+    if !weight_ok {
+        errors.push(ConfigError::Weight { id: id.to_owned() });
+    }
     match content {
         Content::View(view) => {
             check_widget_channels(&view.id, &view.widget, seen.channels, errors);
@@ -1134,9 +1212,25 @@ fn check_content(
     }
 }
 
-/// Checks a split: at least two children, and weights, if given, one per child, each finite
-/// and strictly positive; then its children. `None` if an error was found in the split or in
-/// one of its children.
+/// The weight of each of `children`: the one it declares, or else the mean of those that the
+/// others declare; 1 if none does. Meaningless if a weight declared is wrong, an error reported
+/// with the child.
+fn child_weights(children: &[Content]) -> Vec<f64> {
+    let declared: Vec<f64> = children.iter().filter_map(Content::weight).collect();
+    let count = declared.len() as f64;
+    // Each weight divided first: the sum of two huge weights would be infinite.
+    let mean = match declared.is_empty() {
+        true => 1.0,
+        false => declared.iter().map(|weight| weight / count).sum(),
+    };
+    children
+        .iter()
+        .map(|c| c.weight().unwrap_or(mean))
+        .collect()
+}
+
+/// Checks a split: at least two children; then its children. `None` if an error was found in the
+/// split or in one of its children.
 fn check_split(
     split: &SplitDef,
     model: &Model,
@@ -1144,7 +1238,6 @@ fn check_split(
     seen: &mut Seen,
     errors: &mut Vec<ConfigError>,
 ) -> Option<CheckedSplit> {
-    let error_count = errors.len();
     let count = split.children.len();
     if count < 2 {
         errors.push(ConfigError::SplitChildren {
@@ -1152,28 +1245,6 @@ fn check_split(
             count,
         });
     }
-    let weights = match &split.weights {
-        None => vec![1.0; count],
-        Some(weights) => {
-            if weights.len() != count {
-                errors.push(ConfigError::SplitWeightCount {
-                    split: split.id.clone(),
-                    children: count,
-                    weights: weights.len(),
-                });
-            }
-            for (index, weight) in weights.iter().enumerate() {
-                if !(weight.is_finite() && *weight > 0.0) {
-                    errors.push(ConfigError::SplitWeightValue {
-                        split: split.id.clone(),
-                        index,
-                    });
-                }
-            }
-            weights.clone()
-        }
-    };
-    let split_ok = errors.len() == error_count;
     // The children are checked even if the split itself is wrong, so that all the errors are
     // reported. `collect` into an `Option<Vec<_>>` gives `None` if one child is `None`.
     let children: Vec<Option<CheckedContent>> = split
@@ -1182,13 +1253,13 @@ fn check_split(
         .map(|child| check_content(child, model, root, seen, errors))
         .collect();
     let children: Option<Vec<CheckedContent>> = children.into_iter().collect();
-    if !split_ok {
+    if count < 2 {
         return None;
     }
     Some(CheckedSplit {
         id: split.id.clone(),
         direction: split.direction,
-        weights,
+        weights: child_weights(&split.children),
         children: children?,
     })
 }
@@ -1581,7 +1652,7 @@ fn check_window_trees(
     model: &Model,
     errors: &mut Vec<ConfigError>,
 ) {
-    for view in window.content.views() {
+    for view in window.views() {
         let CheckedView::Tree(tree) = view else {
             continue;
         };
@@ -2064,7 +2135,7 @@ fn check_entries(
             let kind = match entry {
                 MenuEntryDef::Menu(_) => None,
                 MenuEntryDef::Item(_) => Some("Item"),
-                MenuEntryDef::Separator(_) => Some("Separator"),
+                MenuEntryDef::MenuSeparator(_) => Some("MenuSeparator"),
                 MenuEntryDef::Languages(_) => Some("Languages"),
             };
             if let Some(entry) = kind {
@@ -2106,7 +2177,7 @@ fn check_entries(
                     entries,
                 });
             }
-            MenuEntryDef::Separator(_) => checked.push(CheckedMenuEntry::Separator),
+            MenuEntryDef::MenuSeparator(_) => checked.push(CheckedMenuEntry::Separator),
             MenuEntryDef::Languages(_) => match place {
                 MenuPlace::View(view) if first_level => {
                     errors.push(ConfigError::LanguagesOutsideMenu {

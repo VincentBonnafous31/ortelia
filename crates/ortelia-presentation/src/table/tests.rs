@@ -22,7 +22,7 @@ pub(super) fn table(context: &AppContext) -> TableView {
 fn table_of(app: &CheckedApp, context: &AppContext) -> TableView {
     let model = context.document().model();
     let mut lookup = LabelLookup::new(&app.labels, model, &app.languages[0]);
-    let mut table = TableView::new(app, app.window.content.table_views()[0], model, &mut lookup);
+    let mut table = TableView::new(app, app.window.table_views()[0], model, &mut lookup);
     table.prepare(context.document());
     table
 }
@@ -121,7 +121,7 @@ fn persons_of_the_directory() {
 fn configured_columns() {
     let context = directory();
     let mut app = context.app().clone();
-    let personne = app.window.content.table_views()[0].class;
+    let personne = app.window.table_views()[0].class;
     let table_def = app.sets[0]
         .presentations
         .get_mut(&personne)
@@ -201,8 +201,8 @@ fn inherited_app(presentations: &str, labels: &str) -> (Model, CheckedApp) {
     let model =
         Model::compile(&[ModelFile::parse(INHERITED_MODEL).expect("parse")]).expect("compile");
     let text = format!(
-        r#"{{ "formatVersion": "0.26", "id": "a", "name": "A", "languages": ["fr"],
-             "labels": [ {{ "lang": "fr", "entries": {labels} }} ],
+        r#"{{ "formatVersion": "0.27", "id": "a", "name": "A", "languages": [{{ "code": "fr" }}],
+             "labels": {labels},
              "model": {{ "file": "m.model.json", "root": "Racine" }},
              "presentations": {presentations},
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -222,16 +222,13 @@ fn inherited_presentation() {
     let _lock = lock_log_tests();
     let (model, app) = inherited_app(
         r#"[ { "class": "Personne", "table": { "columns": [ { "path": "prenom" } ] } } ]"#,
-        r#"[ { "key": "Personne.prenom", "text": "Prénom" },
-             { "key": "Employe.prenom", "text": "Prénom d'usage" } ]"#,
+        r#"[ { "_type_": "ElementLabel", "element": "Personne.prenom",
+               "texts": [ { "lang": "fr", "text": "Prénom" } ] },
+             { "_type_": "ElementLabel", "element": "Personne.prenom", "class": "Employe",
+               "texts": [ { "lang": "fr", "text": "Prénom d'usage" } ] } ]"#,
     );
     let mut lookup = LabelLookup::new(&app.labels, &model, "fr");
-    let table = TableView::new(
-        &app,
-        app.window.content.table_views()[0],
-        &model,
-        &mut lookup,
-    );
+    let table = TableView::new(&app, app.window.table_views()[0], &model, &mut lookup);
     assert_eq!(column_names(&table, &model), ["prenom"]);
     assert_eq!(table.columns[0].header, "Prénom d'usage");
     assert!(lookup.missing().is_empty());
@@ -243,12 +240,7 @@ fn presentation_without_table() {
     let _lock = lock_log_tests();
     let (model, app) = inherited_app(r#"[ { "class": "Employe" } ]"#, "[]");
     let mut lookup = LabelLookup::new(&app.labels, &model, "fr");
-    let table = TableView::new(
-        &app,
-        app.window.content.table_views()[0],
-        &model,
-        &mut lookup,
-    );
+    let table = TableView::new(&app, app.window.table_views()[0], &model, &mut lookup);
     assert_eq!(column_names(&table, &model), ["nom", "prenom", "matricule"]);
     assert_eq!(table.columns[2].header, "#Employe.matricule#");
 }
@@ -265,12 +257,7 @@ fn table_inherited_despite_a_presentation_without_table() {
         "[]",
     );
     let mut lookup = LabelLookup::new(&app.labels, &model, "fr");
-    let table = TableView::new(
-        &app,
-        app.window.content.table_views()[0],
-        &model,
-        &mut lookup,
-    );
+    let table = TableView::new(&app, app.window.table_views()[0], &model, &mut lookup);
     assert_eq!(column_names(&table, &model), ["prenom"]);
 }
 
@@ -280,7 +267,7 @@ fn table_inherited_despite_a_presentation_without_table() {
 fn directory_presentation_without_table() {
     let context = directory();
     let mut app = context.app().clone();
-    let personne = app.window.content.table_views()[0].class;
+    let personne = app.window.table_views()[0].class;
     let presentation = app.sets[0]
         .presentations
         .get_mut(&personne)
@@ -714,7 +701,7 @@ fn restored(context: &AppContext, saved: &TableSession) -> TableView {
     let model = context.document().model();
     let app = context.app();
     let mut lookup = LabelLookup::new(&app.labels, model, &app.languages[0]);
-    let mut table = TableView::new(app, app.window.content.table_views()[0], model, &mut lookup);
+    let mut table = TableView::new(app, app.window.table_views()[0], model, &mut lookup);
     table.restore(saved, model);
     table.prepare(context.document());
     table

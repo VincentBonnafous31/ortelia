@@ -28,7 +28,7 @@ fn model() -> Arc<Model> {
 
 /// An application with the given default presentations and sets, and a table of the persons.
 fn app(presentations: Value, sets: Value) -> Value {
-    json!({ "formatVersion": "0.26", "id": "a", "name": "A", "languages": ["fr"],
+    json!({ "formatVersion": "0.27", "id": "a", "name": "A", "languages": [{ "code": "fr" }],
         "model": { "file": "m.model.json", "root": "Racine" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
                        "target": "/" } ],
@@ -279,18 +279,18 @@ fn set_of_a_widget() {
     let checked = check(&app).expect("check");
     let court = checked.set_id("court").expect("court");
     assert!(matches!(
-        checked.window.content.views()[0],
+        checked.window.views()[0],
         CheckedView::Form { set, .. } if *set == court
     ));
     // A table and a tree too.
     app["window"]["content"]["widget"] =
         json!({ "_type_": "Table", "data": "/annuaire/personnes", "presentations": "court" });
     let checked = check(&app).expect("check");
-    assert_eq!(checked.window.content.table_views()[0].set, court);
+    assert_eq!(checked.window.table_views()[0].set, court);
     app["window"]["content"]["widget"] =
         json!({ "_type_": "Tree", "data": "/", "presentations": "court" });
     let checked = check(&app).expect("check");
-    assert_eq!(checked.window.content.tree_views()[0].set, court);
+    assert_eq!(checked.window.tree_views()[0].set, court);
 }
 
 /// Scenarios « Enfant non contenant dans un jeu de choix » and « Héritage déroulé dans un jeu

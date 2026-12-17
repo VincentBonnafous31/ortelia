@@ -298,7 +298,7 @@ impl Builder<'_, '_> {
     ) -> [FormCell; 2] {
         let text = match label {
             Some(key) => self.lookup.key(key),
-            None => self.lookup.shown(self.class, Shown::Link(reference)),
+            None => self.lookup.reference(self.class, reference),
         };
         [
             FormCell::Label(text),

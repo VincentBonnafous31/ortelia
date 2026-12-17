@@ -369,12 +369,11 @@ fn drop_down_button() {
     assert_eq!(table["_type_"], "Table");
     table["toolbar"] = serde_json::json!([{ "_type_": "Menu", "label": "plus", "entries": [
         { "_type_": "Item", "action": "ajouter-personne" } ] }]);
-    for (group, text) in [(0, "Plus"), (1, "More")] {
-        app["labels"][group]["entries"]
-            .as_array_mut()
-            .expect("entries")
-            .push(serde_json::json!({ "key": "plus", "text": text }));
-    }
+    let labels = app["labels"].as_array_mut().expect("labels");
+    labels.push(
+        serde_json::json!({ "_type_": "TextLabel", "key": "plus", "texts": [
+        { "lang": "fr", "text": "Plus" }, { "lang": "en", "text": "More" } ] }),
+    );
     let state = crate::tests::directory_with(
         &app.to_string(),
         &crate::tests::example("annuaire/personnes.json"),

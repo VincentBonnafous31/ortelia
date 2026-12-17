@@ -1,0 +1,606 @@
+== fr
+title Annuaire
+menu ["Fichier", "  Enregistrer (Ctrl+S) [off]", "  Quitter", "Affichage", "  Mode design (Ctrl+Maj+D) [ ]", "  Langue", "    Français *", "    English"]
+view arbre
+  toolbar []
+view personnes
+  toolbar ["Ajouter une personne (Ctrl+N)", "Supprimer (Suppr) [off]"]
+  column Nom
+  column Prénom
+  column Né le
+  column Enfants
+  column Taille (m)
+  column Contact
+  column Situation
+  column Inscription
+  [Text("Bernard"), Text("Camille"), Text("05/11/1978"), Text("3"), Text("1,61"), Check(true), Text("Divorcé(e)"), Text("20/02/2024 08:45:00")]
+  [Text("Dupont"), Text("Marie"), Text("12/03/1985"), Text("2"), Text("1,68"), Check(true), Text("Marié(e)"), Text("15/01/2024 09:30:00")]
+  [Text("Durand"), Text("Chloé"), Text("21/12/1988"), Text("2"), Text("1,7"), Check(true), Text("Marié(e)"), Text("09/05/2024 11:15:00")]
+  [Text("Garcia"), Text("Théo"), Text("27/02/1999"), Text("0"), Text("1,77"), Check(false), Text("Célibataire"), Text("23/09/2024 15:10:00")]
+  [Text("Lefebvre"), Text("Inès"), Text("14/08/2003"), Text("0"), Empty, Check(true), Empty, Text("01/07/2024 07:55:00")]
+  [Text("Martin"), Text("Lucas"), Text("24/07/1992"), Text("0"), Text("1,82"), Check(false), Text("Célibataire"), Text("03/02/2024 14:05:00")]
+  [Text("Moreau"), Text("Julien"), Text("08/04/1974"), Empty, Text("1,86"), Empty, Text("Marié(e)"), Text("14/06/2024 13:50:00")]
+  [Text("Petit"), Text("Hugo"), Text("30/01/2001"), Text("0"), Text("1,75"), Check(true), Text("Célibataire"), Text("11/03/2024 17:20:00")]
+  [Text("Richard"), Text("Antoine"), Text("02/06/1969"), Text("4"), Text("1,79"), Check(false), Text("Veuf, veuve"), Text("28/04/2024 16:40:00")]
+  [Text("Robert"), Text("Léa"), Text("17/09/1996"), Text("1"), Text("1,64"), Check(true), Text("Pacsé(e)"), Text("02/04/2024 10:00:00")]
+view proprietes
+  toolbar []
+  row 0 Racine
+    menu []
+    banner None
+      group Some("Identité")
+      label Nom
+      Text("") []
+      label Prénom
+      Text("") []
+      label Né le
+      Text("") []
+      label Enfants
+      Text("") []
+      label Taille (m)
+      Text("") []
+      label Contact
+      Check(None) []
+      label Situation
+      Choice { selected: None, text: "" } ["Célibataire", "Marié(e)", "Pacsé(e)", "Divorcé(e)", "Veuf, veuve"]
+      label Inscription
+      Text("") []
+      separator
+      label Notes
+      Text("") []
+  row 1 Annuaire
+    menu ["Ajouter une personne (Ctrl+N)"]
+    banner None
+      group Some("Identité")
+      label Nom
+      Text("") []
+      label Prénom
+      Text("") []
+      label Né le
+      Text("") []
+      label Enfants
+      Text("") []
+      label Taille (m)
+      Text("") []
+      label Contact
+      Check(None) []
+      label Situation
+      Choice { selected: None, text: "" } ["Célibataire", "Marié(e)", "Pacsé(e)", "Divorcé(e)", "Veuf, veuve"]
+      label Inscription
+      Text("") []
+      separator
+      label Notes
+      Text("") []
+  row 2 Dupont
+    menu ["Supprimer (Suppr)"]
+    banner Some("Dupont")
+      group Some("Identité")
+      label Nom
+      Text("Dupont") []
+      label Prénom
+      Text("Marie") []
+      label Né le
+      Text("12 mars 1985") []
+      label Enfants
+      Text("2") []
+      label Taille (m)
+      Text("1,68") []
+      label Contact
+      Check(Some(true)) []
+      label Situation
+      Choice { selected: Some(1), text: "Marié(e)" } ["Célibataire", "Marié(e)", "Pacsé(e)", "Divorcé(e)", "Veuf, veuve"]
+      label Inscription
+      Text("15/01/2024 09:30:00") []
+      separator
+      label Notes
+      Text("Référente de l'association de quartier depuis 2019. Préfère être contactée le soir, après 18 h, par téléphone plutôt que par courriel.") []
+  row 2 Martin
+    menu ["Supprimer (Suppr)"]
+    banner Some("Martin")
+      group Some("Identité")
+      label Nom
+      Text("Martin") []
+      label Prénom
+      Text("Lucas") []
+      label Né le
+      Text("24 juillet 1992") []
+      label Enfants
+      Text("0") []
+      label Taille (m)
+      Text("1,82") []
+      label Contact
+      Check(Some(false)) []
+      label Situation
+      Choice { selected: Some(0), text: "Célibataire" } ["Célibataire", "Marié(e)", "Pacsé(e)", "Divorcé(e)", "Veuf, veuve"]
+      label Inscription
+      Text("03/02/2024 14:05:00") []
+      separator
+      label Notes
+      Text("") []
+  row 2 Bernard
+    menu ["Supprimer (Suppr)"]
+    banner Some("Bernard")
+      group Some("Identité")
+      label Nom
+      Text("Bernard") []
+      label Prénom
+      Text("Camille") []
+      label Né le
+      Text("5 novembre 1978") []
+      label Enfants
+      Text("3") []
+      label Taille (m)
+      Text("1,61") []
+      label Contact
+      Check(Some(true)) []
+      label Situation
+      Choice { selected: Some(3), text: "Divorcé(e)" } ["Célibataire", "Marié(e)", "Pacsé(e)", "Divorcé(e)", "Veuf, veuve"]
+      label Inscription
+      Text("20/02/2024 08:45:00") []
+      separator
+      label Notes
+      Text("A déménagé en 2023.") []
+  row 2 Petit
+    menu ["Supprimer (Suppr)"]
+    banner Some("Petit")
+      group Some("Identité")
+      label Nom
+      Text("Petit") []
+      label Prénom
+      Text("Hugo") []
+      label Né le
+      Text("30 janvier 2001") []
+      label Enfants
+      Text("0") []
+      label Taille (m)
+      Text("1,75") []
+      label Contact
+      Check(Some(true)) []
+      label Situation
+      Choice { selected: Some(0), text: "Célibataire" } ["Célibataire", "Marié(e)", "Pacsé(e)", "Divorcé(e)", "Veuf, veuve"]
+      label Inscription
+      Text("11/03/2024 17:20:00") []
+      separator
+      label Notes
+      Text("") []
+  row 2 Robert
+    menu ["Supprimer (Suppr)"]
+    banner Some("Robert")
+      group Some("Identité")
+      label Nom
+      Text("Robert") []
+      label Prénom
+      Text("Léa") []
+      label Né le
+      Text("17 septembre 1996") []
+      label Enfants
+      Text("1") []
+      label Taille (m)
+      Text("1,64") []
+      label Contact
+      Check(Some(true)) []
+      label Situation
+      Choice { selected: Some(2), text: "Pacsé(e)" } ["Célibataire", "Marié(e)", "Pacsé(e)", "Divorcé(e)", "Veuf, veuve"]
+      label Inscription
+      Text("02/04/2024 10:00:00") []
+      separator
+      label Notes
+      Text("") []
+  row 2 Richard
+    menu ["Supprimer (Suppr)"]
+    banner Some("Richard")
+      group Some("Identité")
+      label Nom
+      Text("Richard") []
+      label Prénom
+      Text("Antoine") []
+      label Né le
+      Text("2 juin 1969") []
+      label Enfants
+      Text("4") []
+      label Taille (m)
+      Text("1,79") []
+      label Contact
+      Check(Some(false)) []
+      label Situation
+      Choice { selected: Some(4), text: "Veuf, veuve" } ["Célibataire", "Marié(e)", "Pacsé(e)", "Divorcé(e)", "Veuf, veuve"]
+      label Inscription
+      Text("28/04/2024 16:40:00") []
+      separator
+      label Notes
+      Text("Ne souhaite pas recevoir la lettre d'information.") []
+  row 2 Durand
+    menu ["Supprimer (Suppr)"]
+    banner Some("Durand")
+      group Some("Identité")
+      label Nom
+      Text("Durand") []
+      label Prénom
+      Text("Chloé") []
+      label Né le
+      Text("21 décembre 1988") []
+      label Enfants
+      Text("2") []
+      label Taille (m)
+      Text("1,7") []
+      label Contact
+      Check(Some(true)) []
+      label Situation
+      Choice { selected: Some(1), text: "Marié(e)" } ["Célibataire", "Marié(e)", "Pacsé(e)", "Divorcé(e)", "Veuf, veuve"]
+      label Inscription
+      Text("09/05/2024 11:15:00") []
+      separator
+      label Notes
+      Text("") []
+  row 2 Moreau
+    menu ["Supprimer (Suppr)"]
+    banner Some("Moreau")
+      group Some("Identité")
+      label Nom
+      Text("Moreau") []
+      label Prénom
+      Text("Julien") []
+      label Né le
+      Text("8 avril 1974") []
+      label Enfants
+      Text("") []
+      label Taille (m)
+      Text("1,86") []
+      label Contact
+      Check(None) []
+      label Situation
+      Choice { selected: Some(1), text: "Marié(e)" } ["Célibataire", "Marié(e)", "Pacsé(e)", "Divorcé(e)", "Veuf, veuve"]
+      label Inscription
+      Text("14/06/2024 13:50:00") []
+      separator
+      label Notes
+      Text("") []
+  row 2 Lefebvre
+    menu ["Supprimer (Suppr)"]
+    banner Some("Lefebvre")
+      group Some("Identité")
+      label Nom
+      Text("Lefebvre") []
+      label Prénom
+      Text("Inès") []
+      label Né le
+      Text("14 août 2003") []
+      label Enfants
+      Text("0") []
+      label Taille (m)
+      Text("") []
+      label Contact
+      Check(Some(true)) []
+      label Situation
+      Choice { selected: None, text: "" } ["Célibataire", "Marié(e)", "Pacsé(e)", "Divorcé(e)", "Veuf, veuve"]
+      label Inscription
+      Text("01/07/2024 07:55:00") []
+      separator
+      label Notes
+      Text("") []
+  row 2 Garcia
+    menu ["Supprimer (Suppr)"]
+    banner Some("Garcia")
+      group Some("Identité")
+      label Nom
+      Text("Garcia") []
+      label Prénom
+      Text("Théo") []
+      label Né le
+      Text("27 février 1999") []
+      label Enfants
+      Text("0") []
+      label Taille (m)
+      Text("1,77") []
+      label Contact
+      Check(Some(false)) []
+      label Situation
+      Choice { selected: Some(0), text: "Célibataire" } ["Célibataire", "Marié(e)", "Pacsé(e)", "Divorcé(e)", "Veuf, veuve"]
+      label Inscription
+      Text("23/09/2024 15:10:00") []
+      separator
+      label Notes
+      Text("") []
+== en
+title Directory
+menu ["File", "  Save (Ctrl+S) [off]", "  Quit", "View", "  Design mode (Ctrl+Shift+D) [ ]", "  Language", "    Français", "    English *"]
+view arbre
+  toolbar []
+view personnes
+  toolbar ["Add a person (Ctrl+N)", "Delete (Delete) [off]"]
+  column Last name
+  column First name
+  column Born
+  column Children
+  column Height (m)
+  column Contact
+  column Status
+  column Registered
+  [Text("Bernard"), Text("Camille"), Text("05/11/1978"), Text("3"), Text("1.61"), Check(true), Text("Divorced"), Text("2024-02-20 08:45:00")]
+  [Text("Dupont"), Text("Marie"), Text("12/03/1985"), Text("2"), Text("1.68"), Check(true), Text("Married"), Text("2024-01-15 09:30:00")]
+  [Text("Durand"), Text("Chloé"), Text("21/12/1988"), Text("2"), Text("1.7"), Check(true), Text("Married"), Text("2024-05-09 11:15:00")]
+  [Text("Garcia"), Text("Théo"), Text("27/02/1999"), Text("0"), Text("1.77"), Check(false), Text("Single"), Text("2024-09-23 15:10:00")]
+  [Text("Lefebvre"), Text("Inès"), Text("14/08/2003"), Text("0"), Empty, Check(true), Empty, Text("2024-07-01 07:55:00")]
+  [Text("Martin"), Text("Lucas"), Text("24/07/1992"), Text("0"), Text("1.82"), Check(false), Text("Single"), Text("2024-02-03 14:05:00")]
+  [Text("Moreau"), Text("Julien"), Text("08/04/1974"), Empty, Text("1.86"), Empty, Text("Married"), Text("2024-06-14 13:50:00")]
+  [Text("Petit"), Text("Hugo"), Text("30/01/2001"), Text("0"), Text("1.75"), Check(true), Text("Single"), Text("2024-03-11 17:20:00")]
+  [Text("Richard"), Text("Antoine"), Text("02/06/1969"), Text("4"), Text("1.79"), Check(false), Text("Widowed"), Text("2024-04-28 16:40:00")]
+  [Text("Robert"), Text("Léa"), Text("17/09/1996"), Text("1"), Text("1.64"), Check(true), Text("Civil union"), Text("2024-04-02 10:00:00")]
+view proprietes
+  toolbar []
+  row 0 Root
+    menu []
+    banner None
+      group Some("Identity")
+      label Last name
+      Text("") []
+      label First name
+      Text("") []
+      label Born
+      Text("") []
+      label Children
+      Text("") []
+      label Height (m)
+      Text("") []
+      label Contact
+      Check(None) []
+      label Status
+      Choice { selected: None, text: "" } ["Single", "Married", "Civil union", "Divorced", "Widowed"]
+      label Registered
+      Text("") []
+      separator
+      label Notes
+      Text("") []
+  row 1 Directory
+    menu ["Add a person (Ctrl+N)"]
+    banner None
+      group Some("Identity")
+      label Last name
+      Text("") []
+      label First name
+      Text("") []
+      label Born
+      Text("") []
+      label Children
+      Text("") []
+      label Height (m)
+      Text("") []
+      label Contact
+      Check(None) []
+      label Status
+      Choice { selected: None, text: "" } ["Single", "Married", "Civil union", "Divorced", "Widowed"]
+      label Registered
+      Text("") []
+      separator
+      label Notes
+      Text("") []
+  row 2 Dupont
+    menu ["Delete (Delete)"]
+    banner Some("Dupont")
+      group Some("Identity")
+      label Last name
+      Text("Dupont") []
+      label First name
+      Text("Marie") []
+      label Born
+      Text("12 March 1985") []
+      label Children
+      Text("2") []
+      label Height (m)
+      Text("1.68") []
+      label Contact
+      Check(Some(true)) []
+      label Status
+      Choice { selected: Some(1), text: "Married" } ["Single", "Married", "Civil union", "Divorced", "Widowed"]
+      label Registered
+      Text("2024-01-15 09:30:00") []
+      separator
+      label Notes
+      Text("Référente de l'association de quartier depuis 2019. Préfère être contactée le soir, après 18 h, par téléphone plutôt que par courriel.") []
+  row 2 Martin
+    menu ["Delete (Delete)"]
+    banner Some("Martin")
+      group Some("Identity")
+      label Last name
+      Text("Martin") []
+      label First name
+      Text("Lucas") []
+      label Born
+      Text("24 July 1992") []
+      label Children
+      Text("0") []
+      label Height (m)
+      Text("1.82") []
+      label Contact
+      Check(Some(false)) []
+      label Status
+      Choice { selected: Some(0), text: "Single" } ["Single", "Married", "Civil union", "Divorced", "Widowed"]
+      label Registered
+      Text("2024-02-03 14:05:00") []
+      separator
+      label Notes
+      Text("") []
+  row 2 Bernard
+    menu ["Delete (Delete)"]
+    banner Some("Bernard")
+      group Some("Identity")
+      label Last name
+      Text("Bernard") []
+      label First name
+      Text("Camille") []
+      label Born
+      Text("5 November 1978") []
+      label Children
+      Text("3") []
+      label Height (m)
+      Text("1.61") []
+      label Contact
+      Check(Some(true)) []
+      label Status
+      Choice { selected: Some(3), text: "Divorced" } ["Single", "Married", "Civil union", "Divorced", "Widowed"]
+      label Registered
+      Text("2024-02-20 08:45:00") []
+      separator
+      label Notes
+      Text("A déménagé en 2023.") []
+  row 2 Petit
+    menu ["Delete (Delete)"]
+    banner Some("Petit")
+      group Some("Identity")
+      label Last name
+      Text("Petit") []
+      label First name
+      Text("Hugo") []
+      label Born
+      Text("30 January 2001") []
+      label Children
+      Text("0") []
+      label Height (m)
+      Text("1.75") []
+      label Contact
+      Check(Some(true)) []
+      label Status
+      Choice { selected: Some(0), text: "Single" } ["Single", "Married", "Civil union", "Divorced", "Widowed"]
+      label Registered
+      Text("2024-03-11 17:20:00") []
+      separator
+      label Notes
+      Text("") []
+  row 2 Robert
+    menu ["Delete (Delete)"]
+    banner Some("Robert")
+      group Some("Identity")
+      label Last name
+      Text("Robert") []
+      label First name
+      Text("Léa") []
+      label Born
+      Text("17 September 1996") []
+      label Children
+      Text("1") []
+      label Height (m)
+      Text("1.64") []
+      label Contact
+      Check(Some(true)) []
+      label Status
+      Choice { selected: Some(2), text: "Civil union" } ["Single", "Married", "Civil union", "Divorced", "Widowed"]
+      label Registered
+      Text("2024-04-02 10:00:00") []
+      separator
+      label Notes
+      Text("") []
+  row 2 Richard
+    menu ["Delete (Delete)"]
+    banner Some("Richard")
+      group Some("Identity")
+      label Last name
+      Text("Richard") []
+      label First name
+      Text("Antoine") []
+      label Born
+      Text("2 June 1969") []
+      label Children
+      Text("4") []
+      label Height (m)
+      Text("1.79") []
+      label Contact
+      Check(Some(false)) []
+      label Status
+      Choice { selected: Some(4), text: "Widowed" } ["Single", "Married", "Civil union", "Divorced", "Widowed"]
+      label Registered
+      Text("2024-04-28 16:40:00") []
+      separator
+      label Notes
+      Text("Ne souhaite pas recevoir la lettre d'information.") []
+  row 2 Durand
+    menu ["Delete (Delete)"]
+    banner Some("Durand")
+      group Some("Identity")
+      label Last name
+      Text("Durand") []
+      label First name
+      Text("Chloé") []
+      label Born
+      Text("21 December 1988") []
+      label Children
+      Text("2") []
+      label Height (m)
+      Text("1.7") []
+      label Contact
+      Check(Some(true)) []
+      label Status
+      Choice { selected: Some(1), text: "Married" } ["Single", "Married", "Civil union", "Divorced", "Widowed"]
+      label Registered
+      Text("2024-05-09 11:15:00") []
+      separator
+      label Notes
+      Text("") []
+  row 2 Moreau
+    menu ["Delete (Delete)"]
+    banner Some("Moreau")
+      group Some("Identity")
+      label Last name
+      Text("Moreau") []
+      label First name
+      Text("Julien") []
+      label Born
+      Text("8 April 1974") []
+      label Children
+      Text("") []
+      label Height (m)
+      Text("1.86") []
+      label Contact
+      Check(None) []
+      label Status
+      Choice { selected: Some(1), text: "Married" } ["Single", "Married", "Civil union", "Divorced", "Widowed"]
+      label Registered
+      Text("2024-06-14 13:50:00") []
+      separator
+      label Notes
+      Text("") []
+  row 2 Lefebvre
+    menu ["Delete (Delete)"]
+    banner Some("Lefebvre")
+      group Some("Identity")
+      label Last name
+      Text("Lefebvre") []
+      label First name
+      Text("Inès") []
+      label Born
+      Text("14 August 2003") []
+      label Children
+      Text("0") []
+      label Height (m)
+      Text("") []
+      label Contact
+      Check(Some(true)) []
+      label Status
+      Choice { selected: None, text: "" } ["Single", "Married", "Civil union", "Divorced", "Widowed"]
+      label Registered
+      Text("2024-07-01 07:55:00") []
+      separator
+      label Notes
+      Text("") []
+  row 2 Garcia
+    menu ["Delete (Delete)"]
+    banner Some("Garcia")
+      group Some("Identity")
+      label Last name
+      Text("Garcia") []
+      label First name
+      Text("Théo") []
+      label Born
+      Text("27 February 1999") []
+      label Children
+      Text("0") []
+      label Height (m)
+      Text("1.77") []
+      label Contact
+      Check(Some(false)) []
+      label Status
+      Choice { selected: Some(0), text: "Single" } ["Single", "Married", "Civil union", "Divorced", "Widowed"]
+      label Registered
+      Text("2024-09-23 15:10:00") []
+      separator
+      label Notes
+      Text("") []

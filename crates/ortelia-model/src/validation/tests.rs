@@ -647,7 +647,7 @@ fn constraint_of_an_abstract_class() {
         problem.kind,
         ProblemKind::Constraint {
             name: "bornes".into(),
-            message: Some("contrainte.bornes".into()),
+            message: Some("contrainte-bornes".into()),
             global: false,
             features: bounds_features.into(),
         }

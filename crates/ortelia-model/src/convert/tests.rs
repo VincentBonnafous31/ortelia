@@ -34,7 +34,7 @@ fn converted(
 ) -> Converted {
     let map = ElementMap::new((old.model(), before), (new, after));
     let root = new.class_id("Root").expect("Root");
-    let converted = convert(old, new, root, &map, old.revision() + 1);
+    let converted = convert(old, new, Some(root), &map, old.revision() + 1);
     let store = converted.document.store();
     store.assert_consistent(&[converted.document.root()]);
     assert_eq!(store.unresolved_count(), store.unresolved_by_walk());
@@ -254,7 +254,7 @@ fn linked() -> (Arc<Model>, Document, ObjectId, ObjectId) {
     let mut store = std::mem::replace(&mut old, document(&model).0).into_store();
     store.add_link_to(holder, to, target);
     store.add_unresolved(holder, to, "absent");
-    let old = Document::of_store(store, names.class("Root"), 5);
+    let old = Document::of_store(store, Some(names.class("Root")), 5);
     (model, old, holder, target)
 }
 

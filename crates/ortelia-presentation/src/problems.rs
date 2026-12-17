@@ -25,6 +25,7 @@ use std::time::Instant;
 use ortelia_config::{CheckedApp, Labels, SetId};
 use ortelia_model::builder::{Builder, DataPath, PathSegment};
 use ortelia_model::document::{Document, Target};
+use ortelia_model::elements::ElementNames;
 use ortelia_model::fragment::Shape;
 use ortelia_model::message::{ToUserMessage, UserMessage};
 use ortelia_model::metamodel::builtin::problems_model;
@@ -92,7 +93,8 @@ fn literal(severity: Severity) -> &'static str {
 /// application: the headers of its columns and the texts of the severities, from the catalogs
 /// of Ortelia. Looked up by a [`LabelLookup`], like the labels of `app.json`.
 pub(crate) fn labels(catalog: &Catalog, language: TextLanguage, lang: &str) -> Labels {
-    let entries = [
+    let names = ElementNames::new(problems_model());
+    let labels = [
         ("Problem.severity", Message::ProblemsSeverity),
         ("Problem.message", Message::ProblemsText),
         ("Problem.object", Message::ProblemsObject),
@@ -102,11 +104,14 @@ pub(crate) fn labels(catalog: &Catalog, language: TextLanguage, lang: &str) -> L
         ("Severity.WARNING", Message::ProblemsWarning),
         ("Severity.INFO", Message::ProblemsInfo),
     ];
-    Labels::of_language(
+    Labels::of_elements(
         lang,
-        entries
-            .into_iter()
-            .map(|(key, message)| (key.to_owned(), catalog.text(language, &message))),
+        labels.into_iter().map(|(name, message)| {
+            let element = names
+                .find(name)
+                .unwrap_or_else(|_| panic!("the model of the problems has `{name}`"));
+            (element, catalog.text(language, &message))
+        }),
     )
 }
 

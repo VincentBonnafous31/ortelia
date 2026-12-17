@@ -1,0 +1,382 @@
+== fr
+title Éditeur de modèles
+menu ["Fichier", "  Recharger le modèle", "  ---", "  Enregistrer (Ctrl+S) [off]", "  ---", "  Quitter", "Affichage", "  Mode design (Ctrl+Maj+D) [x]", "  Langue", "    Français *", "    English"]
+view arbre
+  toolbar []
+view proprietes
+  toolbar []
+view problemes
+  toolbar []
+  column Sévérité
+  column Message
+  column Objet
+  column Propriété
+  column Emplacement
+  [Text("⚠ Avertissement"), Text("Un attribut identifiant devrait être obligatoire (borne inférieure 1)."), Text("Attribut code : String"), Text("Borne inférieure, Identifiant"), Text("Classe : Article")]
+  [Text("✖ Erreur"), Text("La borne inférieure dépasse la borne supérieure."), Text("Attribut etat : Etat"), Text("Borne inférieure, Borne supérieure"), Text("Classe : Article")]
+  [Text("⚠ Avertissement"), Text("Une longueur maximale ne s'applique qu'au type de base String."), Text("Type de donnée : Code"), Text("Longueur maximale, Type de base"), Text("Package : p")]
+  row 0 Espace de travail
+    menu []
+    banner Some("Espace de travail")
+  row 1 Modèle
+    menu ["Nouveau", "  Nouvel import", "  Nouveau package"]
+    banner Some("Modèle")
+      label Version du format
+      Text("0.8") []
+  row 2 Package : p
+    menu ["Nouveau", "  Nouveau package", "  Nouvelle classe", "  Nouvel énuméré", "  Nouveau type de donnée", "---", "Supprimer"]
+    banner Some("Package : p")
+      label Nom
+      Text("p") []
+  row 3 Classe : Article
+    menu ["Nouveau", "  Nouvel attribut", "  Nouvelle référence", "  Nouvelle contrainte", "---", "Supprimer"]
+    banner Some("Classe : Article")
+      label Nom
+      Text("Article") []
+      label Abstraite
+      Check(None) []
+      label Super-classe
+      link 
+  row 4 Attribut code : String
+    menu ["Supprimer"]
+    banner Some("Attribut code : String")
+      label Nom
+      Text("code") []
+      label Borne inférieure
+      Text("") []
+      label Borne supérieure
+      Text("") []
+      label Valeur par défaut
+      Text("") []
+      label Unité
+      Text("") []
+      label Identifiant
+      Check(Some(true)) []
+      label Type
+      link String
+  row 4 Attribut etat : Etat
+    menu ["Supprimer"]
+    banner Some("Attribut etat : Etat")
+      label Nom
+      Text("etat") []
+      label Borne inférieure
+      Text("2") []
+      label Borne supérieure
+      Text("1") []
+      label Valeur par défaut
+      Text("") []
+      label Unité
+      Text("") []
+      label Identifiant
+      Check(None) []
+      label Type
+      link Etat
+  row 4 Référence suivants : Article
+    menu ["Supprimer"]
+    banner Some("Référence suivants : Article")
+      label Nom
+      Text("suivants") []
+      label Borne inférieure
+      Text("") []
+      label Borne supérieure
+      Text("*") []
+      label Contenance
+      Check(None) []
+      label Ordonnée
+      Check(None) []
+      label Type
+      link Article
+  row 4 Contrainte : une
+    menu ["Supprimer"]
+    banner Some("Contrainte : une")
+      label Nom
+      Text("une") []
+      label Sévérité
+      Choice { selected: None, text: "" } ["Erreur", "Avertissement", "Information"]
+      label Message
+      Text("") []
+      label Condition
+      content ["Comparaison", "Valeur parmi", "Valeur renseignée", "Comparaison d'attributs", "Instance d'une classe", "Unicité", "Cycle", "Et", "Ou", "Non"]
+        literals None
+        Chemin: Text("code") []
+        Opérateur: Choice { selected: Some(3), text: "commence par" } ["=", "≠", "contient", "commence par", "parmi…"]
+        Valeur: Text("A") []
+        literals None
+        Chemin: Text("etat") []
+        literals Some([("OUVERT", false), ("CLOS", true)])
+        literals None
+        Chemin: Text("code") []
+        literals None
+        literals None
+        Chemin: Text("") []
+        Classe: Article
+        literals None
+        Chemin: Text("code") []
+        literals None
+        Référence: Text("suivants") []
+        literals None
+        Chemin: Text("code") []
+        Opérateur: Choice { selected: Some(1), text: "≠" } ["=", "≠", "contient", "commence par"]
+        Autre chemin: Text("code") []
+        literals None
+  row 3 Énuméré : Etat
+    menu ["Nouveau", "  Nouveau littéral", "---", "Supprimer"]
+    banner Some("Énuméré : Etat")
+      label Nom
+      Text("Etat") []
+  row 4 OUVERT
+    menu ["Supprimer"]
+    banner Some("OUVERT")
+      label Nom
+      Text("OUVERT") []
+  row 4 CLOS
+    menu ["Supprimer"]
+    banner Some("CLOS")
+      label Nom
+      Text("CLOS") []
+  row 3 Type de donnée : Code
+    menu ["Supprimer"]
+    banner Some("Type de donnée : Code")
+      label Nom
+      Text("Code") []
+      label Type de base
+      link Int
+      group Some("Chaîne")
+      label Motif
+      Text("") []
+      label Longueur minimale
+      Text("") []
+      label Longueur maximale
+      Text("3") []
+      group Some("Nombre")
+      label Minimum
+      Text("") []
+      label Maximum
+      Text("") []
+  row 1 Types de base
+    menu []
+    banner Some("Types de base")
+  row 2 Type de base : String
+    menu []
+    banner Some("Type de base : String")
+      label Nom
+      Text("String") []
+  row 2 Type de base : Int
+    menu []
+    banner Some("Type de base : Int")
+      label Nom
+      Text("Int") []
+  row 2 Type de base : Float
+    menu []
+    banner Some("Type de base : Float")
+      label Nom
+      Text("Float") []
+  row 2 Type de base : Boolean
+    menu []
+    banner Some("Type de base : Boolean")
+      label Nom
+      Text("Boolean") []
+  row 2 Type de base : Date
+    menu []
+    banner Some("Type de base : Date")
+      label Nom
+      Text("Date") []
+  row 2 Type de base : DateTime
+    menu []
+    banner Some("Type de base : DateTime")
+      label Nom
+      Text("DateTime") []
+  row 1 Modèles importés
+    menu []
+    banner Some("Modèles importés")
+== en
+title Model editor
+menu ["File", "  Reload the model", "  ---", "  Save (Ctrl+S) [off]", "  ---", "  Quit", "View", "  Design mode (Ctrl+Shift+D) [x]", "  Language", "    Français", "    English *"]
+view arbre
+  toolbar []
+view proprietes
+  toolbar []
+view problemes
+  toolbar []
+  column Severity
+  column Message
+  column Object
+  column Property
+  column Location
+  [Text("⚠ Warning"), Text("An identifier attribute should be required (lower bound 1)."), Text("Attribute code: String"), Text("Lower bound, Identifier"), Text("Class: Article")]
+  [Text("✖ Error"), Text("The lower bound exceeds the upper bound."), Text("Attribute etat: Etat"), Text("Lower bound, Upper bound"), Text("Class: Article")]
+  [Text("⚠ Warning"), Text("A maximum length applies to the String base type only."), Text("Data type: Code"), Text("Maximum length, Base type"), Text("Package: p")]
+  row 0 Workspace
+    menu []
+    banner Some("Workspace")
+  row 1 Model
+    menu ["New", "  New import", "  New package"]
+    banner Some("Model")
+      label Format version
+      Text("0.8") []
+  row 2 Package: p
+    menu ["New", "  New package", "  New class", "  New enum", "  New data type", "---", "Delete"]
+    banner Some("Package: p")
+      label Name
+      Text("p") []
+  row 3 Class: Article
+    menu ["New", "  New attribute", "  New reference", "  New constraint", "---", "Delete"]
+    banner Some("Class: Article")
+      label Name
+      Text("Article") []
+      label Abstract
+      Check(None) []
+      label Superclass
+      link 
+  row 4 Attribute code: String
+    menu ["Delete"]
+    banner Some("Attribute code: String")
+      label Name
+      Text("code") []
+      label Lower bound
+      Text("") []
+      label Upper bound
+      Text("") []
+      label Default value
+      Text("") []
+      label Unit
+      Text("") []
+      label Identifier
+      Check(Some(true)) []
+      label Type
+      link String
+  row 4 Attribute etat: Etat
+    menu ["Delete"]
+    banner Some("Attribute etat: Etat")
+      label Name
+      Text("etat") []
+      label Lower bound
+      Text("2") []
+      label Upper bound
+      Text("1") []
+      label Default value
+      Text("") []
+      label Unit
+      Text("") []
+      label Identifier
+      Check(None) []
+      label Type
+      link Etat
+  row 4 Reference suivants: Article
+    menu ["Delete"]
+    banner Some("Reference suivants: Article")
+      label Name
+      Text("suivants") []
+      label Lower bound
+      Text("") []
+      label Upper bound
+      Text("*") []
+      label Containment
+      Check(None) []
+      label Ordered
+      Check(None) []
+      label Type
+      link Article
+  row 4 Constraint: une
+    menu ["Delete"]
+    banner Some("Constraint: une")
+      label Name
+      Text("une") []
+      label Severity
+      Choice { selected: None, text: "" } ["Error", "Warning", "Information"]
+      label Message
+      Text("") []
+      label Condition
+      content ["Comparison", "Value among", "Value set", "Comparison of attributes", "Instance of a class", "Uniqueness", "Cycle", "And", "Or", "Not"]
+        literals None
+        Path: Text("code") []
+        Operator: Choice { selected: Some(3), text: "starts with" } ["=", "≠", "contains", "starts with", "among…"]
+        Value: Text("A") []
+        literals None
+        Path: Text("etat") []
+        literals Some([("OUVERT", false), ("CLOS", true)])
+        literals None
+        Path: Text("code") []
+        literals None
+        literals None
+        Path: Text("") []
+        Class: Article
+        literals None
+        Path: Text("code") []
+        literals None
+        Reference: Text("suivants") []
+        literals None
+        Path: Text("code") []
+        Operator: Choice { selected: Some(1), text: "≠" } ["=", "≠", "contains", "starts with"]
+        Other path: Text("code") []
+        literals None
+  row 3 Enum: Etat
+    menu ["New", "  New literal", "---", "Delete"]
+    banner Some("Enum: Etat")
+      label Name
+      Text("Etat") []
+  row 4 OUVERT
+    menu ["Delete"]
+    banner Some("OUVERT")
+      label Name
+      Text("OUVERT") []
+  row 4 CLOS
+    menu ["Delete"]
+    banner Some("CLOS")
+      label Name
+      Text("CLOS") []
+  row 3 Data type: Code
+    menu ["Delete"]
+    banner Some("Data type: Code")
+      label Name
+      Text("Code") []
+      label Base type
+      link Int
+      group Some("Text")
+      label Pattern
+      Text("") []
+      label Minimum length
+      Text("") []
+      label Maximum length
+      Text("3") []
+      group Some("Number")
+      label Minimum
+      Text("") []
+      label Maximum
+      Text("") []
+  row 1 Base types
+    menu []
+    banner Some("Base types")
+  row 2 Base type: String
+    menu []
+    banner Some("Base type: String")
+      label Name
+      Text("String") []
+  row 2 Base type: Int
+    menu []
+    banner Some("Base type: Int")
+      label Name
+      Text("Int") []
+  row 2 Base type: Float
+    menu []
+    banner Some("Base type: Float")
+      label Name
+      Text("Float") []
+  row 2 Base type: Boolean
+    menu []
+    banner Some("Base type: Boolean")
+      label Name
+      Text("Boolean") []
+  row 2 Base type: Date
+    menu []
+    banner Some("Base type: Date")
+      label Name
+      Text("Date") []
+  row 2 Base type: DateTime
+    menu []
+    banner Some("Base type: DateTime")
+      label Name
+      Text("DateTime") []
+  row 1 Imported models
+    menu []
+    banner Some("Imported models")

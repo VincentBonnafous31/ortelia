@@ -26,7 +26,7 @@ use ortelia_model::validation::{Edits, Feature};
 use crate::Intent;
 use crate::form::Owner;
 use crate::labels::LabelLookup;
-use crate::layout::{LayoutNode, ViewContent};
+use crate::layout::{ViewContent, WindowLayout};
 use crate::object_label::ObjectNames;
 use crate::tree::NodeView;
 use crate::validation::ValidationState;
@@ -105,7 +105,7 @@ impl ChooserTree {
     pub(crate) fn all(
         app: &CheckedApp,
         model: &Model,
-        layout: &LayoutNode,
+        layout: &WindowLayout,
         lookup: &mut LabelLookup<'_>,
     ) -> Vec<ChooserTree> {
         app.choosers
@@ -159,7 +159,7 @@ impl ChooserTree {
 fn shown_classes(
     app: &CheckedApp,
     model: &Model,
-    layout: &LayoutNode,
+    layout: &WindowLayout,
     index: usize,
     children: &[ClassChildren],
 ) -> Vec<ClassId> {
@@ -191,10 +191,11 @@ fn shown_classes(
             })
             .map(|class| class.id())
             .collect(),
-        ChooserSource::Absolute(refs) => vec![
-            refs.last()
-                .map_or(app.root, |&reference| model.reference(reference).target()),
-        ],
+        ChooserSource::Absolute(refs) => {
+            let target = (refs.last()).map(|&reference| model.reference(reference).target());
+            // Checked: an application without root has no such source.
+            target.or(app.root).into_iter().collect()
+        }
     };
     let target = |reference: RefId| model.reference(reference).target();
     crate::tree::reachable_classes(model, starts, |class| match &children[class.index()] {

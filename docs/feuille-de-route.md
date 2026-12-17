@@ -11,7 +11,7 @@ Le développement avance par **applications jalons** : chacune est construite av
 | Métamodèle décrit avec lui-même | 7 | ci-dessous | terminé |
 | Application 1, suite : ajouter et supprimer | 8 | [`feuille-de-route-annuaire.md`](feuille-de-route-annuaire.md) | terminé |
 | Application 2 « Éditeur de modèles » | 9 à 14 | [`feuille-de-route-editeur-modeles.md`](feuille-de-route-editeur-modeles.md) | terminée : incréments 9 (lisibilité de l'arbre et du formulaire), 10 (références non contenantes), 11 (validation et contraintes), 12 (sources, menus et fichiers), 13 (cardinalités, champs selon le type de base et édition des contraintes) et 14 (boîte de choix dans le modèle) |
-| Application 3 « Annuaire des personnes » en mode design | 15 à 23 | [`feuille-de-route-annuaire-design.md`](feuille-de-route-annuaire-design.md) | en cours : incrément 15 (le modèle compris pendant l'édition) terminé, incrément 16 (plusieurs modèles) à suivre |
+| Application 3 « Annuaire des personnes » en mode design | 15 à 23 | [`feuille-de-route-annuaire-design.md`](feuille-de-route-annuaire-design.md) | en cours : incréments 15 (le modèle compris pendant l'édition), 16 (plusieurs modèles) et 17 (mode design et fenêtre de design) terminés, incrément 18 (format de `app.json` décrit par un modèle) à suivre |
 
 L'application 3 refait l'annuaire en mode design. Les autres pistes connues sont en fin de document.
 
@@ -67,7 +67,7 @@ Objectif : **reconstruire entièrement l'application 1 sans éditer de JSON**. C
 
 - Une seule fenêtre de design, à côté de la fenêtre de l'application, qui sert d'aperçu : les modèles de l'application (un ou plusieurs) et sa configuration dans le même arbre.
 - Le document de configuration est la seule vérité : les gestes faits sur la fenêtre de l'application sont des transactions sur la configuration, et l'arbre et l'aperçu en découlent. L'aperçu se reconstruit à chaque modification validée.
-- Incréments : 15, le modèle compris pendant l'édition (premier client : l'éditeur de modèles) ; 16, plusieurs modèles : imports et noms qualifiés (premier client : l'éditeur) ; 17, mode design et fenêtre de design (éditeur de modèles inclus dans l'exécutable) ; 18, le format de `app.json` décrit par un modèle (`app.model.json`) ; 19, éditeur de la configuration et aperçu ; 20, libellés et icônes ; 21, présentations par classe ; 22, disposition à la souris ; 23, actions, menus et jalon.
+- Incréments : 15, le modèle compris pendant l'édition (premier client : l'éditeur de modèles) ; 16, plusieurs modèles : imports et noms qualifiés (premier client : l'éditeur) ; 17, mode design et fenêtre de design (éditeur de modèles inclus dans l'exécutable) ; 18, le format de `app.json` décrit par un modèle (`app.model.json`) ; 19, éditeur de la configuration et aperçu, à partir d'une fenêtre vide ; 20, libellés et icônes ; 21, présentations par classe ; 22, disposition à la souris ; 23, actions, menus et jalon.
 
 **Fini quand** : partant d'un dossier vide, on obtient en mode design un `app.json` et un `annuaire.model.json` équivalents à ceux de l'application 1.
 

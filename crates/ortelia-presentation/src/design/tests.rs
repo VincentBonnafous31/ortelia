@@ -86,7 +86,7 @@ fn exit_by_the_toggle() {
 fn reserved_root_model() {
     let dir = folder(&[(
         "app.json",
-        r#"{ "formatVersion": "0.26", "id": "meta", "name": "Meta", "languages": ["fr"],
+        r#"{ "formatVersion": "0.27", "id": "meta", "name": "Meta", "languages": [{ "code": "fr" }],
             "model": { "file": "ortelia:metamodel", "root": "Model" },
             "window": { "content": { "_type_": "View", "id": "v", "widget": { "_type_": "Empty" } } } }"#,
     )]);

@@ -42,9 +42,9 @@ fn replaced(text: &str, from: &str, to: &str) -> String {
 pub fn model_editor_app() -> String {
     replaced(
         &design_text("app.json"),
-        "      \"format\": \"json\",\n      \"label\": \"source.modele\",",
+        "      \"format\": \"json\",\n      \"label\": \"source-modele\",",
         "      \"format\": \"json\",\n      \"file\": \"../annuaire/annuaire.model.json\",\n      \
-         \"label\": \"source.modele\",",
+         \"label\": \"source-modele\",",
     )
 }
 
@@ -53,38 +53,28 @@ pub fn model_editor_app() -> String {
 /// menu « Fichier », and their labels.
 pub fn test_editor_app() -> String {
     let mut text = model_editor_app();
-    for (lang_reload, labels) in [
-        (
-            "        { \"key\": \"action.recharger-modele\", \"text\": \"Recharger le modèle\" }",
-            [
-                ("nouveau-modele", "Nouveau modèle"),
-                ("ouvrir-modele", "Ouvrir un modèle…"),
-                ("enregistrer-sous", "Enregistrer sous…"),
-            ],
-        ),
-        (
-            "        { \"key\": \"action.recharger-modele\", \"text\": \"Reload the model\" }",
-            [
-                ("nouveau-modele", "New model"),
-                ("ouvrir-modele", "Open a model…"),
-                ("enregistrer-sous", "Save as…"),
-            ],
-        ),
-    ] {
-        let added: String = labels
-            .iter()
-            .map(|(key, label)| {
-                format!(",\n        {{ \"key\": \"action.{key}\", \"text\": \"{label}\" }}")
-            })
-            .collect();
-        text = replaced(&text, lang_reload, &format!("{lang_reload}{added}"));
-    }
+    let reload = "    { \"_type_\": \"TextLabel\", \"key\": \"action-recharger-modele\",";
+    let added: String = [
+        ("nouveau-modele", "Nouveau modèle", "New model"),
+        ("ouvrir-modele", "Ouvrir un modèle…", "Open a model…"),
+        ("enregistrer-sous", "Enregistrer sous…", "Save as…"),
+    ]
+    .iter()
+    .map(|(key, fr, en)| {
+        format!(
+            "    {{ \"_type_\": \"TextLabel\", \"key\": \"action-{key}\", \"texts\": [\n        \
+             {{ \"lang\": \"fr\", \"text\": \"{fr}\" }},\n        \
+             {{ \"lang\": \"en\", \"text\": \"{en}\" }} ] }},\n"
+        )
+    })
+    .collect();
+    text = replaced(&text, reload, &format!("{added}{reload}"));
     text = replaced(
         &text,
         "    { \"_type_\": \"ReloadSource\",",
-        "    { \"_type_\": \"NewSource\", \"id\": \"nouveau-modele\", \"label\": \"action.nouveau-modele\",\n      \
+        "    { \"_type_\": \"NewSource\", \"id\": \"nouveau-modele\", \"label\": \"action-nouveau-modele\",\n      \
          \"shortcut\": \"Ctrl+N\", \"source\": \"modele\" },\n    \
-         { \"_type_\": \"OpenSource\", \"id\": \"ouvrir-modele\", \"label\": \"action.ouvrir-modele\",\n      \
+         { \"_type_\": \"OpenSource\", \"id\": \"ouvrir-modele\", \"label\": \"action-ouvrir-modele\",\n      \
          \"shortcut\": \"Ctrl+O\", \"source\": \"modele\" },\n    \
          { \"_type_\": \"ReloadSource\",",
     );
@@ -92,7 +82,7 @@ pub fn test_editor_app() -> String {
         &text,
         "    { \"_type_\": \"SaveAll\", \"id\": \"enregistrer\", \"shortcut\": \"Ctrl+S\" },",
         "    { \"_type_\": \"SaveAll\", \"id\": \"enregistrer\", \"shortcut\": \"Ctrl+S\" },\n    \
-         { \"_type_\": \"SaveSourceAs\", \"id\": \"enregistrer-sous\", \"label\": \"action.enregistrer-sous\",\n      \
+         { \"_type_\": \"SaveSourceAs\", \"id\": \"enregistrer-sous\", \"label\": \"action-enregistrer-sous\",\n      \
          \"shortcut\": \"Ctrl+Shift+S\", \"source\": \"modele\" },",
     );
     text = replaced(

@@ -6,8 +6,9 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::test_support::{
-    annuaire, capture_log, click, directory_copy, directory_edited, directory_edited_with,
-    directory_with, example, folder, form, lock_log_tests, open_dir, open_example, person,
+    add_label, annuaire, capture_log, click, directory_copy, directory_edited,
+    directory_edited_with, directory_with, example, folder, form, lock_log_tests, open_dir,
+    open_example, person, remove_labels,
 };
 use crate::{Align, AppState, Event, Intent, ObjectId, ViewRef};
 
@@ -115,14 +116,6 @@ fn elements(app: &mut serde_json::Value) -> &mut serde_json::Value {
     &mut person_presentation(app)["form"]["elements"]
 }
 
-/// Adds the label `key` of text `text` to the French labels of an `app.json`.
-fn add_french_label(app: &mut serde_json::Value, key: &str, text: &str) {
-    app["labels"][0]["entries"]
-        .as_array_mut()
-        .expect("entries")
-        .push(serde_json::json!({ "key": key, "text": text }));
-}
-
 // --- The form, built at the opening ---
 
 /// Scenario "Vue de droite de l'annuaire" (`form-view`).
@@ -209,7 +202,7 @@ fn inherited(presentations: &str) -> TempDir {
         { "name": "Employe", "superClass": "Personne",
           "attributes": [ { "name": "matricule", "type": "Int" } ] } ] } ] }"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.26", "id": "e", "name": "E", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.27", "id": "e", "name": "E", "languages": [{{ "code": "fr" }}],
              "model": {{ "file": "m.model.json", "root": "Racine" }},
              "presentations": {presentations},
              "window": {{ "content": {{ "_type_": "View", "id": "proprietes",
@@ -342,13 +335,13 @@ fn two_groups_side_by_side() {
 fn keys_declared_by_the_form() {
     let _lock = lock_log_tests();
     let dir = directory_edited(|app| {
-        add_french_label(app, "Personne.nom_usage", "Nom d'usage");
+        add_label(app, "fr", "personne-nom-usage", "Nom d'usage");
         person_presentation(app)["form"]["elements"] = serde_json::json!([
-            { "_type_": "Field", "path": "nom", "label": "Personne.nom_usage" },
-            { "_type_": "Field", "path": "taille", "label": "Personne.nom_usage" },
-            { "_type_": "Text", "label": "Personne.aide" },
+            { "_type_": "Field", "path": "nom", "label": "personne-nom-usage" },
+            { "_type_": "Field", "path": "taille", "label": "personne-nom-usage" },
+            { "_type_": "Text", "label": "personne-aide" },
             { "_type_": "Group" },
-            { "_type_": "Group", "label": "Personne.identite" }
+            { "_type_": "Group", "label": "personne-identite" }
         ]);
     });
     let state = open_dir(&dir);
@@ -365,7 +358,7 @@ fn keys_declared_by_the_form() {
             // The unit follows a declared key too.
             "Nom d'usage (m)",
             "taille:NumberField",
-            "Text(#Personne.aide#)",
+            "Text(#personne-aide#)",
             "Group()",
             "Group(Identité)"
         ]
@@ -376,7 +369,7 @@ fn keys_declared_by_the_form() {
         panic!("a group")
     };
     assert_eq!(title, &None);
-    assert_eq!(state.warnings, ["libellé manquant : `Personne.aide` (fr)"]);
+    assert_eq!(state.warnings, ["libellé manquant : `personne-aide` (fr)"]);
 }
 
 /// Scenario "Annuaire au lancement": the labels and titles, and widgets without value.
@@ -414,19 +407,18 @@ fn missing_labels_of_a_form() {
     let _lock = lock_log_tests();
     let without = |key: &'static str| {
         directory_edited(move |app| {
-            let entries = app["labels"][0]["entries"].as_array_mut().expect("entries");
-            entries.retain(|entry| entry["key"] != key);
+            remove_labels(app, "fr", &[key]);
         })
     };
-    let dir = without("Personne.identite");
+    let dir = without("personne-identite");
     let (state, log) = capture_log(|| open_dir(&dir));
     assert_eq!(
         state.warnings,
-        ["libellé manquant : `Personne.identite` (fr)"]
+        ["libellé manquant : `personne-identite` (fr)"]
     );
     assert_eq!(log.matches("missing label").count(), 1, "{log}");
     assert!(
-        log.contains(" WARN ") && log.contains("Personne.identite"),
+        log.contains(" WARN ") && log.contains("personne-identite"),
         "{log}"
     );
     let FormCell::Group { title, .. } =
@@ -434,7 +426,7 @@ fn missing_labels_of_a_form() {
     else {
         panic!("a group")
     };
-    assert_eq!(title.as_deref(), Some("#Personne.identite#"));
+    assert_eq!(title.as_deref(), Some("#personne-identite#"));
 
     // Shown by the table and by the form: one warning.
     let dir = without("Personne.nom");
@@ -654,12 +646,9 @@ fn directory_with_compact_form() -> TempDir {
         app["window"]["content"]["children"][1]["children"][1]["widget"]["presentations"] =
             "compact".into();
         person_presentation(app)["features"] = serde_json::json!([ { "path": "nombre_enfants",
-            "values": [ { "value": "0", "label": "enfants.aucun" } ] } ]);
-        add_french_label(app, "enfants.aucun", "Aucun");
-        app["labels"][1]["entries"]
-            .as_array_mut()
-            .expect("entries")
-            .push(serde_json::json!({ "key": "enfants.aucun", "text": "None" }));
+            "values": [ { "value": "0", "label": "enfants-aucun" } ] } ]);
+        add_label(app, "fr", "enfants-aucun", "Aucun");
+        add_label(app, "en", "enfants-aucun", "None");
     })
 }
 
@@ -769,8 +758,7 @@ fn labels_of_the_forms_of_every_class() {
         app["window"]["content"] = serde_json::json!({
             "_type_": "View", "id": "proprietes", "widget": { "_type_": "Form" }
         });
-        let entries = app["labels"][0]["entries"].as_array_mut().expect("entries");
-        entries.retain(|entry| entry["key"] != "Personne.prenom");
+        remove_labels(app, "fr", &["Personne.prenom"]);
     });
     let state = open_dir(&dir);
     assert_eq!(

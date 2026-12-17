@@ -32,7 +32,7 @@ Une entrée `Item` SHALL montrer le libellé de son action dans la langue couran
 - **THEN** l'entrée `Enregistrer` du menu `Fichier` est active
 
 ### Requirement: Séparateur
-Une entrée `Separator` SHALL être montrée comme un trait entre les entrées qui l'entourent : horizontal dans un menu, vertical dans le bandeau.
+Une entrée `MenuSeparator` SHALL être montrée comme un trait entre les entrées qui l'entourent : horizontal dans un menu, vertical dans le bandeau.
 
 #### Scenario: Séparateur du menu Fichier de l'éditeur
 - **WHEN** l'éditeur de modèles est ouvert

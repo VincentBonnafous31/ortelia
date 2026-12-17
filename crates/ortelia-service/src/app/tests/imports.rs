@@ -7,7 +7,7 @@ use super::*;
 /// window.
 fn app_with_root(model: &str, root: &str) -> String {
     format!(
-        r#"{{ "formatVersion": "0.26", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.27", "id": "test", "name": "Test", "languages": [{{ "code": "fr" }}],
              "model": {{ "file": "{model}", "root": "{root}" }},
              "sources": [],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -163,7 +163,7 @@ fn class_of_a_model_imported_indirectly() {
     ]);
     let context = open(dir.path());
     let model = context.document().store().model();
-    assert_eq!(Some(context.app().root), model.class_id("Forme"));
+    assert_eq!(context.app().root, model.class_id("Forme"));
 }
 
 /// An import that designates no file: the error names the file that imports and the import.

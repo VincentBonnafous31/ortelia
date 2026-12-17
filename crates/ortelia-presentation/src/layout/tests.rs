@@ -4,7 +4,7 @@
 use super::*;
 use crate::test_support::{
     assert_parts, directory_with_content, empty_json, layout, open_dir, open_example, split,
-    split_json, table_json,
+    split_json, table_json, weighted_json,
 };
 use crate::{AppState, Intent, TableIntent, ViewRef};
 
@@ -47,16 +47,10 @@ fn layout_of_the_directory() {
 /// Scenario "Splits imbriqués".
 #[test]
 fn nested_splits() {
-    let inner = split_json(
-        "droite",
-        "vertical",
-        "",
-        &[table_json("b"), table_json("c")],
-    );
+    let inner = split_json("droite", "vertical", &[table_json("b"), table_json("c")]);
     let dir = directory_with_content(&split_json(
         "principal",
         "horizontal",
-        "",
         &[table_json("a"), inner],
     ));
     let state = open_dir(&dir);
@@ -80,18 +74,27 @@ fn nested_splits() {
 /// Scenarios "Poids en pourcentages", "Poids quelconques" and "Poids absents".
 #[test]
 fn parts_from_the_weights() {
-    let three = |weights: &str| {
-        let dir = directory_with_content(&split_json(
-            "principal",
-            "horizontal",
-            weights,
-            &[table_json("a"), empty_json("b"), empty_json("c")],
-        ));
+    let three = |weights: [Option<f64>; 3]| {
+        let mut children = [table_json("a"), empty_json("b"), empty_json("c")];
+        for (child, weight) in children.iter_mut().zip(weights) {
+            if let Some(weight) = weight {
+                *child = weighted_json(weight, child);
+            }
+        }
+        let dir = directory_with_content(&split_json("principal", "horizontal", &children));
         let state = open_dir(&dir);
         split(&state, "principal").parts().to_vec()
     };
-    assert_parts(&three(r#""weights": [2, 1, 1],"#), &[0.5, 0.25, 0.25]);
-    assert_parts(&three(""), &[1.0 / 3.0; 3]);
+    assert_parts(
+        &three([Some(2.0), Some(1.0), Some(1.0)]),
+        &[0.5, 0.25, 0.25],
+    );
+    assert_parts(&three([None; 3]), &[1.0 / 3.0; 3]);
+    // The child without weight has the mean of the others.
+    assert_parts(
+        &three([Some(20.0), Some(80.0), None]),
+        &[20.0 / 150.0, 80.0 / 150.0, 1.0 / 3.0],
+    );
     // [65, 35] is the annuaire.
     assert_parts(split(&open_example(), "principal").parts(), &[0.65, 0.35]);
 }
@@ -176,7 +179,6 @@ fn intents_of_a_view_go_to_that_view() {
     let dir = directory_with_content(&split_json(
         "principal",
         "horizontal",
-        "",
         &[table_json("a"), table_json("b")],
     ));
     let mut state = open_dir(&dir);

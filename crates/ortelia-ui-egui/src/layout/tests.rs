@@ -114,6 +114,11 @@ fn table_of_the_directory_on_the_left() {
     assert!(root.right() <= tile.min, "{root:?}, {tile:?}");
 }
 
+/// The JSON of a view or a split, with the weight `weight`.
+fn weighted(weight: &str, view: &str) -> String {
+    view.replacen(r#""id":"#, &format!(r#""weight": {weight}, "id":"#), 1)
+}
+
 /// A view of the persons in a table, as JSON.
 fn table(id: &str) -> String {
     format!(
@@ -142,11 +147,11 @@ fn nested_vertical_split() {
     let content = format!(
         r#"{{ "_type_": "Split", "id": "principal", "direction": "horizontal", "children": [
               {},
-              {{ "_type_": "Split", "id": "droite", "direction": "vertical", "weights": [1, 3],
+              {{ "_type_": "Split", "id": "droite", "direction": "vertical",
                  "children": [ {}, {} ] }} ] }}"#,
         table("a"),
-        table("b"),
-        table("c")
+        weighted("1", &table("b")),
+        weighted("3", &table("c"))
     );
     let mut harness = layout_recorder(directory_with_content(&content));
     harness.run();

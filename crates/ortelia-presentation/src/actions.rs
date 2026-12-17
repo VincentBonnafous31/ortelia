@@ -279,11 +279,11 @@ fn deletion_applies(class: Option<ClassId>, selected: Selected<'_>, context: &Ap
     let document = context.document();
     let store = document.store();
     let model = document.model();
-    let root = document.root();
+    let root = store.root();
     selected.any(|obj| store.is_alive(obj))
         && selected.all(|obj| {
             !store.is_alive(obj)
-                || (obj != root
+                || (Some(obj) != root
                     && class.is_none_or(|class| model.is_subclass_of(store.class_of(obj), class))
                     && context.can_delete(obj))
         })

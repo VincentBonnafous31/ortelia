@@ -16,6 +16,8 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
+use crate::metamodel::NameError;
+
 /// The separator of the segments of a full name.
 pub const SEPARATOR: char = '.';
 
@@ -153,6 +155,20 @@ impl<'a, T: Copy + PartialEq> NameIndex<'a, T> {
         }
     }
 
+    /// The element that `name` designates; if it is ambiguous, the full names that fit, sorted,
+    /// given by `full_name`.
+    pub fn find(&self, name: &str, full_name: impl Fn(T) -> String) -> Result<T, NameError> {
+        match self.resolve(name) {
+            Resolved::One(value) => Ok(value),
+            Resolved::None => Err(NameError::Unknown),
+            Resolved::Ambiguous(candidates) => {
+                let mut names: Vec<String> = candidates.into_iter().map(full_name).collect();
+                names.sort();
+                Err(NameError::Ambiguous(names))
+            }
+        }
+    }
+
     /// `true` if `name` designates `value`, and it alone.
     pub fn designates(&self, name: &str, value: T) -> bool {
         matches!(self.resolve(name), Resolved::One(found) if found == value)
@@ -175,16 +191,6 @@ impl<'a, T: Copy + PartialEq> NameIndex<'a, T> {
             }
         }
         unreachable!("the full name is the last suffix tried")
-    }
-
-    /// The names that designate `value`, of full name `segments`, shortest first: its written
-    /// form, then the longer suffixes that designate it too, up to its full name.
-    pub fn designating<S: AsRef<str>>(&self, segments: &[S], value: T) -> Vec<String> {
-        (0..segments.len())
-            .rev()
-            .map(|start| join(&segments[start..]))
-            .filter(|name| self.designates(name, value))
-            .collect()
     }
 
     /// The same index, its keys copied: for an index kept longer than the texts it was built

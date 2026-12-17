@@ -63,7 +63,7 @@ fn app_json(model: &str, root: &str, sources: &[(&str, &str, &str)]) -> String {
         _ => "/annuaire/personnes",
     };
     format!(
-        r#"{{ "formatVersion": "0.26", "id": "test", "name": "Test", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.27", "id": "test", "name": "Test", "languages": [{{ "code": "fr" }}],
              "model": {{ "file": "{model}", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -317,7 +317,7 @@ fn metamodel_cited_by_its_reserved_name() {
     // Scenario "Métamodèle intégré cité" (`model-editor`).
     let app =
         ortelia_config::AppFile::parse(&crate::test_apps::design_text("app.json")).expect("app");
-    assert_eq!(app.model.file, "editor.model.json");
+    assert_eq!(app.model.expect("a model").file, "editor.model.json");
     let editor = ortelia_model::metamodel::ModelFile::parse(&crate::test_apps::design_text(
         "editor.model.json",
     ))
@@ -346,13 +346,13 @@ fn error_in_app_json() {
     }
 }
 
-/// Scenario "Ouverture avec avertissement": a label key that names nothing.
+/// Scenario "Ouverture avec avertissement": a label whose element names nothing.
 #[test]
 fn opening_with_a_warning() {
     let _lock = lock();
     let app = example("annuaire/app.json").replacen(
-        r#""key": "Personne.notes""#,
-        r#""key": "Personne.nmo""#,
+        r#""element": "Personne.notes""#,
+        r#""element": "Personne.nmo""#,
         1,
     );
     let model = example("annuaire/annuaire.model.json");
@@ -709,6 +709,7 @@ fn folder_in_place_of_a_data_file() {
     );
 }
 
+mod empty;
 mod icons;
 mod imports;
 mod links;

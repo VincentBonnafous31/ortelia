@@ -31,7 +31,7 @@ use ortelia_model::store::ObjectId;
 use ortelia_service::app::{AppContext, Rebuilt, SourceStatus};
 
 use crate::language::Initial;
-use crate::layout::{LayoutNode, ViewContent};
+use crate::layout::{ViewContent, WindowLayout};
 use crate::texts::Message;
 use crate::{AppState, DialogKind, OpenedApp};
 
@@ -592,8 +592,8 @@ impl AppState {
 /// Gives the views of `layout` what the session state does not keep: the selection, the nodes
 /// unfolded and the object shown of the views of `old`, replaced by their `image`.
 fn carry_views(
-    layout: &mut LayoutNode,
-    old: &LayoutNode,
+    layout: &mut WindowLayout,
+    old: &WindowLayout,
     image: &dyn Fn(ObjectId) -> Option<ObjectId>,
 ) {
     for view in layout.views_mut() {

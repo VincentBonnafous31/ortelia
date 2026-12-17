@@ -911,3 +911,27 @@ L'écriture est symétrique de la lecture (§ 9), avec la correspondance identit
 - **D215.** Le modèle est écrit avant les données qui le suivent ; une boîte le demande, dans la fenêtre qui enregistre.
 - **D216.** La sortie revient au modèle du fichier ; la fermeture ne compte pas les modifications dues à un modèle abandonné.
 - **D217.** Deux indicateurs dans la barre d'état : aperçu non à jour, et nombre de valeurs absentes.
+
+## 38. Format de la configuration
+
+*2026-12-17, changement `format-configuration` (incrément 18).*
+
+**Pourquoi.** `app.json` sera lu comme les données d'un modèle, `app.model.json` (changement suivant). Le format 0.27 n'a donc plus que des contenances, des noms et des attributs simples : ni dictionnaire, ni liste de valeurs, ni `_type_` porté par deux objets différents.
+
+**Deux genres de libellé.** `labels` est une liste polymorphe. Un `ElementLabel` nomme un élément du modèle (`element`, une classe, un énuméré, une propriété ou un littéral, par la règle des noms qualifiés), et au besoin la classe avec laquelle une propriété est montrée (`class`). Un `TextLabel` porte une clé libre (`key`), que citent les titres, les menus, les actions et les messages des contraintes. Chacun contient ses textes, un par langue.
+
+**Résolus une fois.** La vérification range les noms des éléments du modèle (`ElementNames`, `ortelia-model`), y résout chaque libellé, puis jette cet index. `Labels` a deux tables par langue : les textes par clé, les éléments par `(Element, classe)`. La présentation cherche un élément, jamais un nom qu'elle compose : pour un attribut, de la classe montrée à celle qui le déclare.
+
+**L'application vide.** Un `app.json` peut ne déclarer ni modèle, ni classe racine, ni contenu de fenêtre : il s'ouvre sur une fenêtre réduite à sa barre de menus. Sans `model`, le modèle est vide (`Model::empty`) ; sans racine, le document n'a pas d'objet et n'en aura jamais (`Document::without_root`). Ce qui demande un modèle ou une racine (une source, une vue de données, une création…) est refusé par la vérification, une erreur par déclaration. Le reste du code peut donc continuer d'appeler `Document::root()`. Le contenu absent est traité à un seul endroit de la présentation, `WindowLayout`, dont les méthodes rendent alors « aucune vue » ; l'interface reçoit `MainContent::Nothing`.
+
+**Décisions**
+
+- **D218.** Deux genres de libellé, `ElementLabel` et `TextLabel`, chacun avec ses textes par langue ; pas de point dans une clé.
+- **D219.** L'élément d'un libellé est résolu une fois, à la vérification, par la règle des noms qualifiés (`ElementNames`).
+- **D220.** Un libellé d'élément qui ne désigne rien, ou un second libellé du même élément, est ignoré avec un avertissement ; une clé de texte en double ou une langue non déclarée, une erreur.
+- **D221.** Le poids d'un enfant de split est porté par l'enfant ; sans poids, il reçoit la moyenne des poids déclarés.
+- **D222.** Le séparateur d'un menu est un `MenuSeparator` ; `Separator` reste celui d'un formulaire.
+- **D223.** Sans modèle, un modèle vide ; sans racine, un document sans objet, et `Document::root()` garde sa signature.
+- **D224.** Une déclaration qui demande un modèle ou une racine absents donne une erreur qui la nomme ; sans modèle, ces erreurs sont rendues seules.
+- **D225.** Le contenu de la fenêtre est facultatif : la fenêtre n'a alors que ses menus.
+- **D226.** Les points des clés libres deviennent des tirets.

@@ -2005,3 +2005,22 @@ fn deleted_target_kept_by_its_written_form() {
         Some(LinkRef::Object(homonym))
     );
 }
+
+// --- Without root ---
+
+/// A document without root has no object, and its empty transactions make no revision.
+#[test]
+fn document_without_root() {
+    let mut document = Document::without_root(directory_model());
+    assert_eq!(document.store().root(), None);
+    drop(document.edit());
+    assert_eq!(document.resolve_links(), 0);
+    assert_eq!(document.revision(), 0);
+    assert!(crate::validation::validate(document.store()).is_empty());
+}
+
+#[test]
+#[should_panic(expected = "the application declares its class")]
+fn root_of_a_document_without_root() {
+    Document::without_root(Arc::new(Model::empty())).root();
+}

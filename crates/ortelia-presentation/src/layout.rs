@@ -19,6 +19,87 @@ use crate::labels::LabelLookup;
 use crate::table::TableView;
 use crate::tree::TreeView;
 
+/// The layout of the window: its tree, or nothing for an application that declares no content.
+/// Its methods read the tree as those of [`LayoutNode`] do; without tree, there is no view and
+/// no split.
+#[derive(Debug)]
+pub(crate) struct WindowLayout {
+    pub(crate) root: Option<LayoutNode>,
+}
+
+impl WindowLayout {
+    /// The layout of the window of `app`: see [`LayoutNode::build`].
+    pub(crate) fn build(
+        app: &CheckedApp,
+        model: &Model,
+        lookup: &mut LabelLookup<'_>,
+        problem_labels: &Labels,
+    ) -> WindowLayout {
+        let content = app.window.content.as_ref();
+        WindowLayout {
+            root: content
+                .map(|content| LayoutNode::build(app, content, model, lookup, problem_labels)),
+        }
+    }
+
+    pub(crate) fn views(&self) -> Vec<&ViewNode> {
+        self.root.as_ref().map_or_else(Vec::new, LayoutNode::views)
+    }
+
+    pub(crate) fn views_mut(&mut self) -> Vec<&mut ViewNode> {
+        (self.root.as_mut()).map_or_else(Vec::new, LayoutNode::views_mut)
+    }
+
+    pub(crate) fn splits(&self) -> Vec<&SplitNode> {
+        (self.root.as_ref()).map_or_else(Vec::new, LayoutNode::splits)
+    }
+
+    pub(crate) fn view(&self, id: &str) -> Option<&ViewNode> {
+        self.root.as_ref()?.view(id)
+    }
+
+    pub(crate) fn view_mut(&mut self, id: &str) -> Option<&mut ViewNode> {
+        self.root.as_mut()?.view_mut(id)
+    }
+
+    pub(crate) fn split_mut(&mut self, id: &str) -> Option<&mut SplitNode> {
+        self.root.as_mut()?.split_mut(id)
+    }
+
+    pub(crate) fn for_each_split_mut(&mut self, f: &mut impl FnMut(&mut SplitNode)) {
+        if let Some(root) = &mut self.root {
+            root.for_each_split_mut(f);
+        }
+    }
+
+    /// Computes the texts of every view in the language of `lookup`, in the order of
+    /// `app.json`, as `build` does: the state of the views and the shares of the splits stay.
+    pub(crate) fn relabel(
+        &mut self,
+        app: &CheckedApp,
+        model: &Model,
+        store: &Store,
+        lookup: &mut LabelLookup<'_>,
+        problem_labels: &Labels,
+    ) {
+        for view in self.views_mut() {
+            match &mut view.content {
+                ViewContent::Table(table) => match table.document() {
+                    TableDocument::App => table.relabel(app, model, lookup),
+                    TableDocument::Problems => {
+                        let model = problems_model();
+                        let mut lookup = LabelLookup::new(problem_labels, model, lookup.lang());
+                        table.relabel(app, model, &mut lookup);
+                    }
+                },
+                ViewContent::Form(form) => form.relabel(app, model, store, lookup),
+                ViewContent::Tree(tree) => tree.relabel(app, model, lookup),
+                ViewContent::Empty => {}
+            }
+        }
+    }
+}
+
 /// A node of the layout tree.
 #[derive(Debug)]
 pub enum LayoutNode {
@@ -71,7 +152,7 @@ pub(crate) fn table_model(document: TableDocument, app: &Model) -> &Model {
 
 impl LayoutNode {
     /// The layout of `content`, a content of the window of `app`, with its tables and forms.
-    /// The labels are looked up here, and again by [`LayoutNode::relabel`] at a change of
+    /// The labels are looked up here, and again by [`WindowLayout::relabel`] at a change of
     /// language: those of `app.json` by `lookup`, and those of a table of the document of the
     /// problems in `problem_labels` (see [`crate::problems::labels`]).
     pub(crate) fn build(
@@ -121,33 +202,6 @@ impl LayoutNode {
                 parts: normalize_parts(&split.weights, split.children.len())
                     .expect("weights checked by ortelia-config"),
             }),
-        }
-    }
-
-    /// Computes the texts of every view in the language of `lookup`, in the order of
-    /// `app.json`, as `build` does: the state of the views and the shares of the splits stay.
-    pub(crate) fn relabel(
-        &mut self,
-        app: &CheckedApp,
-        model: &Model,
-        store: &Store,
-        lookup: &mut LabelLookup<'_>,
-        problem_labels: &Labels,
-    ) {
-        for view in self.views_mut() {
-            match &mut view.content {
-                ViewContent::Table(table) => match table.document() {
-                    TableDocument::App => table.relabel(app, model, lookup),
-                    TableDocument::Problems => {
-                        let model = problems_model();
-                        let mut lookup = LabelLookup::new(problem_labels, model, lookup.lang());
-                        table.relabel(app, model, &mut lookup);
-                    }
-                },
-                ViewContent::Form(form) => form.relabel(app, model, store, lookup),
-                ViewContent::Tree(tree) => tree.relabel(app, model, lookup),
-                ViewContent::Empty => {}
-            }
         }
     }
 

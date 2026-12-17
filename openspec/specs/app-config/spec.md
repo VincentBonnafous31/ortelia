@@ -7,7 +7,7 @@ Lire la définition d'une application, `app.json`, et la vérifier contre son mo
 ## Requirements
 
 ### Requirement: Contenu de `app.json`
-Le système SHALL lire un fichier `app.json` au format 0.24, qui contient : `formatVersion`, `id` (identifiant de l'application), `name` (son nom), `languages`, `labels` (optionnel), `icons` (optionnel, voir `icons`), `model` (fichier du modèle racine, `file`, et classe de la racine, `root`), `sources`, `channels` (optionnel), `actions` (optionnel), `presentations` (optionnel), `window`. Une source est polymorphe par `_type_` (voir « Genre d'une source ») ; une source `File` a un identifiant (`id`), un format (`json`), un fichier facultatif (`file`), une cible (`target`), une clé de libellé facultative (`label`) et, en option, la lecture seule (`readOnly`, voir « Source en lecture seule déclarée »). Les chemins de fichiers sont relatifs au dossier de `app.json` ; les autres fichiers de modèle sont atteints par les imports du modèle racine (voir `model-imports`).
+Le système SHALL lire un fichier `app.json` au format courant (voir « Version du format »), qui contient : `formatVersion`, `id` (identifiant de l'application), `name` (son nom), `languages`, `labels` (optionnel, voir `labels`), `icons` (optionnel, voir `icons`), `model` (optionnel : fichier du modèle racine, `file`, et classe de la racine, `root`, optionnelle), `sources` (optionnel), `channels` (optionnel), `actions` (optionnel), `presentations` (optionnel), `window`. Une source est polymorphe par `_type_` (voir « Genre d'une source ») ; une source `File` a un identifiant (`id`), un format (`json`), un fichier facultatif (`file`), une cible (`target`), une clé de libellé facultative (`label`) et, en option, la lecture seule (`readOnly`, voir « Source en lecture seule déclarée »). Les chemins de fichiers sont relatifs au dossier de `app.json` ; les autres fichiers de modèle sont atteints par les imports du modèle racine (voir `model-imports`).
 
 #### Scenario: Application de l'annuaire
 - **WHEN** le système lit `examples/annuaire/app.json`
@@ -17,11 +17,11 @@ Le système SHALL lire un fichier `app.json` au format 0.24, qui contient : `for
   - le fichier du modèle racine `annuaire.model.json` et la racine `Racine` ;
   - une source `personnes` de genre `File`, au format `json`, de fichier `personnes.json` et de cible `/annuaire/personnes`, qui n'est pas en lecture seule ;
   - le canal `personne` ;
-  - l'action `ajouter-personne`, de genre `Create`, de libellé `action.ajouter-personne`, qui crée une `Personne` dans la référence `personnes` de `Annuaire`, de raccourci `Ctrl+N`, puis l'action `supprimer-personne`, de genre `Delete`, de libellé `action.supprimer-personne`, pour la classe `Personne`, de raccourci `Delete` ;
+  - l'action `ajouter-personne`, de genre `Create`, de libellé `action-ajouter-personne`, qui crée une `Personne` dans la référence `personnes` de `Annuaire`, de raccourci `Ctrl+N`, puis l'action `supprimer-personne`, de genre `Delete`, de libellé `action-supprimer-personne`, pour la classe `Personne`, de raccourci `Delete` ;
   - une présentation de la classe `Racine`, dont l'arbre a pour enfants la référence `annuaire`, une présentation de la classe `Annuaire`, dont l'arbre a pour enfants la référence `personnes` et dont l'icône par défaut est `annuaire`, et une présentation de la classe `Personne`, avec le libellé `nom`, l'icône par défaut `personne`, une table et un formulaire ;
-  - une fenêtre de titre `annuaire.titre`, dont le contenu est le split horizontal `general`, de poids `[20, 80]`, qui contient :
-    - la vue `arbre`, dont le widget est un arbre de données `/`, à deux niveaux dépliés, qui envoie sur le canal `personne` et le reçoit, et dont le menu contextuel propose `ajouter-personne` puis `supprimer-personne` ;
-    - puis le split horizontal `principal`, de poids `[65, 35]`, qui contient la vue `personnes`, dont le widget est une table de données `/annuaire/personnes`, qui envoie sur le canal `personne` et le reçoit, et dont le bandeau et le menu contextuel proposent `ajouter-personne` puis `supprimer-personne`, puis la vue `proprietes`, dont le widget est un formulaire de la classe `Personne`, avec son bandeau, qui reçoit ce canal.
+  - une fenêtre de titre `annuaire-titre`, dont le contenu est le split horizontal `general`, qui contient :
+    - la vue `arbre`, de poids 20, dont le widget est un arbre de données `/`, à deux niveaux dépliés, qui envoie sur le canal `personne` et le reçoit, et dont le menu contextuel propose `ajouter-personne` puis `supprimer-personne` ;
+    - puis le split horizontal `principal`, de poids 80, qui contient la vue `personnes`, de poids 65, dont le widget est une table de données `/annuaire/personnes`, qui envoie sur le canal `personne` et le reçoit, et dont le bandeau et le menu contextuel proposent `ajouter-personne` puis `supprimer-personne`, puis la vue `proprietes`, de poids 35, dont le widget est un formulaire de la classe `Personne`, avec son bandeau, qui reçoit ce canal.
 
 #### Scenario: Source hors du dossier de l'application
 - **WHEN** dans une copie de `examples`, le système lit le `app.json` d'un dossier voisin de `annuaire`, dont la source `modele` a pour fichier `../annuaire/annuaire.model.json`
@@ -55,14 +55,14 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.26`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.27`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.25"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.25` et `0.26`
+- **WHEN** `app.json` déclare `"formatVersion": "0.26"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.26` et `0.27`
 
 ### Requirement: Racine vérifiée contre le modèle
-La classe désignée par `model.root` MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
+La classe désignée par `model.root`, si elle est déclarée, MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
 
 #### Scenario: Racine introuvable
 - **WHEN** `model.root` vaut `Racinne`, absente du modèle
@@ -122,21 +122,25 @@ La vérification d'`app.json` contre le modèle SHALL signaler toutes les erreur
 - **THEN** la vérification échoue avec deux erreurs, une par source
 
 ### Requirement: Langues déclarées
-`languages` MUST être une liste non vide, sans doublon. Sinon, la lecture échoue avec une erreur qui cite `languages`.
+`languages` MUST être une liste non vide d'objets de clé obligatoire `code`, un code de langue, sans doublon. Sinon, la lecture échoue avec une erreur qui cite `languages`.
 
 #### Scenario: Liste vide
 - **WHEN** `app.json` déclare `"languages": []`
 - **THEN** la lecture échoue avec une erreur qui cite `languages`
 
 #### Scenario: Langue en double
-- **WHEN** `app.json` déclare `"languages": ["fr", "fr"]`
+- **WHEN** `app.json` déclare `"languages": [{ "code": "fr" }, { "code": "fr" }]`
 - **THEN** la lecture échoue avec une erreur qui cite `fr`
 
+#### Scenario: Ancienne forme
+- **WHEN** `app.json` déclare `"languages": ["fr", "en"]`
+- **THEN** la lecture échoue avec une erreur qui donne la ligne de cette clé
+
 ### Requirement: Fenêtre
-`window` SHALL donner le titre de la fenêtre (`title`, optionnel), sa largeur et sa hauteur initiales en points (`width`, `height`, optionnelles), et son contenu (`content`). `title` SHALL être une clé de libellé, dont le texte dans la langue courante est le titre de la fenêtre (voir `labels`). Sans `title`, le titre SHALL être le `name` de l'application, tel quel. Une largeur ou une hauteur MUST être comprise entre 200 et 10 000 points.
+`window` SHALL donner le titre de la fenêtre (`title`, optionnel), sa largeur et sa hauteur initiales en points (`width`, `height`, optionnelles), et son contenu (`content`, optionnel : sans lui, la fenêtre est vide, voir `window-layout`). `title` SHALL être la clé d'un texte, qui donne dans la langue courante le titre de la fenêtre (voir `labels`). Sans `title`, le titre SHALL être le `name` de l'application, tel quel. Une largeur ou une hauteur MUST être comprise entre 200 et 10 000 points.
 
 #### Scenario: Fenêtre de l'annuaire
-- **WHEN** `window` déclare le titre `annuaire.titre`, la largeur 1000 et la hauteur 700, et que `annuaire.titre` a pour texte `Annuaire` en français
+- **WHEN** `window` déclare le titre `annuaire-titre`, la largeur 1000 et la hauteur 700, et que `annuaire-titre` a pour texte `Annuaire` en français
 - **THEN** l'application ouverte en français a pour titre `Annuaire`, et pour taille initiale 1000 × 700 points
 
 #### Scenario: Titre par défaut
@@ -148,15 +152,19 @@ La vérification d'`app.json` contre le modèle SHALL signaler toutes les erreur
 - **THEN** la lecture échoue avec une erreur qui cite `width` et 50
 
 ### Requirement: Contenu de la fenêtre
-Le contenu de la fenêtre SHALL être un objet polymorphe dont `_type_` vaut `View` ou `Split`. Une vue a un identifiant (`id`) et un widget (`widget`, objet polymorphe dont `_type_` vaut `Table`, `Empty`, `Form` ou `Tree`), qui porte ses données et ses canaux. Un split a un identifiant (`id`), une direction (`direction`), des poids optionnels (`weights`) et des enfants (`children`), chacun une vue ou un split. Un `_type_` inconnu MUST être refusé, avec une erreur qui le cite.
+Le contenu de la fenêtre SHALL être un objet polymorphe dont `_type_` vaut `View` ou `Split`. Une vue a un identifiant (`id`), un poids optionnel (`weight`) et un widget (`widget`, objet polymorphe dont `_type_` vaut `Table`, `Empty`, `Form` ou `Tree`), qui porte ses données et ses canaux. Un split a un identifiant (`id`), une direction (`direction`), un poids optionnel (`weight`) et des enfants (`children`), chacun une vue ou un split. Un `_type_` inconnu MUST être refusé, avec une erreur qui le cite.
 
 #### Scenario: Vue table
 - **WHEN** `window.content` vaut `{ "_type_": "View", "id": "personnes", "widget": { "_type_": "Table", "data": "/annuaire/personnes" } }`
 - **THEN** la lecture réussit, et le contenu est la vue `personnes`, dont le widget est une table de données `/annuaire/personnes`
 
 #### Scenario: Split de deux vues
-- **WHEN** `window.content` est un split `principal` de direction `horizontal`, de poids `[65, 35]`, dont les enfants sont une vue table `personnes` et une vue `proprietes` de widget `{ "_type_": "Empty" }`
+- **WHEN** `window.content` est un split `principal` de direction `horizontal`, dont les enfants sont une vue table `personnes`, de poids 65, et une vue `proprietes`, de poids 35, de widget `{ "_type_": "Empty" }`
 - **THEN** la lecture réussit, et le contenu est le split `principal`, avec ses deux vues dans cet ordre
+
+#### Scenario: Contenu absent
+- **WHEN** `window` ne déclare pas de clé `content`
+- **THEN** la lecture réussit, et la fenêtre n'a pas de contenu
 
 #### Scenario: Vue formulaire
 - **WHEN** une vue `proprietes` a pour widget `{ "_type_": "Form", "class": "Personne" }`
@@ -269,29 +277,6 @@ Les widgets `Table` et `Tree` MUST avoir un chemin de données (`data`), et les 
 - **WHEN** la vue `personnes` déclare `"data": "/annuaire/personnes"` à côté de son widget, comme au format 0.6
 - **THEN** la lecture échoue avec une erreur qui cite `data`
 
-### Requirement: Split vérifié
-Un split MUST avoir au moins deux enfants, et sa direction MUST être `horizontal` (enfants côte à côte, de gauche à droite) ou `vertical` (enfants l'un au-dessus de l'autre, de haut en bas). S'il déclare des poids, il MUST en déclarer autant qu'il a d'enfants, et chacun MUST être un nombre fini strictement positif. Sinon, la lecture échoue avec une erreur qui cite le split.
-
-#### Scenario: Split d'un seul enfant
-- **WHEN** le split `principal` n'a qu'un enfant
-- **THEN** la lecture échoue avec une erreur qui cite `principal` et `children`
-
-#### Scenario: Direction inconnue
-- **WHEN** un split déclare la direction `diagonal`
-- **THEN** la lecture échoue avec une erreur qui cite `diagonal`
-
-#### Scenario: Nombre de poids faux
-- **WHEN** le split `principal`, de deux enfants, déclare les poids `[50, 30, 20]`
-- **THEN** la lecture échoue avec une erreur qui cite `principal` et `weights`
-
-#### Scenario: Poids nul
-- **WHEN** le split `principal` déclare les poids `[100, 0]`
-- **THEN** la lecture échoue avec une erreur qui cite `principal` et `weights`
-
-#### Scenario: Poids absents
-- **WHEN** un split de deux enfants ne déclare pas de poids
-- **THEN** la lecture réussit
-
 ### Requirement: Identifiants uniques dans la fenêtre
 Les identifiants des vues et des splits de la fenêtre, à toute profondeur, SHALL former un seul espace de noms : deux d'entre eux MUST NOT être égaux, même si l'un est une vue et l'autre un split. Sinon, la lecture échoue avec une erreur qui cite l'identifiant.
 
@@ -319,7 +304,7 @@ Les éléments d'un formulaire ou d'un groupe (`elements`) SHALL être des objet
 
 #### Scenario: Formulaire de l'annuaire
 - **WHEN** le système lit la présentation de `Personne` de `examples/annuaire/app.json`
-- **THEN** son formulaire a pour éléments un groupe de clé `Personne.identite` avec trois champs, cinq champs, un séparateur et un champ `notes`
+- **THEN** son formulaire a pour éléments un groupe de clé `personne-identite` avec trois champs, cinq champs, un séparateur et un champ `notes`
 
 #### Scenario: Élément inconnu
 - **WHEN** un élément de formulaire a pour `_type_` `Button`
@@ -498,7 +483,7 @@ Au lancement, un canal reçu par au moins un widget, mais sur lequel aucun widge
 - **THEN** l'application s'ouvre, sans avertissement sur ce canal
 
 ### Requirement: Libellé d'une présentation vérifié
-Le libellé (`label`) d'une présentation SHALL avoir soit un attribut (`path`), soit un gabarit (`text`), une clé de `labels`, et MUST NOT avoir les deux, ni aucun. Un `path` MUST désigner un attribut de la classe de la présentation, hérité compris, et MUST NOT désigner un attribut booléen. Sinon, la vérification échoue avec une erreur qui cite la classe et le chemin, ou la classe et les clés `path` et `text`.
+Le libellé (`label`) d'une présentation SHALL avoir soit un attribut (`path`), soit un gabarit (`text`), la clé d'un texte (voir `labels`), et MUST NOT avoir les deux, ni aucun. Un `path` MUST désigner un attribut de la classe de la présentation, hérité compris, et MUST NOT désigner un attribut booléen. Sinon, la vérification échoue avec une erreur qui cite la classe et le chemin, ou la classe et les clés `path` et `text`.
 
 #### Scenario: Attribut inconnu
 - **WHEN** la présentation de `Personne` déclare `"label": { "path": "nmo" }`
@@ -513,7 +498,7 @@ Le libellé (`label`) d'une présentation SHALL avoir soit un attribut (`path`),
 - **THEN** la vérification échoue avec une erreur qui cite `Personne`, `path` et `text`
 
 #### Scenario: Attribut et gabarit à la fois
-- **WHEN** la présentation de `Personne` déclare `"label": { "path": "nom", "text": "libelle.personne" }`
+- **WHEN** la présentation de `Personne` déclare `"label": { "path": "nom", "text": "libelle-personne" }`
 - **THEN** la vérification échoue avec une erreur qui cite `Personne`, `path` et `text`
 
 #### Scenario: Attribut hérité
@@ -744,23 +729,23 @@ Deux actions proposées par un même widget, dans les entrées de son bandeau ou
 Dans chaque langue où la clé d'un gabarit a un texte, chaque attribut cité entre accolades (`{nom}`) MUST désigner un attribut non booléen de la classe de la présentation, hérité compris. `{{` et `}}` écrivent une accolade ; une accolade seule, ou un nom vide entre accolades, MUST être refusé. Une erreur cite la classe, la clé, la langue, et l'attribut ou le texte fautif.
 
 #### Scenario: Gabarit valide
-- **WHEN** la présentation de `Personne` déclare `"label": { "text": "libelle.personne" }`, de texte `{prenom} {nom}` en français et en anglais
+- **WHEN** la présentation de `Personne` déclare `"label": { "text": "libelle-personne" }`, de texte `{prenom} {nom}` en français et en anglais
 - **THEN** la vérification réussit
 
 #### Scenario: Attribut inconnu dans une langue
-- **WHEN** la clé `libelle.personne` a pour texte `{prenom} {nom}` en français et `{first} {nom}` en anglais
-- **THEN** la vérification échoue avec une erreur qui cite `Personne`, `libelle.personne`, `en` et `first`
+- **WHEN** la clé `libelle-personne` a pour texte `{prenom} {nom}` en français et `{first} {nom}` en anglais
+- **THEN** la vérification échoue avec une erreur qui cite `Personne`, `libelle-personne`, `en` et `first`
 
 #### Scenario: Attribut booléen cité
-- **WHEN** la clé `libelle.personne` a pour texte `{nom} {contact_autorise}` en français
-- **THEN** la vérification échoue avec une erreur qui cite `Personne`, `libelle.personne`, `fr` et `contact_autorise`
+- **WHEN** la clé `libelle-personne` a pour texte `{nom} {contact_autorise}` en français
+- **THEN** la vérification échoue avec une erreur qui cite `Personne`, `libelle-personne`, `fr` et `contact_autorise`
 
 #### Scenario: Accolade seule
-- **WHEN** la clé `libelle.personne` a pour texte `{nom` en français
-- **THEN** la vérification échoue avec une erreur qui cite `Personne`, `libelle.personne`, `fr` et `{nom`
+- **WHEN** la clé `libelle-personne` a pour texte `{nom` en français
+- **THEN** la vérification échoue avec une erreur qui cite `Personne`, `libelle-personne`, `fr` et `{nom`
 
 #### Scenario: Accolades doublées
-- **WHEN** la clé `libelle.personne` a pour texte `{{{nom}}}` en français
+- **WHEN** la clé `libelle-personne` a pour texte `{{{nom}}}` en français
 - **THEN** la vérification réussit
 
 ### Requirement: Descripteurs de propriété vérifiés
@@ -857,7 +842,7 @@ Le système SHALL accepter dans une source la clé facultative `readOnly`, un bo
 Là où la configuration désigne un attribut à montrer, elle SHALL accepter aussi une référence non contenante de la classe, héritée comprise, simple ou multiple : le `path` d'un libellé, un attribut cité par un gabarit de libellé, le `path` d'une colonne et celui d'un champ, et le `path` d'une condition `IsSet`. Le champ d'une référence non contenante simple MUST avoir le widget `ComboBox` (une liste des cibles, par défaut) ou `TextField` (un texte non modifiable) ; celui d'une référence multiple MUST avoir le widget `TextField`, déclaré ou par défaut. Un autre widget fait échouer la vérification, avec une erreur qui cite le chemin et le widget. Un descripteur de propriété (`features`) MUST NOT désigner une référence.
 
 #### Scenario: Gabarit de l'éditeur
-- **WHEN** `ortelia:design/app.json` est vérifié, dont le gabarit `libelle.attribut` cite `{type}`, une référence non contenante de `Attribute`
+- **WHEN** `ortelia:design/app.json` est vérifié, dont le gabarit `libelle-attribut` cite `{type}`, une référence non contenante de `Attribute`
 - **THEN** la vérification réussit
 
 #### Scenario: Case pour une référence
@@ -896,11 +881,15 @@ Là où la configuration désigne une branche de l'arbre des objets, une référ
 - **THEN** la vérification échoue avec une erreur qui cite `superClass`
 
 ### Requirement: Entrées de menu
-Une entrée de menu SHALL être polymorphe par `_type_` : `Menu` (clé de libellé `label` et entrées `entries`, obligatoires), `Item` (identifiant d'action `action`, obligatoire), `Separator` ou `Languages`, sans autre clé. Un autre genre, une clé manquante ou une clé en trop MUST être refusé par la lecture, avec une erreur qui le cite.
+Une entrée de menu SHALL être polymorphe par `_type_` : `Menu` (clé de libellé `label` et entrées `entries`, obligatoires), `Item` (identifiant d'action `action`, obligatoire), `MenuSeparator` ou `Languages`, sans autre clé. Un autre genre, une clé manquante ou une clé en trop MUST être refusé par la lecture, avec une erreur qui le cite.
 
 #### Scenario: Genre inconnu
 - **WHEN** une entrée déclare `"_type_": "Toggle"`
 - **THEN** la lecture échoue avec une erreur qui cite `Toggle`
+
+#### Scenario: Ancien séparateur
+- **WHEN** une entrée de menu déclare `"_type_": "Separator"`
+- **THEN** la lecture échoue avec une erreur qui cite `Separator`
 
 #### Scenario: Menu sans libellé
 - **WHEN** une entrée `Menu` n'a pas de clé `label`
@@ -922,7 +911,7 @@ Un `Menu` MUST avoir au moins une entrée, et `Languages` MUST être placée dan
 
 #### Scenario: Barre de l'éditeur de modèles
 - **WHEN** le système lit `ortelia:design/app.json`
-- **THEN** la vérification réussit, avec les menus `menu.fichier` puis `menu.affichage`
+- **THEN** la vérification réussit, avec les menus `menu-fichier` puis `menu-affichage`
 
 #### Scenario: Entrée hors d'un menu
 - **WHEN** `window.menu` contient directement une entrée `Item` de l'action `quitter`
@@ -967,11 +956,11 @@ Une source SHALL déclarer son genre par `_type_` : `File` ou `ModelImports`. Un
 - **THEN** la lecture échoue avec une erreur qui cite `file`
 
 ### Requirement: Libellé d'une source
-La clé `label` d'une source, si elle est déclarée, SHALL être une clé de libellé, rendue dans la langue courante comme le libellé d'une action (voir `labels`). Sans `label`, la source est nommée par son identifiant.
+La clé `label` d'une source, si elle est déclarée, SHALL être la clé d'un texte, rendu dans la langue courante comme le libellé d'une action (voir `labels`). Sans `label`, la source est nommée par son identifiant.
 
 #### Scenario: Libellé de la source de l'éditeur
 - **WHEN** le système lit `ortelia:design/app.json`
-- **THEN** la source `modele` a pour libellé `source.modele`
+- **THEN** la source `modele` a pour libellé `source-modele`
 
 ### Requirement: Source d'une action vérifiée
 La clé `source` d'une action de source MUST désigner une source `File` de `sources`. Sinon, la vérification échoue avec une erreur qui cite l'action et la source.
@@ -1247,3 +1236,59 @@ Une action `ToggleDesign` SHALL avoir pour seules clés facultatives `label` et 
 #### Scenario: Clé en trop
 - **WHEN** l'action `design` déclare `"source": "modele"`
 - **THEN** la lecture échoue avec une erreur qui cite `source`
+
+### Requirement: Enfants et direction d'un split
+Un split MUST avoir au moins deux enfants, et sa direction MUST être `horizontal` (enfants côte à côte, de gauche à droite) ou `vertical` (enfants l'un au-dessus de l'autre, de haut en bas). Sinon, la lecture échoue avec une erreur qui cite le split.
+
+#### Scenario: Split d'un seul enfant
+- **WHEN** le split `principal` n'a qu'un enfant
+- **THEN** la lecture échoue avec une erreur qui cite `principal` et `children`
+
+#### Scenario: Direction inconnue
+- **WHEN** un split déclare la direction `diagonal`
+- **THEN** la lecture échoue avec une erreur qui cite `diagonal`
+
+### Requirement: Poids d'une vue ou d'un split
+Le poids (`weight`) d'une vue ou d'un split, facultatif, MUST être un nombre fini strictement positif ; sinon, la lecture échoue avec une erreur qui cite cette vue ou ce split. Le poids du contenu de la fenêtre, qui n'est l'enfant d'aucun split, SHALL être sans effet.
+
+#### Scenario: Poids nul
+- **WHEN** la vue `proprietes`, enfant du split `principal`, déclare le poids 0
+- **THEN** la lecture échoue avec une erreur qui cite `proprietes` et `weight`
+
+#### Scenario: Poids absents
+- **WHEN** aucun des deux enfants d'un split ne déclare de poids, ou un seul en déclare un
+- **THEN** la lecture réussit
+
+#### Scenario: Ancienne liste de poids
+- **WHEN** le split `principal` déclare la clé `weights`
+- **THEN** la lecture échoue avec une erreur qui cite `weights`
+
+#### Scenario: Poids du contenu de la fenêtre
+- **WHEN** `window.content` est une vue de poids 20
+- **THEN** la lecture réussit, et la vue occupe toute la place du contenu
+
+### Requirement: Déclaration qui demande un modèle
+Sans `model`, une source, une présentation, un sélecteur, une action `Create` ou `Delete` qui cite une classe, et une vue dont le widget a des données (`data`) ou une classe (`class`) MUST faire échouer la vérification, avec une erreur par déclaration, qui la cite et dit que l'application ne déclare pas de modèle (`model`). La vérification SHALL s'arrêter à ces erreurs, sans leur ajouter celles des classes introuvables.
+
+#### Scenario: Source et présentation sans modèle
+- **WHEN** un `app.json` sans `model` déclare une source `personnes` et une présentation de la classe `Personne`
+- **THEN** la vérification échoue avec exactement deux erreurs, l'une qui cite `personnes` et `model`, l'autre `Personne` et `model`
+
+#### Scenario: Application vide
+- **WHEN** un `app.json` ne déclare que `formatVersion`, `id`, `name`, `languages` et `"window": {}`
+- **THEN** la vérification réussit, sans avertissement
+
+#### Scenario: Fenêtre sans données
+- **WHEN** un `app.json` sans `model` a pour contenu une vue de widget `Empty`, et déclare un titre et une barre de menus
+- **THEN** la vérification réussit
+
+### Requirement: Déclaration qui demande une racine
+Avec un modèle mais sans `model.root`, une source, un sélecteur dont la source part de la racine (`/` ou `/a/b`) et une vue dont le widget a des données (`data`) MUST faire échouer la vérification, avec une erreur par déclaration, qui la cite et dit que l'application ne déclare pas de classe racine (`model.root`).
+
+#### Scenario: Table sans racine
+- **WHEN** un `app.json` déclare le modèle de l'annuaire sans `model.root`, aucune source, et pour contenu la vue table `personnes` de données `/annuaire/personnes`
+- **THEN** la vérification échoue avec une seule erreur, qui cite `personnes` et `model.root`
+
+#### Scenario: Présentations sans racine
+- **WHEN** un `app.json` déclare le modèle de l'annuaire sans `model.root`, la présentation de `Personne`, et ni source, ni contenu de fenêtre
+- **THEN** la vérification réussit

@@ -224,7 +224,7 @@ Dans l'arbre de l'éditeur, une contrainte SHALL n'avoir aucun enfant. La prése
 
 #### Scenario: Formulaire d'une contrainte
 - **WHEN** dans cette copie, on sélectionne la contrainte `bornes` de `Feature`
-- **THEN** le formulaire montre, dans l'ordre, `Nom` de valeur `bornes`, `Sévérité` sans valeur, `Message` de valeur `contrainte.bornes`, puis `Condition`, dont la première ligne est `Ou`, et aucun champ `Propriété`
+- **THEN** le formulaire montre, dans l'ordre, `Nom` de valeur `bornes`, `Sévérité` sans valeur, `Message` de valeur `contrainte-bornes`, puis `Condition`, dont la première ligne est `Ou`, et aucun champ `Propriété`
 
 #### Scenario: Libellés d'une comparaison
 - **WHEN** dans cette copie, on prépare le libellé des conditions de `bornes` et de `cycleHeritage` (voir `object-labels`)

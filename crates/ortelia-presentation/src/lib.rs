@@ -75,7 +75,7 @@ pub use tree::{NodeView, TreeIntent, TreeRef, TreeView};
 use broker::Broker;
 use labels::LabelLookup;
 use language::Initial;
-use layout::ViewContent;
+use layout::{ViewContent, WindowLayout};
 use session::{
     ContainerSession, SessionFile, SourceSession, SplitSession, TreeSession, ViewSession,
     WindowSession,
@@ -404,7 +404,8 @@ pub enum MainContent<'a> {
     /// The layout of the window: its splits and views. The widget of a view is read by
     /// [`AppState::view`].
     Layout(&'a LayoutNode),
-    /// No application: only the dialog of the error.
+    /// An application that declares no content, whose window shows only its menu bar; or no
+    /// application, and only the dialog of the error.
     Nothing,
 }
 
@@ -564,7 +565,7 @@ pub struct AppState {
 struct OpenedApp {
     context: AppContext,
     /// The splits and views of the window, with the tables.
-    layout: LayoutNode,
+    layout: WindowLayout,
     /// The routes of the events between the widgets of the views.
     broker: Broker,
     /// The current language, one of `languages`.
@@ -623,13 +624,7 @@ impl OpenedApp {
         let text_language = TextLanguage::of(&initial.language);
         let mut lookup = LabelLookup::new(&app.labels, model, &initial.language);
         let problem_labels = problems::labels(catalog, text_language, &initial.language);
-        let layout = LayoutNode::build(
-            app,
-            &app.window.content,
-            model,
-            &mut lookup,
-            &problem_labels,
-        );
+        let layout = WindowLayout::build(app, model, &mut lookup, &problem_labels);
         let title = window_title(app, &mut lookup);
         let (actions, menu_bar) = actions::Action::all(app, &mut lookup);
         let menu_labels = menu::menu_labels(app, &mut lookup);
@@ -645,7 +640,6 @@ impl OpenedApp {
         // Built only if a view shows it.
         let shows_problems = app
             .window
-            .content
             .table_views()
             .iter()
             .any(|view| view.document == TableDocument::Problems);
@@ -1162,8 +1156,8 @@ impl AppState {
 
     /// What the window shows.
     pub fn content(&self) -> MainContent<'_> {
-        match &self.app {
-            Some(app) => MainContent::Layout(&app.layout),
+        match self.app.as_ref().and_then(|app| app.layout.root.as_ref()) {
+            Some(layout) => MainContent::Layout(layout),
             None => MainContent::Nothing,
         }
     }
@@ -1975,6 +1969,8 @@ mod condition_tests;
 #[cfg(test)]
 mod content_tests;
 #[cfg(test)]
+mod empty_tests;
+#[cfg(test)]
 mod error_message_tests;
 #[cfg(test)]
 mod feature_tests;
@@ -1990,6 +1986,8 @@ mod model_editor_tests;
 mod saving_tests;
 #[cfg(test)]
 mod session_tests;
+#[cfg(test)]
+mod shown_texts_tests;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]

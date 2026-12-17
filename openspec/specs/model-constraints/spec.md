@@ -10,8 +10,8 @@ Déclarer dans les classes d'un modèle les règles propres à ce modèle, écri
 Une contrainte d'une classe (`constraints`) SHALL avoir un nom (`name`, obligatoire), une condition (`condition`, obligatoire, une condition structurée polymorphe par `_type_`), une sévérité (`severity` : `ERROR`, `WARNING` ou `INFO` ; `ERROR` sans la clé) et une clé de message (`message`, facultative). La condition dit ce que doit respecter un objet valide. Une contrainte ne désigne pas de propriété : celles qu'elle concerne se déduisent de sa condition (voir « Propriétés d'une contrainte »).
 
 #### Scenario: Contrainte lue
-- **WHEN** la classe `Feature` d'un fichier de modèle déclare la contrainte `{ "name": "bornes", "message": "contrainte.bornes", "condition": { "_type_": "CompareAttributes", "path": "lowerBound", "op": "LE", "other": "upperBound" } }`
-- **THEN** le modèle compilé donne à `Feature` la contrainte `bornes`, de sévérité `ERROR`, de message `contrainte.bornes`
+- **WHEN** la classe `Feature` d'un fichier de modèle déclare la contrainte `{ "name": "bornes", "message": "contrainte-bornes", "condition": { "_type_": "CompareAttributes", "path": "lowerBound", "op": "LE", "other": "upperBound" } }`
+- **THEN** le modèle compilé donne à `Feature` la contrainte `bornes`, de sévérité `ERROR`, de message `contrainte-bornes`
 
 #### Scenario: Ancienne clé `expression`
 - **WHEN** une contrainte d'un fichier de modèle a une clé `expression`
@@ -70,10 +70,10 @@ Une contrainte dont la condition est fausse sur un objet SHALL donner un seul pr
 - **THEN** la validation ne donne aucun problème `bornes` pour elle
 
 ### Requirement: Message d'une contrainte
-Le message d'un problème de contrainte SHALL être le libellé de sa clé `message` dans la langue courante. Cette clé est libre et ne désigne rien du modèle. S'il n'y a pas de libellé, le message est `#clé#`. Une contrainte sans `message` SHALL avoir pour message un texte d'Ortelia qui dit que la contrainte, citée par son nom, n'est pas respectée.
+Le message d'un problème de contrainte SHALL être le libellé de sa clé `message` dans la langue courante. Cette clé désigne un texte de `app.json` (voir `labels`), jamais un élément du modèle. S'il n'y a pas de libellé, le message est `#clé#`. Une contrainte sans `message` SHALL avoir pour message un texte d'Ortelia qui dit que la contrainte, citée par son nom, n'est pas respectée.
 
 #### Scenario: Message traduit
-- **WHEN** la contrainte `bornes` a pour message `contrainte.bornes`, de libellé `La borne inférieure dépasse la borne supérieure.` en français et `The lower bound exceeds the upper bound.` en anglais, et qu'elle n'est pas respectée
+- **WHEN** la contrainte `bornes` a pour message `contrainte-bornes`, de libellé `La borne inférieure dépasse la borne supérieure.` en français et `The lower bound exceeds the upper bound.` en anglais, et qu'elle n'est pas respectée
 - **THEN** le problème est rendu avec le premier texte en français, puis avec le second après le passage à `en`, sans nouvelle validation
 
 #### Scenario: Sans message

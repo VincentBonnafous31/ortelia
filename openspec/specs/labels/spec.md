@@ -7,44 +7,25 @@ Donner aux éléments affichés d'une application (classes, attributs, littérau
 ## Requirements
 
 ### Requirement: Déclaration des libellés
-`app.json` SHALL déclarer ses langues dans `languages`, une liste non vide de codes de langue, et ses libellés dans `labels`, une liste optionnelle de groupes, un par langue, chacun avec sa langue (`lang`) et ses entrées (`entries`), des paires `key` / `text`.
+`app.json` SHALL déclarer ses langues dans `languages`, une liste non vide d'objets de clé `code`, un code de langue, et ses libellés dans `labels`, une liste optionnelle d'objets polymorphes dont `_type_` vaut `ElementLabel` (le libellé d'un élément du modèle) ou `TextLabel` (un texte désigné par une clé). Chaque libellé SHALL avoir ses textes dans `texts`, une liste de paires `lang` / `text`, une par langue au plus.
 
 #### Scenario: Libellés de l'annuaire
 - **WHEN** on lit `examples/annuaire/app.json`
-- **THEN** les langues sont `fr` puis `en`, et la clé `Personne.nom` a pour texte `Nom` en français et `Last name` en anglais
+- **THEN** les langues sont `fr` puis `en`, et le libellé de l'élément `Personne.nom` a pour texte `Nom` en français et `Last name` en anglais
 
-### Requirement: Forme des clés
-Une clé SHALL désigner une classe (`Personne`), un attribut d'une classe (`Personne.nom`) ou un littéral d'un énuméré (`SituationFamiliale.MARIE`). Le nom de la classe ou de l'énuméré se résout par la règle des noms qualifiés (voir `qualified-names`) : `rh.Personne` et `rh.Personne.nom` désignent la classe `Personne` du package `rh` et son attribut. Une clé citée par un formulaire, comme titre de groupe, texte fixe ou libellé d'un champ, citée comme titre de la fenêtre, comme libellé d'une action ou comme libellé d'un menu, SHALL pouvoir être libre, sans rien désigner du modèle (`Personne.identite`, `annuaire.titre`, `action.ajouter-personne`, `menu.fichier`).
+#### Scenario: Genre inconnu
+- **WHEN** un libellé déclare `"_type_": "Label"`
+- **THEN** la lecture échoue avec une erreur qui cite `Label`
 
-#### Scenario: Libellé d'un littéral
-- **WHEN** le groupe `fr` contient la clé `SituationFamiliale.MARIE` de texte `Marié(e)`
-- **THEN** le libellé français du littéral `MARIE` est `Marié(e)`
-
-#### Scenario: Clé libre d'un formulaire
-- **WHEN** le groupe `fr` contient la clé `Personne.identite` de texte `Identité`, citée comme titre d'un groupe du formulaire de `Personne`
-- **THEN** le titre français de ce groupe est `Identité`
-
-#### Scenario: Clé libre du titre de la fenêtre
-- **WHEN** le groupe `en` contient la clé `annuaire.titre` de texte `Directory`, citée comme titre de la fenêtre
-- **THEN** le titre anglais de la fenêtre est `Directory`
-
-#### Scenario: Clé libre d'une action
-- **WHEN** le groupe `en` contient la clé `action.ajouter-personne` de texte `Add a person`, citée comme libellé de l'action `ajouter-personne`
-- **THEN** le libellé anglais de l'action, dans le bandeau et le menu contextuel, est `Add a person`
-
-#### Scenario: Clé libre d'un menu
-- **WHEN** le groupe `en` de l'éditeur de modèles contient la clé `menu.fichier` de texte `File`, citée comme libellé d'un menu de la barre
-- **THEN** le menu a pour texte anglais `File`
-
-#### Scenario: Clé qualifiée
-- **WHEN** le modèle a les classes `annuaire.Personne` et `rh.Personne`, et que le groupe `fr` contient les clés `rh.Personne` de texte `Salarié` et `rh.Personne.nom` de texte `Nom du salarié`
-- **THEN** le libellé français de la classe `Personne` du package `rh` est `Salarié`, et celui de son attribut `nom` est `Nom du salarié`
+#### Scenario: Ancienne forme
+- **WHEN** `labels` contient un groupe `{ "lang": "fr", "entries": [] }`
+- **THEN** la lecture échoue avec une erreur qui cite `_type_`
 
 ### Requirement: Langue courante
 Les libellés SHALL être cherchés dans la langue courante de l'application (voir `ui-language`), et dans elle seule.
 
 #### Scenario: Première langue
-- **WHEN** `languages` vaut `["fr", "en"]`, et que l'annuaire est ouvert sans état de session
+- **WHEN** l'application déclare les langues `fr` puis `en`, et que l'annuaire est ouvert sans état de session
 - **THEN** l'en-tête de la colonne `nom` est `Nom`
 
 #### Scenario: Langue choisie
@@ -52,25 +33,25 @@ Les libellés SHALL être cherchés dans la langue courante de l'application (vo
 - **THEN** l'en-tête de la colonne `nom` est `Last name`
 
 ### Requirement: Libellé d'un attribut hérité
-Pour un attribut affiché avec une classe, le libellé SHALL être cherché d'abord sous la clé de cette classe, puis sous celles de ses classes mères, en remontant jusqu'à la classe qui déclare l'attribut.
+Pour un attribut affiché avec une classe, le libellé SHALL être cherché d'abord parmi ceux qui nomment l'attribut pour cette classe (clé `class` d'un `ElementLabel`), puis pour ses classes mères, en remontant jusqu'à la classe qui déclare l'attribut, dont le libellé est celui de l'élément sans `class`. Une référence SHALL suivre la même règle.
 
 #### Scenario: Sous-classe qui renomme
-- **WHEN** `Employe` hérite de `Personne`, que `Personne.nom` a pour texte `Nom` et `Employe.nom` pour texte `Nom d'usage`
+- **WHEN** `Employe` hérite de `Personne`, que le libellé de l'élément `Personne.nom` a pour texte `Nom`, et qu'un second libellé du même élément, de `class` `Employe`, a pour texte `Nom d'usage`
 - **THEN** la colonne `nom` d'une table d'employés a pour en-tête `Nom d'usage`, et celle d'une table de personnes `Nom`
 
 #### Scenario: Libellé de la classe mère
-- **WHEN** `Employe` hérite de `Personne`, et seul `Personne.nom` a un libellé
+- **WHEN** `Employe` hérite de `Personne`, et l'élément `Personne.nom` n'a qu'un libellé, sans `class`
 - **THEN** la colonne `nom` d'une table d'employés a pour en-tête ce libellé
 
 ### Requirement: Libellé manquant visible
-Si aucun libellé n'est trouvé dans la langue courante, l'élément SHALL s'afficher sous la forme `#clé#`, avec la clé de la classe affichée, même si l'autre langue a un libellé.
+Si aucun libellé n'est trouvé dans la langue courante, l'élément SHALL s'afficher sous la forme `#clé#`, où la clé est celle du texte, ou le nom de l'élément avec la classe affichée (`Personne.prenom`), même si l'autre langue a un libellé.
 
 #### Scenario: Aucun libellé
-- **WHEN** aucun groupe ne contient de clé pour l'attribut `prenom`
+- **WHEN** aucun libellé ne désigne l'attribut `prenom` de `Personne`
 - **THEN** l'en-tête de la colonne est `#Personne.prenom#`
 
 #### Scenario: Libellé dans l'autre langue seulement
-- **WHEN** la langue courante est `fr`, et seul le groupe `en` contient `Personne.prenom`
+- **WHEN** la langue courante est `fr`, et le libellé de `Personne.prenom` n'a qu'un texte anglais
 - **THEN** l'en-tête de la colonne est `#Personne.prenom#`
 
 ### Requirement: Avertissement des libellés manquants
@@ -81,81 +62,47 @@ Au lancement, chaque élément que la vue affichera sans libellé dans la langue
 - **THEN** il y a exactement deux avertissements de libellé manquant, qui citent ces deux clés et `fr`, même après plusieurs images
 
 #### Scenario: Titre de groupe manquant
-- **WHEN** l'annuaire est ouvert, et que la clé `Personne.identite` manque en français
-- **THEN** il y a un avertissement de libellé manquant qui cite `Personne.identite` et `fr`, et le groupe a pour titre `#Personne.identite#`
+- **WHEN** l'annuaire est ouvert, et que la clé `personne-identite` manque en français
+- **THEN** il y a un avertissement de libellé manquant qui cite `personne-identite` et `fr`, et le groupe a pour titre `#personne-identite#`
 
 #### Scenario: Libellé manquant dans la table et le formulaire
 - **WHEN** l'annuaire est ouvert, et que la clé `Personne.nom`, montrée par la table et par le formulaire, manque en français
 - **THEN** il y a un seul avertissement de libellé manquant pour `Personne.nom`
 
 #### Scenario: Titre de la fenêtre manquant
-- **WHEN** l'annuaire est ouvert, et que la clé `annuaire.titre` manque en français
-- **THEN** le titre de la fenêtre est `#annuaire.titre#`, avec un avertissement qui cite `annuaire.titre` et `fr`
+- **WHEN** l'annuaire est ouvert, et que la clé `annuaire-titre` manque en français
+- **THEN** le titre de la fenêtre est `#annuaire-titre#`, avec un avertissement qui cite `annuaire-titre` et `fr`
 
 #### Scenario: Libellé d'une action manquant
-- **WHEN** l'annuaire est ouvert, et que la clé `action.supprimer-personne`, libellé d'une action proposée par la table et l'arbre, manque en français
-- **THEN** il y a un seul avertissement de libellé manquant pour `action.supprimer-personne`, et le bouton du bandeau a pour texte `#action.supprimer-personne#`
+- **WHEN** l'annuaire est ouvert, et que la clé `action-supprimer-personne`, libellé d'une action proposée par la table et l'arbre, manque en français
+- **THEN** il y a un seul avertissement de libellé manquant pour `action-supprimer-personne`, et le bouton du bandeau a pour texte `#action-supprimer-personne#`
 
 #### Scenario: Libellé d'un menu manquant
-- **WHEN** l'éditeur de modèles est ouvert, et que la clé `menu.fichier` manque en français
-- **THEN** il y a un avertissement de libellé manquant qui cite `menu.fichier` et `fr`, et le premier menu de la barre a pour texte `#menu.fichier#`
+- **WHEN** l'éditeur de modèles est ouvert, et que la clé `menu-fichier` manque en français
+- **THEN** il y a un avertissement de libellé manquant qui cite `menu-fichier` et `fr`, et le premier menu de la barre a pour texte `#menu-fichier#`
 
-### Requirement: Clé qui ne désigne rien
-Au lancement, une clé de `labels` qui ne désigne aucune classe, aucun attribut, aucune référence ni aucun littéral du modèle, qu'aucun formulaire ne cite, qui n'est pas le titre de la fenêtre, qui n'est le libellé d'aucune action, d'aucun menu ni d'aucune source, qui n'est le gabarit d'aucun libellé, qui n'est le texte d'aucune valeur décrite et qui n'est le message d'aucune contrainte du modèle, SHALL produire un avertissement qui cite la clé et la langue, sans empêcher l'ouverture.
-
-#### Scenario: Faute de frappe
-- **WHEN** le groupe `fr` contient la clé `Personne.nmo`
-- **THEN** l'application s'ouvre, avec un avertissement qui cite `Personne.nmo` et `fr`
-
-#### Scenario: Clé citée par un formulaire
-- **WHEN** le groupe `fr` contient la clé `Personne.identite`, citée comme titre d'un groupe d'un formulaire
-- **THEN** l'application s'ouvre sans avertissement pour `Personne.identite`
-
-#### Scenario: Clé du titre de la fenêtre
-- **WHEN** le groupe `fr` contient la clé `annuaire.titre`, citée comme titre de la fenêtre
-- **THEN** l'application s'ouvre sans avertissement pour `annuaire.titre`
-
-#### Scenario: Clé du libellé d'une action
-- **WHEN** le groupe `fr` contient la clé `action.ajouter-personne`, libellé de l'action `ajouter-personne`
-- **THEN** l'application s'ouvre sans avertissement pour `action.ajouter-personne`
-
-#### Scenario: Clé d'un gabarit et clé du texte d'une valeur
-- **WHEN** le groupe `fr` contient la clé `libelle.personne`, gabarit du libellé de `Personne`, et la clé `enfants.aucun`, texte d'une valeur du descripteur de `nombre_enfants`
-- **THEN** l'application s'ouvre sans avertissement pour `libelle.personne` ni pour `enfants.aucun`
-
-#### Scenario: Clé du message d'une contrainte
-- **WHEN** le groupe `fr` contient la clé `contrainte.bornes`, message de la contrainte `bornes` du modèle
-- **THEN** l'application s'ouvre sans avertissement pour `contrainte.bornes`
-
-#### Scenario: Clé du libellé d'un menu
-- **WHEN** le groupe `fr` de l'éditeur de modèles contient la clé `menu.nouveau`, libellé du sous-menu `Nouveau` du menu contextuel de l'arbre
-- **THEN** l'application s'ouvre sans avertissement pour `menu.nouveau`
-
-#### Scenario: Clé citée par une source
-- **WHEN** le groupe `fr` de l'éditeur de modèles contient la clé `source.modele`, libellé de la source `modele`
-- **THEN** cette clé ne produit aucun avertissement
-
-#### Scenario: Clé d'un champ de contenu
-- **WHEN** le groupe `fr` de l'éditeur de modèles contient la clé `Constraint.condition`, libellé du champ de contenu `Condition` du formulaire d'une contrainte
-- **THEN** cette clé ne produit aucun avertissement
-
-### Requirement: Clé en double
-Une clé présente deux fois dans le groupe d'une même langue MUST empêcher l'ouverture, avec une erreur qui cite la clé et la langue.
+### Requirement: Libellé en double
+Un `ElementLabel` du même élément et de la même `class` qu'un libellé précédent SHALL être ignoré, avec un avertissement qui cite l'élément : le premier libellé est gardé. Deux `TextLabel` de même clé MUST empêcher l'ouverture, avec une erreur qui cite la clé. Deux textes de la même langue dans un libellé MUST empêcher l'ouverture, avec une erreur qui cite l'élément ou la clé, et la langue.
 
 #### Scenario: Doublon
-- **WHEN** le groupe `fr` contient deux fois la clé `Personne.nom`
+- **WHEN** deux libellés désignent l'élément `Personne.nom`, sans `class`
+- **THEN** l'application s'ouvre avec un avertissement qui cite `Personne.nom`, et l'attribut a les textes du premier libellé
+
+#### Scenario: Même élément sous deux noms
+- **WHEN** un libellé désigne l'élément `Personne.nom`, et un autre `annuaire.Personne.nom`, le même attribut
+- **THEN** l'application s'ouvre avec un avertissement qui cite `annuaire.Personne.nom`, et l'attribut a les textes du premier libellé
+
+#### Scenario: Doublon né d'un changement du modèle
+- **WHEN** un libellé désigne `rh.Personne` et un autre `Personne`, ambigu avec `annuaire.Personne`, puis que la classe `annuaire.Personne` est supprimée
+- **THEN** l'application s'ouvre, `rh.Personne` garde le texte du premier libellé, et un avertissement cite `Personne`
+
+#### Scenario: Deux textes de même clé
+- **WHEN** deux `TextLabel` ont la clé `annuaire-titre`
+- **THEN** l'ouverture échoue avec une erreur qui cite `annuaire-titre`
+
+#### Scenario: Langue répétée dans un libellé
+- **WHEN** le libellé de `Personne.nom` a deux textes de langue `fr`
 - **THEN** l'ouverture échoue avec une erreur qui cite `Personne.nom` et `fr`
-
-### Requirement: Langue non déclarée
-Un groupe de libellés dont la langue n'est pas dans `languages`, ou deux groupes de la même langue, MUST empêcher l'ouverture, avec une erreur qui cite la langue.
-
-#### Scenario: Langue absente de la liste
-- **WHEN** `languages` vaut `["fr", "en"]` et qu'un groupe a pour langue `de`
-- **THEN** l'ouverture échoue avec une erreur qui cite `de`
-
-#### Scenario: Deux groupes pour une langue
-- **WHEN** deux groupes ont pour langue `fr`
-- **THEN** l'ouverture échoue avec une erreur qui cite `fr`
 
 ### Requirement: Libellés manquants recalculés au changement de langue
 À chaque changement de langue, les avertissements de libellé manquant SHALL être ceux de la nouvelle langue, selon les règles de l'avertissement des libellés manquants, et SHALL remplacer ceux de la langue précédente. Chaque libellé manquant de la nouvelle langue SHALL être journalisé au niveau `WARN`, une fois par clé et par changement.
@@ -184,62 +131,156 @@ Au lancement, pour chaque arbre affiché, le libellé de chaque classe concrète
 - **THEN** il y a un avertissement de libellé manquant qui cite `SituationFamiliale.VEUF` et `fr`
 
 ### Requirement: Clés libres des gabarits et des valeurs
-Une clé citée comme gabarit du libellé d'une présentation, ou comme texte d'une valeur d'un descripteur, SHALL pouvoir être libre, sans rien désigner du modèle (`libelle.package`, `borne.illimitee`).
+Le gabarit du libellé d'une présentation et le texte d'une valeur d'un descripteur SHALL être désignés par la clé d'un texte (`libelle-package`, `borne-illimitee`).
 
 #### Scenario: Clé libre d'un gabarit
-- **WHEN** le groupe `fr` contient la clé `libelle.personne` de texte `{prenom} {nom}`, citée comme gabarit du libellé de `Personne`
+- **WHEN** le texte français de clé `libelle-personne` est `{prenom} {nom}`, cité comme gabarit du libellé de `Personne`
 - **THEN** le libellé français de `Dupont` est `Marie Dupont`
 
 #### Scenario: Clé libre du texte d'une valeur
-- **WHEN** le groupe `fr` contient la clé `enfants.aucun` de texte `Aucun`, citée comme texte de la valeur `0` du descripteur de `nombre_enfants`
+- **WHEN** le texte français de clé `enfants-aucun` est `Aucun`, cité comme texte de la valeur `0` du descripteur de `nombre_enfants`
 - **THEN** la cellule `nombre_enfants` de `Martin`, qui a 0 enfant, affiche `Aucun`
 
 ### Requirement: Texte manquant d'une valeur décrite
 Au lancement, le texte d'une valeur décrite d'un attribut que montre une colonne ou un champ affiché SHALL produire un avertissement de libellé manquant s'il manque dans la langue courante, avec les mêmes règles que les autres libellés manquants : une fois par clé, journalisé au niveau `WARN`, recalculé au changement de langue, et montré `#clé#`.
 
 #### Scenario: Texte d'une valeur manquant
-- **WHEN** l'annuaire est ouvert, que le descripteur de `nombre_enfants`, montré par la table et le formulaire, cite la valeur `0` par la clé `enfants.aucun`, et que cette clé manque en français
-- **THEN** il y a un seul avertissement de libellé manquant pour `enfants.aucun`, et la cellule `nombre_enfants` de `Martin` affiche `#enfants.aucun#`
+- **WHEN** l'annuaire est ouvert, que le descripteur de `nombre_enfants`, montré par la table et le formulaire, cite la valeur `0` par la clé `enfants-aucun`, et que cette clé manque en français
+- **THEN** il y a un seul avertissement de libellé manquant pour `enfants-aucun`, et la cellule `nombre_enfants` de `Martin` affiche `#enfants-aucun#`
 
 ### Requirement: Libellés manquants des gabarits d'un arbre
 Au lancement, pour chaque arbre affiché, la clé du gabarit du libellé de chaque classe dont l'arbre peut montrer des objets, le libellé de chaque littéral d'un attribut énuméré cité par ce gabarit, et le texte de chaque valeur décrite d'un attribut cité par un libellé de ces classes, SHALL produire un avertissement de libellé manquant s'il manque dans la langue courante, avec les mêmes règles que les autres libellés manquants.
 
 #### Scenario: Gabarit manquant
-- **WHEN** le libellé de `Personne` est le gabarit `libelle.personne`, que l'annuaire a une vue arbre, et que la clé `libelle.personne` manque en français
-- **THEN** il y a un avertissement de libellé manquant qui cite `libelle.personne` et `fr`
+- **WHEN** le libellé de `Personne` est le gabarit `libelle-personne`, que l'annuaire a une vue arbre, et que la clé `libelle-personne` manque en français
+- **THEN** il y a un avertissement de libellé manquant qui cite `libelle-personne` et `fr`
 
 #### Scenario: Littéral d'un attribut de gabarit
 - **WHEN** le libellé de `Personne` est un gabarit qui cite `situation`, qu'aucune table ni aucun formulaire ne montre la situation, que l'annuaire a une vue arbre, et que la clé `SituationFamiliale.VEUF` manque en français
 - **THEN** il y a un avertissement de libellé manquant qui cite `SituationFamiliale.VEUF` et `fr`
 
 #### Scenario: Texte d'une valeur d'un libellé
-- **WHEN** le libellé de `Personne` est `nombre_enfants`, décrit avec la valeur `0` par la clé `enfants.aucun`, qu'aucune table ni aucun formulaire ne montre `nombre_enfants`, que l'annuaire a une vue arbre, et que la clé `enfants.aucun` manque en français
-- **THEN** il y a un avertissement de libellé manquant qui cite `enfants.aucun` et `fr`
+- **WHEN** le libellé de `Personne` est `nombre_enfants`, décrit avec la valeur `0` par la clé `enfants-aucun`, qu'aucune table ni aucun formulaire ne montre `nombre_enfants`, que l'annuaire a une vue arbre, et que la clé `enfants-aucun` manque en français
+- **THEN** il y a un avertissement de libellé manquant qui cite `enfants-aucun` et `fr`
 
 ### Requirement: Clé libre du message d'une contrainte
-Une clé citée comme message d'une contrainte d'un fichier de modèle SHALL pouvoir être libre, sans rien désigner du modèle (`contrainte.bornes`).
+Le message d'une contrainte d'un fichier de modèle SHALL être désigné par la clé d'un texte de `app.json` (`contrainte-bornes`).
 
 #### Scenario: Message en anglais
-- **WHEN** le groupe `en` de `ortelia:design/app.json` contient la clé `contrainte.bornes` de texte `The lower bound exceeds the upper bound.`, citée comme message de la contrainte `bornes` du métamodèle
+- **WHEN** dans `ortelia:design/app.json`, le texte anglais de clé `contrainte-bornes` est `The lower bound exceeds the upper bound.`, cité comme message de la contrainte `bornes` du métamodèle
 - **THEN** le message anglais d'un problème `bornes` est `The lower bound exceeds the upper bound.`
 
 ### Requirement: Libellé manquant du message d'une contrainte
 Au lancement, le message de chaque contrainte du modèle SHALL produire un avertissement de libellé manquant s'il manque dans la langue courante, qu'un objet viole la contrainte ou non, avec les mêmes règles que les autres libellés manquants : une fois par clé, journalisé au niveau `WARN`, recalculé au changement de langue, et montré `#clé#`.
 
 #### Scenario: Message d'une contrainte manquant
-- **WHEN** l'éditeur de modèles est ouvert, et que la clé `contrainte.bornes`, message de la contrainte `bornes` du métamodèle, manque en français
-- **THEN** il y a un avertissement de libellé manquant qui cite `contrainte.bornes` et `fr`, et le message d'un problème `bornes` est `#contrainte.bornes#`
+- **WHEN** l'éditeur de modèles est ouvert, et que la clé `contrainte-bornes`, message de la contrainte `bornes` du métamodèle, manque en français
+- **THEN** il y a un avertissement de libellé manquant qui cite `contrainte-bornes` et `fr`, et le message d'un problème `bornes` est `#contrainte-bornes#`
 
 ### Requirement: Libellé manquant d'une source
 Le libellé d'une source absent de la langue courante SHALL produire l'avertissement de libellé manquant, et la source SHALL être nommée par `#clé#` dans les boîtes.
 
 #### Scenario: Libellé de la source manquant
-- **WHEN** l'éditeur d'essai, dont la clé `source.modele` manque en français, est modifié, puis qu'on choisit Nouveau modèle
-- **THEN** il y a un avertissement de libellé manquant qui cite `source.modele` et `fr`, et la boîte nomme la source `#source.modele#`
+- **WHEN** l'éditeur d'essai, dont la clé `source-modele` manque en français, est modifié, puis qu'on choisit Nouveau modèle
+- **THEN** il y a un avertissement de libellé manquant qui cite `source-modele` et `fr`, et la boîte nomme la source `#source-modele#`
 
-### Requirement: Clé ambiguë
-Au lancement, une clé de `labels` dont le nom de classe ou d'énuméré est ambigu SHALL produire un avertissement qui cite la clé, la langue et les noms complets qui conviennent, sans empêcher l'ouverture. Une clé ambiguë ne donne de libellé à aucun objet.
+### Requirement: Langue d'un texte non déclarée
+Un texte dont la langue n'est pas dans `languages` MUST empêcher l'ouverture, avec une seule erreur par langue, qui cite cette langue et le premier libellé qui l'utilise.
 
-#### Scenario: Clé d'une classe homonyme
-- **WHEN** le modèle a les classes `annuaire.Personne` et `rh.Personne`, et que le groupe `fr` contient la clé `Personne.nom`
-- **THEN** l'application s'ouvre, avec un avertissement qui cite `Personne.nom`, `fr`, `annuaire.Personne` et `rh.Personne`
+#### Scenario: Langue absente de la liste
+- **WHEN** l'application déclare les langues `fr` et `en`, et que le libellé de `Personne.nom` a un texte de langue `de`
+- **THEN** l'ouverture échoue avec une erreur qui cite `Personne.nom` et `de`
+
+#### Scenario: Même langue dans plusieurs libellés
+- **WHEN** dans une copie de l'annuaire, dont chaque libellé a un texte anglais, `languages` ne déclare plus `en`
+- **THEN** l'ouverture échoue avec une seule erreur de langue, qui cite `en`
+
+### Requirement: Libellé d'un élément du modèle
+L'`element` d'un `ElementLabel` SHALL désigner une classe (`Personne`), un attribut ou une référence (`Personne.nom`), ou un littéral d'un énuméré (`SituationFamiliale.MARIE`), par la règle des noms qualifiés (voir `qualified-names`) appliquée à ces éléments. Sa clé facultative `class` SHALL désigner la sous-classe pour laquelle vaut le libellé d'une propriété héritée.
+
+#### Scenario: Libellé d'un littéral
+- **WHEN** le libellé de l'élément `SituationFamiliale.MARIE` a pour texte français `Marié(e)`
+- **THEN** le libellé français du littéral `MARIE` est `Marié(e)`
+
+#### Scenario: Nom qualifié
+- **WHEN** le modèle a les classes `annuaire.Personne` et `rh.Personne`, et que les éléments `rh.Personne` et `rh.Personne.nom` ont pour textes français `Salarié` et `Nom du salarié`
+- **THEN** le libellé français de la classe `Personne` du package `rh` est `Salarié`, et celui de son attribut `nom` est `Nom du salarié`
+
+#### Scenario: Libellé d'une référence
+- **WHEN** l'application de design est ouverte en français
+- **THEN** le libellé du champ `superClass` d'une classe est celui de l'élément `Class.superClass`, et celui du champ de contenu `condition` d'une contrainte celui de `Constraint.condition`
+
+### Requirement: Texte désigné par une clé
+La `key` d'un `TextLabel` SHALL désigner son texte partout où `app.json` ou un modèle cite un texte : titre de la fenêtre, libellé d'une action, d'un menu, d'une source ou d'un champ, titre d'un groupe, texte fixe, gabarit d'un libellé, texte d'une valeur décrite, message d'une contrainte. Une clé citée SHALL NOT désigner un élément du modèle.
+
+#### Scenario: Titre d'un groupe de formulaire
+- **WHEN** le texte français de clé `personne-identite` est `Identité`, cité comme titre d'un groupe du formulaire de `Personne`
+- **THEN** le titre français de ce groupe est `Identité`
+
+#### Scenario: Titre de la fenêtre
+- **WHEN** le texte anglais de clé `annuaire-titre` est `Directory`, cité comme titre de la fenêtre
+- **THEN** le titre anglais de la fenêtre est `Directory`
+
+#### Scenario: Libellé d'une action
+- **WHEN** le texte anglais de clé `action-ajouter-personne` est `Add a person`, cité comme libellé de l'action `ajouter-personne`
+- **THEN** le libellé anglais de l'action, dans le bandeau et le menu contextuel, est `Add a person`
+
+#### Scenario: Libellé d'un menu
+- **WHEN** dans l'application de design, le texte anglais de clé `menu-fichier` est `File`, cité comme libellé d'un menu de la barre
+- **THEN** le menu a pour texte anglais `File`
+
+#### Scenario: Élément cité comme un texte
+- **WHEN** un groupe de formulaire a pour titre la clé `Personne`, qu'aucun `TextLabel` ne porte, alors que la classe `Personne` a un libellé
+- **THEN** le groupe a pour titre `#Personne#`, avec un avertissement de libellé manquant
+
+### Requirement: Point refusé dans la clé d'un texte
+La `key` d'un `TextLabel` MUST NOT être vide ni contenir un point, le séparateur des noms qualifiés. Sinon, l'ouverture échoue avec une erreur qui cite la clé.
+
+#### Scenario: Clé avec un point
+- **WHEN** un `TextLabel` a la clé `menu.fichier`
+- **THEN** l'ouverture échoue avec une erreur qui cite `menu.fichier`
+
+#### Scenario: Clé avec un tiret
+- **WHEN** un `TextLabel` a la clé `menu-fichier`
+- **THEN** cette clé est acceptée
+
+### Requirement: Libellé d'élément qui ne désigne rien
+Au lancement, un `ElementLabel` dont l'`element` ne désigne aucun élément du modèle, ou dont la `class` est inconnue ou n'a pas la propriété désignée, SHALL produire un seul avertissement, qui cite l'élément et, si elle est déclarée, la classe, sans empêcher l'ouverture. Ce libellé ne nomme rien.
+
+#### Scenario: Faute de frappe
+- **WHEN** un libellé désigne l'élément `Personne.nmo`, avec un texte dans chaque langue
+- **THEN** l'application s'ouvre, avec un seul avertissement, qui cite `Personne.nmo`
+
+#### Scenario: Attribut hérité nommé par la sous-classe
+- **WHEN** `Employe` hérite de `Personne`, qui déclare `nom`, et qu'un libellé désigne l'élément `Employe.nom`
+- **THEN** l'application s'ouvre, avec un avertissement qui cite `Employe.nom`
+
+#### Scenario: Classe étrangère à la propriété
+- **WHEN** un libellé désigne l'élément `Personne.nom` pour la `class` `Annuaire`
+- **THEN** l'application s'ouvre, avec un avertissement qui cite `Personne.nom` et `Annuaire`
+
+#### Scenario: Champ de contenu
+- **WHEN** l'application de design est ouverte, dont un libellé désigne `Constraint.condition`
+- **THEN** ce libellé ne produit aucun avertissement
+
+### Requirement: Libellé d'élément ambigu
+Au lancement, un `ElementLabel` dont l'`element` ou la `class` est un nom ambigu SHALL produire un avertissement qui cite ce nom et les noms complets qui conviennent, sans empêcher l'ouverture. Ce libellé ne nomme rien.
+
+#### Scenario: Classe homonyme
+- **WHEN** le modèle a les classes `annuaire.Personne` et `rh.Personne`, qui déclarent chacune `nom`, et qu'un libellé désigne l'élément `Personne.nom`
+- **THEN** l'application s'ouvre, avec un avertissement qui cite `Personne.nom`, `annuaire.Personne.nom` et `rh.Personne.nom`
+
+### Requirement: Texte que rien ne cite
+Au lancement, un `TextLabel` que ni `app.json` ni une contrainte du modèle ne cite SHALL produire un seul avertissement, qui cite sa clé, sans empêcher l'ouverture.
+
+#### Scenario: Texte sans usage
+- **WHEN** dans une copie de l'annuaire, un `TextLabel` a la clé `annuaire-ttire`, avec un texte dans chaque langue
+- **THEN** l'application s'ouvre, avec un seul avertissement, qui cite `annuaire-ttire`
+
+#### Scenario: Textes cités
+- **WHEN** l'annuaire et l'application de design sont ouverts, dont les textes sont cités par un titre de fenêtre, des groupes, des actions, des menus, des sources, des gabarits, des valeurs décrites et des contraintes
+- **THEN** aucun de ces textes ne produit d'avertissement
+
+#### Scenario: Texte cité par un jeu de présentations
+- **WHEN** une clé n'est citée que par le gabarit d'une présentation d'un jeu nommé
+- **THEN** son texte ne produit aucun avertissement

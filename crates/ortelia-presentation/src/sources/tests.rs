@@ -118,7 +118,7 @@ fn add_to_menu_bar(app: &mut Json, action: Json) {
             .push(item),
         None => {
             app["window"]["menu"] =
-                json!([{ "_type_": "Menu", "label": "menu.fichier", "entries": [item] }]);
+                json!([{ "_type_": "Menu", "label": "menu-fichier", "entries": [item] }]);
         }
     }
 }
@@ -507,7 +507,7 @@ fn reload_from_the_menu_of_the_table() {
 /// `data/stations.json`, and `zones`, without file.
 fn network() -> TempDir {
     let model = crate::test_support::example("reseau-meteo/reseau.model.json");
-    let app = r#"{ "formatVersion": "0.26", "id": "test", "name": "Test", "languages": ["fr"],
+    let app = r#"{ "formatVersion": "0.27", "id": "test", "name": "Test", "languages": [{ "code": "fr" }],
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "sources": [
             { "_type_": "File", "id": "stations", "format": "json", "file": "data/stations.json",
@@ -642,7 +642,7 @@ fn new_model_at_the_closing() {
 #[test]
 fn save_as_without_label() {
     let dir = directory_edited(|app| {
-        app["languages"] = json!(["fr", "en"]);
+        app["languages"] = json!([{ "code": "fr" }, { "code": "en" }]);
         add_to_menu_bar(
             app,
             json!({ "_type_": "SaveSourceAs", "id": "sous", "source": "personnes" }),
@@ -676,13 +676,13 @@ fn source_without_label_in_english() {
 #[test]
 fn missing_label_of_the_source() {
     let dir = test_editor_copy();
-    let path = edit_editor(&dir, |app| remove_labels(app, "fr", &["source.modele"]));
+    let path = edit_editor(&dir, |app| remove_labels(app, "fr", &["source-modele"]));
     let mut state = open_editor_at(&path);
     assert!(
         state
             .warnings
             .iter()
-            .any(|w| w.contains("source.modele") && w.contains("fr")),
+            .any(|w| w.contains("source-modele") && w.contains("fr")),
         "{:?}",
         state.warnings
     );
@@ -690,7 +690,7 @@ fn missing_label_of_the_source() {
     act(&mut state, "nouveau-modele");
     assert_eq!(
         dialog(&state).1,
-        ["La source « #source.modele# » a des modifications non enregistrées."]
+        ["La source « #source-modele# » a des modifications non enregistrées."]
     );
 }
 

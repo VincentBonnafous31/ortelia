@@ -22,7 +22,7 @@ use std::sync::{Arc, OnceLock};
 use crate::condition::{CheckedCondition, ConditionError};
 use crate::json_error::JsonError;
 use crate::message::{ToUserMessage, UserMessage};
-use crate::naming::{NameIndex, Resolved, join};
+use crate::naming::{NameIndex, join};
 use crate::validation::Feature;
 use crate::value::OwnedValue;
 use file::Severity;
@@ -494,11 +494,6 @@ pub struct Model {
     enum_names: NameIndex<'static, EnumId>,
     /// Indexed like the enums: the full name of each one, in segments.
     enum_full_names: Vec<Box<[String]>>,
-    /// Indexed by [`ClassId`]: the names that designate each class, shortest first (see
-    /// [`Model::designating_class_names`]), found once: a label is looked up under them.
-    class_keys: Vec<Box<[String]>>,
-    /// Indexed like the enums: the names that designate each one, shortest first.
-    enum_keys: Vec<Box<[String]>>,
     /// The constraints of all the classes, in the order of the classes, then of their
     /// declaration.
     constraints: Vec<Constraint>,
@@ -540,6 +535,11 @@ impl Model {
         }
     }
 
+    /// The model of an application that declares none: no class, no type.
+    pub fn empty() -> Model {
+        compile::compile(&[], &[]).model
+    }
+
     /// What the walk of the analysis needs of this model: computed once, at its first use.
     pub(crate) fn model_walk(&self) -> &crate::analysis::ModelWalk {
         self.model_walk
@@ -571,13 +571,7 @@ impl Model {
     /// [`crate::naming`]): its full name (`annuaire.Personne`), or a suffix of it that fits no
     /// other class (`Personne`).
     pub fn find_class(&self, name: &str) -> Result<ClassId, NameError> {
-        match self.class_names.resolve(name) {
-            Resolved::One(id) => Ok(id),
-            Resolved::None => Err(NameError::Unknown),
-            Resolved::Ambiguous(candidates) => Err(NameError::Ambiguous(sorted(
-                candidates.into_iter().map(|id| self.full_name(id)),
-            ))),
-        }
+        self.class_names.find(name, |id| self.full_name(id))
     }
 
     /// Finds a class by its name, as [`Model::find_class`]: `None` for an unknown or ambiguous
@@ -589,6 +583,12 @@ impl Model {
     /// The full name of a class: the names of its packages, then its own (`annuaire.Personne`).
     pub fn full_name(&self, class: ClassId) -> String {
         join(&self.class_full_names[class.index()])
+    }
+
+    /// The full name of a class, in segments.
+    pub(crate) fn class_segments(&self, class: ClassId) -> Vec<&str> {
+        let segments = &self.class_full_names[class.index()];
+        segments.iter().map(String::as_str).collect()
     }
 
     /// The name that designates a class among the classes of the model, as a file writes it: the
@@ -650,29 +650,10 @@ impl Model {
         &self.enums[usize::from(id.0)]
     }
 
-    /// The names that designate a class among the classes of the model, shortest first: its
-    /// written name ([`Model::class_name`]), then the longer suffixes of its full name. The keys
-    /// under which its labels are looked up.
-    pub fn designating_class_names(&self, class: ClassId) -> &[String] {
-        &self.class_keys[class.index()]
-    }
-
-    /// The names that designate an enum among the enums of the model, shortest first, as
-    /// [`Model::designating_class_names`].
-    pub fn designating_enum_names(&self, id: EnumId) -> &[String] {
-        &self.enum_keys[usize::from(id.0)]
-    }
-
     /// Finds an enum by its name, resolved by the rule of qualified names among the enums, as
     /// [`Model::find_class`] among the classes.
     pub fn find_enum(&self, name: &str) -> Result<EnumId, NameError> {
-        match self.enum_names.resolve(name) {
-            Resolved::One(id) => Ok(id),
-            Resolved::None => Err(NameError::Unknown),
-            Resolved::Ambiguous(candidates) => Err(NameError::Ambiguous(sorted(
-                candidates.into_iter().map(|id| self.enum_full_name(id)),
-            ))),
-        }
+        self.enum_names.find(name, |id| self.enum_full_name(id))
     }
 
     /// Finds an enum by its name, as [`Model::find_enum`]: `None` for an unknown or ambiguous
@@ -684,6 +665,12 @@ impl Model {
     /// The full name of an enum: the names of its packages, then its own.
     pub fn enum_full_name(&self, id: EnumId) -> String {
         join(&self.enum_full_names[usize::from(id.0)])
+    }
+
+    /// The full name of an enum, in segments.
+    pub(crate) fn enum_segments(&self, id: EnumId) -> Vec<&str> {
+        let segments = &self.enum_full_names[usize::from(id.0)];
+        segments.iter().map(String::as_str).collect()
     }
 
     /// The name that designates an enum among the enums of the model: the shortest suffix of its
@@ -731,13 +718,6 @@ pub enum NameError {
     Unknown,
     /// Several do: their full names, sorted.
     Ambiguous(Vec<String>),
-}
-
-/// The texts sorted.
-fn sorted(names: impl Iterator<Item = String>) -> Vec<String> {
-    let mut names: Vec<String> = names.collect();
-    names.sort();
-    names
 }
 
 /// The version of the model file format that this code reads.

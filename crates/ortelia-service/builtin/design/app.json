@@ -1,296 +1,403 @@
 {
-  "formatVersion": "0.26",
+  "formatVersion": "0.27",
   "id": "model-editor",
   "name": "Éditeur de modèles",
-  "languages": ["fr", "en"],
+  "languages": [ { "code": "fr" }, { "code": "en" } ],
 
   "labels": [
-    {
-      "lang": "fr",
-      "entries": [
-        { "key": "editeur.titre", "text": "Éditeur de modèles" },
-
-        { "key": "Workspace", "text": "Espace de travail" },
-        { "key": "BaseTypes", "text": "Types de base" },
-        { "key": "ImportedModels", "text": "Modèles importés" },
-        { "key": "BaseType", "text": "Type de base" },
-        { "key": "Model", "text": "Modèle" },
-        { "key": "Package", "text": "Package" },
-        { "key": "Import", "text": "Import" },
-        { "key": "Class", "text": "Classe" },
-        { "key": "Enum", "text": "Énuméré" },
-        { "key": "DataType", "text": "Type de donnée" },
-        { "key": "Attribute", "text": "Attribut" },
-        { "key": "Reference", "text": "Référence" },
-        { "key": "Constraint", "text": "Contrainte" },
-        { "key": "EnumLiteral", "text": "Littéral" },
-
-        { "key": "libelle.import", "text": "Import : {model}" },
-        { "key": "libelle.package", "text": "Package : {name}" },
-        { "key": "libelle.classe", "text": "Classe : {name}" },
-        { "key": "libelle.enumere", "text": "Énuméré : {name}" },
-        { "key": "libelle.type-de-donnee", "text": "Type de donnée : {name}" },
-        { "key": "libelle.attribut", "text": "Attribut {name} : {type}" },
-        { "key": "libelle.reference", "text": "Référence {name} : {type}" },
-        { "key": "libelle.contrainte", "text": "Contrainte : {name}" },
-        { "key": "libelle.type-de-base", "text": "Type de base : {name}" },
-        { "key": "borne.illimitee", "text": "*" },
-
-        { "key": "Model.formatVersion", "text": "Version du format" },
-        { "key": "Import.model", "text": "Modèle" },
-        { "key": "Package.name", "text": "Nom" },
-        { "key": "Class.name", "text": "Nom" },
-        { "key": "Class.superClass", "text": "Super-classe" },
-        { "key": "Class.abstract", "text": "Abstraite" },
-        { "key": "Feature.name", "text": "Nom" },
-        { "key": "Feature.lowerBound", "text": "Borne inférieure" },
-        { "key": "Feature.upperBound", "text": "Borne supérieure" },
-        { "key": "Attribute.type", "text": "Type" },
-        { "key": "Attribute.defaultValue", "text": "Valeur par défaut" },
-        { "key": "Attribute.unit", "text": "Unité" },
-        { "key": "Attribute.identifier", "text": "Identifiant" },
-        { "key": "Reference.containment", "text": "Contenance" },
-        { "key": "Reference.ordered", "text": "Ordonnée" },
-        { "key": "Reference.type", "text": "Type" },
-        { "key": "Type.name", "text": "Nom" },
-        { "key": "DataType.baseType", "text": "Type de base" },
-        { "key": "DataType.pattern", "text": "Motif" },
-        { "key": "DataType.min", "text": "Minimum" },
-        { "key": "DataType.max", "text": "Maximum" },
-        { "key": "DataType.minLength", "text": "Longueur minimale" },
-        { "key": "DataType.maxLength", "text": "Longueur maximale" },
-        { "key": "EnumLiteral.name", "text": "Nom" },
-        { "key": "Constraint.name", "text": "Nom" },
-        { "key": "Constraint.severity", "text": "Sévérité" },
-        { "key": "Constraint.message", "text": "Message" },
-        { "key": "Severity.ERROR", "text": "Erreur" },
-        { "key": "Severity.WARNING", "text": "Avertissement" },
-        { "key": "Severity.INFO", "text": "Information" },
-
-        { "key": "Compare", "text": "Comparaison" },
-        { "key": "In", "text": "Valeur parmi" },
-        { "key": "IsSet", "text": "Valeur renseignée" },
-        { "key": "CompareAttributes", "text": "Comparaison d'attributs" },
-        { "key": "InstanceOf", "text": "Instance d'une classe" },
-        { "key": "Unique", "text": "Unicité" },
-        { "key": "Cycle", "text": "Cycle" },
-        { "key": "And", "text": "Et" },
-        { "key": "Or", "text": "Ou" },
-        { "key": "Not", "text": "Non" },
-        { "key": "Among", "text": "Voisinage" },
-        { "key": "InValue", "text": "Valeur" },
-        { "key": "libelle.compare", "text": "Comparer : {path} {op} {value}" },
-        { "key": "libelle.in", "text": "Valeur parmi : {path}" },
-        { "key": "libelle.is-set", "text": "Renseigné : {path}" },
-        { "key": "libelle.compare-attributes", "text": "Comparer : {path} {op} {other}" },
-        { "key": "libelle.instance-of", "text": "Instance de : {class}" },
-        { "key": "libelle.unique", "text": "Unique : {path}" },
-        { "key": "libelle.cycle", "text": "Cycle : {path}" },
-        { "key": "libelle.et", "text": "Et" },
-        { "key": "libelle.ou", "text": "Ou" },
-        { "key": "libelle.non", "text": "Non" },
-        { "key": "libelle.among", "text": "Parmi : {reference}" },
-        { "key": "libelle.in-value", "text": "{value}" },
-        { "key": "Constraint.condition", "text": "Condition" },
-        { "key": "Compare.path", "text": "Chemin" },
-        { "key": "Compare.op", "text": "Opérateur" },
-        { "key": "Compare.value", "text": "Valeur" },
-        { "key": "In.path", "text": "Chemin" },
-        { "key": "In.values", "text": "Valeurs" },
-        { "key": "InValue.value", "text": "Valeur" },
-        { "key": "IsSet.path", "text": "Chemin" },
-        { "key": "CompareAttributes.path", "text": "Chemin" },
-        { "key": "CompareAttributes.op", "text": "Opérateur" },
-        { "key": "CompareAttributes.other", "text": "Autre chemin" },
-        { "key": "InstanceOf.path", "text": "Chemin" },
-        { "key": "InstanceOf.class", "text": "Classe" },
-        { "key": "Unique.path", "text": "Chemin" },
-        { "key": "Among.reference", "text": "Référence" },
-        { "key": "Cycle.path", "text": "Chemin" },
-        { "key": "CompareOp.EQ", "text": "=" },
-        { "key": "CompareOp.NE", "text": "≠" },
-        { "key": "CompareOp.LT", "text": "<" },
-        { "key": "CompareOp.LE", "text": "≤" },
-        { "key": "CompareOp.GT", "text": ">" },
-        { "key": "CompareOp.GE", "text": "≥" },
-        { "key": "CompareOp.CONTAINS", "text": "contient" },
-        { "key": "CompareOp.STARTS_WITH", "text": "commence par" },
-        { "key": "contrainte.bornes", "text": "La borne inférieure dépasse la borne supérieure." },
-        { "key": "contrainte.cycle-heritage", "text": "Une classe ne peut pas hériter d'elle-même." },
-        { "key": "contrainte.package-unique", "text": "Un package voisin porte ce nom." },
-        { "key": "contrainte.identifiant-obligatoire", "text": "Un attribut identifiant devrait être obligatoire (borne inférieure 1)." },
-        { "key": "contrainte.facette-motif", "text": "Un motif ne s'applique qu'au type de base String." },
-        { "key": "contrainte.facette-longueur-min", "text": "Une longueur minimale ne s'applique qu'au type de base String." },
-        { "key": "contrainte.facette-longueur-max", "text": "Une longueur maximale ne s'applique qu'au type de base String." },
-        { "key": "contrainte.facette-min", "text": "Un minimum ne s'applique qu'aux types de base Int et Float." },
-        { "key": "contrainte.facette-max", "text": "Un maximum ne s'applique qu'aux types de base Int et Float." },
-
-        { "key": "groupe.chaine", "text": "Chaîne" },
-        { "key": "groupe.nombre", "text": "Nombre" },
-
-        { "key": "action.nouvel-import", "text": "Nouvel import" },
-        { "key": "action.nouveau-package", "text": "Nouveau package" },
-        { "key": "action.nouvelle-classe", "text": "Nouvelle classe" },
-        { "key": "action.nouvel-enumere", "text": "Nouvel énuméré" },
-        { "key": "action.nouveau-type-de-donnee", "text": "Nouveau type de donnée" },
-        { "key": "action.nouvel-attribut", "text": "Nouvel attribut" },
-        { "key": "action.nouvelle-reference", "text": "Nouvelle référence" },
-        { "key": "action.nouvelle-contrainte", "text": "Nouvelle contrainte" },
-        { "key": "action.nouveau-litteral", "text": "Nouveau littéral" },
-        { "key": "action.supprimer", "text": "Supprimer" },
-
-        { "key": "menu.fichier", "text": "Fichier" },
-        { "key": "menu.affichage", "text": "Affichage" },
-        { "key": "menu.langue", "text": "Langue" },
-        { "key": "menu.nouveau", "text": "Nouveau" },
-        { "key": "source.modele", "text": "Modèle" },
-        { "key": "source.modeles-importes", "text": "Modèles importés" },
-        { "key": "action.recharger-modele", "text": "Recharger le modèle" }
-      ]
-    },
-    {
-      "lang": "en",
-      "entries": [
-        { "key": "editeur.titre", "text": "Model editor" },
-
-        { "key": "Workspace", "text": "Workspace" },
-        { "key": "BaseTypes", "text": "Base types" },
-        { "key": "ImportedModels", "text": "Imported models" },
-        { "key": "BaseType", "text": "Base type" },
-        { "key": "Model", "text": "Model" },
-        { "key": "Package", "text": "Package" },
-        { "key": "Import", "text": "Import" },
-        { "key": "Class", "text": "Class" },
-        { "key": "Enum", "text": "Enum" },
-        { "key": "DataType", "text": "Data type" },
-        { "key": "Attribute", "text": "Attribute" },
-        { "key": "Reference", "text": "Reference" },
-        { "key": "Constraint", "text": "Constraint" },
-        { "key": "EnumLiteral", "text": "Literal" },
-
-        { "key": "libelle.import", "text": "Import: {model}" },
-        { "key": "libelle.package", "text": "Package: {name}" },
-        { "key": "libelle.classe", "text": "Class: {name}" },
-        { "key": "libelle.enumere", "text": "Enum: {name}" },
-        { "key": "libelle.type-de-donnee", "text": "Data type: {name}" },
-        { "key": "libelle.attribut", "text": "Attribute {name}: {type}" },
-        { "key": "libelle.reference", "text": "Reference {name}: {type}" },
-        { "key": "libelle.contrainte", "text": "Constraint: {name}" },
-        { "key": "libelle.type-de-base", "text": "Base type: {name}" },
-        { "key": "borne.illimitee", "text": "*" },
-
-        { "key": "Model.formatVersion", "text": "Format version" },
-        { "key": "Import.model", "text": "Model" },
-        { "key": "Package.name", "text": "Name" },
-        { "key": "Class.name", "text": "Name" },
-        { "key": "Class.superClass", "text": "Superclass" },
-        { "key": "Class.abstract", "text": "Abstract" },
-        { "key": "Feature.name", "text": "Name" },
-        { "key": "Feature.lowerBound", "text": "Lower bound" },
-        { "key": "Feature.upperBound", "text": "Upper bound" },
-        { "key": "Attribute.type", "text": "Type" },
-        { "key": "Attribute.defaultValue", "text": "Default value" },
-        { "key": "Attribute.unit", "text": "Unit" },
-        { "key": "Attribute.identifier", "text": "Identifier" },
-        { "key": "Reference.containment", "text": "Containment" },
-        { "key": "Reference.ordered", "text": "Ordered" },
-        { "key": "Reference.type", "text": "Type" },
-        { "key": "Type.name", "text": "Name" },
-        { "key": "DataType.baseType", "text": "Base type" },
-        { "key": "DataType.pattern", "text": "Pattern" },
-        { "key": "DataType.min", "text": "Minimum" },
-        { "key": "DataType.max", "text": "Maximum" },
-        { "key": "DataType.minLength", "text": "Minimum length" },
-        { "key": "DataType.maxLength", "text": "Maximum length" },
-        { "key": "EnumLiteral.name", "text": "Name" },
-        { "key": "Constraint.name", "text": "Name" },
-        { "key": "Constraint.severity", "text": "Severity" },
-        { "key": "Constraint.message", "text": "Message" },
-        { "key": "Severity.ERROR", "text": "Error" },
-        { "key": "Severity.WARNING", "text": "Warning" },
-        { "key": "Severity.INFO", "text": "Information" },
-
-        { "key": "Compare", "text": "Comparison" },
-        { "key": "In", "text": "Value among" },
-        { "key": "IsSet", "text": "Value set" },
-        { "key": "CompareAttributes", "text": "Comparison of attributes" },
-        { "key": "InstanceOf", "text": "Instance of a class" },
-        { "key": "Unique", "text": "Uniqueness" },
-        { "key": "Cycle", "text": "Cycle" },
-        { "key": "And", "text": "And" },
-        { "key": "Or", "text": "Or" },
-        { "key": "Not", "text": "Not" },
-        { "key": "Among", "text": "Neighbourhood" },
-        { "key": "InValue", "text": "Value" },
-        { "key": "libelle.compare", "text": "Compare: {path} {op} {value}" },
-        { "key": "libelle.in", "text": "Value among: {path}" },
-        { "key": "libelle.is-set", "text": "Is set: {path}" },
-        { "key": "libelle.compare-attributes", "text": "Compare: {path} {op} {other}" },
-        { "key": "libelle.instance-of", "text": "Instance of: {class}" },
-        { "key": "libelle.unique", "text": "Unique: {path}" },
-        { "key": "libelle.cycle", "text": "Cycle: {path}" },
-        { "key": "libelle.et", "text": "And" },
-        { "key": "libelle.ou", "text": "Or" },
-        { "key": "libelle.non", "text": "Not" },
-        { "key": "libelle.among", "text": "Among: {reference}" },
-        { "key": "libelle.in-value", "text": "{value}" },
-        { "key": "Constraint.condition", "text": "Condition" },
-        { "key": "Compare.path", "text": "Path" },
-        { "key": "Compare.op", "text": "Operator" },
-        { "key": "Compare.value", "text": "Value" },
-        { "key": "In.path", "text": "Path" },
-        { "key": "In.values", "text": "Values" },
-        { "key": "InValue.value", "text": "Value" },
-        { "key": "IsSet.path", "text": "Path" },
-        { "key": "CompareAttributes.path", "text": "Path" },
-        { "key": "CompareAttributes.op", "text": "Operator" },
-        { "key": "CompareAttributes.other", "text": "Other path" },
-        { "key": "InstanceOf.path", "text": "Path" },
-        { "key": "InstanceOf.class", "text": "Class" },
-        { "key": "Unique.path", "text": "Path" },
-        { "key": "Among.reference", "text": "Reference" },
-        { "key": "Cycle.path", "text": "Path" },
-        { "key": "CompareOp.EQ", "text": "=" },
-        { "key": "CompareOp.NE", "text": "≠" },
-        { "key": "CompareOp.LT", "text": "<" },
-        { "key": "CompareOp.LE", "text": "≤" },
-        { "key": "CompareOp.GT", "text": ">" },
-        { "key": "CompareOp.GE", "text": "≥" },
-        { "key": "CompareOp.CONTAINS", "text": "contains" },
-        { "key": "CompareOp.STARTS_WITH", "text": "starts with" },
-        { "key": "contrainte.bornes", "text": "The lower bound exceeds the upper bound." },
-        { "key": "contrainte.cycle-heritage", "text": "A class cannot inherit from itself." },
-        { "key": "contrainte.package-unique", "text": "A neighbouring package has this name." },
-        { "key": "contrainte.identifiant-obligatoire", "text": "An identifier attribute should be required (lower bound 1)." },
-        { "key": "contrainte.facette-motif", "text": "A pattern applies to the String base type only." },
-        { "key": "contrainte.facette-longueur-min", "text": "A minimum length applies to the String base type only." },
-        { "key": "contrainte.facette-longueur-max", "text": "A maximum length applies to the String base type only." },
-        { "key": "contrainte.facette-min", "text": "A minimum applies to the Int and Float base types only." },
-        { "key": "contrainte.facette-max", "text": "A maximum applies to the Int and Float base types only." },
-
-        { "key": "groupe.chaine", "text": "Text" },
-        { "key": "groupe.nombre", "text": "Number" },
-
-        { "key": "action.nouvel-import", "text": "New import" },
-        { "key": "action.nouveau-package", "text": "New package" },
-        { "key": "action.nouvelle-classe", "text": "New class" },
-        { "key": "action.nouvel-enumere", "text": "New enum" },
-        { "key": "action.nouveau-type-de-donnee", "text": "New data type" },
-        { "key": "action.nouvel-attribut", "text": "New attribute" },
-        { "key": "action.nouvelle-reference", "text": "New reference" },
-        { "key": "action.nouvelle-contrainte", "text": "New constraint" },
-        { "key": "action.nouveau-litteral", "text": "New literal" },
-        { "key": "action.supprimer", "text": "Delete" },
-
-        { "key": "menu.fichier", "text": "File" },
-        { "key": "menu.affichage", "text": "View" },
-        { "key": "menu.langue", "text": "Language" },
-        { "key": "menu.nouveau", "text": "New" },
-        { "key": "source.modele", "text": "Model" },
-        { "key": "source.modeles-importes", "text": "Imported models" },
-        { "key": "action.recharger-modele", "text": "Reload the model" }
-      ]
-    }
+    { "_type_": "TextLabel", "key": "editeur-titre", "texts": [
+        { "lang": "fr", "text": "Éditeur de modèles" },
+        { "lang": "en", "text": "Model editor" } ] },
+    { "_type_": "ElementLabel", "element": "Workspace", "texts": [
+        { "lang": "fr", "text": "Espace de travail" },
+        { "lang": "en", "text": "Workspace" } ] },
+    { "_type_": "ElementLabel", "element": "BaseTypes", "texts": [
+        { "lang": "fr", "text": "Types de base" },
+        { "lang": "en", "text": "Base types" } ] },
+    { "_type_": "ElementLabel", "element": "ImportedModels", "texts": [
+        { "lang": "fr", "text": "Modèles importés" },
+        { "lang": "en", "text": "Imported models" } ] },
+    { "_type_": "ElementLabel", "element": "BaseType", "texts": [
+        { "lang": "fr", "text": "Type de base" },
+        { "lang": "en", "text": "Base type" } ] },
+    { "_type_": "ElementLabel", "element": "Model", "texts": [
+        { "lang": "fr", "text": "Modèle" },
+        { "lang": "en", "text": "Model" } ] },
+    { "_type_": "ElementLabel", "element": "Package", "texts": [
+        { "lang": "fr", "text": "Package" },
+        { "lang": "en", "text": "Package" } ] },
+    { "_type_": "ElementLabel", "element": "Import", "texts": [
+        { "lang": "fr", "text": "Import" },
+        { "lang": "en", "text": "Import" } ] },
+    { "_type_": "ElementLabel", "element": "Class", "texts": [
+        { "lang": "fr", "text": "Classe" },
+        { "lang": "en", "text": "Class" } ] },
+    { "_type_": "ElementLabel", "element": "Enum", "texts": [
+        { "lang": "fr", "text": "Énuméré" },
+        { "lang": "en", "text": "Enum" } ] },
+    { "_type_": "ElementLabel", "element": "DataType", "texts": [
+        { "lang": "fr", "text": "Type de donnée" },
+        { "lang": "en", "text": "Data type" } ] },
+    { "_type_": "ElementLabel", "element": "Attribute", "texts": [
+        { "lang": "fr", "text": "Attribut" },
+        { "lang": "en", "text": "Attribute" } ] },
+    { "_type_": "ElementLabel", "element": "Reference", "texts": [
+        { "lang": "fr", "text": "Référence" },
+        { "lang": "en", "text": "Reference" } ] },
+    { "_type_": "ElementLabel", "element": "Constraint", "texts": [
+        { "lang": "fr", "text": "Contrainte" },
+        { "lang": "en", "text": "Constraint" } ] },
+    { "_type_": "ElementLabel", "element": "EnumLiteral", "texts": [
+        { "lang": "fr", "text": "Littéral" },
+        { "lang": "en", "text": "Literal" } ] },
+    { "_type_": "TextLabel", "key": "libelle-import", "texts": [
+        { "lang": "fr", "text": "Import : {model}" },
+        { "lang": "en", "text": "Import: {model}" } ] },
+    { "_type_": "TextLabel", "key": "libelle-package", "texts": [
+        { "lang": "fr", "text": "Package : {name}" },
+        { "lang": "en", "text": "Package: {name}" } ] },
+    { "_type_": "TextLabel", "key": "libelle-classe", "texts": [
+        { "lang": "fr", "text": "Classe : {name}" },
+        { "lang": "en", "text": "Class: {name}" } ] },
+    { "_type_": "TextLabel", "key": "libelle-enumere", "texts": [
+        { "lang": "fr", "text": "Énuméré : {name}" },
+        { "lang": "en", "text": "Enum: {name}" } ] },
+    { "_type_": "TextLabel", "key": "libelle-type-de-donnee", "texts": [
+        { "lang": "fr", "text": "Type de donnée : {name}" },
+        { "lang": "en", "text": "Data type: {name}" } ] },
+    { "_type_": "TextLabel", "key": "libelle-attribut", "texts": [
+        { "lang": "fr", "text": "Attribut {name} : {type}" },
+        { "lang": "en", "text": "Attribute {name}: {type}" } ] },
+    { "_type_": "TextLabel", "key": "libelle-reference", "texts": [
+        { "lang": "fr", "text": "Référence {name} : {type}" },
+        { "lang": "en", "text": "Reference {name}: {type}" } ] },
+    { "_type_": "TextLabel", "key": "libelle-contrainte", "texts": [
+        { "lang": "fr", "text": "Contrainte : {name}" },
+        { "lang": "en", "text": "Constraint: {name}" } ] },
+    { "_type_": "TextLabel", "key": "libelle-type-de-base", "texts": [
+        { "lang": "fr", "text": "Type de base : {name}" },
+        { "lang": "en", "text": "Base type: {name}" } ] },
+    { "_type_": "TextLabel", "key": "borne-illimitee", "texts": [
+        { "lang": "fr", "text": "*" },
+        { "lang": "en", "text": "*" } ] },
+    { "_type_": "ElementLabel", "element": "Model.formatVersion", "texts": [
+        { "lang": "fr", "text": "Version du format" },
+        { "lang": "en", "text": "Format version" } ] },
+    { "_type_": "ElementLabel", "element": "Import.model", "texts": [
+        { "lang": "fr", "text": "Modèle" },
+        { "lang": "en", "text": "Model" } ] },
+    { "_type_": "ElementLabel", "element": "Package.name", "texts": [
+        { "lang": "fr", "text": "Nom" },
+        { "lang": "en", "text": "Name" } ] },
+    { "_type_": "ElementLabel", "element": "Class.name", "texts": [
+        { "lang": "fr", "text": "Nom" },
+        { "lang": "en", "text": "Name" } ] },
+    { "_type_": "ElementLabel", "element": "Class.superClass", "texts": [
+        { "lang": "fr", "text": "Super-classe" },
+        { "lang": "en", "text": "Superclass" } ] },
+    { "_type_": "ElementLabel", "element": "Class.abstract", "texts": [
+        { "lang": "fr", "text": "Abstraite" },
+        { "lang": "en", "text": "Abstract" } ] },
+    { "_type_": "ElementLabel", "element": "Feature.name", "texts": [
+        { "lang": "fr", "text": "Nom" },
+        { "lang": "en", "text": "Name" } ] },
+    { "_type_": "ElementLabel", "element": "Feature.lowerBound", "texts": [
+        { "lang": "fr", "text": "Borne inférieure" },
+        { "lang": "en", "text": "Lower bound" } ] },
+    { "_type_": "ElementLabel", "element": "Feature.upperBound", "texts": [
+        { "lang": "fr", "text": "Borne supérieure" },
+        { "lang": "en", "text": "Upper bound" } ] },
+    { "_type_": "ElementLabel", "element": "Attribute.type", "texts": [
+        { "lang": "fr", "text": "Type" },
+        { "lang": "en", "text": "Type" } ] },
+    { "_type_": "ElementLabel", "element": "Attribute.defaultValue", "texts": [
+        { "lang": "fr", "text": "Valeur par défaut" },
+        { "lang": "en", "text": "Default value" } ] },
+    { "_type_": "ElementLabel", "element": "Attribute.unit", "texts": [
+        { "lang": "fr", "text": "Unité" },
+        { "lang": "en", "text": "Unit" } ] },
+    { "_type_": "ElementLabel", "element": "Attribute.identifier", "texts": [
+        { "lang": "fr", "text": "Identifiant" },
+        { "lang": "en", "text": "Identifier" } ] },
+    { "_type_": "ElementLabel", "element": "Reference.containment", "texts": [
+        { "lang": "fr", "text": "Contenance" },
+        { "lang": "en", "text": "Containment" } ] },
+    { "_type_": "ElementLabel", "element": "Reference.ordered", "texts": [
+        { "lang": "fr", "text": "Ordonnée" },
+        { "lang": "en", "text": "Ordered" } ] },
+    { "_type_": "ElementLabel", "element": "Reference.type", "texts": [
+        { "lang": "fr", "text": "Type" },
+        { "lang": "en", "text": "Type" } ] },
+    { "_type_": "ElementLabel", "element": "Type.name", "texts": [
+        { "lang": "fr", "text": "Nom" },
+        { "lang": "en", "text": "Name" } ] },
+    { "_type_": "ElementLabel", "element": "DataType.baseType", "texts": [
+        { "lang": "fr", "text": "Type de base" },
+        { "lang": "en", "text": "Base type" } ] },
+    { "_type_": "ElementLabel", "element": "DataType.pattern", "texts": [
+        { "lang": "fr", "text": "Motif" },
+        { "lang": "en", "text": "Pattern" } ] },
+    { "_type_": "ElementLabel", "element": "DataType.min", "texts": [
+        { "lang": "fr", "text": "Minimum" },
+        { "lang": "en", "text": "Minimum" } ] },
+    { "_type_": "ElementLabel", "element": "DataType.max", "texts": [
+        { "lang": "fr", "text": "Maximum" },
+        { "lang": "en", "text": "Maximum" } ] },
+    { "_type_": "ElementLabel", "element": "DataType.minLength", "texts": [
+        { "lang": "fr", "text": "Longueur minimale" },
+        { "lang": "en", "text": "Minimum length" } ] },
+    { "_type_": "ElementLabel", "element": "DataType.maxLength", "texts": [
+        { "lang": "fr", "text": "Longueur maximale" },
+        { "lang": "en", "text": "Maximum length" } ] },
+    { "_type_": "ElementLabel", "element": "EnumLiteral.name", "texts": [
+        { "lang": "fr", "text": "Nom" },
+        { "lang": "en", "text": "Name" } ] },
+    { "_type_": "ElementLabel", "element": "Constraint.name", "texts": [
+        { "lang": "fr", "text": "Nom" },
+        { "lang": "en", "text": "Name" } ] },
+    { "_type_": "ElementLabel", "element": "Constraint.severity", "texts": [
+        { "lang": "fr", "text": "Sévérité" },
+        { "lang": "en", "text": "Severity" } ] },
+    { "_type_": "ElementLabel", "element": "Constraint.message", "texts": [
+        { "lang": "fr", "text": "Message" },
+        { "lang": "en", "text": "Message" } ] },
+    { "_type_": "ElementLabel", "element": "Severity.ERROR", "texts": [
+        { "lang": "fr", "text": "Erreur" },
+        { "lang": "en", "text": "Error" } ] },
+    { "_type_": "ElementLabel", "element": "Severity.WARNING", "texts": [
+        { "lang": "fr", "text": "Avertissement" },
+        { "lang": "en", "text": "Warning" } ] },
+    { "_type_": "ElementLabel", "element": "Severity.INFO", "texts": [
+        { "lang": "fr", "text": "Information" },
+        { "lang": "en", "text": "Information" } ] },
+    { "_type_": "ElementLabel", "element": "Compare", "texts": [
+        { "lang": "fr", "text": "Comparaison" },
+        { "lang": "en", "text": "Comparison" } ] },
+    { "_type_": "ElementLabel", "element": "In", "texts": [
+        { "lang": "fr", "text": "Valeur parmi" },
+        { "lang": "en", "text": "Value among" } ] },
+    { "_type_": "ElementLabel", "element": "IsSet", "texts": [
+        { "lang": "fr", "text": "Valeur renseignée" },
+        { "lang": "en", "text": "Value set" } ] },
+    { "_type_": "ElementLabel", "element": "CompareAttributes", "texts": [
+        { "lang": "fr", "text": "Comparaison d'attributs" },
+        { "lang": "en", "text": "Comparison of attributes" } ] },
+    { "_type_": "ElementLabel", "element": "InstanceOf", "texts": [
+        { "lang": "fr", "text": "Instance d'une classe" },
+        { "lang": "en", "text": "Instance of a class" } ] },
+    { "_type_": "ElementLabel", "element": "Unique", "texts": [
+        { "lang": "fr", "text": "Unicité" },
+        { "lang": "en", "text": "Uniqueness" } ] },
+    { "_type_": "ElementLabel", "element": "Cycle", "texts": [
+        { "lang": "fr", "text": "Cycle" },
+        { "lang": "en", "text": "Cycle" } ] },
+    { "_type_": "ElementLabel", "element": "And", "texts": [
+        { "lang": "fr", "text": "Et" },
+        { "lang": "en", "text": "And" } ] },
+    { "_type_": "ElementLabel", "element": "Or", "texts": [
+        { "lang": "fr", "text": "Ou" },
+        { "lang": "en", "text": "Or" } ] },
+    { "_type_": "ElementLabel", "element": "Not", "texts": [
+        { "lang": "fr", "text": "Non" },
+        { "lang": "en", "text": "Not" } ] },
+    { "_type_": "ElementLabel", "element": "Among", "texts": [
+        { "lang": "fr", "text": "Voisinage" },
+        { "lang": "en", "text": "Neighbourhood" } ] },
+    { "_type_": "ElementLabel", "element": "InValue", "texts": [
+        { "lang": "fr", "text": "Valeur" },
+        { "lang": "en", "text": "Value" } ] },
+    { "_type_": "TextLabel", "key": "libelle-compare", "texts": [
+        { "lang": "fr", "text": "Comparer : {path} {op} {value}" },
+        { "lang": "en", "text": "Compare: {path} {op} {value}" } ] },
+    { "_type_": "TextLabel", "key": "libelle-in", "texts": [
+        { "lang": "fr", "text": "Valeur parmi : {path}" },
+        { "lang": "en", "text": "Value among: {path}" } ] },
+    { "_type_": "TextLabel", "key": "libelle-is-set", "texts": [
+        { "lang": "fr", "text": "Renseigné : {path}" },
+        { "lang": "en", "text": "Is set: {path}" } ] },
+    { "_type_": "TextLabel", "key": "libelle-compare-attributes", "texts": [
+        { "lang": "fr", "text": "Comparer : {path} {op} {other}" },
+        { "lang": "en", "text": "Compare: {path} {op} {other}" } ] },
+    { "_type_": "TextLabel", "key": "libelle-instance-of", "texts": [
+        { "lang": "fr", "text": "Instance de : {class}" },
+        { "lang": "en", "text": "Instance of: {class}" } ] },
+    { "_type_": "TextLabel", "key": "libelle-unique", "texts": [
+        { "lang": "fr", "text": "Unique : {path}" },
+        { "lang": "en", "text": "Unique: {path}" } ] },
+    { "_type_": "TextLabel", "key": "libelle-cycle", "texts": [
+        { "lang": "fr", "text": "Cycle : {path}" },
+        { "lang": "en", "text": "Cycle: {path}" } ] },
+    { "_type_": "TextLabel", "key": "libelle-et", "texts": [
+        { "lang": "fr", "text": "Et" },
+        { "lang": "en", "text": "And" } ] },
+    { "_type_": "TextLabel", "key": "libelle-ou", "texts": [
+        { "lang": "fr", "text": "Ou" },
+        { "lang": "en", "text": "Or" } ] },
+    { "_type_": "TextLabel", "key": "libelle-non", "texts": [
+        { "lang": "fr", "text": "Non" },
+        { "lang": "en", "text": "Not" } ] },
+    { "_type_": "TextLabel", "key": "libelle-among", "texts": [
+        { "lang": "fr", "text": "Parmi : {reference}" },
+        { "lang": "en", "text": "Among: {reference}" } ] },
+    { "_type_": "TextLabel", "key": "libelle-in-value", "texts": [
+        { "lang": "fr", "text": "{value}" },
+        { "lang": "en", "text": "{value}" } ] },
+    { "_type_": "ElementLabel", "element": "Constraint.condition", "texts": [
+        { "lang": "fr", "text": "Condition" },
+        { "lang": "en", "text": "Condition" } ] },
+    { "_type_": "ElementLabel", "element": "Compare.path", "texts": [
+        { "lang": "fr", "text": "Chemin" },
+        { "lang": "en", "text": "Path" } ] },
+    { "_type_": "ElementLabel", "element": "Compare.op", "texts": [
+        { "lang": "fr", "text": "Opérateur" },
+        { "lang": "en", "text": "Operator" } ] },
+    { "_type_": "ElementLabel", "element": "Compare.value", "texts": [
+        { "lang": "fr", "text": "Valeur" },
+        { "lang": "en", "text": "Value" } ] },
+    { "_type_": "ElementLabel", "element": "In.path", "texts": [
+        { "lang": "fr", "text": "Chemin" },
+        { "lang": "en", "text": "Path" } ] },
+    { "_type_": "ElementLabel", "element": "In.values", "texts": [
+        { "lang": "fr", "text": "Valeurs" },
+        { "lang": "en", "text": "Values" } ] },
+    { "_type_": "ElementLabel", "element": "InValue.value", "texts": [
+        { "lang": "fr", "text": "Valeur" },
+        { "lang": "en", "text": "Value" } ] },
+    { "_type_": "ElementLabel", "element": "IsSet.path", "texts": [
+        { "lang": "fr", "text": "Chemin" },
+        { "lang": "en", "text": "Path" } ] },
+    { "_type_": "ElementLabel", "element": "CompareAttributes.path", "texts": [
+        { "lang": "fr", "text": "Chemin" },
+        { "lang": "en", "text": "Path" } ] },
+    { "_type_": "ElementLabel", "element": "CompareAttributes.op", "texts": [
+        { "lang": "fr", "text": "Opérateur" },
+        { "lang": "en", "text": "Operator" } ] },
+    { "_type_": "ElementLabel", "element": "CompareAttributes.other", "texts": [
+        { "lang": "fr", "text": "Autre chemin" },
+        { "lang": "en", "text": "Other path" } ] },
+    { "_type_": "ElementLabel", "element": "InstanceOf.path", "texts": [
+        { "lang": "fr", "text": "Chemin" },
+        { "lang": "en", "text": "Path" } ] },
+    { "_type_": "ElementLabel", "element": "InstanceOf.class", "texts": [
+        { "lang": "fr", "text": "Classe" },
+        { "lang": "en", "text": "Class" } ] },
+    { "_type_": "ElementLabel", "element": "Unique.path", "texts": [
+        { "lang": "fr", "text": "Chemin" },
+        { "lang": "en", "text": "Path" } ] },
+    { "_type_": "ElementLabel", "element": "Among.reference", "texts": [
+        { "lang": "fr", "text": "Référence" },
+        { "lang": "en", "text": "Reference" } ] },
+    { "_type_": "ElementLabel", "element": "Cycle.path", "texts": [
+        { "lang": "fr", "text": "Chemin" },
+        { "lang": "en", "text": "Path" } ] },
+    { "_type_": "ElementLabel", "element": "CompareOp.EQ", "texts": [
+        { "lang": "fr", "text": "=" },
+        { "lang": "en", "text": "=" } ] },
+    { "_type_": "ElementLabel", "element": "CompareOp.NE", "texts": [
+        { "lang": "fr", "text": "≠" },
+        { "lang": "en", "text": "≠" } ] },
+    { "_type_": "ElementLabel", "element": "CompareOp.LT", "texts": [
+        { "lang": "fr", "text": "<" },
+        { "lang": "en", "text": "<" } ] },
+    { "_type_": "ElementLabel", "element": "CompareOp.LE", "texts": [
+        { "lang": "fr", "text": "≤" },
+        { "lang": "en", "text": "≤" } ] },
+    { "_type_": "ElementLabel", "element": "CompareOp.GT", "texts": [
+        { "lang": "fr", "text": ">" },
+        { "lang": "en", "text": ">" } ] },
+    { "_type_": "ElementLabel", "element": "CompareOp.GE", "texts": [
+        { "lang": "fr", "text": "≥" },
+        { "lang": "en", "text": "≥" } ] },
+    { "_type_": "ElementLabel", "element": "CompareOp.CONTAINS", "texts": [
+        { "lang": "fr", "text": "contient" },
+        { "lang": "en", "text": "contains" } ] },
+    { "_type_": "ElementLabel", "element": "CompareOp.STARTS_WITH", "texts": [
+        { "lang": "fr", "text": "commence par" },
+        { "lang": "en", "text": "starts with" } ] },
+    { "_type_": "TextLabel", "key": "contrainte-bornes", "texts": [
+        { "lang": "fr", "text": "La borne inférieure dépasse la borne supérieure." },
+        { "lang": "en", "text": "The lower bound exceeds the upper bound." } ] },
+    { "_type_": "TextLabel", "key": "contrainte-cycle-heritage", "texts": [
+        { "lang": "fr", "text": "Une classe ne peut pas hériter d'elle-même." },
+        { "lang": "en", "text": "A class cannot inherit from itself." } ] },
+    { "_type_": "TextLabel", "key": "contrainte-package-unique", "texts": [
+        { "lang": "fr", "text": "Un package voisin porte ce nom." },
+        { "lang": "en", "text": "A neighbouring package has this name." } ] },
+    { "_type_": "TextLabel", "key": "contrainte-identifiant-obligatoire", "texts": [
+        { "lang": "fr", "text": "Un attribut identifiant devrait être obligatoire (borne inférieure 1)." },
+        { "lang": "en", "text": "An identifier attribute should be required (lower bound 1)." } ] },
+    { "_type_": "TextLabel", "key": "contrainte-facette-motif", "texts": [
+        { "lang": "fr", "text": "Un motif ne s'applique qu'au type de base String." },
+        { "lang": "en", "text": "A pattern applies to the String base type only." } ] },
+    { "_type_": "TextLabel", "key": "contrainte-facette-longueur-min", "texts": [
+        { "lang": "fr", "text": "Une longueur minimale ne s'applique qu'au type de base String." },
+        { "lang": "en", "text": "A minimum length applies to the String base type only." } ] },
+    { "_type_": "TextLabel", "key": "contrainte-facette-longueur-max", "texts": [
+        { "lang": "fr", "text": "Une longueur maximale ne s'applique qu'au type de base String." },
+        { "lang": "en", "text": "A maximum length applies to the String base type only." } ] },
+    { "_type_": "TextLabel", "key": "contrainte-facette-min", "texts": [
+        { "lang": "fr", "text": "Un minimum ne s'applique qu'aux types de base Int et Float." },
+        { "lang": "en", "text": "A minimum applies to the Int and Float base types only." } ] },
+    { "_type_": "TextLabel", "key": "contrainte-facette-max", "texts": [
+        { "lang": "fr", "text": "Un maximum ne s'applique qu'aux types de base Int et Float." },
+        { "lang": "en", "text": "A maximum applies to the Int and Float base types only." } ] },
+    { "_type_": "TextLabel", "key": "groupe-chaine", "texts": [
+        { "lang": "fr", "text": "Chaîne" },
+        { "lang": "en", "text": "Text" } ] },
+    { "_type_": "TextLabel", "key": "groupe-nombre", "texts": [
+        { "lang": "fr", "text": "Nombre" },
+        { "lang": "en", "text": "Number" } ] },
+    { "_type_": "TextLabel", "key": "action-nouvel-import", "texts": [
+        { "lang": "fr", "text": "Nouvel import" },
+        { "lang": "en", "text": "New import" } ] },
+    { "_type_": "TextLabel", "key": "action-nouveau-package", "texts": [
+        { "lang": "fr", "text": "Nouveau package" },
+        { "lang": "en", "text": "New package" } ] },
+    { "_type_": "TextLabel", "key": "action-nouvelle-classe", "texts": [
+        { "lang": "fr", "text": "Nouvelle classe" },
+        { "lang": "en", "text": "New class" } ] },
+    { "_type_": "TextLabel", "key": "action-nouvel-enumere", "texts": [
+        { "lang": "fr", "text": "Nouvel énuméré" },
+        { "lang": "en", "text": "New enum" } ] },
+    { "_type_": "TextLabel", "key": "action-nouveau-type-de-donnee", "texts": [
+        { "lang": "fr", "text": "Nouveau type de donnée" },
+        { "lang": "en", "text": "New data type" } ] },
+    { "_type_": "TextLabel", "key": "action-nouvel-attribut", "texts": [
+        { "lang": "fr", "text": "Nouvel attribut" },
+        { "lang": "en", "text": "New attribute" } ] },
+    { "_type_": "TextLabel", "key": "action-nouvelle-reference", "texts": [
+        { "lang": "fr", "text": "Nouvelle référence" },
+        { "lang": "en", "text": "New reference" } ] },
+    { "_type_": "TextLabel", "key": "action-nouvelle-contrainte", "texts": [
+        { "lang": "fr", "text": "Nouvelle contrainte" },
+        { "lang": "en", "text": "New constraint" } ] },
+    { "_type_": "TextLabel", "key": "action-nouveau-litteral", "texts": [
+        { "lang": "fr", "text": "Nouveau littéral" },
+        { "lang": "en", "text": "New literal" } ] },
+    { "_type_": "TextLabel", "key": "action-supprimer", "texts": [
+        { "lang": "fr", "text": "Supprimer" },
+        { "lang": "en", "text": "Delete" } ] },
+    { "_type_": "TextLabel", "key": "menu-fichier", "texts": [
+        { "lang": "fr", "text": "Fichier" },
+        { "lang": "en", "text": "File" } ] },
+    { "_type_": "TextLabel", "key": "menu-affichage", "texts": [
+        { "lang": "fr", "text": "Affichage" },
+        { "lang": "en", "text": "View" } ] },
+    { "_type_": "TextLabel", "key": "menu-langue", "texts": [
+        { "lang": "fr", "text": "Langue" },
+        { "lang": "en", "text": "Language" } ] },
+    { "_type_": "TextLabel", "key": "menu-nouveau", "texts": [
+        { "lang": "fr", "text": "Nouveau" },
+        { "lang": "en", "text": "New" } ] },
+    { "_type_": "TextLabel", "key": "source-modele", "texts": [
+        { "lang": "fr", "text": "Modèle" },
+        { "lang": "en", "text": "Model" } ] },
+    { "_type_": "TextLabel", "key": "source-modeles-importes", "texts": [
+        { "lang": "fr", "text": "Modèles importés" },
+        { "lang": "en", "text": "Imported models" } ] },
+    { "_type_": "TextLabel", "key": "action-recharger-modele", "texts": [
+        { "lang": "fr", "text": "Recharger le modèle" },
+        { "lang": "en", "text": "Reload the model" } ] }
   ],
 
   "icons": [
@@ -325,7 +432,7 @@
       "_type_": "File",
       "id": "modele",
       "format": "json",
-      "label": "source.modele",
+      "label": "source-modele",
       "target": "/model"
     },
     {
@@ -340,7 +447,7 @@
       "_type_": "ModelImports",
       "id": "modeles-importes",
       "of": "modele",
-      "label": "source.modeles-importes",
+      "label": "source-modeles-importes",
       "target": "/imported/models"
     }
   ],
@@ -351,79 +458,79 @@
     {
       "_type_": "Create",
       "id": "nouvel-import",
-      "label": "action.nouvel-import",
+      "label": "action-nouvel-import",
       "owner": "Model",
       "reference": "imports"
     },
     {
       "_type_": "Create",
       "id": "nouveau-package-du-modele",
-      "label": "action.nouveau-package",
+      "label": "action-nouveau-package",
       "owner": "Model",
       "reference": "packages"
     },
     {
       "_type_": "Create",
       "id": "nouveau-sous-package",
-      "label": "action.nouveau-package",
+      "label": "action-nouveau-package",
       "owner": "Package",
       "reference": "packages"
     },
     {
       "_type_": "Create",
       "id": "nouvelle-classe",
-      "label": "action.nouvelle-classe",
+      "label": "action-nouvelle-classe",
       "owner": "Package",
       "reference": "classes"
     },
     {
       "_type_": "Create",
       "id": "nouvel-enumere",
-      "label": "action.nouvel-enumere",
+      "label": "action-nouvel-enumere",
       "owner": "Package",
       "reference": "enums"
     },
     {
       "_type_": "Create",
       "id": "nouveau-type-de-donnee",
-      "label": "action.nouveau-type-de-donnee",
+      "label": "action-nouveau-type-de-donnee",
       "owner": "Package",
       "reference": "dataTypes"
     },
     {
       "_type_": "Create",
       "id": "nouvel-attribut",
-      "label": "action.nouvel-attribut",
+      "label": "action-nouvel-attribut",
       "owner": "Class",
       "reference": "attributes"
     },
     {
       "_type_": "Create",
       "id": "nouvelle-reference",
-      "label": "action.nouvelle-reference",
+      "label": "action-nouvelle-reference",
       "owner": "Class",
       "reference": "references"
     },
     {
       "_type_": "Create",
       "id": "nouvelle-contrainte",
-      "label": "action.nouvelle-contrainte",
+      "label": "action-nouvelle-contrainte",
       "owner": "Class",
       "reference": "constraints"
     },
     {
       "_type_": "Create",
       "id": "nouveau-litteral",
-      "label": "action.nouveau-litteral",
+      "label": "action-nouveau-litteral",
       "owner": "Enum",
       "reference": "literals"
     },
     {
       "_type_": "Delete",
       "id": "supprimer",
-      "label": "action.supprimer"
+      "label": "action-supprimer"
     },
-    { "_type_": "ReloadSource", "id": "recharger-modele", "label": "action.recharger-modele",
+    { "_type_": "ReloadSource", "id": "recharger-modele", "label": "action-recharger-modele",
       "source": "modele" },
     { "_type_": "SaveAll", "id": "enregistrer", "shortcut": "Ctrl+S" },
     { "_type_": "Quit", "id": "quitter" },
@@ -446,7 +553,7 @@
     },
     {
       "class": "BaseType",
-      "label": { "text": "libelle.type-de-base" },
+      "label": { "text": "libelle-type-de-base" },
       "icon": { "default": "type-de-base" }
     },
     {
@@ -457,17 +564,17 @@
     },
     {
       "class": "Import",
-      "label": { "text": "libelle.import" },
+      "label": { "text": "libelle-import" },
       "icon": { "default": "import" }
     },
     {
       "class": "Package",
-      "label": { "text": "libelle.package" },
+      "label": { "text": "libelle-package" },
       "icon": { "default": "package" }
     },
     {
       "class": "Class",
-      "label": { "text": "libelle.classe" },
+      "label": { "text": "libelle-classe" },
       "features": [ { "path": "superClass", "chooser": "classe" } ],
       "icon": {
         "default": "classe",
@@ -479,12 +586,12 @@
     },
     {
       "class": "Enum",
-      "label": { "text": "libelle.enumere" },
+      "label": { "text": "libelle-enumere" },
       "icon": { "default": "enumere" }
     },
     {
       "class": "DataType",
-      "label": { "text": "libelle.type-de-donnee" },
+      "label": { "text": "libelle-type-de-donnee" },
       "icon": { "default": "type-de-donnee" },
       "form": {
         "elements": [
@@ -492,7 +599,7 @@
           { "_type_": "Field", "path": "baseType" },
           {
             "_type_": "Group",
-            "label": "groupe.chaine",
+            "label": "groupe-chaine",
             "visible": { "_type_": "Or", "conditions": [
               { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "String" },
               { "_type_": "IsSet", "path": "pattern" },
@@ -507,7 +614,7 @@
           },
           {
             "_type_": "Group",
-            "label": "groupe.nombre",
+            "label": "groupe-nombre",
             "visible": { "_type_": "Or", "conditions": [
               { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "Int" },
               { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "Float" },
@@ -527,13 +634,13 @@
       "features": [
         {
           "path": "upperBound",
-          "values": [ { "value": "-1", "label": "borne.illimitee" } ]
+          "values": [ { "value": "-1", "label": "borne-illimitee" } ]
         }
       ]
     },
     {
       "class": "Attribute",
-      "label": { "text": "libelle.attribut" },
+      "label": { "text": "libelle-attribut" },
       "icon": {
         "default": "attribut",
         "decorations": [
@@ -574,7 +681,7 @@
     },
     {
       "class": "Reference",
-      "label": { "text": "libelle.reference" },
+      "label": { "text": "libelle-reference" },
       "features": [ { "path": "type", "chooser": "classe" } ],
       "icon": {
         "default": "reference",
@@ -621,7 +728,7 @@
     },
     {
       "class": "Constraint",
-      "label": { "text": "libelle.contrainte" },
+      "label": { "text": "libelle-contrainte" },
       "icon": { "default": "contrainte" },
       "tree": { "children": [] },
       "form": {
@@ -635,25 +742,25 @@
     },
     {
       "class": "Compare",
-      "label": { "text": "libelle.compare" },
+      "label": { "text": "libelle-compare" },
       "icon": { "default": "condition" },
       "features": [ { "path": "path", "editable": false, "chooser": "chemin-attribut" } ]
     },
     {
       "class": "In",
-      "label": { "text": "libelle.in" },
+      "label": { "text": "libelle-in" },
       "icon": { "default": "condition" },
       "features": [ { "path": "path", "editable": false, "chooser": "chemin-attribut" } ]
     },
     {
       "class": "IsSet",
-      "label": { "text": "libelle.is-set" },
+      "label": { "text": "libelle-is-set" },
       "icon": { "default": "condition" },
       "features": [ { "path": "path", "editable": false, "chooser": "chemin-attribut-ou-reference" } ]
     },
     {
       "class": "CompareAttributes",
-      "label": { "text": "libelle.compare-attributes" },
+      "label": { "text": "libelle-compare-attributes" },
       "icon": { "default": "condition" },
       "features": [
         { "path": "path", "editable": false, "chooser": "chemin-attribut" },
@@ -662,7 +769,7 @@
     },
     {
       "class": "InstanceOf",
-      "label": { "text": "libelle.instance-of" },
+      "label": { "text": "libelle-instance-of" },
       "icon": { "default": "condition" },
       "features": [
         { "path": "path", "editable": false, "chooser": "chemin-reference-simple" },
@@ -671,39 +778,39 @@
     },
     {
       "class": "Unique",
-      "label": { "text": "libelle.unique" },
+      "label": { "text": "libelle-unique" },
       "icon": { "default": "condition" },
       "features": [ { "path": "path", "editable": false, "chooser": "attribut-direct" } ]
     },
     {
       "class": "Cycle",
-      "label": { "text": "libelle.cycle" },
+      "label": { "text": "libelle-cycle" },
       "icon": { "default": "condition" },
       "features": [ { "path": "path", "editable": false, "chooser": "reference-directe" } ]
     },
     {
       "class": "And",
-      "label": { "text": "libelle.et" },
+      "label": { "text": "libelle-et" },
       "icon": { "default": "condition" }
     },
     {
       "class": "Or",
-      "label": { "text": "libelle.ou" },
+      "label": { "text": "libelle-ou" },
       "icon": { "default": "condition" }
     },
     {
       "class": "Not",
-      "label": { "text": "libelle.non" },
+      "label": { "text": "libelle-non" },
       "icon": { "default": "condition" }
     },
     {
       "class": "Among",
-      "label": { "text": "libelle.among" },
+      "label": { "text": "libelle-among" },
       "icon": { "default": "condition" }
     },
     {
       "class": "InValue",
-      "label": { "text": "libelle.in-value" },
+      "label": { "text": "libelle-in-value" },
       "icon": { "default": "condition" }
     },
     {
@@ -791,29 +898,29 @@
   ],
 
   "window": {
-    "title": "editeur.titre",
+    "title": "editeur-titre",
     "width": 1000,
     "height": 700,
     "menu": [
       {
         "_type_": "Menu",
-        "label": "menu.fichier",
+        "label": "menu-fichier",
         "entries": [
           { "_type_": "Item", "action": "recharger-modele" },
-          { "_type_": "Separator" },
+          { "_type_": "MenuSeparator" },
           { "_type_": "Item", "action": "enregistrer" },
-          { "_type_": "Separator" },
+          { "_type_": "MenuSeparator" },
           { "_type_": "Item", "action": "quitter" }
         ]
       },
       {
         "_type_": "Menu",
-        "label": "menu.affichage",
+        "label": "menu-affichage",
         "entries": [
           { "_type_": "Item", "action": "mode-design" },
           {
             "_type_": "Menu",
-            "label": "menu.langue",
+            "label": "menu-langue",
             "entries": [ { "_type_": "Languages" } ]
           }
         ]
@@ -823,17 +930,17 @@
       "_type_": "Split",
       "id": "ecran",
       "direction": "vertical",
-      "weights": [75, 25],
       "children": [
         {
           "_type_": "Split",
           "id": "general",
+          "weight": 75,
           "direction": "horizontal",
-          "weights": [40, 60],
           "children": [
             {
               "_type_": "View",
               "id": "arbre",
+              "weight": 40,
               "widget": {
                 "_type_": "Tree",
                 "data": "/",
@@ -844,7 +951,7 @@
                 "contextMenu": [
                   {
                     "_type_": "Menu",
-                    "label": "menu.nouveau",
+                    "label": "menu-nouveau",
                     "entries": [
                       { "_type_": "Item", "action": "nouvel-import" },
                       { "_type_": "Item", "action": "nouveau-package-du-modele" },
@@ -858,7 +965,7 @@
                       { "_type_": "Item", "action": "nouveau-litteral" }
                     ]
                   },
-                  { "_type_": "Separator" },
+                  { "_type_": "MenuSeparator" },
                   { "_type_": "Item", "action": "supprimer" }
                 ]
               }
@@ -866,6 +973,7 @@
             {
               "_type_": "View",
               "id": "proprietes",
+              "weight": 60,
               "widget": { "_type_": "Form", "receive": ["selection"] }
             }
           ]
@@ -873,6 +981,7 @@
         {
           "_type_": "View",
           "id": "problemes",
+          "weight": 25,
           "widget": {
             "_type_": "Table",
             "document": "ortelia:problems",

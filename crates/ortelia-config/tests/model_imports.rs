@@ -30,12 +30,12 @@ fn workspace_model() -> Model {
 /// view.
 fn app(sources: Value) -> Value {
     json!({
-        "formatVersion": "0.26",
+        "formatVersion": "0.27",
         "id": "ws",
         "name": "WS",
         "model": { "file": "ws.model.json", "root": "Workspace" },
         "sources": sources,
-        "languages": ["fr"],
+        "languages": [{ "code": "fr" }],
         "window": { "content": { "_type_": "View", "id": "v", "widget": { "_type_": "Empty" } } }
     })
 }
@@ -95,7 +95,7 @@ fn file_of_a_source_of_the_imported_models() {
 #[test]
 fn keys_of_a_source_of_the_imported_models() {
     let mut app = app(sources("modele", "/imported/models"));
-    app["sources"][2]["label"] = json!("source.importes");
+    app["sources"][2]["label"] = json!("source-importes");
     let file = AppFile::parse(&app.to_string()).expect("parse");
     let SourceDef::ModelImports(def) = &file.sources[2] else {
         panic!("a source of the imported models")
@@ -104,7 +104,7 @@ fn keys_of_a_source_of_the_imported_models() {
         (def.id.as_str(), def.of.as_str(), def.target.as_str()),
         ("importes", "modele", "/imported/models")
     );
-    assert_eq!(def.label.as_deref(), Some("source.importes"));
+    assert_eq!(def.label.as_deref(), Some("source-importes"));
 }
 
 /// Scenario "Source suivie inconnue".

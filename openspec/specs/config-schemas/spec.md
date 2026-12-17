@@ -15,7 +15,23 @@ La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et
 
 #### Scenario: Clés du schéma de `app.json`
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** il décrit les clés `formatVersion`, `id`, `name`, `languages`, `labels`, `icons`, `model`, `sources`, `channels`, `actions`, `presentations` et `window`, une source y est décrite comme un objet dont `_type_` vaut `File`, avec les clés obligatoires `id`, `format` et `target` et les clés facultatives `file` et `label`, un canal la clé obligatoire `id`, et une icône les clés obligatoires `id` et `file`, des textes
+- **THEN** il décrit les clés `formatVersion`, `id`, `name`, `languages`, `labels`, `icons`, `model`, `sources`, `channels`, `actions`, `presentations` et `window`, dont seules `formatVersion`, `id`, `name`, `languages` et `window` sont obligatoires, une source y est décrite comme un objet dont `_type_` vaut `File`, avec les clés obligatoires `id`, `format` et `target` et les clés facultatives `file` et `label`, un canal la clé obligatoire `id`, et une icône les clés obligatoires `id` et `file`, des textes
+
+#### Scenario: Langues et libellés
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** une langue y est décrite comme un objet de clé obligatoire `code`, un texte ; un libellé comme un objet dont `_type_` vaut `ElementLabel`, avec la clé obligatoire `element` et la clé facultative `class`, ou `TextLabel`, avec la clé obligatoire `key`, des textes ; l'un et l'autre avec la clé obligatoire `texts`, une liste d'objets aux clés obligatoires `lang` et `text`
+
+#### Scenario: Modèle et fenêtre facultatifs
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** `model` y a la clé obligatoire `file` et la clé facultative `root`, et `window` n'a aucune clé obligatoire
+
+#### Scenario: Entrées de menu
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** une entrée de menu y est décrite comme un objet dont `_type_` vaut `Menu`, `Item`, `MenuSeparator` ou `Languages`
+
+#### Scenario: Un nom par genre
+- **WHEN** on parcourt les genres (`_type_`) décrits par `schemas/app.schema.json`
+- **THEN** aucun nom n'y désigne deux objets différents
 
 #### Scenario: Actions polymorphes
 - **WHEN** on lit `schemas/app.schema.json`
@@ -28,7 +44,7 @@ La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et
 #### Scenario: Clés d'une vue et de ses widgets
 - **WHEN** on lit `schemas/app.schema.json`
 - **THEN** il y décrit :
-  - une vue, avec les seules clés `_type_`, `id` et `widget` ;
+  - une vue, avec les seules clés `_type_`, `id`, `weight`, un nombre facultatif, et `widget` ;
   - le widget `Table`, avec la clé obligatoire `data`, un texte, et quatre clés facultatives, `send`, un texte, `receive`, `toolbar` et `contextMenu`, des listes de textes ;
   - le widget `Form`, avec trois clés facultatives, `class`, `receive` et `banner`, un booléen ;
   - le widget `Empty`, sans autre clé que `_type_` ;
@@ -36,7 +52,7 @@ La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et
 
 #### Scenario: Direction d'un split
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** la direction d'un split n'y admet que les valeurs `horizontal` et `vertical`
+- **THEN** la direction d'un split n'y admet que les valeurs `horizontal` et `vertical`, et un split a la clé facultative `weight`, un nombre, sans clé `weights`
 
 #### Scenario: Éléments polymorphes d'un formulaire
 - **WHEN** on lit `schemas/app.schema.json`

@@ -174,7 +174,7 @@ Un clic sur le nombre d'erreurs de validation SHALL ouvrir une boîte modale « 
 - **THEN** l'interface émet l'intention d'ouvrir la boîte, qui est affichée à l'image suivante, et « Fermer » la ferme
 
 ### Requirement: Ouverture en mode design
-Avec l'option `--design`, avant ou après le chemin de l'application, l'exécutable SHALL ouvrir l'application en mode design (voir `design-mode`) : la fenêtre de design s'ouvre avec la fenêtre principale. Si l'application ne s'ouvre pas, ou si son modèle racine est un nom réservé, l'option est sans effet sur l'erreur affichée, et un avertissement en anglais le dit dans le journal.
+Avec l'option `--design`, avant ou après le chemin de l'application, l'exécutable SHALL ouvrir l'application en mode design (voir `design-mode`) : la fenêtre de design s'ouvre avec la fenêtre principale. Si l'application ne s'ouvre pas, si elle ne déclare pas de modèle, ou si son modèle racine est un nom réservé, l'option est sans effet, et un avertissement en anglais le dit dans le journal.
 
 #### Scenario: Annuaire en mode design
 - **WHEN** on lance `ortelia --design examples/annuaire`
@@ -183,3 +183,7 @@ Avec l'option `--design`, avant ou après le chemin de l'application, l'exécuta
 #### Scenario: Option après le chemin
 - **WHEN** on lance `ortelia examples/annuaire --design`
 - **THEN** l'annuaire s'ouvre en mode design
+
+#### Scenario: Application sans modèle
+- **WHEN** on lance `ortelia --design` sur une application qui ne déclare pas `model`
+- **THEN** l'application s'ouvre hors du mode design, et le journal a un avertissement

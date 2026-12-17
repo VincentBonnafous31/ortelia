@@ -34,7 +34,7 @@
           "constraints": [
             {
               "name": "packageUnique",
-              "message": "contrainte.package-unique",
+              "message": "contrainte-package-unique",
               "condition": { "_type_": "Unique", "path": "name" }
             }
           ]
@@ -54,7 +54,7 @@
           "constraints": [
             {
               "name": "cycleHeritage",
-              "message": "contrainte.cycle-heritage",
+              "message": "contrainte-cycle-heritage",
               "condition": { "_type_": "Not", "condition": { "_type_": "Cycle", "path": "superClass" } }
             }
           ]
@@ -70,7 +70,7 @@
           "constraints": [
             {
               "name": "bornes",
-              "message": "contrainte.bornes",
+              "message": "contrainte-bornes",
               "condition": {
                 "_type_": "Or",
                 "conditions": [
@@ -104,7 +104,7 @@
             {
               "name": "identifiantObligatoire",
               "severity": "WARNING",
-              "message": "contrainte.identifiant-obligatoire",
+              "message": "contrainte-identifiant-obligatoire",
               "condition": {
                 "_type_": "Or",
                 "conditions": [
@@ -150,7 +150,7 @@
             {
               "name": "facetteMotif",
               "severity": "WARNING",
-              "message": "contrainte.facette-motif",
+              "message": "contrainte-facette-motif",
               "condition": { "_type_": "Or", "conditions": [
                 { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "pattern" } },
                 { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "String" }
@@ -159,7 +159,7 @@
             {
               "name": "facetteLongueurMin",
               "severity": "WARNING",
-              "message": "contrainte.facette-longueur-min",
+              "message": "contrainte-facette-longueur-min",
               "condition": { "_type_": "Or", "conditions": [
                 { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "minLength" } },
                 { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "String" }
@@ -168,7 +168,7 @@
             {
               "name": "facetteLongueurMax",
               "severity": "WARNING",
-              "message": "contrainte.facette-longueur-max",
+              "message": "contrainte-facette-longueur-max",
               "condition": { "_type_": "Or", "conditions": [
                 { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "maxLength" } },
                 { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "String" }
@@ -177,7 +177,7 @@
             {
               "name": "facetteMin",
               "severity": "WARNING",
-              "message": "contrainte.facette-min",
+              "message": "contrainte-facette-min",
               "condition": { "_type_": "Or", "conditions": [
                 { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "min" } },
                 { "_type_": "In", "path": "baseType.name", "values": [{ "value": "Int" }, { "value": "Float" }] }
@@ -186,7 +186,7 @@
             {
               "name": "facetteMax",
               "severity": "WARNING",
-              "message": "contrainte.facette-max",
+              "message": "contrainte-facette-max",
               "condition": { "_type_": "Or", "conditions": [
                 { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "max" } },
                 { "_type_": "In", "path": "baseType.name", "values": [{ "value": "Int" }, { "value": "Float" }] }

@@ -25,21 +25,21 @@ const MODEL: &str = "annuaire.model.json";
 /// form, all deduced from the model, and the action Recharger in its menu bar.
 fn plain() -> (TempDir, AppState) {
     let view = |id: &str, widget: &str| {
-        format!(r#"{{ "_type_": "View", "id": "{id}", "widget": {{ {widget} }} }}"#)
+        format!(r#"{{ "_type_": "View", "id": "{id}", "weight": 1, "widget": {{ {widget} }} }}"#)
     };
     let channel = r#""send": "personne", "receive": ["personne"]"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.26", "id": "plain", "name": "Plain", "languages": ["fr"],
+        r#"{{ "formatVersion": "0.27", "id": "plain", "name": "Plain", "languages": [{{ "code": "fr" }}],
             "model": {{ "file": "{MODEL}", "root": "Racine" }},
             "sources": [ {{ "_type_": "File", "id": "personnes", "format": "json",
                 "file": "{PERSONS}", "target": "/annuaire/personnes" }} ],
             "channels": [ {{ "id": "personne" }} ],
             "actions": [ {{ "_type_": "ReloadSource", "id": "recharger", "source": "personnes" }} ],
             "window": {{
-                "menu": [ {{ "_type_": "Menu", "label": "menu.fichier", "entries": [
+                "menu": [ {{ "_type_": "Menu", "label": "menu-fichier", "entries": [
                     {{ "_type_": "Item", "action": "recharger" }} ] }} ],
                 "content": {{ "_type_": "Split", "id": "s", "direction": "horizontal",
-                    "weights": [30, 40, 30], "children": [
+                    "children": [
                     {},
                     {},
                     {} ] }} }} }}"#,

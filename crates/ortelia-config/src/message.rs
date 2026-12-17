@@ -26,6 +26,12 @@ impl ToUserMessage for ConfigError {
             ConfigError::Version { found } => m("config-version")
                 .text("found", found)
                 .text("expected", APP_FORMAT_VERSION),
+            ConfigError::NoModel { kind, name } => m("config-no-model")
+                .text("kind", kind.name())
+                .text("name", name),
+            ConfigError::NoRoot { kind, name } => m("config-no-root")
+                .text("kind", kind.name())
+                .text("name", name),
             ConfigError::UnknownRoot { class } => m("config-unknown-root").text("class", class),
             ConfigError::AmbiguousClass { class, candidates } => m("config-ambiguous-class")
                 .text("class", class)
@@ -124,18 +130,7 @@ impl ToUserMessage for ConfigError {
             ConfigError::SplitChildren { split, count } => m("config-split-children")
                 .text("split", split)
                 .count("count", *count),
-            ConfigError::SplitWeightCount {
-                split,
-                children,
-                weights,
-            } => m("config-split-weight-count")
-                .text("split", split)
-                .count("children", *children)
-                .count("weights", *weights),
-            // The catalogs number the weights from 1, as the English text does.
-            ConfigError::SplitWeightValue { split, index } => m("config-split-weight-value")
-                .text("split", split)
-                .count("number", index + 1),
+            ConfigError::Weight { id } => m("config-weight").text("id", id),
             ConfigError::DuplicateContentId { id } => {
                 m("config-duplicate-content-id").text("id", id)
             }
@@ -433,15 +428,18 @@ impl ToUserMessage for ConfigError {
                 .text("path", path)
                 .text("pattern", pattern)
                 .message("error", error.user_message()),
-            ConfigError::UndeclaredLabelLanguage { lang } => {
-                m("config-undeclared-label-language").text("lang", lang)
+            ConfigError::UndeclaredLabelLanguage { lang, label } => {
+                m("config-undeclared-label-language")
+                    .text("lang", lang)
+                    .text("label", label)
             }
-            ConfigError::DuplicateLabelGroup { lang } => {
-                m("config-duplicate-label-group").text("lang", lang)
+            ConfigError::DuplicateLabelLanguage { label, lang } => {
+                m("config-duplicate-label-language")
+                    .text("label", label)
+                    .text("lang", lang)
             }
-            ConfigError::DuplicateLabel { lang, key } => m("config-duplicate-label")
-                .text("lang", lang)
-                .text("key", key),
+            ConfigError::DuplicateText { key } => m("config-duplicate-text").text("key", key),
+            ConfigError::TextKey { key } => m("config-text-key").text("key", key),
             ConfigError::DuplicateAction { id } => m("config-duplicate-action").text("id", id),
             ConfigError::UnknownActionClass { action, class } => m("config-unknown-action-class")
                 .text("action", action)
@@ -534,19 +532,27 @@ impl ToUserMessage for ConfigError {
 impl ToUserMessage for ConfigWarning {
     fn user_message(&self) -> UserMessage {
         match self {
-            ConfigWarning::UnknownLabelKey { lang, key } => {
-                UserMessage::new("config-unknown-label-key")
-                    .text("lang", lang)
-                    .text("key", key)
+            ConfigWarning::UnknownElementLabel {
+                element,
+                class: None,
+            } => UserMessage::new("config-unknown-element-label").text("element", element),
+            ConfigWarning::UnknownElementLabel {
+                element,
+                class: Some(class),
+            } => UserMessage::new("config-unknown-element-label-of-class")
+                .text("element", element)
+                .text("class", class),
+            ConfigWarning::AmbiguousElementLabel { name, candidates } => {
+                UserMessage::new("config-ambiguous-element-label")
+                    .text("name", name)
+                    .list("candidates", candidates)
             }
-            ConfigWarning::AmbiguousLabelKey {
-                lang,
-                key,
-                candidates,
-            } => UserMessage::new("config-ambiguous-label-key")
-                .text("lang", lang)
-                .text("key", key)
-                .list("candidates", candidates),
+            ConfigWarning::DuplicateElementLabel { element } => {
+                UserMessage::new("config-duplicate-element-label").text("element", element)
+            }
+            ConfigWarning::UnusedText { key } => {
+                UserMessage::new("config-unused-text").text("key", key)
+            }
             ConfigWarning::ChannelWithoutSender { channel } => {
                 UserMessage::new("config-channel-without-sender").text("channel", channel)
             }
@@ -583,6 +589,14 @@ pub fn samples() -> Vec<UserMessage> {
     let (class, path, location) = (s("Personne"), s("nom"), s("form.elements[0]"));
     let errors = [
         ConfigError::Version { found: s("0.7") },
+        ConfigError::NoModel {
+            kind: crate::DeclarationKind::Source,
+            name: s("personnes"),
+        },
+        ConfigError::NoRoot {
+            kind: crate::DeclarationKind::View,
+            name: s("personnes"),
+        },
         ConfigError::UnknownRoot { class: s("Racin") },
         ConfigError::AmbiguousClass {
             class: s("Personne"),
@@ -673,14 +687,8 @@ pub fn samples() -> Vec<UserMessage> {
             split: s("principal"),
             count: 1,
         },
-        ConfigError::SplitWeightCount {
-            split: s("principal"),
-            children: 2,
-            weights: 3,
-        },
-        ConfigError::SplitWeightValue {
-            split: s("principal"),
-            index: 1,
+        ConfigError::Weight {
+            id: s("proprietes"),
         },
         ConfigError::DuplicateContentId { id: s("principal") },
         ConfigError::UnknownPresentationClass {
@@ -940,11 +948,19 @@ pub fn samples() -> Vec<UserMessage> {
             pattern: s("dd/MM/yyyy 'à"),
             error: Box::new(PatternError::UnclosedQuote),
         },
-        ConfigError::UndeclaredLabelLanguage { lang: s("de") },
-        ConfigError::DuplicateLabelGroup { lang: s("fr") },
-        ConfigError::DuplicateLabel {
+        ConfigError::UndeclaredLabelLanguage {
+            lang: s("de"),
+            label: s("Personne.nom"),
+        },
+        ConfigError::DuplicateLabelLanguage {
+            label: s("Personne.nom"),
             lang: s("fr"),
-            key: s("Personne.nom"),
+        },
+        ConfigError::DuplicateText {
+            key: s("annuaire-titre"),
+        },
+        ConfigError::TextKey {
+            key: s("menu.fichier"),
         },
         ConfigError::DuplicateAction {
             id: s("supprimer-personne"),
@@ -1031,14 +1047,23 @@ pub fn samples() -> Vec<UserMessage> {
         },
     ];
     let warnings = [
-        ConfigWarning::UnknownLabelKey {
-            lang: s("fr"),
-            key: s("Persone"),
+        ConfigWarning::UnknownElementLabel {
+            element: s("Persone"),
+            class: None,
         },
-        ConfigWarning::AmbiguousLabelKey {
-            lang: s("fr"),
-            key: s("Personne.nom"),
-            candidates: vec![s("annuaire.Personne"), s("rh.Personne")],
+        ConfigWarning::UnknownElementLabel {
+            element: s("Personne.nom"),
+            class: Some(s("Annuaire")),
+        },
+        ConfigWarning::AmbiguousElementLabel {
+            name: s("Personne.nom"),
+            candidates: vec![s("annuaire.Personne.nom"), s("rh.Personne.nom")],
+        },
+        ConfigWarning::DuplicateElementLabel {
+            element: s("Personne.nom"),
+        },
+        ConfigWarning::UnusedText {
+            key: s("annuaire-ttire"),
         },
         ConfigWarning::ChannelWithoutSender {
             channel: s("personne"),

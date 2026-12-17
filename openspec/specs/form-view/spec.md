@@ -23,7 +23,7 @@ Le formulaire d'une classe SHALL être celui de la classe la plus proche, la cla
 #### Scenario: Formulaire de l'annuaire
 - **WHEN** la présentation est créée pour `examples/annuaire`
 - **THEN** le formulaire de `Personne` contient, dans l'ordre :
-  - le groupe `Personne.identite`, qui contient les champs `nom`, `prenom` et `date_naissance` ;
+  - le groupe `personne-identite`, qui contient les champs `nom`, `prenom` et `date_naissance` ;
   - les champs `nombre_enfants`, `taille`, `contact_autorise`, `situation` et `inscription` ;
   - un séparateur ;
   - le champ `notes`, en zone de texte.
@@ -84,7 +84,7 @@ Un groupe, un séparateur et un texte SHALL occuper chacun une cellule de la gri
 
 #### Scenario: Groupe de l'annuaire
 - **WHEN** la présentation est créée pour `examples/annuaire`
-- **THEN** le groupe `Personne.identite` occupe les colonnes 0 et 1 de la ligne 0 du formulaire, et sa grille, de deux colonnes, place `nom`, `prenom` et `date_naissance` sur ses lignes 0 à 2
+- **THEN** le groupe `personne-identite` occupe les colonnes 0 et 1 de la ligne 0 du formulaire, et sa grille, de deux colonnes, place `nom`, `prenom` et `date_naissance` sur ses lignes 0 à 2
 
 #### Scenario: Deux groupes côte à côte
 - **WHEN** un formulaire de quatre colonnes a deux groupes d'étendue 2
@@ -95,26 +95,26 @@ Un groupe, un séparateur et un texte SHALL occuper chacun une cellule de la gri
 - **THEN** le séparateur occupe à lui seul une ligne du formulaire, entre le champ `inscription` et le libellé de `notes`
 
 ### Requirement: Libellé d'un champ
-Le libellé d'un champ SHALL être celui de son attribut, cherché comme l'en-tête d'une colonne (voir `labels`), ou, si le champ déclare une clé (`label`), le texte de cette clé. Si l'attribut déclare une unité, elle SHALL suivre le libellé entre parenthèses.
+Le libellé d'un champ SHALL être celui de son attribut, cherché comme l'en-tête d'une colonne (voir `labels`), ou, si le champ déclare la clé d'un texte (`label`), ce texte. Si l'attribut déclare une unité, elle SHALL suivre le libellé entre parenthèses.
 
 #### Scenario: Libellé avec unité
 - **WHEN** l'attribut `taille`, d'unité `m`, a pour libellé `Taille`
 - **THEN** le libellé de son champ est `Taille (m)`
 
 #### Scenario: Clé déclarée par le champ
-- **WHEN** un champ de `nom` déclare la clé `Personne.nom_usage`, de texte français `Nom d'usage`
+- **WHEN** un champ de `nom` déclare la clé `personne-nom-usage`, de texte français `Nom d'usage`
 - **THEN** le libellé du champ est `Nom d'usage`
 
 ### Requirement: Titre d'un groupe et texte fixe
 Le titre d'un groupe et un texte fixe SHALL être le texte de leur clé dans la langue courante, ou `#clé#` s'il n'en a pas. Un groupe sans clé SHALL NOT avoir de titre.
 
 #### Scenario: Titre du groupe de l'annuaire
-- **WHEN** la langue courante est `fr`, et que `Personne.identite` a pour texte `Identité`
+- **WHEN** la langue courante est `fr`, et que `personne-identite` a pour texte `Identité`
 - **THEN** le titre du groupe est `Identité`
 
 #### Scenario: Texte sans libellé
-- **WHEN** un texte fixe a la clé `Personne.aide`, sans texte en français
-- **THEN** il affiche `#Personne.aide#`
+- **WHEN** un texte fixe a la clé `personne-aide`, sans texte en français
+- **THEN** il affiche `#personne-aide#`
 
 ### Requirement: Valeurs de l'objet montré
 Le widget d'un champ SHALL montrer la valeur de son attribut dans la copie de travail de l'objet montré (voir `form-editing`), identique à l'objet tant qu'elle n'est pas modifiée, formatée selon les règles de `value-formats`, avec le format de date du widget s'il en déclare un et s'il est réversible, sinon avec le format par défaut de la langue. Une zone de texte SHALL garder les sauts de ligne de la valeur.
@@ -326,8 +326,8 @@ Le bandeau d'un formulaire SHALL donner les nombres de problèmes de l'objet mon
 - **THEN** son bandeau donne 1 erreur, dont la ligne commence par `Borne inférieure, Borne supérieure : `
 
 #### Scenario: Problème sans propriété
-- **WHEN** une contrainte `WARNING` de `Personne` dont la condition est une `InstanceOf` sans chemin, de message `contrainte.prenom-conseille`, n'est pas respectée par la personne montrée
-- **THEN** la ligne de son problème dans le bandeau est le seul libellé de `contrainte.prenom-conseille`
+- **WHEN** une contrainte `WARNING` de `Personne` dont la condition est une `InstanceOf` sans chemin, de message `contrainte-prenom-conseille`, n'est pas respectée par la personne montrée
+- **THEN** la ligne de son problème dans le bandeau est le seul libellé de `contrainte-prenom-conseille`
 
 ### Requirement: Champ en erreur
 Chaque champ d'un formulaire SHALL donner les problèmes de l'objet montré dont sa propriété fait partie, comme le bandeau, avec leur sévérité la plus grave : le problème d'une contrainte est donné par le champ de chacune de ses propriétés. Un champ sans problème n'en donne aucun. Un problème sans propriété n'est donné par aucun champ.

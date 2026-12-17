@@ -1,6 +1,6 @@
 # Feuille de route — Application 3 « Annuaire des personnes » en mode design
 
-*2026-12-11 : réflexion de départ du porteur du projet, puis découpage en incréments 15 à 22, discuté et validé le même jour ; pendant l'exploration de l'incrément 15, un incrément 16 « Plusieurs modèles » est inséré (imports, noms qualifiés), et la suite décalée d'un rang (incréments 17 à 23). Les points « à trancher » le seront par l'exploration de chaque incrément. Vue d'ensemble et principes : [`feuille-de-route.md`](feuille-de-route.md).*
+*2026-12-11 : réflexion de départ du porteur du projet, puis découpage en incréments 15 à 22, discuté et validé le même jour ; pendant l'exploration de l'incrément 15, un incrément 16 « Plusieurs modèles » est inséré (imports, noms qualifiés), et la suite décalée d'un rang (incréments 17 à 23). 2026-12-17 : la nouvelle application passe de l'incrément 17 à l'incrément 19, et part d'une fenêtre vide. Les points « à trancher » le seront par l'exploration de chaque incrément. Vue d'ensemble et principes : [`feuille-de-route.md`](feuille-de-route.md).*
 
 Le but est de refaire l'application 1 (annuaire des personnes) en mode design : produire `annuaire.model.json` et `app.json` par une interface conviviale, sans éditer de JSON. C'est le cœur du produit.
 
@@ -51,6 +51,10 @@ Tranché le 2026-12-11 :
 - **Le document de configuration est la seule vérité.** Un geste fait sur la fenêtre de l'application (scinder, ajouter une vue) devient une transaction sur les objets de la configuration ; l'arbre de la fenêtre de design et l'aperçu en découlent. La synchronisation est garantie par construction.
 - **Libellés par clé** : `{ "key": …, "texts": [{ "lang": …, "text": … }] }`. La clé devient un identifiant, et les clés citées ailleurs (titre, actions, messages des contraintes) des références : un libellé manquant est signalé par la validation et se choisit dans une liste.
 - **Aperçu reconstruit à chaque modification validée** (Appliquer, création, suppression), jamais pendant la frappe, comme la copie de travail d'un formulaire.
+
+Tranché le 2026-12-17 :
+- **Partant de rien, on n'a qu'une fenêtre vide** avec la barre de menus par défaut, donc « Mode design », et rien d'autre : ni modèle, ni classe racine, ni vue générés. Tout le reste se construit avec le mode design.
+- **Aucun nouveau comportement implicite** : une action ou un menu qui n'est pas dans `app.json` n'est pas déduit du modèle, même en mode design. Le mode design écrit les déclarations ; il ne les remplace pas. Les déductions déjà spécifiées (formulaire, enfants de l'arbre, barre de menus par défaut) restent.
 
 Proposé, à confirmer par l'exploration :
 - **Le mode design manipule des notions plus parlantes que le format.** On ne crée pas un canal : on dit qu'une vue suit la sélection d'une autre, et le canal, ses `send` et ses `receive` sont créés pour l'utilisateur. On ne déclare pas une source à part : elle est proposée quand on ajoute une vue sur une branche qui n'en a pas.
@@ -108,22 +112,25 @@ Aujourd'hui, un modèle utilise déjà les types d'un autre (`editor.model.json`
 - **Bascule design / run** sans redémarrage. En mode design, la fenêtre de design s'ouvre à côté de la fenêtre de l'application ; les actions de design n'apparaissent qu'en mode design.
 - **Deux applications dans un processus** : celle qu'on construit et celle de design, chacune avec son document.
 - **Aperçu du modèle** : à chaque modification validée dans la fenêtre de design, les modèles sont recompilés (incrément 15) ; s'ils se compilent, l'application se reconstruit avec eux, ses données converties en mémoire ; sinon elle garde le dernier modèle valide, et les erreurs sont montrées dans la fenêtre de design. Enregistrer écrit les fichiers de modèle.
-- **Nouvelle application** : dans un dossier vide, un `app.json` minimal (une langue, un modèle d'une classe racine, une fenêtre par défaut : l'arbre depuis la racine et le formulaire déduit), ouvert en mode design. Ce `app.json` est généré une fois ; le modifier vient à l'incrément 19.
-- **Découpage** (exploration du 2026-12-14) : trois changements, `fenetre-design`, `apercu-modele` puis `nouvelle-application`.
+- **Découpage** : l'essai, puis deux changements, `fenetre-design` et `apercu-modele`. Un troisième, `nouvelle-application`, prévu à l'exploration du 2026-12-14, est reporté à l'incrément 19 (2026-12-17) : tant que la fenêtre de design n'édite que les modèles, une application partie de rien ne montrerait rien.
 - `fenetre-design` (terminé et archivé) : l'application de design incluse dans l'exécutable (`crates/ortelia-service/builtin/design/`, lue en mémoire sous `ortelia:design/…`, jamais écrite ; le métamodèle dans `crates/ortelia-model/builtin/` ; `examples/model-editor/` supprimé, un éditeur d'essai écrit par les tests garde les actions Nouveau, Ouvrir et Enregistrer sous), ouverte sur le modèle racine de l'application dans une seconde fenêtre native ; bascule par l'action de la fenêtre `ToggleDesign` (case « Mode design » de « Affichage », Ctrl+Maj+D ; `app.json` 0.26) et par `ortelia --design` ; code du mode design dans un module `design` de `ortelia-presentation`, l'application de design tenue par `AppState` ; données de l'application modifiables en mode design ; fermeture de la fenêtre de design, ou de la fenêtre principale, après la boîte des modèles modifiés ; taille et position de la fenêtre de design dans l'état de session. L'application n'est pas encore reconstruite : il faut la rouvrir pour voir un modèle enregistré.
 - `apercu-modele` (terminé) : l'aperçu reconstruit à chaque modification validée. Les données sont converties en mémoire de document à document, par l'identité des éléments du modèle et non par un aller-retour JSON, qui suivrait les noms et perdrait les valeurs d'un élément renommé. Modèles en erreur ou `app.json` qui ne les suit plus : dernier état valide gardé, « Aperçu non à jour ». Modèle et données enregistrés d'accord.
-- `nouvelle-application` (à venir) : un dossier vide ouvert en mode design.
 
-**Fini quand** : depuis un dossier vide, une nouvelle application s'ouvre en mode design ; une classe et ses attributs créés dans la fenêtre de design se voient aussitôt dans la fenêtre de l'application (arbre et formulaire déduit), sans redémarrage ; l'annuaire ouvert en mode design montre `annuaire.model.json` dans la fenêtre de design, et des personnes modifiées et non enregistrées survivent à l'ajout d'un attribut.
+**Fini quand** (terminé) : une modification des modèles appliquée dans la fenêtre de design se voit aussitôt dans la fenêtre de l'application, sans redémarrage ; l'annuaire ouvert en mode design montre `annuaire.model.json` dans la fenêtre de design, et des personnes modifiées et non enregistrées survivent à l'ajout d'un attribut.
 
 ## Incrément 18 — Le format de `app.json` décrit par un modèle
 
-Comme le métamodèle à l'incrément 7.
+Comme le métamodèle à l'incrément 7. Deux changements OpenSpec (exploration du 2026-12-17) :
+- `format-configuration` (terminé et archivé) : `app.json` au format 0.27, pour qu'il se décrive par un modèle. Langues en objets ; libellés `ElementLabel` (un élément du modèle) et `TextLabel` (une clé libre, sans point), chacun avec ses textes par langue ; `weight` sur chaque enfant d'un split ; `MenuSeparator` dans les menus ; `model`, `model.root` et `window.content` facultatifs : une application vide s'ouvre sur une fenêtre qui n'a que sa barre de menus. Tranché : rien n'est déduit hors de `app.json` (ni action, ni menu implicite, la barre par défaut exceptée) ; l'ancien format n'est plus lu. Décisions D218–D226 de `architecture-couches.md`.
+- `modele-configuration` (à venir) : `app.model.json`, et `app.json` lu comme ses données.
+
+Contenu de l'incrément :
 - **`app.model.json`** décrit exactement le format de `app.json` ; un test le compare à `schemas/app.schema.json`, comme `tests/metamodel_schema.rs` pour les fichiers de modèle.
 - **Refontes du format** pour qu'il se décrive et se prête à l'édition :
   - libellés par clé (principes) ;
   - noms cités devenus des références non contenantes : clés de libellé, canaux, actions, icônes, sources, jeux de présentations, sélecteurs ;
-  - ce qui ne se décrit pas encore (attribut multivalué, dictionnaire) repéré et refondu.
+  - ce qui ne se décrit pas encore (attribut multivalué, dictionnaire) repéré et refondu ;
+  - application vide permise : le modèle (`model`), la classe racine (`model.root`) et le contenu de la fenêtre (`window.content`), obligatoires aujourd'hui, deviennent facultatifs, pour le départ de rien de l'incrément 19.
 - **`app.json` lu comme des données** de ce modèle, écrit et relu sans perte.
 - `app.model.json` importe le métamodèle (incrément 16) : les classes de condition y sont partagées, et ses propres classes ne reprennent pas les noms du métamodèle, ou se distinguent par leur package.
 - À trancher : ce qui désigne le modèle de l'application (classe d'une présentation, racine, chemins) reste-t-il du texte jusqu'à l'incrément 19, ou devient-il dès maintenant une référence vers les classes du métamodèle ? un premier `app.json` d'un éditeur de configuration, sans code, pour essayer le modèle, comme le premier essai de l'éditeur de modèles.
@@ -132,6 +139,8 @@ Comme le métamodèle à l'incrément 7.
 
 ## Incrément 19 — Éditeur de la configuration et aperçu
 
+- **Départ de rien** (`nouvelle-application`, reporté de l'incrément 17) : `ortelia <dossier>` sur un dossier sans `app.json` ouvre une fenêtre vide, avec la barre de menus par défaut, sans erreur et sans rien écrire. « Mode design » y ouvre la fenêtre de design sur une application vide, sans modèle ; on y crée le modèle, la classe racine, les sources et les vues, chaque modification appliquée se voyant dans la fenêtre. Enregistrer écrit `app.json` et les modèles dans le dossier. Un dossier qui n'existe pas reste une erreur.
+- **Application qui ne s'ouvre pas** : la fenêtre de design s'ouvre quand même, pour réparer la configuration ou le modèle. Aujourd'hui, une classe racine renommée et enregistrée empêche l'ouverture, et `--design` est alors sans effet.
 - **Espace de travail de design** : l'application (`app.json`), sa liste de modèles et les types de base, dans un seul arbre (modèles, langues, libellés, icônes, sources, canaux, actions, présentations, fenêtre). `app.json` devient une source de l'application de design, écrite par Enregistrer : c'est le premier fichier de configuration qu'Ortelia écrit.
 - **La configuration désigne les objets du modèle** : la classe d'une présentation et la racine sont des références vers des classes ; les chemins (colonnes, `data`, conditions `visible` et d'icône) se choisissent dans les boîtes de l'incrément 14, résolus et typés par l'incrément 15.
 - **Ajout et retrait d'un modèle** (nouveau fichier ou fichier existant) : un import du modèle racine ajouté ou retiré.
@@ -139,7 +148,7 @@ Comme le métamodèle à l'incrément 7.
 - **Aperçu** : à chaque modification validée, la configuration est recompilée par l'aller-retour JSON et vérifiée ; l'application se reconstruit, ses données gardées. Une configuration en erreur garde le dernier aperçu valide.
 - À trancher : ce que la reconstruction garde de l'aperçu (sélection, tri, parts des splits) ; l'état de session de l'application construite pendant le design.
 
-**Fini quand** : dans l'annuaire ouvert en mode design, changer dans l'arbre le libellé ou l'ordre d'une colonne, ou le gabarit du libellé d'une personne, se voit dans sa fenêtre dès Appliquer ; Enregistrer écrit `app.json`, qui se rouvre à l'identique.
+**Fini quand** : depuis un dossier vide, on obtient en mode design, sans JSON, une application enregistrée qui montre et modifie des objets d'un modèle créé de zéro ; dans l'annuaire ouvert en mode design, changer dans l'arbre le libellé ou l'ordre d'une colonne, ou le gabarit du libellé d'une personne, se voit dans sa fenêtre dès Appliquer ; Enregistrer écrit `app.json`, qui se rouvre à l'identique.
 
 ## Incrément 20 — Libellés et icônes
 

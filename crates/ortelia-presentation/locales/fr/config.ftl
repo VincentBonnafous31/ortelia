@@ -2,6 +2,20 @@
 # come from `ToUserMessage` in ortelia-config; the log keeps their English `Display`.
 
 config-version = version de format `{ $found }` non prise en charge (`{ $expected }` attendue)
+config-no-model = { $kind ->
+    [source] la source
+    [presentation] la présentation de
+    [chooser] le sélecteur
+    [action] l'action
+   *[view] la vue
+} `{ $name }` a besoin d'un modèle, et l'application n'en déclare pas (`model`)
+config-no-root = { $kind ->
+    [source] la source
+    [presentation] la présentation de
+    [chooser] le sélecteur
+    [action] l'action
+   *[view] la vue
+} `{ $name }` a besoin d'une racine, et l'application n'en déclare pas la classe (`model.root`)
 config-unknown-root = model.root : aucune classe `{ $class }` dans le modèle
 config-ambiguous-class = le nom de classe `{ $class }` est ambigu : il convient à { $candidates }
 config-abstract-root = model.root : la classe `{ $class }` est abstraite
@@ -29,14 +43,7 @@ config-duplicate-icon = icons : `{ $icon }` est déclarée deux fois
 config-unknown-channel = vue `{ $view }` : aucun canal `{ $channel }` dans `channels`
 config-duplicate-receive = vue `{ $view }` : `receive` nomme deux fois le canal `{ $channel }`
 config-split-children = split `{ $split }` : `children` demande au moins deux vues ou splits (il en a { $count })
-config-split-weight-count = split `{ $split }` : `weights` demande un poids par enfant ({ $children ->
-        [one] { $children } enfant
-       *[other] { $children } enfants
-    }, { $weights ->
-        [one] { $weights } poids
-       *[other] { $weights } poids
-    })
-config-split-weight-value = split `{ $split }` : le poids { $number } de `weights` n'est pas un nombre strictement positif
+config-weight = fenêtre : `{ $id }` : `weight` n'est pas un nombre strictement positif
 config-duplicate-content-id = fenêtre : `{ $id }` nomme deux vues ou splits (ils partagent les mêmes identifiants)
 config-unknown-presentation-class = présentation de `{ $class }` : aucune classe `{ $class }` dans le modèle
 config-duplicate-presentation = deux présentations de la classe `{ $class }`
@@ -95,9 +102,10 @@ config-no-grid-column = présentation de `{ $class }` : { $location } : `columns
 config-grow-value = présentation de `{ $class }` : { $location } : `grow` de la colonne { $number } de `columns` n'est pas un nombre positif ou nul
 config-text-area-rows = présentation de `{ $class }` : { $location } : `rows` { $rows } est hors limites ({ $min } à { $max })
 config-field-pattern = présentation de `{ $class }` : { $location } : champ `{ $path }` : format `{ $pattern }` invalide : { $error }
-config-undeclared-label-language = labels : la langue `{ $lang }` n'est pas dans `languages`
-config-duplicate-label-group = labels : deux groupes pour la langue `{ $lang }`
-config-duplicate-label = labels : la clé `{ $key }` apparaît deux fois dans la langue `{ $lang }`
+config-undeclared-label-language = labels : la langue `{ $lang }` d'un texte de `{ $label }` n'est pas dans `languages`
+config-duplicate-label-language = labels : `{ $label }` a deux textes dans la langue `{ $lang }`
+config-duplicate-text = labels : deux textes ont la clé `{ $key }`
+config-text-key = labels : `{ $key }` n'est pas la clé d'un texte : une clé n'est pas vide, et n'a pas de `.`
 config-duplicate-action = actions : deux actions ont l'identifiant `{ $id }`
 config-unknown-action-class = action `{ $action }` : aucune classe `{ $class }` dans le modèle
 config-unknown-action-source = action `{ $action }` : aucune source `{ $source }`
@@ -124,8 +132,11 @@ config-duplicate-shortcut = vue `{ $view }` : deux actions ont le raccourci `{ $
 
 ## Warnings
 
-config-unknown-label-key = le libellé `{ $key }` ({ $lang }) ne nomme aucune classe, aucun attribut ni aucun littéral d'énuméré du modèle
-config-ambiguous-label-key = le libellé `{ $key }` ({ $lang }) est ambigu : il convient à { $candidates }
+config-unknown-element-label = labels : `{ $element }` ne nomme aucune classe, aucun attribut, aucune référence ni aucun littéral d'énuméré du modèle
+config-unknown-element-label-of-class = labels : `{ $element }` ne nomme aucun attribut ni aucune référence d'une classe `{ $class }` du modèle
+config-ambiguous-element-label = labels : `{ $name }` est ambigu : il convient à { $candidates }
+config-duplicate-element-label = labels : `{ $element }` a déjà un libellé : le premier est gardé
+config-unused-text = labels : rien ne cite le texte `{ $key }`
 config-channel-without-sender = canal `{ $channel }` reçu, mais aucun widget n'y envoie
 config-unused-channel = canal `{ $channel }` ni envoyé ni reçu
 config-unused-icon = icône `{ $icon }` citée par aucune présentation

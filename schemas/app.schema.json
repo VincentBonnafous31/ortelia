@@ -16,17 +16,17 @@
       "type": "string"
     },
     "languages": {
-      "description": "The languages of the application, as codes (`fr`, `en`). The first one is the current\nlanguage.",
+      "description": "The languages of the application, at least one. The first one is the current language\nwhen neither the user nor the system chooses another.",
       "type": "array",
       "items": {
-        "type": "string"
+        "$ref": "#/definitions/LanguageDef"
       }
     },
     "labels": {
-      "description": "The labels of the classes, attributes and enum literals, one group per language.",
+      "description": "The labels of the elements of the model, and the texts cited by their keys.",
       "type": "array",
       "items": {
-        "$ref": "#/definitions/LabelGroup"
+        "$ref": "#/definitions/LabelItem"
       }
     },
     "icons": {
@@ -37,7 +37,15 @@
       }
     },
     "model": {
-      "$ref": "#/definitions/ModelSection"
+      "description": "The model; without it, the application has no data.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/ModelSection"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "sources": {
       "type": "array",
@@ -95,36 +103,96 @@
     "id",
     "name",
     "languages",
-    "model",
     "window"
   ],
   "definitions": {
-    "LabelGroup": {
-      "description": "The labels of one language.",
+    "LanguageDef": {
+      "description": "A language of the application.",
       "type": "object",
       "properties": {
-        "lang": {
-          "description": "The language, one of `languages`.",
+        "code": {
+          "description": "Its code (`fr`, `en`, `en-GB`).",
           "type": "string"
-        },
-        "entries": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/LabelEntry"
-          }
         }
       },
       "additionalProperties": false,
       "required": [
-        "lang",
-        "entries"
+        "code"
       ]
     },
-    "LabelEntry": {
-      "description": "A label: the text shown for a class (`Personne`), an attribute (`Personne.nom`) or an enum\nliteral (`SituationFamiliale.MARIE`).",
+    "LabelItem": {
+      "description": "A label, chosen by `_type_`.",
+      "oneOf": [
+        {
+          "description": "The label of an element of the model: a class, an attribute, a reference or an enum\nliteral.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "ElementLabel"
+            },
+            "element": {
+              "description": "The name of the element: a class (`Personne`), an attribute or a reference with the class\nthat declares it (`Personne.nom`), or an enum literal (`SituationFamiliale.MARIE`).",
+              "type": "string"
+            },
+            "class": {
+              "description": "For an inherited attribute or reference: the subclass for which this label replaces that\nof the class that declares it.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "texts": {
+              "description": "Its texts, at most one per language.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/LabelText"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "element",
+            "texts"
+          ]
+        },
+        {
+          "description": "A text cited by its key: the title of the window, the label of an action or of a menu,\nthe title of a group, a template, the message of a constraint.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "TextLabel"
+            },
+            "key": {
+              "description": "Its key, without `.` (`annuaire-titre`).",
+              "type": "string"
+            },
+            "texts": {
+              "description": "Its texts, at most one per language.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/LabelText"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "key",
+            "texts"
+          ]
+        }
+      ]
+    },
+    "LabelText": {
+      "description": "The text of a label in a language.",
       "type": "object",
       "properties": {
-        "key": {
+        "lang": {
+          "description": "The language, one of `languages`.",
           "type": "string"
         },
         "text": {
@@ -133,7 +201,7 @@
       },
       "additionalProperties": false,
       "required": [
-        "key",
+        "lang",
         "text"
       ]
     },
@@ -165,14 +233,17 @@
           "type": "string"
         },
         "root": {
-          "description": "The name of the class of the root object.",
-          "type": "string"
+          "description": "The name of the class of the root object; without it, the application has no data, only\nthe model.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         }
       },
       "additionalProperties": false,
       "required": [
-        "file",
-        "root"
+        "file"
       ]
     },
     "SourceDef": {
@@ -2011,13 +2082,18 @@
           }
         },
         "content": {
-          "$ref": "#/definitions/Content"
+          "description": "What the window shows; without it, the window is empty.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Content"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "content"
-      ]
+      "additionalProperties": false
     },
     "MenuEntryDef": {
       "description": "An entry of a menu, chosen by `_type_`: in the menu bar, the toolbar of a table, a context\nmenu.",
@@ -2074,7 +2150,7 @@
           "properties": {
             "_type_": {
               "type": "string",
-              "const": "Separator"
+              "const": "MenuSeparator"
             }
           },
           "additionalProperties": false,
@@ -2113,6 +2189,15 @@
               "description": "The identifier of the view, unique among the views and splits of the window.",
               "type": "string"
             },
+            "weight": {
+              "description": "Its weight in the split that holds it, strictly positive: a child gets its weight divided\nby the sum of the weights (65 and 35: 65 % and 35 %). By default, the mean of the weights\nof the other children; equal shares if none has one. Without effect out of a split.",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "default": null
+            },
             "widget": {
               "$ref": "#/definitions/Widget"
             }
@@ -2136,20 +2221,17 @@
               "description": "The identifier of the split, unique among the views and splits of the window.",
               "type": "string"
             },
-            "direction": {
-              "$ref": "#/definitions/Direction"
-            },
-            "weights": {
-              "description": "One weight per child, each strictly positive: a child gets its weight divided by the sum\nof the weights (`[65, 35]`: 65 % and 35 %). By default, equal shares.",
+            "weight": {
+              "description": "Its own weight in the split that holds it, as for a view.",
               "type": [
-                "array",
+                "number",
                 "null"
               ],
-              "items": {
-                "type": "number",
-                "format": "double"
-              },
+              "format": "double",
               "default": null
+            },
+            "direction": {
+              "$ref": "#/definitions/Direction"
             },
             "children": {
               "description": "At least two children: views or splits.",

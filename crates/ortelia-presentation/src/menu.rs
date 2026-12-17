@@ -87,7 +87,7 @@ pub(crate) fn menu_bar(
 /// the context menu of each tree.
 fn widget_menus(app: &CheckedApp) -> Vec<&[CheckedMenuEntry]> {
     let mut lists: Vec<&[CheckedMenuEntry]> = Vec::new();
-    for view in app.window.content.views() {
+    for view in app.window.views() {
         match view {
             CheckedView::Table(table) => lists.extend([&table.toolbar[..], &table.context_menu]),
             CheckedView::Tree(tree) => lists.push(&tree.context_menu),

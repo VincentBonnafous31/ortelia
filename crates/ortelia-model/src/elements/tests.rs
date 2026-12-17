@@ -1,6 +1,7 @@
 //! Tests of the correspondence of the elements of two models (design D209 of the preview).
 
 use super::*;
+use crate::metamodel::ModelFile;
 use crate::test_support::{compiled, declared};
 
 /// The name of the attribute that `class.attr` of `old` corresponds to in `new`.
@@ -165,4 +166,72 @@ fn elements_read_again() {
     let models = (&*renamed, &*saved);
     assert_eq!(attribute(&map, models, "Personne", "titre"), Some("nom"));
     assert_eq!(attribute(&map, models, "Personne", "ajout"), None);
+}
+
+// --- Names ---
+
+/// A model whose packages `annuaire` and `rh` each declare a class `Personne`.
+fn homonyms() -> Model {
+    let text = r#"{ "formatVersion": "0.8", "packages": [
+        { "name": "annuaire", "classes": [
+            { "name": "Racine", "references": [
+                { "name": "salaries", "type": "Salarie", "upperBound": -1 } ] },
+            { "name": "Personne", "attributes": [ { "name": "nom", "type": "String" } ] },
+            { "name": "Salarie", "superClass": "annuaire.Personne" } ],
+          "enums": [ { "name": "Etat", "literals": [ { "name": "ACTIF" }, { "name": "PARTI" } ] } ] },
+        { "name": "rh", "classes": [
+            { "name": "Personne", "attributes": [
+                { "name": "nom", "type": "String" },
+                { "name": "matricule", "type": "String" } ] } ] } ] }"#;
+    Model::compile(&[ModelFile::parse(text).expect("parse")]).expect("compile")
+}
+
+/// A class, a feature and a literal, by a suffix or by the full name; an inherited attribute has
+/// only the name of the class that declares it, and an enum none.
+#[test]
+fn elements_by_name() {
+    let model = homonyms();
+    let names = ElementNames::new(&model);
+    let class = |name: &str| model.find_class(name).expect("class");
+    let attr = |owner: &str, name: &str| model.class(class(owner)).attribute(name).expect("attr");
+    let etat = model.find_enum("Etat").expect("Etat");
+    let salaries = model.class(class("Racine")).reference("salaries");
+    for (name, element) in [
+        ("Racine", Element::Class(class("Racine"))),
+        ("annuaire.Racine", Element::Class(class("Racine"))),
+        ("rh.Personne", Element::Class(class("rh.Personne"))),
+        (
+            "Racine.salaries",
+            Element::Reference(salaries.expect("salaries")),
+        ),
+        (
+            "rh.Personne.nom",
+            Element::Attribute(attr("rh.Personne", "nom")),
+        ),
+        (
+            "Personne.matricule",
+            Element::Attribute(attr("rh.Personne", "matricule")),
+        ),
+        ("Etat.PARTI", Element::Literal(etat, 1)),
+        ("annuaire.Etat.ACTIF", Element::Literal(etat, 0)),
+    ] {
+        assert_eq!(names.find(name), Ok(element), "{name}");
+    }
+    for name in ["Salarie.nom", "Etat", "Etat.ABSENT", "p.Racine", ""] {
+        assert_eq!(names.find(name), Err(NameError::Unknown), "{name}");
+    }
+}
+
+/// A name that fits two elements: their full names, sorted.
+#[test]
+fn ambiguous_element() {
+    let model = homonyms();
+    let names = ElementNames::new(&model);
+    for (name, candidates) in [
+        ("Personne", ["annuaire.Personne", "rh.Personne"]),
+        ("Personne.nom", ["annuaire.Personne.nom", "rh.Personne.nom"]),
+    ] {
+        let candidates = candidates.map(str::to_owned).to_vec();
+        assert_eq!(names.find(name), Err(NameError::Ambiguous(candidates)));
+    }
 }

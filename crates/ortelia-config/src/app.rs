@@ -12,7 +12,7 @@ use crate::icon::{IconDef, IconSectionDef};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.26";
+pub const APP_FORMAT_VERSION: &str = "0.27";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -40,17 +40,19 @@ pub struct AppFile {
     pub id: String,
     /// Its name, for the user.
     pub name: String,
-    /// The languages of the application, as codes (`fr`, `en`). The first one is the current
-    /// language.
-    pub languages: Vec<String>,
-    /// The labels of the classes, attributes and enum literals, one group per language.
+    /// The languages of the application, at least one. The first one is the current language
+    /// when neither the user nor the system chooses another.
+    pub languages: Vec<LanguageDef>,
+    /// The labels of the elements of the model, and the texts cited by their keys.
     #[serde(default)]
-    pub labels: Vec<LabelGroup>,
+    pub labels: Vec<LabelItem>,
     /// The icons of the application, as SVG files: the presentations cite them by their
     /// identifier.
     #[serde(default)]
     pub icons: Vec<IconDef>,
-    pub model: ModelSection,
+    /// The model; without it, the application has no data.
+    #[serde(default)]
+    pub model: Option<ModelSection>,
     #[serde(default)]
     pub sources: Vec<SourceDef>,
     /// The channels of the events between widgets: a widget sends on one of them (`send`), and
@@ -192,6 +194,24 @@ impl ActionDef {
         }
     }
 
+    /// The model, if the action cites a class.
+    pub(crate) fn need(&self) -> Need {
+        match self {
+            ActionDef::Create(_) => Need::Model,
+            ActionDef::Delete(action) if action.class.is_some() => Need::Model,
+            ActionDef::Delete(_)
+            | ActionDef::SaveAll(_)
+            | ActionDef::Quit(_)
+            | ActionDef::ToggleDesign(_)
+            // Their source, declared, needs a root.
+            | ActionDef::NewSource(_)
+            | ActionDef::OpenSource(_)
+            | ActionDef::ReloadSource(_)
+            | ActionDef::SaveSource(_)
+            | ActionDef::SaveSourceAs(_) => Need::Nothing,
+        }
+    }
+
     /// The key of its label; `None` for an action of the window without one, shown by a text of
     /// Ortelia.
     pub fn label(&self) -> Option<&str> {
@@ -277,7 +297,8 @@ pub enum MenuEntryDef {
     /// An action: its label and its shortcut are those of the action.
     Item(ItemDef),
     /// A line between the entries around it.
-    Separator(NoKeys),
+    // Not `Separator`, which is an element of a form: a `_type_` names one class of the format.
+    MenuSeparator(NoKeys),
     /// One entry per language of `languages`, the current one marked. Only in a menu.
     Languages(NoKeys),
 }
@@ -376,8 +397,10 @@ pub struct ModelSection {
     /// model built into Ortelia (`ortelia:metamodel`). The other model files are those that it
     /// imports, from file to file.
     pub file: String,
-    /// The name of the class of the root object.
-    pub root: String,
+    /// The name of the class of the root object; without it, the application has no data, only
+    /// the model.
+    #[serde(default)]
+    pub root: Option<String>,
 }
 
 /// A source of data, chosen by `_type_` after the way it is reached: it fills a branch of the
@@ -481,23 +504,80 @@ pub struct ChannelDef {
     pub id: String,
 }
 
-/// The labels of one language.
+/// A language of the application.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub struct LabelGroup {
-    /// The language, one of `languages`.
-    pub lang: String,
-    pub entries: Vec<LabelEntry>,
+pub struct LanguageDef {
+    /// Its code (`fr`, `en`, `en-GB`).
+    pub code: String,
 }
 
-/// A label: the text shown for a class (`Personne`), an attribute (`Personne.nom`) or an enum
-/// literal (`SituationFamiliale.MARIE`).
+/// A label, chosen by `_type_`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(tag = "_type_", deny_unknown_fields)]
+pub enum LabelItem {
+    /// The label of an element of the model: a class, an attribute, a reference or an enum
+    /// literal.
+    ElementLabel(ElementLabelDef),
+    /// A text cited by its key: the title of the window, the label of an action or of a menu,
+    /// the title of a group, a template, the message of a constraint.
+    TextLabel(TextLabelDef),
+}
+
+impl LabelItem {
+    /// What the label names, for the messages: its element or its key.
+    pub fn name(&self) -> &str {
+        match self {
+            LabelItem::ElementLabel(label) => &label.element,
+            LabelItem::TextLabel(label) => &label.key,
+        }
+    }
+
+    /// Its text in each language.
+    pub fn texts(&self) -> &[LabelText] {
+        match self {
+            LabelItem::ElementLabel(label) => &label.texts,
+            LabelItem::TextLabel(label) => &label.texts,
+        }
+    }
+}
+
+/// The label of an element of the model.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub struct LabelEntry {
+pub struct ElementLabelDef {
+    /// The name of the element: a class (`Personne`), an attribute or a reference with the class
+    /// that declares it (`Personne.nom`), or an enum literal (`SituationFamiliale.MARIE`).
+    pub element: String,
+    /// For an inherited attribute or reference: the subclass for which this label replaces that
+    /// of the class that declares it.
+    #[serde(default)]
+    pub class: Option<String>,
+    /// Its texts, at most one per language.
+    pub texts: Vec<LabelText>,
+}
+
+/// A text cited by its key.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct TextLabelDef {
+    /// Its key, without `.` (`annuaire-titre`).
     pub key: String,
+    /// Its texts, at most one per language.
+    pub texts: Vec<LabelText>,
+}
+
+/// The text of a label in a language.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct LabelText {
+    /// The language, one of `languages`.
+    pub lang: String,
     pub text: String,
 }
 
@@ -711,7 +791,9 @@ pub struct WindowDef {
     /// Ortelia.
     #[serde(default)]
     pub menu: Option<Vec<MenuEntryDef>>,
-    pub content: Content,
+    /// What the window shows; without it, the window is empty.
+    #[serde(default)]
+    pub content: Option<Content>,
 }
 
 /// The content of a window, or a child of a split, chosen by `_type_`.
@@ -731,6 +813,14 @@ pub enum Content {
 }
 
 impl Content {
+    /// The weight of the view or of the split, if it declares one.
+    pub fn weight(&self) -> Option<f64> {
+        match self {
+            Content::View(view) => view.weight,
+            Content::Split(split) => split.weight,
+        }
+    }
+
     /// The identifier of the view or of the split.
     pub fn id(&self) -> &str {
         match self {
@@ -742,12 +832,18 @@ impl Content {
 
 /// A view: a place in the window that holds a widget. The widget carries its data and its
 /// channels.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+// `PartialEq` without `Eq`: the weight is an `f64`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct ViewDef {
     /// The identifier of the view, unique among the views and splits of the window.
     pub id: String,
+    /// Its weight in the split that holds it, strictly positive: a child gets its weight divided
+    /// by the sum of the weights (65 and 35: 65 % and 35 %). By default, the mean of the weights
+    /// of the other children; equal shares if none has one. Without effect out of a split.
+    #[serde(default)]
+    pub weight: Option<f64>,
     pub widget: Widget,
 }
 
@@ -763,11 +859,10 @@ pub struct ViewDef {
 pub struct SplitDef {
     /// The identifier of the split, unique among the views and splits of the window.
     pub id: String,
-    pub direction: Direction,
-    /// One weight per child, each strictly positive: a child gets its weight divided by the sum
-    /// of the weights (`[65, 35]`: 65 % and 35 %). By default, equal shares.
+    /// Its own weight in the split that holds it, as for a view.
     #[serde(default)]
-    pub weights: Option<Vec<f64>>,
+    pub weight: Option<f64>,
+    pub direction: Direction,
     /// At least two children: views or splits.
     pub children: Vec<Content>,
 }
@@ -832,6 +927,17 @@ impl Widget {
             Widget::Table(table) => &table.context_menu,
             Widget::Tree(tree) => &tree.context_menu,
             Widget::Empty(_) | Widget::Form(_) => &[],
+        }
+    }
+
+    /// The root, if the widget shows the data of the application from it (a tree, a table but
+    /// that of a document of Ortelia); the model, if it names a class.
+    pub(crate) fn need(&self) -> Need {
+        match self {
+            Widget::Table(table) if table.document.is_some() => Need::Nothing,
+            Widget::Table(_) | Widget::Tree(_) => Need::Root,
+            Widget::Form(form) if form.class.is_some() => Need::Model,
+            Widget::Form(_) | Widget::Empty(_) => Need::Nothing,
         }
     }
 
@@ -973,6 +1079,38 @@ impl AppFile {
     }
 }
 
+/// What a declaration of `app.json` needs: in order, what needs the root needs the model too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Need {
+    Nothing,
+    Model,
+    /// The root object, whose class is one of the model.
+    Root,
+}
+
+/// The kind of a declaration of `app.json` that needs a model or a root object.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeclarationKind {
+    Source,
+    Presentation,
+    Chooser,
+    Action,
+    View,
+}
+
+impl DeclarationKind {
+    /// Its name: in the log, and the value that its translated messages select on.
+    pub fn name(self) -> &'static str {
+        match self {
+            DeclarationKind::Source => "source",
+            DeclarationKind::Presentation => "presentation",
+            DeclarationKind::Chooser => "chooser",
+            DeclarationKind::Action => "action",
+            DeclarationKind::View => "view",
+        }
+    }
+}
+
 /// An error of `app.json`: when reading it, or when checking it against its model.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConfigError {
@@ -980,6 +1118,11 @@ pub enum ConfigError {
     Syntax(JsonError),
     /// `formatVersion` is not the version this version of Ortelia reads.
     Version { found: String },
+    /// A declaration needs a model, and `app.json` declares none. `name`: its identifier, or the
+    /// class of a presentation.
+    NoModel { kind: DeclarationKind, name: String },
+    /// A declaration needs a root object, and `app.json` declares no class for it.
+    NoRoot { kind: DeclarationKind, name: String },
     /// `model.root` names no class of the model.
     UnknownRoot { class: String },
     /// A class name of the file (the root, a presentation, a form, an action, a chooser) fits
@@ -1059,14 +1202,8 @@ pub enum ConfigError {
     DuplicateReceive { view: String, channel: String },
     /// A split has fewer than two children.
     SplitChildren { split: String, count: usize },
-    /// A split does not declare one weight per child.
-    SplitWeightCount {
-        split: String,
-        children: usize,
-        weights: usize,
-    },
-    /// A weight of a split is not a finite number strictly positive; `index` counts from 0.
-    SplitWeightValue { split: String, index: usize },
+    /// The weight of the view or of the split `id` is not a finite number strictly positive.
+    Weight { id: String },
     /// Two views or splits of the window have the same identifier.
     DuplicateContentId { id: String },
     /// A presentation names no class of the model.
@@ -1306,12 +1443,15 @@ pub enum ConfigError {
         // Boxed: four texts and the error would make `ConfigError` too large to return by value.
         error: Box<PatternError>,
     },
-    /// A group of labels is in a language not in `languages`.
-    UndeclaredLabelLanguage { lang: String },
-    /// Two groups of labels have the same language.
-    DuplicateLabelGroup { lang: String },
-    /// A key appears twice in the group of a language.
-    DuplicateLabel { lang: String, key: String },
+    /// Texts of labels are in a language not in `languages`: reported once per language, with the
+    /// first label (its element or its key) that has one.
+    UndeclaredLabelLanguage { lang: String, label: String },
+    /// A label (its element or its key) has two texts in the same language.
+    DuplicateLabelLanguage { label: String, lang: String },
+    /// Two texts have the same key.
+    DuplicateText { key: String },
+    /// The key of a text is empty, or holds a `.`, the separator of the qualified names.
+    TextKey { key: String },
     /// Two actions have the same identifier.
     DuplicateAction { id: String },
     /// An action names no class of the model (`owner` or `class`).
@@ -1378,15 +1518,24 @@ pub enum ConfigError {
 /// Something odd in `app.json` that does not prevent the opening.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConfigWarning {
-    /// A label key names no class, attribute or enum literal of the model.
-    UnknownLabelKey { lang: String, key: String },
-    /// The class or enum named by a label key fits several of the model (see
-    /// [`ortelia_model::naming`]): the key labels nothing. `candidates`: their full names, sorted.
-    AmbiguousLabelKey {
-        lang: String,
-        key: String,
+    /// The element of a label is not in the model, or its class is unknown or does not have it:
+    /// the label names nothing.
+    UnknownElementLabel {
+        element: String,
+        class: Option<String>,
+    },
+    /// The element or the class `name` of a label fits several of the model (see
+    /// [`ortelia_model::naming`]): the label names nothing. `candidates`: their full names,
+    /// sorted.
+    AmbiguousElementLabel {
+        name: String,
         candidates: Vec<String>,
     },
+    /// The element of a label, for the same class, already has one, the first of `labels`, which
+    /// is kept: `element` is the name that the ignored label uses.
+    DuplicateElementLabel { element: String },
+    /// Nothing cites the key of a text.
+    UnusedText { key: String },
     /// A channel is received by a widget, but no widget sends on it.
     ChannelWithoutSender { channel: String },
     /// A channel is neither sent nor received by any widget.
@@ -1398,19 +1547,34 @@ pub enum ConfigWarning {
 impl fmt::Display for ConfigWarning {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ConfigWarning::UnknownLabelKey { lang, key } => write!(
-                f,
-                "label `{key}` ({lang}) names no class, attribute or enum literal of the model"
-            ),
-            ConfigWarning::AmbiguousLabelKey {
-                lang,
-                key,
-                candidates,
+            ConfigWarning::UnknownElementLabel {
+                element,
+                class: None,
             } => write!(
                 f,
-                "label `{key}` ({lang}) is ambiguous: it fits {}",
+                "labels: `{element}` names no class, attribute, reference or enum literal of the \
+                 model"
+            ),
+            ConfigWarning::UnknownElementLabel {
+                element,
+                class: Some(class),
+            } => write!(
+                f,
+                "labels: `{element}` names no attribute or reference of a class `{class}` of the \
+                 model"
+            ),
+            ConfigWarning::AmbiguousElementLabel { name, candidates } => write!(
+                f,
+                "labels: `{name}` is ambiguous: it fits {}",
                 quoted_list(candidates)
             ),
+            ConfigWarning::DuplicateElementLabel { element } => write!(
+                f,
+                "labels: `{element}` already has a label: the first one is kept"
+            ),
+            ConfigWarning::UnusedText { key } => {
+                write!(f, "labels: nothing cites the text `{key}`")
+            }
             ConfigWarning::ChannelWithoutSender { channel } => write!(
                 f,
                 "channel `{channel}` is received, but no widget sends on it"
@@ -1432,6 +1596,16 @@ impl fmt::Display for ConfigError {
             ConfigError::Version { found } => write!(
                 f,
                 "unsupported formatVersion `{found}` (expected `{APP_FORMAT_VERSION}`)"
+            ),
+            ConfigError::NoModel { kind, name } => write!(
+                f,
+                "{} `{name}` needs a model, and the application declares no `model`",
+                kind.name()
+            ),
+            ConfigError::NoRoot { kind, name } => write!(
+                f,
+                "{} `{name}` needs a root object, and the application declares no `model.root`",
+                kind.name()
             ),
             ConfigError::UnknownRoot { class } => {
                 write!(f, "model.root: no class `{class}` in the model")
@@ -1548,19 +1722,9 @@ impl fmt::Display for ConfigError {
                 f,
                 "split `{split}`: `children` needs at least two views or splits (it has {count})"
             ),
-            ConfigError::SplitWeightCount {
-                split,
-                children,
-                weights,
-            } => write!(
+            ConfigError::Weight { id } => write!(
                 f,
-                "split `{split}`: `weights` needs one weight per child ({children} children, \
-                 {weights} weights)"
-            ),
-            ConfigError::SplitWeightValue { split, index } => write!(
-                f,
-                "split `{split}`: weight {} of `weights` is not a number strictly positive",
-                index + 1
+                "window: `{id}`: `weight` is not a number strictly positive"
             ),
             ConfigError::DuplicateContentId { id } => write!(
                 f,
@@ -1896,18 +2060,21 @@ impl fmt::Display for ConfigError {
                 "presentation of `{class}`: {location}: field `{path}`: invalid format \
                  `{pattern}`: {error}"
             ),
-            ConfigError::UndeclaredLabelLanguage { lang } => {
-                write!(f, "labels: language `{lang}` is not in `languages`")
+            ConfigError::UndeclaredLabelLanguage { lang, label } => write!(
+                f,
+                "labels: the language `{lang}` of a text of `{label}` is not in `languages`"
+            ),
+            ConfigError::DuplicateLabelLanguage { label, lang } => write!(
+                f,
+                "labels: `{label}` has two texts in the language `{lang}`"
+            ),
+            ConfigError::DuplicateText { key } => {
+                write!(f, "labels: two texts have the key `{key}`")
             }
-            ConfigError::DuplicateLabelGroup { lang } => {
-                write!(f, "labels: two groups for the language `{lang}`")
-            }
-            ConfigError::DuplicateLabel { lang, key } => {
-                write!(
-                    f,
-                    "labels: key `{key}` appears twice in the language `{lang}`"
-                )
-            }
+            ConfigError::TextKey { key } => write!(
+                f,
+                "labels: `{key}` is not the key of a text: a key is not empty, and has no `.`"
+            ),
             ConfigError::DuplicateAction { id } => {
                 write!(f, "actions: two actions have the identifier `{id}`")
             }

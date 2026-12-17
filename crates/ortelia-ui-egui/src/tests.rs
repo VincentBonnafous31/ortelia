@@ -507,14 +507,15 @@ fn continue_button() {
 #[test]
 fn missing_labels() {
     let _lock = lock_app_tests();
-    // The French group of labels comes first.
     let mut app: serde_json::Value =
         serde_json::from_str(&example("annuaire/app.json")).expect("app.json");
     let missing = ["Personne.prenom", "SituationFamiliale.VEUF"];
-    app["labels"][0]["entries"]
-        .as_array_mut()
-        .expect("entries")
-        .retain(|e| !missing.iter().any(|k| e["key"] == *k));
+    for label in app["labels"].as_array_mut().expect("labels") {
+        if missing.iter().any(|name| label["element"] == *name) {
+            let texts = label["texts"].as_array_mut().expect("texts");
+            texts.retain(|text| text["lang"] != "fr");
+        }
+    }
     let app = serde_json::to_string(&app).expect("JSON");
     let state = directory_with(&app, &example("annuaire/personnes.json"));
     let mut harness = Harness::new_eframe(|_cc| OrteliaApp::new(state));
@@ -1001,4 +1002,38 @@ fn table_of_the_problems_displayed() {
             intent: ortelia_presentation::TableIntent::ClickRow { row: 0, .. }
         } if view == "problemes"
     )));
+}
+
+/// Scenario "Fenêtre vide" (`window-layout`): an application without model nor content shows its
+/// menus, which open, and nothing else.
+#[test]
+fn empty_window() {
+    let _lock = lock_app_tests();
+    let dir = tempfile::tempdir().expect("temporary folder");
+    let path = dir.path().join("app.json");
+    let app = r#"{ "formatVersion": "0.27", "id": "essai", "name": "Essai",
+        "languages": [ { "code": "fr" } ], "window": {} }"#;
+    std::fs::write(&path, app).expect("write");
+    let state = AppState::open(&path);
+    let mut harness = Harness::new_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    // The names of the nodes that have one, and the texts of the labels.
+    let shown = |harness: &Harness<'_, OrteliaApp>| -> Vec<String> {
+        harness
+            .query_all_by(|_| true)
+            .filter_map(|node| {
+                let node = node.accesskit_node();
+                node.label().or_else(|| node.value())
+            })
+            .collect()
+    };
+    assert_eq!(shown(&harness), ["Fichier", "Affichage"]);
+    harness.get_by_label("Affichage").click();
+    harness.run();
+    assert!(
+        harness
+            .get_by_label_contains("Mode design")
+            .accesskit_node()
+            .is_disabled()
+    );
 }

@@ -1869,7 +1869,7 @@ fn form_of_a_constraint() {
             text: String::new()
         }
     );
-    assert_eq!(value(&state, "Message"), text("contrainte.bornes"));
+    assert_eq!(value(&state, "Message"), text("contrainte-bornes"));
     let shown = form(&state, FORM);
     let grid = shown.form().expect("a form");
     let content = grid
@@ -2017,7 +2017,7 @@ fn menu_bar_of_the_editor() {
     );
 }
 
-/// Scenarios "Barre en anglais" (`model-editor`) and "Clé libre d'un menu" (`labels`).
+/// Scenarios "Barre en anglais" (`model-editor`) and "Libellé d'un menu" (`labels`).
 #[test]
 fn menu_bar_in_english() {
     let mut state = open_editor();
@@ -2053,14 +2053,14 @@ pub(crate) fn edit_editor(dir: &TempDir, edit: impl FnOnce(&mut serde_json::Valu
 fn missing_label_of_a_menu() {
     let dir = examples_copy();
     let path = edit_editor(&dir, |app| {
-        crate::test_support::remove_labels(app, "fr", &["menu.fichier"]);
+        crate::test_support::remove_labels(app, "fr", &["menu-fichier"]);
     });
     let state = open_editor_at(&path);
     let missing = &state.app.as_ref().expect("app").missing_labels;
-    assert_eq!(missing, &["menu.fichier"]);
+    assert_eq!(missing, &["menu-fichier"]);
     assert_eq!(
         outline(&state.menu_bar().expect("menu"))[0],
-        "#menu.fichier#"
+        "#menu-fichier#"
     );
 }
 

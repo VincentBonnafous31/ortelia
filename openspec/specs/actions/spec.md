@@ -7,7 +7,7 @@ Proposer dans les widgets les actions déclarées dans `app.json`, créer ou sup
 ## Requirements
 
 ### Requirement: Bandeau de la table
-Une table dont le widget déclare `toolbar` SHALL montrer, sur la ligne de son filtre et avant lui, ses entrées dans l'ordre de `toolbar` (voir `menus`) : un bouton par entrée `Item`, avec le libellé de son action dans la langue courante, un trait vertical par `Separator`, un bouton déroulant par `Menu`. Un bouton SHALL être grisé quand son action ne s'applique pas. Une table sans `toolbar` SHALL NOT avoir de bouton.
+Une table dont le widget déclare `toolbar` SHALL montrer, sur la ligne de son filtre et avant lui, ses entrées dans l'ordre de `toolbar` (voir `menus`) : un bouton par entrée `Item`, avec le libellé de son action dans la langue courante, un trait vertical par `MenuSeparator`, un bouton déroulant par `Menu`. Un bouton SHALL être grisé quand son action ne s'applique pas. Une table sans `toolbar` SHALL NOT avoir de bouton.
 
 #### Scenario: Bandeau de l'annuaire
 - **WHEN** l'annuaire est ouvert en français, sans sélection

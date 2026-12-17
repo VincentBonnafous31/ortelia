@@ -361,21 +361,29 @@ impl AppContext {
             });
             Ok(read)
         };
-        let loaded = Model::load_from(&file.model.file, &mut read);
+        let loaded = match &file.model {
+            Some(section) => Model::load_from(&section.file, &mut read),
+            None => Ok(Model::empty()),
+        };
         if let Some(error) = root_error {
             return Err(error);
         }
         let model = Arc::new(loaded.map_err(OpenError::Model)?);
-        let model_file = root_model_file(folder, &file.model.file);
+        let model_file =
+            (file.model.as_ref()).and_then(|section| root_model_file(folder, &section.file));
         let app = file.check(&model).map_err(app_error)?;
         for warning in &app.warnings {
-            // Names of the configuration (label keys), never data of the user.
+            // Names of the configuration (those of the labels), never data of the user.
             warn!(file = %path.display(), "configuration: {warning}");
         }
         let icons = load_icons(folder, &app.icons).map_err(OpenError::Icons)?;
 
-        let mut document =
-            Document::new(model.clone(), app.root).expect("the root was checked to be concrete");
+        let mut document = match app.root {
+            Some(root) => {
+                Document::new(model.clone(), root).expect("the root was checked to be concrete")
+            }
+            None => Document::without_root(model.clone()),
+        };
         // The references are resolved once every source is read: a source read first would
         // resolve to its own objects an identifier that a later source also carries.
         document.set_resolve_on_edit(false);
@@ -585,8 +593,8 @@ impl AppContext {
             })
     }
 
-    /// The warnings of the check of `app.json`: odd but harmless, like a label key that names
-    /// nothing of the model.
+    /// The warnings of the check of `app.json`: odd but harmless, like a label whose
+    /// element the model does not have.
     pub fn warnings(&self) -> &[ConfigWarning] {
         &self.app.warnings
     }
@@ -1116,7 +1124,6 @@ fn create_skeleton<'t>(
     targets: impl Iterator<Item = (&'t TargetPath, Option<ObjectId>)>,
 ) -> Vec<Target> {
     let mut edit = document.edit();
-    let root = edit.root();
     targets
         .map(|(target, deleted)| {
             let Some((&last, intermediates)) = target.refs.split_last() else {
@@ -1128,7 +1135,7 @@ fn create_skeleton<'t>(
                     reference: last,
                 };
             }
-            let mut parent: ObjectId = root;
+            let mut parent: ObjectId = edit.root();
             for &reference in intermediates {
                 // A single reference (checked): its child, if already created for another
                 // target, or a new one.

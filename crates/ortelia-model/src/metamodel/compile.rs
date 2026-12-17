@@ -772,21 +772,9 @@ pub(crate) fn compile(files: &[ModelFile], info: &[FileInfo]) -> Compiled {
             .map(|segments| segments.iter().map(|s| (*s).to_owned()).collect())
             .collect()
     };
-    // The names that designate each class and each enum: the keys of their labels.
-    let class_keys = (decls.class_names.iter().enumerate())
-        .map(|(index, segments)| class_names.designating(segments, class_id(index)).into())
-        .collect();
-    let enum_keys = (decls.enum_names.iter().enumerate())
-        .map(|(index, segments)| {
-            let id = enum_id(index);
-            enum_names.designating(segments, id).into()
-        })
-        .collect();
     let mut model = Model {
         classes,
         enums,
-        class_keys,
-        enum_keys,
         class_names: class_names.into_owned(),
         class_full_names: owned(&decls.class_names),
         enum_names: enum_names.into_owned(),
@@ -2667,7 +2655,7 @@ mod tests {
     }
 
     const BOUNDS: &str = r#"{ "name": "bornes",
-        "message": "contrainte.bornes",
+        "message": "contrainte-bornes",
         "condition": { "_type_": "CompareAttributes", "path": "lowerBound", "op": "LE",
                        "other": "upperBound" } }"#;
 
@@ -2683,7 +2671,7 @@ mod tests {
         assert_eq!(bounds.name(), "bornes");
         assert_eq!(bounds.class(), feature);
         assert_eq!(bounds.severity(), Severity::Error);
-        assert_eq!(bounds.message(), Some("contrainte.bornes"));
+        assert_eq!(bounds.message(), Some("contrainte-bornes"));
         let lower = model
             .class(feature)
             .attribute("lowerBound")

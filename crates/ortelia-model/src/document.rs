@@ -124,12 +124,16 @@ pub struct Transaction {
 }
 
 /// The objects of an application, under one root, with their revision and their journal.
+///
+/// The document of an application that declares no class of root has no object, and never gets
+/// one ([`Document::without_root`]): its store can be read, and nothing can be done to it.
 #[derive(Debug)]
 pub struct Document {
     // The root is the store's: `Store::root`.
     store: Store,
-    /// The class given at creation: a fragment that replaces the root has its shape.
-    root_class: ClassId,
+    /// The class given at creation: a fragment that replaces the root has its shape. `None`
+    /// for a document without root.
+    root_class: Option<ClassId>,
     revision: u64,
     /// Oldest first; one transaction per revision since 0.
     journal: Vec<Transaction>,
@@ -137,6 +141,9 @@ pub struct Document {
     /// default); suspended while an application opens (see [`Document::set_resolve_on_edit`]).
     resolve_on_edit: bool,
 }
+
+/// The message of the panic of what needs a root in a document without root.
+const NO_ROOT: &str = "the document has a root: the application declares its class";
 
 impl Document {
     /// A document whose root is a new, empty object of class `root`. Its revision is 0 and its
@@ -156,18 +163,18 @@ impl Document {
     ) -> Result<Document, StoreError> {
         let mut store = Store::new(model);
         store.create_root(root)?;
-        Ok(Document {
-            store,
-            root_class: root,
-            revision,
-            journal: Vec::new(),
-            resolve_on_edit: true,
-        })
+        Ok(Document::of_store(store, Some(root), revision))
     }
 
-    /// The document of `store`, filled apart, whose root is of class `root_class` or of a
-    /// subclass (see [`crate::convert`]): its revision is `revision`, its journal is empty.
-    pub(crate) fn of_store(store: Store, root_class: ClassId, revision: u64) -> Document {
+    /// The document, without object, of an application that declares no class of root.
+    pub fn without_root(model: Arc<Model>) -> Document {
+        Document::of_store(Store::new(model), None, 0)
+    }
+
+    /// The document of `store`, filled apart, whose root, if it has one, is of class
+    /// `root_class` or of a subclass (see [`crate::convert`]): its revision is `revision`, its
+    /// journal is empty.
+    pub(crate) fn of_store(store: Store, root_class: Option<ClassId>, revision: u64) -> Document {
         Document {
             store,
             root_class,
@@ -187,7 +194,7 @@ impl Document {
     /// content.
     pub fn shape_of(&self, target: Target) -> Shape {
         match target {
-            Target::Root => Shape::root(self.root_class),
+            Target::Root => Shape::root(self.root_class.expect(NO_ROOT)),
             Target::Reference { reference, .. } => Shape::of(self.model(), reference),
         }
     }
@@ -217,8 +224,14 @@ impl Document {
     }
 
     /// The root object. It changes only when a fragment replaces it ([`Edit::replace`]).
+    ///
+    /// # Panics
+    ///
+    /// If the document has no root ([`Document::without_root`]): what needs it (a source, a view
+    /// with data, a creation) is refused when `app.json` is checked. Elsewhere, read
+    /// `store().root()`.
     pub fn root(&self) -> ObjectId {
-        self.store.root().expect("a document always has a root")
+        self.store.root().expect(NO_ROOT)
     }
 
     /// The current revision: 0 at creation, then one more for each transaction that changed
