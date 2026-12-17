@@ -66,5 +66,5 @@ La lecture d'un fichier, la validation et l'écriture des données SHALL NOT ten
 L'attribut `formatVersion` de la classe `Model` du métamodèle SHALL avoir pour valeur par défaut la version du format des fichiers de modèle qu'Ortelia lit. Un modèle créé dans l'éditeur SHALL donc recevoir cette version.
 
 #### Scenario: Valeur par défaut égale à la version lue
-- **WHEN** on compile `examples/model-editor/metamodel.model.json`
-- **THEN** l'attribut `formatVersion` de `Model` a pour valeur par défaut `0.6`, la version du format des fichiers de modèle qu'Ortelia lit
+- **WHEN** on compile `crates/ortelia-model/builtin/metamodel.model.json`
+- **THEN** l'attribut `formatVersion` de `Model` a pour valeur par défaut `0.8`, la version du format des fichiers de modèle qu'Ortelia lit

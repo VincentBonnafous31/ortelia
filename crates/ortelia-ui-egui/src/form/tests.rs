@@ -595,7 +595,11 @@ pub(crate) fn editor_showing(unfold: Option<&str>, label: &str) -> AppState {
 
 /// The editor `state`, its tree unfolded on `unfold` (if any), its form showing the row
 /// `label`.
-fn editor_showing_in(mut state: AppState, unfold: Option<&str>, label: &str) -> AppState {
+pub(crate) fn editor_showing_in(
+    mut state: AppState,
+    unfold: Option<&str>,
+    label: &str,
+) -> AppState {
     use ortelia_presentation::{TreeIntent, ViewRef};
     state.prepare();
     let row_of = |state: &AppState, label: &str| match state.view("arbre") {
@@ -692,7 +696,7 @@ fn choice_in_the_list_of_a_reference() {
 #[test]
 fn reference_field_disabled() {
     // The first occurrence: the presentation of `Reference`, before the sets and the choosers.
-    let app = example("model-editor/app.json").replacen(
+    let app = ortelia_service::test_apps::model_editor_app().replacen(
         r#""class": "Reference","#,
         r#""class": "Reference", "form": { "elements": [
             { "_type_": "Field", "path": "name" },
@@ -723,7 +727,7 @@ fn reference_field_disabled() {
 /// gives no intent.
 #[test]
 fn reference_list_disabled_in_read_only_mode() {
-    let app = example("model-editor/app.json").replace(
+    let app = ortelia_service::test_apps::model_editor_app().replace(
         r#""file": "../annuaire/annuaire.model.json","#,
         r#""file": "../annuaire/annuaire.model.json", "readOnly": true,"#,
     );
@@ -749,26 +753,10 @@ fn reference_list_disabled_in_read_only_mode() {
 /// `examples`.
 fn editor_with(app: &str) -> AppState {
     let dir = tempfile::tempdir().expect("temporary folder");
-    for (folder, file) in [
-        ("model-editor", "metamodel.model.json"),
-        ("model-editor", "editor.model.json"),
-        ("model-editor", "base-types.json"),
-        ("annuaire", "annuaire.model.json"),
-    ] {
-        std::fs::create_dir_all(dir.path().join(folder)).expect("folder");
-        std::fs::write(
-            dir.path().join(folder).join(file),
-            example(&format!("{folder}/{file}")),
-        )
-        .expect("write");
-    }
-    std::fs::write(dir.path().join("model-editor/app.json"), app).expect("write");
-    ortelia_service::copy_files(
-        &crate::tests::examples().join("model-editor/icons"),
-        &dir.path().join("model-editor/icons"),
-    );
+    let path = ortelia_service::test_apps::copy_model_editor(dir.path());
+    std::fs::write(&path, app).expect("write");
     // Everything is read at the opening: the folder can go.
-    AppState::open(&dir.path().join("model-editor/app.json"))
+    AppState::open(&path)
 }
 
 /// Scenario "Type de base sélectionné" (`read-only-sources`) in the interface: the field `Nom`
@@ -829,7 +817,7 @@ fn banner_without_problem() {
 
 /// The intents that `build` makes, as the interface would, for the field of label `label` of
 /// the form of `state`.
-fn field_intents(
+pub(crate) fn field_intents(
     state: &AppState,
     label: &str,
     build: impl FnOnce(
@@ -932,6 +920,31 @@ fn error_mark_painted() {
         .get_by_label("Classe : 2Personne");
     assert_eq!(loaded(&harness, crate::icon::ERROR_MARK_URI), 1);
     // The banner gives the number of problems of the class.
+    harness.get_by_role(Role::Banner).get_by_label("✖ 1 erreur");
+}
+
+/// Scenario "Erreur montrée dans l'éditeur" (`model-analysis`): the attribute `prenom` renamed
+/// `nom` and applied; the error of compilation frames the field `Nom`, its message is the
+/// description of the field, and the row of the tree carries the mark of an error.
+#[test]
+fn compile_error_shown() {
+    let mut state = editor_showing(Some("Classe : Personne"), "Attribut prenom : String");
+    for intent in rename_intents(&state, "nom") {
+        state.dispatch(intent);
+    }
+    state.prepare();
+    let harness = driver(state);
+    assert_eq!(
+        description(&harness, Role::TextInput, "Nom").as_deref(),
+        Some("classe `Personne` : `nom` est déjà déclaré dans la classe `Personne`")
+    );
+    // The first `nom` and the renamed one.
+    let rows = harness
+        .get_by_role(Role::Tree)
+        .query_all_by_label("Attribut nom : String")
+        .count();
+    assert_eq!(rows, 2);
+    assert_eq!(loaded(&harness, crate::icon::ERROR_MARK_URI), 1);
     harness.get_by_role(Role::Banner).get_by_label("✖ 1 erreur");
 }
 

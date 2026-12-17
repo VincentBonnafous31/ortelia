@@ -357,3 +357,108 @@ fn icons_displayed_in_the_first_frame() {
         .count();
     assert_eq!(loaded, 2);
 }
+
+// --- Button "Follow selection" ---
+
+/// The button "Follow selection" named `name`, if drawn.
+fn follow_button<'h>(harness: &'h Harness<'_, Recorder>, name: &'h str) -> Option<Node<'h>> {
+    harness.query_by_role_and_label(Role::Button, name)
+}
+
+/// `true` if the button is shown active: its state for AccessKit.
+fn is_active(button: &Node<'_>) -> bool {
+    button.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
+}
+
+/// Scenario "Bouton de l'éditeur" (`tree-view`): active before the click, the click gives the
+/// intent of the tree `arbre`, inactive after.
+#[test]
+fn button_of_the_editor() {
+    let mut harness = dispatcher_of(
+        Harness::builder().with_size(WINDOW),
+        crate::tests::model_editor(),
+    );
+    harness.run();
+    let button = follow_button(&harness, "Suivre la sélection").expect("button");
+    assert!(is_active(&button));
+    assert_eq!(
+        button.accesskit_node().description().as_deref(),
+        Some("Suivre la sélection"),
+        "the tooltip"
+    );
+    button.click();
+    harness.run();
+    assert!(harness.state().intents.iter().any(|intent| matches!(
+        intent,
+        Intent::Tree { view, intent: TreeIntent::ToggleFollow } if view == "arbre"
+    )));
+    harness.run();
+    let button = follow_button(&harness, "Suivre la sélection").expect("button");
+    assert!(!is_active(&button));
+}
+
+/// Scenario "Bouton en anglais" (`ui-texts`).
+#[test]
+fn button_in_english() {
+    let mut state = crate::tests::model_editor();
+    state.dispatch(Intent::SetLanguage("en".into()));
+    let mut harness = recorder_of(Harness::builder().with_size(WINDOW), state);
+    harness.run();
+    assert!(follow_button(&harness, "Follow selection").is_some());
+}
+
+/// Scenario "Arbre sans bouton" (`tree-view`): the directory has none.
+#[test]
+fn directory_without_button() {
+    let harness = recorder();
+    assert!(follow_button(&harness, "Suivre la sélection").is_none());
+}
+
+/// Scenario "Personne révélée hors de la zone visible" (`tree-view`): the tree of a directory
+/// of 50 persons that follows the selection scrolls to the fiftieth, chosen in the table.
+#[test]
+fn person_revealed_outside_the_visible_area() {
+    let _lock = lock_app_tests();
+    let app = example("annuaire/app.json").replacen(
+        r#""receive": ["personne"],
+            "contextMenu""#,
+        r#""receive": ["personne"],
+            "followSelection": true,
+            "contextMenu""#,
+        1,
+    );
+    assert!(app.contains("followSelection"));
+    let state = directory_with(&app, &numbered_persons(50));
+    let mut harness = dispatcher_of(
+        Harness::builder().with_size(egui::vec2(800.0, 450.0)),
+        state,
+    );
+    harness.run();
+    let bottom = harness.ctx.content_rect().bottom();
+    assert!(
+        tree_node(&harness)
+            .query_by_label("Nom 49")
+            .is_none_or(|label| label.rect().top() > bottom),
+        "the fiftieth person, `Nom 49`, is not visible at first"
+    );
+    // The fiftieth person chosen in the table, sorted by name: its last row.
+    harness.state_mut().state.dispatch(Intent::table(
+        "personnes",
+        ortelia_presentation::TableIntent::ClickRow {
+            row: 49,
+            toggle: false,
+            range: false,
+        },
+    ));
+    harness.state_mut().state.prepare();
+    // The scroll is animated: a few frames of 0.25 s.
+    for _ in 0..6 {
+        harness.run();
+    }
+    let Some(ViewRef::Tree(tree)) = harness.state().state.view("arbre") else {
+        panic!("a tree")
+    };
+    assert!(tree.is_selected(49 + 2));
+    let label = row(&harness, "Nom 49").rect();
+    assert!(label.bottom() <= bottom + 0.5, "{label:?}, bottom {bottom}");
+}

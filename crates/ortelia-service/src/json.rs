@@ -28,7 +28,7 @@ use std::sync::Arc;
 
 use ortelia_model::builder::{Builder, DataPath, LoadErrorKind, LoadFailure, Loaded, Structure};
 use ortelia_model::fragment::Shape;
-use ortelia_model::metamodel::{AttrId, ClassId, Model, RefId};
+use ortelia_model::metamodel::{AttrId, ClassId, Model, NameError, RefId};
 use serde::de::value::{MapAccessDeserializer, MapDeserializer};
 use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 
@@ -499,13 +499,17 @@ impl<'de> Visitor<'de> for ClassNameSeed<'_> {
     }
 
     fn visit_str<E: de::Error>(self, name: &str) -> Result<ClassName, E> {
-        // Allocates only for an unknown name, which is an error.
-        Ok(self
-            .model
-            .class_id(name)
-            .ok_or_else(|| LoadErrorKind::UnknownClass {
+        // Resolved by the rule of qualified names; allocates only for an unknown or ambiguous
+        // name, which is an error.
+        Ok(self.model.find_class(name).map_err(|error| match error {
+            NameError::Unknown => LoadErrorKind::UnknownClass {
                 name: name.to_owned(),
-            }))
+            },
+            NameError::Ambiguous(candidates) => LoadErrorKind::AmbiguousClass {
+                name: name.to_owned(),
+                candidates,
+            },
+        }))
     }
 
     fn visit_unit<E: de::Error>(self) -> Result<ClassName, E> {

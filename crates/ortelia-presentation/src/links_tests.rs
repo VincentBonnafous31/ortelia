@@ -17,7 +17,7 @@ use ortelia_model::store::{LinkRef, ObjectId};
 use ortelia_model::validation::{Edits, Feature};
 use tempfile::TempDir;
 
-const MODEL: &str = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "references": [
         { "name": "types", "type": "Type", "upperBound": -1 },
         { "name": "items", "type": "Item", "upperBound": -1 },
@@ -42,8 +42,8 @@ const ITEMS: &str = r#"[
 /// The application: the tree `arbre` from the root, the table `items` and the form `proprietes`
 /// without class, which share the channel `sel`. `edit` changes `app.json` before it is written.
 fn links_app(edit: impl FnOnce(&mut Value)) -> TempDir {
-    let mut app = json!({ "formatVersion": "0.21", "id": "t", "name": "T", "languages": ["fr"],
-        "model": { "files": ["t.model.json"], "root": "Root" },
+    let mut app = json!({ "formatVersion": "0.27", "id": "t", "name": "T", "languages": [{ "code": "fr" }],
+        "model": { "file": "t.model.json", "root": "Root" },
         "sources": [
             { "_type_": "File", "id": "types", "format": "json", "file": "types.json", "target": "/types",
               "readOnly": true },
@@ -539,8 +539,8 @@ fn deletion_app(items: &str, read_only: bool) -> (TempDir, AppState) {
     let dir = links_app(|app| {
         app["sources"][0]["readOnly"] = json!(false);
         app["sources"][1]["readOnly"] = json!(read_only);
-        app["labels"] = json!([ { "lang": "fr", "entries": [
-            { "key": "Item.uses", "text": "Utilise" } ] } ]);
+        app["labels"] = json!([ { "_type_": "ElementLabel", "element": "Item.uses", "texts": [
+            { "lang": "fr", "text": "Utilise" } ] } ]);
     });
     std::fs::write(dir.path().join("items.json"), items).expect("write");
     let state = open_dir(&dir);

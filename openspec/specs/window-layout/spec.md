@@ -7,7 +7,7 @@ Disposer le contenu de la fenêtre principale en conteneurs et en vues : des spl
 ## Requirements
 
 ### Requirement: Arbre de disposition fourni par la présentation
-La couche de présentation SHALL fournir l'arbre de disposition de la fenêtre principale, calculé depuis `window.content` : pour chaque split, son identifiant, sa direction, ses enfants dans l'ordre de `app.json` et la part de chaque enfant ; pour chaque vue, son identifiant et son widget. L'interface ne calcule pas cet arbre.
+La couche de présentation SHALL fournir l'arbre de disposition de la fenêtre principale, calculé depuis `window.content` : pour chaque split, son identifiant, sa direction, ses enfants dans l'ordre de `app.json` et la part de chaque enfant ; pour chaque vue, son identifiant et son widget. L'interface ne calcule pas cet arbre. Sans `window.content`, la présentation SHALL NOT fournir d'arbre.
 
 #### Scenario: Disposition de l'annuaire
 - **WHEN** la présentation est créée, sans interface et sans état de session, pour `examples/annuaire`
@@ -18,19 +18,23 @@ La couche de présentation SHALL fournir l'arbre de disposition de la fenêtre p
 - **THEN** l'arbre de disposition a pour racine le split horizontal, dont le second enfant est le split vertical `droite`, d'enfants `b` puis `c`
 
 ### Requirement: Parts calculées depuis les poids
-La part de chaque enfant d'un split SHALL être son poids divisé par la somme des poids du split, de sorte que les parts d'un split font 1. Sans poids dans `app.json`, les enfants SHALL avoir des parts égales.
+La part de chaque enfant d'un split SHALL être son poids divisé par la somme des poids du split, de sorte que les parts d'un split font 1. Un enfant qui ne déclare pas de poids (`weight`) SHALL avoir pour poids la moyenne de ceux que déclarent les autres enfants ; si aucun n'en déclare, les parts SHALL être égales.
 
 #### Scenario: Poids en pourcentages
-- **WHEN** un split déclare les poids `[65, 35]`
-- **THEN** ses enfants ont les parts 0,65 et 0,35
+- **WHEN** les deux enfants d'un split déclarent les poids 65 et 35
+- **THEN** ils ont les parts 0,65 et 0,35
 
 #### Scenario: Poids quelconques
-- **WHEN** un split de trois enfants déclare les poids `[2, 1, 1]`
-- **THEN** ses enfants ont les parts 0,5, 0,25 et 0,25
+- **WHEN** les trois enfants d'un split déclarent les poids 2, 1 et 1
+- **THEN** ils ont les parts 0,5, 0,25 et 0,25
 
 #### Scenario: Poids absents
-- **WHEN** un split de trois enfants ne déclare pas de poids
-- **THEN** chacun de ses enfants a une part d'un tiers
+- **WHEN** aucun des trois enfants d'un split ne déclare de poids
+- **THEN** chacun a une part d'un tiers
+
+#### Scenario: Un enfant sans poids parmi d'autres
+- **WHEN** les deux premiers enfants d'un split de trois déclarent les poids 20 et 80, et que le dernier n'en déclare pas
+- **THEN** le dernier a une part d'un tiers
 
 ### Requirement: Dessin selon les parts
 L'interface SHALL dessiner chaque split en partageant son espace entre ses enfants selon leurs parts : côte à côte pour un split `horizontal`, l'un au-dessus de l'autre pour un split `vertical`, à l'épaisseur des séparations près. Quand la fenêtre change de taille, les parts SHALL être gardées.
@@ -105,3 +109,14 @@ Une intention émise par une vue table SHALL désigner sa vue par son identifian
 #### Scenario: Deux tables des mêmes données
 - **WHEN** une application montre les personnes de l'annuaire dans deux vues table, `a` et `b`, et qu'on trie la vue `a` par `prenom`
 - **THEN** la vue `a` est triée par `prenom`, et la vue `b` garde le tri de la présentation de `Personne`
+
+### Requirement: Fenêtre sans contenu
+Sans `window.content`, la fenêtre principale SHALL montrer sa barre de menus et rien d'autre : ni texte, ni widget.
+
+#### Scenario: Fenêtre vide
+- **WHEN** dans un test sans écran, une application sans modèle ni contenu dessine une image en français
+- **THEN** la fenêtre montre les menus `Fichier` et `Affichage`, et aucun autre texte ni widget
+
+#### Scenario: Titre et taille
+- **WHEN** la présentation est créée, sans interface, pour cette application, de `name` `Essai`, dont `window` déclare la largeur 800 et la hauteur 600
+- **THEN** le titre de la fenêtre est `Essai`, et sa taille initiale 800 × 600 points

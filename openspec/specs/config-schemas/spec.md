@@ -15,7 +15,23 @@ La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et
 
 #### Scenario: Clés du schéma de `app.json`
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** il décrit les clés `formatVersion`, `id`, `name`, `languages`, `labels`, `icons`, `model`, `sources`, `channels`, `actions`, `presentations` et `window`, une source y est décrite comme un objet dont `_type_` vaut `File`, avec les clés obligatoires `id`, `format` et `target` et les clés facultatives `file` et `label`, un canal la clé obligatoire `id`, et une icône les clés obligatoires `id` et `file`, des textes
+- **THEN** il décrit les clés `formatVersion`, `id`, `name`, `languages`, `labels`, `icons`, `model`, `sources`, `channels`, `actions`, `presentations` et `window`, dont seules `formatVersion`, `id`, `name`, `languages` et `window` sont obligatoires, une source y est décrite comme un objet dont `_type_` vaut `File`, avec les clés obligatoires `id`, `format` et `target` et les clés facultatives `file` et `label`, un canal la clé obligatoire `id`, et une icône les clés obligatoires `id` et `file`, des textes
+
+#### Scenario: Langues et libellés
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** une langue y est décrite comme un objet de clé obligatoire `code`, un texte ; un libellé comme un objet dont `_type_` vaut `ElementLabel`, avec la clé obligatoire `element` et la clé facultative `class`, ou `TextLabel`, avec la clé obligatoire `key`, des textes ; l'un et l'autre avec la clé obligatoire `texts`, une liste d'objets aux clés obligatoires `lang` et `text`
+
+#### Scenario: Modèle et fenêtre facultatifs
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** `model` y a la clé obligatoire `file` et la clé facultative `root`, et `window` n'a aucune clé obligatoire
+
+#### Scenario: Entrées de menu
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** une entrée de menu y est décrite comme un objet dont `_type_` vaut `Menu`, `Item`, `MenuSeparator` ou `Languages`
+
+#### Scenario: Un nom par genre
+- **WHEN** on parcourt les genres (`_type_`) décrits par `schemas/app.schema.json`
+- **THEN** aucun nom n'y désigne deux objets différents
 
 #### Scenario: Actions polymorphes
 - **WHEN** on lit `schemas/app.schema.json`
@@ -28,7 +44,7 @@ La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et
 #### Scenario: Clés d'une vue et de ses widgets
 - **WHEN** on lit `schemas/app.schema.json`
 - **THEN** il y décrit :
-  - une vue, avec les seules clés `_type_`, `id` et `widget` ;
+  - une vue, avec les seules clés `_type_`, `id`, `weight`, un nombre facultatif, et `widget` ;
   - le widget `Table`, avec la clé obligatoire `data`, un texte, et quatre clés facultatives, `send`, un texte, `receive`, `toolbar` et `contextMenu`, des listes de textes ;
   - le widget `Form`, avec trois clés facultatives, `class`, `receive` et `banner`, un booléen ;
   - le widget `Empty`, sans autre clé que `_type_` ;
@@ -36,7 +52,7 @@ La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et
 
 #### Scenario: Direction d'un split
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** la direction d'un split n'y admet que les valeurs `horizontal` et `vertical`
+- **THEN** la direction d'un split n'y admet que les valeurs `horizontal` et `vertical`, et un split a la clé facultative `weight`, un nombre, sans clé `weights`
 
 #### Scenario: Éléments polymorphes d'un formulaire
 - **WHEN** on lit `schemas/app.schema.json`
@@ -88,7 +104,7 @@ Les fichiers `app.json` et `*.model.json` SHALL ne pas désigner leur schéma. D
 - **THEN** sa clé `json.schemas` associe le motif `app.json` à `schemas/app.schema.json` et le motif `*.model.json` à `schemas/model.schema.json`, deux fichiers qui existent
 
 ### Requirement: Métamodèle conforme au schéma des fichiers de modèle
-Le métamodèle (`examples/model-editor/metamodel.model.json`) et le schéma des fichiers de modèle (`schemas/model.schema.json`) SHALL décrire les mêmes clés. Pour chaque sorte d'objet d'un fichier de modèle, la classe du métamodèle, attributs et références hérités compris, MUST avoir exactement les clés du schéma ; une clé obligatoire dans le schéma correspond à une borne inférieure de 1, une liste à une borne supérieure de -1. Une référence, contenante ou non, est obligatoire selon sa borne inférieure, comme un attribut : une liste de borne inférieure 0 peut être absente, comme une liste vide, mais pas la condition d'une contrainte. La clé `_type_` d'une condition désigne sa classe, et n'est pas comparée. Les classes propres à l'éditeur (`editor.model.json`) ne décrivent aucune clé du format et ne sont pas comparées. Un test le vérifie.
+Le métamodèle (`crates/ortelia-model/builtin/metamodel.model.json`) et le schéma des fichiers de modèle (`schemas/model.schema.json`) SHALL décrire les mêmes clés. Pour chaque sorte d'objet d'un fichier de modèle, la classe du métamodèle, attributs et références hérités compris, MUST avoir exactement les clés du schéma ; une clé obligatoire dans le schéma correspond à une borne inférieure de 1, une liste à une borne supérieure de -1. Une référence, contenante ou non, est obligatoire selon sa borne inférieure, comme un attribut : une liste de borne inférieure 0 peut être absente, comme une liste vide, mais pas la condition d'une contrainte. La clé `_type_` d'une condition désigne sa classe, et n'est pas comparée. Les classes propres à l'éditeur (`editor.model.json`) ne décrivent aucune clé du format et ne sont pas comparées. Un test le vérifie.
 
 #### Scenario: Métamodèle et schéma en accord
 - **WHEN** le test compare le métamodèle et `schemas/model.schema.json` du dépôt
@@ -108,7 +124,7 @@ Le métamodèle (`examples/model-editor/metamodel.model.json`) et le schéma des
 
 #### Scenario: Conditions décrites par le métamodèle
 - **WHEN** le test compare le métamodèle et le schéma pour les conditions d'une contrainte
-- **THEN** chaque genre de condition du schéma (valeur de `_type_`) a la classe de même nom dans le métamodèle, sous-classe de `Condition`, avec exactement ses clés, et l'objet d'une liste `among` a la classe `Among`
+- **THEN** chaque genre de condition du schéma (valeur de `_type_`) a la classe de même nom dans le métamodèle, sous-classe de `Condition`, avec exactement ses clés, l'objet d'une liste `among` a la classe `Among`, et l'objet d'une liste `values` la classe `InValue`
 
 ### Requirement: Lecture seule et contenance dans les schémas
 Le schéma de `app.json` SHALL décrire la clé facultative `readOnly` d'une source, un booléen. Le schéma des fichiers de modèle SHALL décrire la clé facultative `containment` d'une référence, un booléen, et MUST NOT décrire de clé `refersTo` pour un attribut.
@@ -152,3 +168,10 @@ Le schéma de `app.json` SHALL décrire un enfant d'arbre par la clé obligatoir
 #### Scenario: Enfant d'arbre dans le schéma
 - **WHEN** on lit `schemas/app.schema.json`
 - **THEN** la définition d'un enfant d'arbre a la clé obligatoire `path` et les clés facultatives `inline` et `when`, et n'a pas de clé `reference`
+
+### Requirement: Document d'une table et suivi de la sélection dans le schéma
+Le schéma de `app.json` SHALL décrire la clé facultative `document` du widget `Table`, un texte, et la clé facultative `followSelection` du widget `Tree`, un booléen. Il MUST NOT décrire ces clés pour les autres widgets.
+
+#### Scenario: Clés dans le schéma
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** la définition du widget `Table` a la clé facultative `document`, celle du widget `Tree` la clé facultative `followSelection`, et celle du widget `Form` n'a aucune des deux

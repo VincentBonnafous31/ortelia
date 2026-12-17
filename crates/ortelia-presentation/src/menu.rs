@@ -9,14 +9,15 @@
 //! interface only draws the nodes, recursively.
 //!
 //! Without `window.menu`, the menu bar is the default one: « Fichier » (Enregistrer, Ctrl+S;
-//! Quitter) and « Affichage » (Langue), whose two actions are added after those of `app.json`.
+//! Quitter) and « Affichage » (Mode design, Ctrl+Shift+D; Langue), whose three actions are added
+//! after those of `app.json`.
 //! The default menu bar and a declared one go through the same code.
 
 use std::collections::{HashMap, HashSet};
 
 use ortelia_config::{
-    CheckedAction, CheckedActionKind, CheckedApp, CheckedMenuEntry, CheckedView, SAVE_SHORTCUT,
-    Shortcut,
+    CheckedAction, CheckedActionKind, CheckedApp, CheckedMenuEntry, CheckedView, DESIGN_SHORTCUT,
+    SAVE_SHORTCUT, Shortcut,
 };
 
 use crate::actions::Action;
@@ -29,8 +30,9 @@ const FILE: &str = "#File";
 const VIEW: &str = "#View";
 const LANGUAGE: &str = "#Language";
 
-/// The menu bar of `app`: the declared one, or else the default one, whose two actions
-/// (`SaveAll` of shortcut Ctrl+S, `Quit`) are added at the end of `actions`.
+/// The menu bar of `app`: the declared one, or else the default one, whose three actions
+/// (`SaveAll` of shortcut Ctrl+S, `Quit`, `ToggleDesign` of shortcut Ctrl+Shift+D) are added at
+/// the end of `actions`.
 pub(crate) fn menu_bar(
     app: &CheckedApp,
     actions: &mut Vec<CheckedAction>,
@@ -53,6 +55,12 @@ pub(crate) fn menu_bar(
         kind: CheckedActionKind::Quit,
         shortcut: None,
     });
+    actions.push(CheckedAction {
+        id: "#ToggleDesign".to_owned(),
+        label: None,
+        kind: CheckedActionKind::ToggleDesign,
+        shortcut: Some(DESIGN_SHORTCUT),
+    });
     let menu = |label: &str, entries| CheckedMenuEntry::Menu {
         label: label.to_owned(),
         entries,
@@ -67,7 +75,10 @@ pub(crate) fn menu_bar(
         ),
         menu(
             VIEW,
-            vec![menu(LANGUAGE, vec![CheckedMenuEntry::Languages])],
+            vec![
+                CheckedMenuEntry::Item(save + 2),
+                menu(LANGUAGE, vec![CheckedMenuEntry::Languages]),
+            ],
         ),
     ]
 }
@@ -76,7 +87,7 @@ pub(crate) fn menu_bar(
 /// the context menu of each tree.
 fn widget_menus(app: &CheckedApp) -> Vec<&[CheckedMenuEntry]> {
     let mut lists: Vec<&[CheckedMenuEntry]> = Vec::new();
-    for view in app.window.content.views() {
+    for view in app.window.views() {
         match view {
             CheckedView::Table(table) => lists.extend([&table.toolbar[..], &table.context_menu]),
             CheckedView::Tree(tree) => lists.push(&tree.context_menu),
@@ -140,12 +151,14 @@ pub enum MenuNode<'a> {
         entries: Vec<MenuNode<'a>>,
     },
     /// The entry of an action: its label, the text of its shortcut in the current language,
-    /// whether it can be chosen, and the intent of a click.
+    /// whether it can be chosen, the intent of a click, and, for an action that is on or off
+    /// (`ToggleDesign`), whether it is on: a check box in a menu.
     Item {
         label: &'a str,
         shortcut: Option<&'a str>,
         enabled: bool,
         intent: Intent,
+        checked: Option<bool>,
     },
     /// A line: horizontal in a menu, vertical in a toolbar.
     Separator,
@@ -181,6 +194,8 @@ pub(crate) struct NodeBuilder<'a> {
     current: &'a str,
     /// `false` while a dialog is shown over the menu bar: nothing can be chosen.
     active: bool,
+    /// Whether the design mode is on, for the entry of `ToggleDesign`.
+    design: bool,
 }
 
 impl<'a> NodeBuilder<'a> {
@@ -206,6 +221,8 @@ impl<'a> NodeBuilder<'a> {
                         shortcut: action.shortcut.as_deref(),
                         enabled: self.active && applies(def.kind),
                         intent: intent_of(def, view),
+                        checked: (def.kind == CheckedActionKind::ToggleDesign)
+                            .then_some(self.design),
                     });
                 }
                 CheckedMenuEntry::Menu { label, entries } => {
@@ -262,6 +279,7 @@ fn intent_of(action: &CheckedAction, view: Option<&str>) -> Intent {
     match action.kind {
         CheckedActionKind::SaveAll => Intent::Save,
         CheckedActionKind::Quit => Intent::RequestClose,
+        CheckedActionKind::ToggleDesign => Intent::ToggleDesign,
         // An action on a source it names acts on no widget.
         CheckedActionKind::Source {
             source: Some(_), ..
@@ -297,10 +315,11 @@ pub(crate) fn window_action_applies(kind: CheckedActionKind, app: &OpenedApp) ->
     match kind {
         CheckedActionKind::SaveAll => app.is_modified(),
         CheckedActionKind::Quit => true,
+        CheckedActionKind::ToggleDesign => app.can_toggle_design,
         CheckedActionKind::Source {
             op,
             source: Some(source),
-        } => sources::applies(op, source, &app.context, &app.modified),
+        } => sources::applies(op, source, &app.context, app.source_flags()),
         CheckedActionKind::Create { .. }
         | CheckedActionKind::Delete { .. }
         | CheckedActionKind::Source { source: None, .. } => false,
@@ -328,6 +347,7 @@ impl AppState {
             // The menu bar is not used over a dialog; the toolbar and the context menus are
             // under the dialog, which takes the clicks.
             active: !menu_bar || !self.dialog_shown(),
+            design: self.design_checked(),
         })
     }
 

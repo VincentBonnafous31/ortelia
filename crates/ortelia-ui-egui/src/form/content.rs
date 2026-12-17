@@ -11,7 +11,9 @@ use ortelia_presentation::{
     AddLine, ContentCell, ContentLine, FieldValue, FormCell, FormRef, RefId, RowLine, Slot,
 };
 
-use super::{COMBO_MIN, Drawer, chooser_extra, mark_problems, text_width, widget_min_width};
+use super::{
+    COMBO_MIN, Drawer, chooser_extra, field_min_width, mark_problems, text_width, widget_min_width,
+};
 
 impl Drawer<'_> {
     /// Draws the lines of the content of `cell`, one under the other. The identifiers of the
@@ -24,11 +26,7 @@ impl Drawer<'_> {
         let lines = form.content_lines(cell);
         ui.vertical(|ui| {
             for (index, line) in lines.iter().enumerate() {
-                let depth = match line {
-                    ContentLine::Row(row) => row.depth,
-                    ContentLine::Empty { depth, .. } => *depth,
-                    ContentLine::Add(add) => add.depth,
-                };
+                let depth = line.depth();
                 ui.push_id(index, |ui| {
                     ui.horizontal(|ui| {
                         ui.add_space(indent * depth as f32);
@@ -101,6 +99,15 @@ impl Drawer<'_> {
                 });
             }
             self.intents.append(&mut drawer.intents);
+        }
+        // The values among of an enum: one box per literal, named by it (design D7).
+        for (literal, checked) in row.literals.iter().flatten() {
+            let mut on = *checked;
+            let response = ui.add_enabled(editable, egui::Checkbox::new(&mut on, literal.as_str()));
+            if response.changed() {
+                self.intents
+                    .push(form.literal_intent(cell, row, literal, on));
+            }
         }
         let texts = self.texts;
         if let Some((up, down)) = row.moves {
@@ -220,7 +227,12 @@ impl Drawer<'_> {
 /// label of a target over several lines.
 fn row_field_width(ui: &egui::Ui, form: FormRef<'_>, cell: &FormCell) -> f32 {
     let spacing = ui.spacing();
-    let minimum = widget_min_width(ui, cell, None).max(COMBO_MIN);
+    // A field as it is shown: the value of a comparison is typed by its path.
+    let minimum = match cell {
+        FormCell::Widget(field) => field_min_width(ui, form.shown_field(field)),
+        cell => widget_min_width(ui, cell, None),
+    }
+    .max(COMBO_MIN);
     let value = match cell {
         FormCell::Widget(field) => match form.value(field) {
             // The margins of a text field, and room for the cursor at the end.

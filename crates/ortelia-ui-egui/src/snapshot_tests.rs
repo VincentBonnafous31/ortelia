@@ -262,8 +262,8 @@ fn model_editor_light() {
     model_editor_snapshot(egui::Theme::Light, "model_editor_light");
 }
 
-/// The model editor, the attribute `taille` of `Personne` selected and the list of its type
-/// open: the icon and the label of each candidate, the current one, `Type de base : Float`,
+/// The model editor, the attribute `nom` of `Personne` selected and the list of its type
+/// open: the icon and the label of each candidate, the current one, `Type de base : String`,
 /// selected.
 #[test]
 #[cfg_attr(
@@ -291,7 +291,7 @@ fn model_editor_reference_list() {
     harness.run();
     harness
         .get_by_role(egui::Role::Tree)
-        .get_by_label("Attribut taille : Float")
+        .get_by_label("Attribut nom : String")
         .click();
     harness.run();
     harness.run();
@@ -384,6 +384,45 @@ fn model_editor_validation() {
     harness.snapshot("model_editor_validation");
 }
 
+/// The model editor going to a problem: `Personne` renamed `2Personne` and applied, the package
+/// folded, then a click on the row of the problem in the table `problemes`: the package unfolded
+/// again, the class selected in the tree and shown by the form, the row of the problem
+/// highlighted, the button "Suivre la sélection" active.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn model_editor_problems() {
+    use crate::form::tests::{editor_showing, rename_intents};
+    let _lock = lock_app_tests();
+    let mut state = editor_showing(None, "Classe : Personne");
+    for intent in rename_intents(&state, "2Personne") {
+        state.dispatch(intent);
+    }
+    state.prepare();
+    // The rows: the workspace, the model, then the package.
+    state.dispatch(ortelia_presentation::Intent::tree(
+        "arbre",
+        ortelia_presentation::TreeIntent::Toggle { row: 2 },
+    ));
+    state.prepare();
+    // The click as the table gives it: a pointer left over the table would show its scroll bar.
+    state.dispatch(ortelia_presentation::Intent::table(
+        "problemes",
+        ortelia_presentation::TableIntent::ClickRow {
+            row: 0,
+            toggle: false,
+            range: false,
+        },
+    ));
+    state.prepare();
+    let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.run();
+    harness.snapshot("model_editor_problems");
+}
+
 /// The model editor after the attribute `prenom` of `Personne` became an identifier, without a
 /// lower bound: the marks of a warning from the attribute up to the workspace, the number of
 /// warnings and the mark of the banner, the field `Borne inférieure` framed, the status bar.
@@ -417,6 +456,47 @@ fn model_editor_constraint() {
     harness.run();
     harness.run();
     harness.snapshot("model_editor_constraint");
+}
+
+/// Scenario "Cases des littéraux rendues": a constraint of `Personne` whose condition is a
+/// value among of `situation`, `MARIE` and `PACSE` checked: one box per literal, after the path.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn model_editor_in_literals() {
+    let _lock = lock_app_tests();
+    let mut state = crate::form::tests::content::condition_on("Valeur parmi", "situation");
+    for literal in ["MARIE", "PACSE"] {
+        let intent = {
+            let Some(ortelia_presentation::ViewRef::Form(form)) = state.view("proprietes") else {
+                panic!("the form view");
+            };
+            let cell = form
+                .form()
+                .expect("a form")
+                .cells
+                .iter()
+                .find_map(|cell| match cell {
+                    ortelia_presentation::FormCell::Content(content) => Some(content.clone()),
+                    _ => None,
+                })
+                .expect("the field Condition");
+            let Some(ortelia_presentation::ContentLine::Row(row)) =
+                form.content_lines(&cell).first().cloned()
+            else {
+                panic!("a row");
+            };
+            form.literal_intent(&cell, &row, literal, true)
+        };
+        state.dispatch(intent);
+        state.prepare();
+    }
+    let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.run();
+    harness.snapshot("model_editor_in_literals");
 }
 
 /// The dialog of an application that could not be opened, with two errors fixed here (not
@@ -617,4 +697,64 @@ fn model_editor_chooser() {
     harness.run();
     harness.run();
     harness.snapshot("model_editor_chooser");
+}
+
+/// The model editor on its own model, `editor.model.json`, in a temporary copy of
+/// `examples`: the model edited and the base types folded, the node « Modèles importés » and, under it,
+/// the metamodel imported, `Modèle (ortelia:metamodel)`, selected, its packages unfolded below
+/// it; the form shows it, without a field to modify.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn model_editor_imports() {
+    let _lock = lock_app_tests();
+    let (_dir, state) = crate::tests::model_editor_edited(|app| {
+        app["sources"][0]["file"] = serde_json::json!("editor.model.json");
+    });
+    // The model edited, then the base types, folded: the imported models come up.
+    let state = crate::form::tests::editor_showing_in(state, Some("Modèle"), "Types de base");
+    let state = crate::form::tests::editor_showing_in(
+        state,
+        Some("Types de base"),
+        "Modèle (ortelia:metamodel)",
+    );
+    let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.run();
+    harness.snapshot("model_editor_imports");
+}
+
+/// Scenario "Fenêtre de design capturée" (`ui-snapshots`): the directory in design mode, the
+/// window of design drawn inside the main one, with its title, its menu bar and the tree of the
+/// model editor on `annuaire.model.json`.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn design_window() {
+    let _lock = lock_app_tests();
+    let (_dir, mut harness) = crate::design_tests::in_design(snapshot_harness());
+    harness.run();
+    harness.snapshot("design_window");
+}
+
+/// Scenario "Capture comparée" (`ui-snapshots`): the main window of the directory whose preview
+/// is not up to date, `prenom` renamed in the window of design: the text in the status bar, and
+/// the dialog of its reasons. Drawn without the window of design, which would hide it here.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn preview_stale() {
+    let _lock = lock_app_tests();
+    let dir = crate::tests::directory_copy();
+    let mut state = crate::design_tests::stale_preview(&dir);
+    state.dispatch(ortelia_presentation::Intent::ShowPreview);
+    let mut harness = crate::tests::recorder_of(snapshot_harness(), state);
+    harness.run();
+    harness.snapshot("preview_stale");
 }

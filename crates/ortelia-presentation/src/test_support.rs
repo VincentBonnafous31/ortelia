@@ -190,31 +190,40 @@ pub fn without_labels(app: &str, lang: &str, keys: &[&str]) -> String {
     serde_json::to_string_pretty(&app).expect("JSON")
 }
 
-/// Removes from `app`, an `app.json`, the labels of `lang` whose key is one of `keys`, each
-/// found once.
-pub fn remove_labels(app: &mut serde_json::Value, lang: &str, keys: &[&str]) {
-    let groups = app["labels"].as_array_mut().expect("labels");
-    let group = groups
-        .iter_mut()
-        .find(|g| g["lang"] == lang)
-        .expect("group of the language");
-    let entries = group["entries"].as_array_mut().expect("entries");
-    let count = entries.len();
-    entries.retain(|e| !keys.iter().any(|k| e["key"] == *k));
-    assert_eq!(entries.len() + keys.len(), count, "each key once in {lang}");
+/// What a label of an `app.json` names: its element or its key.
+fn label_name(label: &serde_json::Value) -> &str {
+    let name = label.get("element").or_else(|| label.get("key"));
+    name.and_then(serde_json::Value::as_str).expect("a name")
 }
 
-/// Adds to `app`, an `app.json`, the label `key` of text `text` in the group of `lang`.
-pub fn add_label(app: &mut serde_json::Value, lang: &str, key: &str, text: &str) {
-    let groups = app["labels"].as_array_mut().expect("labels");
-    let group = groups
-        .iter_mut()
-        .find(|g| g["lang"] == lang)
-        .expect("group of the language");
-    group["entries"]
-        .as_array_mut()
-        .expect("entries")
-        .push(serde_json::json!({ "key": key, "text": text }));
+/// Removes from `app`, an `app.json`, the texts in the language `lang` of the labels that name
+/// one of `names` (an element or a key), each found once.
+pub fn remove_labels(app: &mut serde_json::Value, lang: &str, names: &[&str]) {
+    let mut count = 0;
+    for label in app["labels"].as_array_mut().expect("labels") {
+        if names.contains(&label_name(label)) {
+            let texts = label["texts"].as_array_mut().expect("texts");
+            let before = texts.len();
+            texts.retain(|text| text["lang"] != lang);
+            count += before - texts.len();
+        }
+    }
+    assert_eq!(count, names.len(), "each name once in {lang}");
+}
+
+/// Adds to `app`, an `app.json`, the text `text` in the language `lang` to the label that names
+/// `name`, created if there is none: that of an element for a qualified name (`Personne.nom`), a
+/// text for another one.
+pub fn add_label(app: &mut serde_json::Value, lang: &str, name: &str, text: &str) {
+    let labels = app["labels"].as_array_mut().expect("labels");
+    let text = serde_json::json!({ "lang": lang, "text": text });
+    match labels.iter_mut().find(|label| label_name(label) == name) {
+        Some(label) => label["texts"].as_array_mut().expect("texts").push(text),
+        None if name.contains('.') => labels.push(serde_json::json!(
+            { "_type_": "ElementLabel", "element": name, "texts": [text] })),
+        None => labels.push(serde_json::json!(
+            { "_type_": "TextLabel", "key": name, "texts": [text] })),
+    }
 }
 
 /// The presentation of `class` in `app`, an `app.json`.
@@ -230,15 +239,15 @@ pub fn presentation_of<'a>(
         .unwrap_or_else(|| panic!("no presentation of {class}"))
 }
 
-/// Describes `nombre_enfants` of `Personne` with the value 0 shown by the key `enfants.aucun`,
+/// Describes `nombre_enfants` of `Personne` with the value 0 shown by the key `enfants-aucun`,
 /// of text `None` in English and, if `french`, `Aucun` in French.
 pub fn describe_children(app: &mut serde_json::Value, french: bool) {
     presentation_of(app, "Personne")["features"] = serde_json::json!([ { "path": "nombre_enfants",
-        "values": [ { "value": "0", "label": "enfants.aucun" } ] } ]);
+        "values": [ { "value": "0", "label": "enfants-aucun" } ] } ]);
     if french {
-        add_label(app, "fr", "enfants.aucun", "Aucun");
+        add_label(app, "fr", "enfants-aucun", "Aucun");
     }
-    add_label(app, "en", "enfants.aucun", "None");
+    add_label(app, "en", "enfants-aucun", "None");
 }
 
 /// The form of the view `id` of an open application.
@@ -354,10 +363,15 @@ pub fn empty_json(id: &str) -> String {
     format!(r#"{{ "_type_": "View", "id": "{id}", "widget": {{ "_type_": "Empty" }} }}"#)
 }
 
-/// A split, as JSON: `weights` is `""` or `"\"weights\": [...],"`.
-pub fn split_json(id: &str, direction: &str, weights: &str, children: &[String]) -> String {
+/// The view or the split `content`, as JSON, with the weight `weight`.
+pub fn weighted_json(weight: f64, content: &str) -> String {
+    content.replacen(r#""id":"#, &format!(r#""weight": {weight}, "id":"#), 1)
+}
+
+/// A split, as JSON.
+pub fn split_json(id: &str, direction: &str, children: &[String]) -> String {
     format!(
-        r#"{{ "_type_": "Split", "id": "{id}", "direction": "{direction}", {weights}
+        r#"{{ "_type_": "Split", "id": "{id}", "direction": "{direction}",
              "children": [ {} ] }}"#,
         children.join(", ")
     )
@@ -485,10 +499,17 @@ fn add_outline(nodes: &[MenuNode<'_>], indent: &str, lines: &mut Vec<String>) {
                 label,
                 shortcut,
                 enabled,
+                checked,
                 ..
             } => {
                 let shortcut = shortcut.map(|s| format!(" ({s})")).unwrap_or_default();
-                lines.push(format!("{indent}{label}{shortcut}{}", off(*enabled)));
+                // A check box: `[x]` checked, `[ ]` not.
+                let check = match checked {
+                    Some(true) => " [x]",
+                    Some(false) => " [ ]",
+                    None => "",
+                };
+                lines.push(format!("{indent}{label}{shortcut}{check}{}", off(*enabled)));
             }
             MenuNode::Separator => lines.push(format!("{indent}---")),
             MenuNode::Language {

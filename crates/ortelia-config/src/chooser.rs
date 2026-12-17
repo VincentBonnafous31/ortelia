@@ -12,7 +12,7 @@ use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
 use ortelia_model::validation::Feature;
 
 use crate::app::{ChooserDef, ChooserResult, ConfigError};
-use crate::check::{PathError, follow};
+use crate::check::{PathError, follow_segments, path_segments};
 use crate::icon::condition_errors;
 use crate::sets::{SetId, SetNames};
 
@@ -107,11 +107,11 @@ pub(crate) fn check_choosers(
         }
         let mut selectable = Vec::new();
         for (position, entry) in def.selectable.iter().enumerate() {
-            let Some(class) = model.class_id(&entry.class) else {
-                errors.push(ConfigError::UnknownSelectableClass {
-                    chooser: id(),
-                    class: entry.class.clone(),
-                });
+            let unknown = || ConfigError::UnknownSelectableClass {
+                chooser: id(),
+                class: entry.class.clone(),
+            };
+            let Some(class) = crate::check::find_class(model, &entry.class, errors, unknown) else {
                 continue;
             };
             let when = entry.when.as_ref().and_then(|when| {
@@ -164,9 +164,14 @@ fn check_source(
         "/" => return Some(ChooserSource::Absolute(Vec::new())),
         _ => {}
     }
-    let root = root?;
     // The objects shown are not created by the dialog: an abstract type can be traversed.
-    let error = match follow(model, root, &def.source, true) {
+    let refs = match (path_segments(&def.source), root) {
+        // Wrong whatever the root: reported even without one.
+        (Err(error), _) => Err(error),
+        (Ok(_), None) => return None,
+        (Ok(segments), Some(root)) => follow_segments(model, root, &segments, true),
+    };
+    let error = match refs {
         Ok(refs) => {
             let last = model.reference(*refs.last().expect("at least one segment"));
             if !last.is_many() {

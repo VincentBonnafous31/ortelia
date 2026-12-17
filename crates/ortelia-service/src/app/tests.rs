@@ -63,8 +63,8 @@ fn app_json(model: &str, root: &str, sources: &[(&str, &str, &str)]) -> String {
         _ => "/annuaire/personnes",
     };
     format!(
-        r#"{{ "formatVersion": "0.21", "id": "test", "name": "Test", "languages": ["fr"],
-             "model": {{ "files": ["{model}"], "root": "{root}" }},
+        r#"{{ "formatVersion": "0.27", "id": "test", "name": "Test", "languages": [{{ "code": "fr" }}],
+             "model": {{ "file": "{model}", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
                  "widget": {{ "_type_": "Table", "data": "{data}" }} }} }} }}"#,
@@ -245,7 +245,7 @@ fn app_file_not_found() {
 /// Scenario "Modèle qui ne compile pas".
 #[test]
 fn model_that_does_not_compile() {
-    let model = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
+    let model = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
         { "name": "Racine", "attributes": [ { "name": "age", "type": "Entier" } ] } ] } ] }"#;
     let _lock = lock();
     let dir = folder(&[
@@ -253,17 +253,81 @@ fn model_that_does_not_compile() {
         ("faux.model.json", model),
     ]);
     let error = open_error(&dir);
-    let OpenError::Model(load) = &error else {
+    let OpenError::Model(errors) = &error else {
         panic!("{error}")
     };
+    assert_eq!(errors.len(), 1, "{error}");
     assert!(
-        matches!(load.kind, ModelLoadErrorKind::Compile(_)),
+        matches!(errors[0].kind, ModelLoadErrorKind::Compile(_)),
         "{error}"
     );
     let message = error.to_string();
     for part in ["faux.model.json", "Racine", "age"] {
         assert!(message.contains(part), "{part}: {message}");
     }
+}
+
+/// Scenario "Modèle à plusieurs erreurs" (`app-launch`): one line per error, each citing the
+/// model file.
+#[test]
+fn model_with_several_errors() {
+    let model = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
+        { "name": "Racine", "attributes": [ { "name": "age", "type": "Entier" } ] },
+        { "name": "Autre", "attributes": [ { "name": "taille", "type": "Reel" } ] } ] } ] }"#;
+    let _lock = lock();
+    let dir = folder(&[
+        ("app.json", &app_json("faux.model.json", "Racine", &[])),
+        ("faux.model.json", model),
+    ]);
+    let error = open_error(&dir);
+    let lines = error.lines();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    for (line, type_name) in lines.iter().zip(["Entier", "Reel"]) {
+        assert!(
+            line.contains("faux.model.json") && line.contains(type_name),
+            "{line}"
+        );
+    }
+    let messages = error.user_messages();
+    let ids: Vec<&str> = messages.iter().map(|message| message.id).collect();
+    assert_eq!(ids, ["model-file", "model-file"]);
+}
+
+/// Scenario "Nom réservé inconnu" (`app-config`).
+#[test]
+fn reserved_names_refused() {
+    let _lock = lock();
+    let dir = folder(&[("app.json", &app_json("ortelia:inconnu", "Model", &[]))]);
+    let error = open_error(&dir);
+    assert!(
+        matches!(&error, OpenError::Model(errors) if errors.len() == 1),
+        "{error}"
+    );
+    assert!(error.to_string().contains("ortelia:inconnu"), "{error}");
+}
+
+/// Scenario "Métamodèle cité par son nom réservé" (`app-config`): the editor of models opens
+/// without a file `ortelia:metamodel` in its folder.
+#[test]
+fn metamodel_cited_by_its_reserved_name() {
+    let _lock = lock();
+    let dir = TempDir::new().expect("temporary folder");
+    let path = crate::test_apps::copy_model_editor(dir.path());
+    assert!(!path.with_file_name("ortelia:metamodel").exists());
+    // Scenario "Métamodèle intégré cité" (`model-editor`).
+    let app =
+        ortelia_config::AppFile::parse(&crate::test_apps::design_text("app.json")).expect("app");
+    assert_eq!(app.model.expect("a model").file, "editor.model.json");
+    let editor = ortelia_model::metamodel::ModelFile::parse(&crate::test_apps::design_text(
+        "editor.model.json",
+    ))
+    .expect("editor.model.json");
+    let imports: Vec<&str> = editor.imports.iter().map(|i| i.model.as_str()).collect();
+    assert_eq!(imports, ["ortelia:metamodel"]);
+    let context = AppContext::open(&path).unwrap_or_else(|error| panic!("{error}"));
+    let model = context.document().store().model();
+    assert!(model.metamodel_class("Model").is_some());
+    assert!(model.class_id("Workspace").is_some());
 }
 
 /// An error in `app.json` names it: when reading it, and when checking it.
@@ -282,13 +346,13 @@ fn error_in_app_json() {
     }
 }
 
-/// Scenario "Ouverture avec avertissement": a label key that names nothing.
+/// Scenario "Ouverture avec avertissement": a label whose element names nothing.
 #[test]
 fn opening_with_a_warning() {
     let _lock = lock();
     let app = example("annuaire/app.json").replacen(
-        r#""key": "Personne.notes""#,
-        r#""key": "Personne.nmo""#,
+        r#""element": "Personne.notes""#,
+        r#""element": "Personne.nmo""#,
         1,
     );
     let model = example("annuaire/annuaire.model.json");
@@ -336,7 +400,7 @@ fn skeleton_of_the_directory() {
 }
 
 /// A small model: a single reference `a`, whose class has two lists `b` and `c`.
-const SHARED_MODEL: &str = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
+const SHARED_MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [ { "name": "a", "type": "A", "upperBound": 1 } ] },
     { "name": "A", "references": [
         { "name": "b", "type": "X", "upperBound": -1 },
@@ -645,8 +709,58 @@ fn folder_in_place_of_a_data_file() {
     );
 }
 
+mod empty;
 mod icons;
+mod imports;
 mod links;
 mod model_files;
+mod model_imports;
+mod rebuild;
 mod saving;
 mod sources;
+
+/// Scenarios "Application de design ouverte sur l'annuaire" and "Icônes incluses" (`design-mode`): the application of design is read from the files built into Ortelia, its
+/// icons included, and its source `modele` from the model file given.
+#[test]
+fn application_of_design_opened_on_a_model() {
+    let _lock = lock();
+    let model = examples().join("annuaire/annuaire.model.json");
+    let context = AppContext::open_design(&model).unwrap_or_else(|error| panic!("{error}"));
+    assert!(context.warnings().is_empty(), "{:?}", context.warnings());
+    assert_eq!(context.app().icons.len(), context.icons().len());
+    assert!(!context.icons().is_empty());
+    let source = &context.sources()[0];
+    assert_eq!(source.location.as_deref(), Some(model.as_path()));
+    assert!(
+        matches!(source.status, SourceStatus::Loaded { .. }),
+        "{:?}",
+        source.status
+    );
+    // The types of base, a built-in file read as data.
+    assert!(matches!(
+        context.sources()[1].status,
+        SourceStatus::Loaded { .. }
+    ));
+    // Its model is never written to a built-in file.
+    let error = crate::fs::write_atomically(&crate::builtin::design_app(), |_| Ok(()))
+        .expect_err("refused");
+    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+}
+
+/// Scenario "Fichier inclus introuvable" (`design-mode`): a built-in name that designates no
+/// file is an error of the system on that name.
+#[test]
+fn unknown_built_in_application() {
+    let _lock = lock();
+    let error = AppContext::open(Path::new("ortelia:design/absent.json")).expect_err("absent");
+    assert!(
+        matches!(
+            &error,
+            OpenError::Io {
+                kind: std::io::ErrorKind::NotFound,
+                ..
+            }
+        ),
+        "{error}"
+    );
+}

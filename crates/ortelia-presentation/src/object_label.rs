@@ -120,7 +120,7 @@ impl ObjectLabels {
         for &class in &self.classes {
             // Looked up only for a rule that may show it: a key missing there but never shown
             // is not reported.
-            let class_label = |lookup: &mut LabelLookup<'_>| lookup.key(model.class(class).name());
+            let class_label = |lookup: &mut LabelLookup<'_>| lookup.class_label(class);
             let rule = match app.label_of(model, self.set, class) {
                 None => LabelRule::Class(class_label(lookup)),
                 Some(&CheckedLabel::Value(shown)) => LabelRule::Value {

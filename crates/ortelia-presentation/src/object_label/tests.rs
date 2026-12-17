@@ -79,7 +79,7 @@ fn person_named_by_its_name() {
 }
 
 /// A model where `Employe` inherits from `Personne`.
-const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p",
+const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p",
     "classes": [
       { "name": "Racine", "references": [
           { "name": "employes", "type": "Employe", "upperBound": -1 } ] },
@@ -93,11 +93,13 @@ fn employee_label(presentations: &str) -> String {
         Model::compile(&[ModelFile::parse(INHERITED_MODEL).expect("parse")]).expect("compile"),
     );
     let text = format!(
-        r#"{{ "formatVersion": "0.21", "id": "a", "name": "A", "languages": ["fr"],
-             "labels": [ {{ "lang": "fr", "entries": [
-                 {{ "key": "Personne", "text": "Personne" }},
-                 {{ "key": "Employe", "text": "Employé" }} ] }} ],
-             "model": {{ "files": [], "root": "Racine" }},
+        r#"{{ "formatVersion": "0.27", "id": "a", "name": "A", "languages": [{{ "code": "fr" }}],
+             "labels": [
+                 {{ "_type_": "ElementLabel", "element": "Personne", "texts": [
+                     {{ "lang": "fr", "text": "Personne" }} ] }},
+                 {{ "_type_": "ElementLabel", "element": "Employe", "texts": [
+                     {{ "lang": "fr", "text": "Employé" }} ] }} ],
+             "model": {{ "file": "m.model.json", "root": "Racine" }},
              "presentations": {presentations},
              "window": {{ "content": {{ "_type_": "View", "id": "v",
                  "widget": {{ "_type_": "Tree", "data": "/" }} }} }} }}"#
@@ -288,7 +290,7 @@ fn set_person(context: &mut AppContext, person: ObjectId, name: &str, value: Val
 #[test]
 fn first_and_last_name() {
     let _lock = lock_log_tests();
-    let (_dir, context) = templated("Personne", "libelle.personne", Some("{prenom} {nom}"));
+    let (_dir, context) = templated("Personne", "libelle-personne", Some("{prenom} {nom}"));
     assert!(
         context.app().warnings.is_empty(),
         "{:?}",
@@ -303,7 +305,7 @@ fn first_and_last_name() {
 #[test]
 fn attribute_without_value_among_others() {
     let _lock = lock_log_tests();
-    let (_dir, mut context) = templated("Personne", "libelle.personne", Some("{prenom} {nom}"));
+    let (_dir, mut context) = templated("Personne", "libelle-personne", Some("{prenom} {nom}"));
     let dupont = person(&context, "Dupont");
     set_person(&mut context, dupont, "nom", Value::Str("Leroy"));
     set_person(&mut context, dupont, "prenom", Value::Unset);
@@ -315,7 +317,7 @@ fn attribute_without_value_among_others() {
 #[test]
 fn braces_written() {
     let _lock = lock_log_tests();
-    let (_dir, context) = templated("Personne", "libelle.personne", Some("{{{nom}}}"));
+    let (_dir, context) = templated("Personne", "libelle-personne", Some("{{{nom}}}"));
     assert_eq!(person_label(&context, "Dupont", "fr"), "{Dupont}");
 }
 
@@ -323,16 +325,16 @@ fn braces_written() {
 #[test]
 fn template_missing() {
     let _lock = lock_log_tests();
-    let (_dir, context) = templated("Personne", "libelle.personne", None);
+    let (_dir, context) = templated("Personne", "libelle-personne", None);
     let (labels, missing) = labels_in(&context, "fr");
     let store = context.document().store();
     for name in ["Dupont", "Martin"] {
         assert_eq!(
             labels.text(store, person(&context, name)),
-            "#libelle.personne#"
+            "#libelle-personne#"
         );
     }
-    assert_eq!(missing, ["libelle.personne"]);
+    assert_eq!(missing, ["libelle-personne"]);
     // In English, the template has a text.
     assert_eq!(person_label(&context, "Dupont", "en"), "Dupont");
 }
@@ -342,7 +344,7 @@ fn template_missing() {
 fn template_without_any_value() {
     let _lock = lock_log_tests();
     let (_dir, mut context) =
-        templated("Personne", "libelle.personne", Some("Personne : {prenom}"));
+        templated("Personne", "libelle-personne", Some("Personne : {prenom}"));
     assert_eq!(person_label(&context, "Dupont", "fr"), "Personne : Marie");
     let dupont = person(&context, "Dupont");
     set_person(&mut context, dupont, "prenom", Value::Unset);
@@ -353,7 +355,7 @@ fn template_without_any_value() {
 #[test]
 fn template_without_attribute() {
     let _lock = lock_log_tests();
-    let (_dir, context) = templated("Annuaire", "libelle.annuaire", Some("Tout l'annuaire"));
+    let (_dir, context) = templated("Annuaire", "libelle-annuaire", Some("Tout l'annuaire"));
     let (labels, _) = labels_in(&context, "fr");
     assert_eq!(
         labels.text(context.document().store(), annuaire(&context)),
@@ -365,7 +367,7 @@ fn template_without_attribute() {
 #[test]
 fn attribute_of_a_template_modified() {
     let _lock = lock_log_tests();
-    let (_dir, mut context) = templated("Personne", "libelle.personne", Some("{prenom} {nom}"));
+    let (_dir, mut context) = templated("Personne", "libelle-personne", Some("{prenom} {nom}"));
     let (labels, _) = labels_in(&context, "fr");
     let dupont = person(&context, "Dupont");
     set_person(&mut context, dupont, "prenom", Value::Str("Anne"));
@@ -383,8 +385,8 @@ fn described(label: serde_json::Value) -> (TempDir, AppContext) {
     let dir = directory_edited(|app| {
         describe_children(app, true);
         presentation_of(app, "Personne")["label"] = label;
-        add_label(app, "fr", "libelle.personne", "{nom} ({nombre_enfants})");
-        add_label(app, "en", "libelle.personne", "{nom}");
+        add_label(app, "fr", "libelle-personne", "{nom} ({nombre_enfants})");
+        add_label(app, "en", "libelle-personne", "{nom}");
     });
     let context = AppContext::open(&dir.path().join("app.json")).expect("open");
     (dir, context)
@@ -403,7 +405,7 @@ fn value_described() {
 #[test]
 fn label_of_an_object_with_a_value_described() {
     let _lock = lock_log_tests();
-    let (_dir, context) = described(serde_json::json!({ "text": "libelle.personne" }));
+    let (_dir, context) = described(serde_json::json!({ "text": "libelle-personne" }));
     assert_eq!(person_label(&context, "Martin", "fr"), "Martin (Aucun)");
     assert_eq!(person_label(&context, "Dupont", "fr"), "Dupont (2)");
 }
@@ -415,9 +417,9 @@ fn template_without_attribute_and_class_label_missing() {
     let _lock = lock_log_tests();
     let dir = directory_edited(|app| {
         presentation_of(app, "Annuaire")["label"] =
-            serde_json::json!({ "text": "libelle.annuaire" });
-        add_label(app, "fr", "libelle.annuaire", "Tout l'annuaire");
-        add_label(app, "en", "libelle.annuaire", "Whole directory");
+            serde_json::json!({ "text": "libelle-annuaire" });
+        add_label(app, "fr", "libelle-annuaire", "Tout l'annuaire");
+        add_label(app, "en", "libelle-annuaire", "Whole directory");
         remove_labels(app, "fr", &["Annuaire"]);
     });
     let context = AppContext::open(&dir.path().join("app.json")).expect("open");

@@ -63,10 +63,19 @@ pub(crate) fn directory() -> AppState {
     AppState::open(&examples().join("annuaire/app.json"))
 }
 
-/// The state of `examples/model-editor`, which edits `examples/annuaire/annuaire.model.json`:
-/// a test never saves it.
+/// The model editor, the application of design opened on
+/// `examples/annuaire/annuaire.model.json`: a test never saves it.
 pub(crate) fn model_editor() -> AppState {
-    AppState::open(&examples().join("model-editor/app.json"))
+    AppState::open_design_on(&examples().join("annuaire/annuaire.model.json"))
+}
+
+/// The test editor (the model editor with the actions New, Open and Save as), on a copy of the
+/// model of the directory: its actions of a source never reach the files of the repository.
+pub(crate) fn test_editor() -> (tempfile::TempDir, AppState) {
+    let dir = tempfile::tempdir().expect("temporary folder");
+    let app = ortelia_service::test_apps::copy_test_editor(dir.path());
+    let state = AppState::open(&app);
+    (dir, state)
 }
 
 /// The directory application with another `app.json` and `personnes.json`, written in a
@@ -135,7 +144,7 @@ fn harness_of(
     dispatch: bool,
 ) -> Harness<'static, Recorder> {
     builder.build_eframe(|_cc| Recorder {
-        layout: LayoutTiles::of(&state),
+        layout: LayoutTiles::of(&state, crate::Scope::Main),
         state,
         intents: Vec::new(),
         dispatch,
@@ -498,14 +507,15 @@ fn continue_button() {
 #[test]
 fn missing_labels() {
     let _lock = lock_app_tests();
-    // The French group of labels comes first.
     let mut app: serde_json::Value =
         serde_json::from_str(&example("annuaire/app.json")).expect("app.json");
     let missing = ["Personne.prenom", "SituationFamiliale.VEUF"];
-    app["labels"][0]["entries"]
-        .as_array_mut()
-        .expect("entries")
-        .retain(|e| !missing.iter().any(|k| e["key"] == *k));
+    for label in app["labels"].as_array_mut().expect("labels") {
+        if missing.iter().any(|name| label["element"] == *name) {
+            let texts = label["texts"].as_array_mut().expect("texts");
+            texts.retain(|text| text["lang"] != "fr");
+        }
+    }
     let app = serde_json::to_string(&app).expect("JSON");
     let state = directory_with(&app, &example("annuaire/personnes.json"));
     let mut harness = Harness::new_eframe(|_cc| OrteliaApp::new(state));
@@ -949,8 +959,7 @@ pub(crate) fn model_editor_edited(
     edit: impl FnOnce(&mut serde_json::Value),
 ) -> (tempfile::TempDir, AppState) {
     let dir = tempfile::tempdir().expect("temporary folder");
-    ortelia_service::copy_model_editor(&examples(), dir.path());
-    let path = dir.path().join("model-editor/app.json");
+    let path = ortelia_service::test_apps::copy_model_editor(dir.path());
     let mut app: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("JSON");
     edit(&mut app);
@@ -958,4 +967,73 @@ pub(crate) fn model_editor_edited(
     let mut state = AppState::open(&path);
     state.prepare();
     (dir, state)
+}
+
+/// The table of the problems of the model editor, drawn by the table of a view (`problems-view`):
+/// its headers in French and the cells of its only problem, an attribute renamed `pré nom` in
+/// the model file of a copy of `examples`; a click on a row gives the click of the table
+/// `problemes`.
+#[test]
+fn table_of_the_problems_displayed() {
+    let dir = tempfile::tempdir().expect("temporary folder");
+    ortelia_service::test_apps::copy_model_editor(dir.path());
+    let model = dir.path().join("annuaire/annuaire.model.json");
+    let text = std::fs::read_to_string(&model).expect("read");
+    std::fs::write(
+        &model,
+        text.replace(r#""name": "prenom""#, r#""name": "pré nom""#),
+    )
+    .expect("write");
+    let mut state = AppState::open(&dir.path().join("model-editor/app.json"));
+    state.prepare();
+    let mut harness = recorder_of(Harness::builder().with_size(WINDOW), state);
+    harness.run();
+    for header in ["Sévérité", "Message", "Objet", "Propriété", "Emplacement"] {
+        harness.get_by_role_and_label(Role::ColumnHeader, header);
+    }
+    cell(&harness, "✖ Erreur");
+    cell(&harness, "Classe : Personne");
+    cell(&harness, "✖ Erreur").click();
+    harness.run();
+    assert!(harness.state().intents.iter().any(|intent| matches!(
+        intent,
+        Intent::Table {
+            view,
+            intent: ortelia_presentation::TableIntent::ClickRow { row: 0, .. }
+        } if view == "problemes"
+    )));
+}
+
+/// Scenario "Fenêtre vide" (`window-layout`): an application without model nor content shows its
+/// menus, which open, and nothing else.
+#[test]
+fn empty_window() {
+    let _lock = lock_app_tests();
+    let dir = tempfile::tempdir().expect("temporary folder");
+    let path = dir.path().join("app.json");
+    let app = r#"{ "formatVersion": "0.27", "id": "essai", "name": "Essai",
+        "languages": [ { "code": "fr" } ], "window": {} }"#;
+    std::fs::write(&path, app).expect("write");
+    let state = AppState::open(&path);
+    let mut harness = Harness::new_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    // The names of the nodes that have one, and the texts of the labels.
+    let shown = |harness: &Harness<'_, OrteliaApp>| -> Vec<String> {
+        harness
+            .query_all_by(|_| true)
+            .filter_map(|node| {
+                let node = node.accesskit_node();
+                node.label().or_else(|| node.value())
+            })
+            .collect()
+    };
+    assert_eq!(shown(&harness), ["Fichier", "Affichage"]);
+    harness.get_by_label("Affichage").click();
+    harness.run();
+    assert!(
+        harness
+            .get_by_label_contains("Mode design")
+            .accesskit_node()
+            .is_disabled()
+    );
 }

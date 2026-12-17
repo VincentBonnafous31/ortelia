@@ -20,7 +20,7 @@ pub fn directory_model() -> Arc<Model> {
 
 /// The compiled metamodel, described with itself.
 pub fn metamodel_model() -> Arc<Model> {
-    example_model("model-editor/metamodel.model.json")
+    example_model("../crates/ortelia-model/builtin/metamodel.model.json")
 }
 
 fn example_model(path: &str) -> Arc<Model> {

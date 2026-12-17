@@ -22,6 +22,13 @@ pub fn write_atomically(
     path: &Path,
     write: impl FnOnce(&mut BufWriter<File>) -> io::Result<()>,
 ) -> io::Result<()> {
+    // A file built into Ortelia (`ortelia:design/…`) is never written.
+    if crate::builtin::is_builtin(path) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "a file built into Ortelia is never written",
+        ));
+    }
     // The real file, links resolved; the path as given if it does not exist yet.
     let path = &fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
     let permissions = match fs::metadata(path) {

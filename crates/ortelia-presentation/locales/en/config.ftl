@@ -2,7 +2,22 @@
 # come from `ToUserMessage` in ortelia-config; the log keeps their English `Display`.
 
 config-version = unsupported formatVersion `{ $found }` (expected `{ $expected }`)
+config-no-model = { $kind ->
+    [source] the source
+    [presentation] the presentation of
+    [chooser] the chooser
+    [action] the action
+   *[view] the view
+} `{ $name }` needs a model, and the application declares none (`model`)
+config-no-root = { $kind ->
+    [source] the source
+    [presentation] the presentation of
+    [chooser] the chooser
+    [action] the action
+   *[view] the view
+} `{ $name }` needs a root object, and the application does not declare its class (`model.root`)
 config-unknown-root = model.root: no class `{ $class }` in the model
+config-ambiguous-class = class name `{ $class }` is ambiguous: it fits { $candidates }
 config-abstract-root = model.root: class `{ $class }` is abstract
 config-invalid-target = source `{ $source }`: invalid target `{ $target }` (expected `/` or `/r1/.../rn`)
 config-unknown-segment = source `{ $source }`: `{ $segment }` is not a containment reference of `{ $class }`
@@ -19,20 +34,16 @@ config-data-list-traversed = view `{ $view }`: `{ $class }.{ $segment }` is a li
 config-data-not-list = view `{ $view }`: `{ $segment }` is not a list
 config-tree-data-list = view `{ $view }`: `{ $segment }` is a list, and a tree starts from a single object
 config-expand-levels = view `{ $view }`: `expandLevels` { $value } is out of range (0 to { $max })
+config-unknown-document = view `{ $view }`: unknown document `{ $document }` (expected `ortelia:problems`)
+config-problems-table-key = view `{ $view }`: a table of the document of the problems cannot have `{ $key }`
+config-follow-without-receive = view `{ $view }`: `followSelection` needs a channel received by the tree
 config-unknown-form-class = view `{ $view }`: no class `{ $class }` in the model
 config-duplicate-channel = channels: `{ $channel }` is declared twice
 config-duplicate-icon = icons: `{ $icon }` is declared twice
 config-unknown-channel = view `{ $view }`: no channel `{ $channel }` in `channels`
 config-duplicate-receive = view `{ $view }`: `receive` names the channel `{ $channel }` twice
 config-split-children = split `{ $split }`: `children` needs at least two views or splits (it has { $count })
-config-split-weight-count = split `{ $split }`: `weights` needs one weight per child ({ $children ->
-        [one] { $children } child
-       *[other] { $children } children
-    }, { $weights ->
-        [one] { $weights } weight
-       *[other] { $weights } weights
-    })
-config-split-weight-value = split `{ $split }`: weight { $number } of `weights` is not a number strictly positive
+config-weight = window: `{ $id }`: `weight` is not a number strictly positive
 config-duplicate-content-id = window: `{ $id }` names two views or splits (they share one set of identifiers)
 config-unknown-presentation-class = presentation of `{ $class }`: no class `{ $class }` in the model
 config-duplicate-presentation = two presentations of the class `{ $class }`
@@ -91,12 +102,16 @@ config-no-grid-column = presentation of `{ $class }`: { $location }: `columns` n
 config-grow-value = presentation of `{ $class }`: { $location }: `grow` of column { $number } of `columns` is not a number positive or zero
 config-text-area-rows = presentation of `{ $class }`: { $location }: `rows` { $rows } is out of range ({ $min } to { $max })
 config-field-pattern = presentation of `{ $class }`: { $location }: field `{ $path }`: invalid format `{ $pattern }`: { $error }
-config-undeclared-label-language = labels: language `{ $lang }` is not in `languages`
-config-duplicate-label-group = labels: two groups for the language `{ $lang }`
-config-duplicate-label = labels: key `{ $key }` appears twice in the language `{ $lang }`
+config-undeclared-label-language = labels: the language `{ $lang }` of a text of `{ $label }` is not in `languages`
+config-duplicate-label-language = labels: `{ $label }` has two texts in the language `{ $lang }`
+config-duplicate-text = labels: two texts have the key `{ $key }`
+config-text-key = labels: `{ $key }` is not the key of a text: a key is not empty, and has no `.`
 config-duplicate-action = actions: two actions have the identifier `{ $id }`
 config-unknown-action-class = action `{ $action }`: no class `{ $class }` in the model
 config-unknown-action-source = action `{ $action }`: no source `{ $source }`
+config-action-source-not-file = action `{ $action }`: the source `{ $source }` is not read from a file
+config-model-imports-of = source `{ $source }`: `of` must name a source of kind `File` that reads a model of Ortelia, which `{ $of }` is not
+config-model-imports-target = source `{ $source }`: the target `{ $target }` must be a containment list of models
 config-unknown-action-reference = action `{ $action }`: `{ $reference }` is not a containment reference of `{ $class }`
 config-abstract-action-class = action `{ $action }`: class `{ $class }` is abstract, and cannot be created
 config-action-class-mismatch = action `{ $action }`: class `{ $class }` cannot be held by the reference `{ $reference }`
@@ -117,7 +132,11 @@ config-duplicate-shortcut = view `{ $view }`: two actions have the shortcut `{ $
 
 ## Warnings
 
-config-unknown-label-key = label `{ $key }` ({ $lang }) names no class, attribute or enum literal of the model
+config-unknown-element-label = labels: `{ $element }` names no class, attribute, reference or enum literal of the model
+config-unknown-element-label-of-class = labels: `{ $element }` names no attribute or reference of a class `{ $class }` of the model
+config-ambiguous-element-label = labels: `{ $name }` is ambiguous: it fits { $candidates }
+config-duplicate-element-label = labels: `{ $element }` already has a label: the first one is kept
+config-unused-text = labels: nothing cites the text `{ $key }`
 config-channel-without-sender = channel `{ $channel }` is received, but no widget sends on it
 config-unused-channel = channel `{ $channel }` is neither sent nor received
 config-unused-icon = icon `{ $icon }` is cited by no presentation

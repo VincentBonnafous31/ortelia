@@ -12,6 +12,7 @@
 mod actions;
 pub mod broker;
 mod chooser;
+mod design;
 pub mod fold;
 pub mod form;
 pub mod format;
@@ -22,6 +23,8 @@ pub mod layout;
 mod menu;
 mod object_icon;
 mod object_label;
+mod preview;
+mod problems;
 mod selection;
 pub mod session;
 mod shown;
@@ -34,7 +37,7 @@ mod validation;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use ortelia_config::{MAX_WINDOW_SIZE, MIN_WINDOW_SIZE, SetId, SourceOp};
+use ortelia_config::{MAX_WINDOW_SIZE, MIN_WINDOW_SIZE, SetId, SourceOp, TableDocument};
 use ortelia_model::message::{ToUserMessage, UserMessage};
 use ortelia_model::metamodel::Model;
 use ortelia_service::app::{AppContext, OpenError, SaveError, SourceLocation, SourceStatus};
@@ -55,6 +58,7 @@ pub use sources::{FileMode, FileRequest};
 // Re-exported, so that the user interfaces need not depend on `ortelia-config` nor on
 // `ortelia-model`.
 pub use chooser::{ChooserButton, ChooserIntent, ChooserRef};
+pub use design::DesignWindow;
 pub use object_icon::ObjectIcon;
 pub use ortelia_config::{
     Align, Corner, Direction, IconId, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, Shortcut, ShortcutKey,
@@ -71,9 +75,10 @@ pub use tree::{NodeView, TreeIntent, TreeRef, TreeView};
 use broker::Broker;
 use labels::LabelLookup;
 use language::Initial;
-use layout::ViewContent;
+use layout::{ViewContent, WindowLayout};
 use session::{
-    ContainerSession, SessionFile, SourceSession, SplitSession, ViewSession, WindowSession,
+    ContainerSession, SessionFile, SourceSession, SplitSession, TreeSession, ViewSession,
+    WindowSession,
 };
 pub use texts::TextLanguage;
 use texts::{Catalog, Message};
@@ -148,10 +153,17 @@ pub struct UiTexts {
     pub calendar_year: String,
     /// The name of the empty entry of a list, which removes the value.
     pub no_value: String,
+    /// The entries of the list of a boolean value of a condition: `vrai`, `faux`.
+    pub value_true: String,
+    pub value_false: String,
+    /// The entry « parmi » of the list of the operators of a comparison.
+    pub operator_among: String,
     /// The names of the triangle of a node of a tree, for the accessibility: it unfolds a
     /// folded node, and folds an unfolded one.
     pub tree_expand: String,
     pub tree_collapse: String,
+    /// The name and the tooltip of the button of a tree that follows the selection.
+    pub follow_selection: String,
     pub button_save: String,
     pub button_dont_save: String,
     pub title_save_failed: String,
@@ -171,6 +183,18 @@ pub struct UiTexts {
     pub title_source_open_failed: String,
     /// The name of the filter of the file chooser for the JSON files.
     pub filter_json: String,
+    /// The status bar, and the title of its dialog, when the preview does not follow the models.
+    pub preview_stale: String,
+    /// The dialog of a model written alone or with the data, in the window of design.
+    pub title_save_model: String,
+    pub text_save_model: String,
+    pub button_save_both: String,
+    pub button_save_model_only: String,
+    /// The dialogs of data that follow a model not saved.
+    pub title_save_data: String,
+    pub text_save_data: String,
+    pub text_model_to_fix: String,
+    pub text_form_first: String,
 }
 
 impl UiTexts {
@@ -209,8 +233,12 @@ impl UiTexts {
             calendar_month: text(Message::CalendarMonth),
             calendar_year: text(Message::CalendarYear),
             no_value: text(Message::NoValue),
+            value_true: text(Message::ValueTrue),
+            value_false: text(Message::ValueFalse),
+            operator_among: text(Message::OperatorAmong),
             tree_expand: text(Message::TreeExpand),
             tree_collapse: text(Message::TreeCollapse),
+            follow_selection: text(Message::FollowSelection),
             button_save: text(Message::Save),
             button_dont_save: text(Message::DontSave),
             title_save_failed: text(Message::SaveFailed),
@@ -224,6 +252,15 @@ impl UiTexts {
             title_save_source_first: text(Message::SaveSourceFirst),
             title_source_open_failed: text(Message::SourceOpenFailed),
             filter_json: text(Message::JsonFiles),
+            preview_stale: text(Message::PreviewStale),
+            title_save_model: text(Message::SaveModel),
+            text_save_model: text(Message::SaveModelText),
+            button_save_both: text(Message::SaveBoth),
+            button_save_model_only: text(Message::SaveModelOnly),
+            title_save_data: text(Message::SaveData),
+            text_save_data: text(Message::SaveDataText),
+            text_model_to_fix: text(Message::ModelToFix),
+            text_form_first: text(Message::FormFirst),
         }
     }
 }
@@ -241,6 +278,12 @@ pub enum Intent {
     ShowWarnings,
     /// Opens the list of the validation problems.
     ShowValidation,
+    /// Opens the reasons why the preview does not follow the models, in the window of the intent.
+    ShowPreview,
+    /// The answer « Enregistrer le modèle et les données » of a dialog of either window.
+    SaveModelAndData,
+    /// The answer « Le modèle seul » of the dialog of the window of design.
+    SaveModelOnly,
     /// Closes the dialog shown.
     CloseDialog,
     /// Closes the window, and ends the program, without question nor writing: the button of the
@@ -259,6 +302,13 @@ pub enum Intent {
     /// The window has a new size, in points, while neither maximized, nor in full screen,
     /// nor minimized.
     WindowResized { width: f32, height: f32 },
+    /// The window of design has a new size, in points, and a new position, when the system
+    /// gives it (never under Wayland).
+    DesignWindowChanged {
+        width: f32,
+        height: f32,
+        position: Option<(f32, f32)>,
+    },
     /// The user moved a separator of the split `split`: the shares of its children, in order,
     /// as the interface has them (they need not add up to 1).
     SplitResized { split: String, shares: Vec<f32> },
@@ -292,6 +342,14 @@ pub enum Intent {
     },
     /// An intent of the choice dialog open.
     Chooser(ChooserIntent),
+    /// The action `ToggleDesign`: enters the design mode, or leaves it.
+    ToggleDesign,
+    /// The close button of the window of design: leaves the design mode, after the dialog of
+    /// the unsaved changes of the models if they have some.
+    CloseDesign,
+    /// An intent of the window of design, for the application of design: the interface wraps in
+    /// it every intent of that window.
+    Design(Box<Intent>),
 }
 
 /// What a deletion makes of the non-containment references that designate the deleted objects.
@@ -346,7 +404,8 @@ pub enum MainContent<'a> {
     /// The layout of the window: its splits and views. The widget of a view is read by
     /// [`AppState::view`].
     Layout(&'a LayoutNode),
-    /// No application: only the dialog of the error.
+    /// An application that declares no content, whose window shows only its menu bar; or no
+    /// application, and only the dialog of the error.
     Nothing,
 }
 
@@ -407,6 +466,17 @@ enum DialogKind {
     SourceOpenFailed,
     /// The draft of a content was given up: its content changed elsewhere.
     ContentChanged,
+    /// Why the preview does not follow the models, in design mode.
+    Preview,
+    /// The model is about to be written, and the files of the data would not follow it: in the
+    /// window of design.
+    SaveDataWithModel,
+    /// The data are about to be written, and follow a model not saved.
+    SaveModelWithData,
+    /// The same, but the models must be corrected first.
+    ModelToFix,
+    /// The same, but a form has changes to apply or to give up first.
+    FormFirst,
 }
 
 /// The state of the application shown by the user interface.
@@ -462,13 +532,40 @@ pub struct AppState {
     waiting: Option<(FileRequest, sources::Pending)>,
     /// The identifier of the last file request.
     next_request: u64,
+    /// The application of design, while the design mode is on.
+    design: Option<Box<design::DesignSession>>,
+    /// `true` for the application of design itself.
+    is_design: bool,
+    /// The preferred languages of the system, given at the opening: those of the application
+    /// of design when it does not offer the current language.
+    system_languages: Vec<String>,
+    /// The size and position of the window of design given last, or restored from the session
+    /// state; `None` before.
+    design_window: Option<design::DesignWindow>,
+    /// The preview of the models edited, from the design mode until the application follows the
+    /// model of the file again.
+    preview: Option<Box<preview::Preview>>,
+    /// Why the application does not follow the models, for both windows, and the lines of its
+    /// dialog in the language of the texts.
+    stale: Option<std::sync::Arc<preview::Stale>>,
+    stale_lines: Vec<String>,
+    /// The number of values absent from the preview, as the status bar shows it.
+    lost_text: Option<String>,
+    /// The writing that waits for the answer of the dialog `SaveModelWithData`.
+    pending_save: Option<preview::SaveStep>,
+    /// The declarations that the application followed at the end of the last design mode;
+    /// `None` for those of its opening.
+    followed_files: Option<preview::ModelFiles>,
+    /// `true` if the application could not follow the model of the file at that end: a warning
+    /// says it.
+    left_behind: bool,
 }
 
 #[derive(Debug)]
 struct OpenedApp {
     context: AppContext,
     /// The splits and views of the window, with the tables.
-    layout: LayoutNode,
+    layout: WindowLayout,
     /// The routes of the events between the widgets of the views.
     broker: Broker,
     /// The current language, one of `languages`.
@@ -489,6 +586,9 @@ struct OpenedApp {
     /// The revision of the document at which `modified` was last computed: the journal is read
     /// again only for a new revision, and only for the sources not modified yet.
     checked_at: u64,
+    /// `true` while the application follows a model not saved: no source is read (module
+    /// `preview`).
+    reads_blocked: bool,
     /// The objects that hold the branch of a modified source, marked by the tree.
     modified_holders: Vec<ObjectId>,
     /// The actions of `app.json`, by their index in `CheckedApp::actions`, then those of the
@@ -500,6 +600,9 @@ struct OpenedApp {
     menu_labels: HashMap<String, String>,
     /// The validation problems of the document, at its current revision.
     validation: ValidationState,
+    /// The document of the problems, if a view shows it: built from `validation`, again at each
+    /// revision validated and at each change of language.
+    problems: Option<problems::ProblemsDocument>,
     /// The children by class, the labels and the icons of the tree of each chooser, by the index
     /// of the chooser.
     chooser_trees: Vec<chooser::ChooserTree>,
@@ -507,6 +610,72 @@ struct OpenedApp {
     chooser: Option<chooser::ChooserState>,
     /// The number of choice dialogs opened so far: the number of the last opening.
     chooser_openings: u64,
+    /// Whether the action `ToggleDesign` applies: the root model has a file to edit, or this is
+    /// the application of design, where it leaves the design mode.
+    can_toggle_design: bool,
+}
+
+impl OpenedApp {
+    /// The views of the application of `context`, in the language `initial`: at its opening,
+    /// and when the preview rebuilds it.
+    fn new(context: AppContext, initial: Initial, catalog: &Catalog) -> OpenedApp {
+        let app = context.app();
+        let model = context.document().model();
+        let text_language = TextLanguage::of(&initial.language);
+        let mut lookup = LabelLookup::new(&app.labels, model, &initial.language);
+        let problem_labels = problems::labels(catalog, text_language, &initial.language);
+        let layout = WindowLayout::build(app, model, &mut lookup, &problem_labels);
+        let title = window_title(app, &mut lookup);
+        let (actions, menu_bar) = actions::Action::all(app, &mut lookup);
+        let menu_labels = menu::menu_labels(app, &mut lookup);
+        let chooser_trees = chooser::ChooserTree::all(app, model, &layout, &mut lookup);
+        check_constraint_messages(model, &mut lookup);
+        check_source_labels(app, &mut lookup);
+        let missing_labels = lookup.missing().to_vec();
+
+        let can_toggle_design = context.model_file().is_some();
+        let source_count = context.sources().len();
+        let mut validation = ValidationState::default();
+        validation.refresh(&context);
+        // Built only if a view shows it.
+        let shows_problems = app
+            .window
+            .table_views()
+            .iter()
+            .any(|view| view.document == TableDocument::Problems);
+        let problems = shows_problems.then(|| {
+            problems::ProblemsDocument::new().rebuild(&problems::Sources {
+                app,
+                store: context.document().store(),
+                validation: &validation,
+                language: &initial.language,
+                catalog,
+                text_language,
+            })
+        });
+        OpenedApp {
+            broker: Broker::new(&app.channels),
+            context,
+            layout,
+            chosen_language: initial.chosen.then(|| initial.language.clone()),
+            language: initial.language,
+            missing_labels,
+            title,
+            modified: vec![false; source_count],
+            checked_at: 0,
+            reads_blocked: false,
+            modified_holders: Vec::new(),
+            actions,
+            menu_bar,
+            menu_labels,
+            validation,
+            problems,
+            chooser_trees,
+            chooser: None,
+            chooser_openings: 0,
+            can_toggle_design,
+        }
+    }
 }
 
 impl AppState {
@@ -543,6 +712,7 @@ impl AppState {
             })
             .collect();
         let mut state = AppState::open_in(path, saved_language, system, &locations);
+        state.system_languages = system.to_vec();
         if state.app.is_some() {
             if let Some(saved) = &saved {
                 state.restore(saved, &file);
@@ -576,6 +746,7 @@ impl AppState {
     /// application does not have are ignored, as are the shares of a split that are not one
     /// per child, each finite and strictly positive.
     fn restore(&mut self, saved: &SessionFile, file: &Path) {
+        self.design_window = saved.design.and_then(design::DesignWindow::restored);
         if let Some(window) = &saved.window {
             if let Some(width) = window
                 .width
@@ -592,6 +763,13 @@ impl AppState {
                 self.window.height = height;
             }
         }
+        let (views, containers) = self.restore_views(saved);
+        tracing::info!(path = %file.display(), views, containers, "session state restored");
+    }
+
+    /// Restores the tables, the following of the trees and the shares of the splits of `saved`:
+    /// the numbers of the tables and of the splits restored.
+    fn restore_views(&mut self, saved: &SessionFile) -> (usize, usize) {
         let mut restored = 0;
         let mut restored_containers = 0;
         if let Some(OpenedApp {
@@ -601,6 +779,14 @@ impl AppState {
             // Two fields borrowed apart: the model read, the tables changed.
             let model = context.document().model();
             for view in layout.views_mut() {
+                // The following of the selection of a tree that still has the button; the first
+                // entry of the identifier counts, as for the tables.
+                let saved_tree = saved.trees.iter().find(|t| t.view == view.id());
+                if let ViewContent::Tree(tree) = &mut view.content
+                    && let Some(saved_tree) = saved_tree
+                {
+                    tree.restore_follow(saved_tree.follow_selection);
+                }
                 // The first table of the identifier counts: a newer version may describe
                 // another widget of the same view, without `table`, before it.
                 let saved_table = saved
@@ -611,7 +797,7 @@ impl AppState {
                 if let ViewContent::Table(table) = &mut view.content
                     && let Some(saved_table) = saved_table
                 {
-                    table.restore(saved_table, model);
+                    table.restore(saved_table, layout::table_model(table.document(), model));
                     restored += 1;
                 }
             }
@@ -632,12 +818,7 @@ impl AppState {
                 }
             });
         }
-        tracing::info!(
-            path = %file.display(),
-            views = restored,
-            containers = restored_containers,
-            "session state restored"
-        );
+        (restored, restored_containers)
     }
 
     /// The session state of the application: the size of the window, kept within bounds, the
@@ -662,7 +843,7 @@ impl AppState {
                 .filter_map(|view| match &view.content {
                     ViewContent::Table(table) => Some(ViewSession {
                         id: view.id().to_owned(),
-                        table: Some(table.session(app.context.document().model())),
+                        table: Some(table.session(app.table_model(table))),
                     }),
                     // A form keeps nothing in the session state, nor a tree: the identifiers of
                     // its objects last only for the session.
@@ -702,6 +883,19 @@ impl AppState {
                     })
                 })
                 .collect(),
+            trees: app
+                .layout
+                .views()
+                .into_iter()
+                .filter_map(|view| match &view.content {
+                    ViewContent::Tree(tree) => Some(TreeSession {
+                        view: view.id().to_owned(),
+                        follow_selection: tree.follow()?,
+                    }),
+                    _ => None,
+                })
+                .collect(),
+            design: self.design_window.map(design::DesignWindow::session),
         })
     }
 
@@ -733,57 +927,24 @@ impl AppState {
             None,
             Some(error),
             language,
+            Catalog::new(),
         )
     }
 
     /// The state of an opened application, in the language `initial`.
     fn opened(context: AppContext, initial: Initial) -> AppState {
-        let app = context.app();
-        let model = context.document().model();
-        let mut lookup = LabelLookup::new(&app.labels, model, &initial.language);
-        let layout = LayoutNode::build(app, &app.window.content, model, &mut lookup);
-        let title = window_title(app, &mut lookup);
-        let (actions, menu_bar) = actions::Action::all(app, &mut lookup);
-        let menu_labels = menu::menu_labels(app, &mut lookup);
-        let chooser_trees = chooser::ChooserTree::all(app, model, &layout, &mut lookup);
-        check_constraint_messages(model, &mut lookup);
-        check_source_labels(app, &mut lookup);
-        let missing_labels = lookup.missing().to_vec();
-
-        let window = &app.window;
+        let catalog = Catalog::new();
+        let text_language = TextLanguage::of(&initial.language);
+        let app = OpenedApp::new(context, initial, &catalog);
+        let window = &app.context.app().window;
         let window = WindowViewModel {
-            title: title.clone(),
+            title: app.title.clone(),
             width: window.width.map_or(DEFAULT_SIZE.0, |w| w as f32),
             height: window.height.map_or(DEFAULT_SIZE.1, |h| h as f32),
         };
-        let sources_failed = context
-            .sources()
-            .iter()
-            .any(|s| matches!(s.status, SourceStatus::Failed(_)));
-        let source_count = context.sources().len();
-        let text_language = TextLanguage::of(&initial.language);
-        let mut validation = ValidationState::default();
-        validation.refresh(context.document());
-        let opened = OpenedApp {
-            broker: Broker::new(&app.channels),
-            context,
-            layout,
-            chosen_language: initial.chosen.then(|| initial.language.clone()),
-            language: initial.language,
-            missing_labels,
-            title,
-            modified: vec![false; source_count],
-            checked_at: 0,
-            modified_holders: Vec::new(),
-            actions,
-            menu_bar,
-            menu_labels,
-            validation,
-            chooser_trees,
-            chooser: None,
-            chooser_openings: 0,
-        };
-        let mut state = AppState::new(window, Some(opened), None, text_language);
+        let sources_failed =
+            (app.context.sources().iter()).any(|s| matches!(s.status, SourceStatus::Failed(_)));
+        let mut state = AppState::new(window, Some(app), None, text_language, catalog);
         if sources_failed {
             state.dialog = Some(DialogKind::SourcesFailed);
         }
@@ -796,8 +957,8 @@ impl AppState {
         app: Option<OpenedApp>,
         open_error: Option<OpenError>,
         text_language: TextLanguage,
+        catalog: Catalog,
     ) -> AppState {
-        let catalog = Catalog::new();
         let mut state = AppState {
             window,
             dialog: app.is_none().then_some(DialogKind::OpenFailed),
@@ -824,6 +985,17 @@ impl AppState {
             open_failure: None,
             waiting: None,
             next_request: 0,
+            design: None,
+            is_design: false,
+            system_languages: Vec::new(),
+            design_window: None,
+            preview: None,
+            stale: None,
+            stale_lines: Vec::new(),
+            lost_text: None,
+            pending_save: None,
+            followed_files: None,
+            left_behind: false,
         };
         state.refresh_texts();
         state
@@ -841,6 +1013,8 @@ impl AppState {
         self.deletion_lines = self.deletion_text();
         self.dialog_lines = self.source_dialog_text();
         self.render_validation();
+        self.render_stale();
+        self.render_lost();
         // Only the catalog is borrowed by the closure: the other fields stay free.
         let catalog = &self.catalog;
         let text = |message: Message<'_>| catalog.text(language, &message);
@@ -867,6 +1041,7 @@ impl AppState {
                     source: &missing.source,
                 })
             }));
+            warnings.extend(self.left_behind.then(|| text(Message::PreviewLeftBehind)));
             warnings.extend(app.missing_labels.iter().map(|key| {
                 text(Message::MissingLabel {
                     key,
@@ -919,10 +1094,12 @@ impl AppState {
     /// Brings the indexes up to date, at the beginning of a frame. A table whose selection lost
     /// objects removed from the document sends its new selection.
     pub fn prepare(&mut self) {
+        self.prepare_design();
         let Some(OpenedApp {
             context,
             layout,
             broker,
+            problems,
             ..
         }) = &mut self.app
         else {
@@ -930,18 +1107,21 @@ impl AppState {
         };
         // Three fields borrowed apart: the document read, the layout changed, the broker read.
         let document = context.document();
+        let problems = problems.as_ref().map(problems::ProblemsDocument::document);
         // All the tables first, then the events: a table that receives one has its list up to
         // date. (The loop holds every view mutably: nothing could be delivered within it.)
         let mut events = Vec::new();
         for view in layout.views_mut() {
-            if let Some(event) = view.prepare(document) {
+            if let Some(event) = view.prepare(document, problems) {
                 events.push((view.id().to_owned(), event));
             }
         }
         for (source, event) in events {
             broker::publish(layout, broker, document.store(), &source, &event);
         }
-        // A form whose object or document changed since its last intent shows the right cells.
+        // A form whose object or document changed since its last intent shows the right cells,
+        // with the analysis of the revision (validated once per revision).
+        self.refresh_validation();
         self.refresh_forms();
     }
 
@@ -976,8 +1156,8 @@ impl AppState {
 
     /// What the window shows.
     pub fn content(&self) -> MainContent<'_> {
-        match &self.app {
-            Some(app) => MainContent::Layout(&app.layout),
+        match self.app.as_ref().and_then(|app| app.layout.root.as_ref()) {
+            Some(layout) => MainContent::Layout(layout),
             None => MainContent::Nothing,
         }
     }
@@ -987,7 +1167,7 @@ impl AppState {
     pub fn view(&self, id: &str) -> Option<ViewRef<'_>> {
         let app = self.app.as_ref()?;
         Some(match &app.layout.view(id)?.content {
-            ViewContent::Table(table) => ViewRef::Table(table.read(app.context.document())),
+            ViewContent::Table(table) => ViewRef::Table(table.read(app.table_document(table)?)),
             ViewContent::Form(form) => {
                 let read_only = shows_read_only(&app.context, form);
                 ViewRef::Form(
@@ -1000,7 +1180,8 @@ impl AppState {
             ViewContent::Tree(tree) => ViewRef::Tree(
                 tree.read(app.context.document())
                     .validation(&app.validation)
-                    .modified(&app.modified_holders),
+                    .modified(&app.modified_holders)
+                    .entry_names(&app.context),
             ),
             ViewContent::Empty => ViewRef::Empty,
         })
@@ -1066,6 +1247,38 @@ impl AppState {
             DialogKind::ContentChanged => (
                 &texts.title_content_changed,
                 std::slice::from_ref(&texts.text_content_changed),
+                vec![DialogButton::new(&texts.button_close, Intent::CloseDialog)],
+            ),
+            DialogKind::Preview => (
+                &texts.preview_stale,
+                &self.stale_lines,
+                vec![DialogButton::new(&texts.button_close, Intent::CloseDialog)],
+            ),
+            DialogKind::SaveDataWithModel => (
+                &texts.title_save_model,
+                std::slice::from_ref(&texts.text_save_model),
+                vec![
+                    DialogButton::new(&texts.button_save_both, Intent::SaveModelAndData),
+                    DialogButton::new(&texts.button_save_model_only, Intent::SaveModelOnly),
+                    DialogButton::new(&texts.button_cancel, Intent::CloseDialog),
+                ],
+            ),
+            DialogKind::SaveModelWithData => (
+                &texts.title_save_data,
+                std::slice::from_ref(&texts.text_save_data),
+                vec![
+                    DialogButton::new(&texts.button_save_both, Intent::SaveModelAndData),
+                    DialogButton::new(&texts.button_cancel, Intent::CloseDialog),
+                ],
+            ),
+            DialogKind::ModelToFix => (
+                &texts.title_save_data,
+                std::slice::from_ref(&texts.text_model_to_fix),
+                vec![DialogButton::new(&texts.button_close, Intent::CloseDialog)],
+            ),
+            DialogKind::FormFirst => (
+                &texts.title_save_data,
+                std::slice::from_ref(&texts.text_form_first),
                 vec![DialogButton::new(&texts.button_close, Intent::CloseDialog)],
             ),
             DialogKind::SaveFailed => (
@@ -1146,8 +1359,9 @@ impl AppState {
         })
     }
 
-    /// The text of the status bar: the number of warnings; `None` without warning. Without
-    /// warning nor validation error, there is no status bar.
+    /// The text of the status bar: the number of warnings; `None` without warning. The status
+    /// bar also has [`AppState::validation_count`], [`AppState::preview_stale`] and
+    /// [`AppState::preview_lost`]; without any of them, it is not shown.
     pub fn status_bar(&self) -> Option<&str> {
         self.status_bar.as_deref()
     }
@@ -1158,15 +1372,80 @@ impl AppState {
         self.validation_count.as_deref()
     }
 
+    /// Changes the document of the application by `change`, outside the user interface: for the
+    /// programs of measure (`table-bench`), which time the `prepare` that follows. Nothing else
+    /// follows until then. Nothing without an application.
+    #[doc(hidden)]
+    pub fn change_document(&mut self, change: impl FnOnce(&mut ortelia_model::document::Document)) {
+        if let Some(app) = &mut self.app {
+            change(app.context.document_mut());
+        }
+    }
+
+    /// The partial model compiled from the models of Ortelia that the document holds (the model
+    /// the editor of models edits), at the revision validated: its sound elements compiled, its
+    /// faulty ones left out. `None` without such a model. It serves the analysis of the
+    /// document, never to run an application.
+    pub fn analysis_model(&self) -> Option<&std::sync::Arc<Model>> {
+        self.app.as_ref()?.validation.analysis_model()
+    }
+
     /// Validates the document again if its revision changed, and renders again what shows its
     /// problems: at most once per intent and per revision.
     fn refresh_validation(&mut self) {
         let Some(app) = &mut self.app else {
             return;
         };
-        if app.validation.refresh(app.context.document()) {
+        if app.validation.refresh(&app.context) {
             self.render_validation();
         }
+        self.refresh_problems();
+    }
+
+    /// Rebuilds the document of the problems, if a view shows it and if it is not that of the
+    /// revision validated in the current language. Each table of the problems keeps the problems
+    /// it had selected that still exist, found again by their keys, and sends nothing.
+    fn refresh_problems(&mut self) {
+        let Some(OpenedApp {
+            context,
+            layout,
+            validation,
+            problems: Some(current),
+            language,
+            ..
+        }) = &mut self.app
+        else {
+            return;
+        };
+        if !current.is_stale(validation.revision().unwrap_or(0), language) {
+            return;
+        }
+        let rebuilt = current.rebuild(&problems::Sources {
+            app: context.app(),
+            store: context.document().store(),
+            validation,
+            language,
+            catalog: &self.catalog,
+            text_language: self.text_language,
+        });
+        // The image of an object of the previous document: the object of the new one that has
+        // its key.
+        let image = |obj| {
+            current
+                .key(obj)
+                .and_then(|key| rebuilt.object_of(key, validation))
+        };
+        for view in layout.views_mut() {
+            if let ViewContent::Table(table) = &mut view.content
+                && table.document() == TableDocument::Problems
+            {
+                table.remap(&image);
+                // Prepared at once, so that the table never reads the new document with the
+                // indexes of the previous one. Its event is thrown away: a rebuild sends nothing.
+                let _ = table.prepare(rebuilt.document());
+            }
+        }
+        *current = rebuilt;
     }
 
     /// Renders in the language of the texts the numbers of validation problems, and the lines
@@ -1213,25 +1492,44 @@ impl AppState {
     /// modified: only an intent changes the document.
     pub fn dispatch(&mut self, intent: Intent) {
         self.dispatch_one(intent);
+        self.settle_design_closing();
+        // An import changed, added or removed by the intent loads or unloads its models, in a
+        // transaction of its own; at the cost of a signature otherwise.
+        if let Some(app) = &mut self.app {
+            app.context.refresh_model_imports();
+        }
+        // The validation first: the forms type the fields of the conditions by the analysis
+        // of the revision.
+        self.refresh_validation();
         self.refresh_forms();
         self.refresh_modified();
-        self.refresh_validation();
+        self.refresh_preview();
     }
 
     /// Computes again which cells each form view shows, if its object, its working copy or the
     /// document changed since: after each intent and at the beginning of each frame.
     fn refresh_forms(&mut self) {
         let Some(OpenedApp {
-            context, layout, ..
+            context,
+            layout,
+            validation,
+            ..
         }) = &mut self.app
         else {
             return;
         };
         let document = context.document();
+        let typing = form::TypingContext {
+            validation,
+            texts: form::TypingTexts {
+                booleans: [&self.texts.value_true, &self.texts.value_false],
+                among: &self.texts.operator_among,
+            },
+        };
         let mut reset = false;
         for view in layout.views_mut() {
             if let ViewContent::Form(form) = &mut view.content {
-                form.refresh_if_stale(document);
+                form.refresh_if_stale(document, &typing);
                 reset |= form.take_content_reset();
             }
         }
@@ -1278,6 +1576,7 @@ impl AppState {
                     context,
                     layout,
                     broker,
+                    problems,
                     ..
                 }) = &mut self.app
                 else {
@@ -1289,7 +1588,16 @@ impl AppState {
                 let event = if let Some(node) = layout.view_mut(&view)
                     && let ViewContent::Table(table) = &mut node.content
                 {
-                    table.apply(intent)
+                    let event = table.apply(intent);
+                    match (table.document(), problems.as_ref()) {
+                        (TableDocument::App, _) => event,
+                        // The problems selected are replaced by their faulty objects: an object
+                        // of the document of the problems never reaches the broker.
+                        (TableDocument::Problems, Some(problems)) => {
+                            event.map(|event| Event::select(problems.targets(&event.objects)))
+                        }
+                        (TableDocument::Problems, None) => None,
+                    }
                 } else {
                     None
                 };
@@ -1338,6 +1646,14 @@ impl AppState {
                     self.validation_lines = self.validation_text();
                 }
             }
+            Intent::ShowPreview => {
+                if !self.dialog_shown() && self.stale.is_some() {
+                    self.dialog = Some(DialogKind::Preview);
+                }
+            }
+            Intent::SaveModelAndData => self.save_model_then_data(),
+            // Of the window of design: see `dispatch_design`.
+            Intent::SaveModelOnly => {}
             Intent::CloseDialog => {
                 // The dialog of an opening that failed only closes with the window; that of the
                 // unapplied changes is not stored, and closes by one of its answers only.
@@ -1348,9 +1664,13 @@ impl AppState {
                     self.validation_lines.clear();
                     self.dialog_lines.clear();
                     self.open_failure = None;
+                    self.pending_save = None;
                 }
             }
-            Intent::SetLanguage(language) => self.set_language(&language),
+            Intent::SetLanguage(language) => {
+                self.set_language(&language);
+                self.design_follows_language(&language);
+            }
             Intent::Action { view, action } => self.run_action(&view, &action),
             Intent::ConfirmDelete(fate) => self.confirm_deletion(fate),
             Intent::WindowAction { action } => self.run_window_action(&action),
@@ -1368,25 +1688,43 @@ impl AppState {
             Intent::SaveAndClose => {
                 if self.dialog == Some(DialogKind::UnsavedChanges) {
                     self.dialog = None;
+                    self.install_trial();
                     self.save_all(true);
                 }
             }
-            Intent::RequestClose => {
-                // A file request that waits is given up, with what waited for it.
-                self.abandon_file_request();
-                if self.is_modified() {
-                    // Over any other dialog but that of an opening that failed, which has no
-                    // application, hence no change.
-                    self.dialog = Some(DialogKind::UnsavedChanges);
-                } else {
-                    self.quit_requested = true;
-                }
-            }
+            Intent::RequestClose => self.request_close(),
+            Intent::ToggleDesign => self.toggle_design(),
+            Intent::CloseDesign => self.dispatch_design(Intent::CloseDesign),
+            Intent::Design(intent) => self.dispatch_design(*intent),
             Intent::WindowResized { width, height } => {
                 if width.is_finite() && height.is_finite() {
                     self.reported_size = Some((width, height));
                 }
             }
+            Intent::DesignWindowChanged {
+                width,
+                height,
+                position,
+            } => self.design_window_changed(width, height, position),
+        }
+    }
+
+    /// The user asks to close the window (its close button, the action `Quit`): the application
+    /// of design asks first, by its dialog, if its models have unsaved changes; then the
+    /// application closes, at once without unsaved changes, else after the dialog of the unsaved
+    /// changes.
+    fn request_close(&mut self) {
+        if self.close_design_first() {
+            return;
+        }
+        // A file request that waits is given up, with what waited for it.
+        self.abandon_file_request();
+        if self.data_modified_at_close() {
+            // Over any other dialog but that of an opening that failed, which has no
+            // application, hence no change.
+            self.dialog = Some(DialogKind::UnsavedChanges);
+        } else {
+            self.quit_requested = true;
         }
     }
 
@@ -1466,6 +1804,7 @@ impl AppState {
             opened.context.document().store(),
             &opened.chooser_trees,
             field.chooser,
+            &opened.validation,
         );
         let opener = chooser::Opener {
             view,
@@ -1490,6 +1829,7 @@ impl AppState {
             opened.context.document().store(),
             &opened.chooser_trees,
             state.chooser,
+            &opened.validation,
         );
         let answer = match state.apply(intent, &walker) {
             chooser::Outcome::Open => return,
@@ -1522,7 +1862,7 @@ impl AppState {
         Some(state.read(
             title,
             &app.chooser_trees[state.chooser.index()],
-            app.context.document().store(),
+            &app.context,
             &self.texts,
         ))
     }
@@ -1548,9 +1888,15 @@ impl AppState {
         opened.language = language.to_owned();
         let model = opened.context.document().model();
         let mut lookup = LabelLookup::new(&app.labels, model, language);
-        opened
-            .layout
-            .relabel(app, model, opened.context.document().store(), &mut lookup);
+        let text_language = TextLanguage::of(language);
+        let problem_labels = problems::labels(&self.catalog, text_language, language);
+        opened.layout.relabel(
+            app,
+            model,
+            opened.context.document().store(),
+            &mut lookup,
+            &problem_labels,
+        );
         opened.title = window_title(app, &mut lookup);
         actions::Action::relabel(&mut opened.actions, app, &opened.menu_bar, &mut lookup);
         opened.menu_labels = menu::menu_labels(app, &mut lookup);
@@ -1559,9 +1905,11 @@ impl AppState {
         check_source_labels(app, &mut lookup);
         // The missing labels of the new language replace those of the previous one.
         opened.missing_labels = lookup.missing().to_vec();
-        self.text_language = TextLanguage::of(language);
+        self.text_language = text_language;
         self.refresh_texts();
         self.refresh_title();
+        // The texts of the problems in the new language.
+        self.refresh_problems();
     }
 
     /// `true` once the user asked to quit: the interface closes the window.
@@ -1615,13 +1963,19 @@ fn window_title(app: &ortelia_config::CheckedApp, lookup: &mut LabelLookup<'_>) 
 }
 
 #[cfg(test)]
+mod analysis_tests;
+#[cfg(test)]
 mod condition_tests;
 #[cfg(test)]
 mod content_tests;
 #[cfg(test)]
+mod empty_tests;
+#[cfg(test)]
 mod error_message_tests;
 #[cfg(test)]
 mod feature_tests;
+#[cfg(test)]
+mod imported_models_tests;
 #[cfg(test)]
 mod language_tests;
 #[cfg(test)]
@@ -1633,11 +1987,31 @@ mod saving_tests;
 #[cfg(test)]
 mod session_tests;
 #[cfg(test)]
+mod shown_texts_tests;
+#[cfg(test)]
 mod test_support;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod validation_tests;
+
+impl OpenedApp {
+    /// The document that the table `table` shows: that of the application, or that of the
+    /// problems; `None` for a table of the problems that has none (cannot happen: it is built
+    /// when a view shows it).
+    fn table_document(&self, table: &TableView) -> Option<&ortelia_model::document::Document> {
+        match table.document() {
+            TableDocument::App => Some(self.context.document()),
+            TableDocument::Problems => self.problems.as_ref().map(|p| p.document()),
+        }
+    }
+
+    /// The model of the document that the table `table` shows: the names of its columns in the
+    /// session state.
+    fn table_model(&self, table: &TableView) -> &Model {
+        layout::table_model(table.document(), self.context.document().model())
+    }
+}
 
 /// `true` if the form `form` shows an object of a source in read-only mode: none of its fields
 /// can be edited, and an intent that would change one is ignored.

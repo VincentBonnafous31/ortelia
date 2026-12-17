@@ -257,3 +257,29 @@ Si le fichier enregistré pour une source n'existe plus, la source SHALL être l
 #### Scenario: Fichier supprimé
 - **WHEN** l'état de session d'une copie de l'éditeur donne pour la source `modele` un fichier qui n'existe plus, et que l'éditeur est ouvert avec état de session
 - **THEN** la source `modele` est lue depuis `../annuaire/annuaire.model.json`, et un avertissement cite `modele` et le fichier disparu
+
+### Requirement: Suivi de la sélection enregistré
+L'état de session SHALL contenir, pour chaque arbre dont le widget déclare `followSelection`, désigné par l'identifiant de sa vue, l'état de son bouton de suivi. À l'ouverture, cet état SHALL remplacer la valeur de la clé. Un état enregistré pour une vue qui n'existe plus, qui n'est pas un arbre ou dont l'arbre ne déclare plus `followSelection` SHALL être ignoré, sans erreur ni avertissement. Un arbre sans la clé n'a rien dans l'état de session.
+
+#### Scenario: Suivi désactivé puis rouvert
+- **WHEN** dans une copie de l'éditeur, on rend inactif le bouton de suivi de l'arbre, que l'état de session est enregistré, et l'application rouverte avec lui
+- **THEN** le bouton de suivi de l'arbre est inactif
+
+#### Scenario: Clé retirée de app.json
+- **WHEN** l'état enregistré donne un suivi inactif à la vue `arbre`, et que le widget de cette vue ne déclare plus `followSelection`
+- **THEN** l'application s'ouvre sans erreur ni avertissement, et l'arbre n'a pas de bouton de suivi
+
+#### Scenario: Annuaire sans suivi
+- **WHEN** l'état de session de l'annuaire, dont l'arbre ne déclare pas `followSelection`, est calculé
+- **THEN** il ne contient rien pour la vue `arbre`
+
+### Requirement: Fenêtre de design enregistrée
+L'état de session SHALL garder, sous la clé `design`, la taille de la fenêtre de design, en points, et sa position quand le système la donne, telles qu'elles étaient à sa dernière fermeture ou à la fermeture de l'application. À l'entrée suivante en mode design, la fenêtre de design SHALL s'ouvrir à cette taille et, si elle est connue, à cette position. Le mode design lui-même SHALL NOT être enregistré : l'application se rouvre hors du mode design, sauf avec `--design`. Une taille qui n'est pas un nombre positif MUST être ignorée, comme celle de la fenêtre principale.
+
+#### Scenario: Taille de la fenêtre de design gardée
+- **WHEN** l'annuaire entre en mode design, que la fenêtre de design mesure 700 × 500 points, puis que l'application est fermée
+- **THEN** l'état de session donne, sous `design`, la taille 700 × 500 points, et ne dit pas que le mode design était actif
+
+#### Scenario: Taille restaurée
+- **WHEN** l'annuaire est rouvert avec cet état de session, puis entre en mode design
+- **THEN** la fenêtre de design est demandée à 700 × 500 points

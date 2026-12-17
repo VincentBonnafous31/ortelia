@@ -177,7 +177,7 @@ fn missing_comma() {
 #[test]
 fn truncated_file() {
     let model = example("annuaire/annuaire.model.json");
-    let version = r#""formatVersion": "0.6""#;
+    let version = r#""formatVersion": "0.8""#;
     let cut = model.find(version).expect("version") + version.len();
     let (lines, _) = open_lines(
         &[
@@ -285,6 +285,62 @@ fn invalid_default_value_in_english() {
         [format!(
             "{}: `Personne.nombre_enfants`: default value `deux` is not a value of type `Int`",
             model.display()
+        )]
+    );
+}
+
+/// An import of the annuaire model that designates no file, in French: the error is on the
+/// file that imports, and names the import (`model-imports`).
+#[test]
+fn import_not_found_in_french() {
+    let model = example("annuaire/annuaire.model.json").replacen(
+        r#""formatVersion": "0.8","#,
+        r#""formatVersion": "0.8", "imports": [ { "model": "formes.model.json" } ],"#,
+        1,
+    );
+    let (lines, path) = open_lines(
+        &[
+            ("app.json", &example("annuaire/app.json")),
+            ("annuaire.model.json", &model),
+        ],
+        TextLanguage::French,
+    );
+    let model = Path::new(&path).with_file_name("annuaire.model.json");
+    assert_eq!(
+        lines,
+        [format!(
+            "{} : import `formes.model.json` : fichier introuvable",
+            model.display()
+        )]
+    );
+}
+
+/// A class declared by a model that the file does not import, in English.
+#[test]
+fn not_imported_in_english() {
+    let root = r#"{ "formatVersion": "0.8", "imports": [ { "model": "b.model.json" } ],
+        "packages": [ { "name": "a", "classes": [ { "name": "Racine", "superClass": "Forme" } ] } ] }"#;
+    let b =
+        r#"{ "formatVersion": "0.8", "imports": [ { "model": "c.model.json" } ], "packages": [] }"#;
+    let c = r#"{ "formatVersion": "0.8", "packages": [ { "name": "c", "classes": [ { "name": "Forme" } ] } ] }"#;
+    let app = example("annuaire/app.json").replace("annuaire.model.json", "a.model.json");
+    let (lines, path) = open_lines(
+        &[
+            ("app.json", &app),
+            ("a.model.json", root),
+            ("b.model.json", b),
+            ("c.model.json", c),
+        ],
+        TextLanguage::English,
+    );
+    let folder = Path::new(&path).parent().expect("folder");
+    let (a, c) = (folder.join("a.model.json"), folder.join("c.model.json"));
+    assert_eq!(
+        lines,
+        [format!(
+            "{}: `Forme` is declared in `{}`, which this file does not import",
+            a.display(),
+            c.display()
         )]
     );
 }

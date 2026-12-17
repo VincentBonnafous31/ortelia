@@ -14,11 +14,11 @@ Quand `window.menu` est déclaré, la barre de menus SHALL montrer un menu par `
 - **THEN** la présentation fournit les menus `Fichier` puis `Affichage`, et le menu `Fichier` a les entrées `Enregistrer`, un séparateur, puis `Quitter`
 
 ### Requirement: Barre de menus par défaut
-Sans `window.menu`, la barre de menus SHALL être formée du menu « Fichier », avec l'entrée de l'action `SaveAll` (raccourci Ctrl+S) puis celle de l'action `Quit`, et du menu « Affichage », avec le sous-menu « Langue » qui contient la liste des langues. Leurs textes SHALL être ceux d'Ortelia (voir `ui-texts`).
+Sans `window.menu`, la barre de menus SHALL être formée du menu « Fichier », avec l'entrée de l'action `SaveAll` (raccourci Ctrl+S) puis celle de l'action `Quit`, et du menu « Affichage », avec l'entrée de l'action `ToggleDesign` (case « Mode design », raccourci Ctrl+Maj+D) puis le sous-menu « Langue » qui contient la liste des langues. Leurs textes SHALL être ceux d'Ortelia (voir `ui-texts`).
 
 #### Scenario: Barre de l'annuaire
 - **WHEN** l'annuaire, qui ne déclare pas `window.menu`, est ouvert en français, sans interface
-- **THEN** la présentation fournit les menus `Fichier` puis `Affichage` ; `Fichier` a les entrées `Enregistrer`, de raccourci `Ctrl+S`, et `Quitter` ; `Affichage` a le sous-menu `Langue`
+- **THEN** la présentation fournit les menus `Fichier` puis `Affichage` ; `Fichier` a les entrées `Enregistrer`, de raccourci `Ctrl+S`, et `Quitter` ; `Affichage` a l'entrée `Mode design`, de raccourci `Ctrl+Maj+D`, non cochée, puis le sous-menu `Langue`
 
 ### Requirement: Entrée d'une action
 Une entrée `Item` SHALL montrer le libellé de son action dans la langue courante et, si l'action en a un, le texte de son raccourci (voir `ui-texts`). La choisir SHALL demander l'action, pour le widget qui porte le menu s'il y en a un. Dans la barre de menus, une entrée dont l'action ne s'applique pas SHALL être grisée.
@@ -32,7 +32,7 @@ Une entrée `Item` SHALL montrer le libellé de son action dans la langue couran
 - **THEN** l'entrée `Enregistrer` du menu `Fichier` est active
 
 ### Requirement: Séparateur
-Une entrée `Separator` SHALL être montrée comme un trait entre les entrées qui l'entourent : horizontal dans un menu, vertical dans le bandeau.
+Une entrée `MenuSeparator` SHALL être montrée comme un trait entre les entrées qui l'entourent : horizontal dans un menu, vertical dans le bandeau.
 
 #### Scenario: Séparateur du menu Fichier de l'éditeur
 - **WHEN** l'éditeur de modèles est ouvert

@@ -300,7 +300,7 @@ Les textes de la validation SHALL suivre la règle du pluriel de leur langue. Le
 Une ligne de la boîte des problèmes de validation SHALL commencer par le symbole de la sévérité (`✖`, `⚠` ou `ℹ`), suivi de `{objet} — {propriétés} : {message}`, les libellés des propriétés séparés par `, `, ou de `{objet} : {message}` pour un problème sans propriété (en anglais, sans espace avant les deux-points).
 
 #### Scenario: Ligne d'un problème sans propriété
-- **WHEN** une contrainte `WARNING` de `Personne` dont la condition est une `InstanceOf` sans chemin, de message `contrainte.prenom-conseille`, n'est pas respectée par `Dupont`, en anglais
+- **WHEN** une contrainte `WARNING` de `Personne` dont la condition est une `InstanceOf` sans chemin, de message `contrainte-prenom-conseille`, n'est pas respectée par `Dupont`, en anglais
 - **THEN** la ligne de la boîte commence par `⚠ Dupont: `
 
 #### Scenario: Ligne d'un problème sur deux propriétés
@@ -333,7 +333,7 @@ Une action de source qui ne déclare pas `label` SHALL avoir pour texte, dans la
 La boîte de la demande d'enregistrement d'une source SHALL avoir pour titre `Enregistrer les modifications ?` (`Save the changes?`), pour texte `La source « {source} » a des modifications non enregistrées.` (`The source “{source}” has unsaved changes.`), où `{source}` est le libellé de la source dans la langue courante, sinon son identifiant, et pour boutons `Enregistrer`, `Ne pas enregistrer`, `Annuler` (`Save`, `Don't save`, `Cancel`).
 
 #### Scenario: Boîte de l'éditeur en français
-- **WHEN** dans l'éditeur modifié, on choisit Nouveau modèle
+- **WHEN** dans l'éditeur d'essai modifié, on choisit Nouveau modèle
 - **THEN** la boîte a pour titre `Enregistrer les modifications ?`, pour texte `La source « Modèle » a des modifications non enregistrées.`, et pour boutons `Enregistrer`, `Ne pas enregistrer` et `Annuler`
 
 #### Scenario: Source sans libellé en anglais
@@ -344,14 +344,14 @@ La boîte de la demande d'enregistrement d'une source SHALL avoir pour titre `En
 La boîte de l'échec d'Ouvrir ou de Recharger SHALL avoir pour titre `Ouverture du fichier impossible` (`Cannot open the file`), les erreurs dans la langue courante, et pour bouton `Fermer` (`Close`).
 
 #### Scenario: Boîte de l'échec en français
-- **WHEN** dans l'éditeur, Ouvrir un modèle… rend un fichier qui n'existe pas
+- **WHEN** dans l'éditeur d'essai, Ouvrir un modèle… rend un fichier qui n'existe pas
 - **THEN** la boîte a pour titre `Ouverture du fichier impossible` et pour bouton `Fermer`
 
 ### Requirement: Nom du filtre de la boîte de choix
 Le filtre de la boîte de choix d'une source au format `json` SHALL avoir pour nom `Fichiers JSON` (`JSON files`).
 
 #### Scenario: Filtre en anglais
-- **WHEN** l'éditeur, en anglais, demande un fichier par Ouvrir un modèle…
+- **WHEN** l'éditeur d'essai, en anglais, demande un fichier par Ouvrir un modèle…
 - **THEN** le filtre de la demande a pour nom `JSON files`
 
 ### Requirement: Texte de l'avertissement d'un fichier disparu
@@ -382,3 +382,64 @@ La boîte de choix (voir `object-chooser`) SHALL avoir, dans la langue courante,
 #### Scenario: Boîte en anglais
 - **WHEN** la langue courante est `en`, et que l'on ouvre la même boîte
 - **THEN** la boîte a pour titre `Path` et pour boutons `Choose` et `Cancel`, et le bouton qui l'a ouverte s'appelle `Choose…`
+
+### Requirement: Textes d'une valeur booléenne choisie dans une liste
+Une valeur booléenne choisie dans une liste (voir `typed-comparisons`) SHALL être nommée par un texte d'Ortelia dans la langue courante : `vrai` et `faux` en français, `true` et `false` en anglais.
+
+#### Scenario: Liste d'un booléen
+- **WHEN** dans l'éditeur, la ligne `Comparaison` d'une contrainte de `Personne` a le chemin `contact_autorise`, et que l'on ouvre sa liste `Valeur`, puis que la langue courante passe à `en`
+- **THEN** la liste propose `vrai` et `faux`, puis `true` et `false`
+
+### Requirement: Entrée « parmi » des opérateurs
+Le catalogue des textes d'Ortelia SHALL contenir `operator-among`, l'entrée de la liste des opérateurs d'une comparaison qui la change en valeur parmi : `parmi…` en français, `among…` en anglais.
+
+#### Scenario: Entrée « parmi » en anglais
+- **WHEN** la langue courante est l'anglais et que l'on ouvre la liste `Operator` d'une ligne `Comparison` de chemin `nom`
+- **THEN** sa dernière entrée est `among…`
+
+### Requirement: En-têtes de la table des problèmes
+Les en-têtes des colonnes d'une table du document des problèmes SHALL être, dans l'ordre, `Sévérité`, `Message`, `Objet`, `Propriété` et `Emplacement` en français, et `Severity`, `Message`, `Object`, `Property` et `Location` en anglais.
+
+#### Scenario: En-têtes en français
+- **WHEN** l'éditeur est ouvert en français
+- **THEN** la table `problemes` a pour en-têtes `Sévérité`, `Message`, `Objet`, `Propriété` et `Emplacement`
+
+#### Scenario: En-têtes en anglais
+- **WHEN** l'éditeur est ouvert, puis passe à `en`
+- **THEN** la table `problemes` a pour en-têtes `Severity`, `Message`, `Object`, `Property` et `Location`
+
+### Requirement: Textes des sévérités de la table des problèmes
+La cellule de la sévérité d'une table du document des problèmes SHALL donner le symbole de la sévérité suivi de son nom : `✖ Erreur`, `⚠ Avertissement` et `ℹ Information` en français, `✖ Error`, `⚠ Warning` et `ℹ Notice` en anglais. Le filtre de la table SHALL trouver une ligne par ce texte.
+
+#### Scenario: Erreur en anglais
+- **WHEN** l'éditeur a un nom d'attribut invalide, en anglais
+- **THEN** la cellule de la sévérité de sa ligne vaut `✖ Error`
+
+#### Scenario: Filtre sur la sévérité
+- **WHEN** l'éditeur, en français, a une erreur et un avertissement, et que le filtre de la table des problèmes est `avertissement`
+- **THEN** la table n'a plus que la ligne de l'avertissement
+
+### Requirement: Nom du bouton de suivi de la sélection
+Le bouton de suivi de la sélection d'un arbre SHALL avoir pour nom d'accessibilité et pour infobulle `Suivre la sélection` en français, et `Follow selection` en anglais.
+
+#### Scenario: Bouton en anglais
+- **WHEN** l'éditeur est ouvert, puis passe à `en`
+- **THEN** le bouton de suivi de l'arbre a pour nom `Follow selection`
+
+### Requirement: Textes du mode design
+Les textes d'Ortelia du mode design SHALL être, en français et en anglais : le libellé par défaut de l'action `ToggleDesign` (`Mode design` ; `Design mode`) et le suffixe du titre de la fenêtre de design (`— Design` ; `— Design`), joint au titre de l'application par une espace.
+
+#### Scenario: Entrée en anglais
+- **WHEN** l'annuaire, en anglais, est ouvert sans interface
+- **THEN** le menu `View` a l'entrée `Design mode`
+
+### Requirement: Textes de l'aperçu
+Les textes de l'aperçu SHALL être, en français et en anglais : « Aperçu non à jour » (`Preview not up to date`), qui est aussi le titre de la boîte de ses raisons, le nombre d'erreurs des modèles, le nombre de valeurs absentes de l'aperçu, accordé, et les textes et boutons des boîtes d'enregistrement du modèle et des données.
+
+#### Scenario: Pluriel des valeurs absentes
+- **WHEN** une valeur, puis neuf, sont absentes de l'aperçu, en français
+- **THEN** les textes sont `1 valeur absente de l'aperçu` et `9 valeurs absentes de l'aperçu`
+
+#### Scenario: Aperçu figé en anglais
+- **WHEN** l'annuaire, en anglais, a un aperçu figé
+- **THEN** la barre d'état montre `Preview not up to date`

@@ -680,3 +680,258 @@ L'écriture est symétrique de la lecture (§ 9), avec la correspondance identit
 - **D140.** Trois textes d'Ortelia (« Choisir », « Annuler », « Choisir… ») ; le titre de la boîte est le libellé du champ.
 - **D141.** L'éditeur de modèles déclare trois jeux de choix, six sélecteurs et les descripteurs des chemins des conditions (non modifiables : un chemin se choisit, il ne se saisit pas), de la super-classe et du type d'une référence ; `Feature.name` est un identifiant.
 - **D142.** `app.json` passe au format 0.21.
+
+## 30. Le modèle édité compris par Ortelia : compilation tolérante
+
+*2026-12-11, changement `compilation-tolerante` (incrément 15).*
+
+**Un métamodèle intégré à Ortelia.** Le texte de `examples/model-editor/metamodel.model.json` est inclus dans `ortelia-model` à la compilation (`include_str!`, module `metamodel::builtin`, comme une ressource d'un jar Java) ; il garde sa place dans `examples/` jusqu'à l'inclusion de tout l'éditeur dans l'exécutable. Une application le cite dans `model.files` par le nom réservé `ortelia:metamodel` : `ortelia-service` donne le texte inclus sans lire de fichier, et refuse un nom inconnu commençant par `ortelia:`. `Model::load` refuse un modèle intégré cité deux fois, et un package `ortelia` dans un autre fichier. Le modèle compilé sait quelles classes viennent du métamodèle intégré : `Model::metamodel_class(nom)` ne trouve que celles-là, et non une classe d'une application qui porterait le même nom.
+
+**Une compilation qui rend toutes ses erreurs.** `compile` ne s'arrête plus à la première erreur : chaque passe range ses erreurs dans une liste et écarte l'élément fautif (propriété omise, super-classe ignorée, cycle rompu, contrainte omise, valeur par défaut ou motif ignorés…), puis la compilation continue, comme un compilateur Java qui rapporte ses diagnostics et poursuit. Elle rend un modèle partiel et ses erreurs. Les classes ne sont jamais retirées : leur identifiant reste leur indice de déclaration. Une erreur dont la cause est déjà signalée (attribut d'un type de donnée fautif, propriété héritée d'une super-classe ignorée) n'en produit pas d'autre. Chaque erreur porte sa position dans les fichiers (`Site` : chemin des packages et indice de la déclaration, liste et indice d'une propriété, emplacement dans une condition) et la clé en cause : la position plutôt que le nom, car deux déclarations de même nom sont justement une erreur. Une application qui ne compile pas ne s'ouvre toujours pas ; la boîte d'ouverture donne désormais toutes ses erreurs.
+
+**L'analyse des modèles du document.** Le module `analysis` de `ortelia-model` est le seul à connaître la structure du métamodèle (`Package.classes`, `Attribute.type`…). Il reconnaît les modèles d'Ortelia d'un document par leur classe, celle du métamodèle intégré : sans elle, il ne parcourt rien, et l'annuaire ne paie rien ; avec elle, il ne descend que dans les classes qui peuvent contenir un modèle. Chaque modèle est converti directement en `ModelFile`, avec l'objet de chaque déclaration (`Origins`) ; un élément auquel manque une valeur obligatoire du format (attribut sans nom ni type, condition incomplète) est omis sans erreur, la validation le signalant déjà. Un test garde la conversion conforme au format : les trois modèles des exemples, lus comme données puis convertis, donnent le même `ModelFile` que leur lecture directe. L'aller-retour JSON en mémoire a été écarté : serde refuse tout le fichier à la première clé absente, et le texte perd le lien entre une déclaration et son objet.
+
+**Des erreurs de compilation parmi les problèmes.** Chaque erreur rattachée à son objet et à sa propriété devient un problème (`ProblemKind::Compile`, sévérité erreur). Le parcours de la validation (`validate_with`) les ajoute après les problèmes propres de chaque objet, sauf ceux d'une propriété qu'une erreur de la validation désigne déjà : la validation l'emporte (cycle d'héritage, bornes, identifiant en double, référence non résolue) ; un avertissement ne masque pas une erreur de compilation, que l'ouverture d'une application refuserait. L'ordre du document et la contiguïté par objet sont gardés : le cadre d'un champ, les marques de l'arbre, le bandeau, la barre d'état et la boîte des problèmes viennent sans code nouveau. La présentation analyse à chaque révision, avec la validation (`ValidationState::refresh`), garde le modèle partiel (`AppState::analysis_model`), et ne journalise que des nombres : les noms d'un modèle édité sont des données de l'utilisateur.
+
+**Décisions**
+
+- **D143.** Le métamodèle est inclus dans `ortelia-model` par `include_str!` et cité par le nom réservé `ortelia:metamodel` ; le package `ortelia` est réservé hors du métamodèle intégré.
+- **D144.** Le modèle compilé garde l'origine de ses classes ; `Model::metamodel_class` ne trouve qu'une classe du métamodèle intégré.
+- **D145.** La compilation rend un modèle partiel et toutes ses erreurs, l'élément fautif écarté ; aucune classe n'est retirée.
+- **D146.** Une erreur de compilation est située par sa position dans les fichiers et par sa clé.
+- **D147.** L'ouverture d'une application rend toutes les erreurs de ses modèles.
+- **D148.** Le module `analysis` reconnaît les modèles du document par leur classe, avec un parcours élagué, et les convertit directement en `ModelFile` avec l'objet de chaque déclaration ; un élément incomplet est omis.
+- **D149.** Les erreurs de compilation sont des problèmes du parcours de la validation, après ceux de leur objet ; une erreur de la validation l'emporte sur une même propriété, un avertissement jamais.
+- **D150.** La présentation analyse le document à chaque révision et garde le modèle partiel ; le journal ne donne que des nombres.
+
+## 31. Comparaisons typées
+
+*2026-12-11, changement `comparaisons-typees` (incrément 15).*
+
+**Des opérateurs selon le type.** La table des opérateurs permis s'écrit une fois, dans `ortelia-model` : `CompareOp::allowed_for(AttrType)` (égalité pour tout type ; différence sauf pour un booléen ; ordre pour un nombre ou une date ; `CONTAINS` et `STARTS_WITH`, nouveaux, pour un texte), et `condition::in_allowed(AttrType)` pour la condition nouvelle `In` (texte, entier, date, énuméré). La vérification d'une condition et l'éditeur la consultent tous deux : ils ne peuvent pas diverger. Le type est celui de l'attribut compilé (`AttrType`), un type de donnée y étant déjà réduit à son type de base ; un type à part, de mêmes variantes, aurait doublé `AttrType`. Une condition qui emploie un opérateur refusé est une erreur (`OperatorNotAllowed`), qui remplace celle de l'ordre sur un type non ordonné. `In` porte une liste d'objets `{ "value": … }`, comme `among`, pour que le format reste décrit par le métamodèle. Fichiers de modèle au format 0.7, `app.json` au format 0.22.
+
+**Un chemin résolu depuis une classe.** `condition::resolve_attribute(model, class, path)` donne les références traversées, l'attribut désigné et son type. Elle passe par le vérificateur des conditions, avec ses propres erreurs : un chemin que la vérification accepte est un chemin que la résolution résout. Le mode design s'en servira pour les colonnes, les conditions `visible` et les règles d'icône.
+
+**La classe de contexte par l'analyse.** L'analyse du document (`compilation-tolerante`) garde la classe compilée de chaque objet `Class` du modèle édité (`Analysis::class_of_object`). La classe de contexte d'une condition est celle du premier conteneur de la contrainte qui en a une : elle est retrouvée par l'objet, et non par le nom, si bien qu'une classe renommée sans appliquer garde ses chemins.
+
+**Les champs de condition typés.** Les cellules d'un formulaire restent construites par classe. Pour l'objet montré et les lignes d'un contenu d'une classe de condition du métamodèle intégré (`Compare`, `CompareAttributes`, `In`, `InValue`, retrouvées par `Model::metamodel_class`, donc jamais une classe homonyme d'une application), le module `form::typing` de la présentation calcule une copie typée des champs `value` et `op` : champ de nombre, de date (avec le calendrier) ou de date et heure, liste des littéraux d'un énuméré, liste `vrai` / `faux` d'un booléen, liste des opérateurs permis. `FormRef::field` la donne avant la cellule de la classe, et `FormRef::shown_field` à l'interface, qui la dessine et la mesure comme tout champ. La valeur reste écrite, dans l'attribut texte, dans la forme des fichiers de données, convertie en un seul point (`Typed::stored`) ; une saisie illisible est abandonnée, comme dans le champ d'un attribut numérique. Quand le chemin d'une comparaison change, un opérateur que le nouveau type refuse, ou absent, redevient `=` dans le même changement du brouillon ; la valeur reste si elle se lit selon le nouveau type, et elle est vidée sinon ; une valeur parmi perd de même ses valeurs qui ne se lisent plus. `=` est aussi la valeur par défaut de l'opérateur dans le métamodèle : une ligne dont le type ne permet que lui (un booléen) ne montre pas la liste. Celle d'une comparaison dont le type permet une valeur parmi finit par l'entrée « parmi… », qui change la ligne en `Valeur parmi` (`Draft::change_class`, chemin gardé, la valeur pour première valeur) : la valeur parmi se trouve là où l'on choisit l'opérateur, bien qu'elle soit une autre classe de condition.
+
+**Les cases des littéraux.** Une ligne `Valeur parmi` dont le chemin désigne un énuméré montre une case par littéral (`RowLine::literals`), à la place des lignes de ses valeurs qui sont des littéraux et de son bouton d'ajout ; une valeur qui n'en est pas un garde sa ligne, que la compilation signale. Cocher ou décocher (`FormIntent::ContentLiteral`) ajoute ou retire une valeur dans le brouillon, dans l'ordre des littéraux. L'interface dessine une `Checkbox` par littéral, dans la ligne, qui passe à la ligne comme les champs.
+
+**Le second chemin d'une comparaison d'attributs.** La boîte de choix de `other` d'une `Comparaison d'attributs` ne rend choisissables que les attributs du type de celui que désigne son `path` (`chooser::PathFilter`, gardé avec la boîte ouverte, qui résout le chemin pointé de chaque ligne) ; sans type pour le `path`, pas de filtre.
+
+**Décisions**
+
+- **D151.** Format : condition `In` (valeurs en objets `{ "value": … }`) et opérateurs `CONTAINS` et `STARTS_WITH` ; fichiers de modèle 0.7, `app.json` 0.22.
+- **D152.** Les opérateurs permis par type sont une table de `ortelia-model` sur `AttrType`, consultée par la vérification et par l'éditeur ; `NE` est refusé sur un booléen.
+- **D153.** `resolve_attribute` résout un chemin depuis une classe par le vérificateur des conditions.
+- **D154.** La classe de contexte d'une condition vient de l'analyse, par l'objet `Class` qui contient la contrainte.
+- **D155.** Les champs `value` et `op` d'une condition du métamodèle intégré sont typés par objet, à côté de la cellule de la classe ; la valeur reste un texte de données ; une saisie illisible est abandonnée.
+- **D156.** Un changement de chemin remet à `=` un opérateur refusé ou absent, et vide une valeur qui ne se lit plus (ou la retire d'une valeur parmi), dans le même changement du brouillon ; `=` est la valeur par défaut de l'opérateur, et un opérateur seul n'est pas montré ; l'entrée « parmi… » de la liste des opérateurs change une comparaison en valeur parmi.
+- **D157.** Les valeurs d'un `In` sur un énuméré se montrent en cases des littéraux, dans la ligne.
+- **D158.** La boîte de choix du second chemin d'une comparaison d'attributs est filtrée par le type du premier.
+
+## 32. Vue des problèmes
+
+*2026-12-13, changement `vue-problemes` (incrément 15).*
+
+**Un document dérivé, à part.** Les problèmes de validation de la révision courante sont rangés dans un `Document` propre, tenu par la présentation (`OpenedApp::problems`, module `problems`) à côté du document de l'application. Il n'est ni une source, ni validé, ni enregistré, et aucune action ne s'y applique : il ne compte pas dans les modifications. Une branche du document de l'application a été écartée : la remplir serait une transaction, donc une nouvelle validation ; un problème ne pourrait désigner que des objets à identifiant ; et chaque application devrait prévoir `Problem` dans son modèle. Le document n'est construit que si une vue de la fenêtre le désigne : l'annuaire ne paie rien.
+
+**Un modèle intégré.** Son modèle est un fichier de modèle inclus dans `ortelia-model` (`builtin/problems.model.json`, package `ortelia`), compilé une fois à la première demande (`metamodel::builtin::problems_model`, une `LazyLock`, comme une variable `static` locale de C++) : une racine `Problems`, une liste `problems` de `Problem` aux attributs `severity` (énuméré `Severity` : `ERROR`, `WARNING`, `INFO`), `message`, `object`, `feature` et `location`. Il est distinct du modèle de l'application : une classe `Problem` de l'utilisateur ne le gêne pas. Une application ne peut pas le citer dans `model.files` ; le nom `ortelia:problems` sert seulement à désigner le document.
+
+**Le lien vers l'objet fautif, hors du Store.** Le module `problems` garde à côté du document la liste des `Problem` de `ortelia-model` qui l'ont produit, partagée avec la validation (`Arc`), et la position de chaque objet du document dans cette liste (un vecteur indexé par l'identifiant de l'objet). Le `Problem` structuré donne l'objet fautif, un objet du document de l'application, avec ou sans identifiant ; il sert aussi de clé, comparé par égalité (objet, propriété, position, sévérité, règle et paramètres). C'est une table de correspondance tenue à côté, comme une `Map<Problem, Object>` en Java plutôt qu'une référence du modèle : le Store n'a aucune notion de référence entre documents.
+
+**Une table qui désigne son document.** Le widget `Table` a une clé `document` (`"ortelia:problems"`), et `CheckedTableView` un énuméré `TableDocument { App, Problems }` : ses indices (`data`, `class`) se lisent dans le modèle de ce document. Une table des problèmes refuse `receive`, `toolbar`, `contextMenu` et `presentations`, et accepte `send`. `app.json` passe au format 0.23.
+
+**Des colonnes d'Ortelia.** Sans présentation, la table déduit ses colonnes des attributs de `Problem`, dans l'ordre du modèle. Ses en-têtes et les textes des sévérités viennent des catalogues d'Ortelia (`ui.ftl`), mis sous forme de libellés de l'application (`problems::labels`, clés `Problem.severity`, `Severity.ERROR`…) et lus par un `LabelLookup` sur le modèle intégré, repris au changement de langue. Le texte d'une sévérité porte son symbole (`✖ Erreur`) : le filtre le trouve ; le tri, sur la valeur, suit l'ordre des littéraux, donc la gravité.
+
+**Un document neuf à chaque reconstruction.** Le document est reconstruit à chaque révision validée et à chaque changement de langue. Les textes de chaque problème (message, libellé de l'objet et de son conteneur par les libellés du jeu par défaut, libellés des propriétés) sont rendus avec un cache par message : 100 000 valeurs obligatoires absentes donnent un seul rendu Fluent. La liste est construite par le constructeur de fragments, comme la lecture d'une source, et greffée en une transaction dans un `Document` neuf, qui reprend la révision du précédent (`Document::starting_at`) : le Store ne réutilisant jamais un identifiant, un document dont on remplacerait la liste grossirait pendant toute la session, et une table reconnaît un contenu nouveau à sa révision. Mesuré par `table-bench` : environ 60 ms pour 100 000 problèmes, validation et préparation de la table comprises (WSL2, release).
+
+**Une sélection gardée, une reconstruction silencieuse.** Les identifiants changeant à chaque reconstruction, la présentation retrouve la sélection, la ligne d'ancrage et la ligne courante de chaque table des problèmes par leurs clés dans le nouveau document (`TableView::remap`), puis prépare la table aussitôt. L'événement de cette préparation est jeté : une reconstruction n'envoie jamais rien, seule l'action de l'utilisateur envoie.
+
+**Des objets fautifs envoyés.** L'événement d'une table des problèmes est traduit avant le broker : chaque problème sélectionné est remplacé par son objet fautif, dans l'ordre de la liste, sans doublon. Le broker ne change pas : ses événements ne portent que des objets du document de l'application, et un identifiant du document des problèmes ne sort jamais du module `problems` et de sa table.
+
+**Un arbre qui suit la sélection.** Un arbre qui déclare `followSelection` (avec `receive`) a un bouton de suivi, actif ou inactif (`TreeView::follow`, `TreeIntent::ToggleFollow`, état gardé dans `app.session.json`, clé `trees`). Actif, une sélection reçue remplace chaque objet que l'arbre ne montre pas par son plus proche ancêtre montré (une condition par sa contrainte dans l'éditeur), sans doublon, déplie les nœuds au-dessus de chacun, et avance le compteur `cursor_moves` que l'interface lit déjà pour défiler une fois jusqu'à la ligne courante. Inactif, la réception reste celle d'avant. L'interface dessine le bouton dans un panneau du haut de la vue (`Panel::top`), pour que les lignes reçoivent exactement la hauteur restante : un `Button::selectable` dont l'état est exposé à AccessKit, à l'icône `icons/follow.svg` dessinée pour Ortelia, enregistrée avec les marques de sévérité.
+
+**Un objet montré en ligne, montré par son ancêtre.** Un formulaire qui reçoit un objet montré comme ligne d'un champ de contenu dans le formulaire d'un de ses ancêtres (selon les formulaires de la vue, leurs conditions comprises) montre cet ancêtre, et la règle reprend depuis lui. Rien n'est propre à l'éditeur : c'est la configuration des formulaires qui le dit. Le changement passe par le chemin d'une sélection : la boîte des modifications non appliquées protège une copie de travail.
+
+**Décisions**
+
+- **D159.** Les problèmes sont rangés dans un document dérivé, tenu par la présentation, en lecture seule, construit seulement si une vue le désigne.
+- **D160.** Le modèle de ce document est un modèle intégré à `ortelia-model`, compilé une fois, distinct de celui de l'application et non citable dans `model.files`.
+- **D161.** Le lien d'un problème vers son objet fautif est tenu hors du Store : le `Problem` structuré de la validation, qui sert aussi de clé.
+- **D162.** Une table désigne son document par la clé `document` (`TableDocument`) ; une table des problèmes refuse `receive`, `toolbar`, `contextMenu` et `presentations` ; format 0.23.
+- **D163.** Les colonnes de la table des problèmes sont celles du modèle intégré, leurs textes ceux des catalogues d'Ortelia, mis en libellés ; le tri par sévérité suit l'ordre des littéraux.
+- **D164.** Le document est reconstruit à chaque révision validée et à chaque changement de langue, neuf, en reprenant la révision du précédent ; les messages sont rendus une fois par message distinct.
+- **D165.** La sélection d'une table des problèmes est remappée par clé après une reconstruction, qui n'envoie aucun événement.
+- **D166.** L'événement d'une table des problèmes est traduit en objets fautifs, dans l'ordre et sans doublon, avant le broker.
+- **D167.** Un arbre qui déclare `followSelection` a un bouton de suivi ; actif, une sélection reçue est ramenée aux ancêtres montrés, dépliée et montrée ; son état est gardé dans l'état de session.
+- **D168.** Le bouton de suivi est dessiné dans un panneau du haut de la vue, par un `Button::selectable` à l'icône d'Ortelia.
+- **D169.** Un formulaire montre l'ancêtre qui montre en ligne l'objet reçu.
+- **D170.** Dans l'éditeur de modèles, la table des problèmes occupe le bas de la fenêtre et envoie sur le canal que l'arbre, qui suit la sélection, et le formulaire reçoivent.
+
+## 33. Noms qualifiés
+
+*2026-12-13, changement `noms-qualifies` (incrément 16).*
+
+**Une seule règle, dans `ortelia-model`.** Le module `naming` porte la règle de nommage, utilisée par la compilation des modèles, par le Store, par la configuration et par la lecture et l'écriture des données. Le **nom complet** d'un objet est fait des identifiants de ses contenants qui en ont un, du plus lointain au plus proche, puis du sien, séparés par `.` (`annuaire.Personne`). Un nom lu se **résout** par l'objet dont c'est exactement le nom complet, sinon par le seul objet dont le nom complet finit par `.` suivi de ce nom (`Personne`, `rh.Personne`). Un nom qui convient à plusieurs objets est **ambigu** : il ne désigne rien et il est signalé, avec les noms complets des candidats, jamais lié au hasard. Deux objets ne sont en **doublon** que s'ils ont le même nom complet. La **forme écrite** d'un objet est le plus court suffixe de son nom complet qui le désigne : son identifiant seul tant qu'il n'a pas d'homonyme. Un index (`NameIndex`) range chaque objet sous son nom complet et sous chacun de ses suffixes ; sa clé est un `Cow<str>`, emprunté pendant la compilation, copié pour un index gardé (comme un `std::string_view` qu'on transforme en `std::string`). Aucun format ne change : les fichiers actuels, aux noms tous uniques, se lisent et se réécrivent à l'identique.
+
+**La compilation.** Deux index : les classes, et les types (types de base sous leur nom, énumérés, types de donnée). La super-classe, le type d'un attribut, d'une référence et le type de base d'un type de donnée s'y résolvent ; un nom ambigu est l'erreur `ModelError::AmbiguousName`, située sur sa clé. Le `Model` garde les index et les noms complets : `find_class` et `find_enum` rendent la classe, ou `NameError::Unknown` ou `NameError::Ambiguous(candidats)` ; `class_name` donne la forme écrite, `full_name` le nom complet, et `designating_class_names` les noms qui désignent une classe, du plus court au nom complet, calculés une fois : les clés sous lesquelles la présentation cherche ses libellés.
+
+**Le Store.** Le parcours des objets désignables (`for_each_designation`) sert à la résolution des références, aux doublons d'identifiant de la validation et aux `Designations` : l'index de chaque classe cible et les noms complets des objets. Le Store les garde (`Store::designations`, un `OnceLock`) depuis leur première demande jusqu'à sa prochaine écriture qui peut changer un nom (création, valeur, suppression, déplacement, greffe) ; un changement de lien ne les oublie pas. Une référence s'écrit par la forme écrite de sa cible (`Store::link_names`) ; un brouillon garde ses cibles par leur nom complet, qui les désigne exactement à Appliquer. Une référence non résolue parce que son nom est ambigu est le problème `ProblemKind::AmbiguousReference`, avec ses candidats (dix au plus).
+
+**Une source modifiée par un nom des autres.** Créer un homonyme, en supprimer un, renommer un contenant identifié change la forme écrite de références qui n'ont pas changé, peut-être dans une autre source. Le service garde, pour chaque source, les noms qu'écrivent ses liens, à la lecture, à l'écriture et au remplacement de la source ; après une transaction qui touche les noms (identifiant changé, objet créé, supprimé ou remplacé), il les recalcule et compare. Une source dont un nom a changé est modifiée ; Enregistrer l'écrit qualifiée. Rien n'est recalculé pour un modèle sans référence non contenante, comme l'annuaire.
+
+**Les données et la configuration.** Le `_type_` d'un objet se lit par `find_class` (erreur `LoadErrorKind::AmbiguousClass`) et s'écrit par sa forme écrite. Dans `app.json`, les noms de classe (racine, présentations, formulaires, actions, sélecteurs, conditions `InstanceOf`) se résolvent de même : un nom ambigu est l'erreur `ConfigError::AmbiguousClass` (`ConditionErrorKind::AmbiguousClass` dans une condition). Une clé de libellé se lit d'abord entière comme un nom de classe, sinon son dernier segment est une propriété ou un littéral et le reste un nom de classe ou d'énuméré (`rh.Personne.nom`) ; une clé ambiguë est l'avertissement `ConfigWarning::AmbiguousLabelKey` et ne libelle rien. La présentation cherche un libellé sous chaque nom qui désigne l'élément ; une référence se montre par la forme écrite de sa cible ; un libellé manquant, par la forme écrite entre `#`.
+
+**Deux garde-fous.** Le nom complet joignant ses segments par `.`, un identifiant qui contient un point se confondrait avec le nom d'un objet dans un contenant (`J.Dupont`) : la validation le signale pour tout objet qu'une référence peut désigner (`ProblemKind::IdentifierSeparator`, document et copie de travail). Un brouillon garde ses cibles par leur nom complet : il retient ceux qui désignaient un objet du document à sa dernière vérification (`Draft::lost_targets`), et il est abandonné, comme en D131, si l'un de ceux qu'il tient encore ne désigne plus rien, son contenant ayant été renommé ailleurs ; une cible choisie dans le brouillon, prise parmi les objets du document, est suivie de même, et un nom remplacé dans le brouillon ne compte plus. Une cible supprimée en gardant les identifiants laisse aux références qui la désignaient sa forme écrite d'avant la suppression (`rh.Personne` quand `Personne` seul convient aussi à un homonyme) : le nom ne se résout jamais vers l'homonyme.
+
+**Mesure.** `table-bench` sur 100 000 personnes : validation (7 ms), écriture (42 ms) et reconstruction des problèmes (62 ms) inchangées (WSL2, release).
+
+**Décisions**
+
+- **D171.** Une seule règle de nommage (nom complet, résolution par le nom complet puis par un suffixe unique, ambiguïté, doublon par le nom complet, forme écrite), dans le module `naming` de `ortelia-model`, pour les modèles, les données et la configuration ; aucun changement de format.
+- **D172.** La compilation résout les noms de classe et de type par deux index ; un nom ambigu est l'erreur `AmbiguousName` ; le `Model` garde les index, les noms complets et les noms qui désignent chaque classe et chaque énuméré.
+- **D173.** Le Store résout, écrit et compte les doublons par la même règle ; il garde ses `Designations` jusqu'à sa prochaine écriture qui peut changer un nom ; un brouillon garde ses cibles par leur nom complet.
+- **D174.** Une référence non résolue parce qu'ambiguë est un problème qui cite ses candidats.
+- **D175.** Une transaction qui touche les noms rend modifiée toute source dont un lien écrirait un autre nom.
+- **D176.** Le `_type_` se lit par la règle et s'écrit par la forme écrite.
+- **D177.** Les noms de classe de `app.json` se résolvent par la règle (erreur `AmbiguousClass`) ; une clé de libellé se lit entière d'abord, puis par son dernier segment ; une clé ambiguë est un avertissement et ne libelle rien.
+- **D178.** La présentation montre une référence par la forme écrite de sa cible et cherche un libellé sous chaque nom qui désigne l'élément.
+- **D179.** Un identifiant qu'une référence peut désigner ne contient pas `.` : la validation le signale.
+- **D180.** Un brouillon dont une cible, gardée par nom complet, ne désigne plus rien est abandonné.
+
+## 34. Imports entre fichiers de modèle
+
+*2026-12-14, changement `imports` (incrément 16).*
+
+**Un modèle racine et ses imports.** Un fichier de modèle (format 0.8) déclare ses imports, une liste d'objets `{ "model": … }` : un chemin relatif à son propre dossier, ou le nom réservé d'un modèle intégré (`ortelia:metamodel`). `app.json` (format 0.24) ne cite plus qu'un fichier, `model.file` ; les autres modèles viennent par ses imports, de proche en proche. Le métamodèle décrit les imports (classe `Import`, référence `Model.imports` avant `packages`).
+
+**Le parcours dans `ortelia-model`, la lecture dans le service.** `Model::load_from(racine, lecteur)` suit les imports en profondeur, imports d'abord, dans l'ordre déclaré, et compile les fichiers dans cet ordre, comme un éditeur de liens qui lit les bibliothèques avant le programme. Le lecteur est une fermeture fournie par le service (`&mut dyn FnMut`, comme une `BiFunction` de Java passée en paramètre) : il reçoit la clé du fichier qui importe et l'import écrit, et rend la clé du fichier lu (son chemin canonique), son nom pour les messages et son texte. Un fichier est chargé une fois par clé : un losange d'imports, le même fichier atteint par deux chemins ou le métamodèle importé deux fois ne compilent qu'un exemplaire. Un import d'une clé en cours de chargement est un cycle (`ImportCycle`, fichiers joints par ` -> `) ; un import introuvable (`ImportNotFound`) ou illisible (`ImportUnreadable`) est situé dans le fichier qui importe ; toutes les erreurs de lecture sont rendues ensemble, et rien n'est compilé tant qu'il y en a. Les noms réservés sont traités par `ortelia-model` : le lecteur ne voit que des chemins. Un fichier racine introuvable reste une erreur du système sur son chemin complet, vérifiée par le service avant le chargement.
+
+**Le périmètre d'un fichier.** Un fichier voit ses propres déclarations et celles des fichiers qu'il importe directement, comme une classe Java voit ce qu'elle importe, pas ce qu'importent ses imports. La compilation reçoit, pour chaque fichier, son nom, s'il est intégré et son périmètre (`FileInfo`) ; elle construit un index des classes et un des types par périmètre distinct, partagé par les fichiers de même périmètre. La super-classe, le type d'une propriété, le type de base d'un type de donnée et la classe d'un `InstanceOf` d'une contrainte (`check_condition_in`, `ClassNames::Scope`) se résolvent dans le périmètre du fichier qui les déclare. Un nom absent du périmètre mais déclaré par un seul fichier chargé est l'erreur `NotImported`, qui nomme ce fichier. Les doublons se cherchent toujours parmi tous les modèles chargés, et `app.json`, le `_type_` des données et les clés de libellé voient tous les modèles chargés.
+
+**L'analyse d'un modèle édité.** Elle convertit les imports du document (un import sans modèle est écarté, la validation signalant la valeur manquante), compile d'abord, une fois, les modèles intégrés qu'ils importent, puis les modèles du document, qui voient les modèles du document et leurs modèles intégrés importés. Elle ne lit aucun fichier : un import d'un fichier n'est pas suivi. Un nom réservé inconnu est un problème posé sur l'objet `Import` (`ModelError::UnknownBuiltin`). Les classes des modèles intégrés, compilées d'abord, n'ont pas d'objet dans le document.
+
+**Décisions**
+
+- **D181.** Le parcours des imports est dans `ortelia-model` (`Model::load_from`), la lecture des fichiers dans `ortelia-service`, par une fermeture qui rend la clé, le nom et le texte d'un fichier.
+- **D182.** Parcours en profondeur, imports d'abord, chaque fichier chargé une fois par clé ; cycle, import introuvable ou illisible signalés dans le fichier qui importe ; un modèle intégré importé deux fois n'est chargé qu'une fois.
+- **D183.** Un fichier voit ses déclarations et celles de ses imports directs ; index par périmètre dans la compilation ; erreur `NotImported`.
+- **D184.** La classe d'un `InstanceOf` d'une contrainte se cherche dans le périmètre de son fichier ; `app.json` voit tous les modèles chargés.
+- **D185.** Fichiers de modèle au format 0.8 : `imports`, classe `Import` du métamodèle.
+- **D186.** `app.json` au format 0.24 : `model.file`, un seul fichier racine ou nom réservé.
+- **D187.** L'analyse compile les modèles intégrés importés par les modèles du document, sans lire de fichier.
+- **D188.** L'éditeur de modèles importe le métamodèle intégré, montre les imports avant les packages et en crée par « Nouveau > Nouvel import ».
+
+## 35. Modèles importés dans l'espace de travail
+
+*2026-12-14, changement `modeles-importes` (incrément 16).*
+
+**Une source qui suit les imports d'une autre.** Une source `ModelImports` de `app.json` (format 0.25 : `id`, `of`, `target`, `label`) suit la source `File` nommée par `of`, qui lit un modèle du métamodèle intégré. Elle tient, dans sa cible, une liste de `Model`, un objet par fichier atteint par les imports de ce modèle, de proche en proche, chaque fichier une fois, noms réservés compris : c'est le premier cas des sources dynamiques, dont le nombre de fichiers vient des données. Elle est toujours en lecture seule : ses objets ont des champs désactivés, aucune action ne crée ni ne supprime en eux, Enregistrer ne l'écrit jamais, et son état ne va pas dans `app.session.json`. Les sources `ModelImports` forment une liste à part des sources `File` (`CheckedApp.model_imports`, `AppContext.model_imports`) : les indices des sources des actions, l'état de session et Enregistrer ne changent pas.
+
+**Le même parcours pour la compilation et pour la source.** `ImportGraph::walk(départ, imports, lecteur)` (`ortelia-model`) rend les fichiers atteints, en ordre postfixe, avec ce que donne chaque import (`ImportOutcome` : un fichier, une erreur de chargement, ou rien pour un import sans modèle) ; `Model::load_from` le compile, la source le lit comme données. Le lecteur est celui de l'ouverture : un import relatif au fichier qui importe, au départ l'emplacement de la source suivie ; sans emplacement (Nouveau), seuls les noms réservés se chargent.
+
+**Recalcul par signature.** `AppContext::refresh_model_imports` compare la signature de la source suivie (son emplacement, et les objets `Import` de ses modèles avec leur texte) à la dernière : égale, rien n'est lu ; sinon, le parcours est refait, les fichiers qui entrent sont lus par `read_json` et ajoutés à la fin de la liste par `Edit::append` (changement `Change::Appended`), ceux qui sortent supprimés, dans une transaction ; ceux qui restent gardent leur objet. Le service l'appelle à l'ouverture et à la fin de ses opérations de source (Nouveau, Ouvrir, Recharger, Enregistrer sous), la présentation après chaque intention, avant la validation : un import ajouté et appliqué dans le formulaire charge son modèle aussitôt.
+
+**Les vrais périmètres dans l'analyse.** Le service relie chaque objet `Import` atteint au modèle chargé qu'il désigne, ou à l'erreur de son chargement (`analysis::ImportLinks` : cibles, modèles lus depuis un nom réservé, nom écrit de chaque fichier). Avec ces liens (`analyze_with`), un modèle du document voit lui-même et les modèles que désignent ses imports directs, comme à l'ouverture d'une application : l'éditeur et `Model::load_from` portent le même jugement sur un modèle. Un modèle lu depuis un nom réservé est compilé comme intégré et remplace le modèle intégré (pas de seconde compilation). Un import en échec est un problème `ProblemKind::Import` sur la propriété `model` de l'objet `Import`.
+
+**Cibles visibles.** `Analysis::visible(store, depuis, cible)` remonte au modèle de chacun : vrai si l'un n'est dans aucun modèle (les types de base) ou si le modèle de la cible est visible depuis celui de l'objet. La liste d'une référence ne propose que les cibles visibles, la cible actuelle restant montrée ; la boîte de choix d'un sélecteur de réponse `Objects` montre tout l'arbre mais ne laisse choisir que les objets visibles.
+
+**Le nom écrit dans l'arbre.** Le libellé de l'objet qui tient un modèle importé, dans l'arbre comme dans une boîte de choix, est suivi du nom du fichier tel que l'import l'écrit (`Modèle (ortelia:metamodel)`, `Modèle (rh.model.json)`), commun aux deux langues comme le `* ` d'une source modifiée (`AppContext::imported_entry_name`, `tree::with_entry_name`).
+
+**Décisions**
+
+- **D189.** Le parcours des imports (`ImportGraph`) est séparé de la compilation, pour l'ouverture d'une application et pour la source des modèles importés.
+- **D190.** La source `ModelImports` (`app.json` 0.25) suit une source `File` qui lit un `Model`, dans une liste de `Model` ; elle est à part des sources `File`, et une action de source ne la cite pas.
+- **D191.** Recalcul par signature des imports, par le service à ses opérations de source et par la présentation après chaque intention ; fichiers qui entrent ajoutés par `Edit::append` dans une transaction, ceux qui restent gardés.
+- **D192.** La correspondance des imports (`ImportLinks`) est construite par le service et passée à l'analyse, qui donne à chaque modèle son vrai périmètre ; import en échec en problème sur l'import.
+- **D193.** Un modèle intégré chargé comme donnée remplace le modèle intégré dans l'analyse.
+- **D194.** Les listes de référence et les boîtes de choix d'objets ne proposent que les cibles visibles depuis le modèle de l'objet édité.
+- **D195.** Le nom écrit du fichier suit le libellé d'un modèle importé, dans l'arbre et dans les boîtes de choix.
+- **D196.** L'éditeur de modèles : `Workspace.imported` (`ImportedModels`), source `modeles-importes`, nœud « Modèles importés » après les types de base, sélecteur `classe` depuis la racine (modèle édité puis modèles importés).
+
+## 36. Fenêtre de design
+
+*2026-12-14, changement `fenetre-design` (incrément 17).*
+
+**L'éditeur devient une ressource.** L'application de design (l'éditeur de modèles : `app.json`, `editor.model.json`, `base-types.json`, icônes) est incluse dans `ortelia-service` (`crates/ortelia-service/builtin/design/`, `include_bytes!`) et lue en mémoire sous les noms `ortelia:design/…`. Le module `builtin` du service est le seul point de lecture des fichiers : `app.json`, modèles, sources et icônes ; il lit le disque pour tout autre chemin. Un nom relatif cité par un fichier inclus se résout comme un chemin relatif, à partir de `ortelia:design/`. Rien n'est jamais écrit sous un nom inclus. Le métamodèle passe dans `crates/ortelia-model/builtin/`, à côté de `problems.model.json` ; `examples/model-editor/` disparaît.
+
+**Ouverte sur le modèle de l'application.** `AppContext::open_design(modèle)` ouvre `ortelia:design/app.json` avec, pour sa source `modele` (sans `file`), le modèle racine de l'application (`AppContext::model_file`, `None` pour un nom réservé). Sa source `modeles-importes` suit ses imports (incrément 16). Son menu « Fichier » n'a que Recharger, Enregistrer et Quitter : ouvrir un autre fichier la détacherait de l'application.
+
+**Le mode design dans la présentation.** `AppState` tient l'application de design (`DesignSession`, module `design`). Les intentions de la fenêtre de design lui sont passées enveloppées (`Intent::Design`) ; `ToggleDesign` et `CloseDesign` sont traitées par l'application. Sortir du mode design, c'est fermer l'application de design : sa boîte « Modifications non enregistrées » décide si ses modèles sont modifiés. La fermeture de la fenêtre principale demande d'abord pour les modèles, puis pour les données ; l'application de design est gardée jusqu'à la dernière réponse, et Annuler, à l'une ou l'autre, garde les deux fenêtres. L'application de design suit la langue de l'application quand elle l'offre. Les données de l'application restent modifiables.
+
+**Une action de la fenêtre.** `ToggleDesign` (`app.json` 0.26) est une action de la fenêtre comme `SaveAll` et `Quit` ; la barre par défaut l'ajoute dans « Affichage », case « Mode design », Ctrl+Maj+D ; une entrée de menu à bascule a un état coché (`MenuNode::Item::checked`). Elle est grisée quand le modèle racine est un nom réservé. `ortelia --design [chemin]` l'envoie avant la première image.
+
+**Une seconde fenêtre native.** L'interface dessine l'application de design par `show_viewport_immediate`, après la fenêtre principale, par la même fonction que celle-ci (`draw_main_window`), avec ses tuiles à elle. Les identifiants d'egui de ses widgets et les URI de ses icônes sont salés par application (module `scope` de l'interface ; `ui.push_id` pour les identifiants relatifs). Sa taille et sa position (sauf sous Wayland) vont dans l'état de session (clé `design`), jamais le mode lui-même.
+
+**Les tests.** Un éditeur d'essai (`ortelia_service::test_apps`, feature `test-support`), écrit dans un dossier temporaire à partir des fichiers inclus, garde Nouveau, Ouvrir et Enregistrer sous pour les tests des actions de source ; `AppState::open_design_on` ouvre l'application de design seule sur un modèle.
+
+**Décisions**
+
+- **D197.** Les fichiers de l'application de design sont inclus dans l'exécutable et lus en mémoire sous des noms réservés `ortelia:design/…`, par un seul module de lecture du service.
+- **D198.** Chaque ressource est dans la crate qui l'inclut : le métamodèle dans `ortelia-model`, l'application de design dans `ortelia-service`.
+- **D199.** Un éditeur d'essai, écrit par les tests à partir des fichiers inclus, garde les actions de source que l'éditeur inclus n'a plus.
+- **D200.** L'application de design s'ouvre sur le modèle racine de l'application (`open_design`), sans état de session à elle.
+- **D201.** La présentation tient l'application de design dans `AppState` ; les intentions de la fenêtre de design sont enveloppées.
+- **D202.** `ToggleDesign` est une action de la fenêtre (`app.json` 0.26), case cochée de la barre par défaut, Ctrl+Maj+D.
+- **D203.** La fenêtre de design est une seconde fenêtre native, dessinée comme la principale, ses identifiants et ses icônes salés par application.
+- **D204.** Sortir du mode design ferme l'application de design, après sa boîte des modifications ; la fermeture de la fenêtre principale demande pour les modèles puis pour les données ; la langue suit celle de l'application.
+- **D205.** Taille et position de la fenêtre de design dans l'état de session, pas le mode.
+- **D206.** `ortelia --design [chemin]` ouvre directement en mode design.
+- **D207.** Deux textes d'Ortelia : `action-toggle-design` et `design-title`.
+
+## 37. Aperçu du modèle
+
+*2026-12-15, changement `apercu-modele` (incrément 17).*
+
+**Le modèle de l'analyse.** En mode design, l'application suit les modèles de la fenêtre de design. Leur analyse les compile déjà à chaque révision : sans erreur, son modèle est complet (`Analysis::whole`) et sert tel quel à l'aperçu. Aucune seconde compilation.
+
+**L'identité des éléments.** L'analyse dit quel objet de l'éditeur déclare chaque classe, attribut, référence, énuméré et littéral (`ModelElements`). `ElementMap` fait correspondre deux modèles par ces objets, puis par les noms pour ce qui reste : un renommage garde les valeurs. Le modèle lu à l'ouverture de l'application, qui n'a pas d'objets, est associé par les noms ; Recharger, qui donne des objets neufs, traduit les anciens.
+
+**Une conversion de document à document.** Un Store est lié à son modèle : changer de modèle demande un nouveau Store. `convert` (`ortelia-model`) recrée les objets dans leur ordre, copie ou relit les valeurs, pose les liens ensuite, et compte ce que le nouveau modèle n'accepte pas. `AppContext::rebuild` (`ortelia-service`) vérifie d'abord `app.json` contre le nouveau modèle, sans rien changer en cas d'erreur, puis convertit et reprend les sources. Une source est modifiée si elle l'était, ou si sa forme écrite n'est plus celle du fichier (comparaison de leurs empreintes).
+
+**L'état de référence.** Une conversion ne part jamais d'un document converti, auquel des valeurs peuvent manquer, mais de la référence : les données de l'entrée en mode design, puis celles de l'application après chaque modification ou écriture. Un type changé puis remis rend donc ses valeurs. Tant que rien n'est converti, la référence est l'application elle-même : pas de second document en mémoire.
+
+**Quand.** `AppState::refresh_preview` finit chaque intention (module `preview`). La reconstruction attend qu'aucune boîte ni saisie non appliquée n'occupe la fenêtre principale. Modèles en erreur, ou `app.json` qui n'est plus valide : l'application garde son dernier état, et la barre d'état des deux fenêtres dit « Aperçu non à jour ».
+
+**Les vues.** Elles sont construites comme à l'ouverture, reçoivent l'état de session, puis la sélection, le pliage et l'objet montré des anciennes, traduits par la table des objets. Les tuiles d'egui ne changent pas : `app.json` est le même.
+
+**Le modèle et les données d'accord.** Toute écriture des données qui suivent un modèle non enregistré passe par une boîte, qui écrit le modèle d'abord. Enregistrer un modèle auquel les fichiers de données ne correspondraient plus propose de les écrire aussi. À la sortie, l'application revient au modèle du fichier par la même conversion ; à la fermeture, une conversion d'essai dit si les données ont d'autres modifications que celles du modèle abandonné.
+
+**Décisions**
+
+- **D208.** Le modèle de l'aperçu est celui de l'analyse, quand aucun problème n'est une erreur.
+- **D209.** Les éléments de deux modèles se correspondent par l'objet de l'éditeur qui les déclare, puis par le nom.
+- **D210.** Les données sont converties de document à document (`convert`), sans JSON.
+- **D211.** `AppContext::rebuild` rend un nouveau contexte sans toucher à l'ancien ; une source est réécrite si la forme écrite de sa branche diffère de celle du fichier.
+- **D212.** Chaque conversion part de l'état de référence, que chaque modification ou écriture des données fait avancer.
+- **D213.** La reconstruction finit chaque intention, une fois par révision des modèles, et attend une fenêtre principale libre.
+- **D214.** Les vues sont construites comme à l'ouverture, puis reprennent leur état ; les tuiles sont gardées.
+- **D215.** Le modèle est écrit avant les données qui le suivent ; une boîte le demande, dans la fenêtre qui enregistre.
+- **D216.** La sortie revient au modèle du fichier ; la fermeture ne compte pas les modifications dues à un modèle abandonné.
+- **D217.** Deux indicateurs dans la barre d'état : aperçu non à jour, et nombre de valeurs absentes.
+
+## 38. Format de la configuration
+
+*2026-12-17, changement `format-configuration` (incrément 18).*
+
+**Pourquoi.** `app.json` sera lu comme les données d'un modèle, `app.model.json` (changement suivant). Le format 0.27 n'a donc plus que des contenances, des noms et des attributs simples : ni dictionnaire, ni liste de valeurs, ni `_type_` porté par deux objets différents.
+
+**Deux genres de libellé.** `labels` est une liste polymorphe. Un `ElementLabel` nomme un élément du modèle (`element`, une classe, un énuméré, une propriété ou un littéral, par la règle des noms qualifiés), et au besoin la classe avec laquelle une propriété est montrée (`class`). Un `TextLabel` porte une clé libre (`key`), que citent les titres, les menus, les actions et les messages des contraintes. Chacun contient ses textes, un par langue.
+
+**Résolus une fois.** La vérification range les noms des éléments du modèle (`ElementNames`, `ortelia-model`), y résout chaque libellé, puis jette cet index. `Labels` a deux tables par langue : les textes par clé, les éléments par `(Element, classe)`. La présentation cherche un élément, jamais un nom qu'elle compose : pour un attribut, de la classe montrée à celle qui le déclare.
+
+**L'application vide.** Un `app.json` peut ne déclarer ni modèle, ni classe racine, ni contenu de fenêtre : il s'ouvre sur une fenêtre réduite à sa barre de menus. Sans `model`, le modèle est vide (`Model::empty`) ; sans racine, le document n'a pas d'objet et n'en aura jamais (`Document::without_root`). Ce qui demande un modèle ou une racine (une source, une vue de données, une création…) est refusé par la vérification, une erreur par déclaration. Le reste du code peut donc continuer d'appeler `Document::root()`. Le contenu absent est traité à un seul endroit de la présentation, `WindowLayout`, dont les méthodes rendent alors « aucune vue » ; l'interface reçoit `MainContent::Nothing`.
+
+**Décisions**
+
+- **D218.** Deux genres de libellé, `ElementLabel` et `TextLabel`, chacun avec ses textes par langue ; pas de point dans une clé.
+- **D219.** L'élément d'un libellé est résolu une fois, à la vérification, par la règle des noms qualifiés (`ElementNames`).
+- **D220.** Un libellé d'élément qui ne désigne rien, ou un second libellé du même élément, est ignoré avec un avertissement ; une clé de texte en double ou une langue non déclarée, une erreur.
+- **D221.** Le poids d'un enfant de split est porté par l'enfant ; sans poids, il reçoit la moyenne des poids déclarés.
+- **D222.** Le séparateur d'un menu est un `MenuSeparator` ; `Separator` reste celui d'un formulaire.
+- **D223.** Sans modèle, un modèle vide ; sans racine, un document sans objet, et `Document::root()` garde sa signature.
+- **D224.** Une déclaration qui demande un modèle ou une racine absents donne une erreur qui la nomme ; sans modèle, ces erreurs sont rendues seules.
+- **D225.** Le contenu de la fenêtre est facultatif : la fenêtre n'a alors que ses menus.
+- **D226.** Les points des clés libres deviennent des tirets.

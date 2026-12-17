@@ -31,14 +31,6 @@ impl Shown {
             Shown::Link(reference) => model.reference(reference).name(),
         }
     }
-
-    /// The class that declares the attribute or the reference.
-    pub fn owner(self) -> ClassId {
-        match self {
-            Shown::Attribute(attr) => attr.owner(),
-            Shown::Link(reference) => reference.owner(),
-        }
-    }
 }
 
 /// The attribute `path` of `class`, else its non-containment reference `path`; `None` if the

@@ -4,16 +4,24 @@
 //! changes at Apply, at a creation, a deletion or an integration, never while the user types.
 //! The problems stay structured ([`Problem`]): they are rendered in the current language when
 //! they are shown, so that a change of language validates nothing again.
+//!
+//! The same revision analyses the models of Ortelia that the document holds, as the editor of
+//! models does (`ortelia_model::analysis`): their errors of compilation are problems among the
+//! others, and the partial model compiled is kept for the analysis.
 
 use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::Arc;
 use std::time::Instant;
 
 use ortelia_config::Shown;
-use ortelia_model::document::Document;
+use ortelia_model::analysis::{Analysis, EditedModel, VisibleModels, analyze_with};
 use ortelia_model::message::ToUserMessage;
+use ortelia_model::metamodel::{ClassId, Model};
 use ortelia_model::store::{ObjectId, Store};
-use ortelia_model::validation::{Feature, Problem, ProblemKind, Severity, validate};
+use ortelia_model::validation::{Feature, Problem, ProblemKind, Severity, validate_with};
+
+use ortelia_service::app::AppContext;
 
 use crate::labels::LabelLookup;
 use crate::shown::LINK_SEPARATOR;
@@ -63,8 +71,9 @@ impl Counts {
 pub(crate) struct ValidationState {
     /// The revision validated; `None` before the first validation.
     revision: Option<u64>,
-    /// In the order of the document.
-    problems: Vec<Problem>,
+    /// In the order of the document. Shared with the document of the problems, which keeps
+    /// them as the keys of its objects: an `Arc`, like a `std::shared_ptr`, not a copy.
+    problems: Arc<Vec<Problem>>,
     /// The problems of each object: contiguous in `problems`, since the walk visits an object
     /// once and gives all its problems together.
     by_object: HashMap<ObjectId, Range<usize>>,
@@ -72,22 +81,33 @@ pub(crate) struct ValidationState {
     /// severe problem of their branch: the rows of a tree that lead to a problem, folded or not.
     marked: HashMap<ObjectId, Severity>,
     counts: Counts,
+    /// The analysis of the models of Ortelia of the document at this revision: the partial
+    /// model compiled (`None` without such a model) and the class of each object `Class`. Its
+    /// problems are moved into `problems`.
+    analysis: Analysis,
     /// The number of validations, for the tests: one per revision.
     #[cfg(test)]
     pub(crate) validations: usize,
+    /// The number of compilations of the models of the document, for the tests.
+    #[cfg(test)]
+    pub(crate) analyses: usize,
 }
 
 impl ValidationState {
-    /// Validates the document if its revision changed since the last validation. `true` if it
-    /// was validated.
-    pub(crate) fn refresh(&mut self, document: &Document) -> bool {
+    /// Validates the document of `context` if its revision changed since the last validation,
+    /// with the errors of the compilation of its models of Ortelia, compiled once per revision,
+    /// with the links of its sources of the imported models. `true` if it was validated.
+    pub(crate) fn refresh(&mut self, context: &AppContext) -> bool {
+        let document = context.document();
         let revision = document.revision();
         if self.revision == Some(revision) {
             return false;
         }
         let start = Instant::now();
         let store = document.store();
-        let problems = validate(store);
+        let mut analysis = analyze_with(store, context.import_links());
+        let compile_errors = analysis.problem_count();
+        let problems = validate_with(store, &std::mem::take(&mut analysis.problems));
         self.revision = Some(revision);
         self.by_object.clear();
         self.marked.clear();
@@ -102,19 +122,57 @@ impl ValidationState {
             mark_with_containers(&mut self.marked, store, problem.object, problem.severity);
         }
         self.counts = Counts::of(problems.iter().map(|p| p.severity));
-        self.problems = problems;
+        self.problems = Arc::new(problems);
         #[cfg(test)]
         {
             self.validations += 1;
+            self.analyses += usize::from(analysis.model.is_some());
         }
-        // Counts only: a problem may cite a value of the data.
+        // Counts only: a problem may cite a value of the data, and the names of a model edited
+        // are data of the user.
         tracing::debug!(
             revision,
             problems = self.problems.len(),
+            compile_errors,
             micros = start.elapsed().as_micros(),
             "document validated"
         );
+        self.analysis = analysis;
         true
+    }
+
+    /// The partial model compiled from the models of Ortelia of the document at the revision
+    /// validated; `None` without such a model.
+    pub(crate) fn analysis_model(&self) -> Option<&Arc<Model>> {
+        self.analysis.model.as_ref()
+    }
+
+    /// The models of the document, compiled whole, or the number of errors that prevent it: the
+    /// errors of the validation count, since an element incomplete is left out of the analysis.
+    pub(crate) fn edited_model(&self) -> Result<&EditedModel, usize> {
+        match self.analysis.whole() {
+            Some(model) if self.counts.errors == 0 => Ok(model),
+            // Without any model in the document, no problem may say it.
+            _ => Err(self.counts.errors.max(1)),
+        }
+    }
+
+    /// The class of the model of the analysis compiled from the object `Class` `obj` of the
+    /// document, at the revision validated (see [`Analysis::class_of_object`]).
+    pub(crate) fn class_of_object(&self, obj: ObjectId) -> Option<ClassId> {
+        self.analysis.class_of_object(obj)
+    }
+
+    /// `true` if `target` may be designated from `from`, by the imports of their models at the
+    /// revision validated (see [`Analysis::visible`]): always without a source of the imported
+    /// models.
+    pub(crate) fn visible(&self, store: &Store, from: ObjectId, target: ObjectId) -> bool {
+        self.analysis.visible(store, from, target)
+    }
+
+    /// The models that the model of `from` sees, to test many targets (`Analysis::visible_from`).
+    pub(crate) fn visible_from(&self, store: &Store, from: ObjectId) -> VisibleModels<'_> {
+        self.analysis.visible_from(store, from)
     }
 
     /// Every problem of the document, in its order.
@@ -127,6 +185,22 @@ impl ValidationState {
         self.by_object
             .get(&obj)
             .map_or(&[], |range| &self.problems[range.clone()])
+    }
+
+    /// The problems of the document, shared: the keys of the document of the problems.
+    pub(crate) fn shared_problems(&self) -> &Arc<Vec<Problem>> {
+        &self.problems
+    }
+
+    /// The positions in [`ValidationState::problems`] of the problems of `obj`: empty without
+    /// problem.
+    pub(crate) fn range_of(&self, obj: ObjectId) -> Range<usize> {
+        self.by_object.get(&obj).cloned().unwrap_or_default()
+    }
+
+    /// The revision validated; `None` before the first validation.
+    pub(crate) fn revision(&self) -> Option<u64> {
+        self.revision
     }
 
     /// The most severe problem of `obj` in the document; `None` without problem.

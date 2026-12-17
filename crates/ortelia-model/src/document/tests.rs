@@ -57,6 +57,31 @@ fn new_document() {
     assert!(document.journal().is_empty());
 }
 
+/// A document that continues the revisions of another: its first transaction gives the starting
+/// revision plus one.
+#[test]
+fn document_starting_at_a_revision() {
+    let model = directory_model();
+    let n = Names::new(&model);
+    let mut document = Document::starting_at(model, n.class("Racine"), 41).expect("document");
+    assert_eq!(document.revision(), 41);
+    assert!(document.journal().is_empty());
+    assert!(document.changes_since(41).is_empty());
+    let root = document.root();
+    let mut edit = document.edit();
+    edit.create_child(
+        root,
+        n.reference("Racine", "annuaire"),
+        Position::End,
+        n.class("Annuaire"),
+    )
+    .expect("annuaire");
+    drop(edit);
+    assert_eq!(document.revision(), 42);
+    assert_eq!(document.changes_since(41).len(), 1);
+    assert_eq!(document.journal()[0].revision, 42);
+}
+
 /// Scenario "Racine abstraite refusée".
 #[test]
 fn abstract_root_is_refused() {
@@ -558,6 +583,65 @@ fn replace_a_list() {
     assert_eq!(name_of(store, &n, last[0]), "D");
     assert!(new_stations.iter().all(|&s| !store.is_alive(s)));
     assert!(last[0] > *new_stations.last().expect("station"));
+}
+
+/// A fragment of one station named `name`, for the end of the branch `stations`.
+fn one_station(model: &Arc<Model>, n: &Names, name: &str) -> Fragment {
+    let shape = Shape {
+        class: n.class("Station"),
+        many: false,
+    };
+    let mut builder = Builder::new(model.clone(), shape, branch_path(&["stations"]));
+    assert!(builder.begin_head(n.class("Station")));
+    builder.set_text(n.attr("Station", "nom"), name);
+    builder.end_object();
+    fragment_of(builder)
+}
+
+/// `Edit::append`: the objects of a fragment go at the end of a list, the others stay, and
+/// the transaction records one `Change::Appended`; a fragment of a list is refused.
+#[test]
+fn append_to_a_list() {
+    let Network {
+        mut document,
+        n,
+        stations: old_stations,
+        ..
+    } = network();
+    let model = document.store().model_arc().clone();
+    let stations = n.reference("Reseau", "stations");
+    let root = document.root();
+    let revision = document.revision();
+    let appended = {
+        let mut edit = document.edit();
+        edit.append(root, stations, one_station(&model, &n, "Z"))
+            .expect("append")
+    };
+    let store = document.store();
+    store.assert_consistent(&[root]);
+    let children = store.children(root, stations);
+    assert_eq!(&children[..old_stations.len()], &old_stations[..]);
+    assert_eq!(&children[old_stations.len()..], &appended[..]);
+    assert_eq!(name_of(store, &n, appended[0]), "Z");
+    assert_eq!(document.revision(), revision + 1);
+    assert_eq!(
+        document.journal().last().expect("transaction").changes,
+        [Change::Appended {
+            parent: root,
+            reference: stations,
+            objects: appended,
+        }]
+    );
+
+    // A fragment of a list is not one object of the list: nothing changes.
+    let list = stations_fragment(&model, &n, &["A"]);
+    let before = document.store().children(root, stations).len();
+    let error = document.edit().append(root, stations, list);
+    assert!(
+        matches!(error, Err(IntegrateError::WrongShape { .. })),
+        "{error:?}"
+    );
+    assert_eq!(document.store().children(root, stations).len(), before);
 }
 
 /// Scenario "Valeurs intactes après intégration": every base type, a text longer than a block
@@ -1650,7 +1734,7 @@ fn resolution_suspended() {
 /// A model whose `Personne` declares default values for `contact` and `enfants`, and has the
 /// subclass `Employe`; a `Racine` contains them in `personnes`.
 fn defaults_model() -> Arc<Model> {
-    let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
+    let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
         { "name": "Racine", "references": [
             { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },
         { "name": "Personne", "attributes": [
@@ -1766,7 +1850,7 @@ fn reset_a_list() {
 /// A model whose root holds a single `Personne` with default values, and a single abstract
 /// `Chose`.
 fn reset_model() -> Arc<Model> {
-    let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
+    let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
         { "name": "Racine", "attributes": [
             { "name": "titre", "type": "String", "defaultValue": "Sans titre" } ],
           "references": [
@@ -1875,4 +1959,68 @@ fn reset_an_abstract_single_reference() {
     assert_eq!(head, None);
     assert!(!document.store().is_alive(old));
     assert!(document.store().children(root, chose).is_empty());
+}
+
+/// A deleted target whose identifier alone fits a homonym: the reference keeps its written
+/// form (`rh.Personne`), and is not resolved to the homonym (`p.Personne`).
+#[test]
+fn deleted_target_kept_by_its_written_form() {
+    use crate::test_support::Meta;
+    let mut meta = Meta::new();
+    let homonym = meta.class("Personne");
+    let n = meta.n.clone();
+    let root = meta.document.root();
+    let mut edit = meta.document.edit();
+    let rh = edit
+        .create_child(
+            root,
+            n.reference("Model", "packages"),
+            Position::End,
+            n.class("Package"),
+        )
+        .expect("package");
+    edit.set(rh, n.attr("Package", "name"), Value::Str("rh"))
+        .expect("name");
+    let target = edit
+        .create_child(
+            rh,
+            n.reference("Package", "classes"),
+            Position::End,
+            n.class("Class"),
+        )
+        .expect("class");
+    edit.set(target, n.attr("Class", "name"), Value::Str("Personne"))
+        .expect("name");
+    drop(edit);
+    let owner = meta.class("Service");
+    let reference = meta.reference(owner, None, None, Some(target));
+    meta.delete(target);
+    let type_ref = n.reference("Reference", "type");
+    assert_eq!(
+        meta.store().link(reference, type_ref),
+        Some(LinkRef::Unresolved("rh.Personne"))
+    );
+    assert_ne!(
+        meta.store().link(reference, type_ref),
+        Some(LinkRef::Object(homonym))
+    );
+}
+
+// --- Without root ---
+
+/// A document without root has no object, and its empty transactions make no revision.
+#[test]
+fn document_without_root() {
+    let mut document = Document::without_root(directory_model());
+    assert_eq!(document.store().root(), None);
+    drop(document.edit());
+    assert_eq!(document.resolve_links(), 0);
+    assert_eq!(document.revision(), 0);
+    assert!(crate::validation::validate(document.store()).is_empty());
+}
+
+#[test]
+#[should_panic(expected = "the application declares its class")]
+fn root_of_a_document_without_root() {
+    Document::without_root(Arc::new(Model::empty())).root();
 }

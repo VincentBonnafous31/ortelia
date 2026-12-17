@@ -1,0 +1,355 @@
+//! Tests of the window of design in the interface (specification `design-mode`): egui_kittest
+//! cannot open a native window, and egui draws it as an `egui::Window` inside the main one.
+
+use egui::Role;
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT as _, Queryable};
+use ortelia_presentation::{AppState, FormIntent, FormRef, Intent, TreeIntent, ViewRef};
+
+use crate::OrteliaApp;
+use crate::saving_tests::modified;
+use crate::tests::{WINDOW, directory_copy, lock_app_tests, show};
+
+/// The application of a copy of the directory, entered in design mode, in a harness of the
+/// whole egui application, which draws the window of design inside the main one.
+pub(crate) fn in_design(
+    builder: egui_kittest::HarnessBuilder<OrteliaApp>,
+) -> (tempfile::TempDir, Harness<'static, OrteliaApp>) {
+    let dir = directory_copy();
+    let mut state = AppState::open(&dir.path().join("app.json"));
+    state.dispatch(Intent::ToggleDesign);
+    assert!(state.design().is_some(), "design mode");
+    let mut harness = builder.build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    (dir, harness)
+}
+
+/// The entries « Mode design » shown: check boxes whose label starts with it (the shortcut
+/// follows).
+fn design_entries<'a>(harness: &'a Harness<'static, OrteliaApp>) -> Vec<egui_kittest::Node<'a>> {
+    harness
+        .query_all_by_role(Role::CheckBox)
+        .filter(|node| {
+            node.accesskit_node()
+                .label()
+                .is_some_and(|label| label.starts_with("Mode design"))
+        })
+        .collect()
+}
+
+/// The node of the window of design: the window of egui of its title.
+fn design_window<'a>(harness: &'a Harness<'static, OrteliaApp>) -> egui_kittest::Node<'a> {
+    harness.get_by_role_and_label(Role::Window, "Annuaire — Design")
+}
+
+/// Scenario "Entrée par la bascule" in the interface: the entry « Mode design » of the menu
+/// « Affichage », a check box, gives the toggle; the window of design then shows the tree of the
+/// editor on the model of the directory.
+#[test]
+fn entry_by_the_menu() {
+    let _lock = lock_app_tests();
+    let dir = directory_copy();
+    let state = AppState::open(&dir.path().join("app.json"));
+    let mut harness = Harness::builder()
+        .with_size(WINDOW)
+        .build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.get_by_label("Affichage").click();
+    harness.run();
+    let entries = design_entries(&harness);
+    let [entry] = entries.as_slice() else {
+        panic!("one entry « Mode design »");
+    };
+    assert_eq!(
+        entry.accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::False)
+    );
+    entry.click();
+    harness.run();
+    harness.run();
+    assert!(harness.state().state.design().is_some());
+    let window = design_window(&harness);
+    window
+        .get_by_role(Role::Tree)
+        .get_by_label("Package : annuaire");
+}
+
+/// The views of the two applications keep their own state: a click on a row of the tree of the
+/// editor selects it there, and the tree of the directory, a view of the same identifier
+/// `arbre`, keeps its selection.
+#[test]
+fn views_apart() {
+    let _lock = lock_app_tests();
+    let (_dir, mut harness) = in_design(Harness::builder().with_size([1200.0, 800.0]));
+    design_window(&harness)
+        .get_by_role(Role::Tree)
+        .get_by_label("Classe : Personne")
+        .click();
+    harness.run();
+    harness.run();
+    let name = design_window(&harness)
+        .get_by_role(Role::Form)
+        .get_by_role_and_label(Role::TextInput, "Nom")
+        .value();
+    assert_eq!(name.as_deref(), Some("Personne"));
+    // The form of the directory, in the main window, still shows nobody.
+    let names: Vec<_> = harness
+        .query_all_by_role_and_label(Role::TextInput, "Nom")
+        .filter_map(|node| node.value())
+        .filter(|value| !value.is_empty())
+        .collect();
+    assert_eq!(names, ["Personne"], "{names:?}");
+}
+
+/// The menu bar of the window of design has its own entry « Mode design », checked; a click
+/// leaves the design mode, and the window is no longer drawn.
+#[test]
+fn exit_by_the_menu_of_the_window_of_design() {
+    let _lock = lock_app_tests();
+    let (_dir, mut harness) = in_design(Harness::builder().with_size([1200.0, 800.0]));
+    design_window(&harness).get_by_label("Affichage").click();
+    harness.run();
+    let entries = design_entries(&harness);
+    assert_eq!(
+        entries.len(),
+        1,
+        "only the menu of the window of design is open"
+    );
+    assert_eq!(
+        entries[0].accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::True)
+    );
+    entries[0].click();
+    harness.run();
+    harness.run();
+    assert!(harness.state().state.design().is_none());
+    assert!(
+        harness
+            .query_by_role_and_label(Role::Window, "Annuaire — Design")
+            .is_none()
+    );
+}
+
+/// The main window asks for its data after the models: the window of design waits, disabled, and
+/// Annuler gives it back.
+#[test]
+fn window_of_design_waits_for_the_data() {
+    let _lock = lock_app_tests();
+    let dir = directory_copy();
+    let mut state = modified(&dir);
+    state.dispatch(Intent::ToggleDesign);
+    let mut harness = Harness::builder()
+        .with_size([1200.0, 800.0])
+        .build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    let disabled = |harness: &Harness<'static, OrteliaApp>| {
+        design_window(harness)
+            .get_by_label("Affichage")
+            .accesskit_node()
+            .is_disabled()
+    };
+    assert!(!disabled(&harness));
+    harness.state_mut().state.dispatch(Intent::RequestClose);
+    harness.run();
+    assert!(disabled(&harness));
+    harness.state_mut().state.dispatch(Intent::CloseDialog);
+    harness.run();
+    assert!(!disabled(&harness));
+}
+
+/// The directory of a copy in design mode, the attribute `attribute` of `Personne` (the label of
+/// its row) changed by `change`, as the user does in the window of design: the intents of its
+/// field `field`, then Appliquer.
+fn attribute_changed(
+    mut state: AppState,
+    attribute: &str,
+    field: &str,
+    change: impl Fn(&FormRef<'_>, &ortelia_presentation::FieldCell) -> Vec<Intent>,
+) -> AppState {
+    let in_design = |intent| Intent::Design(Box::new(intent));
+    state.prepare();
+    if state.design().is_none() {
+        state.dispatch(Intent::ToggleDesign);
+        state.prepare();
+    }
+    let row_of = |state: &AppState, label: &str| match state.design().and_then(|d| d.view("arbre"))
+    {
+        Some(ViewRef::Tree(tree)) => (0..tree.row_count()).find(|&row| tree.label(row) == label),
+        _ => panic!("no tree"),
+    };
+    if row_of(&state, attribute).is_none() {
+        let row = row_of(&state, "Classe : Personne").expect("the class");
+        state.dispatch(in_design(Intent::tree("arbre", TreeIntent::Toggle { row })));
+        state.prepare();
+    }
+    let row = row_of(&state, attribute).expect("the attribute");
+    state.dispatch(in_design(Intent::tree(
+        "arbre",
+        TreeIntent::ClickRow {
+            row,
+            toggle: false,
+            range: false,
+        },
+    )));
+    state.prepare();
+    let intents = crate::form::tests::field_intents(
+        state.design().expect("design mode"),
+        field,
+        |form, field| {
+            let mut intents = change(form, field);
+            intents.push(form.intent(FormIntent::Apply));
+            intents
+        },
+    );
+    for intent in intents {
+        state.dispatch(in_design(intent));
+    }
+    state.prepare();
+    state
+}
+
+/// A copy of the directory whose preview is not up to date: `prenom`, cited by `app.json`,
+/// renamed in the window of design.
+pub(crate) fn stale_preview(dir: &tempfile::TempDir) -> AppState {
+    let state = AppState::open(&dir.path().join("app.json"));
+    let state = attribute_changed(state, "Attribut prenom : String", "Nom", |form, field| {
+        vec![
+            form.type_intent(field, "prenoms".into()),
+            form.commit_intent(field),
+        ]
+    });
+    assert!(state.preview_stale().is_some());
+    state
+}
+
+/// Scenarios "Modèle en erreur puis corrigé" and "Erreurs d'`app.json` montrées"
+/// (`model-preview`) in the interface: the text in the status bar of both windows; a click opens
+/// the reasons in the window clicked.
+#[test]
+fn stale_preview_in_both_windows() {
+    let _lock = lock_app_tests();
+    let dir = directory_copy();
+    let state = stale_preview(&dir);
+    let mut harness = Harness::builder()
+        .with_size([1200.0, 800.0])
+        .build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    let text = "Aperçu non à jour";
+    let buttons = harness.query_all_by_role_and_label(Role::Button, text);
+    assert_eq!(buttons.count(), 2);
+    // Its models are modified: the asterisk before its title.
+    harness
+        .get_by_role_and_label(Role::Window, "*Annuaire — Design")
+        .get_by_role_and_label(Role::Button, text)
+        .click();
+    harness.run();
+    let state = &harness.state().state;
+    assert!(state.dialog().is_none());
+    let dialog = state.design().expect("design").dialog().expect("reasons");
+    assert_eq!(dialog.title, text);
+    assert!(dialog.lines.iter().any(|line| line.contains("prenom")));
+}
+
+/// Scenario "Valeurs absentes comptées" (`model-preview`) in the interface: a label, which
+/// opens nothing.
+#[test]
+fn absent_values_in_the_status_bar() {
+    let _lock = lock_app_tests();
+    let dir = directory_copy();
+    let state = AppState::open(&dir.path().join("app.json"));
+    assert_eq!(state.preview_lost(), None);
+    // `nombre_enfants` becomes a date: no whole number is one.
+    let mut state = retyped(state, "Attribut nombre_enfants : Int", "Date");
+    state.prepare();
+    let text = state.preview_lost().expect("values absent").to_owned();
+    assert!(text.ends_with("valeurs absentes de l'aperçu"), "{text}");
+    let mut harness = Harness::builder()
+        .with_size([1200.0, 800.0])
+        .build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.get_by_label(&text);
+}
+
+/// The attribute of the row `attribute` given the base type `type_name`, in the window of
+/// design.
+fn retyped(state: AppState, attribute: &str, type_name: &str) -> AppState {
+    // Its field `Nom` unchanged: the object is shown, and nothing is applied.
+    let mut state = attribute_changed(state, attribute, "Nom", |_, _| Vec::new());
+    let intents = {
+        let design = state.design().expect("design mode");
+        let Some(ViewRef::Form(form)) = design.view("proprietes") else {
+            panic!("no form");
+        };
+        let grid = form.form().expect("a form");
+        let (cell, entry) = (grid.cells.iter())
+            .filter_map(|cell| match cell {
+                ortelia_presentation::FormCell::Link(link) => Some(link),
+                _ => None,
+            })
+            .find_map(|link| {
+                let mut entries = form.link_candidates(link).into_iter();
+                let entry = entries.find(|entry| entry.text.ends_with(type_name))?;
+                Some((link, entry))
+            })
+            .expect("the list of the types");
+        vec![
+            form.link_intent(cell, entry.target).expect("a choice"),
+            form.intent(FormIntent::Apply),
+        ]
+    };
+    for intent in intents {
+        state.dispatch(Intent::Design(Box::new(intent)));
+    }
+    state
+}
+
+/// Scenario "Sélection et tri gardés" (`model-preview`) in the interface: after a rebuild, the
+/// table keeps the focus and the selection, and the tiles their shares.
+#[test]
+fn focus_and_tiles_kept_after_a_rebuild() {
+    let _lock = lock_app_tests();
+    let dir = directory_copy();
+    let state = show(AppState::open(&dir.path().join("app.json")), "Dupont");
+    let mut harness = Harness::builder()
+        .with_size(WINDOW)
+        .build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    // The left of the form, which the shares of the tiles place: its first field is the first
+    // of this name, the window of design, where there is one, being drawn after.
+    let form_left = |harness: &Harness<'static, OrteliaApp>| {
+        let mut names = harness.query_all_by_role_and_label(Role::TextInput, "Nom");
+        names.next().expect("the form").rect().left()
+    };
+    let left = form_left(&harness);
+    let table = crate::table::focus_id(&harness.ctx, "personnes");
+    harness.ctx.memory_mut(|memory| memory.request_focus(table));
+    harness.run();
+    assert!(harness.ctx.memory(|memory| memory.has_focus(table)));
+
+    let state = std::mem::replace(
+        &mut harness.state_mut().state,
+        AppState::open(&dir.path().join("app.json")),
+    );
+    let layout = |state: &AppState| match state.view("personnes") {
+        Some(ViewRef::Table(table)) => table.layout(),
+        _ => panic!("a table"),
+    };
+    let before = layout(&state);
+    let state = attribute_changed(
+        state,
+        "Attribut nom : String",
+        "Borne inférieure",
+        |f, c| vec![f.type_intent(c, "0".into()), f.commit_intent(c)],
+    );
+    assert_ne!(layout(&state), before, "built again");
+    harness.state_mut().state = state;
+    harness.run();
+    assert!(harness.ctx.memory(|memory| memory.has_focus(table)));
+    assert!((form_left(&harness) - left).abs() < 0.5);
+    match harness.state().state.view("personnes") {
+        Some(ViewRef::Table(table)) => {
+            assert!((0..table.row_count()).any(|row| table.is_selected(row)));
+        }
+        _ => panic!("a table"),
+    }
+}

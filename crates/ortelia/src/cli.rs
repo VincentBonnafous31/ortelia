@@ -1,4 +1,4 @@
-//! Command line parsing. With two options and one path, a parsing library brings nothing.
+//! Command line parsing. With three options and one path, a parsing library brings nothing.
 
 use std::ffi::OsString;
 use std::fmt;
@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     /// Opens the application at `path` (a folder or an `app.json`), or the `app.json` of the
-    /// current folder.
-    Run { path: Option<PathBuf> },
+    /// current folder; in design mode with `--design`.
+    Run { path: Option<PathBuf>, design: bool },
     /// `--version`
     Version,
     /// `--help`
@@ -21,13 +21,14 @@ pub const HELP: &str = "\
 Ortelia: build data applications without code.
 
 Usage: ortelia [OPTION]
-       ortelia [PATH]
+       ortelia [--design] [PATH]
 
 Arguments:
   PATH        the application to open: a folder that contains an app.json, or the
               app.json file itself (default: the app.json of the current folder)
 
 Options:
+  --design    open the application in design mode, its window of design beside it
   --version   print the version and exit
   --help      print this help and exit
 ";
@@ -58,23 +59,32 @@ impl fmt::Display for UsageError {
 /// panics on an argument that is not valid Unicode, and a path need not be valid Unicode.
 pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, UsageError> {
     let mut args = args.into_iter();
-    let command = match args.next() {
-        None => return Ok(Command::Run { path: None }),
-        Some(first) => match first.to_str() {
-            Some("--version") => Command::Version,
-            Some("--help") => Command::Help,
-            // Any other option is unknown; anything else is the path of the application.
-            Some(option) if option.starts_with('-') => return Err(usage_error(&first)),
-            _ => Command::Run {
-                path: Some(PathBuf::from(first)),
-            },
-        },
-    };
-    // A single option or path at most.
-    match args.next() {
-        None => Ok(command),
-        Some(extra) => Err(usage_error(&extra)),
+    let mut path = None;
+    let mut design = false;
+    let mut first = true;
+    while let Some(arg) = args.next() {
+        match arg.to_str() {
+            // `--version` and `--help` stand alone: nothing before, nothing after.
+            Some(option @ ("--version" | "--help")) if first => {
+                if let Some(extra) = args.next() {
+                    return Err(usage_error(&extra));
+                }
+                return Ok(match option {
+                    "--version" => Command::Version,
+                    _ => Command::Help,
+                });
+            }
+            // Before or after the path, once.
+            Some("--design") if !design => design = true,
+            // Any other option is unknown, `--design` twice too; anything else is the path of the
+            // application, once.
+            Some(option) if option.starts_with('-') => return Err(usage_error(&arg)),
+            _ if path.is_none() => path = Some(PathBuf::from(arg)),
+            _ => return Err(usage_error(&arg)),
+        }
+        first = false;
     }
+    Ok(Command::Run { path, design })
 }
 
 fn usage_error(argument: &OsString) -> UsageError {
@@ -107,7 +117,13 @@ mod tests {
 
     #[test]
     fn no_argument_runs_the_application() {
-        assert_eq!(parse_strs(&[]), Ok(Command::Run { path: None }));
+        assert_eq!(
+            parse_strs(&[]),
+            Ok(Command::Run {
+                path: None,
+                design: false
+            })
+        );
     }
 
     #[test]
@@ -115,9 +131,50 @@ mod tests {
         assert_eq!(
             parse_strs(&["examples/annuaire"]),
             Ok(Command::Run {
-                path: Some(PathBuf::from("examples/annuaire"))
+                path: Some(PathBuf::from("examples/annuaire")),
+                design: false
             })
         );
+    }
+
+    /// Scenarios "Annuaire en mode design" and "Option après le chemin" (`app-launch`).
+    #[test]
+    fn design_before_or_after_the_path() {
+        let design = Ok(Command::Run {
+            path: Some(PathBuf::from("examples/annuaire")),
+            design: true,
+        });
+        assert_eq!(parse_strs(&["--design", "examples/annuaire"]), design);
+        assert_eq!(parse_strs(&["examples/annuaire", "--design"]), design);
+        assert_eq!(
+            parse_strs(&["--design"]),
+            Ok(Command::Run {
+                path: None,
+                design: true
+            })
+        );
+    }
+
+    /// Scenario "Deux chemins avec le mode design", and `--design` twice or with `--help`.
+    #[test]
+    fn design_with_extra_arguments() {
+        let error = parse_strs(&["--design", "examples/annuaire", "autre"]).unwrap_err();
+        assert_eq!(error.argument, "autre");
+        assert!(error.to_string().contains("--help"));
+        assert_eq!(
+            parse_strs(&["--design", "--design"]).unwrap_err().argument,
+            "--design"
+        );
+        assert_eq!(
+            parse_strs(&["--design", "--help"]).unwrap_err().argument,
+            "--help"
+        );
+    }
+
+    /// Scenario "Aide demandée": the help names `--design`.
+    #[test]
+    fn help_names_the_design_mode() {
+        assert!(HELP.contains("--design"));
     }
 
     #[test]

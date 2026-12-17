@@ -15,6 +15,7 @@ impl Store {
     /// # Panics
     /// If the object does not exist or has no container: a programming error.
     pub(crate) fn detach(&mut self, obj: ObjectId) -> (ObjectId, RefId, usize) {
+        self.names_changed();
         let (parent, reference) = self.entry(obj).container.expect("object without container");
         let slot_index = self.ref_slot(self.entry(parent).class, reference);
         let index = match self.entry(parent).slots[slot_index] {
@@ -48,6 +49,7 @@ impl Store {
         index: usize,
         obj: ObjectId,
     ) -> Result<(), StoreError> {
+        self.names_changed();
         assert!(
             self.entry(obj).container.is_none(),
             "object already attached"
@@ -95,6 +97,7 @@ impl Store {
     /// # Panics
     /// If the object does not exist or has a container: a programming error.
     pub(crate) fn delete_detached(&mut self, obj: ObjectId) {
+        self.names_changed();
         assert!(self.entry(obj).container.is_none(), "object still attached");
         self.unlink_deleted(&[obj]);
         self.free_subtree(obj);
@@ -106,6 +109,7 @@ impl Store {
     /// # Panics
     /// If the store has no root: a programming error.
     pub(crate) fn forget_root(&mut self) {
+        self.names_changed();
         let root = self.root.take().expect("a root");
         self.free_subtree(root);
     }

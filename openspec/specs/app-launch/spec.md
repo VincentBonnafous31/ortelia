@@ -18,10 +18,10 @@ Avec l'option `--help`, l'exécutable SHALL écrire sur la sortie standard un co
 
 #### Scenario: Aide demandée
 - **WHEN** on lance `ortelia --help`
-- **THEN** la sortie standard mentionne `--version`, `--help` et le chemin de l'application, et le code de sortie est 0
+- **THEN** la sortie standard mentionne `--version`, `--help`, `--design` et le chemin de l'application, et le code de sortie est 0
 
 ### Requirement: Argument non reconnu
-Un argument qui commence par `-` et n'est pas une option reconnue, ou un argument de plus après le chemin de l'application ou après une option, MUST provoquer un message d'erreur sur la sortie d'erreur, qui cite l'argument et rappelle `--help`, et la fin du programme avec le code 2, sans ouvrir de fenêtre.
+Un argument qui commence par `-` et n'est pas une option reconnue, ou un second chemin de l'application, ou un argument après `--version` ou `--help`, MUST provoquer un message d'erreur sur la sortie d'erreur, qui cite l'argument et rappelle `--help`, et la fin du programme avec le code 2, sans ouvrir de fenêtre.
 
 #### Scenario: Option inconnue
 - **WHEN** on lance `ortelia --frobnicate`
@@ -29,6 +29,10 @@ Un argument qui commence par `-` et n'est pas une option reconnue, ou un argumen
 
 #### Scenario: Deux chemins
 - **WHEN** on lance `ortelia examples/annuaire autre`
+- **THEN** la sortie d'erreur contient `autre` et `--help`, et le code de sortie est 2
+
+#### Scenario: Deux chemins avec le mode design
+- **WHEN** on lance `ortelia --design examples/annuaire autre`
 - **THEN** la sortie d'erreur contient `autre` et `--help`, et le code de sortie est 2
 
 ### Requirement: Contenu de la fenêtre principale fourni par la présentation
@@ -95,7 +99,7 @@ L'exécutable SHALL accepter un argument facultatif, le chemin de l'application.
 - **THEN** l'application ouverte est celle de `examples/annuaire/app.json`
 
 ### Requirement: Application qui ne s'ouvre pas
-Si l'application ne peut pas s'ouvrir (fichier introuvable, `app.json` ou modèle fautif), la fenêtre SHALL afficher une boîte modale « Impossible d'ouvrir l'application » qui liste les erreurs, vingt au plus, suivies du nombre des autres, avec un bouton « Quitter » qui ferme la fenêtre. Les erreurs SHALL aussi être écrites sur la sortie d'erreur et journalisées au niveau `ERROR`, et le processus MUST se terminer avec le code 1, quelle que soit la façon dont la fenêtre est fermée.
+Si l'application ne peut pas s'ouvrir (fichier introuvable, `app.json` ou modèle fautif), la fenêtre SHALL afficher une boîte modale « Impossible d'ouvrir l'application » qui liste les erreurs, toutes celles du modèle comprises (erreurs de lecture de chaque fichier, ou toutes les erreurs de compilation), vingt au plus, suivies du nombre des autres, avec un bouton « Quitter » qui ferme la fenêtre. Les erreurs SHALL aussi être écrites sur la sortie d'erreur et journalisées au niveau `ERROR`, et le processus MUST se terminer avec le code 1, quelle que soit la façon dont la fenêtre est fermée.
 
 #### Scenario: Dossier sans `app.json`
 - **WHEN** on lance `ortelia` sur un dossier qui ne contient pas de `app.json`
@@ -112,6 +116,10 @@ Si l'application ne peut pas s'ouvrir (fichier introuvable, `app.json` ou modèl
 #### Scenario: Code de sortie
 - **WHEN** on lance `ortelia` sous Linux sans affichage, sur un dossier qui ne contient pas de `app.json`
 - **THEN** la sortie d'erreur cite le fichier `app.json` attendu, et le code de sortie est 1
+
+#### Scenario: Modèle à plusieurs erreurs
+- **WHEN** on ouvre une application dont le fichier de modèle déclare deux attributs de types inconnus, `Entier` et `Reel`, dans deux classes
+- **THEN** la boîte d'erreur d'ouverture cite les deux erreurs, l'une avec `Entier`, l'autre avec `Reel`, et chacune cite le fichier de modèle
 
 ### Requirement: Source en échec
 Si l'application s'ouvre mais qu'une source n'a pas pu être chargée, la fenêtre SHALL afficher l'application, et par-dessus une boîte modale « Certaines données n'ont pas pu être chargées » qui liste les erreurs de chaque source en échec, avec un bouton « Continuer » qui ferme la boîte.
@@ -164,3 +172,18 @@ Un clic sur le nombre d'erreurs de validation SHALL ouvrir une boîte modale « 
 #### Scenario: Boîte affichée
 - **WHEN** dans un test sans écran de l'application egui complète, l'annuaire a une erreur de validation et l'on clique sur son nombre dans la barre d'état
 - **THEN** l'interface émet l'intention d'ouvrir la boîte, qui est affichée à l'image suivante, et « Fermer » la ferme
+
+### Requirement: Ouverture en mode design
+Avec l'option `--design`, avant ou après le chemin de l'application, l'exécutable SHALL ouvrir l'application en mode design (voir `design-mode`) : la fenêtre de design s'ouvre avec la fenêtre principale. Si l'application ne s'ouvre pas, si elle ne déclare pas de modèle, ou si son modèle racine est un nom réservé, l'option est sans effet, et un avertissement en anglais le dit dans le journal.
+
+#### Scenario: Annuaire en mode design
+- **WHEN** on lance `ortelia --design examples/annuaire`
+- **THEN** l'annuaire s'ouvre, et la présentation tient l'application de design ouverte sur `annuaire.model.json`
+
+#### Scenario: Option après le chemin
+- **WHEN** on lance `ortelia examples/annuaire --design`
+- **THEN** l'annuaire s'ouvre en mode design
+
+#### Scenario: Application sans modèle
+- **WHEN** on lance `ortelia --design` sur une application qui ne déclare pas `model`
+- **THEN** l'application s'ouvre hors du mode design, et le journal a un avertissement

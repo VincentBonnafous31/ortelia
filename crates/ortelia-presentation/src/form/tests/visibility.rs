@@ -72,7 +72,7 @@ fn hidden_field_between_two() {
 #[test]
 fn hidden_group() {
     let dir = directory_with_elements(json!([
-        { "_type_": "Group", "label": "Personne.identite", "visible": without_name(),
+        { "_type_": "Group", "label": "personne-identite", "visible": without_name(),
           "elements": [ field_json("nom"), field_json("prenom"), field_json("date_naissance") ] },
         field_json("taille"),
     ]));

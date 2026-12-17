@@ -1,14 +1,16 @@
 //! The modal dialogs and the status bar.
 
-use egui::{Id, Layout};
-use ortelia_presentation::{DialogViewModel, Intent};
+use egui::Layout;
+use ortelia_presentation::{AppState, DialogViewModel, Intent};
+
+use crate::scope;
 
 /// Draws a modal dialog; gives the intent of a button when it is clicked, or the closing of
 /// the dialog when the user presses Escape or clicks outside (the presentation decides whether
 /// it closes).
 pub(crate) fn draw_dialog(ctx: &egui::Context, dialog: &DialogViewModel<'_>) -> Option<Intent> {
     let mut intent = None;
-    let response = egui::Modal::new(Id::unique("dialog")).show(ctx, |ui| {
+    let response = egui::Modal::new(scope::id(ctx, "dialog")).show(ctx, |ui| {
         ui.set_max_width(560.0);
         ui.heading(dialog.title);
         ui.separator();
@@ -38,16 +40,27 @@ pub(crate) fn draw_dialog(ctx: &egui::Context, dialog: &DialogViewModel<'_>) -> 
     intent
 }
 
-/// Draws the status bar: the button of the number of warnings, if any, which opens their list,
-/// then that of the number of validation errors, if any, which opens theirs.
-pub(crate) fn draw_status_bar(
-    ui: &mut egui::Ui,
-    warnings: Option<&str>,
-    errors: Option<&str>,
-) -> Option<Intent> {
+/// Draws the status bar, if it has something to say. In design mode, the preview first: the
+/// button of a preview not up to date, which opens its reasons, then the number of values it
+/// does not have. Then the button of the number of warnings, which opens their list, and that
+/// of the number of validation errors, which opens theirs.
+pub(crate) fn draw_status_bar(ui: &mut egui::Ui, state: &AppState) -> Option<Intent> {
+    let (stale, lost) = (state.preview_stale(), state.preview_lost());
+    let (warnings, errors) = (state.status_bar(), state.validation_count());
+    if [stale, lost, warnings, errors].iter().all(Option::is_none) {
+        return None;
+    }
     let mut intent = None;
     egui::Panel::bottom("status_bar").show(ui, |ui| {
         ui.horizontal(|ui| {
+            if let Some(text) = stale
+                && ui.button(text).clicked()
+            {
+                intent = Some(Intent::ShowPreview);
+            }
+            if let Some(text) = lost {
+                ui.label(text);
+            }
             if let Some(text) = warnings
                 && ui.button(text).clicked()
             {

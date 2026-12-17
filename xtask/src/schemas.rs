@@ -106,6 +106,67 @@ mod tests {
         }
     }
 
+    /// The kinds (values of `_type_`) that the object schemas of `schema` describe, in its order.
+    fn kinds<'a>(schema: &'a Value, found: &mut Vec<&'a str>) {
+        match schema {
+            Value::Object(object) => {
+                if let Some(kind) = schema["properties"]["_type_"]["const"].as_str() {
+                    found.push(kind);
+                }
+                object.values().for_each(|value| kinds(value, found));
+            }
+            Value::Array(values) => values.iter().for_each(|value| kinds(value, found)),
+            _ => {}
+        }
+    }
+
+    /// Scenarios "Un nom par genre" and "Entrées de menu": a kind is the name of a class of the
+    /// model of `app.json`, so that no name may be that of two objects.
+    #[test]
+    fn one_name_per_kind() {
+        let app = schema("app.schema.json");
+        let mut found = Vec::new();
+        kinds(&app, &mut found);
+        for kind in ["ElementLabel", "Menu", "MenuSeparator", "Separator", "View"] {
+            assert!(found.contains(&kind), "{kind}: {found:?}");
+        }
+        let mut sorted = found.clone();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(sorted.len(), found.len(), "a name twice: {found:?}");
+
+        let mut entries = Vec::new();
+        kinds(&app["definitions"]["MenuEntryDef"], &mut entries);
+        assert_eq!(entries, ["Menu", "Item", "MenuSeparator", "Languages"]);
+    }
+
+    /// Scenario "Langues et libellés".
+    #[test]
+    fn languages_and_labels() {
+        let app = schema("app.schema.json");
+        let definitions = &app["definitions"];
+        let language = &definitions["LanguageDef"];
+        assert_eq!(keys(language), ["code"]);
+        assert_eq!(language["required"], serde_json::json!(["code"]));
+        let labels = definitions["LabelItem"]["oneOf"].as_array();
+        let [element, text] = &labels.expect("LabelItem")[..] else {
+            panic!("two variants of LabelItem")
+        };
+        assert_eq!(element["properties"]["_type_"]["const"], "ElementLabel");
+        assert_eq!(keys(element), ["_type_", "element", "class", "texts"]);
+        assert_eq!(text["properties"]["_type_"]["const"], "TextLabel");
+        assert_eq!(keys(text), ["_type_", "key", "texts"]);
+        let required = |object: &Value| {
+            let mut required: Vec<String> =
+                serde_json::from_value(object["required"].clone()).expect("required");
+            required.sort();
+            required
+        };
+        assert_eq!(required(element), ["_type_", "element", "texts"]);
+        assert_eq!(required(text), ["_type_", "key", "texts"]);
+        assert_eq!(required(&definitions["LabelText"]), ["lang", "text"]);
+    }
+
     /// Scenario "Clés du schéma de `app.json`".
     #[test]
     fn keys_of_the_app_schema() {
@@ -130,12 +191,12 @@ mod tests {
             ]
         );
         // Draft 7 puts the definitions under `definitions`.
-        // A source is polymorphic by `_type_`, `File` being its only kind.
+        // A source is polymorphic by `_type_`: `File`, then `ModelImports`.
         let variants = app["definitions"]["SourceDef"]["oneOf"]
             .as_array()
             .expect("SourceDef");
-        let [source] = &variants[..] else {
-            panic!("one kind of source")
+        let [source, imports] = &variants[..] else {
+            panic!("two kinds of source")
         };
         assert_eq!(source["properties"]["_type_"]["const"], "File");
         // Scenario "Clé `readOnly`": optional, a boolean.
@@ -151,6 +212,14 @@ mod tests {
             serde_json::json!(["_type_", "id", "format", "target"])
         );
         assert_eq!(source["additionalProperties"], false);
+        // Scenario "Fichier d'une source des modèles importés" (`app-config`): no `file`.
+        assert_eq!(imports["properties"]["_type_"]["const"], "ModelImports");
+        assert_eq!(keys(imports), ["_type_", "id", "of", "label", "target"]);
+        assert_eq!(
+            imports["required"],
+            serde_json::json!(["_type_", "id", "of", "target"])
+        );
+        assert_eq!(imports["additionalProperties"], false);
         assert_eq!(
             app["definitions"]["SourceFormat"]["enum"],
             serde_json::json!(["json"])
@@ -181,7 +250,7 @@ mod tests {
         let variants = definitions["ActionDef"]["oneOf"]
             .as_array()
             .expect("ActionDef");
-        let [create, delete, sources @ .., save_all, quit] = &variants[..] else {
+        let [create, delete, sources @ .., save_all, quit, toggle_design] = &variants[..] else {
             panic!("the variants of ActionDef")
         };
         // The actions on a source: `id` only is required, `source` is optional.
@@ -245,7 +314,11 @@ mod tests {
             );
         }
         // The actions of the window: `id` only is required.
-        for (action, name) in [(save_all, "SaveAll"), (quit, "Quit")] {
+        for (action, name) in [
+            (save_all, "SaveAll"),
+            (quit, "Quit"),
+            (toggle_design, "ToggleDesign"),
+        ] {
             assert_eq!(action["properties"]["_type_"]["const"], name);
             assert_eq!(keys(action), ["_type_", "id", "label", "shortcut"]);
             assert_eq!(action["required"], serde_json::json!(["_type_", "id"]));
@@ -259,16 +332,27 @@ mod tests {
     fn polymorphic_content_of_the_window() {
         let app = schema("app.schema.json");
         let definitions = &app["definitions"];
+        // Scenario "Modèle et fenêtre facultatifs": an optional object is a choice between its
+        // schema and `null`.
+        let window = &definitions["WindowDef"];
         assert_eq!(
-            definitions["WindowDef"]["properties"]["content"]["$ref"],
+            window["properties"]["content"]["anyOf"][0]["$ref"],
             "#/definitions/Content"
+        );
+        assert!(window["required"].is_null(), "{window}");
+        let model = &definitions["ModelSection"];
+        assert_eq!(keys(model), ["file", "root"]);
+        assert_eq!(model["required"], serde_json::json!(["file"]));
+        assert_eq!(
+            app["required"],
+            serde_json::json!(["formatVersion", "id", "name", "languages", "window"])
         );
         let variants = |name: &str| definitions[name]["oneOf"].as_array().expect(name).clone();
         let [view, split] = &variants("Content")[..] else {
             panic!("two variants of Content")
         };
         assert_eq!(view["properties"]["_type_"]["const"], "View");
-        assert_eq!(keys(view), ["_type_", "id", "widget"]);
+        assert_eq!(keys(view), ["_type_", "id", "weight", "widget"]);
         assert_eq!(view["additionalProperties"], false);
         assert_eq!(
             view["required"],
@@ -279,7 +363,7 @@ mod tests {
         assert_eq!(split["properties"]["_type_"]["const"], "Split");
         assert_eq!(
             keys(split),
-            ["_type_", "id", "direction", "weights", "children"]
+            ["_type_", "id", "weight", "direction", "children"]
         );
         assert_eq!(split["additionalProperties"], false);
         assert_eq!(
@@ -290,7 +374,10 @@ mod tests {
             split["properties"]["children"]["items"]["$ref"],
             "#/definitions/Content"
         );
-        assert_eq!(split["properties"]["weights"]["items"]["type"], "number");
+        for content in [view, split] {
+            let weight = &content["properties"]["weight"]["type"];
+            assert_eq!(*weight, serde_json::json!(["number", "null"]));
+        }
         let consts: Vec<Value> = variants("Widget")
             .iter()
             .map(|w| w["properties"]["_type_"]["const"].clone())
@@ -310,7 +397,7 @@ mod tests {
         let app = schema("app.schema.json");
         let definitions = &app["definitions"];
         let view = &definitions["Content"]["oneOf"][0];
-        assert_eq!(keys(view), ["_type_", "id", "widget"]);
+        assert_eq!(keys(view), ["_type_", "id", "weight", "widget"]);
         let widgets = definitions["Widget"]["oneOf"].as_array().expect("Widget");
         let [table, empty, form, tree] = &widgets[..] else {
             panic!("four variants of Widget")
@@ -337,6 +424,7 @@ mod tests {
             keys(table),
             [
                 "_type_",
+                "document",
                 "data",
                 "send",
                 "receive",
@@ -353,6 +441,7 @@ mod tests {
                 "expandLevels",
                 "send",
                 "receive",
+                "followSelection",
                 "contextMenu",
                 "presentations"
             ]
@@ -371,6 +460,10 @@ mod tests {
             );
         }
         optional_of(&tree["properties"]["expandLevels"], "integer");
+        // Scenario "Clés dans le schéma": the document of a table, the following of the selection
+        // by a tree, and neither in a form.
+        optional_of(&table["properties"]["document"], "string");
+        optional_of(&tree["properties"]["followSelection"], "boolean");
         assert_eq!(
             table["properties"]["toolbar"]["items"]["$ref"],
             "#/definitions/MenuEntryDef"
@@ -492,6 +585,7 @@ mod tests {
             kinds,
             [
                 "Compare",
+                "In",
                 "IsSet",
                 "CompareAttributes",
                 "InstanceOf",
@@ -728,6 +822,7 @@ mod tests {
             names,
             [
                 &serde_json::json!("Compare"),
+                &serde_json::json!("In"),
                 &serde_json::json!("IsSet"),
                 &serde_json::json!("CompareAttributes"),
                 &serde_json::json!("InstanceOf"),
@@ -753,10 +848,19 @@ mod tests {
             .collect();
         assert_eq!(
             ops,
-            ["EQ", "NE", "LT", "LE", "GT", "GE"]
-                .map(serde_json::Value::from)
-                .iter()
-                .collect::<Vec<_>>()
+            [
+                "EQ",
+                "NE",
+                "LT",
+                "LE",
+                "GT",
+                "GE",
+                "CONTAINS",
+                "STARTS_WITH"
+            ]
+            .map(serde_json::Value::from)
+            .iter()
+            .collect::<Vec<_>>()
         );
         assert_eq!(keys(kind("IsSet")), ["_type_", "path"]);
         let compare_attributes = kind("CompareAttributes");
@@ -822,8 +926,12 @@ mod tests {
     #[test]
     fn keys_of_the_model_schema() {
         let model = schema("model.schema.json");
-        assert_eq!(keys(&model), ["formatVersion", "packages"]);
+        assert_eq!(keys(&model), ["formatVersion", "imports", "packages"]);
         assert_eq!(model["required"], serde_json::json!(["formatVersion"]));
+        let import = &model["definitions"]["ImportDef"];
+        assert_eq!(keys(import), ["model"]);
+        assert_eq!(import["required"], serde_json::json!(["model"]));
+        assert_eq!(import["additionalProperties"], false);
     }
 
     /// Scenario "Clé `containment`": an optional boolean of a reference; no `refersTo` key for
@@ -949,11 +1057,16 @@ mod tests {
         let root = repository_root();
         let mut files = Vec::new();
         configuration_files(&root.join("examples"), &mut files);
+        // The files built into Ortelia: the metamodel and the application of design.
+        configuration_files(&root.join("crates/ortelia-model/builtin"), &mut files);
+        configuration_files(&root.join("crates/ortelia-service/builtin"), &mut files);
         for example in [
             "examples/annuaire/app.json",
             "examples/annuaire/annuaire.model.json",
             "examples/reseau-meteo/reseau.model.json",
-            "examples/model-editor/metamodel.model.json",
+            "crates/ortelia-model/builtin/metamodel.model.json",
+            "crates/ortelia-service/builtin/design/app.json",
+            "crates/ortelia-service/builtin/design/editor.model.json",
         ] {
             assert!(files.contains(&root.join(example)), "{example}");
         }

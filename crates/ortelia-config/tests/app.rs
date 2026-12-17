@@ -8,7 +8,7 @@ use ortelia_config::{
     CheckedLabel, CheckedPiece, CheckedTemplate, CheckedTreeChild, CheckedTreeView, CheckedView,
     CheckedWidget, ConfigError, ConfigWarning, Content, Direction, Element, FieldDef, FormWidget,
     ItemDef, MenuEntryDef, PatternError, SetId, Shown, SortOrder, SourceFormat, SplitDef,
-    TableWidget, TreeWidget, ViewDef, Widget,
+    TableDocument, TableWidget, TreeWidget, ViewDef, Widget,
 };
 use ortelia_model::builder::DataPath;
 use ortelia_model::fragment::Shape;
@@ -65,8 +65,8 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.21", "id": "test", "name": "Test", "languages": ["fr"],
-             "model": {{ "files": ["m.model.json"], "root": "{root}" }},
+        r#"{{ "formatVersion": "0.27", "id": "test", "name": "Test", "languages": [{{ "code": "fr" }}],
+             "model": {{ "file": "m.model.json", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
                  "widget": {{ "_type_": "Table", "data": "{data}" }} }} }} }}"#,
@@ -95,14 +95,14 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.21",
+  "formatVersion": "0.27",
   "id": "a",
   "name": "A",
-  "model": { "files": ["m.model.json"], "root": "Racine" },
+  "model": { "file": "m.model.json", "root": "Racine" },
   "sources": [
     { "_type_": "File", "id": "s", "format": "json", "file": "s.json", "target": "/" }
   ],
-  "languages": ["fr"],
+  "languages": [{ "code": "fr" }],
   "window": { "content": { "_type_": "View", "id": "v", "widget": { "_type_": "Table",
                                                       "data": "/annuaire/personnes" } } }
 }"#;
@@ -126,10 +126,11 @@ fn application_of_the_directory() {
             ("personne", "icons/personne.svg")
         ]
     );
-    assert_eq!(app.model.files, ["annuaire.model.json"]);
-    assert_eq!(app.model.root, "Racine");
+    let model = app.model.as_ref().expect("a model");
+    assert_eq!(model.file, "annuaire.model.json");
+    assert_eq!(model.root.as_deref(), Some("Racine"));
     assert_eq!(app.sources.len(), 1);
-    let source = app.sources[0].file_def();
+    let source = app.sources[0].as_file().expect("a file source");
     assert_eq!(
         (
             source.id.as_str(),
@@ -150,7 +151,7 @@ fn application_of_the_directory() {
     let checked = app.check(&model).expect("check");
     let racine = model.class_id("Racine").expect("Racine");
     let annuaire = model.class_id("Annuaire").expect("Annuaire");
-    assert_eq!(checked.root, racine);
+    assert_eq!(checked.root, Some(racine));
     let target = &checked.sources[0].target;
     let personnes = model.class(annuaire).reference("personnes").expect("ref");
     assert_eq!(
@@ -164,7 +165,8 @@ fn application_of_the_directory() {
     assert!(target.shape.many);
     assert_eq!(target.data_path(&model).to_string(), "/annuaire/personnes");
 
-    assert_eq!(app.languages, ["fr", "en"]);
+    let languages: Vec<&str> = app.languages.iter().map(|l| l.code.as_str()).collect();
+    assert_eq!(languages, ["fr", "en"]);
     // `Racine` and `Annuaire` declare their children in a tree, `Personne` its label, its table
     // and its form.
     let classes: Vec<&str> = app.presentations.iter().map(|p| p.class.as_str()).collect();
@@ -183,26 +185,36 @@ fn application_of_the_directory() {
     assert!(person.tree.is_none());
     assert!(person.table.is_some());
     assert!(person.form.is_some());
-    let Content::Split(general) = &app.window.content else {
+    let Some(Content::Split(general)) = &app.window.content else {
         panic!("a split: {:?}", app.window.content)
     };
     assert_eq!(
         (
             general.id.as_str(),
             general.direction,
-            general.weights.as_deref()
+            general
+                .children
+                .iter()
+                .map(Content::weight)
+                .collect::<Vec<_>>()
         ),
-        ("general", Direction::Horizontal, Some(&[20.0, 80.0][..]))
+        (
+            "general",
+            Direction::Horizontal,
+            vec![Some(20.0), Some(80.0)]
+        )
     );
     assert_eq!(
         general.children[0],
         Content::View(ViewDef {
             id: "arbre".into(),
+            weight: Some(20.0),
             widget: Widget::Tree(TreeWidget {
                 data: "/".into(),
                 expand_levels: Some(2),
                 send: Some("personne".into()),
                 receive: vec!["personne".into()],
+                follow_selection: None,
                 context_menu: items(&["ajouter-personne", "supprimer-personne"]),
                 presentations: None
             }),
@@ -212,15 +224,17 @@ fn application_of_the_directory() {
         panic!("a split: {:?}", general.children[1])
     };
     assert_eq!(
-        (split.id.as_str(), split.direction, split.weights.as_deref()),
-        ("principal", Direction::Horizontal, Some(&[65.0, 35.0][..]))
+        (split.id.as_str(), split.direction),
+        ("principal", Direction::Horizontal)
     );
     assert_eq!(
         split.children,
         [
             Content::View(ViewDef {
                 id: "personnes".into(),
+                weight: Some(65.0),
                 widget: Widget::Table(TableWidget {
+                    document: None,
                     data: "/annuaire/personnes".into(),
                     send: Some("personne".into()),
                     receive: vec!["personne".into()],
@@ -231,6 +245,7 @@ fn application_of_the_directory() {
             }),
             Content::View(ViewDef {
                 id: "proprietes".into(),
+                weight: Some(35.0),
                 widget: Widget::Form(FormWidget {
                     class: Some("Personne".into()),
                     receive: vec!["personne".into()],
@@ -242,7 +257,7 @@ fn application_of_the_directory() {
     );
     let personne = model.class_id("Personne").expect("Personne");
     assert_eq!(
-        checked.window.content.views()[2],
+        checked.window.views()[2],
         &CheckedView::Form {
             id: "proprietes".into(),
             class: Some(personne),
@@ -260,7 +275,7 @@ fn application_of_the_directory() {
             receivers: vec!["arbre".into(), "personnes".into(), "proprietes".into()]
         }]
     );
-    let views = checked.window.content.table_views();
+    let views = checked.window.table_views();
     assert_eq!(views.len(), 1);
     assert_eq!(views[0].id, "personnes");
     assert_eq!(views[0].class, personne);
@@ -309,7 +324,7 @@ fn application_of_the_directory() {
 /// `VALID` with `languages` replaced.
 fn with_languages(languages: &str) -> String {
     VALID.replace(
-        r#""languages": ["fr"]"#,
+        r#""languages": [{ "code": "fr" }]"#,
         &format!(r#""languages": {languages}"#),
     )
 }
@@ -331,11 +346,18 @@ fn no_language() {
     assert!(errors[0].to_string().contains("languages"), "{}", errors[0]);
 }
 
+/// A language as a mere text, the former form: refused, with its line.
+#[test]
+fn language_as_a_text() {
+    let error = json_error(&with_languages(r#"["fr", "en"]"#));
+    assert!(error.to_string().contains("line 9"), "{error}");
+}
+
 /// Scenario "Langue en double".
 #[test]
 fn duplicate_language() {
     let errors = check_errors(
-        &AppFile::parse(&with_languages(r#"["fr", "fr"]"#)).expect("parse"),
+        &AppFile::parse(&with_languages(r#"[{ "code": "fr" }, { "code": "fr" }]"#)).expect("parse"),
         &directory_model(),
     );
     assert_eq!(
@@ -348,7 +370,7 @@ fn duplicate_language() {
 /// The languages and the window are required.
 #[test]
 fn languages_and_window_are_required() {
-    let without_languages = VALID.replace(r#""languages": ["fr"],"#, "");
+    let without_languages = VALID.replace(r#""languages": [{ "code": "fr" }],"#, "");
     assert!(parse_error(&without_languages).contains("`languages`"));
     let end = VALID.find(",\n  \"window\"").expect("window");
     let without_window = format!("{}\n}}", &VALID[..end]);
@@ -366,9 +388,9 @@ fn window_of_the_directory() {
         .expect("parse")
         .check(&directory_model())
         .expect("check");
-    assert_eq!(checked.window.title.as_deref(), Some("annuaire.titre"));
+    assert_eq!(checked.window.title.as_deref(), Some("annuaire-titre"));
     assert_eq!(
-        checked.labels.text("fr", "annuaire.titre"),
+        checked.labels.text("fr", "annuaire-titre"),
         Some("Annuaire")
     );
     assert_eq!(
@@ -432,9 +454,11 @@ fn table_view() {
     .expect("parse");
     assert_eq!(
         app.window.content,
-        Content::View(ViewDef {
+        Some(Content::View(ViewDef {
             id: "personnes".into(),
+            weight: None,
             widget: Widget::Table(TableWidget {
+                document: None,
                 data: "/annuaire/personnes".into(),
                 send: None,
                 receive: vec![],
@@ -442,7 +466,7 @@ fn table_view() {
                 context_menu: vec![],
                 presentations: None
             }),
-        })
+        }))
     );
 }
 
@@ -464,14 +488,15 @@ const FORM_CONTENT: &str = r#"{ "_type_": "View", "id": "proprietes",
 /// Scenario "Vue formulaire".
 #[test]
 fn form_view() {
-    let app = with_content(&split("", &[TABLE_CONTENT, FORM_CONTENT]));
-    let Content::Split(split) = &app.window.content else {
+    let app = with_content(&split(&[TABLE_CONTENT, FORM_CONTENT]));
+    let Some(Content::Split(split)) = &app.window.content else {
         panic!("a split")
     };
     assert_eq!(
         split.children[1],
         Content::View(ViewDef {
             id: "proprietes".into(),
+            weight: None,
             widget: Widget::Form(FormWidget {
                 class: Some("Personne".into()),
                 receive: vec![],
@@ -483,7 +508,7 @@ fn form_view() {
     let model = directory_model();
     let checked = app.check(&model).expect("check");
     assert_eq!(
-        checked.window.content.views()[1],
+        checked.window.views()[1],
         &CheckedView::Form {
             id: "proprietes".into(),
             class: Some(model.class_id("Personne").expect("Personne")),
@@ -492,18 +517,18 @@ fn form_view() {
         }
     );
     // A form is not a table view.
-    assert_eq!(checked.window.content.table_views().len(), 1);
+    assert_eq!(checked.window.table_views().len(), 1);
 }
 
 /// Scenario "Formulaire sans classe".
 #[test]
 fn form_without_class() {
     let without_class = FORM_CONTENT.replace(r#", "class": "Personne""#, "");
-    let checked = with_content(&split("", &[TABLE_CONTENT, &without_class]))
+    let checked = with_content(&split(&[TABLE_CONTENT, &without_class]))
         .check(&directory_model())
         .expect("check");
     assert_eq!(
-        checked.window.content.views()[1],
+        checked.window.views()[1],
         &CheckedView::Form {
             id: "proprietes".into(),
             class: None,
@@ -516,10 +541,10 @@ fn form_without_class() {
 /// Scenario "Classe inconnue" (form view); an abstract class is accepted.
 #[test]
 fn form_of_an_unknown_class() {
-    let errors = content_errors(&split(
-        "",
-        &[TABLE_CONTENT, &FORM_CONTENT.replace("Personne", "Persone")],
-    ));
+    let errors = content_errors(&split(&[
+        TABLE_CONTENT,
+        &FORM_CONTENT.replace("Personne", "Persone"),
+    ]));
     assert_eq!(
         errors,
         [ConfigError::UnknownFormClass {
@@ -536,7 +561,7 @@ fn form_of_an_unknown_class() {
         "widget": { "_type_": "Form", "class": "Forme" } }"#;
     let text = with_window(&format!(
         r#"{{ "content": {} }}"#,
-        split("", &[TABLE_CONTENT, abstract_form]).replace("/annuaire/personnes", "/a/items")
+        split(&[TABLE_CONTENT, abstract_form]).replace("/annuaire/personnes", "/a/items")
     ));
     AppFile::parse(&text)
         .expect("parse")
@@ -605,7 +630,7 @@ fn data_of_a_view() {
     let checked = app_with("Racine", "/forme/sommets", &[])
         .check(&compile(SMALL_MODEL))
         .expect("abstract traversed");
-    assert_eq!(checked.window.content.table_views()[0].data.len(), 2);
+    assert_eq!(checked.window.table_views()[0].data.len(), 2);
 }
 
 // --- Splits and empty views ---
@@ -613,11 +638,19 @@ fn data_of_a_view() {
 const EMPTY_CONTENT: &str = r#"{ "_type_": "View", "id": "proprietes",
     "widget": { "_type_": "Empty" } }"#;
 
-/// A split `principal`, horizontal, with the given extra keys (`"weights": [...], `) and
-/// children.
-fn split(extra: &str, children: &[&str]) -> String {
+/// Another empty view.
+const OTHER_CONTENT: &str = r#"{ "_type_": "View", "id": "autre",
+    "widget": { "_type_": "Empty" } }"#;
+
+/// The view or split `content`, with the weight `weight`.
+fn weighted(weight: &str, content: &str) -> String {
+    content.replacen(r#""id":"#, &format!(r#""weight": {weight}, "id":"#), 1)
+}
+
+/// A split `principal`, horizontal, with the given children.
+fn split(children: &[&str]) -> String {
     format!(
-        r#"{{ "_type_": "Split", "id": "principal", "direction": "horizontal", {extra}
+        r#"{{ "_type_": "Split", "id": "principal", "direction": "horizontal",
              "children": [ {} ] }}"#,
         children.join(", ")
     )
@@ -637,41 +670,35 @@ fn content_errors(content: &str) -> Vec<ConfigError> {
 /// Scenario "Split de deux vues".
 #[test]
 fn split_of_two_views() {
-    let app = with_content(&split(
-        r#""weights": [65, 35],"#,
-        &[TABLE_CONTENT, EMPTY_CONTENT],
-    ));
-    let Content::Split(SplitDef {
+    let app = with_content(&split(&[
+        &weighted("65", TABLE_CONTENT),
+        &weighted("35", EMPTY_CONTENT),
+    ]));
+    let Some(Content::Split(SplitDef {
         id,
         direction,
-        weights,
         children,
-    }) = &app.window.content
+        ..
+    })) = &app.window.content
     else {
         panic!("a split")
     };
     assert_eq!(
-        (id.as_str(), *direction, weights.as_deref()),
-        ("principal", Direction::Horizontal, Some(&[65.0, 35.0][..]))
+        (id.as_str(), *direction),
+        ("principal", Direction::Horizontal)
     );
     let ids: Vec<&str> = children.iter().map(Content::id).collect();
     assert_eq!(ids, ["personnes", "proprietes"]);
 
     let checked = app.check(&directory_model()).expect("check");
-    let CheckedContent::Split(checked_split) = &checked.window.content else {
+    let Some(CheckedContent::Split(checked_split)) = &checked.window.content else {
         panic!("a checked split")
     };
     assert_eq!(checked_split.weights, [65.0, 35.0]);
-    let views: Vec<&str> = checked
-        .window
-        .content
-        .views()
-        .iter()
-        .map(|v| v.id())
-        .collect();
+    let views: Vec<&str> = checked.window.views().iter().map(|v| v.id()).collect();
     assert_eq!(views, ["personnes", "proprietes"]);
     assert_eq!(
-        checked.window.content.views()[1],
+        checked.window.views()[1],
         &CheckedView::Empty {
             id: "proprietes".into()
         }
@@ -710,7 +737,7 @@ fn data_beside_a_table() {
         in_widget(EMPTY_CONTENT, data),
         in_widget(FORM_CONTENT, data),
     ] {
-        let message = content_parse_error(&split("", &[TABLE_CONTENT, &content]));
+        let message = content_parse_error(&split(&[TABLE_CONTENT, &content]));
         assert!(message.contains("`data`"), "{message}");
     }
     // As in the format 0.6: the data on the view, beside a table without data.
@@ -723,13 +750,10 @@ fn data_beside_a_table() {
 #[test]
 fn channels_according_to_the_widget() {
     let send = r#""send": "personne""#;
-    let message = content_parse_error(&split("", &[TABLE_CONTENT, &in_widget(FORM_CONTENT, send)]));
+    let message = content_parse_error(&split(&[TABLE_CONTENT, &in_widget(FORM_CONTENT, send)]));
     assert!(message.contains("`send`"), "{message}");
     let receive = r#""receive": ["personne"]"#;
-    let message = content_parse_error(&split(
-        "",
-        &[TABLE_CONTENT, &in_widget(EMPTY_CONTENT, receive)],
-    ));
+    let message = content_parse_error(&split(&[TABLE_CONTENT, &in_widget(EMPTY_CONTENT, receive)]));
     assert!(message.contains("`receive`"), "{message}");
     let message = content_parse_error(&on_view(TABLE_CONTENT, send));
     assert!(message.contains("`send`"), "{message}");
@@ -747,7 +771,7 @@ fn refused_key_reported_in_its_widget() {
         } }"#;
     let text = with_window(&format!(
         r#"{{ "content": {} }}"#,
-        split("", &[TABLE_CONTENT, content])
+        split(&[TABLE_CONTENT, content])
     ));
     let line_of = |needle: &str| {
         let at = text.find(needle).expect(needle);
@@ -766,7 +790,7 @@ fn refused_key_reported_in_its_widget() {
 /// Scenario "Split d'un seul enfant", and a split without children.
 #[test]
 fn split_with_one_child() {
-    let errors = content_errors(&split("", &[TABLE_CONTENT]));
+    let errors = content_errors(&split(&[TABLE_CONTENT]));
     assert_eq!(
         errors,
         [ConfigError::SplitChildren {
@@ -780,7 +804,7 @@ fn split_with_one_child() {
         "{message}"
     );
     assert_eq!(
-        content_errors(&split("", &[])),
+        content_errors(&split(&[])),
         [ConfigError::SplitChildren {
             split: "principal".into(),
             count: 0
@@ -791,84 +815,81 @@ fn split_with_one_child() {
 /// Scenario "Direction inconnue", and a missing direction.
 #[test]
 fn unknown_direction() {
-    let diagonal = split("", &[TABLE_CONTENT, EMPTY_CONTENT]).replace("horizontal", "diagonal");
+    let diagonal = split(&[TABLE_CONTENT, EMPTY_CONTENT]).replace("horizontal", "diagonal");
     let message = parse_error(&with_window(&format!(r#"{{ "content": {diagonal} }}"#)));
     assert!(message.contains("diagonal"), "{message}");
     let missing =
-        split("", &[TABLE_CONTENT, EMPTY_CONTENT]).replace(r#""direction": "horizontal","#, "");
+        split(&[TABLE_CONTENT, EMPTY_CONTENT]).replace(r#""direction": "horizontal","#, "");
     let message = parse_error(&with_window(&format!(r#"{{ "content": {missing} }}"#)));
     assert!(message.contains("`direction`"), "{message}");
 }
 
-/// Scenario "Nombre de poids faux".
-#[test]
-fn wrong_weight_count() {
-    let errors = content_errors(&split(
-        r#""weights": [50, 30, 20],"#,
-        &[TABLE_CONTENT, EMPTY_CONTENT],
-    ));
-    assert_eq!(
-        errors,
-        [ConfigError::SplitWeightCount {
-            split: "principal".into(),
-            children: 2,
-            weights: 3
-        }]
-    );
-    let message = errors[0].to_string();
-    assert!(
-        message.contains("`principal`") && message.contains("`weights`"),
-        "{message}"
-    );
-}
-
-/// Scenario "Poids nul", and a negative weight.
+/// Scenario "Poids nul": the weight of a view, of a split, and a negative weight.
 #[test]
 fn zero_weight() {
-    let errors = content_errors(&split(
-        r#""weights": [100, 0],"#,
-        &[TABLE_CONTENT, EMPTY_CONTENT],
-    ));
-    assert_eq!(
-        errors,
-        [ConfigError::SplitWeightValue {
-            split: "principal".into(),
-            index: 1
-        }]
-    );
-    let message = errors[0].to_string();
-    assert!(
-        message.contains("`principal`") && message.contains("`weights`"),
-        "{message}"
-    );
-    assert_eq!(
-        content_errors(&split(
-            r#""weights": [-1, 2],"#,
-            &[TABLE_CONTENT, EMPTY_CONTENT]
-        )),
-        [ConfigError::SplitWeightValue {
-            split: "principal".into(),
-            index: 0
-        }]
-    );
+    let inner = split(&[EMPTY_CONTENT, TABLE_CONTENT]).replace("principal", "droite");
+    for (wrong, id) in [
+        (weighted("0", TABLE_CONTENT), "personnes"),
+        (weighted("-1", TABLE_CONTENT), "personnes"),
+        (weighted("0", &inner), "droite"),
+    ] {
+        let errors = content_errors(&split(&[&weighted("2", OTHER_CONTENT), &wrong]));
+        assert_eq!(errors, [ConfigError::Weight { id: id.into() }]);
+        let message = errors[0].to_string();
+        assert!(
+            message.contains(&format!("`{id}`")) && message.contains("`weight`"),
+            "{message}"
+        );
+    }
 }
 
-/// Scenario "Poids absents": equal weights.
-#[test]
-fn split_without_weights() {
-    let checked = with_content(&split("", &[TABLE_CONTENT, EMPTY_CONTENT]))
+/// The weights of the children of a split, checked.
+fn checked_weights(children: &[&str]) -> Vec<f64> {
+    let checked = with_content(&split(children))
         .check(&directory_model())
         .expect("check");
-    let CheckedContent::Split(split) = &checked.window.content else {
+    let Some(CheckedContent::Split(split)) = checked.window.content else {
         panic!("a split")
     };
-    assert_eq!(split.weights, [1.0, 1.0]);
+    split.weights
+}
+
+/// Scenarios "Poids absents" (equal weights) and "Poids d'un seul enfant" (a child without
+/// weight gets the mean of the others), and weights whose sum is beyond an `f64`.
+#[test]
+fn missing_weights() {
+    let two = [TABLE_CONTENT, EMPTY_CONTENT];
+    assert_eq!(checked_weights(&two), [1.0, 1.0]);
+    assert_eq!(
+        checked_weights(&[&weighted("60", TABLE_CONTENT), EMPTY_CONTENT]),
+        [60.0, 60.0]
+    );
+    let three = |a: &str, b: &str| {
+        checked_weights(&[
+            &weighted(a, TABLE_CONTENT),
+            EMPTY_CONTENT,
+            &weighted(b, OTHER_CONTENT),
+        ])
+    };
+    assert_eq!(three("50", "20"), [50.0, 35.0, 20.0]);
+    assert_eq!(three("1e308", "1e308")[1], 1e308);
+}
+
+/// A weight of the content of the window has no effect, and the old list is refused.
+#[test]
+fn weight_out_of_a_split() {
+    let app = with_content(&weighted("3", TABLE_CONTENT));
+    app.check(&directory_model()).expect("check");
+    let old = split(&[TABLE_CONTENT, EMPTY_CONTENT])
+        .replace(r#""children""#, r#""weights": [1, 1], "children""#);
+    let message = parse_error(&with_window(&format!(r#"{{ "content": {old} }}"#)));
+    assert!(message.contains("`weights`"), "{message}");
 }
 
 /// Scenario "Deux vues de même identifiant", at two depths.
 #[test]
 fn two_views_with_the_same_identifier() {
-    let errors = content_errors(&split("", &[TABLE_CONTENT, TABLE_CONTENT]));
+    let errors = content_errors(&split(&[TABLE_CONTENT, TABLE_CONTENT]));
     assert_eq!(
         errors,
         [ConfigError::DuplicateContentId {
@@ -880,9 +901,9 @@ fn two_views_with_the_same_identifier() {
         "{}",
         errors[0]
     );
-    let inner = split("", &[EMPTY_CONTENT, TABLE_CONTENT]).replace("principal", "droite");
+    let inner = split(&[EMPTY_CONTENT, TABLE_CONTENT]).replace("principal", "droite");
     assert_eq!(
-        content_errors(&split("", &[TABLE_CONTENT, &inner])),
+        content_errors(&split(&[TABLE_CONTENT, &inner])),
         [ConfigError::DuplicateContentId {
             id: "personnes".into()
         }]
@@ -893,7 +914,7 @@ fn two_views_with_the_same_identifier() {
 #[test]
 fn view_and_split_with_the_same_identifier() {
     let view = TABLE_CONTENT.replace(r#""id": "personnes""#, r#""id": "principal""#);
-    let errors = content_errors(&split("", &[&view, EMPTY_CONTENT]));
+    let errors = content_errors(&split(&[&view, EMPTY_CONTENT]));
     assert_eq!(
         errors,
         [ConfigError::DuplicateContentId {
@@ -915,20 +936,14 @@ fn table_view_in_a_nested_split() {
             .replace(r#""id": "personnes""#, &format!(r#""id": "{id}""#))
             .replace("/annuaire/personnes", data)
     };
-    let inner = split("", &[&wrong("b", "/annuaire/persones"), EMPTY_CONTENT])
+    let inner = split(&[&wrong("b", "/annuaire/persones"), EMPTY_CONTENT])
         .replace("principal", "droite")
         .replace("horizontal", "vertical");
-    let errors = content_errors(&split(
-        r#""weights": [1, 0],"#,
-        &[&wrong("a", "/annuaire"), &inner],
-    ));
+    let errors = content_errors(&split(&[&weighted("0", &wrong("a", "/annuaire")), &inner]));
     assert_eq!(
         errors,
         [
-            ConfigError::SplitWeightValue {
-                split: "principal".into(),
-                index: 1
-            },
+            ConfigError::Weight { id: "a".into() },
             ConfigError::DataNotList {
                 view: "a".into(),
                 segment: "annuaire".into()
@@ -1208,7 +1223,7 @@ fn invalid_patterns() {
 }
 
 /// A model where `Employe` inherits from `Personne`.
-const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
+const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [ { "name": "annuaire", "type": "Annuaire" } ] },
     { "name": "Annuaire", "references": [
         { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },
@@ -1216,177 +1231,20 @@ const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.6", "packages": [ { "name
     { "name": "Employe", "superClass": "Personne",
       "attributes": [ { "name": "matricule", "type": "Int" } ] } ] } ] }"#;
 
-/// `VALID` with the given label groups.
-fn with_labels(labels: &str) -> AppFile {
+/// `VALID` in French and English, with the text of key `key`, given by language.
+fn with_text(key: &str, texts: &[(&str, &str)]) -> AppFile {
+    let texts: Vec<String> = (texts.iter())
+        .map(|(lang, text)| format!(r#"{{ "lang": "{lang}", "text": "{text}" }}"#))
+        .collect();
     let text = VALID.replace(
-        r#""languages": ["fr"]"#,
-        &format!(r#""languages": ["fr", "en"], "labels": {labels}"#),
+        r#""languages": [{ "code": "fr" }]"#,
+        &format!(
+            r#""languages": [{{ "code": "fr" }}, {{ "code": "en" }}], "labels": [
+                {{ "_type_": "TextLabel", "key": "{key}", "texts": [ {} ] }} ]"#,
+            texts.join(", ")
+        ),
     );
     AppFile::parse(&text).unwrap_or_else(|e| panic!("{e}\n{text}"))
-}
-
-/// A group of labels of the language `lang`, with the entries `(key, text)`.
-fn group(lang: &str, entries: &[(&str, &str)]) -> String {
-    let entries: Vec<String> = entries
-        .iter()
-        .map(|(key, text)| format!(r#"{{ "key": "{key}", "text": "{text}" }}"#))
-        .collect();
-    format!(
-        r#"{{ "lang": "{lang}", "entries": [ {} ] }}"#,
-        entries.join(", ")
-    )
-}
-
-/// Scenario "Libellés de l'annuaire" (`labels`).
-#[test]
-fn labels_of_the_directory() {
-    let checked = AppFile::parse(&example("annuaire/app.json"))
-        .expect("parse")
-        .check(&directory_model())
-        .expect("check");
-    assert_eq!(checked.languages, ["fr", "en"]);
-    assert_eq!(checked.labels.text("fr", "Personne.nom"), Some("Nom"));
-    assert_eq!(checked.labels.text("en", "Personne.nom"), Some("Last name"));
-    assert_eq!(checked.labels.text("de", "Personne.nom"), None);
-}
-
-/// Scenario "Libellé d'un littéral" (`labels`): the three forms of keys.
-#[test]
-fn forms_of_the_keys() {
-    let checked = with_labels(&format!(
-        "[ {} ]",
-        group(
-            "fr",
-            &[
-                ("Personne", "Personne"),
-                ("Personne.nom", "Nom"),
-                ("SituationFamiliale.MARIE", "Marié(e)")
-            ]
-        )
-    ))
-    .check(&directory_model())
-    .expect("check");
-    assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
-    assert_eq!(
-        checked.labels.text("fr", "SituationFamiliale.MARIE"),
-        Some("Marié(e)")
-    );
-    // An inherited attribute, under the key of the subclass.
-    let model = compile(INHERITED_MODEL);
-    let checked = with_labels(&format!("[ {} ]", group("fr", &[("Employe.nom", "Nom")])))
-        .check(&model)
-        .expect("check");
-    assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
-}
-
-/// Scenario "Faute de frappe" (`labels`): a warning, not an error; and other keys that name
-/// nothing. A containment reference (`Annuaire.personnes`) names something: the label of its
-/// content field.
-#[test]
-fn key_that_names_nothing() {
-    let checked = with_labels(&format!(
-        "[ {} ]",
-        group(
-            "fr",
-            &[
-                ("Personne.nmo", "Nom"),
-                ("Personn", "x"),
-                ("SituationFamiliale.MARIEE", "x"),
-                ("SituationFamiliale", "x"),
-                ("Annuaire.personnes", "x")
-            ]
-        )
-    ))
-    .check(&directory_model())
-    .expect("opens");
-    let keys: Vec<&str> = checked
-        .warnings
-        .iter()
-        .map(|w| match w {
-            ConfigWarning::UnknownLabelKey { lang, key } => {
-                assert_eq!(lang, "fr");
-                key.as_str()
-            }
-            other => panic!("{other}"),
-        })
-        .collect();
-    assert_eq!(
-        keys,
-        [
-            "Personne.nmo",
-            "Personn",
-            "SituationFamiliale.MARIEE",
-            "SituationFamiliale",
-        ]
-    );
-    let message = checked.warnings[0].to_string();
-    assert!(
-        message.contains("Personne.nmo") && message.contains("fr"),
-        "{message}"
-    );
-}
-
-/// Scenario "Doublon" (`labels`).
-#[test]
-fn duplicate_key() {
-    let errors = check_errors(
-        &with_labels(&format!(
-            "[ {} ]",
-            group("fr", &[("Personne.nom", "Nom"), ("Personne.nom", "Nom 2")])
-        )),
-        &directory_model(),
-    );
-    assert_eq!(
-        errors,
-        [ConfigError::DuplicateLabel {
-            lang: "fr".into(),
-            key: "Personne.nom".into()
-        }]
-    );
-    let message = errors[0].to_string();
-    assert!(
-        message.contains("Personne.nom") && message.contains("fr"),
-        "{message}"
-    );
-    // The same key in two languages is no duplicate.
-    with_labels(&format!(
-        "[ {}, {} ]",
-        group("fr", &[("Personne.nom", "Nom")]),
-        group("en", &[("Personne.nom", "Name")])
-    ))
-    .check(&directory_model())
-    .expect("two languages");
-}
-
-/// Scenarios "Langue absente de la liste" and "Deux groupes pour une langue" (`labels`).
-#[test]
-fn undeclared_language() {
-    let errors = check_errors(
-        &with_labels(&format!("[ {} ]", group("de", &[("Personne.nom", "Name")]))),
-        &directory_model(),
-    );
-    assert_eq!(
-        errors,
-        [ConfigError::UndeclaredLabelLanguage { lang: "de".into() }]
-    );
-    assert!(errors[0].to_string().contains("`de`"));
-    let errors = check_errors(
-        &with_labels(&format!(
-            "[ {}, {} ]",
-            group("fr", &[("Personne.nom", "Nom")]),
-            // The same key: the group alone is reported, not each of its keys again.
-            group(
-                "fr",
-                &[("Personne.nom", "Nom"), ("Personne.prenom", "Prénom")]
-            )
-        )),
-        &directory_model(),
-    );
-    assert_eq!(
-        errors,
-        [ConfigError::DuplicateLabelGroup { lang: "fr".into() }]
-    );
-    assert!(errors[0].to_string().contains("`fr`"));
 }
 
 /// Errors of several sections are all reported.
@@ -1422,6 +1280,17 @@ fn unknown_key() {
     assert!(expected.contains(&"sources".to_owned()), "{expected:?}");
 }
 
+/// Scenario "Liste de fichiers de modèle refusée": `model.files` of format 0.23 is an unknown key.
+#[test]
+fn list_of_model_files_refused() {
+    let text = VALID.replace(r#""file": "m.model.json""#, r#""files": ["m.model.json"]"#);
+    assert_ne!(text, VALID);
+    let JsonErrorKind::UnknownKey { key, .. } = json_error(&text).kind else {
+        panic!("{}", parse_error(&text))
+    };
+    assert_eq!(key, "files");
+}
+
 /// Scenario "Clé obligatoire absente".
 #[test]
 fn missing_key() {
@@ -1455,7 +1324,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.21", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.27", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1468,10 +1337,10 @@ fn malformed_file() {
 #[test]
 fn read_only_source() {
     let app = AppFile::parse(VALID).expect("parse");
-    assert!(!app.sources[0].file_def().read_only);
+    assert!(!app.sources[0].as_file().expect("a file source").read_only);
     let read_only = VALID.replace(r#""target": "/" }"#, r#""target": "/", "readOnly": true }"#);
     let app = AppFile::parse(&read_only).expect("parse");
-    assert!(app.sources[0].file_def().read_only);
+    assert!(app.sources[0].as_file().expect("a file source").read_only);
     let checked = app.check(&directory_model()).expect("check");
     assert!(checked.sources[0].read_only);
 }
@@ -1481,8 +1350,8 @@ fn read_only_source() {
 fn source_without_file() {
     let text = VALID.replace(r#""file": "s.json", "#, "");
     let app = AppFile::parse(&text).expect("parse");
-    assert_eq!(app.sources[0].file_def().file, None);
-    assert_eq!(app.sources[0].file_def().label, None);
+    assert_eq!(app.sources[0].as_file().expect("a file source").file, None);
+    assert_eq!(app.sources[0].as_file().expect("a file source").label, None);
     let checked = app.check(&directory_model()).expect("check");
     assert_eq!(checked.sources[0].file, None);
     assert_eq!(checked.sources[0].label, None);
@@ -1520,16 +1389,16 @@ fn read_only_must_be_a_boolean() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.21\"", "\"0.20\"")).expect_err("0.20");
+    let error = AppFile::parse(&VALID.replace("\"0.27\"", "\"0.26\"")).expect_err("0.26");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.20".into()
+            found: "0.26".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.20`") && message.contains("`0.21`"),
+        message.contains("`0.26`") && message.contains("`0.27`"),
         "{message}"
     );
 }
@@ -1538,7 +1407,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.21\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.27\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,
@@ -1629,7 +1498,7 @@ fn list_traversed() {
 /// A small model: a root with a single reference to an abstract class, and two classes that
 /// each have a reference named `items`.
 const SMALL_MODEL: &str = r#"{
-  "formatVersion": "0.6",
+  "formatVersion": "0.8",
   "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [
       { "name": "forme", "type": "Forme", "upperBound": 1 },
@@ -1896,7 +1765,7 @@ fn form_of_the_directory() {
     let Element::Group(group) = &form.elements[0] else {
         panic!("a group")
     };
-    assert_eq!(group.label.as_deref(), Some("Personne.identite"));
+    assert_eq!(group.label.as_deref(), Some("personne-identite"));
     assert_eq!(group.elements.len(), 3);
     let Element::Field(notes) = &form.elements[7] else {
         panic!("a field")
@@ -1991,7 +1860,7 @@ fn keys_of_a_group_a_separator_and_a_text() {
     let grid = checked_form(
         "",
         r#"{ "_type_": "Group" }, { "_type_": "Separator" },
-           { "_type_": "Text", "label": "Personne.aide" }"#,
+           { "_type_": "Text", "label": "personne-aide" }"#,
     );
     let CheckedElement::Group { grid: inner, .. } = &grid.elements[0] else {
         panic!("a group")
@@ -2000,7 +1869,7 @@ fn keys_of_a_group_a_separator_and_a_text() {
     assert_eq!(
         grid.elements[2],
         CheckedElement::Text {
-            label: "Personne.aide".into(),
+            label: "personne-aide".into(),
             cell: CheckedCell::ONE,
             visible: None
         }
@@ -2356,109 +2225,6 @@ fn errors_of_a_form_are_located() {
     ));
 }
 
-/// `VALID` with the given label groups and presentations.
-fn with_labels_and_presentations(labels: &str, presentations: &str) -> AppFile {
-    let text = VALID.replace(
-        r#""languages": ["fr"]"#,
-        &format!(
-            r#""languages": ["fr", "en"], "labels": {labels}, "presentations": {presentations}"#
-        ),
-    );
-    AppFile::parse(&text).unwrap_or_else(|e| panic!("{e}\n{text}"))
-}
-
-/// The keys of the warnings `UnknownLabelKey`.
-fn unknown_keys(warnings: &[ConfigWarning]) -> Vec<&str> {
-    warnings
-        .iter()
-        .map(|w| match w {
-            ConfigWarning::UnknownLabelKey { key, .. } => key.as_str(),
-            other => panic!("{other}"),
-        })
-        .collect()
-}
-
-/// Scenarios "Clé libre d'un formulaire" and "Clé citée par un formulaire" (`labels`): the
-/// title of a group, a fixed text and the label of a field may be free keys; a free key that
-/// no form cites is still reported.
-#[test]
-fn free_keys_of_a_form() {
-    let labels = format!(
-        "[ {} ]",
-        group(
-            "fr",
-            &[
-                ("Personne.identite", "Identité"),
-                ("Personne.aide", "Aide"),
-                ("Personne.nom_usage", "Nom d'usage"),
-                ("Personne.libre", "x")
-            ]
-        )
-    );
-    let form = person_form(
-        "",
-        r#"{ "_type_": "Group", "label": "Personne.identite", "elements": [
-             { "_type_": "Field", "path": "nom", "label": "Personne.nom_usage" } ] },
-           { "_type_": "Text", "label": "Personne.aide" }"#,
-    );
-    let checked = with_labels_and_presentations(&labels, &form)
-        .check(&directory_model())
-        .expect("check");
-    assert_eq!(unknown_keys(&checked.warnings), ["Personne.libre"]);
-    assert_eq!(
-        checked.labels.text("fr", "Personne.identite"),
-        Some("Identité")
-    );
-
-    // The same key, cited by no form: it names nothing.
-    let labels = format!("[ {} ]", group("fr", &[("Personne.identite", "Identité")]));
-    let checked = with_labels_and_presentations(&labels, &person_form("", FIELD_NOM))
-        .check(&directory_model())
-        .expect("check");
-    assert_eq!(unknown_keys(&checked.warnings), ["Personne.identite"]);
-}
-
-/// The labels of the directory: none names nothing, `Personne.identite` included.
-#[test]
-fn directory_opens_without_label_warning() {
-    let checked = AppFile::parse(&example("annuaire/app.json"))
-        .expect("parse")
-        .check(&directory_model())
-        .expect("check");
-    assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
-    assert_eq!(
-        checked.labels.text("en", "Personne.identite"),
-        Some("Identity")
-    );
-}
-
-/// Scenario "Clé du titre de la fenêtre" (`labels`): the key of the title may be free; the
-/// same key, when the window has no title, names nothing.
-#[test]
-fn free_key_of_the_window_title() {
-    let labels = format!("[ {} ]", group("fr", &[("annuaire.titre", "Annuaire")]));
-    let text = VALID.replace(
-        r#""languages": ["fr"]"#,
-        &format!(r#""languages": ["fr", "en"], "labels": {labels}"#),
-    );
-    let titled = text.replace(
-        r#""window": {"#,
-        r#""window": { "title": "annuaire.titre","#,
-    );
-    let checked = AppFile::parse(&titled)
-        .expect("parse")
-        .check(&directory_model())
-        .expect("check");
-    assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
-    assert_eq!(checked.window.title.as_deref(), Some("annuaire.titre"));
-
-    let checked = AppFile::parse(&text)
-        .expect("parse")
-        .check(&directory_model())
-        .expect("check");
-    assert_eq!(unknown_keys(&checked.warnings), ["annuaire.titre"]);
-}
-
 // --- Channels ---
 
 /// The application `VALID` with the given channels, and whose window has the given content.
@@ -2468,9 +2234,9 @@ fn with_channels(channels: &[&str], content: &str) -> AppFile {
         .map(|id| format!(r#"{{ "id": "{id}" }}"#))
         .collect();
     let text = with_window(&format!(r#"{{ "content": {content} }}"#)).replace(
-        r#""languages": ["fr"],"#,
+        r#""languages": [{ "code": "fr" }],"#,
         &format!(
-            r#""languages": ["fr"], "channels": [ {} ],"#,
+            r#""languages": [{{ "code": "fr" }}], "channels": [ {} ],"#,
             channels.join(", ")
         ),
     );
@@ -2503,13 +2269,10 @@ fn channel_form(id: &str, receive: &[&str]) -> String {
 fn duplicate_channel() {
     let app = with_channels(
         &["personne", "personne", "personne"],
-        &split(
-            "",
-            &[
-                &channel_table("personnes", Some("personne"), &[]),
-                &channel_form("proprietes", &["personne"]),
-            ],
-        ),
+        &split(&[
+            &channel_table("personnes", Some("personne"), &[]),
+            &channel_form("proprietes", &["personne"]),
+        ]),
     );
     let errors = check_errors(&app, &directory_model());
     assert_eq!(
@@ -2530,13 +2293,10 @@ fn duplicate_channel() {
 fn channel_named_like_a_view() {
     let app = with_channels(
         &["personnes"],
-        &split(
-            "",
-            &[
-                &channel_table("personnes", Some("personnes"), &[]),
-                &channel_form("proprietes", &["personnes"]),
-            ],
-        ),
+        &split(&[
+            &channel_table("personnes", Some("personnes"), &[]),
+            &channel_form("proprietes", &["personnes"]),
+        ]),
     );
     let checked = app.check(&directory_model()).expect("check");
     assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
@@ -2547,13 +2307,10 @@ fn channel_named_like_a_view() {
 fn unknown_channel() {
     let app = with_channels(
         &["personne"],
-        &split(
-            "",
-            &[
-                &channel_table("personnes", Some("persone"), &[]),
-                &channel_form("proprietes", &["personne", "personnes"]),
-            ],
-        ),
+        &split(&[
+            &channel_table("personnes", Some("persone"), &[]),
+            &channel_form("proprietes", &["personne", "personnes"]),
+        ]),
     );
     let errors = check_errors(&app, &directory_model());
     assert_eq!(
@@ -2581,13 +2338,10 @@ fn unknown_channel() {
 fn channel_received_twice() {
     let app = with_channels(
         &["personne"],
-        &split(
-            "",
-            &[
-                &channel_table("personnes", Some("personne"), &[]),
-                &channel_form("proprietes", &["personne", "personne", "personne"]),
-            ],
-        ),
+        &split(&[
+            &channel_table("personnes", Some("personne"), &[]),
+            &channel_form("proprietes", &["personne", "personne", "personne"]),
+        ]),
     );
     let errors = check_errors(&app, &directory_model());
     assert_eq!(
@@ -2610,16 +2364,13 @@ fn channel_received_twice() {
 fn channels_read() {
     let app = with_channels(
         &["c1", "c2"],
-        &split(
-            "",
-            &[
-                &channel_table("t", Some("c1"), &["c1", "c2"]),
-                &channel_table("u", Some("c2"), &[]),
-                &channel_table("sans", None, &[]),
-            ],
-        ),
+        &split(&[
+            &channel_table("t", Some("c1"), &["c1", "c2"]),
+            &channel_table("u", Some("c2"), &[]),
+            &channel_table("sans", None, &[]),
+        ]),
     );
-    let Content::Split(split) = &app.window.content else {
+    let Some(Content::Split(split)) = &app.window.content else {
         panic!("a split")
     };
     let Content::View(t) = &split.children[0] else {
@@ -2657,13 +2408,10 @@ fn channels_read() {
 fn unused_channels() {
     let app = with_channels(
         &["personne", "station", "export"],
-        &split(
-            "",
-            &[
-                &channel_table("personnes", Some("export"), &[]),
-                &channel_form("proprietes", &["personne"]),
-            ],
-        ),
+        &split(&[
+            &channel_table("personnes", Some("export"), &[]),
+            &channel_form("proprietes", &["personne"]),
+        ]),
     );
     let checked = app.check(&directory_model()).expect("opens");
     assert_eq!(
@@ -2691,7 +2439,7 @@ fn tree_content(keys: &str) -> String {
 
 /// The first tree view of a checked application.
 fn checked_tree(checked: &CheckedApp) -> &CheckedTreeView {
-    checked.window.content.tree_views()[0]
+    checked.window.tree_views()[0]
 }
 
 /// A split of the given identifier, vertical, with the given children.
@@ -2707,7 +2455,7 @@ fn split_with_id(id: &str, children: &[&str]) -> String {
 #[test]
 fn tree_view() {
     let app = with_content(&tree_content(r#", "data": "/", "expandLevels": 2"#));
-    let Content::View(view) = &app.window.content else {
+    let Some(Content::View(view)) = &app.window.content else {
         panic!("a view")
     };
     assert_eq!(
@@ -2717,6 +2465,7 @@ fn tree_view() {
             expand_levels: Some(2),
             send: None,
             receive: vec![],
+            follow_selection: None,
             context_menu: vec![],
             presentations: None
         })
@@ -2724,12 +2473,13 @@ fn tree_view() {
     let model = directory_model();
     let checked = app.check(&model).expect("check");
     assert_eq!(
-        checked.window.content.views()[0],
+        checked.window.views()[0],
         &CheckedView::Tree(CheckedTreeView {
             id: "arbre".into(),
             data: vec![],
             class: model.class_id("Racine").expect("Racine"),
             expand_levels: 2,
+            follow_selection: None,
             context_menu: vec![],
             set: SetId::DEFAULT
         })
@@ -2784,7 +2534,7 @@ fn start_of_a_tree() {
 #[test]
 fn wrong_start_of_a_tree() {
     let list = tree_content(r#", "data": "/annuaire/personnes""#);
-    let errors = content_errors(&split("", &[TABLE_CONTENT, &list]));
+    let errors = content_errors(&split(&[TABLE_CONTENT, &list]));
     assert_eq!(
         errors,
         [ConfigError::TreeDataList {
@@ -2798,13 +2548,10 @@ fn wrong_start_of_a_tree() {
         "{message}"
     );
     let unknown = tree_content(r#", "data": "/anuaire""#);
-    let nested = split(
-        "",
-        &[
-            TABLE_CONTENT,
-            &split_with_id("droite", &[EMPTY_CONTENT, &unknown]),
-        ],
-    );
+    let nested = split(&[
+        TABLE_CONTENT,
+        &split_with_id("droite", &[EMPTY_CONTENT, &unknown]),
+    ]);
     let errors = content_errors(&nested);
     assert!(
         matches!(&errors[..], [ConfigError::UnknownDataSegment { view, segment, .. }]
@@ -3064,7 +2811,7 @@ fn wrong_label() {
 /// Scenarios "Libellé sans attribut" and "Attribut et gabarit à la fois".
 #[test]
 fn label_without_attribute() {
-    for label in ["{}", r#"{ "path": "nom", "text": "libelle.personne" }"#] {
+    for label in ["{}", r#"{ "path": "nom", "text": "libelle-personne" }"#] {
         let errors = presentation_errors(&format!(
             r#"[ {{ "class": "Personne", "label": {label} }} ]"#
         ));
@@ -3086,19 +2833,15 @@ fn label_without_attribute() {
 }
 
 /// `VALID` in French and English, whose presentation of `Personne` has the label template
-/// `libelle.personne`, of text `fr` in French and `en` in English (`None`: no text).
+/// `libelle-personne`, of text `fr` in French and `en` in English (`None`: no text).
 fn with_template(fr: Option<&str>, en: Option<&str>) -> AppFile {
-    let group_of = |lang: &str, text: Option<&str>| match text {
-        Some(text) => group(lang, &[("libelle.personne", text)]),
-        None => group(lang, &[]),
-    };
-    let mut app = with_labels(&format!(
-        "[ {}, {} ]",
-        group_of("fr", fr),
-        group_of("en", en)
-    ));
+    let texts: Vec<(&str, &str)> = [("fr", fr), ("en", en)]
+        .into_iter()
+        .filter_map(|(lang, text)| Some((lang, text?)))
+        .collect();
+    let mut app = with_text("libelle-personne", &texts);
     app.presentations = with_presentations(
-        r#"[ { "class": "Personne", "label": { "text": "libelle.personne" } } ]"#,
+        r#"[ { "class": "Personne", "label": { "text": "libelle-personne" } } ]"#,
     )
     .presentations;
     app
@@ -3128,7 +2871,7 @@ fn valid_template() {
     assert_eq!(
         checked.presentations()[&personne].label,
         Some(CheckedLabel::Template(CheckedTemplate {
-            key: "libelle.personne".into(),
+            key: "libelle-personne".into(),
             by_language: vec![Some(expected.clone()), Some(expected)],
         }))
     );
@@ -3150,13 +2893,13 @@ fn unknown_attribute_in_a_language() {
         errors,
         [ConfigError::UnknownTemplateAttribute {
             class: "Personne".into(),
-            key: "libelle.personne".into(),
+            key: "libelle-personne".into(),
             lang: "en".into(),
             path: "first".into(),
         }]
     );
     let message = errors[0].to_string();
-    for cited in ["`Personne`", "`libelle.personne`", "(en)", "`first`"] {
+    for cited in ["`Personne`", "`libelle-personne`", "(en)", "`first`"] {
         assert!(message.contains(cited), "{message}");
     }
 }
@@ -3169,7 +2912,7 @@ fn boolean_attribute_in_a_template() {
         errors,
         [ConfigError::BooleanTemplateAttribute {
             class: "Personne".into(),
-            key: "libelle.personne".into(),
+            key: "libelle-personne".into(),
             lang: "fr".into(),
             path: "contact_autorise".into(),
         }]
@@ -3177,7 +2920,7 @@ fn boolean_attribute_in_a_template() {
     let message = errors[0].to_string();
     for cited in [
         "`Personne`",
-        "`libelle.personne`",
+        "`libelle-personne`",
         "(fr)",
         "`contact_autorise`",
     ] {
@@ -3193,13 +2936,13 @@ fn braces_of_a_template() {
         errors,
         [ConfigError::InvalidTemplate {
             class: "Personne".into(),
-            key: "libelle.personne".into(),
+            key: "libelle-personne".into(),
             lang: "fr".into(),
             text: "{nom".into(),
         }]
     );
     let message = errors[0].to_string();
-    for cited in ["`Personne`", "`libelle.personne`", "(fr)", "`{nom`"] {
+    for cited in ["`Personne`", "`libelle-personne`", "(fr)", "`{nom`"] {
         assert!(message.contains(cited), "{message}");
     }
     // Each language is checked: both errors are reported.
@@ -3320,10 +3063,10 @@ fn section_declared_by_no_class() {
 fn banner_of_a_form() {
     let model = directory_model();
     let form = |content: &str| {
-        let checked = with_content(&split("", &[TABLE_CONTENT, content]))
+        let checked = with_content(&split(&[TABLE_CONTENT, content]))
             .check(&model)
             .expect("check");
-        match checked.window.content.views()[1] {
+        match checked.window.views()[1] {
             CheckedView::Form { banner, .. } => *banner,
             other => panic!("{other:?}"),
         }
@@ -3340,20 +3083,14 @@ fn banner_of_a_form() {
 /// Scenario "Clé citée par une source" (`labels`): the label of a source is a key used.
 #[test]
 fn key_cited_by_a_source() {
-    let mut app = with_labels(&format!(
-        "[ {}, {} ]",
-        group("fr", &[("source.s", "Personnes")]),
-        group("en", &[("source.s", "Persons")])
-    ));
-    let ortelia_config::SourceDef::File(file) = &mut app.sources[0];
-    file.label = Some("source.s".to_owned());
+    let mut app = with_text("source-s", &[("fr", "Personnes"), ("en", "Persons")]);
+    let ortelia_config::SourceDef::File(file) = &mut app.sources[0] else {
+        panic!("a file source")
+    };
+    file.label = Some("source-s".to_owned());
     let checked = app.check(&directory_model()).expect("check");
-    assert!(
-        unknown_keys(&checked.warnings).is_empty(),
-        "{:?}",
-        checked.warnings
-    );
-    assert_eq!(checked.sources[0].label.as_deref(), Some("source.s"));
+    assert_eq!(checked.warnings, []);
+    assert_eq!(checked.sources[0].label.as_deref(), Some("source-s"));
 }
 
 // --- Visibility of the elements of a form ---
@@ -3506,4 +3243,211 @@ fn widget_of_a_content_is_refused() {
     for part in ["Annuaire", "form.elements[0]", "personnes"] {
         assert!(message.contains(part), "{part}: {message}");
     }
+}
+
+// --- Document of a table, and following the selection in a tree ---
+
+/// The table `problemes` of the document of the problems, with the given extra keys.
+fn problems_table(keys: &str) -> String {
+    format!(
+        r#"{{ "_type_": "View", "id": "problemes", "widget": {{ "_type_": "Table",
+             "document": "ortelia:problems", "data": "/problems"{keys} }} }}"#
+    )
+}
+
+/// Scenario "Table des problèmes": the class shown is `Problem` of the model of the problems.
+#[test]
+fn table_of_the_problems() {
+    let checked = with_content(&split(&[TABLE_CONTENT, &problems_table("")]))
+        .check(&directory_model())
+        .expect("check");
+    let table = checked.window.table_views()[1];
+    let problems = ortelia_model::metamodel::builtin::problems_model();
+    assert_eq!(table.id, "problemes");
+    assert_eq!(table.document, TableDocument::Problems);
+    assert_eq!(problems.class(table.class).name(), "Problem");
+    // The table of the persons shows the document of the application.
+    assert_eq!(checked.window.table_views()[0].document, TableDocument::App);
+}
+
+/// Scenario "Classe de même nom dans l'application" (problems-view): a class `Problem` of the
+/// application does not hide that of the document of the problems.
+#[test]
+fn class_problem_of_the_application() {
+    let model = compile(
+        r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
+            { "name": "Racine", "references": [
+                { "name": "annuaire", "type": "Problem" } ] },
+            { "name": "Problem", "references": [
+                { "name": "personnes", "type": "Problem", "upperBound": -1 } ] } ] } ] }"#,
+    );
+    let checked = with_content(&split(&[TABLE_CONTENT, &problems_table("")]))
+        .check(&model)
+        .expect("check");
+    let views = checked.window.table_views();
+    assert_eq!(views[0].class, model.class_id("Problem").expect("Problem"));
+    let problems = ortelia_model::metamodel::builtin::problems_model();
+    assert_eq!(
+        views[1].class,
+        problems.class_id("Problem").expect("Problem")
+    );
+    assert_eq!(problems.class(views[1].class).attributes().len(), 5);
+}
+
+/// Scenario "Document inconnu".
+#[test]
+fn unknown_document() {
+    let content = problems_table("").replace("ortelia:problems", "ortelia:sources");
+    let errors = content_errors(&content);
+    assert_eq!(
+        errors,
+        [ConfigError::UnknownDocument {
+            view: "problemes".into(),
+            document: "ortelia:sources".into()
+        }]
+    );
+    let message = errors[0].to_string();
+    assert!(
+        message.contains("problemes") && message.contains("ortelia:sources"),
+        "{message}"
+    );
+}
+
+/// Scenario "Chemin hors du document des problèmes".
+#[test]
+fn data_outside_the_document_of_the_problems() {
+    let content = problems_table("").replace("\"/problems\"", "\"/annuaire/personnes\"");
+    let errors = content_errors(&content);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    let message = errors[0].to_string();
+    assert!(
+        message.contains("problemes") && message.contains("annuaire"),
+        "{message}"
+    );
+}
+
+/// Scenario "Arbre d'un autre document", and the other widgets and the view.
+#[test]
+fn document_only_on_a_table() {
+    let document = r#""document": "ortelia:problems""#;
+    for content in [
+        in_widget(&tree_content(r#", "data": "/""#), document),
+        in_widget(FORM_CONTENT, document),
+        in_widget(EMPTY_CONTENT, document),
+        on_view(TABLE_CONTENT, document),
+    ] {
+        let message = content_parse_error(&content);
+        assert!(message.contains("`document`"), "{message}");
+    }
+}
+
+/// Scenarios "Table des problèmes qui reçoit" and "Bandeau d'une table des problèmes", and the
+/// context menu and the set of presentations.
+#[test]
+fn keys_refused_on_a_table_of_the_problems() {
+    let check = |keys: &str, key: &str| {
+        let app = with_channels(&["selection"], &problems_table(keys));
+        let errors = check_errors(&app, &directory_model());
+        let expected = ConfigError::ProblemsTableKey {
+            view: "problemes".into(),
+            key: key.into(),
+        };
+        assert!(errors.contains(&expected), "{key}: {errors:?}");
+        let message = expected.to_string();
+        assert!(
+            message.contains("problemes") && message.contains(key),
+            "{message}"
+        );
+    };
+    check(r#", "receive": ["selection"]"#, "receive");
+    let item = r#"[ { "_type_": "Item", "action": "a" } ]"#;
+    check(&format!(r#", "toolbar": {item}"#), "toolbar");
+    check(&format!(r#", "contextMenu": {item}"#), "contextMenu");
+    check(r#", "presentations": "choix""#, "presentations");
+}
+
+/// Scenario "Table des problèmes qui envoie".
+#[test]
+fn table_of_the_problems_that_sends() {
+    let checked = with_channels(
+        &["selection"],
+        &split(&[
+            &problems_table(r#", "send": "selection""#),
+            &channel_form("proprietes", &["selection"]),
+        ]),
+    )
+    .check(&directory_model())
+    .expect("check");
+    assert_eq!(
+        checked.channels,
+        [CheckedChannel {
+            id: "selection".into(),
+            senders: vec!["problemes".into()],
+            receivers: vec!["proprietes".into()],
+        }]
+    );
+}
+
+/// Scenario "Arbre qui suit la sélection".
+#[test]
+fn tree_that_follows_the_selection() {
+    let tree = tree_content(r#", "data": "/", "receive": ["selection"], "followSelection": true"#);
+    let app = with_channels(
+        &["selection"],
+        &split(&[&tree, &channel_table("personnes", Some("selection"), &[])]),
+    );
+    let Some(Content::Split(split)) = &app.window.content else {
+        panic!("a split")
+    };
+    let Content::View(view) = &split.children[0] else {
+        panic!("a view")
+    };
+    let Widget::Tree(widget) = &view.widget else {
+        panic!("a tree")
+    };
+    assert_eq!(widget.follow_selection, Some(true));
+    let checked = app.check(&directory_model()).expect("check");
+    assert_eq!(checked_tree(&checked).follow_selection, Some(true));
+}
+
+/// Scenario "Suivi sans canal reçu".
+#[test]
+fn follow_without_a_channel_received() {
+    let errors = content_errors(&tree_content(r#", "data": "/", "followSelection": true"#));
+    assert_eq!(
+        errors,
+        [ConfigError::FollowWithoutReceive {
+            view: "arbre".into()
+        }]
+    );
+    let message = errors[0].to_string();
+    assert!(
+        message.contains("arbre") && message.contains("followSelection"),
+        "{message}"
+    );
+}
+
+/// Scenario "Suivi sur une table", and on a form, an empty view and the view.
+#[test]
+fn follow_only_on_a_tree() {
+    let follow = r#""followSelection": true"#;
+    for content in [
+        in_widget(TABLE_CONTENT, follow),
+        in_widget(FORM_CONTENT, follow),
+        in_widget(EMPTY_CONTENT, follow),
+        on_view(&tree_content(r#", "data": "/""#), follow),
+    ] {
+        let message = content_parse_error(&content);
+        assert!(message.contains("`followSelection`"), "{message}");
+    }
+}
+
+/// Scenario "Arbre sans la clé".
+#[test]
+fn tree_of_the_directory_without_follow() {
+    let checked = AppFile::parse(&example("annuaire/app.json"))
+        .expect("parse")
+        .check(&directory_model())
+        .expect("check");
+    assert_eq!(checked_tree(&checked).follow_selection, None);
 }

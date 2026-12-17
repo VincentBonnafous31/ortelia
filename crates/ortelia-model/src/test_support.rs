@@ -3,8 +3,10 @@
 use std::sync::Arc;
 
 use crate::document::Document;
+use crate::elements::{Element, ModelElements};
 use crate::metamodel::{AttrId, ClassId, Model, ModelFile, RefId};
 use crate::store::{ObjectId, Position, Store};
+use crate::validation::Feature;
 use crate::value::Value;
 
 /// The compiled test model of the weather network.
@@ -17,9 +19,10 @@ pub fn directory_model() -> Arc<Model> {
     example_model("annuaire/annuaire.model.json")
 }
 
-/// The compiled metamodel, described with itself.
+/// The compiled metamodel, described with itself: the one built into Ortelia, whose classes
+/// [`Model::metamodel_class`] finds.
 pub fn metamodel_model() -> Arc<Model> {
-    example_model("model-editor/metamodel.model.json")
+    Arc::new(Model::load_texts("ortelia:metamodel", &[]).expect("metamodel"))
 }
 
 /// A small model with non-containment references: a `Root` contains `Type`s (abstract, of
@@ -27,7 +30,7 @@ pub fn metamodel_model() -> Arc<Model> {
 /// designates its `type`, a list of types it `uses`, and the `next` item (identifier `code`); it
 /// contains its `children` items.
 pub fn links_model() -> Arc<Model> {
-    let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p",
+    let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p",
         "classes": [
             { "name": "Root", "references": [
                 { "name": "types", "type": "Type", "upperBound": -1 },
@@ -44,6 +47,47 @@ pub fn links_model() -> Arc<Model> {
                 { "name": "next", "type": "Item", "containment": false },
                 { "name": "children", "type": "Item", "upperBound": -1 } ] } ] } ] }"#;
     Arc::new(Model::compile(&[ModelFile::parse(text).expect("parse")]).expect("compile"))
+}
+
+/// The model of one package `p` whose declarations are `content` (`"classes": [ … ]`).
+pub fn compiled(content: &str) -> Arc<Model> {
+    let text =
+        format!(r#"{{ "formatVersion": "0.8", "packages": [ {{ "name": "p", {content} }} ] }}"#);
+    Arc::new(Model::compile(&[ModelFile::parse(&text).expect("parse")]).expect("compile"))
+}
+
+/// The elements of `model` declared by objects: each one is given by its name (`Classe`,
+/// `Classe.propriete`, `Enum`, `Enum.LITTERAL`) and the number of its object, the same number
+/// for the same object of the editor.
+pub fn declared(model: &Arc<Model>, elements: &[(&str, usize)]) -> ModelElements {
+    let mut store = Store::new(model.clone());
+    let objects: Vec<ObjectId> = (0..50).map(|_| store.dead_id()).collect();
+    let mut declared = ModelElements::default();
+    for &(name, object) in elements {
+        let object = objects[object];
+        let (owner, member) = match name.split_once('.') {
+            Some((owner, member)) => (owner, Some(member)),
+            None => (name, None),
+        };
+        let element = if let Some(id) = model.enum_id(owner) {
+            match member {
+                None => Element::Enum(id),
+                Some(member) => {
+                    let literal = model.enum_type(id).literal(member).expect("literal");
+                    Element::Literal(id, literal)
+                }
+            }
+        } else {
+            let class = model.class_id(owner).expect("class");
+            match member.map(|member| model.class(class).feature(member).expect("feature")) {
+                None => Element::Class(class),
+                Some(Feature::Attribute(id)) => Element::Attribute(id),
+                Some(Feature::Reference(id)) => Element::Reference(id),
+            }
+        };
+        declared.insert(element, object);
+    }
+    declared
 }
 
 fn example_model(path: &str) -> Arc<Model> {

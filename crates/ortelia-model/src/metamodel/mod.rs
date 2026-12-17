@@ -9,21 +9,30 @@
 //!   anything up by name;
 //! - a subclass test takes constant time (single inheritance, see [`Model::is_subclass_of`]).
 
+pub mod builtin;
 mod compile;
 pub mod file;
+mod load;
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use crate::condition::{CheckedCondition, ConditionError};
-use crate::json_error::{JsonError, declared_format_version};
+use crate::json_error::JsonError;
 use crate::message::{ToUserMessage, UserMessage};
+use crate::naming::{NameIndex, join};
 use crate::validation::Feature;
 use crate::value::OwnedValue;
 use file::Severity;
 
+pub use builtin::BuiltinModel;
+pub(crate) use compile::{
+    CompileError, DeclPath, FeatureList, FileInfo, Site, compile, location_steps,
+};
 pub use file::ModelFile;
+pub use load::{GraphFile, ImportGraph, ImportOutcome, ReadError, ReadFile, Reader};
 
 /// Identifier of a class in a compiled [`Model`].
 ///
@@ -470,12 +479,21 @@ impl Constraint {
     }
 }
 
-/// A compiled model. Immutable once compiled: it is shared with `Arc<Model>`.
-#[derive(Debug, Clone)]
+/// A compiled model. Immutable once compiled: it is shared with `Arc<Model>`. The default value is
+/// the empty model.
+#[derive(Debug, Clone, Default)]
 pub struct Model {
     classes: Vec<Class>,
     enums: Vec<EnumType>,
-    class_by_name: HashMap<String, ClassId>,
+    /// The classes by their full names and the suffixes of them (see [`crate::naming`]).
+    class_names: NameIndex<'static, ClassId>,
+    /// Indexed by [`ClassId`]: the full name of each class, in segments (its packages, then its
+    /// name).
+    class_full_names: Vec<Box<[String]>>,
+    /// The enums by their full names and the suffixes of them.
+    enum_names: NameIndex<'static, EnumId>,
+    /// Indexed like the enums: the full name of each one, in segments.
+    enum_full_names: Vec<Box<[String]>>,
     /// The constraints of all the classes, in the order of the classes, then of their
     /// declaration.
     constraints: Vec<Constraint>,
@@ -492,41 +510,50 @@ pub struct Model {
     /// inherited attribute is copied into the layout of each subclass, with the same identifier,
     /// so one entry serves them all (like a `HashMap<Integer, Object>` in Java).
     defaults: HashMap<AttrId, OwnedValue>,
+    /// Indexed by [`ClassId`]: `true` for a class of the metamodel built into Ortelia.
+    builtin: Vec<bool>,
+    /// What the walk of the analysis needs of this model, computed at its first use (see
+    /// [`crate::analysis::models_of`]): like a lazily initialised field in Java.
+    model_walk: OnceLock<crate::analysis::ModelWalk>,
 }
 
 impl Model {
-    /// Reads and compiles the model described by one or more model files, each with its name.
-    /// An error names the file in cause: the file being read, or the one that declares the
-    /// class, enum or data type in cause.
-    pub fn load(files: &[NamedModelFile]) -> Result<Model, ModelLoadError> {
-        let mut parsed = Vec::with_capacity(files.len());
-        for file in files {
-            let located = |kind| ModelLoadError {
-                file: Some(file.name.clone()),
-                kind,
-            };
-            // The version first: a file of another format is refused for its version. A file
-            // whose version cannot be read fails the reading below.
-            if let Some(found) = declared_format_version(&file.text)
-                && found != MODEL_FORMAT_VERSION
-            {
-                return Err(located(ModelLoadErrorKind::Version { found }));
-            }
-            let model_file = ModelFile::parse(&file.text).map_err(|error| {
-                located(ModelLoadErrorKind::Syntax(JsonError::from_serde(&error)))
-            })?;
-            parsed.push(model_file);
+    /// Compiles the model described by one or more model files already read, without checking
+    /// their version. For tests and tools; an application reads its model with
+    /// [`Model::load_from`].
+    /// The compilation goes on after an error: every error, in the order of the passes.
+    pub fn compile(files: &[ModelFile]) -> Result<Model, Vec<ModelError>> {
+        let compiled = compile::compile(files, &[]);
+        if compiled.errors.is_empty() {
+            Ok(compiled.model)
+        } else {
+            Err(compiled
+                .errors
+                .into_iter()
+                .map(|error| error.error)
+                .collect())
         }
-        compile::compile(&parsed).map_err(|located| ModelLoadError {
-            file: located.file.map(|index| files[index].name.clone()),
-            kind: ModelLoadErrorKind::Compile(located.error),
-        })
     }
 
-    /// Compiles the model described by one or more model files already read, without checking
-    /// their version. For tests and tools; an application reads its model with [`Model::load`].
-    pub fn compile(files: &[ModelFile]) -> Result<Model, ModelError> {
-        compile::compile(files).map_err(|located| located.error)
+    /// The model of an application that declares none: no class, no type.
+    pub fn empty() -> Model {
+        compile::compile(&[], &[]).model
+    }
+
+    /// What the walk of the analysis needs of this model: computed once, at its first use.
+    pub(crate) fn model_walk(&self) -> &crate::analysis::ModelWalk {
+        self.model_walk
+            .get_or_init(|| crate::analysis::ModelWalk::of(self))
+    }
+
+    /// Finds a class of the metamodel built into Ortelia by its name: never a class of another
+    /// file, even of the same name. The class `Model` of an application whose model cites
+    /// `ortelia:metamodel` is the one the models of Ortelia are objects of.
+    pub fn metamodel_class(&self, name: &str) -> Option<ClassId> {
+        self.classes
+            .iter()
+            .find(|class| self.builtin[class.id.index()] && class.name == name)
+            .map(|class| class.id)
     }
 
     /// `true` if some class has a non-containment reference: otherwise, nothing has to be
@@ -540,9 +567,36 @@ impl Model {
         self.designable[class.index()]
     }
 
-    /// Finds a class by its name.
+    /// Finds a class by its name, resolved by the rule of qualified names (see
+    /// [`crate::naming`]): its full name (`annuaire.Personne`), or a suffix of it that fits no
+    /// other class (`Personne`).
+    pub fn find_class(&self, name: &str) -> Result<ClassId, NameError> {
+        self.class_names.find(name, |id| self.full_name(id))
+    }
+
+    /// Finds a class by its name, as [`Model::find_class`]: `None` for an unknown or ambiguous
+    /// name.
     pub fn class_id(&self, name: &str) -> Option<ClassId> {
-        self.class_by_name.get(name).copied()
+        self.find_class(name).ok()
+    }
+
+    /// The full name of a class: the names of its packages, then its own (`annuaire.Personne`).
+    pub fn full_name(&self, class: ClassId) -> String {
+        join(&self.class_full_names[class.index()])
+    }
+
+    /// The full name of a class, in segments.
+    pub(crate) fn class_segments(&self, class: ClassId) -> Vec<&str> {
+        let segments = &self.class_full_names[class.index()];
+        segments.iter().map(String::as_str).collect()
+    }
+
+    /// The name that designates a class among the classes of the model, as a file writes it: the
+    /// shortest suffix of its full name that fits no other class (`Personne`, or
+    /// `rh.Personne` when another package has a class `Personne`).
+    pub fn class_name(&self, class: ClassId) -> Cow<'_, str> {
+        self.class_names
+            .written(&self.class_full_names[class.index()], class)
     }
 
     pub fn class(&self, id: ClassId) -> &Class {
@@ -584,14 +638,46 @@ impl Model {
             })
     }
 
+    /// Every enum of the model, with its identifier, in the order of their declarations.
+    pub fn enums(&self) -> impl ExactSizeIterator<Item = (EnumId, &EnumType)> + '_ {
+        (self.enums.iter().enumerate()).map(|(index, e)| {
+            let id = u16::try_from(index).expect("the compilation refuses more enums");
+            (EnumId(id), e)
+        })
+    }
+
     pub fn enum_type(&self, id: EnumId) -> &EnumType {
         &self.enums[usize::from(id.0)]
     }
 
-    /// Finds an enum by its name. A linear search: for checks done once, at the opening.
+    /// Finds an enum by its name, resolved by the rule of qualified names among the enums, as
+    /// [`Model::find_class`] among the classes.
+    pub fn find_enum(&self, name: &str) -> Result<EnumId, NameError> {
+        self.enum_names.find(name, |id| self.enum_full_name(id))
+    }
+
+    /// Finds an enum by its name, as [`Model::find_enum`]: `None` for an unknown or ambiguous
+    /// name.
     pub fn enum_id(&self, name: &str) -> Option<EnumId> {
-        let index = self.enums.iter().position(|e| e.name == name)?;
-        Some(EnumId(u16::try_from(index).ok()?))
+        self.find_enum(name).ok()
+    }
+
+    /// The full name of an enum: the names of its packages, then its own.
+    pub fn enum_full_name(&self, id: EnumId) -> String {
+        join(&self.enum_full_names[usize::from(id.0)])
+    }
+
+    /// The full name of an enum, in segments.
+    pub(crate) fn enum_segments(&self, id: EnumId) -> Vec<&str> {
+        let segments = &self.enum_full_names[usize::from(id.0)];
+        segments.iter().map(String::as_str).collect()
+    }
+
+    /// The name that designates an enum among the enums of the model: the shortest suffix of its
+    /// full name that fits no other enum.
+    pub fn enum_name(&self, id: EnumId) -> Cow<'_, str> {
+        self.enum_names
+            .written(&self.enum_full_names[usize::from(id.0)], id)
     }
 
     pub fn attribute(&self, id: AttrId) -> &Attribute {
@@ -625,14 +711,24 @@ impl Model {
     }
 }
 
-/// The version of the model file format that this code reads.
-pub const MODEL_FORMAT_VERSION: &str = "0.6";
+/// Why a name designates no class or no enum of a model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NameError {
+    /// No class (or enum) has this name.
+    Unknown,
+    /// Several do: their full names, sorted.
+    Ambiguous(Vec<String>),
+}
 
-/// The text of a model file, with the name that errors give it (usually its path).
-#[derive(Debug, Clone)]
-pub struct NamedModelFile {
-    pub name: String,
-    pub text: String,
+/// The version of the model file format that this code reads.
+pub const MODEL_FORMAT_VERSION: &str = "0.8";
+
+/// `true` if `packages` or a package nested in them is named like the package reserved to the
+/// metamodel built into Ortelia.
+fn declares_reserved_package(packages: &[file::PackageDef]) -> bool {
+    packages.iter().any(|package| {
+        package.name == builtin::RESERVED_PACKAGE || declares_reserved_package(&package.packages)
+    })
 }
 
 /// An error that prevents a model from loading, with the file in cause.
@@ -652,6 +748,24 @@ pub enum ModelLoadErrorKind {
     Version { found: String },
     /// The model does not compile.
     Compile(ModelError),
+    /// An import, or the root of `app.json`, begins with `ortelia:` but designates no model
+    /// built into Ortelia.
+    UnknownBuiltin { name: String },
+    /// An import, or the root of `app.json`, designates no file.
+    ImportNotFound { import: String },
+    /// The file that an import, or the root of `app.json`, designates cannot be read: the kind
+    /// of the error of the system and its text.
+    ImportUnreadable {
+        import: String,
+        kind: std::io::ErrorKind,
+        message: String,
+    },
+    /// A file imports itself, directly or not: `files` lists the cycle, from the file imported
+    /// again to the file that imports it, then that file again.
+    ImportCycle { files: Vec<String> },
+    /// The file that an import designates is a model file, but cannot be read as data of the
+    /// metamodel built into Ortelia (a source of the imported models).
+    ImportNotModelData { import: String },
 }
 
 impl fmt::Display for ModelLoadError {
@@ -666,6 +780,26 @@ impl fmt::Display for ModelLoadError {
                 "unsupported formatVersion `{found}` (expected `{MODEL_FORMAT_VERSION}`)"
             ),
             ModelLoadErrorKind::Compile(error) => write!(f, "{error}"),
+            ModelLoadErrorKind::UnknownBuiltin { name } => {
+                write!(f, "`{name}` is no model built into Ortelia")
+            }
+            ModelLoadErrorKind::ImportNotFound { import } => {
+                write!(f, "import `{import}`: file not found")
+            }
+            ModelLoadErrorKind::ImportUnreadable {
+                import, message, ..
+            } => {
+                write!(f, "import `{import}`: {message}")
+            }
+            ModelLoadErrorKind::ImportCycle { files } => {
+                write!(f, "cycle of imports: {}", files.join(" -> "))
+            }
+            ModelLoadErrorKind::ImportNotModelData { import } => {
+                write!(
+                    f,
+                    "import `{import}`: not readable as data of the metamodel"
+                )
+            }
         }
     }
 }
@@ -674,13 +808,7 @@ impl std::error::Error for ModelLoadError {}
 
 impl ToUserMessage for ModelLoadError {
     fn user_message(&self) -> UserMessage {
-        let detail = match &self.kind {
-            ModelLoadErrorKind::Syntax(error) => error.user_message(),
-            ModelLoadErrorKind::Version { found } => UserMessage::new("model-version")
-                .text("found", found)
-                .text("expected", MODEL_FORMAT_VERSION),
-            ModelLoadErrorKind::Compile(error) => error.user_message(),
-        };
+        let detail = self.kind.user_message();
         match &self.file {
             Some(file) => UserMessage::new("model-file")
                 .text("file", file)
@@ -690,13 +818,52 @@ impl ToUserMessage for ModelLoadError {
     }
 }
 
+/// The message of the error, without the file in cause: on its own for an import in error of a
+/// model analysed in a document, whose problem is on the import.
+impl ToUserMessage for ModelLoadErrorKind {
+    fn user_message(&self) -> UserMessage {
+        match self {
+            ModelLoadErrorKind::Syntax(error) => error.user_message(),
+            ModelLoadErrorKind::Version { found } => UserMessage::new("model-version")
+                .text("found", found)
+                .text("expected", MODEL_FORMAT_VERSION),
+            ModelLoadErrorKind::Compile(error) => error.user_message(),
+            ModelLoadErrorKind::UnknownBuiltin { name } => {
+                UserMessage::new("model-unknown-builtin").text("name", name)
+            }
+            ModelLoadErrorKind::ImportNotFound { import } => {
+                UserMessage::new("model-import-not-found").text("import", import)
+            }
+            ModelLoadErrorKind::ImportUnreadable {
+                import,
+                kind,
+                message,
+            } => UserMessage::new("model-import-unreadable")
+                .text("import", import)
+                .message("detail", crate::message::io_message(*kind, message)),
+            ModelLoadErrorKind::ImportCycle { files } => {
+                UserMessage::new("model-import-cycle").text("files", files.join(" -> "))
+            }
+            ModelLoadErrorKind::ImportNotModelData { import } => {
+                UserMessage::new("model-import-not-model-data").text("import", import)
+            }
+        }
+    }
+}
+
 /// An error that prevents a model from compiling.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModelError {
-    /// Two classes have the same name.
+    /// Two classes have the same full name (`name`).
     DuplicateClass { name: String },
-    /// Two enums or data types have the same name, or one has the name of a base type.
+    /// Two enums or data types have the same full name (`name`).
     DuplicateType { name: String },
+    /// A super class, the type of an attribute or of a reference, or the base type of a data
+    /// type is a name that fits several classes or types: `candidates`, their full names, sorted.
+    AmbiguousName {
+        name: String,
+        candidates: Vec<String>,
+    },
     /// A super class is not in the model.
     UnknownSuperClass { class: String, super_class: String },
     /// A class inherits from itself, directly or not. `classes` lists the cycle.
@@ -776,6 +943,15 @@ pub enum ModelError {
     },
     /// Two constraints that apply to a class, its own or inherited, have the same name.
     DuplicateConstraint { class: String, constraint: String },
+    /// A model file of an application declares a package of the name reserved to the metamodel
+    /// built into Ortelia (`ortelia`).
+    ReservedPackage { name: String },
+    /// A super class, the type of an attribute or of a reference, or the class of a condition
+    /// names an element that only a file that this one does not import declares: `file`.
+    NotImported { name: String, file: String },
+    /// An import of a model analysed in a document names no model built into Ortelia, though
+    /// its name has the reserved prefix (`ortelia:inconnu`).
+    UnknownBuiltin { name: String },
 }
 
 impl fmt::Display for ModelError {
@@ -783,6 +959,11 @@ impl fmt::Display for ModelError {
         match self {
             ModelError::DuplicateClass { name } => write!(f, "class `{name}` is declared twice"),
             ModelError::DuplicateType { name } => write!(f, "type `{name}` is declared twice"),
+            ModelError::AmbiguousName { name, candidates } => write!(
+                f,
+                "name `{name}` is ambiguous: it fits {}",
+                quoted_list(candidates)
+            ),
             ModelError::UnknownSuperClass { class, super_class } => {
                 write!(f, "class `{class}`: unknown super class `{super_class}`")
             }
@@ -875,11 +1056,24 @@ impl fmt::Display for ModelError {
                 f,
                 "class `{class}`: two constraints are named `{constraint}`"
             ),
+            ModelError::ReservedPackage { name } => write!(
+                f,
+                "package `{name}` is reserved to the metamodel built into Ortelia"
+            ),
+            ModelError::NotImported { name, file } => write!(
+                f,
+                "`{name}` is declared in `{file}`, which this file does not import"
+            ),
+            ModelError::UnknownBuiltin { name } => {
+                write!(f, "`{name}` is no model built into Ortelia")
+            }
         }
     }
 }
 
 impl std::error::Error for ModelError {}
+
+pub(crate) use crate::naming::quoted_list;
 
 impl ToUserMessage for ModelError {
     fn user_message(&self) -> UserMessage {
@@ -889,6 +1083,11 @@ impl ToUserMessage for ModelError {
             }
             ModelError::DuplicateType { name } => {
                 UserMessage::new("model-duplicate-type").text("name", name)
+            }
+            ModelError::AmbiguousName { name, candidates } => {
+                UserMessage::new("model-ambiguous-name")
+                    .text("name", name)
+                    .list("candidates", candidates)
             }
             ModelError::UnknownSuperClass { class, super_class } => {
                 UserMessage::new("model-unknown-super-class")
@@ -996,6 +1195,15 @@ impl ToUserMessage for ModelError {
                     .text("class", class)
                     .text("constraint", constraint)
             }
+            ModelError::ReservedPackage { name } => {
+                UserMessage::new("model-reserved-package").text("name", name)
+            }
+            ModelError::NotImported { name, file } => UserMessage::new("model-not-imported")
+                .text("name", name)
+                .text("file", file),
+            ModelError::UnknownBuiltin { name } => {
+                UserMessage::new("model-unknown-builtin").text("name", name)
+            }
         }
     }
 }
@@ -1005,22 +1213,56 @@ mod tests {
     use super::*;
     use crate::json_error::JsonErrorKind;
 
-    fn named(name: &str, text: &str) -> NamedModelFile {
-        NamedModelFile {
-            name: name.to_owned(),
-            text: text.to_owned(),
-        }
+    /// Loads the model of root `root` from `files`, named by their imports.
+    fn load(root: &str, files: &[(&str, &str)]) -> Result<Model, Vec<ModelLoadError>> {
+        Model::load_texts(root, files)
     }
 
-    const FIRST: &str = r#"{ "formatVersion": "0.6", "packages": [ { "name": "a", "classes": [
+    /// A model file without package that imports `imports`.
+    fn importing(imports: &[&str]) -> String {
+        let imports: Vec<String> = (imports.iter())
+            .map(|import| format!(r#"{{ "model": "{import}" }}"#))
+            .collect();
+        format!(
+            r#"{{ "formatVersion": "0.8", "imports": [ {} ] }}"#,
+            imports.join(", ")
+        )
+    }
+
+    /// `text`, a model file, with the imports `imports`.
+    fn with_imports(text: &str, imports: &[&str]) -> String {
+        let imports: Vec<String> = (imports.iter())
+            .map(|import| format!(r#"{{ "model": "{import}" }}"#))
+            .collect();
+        text.replacen(
+            r#""formatVersion": "0.8","#,
+            &format!(
+                r#""formatVersion": "0.8", "imports": [ {} ],"#,
+                imports.join(", ")
+            ),
+            1,
+        )
+    }
+
+    /// The single error of a loading that fails.
+    fn one(result: Result<Model, Vec<ModelLoadError>>) -> ModelLoadError {
+        let mut errors = result.expect_err("an error");
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        errors.remove(0)
+    }
+
+    const FIRST: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": "a", "classes": [
         { "name": "Base", "attributes": [ { "name": "code", "type": "String" } ] } ] } ] }"#;
 
     /// Scenario "Erreur de syntaxe".
     #[test]
     fn syntax_error_names_the_second_file() {
         let second = "{ \"formatVersion\": \"0.6\", \"packages\": [\n  { \"name\": \"b\", \"classes\": [ { \"name\": \"X\"";
-        let error = Model::load(&[named("a.model.json", FIRST), named("b.model.json", second)])
-            .expect_err("truncated");
+        let root = with_imports(FIRST, &["b.model.json"]);
+        let error = one(load(
+            "a.model.json",
+            &[("a.model.json", &root), ("b.model.json", second)],
+        ));
         assert_eq!(error.file.as_deref(), Some("b.model.json"));
         let ModelLoadErrorKind::Syntax(JsonError { line, column, .. }) = &error.kind else {
             panic!("{error}");
@@ -1037,11 +1279,14 @@ mod tests {
     /// Scenario "Type inconnu dans le second fichier".
     #[test]
     fn compile_error_names_the_file_of_the_class() {
-        let second = r#"{ "formatVersion": "0.6", "packages": [ { "name": "b", "classes": [
+        let second = r#"{ "formatVersion": "0.8", "imports": [ { "model": "a.model.json" } ],
+            "packages": [ { "name": "b", "classes": [
             { "name": "Station", "superClass": "Base",
               "attributes": [ { "name": "altitude", "type": "Entier" } ] } ] } ] }"#;
-        let error = Model::load(&[named("a.model.json", FIRST), named("b.model.json", second)])
-            .expect_err("unknown type");
+        let error = one(load(
+            "b.model.json",
+            &[("a.model.json", FIRST), ("b.model.json", second)],
+        ));
         assert_eq!(error.file.as_deref(), Some("b.model.json"));
         assert_eq!(
             error.kind,
@@ -1061,21 +1306,30 @@ mod tests {
     /// file of its enum, a data type whose base type is not a base type in its own file.
     #[test]
     fn other_errors_name_their_file() {
-        let duplicate = r#"{ "formatVersion": "0.6", "packages": [ { "name": "b", "classes": [
+        let duplicate = r#"{ "formatVersion": "0.8", "packages": [ { "name": "a", "classes": [
             { "name": "Base" } ] } ] }"#;
-        let error = Model::load(&[named("a", FIRST), named("b", duplicate)]).expect_err("dup");
+        let error = one(load(
+            "b",
+            &[("a", FIRST), ("b", &with_imports(duplicate, &["a"]))],
+        ));
         assert_eq!(error.file.as_deref(), Some("b"));
-        let literal = r#"{ "formatVersion": "0.6", "packages": [ { "name": "b", "enums": [
+        let literal = r#"{ "formatVersion": "0.8", "packages": [ { "name": "b", "enums": [
             { "name": "E", "literals": [ { "name": "X" }, { "name": "X" } ] } ] } ] }"#;
-        let error = Model::load(&[named("a", FIRST), named("b", literal)]).expect_err("literal");
+        let error = one(load(
+            "a",
+            &[("a", &with_imports(FIRST, &["b"])), ("b", literal)],
+        ));
         assert_eq!(error.file.as_deref(), Some("b"));
         // A data type derived from a data type of another file: the error is in the file of
         // the derived type, even unused.
-        let base = r#"{ "formatVersion": "0.6", "packages": [ { "name": "b", "dataTypes": [
+        let base = r#"{ "formatVersion": "0.8", "packages": [ { "name": "b", "dataTypes": [
             { "name": "X", "baseType": "String" } ] } ] }"#;
-        let derived = r#"{ "formatVersion": "0.6", "packages": [ { "name": "d", "dataTypes": [
+        let derived = r#"{ "formatVersion": "0.8", "packages": [ { "name": "d", "dataTypes": [
             { "name": "W", "baseType": "X" } ] } ] }"#;
-        let error = Model::load(&[named("b", base), named("d", derived)]).expect_err("base type");
+        let error = one(load(
+            "d",
+            &[("b", base), ("d", &with_imports(derived, &["b"]))],
+        ));
         assert_eq!(error.file.as_deref(), Some("d"));
         assert_eq!(
             error.kind,
@@ -1085,9 +1339,12 @@ mod tests {
             })
         );
         // An invalid pattern, in the file of its data type, even unused.
-        let pattern = r#"{ "formatVersion": "0.6", "packages": [ { "name": "e", "dataTypes": [
+        let pattern = r#"{ "formatVersion": "0.8", "packages": [ { "name": "e", "dataTypes": [
             { "name": "Code", "baseType": "String", "pattern": "[A-Z" } ] } ] }"#;
-        let error = Model::load(&[named("a", FIRST), named("e", pattern)]).expect_err("pattern");
+        let error = one(load(
+            "a",
+            &[("a", &with_imports(FIRST, &["e"])), ("e", pattern)],
+        ));
         assert_eq!(error.file.as_deref(), Some("e"));
         assert!(error.to_string().contains("Code"), "{error}");
     }
@@ -1095,19 +1352,19 @@ mod tests {
     /// Scenario "Version inconnue".
     #[test]
     fn unknown_version_is_refused() {
-        let text = FIRST.replace("\"0.6\"", "\"0.5\"");
-        let error = Model::load(&[named("a.model.json", &text)]).expect_err("version");
+        let text = FIRST.replace("\"0.8\"", "\"0.7\"");
+        let error = one(load("a.model.json", &[("a.model.json", &text)]));
         assert_eq!(
             error,
             ModelLoadError {
                 file: Some("a.model.json".into()),
                 kind: ModelLoadErrorKind::Version {
-                    found: "0.5".into()
+                    found: "0.7".into()
                 }
             }
         );
         let message = error.to_string();
-        for part in ["a.model.json", "0.6", "0.5"] {
+        for part in ["a.model.json", "0.8", "0.7"] {
             assert!(message.contains(part), "{part}: {message}");
         }
     }
@@ -1119,7 +1376,7 @@ mod tests {
         let text = r#"{ "$schema": "../../schemas/model.schema.json", "formatVersion": "0.1",
             "packages": [ { "name": "p", "enums": [
                 { "name": "E", "baseType": "String", "literals": ["A", "B"] } ] } ] }"#;
-        let error = Model::load(&[named("a.model.json", text)]).expect_err("0.1");
+        let error = one(load("a.model.json", &[("a.model.json", text)]));
         assert_eq!(
             error.kind,
             ModelLoadErrorKind::Version {
@@ -1133,7 +1390,7 @@ mod tests {
     fn schema_key_is_refused() {
         let with_schema =
             FIRST.replacen('{', r#"{ "$schema": "../../schemas/model.schema.json","#, 1);
-        let error = Model::load(&[named("a", &with_schema)]).expect_err("$schema");
+        let error = one(load("a", &[("a", &with_schema)]));
         let ModelLoadErrorKind::Syntax(JsonError { kind, .. }) = &error.kind else {
             panic!("{error}");
         };
@@ -1147,9 +1404,9 @@ mod tests {
     /// position of the literal.
     #[test]
     fn literal_written_as_a_text_is_refused() {
-        let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "enums": [
+        let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "enums": [
             { "name": "Qualite", "literals": ["BONNE", "DOUTEUSE"] } ] } ] }"#;
-        let error = Model::load(&[named("a", text)]).expect_err("literal as a text");
+        let error = one(load("a", &[("a", text)]));
         let ModelLoadErrorKind::Syntax(JsonError {
             line, column, kind, ..
         }) = &error.kind
@@ -1164,6 +1421,174 @@ mod tests {
                 found: r#"string "BONNE""#.into(),
                 expected: "struct LiteralDef".into()
             }
+        );
+    }
+
+    fn example(path: &str) -> String {
+        let full = format!("{}/../../examples/{path}", env!("CARGO_MANIFEST_DIR"));
+        std::fs::read_to_string(&full).unwrap_or_else(|e| panic!("{full}: {e}"))
+    }
+
+    /// Scenario "Deux fichiers illisibles": every file imported is read, none compiled.
+    #[test]
+    fn two_unreadable_files() {
+        let first = "{ \"formatVersion\": \"0.6\", \"packages\": [\n  { \"name\": \"a\", \"classes\": [ { \"name\": \"X\"";
+        // The second declares a type unknown: it would fail the compilation.
+        let second = r#"{ "formatVersion": "0.8", "packages": [ { "name": "b", "classes": [
+            { "name": "Y", "attributes": [ { "name": "y", "type": "Entier" } ] } ] } ] }"#;
+        let third = r#"{ "formatVersion": "0.8", "packages": [ { "name": "c", "classes": [
+            { "name": "Z", "atributes": [] } ] } ] }"#;
+        let root = importing(&["a", "b", "c"]);
+        let files = [
+            ("r", root.as_str()),
+            ("a", first),
+            ("b", second),
+            ("c", third),
+        ];
+        let errors = load("r", &files).expect_err("unreadable");
+        assert_eq!(errors.len(), 2, "{errors:?}");
+        assert_eq!(errors[0].file.as_deref(), Some("a"));
+        assert!(
+            matches!(
+                errors[0].kind,
+                ModelLoadErrorKind::Syntax(JsonError { line: 2, .. })
+            ),
+            "{errors:?}"
+        );
+        assert_eq!(errors[1].file.as_deref(), Some("c"));
+        assert!(errors[1].to_string().contains("atributes"), "{}", errors[1]);
+    }
+
+    /// Scenario "Erreurs de compilation de plusieurs fichiers".
+    #[test]
+    fn compile_errors_of_several_files() {
+        let file = |package: &str, type_name: &str| {
+            format!(
+                r#"{{ "formatVersion": "0.8", "packages": [ {{ "name": "{package}", "classes": [
+                {{ "name": "{package}X", "attributes": [ {{ "name": "x", "type": "{type_name}" }} ] }} ] }} ] }}"#
+            )
+        };
+        let root = with_imports(&file("b", "Reel"), &["a"]);
+        let errors =
+            load("b", &[("a", &file("a", "Entier")), ("b", &root)]).expect_err("unknown types");
+        // The file imported first.
+        let files: Vec<Option<&str>> = errors.iter().map(|e| e.file.as_deref()).collect();
+        assert_eq!(files, [Some("a"), Some("b")]);
+        assert!(errors[0].to_string().contains("Entier"));
+        assert!(errors[1].to_string().contains("Reel"));
+    }
+
+    /// Scenario "Métamodèle intégré compilé": its text is the file of the examples.
+    #[test]
+    fn builtin_metamodel_compiles() {
+        let builtin = BuiltinModel::by_name("ortelia:metamodel").expect("builtin");
+        assert_eq!(builtin, BuiltinModel::Metamodel);
+        assert_eq!(
+            builtin.text(),
+            example("../crates/ortelia-model/builtin/metamodel.model.json")
+        );
+        let model = load("ortelia:metamodel", &[]).expect("metamodel");
+        let class = model.class_id("Model").expect("Model");
+        assert_eq!(model.metamodel_class("Model"), Some(class));
+        assert_eq!(BuiltinModel::by_name("ortelia:inconnu"), None);
+    }
+
+    /// Scenario "Modèle intégré compilé" (problems-view): the model of the document of the
+    /// problems, which no application cites.
+    #[test]
+    fn builtin_problems_model_compiles() {
+        let model = builtin::problems_model();
+        let root = model.class(model.class_id("Problems").expect("Problems"));
+        let problems = model.reference(root.reference("problems").expect("problems"));
+        assert!(problems.is_many() && problems.is_containment());
+        let problem = model.class_id("Problem").expect("Problem");
+        assert_eq!(problems.target(), problem);
+        let names: Vec<&str> = model
+            .class(problem)
+            .attributes()
+            .iter()
+            .map(Attribute::name)
+            .collect();
+        assert_eq!(
+            names,
+            ["severity", "message", "object", "feature", "location"]
+        );
+        let severity = model.enum_type(model.enum_id("Severity").expect("Severity"));
+        assert_eq!(severity.literals(), ["ERROR", "WARNING", "INFO"]);
+        // Compiled once, then shared.
+        assert!(Arc::ptr_eq(model, builtin::problems_model()));
+        // An application cannot cite it.
+        assert_eq!(BuiltinModel::by_name("ortelia:problems"), None);
+    }
+
+    /// Scenario "Classes de l'éditeur avec le métamodèle intégré".
+    #[test]
+    fn editor_classes_with_the_builtin_metamodel() {
+        let editor = example("../crates/ortelia-service/builtin/design/editor.model.json");
+        let model = load("editor.model.json", &[("editor.model.json", &editor)]).expect("editor");
+        let id = |name: &str| model.class_id(name).expect(name);
+        let target = |class: &str, reference: &str| {
+            let class = model.class(id(class));
+            model
+                .reference(class.reference(reference).expect(reference))
+                .target()
+        };
+        assert_eq!(
+            Some(target("Workspace", "model")),
+            model.metamodel_class("Model")
+        );
+        assert_eq!(
+            Some(target("BaseTypes", "types")),
+            model.metamodel_class("BaseType")
+        );
+        // The classes of the editor are not those of the metamodel.
+        assert_eq!(model.metamodel_class("Workspace"), None);
+    }
+
+    /// Scenario "Classe homonyme d'un autre fichier".
+    #[test]
+    fn homonym_class_of_another_file() {
+        let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "donnees", "classes": [
+            { "name": "Model" } ] } ] }"#;
+        let model = load("a", &[("a", text)]).expect("model");
+        assert!(model.class_id("Model").is_some());
+        assert_eq!(model.metamodel_class("Model"), None);
+    }
+
+    /// Scenario "Package `ortelia` déclaré par une application", nested.
+    #[test]
+    fn reserved_package() {
+        let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "a", "packages": [
+            { "name": "ortelia" } ] } ] }"#;
+        let error = one(load("a.model.json", &[("a.model.json", text)]));
+        assert_eq!(
+            error,
+            ModelLoadError {
+                file: Some("a.model.json".into()),
+                kind: ModelLoadErrorKind::Compile(ModelError::ReservedPackage {
+                    name: "ortelia".into()
+                })
+            }
+        );
+        let message = error.to_string();
+        assert!(
+            message.contains("a.model.json") && message.contains("ortelia"),
+            "{message}"
+        );
+    }
+
+    /// Scenario "Copie du métamodèle citée par son chemin": imported by its path.
+    #[test]
+    fn copy_of_the_metamodel_cited_by_its_path() {
+        let copy = example("../crates/ortelia-model/builtin/metamodel.model.json");
+        let root = importing(&["copie/metamodel.model.json"]);
+        let files = [("a", root.as_str()), ("copie/metamodel.model.json", &copy)];
+        let errors = load("a", &files).expect_err("reserved");
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        let message = errors[0].to_string();
+        assert!(
+            message.contains("copie/metamodel.model.json") && message.contains("`ortelia`"),
+            "{message}"
         );
     }
 }

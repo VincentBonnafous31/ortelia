@@ -3,6 +3,7 @@
 //! the entries, their texts, whether they can be chosen and the intent of each come from the
 //! presentation (`MenuNode`); a click gives the intent of its entry.
 
+use egui::IntoAtoms;
 use egui::KeyboardShortcut;
 use ortelia_presentation::{AppState, Intent, MenuNode};
 
@@ -34,6 +35,31 @@ pub(crate) fn draw_entries(
                 shortcut,
                 enabled,
                 intent,
+                checked: Some(checked),
+            } => {
+                // A check box (« Mode design »): its state comes from the presentation, the copy
+                // changed by egui is dropped; the click gives the intent, which toggles it.
+                let mut value = *checked;
+                let text = match shortcut {
+                    Some(shortcut) if place == Place::Menu => {
+                        (*label, egui::RichText::new(format!("   {shortcut}")).weak()).into_atoms()
+                    }
+                    _ => (*label).into_atoms(),
+                };
+                let response = ui.add_enabled(*enabled, egui::Checkbox::new(&mut value, text));
+                if response.clicked() {
+                    chosen.push(intent.clone());
+                    if place == Place::Menu {
+                        ui.close();
+                    }
+                }
+            }
+            MenuNode::Item {
+                label,
+                shortcut,
+                enabled,
+                intent,
+                checked: None,
             } => {
                 let mut button = egui::Button::new(*label);
                 if place == Place::Menu

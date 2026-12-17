@@ -107,7 +107,8 @@ impl Serialize for ObjectRef<'_> {
         // The number of keys is not counted beforehand: the absent values are skipped.
         let mut map = serializer.serialize_map(None)?;
         if model.class(self.declared).has_subclasses() {
-            map.serialize_entry(TYPE_KEY, class.name())?;
+            // The name of the class among the classes of the model, qualified for a homonym.
+            map.serialize_entry(TYPE_KEY, &model.class_name(class.id()))?;
         }
         for attribute in class.attributes() {
             let value = self.store.get(self.obj, attribute.id());
@@ -122,8 +123,8 @@ impl Serialize for ObjectRef<'_> {
         }
         for reference in class.references() {
             if !reference.is_containment() {
-                // A link by the identifier of its target, as the reader takes it back.
-                let identifiers = self.store.link_identifiers(self.obj, reference.id());
+                // A link by the written name of its target, as the reader takes it back.
+                let identifiers = self.store.link_names(self.obj, reference.id());
                 match (reference.is_many(), identifiers.as_slice()) {
                     (_, []) => {}
                     (false, [identifier, ..]) => {

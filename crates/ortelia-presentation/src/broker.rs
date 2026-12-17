@@ -14,7 +14,7 @@
 use ortelia_config::CheckedChannel;
 use ortelia_model::store::{ObjectId, Store};
 
-use crate::layout::LayoutNode;
+use crate::layout::WindowLayout;
 
 /// What an event says. Only `Select` for now; `CenterOn` and `ZoomTo` will come with the map.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,7 +73,7 @@ impl Broker {
 /// Delivers `event`, sent by the widget of the view `source`, to the widgets that receive its
 /// channel. Without channel, the event stops there: its selection concerns only its widget.
 pub(crate) fn publish(
-    layout: &mut LayoutNode,
+    layout: &mut WindowLayout,
     broker: &Broker,
     store: &Store,
     source: &str,
@@ -87,7 +87,7 @@ pub(crate) fn publish(
 /// Delivers `event` to each widget that receives `channel`, in the order of the window, except
 /// to the widget of the view `source`.
 pub(crate) fn deliver(
-    layout: &mut LayoutNode,
+    layout: &mut WindowLayout,
     store: &Store,
     channel: &CheckedChannel,
     source: Option<&str>,

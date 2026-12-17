@@ -7,9 +7,10 @@
 //! every case, and the compiler points at the cases forgotten when a variant is added (tab
 //! stacks, later).
 
-use ortelia_config::{CheckedApp, CheckedContent, CheckedView, Direction};
+use ortelia_config::{CheckedApp, CheckedContent, CheckedView, Direction, Labels, TableDocument};
 use ortelia_model::document::Document;
 use ortelia_model::metamodel::Model;
+use ortelia_model::metamodel::builtin::problems_model;
 use ortelia_model::store::Store;
 
 use crate::broker::Event;
@@ -17,6 +18,87 @@ use crate::form::FormView;
 use crate::labels::LabelLookup;
 use crate::table::TableView;
 use crate::tree::TreeView;
+
+/// The layout of the window: its tree, or nothing for an application that declares no content.
+/// Its methods read the tree as those of [`LayoutNode`] do; without tree, there is no view and
+/// no split.
+#[derive(Debug)]
+pub(crate) struct WindowLayout {
+    pub(crate) root: Option<LayoutNode>,
+}
+
+impl WindowLayout {
+    /// The layout of the window of `app`: see [`LayoutNode::build`].
+    pub(crate) fn build(
+        app: &CheckedApp,
+        model: &Model,
+        lookup: &mut LabelLookup<'_>,
+        problem_labels: &Labels,
+    ) -> WindowLayout {
+        let content = app.window.content.as_ref();
+        WindowLayout {
+            root: content
+                .map(|content| LayoutNode::build(app, content, model, lookup, problem_labels)),
+        }
+    }
+
+    pub(crate) fn views(&self) -> Vec<&ViewNode> {
+        self.root.as_ref().map_or_else(Vec::new, LayoutNode::views)
+    }
+
+    pub(crate) fn views_mut(&mut self) -> Vec<&mut ViewNode> {
+        (self.root.as_mut()).map_or_else(Vec::new, LayoutNode::views_mut)
+    }
+
+    pub(crate) fn splits(&self) -> Vec<&SplitNode> {
+        (self.root.as_ref()).map_or_else(Vec::new, LayoutNode::splits)
+    }
+
+    pub(crate) fn view(&self, id: &str) -> Option<&ViewNode> {
+        self.root.as_ref()?.view(id)
+    }
+
+    pub(crate) fn view_mut(&mut self, id: &str) -> Option<&mut ViewNode> {
+        self.root.as_mut()?.view_mut(id)
+    }
+
+    pub(crate) fn split_mut(&mut self, id: &str) -> Option<&mut SplitNode> {
+        self.root.as_mut()?.split_mut(id)
+    }
+
+    pub(crate) fn for_each_split_mut(&mut self, f: &mut impl FnMut(&mut SplitNode)) {
+        if let Some(root) = &mut self.root {
+            root.for_each_split_mut(f);
+        }
+    }
+
+    /// Computes the texts of every view in the language of `lookup`, in the order of
+    /// `app.json`, as `build` does: the state of the views and the shares of the splits stay.
+    pub(crate) fn relabel(
+        &mut self,
+        app: &CheckedApp,
+        model: &Model,
+        store: &Store,
+        lookup: &mut LabelLookup<'_>,
+        problem_labels: &Labels,
+    ) {
+        for view in self.views_mut() {
+            match &mut view.content {
+                ViewContent::Table(table) => match table.document() {
+                    TableDocument::App => table.relabel(app, model, lookup),
+                    TableDocument::Problems => {
+                        let model = problems_model();
+                        let mut lookup = LabelLookup::new(problem_labels, model, lookup.lang());
+                        table.relabel(app, model, &mut lookup);
+                    }
+                },
+                ViewContent::Form(form) => form.relabel(app, model, store, lookup),
+                ViewContent::Tree(tree) => tree.relabel(app, model, lookup),
+                ViewContent::Empty => {}
+            }
+        }
+    }
+}
 
 /// A node of the layout tree.
 #[derive(Debug)]
@@ -59,21 +141,39 @@ pub(crate) enum ViewContent {
     Empty,
 }
 
+/// The model of the document `document`: `app`, that of the application, or the model built into
+/// Ortelia for the problems.
+pub(crate) fn table_model(document: TableDocument, app: &Model) -> &Model {
+    match document {
+        TableDocument::App => app,
+        TableDocument::Problems => problems_model(),
+    }
+}
+
 impl LayoutNode {
     /// The layout of `content`, a content of the window of `app`, with its tables and forms.
-    /// The labels are looked up here, and again by [`LayoutNode::relabel`] at a change of
-    /// language.
+    /// The labels are looked up here, and again by [`WindowLayout::relabel`] at a change of
+    /// language: those of `app.json` by `lookup`, and those of a table of the document of the
+    /// problems in `problem_labels` (see [`crate::problems::labels`]).
     pub(crate) fn build(
         app: &CheckedApp,
         content: &CheckedContent,
         model: &Model,
         lookup: &mut LabelLookup<'_>,
+        problem_labels: &Labels,
     ) -> LayoutNode {
         match content {
-            CheckedContent::View(CheckedView::Table(view)) => LayoutNode::View(ViewNode::new(
-                &view.id,
-                ViewContent::Table(Box::new(TableView::new(app, view, model, lookup))),
-            )),
+            CheckedContent::View(CheckedView::Table(view)) => {
+                let table = match view.document {
+                    TableDocument::App => TableView::new(app, view, model, lookup),
+                    TableDocument::Problems => {
+                        let model = problems_model();
+                        let mut lookup = LabelLookup::new(problem_labels, model, lookup.lang());
+                        TableView::new(app, view, model, &mut lookup)
+                    }
+                };
+                LayoutNode::View(ViewNode::new(&view.id, ViewContent::Table(Box::new(table))))
+            }
             CheckedContent::View(CheckedView::Form {
                 id,
                 class,
@@ -96,31 +196,12 @@ impl LayoutNode {
                 children: split
                     .children
                     .iter()
-                    .map(|child| LayoutNode::build(app, child, model, lookup))
+                    .map(|child| LayoutNode::build(app, child, model, lookup, problem_labels))
                     .collect(),
                 // The weights were checked: one per child, each finite and strictly positive.
                 parts: normalize_parts(&split.weights, split.children.len())
                     .expect("weights checked by ortelia-config"),
             }),
-        }
-    }
-
-    /// Computes the texts of every view in the language of `lookup`, in the order of
-    /// `app.json`, as `build` does: the state of the views and the shares of the splits stay.
-    pub(crate) fn relabel(
-        &mut self,
-        app: &CheckedApp,
-        model: &Model,
-        store: &Store,
-        lookup: &mut LabelLookup<'_>,
-    ) {
-        for view in self.views_mut() {
-            match &mut view.content {
-                ViewContent::Table(table) => table.relabel(app, model, lookup),
-                ViewContent::Form(form) => form.relabel(app, model, store, lookup),
-                ViewContent::Tree(tree) => tree.relabel(app, model, lookup),
-                ViewContent::Empty => {}
-            }
         }
     }
 
@@ -281,11 +362,25 @@ impl ViewNode {
         &self.id
     }
 
-    /// Brings the widget of the view up to date with the document, at each frame. Returns the
-    /// event the widget sends, if this changed its selection: only a table or a tree has one.
-    pub(crate) fn prepare(&mut self, document: &Document) -> Option<Event> {
+    /// Brings the widget of the view up to date with its document, at each frame: `document`, or
+    /// `problems` for a table of the document of the problems. Returns the event the widget
+    /// sends, if this changed its selection: only a table or a tree has one, and never a table
+    /// of the problems, whose selection changes only by a rebuild then.
+    pub(crate) fn prepare(
+        &mut self,
+        document: &Document,
+        problems: Option<&Document>,
+    ) -> Option<Event> {
         match &mut self.content {
-            ViewContent::Table(table) => table.prepare(document),
+            ViewContent::Table(table) => match (table.document(), problems) {
+                (TableDocument::App, _) => table.prepare(document),
+                (TableDocument::Problems, Some(problems)) => {
+                    // Thrown away: a rebuild sends nothing.
+                    let _ = table.prepare(problems);
+                    None
+                }
+                (TableDocument::Problems, None) => None,
+            },
             ViewContent::Tree(tree) => tree.prepare(document),
             ViewContent::Form(_) | ViewContent::Empty => None,
         }

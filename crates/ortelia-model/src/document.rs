@@ -102,6 +102,13 @@ pub enum Change {
         target: Target,
         objects: Vec<ObjectId>,
     },
+    /// Objects read from a fragment, with their descendants and values, were put at the end of
+    /// the list `reference` of `parent` (see [`Edit::append`]).
+    Appended {
+        parent: ObjectId,
+        reference: RefId,
+        objects: Vec<ObjectId>,
+    },
 }
 
 /// The changes of a transaction, in the order of its operations.
@@ -117,12 +124,16 @@ pub struct Transaction {
 }
 
 /// The objects of an application, under one root, with their revision and their journal.
+///
+/// The document of an application that declares no class of root has no object, and never gets
+/// one ([`Document::without_root`]): its store can be read, and nothing can be done to it.
 #[derive(Debug)]
 pub struct Document {
     // The root is the store's: `Store::root`.
     store: Store,
-    /// The class given at creation: a fragment that replaces the root has its shape.
-    root_class: ClassId,
+    /// The class given at creation: a fragment that replaces the root has its shape. `None`
+    /// for a document without root.
+    root_class: Option<ClassId>,
     revision: u64,
     /// Oldest first; one transaction per revision since 0.
     journal: Vec<Transaction>,
@@ -131,26 +142,59 @@ pub struct Document {
     resolve_on_edit: bool,
 }
 
+/// The message of the panic of what needs a root in a document without root.
+const NO_ROOT: &str = "the document has a root: the application declares its class";
+
 impl Document {
     /// A document whose root is a new, empty object of class `root`. Its revision is 0 and its
     /// journal is empty.
     pub fn new(model: Arc<Model>, root: ClassId) -> Result<Document, StoreError> {
+        Document::starting_at(model, root, 0)
+    }
+
+    /// A document like [`Document::new`], whose revision starts at `revision` instead of 0: its
+    /// first transaction gives `revision + 1`. A document rebuilt from scratch to replace another
+    /// (the document of the problems) continues the revisions of the one it replaces, so that a
+    /// view that kept the last revision it saw recognises a new content.
+    pub fn starting_at(
+        model: Arc<Model>,
+        root: ClassId,
+        revision: u64,
+    ) -> Result<Document, StoreError> {
         let mut store = Store::new(model);
         store.create_root(root)?;
-        Ok(Document {
+        Ok(Document::of_store(store, Some(root), revision))
+    }
+
+    /// The document, without object, of an application that declares no class of root.
+    pub fn without_root(model: Arc<Model>) -> Document {
+        Document::of_store(Store::new(model), None, 0)
+    }
+
+    /// The document of `store`, filled apart, whose root, if it has one, is of class
+    /// `root_class` or of a subclass (see [`crate::convert`]): its revision is `revision`, its
+    /// journal is empty.
+    pub(crate) fn of_store(store: Store, root_class: Option<ClassId>, revision: u64) -> Document {
+        Document {
             store,
-            root_class: root,
-            revision: 0,
+            root_class,
+            revision,
             journal: Vec::new(),
             resolve_on_edit: true,
-        })
+        }
+    }
+
+    /// The objects alone, for the tests that fill a store as a reader does.
+    #[cfg(test)]
+    pub(crate) fn into_store(self) -> Store {
+        self.store
     }
 
     /// The shape of a branch of this document: what a fragment must have to replace its
     /// content.
     pub fn shape_of(&self, target: Target) -> Shape {
         match target {
-            Target::Root => Shape::root(self.root_class),
+            Target::Root => Shape::root(self.root_class.expect(NO_ROOT)),
             Target::Reference { reference, .. } => Shape::of(self.model(), reference),
         }
     }
@@ -180,14 +224,36 @@ impl Document {
     }
 
     /// The root object. It changes only when a fragment replaces it ([`Edit::replace`]).
+    ///
+    /// # Panics
+    ///
+    /// If the document has no root ([`Document::without_root`]): what needs it (a source, a view
+    /// with data, a creation) is refused when `app.json` is checked. Elsewhere, read
+    /// `store().root()`.
     pub fn root(&self) -> ObjectId {
-        self.store.root().expect("a document always has a root")
+        self.store.root().expect(NO_ROOT)
     }
 
     /// The current revision: 0 at creation, then one more for each transaction that changed
     /// something.
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    /// Refuses `fragment` if it was built with another model than that of the document, or
+    /// has not the shape `expected`.
+    fn check_fragment(&self, fragment: &Fragment, expected: Shape) -> Result<(), IntegrateError> {
+        if !Arc::ptr_eq(fragment.store().model_arc(), self.store.model_arc()) {
+            return Err(IntegrateError::OtherModel);
+        }
+        if fragment.shape() != expected {
+            let model = self.store.model();
+            return Err(IntegrateError::WrongShape {
+                expected: expected.describe(model),
+                found: fragment.shape().describe(model),
+            });
+        }
+        Ok(())
     }
 
     /// Every transaction since the creation of the document, oldest first.
@@ -493,17 +559,7 @@ impl Edit<'_> {
     /// given before; the identifiers of the other branches stay valid.
     pub fn replace(&mut self, target: Target, fragment: Fragment) -> Result<(), IntegrateError> {
         let document = &mut *self.document;
-        if !Arc::ptr_eq(fragment.store().model_arc(), document.store.model_arc()) {
-            return Err(IntegrateError::OtherModel);
-        }
-        let expected = document.shape_of(target);
-        if fragment.shape() != expected {
-            let model = document.store.model();
-            return Err(IntegrateError::WrongShape {
-                expected: expected.describe(model),
-                found: fragment.shape().describe(model),
-            });
-        }
+        document.check_fragment(&fragment, document.shape_of(target))?;
         if target == Target::Root && fragment.heads().is_empty() {
             return Err(IntegrateError::EmptyRoot);
         }
@@ -525,6 +581,52 @@ impl Edit<'_> {
             objects: heads,
         });
         Ok(())
+    }
+
+    /// Puts the objects of a fragment at the end of the containment list `reference` of
+    /// `parent`, in their order, and records a single [`Change::Appended`]: a branch that grows
+    /// by whole objects, without touching the objects already there (the models imported, one
+    /// per file). Returns the objects put.
+    ///
+    /// The fragment must have been built with the model of the document, and have the shape of
+    /// one object of the type of the list ([`Shape::of`] of a single reference); otherwise
+    /// nothing changes. As for [`Edit::replace`], its objects are moved, with new identifiers.
+    ///
+    /// # Panics
+    /// If `reference` is not a containment list of the class of `parent`: a programming error.
+    pub fn append(
+        &mut self,
+        parent: ObjectId,
+        reference: RefId,
+        fragment: Fragment,
+    ) -> Result<Vec<ObjectId>, IntegrateError> {
+        let document = &mut *self.document;
+        let model = document.store.model();
+        let def = model.reference(reference);
+        assert!(
+            def.is_containment() && def.is_many(),
+            "objects are appended to a containment list"
+        );
+        let one = Shape {
+            many: false,
+            ..Shape::of(model, reference)
+        };
+        document.check_fragment(&fragment, one)?;
+        let (store, heads) = fragment.into_parts();
+        let heads = document.store.absorb(store, heads);
+        let end = document.store.children(parent, reference).len();
+        for (index, &head) in (end..).zip(&heads) {
+            document
+                .store
+                .attach_at(parent, reference, index, head)
+                .expect("an object of the type of the list goes at its end");
+        }
+        self.changes.push(Change::Appended {
+            parent,
+            reference,
+            objects: heads.clone(),
+        });
+        Ok(heads)
     }
 
     /// Empties a branch, as a new source starts it, and records a single [`Change::Replaced`]:

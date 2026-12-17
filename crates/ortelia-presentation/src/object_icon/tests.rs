@@ -10,7 +10,7 @@ use ortelia_service::app::AppContext;
 use serde_json::{Value as Json, json};
 
 use super::{ObjectIcon, ObjectIcons};
-use crate::test_support::{directory, example, examples, name_of};
+use crate::test_support::{directory, examples, name_of};
 
 /// The identifier of the icon `id` in `app`.
 fn icon(app: &CheckedApp, id: &str) -> IconId {
@@ -75,7 +75,8 @@ fn class_not_shown() {
 /// the presentation of `class` (and no other section `icon`), checked against `model`. The
 /// files of the icons are never read: only the checked application is used.
 fn editor_app(model: &Model, ids: &[&str], class: &str, section: Json) -> CheckedApp {
-    let mut app: Json = serde_json::from_str(&example("model-editor/app.json")).expect("JSON");
+    let mut app: Json =
+        serde_json::from_str(&ortelia_service::test_apps::design_text("app.json")).expect("JSON");
     app["icons"] = ids
         .iter()
         .map(|id| json!({ "id": id, "file": format!("icons/{id}.svg") }))
@@ -101,8 +102,8 @@ fn attr(model: &Model, class: &str, name: &str) -> AttrId {
 
 /// The model editor, opened, and the class `Personne` of the model it edits.
 fn editor() -> (AppContext, ObjectId) {
-    let context =
-        AppContext::open(&examples().join("model-editor/app.json")).expect("model editor");
+    let context = AppContext::open_design(&examples().join("annuaire/annuaire.model.json"))
+        .expect("model editor");
     let store = context.document().store();
     let model = store.model();
     let class = model.class_id("Class").unwrap();

@@ -112,6 +112,17 @@ pub enum ContentLine {
     Add(AddLine),
 }
 
+impl ContentLine {
+    /// The depth of the line in the content: its shift.
+    pub fn depth(&self) -> usize {
+        match self {
+            ContentLine::Row(row) => row.depth,
+            ContentLine::Empty { depth, .. } => *depth,
+            ContentLine::Add(add) => add.depth,
+        }
+    }
+}
+
 /// The row of an object of a content.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RowLine {
@@ -130,6 +141,10 @@ pub struct RowLine {
     pub moves: Option<(bool, bool)>,
     /// `true` for the object of a list: its button removes it.
     pub removable: bool,
+    /// For a value among of an enum (a condition `In` of the metamodel), one box per literal,
+    /// in their order: its name, and `true` if one of the values is this literal. The rows of
+    /// those values are not shown. `None` for any other row.
+    pub literals: Option<Vec<(String, bool)>>,
 }
 
 /// The button that adds an object at the end of a list.
@@ -283,7 +298,7 @@ impl Builder<'_, '_> {
     ) -> [FormCell; 2] {
         let text = match label {
             Some(key) => self.lookup.key(key),
-            None => self.lookup.shown(self.class, Shown::Link(reference)),
+            None => self.lookup.reference(self.class, reference),
         };
         [
             FormCell::Label(text),
@@ -363,6 +378,7 @@ impl Walker<'_> {
                 single: !shape.is_many(),
                 moves: (shape.is_many() && shape.is_ordered()).then_some((index > 0, index < last)),
                 removable: shape.is_many(),
+                literals: None,
             }));
             for (inner, conditions) in form.map_or(&[][..], |f| &f.contents) {
                 if conditions
@@ -446,7 +462,9 @@ impl FormView {
     /// tells whether it changed something. A copy made for nothing is given up.
     /// Gives up the drafts whose content a transaction changed since they were checked: Apply
     /// would replace the branch with an old copy, and bring back an object deleted elsewhere
-    /// or drop one added there (design D131). A comparison only while the revision is the same.
+    /// or drop one added there (design D131). Gives up too a draft one of whose targets no
+    /// longer fits its name, kept by full name: a container of the target renamed elsewhere
+    /// (`Draft::lost_targets`). A comparison only while the revision is the same.
     pub(super) fn drop_stale_drafts(&mut self, document: &Document) {
         let revision = document.revision();
         if self.drafts_revision == revision {
@@ -463,10 +481,14 @@ impl FormView {
             .flat_map(|transaction| &transaction.changes)
             .collect();
         let before = self.drafts.len();
-        self.drafts.retain(|(reference, _)| {
-            !changes
-                .iter()
-                .any(|change| changes_content(store, change, holder, *reference))
+        // Each draft is checked against the names, even one whose content changed: it remembers
+        // the names that fit now.
+        self.drafts.retain_mut(|(reference, draft)| {
+            let lost = draft.lost_targets(store);
+            !lost
+                && !changes
+                    .iter()
+                    .any(|change| changes_content(store, change, holder, *reference))
         });
         if self.drafts.len() == before {
             return;
@@ -477,23 +499,6 @@ impl FormView {
         }
         self.copy_changes += 1;
         self.content_reset = true;
-    }
-
-    /// Keeps the objects a draft can designate in step with the document: found again once per
-    /// revision while a draft holds a target, dropped otherwise.
-    pub(super) fn refresh_designations(&mut self, document: &Document) {
-        let holds_targets = self
-            .drafts
-            .iter()
-            .any(|(_, draft)| draft.store().unresolved_count() > 0);
-        if !holds_targets {
-            self.designations = None;
-            return;
-        }
-        let revision = document.revision();
-        if !matches!(&self.designations, Some((found_at, _)) if *found_at == revision) {
-            self.designations = Some((revision, document.store().designations()));
-        }
     }
 
     /// `true` once, after a draft was given up: the application then opens its dialog.
@@ -611,9 +616,10 @@ impl FormView {
         {
             return;
         }
+        // By full name: it designates the target exactly, homonyms or not.
         let identifier = match target {
-            Some(target) => match store.identifier_of(target) {
-                Some(identifier) => Some(identifier.to_owned()),
+            Some(target) => match store.full_name(target) {
+                Some(name) => Some(name),
                 None => return,
             },
             None => None,
@@ -686,6 +692,25 @@ impl FormView {
                 let object = self.translate(field, object);
                 self.edit_content(field, Some(object), store, |draft, obj| {
                     draft.move_by(obj, up)
+                });
+            }
+            FormIntent::ContentLiteral {
+                field,
+                object,
+                literal,
+                on,
+            } => {
+                // The literals as the row shows them: the boxes clicked.
+                let names: Option<Vec<String>> = self
+                    .row_line(field, object)
+                    .and_then(|row| row.literals.as_ref())
+                    .map(|boxes| boxes.iter().map(|(name, _)| name.clone()).collect());
+                let (Some(names), Some(conditions)) = (names, self.conditions) else {
+                    return;
+                };
+                let object = self.translate(field, object);
+                self.edit_content(field, Some(object), store, |draft, obj| {
+                    conditions.toggle_literal(draft, obj, &names, &literal, on)
                 });
             }
             _ => {}
@@ -768,18 +793,73 @@ impl FormView {
     /// `true` if the field of `attr` is shown in a row of the object `object` of the content of
     /// `field`: the calendar of a field no longer drawn is closed.
     pub(super) fn shows_row_field(&self, field: RefId, object: ContentId, attr: AttrId) -> bool {
-        let Some((_, lines)) = self.lines.iter().find(|(r, _)| *r == field) else {
+        self.row_line(field, object).is_some_and(|row| {
+            row_form(&self.rows, row.class).is_some_and(|form| {
+                row.fields
+                    .iter()
+                    .any(|&i| matches!(&form.fields[i].cell, FormCell::Widget(f) if f.attr == attr))
+            })
+        })
+    }
+
+    /// The row of `object` among the lines of the content field `field`.
+    fn row_line(&self, field: RefId, object: ContentId) -> Option<&RowLine> {
+        let (_, lines) = self.lines.iter().find(|(r, _)| *r == field)?;
+        lines.iter().find_map(|line| match line {
+            ContentLine::Row(row) if row.object == object => Some(row),
+            _ => None,
+        })
+    }
+}
+
+impl FormView {
+    /// The object the view shows for `obj` received: `obj`, unless a row of a content field
+    /// shows it in the form of one of its ancestors; then the nearest such ancestor, and the
+    /// same rule again from it (specification `form-view`, design D10). The form of an
+    /// ancestor is the one the view would show for it; its rows are those of the walk of the
+    /// contents in the document, with the conditions of the cells and of the rows.
+    pub(super) fn shown_for(&self, store: &Store, obj: ObjectId) -> ObjectId {
+        let mut shown = obj;
+        while let Some(ancestor) = crate::tree::ancestors(store, shown)
+            .skip(1)
+            .find(|&a| self.shows_in_line(store, a, shown))
+        {
+            shown = ancestor;
+        }
+        shown
+    }
+
+    /// `true` if the form the view shows for `holder` has a row of `obj` in one of its content
+    /// fields shown.
+    fn shows_in_line(&self, store: &Store, holder: ObjectId, obj: ObjectId) -> bool {
+        let Some(grid) = self.grid_for(store, holder) else {
             return false;
         };
-        lines.iter().any(|line| match line {
-            ContentLine::Row(row) if row.object == object => row_form(&self.rows, row.class)
-                .is_some_and(|form| {
-                    row.fields.iter().any(
-                        |&i| matches!(&form.fields[i].cell, FormCell::Widget(f) if f.attr == attr),
-                    )
-                }),
-            _ => false,
-        })
+        // The cells shown for `holder` as the view would place them, then their content fields.
+        let edits = Edits::default();
+        let mut evaluator = Evaluator::new(store);
+        let layout = FormLayout::of(grid, &mut |condition| {
+            evaluator.holds(condition, holder, &edits)
+        });
+        let mut refs = Vec::new();
+        shown_contents(grid, &layout, &mut refs);
+        // Only the contents that hold `obj`, at any depth, are walked.
+        refs.into_iter()
+            .filter(|&field| in_content(store, obj, holder, field))
+            .any(|field| {
+                let mut walker = Walker {
+                    store,
+                    forms: &self.rows,
+                    top: holder,
+                    draft: false,
+                    evaluator: Evaluator::new(store),
+                    lines: Vec::new(),
+                };
+                walker.walk(holder, field, 0);
+                walker.lines.iter().any(
+                    |line| matches!(line, ContentLine::Row(row) if row.object == ContentId::Document(obj)),
+                )
+            })
     }
 }
 
@@ -846,6 +926,11 @@ fn changes_content(store: &Store, change: &Change, holder: ObjectId, reference: 
             ..
         }
         | Change::Deleted {
+            parent,
+            reference: held_in,
+            ..
+        }
+        | Change::Appended {
             parent,
             reference: held_in,
             ..

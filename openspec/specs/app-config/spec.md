@@ -7,29 +7,33 @@ Lire la définition d'une application, `app.json`, et la vérifier contre son mo
 ## Requirements
 
 ### Requirement: Contenu de `app.json`
-Le système SHALL lire un fichier `app.json` au format 0.18, qui contient : `formatVersion`, `id` (identifiant de l'application), `name` (son nom), `languages`, `labels` (optionnel), `icons` (optionnel, voir `icons`), `model` (liste des fichiers de modèle, `files`, et classe de la racine, `root`), `sources`, `channels` (optionnel), `actions` (optionnel), `presentations` (optionnel), `window`. Une source est polymorphe par `_type_` (voir « Genre d'une source ») ; une source `File` a un identifiant (`id`), un format (`json`), un fichier facultatif (`file`), une cible (`target`), une clé de libellé facultative (`label`) et, en option, la lecture seule (`readOnly`, voir « Source en lecture seule déclarée »). Les chemins de fichiers sont relatifs au dossier de `app.json`.
+Le système SHALL lire un fichier `app.json` au format courant (voir « Version du format »), qui contient : `formatVersion`, `id` (identifiant de l'application), `name` (son nom), `languages`, `labels` (optionnel, voir `labels`), `icons` (optionnel, voir `icons`), `model` (optionnel : fichier du modèle racine, `file`, et classe de la racine, `root`, optionnelle), `sources` (optionnel), `channels` (optionnel), `actions` (optionnel), `presentations` (optionnel), `window`. Une source est polymorphe par `_type_` (voir « Genre d'une source ») ; une source `File` a un identifiant (`id`), un format (`json`), un fichier facultatif (`file`), une cible (`target`), une clé de libellé facultative (`label`) et, en option, la lecture seule (`readOnly`, voir « Source en lecture seule déclarée »). Les chemins de fichiers sont relatifs au dossier de `app.json` ; les autres fichiers de modèle sont atteints par les imports du modèle racine (voir `model-imports`).
 
 #### Scenario: Application de l'annuaire
 - **WHEN** le système lit `examples/annuaire/app.json`
 - **THEN** il obtient :
   - l'identifiant `annuaire`, les langues `fr` et `en` ;
   - les icônes `annuaire` et `personne` ;
-  - le fichier de modèle `annuaire.model.json` et la racine `Racine` ;
+  - le fichier du modèle racine `annuaire.model.json` et la racine `Racine` ;
   - une source `personnes` de genre `File`, au format `json`, de fichier `personnes.json` et de cible `/annuaire/personnes`, qui n'est pas en lecture seule ;
   - le canal `personne` ;
-  - l'action `ajouter-personne`, de genre `Create`, de libellé `action.ajouter-personne`, qui crée une `Personne` dans la référence `personnes` de `Annuaire`, de raccourci `Ctrl+N`, puis l'action `supprimer-personne`, de genre `Delete`, de libellé `action.supprimer-personne`, pour la classe `Personne`, de raccourci `Delete` ;
+  - l'action `ajouter-personne`, de genre `Create`, de libellé `action-ajouter-personne`, qui crée une `Personne` dans la référence `personnes` de `Annuaire`, de raccourci `Ctrl+N`, puis l'action `supprimer-personne`, de genre `Delete`, de libellé `action-supprimer-personne`, pour la classe `Personne`, de raccourci `Delete` ;
   - une présentation de la classe `Racine`, dont l'arbre a pour enfants la référence `annuaire`, une présentation de la classe `Annuaire`, dont l'arbre a pour enfants la référence `personnes` et dont l'icône par défaut est `annuaire`, et une présentation de la classe `Personne`, avec le libellé `nom`, l'icône par défaut `personne`, une table et un formulaire ;
-  - une fenêtre de titre `annuaire.titre`, dont le contenu est le split horizontal `general`, de poids `[20, 80]`, qui contient :
-    - la vue `arbre`, dont le widget est un arbre de données `/`, à deux niveaux dépliés, qui envoie sur le canal `personne` et le reçoit, et dont le menu contextuel propose `ajouter-personne` puis `supprimer-personne` ;
-    - puis le split horizontal `principal`, de poids `[65, 35]`, qui contient la vue `personnes`, dont le widget est une table de données `/annuaire/personnes`, qui envoie sur le canal `personne` et le reçoit, et dont le bandeau et le menu contextuel proposent `ajouter-personne` puis `supprimer-personne`, puis la vue `proprietes`, dont le widget est un formulaire de la classe `Personne`, avec son bandeau, qui reçoit ce canal.
+  - une fenêtre de titre `annuaire-titre`, dont le contenu est le split horizontal `general`, qui contient :
+    - la vue `arbre`, de poids 20, dont le widget est un arbre de données `/`, à deux niveaux dépliés, qui envoie sur le canal `personne` et le reçoit, et dont le menu contextuel propose `ajouter-personne` puis `supprimer-personne` ;
+    - puis le split horizontal `principal`, de poids 80, qui contient la vue `personnes`, de poids 65, dont le widget est une table de données `/annuaire/personnes`, qui envoie sur le canal `personne` et le reçoit, et dont le bandeau et le menu contextuel proposent `ajouter-personne` puis `supprimer-personne`, puis la vue `proprietes`, de poids 35, dont le widget est un formulaire de la classe `Personne`, avec son bandeau, qui reçoit ce canal.
 
 #### Scenario: Source hors du dossier de l'application
-- **WHEN** le système lit `examples/model-editor/app.json`, dont la source `modele` a pour fichier `../annuaire/annuaire.model.json`
-- **THEN** la source lit le fichier `examples/annuaire/annuaire.model.json`
+- **WHEN** dans une copie de `examples`, le système lit le `app.json` d'un dossier voisin de `annuaire`, dont la source `modele` a pour fichier `../annuaire/annuaire.model.json`
+- **THEN** la source lit le fichier `annuaire/annuaire.model.json` de la copie
 
 #### Scenario: Source sans fichier
 - **WHEN** une source `File` n'a pas de clé `file`
 - **THEN** la vérification réussit, et la source n'a pas de fichier
+
+#### Scenario: Liste de fichiers de modèle refusée
+- **WHEN** `app.json` déclare `"model": { "files": ["annuaire.model.json"], "root": "Racine" }`
+- **THEN** la lecture échoue avec une erreur qui cite la clé `files`
 
 ### Requirement: Fichier `app.json` mal formé refusé
 Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auquel il manque une clé obligatoire, ou dont une valeur n'a pas le type attendu MUST être refusé, avec une erreur qui cite la clé quand il y en a une, la ligne et la colonne. Un format de source autre que `json` MUST être refusé. La clé `$schema` est une clé inconnue comme une autre.
@@ -51,14 +55,14 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.21`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.27`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.20"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.20` et `0.21`
+- **WHEN** `app.json` déclare `"formatVersion": "0.26"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.26` et `0.27`
 
 ### Requirement: Racine vérifiée contre le modèle
-La classe désignée par `model.root` MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
+La classe désignée par `model.root`, si elle est déclarée, MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
 
 #### Scenario: Racine introuvable
 - **WHEN** `model.root` vaut `Racinne`, absente du modèle
@@ -118,21 +122,25 @@ La vérification d'`app.json` contre le modèle SHALL signaler toutes les erreur
 - **THEN** la vérification échoue avec deux erreurs, une par source
 
 ### Requirement: Langues déclarées
-`languages` MUST être une liste non vide, sans doublon. Sinon, la lecture échoue avec une erreur qui cite `languages`.
+`languages` MUST être une liste non vide d'objets de clé obligatoire `code`, un code de langue, sans doublon. Sinon, la lecture échoue avec une erreur qui cite `languages`.
 
 #### Scenario: Liste vide
 - **WHEN** `app.json` déclare `"languages": []`
 - **THEN** la lecture échoue avec une erreur qui cite `languages`
 
 #### Scenario: Langue en double
-- **WHEN** `app.json` déclare `"languages": ["fr", "fr"]`
+- **WHEN** `app.json` déclare `"languages": [{ "code": "fr" }, { "code": "fr" }]`
 - **THEN** la lecture échoue avec une erreur qui cite `fr`
 
+#### Scenario: Ancienne forme
+- **WHEN** `app.json` déclare `"languages": ["fr", "en"]`
+- **THEN** la lecture échoue avec une erreur qui donne la ligne de cette clé
+
 ### Requirement: Fenêtre
-`window` SHALL donner le titre de la fenêtre (`title`, optionnel), sa largeur et sa hauteur initiales en points (`width`, `height`, optionnelles), et son contenu (`content`). `title` SHALL être une clé de libellé, dont le texte dans la langue courante est le titre de la fenêtre (voir `labels`). Sans `title`, le titre SHALL être le `name` de l'application, tel quel. Une largeur ou une hauteur MUST être comprise entre 200 et 10 000 points.
+`window` SHALL donner le titre de la fenêtre (`title`, optionnel), sa largeur et sa hauteur initiales en points (`width`, `height`, optionnelles), et son contenu (`content`, optionnel : sans lui, la fenêtre est vide, voir `window-layout`). `title` SHALL être la clé d'un texte, qui donne dans la langue courante le titre de la fenêtre (voir `labels`). Sans `title`, le titre SHALL être le `name` de l'application, tel quel. Une largeur ou une hauteur MUST être comprise entre 200 et 10 000 points.
 
 #### Scenario: Fenêtre de l'annuaire
-- **WHEN** `window` déclare le titre `annuaire.titre`, la largeur 1000 et la hauteur 700, et que `annuaire.titre` a pour texte `Annuaire` en français
+- **WHEN** `window` déclare le titre `annuaire-titre`, la largeur 1000 et la hauteur 700, et que `annuaire-titre` a pour texte `Annuaire` en français
 - **THEN** l'application ouverte en français a pour titre `Annuaire`, et pour taille initiale 1000 × 700 points
 
 #### Scenario: Titre par défaut
@@ -144,15 +152,19 @@ La vérification d'`app.json` contre le modèle SHALL signaler toutes les erreur
 - **THEN** la lecture échoue avec une erreur qui cite `width` et 50
 
 ### Requirement: Contenu de la fenêtre
-Le contenu de la fenêtre SHALL être un objet polymorphe dont `_type_` vaut `View` ou `Split`. Une vue a un identifiant (`id`) et un widget (`widget`, objet polymorphe dont `_type_` vaut `Table`, `Empty`, `Form` ou `Tree`), qui porte ses données et ses canaux. Un split a un identifiant (`id`), une direction (`direction`), des poids optionnels (`weights`) et des enfants (`children`), chacun une vue ou un split. Un `_type_` inconnu MUST être refusé, avec une erreur qui le cite.
+Le contenu de la fenêtre SHALL être un objet polymorphe dont `_type_` vaut `View` ou `Split`. Une vue a un identifiant (`id`), un poids optionnel (`weight`) et un widget (`widget`, objet polymorphe dont `_type_` vaut `Table`, `Empty`, `Form` ou `Tree`), qui porte ses données et ses canaux. Un split a un identifiant (`id`), une direction (`direction`), un poids optionnel (`weight`) et des enfants (`children`), chacun une vue ou un split. Un `_type_` inconnu MUST être refusé, avec une erreur qui le cite.
 
 #### Scenario: Vue table
 - **WHEN** `window.content` vaut `{ "_type_": "View", "id": "personnes", "widget": { "_type_": "Table", "data": "/annuaire/personnes" } }`
 - **THEN** la lecture réussit, et le contenu est la vue `personnes`, dont le widget est une table de données `/annuaire/personnes`
 
 #### Scenario: Split de deux vues
-- **WHEN** `window.content` est un split `principal` de direction `horizontal`, de poids `[65, 35]`, dont les enfants sont une vue table `personnes` et une vue `proprietes` de widget `{ "_type_": "Empty" }`
+- **WHEN** `window.content` est un split `principal` de direction `horizontal`, dont les enfants sont une vue table `personnes`, de poids 65, et une vue `proprietes`, de poids 35, de widget `{ "_type_": "Empty" }`
 - **THEN** la lecture réussit, et le contenu est le split `principal`, avec ses deux vues dans cet ordre
+
+#### Scenario: Contenu absent
+- **WHEN** `window` ne déclare pas de clé `content`
+- **THEN** la lecture réussit, et la fenêtre n'a pas de contenu
 
 #### Scenario: Vue formulaire
 - **WHEN** une vue `proprietes` a pour widget `{ "_type_": "Form", "class": "Personne" }`
@@ -265,29 +277,6 @@ Les widgets `Table` et `Tree` MUST avoir un chemin de données (`data`), et les 
 - **WHEN** la vue `personnes` déclare `"data": "/annuaire/personnes"` à côté de son widget, comme au format 0.6
 - **THEN** la lecture échoue avec une erreur qui cite `data`
 
-### Requirement: Split vérifié
-Un split MUST avoir au moins deux enfants, et sa direction MUST être `horizontal` (enfants côte à côte, de gauche à droite) ou `vertical` (enfants l'un au-dessus de l'autre, de haut en bas). S'il déclare des poids, il MUST en déclarer autant qu'il a d'enfants, et chacun MUST être un nombre fini strictement positif. Sinon, la lecture échoue avec une erreur qui cite le split.
-
-#### Scenario: Split d'un seul enfant
-- **WHEN** le split `principal` n'a qu'un enfant
-- **THEN** la lecture échoue avec une erreur qui cite `principal` et `children`
-
-#### Scenario: Direction inconnue
-- **WHEN** un split déclare la direction `diagonal`
-- **THEN** la lecture échoue avec une erreur qui cite `diagonal`
-
-#### Scenario: Nombre de poids faux
-- **WHEN** le split `principal`, de deux enfants, déclare les poids `[50, 30, 20]`
-- **THEN** la lecture échoue avec une erreur qui cite `principal` et `weights`
-
-#### Scenario: Poids nul
-- **WHEN** le split `principal` déclare les poids `[100, 0]`
-- **THEN** la lecture échoue avec une erreur qui cite `principal` et `weights`
-
-#### Scenario: Poids absents
-- **WHEN** un split de deux enfants ne déclare pas de poids
-- **THEN** la lecture réussit
-
 ### Requirement: Identifiants uniques dans la fenêtre
 Les identifiants des vues et des splits de la fenêtre, à toute profondeur, SHALL former un seul espace de noms : deux d'entre eux MUST NOT être égaux, même si l'un est une vue et l'autre un split. Sinon, la lecture échoue avec une erreur qui cite l'identifiant.
 
@@ -315,7 +304,7 @@ Les éléments d'un formulaire ou d'un groupe (`elements`) SHALL être des objet
 
 #### Scenario: Formulaire de l'annuaire
 - **WHEN** le système lit la présentation de `Personne` de `examples/annuaire/app.json`
-- **THEN** son formulaire a pour éléments un groupe de clé `Personne.identite` avec trois champs, cinq champs, un séparateur et un champ `notes`
+- **THEN** son formulaire a pour éléments un groupe de clé `personne-identite` avec trois champs, cinq champs, un séparateur et un champ `notes`
 
 #### Scenario: Élément inconnu
 - **WHEN** un élément de formulaire a pour `_type_` `Button`
@@ -494,7 +483,7 @@ Au lancement, un canal reçu par au moins un widget, mais sur lequel aucun widge
 - **THEN** l'application s'ouvre, sans avertissement sur ce canal
 
 ### Requirement: Libellé d'une présentation vérifié
-Le libellé (`label`) d'une présentation SHALL avoir soit un attribut (`path`), soit un gabarit (`text`), une clé de `labels`, et MUST NOT avoir les deux, ni aucun. Un `path` MUST désigner un attribut de la classe de la présentation, hérité compris, et MUST NOT désigner un attribut booléen. Sinon, la vérification échoue avec une erreur qui cite la classe et le chemin, ou la classe et les clés `path` et `text`.
+Le libellé (`label`) d'une présentation SHALL avoir soit un attribut (`path`), soit un gabarit (`text`), la clé d'un texte (voir `labels`), et MUST NOT avoir les deux, ni aucun. Un `path` MUST désigner un attribut de la classe de la présentation, hérité compris, et MUST NOT désigner un attribut booléen. Sinon, la vérification échoue avec une erreur qui cite la classe et le chemin, ou la classe et les clés `path` et `text`.
 
 #### Scenario: Attribut inconnu
 - **WHEN** la présentation de `Personne` déclare `"label": { "path": "nmo" }`
@@ -509,7 +498,7 @@ Le libellé (`label`) d'une présentation SHALL avoir soit un attribut (`path`),
 - **THEN** la vérification échoue avec une erreur qui cite `Personne`, `path` et `text`
 
 #### Scenario: Attribut et gabarit à la fois
-- **WHEN** la présentation de `Personne` déclare `"label": { "path": "nom", "text": "libelle.personne" }`
+- **WHEN** la présentation de `Personne` déclare `"label": { "path": "nom", "text": "libelle-personne" }`
 - **THEN** la vérification échoue avec une erreur qui cite `Personne`, `path` et `text`
 
 #### Scenario: Attribut hérité
@@ -574,7 +563,7 @@ Le nombre de niveaux dépliés à l'ouverture (`expandLevels`) du widget `Tree` 
 - **THEN** la lecture réussit, et l'arbre a un niveau déplié à l'ouverture
 
 ### Requirement: Actions déclarées
-`app.json` SHALL pouvoir déclarer dans `actions` une liste d'actions, chacune polymorphe par `_type_` (`Create`, `Delete`, `NewSource`, `OpenSource`, `ReloadSource`, `SaveSource`, `SaveSourceAs`, `SaveAll` ou `Quit`), avec un identifiant (`id`), une clé de libellé (`label`) et un raccourci facultatif (`shortcut`). Deux actions MUST NOT avoir le même identifiant : sinon, la vérification échoue avec une erreur qui cite l'identifiant.
+`app.json` SHALL pouvoir déclarer dans `actions` une liste d'actions, chacune polymorphe par `_type_` (`Create`, `Delete`, `NewSource`, `OpenSource`, `ReloadSource`, `SaveSource`, `SaveSourceAs`, `SaveAll`, `Quit` ou `ToggleDesign`), avec un identifiant (`id`), une clé de libellé (`label`) et un raccourci facultatif (`shortcut`). Deux actions MUST NOT avoir le même identifiant : sinon, la vérification échoue avec une erreur qui cite l'identifiant.
 
 #### Scenario: Actions de l'annuaire
 - **WHEN** le système lit `examples/annuaire/app.json`
@@ -589,8 +578,12 @@ Le nombre de niveaux dépliés à l'ouverture (`expandLevels`) du widget `Tree` 
 - **THEN** la lecture échoue avec une erreur qui cite `Move`
 
 #### Scenario: Actions de la fenêtre de l'éditeur
-- **WHEN** le système lit `examples/model-editor/app.json`
-- **THEN** il obtient, après les actions `Create` et `Delete`, l'action `nouveau-modele` de genre `NewSource`, de source `modele`, de raccourci `Ctrl+N`, l'action `ouvrir-modele` de genre `OpenSource`, de raccourci `Ctrl+O`, l'action `recharger-modele` de genre `ReloadSource`, l'action `enregistrer` de genre `SaveAll`, de raccourci `Ctrl+S`, l'action `enregistrer-sous` de genre `SaveSourceAs`, de raccourci `Ctrl+Shift+S`, ces trois-là de source `modele`, puis l'action `quitter` de genre `Quit`
+- **WHEN** le système lit `ortelia:design/app.json`
+- **THEN** il obtient, après les actions `Create` et `Delete`, l'action `recharger-modele` de genre `ReloadSource`, de source `modele`, l'action `enregistrer` de genre `SaveAll`, de raccourci `Ctrl+S`, l'action `quitter` de genre `Quit`, puis l'action `mode-design` de genre `ToggleDesign`, de raccourci `Ctrl+Shift+D`
+
+#### Scenario: Actions de la fenêtre de l'éditeur d'essai
+- **WHEN** le système lit le `app.json` de l'éditeur d'essai
+- **THEN** il obtient, après les actions `Create` et `Delete`, l'action `nouveau-modele` de genre `NewSource`, de source `modele`, de raccourci `Ctrl+N`, l'action `ouvrir-modele` de genre `OpenSource`, de raccourci `Ctrl+O`, l'action `recharger-modele` de genre `ReloadSource`, l'action `enregistrer` de genre `SaveAll`, de raccourci `Ctrl+S`, l'action `enregistrer-sous` de genre `SaveSourceAs`, de raccourci `Ctrl+Shift+S`, ces trois-là de source `modele`, l'action `quitter` de genre `Quit`, puis l'action `mode-design` de genre `ToggleDesign`
 
 ### Requirement: Clés d'une action
 Une action `Create` SHALL avoir les clés obligatoires `label`, `owner` (une classe) et `reference` (une référence de cette classe), et la clé facultative `class`. Une action `Delete` SHALL avoir la clé obligatoire `label` et la clé facultative `class`. Une action `SaveAll` ou `Quit` SHALL avoir pour seules clés facultatives `label` et `shortcut`. Toute autre clé MUST être refusée par la lecture, avec une erreur qui la cite.
@@ -736,23 +729,23 @@ Deux actions proposées par un même widget, dans les entrées de son bandeau ou
 Dans chaque langue où la clé d'un gabarit a un texte, chaque attribut cité entre accolades (`{nom}`) MUST désigner un attribut non booléen de la classe de la présentation, hérité compris. `{{` et `}}` écrivent une accolade ; une accolade seule, ou un nom vide entre accolades, MUST être refusé. Une erreur cite la classe, la clé, la langue, et l'attribut ou le texte fautif.
 
 #### Scenario: Gabarit valide
-- **WHEN** la présentation de `Personne` déclare `"label": { "text": "libelle.personne" }`, de texte `{prenom} {nom}` en français et en anglais
+- **WHEN** la présentation de `Personne` déclare `"label": { "text": "libelle-personne" }`, de texte `{prenom} {nom}` en français et en anglais
 - **THEN** la vérification réussit
 
 #### Scenario: Attribut inconnu dans une langue
-- **WHEN** la clé `libelle.personne` a pour texte `{prenom} {nom}` en français et `{first} {nom}` en anglais
-- **THEN** la vérification échoue avec une erreur qui cite `Personne`, `libelle.personne`, `en` et `first`
+- **WHEN** la clé `libelle-personne` a pour texte `{prenom} {nom}` en français et `{first} {nom}` en anglais
+- **THEN** la vérification échoue avec une erreur qui cite `Personne`, `libelle-personne`, `en` et `first`
 
 #### Scenario: Attribut booléen cité
-- **WHEN** la clé `libelle.personne` a pour texte `{nom} {contact_autorise}` en français
-- **THEN** la vérification échoue avec une erreur qui cite `Personne`, `libelle.personne`, `fr` et `contact_autorise`
+- **WHEN** la clé `libelle-personne` a pour texte `{nom} {contact_autorise}` en français
+- **THEN** la vérification échoue avec une erreur qui cite `Personne`, `libelle-personne`, `fr` et `contact_autorise`
 
 #### Scenario: Accolade seule
-- **WHEN** la clé `libelle.personne` a pour texte `{nom` en français
-- **THEN** la vérification échoue avec une erreur qui cite `Personne`, `libelle.personne`, `fr` et `{nom`
+- **WHEN** la clé `libelle-personne` a pour texte `{nom` en français
+- **THEN** la vérification échoue avec une erreur qui cite `Personne`, `libelle-personne`, `fr` et `{nom`
 
 #### Scenario: Accolades doublées
-- **WHEN** la clé `libelle.personne` a pour texte `{{{nom}}}` en français
+- **WHEN** la clé `libelle-personne` a pour texte `{{{nom}}}` en français
 - **THEN** la vérification réussit
 
 ### Requirement: Descripteurs de propriété vérifiés
@@ -838,7 +831,7 @@ Le widget `Form` SHALL accepter une clé facultative `banner`, un booléen : `tr
 Le système SHALL accepter dans une source la clé facultative `readOnly`, un booléen, `false` par défaut (voir `read-only-sources`).
 
 #### Scenario: Sources de l'éditeur
-- **WHEN** le système lit `examples/model-editor/app.json`
+- **WHEN** le système lit `ortelia:design/app.json`
 - **THEN** la source `modele` n'est pas en lecture seule, et la source `types-de-base` l'est
 
 #### Scenario: Valeur qui n'est pas un booléen
@@ -849,7 +842,7 @@ Le système SHALL accepter dans une source la clé facultative `readOnly`, un bo
 Là où la configuration désigne un attribut à montrer, elle SHALL accepter aussi une référence non contenante de la classe, héritée comprise, simple ou multiple : le `path` d'un libellé, un attribut cité par un gabarit de libellé, le `path` d'une colonne et celui d'un champ, et le `path` d'une condition `IsSet`. Le champ d'une référence non contenante simple MUST avoir le widget `ComboBox` (une liste des cibles, par défaut) ou `TextField` (un texte non modifiable) ; celui d'une référence multiple MUST avoir le widget `TextField`, déclaré ou par défaut. Un autre widget fait échouer la vérification, avec une erreur qui cite le chemin et le widget. Un descripteur de propriété (`features`) MUST NOT désigner une référence.
 
 #### Scenario: Gabarit de l'éditeur
-- **WHEN** `examples/model-editor/app.json` est vérifié, dont le gabarit `libelle.attribut` cite `{type}`, une référence non contenante de `Attribute`
+- **WHEN** `ortelia:design/app.json` est vérifié, dont le gabarit `libelle-attribut` cite `{type}`, une référence non contenante de `Attribute`
 - **THEN** la vérification réussit
 
 #### Scenario: Case pour une référence
@@ -888,11 +881,15 @@ Là où la configuration désigne une branche de l'arbre des objets, une référ
 - **THEN** la vérification échoue avec une erreur qui cite `superClass`
 
 ### Requirement: Entrées de menu
-Une entrée de menu SHALL être polymorphe par `_type_` : `Menu` (clé de libellé `label` et entrées `entries`, obligatoires), `Item` (identifiant d'action `action`, obligatoire), `Separator` ou `Languages`, sans autre clé. Un autre genre, une clé manquante ou une clé en trop MUST être refusé par la lecture, avec une erreur qui le cite.
+Une entrée de menu SHALL être polymorphe par `_type_` : `Menu` (clé de libellé `label` et entrées `entries`, obligatoires), `Item` (identifiant d'action `action`, obligatoire), `MenuSeparator` ou `Languages`, sans autre clé. Un autre genre, une clé manquante ou une clé en trop MUST être refusé par la lecture, avec une erreur qui le cite.
 
 #### Scenario: Genre inconnu
 - **WHEN** une entrée déclare `"_type_": "Toggle"`
 - **THEN** la lecture échoue avec une erreur qui cite `Toggle`
+
+#### Scenario: Ancien séparateur
+- **WHEN** une entrée de menu déclare `"_type_": "Separator"`
+- **THEN** la lecture échoue avec une erreur qui cite `Separator`
 
 #### Scenario: Menu sans libellé
 - **WHEN** une entrée `Menu` n'a pas de clé `label`
@@ -913,8 +910,8 @@ Un `Menu` MUST avoir au moins une entrée, et `Languages` MUST être placée dan
 `window.menu`, facultatif, SHALL être une liste d'entrées dont chacune est un `Menu`. Elle MUST NOT citer, à aucun niveau, une action qui demande la sélection d'un widget : `Create`, `Delete`, ou une action de source sans clé `source`. Une action qu'elle cite MUST être déclarée. Sinon, la vérification échoue avec une erreur qui cite la barre de menus et l'entrée ou l'action fautive.
 
 #### Scenario: Barre de l'éditeur de modèles
-- **WHEN** le système lit `examples/model-editor/app.json`
-- **THEN** la vérification réussit, avec les menus `menu.fichier` puis `menu.affichage`
+- **WHEN** le système lit `ortelia:design/app.json`
+- **THEN** la vérification réussit, avec les menus `menu-fichier` puis `menu-affichage`
 
 #### Scenario: Entrée hors d'un menu
 - **WHEN** `window.menu` contient directement une entrée `Item` de l'action `quitter`
@@ -929,7 +926,7 @@ Un `Menu` MUST avoir au moins une entrée, et `Languages` MUST être placée dan
 - **THEN** la vérification échoue avec une erreur qui cite la barre de menus et `recharger`
 
 ### Requirement: Raccourci d'une action de la fenêtre unique
-Le raccourci d'une action de la fenêtre (`SaveAll`, `Quit`, ou une action de source qui nomme sa source) MUST NOT être aussi celui d'une autre action, quelle qu'elle soit. Sans `window.menu`, la barre par défaut compte comme une action `SaveAll` de raccourci `Ctrl+S`. Sinon, la vérification échoue avec une erreur qui cite le raccourci et les actions qui le partagent.
+Le raccourci d'une action de la fenêtre (`SaveAll`, `Quit`, `ToggleDesign`, ou une action de source qui nomme sa source) MUST NOT être aussi celui d'une autre action, quelle qu'elle soit. Sans `window.menu`, la barre par défaut compte comme une action `SaveAll` de raccourci `Ctrl+S` et une action `ToggleDesign` de raccourci `Ctrl+Shift+D`. Sinon, la vérification échoue avec une erreur qui cite le raccourci et les actions qui le partagent.
 
 #### Scenario: Ctrl+S pris deux fois
 - **WHEN** l'action `enregistrer`, de genre `SaveAll`, et l'action `ajouter-personne` déclarent toutes deux `"shortcut": "Ctrl+S"`
@@ -940,11 +937,11 @@ Le raccourci d'une action de la fenêtre (`SaveAll`, `Quit`, ou une action de so
 - **THEN** la vérification échoue avec une erreur qui cite `Ctrl+S` et `ajouter-personne`
 
 #### Scenario: Ctrl+N de Nouveau modèle
-- **WHEN** l'éditeur de modèles déclare aussi `"shortcut": "Ctrl+N"` pour l'action `nouvelle-classe`
+- **WHEN** l'éditeur d'essai déclare aussi `"shortcut": "Ctrl+N"` pour l'action `nouvelle-classe`
 - **THEN** la vérification échoue avec une erreur qui cite `Ctrl+N`, `nouveau-modele` et `nouvelle-classe`
 
 ### Requirement: Genre d'une source
-Une source SHALL déclarer son genre par `_type_` ; `File` est le seul genre accepté. Une source `File` SHALL avoir les clés obligatoires `id`, `format` et `target`, et les clés facultatives `file`, `label` et `readOnly`. Un autre genre, une clé manquante ou une clé en trop MUST être refusé par la lecture, avec une erreur qui le cite.
+Une source SHALL déclarer son genre par `_type_` : `File` ou `ModelImports`. Une source `File` SHALL avoir les clés obligatoires `id`, `format` et `target`, et les clés facultatives `file`, `label` et `readOnly`. Une source `ModelImports` SHALL avoir les clés obligatoires `id`, `of` et `target`, et la clé facultative `label` ; elle n'a ni `file`, ni `format`, ni `readOnly` (elle est toujours en lecture seule). Un autre genre, une clé manquante ou une clé en trop MUST être refusé par la lecture, avec une erreur qui le cite.
 
 #### Scenario: Source sans genre
 - **WHEN** une source n'a pas de clé `_type_`
@@ -954,19 +951,27 @@ Une source SHALL déclarer son genre par `_type_` ; `File` est le seul genre acc
 - **WHEN** une source déclare `"_type_": "Rest"`
 - **THEN** la lecture échoue avec une erreur qui cite `Rest`
 
+#### Scenario: Fichier d'une source des modèles importés
+- **WHEN** une source `ModelImports` déclare `"file": "a.model.json"`
+- **THEN** la lecture échoue avec une erreur qui cite `file`
+
 ### Requirement: Libellé d'une source
-La clé `label` d'une source, si elle est déclarée, SHALL être une clé de libellé, rendue dans la langue courante comme le libellé d'une action (voir `labels`). Sans `label`, la source est nommée par son identifiant.
+La clé `label` d'une source, si elle est déclarée, SHALL être la clé d'un texte, rendu dans la langue courante comme le libellé d'une action (voir `labels`). Sans `label`, la source est nommée par son identifiant.
 
 #### Scenario: Libellé de la source de l'éditeur
-- **WHEN** le système lit `examples/model-editor/app.json`
-- **THEN** la source `modele` a pour libellé `source.modele`
+- **WHEN** le système lit `ortelia:design/app.json`
+- **THEN** la source `modele` a pour libellé `source-modele`
 
 ### Requirement: Source d'une action vérifiée
-La clé `source` d'une action de source MUST désigner une source de `sources`. Sinon, la vérification échoue avec une erreur qui cite l'action et la source.
+La clé `source` d'une action de source MUST désigner une source `File` de `sources`. Sinon, la vérification échoue avec une erreur qui cite l'action et la source.
 
 #### Scenario: Source inconnue
-- **WHEN** l'action `ouvrir-modele` déclare `"source": "modeles"`
+- **WHEN** l'action `ouvrir-modele` de l'éditeur d'essai déclare `"source": "modeles"`
 - **THEN** la vérification échoue avec une erreur qui cite `ouvrir-modele` et `modeles`
+
+#### Scenario: Source des modèles importés
+- **WHEN** l'action `recharger-modele` de l'éditeur d'essai déclare `"source": "modeles-importes"`, une source `ModelImports`
+- **THEN** la vérification échoue avec une erreur qui cite `recharger-modele` et `modeles-importes`
 
 ### Requirement: Clés d'une action de source
 Une action `NewSource`, `OpenSource`, `ReloadSource`, `SaveSource` ou `SaveSourceAs` SHALL avoir pour seules clés facultatives `label`, `shortcut` et `source` (l'identifiant d'une source). Sans `label`, son libellé est un texte d'Ortelia (voir `ui-texts`). Toute autre clé MUST être refusée par la lecture, avec une erreur qui la cite ; `source` sur une action d'un autre genre aussi.
@@ -1122,3 +1127,168 @@ Le `chooser` d'un descripteur SHALL nommer un sélecteur déclaré. Un sélecteu
 #### Scenario: Classe choisie hors de la cible
 - **WHEN** la présentation de `Class` décrit `{ "path": "superClass", "chooser": "attribut" }`, sélecteur de réponse `Objects` qui accepte `Attribute`
 - **THEN** la vérification échoue avec une erreur qui cite `Class`, `superClass` et `attribut`
+
+### Requirement: Modèle intégré cité par son nom réservé
+Un `model.file` qui commence par `ortelia:` SHALL désigner un modèle intégré à Ortelia, et non un fichier : `ortelia:metamodel` désigne le métamodèle intégré (voir `metamodel`, « Métamodèle intégré à Ortelia »). Un nom réservé inconnu MUST faire échouer l'ouverture avec une erreur qui le cite. Un fichier de modèle importe un modèle intégré de la même façon (voir `model-imports`).
+
+#### Scenario: Métamodèle cité par son nom réservé
+- **WHEN** une application déclare `"file": "editor.model.json"`, qui importe `ortelia:metamodel`, et son dossier ne contient pas de fichier `ortelia:metamodel`
+- **THEN** l'application s'ouvre, et son modèle contient les classes du métamodèle et celles de `editor.model.json`
+
+#### Scenario: Métamodèle comme modèle racine
+- **WHEN** une application déclare `"file": "ortelia:metamodel"` et la racine `Model`
+- **THEN** l'application s'ouvre, et son modèle est le métamodèle intégré
+
+#### Scenario: Nom réservé inconnu
+- **WHEN** une application déclare `"file": "ortelia:inconnu"`
+- **THEN** l'ouverture échoue avec une erreur qui cite `ortelia:inconnu`
+
+#### Scenario: Métamodèle cité deux fois
+- **WHEN** le modèle racine d'une application importe `ortelia:metamodel`, et le fichier qu'il importe aussi
+- **THEN** l'application s'ouvre, et le métamodèle n'est compilé qu'une fois
+
+### Requirement: Document d'une table
+Le widget `Table` SHALL accepter une clé facultative `document`, qui MUST valoir `ortelia:problems`, le document des problèmes (voir `problems-view`). Sans cette clé, la table montre le document de l'application. Son chemin `data` est alors vérifié contre le modèle du document des problèmes, et MUST être `/problems`. Les widgets `Tree`, `Form` et `Empty`, et la vue, MUST NOT avoir de clé `document`.
+
+#### Scenario: Table des problèmes
+- **WHEN** le widget d'une vue table `problemes` déclare `"document": "ortelia:problems"` et `"data": "/problems"`
+- **THEN** la vérification réussit, et la classe affichée est `Problem`
+
+#### Scenario: Document inconnu
+- **WHEN** le widget de la vue table `problemes` déclare `"document": "ortelia:sources"`
+- **THEN** la vérification échoue avec une erreur qui cite `problemes` et `ortelia:sources`
+
+#### Scenario: Chemin hors du document des problèmes
+- **WHEN** le widget de la vue table `problemes` déclare `"document": "ortelia:problems"` et `"data": "/annuaire/personnes"`
+- **THEN** la vérification échoue avec une erreur qui cite `problemes` et `annuaire`
+
+#### Scenario: Arbre d'un autre document
+- **WHEN** le widget arbre de la vue `arbre` déclare `"document": "ortelia:problems"`
+- **THEN** la lecture échoue avec une erreur qui cite `document`
+
+### Requirement: Restrictions d'une table du document des problèmes
+Une table du document des problèmes MUST NOT avoir de clé `receive`, `toolbar`, `contextMenu` ni `presentations` : elle ne reçoit aucune sélection, aucune action ne s'y applique, et ses colonnes sont celles d'Ortelia. Sinon, la vérification échoue avec une erreur qui cite la vue et la clé. Elle SHALL accepter `send`.
+
+#### Scenario: Table des problèmes qui reçoit
+- **WHEN** le widget de la vue table `problemes`, du document des problèmes, déclare `"receive": ["selection"]`
+- **THEN** la vérification échoue avec une erreur qui cite `problemes` et `receive`
+
+#### Scenario: Bandeau d'une table des problèmes
+- **WHEN** le widget de la vue table `problemes`, du document des problèmes, déclare un `toolbar`
+- **THEN** la vérification échoue avec une erreur qui cite `problemes` et `toolbar`
+
+#### Scenario: Table des problèmes qui envoie
+- **WHEN** le widget de la vue table `problemes`, du document des problèmes, déclare `"send": "selection"`
+- **THEN** la vérification réussit, et le widget de `problemes` envoie sur `selection`
+
+### Requirement: Suivi de la sélection d'un arbre
+Le widget `Tree` SHALL accepter une clé facultative `followSelection`, un booléen : sa présence donne à l'arbre le bouton de suivi de la sélection, et sa valeur l'état initial de ce bouton (voir `tree-view`). Un arbre qui déclare `followSelection` MUST recevoir au moins un canal. Sinon, la vérification échoue avec une erreur qui cite la vue et `followSelection`. Les autres widgets, et la vue, MUST NOT avoir cette clé.
+
+#### Scenario: Arbre qui suit la sélection
+- **WHEN** le widget arbre de la vue `arbre` déclare `"receive": ["selection"]` et `"followSelection": true`
+- **THEN** la vérification réussit, et l'arbre a le bouton de suivi, actif à l'ouverture
+
+#### Scenario: Suivi sans canal reçu
+- **WHEN** le widget arbre de la vue `arbre` déclare `"followSelection": true` et aucun `receive`
+- **THEN** la vérification échoue avec une erreur qui cite `arbre` et `followSelection`
+
+#### Scenario: Suivi sur une table
+- **WHEN** le widget table de la vue `personnes` déclare `"followSelection": true`
+- **THEN** la lecture échoue avec une erreur qui cite `followSelection`
+
+#### Scenario: Arbre sans la clé
+- **WHEN** le widget arbre de la vue `arbre` de l'annuaire ne déclare pas `followSelection`
+- **THEN** la lecture réussit, et l'arbre n'a pas de bouton de suivi
+
+### Requirement: Modèle racine introuvable
+Un `model.file` qui désigne un fichier absent ou illisible MUST faire échouer l'ouverture avec une erreur qui cite ce fichier.
+
+#### Scenario: Fichier du modèle racine absent
+- **WHEN** une application déclare `"file": "absent.model.json"`, qui n'existe pas
+- **THEN** l'ouverture échoue avec une erreur qui cite `absent.model.json`
+
+### Requirement: Source des modèles importés vérifiée
+La clé `of` d'une source `ModelImports` MUST désigner une source `File` dont la cible est de la classe `Model` du métamodèle intégré, ou d'une de ses sous-classes, ce qui demande que le modèle de l'application importe `ortelia:metamodel`. Sa cible MUST être une référence de contenance multiple dont le type est cette classe `Model`, ou une de ses classes parentes. Sinon, la vérification échoue avec une erreur qui cite la source et la clé en cause. Une source `ModelImports` suit les règles d'une branche de « Un fichier, une branche ».
+
+#### Scenario: Source suivie inconnue
+- **WHEN** la source `modeles-importes` déclare `"of": "modeles"`, qu'aucune source ne déclare
+- **THEN** la vérification échoue avec une erreur qui cite `modeles-importes` et `of`
+
+#### Scenario: Source suivie qui ne lit pas un modèle
+- **WHEN** la source `modeles-importes` déclare `"of": "types-de-base"`, de cible `/baseTypes/types`
+- **THEN** la vérification échoue avec une erreur qui cite `modeles-importes` et `of`
+
+#### Scenario: Cible simple
+- **WHEN** la source `modeles-importes` a pour cible `/model`, une référence simple
+- **THEN** la vérification échoue avec une erreur qui cite `modeles-importes` et `target`
+
+#### Scenario: Source de l'éditeur
+- **WHEN** le système vérifie `ortelia:design/app.json`
+- **THEN** la source `modeles-importes` suit `modele` et a pour cible `/imported/models`, sans erreur
+
+### Requirement: Action de bascule du mode design
+Une action `ToggleDesign` SHALL avoir pour seules clés facultatives `label` et `shortcut`, comme `SaveAll` et `Quit` ; toute autre clé MUST être refusée par la lecture, avec une erreur qui la cite. Elle est une action de la fenêtre : elle ne dépend d'aucune sélection, et la barre de menus déclarée peut la citer (voir `design-mode`).
+
+#### Scenario: Bascule déclarée
+- **WHEN** `app.json` déclare `{ "_type_": "ToggleDesign", "id": "design", "shortcut": "Ctrl+Shift+D" }` et la cite dans `window.menu`
+- **THEN** la vérification réussit, et l'action `design` est de genre `ToggleDesign`
+
+#### Scenario: Clé en trop
+- **WHEN** l'action `design` déclare `"source": "modele"`
+- **THEN** la lecture échoue avec une erreur qui cite `source`
+
+### Requirement: Enfants et direction d'un split
+Un split MUST avoir au moins deux enfants, et sa direction MUST être `horizontal` (enfants côte à côte, de gauche à droite) ou `vertical` (enfants l'un au-dessus de l'autre, de haut en bas). Sinon, la lecture échoue avec une erreur qui cite le split.
+
+#### Scenario: Split d'un seul enfant
+- **WHEN** le split `principal` n'a qu'un enfant
+- **THEN** la lecture échoue avec une erreur qui cite `principal` et `children`
+
+#### Scenario: Direction inconnue
+- **WHEN** un split déclare la direction `diagonal`
+- **THEN** la lecture échoue avec une erreur qui cite `diagonal`
+
+### Requirement: Poids d'une vue ou d'un split
+Le poids (`weight`) d'une vue ou d'un split, facultatif, MUST être un nombre fini strictement positif ; sinon, la lecture échoue avec une erreur qui cite cette vue ou ce split. Le poids du contenu de la fenêtre, qui n'est l'enfant d'aucun split, SHALL être sans effet.
+
+#### Scenario: Poids nul
+- **WHEN** la vue `proprietes`, enfant du split `principal`, déclare le poids 0
+- **THEN** la lecture échoue avec une erreur qui cite `proprietes` et `weight`
+
+#### Scenario: Poids absents
+- **WHEN** aucun des deux enfants d'un split ne déclare de poids, ou un seul en déclare un
+- **THEN** la lecture réussit
+
+#### Scenario: Ancienne liste de poids
+- **WHEN** le split `principal` déclare la clé `weights`
+- **THEN** la lecture échoue avec une erreur qui cite `weights`
+
+#### Scenario: Poids du contenu de la fenêtre
+- **WHEN** `window.content` est une vue de poids 20
+- **THEN** la lecture réussit, et la vue occupe toute la place du contenu
+
+### Requirement: Déclaration qui demande un modèle
+Sans `model`, une source, une présentation, un sélecteur, une action `Create` ou `Delete` qui cite une classe, et une vue dont le widget a des données (`data`) ou une classe (`class`) MUST faire échouer la vérification, avec une erreur par déclaration, qui la cite et dit que l'application ne déclare pas de modèle (`model`). La vérification SHALL s'arrêter à ces erreurs, sans leur ajouter celles des classes introuvables.
+
+#### Scenario: Source et présentation sans modèle
+- **WHEN** un `app.json` sans `model` déclare une source `personnes` et une présentation de la classe `Personne`
+- **THEN** la vérification échoue avec exactement deux erreurs, l'une qui cite `personnes` et `model`, l'autre `Personne` et `model`
+
+#### Scenario: Application vide
+- **WHEN** un `app.json` ne déclare que `formatVersion`, `id`, `name`, `languages` et `"window": {}`
+- **THEN** la vérification réussit, sans avertissement
+
+#### Scenario: Fenêtre sans données
+- **WHEN** un `app.json` sans `model` a pour contenu une vue de widget `Empty`, et déclare un titre et une barre de menus
+- **THEN** la vérification réussit
+
+### Requirement: Déclaration qui demande une racine
+Avec un modèle mais sans `model.root`, une source, un sélecteur dont la source part de la racine (`/` ou `/a/b`) et une vue dont le widget a des données (`data`) MUST faire échouer la vérification, avec une erreur par déclaration, qui la cite et dit que l'application ne déclare pas de classe racine (`model.root`).
+
+#### Scenario: Table sans racine
+- **WHEN** un `app.json` déclare le modèle de l'annuaire sans `model.root`, aucune source, et pour contenu la vue table `personnes` de données `/annuaire/personnes`
+- **THEN** la vérification échoue avec une seule erreur, qui cite `personnes` et `model.root`
+
+#### Scenario: Présentations sans racine
+- **WHEN** un `app.json` déclare le modèle de l'annuaire sans `model.root`, la présentation de `Personne`, et ni source, ni contenu de fenêtre
+- **THEN** la vérification réussit

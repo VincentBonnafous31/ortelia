@@ -2,17 +2,41 @@
 //! read, every rule of the specification `conditions` verified once, when the file is opened.
 
 use crate::document::OwnedValue;
-use crate::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
+use crate::metamodel::{AttrId, AttrType, ClassId, Model, NameError, RefId};
 use crate::validation::Feature;
-use crate::value::{is_ordered, parse_storable};
+use crate::value::parse_storable;
 
-use super::file::{AmongDef, CompareOp, ConditionDef, ConditionListDef};
+use super::file::{AmongDef, CompareOp, ConditionDef, ConditionListDef, InDef, in_allowed};
 use super::{CheckedCondition, ConditionError, ConditionErrorKind, Target};
 
+/// Where the class of an `InstanceOf` is looked up.
+#[derive(Clone, Copy)]
+pub enum ClassNames<'a> {
+    /// Among all the classes of the model (`app.json`).
+    Model,
+    /// By the resolver of a scope: the classes that a model file sees (the condition of a
+    /// constraint). The resolver gives the class, or the error to report.
+    Scope(&'a dyn Fn(&str) -> Result<ClassId, ConditionErrorKind>),
+}
+
 /// Checks `def` against `class`; `location` names it in the errors (`icon.rules[0].when`).
-/// Every error is reported; `None` if there is one.
+/// Every error is reported; `None` if there is one. The class of an `InstanceOf` is looked up
+/// among all the classes of the model.
 pub fn check_condition(
     model: &Model,
+    class: ClassId,
+    def: &ConditionDef,
+    location: &str,
+    errors: &mut Vec<ConditionError>,
+) -> Option<CheckedCondition> {
+    check_condition_in(model, ClassNames::Model, class, def, location, errors)
+}
+
+/// Checks `def` against `class`, as [`check_condition`] does, the class of an `InstanceOf`
+/// looked up by `names`.
+pub fn check_condition_in(
+    model: &Model,
+    names: ClassNames<'_>,
     class: ClassId,
     def: &ConditionDef,
     location: &str,
@@ -28,7 +52,7 @@ pub fn check_condition(
         ConditionDef::Compare(compare) => {
             let (via, attr) = checker.attribute(&compare.path)?;
             let attr_type = model.attribute(attr).attr_type();
-            checker.order(compare.op, attr_type, &compare.path)?;
+            checker.operator(compare.op, attr_type, &compare.path)?;
             // A value that no stored value can equal is refused, as for the values of the
             // descriptions of attributes.
             let Some(value) = parse_storable(model, attr_type, &compare.value) else {
@@ -46,6 +70,7 @@ pub fn check_condition(
                 value: OwnedValue::from(value),
             })
         }
+        ConditionDef::In(in_def) => checker.in_values(in_def),
         ConditionDef::IsSet(is_set) => checker.is_set(&is_set.path).map(CheckedCondition::IsSet),
         ConditionDef::CompareAttributes(compare) => {
             // Both paths are checked, so that every error is reported.
@@ -59,7 +84,7 @@ pub fn check_condition(
                     other: compare.other.clone(),
                 });
             }
-            checker.order(compare.op, attr_type, &compare.path)?;
+            checker.operator(compare.op, attr_type, &compare.path)?;
             Some(CheckedCondition::CompareAttributes {
                 path: Target {
                     via,
@@ -77,12 +102,31 @@ pub fn check_condition(
                 Some(path) => checker.single_references(path).map(|(via, _)| via),
                 None => Some(Vec::new()),
             };
-            let tested = model.class_id(&instance_of.class);
-            if tested.is_none() {
-                checker.push(ConditionErrorKind::UnknownClass {
-                    class: instance_of.class.clone(),
-                });
-            }
+            let found = match names {
+                ClassNames::Model => {
+                    model
+                        .find_class(&instance_of.class)
+                        .map_err(|error| match error {
+                            NameError::Unknown => ConditionErrorKind::UnknownClass {
+                                class: instance_of.class.clone(),
+                            },
+                            NameError::Ambiguous(candidates) => {
+                                ConditionErrorKind::AmbiguousClass {
+                                    class: instance_of.class.clone(),
+                                    candidates,
+                                }
+                            }
+                        })
+                }
+                ClassNames::Scope(resolve) => resolve(&instance_of.class),
+            };
+            let tested = match found {
+                Ok(class) => Some(class),
+                Err(kind) => {
+                    checker.push(kind);
+                    None
+                }
+            };
             Some(CheckedCondition::InstanceOf {
                 via: via?,
                 class: tested?,
@@ -108,13 +152,17 @@ pub fn check_condition(
             }
             Some(CheckedCondition::Cycle { via })
         }
-        ConditionDef::And(list) => check_list(model, class, list, "And", location, checker.errors)
-            .map(CheckedCondition::And),
-        ConditionDef::Or(list) => {
-            check_list(model, class, list, "Or", location, checker.errors).map(CheckedCondition::Or)
+        ConditionDef::And(list) => {
+            check_list(model, names, class, list, "And", location, checker.errors)
+                .map(CheckedCondition::And)
         }
-        ConditionDef::Not(not) => check_condition(
+        ConditionDef::Or(list) => {
+            check_list(model, names, class, list, "Or", location, checker.errors)
+                .map(CheckedCondition::Or)
+        }
+        ConditionDef::Not(not) => check_condition_in(
             model,
+            names,
             class,
             &not.condition,
             &format!("{location}.condition"),
@@ -124,9 +172,46 @@ pub fn check_condition(
     }
 }
 
+/// The attribute that a path designates from a class, and its type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedAttribute {
+    /// The single references followed from the class (none for an attribute of the class).
+    pub references: Vec<RefId>,
+    pub attribute: AttrId,
+    /// The type of the attribute, a data type reduced to its base type.
+    pub attr_type: AttrType,
+}
+
+/// The attribute that `path` designates from `class`, as the path of a `Compare` or an `In`
+/// is checked: the same code, so that what the editor of models resolves and what the check
+/// of a condition accepts never differ. The error is the first one the check would report.
+pub fn resolve_attribute(
+    model: &Model,
+    class: ClassId,
+    path: &str,
+) -> Result<ResolvedAttribute, ConditionErrorKind> {
+    let mut errors = Vec::new();
+    let mut checker = Checker {
+        model,
+        class,
+        location: "",
+        errors: &mut errors,
+    };
+    match checker.attribute(path) {
+        Some((references, attribute)) => Ok(ResolvedAttribute {
+            references,
+            attribute,
+            attr_type: model.attribute(attribute).attr_type(),
+        }),
+        // The check reports exactly one error when it fails to resolve a path.
+        None => Err(errors.remove(0).kind),
+    }
+}
+
 /// Checks the conditions of an `And` or an `Or` (`kind`): at least one, each checked.
 fn check_list(
     model: &Model,
+    names: ClassNames<'_>,
     class: ClassId,
     list: &ConditionListDef,
     kind: &str,
@@ -148,8 +233,9 @@ fn check_list(
         .iter()
         .enumerate()
         .map(|(i, def)| {
-            check_condition(
+            check_condition_in(
                 model,
+                names,
                 class,
                 def,
                 &format!("{location}.conditions[{i}]"),
@@ -306,15 +392,57 @@ impl Checker<'_> {
         }
     }
 
-    /// Checks that `op`, if it is an order, compares values of an ordered type.
-    fn order(&mut self, op: CompareOp, attr_type: AttrType, path: &str) -> Option<()> {
-        if op.is_order() && !is_ordered(attr_type) {
-            return self.fail(ConditionErrorKind::UnorderedComparison {
+    /// Checks that `op` may compare values of type `attr_type`.
+    fn operator(&mut self, op: CompareOp, attr_type: AttrType, path: &str) -> Option<()> {
+        if !op.allowed_for(attr_type) {
+            return self.fail(ConditionErrorKind::OperatorNotAllowed {
                 path: path.to_owned(),
                 op: op.name().to_owned(),
             });
         }
         Some(())
+    }
+
+    /// Checks an `In`: its path up to an attribute of a type it may test, at least one value,
+    /// and each value read by the type of the attribute. The error of a value is located in it
+    /// (`values[1]`). Every error is reported.
+    fn in_values(&mut self, in_def: &InDef) -> Option<CheckedCondition> {
+        let (via, attr) = self.attribute(&in_def.path)?;
+        let attr_type = self.model.attribute(attr).attr_type();
+        if !in_allowed(attr_type) {
+            return self.fail(ConditionErrorKind::InNotAllowed {
+                path: in_def.path.clone(),
+            });
+        }
+        if in_def.values.is_empty() {
+            return self.fail(ConditionErrorKind::EmptyList {
+                kind: "In".to_owned(),
+            });
+        }
+        let mut values = Vec::with_capacity(in_def.values.len());
+        let mut ok = true;
+        for (index, value) in in_def.values.iter().enumerate() {
+            match parse_storable(self.model, attr_type, &value.value) {
+                Some(read) => values.push(OwnedValue::from(read)),
+                None => {
+                    ok = false;
+                    self.errors.push(ConditionError {
+                        location: format!("{}.values[{index}]", self.location),
+                        kind: ConditionErrorKind::InvalidValue {
+                            path: in_def.path.clone(),
+                            value: value.value.clone(),
+                        },
+                    });
+                }
+            }
+        }
+        ok.then_some(CheckedCondition::In {
+            target: Target {
+                via,
+                feature: Feature::Attribute(attr),
+            },
+            values,
+        })
     }
 
     /// Checks the names of the `among` of a `Unique`: each a containment reference of a class

@@ -83,7 +83,7 @@ Le lecteur JSON SHALL lire en flux un fichier, sans construire d'arbre interméd
 - **THEN** le chargement est refusé avec une erreur qui indique qu'un texte était attendu, avec le chemin de la donnée
 
 ### Requirement: Classe concrète donnée par `_type_`
-La clé réservée `_type_` SHALL donner le nom de la classe concrète d'un objet, à n'importe quelle position parmi ses clés. Sans `_type_`, l'objet prend le type déclaré de sa référence. Une classe inconnue, abstraite, ou qui n'est ni le type déclaré ni l'une de ses sous-classes MUST être refusée.
+La clé réservée `_type_` SHALL donner le nom de la classe concrète d'un objet, à n'importe quelle position parmi ses clés, résolu par la règle des noms qualifiés (voir `qualified-names`) parmi les classes du modèle. Sans `_type_`, l'objet prend le type déclaré de sa référence. Une classe inconnue, ambiguë, abstraite, ou qui n'est ni le type déclaré ni l'une de ses sous-classes MUST être refusée.
 
 #### Scenario: `_type_` après d'autres clés
 - **WHEN** un objet de la liste `equipements` s'écrit `{ "numero_serie": "T-17", "_type_": "Thermometre", "plage_min": -40 }`
@@ -100,6 +100,14 @@ La clé réservée `_type_` SHALL donner le nom de la classe concrète d'un obje
 #### Scenario: Classe non conforme
 - **WHEN** un objet de la liste `equipements` a pour `_type_` la valeur `Releve`
 - **THEN** le chargement est refusé avec une erreur qui cite `Releve` et `Equipement`
+
+#### Scenario: `_type_` qualifié
+- **WHEN** le modèle a les classes `a.Capteur` et `b.Capteur`, toutes deux sous-classes du type déclaré, et qu'un objet a pour `_type_` la valeur `b.Capteur`
+- **THEN** il est chargé comme la classe `Capteur` du package `b`
+
+#### Scenario: `_type_` ambigu
+- **WHEN** le modèle a les classes `a.Capteur` et `b.Capteur`, et qu'un objet a pour `_type_` la valeur `Capteur`
+- **THEN** le chargement est refusé avec une erreur qui cite `Capteur`, `a.Capteur` et `b.Capteur`
 
 ### Requirement: Données non conformes refusées
 Le chargement MUST être refusé quand le fichier n'est pas du JSON valide, quand une clé n'est ni `_type_` ni le nom d'un attribut ou d'une référence de la classe, ou quand une valeur ne peut pas être convertie vers le type de son attribut. L'erreur SHALL donner le chemin de la donnée depuis la racine de l'application, formé des noms de référence et des positions dans les listes.

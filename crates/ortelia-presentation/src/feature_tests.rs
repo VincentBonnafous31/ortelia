@@ -120,7 +120,7 @@ fn free_key_of_the_text_of_a_value() {
     assert!(
         !app.context.app().warnings.iter().any(|w| matches!(
             w,
-            ConfigWarning::UnknownLabelKey { key, .. } if key == "enfants.aucun"
+            ConfigWarning::UnusedText { key } if key == "enfants-aucun"
         )),
         "{:?}",
         app.context.app().warnings
@@ -135,17 +135,17 @@ fn text_of_a_value_missing() {
     let _lock = lock_log_tests();
     let dir = directory_edited(|app| describe_children(app, false));
     let (state, log) = capture_log(|| open_dir(&dir));
-    assert_eq!(missing_labels(&state), ["enfants.aucun"]);
+    assert_eq!(missing_labels(&state), ["enfants-aucun"]);
     assert_eq!(
         log.lines()
-            .filter(|l| l.contains(" WARN ") && l.contains("enfants.aucun"))
+            .filter(|l| l.contains(" WARN ") && l.contains("enfants-aucun"))
             .count(),
         1,
         "{log}"
     );
     assert_eq!(
         cell_of(&state, "Martin", "Enfants"),
-        text("#enfants.aucun#")
+        text("#enfants-aucun#")
     );
 }
 
@@ -161,11 +161,11 @@ fn text_of_a_value_of_a_label() {
         app["window"]["content"] = tree;
     });
     let (state, log) = capture_log(|| open_dir(&dir));
-    assert_eq!(missing_labels(&state), ["enfants.aucun"]);
+    assert_eq!(missing_labels(&state), ["enfants-aucun"]);
     assert!(
         log.lines().any(|l| l.contains(" WARN ")
             && l.contains("missing label")
-            && l.contains("enfants.aucun")
+            && l.contains("enfants-aucun")
             && l.contains("fr")),
         "{log}"
     );

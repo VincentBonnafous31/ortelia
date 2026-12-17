@@ -14,7 +14,7 @@ Une source de format `json` SHALL être écrite avec la correspondance identité
 - **THEN** le fichier écrit contient `Référente` tel quel, sans séquence `\u`
 
 #### Scenario: Super-classe écrite
-- **WHEN** une copie de `examples/model-editor/metamodel.model.json` est ouverte comme données du métamodèle, puis écrite
+- **WHEN** une copie de `crates/ortelia-model/builtin/metamodel.model.json` est ouverte comme données du métamodèle, puis écrite
 - **THEN** la classe `Attribute` a `"superClass": "Feature"`, après la clé `name` et avant la clé `attributes`
 
 ### Requirement: Ordre et omission des clés
@@ -32,11 +32,15 @@ Chaque valeur SHALL être écrite dans une forme que la lecture accepte : un ent
 - **THEN** l'objet de `Dupont` a `"date_naissance": "1985-03-12"`, `"nombre_enfants": 2`, `"taille": 1.68`, `"contact_autorise": true`, `"situation": "MARIE"` et `"inscription": "2024-01-15T09:30:00Z"`
 
 ### Requirement: Classe concrète écrite par `_type_`
-Quand la classe déclarée de la référence qui contient un objet a des sous-classes, l'objet SHALL être écrit avec la clé `_type_`, en première clé, qui donne le nom de sa classe concrète. Sinon, `_type_` SHALL être omis.
+Quand la classe déclarée de la référence qui contient un objet a des sous-classes, l'objet SHALL être écrit avec la clé `_type_`, en première clé, qui donne la forme écrite du nom de sa classe concrète parmi les classes du modèle (voir `qualified-names`). Sinon, `_type_` SHALL être omis.
 
 #### Scenario: Liste polymorphe
 - **WHEN** le fichier `examples/reseau-meteo/reseau-exemple.json` est lu puis écrit
 - **THEN** chaque équipement a pour première clé `_type_` avec le nom de sa classe (`Thermometre`…), et les personnes de l'annuaire écrit n'ont pas de clé `_type_`
+
+#### Scenario: Classe homonyme
+- **WHEN** le modèle a les classes `a.Capteur` et `b.Capteur`, et qu'un objet de classe `b.Capteur` est écrit dans une liste polymorphe
+- **THEN** il a pour `_type_` la valeur `b.Capteur`
 
 ### Requirement: Relecture identique
 Un fichier écrit puis relu SHALL donner les mêmes objets, dans le même ordre, avec les mêmes classes et les mêmes valeurs, sans erreur.
@@ -133,12 +137,12 @@ Quand l'objet qui tient la branche d'une source chargée, ou l'un de ses ancêtr
 L'intention Enregistrer SHALL demander un fichier où enregistrer (voir `file-chooser`) pour chaque source modifiée qui n'a pas d'emplacement, l'une après l'autre dans l'ordre de `sources`, après avoir écrit les sources modifiées qui en ont un. Le fichier choisi est écrit et devient l'emplacement de la source, comme par `SaveSourceAs` (voir `data-sources`). Une annulation SHALL arrêter les demandes restantes ; les sources déjà écrites le restent.
 
 #### Scenario: Nouveau modèle enregistré
-- **WHEN** dans l'éditeur, on choisit Nouveau modèle, qu'un package y est créé, puis qu'on tape Ctrl+S et que la boîte rend `annuaire.model.json` dans un dossier temporaire
-- **THEN** ce fichier contient le modèle, la source `modele` a ce fichier pour emplacement, et l'éditeur n'a plus de modification non enregistrée
+- **WHEN** dans l'éditeur d'essai, on choisit Nouveau modèle, qu'un package y est créé, puis qu'on tape Ctrl+S et que la boîte rend `annuaire.model.json` dans un dossier temporaire
+- **THEN** ce fichier contient le modèle, la source `modele` a ce fichier pour emplacement, et l'éditeur d'essai n'a plus de modification non enregistrée
 
 #### Scenario: Demande annulée
 - **WHEN** même situation, et que la boîte est annulée
-- **THEN** rien n'est écrit, et l'éditeur a toujours des modifications non enregistrées
+- **THEN** rien n'est écrit, et l'éditeur d'essai a toujours des modifications non enregistrées
 
 ### Requirement: Échecs rassemblés après les demandes
 Les erreurs d'écriture d'un même Enregistrer, demandes de fichier comprises, SHALL être montrées ensemble dans la boîte « Enregistrement impossible », une fois toutes les écritures faites ou les demandes arrêtées.

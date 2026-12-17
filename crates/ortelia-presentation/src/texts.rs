@@ -154,6 +154,12 @@ pub enum Message<'a> {
     NewSourceAction,
     OpenSourceAction,
     ReloadSourceAction,
+    /// The entry of the menu « Affichage » that enters the design mode or leaves it.
+    ToggleDesignAction,
+    /// The title of the window of design: that of the application, then ` — Design`.
+    DesignTitle {
+        title: &'a str,
+    },
     SaveSourceAsAction,
     /// The dialog that asks whether to save a source before an operation that replaces its
     /// branch: its title, and its text, naming the source.
@@ -163,6 +169,29 @@ pub enum Message<'a> {
     },
     /// The dialog of a file that Ouvrir or Recharger could not read.
     SourceOpenFailed,
+    /// The preview does not follow the models: the status bar, and the title of the dialog of its
+    /// reasons.
+    PreviewStale,
+    /// The reason when the models have errors.
+    PreviewModelErrors {
+        count: usize,
+    },
+    /// The status bar: `3 valeurs absentes de l'aperçu`.
+    PreviewLost {
+        count: usize,
+    },
+    /// The warning of an application that cannot follow the model saved.
+    PreviewLeftBehind,
+    /// The dialog of a model about to be written whose data would not follow.
+    SaveModel,
+    SaveModelText,
+    SaveBoth,
+    SaveModelOnly,
+    /// The dialogs of data about to be written that follow a model not saved.
+    SaveData,
+    SaveDataText,
+    ModelToFix,
+    FormFirst,
     /// The name of the filter of the file chooser for the format `json`.
     JsonFiles,
     /// A warning: the file kept by the session state for a source no longer exists.
@@ -206,10 +235,30 @@ pub enum Message<'a> {
     CalendarYear,
     /// The name, for the accessibility, of the empty entry of a list.
     NoValue,
+    /// The entries of a list of a boolean value (`true`, `false`): the value of a typed comparison
+    /// in the editor of models.
+    ValueTrue,
+    ValueFalse,
+    /// The last entry of the list of the operators of a comparison, which changes it into a
+    /// value among.
+    OperatorAmong,
     /// The names, for the accessibility, of the triangle of a node of a tree: folded, then
     /// unfolded.
     TreeExpand,
     TreeCollapse,
+    /// The name of the button of a tree that follows the selection, and its tooltip.
+    FollowSelection,
+    /// The headers of the columns of a table of the document of the problems, in their order
+    /// (`ProblemsText` heads the message: a variant ending with `Message` would repeat the enum).
+    ProblemsSeverity,
+    ProblemsText,
+    ProblemsObject,
+    ProblemsFeature,
+    ProblemsLocation,
+    /// The texts of the severities in such a table, each with its mark.
+    ProblemsError,
+    ProblemsWarning,
+    ProblemsInfo,
     /// The value of the list of a reference that is not resolved: the identifier it keeps,
     /// marked as not found.
     UnresolvedLink {
@@ -298,10 +347,24 @@ impl Message<'_> {
             Message::NewSourceAction => "action-new-source",
             Message::OpenSourceAction => "action-open-source",
             Message::ReloadSourceAction => "action-reload-source",
+            Message::ToggleDesignAction => "action-toggle-design",
+            Message::DesignTitle { .. } => "design-title",
             Message::SaveSourceAsAction => "action-save-source-as",
             Message::SaveSourceFirst => "dialog-save-source-first",
             Message::SaveSourceFirstText { .. } => "dialog-save-source-first-text",
             Message::SourceOpenFailed => "dialog-source-open-failed",
+            Message::PreviewModelErrors { .. } => "preview-model-errors",
+            Message::PreviewLost { .. } => "preview-lost",
+            Message::PreviewStale => "preview-stale",
+            Message::PreviewLeftBehind => "warning-preview-left-behind",
+            Message::SaveModel => "dialog-save-model",
+            Message::SaveModelText => "dialog-save-model-text",
+            Message::SaveBoth => "button-save-model-and-data",
+            Message::SaveModelOnly => "button-save-model-only",
+            Message::SaveData => "dialog-save-data",
+            Message::SaveDataText => "dialog-save-data-text",
+            Message::ModelToFix => "dialog-save-data-model-to-fix",
+            Message::FormFirst => "dialog-save-data-form-first",
             Message::JsonFiles => "filter-json-files",
             Message::SourceFileMissing { .. } => "warning-source-file-missing",
             Message::SaveFailed => "dialog-save-failed",
@@ -329,9 +392,21 @@ impl Message<'_> {
             Message::CalendarMonth => "calendar-month",
             Message::CalendarYear => "calendar-year",
             Message::NoValue => "choice-none",
+            Message::ValueTrue => "value-true",
+            Message::ValueFalse => "value-false",
+            Message::OperatorAmong => "operator-among",
             Message::UnresolvedLink { .. } => "form-unresolved-link",
             Message::TreeExpand => "tree-expand",
             Message::TreeCollapse => "tree-collapse",
+            Message::FollowSelection => "tree-follow-selection",
+            Message::ProblemsSeverity => "problems-severity",
+            Message::ProblemsText => "problems-message",
+            Message::ProblemsObject => "problems-object",
+            Message::ProblemsFeature => "problems-feature",
+            Message::ProblemsLocation => "problems-location",
+            Message::ProblemsError => "problems-error",
+            Message::ProblemsWarning => "problems-warning",
+            Message::ProblemsInfo => "problems-info",
             Message::MissingLabel { .. } => "missing-label",
             Message::SourceLine { .. } => "source-line",
             Message::MoreErrors { .. } => "source-more-errors",
@@ -360,6 +435,8 @@ impl Message<'_> {
         match *self {
             Message::MoreLines { count }
             | Message::WarningCount { count }
+            | Message::PreviewModelErrors { count }
+            | Message::PreviewLost { count }
             | Message::ValidationErrors { count }
             | Message::ValidationWarnings { count }
             | Message::ValidationInfos { count }
@@ -421,6 +498,9 @@ impl Message<'_> {
                 args.set("file", file);
                 args.set("source", source);
             }
+            Message::DesignTitle { title } => {
+                args.set("title", title);
+            }
             Message::OpenFailed
             | Message::SourcesFailed
             | Message::Warnings
@@ -436,9 +516,20 @@ impl Message<'_> {
             | Message::NewSourceAction
             | Message::OpenSourceAction
             | Message::ReloadSourceAction
+            | Message::ToggleDesignAction
             | Message::SaveSourceAsAction
             | Message::SaveSourceFirst
             | Message::SourceOpenFailed
+            | Message::PreviewStale
+            | Message::PreviewLeftBehind
+            | Message::SaveModel
+            | Message::SaveModelText
+            | Message::SaveBoth
+            | Message::SaveModelOnly
+            | Message::SaveData
+            | Message::SaveDataText
+            | Message::ModelToFix
+            | Message::FormFirst
             | Message::JsonFiles
             | Message::SaveFailed
             | Message::UnsavedChanges
@@ -465,8 +556,20 @@ impl Message<'_> {
             | Message::CalendarMonth
             | Message::CalendarYear
             | Message::NoValue
+            | Message::ValueTrue
+            | Message::ValueFalse
+            | Message::OperatorAmong
             | Message::TreeExpand
             | Message::TreeCollapse
+            | Message::FollowSelection
+            | Message::ProblemsSeverity
+            | Message::ProblemsText
+            | Message::ProblemsObject
+            | Message::ProblemsFeature
+            | Message::ProblemsLocation
+            | Message::ProblemsError
+            | Message::ProblemsWarning
+            | Message::ProblemsInfo
             | Message::ValidationTitle
             | Message::DeleteTitle
             | Message::DeleteButton

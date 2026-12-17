@@ -28,6 +28,14 @@ pub enum ShortcutKey {
     Insert,
 }
 
+/// The shortcut of « Affichage > Mode design » in the default menu bar.
+pub const DESIGN_SHORTCUT: Shortcut = Shortcut {
+    ctrl: true,
+    shift: true,
+    alt: false,
+    key: ShortcutKey::Letter('D'),
+};
+
 /// The shortcut of « Fichier > Enregistrer », taken by Ortelia.
 pub const SAVE_SHORTCUT: Shortcut = Shortcut {
     ctrl: true,

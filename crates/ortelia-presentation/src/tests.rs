@@ -43,10 +43,10 @@ fn texts_of_the_main_window() {
     assert_eq!(state.exit_code(), 0);
 }
 
-/// Scenario "Clé libre du titre de la fenêtre" (`labels`): the English text of the key of the
+/// Scenario "Titre de la fenêtre" (`labels`): the English text of the key of the
 /// title.
 #[test]
-fn free_key_of_the_window_title() {
+fn text_of_the_window_title() {
     let context = crate::test_support::directory();
     let app = context.app();
     let key = app.window.title.as_deref().expect("a title");
@@ -58,15 +58,15 @@ fn free_key_of_the_window_title() {
 #[test]
 fn missing_window_title() {
     let _lock = lock_log_tests();
-    let app = without_labels(&example("annuaire/app.json"), "fr", &["annuaire.titre"]);
+    let app = without_labels(&example("annuaire/app.json"), "fr", &["annuaire-titre"]);
     let dir = directory_with(&app, &example("annuaire/personnes.json"));
     let mut state = open_dir(&dir);
-    assert_eq!(state.window().title, "#annuaire.titre#");
+    assert_eq!(state.window().title, "#annuaire-titre#");
     state.dispatch(Intent::ShowWarnings);
     let lines = state.dialog().expect("dialog").lines;
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(
-        lines[0].contains("`annuaire.titre`") && lines[0].contains("(fr)"),
+        lines[0].contains("`annuaire-titre`") && lines[0].contains("(fr)"),
         "{lines:?}"
     );
 }
@@ -79,13 +79,9 @@ fn default_title() {
             .as_object_mut()
             .expect("window")
             .remove("title");
-        // Its labels too: cited by nothing, they would be warnings.
-        for group in app["labels"].as_array_mut().expect("labels") {
-            group["entries"]
-                .as_array_mut()
-                .expect("entries")
-                .retain(|entry| entry["key"] != "annuaire.titre");
-        }
+        // Its text too: cited by nothing, it would be a warning.
+        let labels = app["labels"].as_array_mut().expect("labels");
+        labels.retain(|label| label["key"] != "annuaire-titre");
     });
     let state = open_dir(&dir);
     assert_eq!(state.window().title, "Annuaire des personnes");

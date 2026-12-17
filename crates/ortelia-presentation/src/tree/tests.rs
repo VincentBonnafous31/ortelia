@@ -218,9 +218,9 @@ fn children_deduced() {
 fn presentation_without_tree() {
     let (_dir, state) = open_tree(tree_widget(), |app| {
         *presentation_of(app, "Annuaire") =
-            json!({ "class": "Annuaire", "label": { "text": "libelle.annuaire" } });
-        add_label(app, "fr", "libelle.annuaire", "Tout l'annuaire");
-        add_label(app, "en", "libelle.annuaire", "Whole directory");
+            json!({ "class": "Annuaire", "label": { "text": "libelle-annuaire" } });
+        add_label(app, "fr", "libelle-annuaire", "Tout l'annuaire");
+        add_label(app, "en", "libelle-annuaire", "Whole directory");
     });
     assert_eq!(labels(&state)[2..], PERSONS.map(str::to_owned));
     assert_eq!(labels(&state)[1], "Tout l'annuaire");
@@ -231,7 +231,7 @@ fn presentation_without_tree() {
 /// `Personne`, which declares no child.
 #[test]
 fn tree_inherited_despite_a_presentation_without_tree() {
-    let model = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
+    let model = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
         { "name": "Racine", "references": [
             { "name": "employes", "type": "Employe", "upperBound": -1 } ] },
         { "name": "Personne", "attributes": [ { "name": "nom", "type": "String" } ] },
@@ -239,8 +239,8 @@ fn tree_inherited_despite_a_presentation_without_tree() {
             { "name": "badges", "type": "Badge", "upperBound": -1 } ] },
         { "name": "Badge", "attributes": [ { "name": "code", "type": "String" } ] } ] } ] }"#;
     let data = r#"{ "employes": [ { "nom": "Leroy", "badges": [ { "code": "B1" } ] } ] }"#;
-    let app = json!({ "formatVersion": "0.21", "id": "e", "name": "E", "languages": ["fr"],
-        "model": { "files": ["m.model.json"], "root": "Racine" },
+    let app = json!({ "formatVersion": "0.27", "id": "e", "name": "E", "languages": [{ "code": "fr" }],
+        "model": { "file": "m.model.json", "root": "Racine" },
         "sources": [ { "_type_": "File", "id": "e", "format": "json", "file": "e.json", "target": "/" } ],
         "presentations": [
             { "class": "Personne", "tree": { "children": [] } },
@@ -261,8 +261,8 @@ fn tree_inherited_despite_a_presentation_without_tree() {
 /// An application of the network model, from its example file, whose window is the tree view
 /// `arbre` from the root, three levels unfolded; with the given presentations.
 fn network(presentations: Json) -> (TempDir, AppState) {
-    let app = json!({ "formatVersion": "0.21", "id": "r", "name": "R", "languages": ["fr"],
-        "model": { "files": ["reseau.model.json"], "root": "Reseau" },
+    let app = json!({ "formatVersion": "0.27", "id": "r", "name": "R", "languages": [{ "code": "fr" }],
+        "model": { "file": "reseau.model.json", "root": "Reseau" },
         "sources": [ { "_type_": "File", "id": "r", "format": "json", "file": "reseau.json", "target": "/" } ],
         "presentations": presentations,
         "window": { "content": { "_type_": "View", "id": "arbre",
@@ -575,11 +575,11 @@ fn literal_of_a_label_attribute() {
 #[test]
 fn template_missing() {
     let (_dir, state) = open_tree(tree_widget(), |app| {
-        presentation_of(app, "Personne")["label"] = json!({ "text": "libelle.personne" });
-        add_label(app, "en", "libelle.personne", "{nom}");
+        presentation_of(app, "Personne")["label"] = json!({ "text": "libelle-personne" });
+        add_label(app, "en", "libelle-personne", "{nom}");
     });
-    assert_eq!(missing_labels(&state), ["libelle.personne"]);
-    assert_eq!(labels(&state)[2], "#libelle.personne#");
+    assert_eq!(missing_labels(&state), ["libelle-personne"]);
+    assert_eq!(labels(&state)[2], "#libelle-personne#");
 }
 
 /// Scenario "Littéral d'un attribut de gabarit": a window of the tree alone, so that no table
@@ -587,9 +587,9 @@ fn template_missing() {
 #[test]
 fn literal_of_a_template_attribute() {
     let (_dir, state) = open_tree(tree_widget(), |app| {
-        presentation_of(app, "Personne")["label"] = json!({ "text": "libelle.personne" });
-        add_label(app, "fr", "libelle.personne", "{nom} ({situation})");
-        add_label(app, "en", "libelle.personne", "{nom}");
+        presentation_of(app, "Personne")["label"] = json!({ "text": "libelle-personne" });
+        add_label(app, "fr", "libelle-personne", "{nom} ({situation})");
+        add_label(app, "en", "libelle-personne", "{nom}");
         let tree = app["window"]["content"]["children"][0].take();
         app["window"]["content"] = tree;
         remove_labels(app, "fr", &["SituationFamiliale.VEUF"]);

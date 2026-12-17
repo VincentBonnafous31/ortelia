@@ -197,7 +197,7 @@ fn single_reference_without_object_refused() {
 #[test]
 fn unordered_list_keeps_its_order() {
     let file = ModelFile::parse(
-        r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
+        r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
             { "name": "Texte", "references": [
                 { "name": "mots", "type": "Mot", "upperBound": -1, "ordered": false } ] },
             { "name": "Mot", "attributes": [ { "name": "valeur", "type": "String" } ] } ] } ] }"#,
@@ -217,4 +217,82 @@ fn unordered_list_keeps_its_order() {
         .map(|word| word["valeur"].as_str().expect("valeur"))
         .collect();
     assert_eq!(words, ["c", "a", "b"]);
+}
+
+/// A model whose packages `a` and `b` each declare a class `Capteur`, both subclasses of the
+/// abstract `Item` held by the `Racine` of the package `base`.
+fn homonyms_model() -> Arc<Model> {
+    let file = ModelFile::parse(
+        r#"{ "formatVersion": "0.8", "packages": [
+            { "name": "base", "classes": [
+                { "name": "Racine", "references": [
+                    { "name": "items", "type": "Item", "upperBound": -1 } ] },
+                { "name": "Item", "abstract": true,
+                  "attributes": [ { "name": "code", "type": "String" } ] } ] },
+            { "name": "a", "classes": [ { "name": "Capteur", "superClass": "Item" } ] },
+            { "name": "b", "classes": [ { "name": "Capteur", "superClass": "Item" } ] } ] }"#,
+    )
+    .expect("parse");
+    Arc::new(Model::compile(&[file]).expect("compile"))
+}
+
+/// Reads `json` as the root of [`homonyms_model`].
+fn load_homonyms(json: &str) -> Result<Loaded, LoadFailure> {
+    let model = homonyms_model();
+    let root = model.class_id("Racine").expect("Racine");
+    read_json(
+        json.as_bytes(),
+        model,
+        Shape::root(root),
+        DataPath::default(),
+    )
+}
+
+/// Scenarios "`_type_` qualifié" (`data-loading`) and "Classe homonyme" (`data-saving`): the
+/// object of class `b.Capteur` is read by its qualified name, and written so.
+#[test]
+fn qualified_type_read_and_written() {
+    let json = r#"{ "items": [ { "_type_": "b.Capteur", "code": "1" },
+                               { "_type_": "a.Capteur", "code": "2" } ] }"#;
+    let loaded = load_homonyms(json).expect("load");
+    let store = loaded.fragment.store();
+    let model = store.model();
+    let items = store.children(
+        loaded.fragment.heads()[0],
+        model
+            .class(model.class_id("Racine").expect("Racine"))
+            .reference("items")
+            .expect("items"),
+    );
+    let class = |obj| model.full_name(store.class_of(obj));
+    assert_eq!(
+        [class(items[0]), class(items[1])],
+        ["b.Capteur", "a.Capteur"]
+    );
+    let root = model.class_id("Racine").expect("Racine");
+    let text = write_text(&loaded.fragment, Shape::root(root));
+    assert!(text.contains(r#""_type_": "b.Capteur""#), "{text}");
+    assert!(text.contains(r#""_type_": "a.Capteur""#), "{text}");
+}
+
+/// Scenario "`_type_` ambigu" (`data-loading`): refused, with the two full names.
+#[test]
+fn ambiguous_type_refused() {
+    let Err(failure) = load_homonyms(r#"{ "items": [ { "_type_": "Capteur" } ] }"#) else {
+        panic!("the load succeeded");
+    };
+    let error = &failure.errors[0];
+    assert_eq!(
+        error.kind,
+        LoadErrorKind::AmbiguousClass {
+            name: "Capteur".into(),
+            candidates: vec!["a.Capteur".into(), "b.Capteur".into()],
+        }
+    );
+    // The name read is given to the user, never to the log.
+    let message = format!("{:?}", error.user_message());
+    for part in ["Capteur", "a.Capteur", "b.Capteur"] {
+        assert!(message.contains(part), "{message}");
+    }
+    assert!(error.to_string().contains("`a.Capteur`, `b.Capteur`"));
 }

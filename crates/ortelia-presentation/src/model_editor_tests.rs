@@ -1,4 +1,4 @@
-//! Tests of the application of the model editor, `examples/model-editor` (specification
+//! Tests of the model editor, the application of design built into Ortelia (specification
 //! `model-editor`): its opening in each language, its tree, its form, its menus, and the model
 //! saved. Opened without session state; the tests that save work on a copy of `examples` in a
 //! temporary folder.
@@ -16,9 +16,12 @@ use crate::tree::tests::{labels, row, toggle, tree, tree_intent};
 const TREE: &str = "arbre";
 pub(crate) const FORM: &str = "proprietes";
 
-/// The editor of `examples/model-editor`, opened and prepared.
+/// The model editor (the application of design) opened on the model of the directory, and
+/// prepared.
 pub(crate) fn open_editor() -> AppState {
-    open_editor_at(&examples().join("model-editor/app.json"))
+    let mut state = AppState::open_design_on(&examples().join("annuaire/annuaire.model.json"));
+    state.prepare();
+    state
 }
 
 pub(crate) fn open_editor_at(app: &Path) -> AppState {
@@ -31,7 +34,15 @@ pub(crate) fn open_editor_at(app: &Path) -> AppState {
 /// of `examples`: `model-editor/` and `annuaire/annuaire.model.json`.
 pub(crate) fn examples_copy() -> TempDir {
     let dir = tempfile::tempdir().expect("temporary folder");
-    ortelia_service::copy_model_editor(&examples(), dir.path());
+    ortelia_service::test_apps::copy_model_editor(dir.path());
+    dir
+}
+
+/// A copy of the test editor (the model editor with the actions of its source: new, open,
+/// save as) and of the model it edits, in the places of [`examples_copy`].
+pub(crate) fn test_editor_copy() -> TempDir {
+    let dir = tempfile::tempdir().expect("temporary folder");
+    ortelia_service::test_apps::copy_test_editor(dir.path());
     dir
 }
 
@@ -106,7 +117,7 @@ fn link_value(state: &AppState, label: &str) -> String {
 }
 
 /// The cell of the reference of label `label`.
-fn link_cell<'a>(state: &'a AppState, label: &str) -> &'a LinkCell {
+pub(crate) fn link_cell<'a>(state: &'a AppState, label: &str) -> &'a LinkCell {
     let shown = form(state, FORM);
     shown
         .form()
@@ -135,7 +146,7 @@ fn list_entries(state: &AppState, label: &str) -> Vec<String> {
 }
 
 /// Chooses the entry of text `entry` in the list of the reference of label `label`.
-fn choose(state: &mut AppState, label: &str, entry: &str) {
+pub(crate) fn choose(state: &mut AppState, label: &str, entry: &str) {
     let intent = {
         let shown = form(state, FORM);
         let cell = link_cell(state, label);
@@ -207,7 +218,7 @@ pub(crate) fn type_and_leave(state: &mut AppState, attr: AttrId, text: &str) {
 }
 
 /// The context menu of a right click on the node `label`, as lines (see [`outline`]).
-fn menu(state: &AppState, label: &str) -> Vec<String> {
+pub(crate) fn menu(state: &AppState, label: &str) -> Vec<String> {
     outline(&state.context_menu(TREE, Some(row(state, label))))
 }
 
@@ -253,12 +264,18 @@ fn source_outside_the_folder_of_the_application() {
     assert!(matches!(source.status, SourceStatus::Loaded { .. }));
 }
 
-/// Scenario "Deux vues".
+/// Scenarios "Deux vues", "Table des problèmes en bas" and "Suivi actif à l'ouverture": the
+/// split `ecran`, from top to bottom, holds the split `general` (tree, form) and the table of
+/// the problems.
 #[test]
 fn two_views() {
     let state = open_editor();
     let views: Vec<&str> = layout(&state).views().iter().map(|v| v.id()).collect();
-    assert_eq!(views, [TREE, FORM]);
+    assert_eq!(views, [TREE, FORM, "problemes"]);
+    let ecran = crate::test_support::split(&state, "ecran");
+    assert_eq!(ecran.direction(), ortelia_config::Direction::Vertical);
+    assert!(matches!(state.view("problemes"), Some(ViewRef::Table(t)) if t.row_count() == 0));
+    assert_eq!(crate::tree::tests::tree(&state).follow(), Some(true));
     assert!(matches!(state.view(TREE), Some(ViewRef::Tree(_))));
     assert_eq!(form(&state, FORM).object(), None);
 }
@@ -292,15 +309,21 @@ fn first_levels() {
         "Types de base",
     ];
     expected.extend(BASE_TYPES);
+    // The node of the imported models, empty: the model of the directory imports nothing.
+    expected.push("Modèles importés");
     assert_eq!(labels(&state), expected);
     let tree = tree(&state);
     for row in 3..8 {
         assert!(!tree.expanded(row), "{}", tree.label(row));
         assert_eq!(tree.depth(row), 3);
     }
-    for row in 9..tree.row_count() {
+    // The base types, below their node; then the node of the imported models.
+    let last = tree.row_count() - 1;
+    for row in 9..last {
         assert_eq!(tree.depth(row), 2);
     }
+    assert_eq!(tree.depth(last), 1);
+    assert!(!tree.expandable(last));
 }
 
 /// Scenario "Attributs et références".
@@ -352,7 +375,7 @@ fn class_selected() {
 fn class_of_the_metamodel() {
     let dir = examples_copy();
     std::fs::copy(
-        examples().join("model-editor/metamodel.model.json"),
+        ortelia_service::test_apps::metamodel_file(),
         model_file(&dir),
     )
     .expect("copy");
@@ -573,7 +596,7 @@ fn root_selected() {
     select(&mut state, "Modèle");
     let shown = form(&state, FORM);
     assert!(shown.editable());
-    assert_eq!(value(&state, "Version du format"), text("0.6"));
+    assert_eq!(value(&state, "Version du format"), text("0.8"));
     assert!(!shown.field_editable(field(&state, "Version du format")));
 }
 
@@ -616,7 +639,10 @@ fn menu_of_a_class() {
 fn menus_of_the_workspace() {
     let mut state = open_editor();
     assert!(menu(&state, "Espace de travail").is_empty());
-    assert_eq!(menu(&state, "Modèle"), ["Nouveau", "  Nouveau package"]);
+    assert_eq!(
+        menu(&state, "Modèle"),
+        ["Nouveau", "  Nouvel import", "  Nouveau package"]
+    );
     assert!(menu(&state, "Types de base").is_empty());
     assert!(menu(&state, "Type de base : String").is_empty());
     // The same for the selection, which the shortcuts use.
@@ -629,6 +655,69 @@ fn menus_of_the_workspace() {
         state.prepare();
         assert!(state.dialog().is_none(), "{label}");
     }
+}
+
+// --- Imports ---
+
+/// Scenario "Import créé et enregistré": the import is shown before the packages, with its
+/// icon, and written in the model file.
+#[test]
+fn import_created_and_saved() {
+    let dir = examples_copy();
+    let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
+    create_in(&mut state, "Modèle", "nouvel-import");
+    let model = attr(&state, "Import", "model");
+    type_and_leave(&mut state, model, "ortelia:metamodel");
+    form_intent(&mut state, FormIntent::Apply);
+    let shown = labels(&state);
+    let position = |label: &str| {
+        (shown.iter())
+            .position(|shown| shown == label)
+            .unwrap_or_else(|| panic!("{label} in {shown:?}"))
+    };
+    assert!(position("Import : ortelia:metamodel") < position("Package : annuaire"));
+    assert_eq!(
+        icon_of(&state, "Import : ortelia:metamodel"),
+        (Some("import".to_owned()), Vec::new())
+    );
+    // The built-in model imported: no problem of compilation.
+    assert_eq!(problems(&state), []);
+    state.dispatch(Intent::Save);
+    assert!(!state.is_modified());
+    let text = std::fs::read_to_string(model_file(&dir)).expect("read");
+    let file: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(
+        file["imports"],
+        serde_json::json!([ { "model": "ortelia:metamodel" } ])
+    );
+}
+
+/// Scenario "Modèle de l'éditeur analysé avec le métamodèle importé" (`model-analysis`): the
+/// editor edits its own model, `editor.model.json`, which imports the built-in metamodel.
+#[test]
+fn editor_model_analysed_with_the_metamodel_imported() {
+    let dir = examples_copy();
+    let app_file = dir.path().join("model-editor/app.json");
+    let app = std::fs::read_to_string(&app_file).expect("read");
+    let app = app.replace("../annuaire/annuaire.model.json", "editor.model.json");
+    std::fs::write(&app_file, app).expect("write");
+    let state = open_editor_at(&app_file);
+    assert!(state.open_errors().is_empty(), "{:?}", state.open_errors());
+    // No error of compilation. The types `Model` and `BaseType` are not objects of the
+    // document: the validation reports them unresolved, which is not the analysis.
+    let compile: Vec<_> = (problems(&state).into_iter())
+        .filter(|problem| {
+            matches!(
+                problem.kind,
+                ortelia_model::validation::ProblemKind::Compile(_)
+            )
+        })
+        .collect();
+    assert_eq!(compile, []);
+    let model = state.analysis_model().expect("partial model");
+    let workspace = model.class(model.class_id("Workspace").expect("Workspace"));
+    let reference = model.reference(workspace.reference("model").expect("model"));
+    assert_eq!(Some(reference.target()), model.metamodel_class("Model"));
 }
 
 // --- Saving (on a copy of `examples`) ---
@@ -1057,7 +1146,7 @@ fn editor_revision(state: &AppState) -> u64 {
 }
 
 /// Selects `label` in the tree and asks to delete it: the dialog opens.
-fn ask_deletion(state: &mut AppState, label: &str) {
+pub(crate) fn ask_deletion(state: &mut AppState, label: &str) {
     select(state, label);
     state.dispatch(Intent::Action {
         view: TREE.into(),
@@ -1253,7 +1342,7 @@ fn designated_enum_deleted_keeping() {
 // --- Validation ---
 
 /// The problems of the document, as the presentation keeps them.
-fn problems(state: &AppState) -> Vec<ortelia_model::validation::Problem> {
+pub(crate) fn problems(state: &AppState) -> Vec<ortelia_model::validation::Problem> {
     state
         .app
         .as_ref()
@@ -1264,7 +1353,7 @@ fn problems(state: &AppState) -> Vec<ortelia_model::validation::Problem> {
 }
 
 /// The labels of the rows of the tree that carry the mark of an error.
-fn marked(state: &AppState) -> Vec<String> {
+pub(crate) fn marked(state: &AppState) -> Vec<String> {
     marked_with(state, Severity::Error)
 }
 
@@ -1278,7 +1367,7 @@ fn marked_with(state: &AppState, severity: Severity) -> Vec<String> {
 }
 
 /// The messages of the problems of the field of label `label` of the form.
-fn field_problem_lines(state: &AppState, label: &str) -> Vec<String> {
+pub(crate) fn field_problem_lines(state: &AppState, label: &str) -> Vec<String> {
     form(state, FORM)
         .field_problems(field(state, label))
         .map(|p| p.lines)
@@ -1476,7 +1565,7 @@ fn duplicate_name_changed_in_the_copy() {
 // --- Constraints ---
 
 /// The problems of constraints of the document: the object, the name, the severity.
-fn constraint_problems(state: &AppState) -> Vec<(ObjectId, String, Severity)> {
+pub(crate) fn constraint_problems(state: &AppState) -> Vec<(ObjectId, String, Severity)> {
     problems(state)
         .into_iter()
         .filter_map(|p| match p.kind {
@@ -1780,7 +1869,7 @@ fn form_of_a_constraint() {
             text: String::new()
         }
     );
-    assert_eq!(value(&state, "Message"), text("contrainte.bornes"));
+    assert_eq!(value(&state, "Message"), text("contrainte-bornes"));
     let shown = form(&state, FORM);
     let grid = shown.form().expect("a form");
     let content = grid
@@ -1908,49 +1997,42 @@ fn menu_bar_of_the_editor() {
         outline(&bar),
         [
             "Fichier",
-            "  Nouveau modèle (Ctrl+N)",
-            "  Ouvrir un modèle… (Ctrl+O)",
             "  Recharger le modèle",
             "  ---",
             "  Enregistrer (Ctrl+S) [off]",
-            "  Enregistrer sous… (Ctrl+Maj+S)",
             "  ---",
             "  Quitter",
             "Affichage",
+            "  Mode design (Ctrl+Maj+D) [x]",
             "  Langue",
             "    Français *",
             "    English",
         ]
     );
     assert_eq!(entry_intent(&bar, "Enregistrer"), Intent::Save);
-    assert_eq!(
-        entry_intent(&bar, "Ouvrir un modèle…"),
-        Intent::window_action("ouvrir-modele")
-    );
+    assert_eq!(entry_intent(&bar, "Mode design"), Intent::ToggleDesign);
     assert_eq!(
         entry_intent(&bar, "English"),
         Intent::SetLanguage("en".to_owned())
     );
 }
 
-/// Scenarios "Barre en anglais" (`model-editor`) and "Clé libre d'un menu" (`labels`).
+/// Scenarios "Barre en anglais" (`model-editor`) and "Libellé d'un menu" (`labels`).
 #[test]
 fn menu_bar_in_english() {
     let mut state = open_editor();
     state.dispatch(Intent::SetLanguage("en".to_owned()));
     assert_eq!(
-        outline(&state.menu_bar().expect("menu"))[..11],
+        outline(&state.menu_bar().expect("menu"))[..9],
         [
             "File",
-            "  New model (Ctrl+N)",
-            "  Open a model… (Ctrl+O)",
             "  Reload the model",
             "  ---",
             "  Save (Ctrl+S) [off]",
-            "  Save as… (Ctrl+Shift+S)",
             "  ---",
             "  Quit",
             "View",
+            "  Design mode (Ctrl+Shift+D) [x]",
             "  Language"
         ]
     );
@@ -1971,14 +2053,14 @@ pub(crate) fn edit_editor(dir: &TempDir, edit: impl FnOnce(&mut serde_json::Valu
 fn missing_label_of_a_menu() {
     let dir = examples_copy();
     let path = edit_editor(&dir, |app| {
-        crate::test_support::remove_labels(app, "fr", &["menu.fichier"]);
+        crate::test_support::remove_labels(app, "fr", &["menu-fichier"]);
     });
     let state = open_editor_at(&path);
     let missing = &state.app.as_ref().expect("app").missing_labels;
-    assert_eq!(missing, &["menu.fichier"]);
+    assert_eq!(missing, &["menu-fichier"]);
     assert_eq!(
         outline(&state.menu_bar().expect("menu"))[0],
-        "#menu.fichier#"
+        "#menu-fichier#"
     );
 }
 
@@ -2287,6 +2369,21 @@ fn bounds_of_a_date() {
     );
 }
 
+/// Scenario "Valeur parmi à travers une référence" (`conditions`): `facetteMin` and
+/// `facetteMax` test `baseType.name` among `Int` and `Float`, through the reference to the base
+/// type; a date is warned by `bounds_of_a_date`.
+#[test]
+fn bounds_of_numbers() {
+    for base_type in ["Type de base : Int", "Type de base : Float"] {
+        let mut state = data_type_selected();
+        choose(&mut state, "Type de base", base_type);
+        type_facet(&mut state, "min", "1");
+        type_facet(&mut state, "max", "9");
+        form_intent(&mut state, FormIntent::Apply);
+        assert_eq!(facet_problems(&state), [], "{base_type}");
+    }
+}
+
 // --- Choice dialogs (`boite-de-choix`) ---
 
 /// Scenarios "Propriétés d'un type de donnée", and "Chemin d'une comparaison" (opening) and
@@ -2407,10 +2504,12 @@ fn super_class_chosen_in_the_tree() {
     let mut state = open_editor();
     select(&mut state, "Classe : Personne");
     open_super_class_dialog(&mut state);
-    chooser_tests::click(&mut state, &["annuaire"]);
+    // The dialog starts at the workspace: the model edited, then the models imported.
+    chooser_tests::toggle(&mut state, &["[Model]"]);
+    chooser_tests::click(&mut state, &["[Model]", "annuaire"]);
     assert!(!state.chooser().expect("a dialog").can_choose());
-    chooser_tests::toggle(&mut state, &["annuaire"]);
-    chooser_tests::click(&mut state, &["annuaire", "Annuaire"]);
+    chooser_tests::toggle(&mut state, &["[Model]", "annuaire"]);
+    chooser_tests::click(&mut state, &["[Model]", "annuaire", "Annuaire"]);
     chooser_tests::apply_intent(&mut state, ChooserIntent::Choose);
     assert!(state.chooser().is_none());
     form_intent(&mut state, FormIntent::Apply);
@@ -2460,4 +2559,115 @@ fn dotted_path_chosen_and_saved() {
     let compare = &constraint["condition"]["conditions"][1];
     assert_eq!(compare["_type_"], "Compare");
     assert_eq!(compare["path"], "pattern");
+}
+
+/// Runs the action `action` of the tree on its selection.
+fn tree_action(state: &mut AppState, action: &str) {
+    state.dispatch(Intent::Action {
+        view: TREE.into(),
+        action: action.into(),
+    });
+    state.prepare();
+}
+
+/// Gives the name `name` to the object shown by the form, of class `class`, and applies.
+fn name_shown(state: &mut AppState, class: &str, name: &str) {
+    let attr = attr(state, class, "name");
+    type_and_leave(state, attr, name);
+    form_intent(state, FormIntent::Apply);
+}
+
+/// Scenarios "Deux classes Personne" (`model-editor`) and "Libellé qualifié par un homonyme"
+/// (`object-references`).
+#[test]
+fn two_classes_personne() {
+    let dir = examples_copy();
+    let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
+    // A package `rh`, a class `Personne` in it, then a reference of this class: each created
+    // object is selected, and shown by the form.
+    select(&mut state, "Modèle");
+    tree_action(&mut state, "nouveau-package-du-modele");
+    name_shown(&mut state, "Package", "rh");
+    tree_action(&mut state, "nouvelle-classe");
+    name_shown(&mut state, "Class", "Personne");
+    tree_action(&mut state, "nouvelle-reference");
+    let name = attr(&state, "Reference", "name");
+    type_and_leave(&mut state, name, "collegue");
+    // The two classes have the same label: that of `rh` comes after, in the order of the
+    // document.
+    let intent = {
+        let shown = form(&state, FORM);
+        let cell = link_cell(&state, "Type");
+        let entries = shown.link_candidates(cell);
+        let personnes: Vec<_> = entries
+            .iter()
+            .filter(|e| e.text == "Classe : Personne")
+            .collect();
+        assert_eq!(personnes.len(), 2, "{entries:?}");
+        shown
+            .link_intent(cell, personnes[1].target)
+            .expect("intent")
+    };
+    state.dispatch(intent);
+    state.prepare();
+    form_intent(&mut state, FormIntent::Apply);
+
+    assert_eq!(problems(&state), []);
+    let shown = labels(&state);
+    assert!(
+        shown
+            .iter()
+            .any(|l| l == "Référence collegue : rh.Personne"),
+        "{shown:?}"
+    );
+    if !shown
+        .iter()
+        .any(|l| l == "Référence personnes : annuaire.Personne")
+    {
+        unfold(&mut state, "Classe : Annuaire");
+    }
+    let shown = labels(&state);
+    assert!(
+        shown
+            .iter()
+            .any(|l| l == "Référence personnes : annuaire.Personne"),
+        "{shown:?}"
+    );
+
+    state.dispatch(Intent::Save);
+    assert!(!state.is_modified());
+    let file = model_file(&dir);
+    assert_eq!(
+        reference_in(&file, "Annuaire", "personnes")["type"],
+        "annuaire.Personne"
+    );
+    let text = std::fs::read_to_string(&file).expect("read");
+    let model = Model::compile(&[ModelFile::parse(&text).expect("parse")]).expect("compile");
+    let rh = model.find_class("rh.Personne").expect("rh.Personne");
+    let collegue = model.class(rh).reference("collegue").expect("collegue");
+    assert_eq!(model.reference(collegue).target(), rh);
+}
+
+/// Scenario "Ouverture de l'éditeur d'essai" (`model-editor`).
+#[test]
+fn test_editor_opened() {
+    let dir = test_editor_copy();
+    let state = open_editor_at(&dir.path().join("model-editor/app.json"));
+    assert!(state.open_errors().is_empty(), "{:?}", state.open_errors());
+    assert!(state.warnings.is_empty(), "{:?}", state.warnings);
+    assert_eq!(state.validation_count(), None);
+    assert_eq!(
+        outline(&state.menu_bar().expect("menu"))[..9],
+        [
+            "Fichier",
+            "  Nouveau modèle (Ctrl+N)",
+            "  Ouvrir un modèle… (Ctrl+O)",
+            "  Recharger le modèle",
+            "  ---",
+            "  Enregistrer (Ctrl+S) [off]",
+            "  Enregistrer sous… (Ctrl+Maj+S)",
+            "  ---",
+            "  Quitter",
+        ]
+    );
 }

@@ -32,11 +32,11 @@ use ortelia_config::{
     CheckedWidget, ChooserId, Labels, SetId, Shown, default_grid, default_link_widget,
     default_widget,
 };
-use ortelia_model::condition::{CheckedCondition, Evaluator};
+use ortelia_model::condition::{CheckedCondition, Evaluator, resolve_attribute};
 use ortelia_model::document::{Document, OwnedValue, Target, same_value};
 use ortelia_model::draft::Draft;
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
-use ortelia_model::store::{Designations, LinkRef, ObjectId, Store};
+use ortelia_model::store::{LinkRef, ObjectId, Store};
 use ortelia_model::validation::{Edits, Feature, Problem, ProblemKind, Severity, validate_object};
 use ortelia_model::value::Value;
 
@@ -53,10 +53,12 @@ use crate::texts::{Catalog, Message, TextLanguage};
 use crate::validation::{self, ValidationState};
 
 mod content;
+mod typing;
 use content::owned_intent;
 pub use content::{
     AddLine, ContentCell, ContentId, ContentLine, Owner, RowField, RowForm, RowLine, Slot,
 };
+pub(crate) use typing::{TypingContext, TypingTexts};
 
 /// The state of a form view: its forms, built at the opening, the object it shows, and the
 /// working copy of its values.
@@ -105,10 +107,6 @@ pub struct FormView {
     drafts_revision: u64,
     /// `true` once a draft was given up, until the application reads it to open its dialog.
     content_reset: bool,
-    /// The objects of the document that a draft can designate by identifier, with the revision
-    /// they were found at: a draft keeps its targets by identifier, and its rows look them up
-    /// at each frame. `None` while no draft holds a target.
-    designations: Option<(u64, Designations)>,
     /// The row form of each class that can appear in a content, built with the forms.
     rows: Vec<(ClassId, RowForm)>,
     /// The classes each reference of a content accepts, with their labels.
@@ -118,6 +116,16 @@ pub struct FormView {
     /// The problems of the objects of the drafts that have some, by content field and object
     /// of the draft, computed with `layout`.
     draft_problems: Vec<(RefId, ObjectId, Vec<Problem>)>,
+    /// The classes of the conditions of the metamodel built into Ortelia, if the model of the
+    /// application holds it: their fields are typed by their path.
+    conditions: Option<typing::Conditions>,
+    /// The fields typed for the object shown and the objects of the rows, by owner, computed
+    /// with `layout`: [`FormRef::field`] gives them in place of the fields of the class.
+    typed: Vec<(Owner, FieldCell)>,
+    /// The model of the analysis and the class of context of the conditions of the object
+    /// shown, when `typed` was computed: the path chosen for a comparison is resolved with
+    /// them, to put its operator back to `EQ`.
+    typing_class: Option<(Arc<Model>, ClassId)>,
 }
 
 /// An entry of the list of a reference: the value of the list closed, or one of its choices.
@@ -368,6 +376,14 @@ pub enum FormIntent {
         object: ContentId,
         up: bool,
     },
+    /// Checks (`on`) or unchecks the box of the literal `literal` of the row of a value among
+    /// of an enum: adds its value, in the order of the literals, or removes it.
+    ContentLiteral {
+        field: RefId,
+        object: ContentId,
+        literal: String,
+        on: bool,
+    },
 }
 
 impl FormIntent {
@@ -588,7 +604,7 @@ pub enum FieldKind {
 }
 
 /// The widget of a field: the attribute it shows, and how.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct FieldCell {
     attr: AttrId,
     attr_type: AttrType,
@@ -607,6 +623,9 @@ pub struct FieldCell {
     editable: bool,
     /// The chooser cited by the description of the attribute: a button follows the widget.
     chooser: Option<FieldChooser>,
+    /// For a field of a condition of the metamodel typed by its path: how its value is kept in
+    /// its attribute (see `typing`); `None` for a field of the class.
+    typed: Option<typing::Typed>,
 }
 
 impl FieldCell {
@@ -691,11 +710,13 @@ impl FormView {
             drafts: Vec::new(),
             drafts_revision: 0,
             content_reset: false,
-            designations: None,
             rows: Vec::new(),
             classes: Vec::new(),
             lines: Vec::new(),
             draft_problems: Vec::new(),
+            conditions: typing::Conditions::of(model),
+            typed: Vec::new(),
+            typing_class: None,
         };
         view.build_forms(app, model, lookup);
         let classes = view.named_classes(model);
@@ -717,7 +738,8 @@ impl FormView {
     ) {
         self.commit(store);
         self.build_forms(app, model, lookup);
-        self.compute_layout(store);
+        // Computed again by the next refresh, with the analysis and the texts of the language.
+        self.layout_key = None;
         if let Some(names) = &mut self.names {
             names.relabel(app, model, lookup);
         }
@@ -825,13 +847,18 @@ impl FormView {
     /// for later ([`FormView::pending`]): the dialog of the unapplied changes asks what to do
     /// with the copy, and the view shows the objects of the last event kept once it is answered.
     pub(crate) fn receive(&mut self, event: &Event, store: &Store) {
+        // An object shown in line in the form of an ancestor is shown by it.
+        let objects: Vec<ObjectId> = match event.objects[..] {
+            [obj] if store.is_alive(obj) => vec![self.shown_for(store, obj)],
+            _ => event.objects.clone(),
+        };
         let form = self.read(store);
-        let same_object = matches!(event.objects[..], [obj] if Some(obj) == form.object());
+        let same_object = matches!(objects[..], [obj] if Some(obj) == form.object());
         if form.modified() && !same_object {
-            self.pending = Some(event.objects.clone());
+            self.pending = Some(objects);
             return;
         }
-        self.show(&event.objects);
+        self.show(&objects);
     }
 
     /// Shows the object of `objects` if there is only one, else none: a selection kept for the
@@ -848,6 +875,12 @@ impl FormView {
             self.calendar = None;
         }
         self.object = object;
+    }
+
+    /// Shows the object that `old`, the same form before the model of the application changed,
+    /// showed, by its `image`. `old` has no change to apply: the conversion waited for it.
+    pub(crate) fn carry(&mut self, old: &FormView, image: &dyn Fn(ObjectId) -> Option<ObjectId>) {
+        self.object = old.object.and_then(image);
     }
 
     /// Gives up the changes of the copy and the text being typed.
@@ -887,7 +920,8 @@ impl FormView {
             intent @ (FormIntent::ContentClass { .. }
             | FormIntent::ContentAdd { .. }
             | FormIntent::ContentRemove { .. }
-            | FormIntent::ContentMove { .. }) => {
+            | FormIntent::ContentMove { .. }
+            | FormIntent::ContentLiteral { .. }) => {
                 if read_only || self.read(store).object().is_none() {
                     return;
                 }
@@ -967,8 +1001,15 @@ impl FormView {
                 self.commit(store);
                 // The commit may have copied the content of the row.
                 let owner = self.translate_owner(owner);
+                let path = match (&value, chosen) {
+                    (OwnedValue::Str(path), true) => Some(path.clone()),
+                    _ => None,
+                };
                 self.set_value(owner, attr, value, store);
                 let owner = self.translate_owner(owner);
+                if let Some(path) = path {
+                    self.reset_operator(owner, attr, &path, store);
+                }
                 if self
                     .calendar
                     .is_some_and(|c| c.attr == attr && c.owner == owner)
@@ -1012,7 +1053,8 @@ impl FormView {
             | FormIntent::ContentClass { .. }
             | FormIntent::ContentAdd { .. }
             | FormIntent::ContentRemove { .. }
-            | FormIntent::ContentMove { .. } => {}
+            | FormIntent::ContentMove { .. }
+            | FormIntent::ContentLiteral { .. } => {}
         }
     }
 
@@ -1061,7 +1103,7 @@ impl FormView {
             };
             // The text of the copy put back unchanged is not read again: a pattern without the
             // seconds would otherwise change the value.
-            if text == field.format.text(form.copy_value(attr), false) {
+            if text == field.format.text(form.field_value(field), false) {
                 return;
             }
             field.format.read(field.attr_type, &text)
@@ -1073,8 +1115,82 @@ impl FormView {
         }
     }
 
-    /// Gives `value` to `attr` of the object shown or of the object of a row.
+    /// After the path `path` of a comparison was chosen in the field `attr` of `owner`, in the
+    /// same change (design D6): puts `EQ` in its operator if the type of the new path does not
+    /// allow it, and empties its value if it does not read as a value of that type; for a value
+    /// among, removes the values that do not read.
+    fn reset_operator(&mut self, owner: Owner, attr: AttrId, path: &str, store: &Store) {
+        let (Some(conditions), Some((analysis, class))) = (self.conditions, &self.typing_class)
+        else {
+            return;
+        };
+        let (analysis, class) = (analysis.clone(), *class);
+        let form = self.read(store).owned(owner);
+        let Some((target_store, obj)) = form.target() else {
+            return;
+        };
+        // A value among: its values that no longer read are removed.
+        if conditions.is_among_path(target_store, obj, attr) {
+            if let Owner::Row { field, object } = owner {
+                self.edit_content(field, Some(object), store, |draft, obj| {
+                    conditions.drop_unreadable(draft, obj, (&analysis, class), path)
+                });
+            }
+            return;
+        }
+        let Some(op) = conditions.operator_of_path(target_store, obj, attr) else {
+            return;
+        };
+        let eq = typing::operator_reset(
+            store.model(),
+            op,
+            form.copy_value(op),
+            &analysis,
+            class,
+            path,
+        );
+        let empty = conditions
+            .value_of_path(target_store, obj, attr)
+            .filter(|&value| {
+                typing::value_unreadable(form.copy_value(value), &analysis, class, path)
+            });
+        // The stored values themselves: the fields are still typed by the former path.
+        if let Some(eq) = eq {
+            self.set_stored(owner, op, eq, store);
+        }
+        if let Some(value) = empty {
+            let owner = self.translate_owner(owner);
+            self.set_stored(owner, value, OwnedValue::Unset, store);
+        }
+    }
+
+    /// Gives `value` to `attr` of the object shown or of the object of a row; the value of a
+    /// field typed by its path is kept as its attribute holds it (see `typing`).
     fn set_value(&mut self, owner: Owner, attr: AttrId, value: OwnedValue, store: &Store) {
+        let typed = self
+            .read(store)
+            .owned(owner)
+            .field(attr)
+            .and_then(|f| f.typed.clone());
+        let value = match typed {
+            // The entry « parmi » of the operators: the row becomes a value among.
+            Some(typed) if typed.is_among(&value) => {
+                if let (Owner::Row { field, object }, Some(conditions)) = (owner, self.conditions) {
+                    self.copy_changes += 1;
+                    self.edit_content(field, Some(object), store, |draft, obj| {
+                        conditions.change_to_among(draft, obj)
+                    });
+                }
+                return;
+            }
+            Some(typed) => typed.stored(value),
+            None => value,
+        };
+        self.set_stored(owner, attr, value, store);
+    }
+
+    /// Gives `value`, as its attribute holds it, to `attr` of `owner`.
+    fn set_stored(&mut self, owner: Owner, attr: AttrId, value: OwnedValue, store: &Store) {
         match owner {
             Owner::Shown => self.set(attr, value, store),
             Owner::Row { field, object } => self.set_row(field, object, attr, value, store),
@@ -1156,7 +1272,10 @@ impl FormView {
         if form.object().is_none() || (owner != Owner::Shown && form.row.is_none()) {
             return;
         }
-        let date = match form.copy_value(attr) {
+        let shown = form
+            .field(attr)
+            .map_or(Value::Unset, |field| form.field_value(field));
+        let date = match shown {
             Value::Date(date) => date,
             // The only reading of the clock of the presentation.
             _ => Offset::UTC.to_datetime(jiff::Timestamp::now()).date(),
@@ -1172,14 +1291,169 @@ impl FormView {
     /// Computes again which cells of the form of the object shown are shown, with the working
     /// copy, if the object shown, the revision of the document or the copy changed since the
     /// last time: after each intent and at the beginning of each frame, a comparison only.
-    pub(crate) fn refresh_if_stale(&mut self, document: &Document) {
+    pub(crate) fn refresh_if_stale(&mut self, document: &Document, context: &TypingContext<'_>) {
         self.drop_stale_drafts(document);
-        self.refresh_designations(document);
         let key = Some((self.object, document.revision(), self.copy_changes));
         if self.layout_key != key {
             self.compute_layout(document.store());
+            self.compute_typed(document.store(), context);
             self.layout_key = key;
         }
+    }
+
+    /// Computes the fields typed by their path for the object shown and the objects of the
+    /// rows of its contents, with the lines just computed (see `typing`).
+    fn compute_typed(&mut self, store: &Store, context: &TypingContext<'_>) {
+        self.typed.clear();
+        self.typing_class = None;
+        let Some(conditions) = &self.conditions else {
+            return;
+        };
+        let (object, form) = self.current(store);
+        let (Some(shown), Some(form)) = (object, form) else {
+            return;
+        };
+        let (Some(class), Some(analysis)) = (
+            typing::context_class(context, store, shown),
+            context.validation.analysis_model(),
+        ) else {
+            return;
+        };
+        let typing_class = Some((analysis.clone(), class));
+        // Computed apart, then stored: `form` and `conditions` borrow `self`.
+        let new_lines: Vec<(RefId, Vec<ContentLine>)> = self
+            .lines
+            .iter()
+            .map(|(reference, lines)| {
+                let lines = self
+                    .with_literals(store, shown, *reference, lines, conditions, analysis, class);
+                (*reference, lines)
+            })
+            .collect();
+        let mut typed = Vec::new();
+        let fields = form_fields(form);
+        for field in typing::typed_fields(
+            conditions,
+            (analysis, class),
+            context.texts,
+            store,
+            shown,
+            &self.edits,
+            fields.iter().copied(),
+        ) {
+            typed.push((Owner::Shown, field));
+        }
+        let mut new_lines = new_lines;
+        for (reference, lines) in &mut new_lines {
+            for line in lines {
+                let ContentLine::Row(row) = line else {
+                    continue;
+                };
+                let (Some((row_store, obj)), Some(row_form)) = (
+                    self.row_object(store, Some(shown), *reference, row.object),
+                    content::row_form(&self.rows, row.class),
+                ) else {
+                    continue;
+                };
+                let fields = row_form.fields.iter().filter_map(|f| match &f.cell {
+                    FormCell::Widget(field) => Some(field),
+                    _ => None,
+                });
+                let owner = Owner::Row {
+                    field: *reference,
+                    object: row.object,
+                };
+                for field in typing::typed_fields(
+                    conditions,
+                    (analysis, class),
+                    context.texts,
+                    row_store,
+                    obj,
+                    &[],
+                    fields,
+                ) {
+                    // The only operator, `=`, is not shown (its value is `=`, see
+                    // `reset_operator`).
+                    if field
+                        .typed
+                        .as_ref()
+                        .is_some_and(typing::Typed::single_operator)
+                    {
+                        row.fields.retain(|&index| {
+                            !matches!(&row_form.fields[index].cell,
+                                FormCell::Widget(f) if f.attr == field.attr)
+                        });
+                    }
+                    typed.push((owner, field));
+                }
+            }
+        }
+        self.lines = new_lines;
+        self.typed = typed;
+        self.typing_class = typing_class;
+    }
+
+    /// The lines of the content field `reference` with the values among of an enum shown as
+    /// boxes (design D7): the row of such an `In` gets one box per literal, checked if one of
+    /// its values is that literal; the rows of those values, and its button that adds, are
+    /// removed. A value that is no literal keeps its row.
+    #[allow(clippy::too_many_arguments)]
+    fn with_literals(
+        &self,
+        store: &Store,
+        shown: ObjectId,
+        reference: RefId,
+        lines: &[ContentLine],
+        conditions: &typing::Conditions,
+        analysis: &Model,
+        class: ClassId,
+    ) -> Vec<ContentLine> {
+        let object = |id: ContentId| self.row_object(store, Some(shown), reference, id);
+        let mut out = Vec::with_capacity(lines.len());
+        // The literals of the `In` being walked, and the depth of its values.
+        let mut current: Option<(Vec<String>, usize)> = None;
+        for line in lines.iter().cloned() {
+            let depth = line.depth();
+            if current.as_ref().is_some_and(|(_, values)| depth < *values) {
+                current = None;
+            }
+            if let Some((names, values_depth)) = &current
+                && depth == *values_depth
+            {
+                let literal = match &line {
+                    ContentLine::Row(row) => object(row.object)
+                        .and_then(|(s, obj)| conditions.literal_value(s, obj))
+                        .is_some_and(|value| names.iter().any(|name| name == value)),
+                    // The boxes add the values.
+                    ContentLine::Add(_) => true,
+                    ContentLine::Empty { .. } => false,
+                };
+                if literal {
+                    continue;
+                }
+            }
+            match line {
+                ContentLine::Row(mut row) => {
+                    let names = object(row.object).and_then(|(s, obj)| {
+                        let names = conditions.in_literals(s, obj, analysis, class)?;
+                        let values = conditions.in_values(s, obj);
+                        Some((names, values))
+                    });
+                    if let Some((names, values)) = names {
+                        row.literals = Some(
+                            names
+                                .iter()
+                                .map(|name| (name.clone(), values.iter().any(|v| v == name)))
+                                .collect(),
+                        );
+                        current = Some((names, row.depth + 1));
+                    }
+                    out.push(ContentLine::Row(row));
+                }
+                other => out.push(other),
+            }
+        }
+        out
     }
 
     /// Computes which cells of the form of the object shown are shown, with the working copy,
@@ -1256,6 +1530,19 @@ impl FormView {
         }
     }
 
+    /// The form the view shows for `obj`: that of the class declared, if `obj` is of it, or
+    /// that of its class.
+    fn grid_for(&self, store: &Store, obj: ObjectId) -> Option<&FormGrid> {
+        let class = store.class_of(obj);
+        match &self.forms {
+            Forms::Declared(declared, form) => store
+                .model()
+                .is_subclass_of(class, *declared)
+                .then_some(form),
+            Forms::PerClass(forms) => forms.iter().find(|(c, _)| *c == class).map(|(_, f)| f),
+        }
+    }
+
     /// The object shown and its form: `None` for the object if there is none, if it was removed,
     /// or if it is not of the class of the view; `None` for the form without object and without
     /// class declared.
@@ -1266,20 +1553,13 @@ impl FormView {
         match &self.forms {
             // A declared class: its form, empty without object or with an object of another
             // class.
-            Forms::Declared(class, form) => {
-                let of_class =
-                    |&obj: &ObjectId| store.model().is_subclass_of(store.class_of(obj), *class);
-                (alive.filter(of_class), Some(form))
-            }
+            Forms::Declared(_, form) => (
+                alive.filter(|&obj| self.grid_for(store, obj).is_some()),
+                Some(form),
+            ),
             // The form of the class of the object, by a linear search on its exact class, at
             // each frame: a few dozen classes. No form without object.
-            Forms::PerClass(forms) => {
-                let form = alive.and_then(|obj| {
-                    let class = store.class_of(obj);
-                    forms.iter().find(|(c, _)| *c == class).map(|(_, f)| f)
-                });
-                (alive, form)
-            }
+            Forms::PerClass(_) => (alive, alive.and_then(|obj| self.grid_for(store, obj))),
         }
     }
 }
@@ -1527,6 +1807,7 @@ impl Builder<'_, '_> {
             },
             editable: feature.is_none_or(|f| f.editable),
             chooser: feature.and_then(|f| self.chooser(f.chooser)),
+            typed: None,
         }
     }
 
@@ -1823,6 +2104,9 @@ impl<'a> FormRef<'a> {
     /// The first field of `attr` in the form, groups included; in the form of the row, for the
     /// object of a row.
     pub(crate) fn field(&self, attr: AttrId) -> Option<&'a FieldCell> {
+        if let Some(typed) = self.typed_field(attr) {
+            return Some(typed);
+        }
         match self.owner {
             Owner::Shown => self.form.and_then(|grid| find_field(grid, attr)),
             Owner::Row { .. } => self.row?.fields.iter().find_map(|f| match &f.cell {
@@ -1862,9 +2146,43 @@ impl<'a> FormRef<'a> {
         }
     }
 
+    /// The field that the interface draws for `field`, a field of the form of a class: the
+    /// field typed by the path of a condition of the metamodel for this object, if there is one
+    /// (a number, a date, a list), else `field` itself.
+    pub fn shown_field<'f>(&self, field: &'f FieldCell) -> &'f FieldCell
+    where
+        'a: 'f,
+    {
+        self.typed_field(field.attr).unwrap_or(field)
+    }
+
+    /// The field of `attr` typed by the path of a condition for this object. The typed fields
+    /// name their row as it was when they were computed: a row copied since into the draft is
+    /// named again by its copy.
+    fn typed_field(&self, attr: AttrId) -> Option<&'a FieldCell> {
+        self.view
+            .typed
+            .iter()
+            .find(|(owner, typed)| {
+                typed.attr == attr && self.view.translate_owner(*owner) == self.owner
+            })
+            .map(|(_, typed)| typed)
+    }
+
+    /// The value of the field `field` in the copy, as its widget shows it: for a field typed
+    /// by its path, read for its type (see `typing`).
+    fn field_value(&self, field: &FieldCell) -> Value<'a> {
+        let value = self.copy_value(field.attr);
+        match &field.typed {
+            Some(typed) => typed.shown(field, self.store, value),
+            None => value,
+        }
+    }
+
     /// The value shown by the widget of a field: the text being typed, else the value of the
     /// copy; the empty value of the widget without object.
     pub fn value(&self, field: &FieldCell) -> FieldValue {
+        let field = self.shown_field(field);
         if let Some((owner, attr, text)) = &self.view.typing
             && *owner == self.owner
             && *attr == field.attr
@@ -1872,7 +2190,17 @@ impl<'a> FormRef<'a> {
         {
             return FieldValue::Text(text.clone());
         }
-        let value = self.copy_value(field.attr);
+        if let Some(label) = field
+            .typed
+            .as_ref()
+            .and_then(|typed| typed.hidden_operator(self.copy_value(field.attr)))
+        {
+            return FieldValue::Choice {
+                selected: None,
+                text: label.to_owned(),
+            };
+        }
+        let value = self.field_value(field);
         match field.kind {
             FieldKind::CheckBox => FieldValue::Check(match value {
                 Value::Bool(b) => Some(b),
@@ -1944,16 +2272,12 @@ impl<'a> FormRef<'a> {
         }
     }
 
-    /// The object of the document of identifier `identifier` that the reference `reference` can
-    /// designate, as Apply will resolve it: `None` if no object or several carry it. Looked up
-    /// in the table kept by the view; a draft made by the intent being read has none yet, and
-    /// the table is then found for this lookup only.
+    /// The object of the document of name `identifier` that the reference `reference` can
+    /// designate, as Apply will resolve it: `None` if no object or several fit it. Looked up in
+    /// the names the store keeps until its next change.
     fn find_target(&self, reference: RefId, identifier: &str) -> Option<ObjectId> {
         let target = self.store.model().reference(reference).target();
-        match &self.view.designations {
-            Some((_, designations)) => designations.target(target, identifier),
-            None => self.store.designations().target(target, identifier),
-        }
+        self.store.designations().target(target, identifier)
     }
 
     /// The entry of an object, with its icon and its label, as in the tree.
@@ -2012,11 +2336,13 @@ impl<'a> FormRef<'a> {
     /// The entries of the list of `cell` open: the unresolved reference of the copy, if any;
     /// the empty entry, for an optional reference; then the living objects of the target class
     /// and of its subclasses, in the order of the document (a depth-first walk of the
-    /// containments from the root). Computed only while the list is open. Empty without object.
+    /// containments from the root), that the object shown may designate by the imports of its
+    /// model (see [`Analysis::visible`](ortelia_model::analysis::Analysis::visible)), the
+    /// current target always. Computed only while the list is open. Empty without object.
     pub fn link_candidates(&self, cell: &LinkCell) -> Vec<LinkEntry> {
-        if self.object.is_none() {
+        let Some(shown) = self.object else {
             return Vec::new();
-        }
+        };
         let current = self.copy_link(cell.reference);
         let mut entries = Vec::new();
         if let Some(LinkRef::Unresolved(identifier)) = current {
@@ -2028,11 +2354,16 @@ impl<'a> FormRef<'a> {
             entries.push(Self::empty_entry(current.is_none()));
         }
         let target = model.reference(cell.reference).target();
+        // The models that the model of the object shown sees, found once for every candidate.
+        let seen = (self.validation.as_ref()).map(|v| v.state.visible_from(self.store, shown));
+        let visible = |obj: ObjectId| seen.is_none_or(|seen| seen.sees(self.store, obj));
         if let Some(root) = self.store.root() {
             for obj in self.store.descendants(root) {
                 if model.is_subclass_of(self.store.class_of(obj), target) {
                     let selected = current == Some(LinkRef::Object(obj));
-                    entries.push(self.object_entry(obj, selected));
+                    if selected || visible(obj) {
+                        entries.push(self.object_entry(obj, selected));
+                    }
                 }
             }
         }
@@ -2122,6 +2453,32 @@ impl<'a> FormRef<'a> {
             chooser: chooser.id,
             source: self.chooser_source(chooser)?,
             current,
+            filter: self.path_filter(feature),
+            from: self.object?,
+        })
+    }
+
+    /// The filter of the dialog of the field of `feature`: for the second path of a comparison
+    /// of attributes, the attributes of the type of the first (design D8); `None` for another
+    /// field, or if the first path designates no attribute.
+    fn path_filter(&self, feature: Feature) -> Option<chooser::PathFilter> {
+        let Feature::Attribute(attr) = feature else {
+            return None;
+        };
+        let (conditions, (analysis, class)) = (
+            self.view.conditions.as_ref()?,
+            self.view.typing_class.as_ref()?,
+        );
+        let (store, obj) = self.target()?;
+        let path_attr = conditions.path_of_other(store, obj, attr)?;
+        let Value::Str(path) = self.copy_value(path_attr) else {
+            return None;
+        };
+        let attr_type = resolve_attribute(analysis, *class, path).ok()?.attr_type;
+        Some(chooser::PathFilter {
+            analysis: analysis.clone(),
+            class: *class,
+            attr_type,
         })
     }
 
@@ -2282,6 +2639,23 @@ impl<'a> FormRef<'a> {
         })
     }
 
+    /// The intent of a click on the box of the literal `literal` of `row`, a value among of an
+    /// enum: checks it (`on`) or unchecks it.
+    pub fn literal_intent(
+        &self,
+        cell: &ContentCell,
+        row: &RowLine,
+        literal: &str,
+        on: bool,
+    ) -> Intent {
+        self.intent(FormIntent::ContentLiteral {
+            field: cell.reference(),
+            object: row.object,
+            literal: literal.to_owned(),
+            on,
+        })
+    }
+
     /// The intent of a text typed in a field.
     pub fn type_intent(&self, field: &FieldCell, text: String) -> Intent {
         self.intent(FormIntent::Type {
@@ -2332,13 +2706,14 @@ impl<'a> FormRef<'a> {
 
     /// The calendar of the field, if it is the one open.
     pub fn calendar(&self, field: &FieldCell) -> Option<CalendarViewModel> {
+        let field = self.shown_field(field);
         let state = self
             .view
             .calendar
             .filter(|c| c.attr == field.attr && c.owner == self.owner)?;
         self.object?;
         let first = Date::new(state.year, state.month, 1).ok()?;
-        let selected = match self.copy_value(field.attr) {
+        let selected = match self.field_value(field) {
             Value::Date(date) if date.year() == state.year && date.month() == state.month => {
                 Some(date.day())
             }
@@ -2502,6 +2877,19 @@ fn find_labelled(grid: &FormGrid, feature: Feature) -> Option<(&str, &FormCell)>
 }
 
 /// The first field of `attr` in `grid`, groups included.
+/// The fields of a grid, groups included, in its order.
+fn form_fields(grid: &FormGrid) -> Vec<&FieldCell> {
+    let mut fields = Vec::new();
+    for cell in &grid.cells {
+        match cell {
+            FormCell::Widget(field) => fields.push(field),
+            FormCell::Group { grid, .. } => fields.extend(form_fields(grid)),
+            _ => {}
+        }
+    }
+    fields
+}
+
 fn find_field(grid: &FormGrid, attr: AttrId) -> Option<&FieldCell> {
     grid.cells.iter().find_map(|cell| match cell {
         FormCell::Widget(field) if field.attr == attr => Some(field),

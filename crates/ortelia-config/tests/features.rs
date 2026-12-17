@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use ortelia_config::{AppFile, CheckedApp, ConfigError, ConfigWarning, SetId};
+use ortelia_config::{AppFile, CheckedApp, ConfigError, SetId};
 use ortelia_model::document::OwnedValue;
 use ortelia_model::metamodel::{ClassId, Model, ModelFile};
 use ortelia_model::validation::Feature;
@@ -38,26 +38,19 @@ fn presentation<'a>(app: &'a mut Value, class: &str) -> &'a mut Value {
         .unwrap_or_else(|| panic!("no presentation of {class}"))
 }
 
-/// Adds the label `key` of text `text` to the group of `lang`.
-fn add_label(app: &mut Value, lang: &str, key: &str, text: &str) {
-    app["labels"]
-        .as_array_mut()
-        .expect("labels")
-        .iter_mut()
-        .find(|g| g["lang"] == lang)
-        .expect("group")["entries"]
-        .as_array_mut()
-        .expect("entries")
-        .push(json!({ "key": key, "text": text }));
+/// Adds the text of key `key`: `fr` in French, `en` in English.
+fn add_text(app: &mut Value, key: &str, fr: &str, en: &str) {
+    let labels = app["labels"].as_array_mut().expect("labels");
+    labels.push(json!({ "_type_": "TextLabel", "key": key, "texts": [
+        { "lang": "fr", "text": fr }, { "lang": "en", "text": en } ] }));
 }
 
 /// The directory whose presentation of `Personne` has the given descriptions, and the key
-/// `enfants.aucun` of text `Aucun` in French and `None` in English.
+/// `enfants-aucun` of text `Aucun` in French and `None` in English.
 fn with_features(features: Value) -> Value {
     let mut app = directory();
     presentation(&mut app, "Personne")["features"] = features;
-    add_label(&mut app, "fr", "enfants.aucun", "Aucun");
-    add_label(&mut app, "en", "enfants.aucun", "None");
+    add_text(&mut app, "enfants-aucun", "Aucun", "None");
     app
 }
 
@@ -107,25 +100,18 @@ fn presentation_with_features_only() {
 fn valid_features() {
     let model = directory_model();
     let mut app = with_features(json!([ { "path": "nombre_enfants",
-        "values": [ { "value": "0", "label": "enfants.aucun" } ] } ]));
-    presentation(&mut app, "Personne")["label"] = json!({ "text": "libelle.personne" });
-    add_label(&mut app, "fr", "libelle.personne", "{prenom} {nom}");
+        "values": [ { "value": "0", "label": "enfants-aucun" } ] } ]));
+    presentation(&mut app, "Personne")["label"] = json!({ "text": "libelle-personne" });
+    let template = "{prenom} {nom}";
+    add_text(&mut app, "libelle-personne", template, template);
     let checked = check_with(&app, &model).expect("check");
-    assert!(
-        !checked.warnings.iter().any(|w| matches!(
-            w,
-            ConfigWarning::UnknownLabelKey { key, .. }
-                if key == "enfants.aucun" || key == "libelle.personne"
-        )),
-        "{:?}",
-        checked.warnings
-    );
+    assert_eq!(checked.warnings, []);
     let personne = model.class_id("Personne").expect("Personne");
     let feature = &checked.presentations()[&personne].features[0];
     assert!(feature.editable);
     assert_eq!(
         feature.values,
-        [(OwnedValue::Int(0), "enfants.aucun".to_owned())]
+        [(OwnedValue::Int(0), "enfants-aucun".to_owned())]
     );
 }
 
@@ -152,7 +138,7 @@ fn wrong_features() {
     );
     assert_single(
         &errors(&with_features(json!([ { "path": "nom",
-            "values": [ { "value": "x", "label": "enfants.aucun" } ] } ]))),
+            "values": [ { "value": "x", "label": "enfants-aucun" } ] } ]))),
         ConfigError::FeatureValuesType {
             class: "Personne".into(),
             path: "nom".into(),
@@ -162,7 +148,7 @@ fn wrong_features() {
     // Neither for a boolean nor for an enum.
     for path in ["contact_autorise", "situation"] {
         let app = with_features(json!([ { "path": path,
-            "values": [ { "value": "true", "label": "enfants.aucun" } ] } ]));
+            "values": [ { "value": "true", "label": "enfants-aucun" } ] } ]));
         assert_eq!(errors(&app).len(), 1, "{path}");
     }
 }
@@ -183,7 +169,7 @@ fn values_described() {
     let values = |path: &str, values: &[&str]| {
         let values: Vec<Value> = values
             .iter()
-            .map(|v| json!({ "value": v, "label": "enfants.aucun" }))
+            .map(|v| json!({ "value": v, "label": "enfants-aucun" }))
             .collect();
         with_features(json!([ { "path": path, "values": values } ]))
     };
@@ -234,10 +220,9 @@ fn values_described() {
 #[test]
 fn same_text_for_two_values() {
     let mut app = with_features(json!([ { "path": "nombre_enfants", "values": [
-        { "value": "0", "label": "enfants.aucun" },
-        { "value": "-1", "label": "enfants.inconnu" } ] } ]));
-    add_label(&mut app, "fr", "enfants.inconnu", " aucun ");
-    add_label(&mut app, "en", "enfants.inconnu", "Unknown");
+        { "value": "0", "label": "enfants-aucun" },
+        { "value": "-1", "label": "enfants-inconnu" } ] } ]));
+    add_text(&mut app, "enfants-inconnu", " aucun ", "Unknown");
     assert_single(
         &errors(&app),
         ConfigError::DuplicateValueText {
@@ -303,7 +288,7 @@ fn entry_declared_again_taken_as_a_whole() {
     let checked = inherited(
         json!([ { "path": "nombre_enfants", "editable": false } ]),
         json!({ "class": "Employe", "features": [ { "path": "nombre_enfants",
-            "values": [ { "value": "0", "label": "enfants.aucun" } ] } ] }),
+            "values": [ { "value": "0", "label": "enfants-aucun" } ] } ] }),
     );
     let nombre = Feature::Attribute(
         model
@@ -342,8 +327,8 @@ fn attribute_not_described() {
 #[test]
 fn same_missing_key_for_two_values() {
     let app = with_features(json!([ { "path": "nombre_enfants", "values": [
-        { "value": "-1", "label": "enfants.inconnu" },
-        { "value": "-2", "label": "enfants.inconnu" } ] } ]));
+        { "value": "-1", "label": "enfants-inconnu" },
+        { "value": "-2", "label": "enfants-inconnu" } ] } ]));
     let errors = errors(&app);
     let langs: Vec<&str> = errors
         .iter()

@@ -12,7 +12,7 @@ use ortelia_service::app::AppContext;
 use crate::test_support::examples;
 
 fn editor() -> AppContext {
-    AppContext::open(&examples().join("model-editor/app.json")).expect("model editor")
+    AppContext::open_design(&examples().join("annuaire/annuaire.model.json")).expect("model editor")
 }
 
 /// The condition `json`, checked against `class` of the model of the editor.

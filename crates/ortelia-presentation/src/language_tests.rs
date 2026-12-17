@@ -216,7 +216,13 @@ fn switch_to_english() {
     let menu = outline(&state.menu_bar().expect("menu"));
     assert_eq!(
         menu[3..],
-        ["View", "  Language", "    Français", "    English *"]
+        [
+            "View",
+            "  Design mode (Ctrl+Shift+D) [ ]",
+            "  Language",
+            "    Français",
+            "    English *"
+        ]
     );
 }
 
@@ -432,12 +438,16 @@ fn many_errors_of_a_source_in_english() {
 fn directory_in(languages: &[&str]) -> TempDir {
     directory_edited_with(
         |app| {
-            app["languages"] = serde_json::json!(languages);
-            let groups = app["labels"].as_array_mut().expect("labels");
-            groups[0]["lang"] = serde_json::json!(languages[0]);
-            match languages.get(1) {
-                Some(second) => groups[1]["lang"] = serde_json::json!(second),
-                None => groups.truncate(1),
+            app["languages"] = languages
+                .iter()
+                .map(|code| serde_json::json!({ "code": code }))
+                .collect();
+            for label in app["labels"].as_array_mut().expect("labels") {
+                let texts = label["texts"].as_array_mut().expect("texts");
+                texts.truncate(languages.len());
+                for (text, lang) in texts.iter_mut().zip(languages) {
+                    text["lang"] = serde_json::json!(lang);
+                }
             }
         },
         r#"[ { "nom": "#,
@@ -525,7 +535,13 @@ fn menu_of_the_directory() {
     let menu = state.menu_bar().expect("menu");
     assert_eq!(
         outline(&menu)[3..],
-        ["Affichage", "  Langue", "    Français *", "    English"]
+        [
+            "Affichage",
+            "  Mode design (Ctrl+Maj+D) [ ]",
+            "  Langue",
+            "    Français *",
+            "    English"
+        ]
     );
     assert_eq!(
         entry_intent(&menu, "English"),
@@ -541,7 +557,13 @@ fn single_language() {
     // Scenario "Une seule langue" (`menus`): the submenu greyed out, not its menu.
     assert_eq!(
         outline(&state.menu_bar().expect("menu"))[3..],
-        ["Affichage", "  Langue [off]", "    Français * [off]"]
+        [
+            "Affichage",
+            // Greyed out under the dialog of the persons that could not be read.
+            "  Mode design (Ctrl+Maj+D) [ ] [off]",
+            "  Langue [off]",
+            "    Français * [off]"
+        ]
     );
 }
 

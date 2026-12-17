@@ -4,6 +4,7 @@
 //! It needs a display (WSLg, Xvfb, a Windows desktop), so it is ignored by `cargo test`.
 //! Run it with: `cargo test -p ortelia --test smoke -- --ignored`
 
+use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
 use std::process::{Child, Command};
@@ -58,9 +59,32 @@ fn main_window_is_shown() {
         )
         .unwrap();
     }
+    log_once_shown(&[annuaire.as_os_str()], &logs);
+}
+
+/// Scenario "Application sans modèle": `--design` is ignored, with a warning in the log, and the
+/// empty window opens.
+#[test]
+#[ignore = "needs a display: cargo test -p ortelia --test smoke -- --ignored"]
+fn design_of_an_application_without_model() {
+    let temp = tempfile::tempdir().unwrap();
+    let app = temp.path().join("app.json");
+    let text = r#"{ "formatVersion": "0.27", "id": "essai", "name": "Essai",
+        "languages": [ { "code": "fr" } ], "window": {} }"#;
+    fs::write(&app, text).unwrap();
+    let args = [OsStr::new("--design"), app.as_os_str()];
+    let content = log_once_shown(&args, &temp.path().join("logs"));
+    let ignored =
+        (content.lines()).any(|line| line.contains(" WARN ") && line.contains("--design ignored"));
+    assert!(ignored, "no warning in the log:\n{content}");
+}
+
+/// Starts `ortelia` with `args` and its log in the folder `logs`, waits for its first frame,
+/// checks that it still runs and logged no error, then stops it. Gives the content of the log.
+fn log_once_shown(args: &[&OsStr], logs: &Path) -> String {
     let child = Command::new(env!("CARGO_BIN_EXE_ortelia"))
-        .arg(&annuaire)
-        .env("ORTELIA_LOG_DIR", &logs)
+        .args(args)
+        .env("ORTELIA_LOG_DIR", logs)
         .env_remove("ORTELIA_LOG")
         .spawn()
         .expect("start ortelia");
@@ -71,7 +95,7 @@ fn main_window_is_shown() {
     let start = Instant::now();
     // `break value` makes the loop an expression that returns the log content.
     let content = loop {
-        let content = read_logs(&logs);
+        let content = read_logs(logs);
         if content.contains("main window shown") {
             break content;
         }
@@ -91,6 +115,7 @@ fn main_window_is_shown() {
     );
     let errors = ortelia_errors(&content);
     assert!(errors.is_empty(), "Ortelia errors in the log:\n{content}");
+    content
 }
 
 /// ERROR lines written by Ortelia itself (targets `ortelia`, `ortelia_ui_egui`...).

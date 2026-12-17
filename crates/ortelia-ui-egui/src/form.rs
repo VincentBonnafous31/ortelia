@@ -370,12 +370,12 @@ impl Drawer<'_> {
         let form = self.form;
         let width = ui.available_width();
         egui::ComboBox::from_id_salt("link")
-            .selected_text(entry_atoms(form.link_choice(cell)))
+            .selected_text(entry_atoms(ui.ctx(), form.link_choice(cell)))
             .width(width)
             .show_ui(ui, |ui| {
                 for entry in form.link_candidates(cell) {
                     let (selected, target) = (entry.selected, entry.target);
-                    let mut response = ui.selectable_label(selected, entry_atoms(entry));
+                    let mut response = ui.selectable_label(selected, entry_atoms(ui.ctx(), entry));
                     // The empty entry has no text: named for the accessibility.
                     if target == LinkTarget::Empty {
                         response = response.accessible_name(&self.texts.no_value);
@@ -395,6 +395,8 @@ impl Drawer<'_> {
     /// to its label.
     fn draw_field(&mut self, ui: &mut egui::Ui, field: &FieldCell) -> egui::Response {
         let form = self.form;
+        // The field as it is shown: the value of a comparison is typed by its path.
+        let field = form.shown_field(field);
         let width = ui.available_width();
         match (field.kind(), form.value(field)) {
             (FieldKind::CheckBox, FieldValue::Check(checked)) => {
@@ -524,13 +526,13 @@ fn text_width(ui: &egui::Ui, text: impl Into<WidgetText>) -> f32 {
 
 /// The content of an entry of the list of a reference: its icon, if any, then its text; a space
 /// for the empty entry, which has no text.
-fn entry_atoms(entry: LinkEntry) -> egui::Atoms<'static> {
+fn entry_atoms(ctx: &egui::Context, entry: LinkEntry) -> egui::Atoms<'static> {
     let text = if entry.text.is_empty() {
         " ".to_owned()
     } else {
         entry.text
     };
-    match entry.icon.as_ref().and_then(icon::image) {
+    match entry.icon.as_ref().and_then(|icon| icon::image(ctx, icon)) {
         Some(image) => (image, text).into_atoms(),
         None => text.into_atoms(),
     }
@@ -572,33 +574,38 @@ fn chooser_extra(ui: &egui::Ui, cell: &FormCell) -> f32 {
     }
 }
 
+/// The minimum width of the widget of a field.
+pub(super) fn field_min_width(ui: &egui::Ui, field: &FieldCell) -> f32 {
+    match field.kind() {
+        FieldKind::TextField => TEXT_MIN,
+        FieldKind::TextArea { .. } => TEXT_AREA_MIN,
+        FieldKind::NumberField => NUMBER_MIN,
+        FieldKind::CheckBox => ui.spacing().interact_size.x,
+        FieldKind::ComboBox => COMBO_MIN,
+        FieldKind::DateField => DATE_MIN,
+        FieldKind::DateTimeField => DATE_TIME_MIN,
+        // Each button: its circle, a space, its label; a space between two buttons.
+        FieldKind::RadioGroup => {
+            let spacing = ui.spacing();
+            let button = spacing.icon_width + spacing.icon_spacing;
+            let gaps = spacing.item_spacing.x * field.choices().len().saturating_sub(1) as f32;
+            field
+                .choices()
+                .iter()
+                .map(|choice| button + text_width(ui, choice.as_str()))
+                .sum::<f32>()
+                + gaps
+        }
+    }
+}
+
 /// The minimum width of a cell shown, without the button of its chooser.
 fn widget_min_width(ui: &egui::Ui, cell: &FormCell, group: Option<&FormLayout>) -> f32 {
     match cell {
         FormCell::Label(text) | FormCell::Text(text) => text_width(ui, text.as_str()),
         FormCell::Link(cell) if cell.list() => COMBO_MIN,
         FormCell::Link(_) => TEXT_MIN,
-        FormCell::Widget(field) => match field.kind() {
-            FieldKind::TextField => TEXT_MIN,
-            FieldKind::TextArea { .. } => TEXT_AREA_MIN,
-            FieldKind::NumberField => NUMBER_MIN,
-            FieldKind::CheckBox => ui.spacing().interact_size.x,
-            FieldKind::ComboBox => COMBO_MIN,
-            FieldKind::DateField => DATE_MIN,
-            FieldKind::DateTimeField => DATE_TIME_MIN,
-            // Each button: its circle, a space, its label; a space between two buttons.
-            FieldKind::RadioGroup => {
-                let spacing = ui.spacing();
-                let button = spacing.icon_width + spacing.icon_spacing;
-                let gaps = spacing.item_spacing.x * field.choices().len().saturating_sub(1) as f32;
-                field
-                    .choices()
-                    .iter()
-                    .map(|choice| button + text_width(ui, choice.as_str()))
-                    .sum::<f32>()
-                    + gaps
-            }
-        },
+        FormCell::Widget(field) => field_min_width(ui, field),
         FormCell::Group { title, grid } => {
             let spacing = ui.spacing().item_spacing.x;
             // Without width available, the grid keeps its minimums: its total is its minimum.

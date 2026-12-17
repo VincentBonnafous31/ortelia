@@ -43,11 +43,29 @@ calendar-month = Month
 calendar-year = Year
 # The name, for the accessibility, of the empty entry of a list, which removes the value.
 choice-none = No value
+value-true = true
+value-false = false
+operator-among = among…
 # The value of the list of a reference not resolved: the identifier it keeps.
 form-unresolved-link = { $identifier } (not found)
 # The names, for the accessibility, of the triangle of a node of a tree.
 tree-expand = Expand
 tree-collapse = Collapse
+# The button of a tree that unfolds and selects the objects it receives, and its tooltip.
+tree-follow-selection = Follow selection
+
+## Table of the problems
+
+# The headers of its columns.
+problems-severity = Severity
+problems-message = Message
+problems-object = Object
+problems-feature = Property
+problems-location = Location
+# The texts of the severities, each with its mark.
+problems-error = ✖ Error
+problems-warning = ⚠ Warning
+problems-info = ℹ Notice
 
 ## Status bar
 
@@ -107,11 +125,39 @@ action-new-source = New
 action-open-source = Open…
 action-reload-source = Reload
 action-save-source-as = Save as…
+
+## Design mode
+
+action-toggle-design = Design mode
+# The title of the window of design: that of the application, then « — Design ».
+design-title = { $title } — Design
 dialog-save-source-first = Save the changes?
 dialog-save-source-first-text = The source “{ $source }” has unsaved changes.
 dialog-source-open-failed = Cannot open the file
 filter-json-files = JSON files
 warning-source-file-missing = The file { $file } kept for the source { $source } no longer exists.
+
+## Preview of the model
+
+# The status bar of both windows, and the title of the dialog of the reasons.
+preview-stale = Preview not up to date
+preview-model-errors = { $count ->
+    [one] The model has { $count } error.
+   *[other] The model has { $count } errors.
+}
+preview-lost = { $count ->
+    [one] { $count } value missing from the preview
+   *[other] { $count } values missing from the preview
+}
+warning-preview-left-behind = The application does not follow the saved model, which no longer fits app.json.
+dialog-save-model = Save the model
+dialog-save-model-text = The data files would no longer match the model.
+button-save-model-and-data = Save the model and the data
+button-save-model-only = The model only
+dialog-save-data = Save the data
+dialog-save-data-text = The data follow a model that is not saved.
+dialog-save-data-model-to-fix = The data do not follow the saved model, and the preview is not up to date. Correct the model first.
+dialog-save-data-form-first = The model changed while a form was being filled in. Apply or cancel its changes first.
 
 ## Actions
 

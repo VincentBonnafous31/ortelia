@@ -1,106 +1,191 @@
-//! The labels of `app.json`: checked against the model, then gathered in a lookup table.
+//! The labels of `app.json`: checked against the model, then gathered in lookup tables.
 //!
-//! A key names a class (`Personne`), an attribute or a non-containment reference of a class
-//! (`Personne.nom`, `Class.superClass`, inherited ones included) or a literal of an enum (`SituationFamiliale.MARIE`); a key cited by a
-//! form (title of a group, fixed text, label of a field) or as the title of the window may be
-//! free (`Personne.identite`, `annuaire.titre`).
-//! The lookup itself,
-//! with the inheritance and the `#key#` of a missing label, belongs to the presentation layer.
+//! Two kinds: the label of an element of the model (a class, an attribute or a reference, a
+//! literal), whose name is resolved once, here, by the rule of qualified names; and a text cited
+//! by its key (title of the window or of a group, label of an action, template…).
+//! The lookup itself, with the inheritance and the `#key#` of a missing label, belongs to the
+//! presentation layer.
 
 use std::collections::{HashMap, HashSet};
 
-use ortelia_model::metamodel::Model;
+use ortelia_model::elements::{Element, ElementNames};
+use ortelia_model::metamodel::{ClassId, Model, NameError};
+use ortelia_model::naming::SEPARATOR;
 
-use crate::app::{ConfigError, ConfigWarning, LabelGroup};
-use crate::shown::resolve_shown;
+use crate::app::{ConfigError, ConfigWarning, ElementLabelDef, LabelItem, LabelText};
 
-/// The labels of an application, by language then by key.
+/// The labels of an application, by language.
 //
-// A `HashMap` in memory: the rule "no dictionaries" is about the file formats, which are lists
-// of pairs; a lookup table inside the program is another matter.
+// `HashMap`s in memory: the rule "no dictionaries" is about the file formats, which are lists
+// of objects; a lookup table inside the program is another matter.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Labels {
-    by_lang: HashMap<String, HashMap<String, String>>,
+    by_lang: HashMap<String, LanguageLabels>,
+}
+
+/// What an element label names: the element, and the subclass it is for. `None` for the label of
+/// an attribute or a reference in the class that declares it, of a class and of a literal.
+type ElementKey = (Element, Option<ClassId>);
+
+/// The key of the label of `element` shown with `class`: that of its own class is the label
+/// without class.
+fn element_key(element: Element, class: Option<ClassId>) -> ElementKey {
+    let subclass = class.filter(|&class| element.declaring_class() != Some(class));
+    (element, subclass)
+}
+
+/// The labels of an application in a language.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct LanguageLabels {
+    elements: HashMap<ElementKey, String>,
+    texts: HashMap<String, String>,
 }
 
 impl Labels {
-    /// The text of `key` in the language `lang`, if it has one.
+    /// The labels of elements of a model in a single language `lang`: those that Ortelia gives to
+    /// a document of its own (the headers of the table of the problems), looked up like those of
+    /// `app.json`.
+    pub fn of_elements(lang: &str, labels: impl IntoIterator<Item = (Element, String)>) -> Labels {
+        let labels = LanguageLabels {
+            elements: (labels.into_iter())
+                .map(|(element, text)| ((element, None), text))
+                .collect(),
+            texts: HashMap::new(),
+        };
+        Labels {
+            by_lang: HashMap::from([(lang.to_owned(), labels)]),
+        }
+    }
+
+    /// The text of key `key` in the language `lang`, if there is one.
     pub fn text(&self, lang: &str, key: &str) -> Option<&str> {
-        self.by_lang.get(lang)?.get(key).map(String::as_str)
+        self.by_lang.get(lang)?.texts.get(key).map(String::as_str)
+    }
+
+    /// The label of `element` in the language `lang`, if it has one. `class`: the label that this
+    /// class gives to an attribute or a reference it has; `None`, or the class that declares it,
+    /// for that of the element itself.
+    pub fn element(&self, lang: &str, element: Element, class: Option<ClassId>) -> Option<&str> {
+        let elements = &self.by_lang.get(lang)?.elements;
+        elements
+            .get(&element_key(element, class))
+            .map(String::as_str)
     }
 }
 
-/// Checks the groups of labels (errors: undeclared language, two groups of one language, a key
-/// twice in a group; warning: a key that names nothing and that no form cites), and builds the
-/// lookup table. `cited` are the keys cited by the forms and the title of the window, which may
-/// be free.
+/// Checks the labels, and builds the lookup tables. A label that does not fit the model is only a
+/// warning, so that a class renamed in design mode does not block the application. `cited`: the
+/// keys of the texts that `app.json` and the constraints of the model cite.
 pub(crate) fn check_labels(
-    groups: &[LabelGroup],
+    items: &[LabelItem],
     languages: &[String],
     model: &Model,
     cited: &HashSet<&str>,
     errors: &mut Vec<ConfigError>,
     warnings: &mut Vec<ConfigWarning>,
 ) -> Labels {
+    check_label_languages(items, languages, errors);
     let mut labels = Labels::default();
-    for (index, group) in groups.iter().enumerate() {
-        if !languages.contains(&group.lang) {
-            errors.push(ConfigError::UndeclaredLabelLanguage {
-                lang: group.lang.clone(),
-            });
-        }
-        // Reported once, at the second group of the language.
-        let earlier = groups[..index]
-            .iter()
-            .filter(|g| g.lang == group.lang)
-            .count();
-        if earlier >= 1 {
-            if earlier == 1 {
-                errors.push(ConfigError::DuplicateLabelGroup {
-                    lang: group.lang.clone(),
-                });
+    let names = ElementNames::new(model);
+    let mut elements: HashSet<ElementKey> = HashSet::new();
+    let mut keys: HashSet<&str> = HashSet::new();
+    for item in items {
+        match item {
+            LabelItem::ElementLabel(label) => {
+                let key = match resolve(label, &names, model) {
+                    Ok(key) => key,
+                    Err(warning) => {
+                        warnings.push(warning);
+                        continue;
+                    }
+                };
+                // `insert` gives false for a value already there.
+                if !elements.insert(key) {
+                    // The first one is kept. Not an error: two names may come to designate the
+                    // same element by a change of the model alone (a homonym deleted).
+                    warnings.push(ConfigWarning::DuplicateElementLabel {
+                        element: label.element.clone(),
+                    });
+                    continue;
+                }
+                for LabelText { lang, text } in &label.texts {
+                    let language = labels.by_lang.entry(lang.clone()).or_default();
+                    language.elements.insert(key, text.clone());
+                }
             }
-            // Its keys are not checked: they would all be reported again as duplicates.
-            continue;
-        }
-        let table = labels.by_lang.entry(group.lang.clone()).or_default();
-        for entry in &group.entries {
-            if !names_something(model, &entry.key) && !cited.contains(&entry.key.as_str()) {
-                warnings.push(ConfigWarning::UnknownLabelKey {
-                    lang: group.lang.clone(),
-                    key: entry.key.clone(),
-                });
-            }
-            // `insert` returns the previous value: a key already there is a duplicate.
-            if table
-                .insert(entry.key.clone(), entry.text.clone())
-                .is_some()
-            {
-                errors.push(ConfigError::DuplicateLabel {
-                    lang: group.lang.clone(),
-                    key: entry.key.clone(),
-                });
+            LabelItem::TextLabel(label) => {
+                let key = &label.key;
+                if key.is_empty() || key.contains(SEPARATOR) {
+                    errors.push(ConfigError::TextKey { key: key.clone() });
+                    continue;
+                }
+                if !keys.insert(key) {
+                    errors.push(ConfigError::DuplicateText { key: key.clone() });
+                    continue;
+                }
+                if !cited.contains(key.as_str()) {
+                    warnings.push(ConfigWarning::UnusedText { key: key.clone() });
+                }
+                for LabelText { lang, text } in &label.texts {
+                    let language = labels.by_lang.entry(lang.clone()).or_default();
+                    language.texts.insert(key.clone(), text.clone());
+                }
             }
         }
     }
     labels
 }
 
-/// `true` if `key` names a class, an attribute or a reference of a class (shown in a form, as an
-/// attribute is: a non-containment reference by its targets, a containment reference by its
-/// content), or a literal of an enum.
-fn names_something(model: &Model, key: &str) -> bool {
-    match key.split_once('.') {
-        None => model.class_id(key).is_some(),
-        Some((owner, member)) => {
-            let attribute = model.class_id(owner).is_some_and(|class| {
-                resolve_shown(model, class, member).is_some()
-                    || model.class(class).reference(member).is_some()
-            });
-            let literal = model
-                .enum_id(owner)
-                .is_some_and(|e| model.enum_type(e).literal(member).is_some());
-            attribute || literal
+/// The languages of the texts: each one is in `languages` (reported once per language: a language
+/// taken away would give an error per label), and once in a label.
+fn check_label_languages(items: &[LabelItem], languages: &[String], errors: &mut Vec<ConfigError>) {
+    let mut undeclared: HashSet<&str> = HashSet::new();
+    for item in items {
+        let texts = item.texts();
+        for (index, LabelText { lang, .. }) in texts.iter().enumerate() {
+            if !languages.contains(lang) && undeclared.insert(lang) {
+                errors.push(ConfigError::UndeclaredLabelLanguage {
+                    lang: lang.clone(),
+                    label: item.name().to_owned(),
+                });
+            }
+            // Reported once, at the second text of the language.
+            if texts[..index].iter().filter(|t| t.lang == *lang).count() == 1 {
+                errors.push(ConfigError::DuplicateLabelLanguage {
+                    label: item.name().to_owned(),
+                    lang: lang.clone(),
+                });
+            }
         }
     }
+}
+
+/// What `label` names in the model, or why it names nothing.
+fn resolve(
+    label: &ElementLabelDef,
+    names: &ElementNames<'_>,
+    model: &Model,
+) -> Result<ElementKey, ConfigWarning> {
+    let unknown = || ConfigWarning::UnknownElementLabel {
+        element: label.element.clone(),
+        class: label.class.clone(),
+    };
+    let warning = |name: &str, error: NameError| match error {
+        NameError::Unknown => unknown(),
+        NameError::Ambiguous(candidates) => ConfigWarning::AmbiguousElementLabel {
+            name: name.to_owned(),
+            candidates,
+        },
+    };
+    let element = (names.find(&label.element)).map_err(|error| warning(&label.element, error))?;
+    let Some(class_name) = &label.class else {
+        return Ok(element_key(element, None));
+    };
+    let class = (model.find_class(class_name)).map_err(|error| warning(class_name, error))?;
+    // Only an attribute or a reference is inherited.
+    let declaring = element.declaring_class().ok_or_else(unknown)?;
+    if !model.is_subclass_of(class, declaring) {
+        return Err(unknown());
+    }
+    Ok(element_key(element, Some(class)))
 }

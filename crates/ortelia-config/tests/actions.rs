@@ -121,7 +121,7 @@ fn actions_of_the_directory() {
         [
             ActionDef::Create(CreateActionDef {
                 id: "ajouter-personne".into(),
-                label: "action.ajouter-personne".into(),
+                label: "action-ajouter-personne".into(),
                 shortcut: Some("Ctrl+N".into()),
                 owner: "Annuaire".into(),
                 reference: "personnes".into(),
@@ -129,14 +129,14 @@ fn actions_of_the_directory() {
             }),
             ActionDef::Delete(DeleteActionDef {
                 id: "supprimer-personne".into(),
-                label: "action.supprimer-personne".into(),
+                label: "action-supprimer-personne".into(),
                 shortcut: Some("Delete".into()),
                 class: Some("Personne".into()),
             }),
         ]
     );
     let both = parsed_items(&["ajouter-personne", "supprimer-personne"]);
-    let views = app.window.content.clone();
+    let views = app.window.content.clone().expect("a content");
     let ortelia_config::Content::Split(general) = views else {
         panic!("a split")
     };
@@ -221,7 +221,7 @@ fn actions_of_the_directory_checked() {
     let add = &checked.actions[0];
     assert_eq!(
         (add.id.as_str(), add.label.as_deref()),
-        ("ajouter-personne", Some("action.ajouter-personne"))
+        ("ajouter-personne", Some("action-ajouter-personne"))
     );
     assert_eq!(
         add.kind,
@@ -253,7 +253,7 @@ fn actions_of_the_directory_checked() {
         Some("Delete")
     );
 
-    let views = checked.window.content.views();
+    let views = checked.window.views();
     let CheckedView::Tree(tree) = views[0] else {
         panic!("a tree")
     };
@@ -302,7 +302,7 @@ fn unknown_owner() {
 /// An action `Create` of identifier `a`, with the given keys, added to the directory.
 fn with_create(keys: Value) -> Value {
     let mut app = directory();
-    let mut action = json!({ "_type_": "Create", "id": "a", "label": "action.a" });
+    let mut action = json!({ "_type_": "Create", "id": "a", "label": "action-a" });
     for (key, value) in keys.as_object().expect("object") {
         action[key] = value.clone();
     }
@@ -344,13 +344,13 @@ fn class_not_held_by_the_reference() {
 /// An application of the weather network, with one action `Create` of identifier `a`, of owner
 /// `Station` and of reference `equipements`, and the given keys.
 fn network_errors(keys: Value) -> Vec<ConfigError> {
-    let mut action = json!({ "_type_": "Create", "id": "a", "label": "action.a",
+    let mut action = json!({ "_type_": "Create", "id": "a", "label": "action-a",
                              "owner": "Station", "reference": "equipements" });
     for (key, value) in keys.as_object().expect("object") {
         action[key] = value.clone();
     }
-    let app = json!({ "formatVersion": "0.21", "id": "r", "name": "R", "languages": ["fr"],
-        "model": { "files": ["reseau.model.json"], "root": "Reseau" },
+    let app = json!({ "formatVersion": "0.27", "id": "r", "name": "R", "languages": [{ "code": "fr" }],
+        "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
             "widget": { "_type_": "Table", "data": "/stations" } } } });
@@ -378,12 +378,12 @@ fn abstract_class_created() {
         },
         &["a", "Capteur"],
     );
-    let mut action = json!({ "_type_": "Create", "id": "a", "label": "action.a",
+    let mut action = json!({ "_type_": "Create", "id": "a", "label": "action-a",
                              "owner": "Station", "reference": "equipements",
                              "class": "Thermometre" });
     action["shortcut"] = json!("Insert");
-    let app = json!({ "formatVersion": "0.21", "id": "r", "name": "R", "languages": ["fr"],
-        "model": { "files": ["reseau.model.json"], "root": "Reseau" },
+    let app = json!({ "formatVersion": "0.27", "id": "r", "name": "R", "languages": [{ "code": "fr" }],
+        "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
             "widget": { "_type_": "Table", "data": "/stations" } } } });
@@ -459,12 +459,12 @@ fn same_action_in_two_lists_of_a_menu() {
     tree_widget(&mut app)["contextMenu"] = json!([
         item("supprimer-personne"),
         menu(
-            "menu.plus",
+            "menu-plus",
             items(&["supprimer-personne", "ajouter-personne"])
         )
     ]);
     let checked = check(&app).expect("check");
-    let CheckedView::Tree(tree) = checked.window.content.views()[0] else {
+    let CheckedView::Tree(tree) = checked.window.views()[0] else {
         panic!("a tree")
     };
     assert_eq!(
@@ -472,7 +472,7 @@ fn same_action_in_two_lists_of_a_menu() {
         [
             CheckedMenuEntry::Item(1),
             CheckedMenuEntry::Menu {
-                label: "menu.plus".into(),
+                label: "menu-plus".into(),
                 entries: vec![CheckedMenuEntry::Item(1), CheckedMenuEntry::Item(0)]
             }
         ]
@@ -485,7 +485,7 @@ fn same_action_in_two_lists_of_a_menu() {
 fn actions_of_a_submenu_checked() {
     let mut app = directory();
     tree_widget(&mut app)["contextMenu"] = json!([menu(
-        "menu.plus",
+        "menu-plus",
         items(&["supprimer-personne", "supprimer-personne", "inconnue"])
     )]);
     assert_eq!(
@@ -512,6 +512,16 @@ fn unknown_kind_of_entry() {
     assert!(message.contains("Toggle"), "{message}");
 }
 
+/// The separator of a form is not that of a menu, whose `_type_` is `MenuSeparator`.
+#[test]
+fn separator_of_a_form_in_a_menu() {
+    let mut app = directory();
+    table_widget(&mut app)["toolbar"] = json!([{ "_type_": "Separator" }]);
+    let message = parse_error(&app);
+    assert!(message.contains("`Separator`"), "{message}");
+    assert!(message.contains("`MenuSeparator`"), "{message}");
+}
+
 /// Scenario "Menu sans libellé"; a key too many is refused as well.
 #[test]
 fn menu_without_label() {
@@ -522,7 +532,7 @@ fn menu_without_label() {
     assert!(message.contains("label"), "{message}");
 
     let mut app = directory();
-    table_widget(&mut app)["toolbar"] = json!([{ "_type_": "Separator", "label": "x" }]);
+    table_widget(&mut app)["toolbar"] = json!([{ "_type_": "MenuSeparator", "label": "x" }]);
     let message = parse_error(&app);
     assert!(message.contains("label"), "{message}");
 }
@@ -539,12 +549,12 @@ fn old_form_of_the_toolbar() {
 #[test]
 fn empty_menu() {
     let mut app = directory();
-    table_widget(&mut app)["contextMenu"] = json!([menu("menu.plus", json!([]))]);
+    table_widget(&mut app)["contextMenu"] = json!([menu("menu-plus", json!([]))]);
     assert_single(
         &errors(&app),
         ConfigError::EmptyMenu {
             view: "personnes".into(),
-            label: "menu.plus".into(),
+            label: "menu-plus".into(),
         },
         &["personnes"],
     );
@@ -565,8 +575,8 @@ fn languages_outside_a_menu() {
 
     let mut app = directory();
     tree_widget(&mut app)["contextMenu"] =
-        json!([menu("menu.langue", json!([{ "_type_": "Languages" }]))]);
-    with_menu_labels(&mut app, &["menu.langue"]);
+        json!([menu("menu-langue", json!([{ "_type_": "Languages" }]))]);
+    with_menu_labels(&mut app, &["menu-langue"]);
     check(&app).expect("in a menu");
 }
 
@@ -601,7 +611,7 @@ fn deletion_of_another_class() {
     app["actions"]
         .as_array_mut()
         .expect("actions")
-        .push(json!({ "_type_": "Delete", "id": "d", "label": "action.d", "class": "Annuaire" }));
+        .push(json!({ "_type_": "Delete", "id": "d", "label": "action-d", "class": "Annuaire" }));
     table_widget(&mut app)["contextMenu"] = items(&["d"]);
     assert_single(
         &errors(&app),
@@ -722,7 +732,7 @@ fn wrong_shortcuts() {
 #[test]
 fn ctrl_s_free_with_a_declared_menu_bar() {
     let mut app = with_window_actions();
-    app["window"]["menu"] = json!([menu("menu.fichier", items(&["quitter"]))]);
+    app["window"]["menu"] = json!([menu("menu-fichier", items(&["quitter"]))]);
     action(&mut app, "ajouter-personne")["shortcut"] = json!("Ctrl+S");
     check(&app).expect("check");
 }
@@ -732,7 +742,7 @@ fn ctrl_s_free_with_a_declared_menu_bar() {
 #[test]
 fn shortcut_of_an_action_of_the_window_taken() {
     let mut app = with_window_actions();
-    app["window"]["menu"] = json!([menu("menu.fichier", items(&["enregistrer"]))]);
+    app["window"]["menu"] = json!([menu("menu-fichier", items(&["enregistrer"]))]);
     action(&mut app, "enregistrer")["shortcut"] = json!("Ctrl+S");
     action(&mut app, "ajouter-personne")["shortcut"] = json!("Ctrl+S");
     table_widget(&mut app)["contextMenu"] = items(&["ajouter-personne", "enregistrer"]);
@@ -756,6 +766,52 @@ fn save_all_with_the_shortcut_of_the_default_bar() {
     check(&app).expect("check");
 }
 
+/// Scenario "Bascule déclarée" (`app-config`): an action of the window, cited by the menu bar.
+#[test]
+fn toggle_design_declared() {
+    let mut app = directory();
+    app["actions"]
+        .as_array_mut()
+        .expect("actions")
+        .push(json!({ "_type_": "ToggleDesign", "id": "design", "shortcut": "Ctrl+Shift+D" }));
+    app["window"]["menu"] = json!([menu("menu-affichage", items(&["design"]))]);
+    let checked = check(&app).expect("check");
+    let design = checked
+        .actions
+        .iter()
+        .find(|a| a.id == "design")
+        .expect("design");
+    assert_eq!(design.kind, CheckedActionKind::ToggleDesign);
+    assert!(!design.kind.needs_widget());
+}
+
+/// Scenario "Clé en trop" of the toggle (`app-config`).
+#[test]
+fn toggle_design_with_a_source() {
+    let mut app = directory();
+    app["actions"]
+        .as_array_mut()
+        .expect("actions")
+        .push(json!({ "_type_": "ToggleDesign", "id": "design", "source": "modele" }));
+    let message = parse_error(&app);
+    assert!(message.contains("source"), "{message}");
+}
+
+/// The default menu bar has Ctrl+Shift+D, for its entry « Mode design » (`menus`).
+#[test]
+fn ctrl_shift_d_taken_by_the_default_bar() {
+    let mut app = directory();
+    action(&mut app, "ajouter-personne")["shortcut"] = json!("Ctrl+Shift+D");
+    assert_single(
+        &errors(&app),
+        ConfigError::WindowShortcutTaken {
+            shortcut: "Ctrl+Shift+D".into(),
+            actions: vec!["ToggleDesign".into(), "ajouter-personne".into()],
+        },
+        &["Ctrl+Shift+D", "ajouter-personne"],
+    );
+}
+
 /// Scenario "Même raccourci dans un sous-menu".
 #[test]
 fn same_shortcut_in_a_submenu() {
@@ -765,7 +821,7 @@ fn same_shortcut_in_a_submenu() {
     table_widget(&mut app)["toolbar"] = json!([]);
     table_widget(&mut app)["contextMenu"] = json!([
         item("ajouter-personne"),
-        menu("menu.plus", items(&["supprimer-personne"]))
+        menu("menu-plus", items(&["supprimer-personne"]))
     ]);
     assert_single(
         &errors(&app),
@@ -805,29 +861,22 @@ fn same_shortcut_in_a_widget() {
 
 // --- Labels ---
 
-/// Scenarios "Clé libre d'une action" (the label found) and "Clé du libellé d'une action" (no
-/// warning); a free key cited by no action is still reported.
+/// Scenarios "Libellé d'une action" (the label found) and "Textes cités" (no warning); a text
+/// cited by no action is still reported.
 #[test]
-fn free_keys_of_the_actions() {
+fn texts_of_the_actions() {
     let checked = check(&directory()).expect("check");
     assert_eq!(
-        checked.labels.text("en", "action.ajouter-personne"),
+        checked.labels.text("en", "action-ajouter-personne"),
         Some("Add a person")
     );
     assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
 
     let mut app = directory();
-    action(&mut app, "ajouter-personne")["label"] = json!("action.ajouter");
+    action(&mut app, "ajouter-personne")["label"] = json!("action-ajouter");
     let checked = check(&app).expect("check");
-    let keys: Vec<&str> = checked
-        .warnings
-        .iter()
-        .map(|w| match w {
-            ConfigWarning::UnknownLabelKey { key, .. } => key.as_str(),
-            other => panic!("{other}"),
-        })
-        .collect();
-    assert_eq!(keys, ["action.ajouter-personne", "action.ajouter-personne"]);
+    let key = "action-ajouter-personne".to_owned();
+    assert_eq!(checked.warnings, [ConfigWarning::UnusedText { key }]);
 }
 
 // --- Actions of the window and menu bar ---
@@ -842,13 +891,12 @@ fn with_window_actions() -> Value {
     app
 }
 
-/// Adds the keys `keys` to the labels of each language, as free keys.
+/// Adds the texts of keys `keys`, each key as its text in each language.
 fn with_menu_labels(app: &mut Value, keys: &[&str]) {
-    for group in app["labels"].as_array_mut().expect("labels") {
-        let entries = group["entries"].as_array_mut().expect("entries");
-        for key in keys {
-            entries.push(json!({ "key": key, "text": key }));
-        }
+    let labels = app["labels"].as_array_mut().expect("labels");
+    for key in keys {
+        labels.push(json!({ "_type_": "TextLabel", "key": key, "texts": [
+            { "lang": "fr", "text": key }, { "lang": "en", "text": key } ] }));
     }
 }
 
@@ -894,21 +942,21 @@ fn declared_menu_bar_checked() {
     let mut app = with_window_actions();
     app["window"]["menu"] = json!([
         menu(
-            "menu.fichier",
-            json!([item("enregistrer"), { "_type_": "Separator" }, item("quitter")])
+            "menu-fichier",
+            json!([item("enregistrer"), { "_type_": "MenuSeparator" }, item("quitter")])
         ),
         menu(
-            "menu.affichage",
-            json!([menu("menu.langue", json!([{ "_type_": "Languages" }]))])
+            "menu-affichage",
+            json!([menu("menu-langue", json!([{ "_type_": "Languages" }]))])
         )
     ]);
-    with_menu_labels(&mut app, &["menu.fichier", "menu.affichage", "menu.langue"]);
+    with_menu_labels(&mut app, &["menu-fichier", "menu-affichage", "menu-langue"]);
     let checked = check(&app).expect("check");
     assert_eq!(
         checked.window.menu,
         Some(vec![
             CheckedMenuEntry::Menu {
-                label: "menu.fichier".into(),
+                label: "menu-fichier".into(),
                 entries: vec![
                     CheckedMenuEntry::Item(2),
                     CheckedMenuEntry::Separator,
@@ -916,9 +964,9 @@ fn declared_menu_bar_checked() {
                 ]
             },
             CheckedMenuEntry::Menu {
-                label: "menu.affichage".into(),
+                label: "menu-affichage".into(),
                 entries: vec![CheckedMenuEntry::Menu {
-                    label: "menu.langue".into(),
+                    label: "menu-langue".into(),
                     entries: vec![CheckedMenuEntry::Languages]
                 }]
             }
@@ -934,7 +982,7 @@ fn declared_menu_bar_checked() {
 fn entry_outside_a_menu_in_the_menu_bar() {
     for (entry, kind) in [
         (item("quitter"), "Item"),
-        (json!({ "_type_": "Separator" }), "Separator"),
+        (json!({ "_type_": "MenuSeparator" }), "MenuSeparator"),
         (json!({ "_type_": "Languages" }), "Languages"),
     ] {
         let mut app = with_window_actions();
@@ -952,8 +1000,8 @@ fn entry_outside_a_menu_in_the_menu_bar() {
 fn errors_of_the_menu_bar() {
     let mut app = with_window_actions();
     app["window"]["menu"] = json!([menu(
-        "menu.fichier",
-        json!([menu("menu.plus", items(&["supprimer-personne"]))])
+        "menu-fichier",
+        json!([menu("menu-plus", items(&["supprimer-personne"]))])
     )]);
     assert_single(
         &errors(&app),
@@ -967,8 +1015,8 @@ fn errors_of_the_menu_bar() {
 
     let mut app = with_window_actions();
     app["window"]["menu"] = json!([
-        menu("menu.fichier", items(&["quitter", "quitter", "fermer"])),
-        menu("menu.vide", json!([]))
+        menu("menu-fichier", items(&["quitter", "quitter", "fermer"])),
+        menu("menu-vide", json!([]))
     ]);
     assert_eq!(
         errors(&app),
@@ -980,7 +1028,7 @@ fn errors_of_the_menu_bar() {
                 action: "fermer".into()
             },
             ConfigError::MenuBarEmptyMenu {
-                label: "menu.vide".into()
+                label: "menu-vide".into()
             },
         ]
     );
@@ -988,39 +1036,36 @@ fn errors_of_the_menu_bar() {
 
 // --- Labels of the menus ---
 
-/// Scenario "Clé du libellé d'un menu" (`labels`): the key of a menu of a context menu, and that
-/// of a menu of the menu bar, are free keys cited; a key cited by no menu is still reported.
+/// Scenario "Textes cités" (`labels`): those of a menu of a context menu and of a menu of the
+/// menu bar; a text cited by no menu is still reported.
 #[test]
-fn free_keys_of_the_menus() {
+fn texts_of_the_menus() {
     let mut app = with_window_actions();
-    app["window"]["menu"] = json!([menu("menu.fichier", items(&["quitter"]))]);
+    app["window"]["menu"] = json!([menu("menu-fichier", items(&["quitter"]))]);
     tree_widget(&mut app)["contextMenu"] =
-        json!([menu("menu.nouveau", items(&["ajouter-personne"]))]);
-    with_menu_labels(&mut app, &["menu.fichier", "menu.nouveau", "menu.rien"]);
+        json!([menu("menu-nouveau", items(&["ajouter-personne"]))]);
+    with_menu_labels(&mut app, &["menu-fichier", "menu-nouveau", "menu-rien"]);
     let checked = check(&app).expect("check");
-    let keys: Vec<&str> = checked
-        .warnings
-        .iter()
-        .map(|w| match w {
-            ConfigWarning::UnknownLabelKey { key, .. } => key.as_str(),
-            other => panic!("{other}"),
-        })
-        .collect();
-    assert_eq!(keys, ["menu.rien", "menu.rien"]);
+    let key = "menu-rien".to_owned();
+    assert_eq!(checked.warnings, [ConfigWarning::UnusedText { key }]);
 }
 
 // --- The model editor ---
 
 fn model_editor() -> Value {
-    serde_json::from_str(&example("model-editor/app.json")).expect("JSON")
+    serde_json::from_str(&example(
+        "../crates/ortelia-service/builtin/design/app.json",
+    ))
+    .expect("JSON")
 }
 
+/// The model of the editor, loaded as Ortelia loads it: `editor.model.json` and the metamodel
+/// built into Ortelia, which it imports.
 fn model_editor_model() -> Arc<Model> {
-    let files: Vec<ModelFile> = ["metamodel.model.json", "editor.model.json"]
-        .iter()
-        .map(|f| ModelFile::parse(&example(&format!("model-editor/{f}"))).expect("parse"))
-        .collect();
-    Arc::new(Model::compile(&files).expect("compile"))
+    let text = example("../crates/ortelia-service/builtin/design/editor.model.json");
+    Arc::new(
+        Model::load_texts("editor.model.json", &[("editor.model.json", &text)]).expect("model"),
+    )
 }
 
 /// Scenarios "Actions de la fenêtre de l'éditeur" and "Libellé de la source de l'éditeur"
@@ -1034,54 +1079,48 @@ fn actions_of_the_window_of_the_editor() {
         shortcut: shortcut.map(Into::into),
         source: Some("modele".into()),
     };
-    let last: Vec<&ActionDef> = app.actions.iter().rev().take(6).rev().collect();
+    let last: Vec<&ActionDef> = app.actions.iter().rev().take(4).rev().collect();
     assert_eq!(
         last,
         [
-            &ActionDef::NewSource(source(
-                "nouveau-modele",
-                "action.nouveau-modele",
-                Some("Ctrl+N")
-            )),
-            &ActionDef::OpenSource(source(
-                "ouvrir-modele",
-                "action.ouvrir-modele",
-                Some("Ctrl+O")
-            )),
-            &ActionDef::ReloadSource(source("recharger-modele", "action.recharger-modele", None)),
+            &ActionDef::ReloadSource(source("recharger-modele", "action-recharger-modele", None)),
             &ActionDef::SaveAll(WindowActionDef {
                 id: "enregistrer".into(),
                 label: None,
                 shortcut: Some("Ctrl+S".into()),
             }),
-            &ActionDef::SaveSourceAs(source(
-                "enregistrer-sous",
-                "action.enregistrer-sous",
-                Some("Ctrl+Shift+S")
-            )),
             &ActionDef::Quit(WindowActionDef {
                 id: "quitter".into(),
                 label: None,
                 shortcut: None,
             }),
+            &ActionDef::ToggleDesign(WindowActionDef {
+                id: "mode-design".into(),
+                label: None,
+                shortcut: Some("Ctrl+Shift+D".into()),
+            }),
         ]
     );
     // The `Create` and `Delete` come before them.
-    let before = &app.actions[..app.actions.len() - 6];
+    let before = &app.actions[..app.actions.len() - 4];
     assert!(
         before
             .iter()
             .all(|a| matches!(a, ActionDef::Create(_) | ActionDef::Delete(_)))
     );
     assert_eq!(
-        app.sources[0].file_def().label.as_deref(),
-        Some("source.modele")
+        app.sources[0]
+            .as_file()
+            .expect("a file source")
+            .label
+            .as_deref(),
+        Some("source-modele")
     );
 }
 
 /// Scenario "Barre de l'éditeur de modèles" (`app-config`): checked without warning, with the
-/// menus `menu.fichier` then `menu.affichage`; the context menu of the tree has its submenu
-/// `menu.nouveau`, a separator and the deletion.
+/// menus `menu-fichier` then `menu-affichage`; the context menu of the tree has its submenu
+/// `menu-nouveau`, a separator and the deletion.
 #[test]
 fn menu_bar_of_the_editor() {
     let checked = check_with(&model_editor(), &model_editor_model()).expect("check");
@@ -1097,8 +1136,8 @@ fn menu_bar_of_the_editor() {
             other => panic!("{other:?}"),
         })
         .collect();
-    assert_eq!(labels, ["menu.fichier", "menu.affichage"]);
-    let CheckedView::Tree(tree) = checked.window.content.views()[0] else {
+    assert_eq!(labels, ["menu-fichier", "menu-affichage"]);
+    let CheckedView::Tree(tree) = checked.window.views()[0] else {
         panic!("a tree")
     };
     let [
@@ -1109,7 +1148,7 @@ fn menu_bar_of_the_editor() {
     else {
         panic!("{:?}", tree.context_menu)
     };
-    assert_eq!((label.as_str(), entries.len()), ("menu.nouveau", 9));
+    assert_eq!((label.as_str(), entries.len()), ("menu-nouveau", 10));
     assert_eq!(checked.actions[*delete].id, "supprimer");
 }
 
@@ -1226,8 +1265,8 @@ fn unknown_source_of_an_action() {
 #[test]
 fn action_on_a_source_in_the_menu_bar() {
     let mut app = with_source_actions();
-    with_menu_labels(&mut app, &["menu.fichier"]);
-    app["window"]["menu"] = json!([menu("menu.fichier", items(&["ouvrir", "recharger"]))]);
+    with_menu_labels(&mut app, &["menu-fichier"]);
+    app["window"]["menu"] = json!([menu("menu-fichier", items(&["ouvrir", "recharger"]))]);
     assert_single(
         &errors(&app),
         ConfigError::MenuBarWidgetAction {

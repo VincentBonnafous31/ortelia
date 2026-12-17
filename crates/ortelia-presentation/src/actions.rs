@@ -26,6 +26,7 @@ use crate::layout::ViewContent;
 use crate::menu::{self, MenuNode};
 use crate::object_label::ObjectLabels;
 use crate::selection::Selected;
+use crate::sources::SourceFlags;
 use crate::texts::{Catalog, Message, TextLanguage};
 use crate::{AppState, DialogKind, Intent, LinkFate, OpenedApp, broker, object_at_path, sources};
 use ortelia_config::CheckedMenuEntry;
@@ -105,6 +106,7 @@ impl Action {
                 let message = match action.def.kind {
                     CheckedActionKind::SaveAll => Message::Save,
                     CheckedActionKind::Quit => Message::Quit,
+                    CheckedActionKind::ToggleDesign => Message::ToggleDesignAction,
                     CheckedActionKind::Source { op, .. } => match op {
                         SourceOp::New => Message::NewSourceAction,
                         SourceOp::Open => Message::OpenSourceAction,
@@ -182,13 +184,13 @@ pub(crate) enum ActionScope<'a> {
 /// What `action` does in the widget `scope` whose selection is `selected`; `None` if it does not
 /// apply. A creation needs no walk of a list, a deletion one look at the class of each object
 /// selected, an action on a source one walk up per container of the objects selected: the
-/// toolbar computes it at each frame. `modified`: the flags of modification of the sources.
+/// toolbar computes it at each frame. `flags`: what the document does not say of the sources.
 pub(crate) fn target(
     action: CheckedActionKind,
     scope: ActionScope<'_>,
     selected: Selected<'_>,
     context: &AppContext,
-    modified: &[bool],
+    flags: SourceFlags<'_>,
 ) -> Option<ActionTarget> {
     let document = context.document();
     let store = document.store();
@@ -236,11 +238,13 @@ pub(crate) fn target(
             })
         }
         // The actions of the window act on no widget: see `menu::window_action_applies`.
-        CheckedActionKind::SaveAll | CheckedActionKind::Quit => None,
+        CheckedActionKind::SaveAll | CheckedActionKind::Quit | CheckedActionKind::ToggleDesign => {
+            None
+        }
         // The source named, or that of the selection.
         CheckedActionKind::Source { op, source } => {
             let source = source.or_else(|| sources::source_of(selected, context))?;
-            sources::applies(op, source, context, modified)
+            sources::applies(op, source, context, flags)
                 .then_some(ActionTarget::Source { op, source })
         }
     }
@@ -253,15 +257,17 @@ pub(crate) fn applies(
     scope: ActionScope<'_>,
     selected: Selected<'_>,
     context: &AppContext,
-    modified: &[bool],
+    flags: SourceFlags<'_>,
 ) -> bool {
     match action {
         CheckedActionKind::Delete { class } => deletion_applies(class, selected, context),
         CheckedActionKind::Create { .. } | CheckedActionKind::Source { .. } => {
-            target(action, scope, selected, context, modified).is_some()
+            target(action, scope, selected, context, flags).is_some()
         }
         // They act on no widget: see `menu::window_action_applies`, which their entries use.
-        CheckedActionKind::SaveAll | CheckedActionKind::Quit => false,
+        CheckedActionKind::SaveAll | CheckedActionKind::Quit | CheckedActionKind::ToggleDesign => {
+            false
+        }
     }
 }
 
@@ -273,11 +279,11 @@ fn deletion_applies(class: Option<ClassId>, selected: Selected<'_>, context: &Ap
     let document = context.document();
     let store = document.store();
     let model = document.model();
-    let root = document.root();
+    let root = store.root();
     selected.any(|obj| store.is_alive(obj))
         && selected.all(|obj| {
             !store.is_alive(obj)
-                || (obj != root
+                || (Some(obj) != root
                     && class.is_none_or(|class| model.is_subclass_of(store.class_of(obj), class))
                     && context.can_delete(obj))
         })
@@ -439,7 +445,7 @@ impl AppState {
                     actions.scope,
                     actions.selected,
                     &app.context,
-                    &app.modified,
+                    app.source_flags(),
                 )
             } else {
                 menu::window_action_applies(kind, app)
@@ -491,6 +497,7 @@ impl AppState {
             broker,
             actions,
             modified,
+            reads_blocked,
             ..
         }) = &mut self.app
         else {
@@ -515,7 +522,10 @@ impl AppState {
                 view_actions.scope,
                 view_actions.selected,
                 context,
-                modified,
+                SourceFlags {
+                    modified,
+                    reads_blocked: *reads_blocked,
+                },
             )
         };
         match target {

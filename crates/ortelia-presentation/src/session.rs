@@ -47,6 +47,34 @@ pub struct SessionFile {
     /// opening. A new and optional key, as `containers`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<SourceSession>,
+    /// The state of the button "Follow selection" of each tree that has it. A new and optional
+    /// key, as `containers`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trees: Vec<TreeSession>,
+    /// The window of design, as it was when last closed: its size, and its position when the
+    /// system gives it. Never whether the design mode was on. A new and optional key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub design: Option<DesignWindowSession>,
+}
+
+/// The size of the window of design, in points, and its position on the screen, if known.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DesignWindowSession {
+    pub width: Option<f32>,
+    pub height: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub y: Option<f32>,
+}
+
+/// A tree, named by the identifier of its view: the state of its button "Follow selection".
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TreeSession {
+    pub view: String,
+    pub follow_selection: bool,
 }
 
 /// The location of a source, named by its identifier: an absolute path.

@@ -14,7 +14,7 @@ use ortelia_model::metamodel::{Model, ModelFile};
 use ortelia_model::validation::Feature;
 use serde_json::{Value, json};
 
-const MODEL: &str = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
     { "name": "Package", "references": [
         { "name": "classes", "type": "Class", "upperBound": -1 } ] },
     { "name": "Class",
@@ -35,12 +35,12 @@ fn model() -> Arc<Model> {
 }
 
 /// An application of root `Package`, with a source of the classes, a table of the classes, and
-/// the labels of the template `libelle.attribut`.
+/// the labels of the template `libelle-attribut`.
 fn app() -> Value {
-    json!({ "formatVersion": "0.21", "id": "m", "name": "M", "languages": ["fr"],
-        "labels": [ { "lang": "fr", "entries": [
-            { "key": "libelle.attribut", "text": "Attribut {name} : {type}" } ] } ],
-        "model": { "files": ["m.model.json"], "root": "Package" },
+    json!({ "formatVersion": "0.27", "id": "m", "name": "M", "languages": [{ "code": "fr" }],
+        "labels": [ { "_type_": "TextLabel", "key": "libelle-attribut", "texts": [
+            { "lang": "fr", "text": "Attribut {name} : {type}" } ] } ],
+        "model": { "file": "m.model.json", "root": "Package" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json", "target": "/classes" } ],
         "presentations": [],
         "window": { "content": { "_type_": "View", "id": "v",
@@ -94,7 +94,7 @@ fn reference_shown_by_a_presentation() {
         "icon": { "rules": [ { "when": { "_type_": "IsSet", "path": "superClass" },
                                "icon": "classe" } ] } });
     *presentation(&mut app, "Attribute") = json!({ "class": "Attribute",
-        "label": { "text": "libelle.attribut" },
+        "label": { "text": "libelle-attribut" },
         "form": { "elements": [ { "_type_": "Field", "path": "uses" } ] } });
     app["icons"] = json!([ { "id": "classe", "file": "classe.svg" } ]);
     let checked = check(&app).unwrap_or_else(|e| panic!("{e:?}"));
@@ -329,7 +329,7 @@ fn condition_of_a_tree_child_on_an_absent_property() {
 #[test]
 fn creation_in_a_non_containment_reference() {
     let mut app = app();
-    app["actions"] = json!([ { "_type_": "Create", "id": "a", "label": "action.a",
+    app["actions"] = json!([ { "_type_": "Create", "id": "a", "label": "action-a",
                                "owner": "Class", "reference": "superClass" } ]);
     assert_eq!(
         single_error(&app, &["Class", "superClass"]),
@@ -362,23 +362,23 @@ fn comparison_of_a_reference() {
     );
 }
 
-/// Scenarios « Sources de l'éditeur » and « Gabarit de l'éditeur »: `examples/model-editor/app.json`
+/// Scenarios « Sources de l'éditeur » and « Gabarit de l'éditeur »: the `app.json` of the application of design
 /// is checked against the metamodel and the classes of the editor; its template
-/// `libelle.attribut` cites `{type}`, a non-containment reference of `Attribute`.
+/// `libelle-attribut` cites `{type}`, a non-containment reference of `Attribute`.
 #[test]
 fn application_of_the_editor() {
     let example = |path: &str| {
         let path = format!(
-            "{}/../../examples/model-editor/{path}",
+            "{}/../ortelia-service/builtin/design/{path}",
             env!("CARGO_MANIFEST_DIR")
         );
         std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
     };
-    let files: Vec<ModelFile> = ["metamodel.model.json", "editor.model.json"]
-        .iter()
-        .map(|path| ModelFile::parse(&example(path)).expect("parse"))
-        .collect();
-    let model = Arc::new(Model::compile(&files).expect("compile"));
+    // Loaded as Ortelia loads it: with the metamodel built into Ortelia, which it imports.
+    let text = example("editor.model.json");
+    let model = Arc::new(
+        Model::load_texts("editor.model.json", &[("editor.model.json", &text)]).expect("model"),
+    );
     let file = AppFile::parse(&example("app.json")).unwrap_or_else(|e| panic!("{e}"));
     let checked = file.check(&model).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
@@ -388,6 +388,11 @@ fn application_of_the_editor() {
         .map(|s| (s.id.as_str(), s.read_only))
         .collect();
     assert_eq!(sources, [("modele", false), ("types-de-base", true)]);
+    // The source of the imported models follows `modele`.
+    let imports = &checked.model_imports;
+    assert_eq!(imports.len(), 1);
+    assert_eq!(imports[0].id, "modeles-importes");
+    assert_eq!(checked.sources[imports[0].of].id, "modele");
 }
 
 /// Scenario « Clé du message d'une contrainte » (`labels`): the key of the message of a
@@ -397,30 +402,30 @@ fn key_of_the_message_of_a_constraint() {
     let text = MODEL.replace(
         r#"{ "name": "abstract", "type": "Boolean" } ],"#,
         r#"{ "name": "abstract", "type": "Boolean" } ],
-      "constraints": [ { "name": "cycleHeritage", "message": "contrainte.cycle-heritage",
+      "constraints": [ { "name": "cycleHeritage", "message": "contrainte-cycle-heritage",
         "condition": { "_type_": "Not", "condition": { "_type_": "Cycle", "path": "superClass" } } } ],"#,
     );
     let model =
         Arc::new(Model::compile(&[ModelFile::parse(&text).expect("parse")]).expect("compile"));
     let mut app = app();
-    let entries = app["labels"][0]["entries"].as_array_mut().expect("entries");
-    entries.push(
-        json!({ "key": "contrainte.cycle-heritage", "text": "La classe hérite d'elle-même." }),
-    );
-    entries.push(json!({ "key": "contrainte.cycle-heritag", "text": "faute de frappe" }));
+    let labels = app["labels"].as_array_mut().expect("labels");
+    for key in ["contrainte-cycle-heritage", "contrainte-cycle-heritag"] {
+        labels.push(json!({ "_type_": "TextLabel", "key": key, "texts": [
+            { "lang": "fr", "text": "La classe hérite d'elle-même." } ] }));
+    }
     let file = AppFile::parse(&app.to_string()).unwrap_or_else(|e| panic!("{e}"));
     let checked = file.check(&model).unwrap_or_else(|e| panic!("{e:?}"));
     let warnings: Vec<String> = checked.warnings.iter().map(ToString::to_string).collect();
     assert!(
         !warnings
             .iter()
-            .any(|w| w.contains("contrainte.cycle-heritage`")),
+            .any(|w| w.contains("contrainte-cycle-heritage`")),
         "{warnings:?}"
     );
     assert!(
         warnings
             .iter()
-            .any(|w| w.contains("contrainte.cycle-heritag`")),
+            .any(|w| w.contains("contrainte-cycle-heritag`")),
         "{warnings:?}"
     );
 }

@@ -46,11 +46,29 @@ calendar-month = Mois
 calendar-year = Année
 # The name, for the accessibility, of the empty entry of a list, which removes the value.
 choice-none = Aucune valeur
+value-true = vrai
+value-false = faux
+operator-among = parmi…
 # The value of the list of a reference not resolved: the identifier it keeps.
 form-unresolved-link = { $identifier } (introuvable)
 # The names, for the accessibility, of the triangle of a node of a tree.
 tree-expand = Déplier
 tree-collapse = Replier
+# The button of a tree that unfolds and selects the objects it receives, and its tooltip.
+tree-follow-selection = Suivre la sélection
+
+## Table of the problems
+
+# The headers of its columns.
+problems-severity = Sévérité
+problems-message = Message
+problems-object = Objet
+problems-feature = Propriété
+problems-location = Emplacement
+# The texts of the severities, each with its mark.
+problems-error = ✖ Erreur
+problems-warning = ⚠ Avertissement
+problems-info = ℹ Information
 
 ## Status bar
 
@@ -111,11 +129,39 @@ action-new-source = Nouveau
 action-open-source = Ouvrir…
 action-reload-source = Recharger
 action-save-source-as = Enregistrer sous…
+
+## Mode design
+
+action-toggle-design = Mode design
+# The title of the window of design: that of the application, then « — Design ».
+design-title = { $title } — Design
 dialog-save-source-first = Enregistrer les modifications ?
 dialog-save-source-first-text = La source « { $source } » a des modifications non enregistrées.
 dialog-source-open-failed = Ouverture du fichier impossible
 filter-json-files = Fichiers JSON
 warning-source-file-missing = Le fichier { $file } retenu pour la source { $source } n'existe plus.
+
+## Aperçu du modèle
+
+# The status bar of both windows, and the title of the dialog of the reasons.
+preview-stale = Aperçu non à jour
+preview-model-errors = { $count ->
+    [one] Le modèle a { $count } erreur.
+   *[other] Le modèle a { $count } erreurs.
+}
+preview-lost = { $count ->
+    [one] { $count } valeur absente de l'aperçu
+   *[other] { $count } valeurs absentes de l'aperçu
+}
+warning-preview-left-behind = L'application ne suit pas le modèle enregistré, qui ne correspond plus à app.json.
+dialog-save-model = Enregistrer le modèle
+dialog-save-model-text = Les fichiers de données ne correspondraient plus au modèle.
+button-save-model-and-data = Enregistrer le modèle et les données
+button-save-model-only = Le modèle seul
+dialog-save-data = Enregistrer les données
+dialog-save-data-text = Les données suivent un modèle qui n'est pas enregistré.
+dialog-save-data-model-to-fix = Les données ne suivent pas le modèle enregistré, et l'aperçu n'est pas à jour. Corrigez d'abord le modèle.
+dialog-save-data-form-first = Le modèle a changé pendant la saisie en cours dans un formulaire. Appliquez ou annulez d'abord cette saisie.
 
 ## Actions
 

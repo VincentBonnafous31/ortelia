@@ -144,7 +144,7 @@ fn copy_keeps_values_children_and_order() {
 }
 
 #[test]
-fn copy_keeps_targets_as_identifiers() {
+fn copy_keeps_targets_by_full_name() {
     let mut b = bornes();
     let n = b.meta.n.clone();
     let target = b.meta.class("Annuaire");
@@ -156,12 +156,90 @@ fn copy_keeps_targets_as_identifiers() {
         .expect("instance");
     edit.set_link(obj, class_ref, Some(target)).expect("link");
     drop(edit);
+    let full_name = b.meta.document.store().full_name(target).expect("name");
+    assert_eq!(full_name, "p.Annuaire");
     let draft = b.draft();
     let copy = draft.copy_of(obj).expect("copied");
     assert_eq!(
         draft.store().link(copy, class_ref),
-        Some(LinkRef::Unresolved("Annuaire"))
+        Some(LinkRef::Unresolved(full_name.as_str()))
     );
+}
+
+/// A target kept by full name is lost when its package is renamed in the document: the draft
+/// must be given up (design D131). A change of another name does not lose it.
+#[test]
+fn target_lost_by_a_renamed_container() {
+    let mut b = bornes();
+    let n = b.meta.n.clone();
+    let target = b.meta.class("Annuaire");
+    let (instance, class_ref) = (n.class("InstanceOf"), n.reference("InstanceOf", "class"));
+    let conditions = n.reference("Or", "conditions");
+    let mut edit = b.meta.document.edit();
+    let obj = edit
+        .create_child(b.or, conditions, Position::End, instance)
+        .expect("instance");
+    edit.set_link(obj, class_ref, Some(target)).expect("link");
+    drop(edit);
+    let mut draft = b.draft();
+    let store = b.meta.document.store();
+    assert!(!draft.lost_targets(store));
+    let package = store.container(target).expect("package").0;
+    let name = n.attr("Package", "name");
+    // Another name changed: the target still fits.
+    let mut edit = b.meta.document.edit();
+    edit.set(b.class, n.attr("Class", "name"), Value::Str("Individu"))
+        .expect("rename");
+    drop(edit);
+    assert!(!draft.lost_targets(b.meta.document.store()));
+    let mut edit = b.meta.document.edit();
+    edit.set(package, name, Value::Str("q")).expect("rename");
+    drop(edit);
+    assert!(draft.lost_targets(b.meta.document.store()));
+    // Checked once: the names that fit now are remembered.
+    assert!(!draft.lost_targets(b.meta.document.store()));
+}
+
+/// A target replaced in the draft is no longer checked: a new revision does not give the draft
+/// up. A target chosen after the copy is checked: its package renamed, it is lost.
+#[test]
+fn targets_replaced_and_chosen_in_the_draft() {
+    let mut b = bornes();
+    let n = b.meta.n.clone();
+    let first = b.meta.class("Annuaire");
+    let (instance, class_ref) = (n.class("InstanceOf"), n.reference("InstanceOf", "class"));
+    let conditions = n.reference("Or", "conditions");
+    let mut edit = b.meta.document.edit();
+    let obj = edit
+        .create_child(b.or, conditions, Position::End, instance)
+        .expect("instance");
+    edit.set_link(obj, class_ref, Some(first)).expect("link");
+    drop(edit);
+    let mut draft = b.draft();
+    let copy = draft.copy_of(obj).expect("copied");
+    // The target replaced, then its old name no longer designating anything: not lost.
+    draft.set_target(copy, class_ref, Some("p.Personne"));
+    let mut edit = b.meta.document.edit();
+    edit.set(first, n.attr("Class", "name"), Value::Str("Carnet"))
+        .expect("rename");
+    drop(edit);
+    assert!(!draft.lost_targets(b.meta.document.store()));
+    // The target chosen, then its package renamed in the same revision: lost.
+    let package = (b.meta.document.store().container(first))
+        .expect("package")
+        .0;
+    let mut edit = b.meta.document.edit();
+    edit.set(package, n.attr("Package", "name"), Value::Str("q"))
+        .expect("rename");
+    drop(edit);
+    let mut draft = b.draft();
+    let copy = draft.copy_of(obj).expect("copied");
+    draft.set_target(copy, class_ref, Some("q.Personne"));
+    let mut edit = b.meta.document.edit();
+    edit.set(package, n.attr("Package", "name"), Value::Str("r"))
+        .expect("rename");
+    drop(edit);
+    assert!(draft.lost_targets(b.meta.document.store()));
 }
 
 #[test]

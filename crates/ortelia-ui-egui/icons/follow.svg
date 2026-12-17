@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- The button "Follow selection" of a tree, drawn for Ortelia: a target, a ring with four
+       ticks and a centre, in a blue that stays readable on a dark or a light theme. -->
+  <circle cx="8" cy="8" r="4.6" fill="none" stroke="#3b8be0" stroke-width="1.6"/>
+  <circle cx="8" cy="8" r="1.7" fill="#3b8be0"/>
+  <path d="M8 0.8 L8 3.4 M8 12.6 L8 15.2 M0.8 8 L3.4 8 M12.6 8 L15.2 8" stroke="#3b8be0"
+        stroke-width="1.6" stroke-linecap="round" fill="none"/>
+</svg>

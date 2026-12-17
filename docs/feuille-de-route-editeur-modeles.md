@@ -2,9 +2,9 @@
 
 *2026-11-24, renumérotée le 2026-11-29 : le widget arbre passe à l'incrément 6 de l'annuaire, les contraintes à la fin ; renumérotée le 2026-11-30 (incréments 9 à 11) : le métamodèle décrit avec lui-même (incrément 7) et l'ajout et la suppression de personnes dans l'annuaire (incrément 8) passent avant ; redécoupée le 2026-12-02 (incréments 9 à 12) après l'essai d'un premier `app.json` de l'éditeur ; réordonnée le 2026-12-07 : la validation et les contraintes (incrément 11) passent avant les fichiers (incrément 12), et les contraintes s'écrivent avec les conditions structurées, sans langage d'expressions (l'essai S2 passe aux pistes) ; incrément 12 redécoupé le 2026-12-08 : il ne traitait qu'une source fichier, il pose maintenant la forme générique d'une source, les actions qui la pilotent et les menus qui les placent ; incrément 13 ajouté le 2026-12-08, après l'essai de l'éditeur terminé : indicateurs de cardinalité, champs d'un type de donnée selon son type de base, édition d'une contrainte ; incrément 14 réécrit le 2026-12-10 après son exploration (jeux de présentations, sélecteurs, boîte de choix). Proposé, à valider. Vue d'ensemble et principes : [`feuille-de-route.md`](feuille-de-route.md).*
 
-Ses données sont des fichiers de modèle ; son modèle est le métamodèle (`examples/model-editor/metamodel.model.json`). Son `app.json` est écrit à la main (ou généré par Claude).
+Ses données sont des fichiers de modèle ; son modèle est le métamodèle (`examples/model-editor/metamodel.model.json`, aujourd'hui `crates/ortelia-model/builtin/metamodel.model.json`). Son `app.json` est écrit à la main (ou généré par Claude).
 
-**L'éditeur sera inclus dans Ortelia.** Le mode design (`feuille-de-route.md`, pistes) s'en servira pour éditer le modèle d'une application : son `app.json`, le métamodèle, la source des types de base et ses icônes deviendront alors des ressources de l'exécutable. En attendant, ce sont des fichiers de `examples/model-editor/`.
+**L'éditeur sera inclus dans Ortelia.** Le mode design (application 3, [`feuille-de-route-annuaire-design.md`](feuille-de-route-annuaire-design.md), incrément 17) s'en servira pour éditer le modèle d'une application : son `app.json`, le métamodèle, la source des types de base et ses icônes deviendront alors des ressources de l'exécutable. En attendant, ce sont des fichiers de `examples/model-editor/`. *C'est fait depuis le changement `fenetre-design` (incrément 17) : ils sont dans `crates/ortelia-service/builtin/design/` et `crates/ortelia-model/builtin/`, et `examples/model-editor/` n'existe plus.*
 
 | Inc. | Contenu | Essai technique en début d'incrément |
 |---|---|---|
@@ -213,7 +213,7 @@ Une contrainte (`Constraint`) contient une condition (`condition`, une `Conditio
 - **Champs d'une condition** : `path` et `other` restent du texte libre, contrôlé par la validation du modèle ; `op` est une liste (énuméré `CompareOp`, libellés `=`, `≠`…) ; `value` reste du texte. Le `feature` d'une contrainte a disparu : les propriétés qui montrent son problème se déduisent des chemins de sa condition (`bornes` encadre la borne inférieure et la borne supérieure).
 - **Message d'une contrainte** : une clé de libellé de l'application qui utilise le modèle ; l'éditeur ne connaît pas ses libellés et la montre comme du texte.
 
-Hors de cet incrément : éditer `app.json` (mode design, `feuille-de-route.md`, pistes) ; un langage d'expressions pour les conditions (essai S2, pistes).
+Hors de cet incrément : éditer `app.json` (mode design, application 3) ; un langage d'expressions pour les conditions (essai S2, pistes).
 
 Découpage : le point 1 est fait sans changement OpenSpec (configuration de l'éditeur seulement) ; trois changements OpenSpec : `types-de-donnee` (fait : type de base d'un type de donnée limité aux types de base, `BaseType` dans le métamodèle, fichiers de modèle au format 0.5) ; `visibilite-champs` (fait : condition `visible` des éléments de formulaire, `app.json` 0.19, formulaire du type de donnée de l'éditeur, contraintes des facettes) ; puis `edition-contenu` (fait : champ de contenu en lignes dans un formulaire, `ordered` d'une référence, formulaire d'une contrainte dans l'éditeur, fichiers de modèle au format 0.6 et `app.json` au format 0.20).
 
@@ -239,7 +239,7 @@ Hors de cet incrément : la sélection multiple et l'édition d'une référence 
 
 **Rempli** (tests sans écran) : sur une copie de `examples` dont la source `modele` lit le métamodèle, le chemin `pattern` choisi dans la boîte pour la comparaison de `facetteMotif`, appliqué et enregistré, est écrit dans le fichier, qui se compile ; la super-classe `Annuaire` de `Personne` se choisit dans l'arbre des packages, où un package n'est pas choisissable. L'incrément 14 est terminé.
 
-**Test manuel** (2026-12-10) : à sa demande, un chemin ne se saisit plus, il se choisit (descripteur `editable: false` qui garde le bouton actif). Ses autres retours, les comparaisons selon le type de l'attribut désigné (opérateurs, widget de la valeur, même type des deux chemins d'une comparaison d'attributs), vont à un incrément suivant.
+**Test manuel** (2026-12-10) : à sa demande, un chemin ne se saisit plus, il se choisit (descripteur `editable: false` qui garde le bouton actif). Ses autres retours, les comparaisons selon le type de l'attribut désigné (opérateurs, widget de la valeur, même type des deux chemins d'une comparaison d'attributs), vont à l'incrément 15 (application 3). Ils sont traités par le changement `comparaisons-typees` (2026-12-11).
 
 ## Piste — Cibles d'un brouillon gardées par objet
 

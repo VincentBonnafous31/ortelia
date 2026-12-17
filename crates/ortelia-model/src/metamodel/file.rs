@@ -1,4 +1,4 @@
-//! The model file format (`*.model.json`, format 0.5), as read by serde.
+//! The model file format (`*.model.json`, format 0.8), as read by serde.
 //!
 //! These structs mirror the file one to one; `compile.rs` turns them into a [`Model`].
 //! `deny_unknown_fields` rejects a misspelt key (serde_json's error then names the key, with its
@@ -16,8 +16,24 @@ use crate::condition::ConditionDef;
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct ModelFile {
     pub format_version: String,
+    /// The models whose types this file uses: a file relative to this one, or a model built into
+    /// Ortelia by its reserved name (`ortelia:metamodel`).
+    #[serde(default)]
+    pub imports: Vec<ImportDef>,
     #[serde(default)]
     pub packages: Vec<PackageDef>,
+}
+
+/// An import of a model file.
+// An object rather than a bare text: the metamodel, which describes the model files, has no
+// multivalued attribute.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ImportDef {
+    /// The model imported: a path relative to the folder of the file that imports it, or the
+    /// reserved name of a model built into Ortelia (`ortelia:metamodel`).
+    pub model: String,
 }
 
 impl ModelFile {
@@ -238,7 +254,7 @@ mod tests {
         let package = &file.packages[0];
         assert!(package.classes[0].references[0].containment);
         assert!(package.classes[1].references[0].containment);
-        let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
+        let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
             { "name": "A", "references": [
                 { "name": "r", "type": "A", "containment": false } ] } ] } ] }"#;
         let file = ModelFile::parse(text).expect("parse");
@@ -248,7 +264,7 @@ mod tests {
     /// The key `ordered` of a reference, `true` by default.
     #[test]
     fn references_ordered_by_default() {
-        let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
+        let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
             { "name": "A", "references": [
                 { "name": "r", "type": "A", "upperBound": -1 },
                 { "name": "s", "type": "A", "upperBound": -1, "ordered": false } ] } ] } ] }"#;
@@ -261,7 +277,7 @@ mod tests {
     /// Scenario "Clé `refersTo`": the key of format 0.2 is unknown.
     #[test]
     fn refers_to_is_rejected() {
-        let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
+        let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
             { "name": "A", "attributes": [
                 { "name": "a", "type": "String", "refersTo": "A" } ] } ] } ] }"#;
         let error = ModelFile::parse(text).expect_err("refersTo");
@@ -271,7 +287,7 @@ mod tests {
     /// Scenario "Clé inconnue dans un fichier de modèle".
     #[test]
     fn misspelt_key_is_rejected_and_named() {
-        let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
+        let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
             { "name": "A", "atributes": [] } ] } ] }"#;
         let error = ModelFile::parse(text).expect_err("unknown key");
         assert!(error.to_string().contains("atributes"), "{error}");
@@ -280,7 +296,7 @@ mod tests {
     /// Scenario "Énuméré avec un type de base".
     #[test]
     fn enum_with_a_base_type_is_rejected() {
-        let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "enums": [
+        let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "enums": [
             { "name": "E", "baseType": "String", "literals": [] } ] } ] }"#;
         let error = ModelFile::parse(text).expect_err("baseType");
         assert!(error.to_string().contains("`baseType`"), "{error}");
@@ -289,7 +305,7 @@ mod tests {
     /// The literals of an enum are objects, and optional.
     #[test]
     fn literals_are_objects() {
-        let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "enums": [
+        let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "enums": [
             { "name": "E", "literals": [ { "name": "A" }, { "name": "B" } ] },
             { "name": "Empty" } ] } ] }"#;
         let file = ModelFile::parse(text).expect("parse");
@@ -304,7 +320,7 @@ mod tests {
     fn severity_of_a_constraint() {
         let constraint = |severity: &str| {
             format!(
-                r#"{{ "formatVersion": "0.6", "packages": [ {{ "name": "p", "classes": [
+                r#"{{ "formatVersion": "0.8", "packages": [ {{ "name": "p", "classes": [
                 {{ "name": "A", "constraints": [
                     {{ "name": "c", "severity": "{severity}",
                        "condition": {{ "_type_": "IsSet", "path": "a" }} }} ] }} ] }} ] }}"#
@@ -326,7 +342,7 @@ mod tests {
     /// Scenario "Ancienne clé `expression`": the text expression of format 0.3 is refused.
     #[test]
     fn expression_is_rejected() {
-        let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
+        let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
             { "name": "A", "constraints": [ { "name": "c", "expression": "true",
                 "condition": { "_type_": "IsSet", "path": "a" } } ] } ] } ] }"#;
         let error = ModelFile::parse(text).expect_err("expression");
@@ -336,9 +352,33 @@ mod tests {
     /// Scenario "Contrainte sans condition".
     #[test]
     fn constraint_without_condition_is_rejected() {
-        let text = r#"{ "formatVersion": "0.6", "packages": [ { "name": "p", "classes": [
+        let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
             { "name": "A", "constraints": [ { "name": "c" } ] } ] } ] }"#;
         let error = ModelFile::parse(text).expect_err("condition");
         assert!(error.to_string().contains("condition"), "{error}");
+    }
+
+    /// Scenarios "Import du métamodèle" (read from the text of the editor's model once it imports
+    /// the metamodel) and "Fichier sans imports".
+    #[test]
+    fn imports_are_read() {
+        let text = r#"{ "formatVersion": "0.8", "imports": [ { "model": "ortelia:metamodel" } ] }"#;
+        let file = ModelFile::parse(text).expect("parse");
+        assert_eq!(
+            file.imports,
+            [ImportDef {
+                model: "ortelia:metamodel".into()
+            }]
+        );
+        let file = ModelFile::parse(&example("annuaire/annuaire.model.json")).expect("parse");
+        assert!(file.imports.is_empty());
+    }
+
+    /// Scenario "Clé inconnue dans un import".
+    #[test]
+    fn unknown_key_of_an_import_is_rejected() {
+        let text = r#"{ "formatVersion": "0.8", "imports": [ { "modele": "rh.model.json" } ] }"#;
+        let error = ModelFile::parse(text).expect_err("unknown key");
+        assert!(error.to_string().contains("modele"), "{error}");
     }
 }

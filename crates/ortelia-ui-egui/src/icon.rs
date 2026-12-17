@@ -13,6 +13,8 @@
 use egui::{Image, Rect, Vec2};
 use ortelia_presentation::{Corner, IconId, LoadedIcon, ObjectIcon, Severity};
 
+use crate::scope::{self, Scope};
+
 /// The side of an icon, in points: the height of a line of text.
 pub(crate) const ICON_SIZE: f32 = 16.0;
 
@@ -23,10 +25,14 @@ const DECORATION_SIZE: f32 = 9.0;
 pub(crate) const ERROR_MARK_URI: &str = "bytes://ortelia/builtin/error.svg";
 pub(crate) const WARNING_MARK_URI: &str = "bytes://ortelia/builtin/warning.svg";
 pub(crate) const INFO_MARK_URI: &str = "bytes://ortelia/builtin/info.svg";
-const MARKS: [(&str, &[u8]); 3] = [
+/// The URI of the icon of the button "Follow selection" of a tree.
+pub(crate) const FOLLOW_URI: &str = "bytes://ortelia/builtin/follow.svg";
+/// The icons of Ortelia itself: the marks, and the button of a tree.
+const BUILTIN: [(&str, &[u8]); 4] = [
     (ERROR_MARK_URI, include_bytes!("../icons/error.svg")),
     (WARNING_MARK_URI, include_bytes!("../icons/warning.svg")),
     (INFO_MARK_URI, include_bytes!("../icons/info.svg")),
+    (FOLLOW_URI, include_bytes!("../icons/follow.svg")),
 ];
 
 /// The URI of the mark of `severity`.
@@ -38,15 +44,18 @@ fn mark_uri(severity: Severity) -> &'static str {
     }
 }
 
-/// The URI of the icon `icon`, under which its bytes are registered.
-fn uri(icon: IconId) -> String {
-    format!("bytes://ortelia/icon/{}.svg", icon.0)
+/// The URI of the icon `icon` of the application of scope `scope`, under which its bytes are
+/// registered: the icons of the two applications have the same indices.
+fn uri(scope: Scope, icon: IconId) -> String {
+    format!("{}{}.svg", scope.icon_prefix(), icon.0)
 }
 
-/// Registers the image loaders and the bytes of the icons with egui, once per context: the
-/// following calls only read a flag of the memory of egui.
+/// Registers the image loaders and the bytes of the icons of the application being drawn with
+/// egui, once per context and application: the following calls only read a flag of the memory
+/// of egui.
 pub(crate) fn register(ctx: &egui::Context, icons: &[LoadedIcon]) {
-    let flag = egui::Id::unique("ortelia icons registered");
+    let scope = scope::current(ctx);
+    let flag = scope::id(ctx, "ortelia icons registered");
     if ctx
         .data(|data| data.get_temp::<bool>(flag))
         .unwrap_or(false)
@@ -56,9 +65,9 @@ pub(crate) fn register(ctx: &egui::Context, icons: &[LoadedIcon]) {
     egui_extras::install_image_loaders(ctx);
     for (index, icon) in icons.iter().enumerate() {
         // `Arc<[u8]>` becomes `Bytes::Shared`: the bytes are shared, not copied.
-        ctx.include_bytes(uri(IconId(index)), icon.bytes.clone());
+        ctx.include_bytes(uri(scope, IconId(index)), icon.bytes.clone());
     }
-    for (uri, bytes) in MARKS {
+    for (uri, bytes) in BUILTIN {
         ctx.include_bytes(uri, bytes);
     }
     ctx.data_mut(|data| data.insert_temp(flag, true));
@@ -66,9 +75,9 @@ pub(crate) fn register(ctx: &egui::Context, icons: &[LoadedIcon]) {
 
 /// The image of the icon of `icon`, in a square of [`ICON_SIZE`] points, without its
 /// decorations: for a place where egui lays it out itself, next to a text (an entry of a list).
-pub(crate) fn image(icon: &ObjectIcon) -> Option<Image<'static>> {
+pub(crate) fn image(ctx: &egui::Context, icon: &ObjectIcon) -> Option<Image<'static>> {
     let base = icon.icon?;
-    Some(Image::new(uri(base)).fit_to_exact_size(Vec2::splat(ICON_SIZE)))
+    Some(Image::new(uri(scope::current(ctx), base)).fit_to_exact_size(Vec2::splat(ICON_SIZE)))
 }
 
 /// Draws the icon `icon` and its decorations in a square of [`ICON_SIZE`] points, at the current
@@ -76,7 +85,7 @@ pub(crate) fn image(icon: &ObjectIcon) -> Option<Image<'static>> {
 /// over the decorations. The icon is an image of AccessKit without a name: it is decorative, and
 /// the label that follows already names the object.
 pub(crate) fn draw(ui: &mut egui::Ui, icon: &ObjectIcon, marked: Option<Severity>) {
-    let rect = match image(icon) {
+    let rect = match image(ui.ctx(), icon) {
         Some(image) => ui.add(image).rect,
         // Decorations alone: the room of the icon is kept, so that they stay in their corner.
         None => {
@@ -85,7 +94,8 @@ pub(crate) fn draw(ui: &mut egui::Ui, icon: &ObjectIcon, marked: Option<Severity
         }
     };
     for &(decoration, corner) in &icon.decorations {
-        Image::new(uri(decoration)).paint_at(ui, corner_rect(rect, corner));
+        Image::new(uri(scope::current(ui.ctx()), decoration))
+            .paint_at(ui, corner_rect(rect, corner));
     }
     if let Some(severity) = marked {
         Image::new(mark_uri(severity)).paint_at(ui, corner_rect(rect, Corner::BottomLeft));

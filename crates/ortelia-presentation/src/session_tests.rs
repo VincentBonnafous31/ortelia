@@ -11,7 +11,7 @@ use super::*;
 use crate::session::{FORMAT_VERSION, SortSession};
 use crate::test_support::{
     assert_parts, capture_log, directory_copy, directory_with_content, empty_json, folder,
-    lock_log_tests, open_example, split, split_json, table, table_json,
+    lock_log_tests, open_example, split, split_json, table, table_json, weighted_json,
 };
 
 fn app_file(dir: &TempDir) -> PathBuf {
@@ -435,8 +435,11 @@ fn split_with_a_new_child() {
     let dir = directory_with_content(&split_json(
         "principal",
         "horizontal",
-        r#""weights": [50, 25, 25],"#,
-        &[table_json("personnes"), empty_json("a"), empty_json("b")],
+        &[
+            weighted_json(50.0, &table_json("personnes")),
+            weighted_json(25.0, &empty_json("a")),
+            weighted_json(25.0, &empty_json("b")),
+        ],
     ));
     std::fs::write(
         state_file(&dir),

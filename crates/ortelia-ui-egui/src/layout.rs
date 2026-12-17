@@ -7,6 +7,7 @@
 //! gestures of the user. It is built once, at the opening, after the session state was restored;
 //! from then on, only the user changes the shares, and the presentation follows by the intents.
 
+use crate::scope::Scope;
 use egui_tiles::{
     Behavior, Container, EditAction, Linear, LinearDir, SimplificationOptions, Tile, TileId, Tiles,
     Tree, UiResponse,
@@ -39,8 +40,9 @@ pub(crate) struct LayoutTiles {
 }
 
 impl LayoutTiles {
-    /// The tiles of the layout of `state`; `None` without application.
-    pub(crate) fn of(state: &AppState) -> Option<LayoutTiles> {
+    /// The tiles of the layout of `state`, drawn in the scope `scope`; `None` without
+    /// application.
+    pub(crate) fn of(state: &AppState, scope: Scope) -> Option<LayoutTiles> {
         let MainContent::Layout(layout) = state.content() else {
             return None;
         };
@@ -48,7 +50,7 @@ impl LayoutTiles {
         let mut splits = Vec::new();
         let root = insert(&mut tiles, layout, &mut splits);
         Some(LayoutTiles {
-            tree: Tree::new(egui::Id::unique("ortelia-layout"), root, tiles),
+            tree: Tree::new(egui::Id::unique((scope, "ortelia-layout")), root, tiles),
             splits,
         })
     }

@@ -83,8 +83,7 @@ fn source_without_file() {
 fn empty_model_of_the_editor() {
     let _lock = lock();
     let dir = TempDir::new().expect("temporary folder");
-    crate::copy_model_editor(&examples(), dir.path());
-    let path = dir.path().join("model-editor/app.json");
+    let path = crate::test_apps::copy_model_editor(dir.path());
     let app = fs::read_to_string(&path)
         .expect("read")
         .replace(r#""file": "../annuaire/annuaire.model.json","#, "");
@@ -93,7 +92,7 @@ fn empty_model_of_the_editor() {
     let store = context.document().store();
     let model = child(store, context.document().root(), "model");
     assert_eq!(class_name(store, model), "Model");
-    assert_eq!(text(store, model, "formatVersion"), "0.6");
+    assert_eq!(text(store, model, "formatVersion"), "0.8");
     assert!(children(store, model, "packages").is_empty());
     assert_eq!(context.sources()[0].location, None);
     assert!(context.modified_sources().is_empty());

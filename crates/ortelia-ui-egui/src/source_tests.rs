@@ -9,9 +9,7 @@ use ortelia_presentation::{AppState, FileMode, Intent, TreeIntent, ViewRef};
 
 use crate::OrteliaApp;
 use crate::file_dialog::{FileChooser, RfdChooser, ScriptedChooser};
-use crate::tests::{
-    Recorder, WINDOW, examples, model_editor, model_editor_edited, recorder_of, take_intents,
-};
+use crate::tests::{Recorder, WINDOW, examples, recorder_of, take_intents, test_editor};
 
 /// The whole application on `state`, its file requests answered by `chooser`.
 fn harness(state: AppState, chooser: &ScriptedChooser) -> Harness<'static, OrteliaApp> {
@@ -31,7 +29,9 @@ fn tree_labels(state: &AppState) -> Vec<String> {
 
 /// The editor whose model has a new package: it has unsaved changes.
 fn modified_editor() -> (tempfile::TempDir, AppState) {
-    let (dir, mut state) = model_editor_edited(|_| {});
+    // The test editor: « Nouveau modèle » (Ctrl+N) is not in the editor built into Ortelia.
+    let (dir, mut state) = test_editor();
+    state.prepare();
     let row = tree_labels(&state)
         .iter()
         .position(|label| label == "Modèle")
@@ -54,7 +54,7 @@ fn modified_editor() -> (tempfile::TempDir, AppState) {
 #[test]
 fn ctrl_o_in_the_editor() {
     let mut harness: Harness<'static, Recorder> =
-        recorder_of(Harness::builder().with_size(WINDOW), model_editor());
+        recorder_of(Harness::builder().with_size(WINDOW), test_editor().1);
     harness.run();
     take_intents(&mut harness);
     harness.key_press_modifiers(Modifiers::COMMAND, Key::O);
@@ -69,7 +69,8 @@ fn ctrl_o_in_the_editor() {
 #[test]
 fn request_started_once_then_cancelled() {
     let chooser = ScriptedChooser::default();
-    let mut harness = harness(model_editor(), &chooser);
+    let (_dir, editor) = test_editor();
+    let mut harness = harness(editor, &chooser);
     harness.run();
     harness.key_press_modifiers(Modifiers::COMMAND, Key::O);
     for _ in 0..5 {
@@ -91,12 +92,13 @@ fn request_started_once_then_cancelled() {
 #[test]
 fn answer_turned_into_an_intent() {
     let chooser = ScriptedChooser::default();
-    let mut harness = harness(model_editor(), &chooser);
+    let (_dir, editor) = test_editor();
+    let mut harness = harness(editor, &chooser);
     harness.run();
     harness.key_press_modifiers(Modifiers::COMMAND, Key::O);
     harness.run();
     let id = chooser.0.borrow().started[0].id;
-    let metamodel = examples().join("model-editor/metamodel.model.json");
+    let metamodel = ortelia_service::test_apps::metamodel_file();
     chooser
         .0
         .borrow_mut()
@@ -151,12 +153,13 @@ fn dialog_save_source_first() {
 #[test]
 fn dialog_source_open_failed() {
     let chooser = ScriptedChooser::default();
-    let mut harness = harness(model_editor(), &chooser);
+    let (_dir, editor) = test_editor();
+    let mut harness = harness(editor, &chooser);
     harness.run();
     harness.key_press_modifiers(Modifiers::COMMAND, Key::O);
     harness.run();
     let id = chooser.0.borrow().started[0].id;
-    let missing = examples().join("model-editor/absent.model.json");
+    let missing = examples().join("annuaire/absent.model.json");
     chooser
         .0
         .borrow_mut()
