@@ -175,7 +175,7 @@ mod tests {
     use ortelia_model::metamodel::ModelFile;
 
     /// `Employe` inherits from `Personne`.
-    const MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p",
+    const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p",
         "classes": [
           { "name": "Racine", "references": [
               { "name": "employes", "type": "Employe", "upperBound": -1 } ] },
@@ -207,7 +207,7 @@ mod tests {
             .collect();
         let labels = labels.join(", ");
         let text = format!(
-            r#"{{ "formatVersion": "0.27", "id": "a", "name": "A", "languages": [{{ "code": "fr" }}, {{ "code": "en" }}],
+            r#"{{ "formatVersion": "0.28", "id": "a", "name": "A", "languages": [{{ "code": "fr" }}, {{ "code": "en" }}],
                  "labels": [ {labels} ],
                  "model": {{ "file": "m.model.json", "root": "Racine" }},
                  "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -326,7 +326,7 @@ mod tests {
     #[test]
     fn qualified_keys() {
         let _lock = crate::test_support::lock_log_tests();
-        let text = r#"{ "formatVersion": "0.8", "packages": [
+        let text = r#"{ "formatVersion": "0.9", "packages": [
             { "name": "annuaire", "classes": [
                 { "name": "Racine", "references": [
                     { "name": "employes", "type": "rh.Personne", "upperBound": -1 } ] },

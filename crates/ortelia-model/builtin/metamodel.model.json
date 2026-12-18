@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.8",
+  "formatVersion": "0.9",
   "packages": [
     {
       "name": "ortelia",
@@ -7,7 +7,7 @@
         {
           "name": "Model",
           "attributes": [
-            { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.8" }
+            { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.9" }
           ],
           "references": [
             { "name": "imports", "type": "Import", "upperBound": -1 },
@@ -40,10 +40,18 @@
           ]
         },
         {
-          "name": "Class",
+          "name": "ModelElement",
+          "abstract": true,
           "attributes": [
-            { "name": "name", "type": "Identifier", "lowerBound": 1, "identifier": true },
-            { "name": "abstract", "type": "Boolean", "defaultValue": "false" }
+            { "name": "name", "type": "Identifier", "lowerBound": 1, "identifier": true }
+          ]
+        },
+        {
+          "name": "Class",
+          "superClass": "ModelElement",
+          "attributes": [
+            { "name": "abstract", "type": "Boolean", "defaultValue": "false" },
+            { "name": "qualified", "type": "Boolean", "defaultValue": "false" }
           ],
           "references": [
             { "name": "superClass", "type": "Class", "containment": false },
@@ -61,9 +69,10 @@
         },
         {
           "name": "Feature",
+          "superClass": "ModelElement",
           "abstract": true,
+          "qualified": true,
           "attributes": [
-            { "name": "name", "type": "Identifier", "lowerBound": 1, "identifier": true },
             { "name": "lowerBound", "type": "Int", "defaultValue": "0" },
             { "name": "upperBound", "type": "Int", "defaultValue": "1" }
           ],
@@ -203,9 +212,8 @@
         },
         {
           "name": "EnumLiteral",
-          "attributes": [
-            { "name": "name", "type": "Identifier", "lowerBound": 1, "identifier": true }
-          ]
+          "superClass": "ModelElement",
+          "qualified": true
         },
         {
           "name": "BaseType",

@@ -15,11 +15,11 @@ serde_json.workspace = true
 # of the configuration files, with their JSON Schema feature.
 ortelia-config = { workspace = true, features = ["json-schema"] }
 ortelia-model = { workspace = true, features = ["json-schema"] }
+# `config-editor` writes an application of the tests; the executable never gets this feature.
+ortelia-service = { workspace = true, features = ["test-support"] }
 schemars.workspace = true
 
-# The test that loads a generated file with the test model.
 [dev-dependencies]
-ortelia-service.workspace = true
 tempfile.workspace = true
 
 [lints]

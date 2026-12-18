@@ -67,4 +67,4 @@ L'attribut `formatVersion` de la classe `Model` du métamodèle SHALL avoir pour
 
 #### Scenario: Valeur par défaut égale à la version lue
 - **WHEN** on compile `crates/ortelia-model/builtin/metamodel.model.json`
-- **THEN** l'attribut `formatVersion` de `Model` a pour valeur par défaut `0.8`, la version du format des fichiers de modèle qu'Ortelia lit
+- **THEN** l'attribut `formatVersion` de `Model` a pour valeur par défaut `0.9`, la version du format des fichiers de modèle qu'Ortelia lit

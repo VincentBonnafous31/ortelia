@@ -17,7 +17,7 @@ use super::*;
 /// source, of target `/model`, is the text `data` (`model.json`), whose second one, in
 /// read-only mode, the base types of the editor, and whose third one the models it imports.
 fn model_app_with(data: &str) -> TempDir {
-    let app = r#"{ "formatVersion": "0.27", "id": "models", "name": "Models", "languages": [{ "code": "en" }],
+    let app = r#"{ "formatVersion": "0.28", "id": "models", "name": "Models", "languages": [{ "code": "en" }],
         "model": { "file": "editor.model.json", "root": "Workspace" },
         "sources": [
             { "_type_": "File", "id": "model", "format": "json", "file": "model.json", "target": "/model" },
@@ -72,7 +72,7 @@ fn directory_model_as_data() {
     let store = context.document().store();
     let root = child(store, context.document().root(), "model");
     assert_eq!(class_name(store, root), "Model");
-    assert_eq!(text(store, root, "formatVersion"), "0.8");
+    assert_eq!(text(store, root, "formatVersion"), "0.9");
     let package = child(store, root, "packages");
     assert_eq!(text(store, package, "name"), "annuaire");
     let classes = children(store, package, "classes");
@@ -234,6 +234,19 @@ fn example_files_unchanged() {
             json(&example(example_file)),
             "{example_file}"
         );
+        // Scenario "Écriture des modèles inchangée" (`metamodel`): no `_type_` for a class or a
+        // literal, although `ModelElement` has subclasses, and `name` is their first key.
+        if example_file == "annuaire/annuaire.model.json" {
+            assert!(!written.contains("_type_"), "{written}");
+            let packed: String = written.split_whitespace().collect();
+            for (list, count) in [("classes", 1), ("enums", 1), ("literals", 1)] {
+                let start = format!(r#""{list}":[{{"name":"#);
+                assert_eq!(packed.matches(&start).count(), count, "{list}: {packed}");
+            }
+            for name in ["Annuaire", "Personne", "MARIE", "VEUF"] {
+                assert!(packed.contains(&format!(r#",{{"name":"{name}""#)), "{name}");
+            }
+        }
     }
     let dir = directory_app(Some(&example("annuaire/personnes.json")));
     let rewritten = dir.path().join("rewritten.json");
@@ -288,12 +301,6 @@ fn a_target_that_receives_a_homonym() {
     // The other references keep their simple names.
     assert!(text.contains(r#""type": "Annuaire""#), "{text}");
     Model::compile(&[model_file(&text)]).unwrap_or_else(|e| panic!("{e:?}"));
-}
-
-/// The single link of the reference `reference` of `obj`.
-fn link<'s>(store: &'s Store, obj: ObjectId, reference: &str) -> Option<LinkRef<'s>> {
-    let class = store.model().class(store.class_of(obj));
-    store.link(obj, class.reference(reference).expect(reference))
 }
 
 /// The object of class `class` named `name` in the subtree of `obj`.

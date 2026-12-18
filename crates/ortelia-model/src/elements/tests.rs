@@ -172,7 +172,7 @@ fn elements_read_again() {
 
 /// A model whose packages `annuaire` and `rh` each declare a class `Personne`.
 fn homonyms() -> Model {
-    let text = r#"{ "formatVersion": "0.8", "packages": [
+    let text = r#"{ "formatVersion": "0.9", "packages": [
         { "name": "annuaire", "classes": [
             { "name": "Racine", "references": [
                 { "name": "salaries", "type": "Salarie", "upperBound": -1 } ] },

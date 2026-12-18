@@ -30,7 +30,7 @@ pub fn metamodel_model() -> Arc<Model> {
 /// designates its `type`, a list of types it `uses`, and the `next` item (identifier `code`); it
 /// contains its `children` items.
 pub fn links_model() -> Arc<Model> {
-    let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p",
+    let text = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p",
         "classes": [
             { "name": "Root", "references": [
                 { "name": "types", "type": "Type", "upperBound": -1 },
@@ -52,7 +52,7 @@ pub fn links_model() -> Arc<Model> {
 /// The model of one package `p` whose declarations are `content` (`"classes": [ … ]`).
 pub fn compiled(content: &str) -> Arc<Model> {
     let text =
-        format!(r#"{{ "formatVersion": "0.8", "packages": [ {{ "name": "p", {content} }} ] }}"#);
+        format!(r#"{{ "formatVersion": "0.9", "packages": [ {{ "name": "p", {content} }} ] }}"#);
     Arc::new(Model::compile(&[ModelFile::parse(&text).expect("parse")]).expect("compile"))
 }
 

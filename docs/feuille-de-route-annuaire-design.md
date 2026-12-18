@@ -122,7 +122,7 @@ Aujourd'hui, un modèle utilise déjà les types d'un autre (`editor.model.json`
 
 Comme le métamodèle à l'incrément 7. Deux changements OpenSpec (exploration du 2026-12-17) :
 - `format-configuration` (terminé et archivé) : `app.json` au format 0.27, pour qu'il se décrive par un modèle. Langues en objets ; libellés `ElementLabel` (un élément du modèle) et `TextLabel` (une clé libre, sans point), chacun avec ses textes par langue ; `weight` sur chaque enfant d'un split ; `MenuSeparator` dans les menus ; `model`, `model.root` et `window.content` facultatifs : une application vide s'ouvre sur une fenêtre qui n'a que sa barre de menus. Tranché : rien n'est déduit hors de `app.json` (ni action, ni menu implicite, la barre par défaut exceptée) ; l'ancien format n'est plus lu. Décisions D218–D226 de `architecture-couches.md`.
-- `modele-configuration` (à venir) : `app.model.json`, et `app.json` lu comme ses données.
+- `modele-configuration` (terminé et archivé) : `app.model.json`, modèle intégré de nom réservé `ortelia:app`, et `app.json` lu comme ses données, écrit et relu sans perte. Fichiers de modèle au format 0.9 (`qualified` d'une classe, `ModelElement` dans le métamodèle), `app.json` au format 0.28 (une liste vide vaut une liste absente). Éditeur de configuration d'essai, sans code, écrit par `cargo xtask config-editor --out <dossier>`. Décisions D227–D234 de `architecture-couches.md`. L'incrément 18 est terminé.
 
 Contenu de l'incrément :
 - **`app.model.json`** décrit exactement le format de `app.json` ; un test le compare à `schemas/app.schema.json`, comme `tests/metamodel_schema.rs` pour les fichiers de modèle.
@@ -133,7 +133,7 @@ Contenu de l'incrément :
   - application vide permise : le modèle (`model`), la classe racine (`model.root`) et le contenu de la fenêtre (`window.content`), obligatoires aujourd'hui, deviennent facultatifs, pour le départ de rien de l'incrément 19.
 - **`app.json` lu comme des données** de ce modèle, écrit et relu sans perte.
 - `app.model.json` importe le métamodèle (incrément 16) : les classes de condition y sont partagées, et ses propres classes ne reprennent pas les noms du métamodèle, ou se distinguent par leur package.
-- À trancher : ce qui désigne le modèle de l'application (classe d'une présentation, racine, chemins) reste-t-il du texte jusqu'à l'incrément 19, ou devient-il dès maintenant une référence vers les classes du métamodèle ? un premier `app.json` d'un éditeur de configuration, sans code, pour essayer le modèle, comme le premier essai de l'éditeur de modèles.
+- Tranché : ce qui nomme une classe ou un élément du modèle (racine, classe d'une présentation, `owner`, `element`) est dès maintenant une référence vers les classes du métamodèle ; les chemins restent des textes jusqu'à l'incrément 19, et renommer un attribut ne les met pas à jour. L'éditeur de configuration d'essai n'est ni un exemple, ni une partie de l'exécutable.
 
 **Fini quand** : `app.model.json` se compile ; les deux `app.json` des exemples se lisent comme ses données, s'écrivent et se relisent sans perte, et la configuration relue s'ouvre comme l'originale ; le test de conformité au schéma passe.
 

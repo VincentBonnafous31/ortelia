@@ -935,3 +935,32 @@ L'écriture est symétrique de la lecture (§ 9), avec la correspondance identit
 - **D224.** Une déclaration qui demande un modèle ou une racine absents donne une erreur qui la nomme ; sans modèle, ces erreurs sont rendues seules.
 - **D225.** Le contenu de la fenêtre est facultatif : la fenêtre n'a alors que ses menus.
 - **D226.** Les points des clés libres deviennent des tirets.
+
+## 39. Configuration lue comme des données
+
+*2026-12-18, changement `modele-configuration` (incrément 18).*
+
+**Pourquoi.** Le mode design éditera `app.json` comme il édite un modèle : dans un arbre, des formulaires et des listes, sans écran propre. Il faut donc un modèle du format, et la garantie qu'une configuration lue puis écrite par lui reste la même.
+
+**Un second modèle intégré.** `app.model.json` (`crates/ortelia-model/builtin/`, nom réservé `ortelia:app`, package `ortelia.app`) décrit chaque objet de `app.json`. Il importe `ortelia:metamodel`, dont il prend les conditions et les classes que la configuration désigne. L'analyse compile les modèles intégrés importés par un modèle intégré, chacun une fois. `Model::metamodel_class` ne rend toujours que les classes du métamodèle.
+
+**Des noms aux références.** Une clé qui cite un autre objet (texte, icône, canal, action, source, jeu, sélecteur, langue) est une référence non contenante, comme celle qui cite une classe du modèle de l'application. Renommer une classe dans un document qui tient les deux met donc la configuration à jour. Les chemins (`path`, `data`, `target`) restent des textes jusqu'à l'incrément 19.
+
+**Le nom d'une propriété.** Un libellé désigne une classe, une propriété ou un littéral : ces trois genres ont une super-classe, `ModelElement`. Seule, la règle du plus court suffixe écrirait `nom` pour `Personne.nom`. Une classe du modèle peut déclarer `qualified` : le nom écrit de ses objets garde celui de leur contenant.
+
+**Deux gardes.** `tests/app_schema.rs` (`ortelia-model`) compare le modèle au schéma généré : classes, clés, types, énumérations, genres de chaque famille. Les tests de `ortelia-service` et de `ortelia-presentation` lisent les deux `app.json` du dépôt, les écrivent, et comparent les déclarations, les octets de la seconde écriture et tous les textes montrés.
+
+**Un éditeur d'essai.** `cargo xtask config-editor --out <dossier>` écrit une application construite sans code : l'éditeur de modèles, avec en plus la configuration (`crates/ortelia-service/test-apps/config-editor/`). L'exécutable ne l'inclut pas. Une condition n'y a pas encore de champs typés : son contexte est une présentation et non une contrainte.
+
+**Décisions**
+
+- **D227.** Modèle intégré `ortelia:app`, dans `ortelia-model`, qui importe le métamodèle ; sa version est comparée à celle du format par un test de `ortelia-config`.
+- **D228.** Une classe par genre d'objet, du nom de son `_type_`, et une super-classe abstraite par famille ; aucun nom commun avec le métamodèle.
+- **D229.** Les noms cités sont des références non contenantes, les chemins des textes.
+- **D230.** `qualified` d'une classe, hérité : le nom écrit garde au moins l'identifiant du contenant. La résolution d'un nom ne change pas.
+- **D231.** `ModelElement`, super-classe de `Class`, `Feature` et `EnumLiteral` dans le métamodèle.
+- **D232.** Une liste vide et une liste absente ont le même sens dans `app.json` ; une section vide (`"tree": {}`) est un objet, qui arrête l'héritage.
+- **D233.** Conformité au schéma et aller-retour des deux configurations gardés par des tests.
+- **D234.** Éditeur de configuration d'essai bâti sur l'application de design, hors de l'exécutable.
+
+Formats : fichiers de modèle 0.9, `app.json` 0.28.

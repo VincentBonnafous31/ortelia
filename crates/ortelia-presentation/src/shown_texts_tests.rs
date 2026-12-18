@@ -6,6 +6,8 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
+use ortelia_service::test_apps::{copy_config_editor, copy_config_editor_on_design};
+
 use super::*;
 use crate::form::{FormGrid, FormLayout, FormRef};
 use crate::test_support::{examples, folder, layout, outline};
@@ -13,7 +15,7 @@ use crate::test_support::{examples, folder, layout, outline};
 /// A model whose constraints and conditions show the labels of the conditions, with the mistakes
 /// that the constraints of the metamodel report.
 const MODEL: &str = r#"{
-  "formatVersion": "0.8",
+  "formatVersion": "0.9",
   "packages": [ { "name": "p",
     "dataTypes": [ { "name": "Code", "baseType": "Int", "maxLength": 3 } ],
     "enums": [ { "name": "Etat", "literals": [ { "name": "OUVERT" }, { "name": "CLOS" } ] } ],
@@ -192,5 +194,45 @@ fn texts_of_the_design_application() {
     let dir = folder(&[("essai.model.json", MODEL)]);
     check("design", || {
         AppState::open_design_on(&dir.path().join("essai.model.json"))
+    });
+}
+
+/// Rewrites the `app.json` that the configuration editor `editor` edits, as the saving writes it.
+fn rewrite(editor: &Path) {
+    let context = AppContext::open(editor).unwrap_or_else(|e| panic!("{e}"));
+    let mut sources = context.sources().iter();
+    let index = sources.position(|source| source.id == "application");
+    let index = index.expect("the configuration edited");
+    let file = context.sources()[index].location.clone().expect("its file");
+    context.write_source(index, &file).expect("write");
+}
+
+/// Scenario "Application réécrite ouverte" (`configuration-model`): the directory opened from
+/// its `app.json` read as data then written shows the same texts, in each language.
+#[test]
+fn texts_of_the_directory_rewritten() {
+    let dir = tempfile::tempdir().expect("temporary folder");
+    rewrite(&copy_config_editor(dir.path()));
+    check("annuaire", || {
+        AppState::open(&dir.path().join("annuaire/app.json"))
+    });
+}
+
+/// The same for the application of design, opened from the disk on the model of its record.
+#[test]
+fn texts_of_the_design_application_rewritten() {
+    let dir = tempfile::tempdir().expect("temporary folder");
+    rewrite(&copy_config_editor_on_design(dir.path()));
+    let model = dir.path().join("essai.model.json");
+    std::fs::write(&model, MODEL).expect("write");
+    check("design", || {
+        let locations = [SourceLocation {
+            source: "modele".to_owned(),
+            file: model.clone(),
+        }];
+        let context = AppContext::open_with(&dir.path().join("design/app.json"), &locations)
+            .unwrap_or_else(|e| panic!("{e}"));
+        let initial = language::initial(&context.app().languages, None, &[]);
+        AppState::opened(context, initial).into_design()
     });
 }

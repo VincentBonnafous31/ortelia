@@ -45,7 +45,7 @@ Si ni la classe ni aucune de ses classes mères ne déclare de formulaire, le fo
 
 #### Scenario: Classe du métamodèle
 - **WHEN** l'éditeur de modèles montre un objet `Class`, dont la présentation ne déclare pas de formulaire
-- **THEN** le formulaire a les champs `name`, `abstract`, puis `superClass`, et aucun champ pour les références de contenance `attributes`, `references` et `constraints`
+- **THEN** le formulaire a les champs `name`, `abstract`, `qualified`, puis `superClass`, et aucun champ pour les références de contenance `attributes`, `references` et `constraints`
 
 ### Requirement: Widget par défaut
 Un champ sans widget déclaré SHALL recevoir le widget par défaut du type de son attribut : `TextField` pour un texte, `NumberField` pour un entier ou un décimal, `CheckBox` pour un booléen, `ComboBox` pour un énuméré, `DateField` pour une date et `DateTimeField` pour une date-heure. Le champ d'une référence non contenante simple SHALL recevoir `ComboBox`, celui d'une référence non contenante multiple `TextField`, non modifiable (voir `object-references`).

@@ -95,6 +95,11 @@
           "type": "boolean",
           "default": false
         },
+        "qualified": {
+          "description": "`true` if a name written to designate an object of the class, or of its subclasses, keeps\nat least the identifier of its container: `Personne.nom` rather than `nom`. A subclass\ncannot come back on it. A name read may always be shorter.",
+          "type": "boolean",
+          "default": false
+        },
         "attributes": {
           "type": "array",
           "items": {

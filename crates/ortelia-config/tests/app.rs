@@ -65,7 +65,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.27", "id": "test", "name": "Test", "languages": [{{ "code": "fr" }}],
+        r#"{{ "formatVersion": "0.28", "id": "test", "name": "Test", "languages": [{{ "code": "fr" }}],
              "model": {{ "file": "m.model.json", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -95,7 +95,7 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.27",
+  "formatVersion": "0.28",
   "id": "a",
   "name": "A",
   "model": { "file": "m.model.json", "root": "Racine" },
@@ -1223,7 +1223,7 @@ fn invalid_patterns() {
 }
 
 /// A model where `Employe` inherits from `Personne`.
-const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
+const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [ { "name": "annuaire", "type": "Annuaire" } ] },
     { "name": "Annuaire", "references": [
         { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },
@@ -1324,7 +1324,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.27", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.28", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1389,16 +1389,16 @@ fn read_only_must_be_a_boolean() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.27\"", "\"0.26\"")).expect_err("0.26");
+    let error = AppFile::parse(&VALID.replace("\"0.28\"", "\"0.27\"")).expect_err("0.27");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.26".into()
+            found: "0.27".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.26`") && message.contains("`0.27`"),
+        message.contains("`0.27`") && message.contains("`0.28`"),
         "{message}"
     );
 }
@@ -1407,7 +1407,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.27\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.28\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,
@@ -1498,7 +1498,7 @@ fn list_traversed() {
 /// A small model: a root with a single reference to an abstract class, and two classes that
 /// each have a reference named `items`.
 const SMALL_MODEL: &str = r#"{
-  "formatVersion": "0.8",
+  "formatVersion": "0.9",
   "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [
       { "name": "forme", "type": "Forme", "upperBound": 1 },
@@ -1925,16 +1925,6 @@ fn grid_of_a_form() {
             visible: None
         }
     );
-
-    let errors = form_errors(r#""columns": [],"#, FIELD_NOM);
-    assert_eq!(
-        errors,
-        [ConfigError::NoGridColumn {
-            class: "Personne".into(),
-            location: "form".into()
-        }]
-    );
-    assert!(errors[0].to_string().contains("`columns`"), "{}", errors[0]);
 
     let errors = form_errors(
         "",
@@ -3275,7 +3265,7 @@ fn table_of_the_problems() {
 #[test]
 fn class_problem_of_the_application() {
     let model = compile(
-        r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
+        r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
             { "name": "Racine", "references": [
                 { "name": "annuaire", "type": "Problem" } ] },
             { "name": "Problem", "references": [

@@ -154,8 +154,7 @@
           "additionalProperties": false,
           "required": [
             "_type_",
-            "element",
-            "texts"
+            "element"
           ]
         },
         {
@@ -181,8 +180,7 @@
           "additionalProperties": false,
           "required": [
             "_type_",
-            "key",
-            "texts"
+            "key"
           ]
         }
       ]
@@ -988,11 +986,8 @@
       "type": "object",
       "properties": {
         "columns": {
-          "description": "The columns of the grid. By default two: the labels, then the values, which take the\nwidth left.",
-          "type": [
-            "array",
-            "null"
-          ],
+          "description": "The columns of the grid. By default, or empty, two: the labels, then the values, which\ntake the width left.",
+          "type": "array",
           "items": {
             "$ref": "#/definitions/GridColumnDef"
           }
@@ -1005,10 +1000,7 @@
           }
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "elements"
-      ]
+      "additionalProperties": false
     },
     "GridColumnDef": {
       "description": "A column of a grid.",
@@ -1117,11 +1109,8 @@
               "default": null
             },
             "columns": {
-              "description": "The columns of the grid of the group; by default two, as for a form.",
-              "type": [
-                "array",
-                "null"
-              ],
+              "description": "The columns of the grid of the group; by default, or empty, two, as for a form.",
+              "type": "array",
               "items": {
                 "$ref": "#/definitions/GridColumnDef"
               }
@@ -1739,10 +1728,7 @@
           }
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "children"
-      ]
+      "additionalProperties": false
     },
     "TreeChildDef": {
       "description": "A child of a tree: the objects reached by a path of references.",
@@ -2052,7 +2038,7 @@
           "default": null
         },
         "width": {
-          "description": "The initial width, in points (200 to 10000).",
+          "description": "The initial width, in points (200 to 10000). By default, 1000.",
           "type": [
             "integer",
             "null"
@@ -2062,7 +2048,7 @@
           "default": null
         },
         "height": {
-          "description": "The initial height, in points (200 to 10000).",
+          "description": "The initial height, in points (200 to 10000). By default, 700.",
           "type": [
             "integer",
             "null"
@@ -2072,11 +2058,8 @@
           "default": null
         },
         "menu": {
-          "description": "The menu bar: menus only, at the first level. By default, the menu « Fichier »\n(Enregistrer, Ctrl+S; Quitter) and the menu « Affichage » (Langue), with the texts of\nOrtelia.",
-          "type": [
-            "array",
-            "null"
-          ],
+          "description": "The menu bar: menus only, at the first level. By default, or empty, the menu « Fichier »\n(Enregistrer, Ctrl+S; Quitter) and the menu « Affichage » (Langue), with the texts of\nOrtelia.",
+          "type": "array",
           "items": {
             "$ref": "#/definitions/MenuEntryDef"
           }

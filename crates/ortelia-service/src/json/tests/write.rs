@@ -197,7 +197,7 @@ fn single_reference_without_object_refused() {
 #[test]
 fn unordered_list_keeps_its_order() {
     let file = ModelFile::parse(
-        r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
+        r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
             { "name": "Texte", "references": [
                 { "name": "mots", "type": "Mot", "upperBound": -1, "ordered": false } ] },
             { "name": "Mot", "attributes": [ { "name": "valeur", "type": "String" } ] } ] } ] }"#,
@@ -223,7 +223,7 @@ fn unordered_list_keeps_its_order() {
 /// abstract `Item` held by the `Racine` of the package `base`.
 fn homonyms_model() -> Arc<Model> {
     let file = ModelFile::parse(
-        r#"{ "formatVersion": "0.8", "packages": [
+        r#"{ "formatVersion": "0.9", "packages": [
             { "name": "base", "classes": [
                 { "name": "Racine", "references": [
                     { "name": "items", "type": "Item", "upperBound": -1 } ] },

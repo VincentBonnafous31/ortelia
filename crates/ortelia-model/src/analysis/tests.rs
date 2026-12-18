@@ -99,7 +99,7 @@ fn directory_without_model() {
 /// Scenario "Classe homonyme d'une application".
 #[test]
 fn homonym_class_of_an_application() {
-    let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "donnees", "classes": [
+    let text = r#"{ "formatVersion": "0.9", "packages": [ { "name": "donnees", "classes": [
         { "name": "Model" } ] } ] }"#;
     let model = Arc::new(Model::compile(&[ModelFile::parse(text).expect("parse")]).expect("model"));
     let root = model.class_id("Model").expect("Model");
@@ -293,6 +293,29 @@ fn builtin_model_imported() {
     let class = analysis.class_of_object(person).expect("class of Personne");
     assert_eq!(model.class(class).name(), "Personne");
     assert_ne!(class, model_class);
+}
+
+/// The model of the configuration imported alone: the metamodel it imports is compiled with it,
+/// once.
+#[test]
+fn configuration_model_imported() {
+    let mut meta = Meta::new();
+    let person = meta.class("Personne");
+    import(&mut meta, Some("ortelia:app"));
+    let check = |meta: &Meta| {
+        let analysis = analyze(meta.store());
+        assert_eq!(analysis.problem_count(), 0, "{:?}", analysis.problems);
+        let model = analysis.model.as_ref().expect("model");
+        for name in ["Application", "Model"] {
+            let named = model.classes().iter().filter(|c| c.name() == name);
+            assert_eq!(named.count(), 1, "{name}");
+        }
+        let class = analysis.class_of_object(person).expect("class of Personne");
+        assert_eq!(model.class(class).name(), "Personne");
+    };
+    check(&meta);
+    import(&mut meta, Some("ortelia:metamodel"));
+    check(&meta);
 }
 
 /// Scenario "Import d'un modèle intégré inconnu".

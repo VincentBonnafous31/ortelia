@@ -305,6 +305,8 @@ pub struct Class {
     name: String,
     id: ClassId,
     is_abstract: bool,
+    /// `true` if the class or one of its ancestors declares `qualified`.
+    qualified: bool,
     /// The chain of ancestors, from the root class down to this class (included). The JVMs call
     /// this the *display* of a class: `display[depth(A)] == A` tells whether this class is an A.
     display: Vec<ClassId>,
@@ -328,6 +330,12 @@ impl Class {
 
     pub fn is_abstract(&self) -> bool {
         self.is_abstract
+    }
+
+    /// `true` if the written name of an object of the class keeps at least the identifier of its
+    /// container (`qualified`, declared by the class or inherited).
+    pub fn is_qualified(&self) -> bool {
+        self.qualified
     }
 
     /// The super class, if any.
@@ -511,7 +519,7 @@ pub struct Model {
     /// so one entry serves them all (like a `HashMap<Integer, Object>` in Java).
     defaults: HashMap<AttrId, OwnedValue>,
     /// Indexed by [`ClassId`]: `true` for a class of the metamodel built into Ortelia.
-    builtin: Vec<bool>,
+    in_metamodel: Vec<bool>,
     /// What the walk of the analysis needs of this model, computed at its first use (see
     /// [`crate::analysis::models_of`]): like a lazily initialised field in Java.
     model_walk: OnceLock<crate::analysis::ModelWalk>,
@@ -547,12 +555,12 @@ impl Model {
     }
 
     /// Finds a class of the metamodel built into Ortelia by its name: never a class of another
-    /// file, even of the same name. The class `Model` of an application whose model cites
+    /// file, even of the same name or built into Ortelia too (`ortelia:app`). The class `Model` of an application whose model cites
     /// `ortelia:metamodel` is the one the models of Ortelia are objects of.
     pub fn metamodel_class(&self, name: &str) -> Option<ClassId> {
         self.classes
             .iter()
-            .find(|class| self.builtin[class.id.index()] && class.name == name)
+            .find(|class| self.in_metamodel[class.id.index()] && class.name == name)
             .map(|class| class.id)
     }
 
@@ -596,7 +604,7 @@ impl Model {
     /// `rh.Personne` when another package has a class `Personne`).
     pub fn class_name(&self, class: ClassId) -> Cow<'_, str> {
         self.class_names
-            .written(&self.class_full_names[class.index()], class)
+            .written(&self.class_full_names[class.index()], class, 1)
     }
 
     pub fn class(&self, id: ClassId) -> &Class {
@@ -677,7 +685,7 @@ impl Model {
     /// full name that fits no other enum.
     pub fn enum_name(&self, id: EnumId) -> Cow<'_, str> {
         self.enum_names
-            .written(&self.enum_full_names[usize::from(id.0)], id)
+            .written(&self.enum_full_names[usize::from(id.0)], id, 1)
     }
 
     pub fn attribute(&self, id: AttrId) -> &Attribute {
@@ -721,7 +729,7 @@ pub enum NameError {
 }
 
 /// The version of the model file format that this code reads.
-pub const MODEL_FORMAT_VERSION: &str = "0.8";
+pub const MODEL_FORMAT_VERSION: &str = "0.9";
 
 /// `true` if `packages` or a package nested in them is named like the package reserved to the
 /// metamodel built into Ortelia.
@@ -1224,7 +1232,7 @@ mod tests {
             .map(|import| format!(r#"{{ "model": "{import}" }}"#))
             .collect();
         format!(
-            r#"{{ "formatVersion": "0.8", "imports": [ {} ] }}"#,
+            r#"{{ "formatVersion": "0.9", "imports": [ {} ] }}"#,
             imports.join(", ")
         )
     }
@@ -1235,9 +1243,9 @@ mod tests {
             .map(|import| format!(r#"{{ "model": "{import}" }}"#))
             .collect();
         text.replacen(
-            r#""formatVersion": "0.8","#,
+            r#""formatVersion": "0.9","#,
             &format!(
-                r#""formatVersion": "0.8", "imports": [ {} ],"#,
+                r#""formatVersion": "0.9", "imports": [ {} ],"#,
                 imports.join(", ")
             ),
             1,
@@ -1251,7 +1259,7 @@ mod tests {
         errors.remove(0)
     }
 
-    const FIRST: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": "a", "classes": [
+    const FIRST: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "a", "classes": [
         { "name": "Base", "attributes": [ { "name": "code", "type": "String" } ] } ] } ] }"#;
 
     /// Scenario "Erreur de syntaxe".
@@ -1279,7 +1287,7 @@ mod tests {
     /// Scenario "Type inconnu dans le second fichier".
     #[test]
     fn compile_error_names_the_file_of_the_class() {
-        let second = r#"{ "formatVersion": "0.8", "imports": [ { "model": "a.model.json" } ],
+        let second = r#"{ "formatVersion": "0.9", "imports": [ { "model": "a.model.json" } ],
             "packages": [ { "name": "b", "classes": [
             { "name": "Station", "superClass": "Base",
               "attributes": [ { "name": "altitude", "type": "Entier" } ] } ] } ] }"#;
@@ -1306,14 +1314,14 @@ mod tests {
     /// file of its enum, a data type whose base type is not a base type in its own file.
     #[test]
     fn other_errors_name_their_file() {
-        let duplicate = r#"{ "formatVersion": "0.8", "packages": [ { "name": "a", "classes": [
+        let duplicate = r#"{ "formatVersion": "0.9", "packages": [ { "name": "a", "classes": [
             { "name": "Base" } ] } ] }"#;
         let error = one(load(
             "b",
             &[("a", FIRST), ("b", &with_imports(duplicate, &["a"]))],
         ));
         assert_eq!(error.file.as_deref(), Some("b"));
-        let literal = r#"{ "formatVersion": "0.8", "packages": [ { "name": "b", "enums": [
+        let literal = r#"{ "formatVersion": "0.9", "packages": [ { "name": "b", "enums": [
             { "name": "E", "literals": [ { "name": "X" }, { "name": "X" } ] } ] } ] }"#;
         let error = one(load(
             "a",
@@ -1322,9 +1330,9 @@ mod tests {
         assert_eq!(error.file.as_deref(), Some("b"));
         // A data type derived from a data type of another file: the error is in the file of
         // the derived type, even unused.
-        let base = r#"{ "formatVersion": "0.8", "packages": [ { "name": "b", "dataTypes": [
+        let base = r#"{ "formatVersion": "0.9", "packages": [ { "name": "b", "dataTypes": [
             { "name": "X", "baseType": "String" } ] } ] }"#;
-        let derived = r#"{ "formatVersion": "0.8", "packages": [ { "name": "d", "dataTypes": [
+        let derived = r#"{ "formatVersion": "0.9", "packages": [ { "name": "d", "dataTypes": [
             { "name": "W", "baseType": "X" } ] } ] }"#;
         let error = one(load(
             "d",
@@ -1339,7 +1347,7 @@ mod tests {
             })
         );
         // An invalid pattern, in the file of its data type, even unused.
-        let pattern = r#"{ "formatVersion": "0.8", "packages": [ { "name": "e", "dataTypes": [
+        let pattern = r#"{ "formatVersion": "0.9", "packages": [ { "name": "e", "dataTypes": [
             { "name": "Code", "baseType": "String", "pattern": "[A-Z" } ] } ] }"#;
         let error = one(load(
             "a",
@@ -1352,19 +1360,19 @@ mod tests {
     /// Scenario "Version inconnue".
     #[test]
     fn unknown_version_is_refused() {
-        let text = FIRST.replace("\"0.8\"", "\"0.7\"");
+        let text = FIRST.replace("\"0.9\"", "\"0.8\"");
         let error = one(load("a.model.json", &[("a.model.json", &text)]));
         assert_eq!(
             error,
             ModelLoadError {
                 file: Some("a.model.json".into()),
                 kind: ModelLoadErrorKind::Version {
-                    found: "0.7".into()
+                    found: "0.8".into()
                 }
             }
         );
         let message = error.to_string();
-        for part in ["a.model.json", "0.8", "0.7"] {
+        for part in ["a.model.json", "0.9", "0.8"] {
             assert!(message.contains(part), "{part}: {message}");
         }
     }
@@ -1404,7 +1412,7 @@ mod tests {
     /// position of the literal.
     #[test]
     fn literal_written_as_a_text_is_refused() {
-        let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "enums": [
+        let text = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "enums": [
             { "name": "Qualite", "literals": ["BONNE", "DOUTEUSE"] } ] } ] }"#;
         let error = one(load("a", &[("a", text)]));
         let ModelLoadErrorKind::Syntax(JsonError {
@@ -1434,9 +1442,9 @@ mod tests {
     fn two_unreadable_files() {
         let first = "{ \"formatVersion\": \"0.6\", \"packages\": [\n  { \"name\": \"a\", \"classes\": [ { \"name\": \"X\"";
         // The second declares a type unknown: it would fail the compilation.
-        let second = r#"{ "formatVersion": "0.8", "packages": [ { "name": "b", "classes": [
+        let second = r#"{ "formatVersion": "0.9", "packages": [ { "name": "b", "classes": [
             { "name": "Y", "attributes": [ { "name": "y", "type": "Entier" } ] } ] } ] }"#;
-        let third = r#"{ "formatVersion": "0.8", "packages": [ { "name": "c", "classes": [
+        let third = r#"{ "formatVersion": "0.9", "packages": [ { "name": "c", "classes": [
             { "name": "Z", "atributes": [] } ] } ] }"#;
         let root = importing(&["a", "b", "c"]);
         let files = [
@@ -1464,7 +1472,7 @@ mod tests {
     fn compile_errors_of_several_files() {
         let file = |package: &str, type_name: &str| {
             format!(
-                r#"{{ "formatVersion": "0.8", "packages": [ {{ "name": "{package}", "classes": [
+                r#"{{ "formatVersion": "0.9", "packages": [ {{ "name": "{package}", "classes": [
                 {{ "name": "{package}X", "attributes": [ {{ "name": "x", "type": "{type_name}" }} ] }} ] }} ] }}"#
             )
         };
@@ -1491,6 +1499,66 @@ mod tests {
         let class = model.class_id("Model").expect("Model");
         assert_eq!(model.metamodel_class("Model"), Some(class));
         assert_eq!(BuiltinModel::by_name("ortelia:inconnu"), None);
+    }
+
+    /// Scenarios "Modèle compilé", "Conditions partagées" and "Aucun nom partagé avec le
+    /// métamodèle" (`configuration-model`).
+    #[test]
+    fn builtin_configuration_model_compiles() {
+        assert_eq!(
+            BuiltinModel::by_name("ortelia:app"),
+            Some(BuiltinModel::App)
+        );
+        let model = load("ortelia:app", &[]).expect("ortelia:app");
+        let id = |name: &str| model.class_id(name).expect(name);
+        assert_eq!(
+            model.full_name(id("Application")),
+            "ortelia.app.Application"
+        );
+        let condition = model.metamodel_class("Condition").expect("Condition");
+        for (class, name) in [
+            ("Element", "visible"),
+            ("IconRule", "when"),
+            ("Decoration", "when"),
+            ("TreeChild", "when"),
+            ("Selectable", "when"),
+        ] {
+            let id = model.class(id(class)).reference(name).expect(name);
+            let reference = model.reference(id);
+            assert_eq!(reference.target(), condition, "{class}.{name}");
+            assert!(reference.is_containment(), "{class}.{name}");
+        }
+        // Its classes are not those of the metamodel.
+        assert_eq!(model.metamodel_class("Application"), None);
+        let mut names: Vec<&str> = (model.classes().iter().map(Class::name))
+            .chain(model.enums().map(|(_, e)| e.name()))
+            .collect();
+        let count = names.len();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), count, "a name shared with the metamodel");
+    }
+
+    /// Scenario "Modèle importé par une application"; the metamodel, imported by the two
+    /// files, is compiled once.
+    #[test]
+    fn configuration_model_imported() {
+        let text = r#"{ "formatVersion": "0.9",
+            "imports": [ { "model": "ortelia:metamodel" }, { "model": "ortelia:app" } ],
+            "packages": [ { "name": "essai", "classes": [
+                { "name": "Racine", "references": [
+                    { "name": "application", "type": "Application" },
+                    { "name": "model", "type": "Model" } ] } ] } ] }"#;
+        let model = load("a", &[("a", text)]).expect("model");
+        let named = |name: &str| model.classes().iter().filter(|c| c.name() == name).count();
+        assert_eq!([named("Application"), named("Model")], [1, 1]);
+        let racine = model.class(model.class_id("Racine").expect("Racine"));
+        let target = |name: &str| {
+            let reference = racine.reference(name).expect(name);
+            Some(model.reference(reference).target())
+        };
+        assert_eq!(target("application"), model.class_id("Application"));
+        assert_eq!(target("model"), model.metamodel_class("Model"));
     }
 
     /// Scenario "Modèle intégré compilé" (problems-view): the model of the document of the
@@ -1548,7 +1616,7 @@ mod tests {
     /// Scenario "Classe homonyme d'un autre fichier".
     #[test]
     fn homonym_class_of_another_file() {
-        let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "donnees", "classes": [
+        let text = r#"{ "formatVersion": "0.9", "packages": [ { "name": "donnees", "classes": [
             { "name": "Model" } ] } ] }"#;
         let model = load("a", &[("a", text)]).expect("model");
         assert!(model.class_id("Model").is_some());
@@ -1558,7 +1626,7 @@ mod tests {
     /// Scenario "Package `ortelia` déclaré par une application", nested.
     #[test]
     fn reserved_package() {
-        let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "a", "packages": [
+        let text = r#"{ "formatVersion": "0.9", "packages": [ { "name": "a", "packages": [
             { "name": "ortelia" } ] } ] }"#;
         let error = one(load("a.model.json", &[("a.model.json", text)]));
         assert_eq!(

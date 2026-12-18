@@ -319,8 +319,8 @@ impl Model {
             scope.extend(loaded.imported());
             files.push(loaded.file);
             info.push(FileInfo {
+                metamodel: loaded.builtin && loaded.name == BuiltinModel::Metamodel.name(),
                 name: loaded.name,
-                builtin: loaded.builtin,
                 scope: Some(scope),
             });
         }
@@ -363,7 +363,7 @@ impl Model {
         let file = model.file().clone();
         let info = FileInfo {
             name: model.name().to_owned(),
-            builtin: true,
+            metamodel: false,
             scope: None,
         };
         let compiled = compile(&[file], &[info]);
@@ -393,7 +393,7 @@ mod tests {
             })
             .collect();
         format!(
-            r#"{{ "formatVersion": "0.8", "imports": [ {} ],
+            r#"{{ "formatVersion": "0.9", "imports": [ {} ],
                 "packages": [ {{ "name": "{package}", "classes": [ {} ] }} ] }}"#,
             imports.join(", "),
             classes.join(", ")
@@ -484,7 +484,7 @@ mod tests {
     /// each import gives its error, met again without recording it twice.
     #[test]
     fn graph_errors_of_the_imports() {
-        let old = r#"{ "formatVersion": "0.7", "packages": [] }"#;
+        let old = r#"{ "formatVersion": "0.8", "packages": [] }"#;
         let imports = [
             Some("absent"),
             Some("ancien"),
@@ -497,7 +497,7 @@ mod tests {
             import: "absent".into(),
         };
         let version = ModelLoadErrorKind::Version {
-            found: "0.7".into(),
+            found: "0.8".into(),
         };
         let unknown = ModelLoadErrorKind::UnknownBuiltin {
             name: "ortelia:inconnu".into(),
@@ -517,7 +517,7 @@ mod tests {
     /// Scenario "Modèle réparti par un import".
     #[test]
     fn model_split_by_an_import() {
-        let base = r#"{ "formatVersion": "0.8", "packages": [ { "name": "base", "classes": [
+        let base = r#"{ "formatVersion": "0.9", "packages": [ { "name": "base", "classes": [
             { "name": "Base", "attributes": [ { "name": "code", "type": "String" } ] } ] } ] }"#;
         let app = file(&["base.model.json"], "app", &[("Station", Some("Base"))]);
         let model = Model::load_texts(
@@ -708,7 +708,7 @@ mod tests {
     #[test]
     fn errors_of_reading_of_imported_files() {
         let app = file(&["base.model.json"], "app", &[]);
-        let base = file(&[], "base", &[]).replace("\"0.8\"", "\"0.7\"");
+        let base = file(&[], "base", &[]).replace("\"0.9\"", "\"0.8\"");
         let error = one(Model::load_texts(
             "app.model.json",
             &[("app.model.json", &app), ("base.model.json", &base)],
@@ -717,13 +717,13 @@ mod tests {
         assert_eq!(
             error.kind,
             ModelLoadErrorKind::Version {
-                found: "0.7".into()
+                found: "0.8".into()
             }
         );
 
         let app = file(&["b.model.json", "c.model.json"], "app", &[]);
-        let b = "{ \"formatVersion\": \"0.8\", \"imports\": [ { \"model\": \"absent\" } ],\n \"packages\": [ { \"name\": \"b\", \"classes\": [ { \"name\": \"X\"";
-        let c = r#"{ "formatVersion": "0.8", "packages": [ { "name": "c", "classes": [
+        let b = "{ \"formatVersion\": \"0.9\", \"imports\": [ { \"model\": \"absent\" } ],\n \"packages\": [ { \"name\": \"b\", \"classes\": [ { \"name\": \"X\"";
+        let c = r#"{ "formatVersion": "0.9", "packages": [ { "name": "c", "classes": [
             { "name": "Z", "atributes": [] } ] } ] }"#;
         let files = [
             ("app.model.json", app.as_str()),
@@ -845,10 +845,10 @@ mod tests {
             "{message}"
         );
         // The type of an attribute, too.
-        let a = r#"{ "formatVersion": "0.8", "imports": [ { "model": "b.model.json" } ],
+        let a = r#"{ "formatVersion": "0.9", "imports": [ { "model": "b.model.json" } ],
             "packages": [ { "name": "a", "classes": [ { "name": "A",
                 "attributes": [ { "name": "x", "type": "Code" } ] } ] } ] }"#;
-        let c = r#"{ "formatVersion": "0.8", "packages": [ { "name": "c",
+        let c = r#"{ "formatVersion": "0.9", "packages": [ { "name": "c",
             "dataTypes": [ { "name": "Code", "baseType": "String" } ] } ] }"#;
         let files = [
             ("a.model.json", a),
@@ -890,7 +890,7 @@ mod tests {
     #[test]
     fn class_of_a_condition_out_of_the_scope() {
         let app = file(&["b.model.json", "c.model.json"], "app", &[]);
-        let b = r#"{ "formatVersion": "0.8", "packages": [ { "name": "b", "classes": [
+        let b = r#"{ "formatVersion": "0.9", "packages": [ { "name": "b", "classes": [
             { "name": "Figure", "constraints": [ { "name": "rond",
                 "condition": { "_type_": "InstanceOf", "class": "Cercle" } } ] } ] } ] }"#;
         let c = file(&[], "c", &[("Cercle", None)]);
@@ -913,8 +913,8 @@ mod tests {
         );
         // Imported, the class is found.
         let b = b.replace(
-            r#""formatVersion": "0.8","#,
-            r#""formatVersion": "0.8", "imports": [ { "model": "c.model.json" } ],"#,
+            r#""formatVersion": "0.9","#,
+            r#""formatVersion": "0.9", "imports": [ { "model": "c.model.json" } ],"#,
         );
         let files = [
             ("app.model.json", app.as_str()),

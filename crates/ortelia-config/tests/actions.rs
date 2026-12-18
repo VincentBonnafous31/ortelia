@@ -349,7 +349,7 @@ fn network_errors(keys: Value) -> Vec<ConfigError> {
     for (key, value) in keys.as_object().expect("object") {
         action[key] = value.clone();
     }
-    let app = json!({ "formatVersion": "0.27", "id": "r", "name": "R", "languages": [{ "code": "fr" }],
+    let app = json!({ "formatVersion": "0.28", "id": "r", "name": "R", "languages": [{ "code": "fr" }],
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -382,7 +382,7 @@ fn abstract_class_created() {
                              "owner": "Station", "reference": "equipements",
                              "class": "Thermometre" });
     action["shortcut"] = json!("Insert");
-    let app = json!({ "formatVersion": "0.27", "id": "r", "name": "R", "languages": [{ "code": "fr" }],
+    let app = json!({ "formatVersion": "0.28", "id": "r", "name": "R", "languages": [{ "code": "fr" }],
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -725,6 +725,16 @@ fn wrong_shortcuts() {
             actions: vec!["SaveAll".into(), "ajouter-personne".into()],
         },
         &["Ctrl+S", "ajouter-personne"],
+    );
+    // Scenario "Barre vide": an empty menu bar is the default one.
+    let mut app = directory();
+    app["window"]["menu"] = json!([]);
+    check(&app).expect("an empty menu bar");
+    action(&mut app, "ajouter-personne")["shortcut"] = json!("Ctrl+S");
+    assert_eq!(
+        errors(&app),
+        shortcut_error("ajouter-personne", "Ctrl+S"),
+        "as without menu bar"
     );
 }
 

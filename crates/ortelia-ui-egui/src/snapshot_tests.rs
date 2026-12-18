@@ -12,7 +12,7 @@
 use super::*;
 use crate::tests::{directory, field_intent, lock_app_tests, open_failed, recorder_of, show};
 use egui_kittest::{Harness, HarnessBuilder, OsThreshold, SnapshotError, SnapshotOptions};
-use ortelia_presentation::{Intent, TableIntent};
+use ortelia_presentation::{Intent, TableIntent, TreeIntent};
 
 /// Size of every snapshot, in points (and in pixels, at scale 1).
 const SNAPSHOT_SIZE: egui::Vec2 = egui::vec2(640.0, 400.0);
@@ -724,6 +724,40 @@ fn model_editor_imports() {
     harness.run();
     harness.run();
     harness.snapshot("model_editor_imports");
+}
+
+/// The configuration editor of the tests (specification `configuration-model`) on the directory:
+/// the presentation of `Personne` selected, its sections below it, its form deduced from
+/// `ortelia:app`, its class chosen in the model.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn config_editor() {
+    let _lock = lock_app_tests();
+    let dir = tempfile::tempdir().expect("temporary folder");
+    let path = ortelia_service::test_apps::copy_config_editor(dir.path());
+    let state = AppState::open(&path);
+    let state =
+        crate::form::tests::editor_showing_in(state, Some("Table"), "Présentation : Personne");
+    let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    // Moved with the keyboard, the selection brings its row into view: rows further down to
+    // show the sections, then back.
+    for step in 0..8 {
+        let step = match step {
+            0..4 => TreeIntent::SelectNext,
+            _ => TreeIntent::SelectPrevious,
+        };
+        harness
+            .state_mut()
+            .state
+            .dispatch(Intent::tree("arbre", step));
+        // The scrolling is animated: several frames.
+        harness.run_steps(10);
+    }
+    harness.snapshot("config_editor");
 }
 
 /// Scenario "Fenêtre de design capturée" (`ui-snapshots`): the directory in design mode, the

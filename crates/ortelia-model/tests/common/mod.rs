@@ -4,6 +4,8 @@
 // Each test crate includes this module and uses only part of it.
 #![allow(dead_code)]
 
+pub mod schema;
+
 use std::sync::Arc;
 
 use ortelia_model::metamodel::{AttrId, ClassId, Model, ModelFile, RefId};

@@ -31,11 +31,12 @@ pub const DEFAULT_TEXT_AREA_ROWS: u32 = 4;
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct FormDef {
-    /// The columns of the grid. By default two: the labels, then the values, which take the
-    /// width left.
+    /// The columns of the grid. By default, or empty, two: the labels, then the values, which
+    /// take the width left.
     #[serde(default)]
-    pub columns: Option<Vec<GridColumnDef>>,
+    pub columns: Vec<GridColumnDef>,
     /// The fields, groups, separators and texts, in the order of the grid.
+    #[serde(default)]
     pub elements: Vec<Element>,
 }
 
@@ -118,9 +119,9 @@ pub struct GroupDef {
     /// The key of the title (in `labels`); without it, the group has no title.
     #[serde(default)]
     pub label: Option<String>,
-    /// The columns of the grid of the group; by default two, as for a form.
+    /// The columns of the grid of the group; by default, or empty, two, as for a form.
     #[serde(default)]
-    pub columns: Option<Vec<GridColumnDef>>,
+    pub columns: Vec<GridColumnDef>,
     #[serde(default)]
     pub elements: Vec<Element>,
     /// The cell of the group; by default, the whole row.
@@ -399,7 +400,7 @@ pub(crate) fn check_form(
         class,
         errors,
     };
-    let grid = checker.grid(form.columns.as_deref(), &form.elements, "form");
+    let grid = checker.grid(&form.columns, &form.elements, "form");
     (errors.len() == error_count).then_some(grid)
 }
 
@@ -443,42 +444,33 @@ impl FormChecker<'_> {
     /// even with errors, which the caller then drops.
     fn grid(
         &mut self,
-        columns: Option<&[GridColumnDef]>,
+        columns: &[GridColumnDef],
         elements: &[Element],
         location: &str,
     ) -> CheckedGrid {
-        let grow = match columns {
-            None => default_grid(),
-            Some(columns) => {
-                if columns.is_empty() {
-                    self.errors.push(ConfigError::NoGridColumn {
+        let mut grow: Vec<f32> = columns
+            .iter()
+            .enumerate()
+            .map(|(index, column)| {
+                let grow = column.grow.unwrap_or(0.0);
+                // Checked as the `f32` the grid computes with: a weight beyond its range
+                // (1e39) would become infinite there.
+                let weight = grow as f32;
+                if !(weight.is_finite() && grow >= 0.0) {
+                    self.errors.push(ConfigError::GrowValue {
                         class: self.class_name(),
                         location: location.to_owned(),
+                        index,
                     });
                 }
-                columns
-                    .iter()
-                    .enumerate()
-                    .map(|(index, column)| {
-                        let grow = column.grow.unwrap_or(0.0);
-                        // Checked as the `f32` the grid computes with: a weight beyond its range
-                        // (1e39) would become infinite there.
-                        let weight = grow as f32;
-                        if !(weight.is_finite() && grow >= 0.0) {
-                            self.errors.push(ConfigError::GrowValue {
-                                class: self.class_name(),
-                                location: location.to_owned(),
-                                index,
-                            });
-                        }
-                        weight
-                    })
-                    .collect()
-            }
-        };
-        // Without column, the spans of the elements cannot be checked against the grid: an
-        // error is already reported.
-        let width = (!grow.is_empty()).then_some(grow.len());
+                weight
+            })
+            .collect();
+        // An empty list is the same as an absent one, everywhere in `app.json`.
+        if grow.is_empty() {
+            grow = default_grid();
+        }
+        let width = grow.len();
         let elements = elements
             .iter()
             .enumerate()
@@ -494,18 +486,17 @@ impl FormChecker<'_> {
     fn element(
         &mut self,
         element: &Element,
-        columns: Option<usize>,
+        columns: usize,
         location: &str,
     ) -> Option<CheckedElement> {
         // A group and a separator take the whole row by default, a field and a text a column.
-        let whole_row = columns.unwrap_or(1);
         match element {
             Element::Field(field) => self.field(field, columns, location),
             Element::Group(group) => {
-                let cell = self.cell(group.cell.as_ref(), whole_row, columns, location, "cell");
+                let cell = self.cell(group.cell.as_ref(), columns, columns, location, "cell");
                 let visible = self.visible(group.visible.as_ref(), location);
                 // The elements are checked even after an error of the condition.
-                let grid = self.grid(group.columns.as_deref(), &group.elements, location);
+                let grid = self.grid(&group.columns, &group.elements, location);
                 Some(CheckedElement::Group {
                     label: group.label.clone(),
                     grid,
@@ -514,13 +505,7 @@ impl FormChecker<'_> {
                 })
             }
             Element::Separator(separator) => {
-                let cell = self.cell(
-                    separator.cell.as_ref(),
-                    whole_row,
-                    columns,
-                    location,
-                    "cell",
-                );
+                let cell = self.cell(separator.cell.as_ref(), columns, columns, location, "cell");
                 Some(CheckedElement::Separator {
                     cell,
                     visible: self.visible(separator.visible.as_ref(), location)?,
@@ -564,7 +549,7 @@ impl FormChecker<'_> {
         &mut self,
         cell: Option<&CellDef>,
         default: usize,
-        columns: Option<usize>,
+        columns: usize,
         location: &str,
         key: &str,
     ) -> CheckedCell {
@@ -575,13 +560,12 @@ impl FormChecker<'_> {
             };
         };
         let span = cell.span.map_or(default, |span| span as usize);
-        let too_wide = columns.is_some_and(|columns| span > columns);
-        if span == 0 || too_wide {
+        if span == 0 || span > columns {
             self.errors.push(ConfigError::SpanOutOfGrid {
                 class: self.class_name(),
                 location: format!("{location}.{key}"),
                 span,
-                columns: columns.unwrap_or(0),
+                columns,
             });
         }
         CheckedCell {
@@ -595,7 +579,7 @@ impl FormChecker<'_> {
     fn field(
         &mut self,
         field: &FieldDef,
-        columns: Option<usize>,
+        columns: usize,
         location: &str,
     ) -> Option<CheckedElement> {
         let label_cell = self.cell(field.label_cell.as_ref(), 1, columns, location, "labelCell");
@@ -737,7 +721,7 @@ mod tests {
     fn default_widgets_are_accepted() {
         let model = ortelia_model::metamodel::Model::compile(&[
             ortelia_model::metamodel::ModelFile::parse(
-                r#"{ "formatVersion": "0.8", "packages": [ { "name": "p",
+                r#"{ "formatVersion": "0.9", "packages": [ { "name": "p",
                      "enums": [ { "name": "E", "literals": [ { "name": "A" } ] } ] } ] }"#,
             )
             .expect("parse"),

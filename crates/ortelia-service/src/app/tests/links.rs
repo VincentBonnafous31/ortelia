@@ -10,7 +10,7 @@ use super::*;
 /// A `Root` holds the `types` (identified by `name`, with the subclass `Special`) and the
 /// `items` (identified by `code`), and a single `config`; an item designates its `type` and the
 /// types it `uses`.
-const MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p",
+const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p",
     "classes": [
         { "name": "Root", "references": [
             { "name": "types", "type": "Type", "upperBound": -1 },
@@ -29,7 +29,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p",
 /// The application: the sources `types` (read-only if `read_only`), `items` and `config`.
 fn links_app(types: &str, items: &str, read_only: bool) -> TempDir {
     let app = format!(
-        r#"{{ "formatVersion": "0.27", "id": "test", "name": "Test", "languages": [{{ "code": "fr" }}],
+        r#"{{ "formatVersion": "0.28", "id": "test", "name": "Test", "languages": [{{ "code": "fr" }}],
              "model": {{ "file": "links.model.json", "root": "Root" }},
              "sources": [
                  {{ "_type_": "File", "id": "types", "format": "json", "file": "types.json", "target": "/types",
@@ -183,7 +183,7 @@ fn links_written_by_the_current_identifiers() {
 /// A `Root` holds `groups` (identified by `name`, with a `note`), which hold `members`
 /// (identified by `name`), and `items` that designate a `member`: the members have qualified
 /// names, `p.x`.
-const GROUPS_MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": "g",
+const GROUPS_MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "g",
     "classes": [
         { "name": "Root", "references": [
             { "name": "groups", "type": "Group", "upperBound": -1 },
@@ -202,7 +202,7 @@ const GROUPS_MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": 
 /// The application of [`GROUPS_MODEL`]: the sources `groups` (the groups `p`, with a member
 /// `x`, and `q`) and `items` (an item that designates `x`).
 fn groups_app() -> TempDir {
-    let app = r#"{ "formatVersion": "0.27", "id": "test", "name": "Test", "languages": [{ "code": "fr" }],
+    let app = r#"{ "formatVersion": "0.28", "id": "test", "name": "Test", "languages": [{ "code": "fr" }],
          "model": { "file": "groups.model.json", "root": "Root" },
          "sources": [
              { "_type_": "File", "id": "groups", "format": "json", "file": "groups.json", "target": "/groups" },

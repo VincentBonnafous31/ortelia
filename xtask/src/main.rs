@@ -2,6 +2,8 @@
 //!
 //! Tasks:
 //! - `check-layers`: checks the layer rule of the workspace (see `layers.rs`);
+//! - `config-editor`: writes the configuration editor of the tests, to try it by hand (see
+//!   `config_editor.rs`);
 //! - `coverage`: the test coverage of each crate, from a summary of cargo-llvm-cov (see
 //!   `coverage.rs`);
 //! - `gen-data`: writes a data file for the S1 storage trial (see `gen_data.rs`), or, with
@@ -9,6 +11,7 @@
 //!   `gen_annuaire.rs`);
 //! - `gen-schemas`: writes the JSON Schemas of the configuration files (see `schemas.rs`).
 
+mod config_editor;
 mod coverage;
 mod gen_annuaire;
 mod gen_data;
@@ -27,6 +30,8 @@ const USAGE: &str = "usage: cargo xtask <task>
 
 tasks:
   check-layers   check the layer rule of the workspace
+  config-editor  write the configuration editor of the tests and a copy of the directory in a
+                 new folder (see `cargo xtask config-editor --help`)
   coverage FILE  print the test coverage of each crate as a Markdown table, from the summary
                  written by `cargo llvm-cov report --json --summary-only --output-path FILE`
   gen-data       write a data file for the S1 storage trial, or a directory application with
@@ -39,6 +44,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("check-layers") if args.len() == 1 => check_layers(),
+        Some("config-editor") => config_editor(&args[1..]),
         Some("coverage") if args.len() == 2 => coverage(Path::new(&args[1])),
         Some("gen-data") => gen_data(&args[1..]),
         Some("gen-schemas") if args.len() == 1 => gen_schemas(),
@@ -46,6 +52,30 @@ fn main() -> ExitCode {
         _ => {
             eprintln!("{USAGE}");
             ExitCode::from(2)
+        }
+    }
+}
+
+fn config_editor(args: &[String]) -> ExitCode {
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        println!("{}", config_editor::USAGE);
+        return ExitCode::SUCCESS;
+    }
+    let out = match config_editor::parse_args(args) {
+        Ok(out) => out,
+        Err(message) => {
+            eprintln!("error: {message}\n\n{}", config_editor::USAGE);
+            return ExitCode::from(2);
+        }
+    };
+    match config_editor::run(&out) {
+        Ok(app) => {
+            println!("config-editor: {}", app.display());
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("error: cannot write the configuration editor: {error}");
+            ExitCode::FAILURE
         }
     }
 }

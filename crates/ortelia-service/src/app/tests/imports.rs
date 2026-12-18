@@ -7,7 +7,7 @@ use super::*;
 /// window.
 fn app_with_root(model: &str, root: &str) -> String {
     format!(
-        r#"{{ "formatVersion": "0.27", "id": "test", "name": "Test", "languages": [{{ "code": "fr" }}],
+        r#"{{ "formatVersion": "0.28", "id": "test", "name": "Test", "languages": [{{ "code": "fr" }}],
              "model": {{ "file": "{model}", "root": "{root}" }},
              "sources": [],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -28,7 +28,7 @@ fn model_file(imports: &[&str], package: &str, classes: &[(&str, Option<&str>)])
         })
         .collect();
     format!(
-        r#"{{ "formatVersion": "0.8", "imports": [ {} ],
+        r#"{{ "formatVersion": "0.9", "imports": [ {} ],
             "packages": [ {{ "name": "{package}", "classes": [ {} ] }} ] }}"#,
         imports.join(", "),
         classes.join(", ")

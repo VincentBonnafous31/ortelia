@@ -342,6 +342,7 @@ fn properties_of_a_class() {
         [
             "name",
             "abstract",
+            "qualified",
             "superClass",
             "attributes",
             "references",
@@ -397,6 +398,7 @@ fn single_references_unfolded() {
         [
             "name",
             "abstract",
+            "qualified",
             "superClass",
             "attributes",
             "references",
@@ -427,7 +429,7 @@ fn class_reached_twice() {
 #[test]
 fn inheritance_cycle() {
     let dir = examples_copy();
-    let model = json!({ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
+    let model = json!({ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
         { "name": "A", "superClass": "B",
           "attributes": [ { "name": "a", "type": "String" } ],
           "constraints": [ { "name": "c", "condition": { "_type_": "Cycle", "path": "x" } } ] },

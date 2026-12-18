@@ -124,7 +124,7 @@ struct Declarations<'f> {
     class_paths: Vec<DeclPath>,
     class_names: Vec<Vec<&'f str>>,
     /// Parallel to `classes`: `true` for a class of the metamodel built into Ortelia.
-    class_builtin: Vec<bool>,
+    class_in_metamodel: Vec<bool>,
     enums: Vec<&'f EnumDef>,
     enum_paths: Vec<DeclPath>,
     enum_names: Vec<Vec<&'f str>>,
@@ -141,7 +141,7 @@ impl<'f> Declarations<'f> {
         package: &'f PackageDef,
         file: usize,
         (packages, names): (&[usize], &[&'f str]),
-        builtin: bool,
+        in_metamodel: bool,
     ) {
         let path = |index| DeclPath {
             file,
@@ -157,7 +157,7 @@ impl<'f> Declarations<'f> {
             self.classes.push(class);
             self.class_paths.push(path(index));
             self.class_names.push(full_name(&class.name));
-            self.class_builtin.push(builtin);
+            self.class_in_metamodel.push(in_metamodel);
         }
         for (index, e) in package.enums.iter().enumerate() {
             self.enums.push(e);
@@ -172,7 +172,12 @@ impl<'f> Declarations<'f> {
         for (index, nested) in package.packages.iter().enumerate() {
             let mut inner = packages.to_vec();
             inner.push(index);
-            self.collect(nested, file, (&inner, &full_name(&nested.name)), builtin);
+            self.collect(
+                nested,
+                file,
+                (&inner, &full_name(&nested.name)),
+                in_metamodel,
+            );
         }
     }
 
@@ -207,7 +212,7 @@ pub(crate) struct FileInfo {
     /// The name of the file in the messages (`NotImported`).
     pub name: String,
     /// `true` if the file is the metamodel built into Ortelia.
-    pub builtin: bool,
+    pub metamodel: bool,
     /// The files whose names this one sees, by their indices, itself included: itself and the
     /// files it imports directly. `None`: every file (tools and tests).
     pub scope: Option<Vec<usize>>,
@@ -497,9 +502,9 @@ const MAX_DECLARATIONS: usize = u16::MAX as usize + 1;
 pub(crate) fn compile(files: &[ModelFile], info: &[FileInfo]) -> Compiled {
     let mut decls = Declarations::default();
     for (file, model_file) in files.iter().enumerate() {
-        let is_builtin = info.get(file).is_some_and(|i| i.builtin);
+        let in_metamodel = info.get(file).is_some_and(|i| i.metamodel);
         for (index, package) in model_file.packages.iter().enumerate() {
-            decls.collect(package, file, (&[index], &[&package.name]), is_builtin);
+            decls.collect(package, file, (&[index], &[&package.name]), in_metamodel);
         }
     }
     let mut errors = Vec::new();
@@ -716,6 +721,8 @@ pub(crate) fn compile(files: &[ModelFile], info: &[FileInfo]) -> Compiled {
             name: def.name.clone(),
             id: class_id(index),
             is_abstract: def.is_abstract,
+            // The display holds the class itself and its ancestors.
+            qualified: (displays[index].iter()).any(|c| decls.classes[c.index()].qualified),
             display: displays[index].clone(),
             has_subclasses: false,
             attributes,
@@ -784,7 +791,7 @@ pub(crate) fn compile(files: &[ModelFile], info: &[FileInfo]) -> Compiled {
         designable,
         has_links,
         defaults: HashMap::new(),
-        builtin: decls.class_builtin.clone(),
+        in_metamodel: decls.class_in_metamodel.clone(),
         model_walk: std::sync::OnceLock::new(),
     };
     // Pass 5: the constraints, checked against the compiled model, which resolves their paths.
@@ -1402,7 +1409,7 @@ mod tests {
     /// Builds a model file from the JSON text of its single package.
     fn package(json: &str) -> ModelFile {
         ModelFile::parse(&format!(
-            r#"{{ "formatVersion": "0.8", "packages": [ {json} ] }}"#
+            r#"{{ "formatVersion": "0.9", "packages": [ {json} ] }}"#
         ))
         .expect("parse")
     }
@@ -1521,6 +1528,7 @@ mod tests {
                 "Model",
                 "Import",
                 "Package",
+                "ModelElement",
                 "Class",
                 "Feature",
                 "Attribute",
@@ -1552,7 +1560,10 @@ mod tests {
             .filter(|class| class.is_abstract())
             .map(Class::name)
             .collect();
-        assert_eq!(abstract_classes, ["Feature", "Type", "Condition"]);
+        assert_eq!(
+            abstract_classes,
+            ["ModelElement", "Feature", "Type", "Condition"]
+        );
         let id = |name: &str| model.class_id(name).expect(name);
         assert_eq!(model.class(id("BaseType")).super_class(), Some(id("Type")));
     }
@@ -1738,9 +1749,62 @@ mod tests {
         let declared = file.packages[0]
             .classes
             .iter()
-            .find(|class| class.name == "EnumLiteral")
-            .expect("EnumLiteral");
+            .find(|class| class.name == "ModelElement")
+            .expect("ModelElement");
         assert_eq!(declared.attributes[0].type_name, "Identifier");
+    }
+
+    /// Scenarios "Valeur par défaut" and "Valeur héritée" (`metamodel`, qualified names).
+    #[test]
+    fn qualified_classes() {
+        let model = Model::compile(&[example("annuaire/annuaire.model.json")]).expect("compile");
+        assert!(model.classes().iter().all(|class| !class.is_qualified()));
+        let model = Model::compile(&[example(
+            "../crates/ortelia-model/builtin/metamodel.model.json",
+        )])
+        .expect("compile");
+        let qualified: Vec<&str> = (model.classes().iter())
+            .filter(|class| class.is_qualified())
+            .map(|class| class.name())
+            .collect();
+        assert_eq!(
+            qualified,
+            ["Feature", "Attribute", "Reference", "EnumLiteral"]
+        );
+        // A subclass cannot come back on it.
+        let model = compile_one(
+            r#"{ "name": "p", "classes": [
+                { "name": "B", "superClass": "A", "qualified": false },
+                { "name": "A", "qualified": true }, { "name": "C" } ] }"#,
+        )
+        .expect("compile");
+        let qualified = |name| {
+            model
+                .class(model.class_id(name).expect(name))
+                .is_qualified()
+        };
+        assert!(qualified("A") && qualified("B") && !qualified("C"));
+    }
+
+    /// Scenario "Héritage des éléments".
+    #[test]
+    fn model_elements_of_the_metamodel() {
+        let model = Model::compile(&[example(
+            "../crates/ortelia-model/builtin/metamodel.model.json",
+        )])
+        .expect("compile");
+        let id = |name: &str| model.class_id(name).expect(name);
+        let element = id("ModelElement");
+        assert!(model.class(element).is_abstract());
+        let is_element = |name: &str| model.is_subclass_of(id(name), element);
+        for name in ["Class", "Feature", "Attribute", "Reference", "EnumLiteral"] {
+            assert!(is_element(name), "{name}");
+            // The name stays the first attribute: the first key of a file written.
+            assert_eq!(model.class(id(name)).attributes()[0].name(), "name");
+        }
+        for name in ["Package", "Type", "Enum", "DataType", "BaseType"] {
+            assert!(!is_element(name), "{name}");
+        }
     }
 
     /// Scenario "Références par nom".
@@ -2735,7 +2799,7 @@ mod tests {
         let text = error.to_string();
         assert!(text.contains("upperBond"), "{text}");
         let text = format!(
-            r#"{{ "formatVersion": "0.8", "packages": [ {} ] }}"#,
+            r#"{{ "formatVersion": "0.9", "packages": [ {} ] }}"#,
             bounded(&BOUNDS.replace("upperBound\"", "upperBond\""), "")
         );
         let errors =
@@ -2786,7 +2850,7 @@ mod tests {
             r#""name": "bornes", "feature": "lowerBound","#,
         );
         let json = format!(
-            r#"{{ "formatVersion": "0.8", "packages": [ {} ] }}"#,
+            r#"{{ "formatVersion": "0.9", "packages": [ {} ] }}"#,
             bounded(&constraint, "")
         );
         let error = ModelFile::parse(&json).expect_err("feature");

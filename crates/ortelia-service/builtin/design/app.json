@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.27",
+  "formatVersion": "0.28",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "languages": [ { "code": "fr" }, { "code": "en" } ],
@@ -89,7 +89,7 @@
     { "_type_": "ElementLabel", "element": "Package.name", "texts": [
         { "lang": "fr", "text": "Nom" },
         { "lang": "en", "text": "Name" } ] },
-    { "_type_": "ElementLabel", "element": "Class.name", "texts": [
+    { "_type_": "ElementLabel", "element": "ModelElement.name", "texts": [
         { "lang": "fr", "text": "Nom" },
         { "lang": "en", "text": "Name" } ] },
     { "_type_": "ElementLabel", "element": "Class.superClass", "texts": [
@@ -98,9 +98,9 @@
     { "_type_": "ElementLabel", "element": "Class.abstract", "texts": [
         { "lang": "fr", "text": "Abstraite" },
         { "lang": "en", "text": "Abstract" } ] },
-    { "_type_": "ElementLabel", "element": "Feature.name", "texts": [
-        { "lang": "fr", "text": "Nom" },
-        { "lang": "en", "text": "Name" } ] },
+    { "_type_": "ElementLabel", "element": "Class.qualified", "texts": [
+        { "lang": "fr", "text": "Noms qualifiés" },
+        { "lang": "en", "text": "Qualified names" } ] },
     { "_type_": "ElementLabel", "element": "Feature.lowerBound", "texts": [
         { "lang": "fr", "text": "Borne inférieure" },
         { "lang": "en", "text": "Lower bound" } ] },
@@ -149,9 +149,6 @@
     { "_type_": "ElementLabel", "element": "DataType.maxLength", "texts": [
         { "lang": "fr", "text": "Longueur maximale" },
         { "lang": "en", "text": "Maximum length" } ] },
-    { "_type_": "ElementLabel", "element": "EnumLiteral.name", "texts": [
-        { "lang": "fr", "text": "Nom" },
-        { "lang": "en", "text": "Name" } ] },
     { "_type_": "ElementLabel", "element": "Constraint.name", "texts": [
         { "lang": "fr", "text": "Nom" },
         { "lang": "en", "text": "Name" } ] },
