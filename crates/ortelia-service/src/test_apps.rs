@@ -1,7 +1,8 @@
 //! The applications that the tests open (feature `test-support`): the model editor built into
-//! Ortelia, written on the disk next to a copy of the model of the directory, and the test
+//! Ortelia, written on the disk next to a copy of the model of the directory, the test
 //! editor, the same with the actions of a source (new, open, save as) that the built-in one
-//! does not have.
+//! does not have, and the configuration editor, which edits an `app.json` beside its model
+//! ([`copy_config_editor`]).
 //!
 //! A test writes them in a temporary folder `dir`, in the places of the former example:
 //! `dir/model-editor/` (its `app.json`, `editor.model.json`, `base-types.json`, its icons, and a
@@ -11,6 +12,8 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
 
 use crate::builtin;
 
@@ -112,14 +115,17 @@ pub fn copy_test_editor(dir: &Path) -> PathBuf {
     write_editor(dir, &test_editor_app())
 }
 
-fn write_editor(dir: &Path, app: &str) -> PathBuf {
-    let folder = dir.join("model-editor");
+/// Writes the files of the application of design in `folder`, created if needed.
+fn write_design_files(folder: &Path) {
     fs::create_dir_all(folder.join("icons")).expect("create the folder");
     for (name, bytes) in builtin::design_files() {
-        if *name != "app.json" {
-            fs::write(folder.join(name), bytes).expect("write");
-        }
+        fs::write(folder.join(name), bytes).expect("write");
     }
+}
+
+fn write_editor(dir: &Path, app: &str) -> PathBuf {
+    let folder = dir.join("model-editor");
+    write_design_files(&folder);
     fs::copy(metamodel_file(), folder.join("metamodel.model.json")).expect("copy");
     fs::create_dir_all(dir.join("annuaire")).expect("create the folder");
     fs::copy(
@@ -130,4 +136,89 @@ fn write_editor(dir: &Path, app: &str) -> PathBuf {
     let path = folder.join("app.json");
     fs::write(&path, app).expect("write");
     path
+}
+
+/// The folder of the files of the configuration editor that the model editor does not have.
+fn config_editor_folder() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("test-apps/config-editor")
+}
+
+/// The `app.json` of the configuration editor, on the configuration `app` and its model
+/// `model`, paths relative to the folder of the editor: that of the model editor, whose root is
+/// `ConfigWorkspace`, with the source, the labels and the presentations of
+/// `config.app.json`. Built rather than written whole: it follows the model editor.
+fn config_editor_app(app: &str, model: &str) -> String {
+    let parse = |text: &str| serde_json::from_str::<Value>(text).expect("JSON");
+    let mut editor = parse(&design_text("app.json"));
+    let added = fs::read_to_string(config_editor_folder().join("config.app.json")).expect("read");
+    let added = parse(&added);
+    editor["model"] = json!({ "file": "config.model.json", "root": "ConfigWorkspace" });
+    for list in ["sources", "labels", "presentations"] {
+        let added = added[list].as_array().expect(list);
+        (editor[list].as_array_mut().expect(list)).extend(added.iter().cloned());
+    }
+    // A path of a condition is only chosen in a dialog in the model editor; the dialog starts from
+    // the class of a constraint, which a condition of the configuration does not have: here, the
+    // path can also be typed.
+    let presentations = editor["presentations"].as_array_mut();
+    for presentation in presentations.expect("presentations") {
+        // Not `presentation["features"]`, which would add the key to a presentation without it.
+        let features = presentation.get_mut("features");
+        for feature in features.and_then(Value::as_array_mut).into_iter().flatten() {
+            let feature = feature.as_object_mut().expect("a descriptor");
+            if feature.contains_key("chooser") {
+                feature.remove("editable");
+            }
+        }
+    }
+    for source in editor["sources"].as_array_mut().expect("sources") {
+        match source["id"].as_str() {
+            Some(builtin::DESIGN_MODEL_SOURCE) => source["file"] = json!(model),
+            Some("application") => source["file"] = json!(app),
+            _ => {}
+        }
+    }
+    serde_json::to_string_pretty(&editor).expect("JSON")
+}
+
+/// Writes in `dir/config-editor` the configuration editor, on the configuration `app` and its
+/// model `model`, paths relative to that folder. Returns its `app.json`.
+fn write_config_editor(dir: &Path, app: &str, model: &str) -> PathBuf {
+    let folder = dir.join("config-editor");
+    write_design_files(&folder);
+    let config_model = "config.model.json";
+    fs::copy(
+        config_editor_folder().join(config_model),
+        folder.join(config_model),
+    )
+    .expect("copy");
+    let path = folder.join("app.json");
+    fs::write(&path, config_editor_app(app, model)).expect("write");
+    path
+}
+
+/// Writes in `dir` the configuration editor (`config-editor/`) and the directory it edits
+/// (`annuaire/`: its `app.json`, its model, its persons and its icons). Returns the `app.json`
+/// of the editor. Panics on an error, as a test does.
+pub fn copy_config_editor(dir: &Path) -> PathBuf {
+    let directory = examples().join("annuaire");
+    let target = dir.join("annuaire");
+    fs::create_dir_all(&target).expect("create the folder");
+    for name in ["app.json", "annuaire.model.json", "personnes.json"] {
+        fs::copy(directory.join(name), target.join(name)).expect("copy");
+    }
+    crate::copy_files(&directory.join("icons"), &target.join("icons"));
+    write_config_editor(
+        dir,
+        "../annuaire/app.json",
+        "../annuaire/annuaire.model.json",
+    )
+}
+
+/// Writes in `dir` the configuration editor, as [`copy_config_editor`] does, on a copy of the
+/// application of design (`design/`).
+pub fn copy_config_editor_on_design(dir: &Path) -> PathBuf {
+    let target = dir.join("design");
+    write_design_files(&target);
+    write_config_editor(dir, "../design/app.json", "../design/editor.model.json")
 }

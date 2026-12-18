@@ -38,7 +38,7 @@ fn model(imports: &[&str], package: &str, class: &str, features: &str) -> String
         .map(|import| format!(r#"{{ "model": "{import}" }}"#))
         .collect();
     format!(
-        r#"{{ "formatVersion": "0.8", "imports": [ {} ],
+        r#"{{ "formatVersion": "0.9", "imports": [ {} ],
             "packages": [ {{ "name": "{package}",
                 "classes": [ {{ "name": "{class}" {features} }} ] }} ] }}"#,
         imports.join(", ")
@@ -106,6 +106,25 @@ fn editor_on_its_own_model() {
     assert!(tree.expanded(node + 1));
     assert_eq!(shown[node + 2], "Package : ortelia");
     assert!(!tree.expanded(node + 2));
+}
+
+/// The model of the configuration imported in the editor: it is shown with the metamodel it
+/// imports, without unresolved reference nor error of compilation.
+#[test]
+fn configuration_model_in_the_editor() {
+    let edited = model(
+        &["ortelia:app"],
+        "edite",
+        "Edite",
+        r#", "references": [ { "name": "r", "type": "Application" } ]"#,
+    );
+    let (_dir, state) = editor_reading("edite.model.json", &[("edite.model.json", &edited)]);
+    assert_eq!(unresolved_or_compile(&state), []);
+    let shown = labels(&state);
+    for imported in ["Modèle (ortelia:metamodel)", "Modèle (ortelia:app)"] {
+        let count = shown.iter().filter(|label| *label == imported).count();
+        assert_eq!(count, 1, "{imported}: {shown:?}");
+    }
 }
 
 /// Scenarios "Import ajouté dans l'éditeur" and "Import retiré" (`imported-models`), and

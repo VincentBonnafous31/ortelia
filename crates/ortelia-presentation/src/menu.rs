@@ -8,7 +8,7 @@
 //! apply: greyed out in the menu bar and the toolbar, left out of a context menu (`prune`). The
 //! interface only draws the nodes, recursively.
 //!
-//! Without `window.menu`, the menu bar is the default one: « Fichier » (Enregistrer, Ctrl+S;
+//! Without `window.menu`, or with an empty one, the menu bar is the default one: « Fichier » (Enregistrer, Ctrl+S;
 //! Quitter) and « Affichage » (Mode design, Ctrl+Shift+D; Langue), whose three actions are added
 //! after those of `app.json`.
 //! The default menu bar and a declared one go through the same code.

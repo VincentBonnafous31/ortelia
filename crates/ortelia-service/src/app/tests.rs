@@ -9,7 +9,7 @@ use ortelia_model::builder::LoadErrorKind;
 use ortelia_model::document::{Change, Target};
 use ortelia_model::message::{MessageArg, UserMessage};
 use ortelia_model::metamodel::ModelLoadErrorKind;
-use ortelia_model::store::{ObjectId, Store};
+use ortelia_model::store::{LinkRef, ObjectId, Store};
 use ortelia_model::validation::{Feature, ProblemKind, validate};
 use ortelia_model::value::Value;
 use tempfile::TempDir;
@@ -63,7 +63,7 @@ fn app_json(model: &str, root: &str, sources: &[(&str, &str, &str)]) -> String {
         _ => "/annuaire/personnes",
     };
     format!(
-        r#"{{ "formatVersion": "0.27", "id": "test", "name": "Test", "languages": [{{ "code": "fr" }}],
+        r#"{{ "formatVersion": "0.28", "id": "test", "name": "Test", "languages": [{{ "code": "fr" }}],
              "model": {{ "file": "{model}", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -156,6 +156,12 @@ fn text(store: &Store, obj: ObjectId, attr: &str) -> String {
     }
 }
 
+/// The single link of the reference `reference` of `obj`.
+fn link<'s>(store: &'s Store, obj: ObjectId, reference: &str) -> Option<LinkRef<'s>> {
+    let class = store.model().class(store.class_of(obj));
+    store.link(obj, class.reference(reference).expect(reference))
+}
+
 fn class_name(store: &Store, obj: ObjectId) -> &str {
     store.model().class(store.class_of(obj)).name()
 }
@@ -245,7 +251,7 @@ fn app_file_not_found() {
 /// Scenario "Modèle qui ne compile pas".
 #[test]
 fn model_that_does_not_compile() {
-    let model = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
+    let model = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
         { "name": "Racine", "attributes": [ { "name": "age", "type": "Entier" } ] } ] } ] }"#;
     let _lock = lock();
     let dir = folder(&[
@@ -271,7 +277,7 @@ fn model_that_does_not_compile() {
 /// model file.
 #[test]
 fn model_with_several_errors() {
-    let model = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
+    let model = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
         { "name": "Racine", "attributes": [ { "name": "age", "type": "Entier" } ] },
         { "name": "Autre", "attributes": [ { "name": "taille", "type": "Reel" } ] } ] } ] }"#;
     let _lock = lock();
@@ -336,7 +342,7 @@ fn error_in_app_json() {
     let _lock = lock();
     let model = example("annuaire/annuaire.model.json");
     for app in [
-        "{ \"formatVersion\": \"0.8\" ".to_owned(),
+        "{ \"formatVersion\": \"0.9\" ".to_owned(),
         app_json("annuaire.model.json", "Racinne", &[]),
     ] {
         let dir = folder(&[("app.json", &app), ("annuaire.model.json", &model)]);
@@ -400,7 +406,7 @@ fn skeleton_of_the_directory() {
 }
 
 /// A small model: a single reference `a`, whose class has two lists `b` and `c`.
-const SHARED_MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
+const SHARED_MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [ { "name": "a", "type": "A", "upperBound": 1 } ] },
     { "name": "A", "references": [
         { "name": "b", "type": "X", "upperBound": -1 },
@@ -709,6 +715,7 @@ fn folder_in_place_of_a_data_file() {
     );
 }
 
+mod config;
 mod empty;
 mod icons;
 mod imports;

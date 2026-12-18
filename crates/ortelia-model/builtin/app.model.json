@@ -1,0 +1,591 @@
+{
+  "formatVersion": "0.9",
+  "imports": [ { "model": "ortelia:metamodel" } ],
+  "packages": [
+    {
+      "name": "ortelia",
+      "packages": [
+        {
+          "name": "app",
+          "classes": [
+            {
+              "name": "Application",
+              "attributes": [
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.28" },
+                { "name": "id", "type": "String", "lowerBound": 1 },
+                { "name": "name", "type": "String", "lowerBound": 1 }
+              ],
+              "references": [
+                { "name": "languages", "type": "Language", "lowerBound": 1, "upperBound": -1 },
+                { "name": "labels", "type": "Label", "upperBound": -1 },
+                { "name": "icons", "type": "Icon", "upperBound": -1 },
+                { "name": "model", "type": "ModelSection" },
+                { "name": "sources", "type": "Source", "upperBound": -1 },
+                { "name": "channels", "type": "Channel", "upperBound": -1 },
+                { "name": "actions", "type": "Action", "upperBound": -1 },
+                { "name": "presentations", "type": "Presentation", "upperBound": -1 },
+                { "name": "presentationSets", "type": "PresentationSet", "upperBound": -1 },
+                { "name": "choosers", "type": "Chooser", "upperBound": -1 },
+                { "name": "window", "type": "Window", "lowerBound": 1 }
+              ]
+            },
+            {
+              "name": "Language",
+              "attributes": [
+                { "name": "code", "type": "String", "lowerBound": 1, "identifier": true }
+              ]
+            },
+            {
+              "name": "Label",
+              "abstract": true,
+              "references": [
+                { "name": "texts", "type": "LabelText", "upperBound": -1 }
+              ]
+            },
+            {
+              "name": "ElementLabel",
+              "superClass": "Label",
+              "references": [
+                { "name": "element", "type": "ModelElement", "lowerBound": 1, "containment": false },
+                { "name": "class", "type": "Class", "containment": false }
+              ]
+            },
+            {
+              "name": "TextLabel",
+              "superClass": "Label",
+              "attributes": [
+                { "name": "key", "type": "String", "lowerBound": 1, "identifier": true }
+              ]
+            },
+            {
+              "name": "LabelText",
+              "attributes": [
+                { "name": "text", "type": "String", "lowerBound": 1 }
+              ],
+              "references": [
+                { "name": "lang", "type": "Language", "lowerBound": 1, "containment": false }
+              ]
+            },
+            {
+              "name": "Icon",
+              "attributes": [
+                { "name": "id", "type": "String", "lowerBound": 1, "identifier": true },
+                { "name": "file", "type": "String", "lowerBound": 1 }
+              ]
+            },
+            {
+              "name": "ModelSection",
+              "attributes": [
+                { "name": "file", "type": "String", "lowerBound": 1 }
+              ],
+              "references": [
+                { "name": "root", "type": "Class", "containment": false }
+              ]
+            },
+            {
+              "name": "Source",
+              "abstract": true,
+              "attributes": [
+                { "name": "id", "type": "String", "lowerBound": 1, "identifier": true },
+                { "name": "target", "type": "String", "lowerBound": 1 }
+              ],
+              "references": [
+                { "name": "label", "type": "TextLabel", "containment": false }
+              ]
+            },
+            {
+              "name": "File",
+              "superClass": "Source",
+              "attributes": [
+                { "name": "format", "type": "SourceFormat", "lowerBound": 1 },
+                { "name": "file", "type": "String" },
+                { "name": "readOnly", "type": "Boolean", "defaultValue": "false" }
+              ]
+            },
+            {
+              "name": "ModelImports",
+              "superClass": "Source",
+              "references": [
+                { "name": "of", "type": "File", "lowerBound": 1, "containment": false }
+              ]
+            },
+            {
+              "name": "Channel",
+              "attributes": [
+                { "name": "id", "type": "String", "lowerBound": 1, "identifier": true }
+              ]
+            },
+            {
+              "name": "Action",
+              "abstract": true,
+              "attributes": [
+                { "name": "id", "type": "String", "lowerBound": 1, "identifier": true },
+                { "name": "shortcut", "type": "String" }
+              ]
+            },
+            {
+              "name": "Create",
+              "superClass": "Action",
+              "attributes": [
+                { "name": "reference", "type": "String", "lowerBound": 1 }
+              ],
+              "references": [
+                { "name": "label", "type": "TextLabel", "lowerBound": 1, "containment": false },
+                { "name": "owner", "type": "Class", "lowerBound": 1, "containment": false },
+                { "name": "class", "type": "Class", "containment": false }
+              ]
+            },
+            {
+              "name": "Delete",
+              "superClass": "Action",
+              "references": [
+                { "name": "label", "type": "TextLabel", "lowerBound": 1, "containment": false },
+                { "name": "class", "type": "Class", "containment": false }
+              ]
+            },
+            {
+              "name": "NewSource",
+              "superClass": "Action",
+              "references": [
+                { "name": "label", "type": "TextLabel", "containment": false },
+                { "name": "source", "type": "File", "containment": false }
+              ]
+            },
+            {
+              "name": "OpenSource",
+              "superClass": "Action",
+              "references": [
+                { "name": "label", "type": "TextLabel", "containment": false },
+                { "name": "source", "type": "File", "containment": false }
+              ]
+            },
+            {
+              "name": "ReloadSource",
+              "superClass": "Action",
+              "references": [
+                { "name": "label", "type": "TextLabel", "containment": false },
+                { "name": "source", "type": "File", "containment": false }
+              ]
+            },
+            {
+              "name": "SaveSource",
+              "superClass": "Action",
+              "references": [
+                { "name": "label", "type": "TextLabel", "containment": false },
+                { "name": "source", "type": "File", "containment": false }
+              ]
+            },
+            {
+              "name": "SaveSourceAs",
+              "superClass": "Action",
+              "references": [
+                { "name": "label", "type": "TextLabel", "containment": false },
+                { "name": "source", "type": "File", "containment": false }
+              ]
+            },
+            {
+              "name": "SaveAll",
+              "superClass": "Action",
+              "references": [
+                { "name": "label", "type": "TextLabel", "containment": false }
+              ]
+            },
+            {
+              "name": "Quit",
+              "superClass": "Action",
+              "references": [
+                { "name": "label", "type": "TextLabel", "containment": false }
+              ]
+            },
+            {
+              "name": "ToggleDesign",
+              "superClass": "Action",
+              "references": [
+                { "name": "label", "type": "TextLabel", "containment": false }
+              ]
+            },
+            {
+              "name": "Presentation",
+              "references": [
+                { "name": "class", "type": "Class", "lowerBound": 1, "containment": false },
+                { "name": "label", "type": "LabelSection" },
+                { "name": "table", "type": "TableSection" },
+                { "name": "form", "type": "FormSection" },
+                { "name": "tree", "type": "TreeSection" },
+                { "name": "icon", "type": "IconSection" },
+                { "name": "features", "type": "PropertyDescriptor", "upperBound": -1 }
+              ]
+            },
+            {
+              "name": "PresentationSet",
+              "attributes": [
+                { "name": "name", "type": "String", "lowerBound": 1, "identifier": true }
+              ],
+              "references": [
+                { "name": "extends", "type": "PresentationSet", "containment": false },
+                { "name": "presentations", "type": "Presentation", "upperBound": -1 }
+              ]
+            },
+            {
+              "name": "LabelSection",
+              "attributes": [
+                { "name": "path", "type": "String" }
+              ],
+              "references": [
+                { "name": "text", "type": "TextLabel", "containment": false }
+              ]
+            },
+            {
+              "name": "TableSection",
+              "references": [
+                { "name": "columns", "type": "Column", "lowerBound": 1, "upperBound": -1 },
+                { "name": "sort", "type": "SortCriterion", "upperBound": -1 }
+              ]
+            },
+            {
+              "name": "Column",
+              "attributes": [
+                { "name": "path", "type": "String", "lowerBound": 1 },
+                { "name": "width", "type": "Int" },
+                { "name": "align", "type": "Align" },
+                { "name": "format", "type": "String" }
+              ]
+            },
+            {
+              "name": "SortCriterion",
+              "attributes": [
+                { "name": "path", "type": "String", "lowerBound": 1 },
+                { "name": "order", "type": "SortOrder", "defaultValue": "asc" }
+              ]
+            },
+            {
+              "name": "FormSection",
+              "references": [
+                { "name": "columns", "type": "GridColumn", "upperBound": -1 },
+                { "name": "elements", "type": "Element", "upperBound": -1 }
+              ]
+            },
+            {
+              "name": "GridColumn",
+              "attributes": [
+                { "name": "grow", "type": "Float", "defaultValue": "0" }
+              ]
+            },
+            {
+              "name": "Cell",
+              "attributes": [
+                { "name": "span", "type": "Int" },
+                { "name": "newRow", "type": "Boolean", "defaultValue": "false" }
+              ]
+            },
+            {
+              "name": "Element",
+              "abstract": true,
+              "references": [
+                { "name": "cell", "type": "Cell" },
+                { "name": "visible", "type": "Condition" }
+              ]
+            },
+            {
+              "name": "Field",
+              "superClass": "Element",
+              "attributes": [
+                { "name": "path", "type": "String", "lowerBound": 1 }
+              ],
+              "references": [
+                { "name": "widget", "type": "FieldWidget" },
+                { "name": "label", "type": "TextLabel", "containment": false },
+                { "name": "labelCell", "type": "Cell" }
+              ]
+            },
+            {
+              "name": "Group",
+              "superClass": "Element",
+              "references": [
+                { "name": "label", "type": "TextLabel", "containment": false },
+                { "name": "columns", "type": "GridColumn", "upperBound": -1 },
+                { "name": "elements", "type": "Element", "upperBound": -1 }
+              ]
+            },
+            {
+              "name": "Separator",
+              "superClass": "Element"
+            },
+            {
+              "name": "Text",
+              "superClass": "Element",
+              "references": [
+                { "name": "label", "type": "TextLabel", "lowerBound": 1, "containment": false }
+              ]
+            },
+            {
+              "name": "FieldWidget",
+              "abstract": true
+            },
+            {
+              "name": "TextField",
+              "superClass": "FieldWidget"
+            },
+            {
+              "name": "TextArea",
+              "superClass": "FieldWidget",
+              "attributes": [
+                { "name": "rows", "type": "Int", "defaultValue": "4" }
+              ]
+            },
+            {
+              "name": "NumberField",
+              "superClass": "FieldWidget"
+            },
+            {
+              "name": "CheckBox",
+              "superClass": "FieldWidget"
+            },
+            {
+              "name": "ComboBox",
+              "superClass": "FieldWidget"
+            },
+            {
+              "name": "RadioGroup",
+              "superClass": "FieldWidget"
+            },
+            {
+              "name": "DateField",
+              "superClass": "FieldWidget",
+              "attributes": [
+                { "name": "format", "type": "String" }
+              ]
+            },
+            {
+              "name": "DateTimeField",
+              "superClass": "FieldWidget",
+              "attributes": [
+                { "name": "format", "type": "String" }
+              ]
+            },
+            {
+              "name": "TreeSection",
+              "references": [
+                { "name": "children", "type": "TreeChild", "upperBound": -1 }
+              ]
+            },
+            {
+              "name": "TreeChild",
+              "attributes": [
+                { "name": "path", "type": "String", "lowerBound": 1 },
+                { "name": "inline", "type": "Boolean", "defaultValue": "false" }
+              ],
+              "references": [
+                { "name": "when", "type": "Condition" }
+              ]
+            },
+            {
+              "name": "IconSection",
+              "references": [
+                { "name": "default", "type": "Icon", "containment": false },
+                { "name": "rules", "type": "IconRule", "upperBound": -1 },
+                { "name": "decorations", "type": "Decoration", "upperBound": -1 }
+              ]
+            },
+            {
+              "name": "IconRule",
+              "references": [
+                { "name": "when", "type": "Condition", "lowerBound": 1 },
+                { "name": "icon", "type": "Icon", "lowerBound": 1, "containment": false }
+              ]
+            },
+            {
+              "name": "Decoration",
+              "attributes": [
+                { "name": "corner", "type": "Corner", "defaultValue": "bottomRight" }
+              ],
+              "references": [
+                { "name": "when", "type": "Condition", "lowerBound": 1 },
+                { "name": "icon", "type": "Icon", "lowerBound": 1, "containment": false }
+              ]
+            },
+            {
+              "name": "PropertyDescriptor",
+              "attributes": [
+                { "name": "path", "type": "String", "lowerBound": 1 },
+                { "name": "editable", "type": "Boolean" }
+              ],
+              "references": [
+                { "name": "values", "type": "ValueText", "upperBound": -1 },
+                { "name": "chooser", "type": "Chooser", "containment": false }
+              ]
+            },
+            {
+              "name": "ValueText",
+              "attributes": [
+                { "name": "value", "type": "String", "lowerBound": 1 }
+              ],
+              "references": [
+                { "name": "label", "type": "TextLabel", "lowerBound": 1, "containment": false }
+              ]
+            },
+            {
+              "name": "Chooser",
+              "attributes": [
+                { "name": "id", "type": "String", "lowerBound": 1, "identifier": true },
+                { "name": "source", "type": "String", "lowerBound": 1 },
+                { "name": "result", "type": "ChooserResult", "lowerBound": 1 }
+              ],
+              "references": [
+                { "name": "presentations", "type": "PresentationSet", "containment": false },
+                { "name": "selectable", "type": "Selectable", "lowerBound": 1, "upperBound": -1 }
+              ]
+            },
+            {
+              "name": "Selectable",
+              "references": [
+                { "name": "class", "type": "Class", "lowerBound": 1, "containment": false },
+                { "name": "when", "type": "Condition" }
+              ]
+            },
+            {
+              "name": "Window",
+              "attributes": [
+                { "name": "width", "type": "Int", "defaultValue": "1000" },
+                { "name": "height", "type": "Int", "defaultValue": "700" }
+              ],
+              "references": [
+                { "name": "title", "type": "TextLabel", "containment": false },
+                { "name": "menu", "type": "MenuEntry", "upperBound": -1 },
+                { "name": "content", "type": "Content" }
+              ]
+            },
+            {
+              "name": "MenuEntry",
+              "abstract": true
+            },
+            {
+              "name": "Menu",
+              "superClass": "MenuEntry",
+              "references": [
+                { "name": "label", "type": "TextLabel", "lowerBound": 1, "containment": false },
+                { "name": "entries", "type": "MenuEntry", "lowerBound": 1, "upperBound": -1 }
+              ]
+            },
+            {
+              "name": "Item",
+              "superClass": "MenuEntry",
+              "references": [
+                { "name": "action", "type": "Action", "lowerBound": 1, "containment": false }
+              ]
+            },
+            {
+              "name": "MenuSeparator",
+              "superClass": "MenuEntry"
+            },
+            {
+              "name": "Languages",
+              "superClass": "MenuEntry"
+            },
+            {
+              "name": "Content",
+              "abstract": true,
+              "attributes": [
+                { "name": "id", "type": "String", "lowerBound": 1, "identifier": true },
+                { "name": "weight", "type": "Float" }
+              ]
+            },
+            {
+              "name": "View",
+              "superClass": "Content",
+              "references": [
+                { "name": "widget", "type": "Widget", "lowerBound": 1 }
+              ]
+            },
+            {
+              "name": "Split",
+              "superClass": "Content",
+              "attributes": [
+                { "name": "direction", "type": "Direction", "lowerBound": 1 }
+              ],
+              "references": [
+                { "name": "children", "type": "Content", "lowerBound": 1, "upperBound": -1 }
+              ]
+            },
+            {
+              "name": "Widget",
+              "abstract": true
+            },
+            {
+              "name": "Table",
+              "superClass": "Widget",
+              "attributes": [
+                { "name": "document", "type": "String" },
+                { "name": "data", "type": "String", "lowerBound": 1 }
+              ],
+              "references": [
+                { "name": "send", "type": "Channel", "containment": false },
+                { "name": "receive", "type": "Channel", "upperBound": -1, "containment": false },
+                { "name": "toolbar", "type": "MenuEntry", "upperBound": -1 },
+                { "name": "contextMenu", "type": "MenuEntry", "upperBound": -1 },
+                { "name": "presentations", "type": "PresentationSet", "containment": false }
+              ]
+            },
+            {
+              "name": "Empty",
+              "superClass": "Widget"
+            },
+            {
+              "name": "Form",
+              "superClass": "Widget",
+              "attributes": [
+                { "name": "banner", "type": "Boolean", "defaultValue": "true" }
+              ],
+              "references": [
+                { "name": "class", "type": "Class", "containment": false },
+                { "name": "receive", "type": "Channel", "upperBound": -1, "containment": false },
+                { "name": "presentations", "type": "PresentationSet", "containment": false }
+              ]
+            },
+            {
+              "name": "Tree",
+              "superClass": "Widget",
+              "attributes": [
+                { "name": "data", "type": "String", "lowerBound": 1 },
+                { "name": "expandLevels", "type": "Int", "defaultValue": "1" },
+                { "name": "followSelection", "type": "Boolean" }
+              ],
+              "references": [
+                { "name": "send", "type": "Channel", "containment": false },
+                { "name": "receive", "type": "Channel", "upperBound": -1, "containment": false },
+                { "name": "contextMenu", "type": "MenuEntry", "upperBound": -1 },
+                { "name": "presentations", "type": "PresentationSet", "containment": false }
+              ]
+            }
+          ],
+          "enums": [
+            {
+              "name": "SourceFormat",
+              "literals": [{ "name": "json" }]
+            },
+            {
+              "name": "Align",
+              "literals": [{ "name": "left" }, { "name": "center" }, { "name": "right" }]
+            },
+            {
+              "name": "SortOrder",
+              "literals": [{ "name": "asc" }, { "name": "desc" }]
+            },
+            {
+              "name": "Corner",
+              "literals": [{ "name": "topLeft" }, { "name": "topRight" }, { "name": "bottomLeft" }, { "name": "bottomRight" }]
+            },
+            {
+              "name": "ChooserResult",
+              "literals": [{ "name": "Path" }, { "name": "Objects" }]
+            },
+            {
+              "name": "Direction",
+              "literals": [{ "name": "horizontal" }, { "name": "vertical" }]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

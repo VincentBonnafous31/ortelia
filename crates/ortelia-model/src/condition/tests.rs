@@ -20,8 +20,8 @@ use crate::value::Value;
 fn model() -> Model {
     // The directory, made to import the metamodel.
     let annuaire = include_str!("../../../../examples/annuaire/annuaire.model.json").replacen(
-        r#""formatVersion": "0.8","#,
-        r#""formatVersion": "0.8", "imports": [ { "model": "ortelia:metamodel" } ],"#,
+        r#""formatVersion": "0.9","#,
+        r#""formatVersion": "0.9", "imports": [ { "model": "ortelia:metamodel" } ],"#,
         1,
     );
     Model::load_texts("annuaire.model.json", &[("annuaire.model.json", &annuaire)]).expect("model")
@@ -601,7 +601,7 @@ fn instance_of_checked() {
 /// ambiguous.
 #[test]
 fn instance_of_a_qualified_class() {
-    let text = r#"{ "formatVersion": "0.8", "packages": [
+    let text = r#"{ "formatVersion": "0.9", "packages": [
         { "name": "a", "classes": [ { "name": "Racine" }, { "name": "Personne" } ] },
         { "name": "b", "classes": [ { "name": "Personne" } ] } ] }"#;
     let model = Model::load_texts("m.model.json", &[("m.model.json", text)]).expect("model");
@@ -1262,7 +1262,7 @@ fn attribute_in_a_path() {
 /// A `Link` designates its `next` `Node`, which may be a `Leaf`, without `next`.
 #[test]
 fn cycle_through_a_super_class() {
-    let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
+    let text = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
         { "name": "Root", "references": [ { "name": "nodes", "type": "Node", "upperBound": -1 } ] },
         { "name": "Node", "abstract": true, "attributes": [
             { "name": "name", "type": "String", "identifier": true } ] },
@@ -1304,7 +1304,7 @@ fn cycle_through_a_super_class() {
 /// `Unique` compares only attributes of the same type: two enums store their literals by index.
 #[test]
 fn unique_among_attributes_of_other_types() {
-    let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p",
+    let text = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p",
         "enums": [
             { "name": "E1", "literals": [ { "name": "A" } ] },
             { "name": "E2", "literals": [ { "name": "B" } ] } ],

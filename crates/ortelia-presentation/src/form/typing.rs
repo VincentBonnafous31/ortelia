@@ -668,7 +668,7 @@ mod tests {
     /// does not cite `ortelia:metamodel` types nothing.
     #[test]
     fn homonym_class_of_an_application() {
-        let text = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
+        let text = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
             { "name": "Compare", "attributes": [
                 { "name": "path", "type": "String" },
                 { "name": "op", "type": "String" },

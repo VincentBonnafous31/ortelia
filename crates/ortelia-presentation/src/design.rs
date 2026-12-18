@@ -244,7 +244,7 @@ impl AppState {
         system: &[String],
         text_language: crate::texts::TextLanguage,
     ) -> AppState {
-        let mut state = match AppContext::open_design(model) {
+        let state = match AppContext::open_design(model) {
             Ok(context) => {
                 let initial = language::initial(&context.app().languages, current, system);
                 AppState::opened(context, initial)
@@ -256,11 +256,16 @@ impl AppState {
                 AppState::with_open_error(error, text_language)
             }
         };
-        state.is_design = true;
-        if let Some(opened) = &mut state.app {
+        state.into_design()
+    }
+
+    /// The same application, as the one of the window of design.
+    pub(crate) fn into_design(mut self) -> AppState {
+        self.is_design = true;
+        if let Some(opened) = &mut self.app {
             opened.can_toggle_design = true;
         }
-        state
+        self
     }
 
     /// Asks the application of design to close: at once without unsaved changes, else after

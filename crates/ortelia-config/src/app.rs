@@ -12,7 +12,7 @@ use crate::icon::{IconDef, IconSectionDef};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.27";
+pub const APP_FORMAT_VERSION: &str = "0.28";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -557,6 +557,7 @@ pub struct ElementLabelDef {
     #[serde(default)]
     pub class: Option<String>,
     /// Its texts, at most one per language.
+    #[serde(default)]
     pub texts: Vec<LabelText>,
 }
 
@@ -568,6 +569,7 @@ pub struct TextLabelDef {
     /// Its key, without `.` (`annuaire-titre`).
     pub key: String,
     /// Its texts, at most one per language.
+    #[serde(default)]
     pub texts: Vec<LabelText>,
 }
 
@@ -682,6 +684,7 @@ pub struct LabelDef {
 pub struct TreeDef {
     /// The children, in this order: the objects reached by each path. Empty: the objects of the
     /// class are leaves.
+    #[serde(default)]
     pub children: Vec<TreeChildDef>,
 }
 
@@ -780,17 +783,17 @@ pub struct WindowDef {
     /// language. By default, the title is the name of the application, as it is.
     #[serde(default)]
     pub title: Option<String>,
-    /// The initial width, in points (200 to 10000).
+    /// The initial width, in points (200 to 10000). By default, 1000.
     #[serde(default)]
     pub width: Option<u32>,
-    /// The initial height, in points (200 to 10000).
+    /// The initial height, in points (200 to 10000). By default, 700.
     #[serde(default)]
     pub height: Option<u32>,
-    /// The menu bar: menus only, at the first level. By default, the menu « Fichier »
+    /// The menu bar: menus only, at the first level. By default, or empty, the menu « Fichier »
     /// (Enregistrer, Ctrl+S; Quitter) and the menu « Affichage » (Langue), with the texts of
     /// Ortelia.
     #[serde(default)]
-    pub menu: Option<Vec<MenuEntryDef>>,
+    pub menu: Vec<MenuEntryDef>,
     /// What the window shows; without it, the window is empty.
     #[serde(default)]
     pub content: Option<Content>,
@@ -1419,8 +1422,6 @@ pub enum ConfigError {
         span: usize,
         columns: usize,
     },
-    /// The grid of a form or a group declares no column.
-    NoGridColumn { class: String, location: String },
     /// The weight of a column of a grid is not a finite number positive or zero; `index` counts
     /// from 0.
     GrowValue {
@@ -2024,10 +2025,6 @@ impl fmt::Display for ConfigError {
                 f,
                 "presentation of `{class}`: {location}: `span` {span} is out of the grid (1 to \
                  {columns} columns)"
-            ),
-            ConfigError::NoGridColumn { class, location } => write!(
-                f,
-                "presentation of `{class}`: {location}: `columns` needs at least one column"
             ),
             ConfigError::GrowValue {
                 class,

@@ -7,7 +7,7 @@ Décrire les données d'une application par un modèle lu à l'exécution (packa
 ## Requirements
 
 ### Requirement: Lecture des fichiers de modèle
-Le système SHALL lire un modèle depuis un fichier `*.model.json` racine au format 0.8 et les fichiers qu'il importe (voir `model-imports`) : packages, éventuellement imbriqués, contenant des classes, des énumérés et des types de données. Une classe déclare ses attributs (`attributes`), ses références (`references`), de contenance ou non (voir « Références non contenantes »), et ses contraintes (`constraints`, voir `model-constraints`). Un fichier mal formé, ou qui contient une clé inconnue, MUST être refusé avec une erreur qui le dit.
+Le système SHALL lire un modèle depuis un fichier `*.model.json` racine au format 0.9 et les fichiers qu'il importe (voir `model-imports`) : packages, éventuellement imbriqués, contenant des classes, des énumérés et des types de données. Une classe déclare ses attributs (`attributes`), ses références (`references`), de contenance ou non (voir « Références non contenantes »), et ses contraintes (`constraints`, voir `model-constraints`). Un fichier mal formé, ou qui contient une clé inconnue, MUST être refusé avec une erreur qui le dit.
 
 #### Scenario: Modèle de l'annuaire
 - **WHEN** le système lit `examples/annuaire/annuaire.model.json`
@@ -139,11 +139,11 @@ Une erreur de lecture d'un fichier de modèle SHALL citer ce fichier, avec la li
 - **THEN** la compilation échoue avec une erreur qui cite le fichier importé, la classe, l'attribut et le type `Entier`
 
 ### Requirement: Version du format des fichiers de modèle
-La valeur de `formatVersion` d'un fichier de modèle MUST être `0.8`. Une autre version MUST être refusée, avec une erreur qui cite le fichier, la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` d'un fichier de modèle MUST être `0.9`. Une autre version MUST être refusée, avec une erreur qui cite le fichier, la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Version inconnue
-- **WHEN** un fichier de modèle déclare `"formatVersion": "0.7"`
-- **THEN** la lecture échoue avec une erreur qui cite le fichier, `0.7` et `0.8`
+- **WHEN** un fichier de modèle déclare `"formatVersion": "0.8"`
+- **THEN** la lecture échoue avec une erreur qui cite le fichier, `0.8` et `0.9`
 
 ### Requirement: Bornes cohérentes
 La borne inférieure (`lowerBound`) d'un attribut MUST valoir 0 ou 1 : à 1, l'attribut est obligatoire. Pour une référence, la borne inférieure MUST être positive ou nulle, la borne supérieure (`upperBound`) MUST valoir -1 (sans limite) ou au moins 1, et la borne inférieure MUST NOT dépasser une borne supérieure limitée. Sinon, la compilation échoue avec une erreur qui cite la classe, l'attribut ou la référence, et les bornes.
@@ -191,7 +191,7 @@ Le fichier `crates/ortelia-model/builtin/metamodel.model.json` SHALL décrire le
 
 #### Scenario: Compilation du métamodèle
 - **WHEN** le système compile `crates/ortelia-model/builtin/metamodel.model.json`
-- **THEN** la compilation réussit, et le modèle contient les classes `Model`, `Import`, `Package`, `Class`, `Feature`, `Attribute`, `Reference`, `Type`, `DataType`, `Enum`, `EnumLiteral`, `BaseType` et `Constraint`, dont `Feature` et `Type` abstraites, et `BaseType` concrète, qui hérite de `Type`
+- **THEN** la compilation réussit, et le modèle contient les classes `Model`, `Import`, `Package`, `ModelElement`, `Class`, `Feature`, `Attribute`, `Reference`, `Type`, `DataType`, `Enum`, `EnumLiteral`, `BaseType` et `Constraint`, dont `ModelElement`, `Feature` et `Type` abstraites, et `BaseType` concrète, qui hérite de `Type`
 
 #### Scenario: Imports d'un modèle
 - **WHEN** on examine la classe `Model` du métamodèle compilé
@@ -429,3 +429,25 @@ Un fichier de modèle d'une application, autre que le métamodèle intégré, MU
 #### Scenario: Métamodèle édité comme des données
 - **WHEN** l'éditeur de modèles est ouvert sur une copie de `examples` dont la source `modele` lit `metamodel.model.json`
 - **THEN** l'éditeur s'ouvre sans erreur, et l'analyse du modèle édité ne rend aucune erreur de compilation
+
+### Requirement: Classe aux noms qualifiés
+Une classe SHALL pouvoir déclarer `qualified`, un booléen, `false` par défaut, qui vaut aussi pour ses sous-classes : le nom écrit de ses objets garde au moins l'identifiant de leur contenant (voir `qualified-names`). Une sous-classe d'une classe `qualified` MUST NOT pouvoir y revenir : sa propre clé, absente ou à `false`, est sans effet.
+
+#### Scenario: Valeur par défaut
+- **WHEN** le système lit `examples/annuaire/annuaire.model.json`, dont aucune classe ne déclare `qualified`
+- **THEN** aucune classe du modèle compilé n'a des noms qualifiés
+
+#### Scenario: Valeur héritée
+- **WHEN** on compile le métamodèle, dont la classe `Feature` déclare `"qualified": true`
+- **THEN** les classes `Feature`, `Attribute`, `Reference` et `EnumLiteral` ont des noms qualifiés, et la classe `Class` n'en a pas
+
+### Requirement: Éléments de modèle du métamodèle
+Le métamodèle SHALL déclarer la classe abstraite `ModelElement`, d'attribut identifiant `name`, super-classe de `Class`, `Feature` et `EnumLiteral` : les éléments qu'un libellé d'une application désigne. `Package` et `Type` MUST NOT en hériter. `Feature` et `EnumLiteral` SHALL avoir des noms qualifiés.
+
+#### Scenario: Héritage des éléments
+- **WHEN** on examine le métamodèle compilé
+- **THEN** `Class`, `Attribute`, `Reference` et `EnumLiteral` sont des sous-classes de `ModelElement`, et `Package`, `Enum`, `DataType` et `BaseType` n'en sont pas
+
+#### Scenario: Écriture des modèles inchangée
+- **WHEN** `annuaire.model.json` est lu comme des données puis écrit
+- **THEN** ses classes et ses littéraux n'ont pas de clé `_type_`, et `name` y est leur première clé

@@ -69,7 +69,7 @@ fn main_window_is_shown() {
 fn design_of_an_application_without_model() {
     let temp = tempfile::tempdir().unwrap();
     let app = temp.path().join("app.json");
-    let text = r#"{ "formatVersion": "0.27", "id": "essai", "name": "Essai",
+    let text = r#"{ "formatVersion": "0.28", "id": "essai", "name": "Essai",
         "languages": [ { "code": "fr" } ], "window": {} }"#;
     fs::write(&app, text).unwrap();
     let args = [OsStr::new("--design"), app.as_os_str()];

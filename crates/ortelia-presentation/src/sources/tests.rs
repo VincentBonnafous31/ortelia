@@ -507,7 +507,7 @@ fn reload_from_the_menu_of_the_table() {
 /// `data/stations.json`, and `zones`, without file.
 fn network() -> TempDir {
     let model = crate::test_support::example("reseau-meteo/reseau.model.json");
-    let app = r#"{ "formatVersion": "0.27", "id": "test", "name": "Test", "languages": [{ "code": "fr" }],
+    let app = r#"{ "formatVersion": "0.28", "id": "test", "name": "Test", "languages": [{ "code": "fr" }],
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "sources": [
             { "_type_": "File", "id": "stations", "format": "json", "file": "data/stations.json",
@@ -828,7 +828,7 @@ fn new_model_saved_as() {
     let chose = model.class_id("Chose").expect("Chose");
     assert!(!model.class(chose).is_abstract());
     let text: Json = serde_json::from_str(&fs::read_to_string(&file).expect("read")).expect("JSON");
-    assert_eq!(text["formatVersion"], "0.8");
+    assert_eq!(text["formatVersion"], "0.9");
     assert_eq!(text["packages"][0]["name"], "essai");
 }
 

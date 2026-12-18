@@ -60,7 +60,7 @@ L'arbre SHALL envoyer sa sélection sur le canal `selection`, que le formulaire 
 
 #### Scenario: Classe sélectionnée
 - **WHEN** on clique sur le nœud `Classe : Personne`
-- **THEN** le formulaire montre les champs `Nom`, `Abstraite` et `Super-classe`, le champ `Nom` vaut `Personne`, et la liste `Super-classe`, active, est vide
+- **THEN** le formulaire montre les champs `Nom`, `Abstraite`, `Noms qualifiés` et `Super-classe`, le champ `Nom` vaut `Personne`, et la liste `Super-classe`, active, est vide
 
 #### Scenario: Référence sélectionnée
 - **WHEN** on clique sur le nœud `Référence personnes : Personne`
@@ -466,4 +466,4 @@ Les tests des actions de source SHALL disposer d'une application d'essai, l'édi
 
 #### Scenario: Modèle neuf enregistré sous un autre nom
 - **WHEN** dans l'éditeur d'essai, on choisit Nouveau modèle, crée un package `essai` puis une classe `Chose` concrète, nomme les deux, puis Enregistrer sous… dans un dossier temporaire
-- **THEN** le fichier écrit se compile comme modèle, avec le format `0.8`, le package `essai` et la classe `Chose`
+- **THEN** le fichier écrit se compile comme modèle, avec le format `0.9`, le package `essai` et la classe `Chose`

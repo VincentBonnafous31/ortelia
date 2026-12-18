@@ -4,7 +4,7 @@
 use super::Slot;
 use jiff::Timestamp;
 use jiff::civil::Date;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::metamodel::{Model, ModelFile};
@@ -380,7 +380,7 @@ fn walk_up_to_the_root() {
 #[test]
 fn container_reports_every_reference() {
     let text = r#"{
-      "formatVersion": "0.8",
+      "formatVersion": "0.9",
       "packages": [{ "name": "p", "classes": [
         { "name": "Root", "references": [
           { "name": "a", "type": "Node", "upperBound": -1 },
@@ -525,7 +525,7 @@ fn descendants_of_a_station() {
 
 /// A model where a node holds nodes, for deep trees.
 fn tree_model() -> Names {
-    let text = r#"{ "formatVersion": "0.8", "packages": [{ "name": "p", "classes": [
+    let text = r#"{ "formatVersion": "0.9", "packages": [{ "name": "p", "classes": [
         { "name": "Node", "references": [ { "name": "next", "type": "Node" },
                                           { "name": "items", "type": "Node", "upperBound": -1 } ] } ] }] }"#;
     let model = Model::compile(&[ModelFile::parse(text).expect("parse")]).expect("compile");
@@ -777,6 +777,98 @@ fn subtree_without_the_designated_objects() {
     store.delete(a);
     assert!(store.is_alive(string) && store.is_alive(b));
     store.assert_consistent(&[root]);
+}
+
+/// A store whose references `target` may designate a class or a property, of qualified names: the
+/// classes `Personne` of two packages, each with a property `nom`, and a property without
+/// identified container.
+fn qualified_store(second: bool) -> (Store, Names, HashMap<&'static str, ObjectId>) {
+    let model = crate::test_support::compiled(
+        r#""classes": [
+            { "name": "Root", "references": [
+                { "name": "packages", "type": "Package", "upperBound": -1 },
+                { "name": "free", "type": "Property", "upperBound": -1 },
+                { "name": "target", "type": "Element", "containment": false } ] },
+            { "name": "Package", "attributes": [
+                { "name": "name", "type": "String", "identifier": true } ],
+              "references": [ { "name": "classes", "type": "Type", "upperBound": -1 } ] },
+            { "name": "Element", "abstract": true, "attributes": [
+                { "name": "name", "type": "String", "identifier": true } ] },
+            { "name": "Type", "superClass": "Element", "references": [
+                { "name": "properties", "type": "Property", "upperBound": -1 } ] },
+            { "name": "Property", "superClass": "Element", "qualified": true } ]"#,
+    );
+    let n = Names::new(&model);
+    let mut store = Store::new(model);
+    let root = store.create_root(n.class("Root")).expect("root");
+    let mut found = HashMap::from([("root", root)]);
+    let named = |store: &mut Store, parent, reference, class, name| {
+        let obj = add(store, &n, parent, reference, class);
+        let attribute = if class == "Package" {
+            "Package"
+        } else {
+            "Element"
+        };
+        store
+            .set(obj, n.attr(attribute, "name"), Value::Str(name))
+            .expect("name");
+        obj
+    };
+    let packages = if second { 2 } else { 1 };
+    let keys = [
+        ("annuaire", "annuaire.Personne", "annuaire.Personne.nom"),
+        ("rh", "rh.Personne", "rh.Personne.nom"),
+    ];
+    for (package, class, property) in keys.into_iter().take(packages) {
+        let parent = named(&mut store, root, ("Root", "packages"), "Package", package);
+        let parent = named(
+            &mut store,
+            parent,
+            ("Package", "classes"),
+            "Type",
+            "Personne",
+        );
+        found.insert(class, parent);
+        let parent = named(
+            &mut store,
+            parent,
+            ("Type", "properties"),
+            "Property",
+            "nom",
+        );
+        found.insert(property, parent);
+    }
+    let free = named(&mut store, root, ("Root", "free"), "Property", "libre");
+    found.insert("libre", free);
+    (store, n, found)
+}
+
+/// Scenarios "Propriété écrite avec sa classe", "Homonyme d'un nom qualifié" and "Nom court
+/// toujours lu" (`qualified-names`), and an object without identified container.
+#[test]
+fn written_names_of_a_qualified_class() {
+    let written = |second: bool, target: &str| {
+        let (mut store, n, found) = qualified_store(second);
+        let reference = n.reference("Root", "target");
+        store
+            .set_link(found["root"], reference, Some(found[target]))
+            .expect("link");
+        store.link_names(found["root"], reference)[0].to_string()
+    };
+    assert_eq!(written(false, "annuaire.Personne.nom"), "Personne.nom");
+    assert_eq!(written(false, "annuaire.Personne"), "Personne");
+    assert_eq!(written(true, "rh.Personne.nom"), "rh.Personne.nom");
+    assert_eq!(written(true, "rh.Personne"), "rh.Personne");
+    assert_eq!(written(false, "libre"), "libre");
+
+    let (mut store, n, found) = qualified_store(false);
+    let reference = n.reference("Root", "target");
+    store.add_unresolved(found["root"], reference, "nom");
+    assert_eq!(store.resolve_links().left, 0);
+    assert_eq!(
+        store.link(found["root"], reference),
+        Some(LinkRef::Object(found["annuaire.Personne.nom"]))
+    );
 }
 
 /// The links of a fragment move with its objects, their identifiers and texts rewritten.

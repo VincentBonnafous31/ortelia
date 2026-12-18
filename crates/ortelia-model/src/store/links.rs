@@ -35,8 +35,18 @@ pub struct Referrers {
 #[derive(Debug, Clone, Default)]
 pub struct Designations {
     by_class: HashMap<ClassId, NameIndex<'static, ObjectId>>,
-    /// The full name of each object indexed, in segments.
-    names: HashMap<ObjectId, Box<[Box<str>]>>,
+    /// The name of each object indexed.
+    names: HashMap<ObjectId, ObjectName>,
+}
+
+/// The name of an object that a reference may designate.
+#[derive(Debug, Clone)]
+struct ObjectName {
+    /// Its full name, in segments.
+    segments: Box<[Box<str>]>,
+    /// The number of segments its written form keeps at least: 2 for a class with qualified
+    /// names, 1 otherwise.
+    min_segments: usize,
 }
 
 impl Designations {
@@ -57,17 +67,18 @@ impl Designations {
     }
 
     /// The name that a reference of target class `class` writes for `obj`: the shortest suffix
-    /// of its full name that designates it. `None` for an object that such a reference cannot
+    /// of its full name that designates it, which keeps at least the identifier of its container
+    /// for a class with qualified names. `None` for an object that such a reference cannot
     /// designate (no identifier, or not of the class).
     pub fn written(&self, class: ClassId, obj: ObjectId) -> Option<Cow<'_, str>> {
         let index = self.by_class.get(&class)?;
-        let segments = self.names.get(&obj)?;
-        Some(index.written(segments, obj))
+        let name = self.names.get(&obj)?;
+        Some(index.written(&name.segments, obj, name.min_segments))
     }
 
     /// The full name of `obj`, if it is indexed.
     pub fn full_name(&self, obj: ObjectId) -> Option<String> {
-        self.names.get(&obj).map(|segments| join(segments))
+        self.names.get(&obj).map(|name| join(&name.segments))
     }
 
     /// The full names, sorted, of the objects that `name` fits when it is ambiguous for a
@@ -173,9 +184,13 @@ impl Store {
         let mut by_class: HashMap<ClassId, NameIndex<ObjectId>> = HashMap::new();
         self.for_each_designation(|class, segments, obj| {
             by_class.entry(class).or_default().insert(segments, obj);
-            names
-                .entry(obj)
-                .or_insert_with(|| segments.iter().map(|&segment| segment.into()).collect());
+            names.entry(obj).or_insert_with(|| {
+                let qualified = self.model.class(self.entry(obj).class).is_qualified();
+                ObjectName {
+                    segments: segments.iter().map(|&segment| segment.into()).collect(),
+                    min_segments: if qualified { 2 } else { 1 },
+                }
+            });
         });
         Designations {
             by_class: by_class

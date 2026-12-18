@@ -22,7 +22,7 @@ view problemes
     menu ["Nouveau", "  Nouvel import", "  Nouveau package"]
     banner Some("Modèle")
       label Version du format
-      Text("0.8") []
+      Text("0.9") []
   row 2 Package : p
     menu ["Nouveau", "  Nouveau package", "  Nouvelle classe", "  Nouvel énuméré", "  Nouveau type de donnée", "---", "Supprimer"]
     banner Some("Package : p")
@@ -34,6 +34,8 @@ view problemes
       label Nom
       Text("Article") []
       label Abstraite
+      Check(None) []
+      label Noms qualifiés
       Check(None) []
       label Super-classe
       link 
@@ -213,7 +215,7 @@ view problemes
     menu ["New", "  New import", "  New package"]
     banner Some("Model")
       label Format version
-      Text("0.8") []
+      Text("0.9") []
   row 2 Package: p
     menu ["New", "  New package", "  New class", "  New enum", "  New data type", "---", "Delete"]
     banner Some("Package: p")
@@ -225,6 +227,8 @@ view problemes
       label Name
       Text("Article") []
       label Abstract
+      Check(None) []
+      label Qualified names
       Check(None) []
       label Superclass
       link 

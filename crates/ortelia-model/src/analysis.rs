@@ -213,12 +213,18 @@ pub fn analyze_with(store: &Store, links: Option<&ImportLinks>) -> Analysis {
     let builtin_count = imports.models.len();
     let mut files = Vec::with_capacity(builtin_count + documents.len());
     let mut info = Vec::with_capacity(builtin_count + documents.len());
-    for (index, model) in imports.models.iter().enumerate() {
+    for model in &imports.models {
         files.push(model.file().clone());
         info.push(FileInfo {
             name: model.name().to_owned(),
-            builtin: true,
-            scope: Some(vec![index]),
+            metamodel: *model == BuiltinModel::Metamodel,
+            // Itself and the built-in models it imports, as any model file.
+            scope: Some(
+                std::iter::once(*model)
+                    .chain(model.imports())
+                    .filter_map(|seen| imports.models.iter().position(|&m| m == seen))
+                    .collect(),
+            ),
         });
     }
     // Without links, a model of the document sees the models of the document, which may be the
@@ -245,7 +251,7 @@ pub fn analyze_with(store: &Store, links: Option<&ImportLinks>) -> Analysis {
         files.push(file);
         info.push(FileInfo {
             name,
-            builtin: builtin.is_some(),
+            metamodel: builtin == Some(&BuiltinModel::Metamodel),
             scope: Some(scope),
         });
     }
@@ -424,8 +430,8 @@ impl ModelWalk {
 
 /// Where the imports of the models of the document lead.
 struct BuiltinImports {
-    /// The built-in models imported that are not in the document: each one once, in the order
-    /// of their first import.
+    /// The built-in models imported that are not in the document, and those they import: each
+    /// one once, after those it imports.
     models: Vec<BuiltinModel>,
     /// Indexed like the models of the document: the indices in `models` of those it imports.
     of_document: Vec<Vec<usize>>,
@@ -486,19 +492,25 @@ impl BuiltinImports {
                     add(object, feature(object), ProblemKind::Compile(error));
                     continue;
                 };
-                let index = match imports.models.iter().position(|&m| m == model) {
-                    Some(index) => index,
-                    None => {
-                        imports.models.push(model);
-                        imports.models.len() - 1
-                    }
-                };
-                seen.push(index);
+                seen.push(imports.add_builtin(model));
             }
             imports.of_document.push(seen);
             imports.documents_of.push(designated);
         }
         imports
+    }
+
+    /// The index of `model` in `models`, added after the built-in models it imports if it is
+    /// not there yet.
+    fn add_builtin(&mut self, model: BuiltinModel) -> usize {
+        if let Some(index) = self.models.iter().position(|&m| m == model) {
+            return index;
+        }
+        for imported in model.imports() {
+            self.add_builtin(imported);
+        }
+        self.models.push(model);
+        self.models.len() - 1
     }
 }
 
@@ -718,6 +730,7 @@ impl<'s> Reader<'s> {
             name,
             super_class: self.link(class, "superClass"),
             is_abstract: self.boolean(class, "abstract").unwrap_or(false),
+            qualified: self.boolean(class, "qualified").unwrap_or(false),
             attributes,
             references,
             constraints,

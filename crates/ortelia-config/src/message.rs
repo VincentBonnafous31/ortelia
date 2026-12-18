@@ -395,9 +395,6 @@ impl ToUserMessage for ConfigError {
                 .text("location", location)
                 .count("span", *span)
                 .count("columns", *columns),
-            ConfigError::NoGridColumn { class, location } => m("config-no-grid-column")
-                .text("class", class)
-                .text("location", location),
             ConfigError::GrowValue {
                 class,
                 location,
@@ -926,10 +923,6 @@ pub fn samples() -> Vec<UserMessage> {
             location: location.clone(),
             span: 3,
             columns: 2,
-        },
-        ConfigError::NoGridColumn {
-            class: class.clone(),
-            location: location.clone(),
         },
         ConfigError::GrowValue {
             class: class.clone(),

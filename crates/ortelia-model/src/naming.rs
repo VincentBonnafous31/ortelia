@@ -8,7 +8,8 @@
 //!   element whose full name ends with `.` and this name (`Personne`, `rh.Personne`). A name that
 //!   fits several elements is **ambiguous**: it designates none of them.
 //! - The **written form** of an element is the shortest suffix of its full name, taken at a
-//!   boundary between segments, that resolves to it.
+//!   boundary between segments, that resolves to it; for an object of a class with qualified
+//!   names (`qualified` in its model), it keeps at least two segments (`Personne.nom`).
 //!
 //! Suffixes are taken between segments, never inside one: an identifier that holds a `.` is a
 //! single segment.
@@ -174,20 +175,25 @@ impl<'a, T: Copy + PartialEq> NameIndex<'a, T> {
         matches!(self.resolve(name), Resolved::One(found) if found == value)
     }
 
-    /// The written form of `value`, of full name `segments`: the shortest suffix that designates
-    /// it. A value whose full name is taken twice has no such suffix: its full name, then.
-    pub fn written<'s, S: AsRef<str>>(&self, segments: &'s [S], value: T) -> Cow<'s, str> {
-        let Some(last) = segments.len().checked_sub(1) else {
-            return Cow::Borrowed("");
-        };
-        let simple = segments[last].as_ref();
-        if self.designates(simple, value) || last == 0 {
-            return Cow::Borrowed(simple);
-        }
-        for start in (0..last).rev() {
-            let suffix = join(&segments[start..]);
-            if self.designates(&suffix, value) || start == 0 {
-                return Cow::Owned(suffix);
+    /// The written form of `value`, of full name `segments`: the shortest suffix of at least
+    /// `min_segments` segments (the whole full name if it has fewer) that designates it. A value
+    /// whose full name is taken twice has no such suffix: its full name, then.
+    pub fn written<'s, S: AsRef<str>>(
+        &self,
+        segments: &'s [S],
+        value: T,
+        min_segments: usize,
+    ) -> Cow<'s, str> {
+        // The first suffix tried starts here, the next ones before it, down to the full name.
+        let shortest = segments.len().saturating_sub(min_segments.max(1));
+        for start in (0..=shortest).rev() {
+            let suffix = match &segments[start..] {
+                [] => Cow::Borrowed(""),
+                [simple] => Cow::Borrowed(simple.as_ref()),
+                several => Cow::Owned(join(several)),
+            };
+            if start == 0 || self.designates(&suffix, value) {
+                return suffix;
             }
         }
         unreachable!("the full name is the last suffix tried")
@@ -273,9 +279,9 @@ mod tests {
     #[test]
     fn the_written_form_is_the_shortest_suffix_that_designates() {
         let alone = index(&[&["annuaire", "Personne"]]);
-        assert_eq!(alone.written(&["annuaire", "Personne"], 0), "Personne");
+        assert_eq!(alone.written(&["annuaire", "Personne"], 0, 1), "Personne");
         assert!(matches!(
-            alone.written(&["annuaire", "Personne"], 0),
+            alone.written(&["annuaire", "Personne"], 0, 1),
             Cow::Borrowed(_)
         ));
 
@@ -285,15 +291,36 @@ mod tests {
             &["autre", "rh", "Personne"],
         ];
         let homonyms = index(&segments);
-        assert_eq!(homonyms.written(segments[0], 0), "annuaire.Personne");
-        assert_eq!(homonyms.written(segments[1], 1), "societe.rh.Personne");
-        assert_eq!(homonyms.written(segments[2], 2), "autre.rh.Personne");
+        assert_eq!(homonyms.written(segments[0], 0, 1), "annuaire.Personne");
+        assert_eq!(homonyms.written(segments[1], 1, 1), "societe.rh.Personne");
+        assert_eq!(homonyms.written(segments[2], 2, 1), "autre.rh.Personne");
 
         // A duplicate keeps its full name.
         let duplicate = index(&[&["a", "X"], &["a", "X"]]);
-        assert_eq!(duplicate.written(&["a", "X"], 0), "a.X");
+        assert_eq!(duplicate.written(&["a", "X"], 0, 1), "a.X");
         let duplicate = index(&[&["X"], &["X"]]);
-        assert_eq!(duplicate.written(&["X"], 1), "X");
+        assert_eq!(duplicate.written(&["X"], 1, 1), "X");
+    }
+
+    #[test]
+    fn a_written_form_keeps_its_minimal_number_of_segments() {
+        let segments: [&[&str]; 4] = [
+            &["annuaire", "Personne", "nom"],
+            &["annuaire", "Personne"],
+            &["Seul"],
+            &["annuaire", "Personne", "prenom"],
+        ];
+        let alone = index(&segments);
+        assert_eq!(alone.written(segments[0], 0, 2), "Personne.nom");
+        assert_eq!(alone.written(segments[1], 1, 1), "Personne");
+        // A name of fewer segments is written whole.
+        assert_eq!(alone.written(segments[2], 2, 2), "Seul");
+        // The short name still designates.
+        assert_eq!(alone.resolve("nom"), Resolved::One(0));
+
+        let segments: [&[&str]; 2] = [&["annuaire", "Personne", "nom"], &["rh", "Personne", "nom"]];
+        let homonyms = index(&segments);
+        assert_eq!(homonyms.written(segments[1], 1, 2), "rh.Personne.nom");
     }
 
     #[test]
@@ -301,7 +328,7 @@ mod tests {
         let index = index(&[&["v", "1.2"]]);
         assert_eq!(index.resolve("1.2"), Resolved::One(0));
         assert_eq!(index.resolve("2"), Resolved::None);
-        assert_eq!(index.written(&["v", "1.2"], 0), "1.2");
+        assert_eq!(index.written(&["v", "1.2"], 0, 1), "1.2");
     }
 
     #[test]

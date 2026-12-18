@@ -366,6 +366,23 @@ fn answers_out_of_place() {
 
 // --- Menu « Fichier » ---
 
+/// Scenario "Barre déclarée vide" (`menus`): the same menus as without `window.menu`.
+#[test]
+fn empty_menu_bar_is_the_default_one() {
+    let mut app: serde_json::Value =
+        serde_json::from_str(&example("annuaire/app.json")).expect("JSON");
+    let bar = |app: &serde_json::Value| {
+        let dir = directory_with(&app.to_string(), &example("annuaire/personnes.json"));
+        let state = open_dir(&dir);
+        assert!(state.warnings.is_empty(), "{:?}", state.warnings);
+        outline(&state.menu_bar().expect("menu"))
+    };
+    let default = bar(&app);
+    assert!(default[0].starts_with("Fichier"), "{default:?}");
+    app["window"]["menu"] = serde_json::json!([]);
+    assert_eq!(bar(&app), default);
+}
+
 /// Scenarios "Menu de l'annuaire" (`data-saving`), "Barre de l'annuaire", "Enregistrer grisé"
 /// and "Enregistrer actif" (`menus`): the default menu bar, its entry Enregistrer enabled once
 /// modified.

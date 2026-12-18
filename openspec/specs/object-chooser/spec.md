@@ -29,7 +29,7 @@ Les enfants d'une ligne SHALL suivre l'arbre (`tree`) de la classe de son objet 
 
 #### Scenario: Propriétés d'une classe
 - **WHEN** l'arbre de `Class` du jeu du sélecteur déclare les enfants `attributes` puis `references`, et que la boîte montre la classe `Class` du métamodèle
-- **THEN** les enfants de la racine sont ses attributs `name` et `abstract`, puis ses références `superClass`, `attributes`, `references` et `constraints`
+- **THEN** les enfants de la racine sont ses attributs `name`, `abstract` et `qualified`, puis ses références `superClass`, `attributes`, `references` et `constraints`
 
 #### Scenario: Cible d'une référence non contenante
 - **WHEN** l'arbre de `Reference` du jeu déclare l'enfant `{ "path": "type" }`, et que la boîte montre la référence `superClass` de `Class`

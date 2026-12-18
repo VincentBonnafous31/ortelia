@@ -98,7 +98,6 @@ config-span-out-of-grid = presentation of `{ $class }`: { $location }: `span` { 
         [one] column
        *[other] columns
     })
-config-no-grid-column = presentation of `{ $class }`: { $location }: `columns` needs at least one column
 config-grow-value = presentation of `{ $class }`: { $location }: `grow` of column { $number } of `columns` is not a number positive or zero
 config-text-area-rows = presentation of `{ $class }`: { $location }: `rows` { $rows } is out of range ({ $min } to { $max })
 config-field-pattern = presentation of `{ $class }`: { $location }: field `{ $path }`: invalid format `{ $pattern }`: { $error }

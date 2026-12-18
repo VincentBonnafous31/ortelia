@@ -157,8 +157,8 @@ Un import auquel la correspondance donne une erreur de chargement SHALL avoir un
 - **THEN** l'import a un problème d'erreur sur `model`, dont le message dit que le fichier est introuvable, et le champ `Modèle` de son formulaire est encadré
 
 #### Scenario: Fichier importé d'une autre version
-- **WHEN** le modèle édité importe `ancien.model.json`, au format `0.7`
-- **THEN** l'import a un problème d'erreur sur `model`, qui cite `0.7` et `0.8`
+- **WHEN** le modèle édité importe `ancien.model.json`, au format `0.8`
+- **THEN** l'import a un problème d'erreur sur `model`, qui cite `0.8` et `0.9`
 
 ### Requirement: Modèle intégré chargé comme donnée
 Un modèle du document qu'une source `ModelImports` a lu depuis un nom réservé SHALL être compilé comme modèle intégré : son package `ortelia` est permis, et le modèle intégré de même nom MUST NOT être compilé une seconde fois. Ses problèmes de compilation et de validation sont signalés comme ceux des autres modèles du document.

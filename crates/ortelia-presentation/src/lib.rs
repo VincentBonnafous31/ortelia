@@ -1967,6 +1967,8 @@ mod analysis_tests;
 #[cfg(test)]
 mod condition_tests;
 #[cfg(test)]
+mod config_editor_tests;
+#[cfg(test)]
 mod content_tests;
 #[cfg(test)]
 mod empty_tests;

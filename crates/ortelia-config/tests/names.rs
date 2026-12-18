@@ -5,7 +5,7 @@
 use ortelia_config::{AppFile, CheckedApp, ConfigError};
 use ortelia_model::metamodel::{Model, ModelFile};
 
-const MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [
+const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [
     { "name": "annuaire", "classes": [
         { "name": "Racine", "references": [
             { "name": "personnes", "type": "annuaire.Personne", "upperBound": -1 },
@@ -22,7 +22,7 @@ fn model() -> Model {
 /// An application of [`MODEL`] with the given presentations.
 fn app(presentations: &str) -> AppFile {
     let text = format!(
-        r#"{{ "formatVersion": "0.27", "id": "a", "name": "A", "languages": [{{ "code": "fr" }}],
+        r#"{{ "formatVersion": "0.28", "id": "a", "name": "A", "languages": [{{ "code": "fr" }}],
              "model": {{ "file": "m.model.json", "root": "Racine" }},
              "sources": [
                {{ "_type_": "File", "id": "s", "format": "json", "file": "s.json", "target": "/" }} ],

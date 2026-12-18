@@ -162,8 +162,11 @@ mod tests {
             required.sort();
             required
         };
-        assert_eq!(required(element), ["_type_", "element", "texts"]);
-        assert_eq!(required(text), ["_type_", "key", "texts"]);
+        assert_eq!(required(element), ["_type_", "element"]);
+        assert_eq!(required(text), ["_type_", "key"]);
+        for label in [element, text] {
+            assert_eq!(label["properties"]["texts"]["type"], "array");
+        }
         assert_eq!(required(&definitions["LabelText"]), ["lang", "text"]);
     }
 
@@ -627,7 +630,7 @@ mod tests {
         }
         let tree = &definitions["TreeDef"];
         assert_eq!(keys(tree), ["children"]);
-        assert_eq!(tree["required"], serde_json::json!(["children"]));
+        assert_eq!(tree.get("required"), None);
         assert_eq!(
             tree["properties"]["children"]["items"]["$ref"],
             "#/definitions/TreeChildDef"
@@ -932,6 +935,16 @@ mod tests {
         assert_eq!(keys(import), ["model"]);
         assert_eq!(import["required"], serde_json::json!(["model"]));
         assert_eq!(import["additionalProperties"], false);
+    }
+
+    /// Scenario "Clé `qualified`": an optional boolean of a class, `false` by default.
+    #[test]
+    fn qualified_of_a_class() {
+        let model = schema("model.schema.json");
+        let class = &model["definitions"]["ClassDef"];
+        assert_eq!(class["properties"]["qualified"]["type"], "boolean");
+        assert_eq!(class["properties"]["qualified"]["default"], false);
+        assert_eq!(class["required"], serde_json::json!(["name"]));
     }
 
     /// Scenario "Clé `containment`": an optional boolean of a reference; no `refersTo` key for

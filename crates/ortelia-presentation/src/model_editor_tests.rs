@@ -11,7 +11,7 @@ use tempfile::TempDir;
 use super::*;
 use crate::chooser::tests as chooser_tests;
 use crate::test_support::{entry_intent, examples, form, layout, outline, shown_labels};
-use crate::tree::tests::{labels, row, toggle, tree, tree_intent};
+use crate::tree::tests::{labels, row, select_row, toggle, tree, tree_intent};
 
 const TREE: &str = "arbre";
 pub(crate) const FORM: &str = "proprietes";
@@ -61,14 +61,7 @@ pub(crate) fn unfold(state: &mut AppState, label: &str) {
 /// Clicks on the node `label` of the tree: the form shows its object.
 pub(crate) fn select(state: &mut AppState, label: &str) {
     let row = row(state, label);
-    tree_intent(
-        state,
-        TreeIntent::ClickRow {
-            row,
-            toggle: false,
-            range: false,
-        },
-    );
+    select_row(state, row);
 }
 
 /// The labels of the fields of the form, groups excluded (the deduced forms have none), each
@@ -104,7 +97,7 @@ fn field_labels(state: &AppState) -> Vec<String> {
 
 /// The text of the field of the reference of label `label`: the identifier of its target in
 /// the document.
-fn link_value(state: &AppState, label: &str) -> String {
+pub(crate) fn link_value(state: &AppState, label: &str) -> String {
     let shown = form(state, FORM);
     let grid = shown.form().expect("a form");
     grid.cells
@@ -137,7 +130,7 @@ fn list_value(state: &AppState, label: &str) -> LinkEntry {
 }
 
 /// The texts of the entries of the list of the reference of label `label`, open.
-fn list_entries(state: &AppState, label: &str) -> Vec<String> {
+pub(crate) fn list_entries(state: &AppState, label: &str) -> Vec<String> {
     form(state, FORM)
         .link_candidates(link_cell(state, label))
         .into_iter()
@@ -361,7 +354,10 @@ fn labels_in_english() {
 fn class_selected() {
     let mut state = open_editor();
     select(&mut state, "Classe : Personne");
-    assert_eq!(field_labels(&state), ["Nom", "Abstraite", "Super-classe"]);
+    assert_eq!(
+        field_labels(&state),
+        ["Nom", "Abstraite", "Noms qualifiés", "Super-classe"]
+    );
     assert_eq!(value(&state, "Nom"), text("Personne"));
     // A reference field is a list, active and empty.
     let cell = link_cell(&state, "Super-classe");
@@ -382,7 +378,10 @@ fn class_of_the_metamodel() {
     let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
     assert!(state.warnings.is_empty(), "{:?}", state.warnings);
     select(&mut state, "Classe : Attribute");
-    assert_eq!(field_labels(&state), ["Nom", "Abstraite", "Super-classe"]);
+    assert_eq!(
+        field_labels(&state),
+        ["Nom", "Abstraite", "Noms qualifiés", "Super-classe"]
+    );
     assert_eq!(link_value(&state, "Super-classe"), "Feature");
     unfold(&mut state, "Classe : Attribute");
     select(&mut state, "Attribut defaultValue : String");
@@ -596,7 +595,7 @@ fn root_selected() {
     select(&mut state, "Modèle");
     let shown = form(&state, FORM);
     assert!(shown.editable());
-    assert_eq!(value(&state, "Version du format"), text("0.8"));
+    assert_eq!(value(&state, "Version du format"), text("0.9"));
     assert!(!shown.field_editable(field(&state, "Version du format")));
 }
 

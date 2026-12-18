@@ -671,9 +671,7 @@ impl AppFile {
         cited.extend(self.actions.iter().filter_map(ActionDef::label));
         cited.extend(self.sources.iter().filter_map(SourceDef::label));
         // The labels of the menus: of the menu bar, and of the toolbars and context menus.
-        if let Some(menu) = &self.window.menu {
-            cited.extend(MenuEntryDef::label_keys(menu));
-        }
+        cited.extend(MenuEntryDef::label_keys(&self.window.menu));
         for view in self.views() {
             cited.extend(MenuEntryDef::label_keys(view.widget.toolbar()));
             cited.extend(MenuEntryDef::label_keys(view.widget.context_menu()));
@@ -756,7 +754,7 @@ impl AppFile {
         if let Some(window) = &window {
             check_window_trees(window, &set_defs, &sets, model, &mut errors);
         }
-        check_window_shortcuts(&actions, self.window.menu.is_none(), &mut errors);
+        check_window_shortcuts(&actions, self.window.menu.is_empty(), &mut errors);
         channel_warnings(&channels, &mut warnings);
 
         // What has no value because of an error was reported: the errors are not empty then.
@@ -1137,10 +1135,9 @@ fn check_window(
             errors.push(ConfigError::WindowSize { key, value });
         }
     }
-    let menu = window
-        .menu
-        .as_ref()
-        .map(|entries| check_entries(MenuPlace::MenuBar, entries, true, scope, errors));
+    // An empty list is an absent one: the default menu bar.
+    let menu = (!window.menu.is_empty())
+        .then(|| check_entries(MenuPlace::MenuBar, &window.menu, true, scope, errors));
     let mut seen = Seen {
         ids: Vec::new(),
         channels,

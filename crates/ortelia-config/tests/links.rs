@@ -14,7 +14,7 @@ use ortelia_model::metamodel::{Model, ModelFile};
 use ortelia_model::validation::Feature;
 use serde_json::{Value, json};
 
-const MODEL: &str = r#"{ "formatVersion": "0.8", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
     { "name": "Package", "references": [
         { "name": "classes", "type": "Class", "upperBound": -1 } ] },
     { "name": "Class",
@@ -37,7 +37,7 @@ fn model() -> Arc<Model> {
 /// An application of root `Package`, with a source of the classes, a table of the classes, and
 /// the labels of the template `libelle-attribut`.
 fn app() -> Value {
-    json!({ "formatVersion": "0.27", "id": "m", "name": "M", "languages": [{ "code": "fr" }],
+    json!({ "formatVersion": "0.28", "id": "m", "name": "M", "languages": [{ "code": "fr" }],
         "labels": [ { "_type_": "TextLabel", "key": "libelle-attribut", "texts": [
             { "lang": "fr", "text": "Attribut {name} : {type}" } ] } ],
         "model": { "file": "m.model.json", "root": "Package" },
