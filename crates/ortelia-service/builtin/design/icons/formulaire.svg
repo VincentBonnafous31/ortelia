@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- A form: fields beside their labels. Drawn for Ortelia. -->
+  <rect x="1.5" y="1.5" width="13" height="13" rx="1" fill="#f3f0fa" stroke="#4b2d82"/>
+  <path d="M3.5 5h2.5M3.5 8h2.5M3.5 11h2.5" stroke="#4b2d82" stroke-linecap="round"/>
+  <path d="M7.5 4h5v2h-5zM7.5 7h5v2h-5zM7.5 10h5v2h-5z" fill="#b59ce0"/>
+</svg>

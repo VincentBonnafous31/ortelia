@@ -190,6 +190,10 @@ pub enum Message<'a> {
     /// The dialogs of data about to be written that follow a model not saved.
     SaveData,
     SaveDataText,
+    /// The dialog of a configuration edited that would prevent the opening.
+    InvalidConfiguration,
+    InvalidConfigurationText,
+    SaveAnyway,
     ModelToFix,
     FormFirst,
     /// The name of the filter of the file chooser for the format `json`.
@@ -363,6 +367,9 @@ impl Message<'_> {
             Message::SaveModelOnly => "button-save-model-only",
             Message::SaveData => "dialog-save-data",
             Message::SaveDataText => "dialog-save-data-text",
+            Message::InvalidConfiguration => "dialog-invalid-configuration",
+            Message::InvalidConfigurationText => "dialog-invalid-configuration-text",
+            Message::SaveAnyway => "button-save-anyway",
             Message::ModelToFix => "dialog-save-data-model-to-fix",
             Message::FormFirst => "dialog-save-data-form-first",
             Message::JsonFiles => "filter-json-files",
@@ -528,6 +535,9 @@ impl Message<'_> {
             | Message::SaveModelOnly
             | Message::SaveData
             | Message::SaveDataText
+            | Message::InvalidConfiguration
+            | Message::InvalidConfigurationText
+            | Message::SaveAnyway
             | Message::ModelToFix
             | Message::FormFirst
             | Message::JsonFiles

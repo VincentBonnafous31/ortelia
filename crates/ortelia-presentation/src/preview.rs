@@ -29,6 +29,7 @@ use ortelia_model::message::ToUserMessage;
 use ortelia_model::metamodel::file::ModelFile;
 use ortelia_model::store::ObjectId;
 use ortelia_service::app::{AppContext, Rebuilt, SourceStatus};
+use ortelia_service::builtin::DESIGN_MODEL_SOURCE;
 
 use crate::language::Initial;
 use crate::layout::{ViewContent, WindowLayout};
@@ -175,11 +176,24 @@ fn same_files(a: &ModelFiles, b: &ModelFiles) -> bool {
     Arc::ptr_eq(a, b) || a == b
 }
 
-/// The revisions of the editor when its model was last read, and last written: those of its only
-/// source that can be written. 0 if it could not be read.
+/// The index of the source of the editor that holds the model edited.
+fn model_source(editor: &OpenedApp) -> Option<usize> {
+    let mut sources = editor.context.sources().iter();
+    sources.position(|source| source.id == DESIGN_MODEL_SOURCE)
+}
+
+impl OpenedApp {
+    /// `true` if the model edited has unsaved changes; the configuration does not count.
+    pub(crate) fn is_model_modified(&self) -> bool {
+        model_source(self).is_some_and(|index| self.modified[index])
+    }
+}
+
+/// The revisions of the editor when its model was last read, and last written. 0 if it could not
+/// be read.
 fn model_times(editor: &OpenedApp) -> (u64, u64) {
-    (editor.context.sources().iter())
-        .find(|source| !source.read_only)
+    model_source(editor)
+        .map(|index| &editor.context.sources()[index])
         .map_or((0, 0), |source| match source.status {
             SourceStatus::Loaded {
                 integrated_at,
@@ -503,7 +517,7 @@ impl AppState {
         else {
             return false;
         };
-        editor.is_modified()
+        editor.is_model_modified()
             && self.stale.is_none()
             && !self.dialog_shown()
             && preview.tried == Some(editor.context.document().revision())

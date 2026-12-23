@@ -23,6 +23,9 @@ pub(crate) fn draw_dialog(ctx: &egui::Context, dialog: &DialogViewModel<'_>) -> 
                 if let Some(more) = &dialog.more {
                     ui.label(more);
                 }
+                if let Some(warning) = dialog.warning {
+                    ui.label(warning);
+                }
             });
         ui.separator();
         // Right to left: the last button first, so that they read from left to right.

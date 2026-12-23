@@ -19,6 +19,10 @@ pub const DESIGN_PREFIX: &str = "ortelia:design/";
 /// The source of the application of design that holds the model edited.
 pub const DESIGN_MODEL_SOURCE: &str = "modele";
 
+/// The source of the application of design that holds the configuration edited, the `app.json` of
+/// an application.
+pub const DESIGN_APP_SOURCE: &str = "application";
+
 /// The `app.json` of the application of design.
 pub fn design_app() -> PathBuf {
     PathBuf::from(format!("{DESIGN_PREFIX}app.json"))
@@ -58,6 +62,25 @@ const DESIGN_FILES: &[(&str, &[u8])] = &[
     file!("icons/types-de-base.svg"),
     file!("icons/un.svg"),
     file!("icons/un-ou-plus.svg"),
+    file!("icons/application.svg"),
+    file!("icons/langue.svg"),
+    file!("icons/icone.svg"),
+    file!("icons/source.svg"),
+    file!("icons/canal.svg"),
+    file!("icons/action.svg"),
+    file!("icons/presentation.svg"),
+    file!("icons/jeu.svg"),
+    file!("icons/table.svg"),
+    file!("icons/formulaire.svg"),
+    file!("icons/arbre.svg"),
+    file!("icons/selecteur.svg"),
+    file!("icons/fenetre.svg"),
+    file!("icons/vue.svg"),
+    file!("icons/split.svg"),
+    file!("icons/libelle.svg"),
+    file!("icons/champ.svg"),
+    file!("icons/groupe.svg"),
+    file!("icons/separateur.svg"),
 ];
 
 /// The files of the application of design: their name in `ortelia:design/` and their bytes.

@@ -118,6 +118,10 @@ pub enum ProblemKind {
     /// An import of a model of the document whose model could not be loaded (see
     /// [`crate::analysis::ImportLinks`]), on the feature `model` of the import.
     Import(ModelLoadErrorKind),
+    /// An error or a warning of the check of a configuration held by the document, given by the
+    /// layers above, which know `app.json`: its message, with no value of the data of an
+    /// application.
+    Configuration(UserMessage),
 }
 
 impl Problem {
@@ -144,7 +148,8 @@ impl Problem {
             | ProblemKind::Unresolved { .. }
             | ProblemKind::AmbiguousReference { .. }
             | ProblemKind::Compile(_)
-            | ProblemKind::Import(_) => true,
+            | ProblemKind::Import(_)
+            | ProblemKind::Configuration(_) => true,
             ProblemKind::Constraint { global, .. } => global,
             _ => false,
         }
@@ -182,6 +187,7 @@ impl fmt::Display for Problem {
             ),
             ProblemKind::Constraint { name, .. } => write!(f, "constraint `{name}` not satisfied"),
             ProblemKind::Compile(error) => write!(f, "model: {error}"),
+            ProblemKind::Configuration(message) => write!(f, "configuration: {}", message.id),
             // The file and the error of a model file: never a value of the data.
             ProblemKind::Import(kind) => write!(
                 f,
@@ -236,6 +242,7 @@ impl ToUserMessage for Problem {
             }
             ProblemKind::Compile(error) => error.user_message(),
             ProblemKind::Import(kind) => kind.user_message(),
+            ProblemKind::Configuration(message) => message.clone(),
         }
     }
 }
@@ -285,7 +292,8 @@ pub fn validate(store: &Store) -> Vec<Problem> {
 }
 
 /// Validates the whole document as [`validate`] does, and adds the problems of the compilation
-/// of its models (`compiled`, by object, see [`crate::analysis`]): after the problems of each
+/// of its models (`compiled`, by object, see [`crate::analysis`]) and those of the check of a
+/// configuration ([`ProblemKind::Configuration`]): after the problems of each
 /// object, those whose feature none of its errors is about. The validation prevails: a field is
 /// never framed twice for the same fault. A warning or an information does not mask an error of
 /// the compilation: the field would then show a lesser severity than the fault, which refuses

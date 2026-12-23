@@ -139,6 +139,14 @@ Contenu de l'incrément :
 
 ## Incrément 19 — Éditeur de la configuration et aperçu
 
+En quatre changements (découpage du 2026-12-23) :
+
+- `configuration-design` (terminé et archivé) : `app.json` édité dans la fenêtre de design, erreurs situées, enregistrement ; format 0.29 (contenu en table).
+- `apercu-configuration` : la fenêtre principale suit la configuration éditée.
+- `chemins-configuration` : les chemins se choisissent dans les boîtes.
+- `nouvelle-application` : départ de rien, ajout et retrait d'un modèle, réparation d'une application qui ne s'ouvre pas.
+
+
 - **Départ de rien** (`nouvelle-application`, reporté de l'incrément 17) : `ortelia <dossier>` sur un dossier sans `app.json` ouvre une fenêtre vide, avec la barre de menus par défaut, sans erreur et sans rien écrire. « Mode design » y ouvre la fenêtre de design sur une application vide, sans modèle ; on y crée le modèle, la classe racine, les sources et les vues, chaque modification appliquée se voyant dans la fenêtre. Enregistrer écrit `app.json` et les modèles dans le dossier. Un dossier qui n'existe pas reste une erreur.
 - **Application qui ne s'ouvre pas** : la fenêtre de design s'ouvre quand même, pour réparer la configuration ou le modèle. Aujourd'hui, une classe racine renommée et enregistrée empêche l'ouverture, et `--design` est alors sans effet.
 - **Espace de travail de design** : l'application (`app.json`), sa liste de modèles et les types de base, dans un seul arbre (modèles, langues, libellés, icônes, sources, canaux, actions, présentations, fenêtre). `app.json` devient une source de l'application de design, écrite par Enregistrer : c'est le premier fichier de configuration qu'Ortelia écrit.
@@ -146,7 +154,7 @@ Contenu de l'incrément :
 - **Ajout et retrait d'un modèle** (nouveau fichier ou fichier existant) : un import du modèle racine ajouté ou retiré.
 - **Présentations, icônes et formulaires** de l'application de design pour les classes de `app.model.json`. Les erreurs de la configuration (vérification contre le modèle) sont situées sur les objets et les champs.
 - **Aperçu** : à chaque modification validée, la configuration est recompilée par l'aller-retour JSON et vérifiée ; l'application se reconstruit, ses données gardées. Une configuration en erreur garde le dernier aperçu valide.
-- À trancher : ce que la reconstruction garde de l'aperçu (sélection, tri, parts des splits) ; l'état de session de l'application construite pendant le design.
+- Tranché : la reconstruction garde la sélection, le tri et les parts des splits d'une vue tant que son identifiant et son widget restent ; l'état de session est écrit à la fermeture, ce qui ne correspond plus à la configuration enregistrée étant ignoré ; un attribut renommé ne met pas à jour les chemins, l'erreur est signalée sur le champ.
 
 **Fini quand** : depuis un dossier vide, on obtient en mode design, sans JSON, une application enregistrée qui montre et modifie des objets d'un modèle créé de zéro ; dans l'annuaire ouvert en mode design, changer dans l'arbre le libellé ou l'ordre d'une colonne, ou le gabarit du libellé d'une personne, se voit dans sa fenêtre dès Appliquer ; Enregistrer écrit `app.json`, qui se rouvre à l'identique.
 

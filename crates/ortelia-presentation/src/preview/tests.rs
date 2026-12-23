@@ -29,7 +29,7 @@ fn plain() -> (TempDir, AppState) {
     };
     let channel = r#""send": "personne", "receive": ["personne"]"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.28", "id": "plain", "name": "Plain", "languages": [{{ "code": "fr" }}],
+        r#"{{ "formatVersion": "0.29", "id": "plain", "name": "Plain", "languages": [{{ "code": "fr" }}],
             "model": {{ "file": "{MODEL}", "root": "Racine" }},
             "sources": [ {{ "_type_": "File", "id": "personnes", "format": "json",
                 "file": "{PERSONS}", "target": "/annuaire/personnes" }} ],
@@ -717,6 +717,8 @@ fn saved_model_not_followed() {
     let (_dir, mut state) = directory();
     rename(&mut state, "Attribute", "prenom", "prenoms");
     state.dispatch(in_design(Intent::Save));
+    // The configuration edited cites `prenom`: the window of design says it first.
+    state.dispatch(in_design(Intent::SaveAnyway));
     assert!(state.design().expect("design").dialog().is_none());
     state.dispatch(Intent::ToggleDesign);
     assert!(state.design().is_none());
@@ -907,4 +909,47 @@ fn entered_again_on_a_file_with_errors() {
     // The elements are known again: a renaming keeps the values.
     rename(&mut state, "Attribute", "notes", "remarques");
     assert_eq!(value(&state, "Dupont", "remarques"), notes);
+}
+
+/// Scenario "Configuration éditée en erreur": the preview follows the models all the same.
+#[test]
+fn configuration_in_error() {
+    let (_dir, mut state) = directory();
+    let design = editor(&mut state);
+    design.prepare();
+    crate::model_editor_tests::create_in(
+        design,
+        "Application : Annuaire des personnes",
+        "nouvelle-presentation",
+    );
+    assert_eq!(design.validation_count(), Some("✖ 1 erreur"));
+    add_attribute(&mut state, Some("surnom"));
+    assert!(has_attribute(&state, "surnom"));
+    assert_eq!(state.preview_stale(), None);
+}
+
+/// The configuration that cannot be written does not hold the data back: the model they follow
+/// is written.
+#[test]
+fn data_saved_without_the_configuration() {
+    let (dir, mut state) = directory();
+    rename(&mut state, "Attribute", "taille", "hauteur");
+    let design = editor(&mut state);
+    let index = (design
+        .app
+        .as_ref()
+        .expect("opened")
+        .context
+        .sources()
+        .iter())
+    .position(|source| source.id == "application")
+    .expect("application");
+    design.app.as_mut().expect("opened").modified[index] = true;
+    // A folder in the place of the file: it cannot be replaced.
+    fs::remove_file(dir.path().join("app.json")).expect("remove");
+    fs::create_dir(dir.path().join("app.json")).expect("folder");
+    assert!(state.save_model());
+    let design = state.design().expect("design");
+    assert_eq!(design.dialog, Some(DialogKind::SaveFailed));
+    assert!(read(&dir, MODEL).contains("hauteur"));
 }

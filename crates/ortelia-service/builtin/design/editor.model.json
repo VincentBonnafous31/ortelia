@@ -3,6 +3,9 @@
   "imports": [
     {
       "model": "ortelia:metamodel"
+    },
+    {
+      "model": "ortelia:app"
     }
   ],
   "packages": [
@@ -13,6 +16,7 @@
           "name": "Workspace",
           "references": [
             { "name": "model", "type": "Model", "lowerBound": 1 },
+            { "name": "application", "type": "Application" },
             { "name": "baseTypes", "type": "BaseTypes", "lowerBound": 1 },
             { "name": "imported", "type": "ImportedModels", "lowerBound": 1 }
           ]

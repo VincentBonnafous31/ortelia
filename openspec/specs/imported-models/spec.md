@@ -11,7 +11,7 @@ Une source `ModelImports` SHALL suivre une source `File` qui lit un modèle d'Or
 
 #### Scenario: Métamodèle importé
 - **WHEN** l'éditeur de modèles est ouvert sur une copie de `examples` dont la source `modele` lit `editor.model.json`
-- **THEN** la branche `/imported/models` contient un seul objet `Model`, lu depuis `ortelia:metamodel`, et les références `Workspace.model` et `BaseTypes.types` du modèle édité désignent les classes `Model` et `BaseType` de cet objet
+- **THEN** la branche `/imported/models` contient deux objets `Model`, lus depuis `ortelia:metamodel` et `ortelia:app`, et les références `Workspace.model` et `BaseTypes.types` du modèle édité désignent les classes `Model` et `BaseType` du premier
 
 #### Scenario: Imports de proche en proche
 - **WHEN** le modèle suivi importe `rh.model.json`, qui importe `commun.model.json`

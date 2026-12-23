@@ -246,8 +246,8 @@ fn opening_in_english() {
 fn source_outside_the_folder_of_the_application() {
     let state = open_editor();
     let context = &state.app.as_ref().expect("app").context;
-    let [source, _] = context.sources() else {
-        panic!("two sources")
+    let [source, ..] = context.sources() else {
+        panic!("sources")
     };
     assert_eq!(source.id, "modele");
     assert_eq!(
@@ -533,7 +533,14 @@ fn base_types_in_read_only_mode() {
         .iter()
         .map(|s| (s.id.as_str(), s.read_only))
         .collect();
-    assert_eq!(read_only, [("modele", false), ("types-de-base", true)]);
+    assert_eq!(
+        read_only,
+        [
+            ("modele", false),
+            ("types-de-base", true),
+            ("application", false)
+        ]
+    );
     assert!(matches!(
         context.sources()[1].status,
         SourceStatus::Loaded { .. }
@@ -1997,6 +2004,7 @@ fn menu_bar_of_the_editor() {
         [
             "Fichier",
             "  Recharger le modèle",
+            "  Recharger la configuration [off]",
             "  ---",
             "  Enregistrer (Ctrl+S) [off]",
             "  ---",
@@ -2022,10 +2030,11 @@ fn menu_bar_in_english() {
     let mut state = open_editor();
     state.dispatch(Intent::SetLanguage("en".to_owned()));
     assert_eq!(
-        outline(&state.menu_bar().expect("menu"))[..9],
+        outline(&state.menu_bar().expect("menu"))[..10],
         [
             "File",
             "  Reload the model",
+            "  Reload the configuration [off]",
             "  ---",
             "  Save (Ctrl+S) [off]",
             "  ---",

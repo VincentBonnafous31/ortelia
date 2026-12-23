@@ -92,7 +92,11 @@ config-window-tree-child = vue `{ $view }` : dans un arbre de la fenêtre, l'enf
 config-unknown-sort-column = présentation de `{ $class }` : le tri nomme `{ $path }`, qui n'est pas une colonne de la table
 config-duplicate-sort = présentation de `{ $class }` : `{ $path }` apparaît deux fois dans le tri
 config-unknown-field = présentation de `{ $class }` : { $location } : le champ `{ $path }` n'est pas un attribut de `{ $class }`
-config-content-widget = présentation de `{ $class }` : { $location } : le champ `{ $path }` montre un contenu et ne peut pas déclarer de widget
+config-other-model-file = model.file : `{ $file }` n'est pas le modèle ouvert dans la fenêtre de design : la configuration n'est vérifiée que contre celui-ci
+config-content-widget = présentation de `{ $class }` : { $location } : le champ `{ $path }` montre un contenu et n'accepte que le widget `ContentTable`
+config-content-table-not-a-list = présentation de `{ $class }` : { $location } : le champ `{ $path }` ne peut pas avoir le widget `ContentTable` : ce n'est pas une liste
+config-content-table-classes = présentation de `{ $class }` : { $location } : le champ `{ $path }` ne peut pas avoir le widget `ContentTable` : ses objets ne sont pas tous d'une même classe concrète
+config-content-table-contents = présentation de `{ $class }` : { $location } : le champ `{ $path }` ne peut pas avoir le widget `ContentTable` : ses objets en contiennent d'autres
 config-widget-mismatch = présentation de `{ $class }` : { $location } : champ `{ $path }` : le widget `{ $widget }` ne peut pas montrer une valeur de type `{ $attr_type }`
 config-span-out-of-grid = présentation de `{ $class }` : { $location } : `span` { $span } sort de la grille (1 à { $columns } { $columns ->
         [one] colonne

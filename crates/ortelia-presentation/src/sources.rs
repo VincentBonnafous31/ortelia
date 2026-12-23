@@ -284,7 +284,9 @@ impl AppState {
         self.save_first(op, source);
     }
 
-    /// Writes the source of index `source`, then does the operation `op` that waited.
+    /// Writes the source of index `source`, then does the operation `op` that waited. In the
+    /// window of design, every modified source is written: the configuration names elements of the
+    /// model, and one written without the other could prevent the opening.
     pub(crate) fn save_first(&mut self, op: SourceOp, source: usize) {
         if self.save_waits(SaveStep::First { op, source }) {
             return;
@@ -301,6 +303,14 @@ impl AppState {
                     then: Some(op),
                 },
             );
+            return;
+        }
+        if self.is_design {
+            self.save_all(false);
+            // Else the dialog of the failed writing is shown.
+            if !self.is_modified() {
+                self.replace_source(op, source);
+            }
             return;
         }
         self.write_then(source, None, Some(op));

@@ -23,6 +23,7 @@ use crate::features::{CheckedFeature, check_features};
 use crate::form::{CheckedGrid, check_form, form_label_keys};
 use crate::icon::{CheckedIconSection, IconDef, IconTable, check_condition_at};
 use crate::labels::{Labels, check_labels};
+use crate::location::{Errors, Located, Warnings};
 use crate::pattern::DatePattern;
 use crate::sets::{self, CheckedSet, SetId, SetNames};
 use crate::shortcut::{DESIGN_SHORTCUT, SAVE_SHORTCUT, Shortcut};
@@ -59,7 +60,7 @@ pub struct CheckedApp {
     /// The actions, in the order of `actions`; the views cite them by their index.
     pub actions: Vec<CheckedAction>,
     /// What is odd but does not prevent the opening, in the order found.
-    pub warnings: Vec<ConfigWarning>,
+    pub warnings: Vec<Located<ConfigWarning>>,
 }
 
 /// A source checked against the model.
@@ -597,10 +598,9 @@ impl AppFile {
 
     /// An error for each declaration that needs `absent`, the model or the root, which
     /// `app.json` does not declare.
-    fn needing(&self, absent: Need) -> Vec<ConfigError> {
-        let mut errors = Vec::new();
-        // `set`: the named set of a presentation.
-        let mut add = |need: Need, set: Option<&str>, kind, name: &str| {
+    fn needing(&self, absent: Need, errors: &mut Errors<'_>) {
+        // `at`: the place of the declaration; `set`: the named set of a presentation.
+        let mut add = |at: &str, need: Need, set: Option<&str>, kind, name: &str| {
             if need < absent {
                 return;
             }
@@ -609,36 +609,56 @@ impl AppFile {
                 Need::Root => ConfigError::NoRoot { kind, name },
                 Need::Model | Need::Nothing => ConfigError::NoModel { kind, name },
             };
-            errors.push(in_set(set, error));
+            errors.at(at).push_here(in_set(set, error));
         };
-        for source in &self.sources {
-            add(Need::Root, None, DeclarationKind::Source, source.id());
+        for (i, source) in self.sources.iter().enumerate() {
+            let at = format!("sources[{i}]");
+            add(&at, Need::Root, None, DeclarationKind::Source, source.id());
         }
-        for chooser in &self.choosers {
+        for (i, chooser) in self.choosers.iter().enumerate() {
             // `.` and `..` start from the object of the form.
             let from_root = chooser.source.starts_with('/');
             let need = if from_root { Need::Root } else { Need::Model };
-            add(need, None, DeclarationKind::Chooser, &chooser.id);
+            let at = format!("choosers[{i}]");
+            add(&at, need, None, DeclarationKind::Chooser, &chooser.id);
         }
-        let named = self.presentation_sets.iter();
-        let named = named.map(|set| (Some(set.name.as_str()), &set.presentations));
-        for (set, defs) in std::iter::once((None, &self.presentations)).chain(named) {
-            for def in defs {
-                add(Need::Model, set, DeclarationKind::Presentation, &def.class);
+        let names = self.presentation_sets.iter().map(|s| Some(s.name.as_str()));
+        let names = std::iter::once(None).chain(names);
+        for (index, (set, defs)) in names.zip(self.set_presentations()).enumerate() {
+            for (i, def) in defs.iter().enumerate() {
+                let at = presentation_place(index, i);
+                add(
+                    &at,
+                    Need::Model,
+                    set,
+                    DeclarationKind::Presentation,
+                    &def.class,
+                );
             }
         }
-        for action in &self.actions {
-            add(action.need(), None, DeclarationKind::Action, action.id());
+        for (i, action) in self.actions.iter().enumerate() {
+            let at = format!("actions[{i}]");
+            add(
+                &at,
+                action.need(),
+                None,
+                DeclarationKind::Action,
+                action.id(),
+            );
         }
-        for view in self.views() {
-            add(view.widget.need(), None, DeclarationKind::View, &view.id);
+        for (at, view) in self.views() {
+            let need = view.widget.need();
+            add(&at, need, None, DeclarationKind::View, &view.id);
         }
-        errors
     }
 
-    /// The views of the window, depth first, in the order of `app.json`.
-    fn views(&self) -> Vec<&ViewDef> {
-        (self.window.content.as_ref()).map_or_else(Vec::new, content_views)
+    /// The views of the window with their places, depth first, in the order of `app.json`.
+    fn views(&self) -> Vec<(String, &ViewDef)> {
+        let mut views = Vec::new();
+        if let Some(content) = &self.window.content {
+            collect_views("window.content".to_owned(), content, &mut views);
+        }
+        views
     }
 
     /// Checks the application against its model, an empty one if it declares none: the root must
@@ -646,19 +666,28 @@ impl AppFile {
     /// branch; the view, the presentations and the labels must name what the model has. Gives
     /// all the errors found, in the order of the file.
     pub fn check(&self, model: &Model) -> Result<CheckedApp, Vec<ConfigError>> {
-        let mut errors = match &self.model {
-            None => self.needing(Need::Model),
-            Some(section) if section.root.is_none() => self.needing(Need::Root),
-            Some(_) => Vec::new(),
-        };
+        self.check_located(model)
+            .map_err(|errors| errors.into_iter().map(|error| error.what).collect())
+    }
+
+    /// [`AppFile::check`], with the place of each error in the file.
+    pub fn check_located(&self, model: &Model) -> Result<CheckedApp, Vec<Located<ConfigError>>> {
+        let mut found = Vec::new();
+        let mut warned = Vec::new();
+        let errors = &mut Errors::new(&mut found);
+        let warnings = &mut Warnings::new(&mut warned);
+        match &self.model {
+            None => self.needing(Need::Model, errors),
+            Some(section) if section.root.is_none() => self.needing(Need::Root, errors),
+            Some(_) => {}
+        }
         // Without model, these errors alone: every class they name would give another one, which
         // would not tell the cause.
-        if self.model.is_none() && !errors.is_empty() {
-            return Err(errors);
+        if self.model.is_none() && errors.len() > 0 {
+            return Err(found);
         }
-        let mut warnings = Vec::new();
         let languages: Vec<String> = self.languages.iter().map(|l| l.code.clone()).collect();
-        check_languages(&languages, &mut errors);
+        check_languages(&languages, errors);
         let set_defs = self.set_presentations();
         // The keys of the texts cited: by the forms of every set, by the title of the window, by
         // the actions, the sources and the menus, by the templates, by the values described, and
@@ -672,7 +701,7 @@ impl AppFile {
         cited.extend(self.sources.iter().filter_map(SourceDef::label));
         // The labels of the menus: of the menu bar, and of the toolbars and context menus.
         cited.extend(MenuEntryDef::label_keys(&self.window.menu));
-        for view in self.views() {
+        for (_, view) in self.views() {
             cited.extend(MenuEntryDef::label_keys(view.widget.toolbar()));
             cited.extend(MenuEntryDef::label_keys(view.widget.context_menu()));
         }
@@ -685,33 +714,27 @@ impl AppFile {
                 .map(|v| v.label.as_str()),
         );
         cited.extend(model.constraints().iter().filter_map(|c| c.message()));
-        let labels = check_labels(
-            &self.labels,
-            &languages,
-            model,
-            &cited,
-            &mut errors,
-            &mut warnings,
-        );
+        let labels = check_labels(&self.labels, &languages, model, &cited, errors, warnings);
 
         let root_name = (self.model.as_ref()).and_then(|section| section.root.as_deref());
         let root = root_name.and_then(|name| {
             let class = || name.to_owned();
             let unknown = || ConfigError::UnknownRoot { class: class() };
-            let root = find_class(model, name, &mut errors, unknown)?;
+            let errors = &mut errors.at("model");
+            let root = find_class(model, name, "root", errors, unknown)?;
             if model.class(root).is_abstract() {
-                errors.push(ConfigError::AbstractRoot { class: class() });
+                errors.push("root", ConfigError::AbstractRoot { class: class() });
                 return None;
             }
             Some(root)
         });
 
-        let (sources, model_imports) = check_sources(&self.sources, model, root, &mut errors);
-        let mut icons = IconTable::new(&self.icons, &mut errors);
+        let (sources, model_imports) = check_sources(&self.sources, model, root, errors);
+        let mut icons = IconTable::new(&self.icons, errors);
         // The names and the parents first, then the presentations of each set (design D132).
-        let set_names = SetNames::check(&self.presentation_sets, &mut errors);
+        let set_names = SetNames::check(&self.presentation_sets, errors);
         // Before the presentations, whose descriptions cite them.
-        let choosers = check_choosers(&self.choosers, model, root, &set_names, &mut errors);
+        let choosers = check_choosers(&self.choosers, model, root, &set_names, errors);
         let scope = PresentationScope {
             model,
             languages: &languages,
@@ -721,11 +744,11 @@ impl AppFile {
         let sets: Vec<CheckedSet> = set_names
             .parts()
             .zip(&set_defs)
-            .map(|((name, parent), defs)| {
-                let mut set_errors = Vec::new();
-                let presentations = check_presentations(defs, &scope, &mut icons, &mut set_errors);
-                let set = name.as_deref();
-                errors.extend(set_errors.into_iter().map(|error| in_set(set, error)));
+            .enumerate()
+            .map(|(set, ((name, parent), defs))| {
+                let start = errors.len();
+                let presentations = check_presentations(set, defs, &scope, &mut icons, errors);
+                errors.wrap(start, |error| in_set(name.as_deref(), error));
                 CheckedSet {
                     presentations,
                     name,
@@ -733,64 +756,63 @@ impl AppFile {
                 }
             })
             .collect();
-        icons.warnings(&mut warnings);
-        let mut channels = check_channels(&self.channels, &mut errors);
-        let (actions, by_id) = check_actions(&self.actions, &self.sources, model, &mut errors);
+        icons.warnings(warnings);
+        let mut channels = check_channels(&self.channels, errors);
+        let (actions, by_id) = check_actions(&self.actions, &self.sources, model, errors);
         let scope = ActionScope {
+            defs: &self.actions,
             actions: &actions,
             by_id,
             sets: &sets,
             set_names: &set_names,
             root,
         };
-        let window = check_window(
-            &self.window,
-            model,
-            root,
-            &mut channels,
-            &scope,
-            &mut errors,
-        );
+        let window = check_window(&self.window, model, root, &mut channels, &scope, errors);
         if let Some(window) = &window {
-            check_window_trees(window, &set_defs, &sets, model, &mut errors);
+            check_window_trees(window, &set_defs, &sets, model, errors);
         }
-        check_window_shortcuts(&actions, self.window.menu.is_empty(), &mut errors);
-        channel_warnings(&channels, &mut warnings);
+        let default_bar = self.window.menu.is_empty();
+        check_window_shortcuts(&self.actions, &actions, default_bar, errors);
+        channel_warnings(&channels, warnings);
 
         // What has no value because of an error was reported: the errors are not empty then.
-        match window {
-            Some(window) if errors.is_empty() => Ok(CheckedApp {
-                id: self.id.clone(),
-                name: self.name.clone(),
-                languages,
-                labels,
-                icons: icons.icons,
-                root,
-                sources,
-                model_imports,
-                sets,
-                choosers: choosers.checked,
-                window,
-                channels,
-                actions,
-                warnings,
-            }),
-            _ => Err(errors),
-        }
+        let Some(window) = window.filter(|_| found.is_empty()) else {
+            return Err(found);
+        };
+        Ok(CheckedApp {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            languages,
+            labels,
+            icons: icons.icons,
+            root,
+            sources,
+            model_imports,
+            sets,
+            choosers: choosers.checked,
+            window,
+            channels,
+            actions,
+            warnings: warned,
+        })
     }
 }
 
 /// Checks the declared channels: each identifier once. Gives them without sender nor receiver;
 /// the check of the window fills them.
-fn check_channels(defs: &[ChannelDef], errors: &mut Vec<ConfigError>) -> Vec<CheckedChannel> {
+fn check_channels(defs: &[ChannelDef], errors: &mut Errors<'_>) -> Vec<CheckedChannel> {
     let mut channels: Vec<CheckedChannel> = Vec::new();
     for (index, def) in defs.iter().enumerate() {
         let earlier = defs[..index].iter().filter(|d| d.id == def.id).count();
+        let errors = &mut errors.at(&format!("channels[{index}]"));
         // Reported once, at the second declaration.
         if earlier == 1 {
-            errors.push(ConfigError::DuplicateChannel {
-                channel: def.id.clone(),
-            });
+            errors.push(
+                "id",
+                ConfigError::DuplicateChannel {
+                    channel: def.id.clone(),
+                },
+            );
         }
         if earlier > 0 {
             continue;
@@ -810,7 +832,7 @@ fn check_widget_channels(
     view: &str,
     widget: &Widget,
     channels: &mut [CheckedChannel],
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) {
     let unknown = |channel: &str| ConfigError::UnknownChannel {
         view: view.to_owned(),
@@ -819,7 +841,7 @@ fn check_widget_channels(
     if let Some(send) = widget.send() {
         match channels.iter_mut().find(|c| c.id == send) {
             Some(channel) => channel.senders.push(view.to_owned()),
-            None => errors.push(unknown(send)),
+            None => errors.push("send", unknown(send)),
         }
     }
     let receive = widget.receive();
@@ -827,45 +849,60 @@ fn check_widget_channels(
         let earlier = receive[..index].iter().filter(|n| *n == name).count();
         // Reported once, at the second occurrence.
         if earlier == 1 {
-            errors.push(ConfigError::DuplicateReceive {
-                view: view.to_owned(),
-                channel: name.clone(),
-            });
+            errors.push(
+                "receive",
+                ConfigError::DuplicateReceive {
+                    view: view.to_owned(),
+                    channel: name.clone(),
+                },
+            );
         }
         if earlier > 0 {
             continue;
         }
         match channels.iter_mut().find(|c| c.id == *name) {
             Some(channel) => channel.receivers.push(view.to_owned()),
-            None => errors.push(unknown(name)),
+            None => errors.push("receive", unknown(name)),
         }
     }
 }
 
 /// The warnings of the channels: received but never sent, or not used at all. A channel sent
 /// but not received is normal: a master whose details will come later.
-fn channel_warnings(channels: &[CheckedChannel], warnings: &mut Vec<ConfigWarning>) {
-    for channel in channels {
+fn channel_warnings(channels: &[CheckedChannel], warnings: &mut Warnings<'_>) {
+    // Without error, the channels are those of the file, in the same order.
+    for (index, channel) in channels.iter().enumerate() {
+        let warnings = &mut warnings.at(&format!("channels[{index}]"));
         match (channel.senders.is_empty(), channel.receivers.is_empty()) {
-            (true, false) => warnings.push(ConfigWarning::ChannelWithoutSender {
-                channel: channel.id.clone(),
-            }),
-            (true, true) => warnings.push(ConfigWarning::UnusedChannel {
-                channel: channel.id.clone(),
-            }),
+            (true, false) => warnings.push(
+                "id",
+                ConfigWarning::ChannelWithoutSender {
+                    channel: channel.id.clone(),
+                },
+            ),
+            (true, true) => warnings.push(
+                "id",
+                ConfigWarning::UnusedChannel {
+                    channel: channel.id.clone(),
+                },
+            ),
             (false, _) => {}
         }
     }
 }
 
-fn check_languages(languages: &[String], errors: &mut Vec<ConfigError>) {
+fn check_languages(languages: &[String], errors: &mut Errors<'_>) {
     if languages.is_empty() {
-        errors.push(ConfigError::NoLanguage);
+        errors.push("languages", ConfigError::NoLanguage);
     }
     for (index, lang) in languages.iter().enumerate() {
         // Reported once, at the second occurrence.
         if languages[..index].iter().filter(|l| *l == lang).count() == 1 {
-            errors.push(ConfigError::DuplicateLanguage { lang: lang.clone() });
+            let errors = &mut errors.at(&format!("languages[{index}]"));
+            errors.push(
+                "code",
+                ConfigError::DuplicateLanguage { lang: lang.clone() },
+            );
         }
     }
 }
@@ -878,35 +915,39 @@ fn check_sources(
     defs: &[SourceDef],
     model: &Model,
     root: Option<ClassId>,
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) -> (Vec<CheckedSource>, Vec<CheckedModelImports>) {
     let mut sources: Vec<CheckedSource> = Vec::new();
     // The branches resolved so far, of both kinds, with their source.
     let mut branches: Vec<(String, TargetPath)> = Vec::new();
     // The sources of the imported models resolved, checked once every file source is known.
-    let mut imports: Vec<(&ModelImportsSourceDef, TargetPath)> = Vec::new();
+    let mut imports: Vec<(usize, &ModelImportsSourceDef, TargetPath)> = Vec::new();
     for (index, def) in defs.iter().enumerate() {
+        let errors = &mut errors.at(&format!("sources[{index}]"));
         let id = def.id();
         // An identifier used several times is reported once, at its second use.
         let earlier = defs[..index].iter().filter(|s| s.id() == id).count();
         if earlier == 1 {
-            errors.push(ConfigError::DuplicateSource { id: id.to_owned() });
+            errors.push("id", ConfigError::DuplicateSource { id: id.to_owned() });
         }
         // Without a root, no target can be resolved.
         let Some(root) = root else { continue };
         let target = match resolve_target(model, root, id, def.target()) {
             Ok(target) => target,
             Err(error) => {
-                errors.push(error);
+                errors.push("target", error);
                 continue;
             }
         };
         for (other, branch) in &branches {
             if branch.contains(&target) || target.contains(branch) {
-                errors.push(ConfigError::SourceConflict {
-                    first: other.clone(),
-                    second: id.to_owned(),
-                });
+                errors.push(
+                    "target",
+                    ConfigError::SourceConflict {
+                        first: other.clone(),
+                        second: id.to_owned(),
+                    },
+                );
             }
         }
         branches.push((id.to_owned(), target.clone()));
@@ -919,11 +960,14 @@ fn check_sources(
                 target,
                 read_only: source.read_only,
             }),
-            SourceDef::ModelImports(source) => imports.push((source, target)),
+            SourceDef::ModelImports(source) => imports.push((index, source, target)),
         }
     }
     let model_imports = (imports.into_iter())
-        .filter_map(|(def, target)| check_model_imports(def, target, &sources, defs, model, errors))
+        .filter_map(|(index, def, target)| {
+            let errors = &mut errors.at(&format!("sources[{index}]"));
+            check_model_imports(def, target, &sources, defs, model, errors)
+        })
         .collect();
     (sources, model_imports)
 }
@@ -937,7 +981,7 @@ fn check_model_imports(
     sources: &[CheckedSource],
     defs: &[SourceDef],
     model: &Model,
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) -> Option<CheckedModelImports> {
     let model_class = model.metamodel_class("Model");
     let of = sources.iter().position(|source| source.id == def.of);
@@ -955,20 +999,26 @@ fn check_model_imports(
             None
         }
         _ => {
-            errors.push(ConfigError::ModelImportsOf {
-                source: def.id.clone(),
-                of: def.of.clone(),
-            });
+            errors.push(
+                "of",
+                ConfigError::ModelImportsOf {
+                    source: def.id.clone(),
+                    of: def.of.clone(),
+                },
+            );
             None
         }
     };
     let holds_models = target.shape.many
         && model_class.is_some_and(|class| model.is_subclass_of(class, target.shape.class));
     if !holds_models {
-        errors.push(ConfigError::ModelImportsTarget {
-            source: def.id.clone(),
-            target: def.target.clone(),
-        });
+        errors.push(
+            "target",
+            ConfigError::ModelImportsTarget {
+                source: def.id.clone(),
+                target: def.target.clone(),
+            },
+        );
         return None;
     }
     Some(CheckedModelImports {
@@ -1126,18 +1176,27 @@ fn check_window(
     root: Option<ClassId>,
     channels: &mut [CheckedChannel],
     scope: &ActionScope,
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) -> Option<CheckedWindow> {
+    let errors = &mut errors.at("window");
     for (key, value) in [("width", window.width), ("height", window.height)] {
         if let Some(value) = value
             && !(MIN_WINDOW_SIZE..=MAX_WINDOW_SIZE).contains(&value)
         {
-            errors.push(ConfigError::WindowSize { key, value });
+            errors.push(key, ConfigError::WindowSize { key, value });
         }
     }
     // An empty list is an absent one: the default menu bar.
-    let menu = (!window.menu.is_empty())
-        .then(|| check_entries(MenuPlace::MenuBar, &window.menu, true, scope, errors));
+    let menu = (!window.menu.is_empty()).then(|| {
+        check_entries(
+            MenuPlace::MenuBar,
+            "menu",
+            &window.menu,
+            true,
+            scope,
+            errors,
+        )
+    });
     let mut seen = Seen {
         ids: Vec::new(),
         channels,
@@ -1145,7 +1204,10 @@ fn check_window(
     };
     let content = match &window.content {
         // `?`: an error was found in the content.
-        Some(content) => Some(check_content(content, model, root, &mut seen, errors)?),
+        Some(content) => {
+            let errors = &mut errors.at("content");
+            Some(check_content(content, model, root, &mut seen, errors)?)
+        }
         None => None,
     };
     Some(CheckedWindow {
@@ -1157,11 +1219,23 @@ fn check_window(
     })
 }
 
-/// The views of `content`, depth first, in the order of `app.json`.
-fn content_views(content: &Content) -> Vec<&ViewDef> {
+/// Adds to `views` the views of `content`, at the place `at`, depth first.
+fn collect_views<'a>(at: String, content: &'a Content, views: &mut Vec<(String, &'a ViewDef)>) {
     match content {
-        Content::View(view) => vec![view],
-        Content::Split(split) => split.children.iter().flat_map(content_views).collect(),
+        Content::View(view) => views.push((at, view)),
+        Content::Split(split) => {
+            for (i, child) in split.children.iter().enumerate() {
+                collect_views(format!("{at}.children[{i}]"), child, views);
+            }
+        }
+    }
+}
+
+/// The place of the presentation `index` of the set `set` (0: the default set).
+fn presentation_place(set: usize, index: usize) -> String {
+    match set {
+        0 => format!("presentations[{index}]"),
+        set => format!("presentationSets[{}].presentations[{index}]", set - 1),
     }
 }
 
@@ -1183,21 +1257,22 @@ fn check_content(
     model: &Model,
     root: Option<ClassId>,
     seen: &mut Seen,
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) -> Option<CheckedContent> {
     let id = content.id();
     // Reported once, at the second use.
     if seen.ids.iter().filter(|i| *i == id).count() == 1 {
-        errors.push(ConfigError::DuplicateContentId { id: id.to_owned() });
+        errors.push("id", ConfigError::DuplicateContentId { id: id.to_owned() });
     }
     seen.ids.push(id.to_owned());
     // The weight of the content of the window is checked too, though it has no effect.
     let weight_ok = content.weight().is_none_or(|w| w.is_finite() && w > 0.0);
     if !weight_ok {
-        errors.push(ConfigError::Weight { id: id.to_owned() });
+        errors.push("weight", ConfigError::Weight { id: id.to_owned() });
     }
     match content {
         Content::View(view) => {
+            let errors = &mut errors.at("widget");
             check_widget_channels(&view.id, &view.widget, seen.channels, errors);
             let mut checked = check_view(view, model, root, seen.scope.set_names, errors);
             check_widget_actions(view, checked.as_mut(), model, seen.scope, errors);
@@ -1233,21 +1308,28 @@ fn check_split(
     model: &Model,
     root: Option<ClassId>,
     seen: &mut Seen,
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) -> Option<CheckedSplit> {
     let count = split.children.len();
     if count < 2 {
-        errors.push(ConfigError::SplitChildren {
-            split: split.id.clone(),
-            count,
-        });
+        errors.push(
+            "children",
+            ConfigError::SplitChildren {
+                split: split.id.clone(),
+                count,
+            },
+        );
     }
     // The children are checked even if the split itself is wrong, so that all the errors are
     // reported. `collect` into an `Option<Vec<_>>` gives `None` if one child is `None`.
     let children: Vec<Option<CheckedContent>> = split
         .children
         .iter()
-        .map(|child| check_content(child, model, root, seen, errors))
+        .enumerate()
+        .map(|(i, child)| {
+            let errors = &mut errors.at(&format!("children[{i}]"));
+            check_content(child, model, root, seen, errors)
+        })
         .collect();
     let children: Option<Vec<CheckedContent>> = children.into_iter().collect();
     if count < 2 {
@@ -1261,7 +1343,8 @@ fn check_split(
     })
 }
 
-/// Checks a view: the data of a table, and the class of a form, if declared. Which keys each
+/// Checks a view, the place of `errors` being its widget: the data of a table, and the class of
+/// a form, if declared. Which keys each
 /// widget has was checked by serde. `None` if an error was found, or if the data of a table
 /// cannot be followed for lack of a root (an error already reported).
 fn check_view(
@@ -1269,74 +1352,76 @@ fn check_view(
     model: &Model,
     root: Option<ClassId>,
     sets: &SetNames,
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) -> Option<CheckedView> {
     let id = view.id.clone();
     // An unknown set is reported, and the view checked further in the default set.
-    let set = sets.resolve(view.widget.presentations(), errors, || {
+    let set = sets.resolve(view.widget.presentations(), "presentations", errors, || {
         ConfigError::UnknownWidgetSet {
             view: id.clone(),
             set: view.widget.presentations().unwrap_or_default().to_owned(),
         }
     });
+    // An error comes with the key of the widget at fault.
     let checked = match &view.widget {
         Widget::Empty(_) => Ok(CheckedView::Empty { id }),
         Widget::Form(form) => {
-            let banner = form.banner.unwrap_or(true);
-            match &form.class {
-                None => Ok(CheckedView::Form {
-                    id,
-                    class: None,
-                    banner,
-                    set,
-                }),
-                // An abstract class is accepted: the objects shown will have a concrete subclass.
-                Some(name) => match model.find_class(name) {
-                    Ok(class) => Ok(CheckedView::Form {
-                        id,
-                        class: Some(class),
-                        banner,
-                        set,
-                    }),
-                    Err(NameError::Unknown) => Err(ConfigError::UnknownFormClass {
-                        view: id,
+            // An abstract class is accepted: the objects shown will have a concrete subclass.
+            let class = match &form.class {
+                None => None,
+                Some(name) => {
+                    let unknown = || ConfigError::UnknownFormClass {
+                        view: id.clone(),
                         class: name.clone(),
-                    }),
-                    Err(NameError::Ambiguous(candidates)) => Err(ConfigError::AmbiguousClass {
-                        class: name.clone(),
-                        candidates,
-                    }),
-                },
-            }
+                    };
+                    Some(find_class(model, name, "class", errors, unknown)?)
+                }
+            };
+            Ok(CheckedView::Form {
+                id,
+                class,
+                banner: form.banner.unwrap_or(true),
+                set,
+            })
         }
         Widget::Table(table) => match table.document.as_deref() {
             None => check_table_data(&id, &table.data, model, root?)
-                .map(|table| CheckedView::Table(CheckedTableView { set, ..table })),
+                .map(|table| CheckedView::Table(CheckedTableView { set, ..table }))
+                .map_err(|e| ("data", e)),
             Some(name) if name == BuiltinModel::Problems.name() => {
                 return check_problems_table(id, table, errors);
             }
-            Some(name) => Err(ConfigError::UnknownDocument {
-                view: id,
-                document: name.to_owned(),
-            }),
+            Some(name) => Err((
+                "document",
+                ConfigError::UnknownDocument {
+                    view: id,
+                    document: name.to_owned(),
+                },
+            )),
         },
         Widget::Tree(tree) => {
             let expand_levels = tree.expand_levels.unwrap_or(DEFAULT_EXPAND_LEVELS);
             // Reported before the data, which needs the root.
             let levels_ok = expand_levels <= MAX_EXPAND_LEVELS;
             if !levels_ok {
-                errors.push(ConfigError::ExpandLevels {
-                    view: id.clone(),
-                    value: expand_levels,
-                });
+                errors.push(
+                    "expandLevels",
+                    ConfigError::ExpandLevels {
+                        view: id.clone(),
+                        value: expand_levels,
+                    },
+                );
             }
             // A button that would never do anything would mislead.
             let follow_ok = tree.follow_selection.is_none() || !tree.receive.is_empty();
             if !follow_ok {
-                errors.push(ConfigError::FollowWithoutReceive { view: id.clone() });
+                errors.push(
+                    "followSelection",
+                    ConfigError::FollowWithoutReceive { view: id.clone() },
+                );
             }
             let (data, class) = check_tree_data(&id, &tree.data, model, root?)
-                .map_err(|e| errors.push(e))
+                .map_err(|e| errors.push("data", e))
                 .ok()?;
             if !(levels_ok && follow_ok) {
                 return None;
@@ -1352,7 +1437,7 @@ fn check_view(
             }))
         }
     };
-    checked.map_err(|e| errors.push(e)).ok()
+    checked.map_err(|(key, e)| errors.push(key, e)).ok()
 }
 
 /// Checks a table view of the document of the problems: no key that would make it receive a
@@ -1361,7 +1446,7 @@ fn check_view(
 fn check_problems_table(
     view: String,
     table: &TableWidget,
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) -> Option<CheckedView> {
     let error_count = errors.len();
     let refused = [
@@ -1371,17 +1456,20 @@ fn check_problems_table(
         ("presentations", table.presentations.is_some()),
     ];
     for (key, _) in refused.into_iter().filter(|(_, present)| *present) {
-        errors.push(ConfigError::ProblemsTableKey {
-            view: view.clone(),
-            key: key.to_owned(),
-        });
+        errors.push(
+            key,
+            ConfigError::ProblemsTableKey {
+                view: view.clone(),
+                key: key.to_owned(),
+            },
+        );
     }
     let model = problems_model();
     let root = model
         .class_id("Problems")
         .expect("the model of the problems has the class `Problems`");
     let checked = check_table_data(&view, &table.data, model, root)
-        .map_err(|e| errors.push(e))
+        .map_err(|e| errors.push("data", e))
         .ok()?;
     (errors.len() == error_count).then_some(CheckedView::Table(CheckedTableView {
         document: TableDocument::Problems,
@@ -1492,12 +1580,13 @@ fn in_set(set: Option<&str>, error: ConfigError) -> ConfigError {
     }
 }
 
-/// Checks the presentations of a set: one per class at most.
+/// Checks the presentations of the set of index `set`: one per class at most.
 fn check_presentations(
+    set: usize,
     defs: &[PresentationDef],
     scope: &PresentationScope<'_>,
     icons: &mut IconTable,
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) -> HashMap<ClassId, CheckedPresentation> {
     // References copied out of the scope: shorter names below.
     let &PresentationScope {
@@ -1507,25 +1596,26 @@ fn check_presentations(
         choosers,
     } = scope;
     let mut presentations = HashMap::new();
-    for def in defs {
+    for (index, def) in defs.iter().enumerate() {
+        let errors = &mut errors.at(&presentation_place(set, index));
         let unknown = || ConfigError::UnknownPresentationClass {
             class: def.class.clone(),
         };
-        let Some(class) = find_class(model, &def.class, errors, unknown) else {
+        let Some(class) = find_class(model, &def.class, "class", errors, unknown) else {
             continue;
         };
-        let table = def
-            .table
-            .as_ref()
-            .and_then(|table| check_table(model, class, &table.columns, &table.sort, errors));
+        let table = def.table.as_ref().and_then(|table| {
+            let errors = &mut errors.at("table");
+            check_table(model, class, &table.columns, &table.sort, errors)
+        });
         let form = def
             .form
             .as_ref()
             .and_then(|form| check_form(model, class, form, errors));
-        let label = def
-            .label
-            .as_ref()
-            .and_then(|label| check_label(model, class, label, languages, labels, errors));
+        let label = def.label.as_ref().and_then(|label| {
+            let errors = &mut errors.at("label");
+            check_label(model, class, label, languages, labels, errors)
+        });
         let tree = def
             .tree
             .as_ref()
@@ -1552,9 +1642,12 @@ fn check_presentations(
             icon,
         };
         if presentations.insert(class, presentation).is_some() {
-            errors.push(ConfigError::DuplicatePresentation {
-                class: def.class.clone(),
-            });
+            errors.push(
+                "class",
+                ConfigError::DuplicatePresentation {
+                    class: def.class.clone(),
+                },
+            );
         }
     }
     presentations
@@ -1568,7 +1661,7 @@ fn check_label(
     label: &LabelDef,
     languages: &[String],
     labels: &Labels,
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) -> Option<CheckedLabel> {
     let class_name = || model.class(class).name().to_owned();
     let path = match (&label.path, &label.text) {
@@ -1578,26 +1671,32 @@ fn check_label(
                 .map(CheckedLabel::Template);
         }
         _ => {
-            errors.push(ConfigError::LabelPathOrText {
+            errors.push_here(ConfigError::LabelPathOrText {
                 class: class_name(),
             });
             return None;
         }
     };
     let Some(shown) = resolve_shown(model, class, path) else {
-        errors.push(ConfigError::UnknownLabelAttribute {
-            class: class_name(),
-            path: path.clone(),
-        });
+        errors.push(
+            "path",
+            ConfigError::UnknownLabelAttribute {
+                class: class_name(),
+                path: path.clone(),
+            },
+        );
         return None;
     };
     if let Shown::Attribute(attr) = shown
         && model.attribute(attr).attr_type() == AttrType::Boolean
     {
-        errors.push(ConfigError::BooleanLabel {
-            class: class_name(),
-            path: path.clone(),
-        });
+        errors.push(
+            "path",
+            ConfigError::BooleanLabel {
+                class: class_name(),
+                path: path.clone(),
+            },
+        );
         return None;
     }
     Some(CheckedLabel::Value(shown))
@@ -1609,24 +1708,28 @@ fn check_tree_children(
     model: &Model,
     class: ClassId,
     children: &[TreeChildDef],
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) -> Option<Vec<CheckedTreeChild>> {
     let error_count = errors.len();
     let mut checked: Vec<CheckedTreeChild> = Vec::new();
     for (index, child) in children.iter().enumerate() {
-        let links = tree_child_links(model, class, &child.path, errors);
+        let place = format!("tree.children[{index}]");
+        let links = tree_child_links(model, class, &child.path, &mut errors.at(&place));
         let when = child.when.as_ref().and_then(|def| {
-            let location = format!("tree.children[{index}].when");
-            check_condition_at(model, class, def, &location, errors)
+            check_condition_at(model, class, def, &format!("{place}.when"), errors)
         });
         let Some(links) = links else {
             continue;
         };
         if checked.iter().any(|c| c.links == links) {
-            errors.push(ConfigError::DuplicateTreeChild {
-                class: model.class(class).name().to_owned(),
-                path: child.path.clone(),
-            });
+            let errors = &mut errors.at(&place);
+            errors.push(
+                "path",
+                ConfigError::DuplicateTreeChild {
+                    class: model.class(class).name().to_owned(),
+                    path: child.path.clone(),
+                },
+            );
             continue;
         }
         checked.push(CheckedTreeChild {
@@ -1647,7 +1750,7 @@ fn check_window_trees(
     set_defs: &[&[PresentationDef]],
     sets: &[CheckedSet],
     model: &Model,
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) {
     for view in window.views() {
         let CheckedView::Tree(tree) = view else {
@@ -1656,8 +1759,11 @@ fn check_window_trees(
         // The set of the view and its parents, each presentation in the order of `app.json`:
         // the errors come in a stable order. A child shadowed by a nearer set is checked too.
         let chain = std::iter::successors(Some(tree.set), |set| sets[set.index()].parent);
-        for (set, def) in chain.flat_map(|set| set_defs[set.index()].iter().map(move |d| (set, d)))
-        {
+        let defs = chain.flat_map(|set| {
+            let defs = set_defs[set.index()].iter().enumerate();
+            defs.map(move |(index, def)| (set, index, def))
+        });
+        for (set, index, def) in defs {
             let (Some(tree_def), Some(class)) = (&def.tree, model.class_id(&def.class)) else {
                 continue;
             };
@@ -1666,7 +1772,7 @@ fn check_window_trees(
             let Some(children) = presentation.and_then(|p| p.tree.as_ref()) else {
                 continue;
             };
-            for (child, child_def) in children.iter().zip(&tree_def.children) {
+            for (i, (child, child_def)) in children.iter().zip(&tree_def.children).enumerate() {
                 let containment = match child.links[..] {
                     [link] => model.reference(link).is_containment(),
                     _ => false,
@@ -1677,7 +1783,9 @@ fn check_window_trees(
                         class: def.class.clone(),
                         path: child_def.path.clone(),
                     };
-                    errors.push(in_set(sets[set.index()].name.as_deref(), error));
+                    let place = presentation_place(set.index(), index);
+                    let errors = &mut errors.at_root(&format!("{place}.tree.children[{i}]"));
+                    errors.push("path", in_set(sets[set.index()].name.as_deref(), error));
                 }
             }
         }
@@ -1691,28 +1799,34 @@ fn tree_child_links(
     model: &Model,
     class: ClassId,
     path: &str,
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) -> Option<Vec<RefId>> {
     let segments: Vec<&str> = path.split('.').collect();
     let mut owner = class;
     let mut links = Vec::with_capacity(segments.len());
     for (index, &segment) in segments.iter().enumerate() {
         let Some(reference) = model.class(owner).reference(segment) else {
-            errors.push(ConfigError::UnknownTreeChild {
-                class: model.class(class).name().to_owned(),
-                path: path.to_owned(),
-                segment: segment.to_owned(),
-                owner: model.class(owner).name().to_owned(),
-            });
+            errors.push(
+                "path",
+                ConfigError::UnknownTreeChild {
+                    class: model.class(class).name().to_owned(),
+                    path: path.to_owned(),
+                    segment: segment.to_owned(),
+                    owner: model.class(owner).name().to_owned(),
+                },
+            );
             return None;
         };
         let reference = model.reference(reference);
         if index + 1 < segments.len() && reference.is_many() {
-            errors.push(ConfigError::TreeChildList {
-                class: model.class(class).name().to_owned(),
-                path: path.to_owned(),
-                segment: segment.to_owned(),
-            });
+            errors.push(
+                "path",
+                ConfigError::TreeChildList {
+                    class: model.class(class).name().to_owned(),
+                    path: path.to_owned(),
+                    segment: segment.to_owned(),
+                },
+            );
             return None;
         }
         links.push(reference.id());
@@ -1727,33 +1841,37 @@ fn check_table(
     class: ClassId,
     columns: &[ColumnDef],
     sort: &[SortDef],
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) -> Option<CheckedTable> {
     let class_name = model.class(class).name();
     let error_count = errors.len();
     if columns.is_empty() {
-        errors.push(ConfigError::NoColumn {
-            class: class_name.to_owned(),
-        });
+        errors.push(
+            "columns",
+            ConfigError::NoColumn {
+                class: class_name.to_owned(),
+            },
+        );
     }
     let mut checked: Vec<CheckedColumn> = Vec::new();
-    for column in columns {
+    for (index, column) in columns.iter().enumerate() {
+        let errors = &mut errors.at(&format!("columns[{index}]"));
         let named = |path: &str| (class_name.to_owned(), path.to_owned());
         let Some(shown) = resolve_shown(model, class, &column.path) else {
             let (class, path) = named(&column.path);
-            errors.push(ConfigError::UnknownColumn { class, path });
+            errors.push("path", ConfigError::UnknownColumn { class, path });
             continue;
         };
         if checked.iter().any(|c| c.shown == shown) {
             let (class, path) = named(&column.path);
-            errors.push(ConfigError::DuplicateColumn { class, path });
+            errors.push("path", ConfigError::DuplicateColumn { class, path });
             continue;
         }
         if let Some(width) = column.width
             && !(MIN_COLUMN_WIDTH..=MAX_COLUMN_WIDTH).contains(&width)
         {
             let (class, path) = named(&column.path);
-            errors.push(ConfigError::ColumnWidth { class, path, width });
+            errors.push("width", ConfigError::ColumnWidth { class, path, width });
         }
         let format = column.format.as_ref().and_then(|pattern| {
             let attr_type = shown
@@ -1764,19 +1882,22 @@ fn check_table(
                 Some(AttrType::DateTime) => true,
                 _ => {
                     let (class, path) = named(&column.path);
-                    errors.push(ConfigError::FormatNotDate { class, path });
+                    errors.push("format", ConfigError::FormatNotDate { class, path });
                     return None;
                 }
             };
             DatePattern::parse(pattern, with_time)
                 .map_err(|error| {
                     let (class, path) = named(&column.path);
-                    errors.push(ConfigError::InvalidPattern {
-                        class,
-                        path,
-                        pattern: pattern.clone(),
-                        error,
-                    });
+                    errors.push(
+                        "format",
+                        ConfigError::InvalidPattern {
+                            class,
+                            path,
+                            pattern: pattern.clone(),
+                            error,
+                        },
+                    );
                 })
                 .ok()
         });
@@ -1789,21 +1910,28 @@ fn check_table(
     }
 
     let mut criteria: Vec<(Shown, SortOrder)> = Vec::new();
-    for criterion in sort {
+    for (index, criterion) in sort.iter().enumerate() {
+        let errors = &mut errors.at(&format!("sort[{index}]"));
         let column = resolve_shown(model, class, &criterion.path)
             .filter(|&shown| checked.iter().any(|c| c.shown == shown));
         let Some(shown) = column else {
-            errors.push(ConfigError::UnknownSortColumn {
-                class: class_name.to_owned(),
-                path: criterion.path.clone(),
-            });
+            errors.push(
+                "path",
+                ConfigError::UnknownSortColumn {
+                    class: class_name.to_owned(),
+                    path: criterion.path.clone(),
+                },
+            );
             continue;
         };
         if criteria.iter().any(|&(s, _)| s == shown) {
-            errors.push(ConfigError::DuplicateSort {
-                class: class_name.to_owned(),
-                path: criterion.path.clone(),
-            });
+            errors.push(
+                "path",
+                ConfigError::DuplicateSort {
+                    class: class_name.to_owned(),
+                    path: criterion.path.clone(),
+                },
+            );
             continue;
         }
         criteria.push((shown, criterion.order));
@@ -1816,6 +1944,8 @@ fn check_table(
 
 /// The actions and the sets of presentations, as the check of the widgets sees them.
 struct ActionScope<'a> {
+    /// The actions as declared, for the place of an error about one of them.
+    defs: &'a [ActionDef],
     /// The actions checked without error, in the order of `actions`.
     actions: &'a [CheckedAction],
     /// For each identifier of `actions`, the index of its action in `actions`, or `None` if it
@@ -1836,17 +1966,21 @@ fn check_actions<'a>(
     defs: &'a [ActionDef],
     sources: &[SourceDef],
     model: &Model,
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) -> (Vec<CheckedAction>, HashMap<&'a str, Option<usize>>) {
     let mut actions = Vec::new();
     let mut by_id: HashMap<&str, Option<usize>> = HashMap::new();
     for (index, def) in defs.iter().enumerate() {
         let earlier = defs[..index].iter().filter(|d| d.id() == def.id()).count();
+        let errors = &mut errors.at(&format!("actions[{index}]"));
         // Reported once, at the second declaration.
         if earlier == 1 {
-            errors.push(ConfigError::DuplicateAction {
-                id: def.id().to_owned(),
-            });
+            errors.push(
+                "id",
+                ConfigError::DuplicateAction {
+                    id: def.id().to_owned(),
+                },
+            );
         }
         if earlier > 0 {
             continue;
@@ -1856,10 +1990,13 @@ fn check_actions<'a>(
         let shortcut = def.shortcut().and_then(|text| {
             let shortcut = Shortcut::parse(text);
             if shortcut.is_none() {
-                errors.push(ConfigError::InvalidShortcut {
-                    action: def.id().to_owned(),
-                    shortcut: text.to_owned(),
-                });
+                errors.push(
+                    "shortcut",
+                    ConfigError::InvalidShortcut {
+                        action: def.id().to_owned(),
+                        shortcut: text.to_owned(),
+                    },
+                );
             }
             shortcut
         });
@@ -1885,19 +2022,19 @@ fn check_action_kind(
     def: &ActionDef,
     sources: &[SourceDef],
     model: &Model,
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) -> Option<CheckedActionKind> {
     let action = def.id();
-    let class_id = |name: &str, errors: &mut Vec<ConfigError>| {
+    let class_id = |name: &str, key: &str, errors: &mut Errors<'_>| {
         let unknown = || ConfigError::UnknownActionClass {
             action: action.to_owned(),
             class: name.to_owned(),
         };
-        find_class(model, name, errors, unknown)
+        find_class(model, name, key, errors, unknown)
     };
     // The index of the source named by an action on a source; `Some(None)` without a name. When
     // the application is checked, its sources are those of `sources`, in the same order.
-    let source_of = |def: &SourceActionDef, errors: &mut Vec<ConfigError>| match &def.source {
+    let source_of = |def: &SourceActionDef, errors: &mut Errors<'_>| match &def.source {
         None => Some(None),
         Some(name) => {
             // Its index among the sources read from a file, as in `CheckedApp::sources`.
@@ -1916,12 +2053,12 @@ fn check_action_kind(
                         source: name.clone(),
                     }
                 };
-                errors.push(error);
+                errors.push("source", error);
             }
             index.map(Some)
         }
     };
-    let on_source = |op, def, errors: &mut Vec<ConfigError>| {
+    let on_source = |op, def, errors: &mut Errors<'_>| {
         source_of(def, errors).map(|source| CheckedActionKind::Source { op, source })
     };
     match def {
@@ -1935,47 +2072,61 @@ fn check_action_kind(
         ActionDef::ToggleDesign(_) => Some(CheckedActionKind::ToggleDesign),
         ActionDef::Delete(delete) => match &delete.class {
             None => Some(CheckedActionKind::Delete { class: None }),
-            Some(name) => {
-                class_id(name, errors).map(|class| CheckedActionKind::Delete { class: Some(class) })
-            }
+            Some(name) => class_id(name, "class", errors)
+                .map(|class| CheckedActionKind::Delete { class: Some(class) }),
         },
         ActionDef::Create(create) => {
-            let owner = class_id(&create.owner, errors);
+            let owner = class_id(&create.owner, "owner", errors);
             // The declared class is looked up even without owner, so that all the errors are
             // reported.
-            let declared = create.class.as_ref().map(|name| class_id(name, errors));
+            let declared = create
+                .class
+                .as_ref()
+                .map(|name| class_id(name, "class", errors));
             let owner = owner?;
             let declared = declared.map(|class| class.ok_or(())).transpose().ok()?;
             let Some(reference) = model.class(owner).reference(&create.reference) else {
-                errors.push(ConfigError::UnknownActionReference {
-                    action: action.to_owned(),
-                    class: create.owner.clone(),
-                    reference: create.reference.clone(),
-                });
+                errors.push(
+                    "reference",
+                    ConfigError::UnknownActionReference {
+                        action: action.to_owned(),
+                        class: create.owner.clone(),
+                        reference: create.reference.clone(),
+                    },
+                );
                 return None;
             };
             if !model.reference(reference).is_containment() {
-                errors.push(ConfigError::NotContainment {
-                    class: create.owner.clone(),
-                    reference: create.reference.clone(),
-                });
+                errors.push(
+                    "reference",
+                    ConfigError::NotContainment {
+                        class: create.owner.clone(),
+                        reference: create.reference.clone(),
+                    },
+                );
                 return None;
             }
             let target = model.reference(reference).target();
             let class = declared.unwrap_or(target);
             if !model.is_subclass_of(class, target) {
-                errors.push(ConfigError::ActionClassMismatch {
-                    action: action.to_owned(),
-                    class: model.class(class).name().to_owned(),
-                    reference: create.reference.clone(),
-                });
+                errors.push(
+                    "class",
+                    ConfigError::ActionClassMismatch {
+                        action: action.to_owned(),
+                        class: model.class(class).name().to_owned(),
+                        reference: create.reference.clone(),
+                    },
+                );
                 return None;
             }
             if model.class(class).is_abstract() {
-                errors.push(ConfigError::AbstractActionClass {
-                    action: action.to_owned(),
-                    class: model.class(class).name().to_owned(),
-                });
+                errors.push(
+                    "class",
+                    ConfigError::AbstractActionClass {
+                        action: action.to_owned(),
+                        class: model.class(class).name().to_owned(),
+                    },
+                );
                 return None;
             }
             Some(CheckedActionKind::Create {
@@ -1989,18 +2140,26 @@ fn check_action_kind(
 
 /// Checks the entries that the widget of a view cites (see [`check_entries`]), and its actions:
 /// able to apply to the widget, and with a shortcut of its own among the actions of the widget.
-/// Fills the toolbar and the context menu of the checked view, if any.
+/// Fills the toolbar and the context menu of the checked view, if any. The place of `errors` is
+/// the widget.
 fn check_widget_actions(
     view: &ViewDef,
     checked: Option<&mut CheckedView>,
     model: &Model,
     scope: &ActionScope,
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) {
     let id = view.id.as_str();
     let place = MenuPlace::View(id);
-    let toolbar = check_entries(place, view.widget.toolbar(), true, scope, errors);
-    let context_menu = check_entries(place, view.widget.context_menu(), true, scope, errors);
+    let toolbar = check_entries(place, "toolbar", view.widget.toolbar(), true, scope, errors);
+    let context_menu = check_entries(
+        place,
+        "contextMenu",
+        view.widget.context_menu(),
+        true,
+        scope,
+        errors,
+    );
 
     // The actions of the widget, submenus included, each once, in the order of the toolbar then
     // the menu.
@@ -2019,10 +2178,15 @@ fn check_widget_actions(
         for &index in &proposed {
             let action = &scope.actions[index];
             let error = || (id.to_owned(), action.id.clone());
+            // Where the widget first cites the action.
+            let place = entry_place("toolbar", view.widget.toolbar(), &action.id)
+                .or_else(|| entry_place("contextMenu", view.widget.context_menu(), &action.id))
+                .unwrap_or_default();
+            let errors = &mut errors.at(&place);
             match (checked, action.kind) {
                 (CheckedView::Table(table), kind) if !table_accepts(table, kind, model, scope) => {
                     let (view, action) = error();
-                    errors.push(ConfigError::TableActionMismatch { view, action });
+                    errors.push("action", ConfigError::TableActionMismatch { view, action });
                 }
                 (
                     CheckedView::Tree(tree),
@@ -2031,7 +2195,7 @@ fn check_widget_actions(
                     },
                 ) if !tree_children(scope.sets, model, tree.set, owner).contains(&reference) => {
                     let (view, action) = error();
-                    errors.push(ConfigError::TreeActionHidden { view, action });
+                    errors.push("action", ConfigError::TreeActionHidden { view, action });
                 }
                 _ => {}
             }
@@ -2046,16 +2210,20 @@ fn check_widget_actions(
         .iter()
         .map(|&i| &scope.actions[i])
         .filter(|action| action.kind.needs_widget())
-        .filter_map(|action| action.shortcut);
-    for shortcut in widget_shortcuts {
+        .filter_map(|action| Some((action, action.shortcut?)));
+    for (action, shortcut) in widget_shortcuts {
         if !shortcuts.contains(&shortcut) {
             shortcuts.push(shortcut);
         } else if !reported.contains(&shortcut) {
             reported.push(shortcut);
-            errors.push(ConfigError::DuplicateShortcut {
-                view: id.to_owned(),
-                shortcut: shortcut.to_string(),
-            });
+            let errors = &mut errors.at_root(&action_place(scope.defs, &action.id));
+            errors.push(
+                "shortcut",
+                ConfigError::DuplicateShortcut {
+                    view: id.to_owned(),
+                    shortcut: shortcut.to_string(),
+                },
+            );
         }
     }
 
@@ -2067,6 +2235,27 @@ fn check_widget_actions(
         Some(CheckedView::Tree(tree)) => tree.context_menu = context_menu,
         Some(CheckedView::Empty { .. } | CheckedView::Form { .. }) | None => {}
     }
+}
+
+/// The place of the entry of `entries`, the list of key `key`, that cites the action `action`,
+/// submenus included: `toolbar[1].entries[0]`.
+fn entry_place(key: &str, entries: &[MenuEntryDef], action: &str) -> Option<String> {
+    entries.iter().enumerate().find_map(|(i, entry)| {
+        let place = format!("{key}[{i}]");
+        match entry {
+            MenuEntryDef::Item(item) => (item.action == action).then_some(place),
+            MenuEntryDef::Menu(menu) => {
+                entry_place(&format!("{place}.entries"), &menu.entries, action)
+            }
+            MenuEntryDef::MenuSeparator(_) | MenuEntryDef::Languages(_) => None,
+        }
+    })
+}
+
+/// The place of the action `id`: that of its first declaration, which is the one checked.
+fn action_place(defs: &[ActionDef], id: &str) -> String {
+    let index = defs.iter().position(|def| def.id() == id);
+    format!("actions[{}]", index.expect("an action declared"))
 }
 
 /// Where a list of entries is: the widget of a view, or the menu bar. Its errors name it.
@@ -2111,22 +2300,24 @@ impl MenuPlace<'_> {
     }
 }
 
-/// Checks a list of entries at `place`, and the menus it holds, at any depth: each action
+/// Checks a list of entries at `place`, under the key `key` of the current object, and the menus it holds, at any depth: each action
 /// declared, once in a list (but maybe in two lists), each menu with an entry, `Languages` in a
 /// menu. In the menu bar, `first_level` holds menus only, and no action needs a widget. Gives
 /// the entries checked; an entry with an error is left out.
 fn check_entries(
     place: MenuPlace<'_>,
+    key: &str,
     entries: &[MenuEntryDef],
     first_level: bool,
     scope: &ActionScope,
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) -> Vec<CheckedMenuEntry> {
     let in_bar = matches!(place, MenuPlace::MenuBar);
     let mut checked = Vec::new();
     // The actions cited by this list, to report one cited twice.
     let mut cited: Vec<&str> = Vec::new();
-    for entry in entries {
+    for (index, entry) in entries.iter().enumerate() {
+        let errors = &mut errors.at(&format!("{key}[{index}]"));
         // At the first level of the menu bar, only menus.
         if in_bar && first_level {
             let kind = match entry {
@@ -2136,7 +2327,7 @@ fn check_entries(
                 MenuEntryDef::Languages(_) => Some("Languages"),
             };
             if let Some(entry) = kind {
-                errors.push(ConfigError::MenuBarNotMenu { entry });
+                errors.push_here(ConfigError::MenuBarNotMenu { entry });
                 continue;
             }
         }
@@ -2147,28 +2338,31 @@ fn check_entries(
                 cited.push(name);
                 // Reported once, at the second occurrence.
                 if earlier == 1 {
-                    errors.push(place.duplicate_action(name));
+                    errors.push("action", place.duplicate_action(name));
                 }
                 if earlier > 0 {
                     continue;
                 }
                 match scope.by_id.get(name) {
-                    None => errors.push(place.unknown_action(name)),
+                    None => errors.push("action", place.unknown_action(name)),
                     // An action with an error, already reported.
                     Some(None) => {}
                     Some(&Some(index)) if in_bar && scope.actions[index].kind.needs_widget() => {
-                        errors.push(ConfigError::MenuBarWidgetAction {
-                            action: name.to_owned(),
-                        });
+                        errors.push(
+                            "action",
+                            ConfigError::MenuBarWidgetAction {
+                                action: name.to_owned(),
+                            },
+                        );
                     }
                     Some(&Some(index)) => checked.push(CheckedMenuEntry::Item(index)),
                 }
             }
             MenuEntryDef::Menu(menu) => {
                 if menu.entries.is_empty() {
-                    errors.push(place.empty_menu(&menu.label));
+                    errors.push("entries", place.empty_menu(&menu.label));
                 }
-                let entries = check_entries(place, &menu.entries, false, scope, errors);
+                let entries = check_entries(place, "entries", &menu.entries, false, scope, errors);
                 checked.push(CheckedMenuEntry::Menu {
                     label: menu.label.clone(),
                     entries,
@@ -2177,7 +2371,7 @@ fn check_entries(
             MenuEntryDef::MenuSeparator(_) => checked.push(CheckedMenuEntry::Separator),
             MenuEntryDef::Languages(_) => match place {
                 MenuPlace::View(view) if first_level => {
-                    errors.push(ConfigError::LanguagesOutsideMenu {
+                    errors.push_here(ConfigError::LanguagesOutsideMenu {
                         view: view.to_owned(),
                     });
                 }
@@ -2193,9 +2387,10 @@ fn check_entries(
 /// as an action `SaveAll` of shortcut Ctrl+S and an action `ToggleDesign` of shortcut
 /// Ctrl+Shift+D, which a declared action of the same kind may share: both do the same.
 fn check_window_shortcuts(
+    defs: &[ActionDef],
     actions: &[CheckedAction],
     default_bar: bool,
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) {
     // The actions that have a shortcut: their name, their shortcut, and whether they are actions
     // of the window.
@@ -2230,10 +2425,16 @@ fn check_window_shortcuts(
             .collect();
         if names.len() > 1 {
             reported.push(shortcut);
-            errors.push(ConfigError::WindowShortcutTaken {
-                shortcut: shortcut.to_string(),
-                actions: names,
-            });
+            // The second one is declared: the default menu bar comes first, with one action per
+            // shortcut.
+            let errors = &mut errors.at_root(&action_place(defs, &names[1]));
+            errors.push(
+                "shortcut",
+                ConfigError::WindowShortcutTaken {
+                    shortcut: shortcut.to_string(),
+                    actions: names,
+                },
+            );
         }
     }
 }
@@ -2271,26 +2472,30 @@ fn table_accepts(
     }
 }
 
-/// Finds the class named `name` in a key of `app.json`, by the rule of qualified names (see
+/// Finds the class named `name` in the key `key` of an object of `app.json`, by the rule of qualified names (see
 /// [`ortelia_model::naming`]). An unknown name records the error `unknown()` (that of the key);
 /// an ambiguous one, [`ConfigError::AmbiguousClass`] with the full names of the classes it fits.
 pub(crate) fn find_class(
     model: &Model,
     name: &str,
-    errors: &mut Vec<ConfigError>,
+    key: &str,
+    errors: &mut Errors<'_>,
     unknown: impl FnOnce() -> ConfigError,
 ) -> Option<ClassId> {
     match model.find_class(name) {
         Ok(class) => Some(class),
         Err(NameError::Unknown) => {
-            errors.push(unknown());
+            errors.push(key, unknown());
             None
         }
         Err(NameError::Ambiguous(candidates)) => {
-            errors.push(ConfigError::AmbiguousClass {
-                class: name.to_owned(),
-                candidates,
-            });
+            errors.push(
+                key,
+                ConfigError::AmbiguousClass {
+                    class: name.to_owned(),
+                    candidates,
+                },
+            );
             None
         }
     }

@@ -40,10 +40,14 @@ fn analyses(state: &AppState) -> usize {
     state.app.as_ref().expect("app").validation.analyses
 }
 
-/// Renames the attribute `prenom` of `Personne` into `nom`, and applies: the form shows it.
-fn prenom_renamed_nom(state: &mut AppState) {
+/// Gives the attribute `notes` of `Personne` an unlimited upper bound, which an attribute may
+/// not have, and applies: the form shows it.
+fn notes_multi_valued(state: &mut AppState) {
     unfold(state, "Classe : Personne");
-    rename(state, "Attribut prenom : String", "Feature", "nom");
+    select(state, "Attribut notes : TexteLong");
+    let upper_bound = attr(state, "Feature", "upperBound");
+    type_and_leave(state, upper_bound, "*");
+    form_intent(state, FormIntent::Apply);
 }
 
 /// The editor on a copy of `examples` whose model file `annuaire.model.json` is changed by
@@ -57,7 +61,7 @@ fn editor_on_changed_directory(edit: impl FnOnce(String) -> String) -> (TempDir,
     (dir, state)
 }
 
-/// Scenarios "Erreur apparue après Appliquer", "Propriété déclarée deux fois", "Erreur montrée
+/// Scenarios "Erreur apparue après Appliquer", "Attribut multivalué", "Erreur montrée
 /// dans l'éditeur", "Classe saine malgré une erreur" and "Erreur corrigée".
 #[test]
 fn error_after_apply() {
@@ -65,23 +69,26 @@ fn error_after_apply() {
     assert_eq!(analyses(&state), 1);
     assert_eq!(compile_problems(&state), []);
     unfold(&mut state, "Classe : Personne");
-    select(&mut state, "Attribut prenom : String");
-    let name = attr(&state, "Feature", "name");
-    type_and_leave(&mut state, name, "nom");
+    select(&mut state, "Attribut notes : TexteLong");
+    let upper_bound = attr(&state, "Feature", "upperBound");
+    type_and_leave(&mut state, upper_bound, "*");
     // Not applied: nothing compiled again, nothing reported.
     assert_eq!(compile_problems(&state), []);
     form_intent(&mut state, FormIntent::Apply);
-    let renamed = shown(&state);
+    let notes = shown(&state);
     let [(object, on, error)] = &compile_problems(&state)[..] else {
         panic!("{:?}", compile_problems(&state))
     };
-    assert_eq!((*object, *on), (renamed, Some(Feature::Attribute(name))));
+    assert_eq!(
+        (*object, *on),
+        (notes, Some(Feature::Attribute(upper_bound)))
+    );
     assert!(
-        matches!(error, ModelError::DuplicateFeature { .. }),
+        matches!(error, ModelError::MultiValuedAttribute { .. }),
         "{error:?}"
     );
     // Shown as a problem: the field, the banner, the tree and the status bar.
-    assert_eq!(field_problem_lines(&state, "Nom").len(), 1);
+    assert_eq!(field_problem_lines(&state, "Borne supérieure").len(), 1);
     let banner = form(&state, FORM).problems().expect("banner");
     assert_eq!(banner.summary, "✖ 1 erreur");
     assert_eq!(
@@ -91,11 +98,11 @@ fn error_after_apply() {
             "* Modèle",
             "Package : annuaire",
             "Classe : Personne",
-            "Attribut nom : String"
+            "Attribut notes : TexteLong"
         ]
     );
     assert_eq!(state.validation_count(), Some("✖ 1 erreur"));
-    // The partial model: the sound classes compiled, `Personne` with its first `nom`.
+    // The partial model: the sound classes compiled, `Personne` with its sound attributes.
     let model = state.analysis_model().expect("partial model").clone();
     let classes: Vec<&str> = model.classes().iter().map(|c| c.name()).collect();
     assert_eq!(classes, ["Racine", "Annuaire", "Personne"]);
@@ -107,7 +114,7 @@ fn error_after_apply() {
     assert_eq!(type_of("nom"), "String");
     assert_eq!(type_of("situation"), "SituationFamiliale");
     // Corrected and applied: no error any more.
-    type_and_leave(&mut state, name, "prenom");
+    type_and_leave(&mut state, upper_bound, "1");
     form_intent(&mut state, FormIntent::Apply);
     assert_eq!(compile_problems(&state), []);
     assert_eq!(marked(&state), Vec::<String>::new());
@@ -120,7 +127,7 @@ fn without_new_revision() {
     state.prepare();
     state.prepare();
     assert_eq!(analyses(&state), 1);
-    prenom_renamed_nom(&mut state);
+    notes_multi_valued(&mut state);
     let count = analyses(&state);
     state.prepare();
     assert_eq!(analyses(&state), count);
@@ -130,12 +137,12 @@ fn without_new_revision() {
 #[test]
 fn message_in_the_current_language() {
     let mut state = open_editor();
-    prenom_renamed_nom(&mut state);
-    let french = field_problem_lines(&state, "Nom");
+    notes_multi_valued(&mut state);
+    let french = field_problem_lines(&state, "Borne supérieure");
     let count = analyses(&state);
     state.dispatch(Intent::SetLanguage("en".into()));
     state.prepare();
-    let english = field_problem_lines(&state, "Name");
+    let english = field_problem_lines(&state, "Upper bound");
     assert_eq!(analyses(&state), count);
     assert_eq!((french.len(), english.len()), (1, 1));
     assert_ne!(french, english);
@@ -146,8 +153,8 @@ fn message_in_the_current_language() {
 #[test]
 fn two_errors_at_once() {
     let mut state = open_editor();
-    prenom_renamed_nom(&mut state);
-    let renamed = shown(&state);
+    notes_multi_valued(&mut state);
+    let notes = shown(&state);
     select(&mut state, "Attribut nombre_enfants : Int");
     let children = shown(&state);
     let default_value = attr(&state, "Attribute", "defaultValue");
@@ -160,27 +167,28 @@ fn two_errors_at_once() {
     assert_eq!(
         found,
         [
-            (renamed, feature(&state, "Feature", "name")),
-            (children, feature(&state, "Attribute", "defaultValue"))
+            (children, feature(&state, "Attribute", "defaultValue")),
+            (notes, feature(&state, "Feature", "upperBound"))
         ]
     );
 }
 
-/// Scenario "Attribut multivalué".
+/// Scenario "Propriété déclarée deux fois": a duplicated identifier, as for two classes, since a
+/// label of a configuration may designate an attribute.
 #[test]
-fn multi_valued_attribute() {
+fn feature_declared_twice() {
     let mut state = open_editor();
     unfold(&mut state, "Classe : Personne");
-    select(&mut state, "Attribut notes : TexteLong");
-    let upper_bound = attr(&state, "Feature", "upperBound");
-    type_and_leave(&mut state, upper_bound, "*");
-    form_intent(&mut state, FormIntent::Apply);
-    let notes = shown(&state);
-    let found: Vec<(ObjectId, Option<Feature>)> = compile_problems(&state)
-        .into_iter()
-        .map(|(object, feature, _)| (object, feature))
-        .collect();
-    assert_eq!(found, [(notes, Some(Feature::Attribute(upper_bound)))]);
+    rename(&mut state, "Attribut prenom : String", "Feature", "nom");
+    let found = problems(&state);
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(
+        found
+            .iter()
+            .all(|p| p.kind == ProblemKind::DuplicateIdentifier
+                && p.feature == feature(&state, "Feature", "name")),
+        "{found:?}"
+    );
 }
 
 /// Scenario "Attribut créé sans nom ni type": the validation reports it, the compilation leaves
@@ -218,21 +226,18 @@ fn attribute_created_without_name_nor_type() {
 fn faulty_model_saved() {
     let dir = examples_copy();
     let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
-    prenom_renamed_nom(&mut state);
+    notes_multi_valued(&mut state);
     assert_eq!(compile_problems(&state).len(), 1);
     state.dispatch(Intent::Save);
     assert_eq!(state.dialog(), None);
     assert!(!state.is_modified());
     let text = std::fs::read_to_string(model_file(&dir)).expect("read");
     let file: serde_json::Value = serde_json::from_str(&text).expect("JSON");
-    let names: Vec<&str> = file["packages"][0]["classes"][2]["attributes"]
-        .as_array()
+    let notes = (file["packages"][0]["classes"][2]["attributes"].as_array())
         .expect("attributes")
         .iter()
-        .filter_map(|a| a["name"].as_str())
-        .filter(|name| *name == "nom")
-        .collect();
-    assert_eq!(names, ["nom", "nom"]);
+        .find(|a| a["name"] == "notes");
+    assert_eq!(notes.expect("notes")["upperBound"], -1);
 }
 
 /// Scenario "Chemin d'une condition qui ne désigne plus rien": on the condition, not on its

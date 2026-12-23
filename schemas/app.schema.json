@@ -1367,6 +1367,20 @@
           "required": [
             "_type_"
           ]
+        },
+        {
+          "description": "A table of the objects of a list of contained objects, one row per object: only for a\nlist of objects of one class that contains no other object.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "ContentTable"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_"
+          ]
         }
       ]
     },

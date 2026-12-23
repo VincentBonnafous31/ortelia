@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- A field: a box with a text cursor. Drawn for Ortelia. -->
+  <rect x="1.5" y="4.5" width="13" height="7" rx="1" fill="#ffffff" stroke="#4b2d82"/>
+  <path d="M4.5 6v4M3.7 6h1.6M3.7 10h1.6" stroke="#4b2d82"/>
+</svg>

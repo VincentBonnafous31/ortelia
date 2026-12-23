@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- A channel: waves sent from a point. Drawn for Ortelia. -->
+  <circle cx="4" cy="8" r="1.8" fill="#b06fc4" stroke="#5e2a70"/>
+  <path d="M7.5 4.5a5 5 0 0 1 0 7M10.5 2.5a8 8 0 0 1 0 11" fill="none" stroke="#a05cb5" stroke-width="1.6" stroke-linecap="round"/>
+</svg>

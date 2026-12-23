@@ -1,8 +1,7 @@
 //! The applications that the tests open (feature `test-support`): the model editor built into
 //! Ortelia, written on the disk next to a copy of the model of the directory, the test
 //! editor, the same with the actions of a source (new, open, save as) that the built-in one
-//! does not have, and the configuration editor, which edits an `app.json` beside its model
-//! ([`copy_config_editor`]).
+//! does not have, and the copies of the two applications whose configuration the tests edit.
 //!
 //! A test writes them in a temporary folder `dir`, in the places of the former example:
 //! `dir/model-editor/` (its `app.json`, `editor.model.json`, `base-types.json`, its icons, and a
@@ -12,8 +11,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-
-use serde_json::{Value, json};
 
 use crate::builtin;
 
@@ -41,10 +38,28 @@ fn replaced(text: &str, from: &str, to: &str) -> String {
 }
 
 /// The `app.json` of the model editor written by [`copy_model_editor`]: that of the application
-/// of design, its source `modele` read from `../annuaire/annuaire.model.json`.
+/// of design, its source `modele` read from `../annuaire/annuaire.model.json`, without its source
+/// `application` nor what cites it: it edits a model alone.
 pub fn model_editor_app() -> String {
+    let mut text = design_text("app.json");
+    for left_out in [
+        "    {\n      \"_type_\": \"File\",\n      \"id\": \"application\",\n      \
+         \"format\": \"json\",\n      \"label\": \"source-application\",\n      \
+         \"target\": \"/application\"\n    },\n",
+        ",\n    { \"_type_\": \"ReloadSource\", \"id\": \"recharger-configuration\", \
+         \"label\": \"action-recharger-configuration\",\n      \"source\": \"application\" }",
+        "          { \"_type_\": \"Item\", \"action\": \"recharger-configuration\" },\n",
+        ",\n    { \"_type_\": \"TextLabel\", \"key\": \"source-application\", \"texts\": [\n        \
+         { \"lang\": \"fr\", \"text\": \"Configuration\" },\n        \
+         { \"lang\": \"en\", \"text\": \"Configuration\" } ] }",
+        ",\n    { \"_type_\": \"TextLabel\", \"key\": \"action-recharger-configuration\", \"texts\": [\n        \
+         { \"lang\": \"fr\", \"text\": \"Recharger la configuration\" },\n        \
+         { \"lang\": \"en\", \"text\": \"Reload the configuration\" } ] }",
+    ] {
+        text = replaced(&text, left_out, "");
+    }
     replaced(
-        &design_text("app.json"),
+        &text,
         "      \"format\": \"json\",\n      \"label\": \"source-modele\",",
         "      \"format\": \"json\",\n      \"file\": \"../annuaire/annuaire.model.json\",\n      \
          \"label\": \"source-modele\",",
@@ -74,12 +89,12 @@ pub fn test_editor_app() -> String {
     text = replaced(&text, reload, &format!("{added}{reload}"));
     text = replaced(
         &text,
-        "    { \"_type_\": \"ReloadSource\",",
+        "    { \"_type_\": \"ReloadSource\", \"id\": \"recharger-modele\",",
         "    { \"_type_\": \"NewSource\", \"id\": \"nouveau-modele\", \"label\": \"action-nouveau-modele\",\n      \
          \"shortcut\": \"Ctrl+N\", \"source\": \"modele\" },\n    \
          { \"_type_\": \"OpenSource\", \"id\": \"ouvrir-modele\", \"label\": \"action-ouvrir-modele\",\n      \
          \"shortcut\": \"Ctrl+O\", \"source\": \"modele\" },\n    \
-         { \"_type_\": \"ReloadSource\",",
+         { \"_type_\": \"ReloadSource\", \"id\": \"recharger-modele\",",
     );
     text = replaced(
         &text,
@@ -138,69 +153,17 @@ fn write_editor(dir: &Path, app: &str) -> PathBuf {
     path
 }
 
-/// The folder of the files of the configuration editor that the model editor does not have.
-fn config_editor_folder() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("test-apps/config-editor")
-}
-
-/// The `app.json` of the configuration editor, on the configuration `app` and its model
-/// `model`, paths relative to the folder of the editor: that of the model editor, whose root is
-/// `ConfigWorkspace`, with the source, the labels and the presentations of
-/// `config.app.json`. Built rather than written whole: it follows the model editor.
-fn config_editor_app(app: &str, model: &str) -> String {
-    let parse = |text: &str| serde_json::from_str::<Value>(text).expect("JSON");
-    let mut editor = parse(&design_text("app.json"));
-    let added = fs::read_to_string(config_editor_folder().join("config.app.json")).expect("read");
-    let added = parse(&added);
-    editor["model"] = json!({ "file": "config.model.json", "root": "ConfigWorkspace" });
-    for list in ["sources", "labels", "presentations"] {
-        let added = added[list].as_array().expect(list);
-        (editor[list].as_array_mut().expect(list)).extend(added.iter().cloned());
-    }
-    // A path of a condition is only chosen in a dialog in the model editor; the dialog starts from
-    // the class of a constraint, which a condition of the configuration does not have: here, the
-    // path can also be typed.
-    let presentations = editor["presentations"].as_array_mut();
-    for presentation in presentations.expect("presentations") {
-        // Not `presentation["features"]`, which would add the key to a presentation without it.
-        let features = presentation.get_mut("features");
-        for feature in features.and_then(Value::as_array_mut).into_iter().flatten() {
-            let feature = feature.as_object_mut().expect("a descriptor");
-            if feature.contains_key("chooser") {
-                feature.remove("editable");
-            }
-        }
-    }
-    for source in editor["sources"].as_array_mut().expect("sources") {
-        match source["id"].as_str() {
-            Some(builtin::DESIGN_MODEL_SOURCE) => source["file"] = json!(model),
-            Some("application") => source["file"] = json!(app),
-            _ => {}
-        }
-    }
-    serde_json::to_string_pretty(&editor).expect("JSON")
-}
-
-/// Writes in `dir/config-editor` the configuration editor, on the configuration `app` and its
-/// model `model`, paths relative to that folder. Returns its `app.json`.
-fn write_config_editor(dir: &Path, app: &str, model: &str) -> PathBuf {
-    let folder = dir.join("config-editor");
+/// Writes in `dir/design` the files of the application of design, to edit its own configuration.
+/// Returns its `app.json`. Panics on an error, as a test does.
+pub fn copy_design(dir: &Path) -> PathBuf {
+    let folder = dir.join("design");
     write_design_files(&folder);
-    let config_model = "config.model.json";
-    fs::copy(
-        config_editor_folder().join(config_model),
-        folder.join(config_model),
-    )
-    .expect("copy");
-    let path = folder.join("app.json");
-    fs::write(&path, config_editor_app(app, model)).expect("write");
-    path
+    folder.join("app.json")
 }
 
-/// Writes in `dir` the configuration editor (`config-editor/`) and the directory it edits
-/// (`annuaire/`: its `app.json`, its model, its persons and its icons). Returns the `app.json`
-/// of the editor. Panics on an error, as a test does.
-pub fn copy_config_editor(dir: &Path) -> PathBuf {
+/// Writes in `dir/annuaire` a copy of the directory: its `app.json`, its model, its persons and
+/// its icons. Returns its `app.json`.
+pub fn copy_directory(dir: &Path) -> PathBuf {
     let directory = examples().join("annuaire");
     let target = dir.join("annuaire");
     fs::create_dir_all(&target).expect("create the folder");
@@ -208,17 +171,5 @@ pub fn copy_config_editor(dir: &Path) -> PathBuf {
         fs::copy(directory.join(name), target.join(name)).expect("copy");
     }
     crate::copy_files(&directory.join("icons"), &target.join("icons"));
-    write_config_editor(
-        dir,
-        "../annuaire/app.json",
-        "../annuaire/annuaire.model.json",
-    )
-}
-
-/// Writes in `dir` the configuration editor, as [`copy_config_editor`] does, on a copy of the
-/// application of design (`design/`).
-pub fn copy_config_editor_on_design(dir: &Path) -> PathBuf {
-    let target = dir.join("design");
-    write_design_files(&target);
-    write_config_editor(dir, "../design/app.json", "../design/editor.model.json")
+    target.join("app.json")
 }

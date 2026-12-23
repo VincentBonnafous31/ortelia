@@ -1,6 +1,6 @@
 == fr
 title Éditeur de modèles
-menu ["Fichier", "  Recharger le modèle", "  ---", "  Enregistrer (Ctrl+S) [off]", "  ---", "  Quitter", "Affichage", "  Mode design (Ctrl+Maj+D) [x]", "  Langue", "    Français *", "    English"]
+menu ["Fichier", "  Recharger le modèle", "  Recharger la configuration", "  ---", "  Enregistrer (Ctrl+S) [off]", "  ---", "  Quitter", "Affichage", "  Mode design (Ctrl+Maj+D) [x]", "  Langue", "    Français *", "    English"]
 view arbre
   toolbar []
 view proprietes
@@ -155,6 +155,70 @@ view problemes
       Text("") []
       label Maximum
       Text("") []
+  row 1 Application : Essai
+    menu ["Nouveau", "  Nouvelle langue", "  Nouvelle icône", "  Nouvelle source", "    Fichier", "    Modèles importés", "  Nouveau canal", "  Nouvelle action", "    Créer un objet", "    Supprimer des objets", "    Nouvelle source", "    Ouvrir une source", "    Recharger une source", "    Enregistrer une source", "    Enregistrer une source sous", "    Tout enregistrer", "    Quitter", "    Mode design", "  Nouvelle présentation", "  Nouveau jeu de présentations", "  Nouveau sélecteur", "  Nouveau libellé", "    Libellé d'élément", "    Texte cité"]
+    banner Some("Application : Essai")
+      label Version du format
+      Text("0.29") []
+      label Identifiant
+      Text("essai") []
+      label Nom
+      Text("Essai") []
+      label Modèle de données
+      content ["Modèle de données"]
+        Fichier: Text("essai.model.json") []
+        Racine: 
+        literals None
+  row 2 Langue : fr
+    menu ["Supprimer"]
+    banner Some("Langue : fr")
+      label Code
+      Text("fr") []
+  row 2 Canal : objet
+    menu ["Supprimer"]
+    banner Some("Canal : objet")
+      label Identifiant
+      Text("objet") []
+  row 2 Action : enregistrer
+    menu ["Supprimer"]
+    banner Some("Action : enregistrer")
+      label Identifiant
+      Text("enregistrer") []
+      label Raccourci
+      Text("Ctrl+S") []
+      label Libellé
+      link 
+  row 2 Fenêtre
+    menu ["Supprimer"]
+    banner Some("Fenêtre")
+      label Titre
+      link titre
+      label Largeur
+      Text("") []
+      label Hauteur
+      Text("") []
+      label Barre de menus
+      content ["Menu", "Entrée d'action", "Séparateur de menu", "Choix de la langue"]
+  row 3 Vue : vide
+    menu ["Supprimer"]
+    banner Some("Vue : vide")
+      label Identifiant
+      Text("vide") []
+      label Poids
+      Text("") []
+      label Widget
+      content ["Widget table", "Widget vide", "Widget formulaire", "Widget arbre"]
+        literals None
+  row 2 Texte : titre
+    menu ["Supprimer"]
+    banner Some("Texte : titre")
+      label Clé
+      Text("titre") []
+      label Textes
+      content ["Texte"]
+        Langue: fr
+        Texte: Text("Essai") []
+        literals None
   row 1 Types de base
     menu []
     banner Some("Types de base")
@@ -193,7 +257,7 @@ view problemes
     banner Some("Modèles importés")
 == en
 title Model editor
-menu ["File", "  Reload the model", "  ---", "  Save (Ctrl+S) [off]", "  ---", "  Quit", "View", "  Design mode (Ctrl+Shift+D) [x]", "  Language", "    Français", "    English *"]
+menu ["File", "  Reload the model", "  Reload the configuration", "  ---", "  Save (Ctrl+S) [off]", "  ---", "  Quit", "View", "  Design mode (Ctrl+Shift+D) [x]", "  Language", "    Français", "    English *"]
 view arbre
   toolbar []
 view proprietes
@@ -348,6 +412,70 @@ view problemes
       Text("") []
       label Maximum
       Text("") []
+  row 1 Application: Essai
+    menu ["New", "  New language", "  New icon", "  New source", "    File", "    Imported models", "  New channel", "  New action", "    Create an object", "    Delete objects", "    New source", "    Open a source", "    Reload a source", "    Save a source", "    Save a source as", "    Save all", "    Quit", "    Design mode", "  New presentation", "  New presentation set", "  New chooser", "  New label", "    Element label", "    Text label"]
+    banner Some("Application: Essai")
+      label Format version
+      Text("0.29") []
+      label Identifier
+      Text("essai") []
+      label Name
+      Text("Essai") []
+      label Data model
+      content ["Data model"]
+        File: Text("essai.model.json") []
+        Root: 
+        literals None
+  row 2 Language: fr
+    menu ["Delete"]
+    banner Some("Language: fr")
+      label Code
+      Text("fr") []
+  row 2 Channel: objet
+    menu ["Delete"]
+    banner Some("Channel: objet")
+      label Identifier
+      Text("objet") []
+  row 2 Action: enregistrer
+    menu ["Delete"]
+    banner Some("Action: enregistrer")
+      label Identifier
+      Text("enregistrer") []
+      label Shortcut
+      Text("Ctrl+S") []
+      label Label
+      link 
+  row 2 Window
+    menu ["Delete"]
+    banner Some("Window")
+      label Title
+      link titre
+      label Width
+      Text("") []
+      label Height
+      Text("") []
+      label Menu bar
+      content ["Menu", "Action entry", "Menu separator", "Language choice"]
+  row 3 View: vide
+    menu ["Delete"]
+    banner Some("View: vide")
+      label Identifier
+      Text("vide") []
+      label Weight
+      Text("") []
+      label Widget
+      content ["Table widget", "Empty widget", "Form widget", "Tree widget"]
+        literals None
+  row 2 Text: titre
+    menu ["Delete"]
+    banner Some("Text: titre")
+      label Key
+      Text("titre") []
+      label Texts
+      content ["Text"]
+        Language: fr
+        Text: Text("Essai") []
+        literals None
   row 1 Base types
     menu []
     banner Some("Base types")

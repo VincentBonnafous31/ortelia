@@ -202,7 +202,7 @@ impl Drawer<'_> {
         available: f32,
     ) {
         let spacing = ui.spacing().item_spacing;
-        let mins = min_widths(ui, grid, layout);
+        let mins = min_widths(ui, self.form, grid, layout);
         let widths = layout.widths(&mins, available, spacing.x);
         let origin = ui.cursor().min;
         // The identifier of the label of each cell drawn, for the widget of its field.
@@ -539,19 +539,19 @@ fn entry_atoms(ctx: &egui::Context, entry: LinkEntry) -> egui::Atoms<'static> {
 }
 
 /// The minimum width of each cell shown of `grid`, in the order of the cells.
-fn min_widths(ui: &egui::Ui, grid: &FormGrid, layout: &FormLayout) -> Vec<f32> {
+fn min_widths(ui: &egui::Ui, form: FormRef<'_>, grid: &FormGrid, layout: &FormLayout) -> Vec<f32> {
     grid.cells
         .iter()
         .enumerate()
         .filter(|(index, _)| layout.placement(*index).is_some())
-        .map(|(index, cell)| min_width(ui, cell, layout.group(index)))
+        .map(|(index, cell)| min_width(ui, form, cell, layout.group(index)))
         .collect()
 }
 
 /// The minimum width of a cell shown, the button of its chooser included; `group`: the layout
 /// of a group.
-fn min_width(ui: &egui::Ui, cell: &FormCell, group: Option<&FormLayout>) -> f32 {
-    widget_min_width(ui, cell, group) + chooser_extra(ui, cell)
+fn min_width(ui: &egui::Ui, form: FormRef<'_>, cell: &FormCell, group: Option<&FormLayout>) -> f32 {
+    widget_min_width(ui, form, cell, group) + chooser_extra(ui, cell)
 }
 
 /// The room a button takes on the right of a widget (that of a chooser, or of the calendar of a
@@ -600,7 +600,12 @@ pub(super) fn field_min_width(ui: &egui::Ui, field: &FieldCell) -> f32 {
 }
 
 /// The minimum width of a cell shown, without the button of its chooser.
-fn widget_min_width(ui: &egui::Ui, cell: &FormCell, group: Option<&FormLayout>) -> f32 {
+fn widget_min_width(
+    ui: &egui::Ui,
+    form: FormRef<'_>,
+    cell: &FormCell,
+    group: Option<&FormLayout>,
+) -> f32 {
     match cell {
         FormCell::Label(text) | FormCell::Text(text) => text_width(ui, text.as_str()),
         FormCell::Link(cell) if cell.list() => COMBO_MIN,
@@ -611,7 +616,7 @@ fn widget_min_width(ui: &egui::Ui, cell: &FormCell, group: Option<&FormLayout>) 
             // Without width available, the grid keeps its minimums: its total is its minimum.
             let inner = group.map_or(0.0, |layout| {
                 layout
-                    .widths(&min_widths(ui, grid, layout), 0.0, spacing)
+                    .widths(&min_widths(ui, form, grid, layout), 0.0, spacing)
                     .total
             });
             let title = title
@@ -620,8 +625,8 @@ fn widget_min_width(ui: &egui::Ui, cell: &FormCell, group: Option<&FormLayout>) 
             inner.max(title) + group_frame(ui).total_margin().sum().x
         }
         FormCell::Separator => 0.0,
-        // The rows take the width they need, and the form scrolls sideways beyond it.
-        FormCell::Content(_) => COMBO_MIN,
+        // The rows wrap in the width they have; a table does not, and the form scrolls sideways.
+        FormCell::Content(cell) => content::table_width(ui, form, cell).unwrap_or(COMBO_MIN),
     }
 }
 

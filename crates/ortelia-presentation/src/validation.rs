@@ -23,6 +23,7 @@ use ortelia_model::validation::{Feature, Problem, ProblemKind, Severity, validat
 
 use ortelia_service::app::AppContext;
 
+use crate::configuration::{self, ConfigurationState};
 use crate::labels::LabelLookup;
 use crate::shown::LINK_SEPARATOR;
 use crate::texts::{Catalog, Message, TextLanguage};
@@ -81,6 +82,10 @@ pub(crate) struct ValidationState {
     /// severe problem of their branch: the rows of a tree that lead to a problem, folded or not.
     marked: HashMap<ObjectId, Severity>,
     counts: Counts,
+    /// The number of errors of the models: those out of the configuration edited beside them.
+    model_errors: usize,
+    /// What the check says of the configuration edited, in the window of design.
+    configuration: ConfigurationState,
     /// The analysis of the models of Ortelia of the document at this revision: the partial
     /// model compiled (`None` without such a model) and the class of each object `Class`. Its
     /// problems are moved into `problems`.
@@ -107,7 +112,31 @@ impl ValidationState {
         let store = document.store();
         let mut analysis = analyze_with(store, context.import_links());
         let compile_errors = analysis.problem_count();
-        let problems = validate_with(store, &std::mem::take(&mut analysis.problems));
+        let mut added = std::mem::take(&mut analysis.problems);
+        let mut problems = validate_with(store, &added);
+        self.counts = Counts::of(problems.iter().map(|p| p.severity));
+        self.model_errors = self.counts.errors;
+        self.configuration = ConfigurationState::default();
+        if let Some(application) = configuration::application(store) {
+            let inside = |p: &&Problem| ancestors(store, p.object).any(|obj| obj == application);
+            let reported: Vec<&Problem> = (problems.iter())
+                .filter(|p| p.severity == Severity::Error)
+                .filter(inside)
+                .collect();
+            self.model_errors -= reported.len();
+            let incomplete =
+                (reported.iter()).any(|p| matches!(p.kind, ProblemKind::Required { .. }));
+            let models = (analysis.whole()).filter(|_| self.model_errors == 0);
+            let models = models.map(|edited| &*edited.model);
+            let checked = configuration::check(context, application, models, incomplete);
+            self.configuration = checked.state;
+            // Validated again only to put these problems at their place in the document.
+            if !checked.problems.is_empty() {
+                added.extend(checked.problems);
+                problems = validate_with(store, &added);
+                self.counts = Counts::of(problems.iter().map(|p| p.severity));
+            }
+        }
         self.revision = Some(revision);
         self.by_object.clear();
         self.marked.clear();
@@ -121,7 +150,6 @@ impl ValidationState {
         for problem in &problems {
             mark_with_containers(&mut self.marked, store, problem.object, problem.severity);
         }
-        self.counts = Counts::of(problems.iter().map(|p| p.severity));
         self.problems = Arc::new(problems);
         #[cfg(test)]
         {
@@ -148,13 +176,19 @@ impl ValidationState {
     }
 
     /// The models of the document, compiled whole, or the number of errors that prevent it: the
-    /// errors of the validation count, since an element incomplete is left out of the analysis.
+    /// errors of the validation count, since an element incomplete is left out of the analysis;
+    /// those of the configuration edited beside them do not.
     pub(crate) fn edited_model(&self) -> Result<&EditedModel, usize> {
         match self.analysis.whole() {
-            Some(model) if self.counts.errors == 0 => Ok(model),
+            Some(model) if self.model_errors == 0 => Ok(model),
             // Without any model in the document, no problem may say it.
-            _ => Err(self.counts.errors.max(1)),
+            _ => Err(self.model_errors.max(1)),
         }
+    }
+
+    /// `true` if an application would not open with the configuration edited.
+    pub(crate) fn configuration_refused(&self) -> bool {
+        self.configuration == ConfigurationState::Refused
     }
 
     /// The class of the model of the analysis compiled from the object `Class` `obj` of the

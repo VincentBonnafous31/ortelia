@@ -202,7 +202,7 @@ impl AppState {
         }
     }
 
-    /// Opens the application of design on the file of the root model, in the current language
+    /// Opens the application of design on the file of the root model and `app.json`, in the current language
     /// if it offers it. Nothing over a dialog, without application, or for a root model built
     /// into Ortelia.
     fn enter_design(&mut self) {
@@ -217,6 +217,7 @@ impl AppState {
         };
         let state = AppState::open_design_in(
             model_file,
+            Some(app.context.app_file()),
             Some(&app.language),
             &self.system_languages,
             self.text_language,
@@ -230,21 +231,24 @@ impl AppState {
         self.start_preview();
     }
 
-    /// Opens the application of design alone on the model file `model`, in its first language,
-    /// without session state: the model editor of the tests and of the snapshots.
+    /// Opens the application of design alone on the model file `model`, without configuration,
+    /// in its first language, without session state: the model editor of the tests and of the
+    /// snapshots.
     pub fn open_design_on(model: &Path) -> AppState {
-        AppState::open_design_in(model, None, &[], crate::texts::TextLanguage::of(""))
+        AppState::open_design_in(model, None, None, &[], crate::texts::TextLanguage::of(""))
     }
 
-    /// The application of design opened on `model`, in the language `current` if it offers it,
-    /// else by the rule of the opening with the languages of the system `system`.
-    fn open_design_in(
+    /// The application of design opened on `model` and `configuration`, in the language
+    /// `current` if it offers it, else by the rule of the opening with the languages of the
+    /// system `system`.
+    pub(crate) fn open_design_in(
         model: &Path,
+        configuration: Option<&Path>,
         current: Option<&str>,
         system: &[String],
         text_language: crate::texts::TextLanguage,
     ) -> AppState {
-        let state = match AppContext::open_design(model) {
+        let state = match AppContext::open_design(model, configuration) {
             Ok(context) => {
                 let initial = language::initial(&context.app().languages, current, system);
                 AppState::opened(context, initial)
@@ -320,18 +324,18 @@ impl AppState {
         self.design().is_some_and(AppState::dialog_shown)
     }
 
-    /// Writes the models of the application of design; `false` if they could not be: its window
-    /// shows why, and comes to the front.
+    /// Writes the model and the configuration of the application of design. `false` if the model
+    /// could not be: the data that follow it must then wait. Its window shows what could not be
+    /// written, and comes to the front.
     pub(crate) fn save_model(&mut self) -> bool {
         let Some(session) = &mut self.design else {
             return false;
         };
         session.state.save_all(false);
-        let saved = !session.state.is_modified();
-        if !saved {
+        if session.state.is_modified() {
             session.questions += 1;
         }
-        saved
+        (session.state.app.as_ref()).is_some_and(|app| !app.is_model_modified())
     }
 
     /// Ends the design mode once the application of design asked to close; or, when the main

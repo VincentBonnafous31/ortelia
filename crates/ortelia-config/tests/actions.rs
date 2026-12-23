@@ -349,7 +349,7 @@ fn network_errors(keys: Value) -> Vec<ConfigError> {
     for (key, value) in keys.as_object().expect("object") {
         action[key] = value.clone();
     }
-    let app = json!({ "formatVersion": "0.28", "id": "r", "name": "R", "languages": [{ "code": "fr" }],
+    let app = json!({ "formatVersion": "0.29", "id": "r", "name": "R", "languages": [{ "code": "fr" }],
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -382,7 +382,7 @@ fn abstract_class_created() {
                              "owner": "Station", "reference": "equipements",
                              "class": "Thermometre" });
     action["shortcut"] = json!("Insert");
-    let app = json!({ "formatVersion": "0.28", "id": "r", "name": "R", "languages": [{ "code": "fr" }],
+    let app = json!({ "formatVersion": "0.29", "id": "r", "name": "R", "languages": [{ "code": "fr" }],
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -886,7 +886,8 @@ fn texts_of_the_actions() {
     action(&mut app, "ajouter-personne")["label"] = json!("action-ajouter");
     let checked = check(&app).expect("check");
     let key = "action-ajouter-personne".to_owned();
-    assert_eq!(checked.warnings, [ConfigWarning::UnusedText { key }]);
+    assert_eq!(checked.warnings.len(), 1);
+    assert_eq!(checked.warnings[0].what, ConfigWarning::UnusedText { key });
 }
 
 // --- Actions of the window and menu bar ---
@@ -1057,7 +1058,8 @@ fn texts_of_the_menus() {
     with_menu_labels(&mut app, &["menu-fichier", "menu-nouveau", "menu-rien"]);
     let checked = check(&app).expect("check");
     let key = "menu-rien".to_owned();
-    assert_eq!(checked.warnings, [ConfigWarning::UnusedText { key }]);
+    assert_eq!(checked.warnings.len(), 1);
+    assert_eq!(checked.warnings[0].what, ConfigWarning::UnusedText { key });
 }
 
 // --- The model editor ---
@@ -1083,17 +1085,26 @@ fn model_editor_model() -> Arc<Model> {
 #[test]
 fn actions_of_the_window_of_the_editor() {
     let app = parse(&model_editor()).expect("parse");
-    let source = |id: &str, label: &str, shortcut: Option<&str>| SourceActionDef {
+    let source = |id: &str, label: &str, source: &str| SourceActionDef {
         id: id.into(),
         label: Some(label.into()),
-        shortcut: shortcut.map(Into::into),
-        source: Some("modele".into()),
+        shortcut: None,
+        source: Some(source.into()),
     };
-    let last: Vec<&ActionDef> = app.actions.iter().rev().take(4).rev().collect();
+    let last: Vec<&ActionDef> = app.actions.iter().rev().take(5).rev().collect();
     assert_eq!(
         last,
         [
-            &ActionDef::ReloadSource(source("recharger-modele", "action-recharger-modele", None)),
+            &ActionDef::ReloadSource(source(
+                "recharger-modele",
+                "action-recharger-modele",
+                "modele"
+            )),
+            &ActionDef::ReloadSource(source(
+                "recharger-configuration",
+                "action-recharger-configuration",
+                "application"
+            )),
             &ActionDef::SaveAll(WindowActionDef {
                 id: "enregistrer".into(),
                 label: None,
@@ -1112,7 +1123,7 @@ fn actions_of_the_window_of_the_editor() {
         ]
     );
     // The `Create` and `Delete` come before them.
-    let before = &app.actions[..app.actions.len() - 4];
+    let before = &app.actions[..app.actions.len() - 5];
     assert!(
         before
             .iter()
@@ -1158,7 +1169,7 @@ fn menu_bar_of_the_editor() {
     else {
         panic!("{:?}", tree.context_menu)
     };
-    assert_eq!((label.as_str(), entries.len()), ("menu-nouveau", 10));
+    assert_eq!((label.as_str(), entries.len()), ("menu-nouveau", 38));
     assert_eq!(checked.actions[*delete].id, "supprimer");
 }
 

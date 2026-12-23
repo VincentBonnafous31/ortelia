@@ -105,38 +105,8 @@ Un attribut du modèle SHALL déclarer pour valeur par défaut celle que le form
 
 #### Scenario: Version d'une application neuve
 - **WHEN** on compile `ortelia:app`
-- **THEN** l'attribut `formatVersion` de `Application` a pour valeur par défaut `0.28`, la version que le système lit
+- **THEN** l'attribut `formatVersion` de `Application` a pour valeur par défaut `0.29`, la version que le système lit
 
 #### Scenario: Clé absente gardée absente
 - **WHEN** un critère de tri sans clé `order` est lu comme une donnée, puis écrit
 - **THEN** le fichier écrit n'a pas de clé `order` pour ce critère
-
-### Requirement: Éditeur de configuration d'essai
-Une application d'essai, construite sans code, SHALL éditer dans un même arbre la configuration d'une application, son modèle, les types de base et les modèles importés. Les objets de la configuration SHALL s'y montrer avec un libellé par classe et un formulaire. Ce n'est pas un exemple, et l'exécutable MUST NOT l'inclure.
-
-#### Scenario: Ouverture sur l'annuaire
-- **WHEN** un test ouvre l'éditeur d'essai sur une copie de l'annuaire, sans état de session
-- **THEN** il s'ouvre sans erreur, sans avertissement ni problème de validation, et le premier nœud sous la racine de l'arbre est l'application, suivie du modèle, des types de base et des modèles importés
-
-#### Scenario: Contenu de l'application dans l'arbre
-- **WHEN** on déplie le nœud de l'application, puis la présentation de `Personne` et sa table
-- **THEN** l'arbre montre les langues, les libellés, les icônes, la source, le canal, les actions, les présentations et la fenêtre, puis les colonnes de la table dans leur ordre
-
-#### Scenario: Colonne modifiée et enregistrée
-- **WHEN** on change la largeur de la colonne `nom` dans son formulaire, applique, puis enregistre
-- **THEN** seul `app.json` est écrit, et l'annuaire ouvert depuis cette copie a la nouvelle largeur
-
-#### Scenario: Icône choisie dans une liste
-- **WHEN** on sélectionne la section d'icône de la présentation de `Personne`
-- **THEN** le champ de son icône par défaut est une liste qui propose les icônes `annuaire` et `personne` de la configuration
-
-### Requirement: Éditeur d'essai écrit par une commande
-La commande `cargo xtask config-editor --out <dossier>` SHALL écrire l'éditeur de configuration d'essai et une copie de l'annuaire dans le dossier, créé au besoin, et afficher le chemin à ouvrir. Si le dossier contient déjà l'un des deux, elle MUST se terminer avec le code 1 sans rien écrire.
-
-#### Scenario: Dossier neuf
-- **WHEN** on lance la commande avec un dossier absent
-- **THEN** elle se termine avec le code 0, et l'application dont elle affiche le chemin s'ouvre sans erreur sur la copie de l'annuaire
-
-#### Scenario: Travail déjà commencé
-- **WHEN** on lance la commande deux fois avec le même dossier
-- **THEN** la seconde se termine avec le code 1, cite ce qui existe, et ne change aucun fichier

@@ -14,6 +14,7 @@ use ortelia_model::validation::Feature;
 use crate::app::{ChooserDef, ChooserResult, ConfigError};
 use crate::check::{PathError, follow_segments, path_segments};
 use crate::icon::condition_errors;
+use crate::location::Errors;
 use crate::sets::{SetId, SetNames};
 
 /// A chooser: an index in [`CheckedApp::choosers`](crate::CheckedApp::choosers), wrapped like a
@@ -81,29 +82,36 @@ pub(crate) fn check_choosers(
     model: &Model,
     root: Option<ClassId>,
     sets: &SetNames,
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) -> Choosers {
     let mut choosers = Choosers::default();
     for (index, def) in defs.iter().enumerate() {
         let id = || def.id.clone();
         let earlier = defs[..index].iter().filter(|d| d.id == def.id).count();
+        let errors = &mut errors.at(&format!("choosers[{index}]"));
         // Reported once, at the second declaration; the first one stands.
         if earlier == 1 {
-            errors.push(ConfigError::DuplicateChooser { chooser: id() });
+            errors.push("id", ConfigError::DuplicateChooser { chooser: id() });
         }
         if earlier > 0 {
             continue;
         }
         let error_count = errors.len();
-        let set = sets.resolve(def.presentations.as_deref(), errors, || {
-            ConfigError::UnknownChooserSet {
+        let set = sets.resolve(
+            def.presentations.as_deref(),
+            "presentations",
+            errors,
+            || ConfigError::UnknownChooserSet {
                 chooser: id(),
                 set: def.presentations.clone().unwrap_or_default(),
-            }
-        });
+            },
+        );
         let source = check_source(def, model, root, errors);
         if def.selectable.is_empty() {
-            errors.push(ConfigError::NoSelectableClass { chooser: id() });
+            errors.push(
+                "selectable",
+                ConfigError::NoSelectableClass { chooser: id() },
+            );
         }
         let mut selectable = Vec::new();
         for (position, entry) in def.selectable.iter().enumerate() {
@@ -111,21 +119,26 @@ pub(crate) fn check_choosers(
                 chooser: id(),
                 class: entry.class.clone(),
             };
-            let Some(class) = crate::check::find_class(model, &entry.class, errors, unknown) else {
+            let class = {
+                let errors = &mut errors.at(&format!("selectable[{position}]"));
+                crate::check::find_class(model, &entry.class, "class", errors, unknown)
+            };
+            let Some(class) = class else {
                 continue;
             };
             let when = entry.when.as_ref().and_then(|when| {
                 let location = format!("selectable[{position}].when");
                 let (condition, found) = condition_errors(model, class, when, &location);
-                errors.extend(
-                    found
-                        .into_iter()
-                        .map(|error| ConfigError::ChooserCondition {
+                for (place, key, error) in found {
+                    errors.at(&place).push(
+                        key,
+                        ConfigError::ChooserCondition {
                             chooser: id(),
                             class: entry.class.clone(),
                             error: Box::new(error),
-                        }),
-                );
+                        },
+                    );
+                }
                 condition
             });
             selectable.push((class, when));
@@ -155,7 +168,7 @@ fn check_source(
     def: &ChooserDef,
     model: &Model,
     root: Option<ClassId>,
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) -> Option<ChooserSource> {
     let chooser = || def.id.clone();
     match def.source.as_str() {
@@ -203,7 +216,7 @@ fn check_source(
             reference: segment,
         },
     };
-    errors.push(error);
+    errors.push("source", error);
     None
 }
 

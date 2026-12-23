@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- A view: one pane of a window. Drawn for Ortelia. -->
+  <rect x="1.5" y="2.5" width="13" height="11" rx="1" fill="none" stroke="#8496a8"/>
+  <rect x="4" y="5" width="8" height="6" fill="#9fc5e8" stroke="#2f6690"/>
+</svg>

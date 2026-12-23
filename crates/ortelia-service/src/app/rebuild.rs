@@ -96,6 +96,7 @@ impl AppContext {
             .collect();
         let mut context = AppContext {
             file: Arc::clone(&self.file),
+            app_file: self.app_file.clone(),
             app,
             icons: Arc::clone(&self.icons),
             document,

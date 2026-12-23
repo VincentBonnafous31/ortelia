@@ -8,11 +8,14 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ortelia_model::condition::{CheckedCondition, ConditionDef, ConditionError, check_condition};
+use ortelia_model::condition::{
+    CheckedCondition, ConditionDef, ConditionError, ConditionErrorKind, check_condition,
+};
 use ortelia_model::metamodel::{ClassId, Model};
 use serde::Deserialize;
 
 use crate::app::{ConfigError, ConfigWarning};
+use crate::location::{Errors, Warnings};
 
 /// Checks the condition `def` of `app.json`, at `location`, against `class`: its errors are
 /// reported as [`ConfigError::Condition`], which names the class.
@@ -21,28 +24,103 @@ pub(crate) fn check_condition_at(
     class: ClassId,
     def: &ConditionDef,
     location: &str,
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) -> Option<CheckedCondition> {
     let (condition, found) = condition_errors(model, class, def, location);
     let class_name = model.class(class).name();
-    errors.extend(found.into_iter().map(|error| ConfigError::Condition {
-        class: class_name.to_owned(),
-        error,
-    }));
+    for (place, key, error) in found {
+        errors.at(&place).push(
+            key,
+            ConfigError::Condition {
+                class: class_name.to_owned(),
+                error,
+            },
+        );
+    }
     condition
 }
 
 /// Checks the condition `def` against `class`, at `location`: the condition, `None` after an
-/// error, and the errors, for a caller that wraps them in its own way.
+/// error, and the errors with their place and the key at fault, for a caller that wraps them in
+/// its own way.
 pub(crate) fn condition_errors(
     model: &Model,
     class: ClassId,
     def: &ConditionDef,
     location: &str,
-) -> (Option<CheckedCondition>, Vec<ConditionError>) {
+) -> (
+    Option<CheckedCondition>,
+    Vec<(String, &'static str, ConditionError)>,
+) {
     let mut errors = Vec::new();
     let condition = check_condition(model, class, def, location, &mut errors);
-    (condition, errors)
+    let located = errors.into_iter().map(|error| {
+        let (place, key) = condition_place(def, location, &error);
+        (place, key, error)
+    });
+    (condition, located.collect())
+}
+
+/// The object and the key at fault of `error`, found in the condition `def` checked at
+/// `location`.
+fn condition_place(
+    def: &ConditionDef,
+    location: &str,
+    error: &ConditionError,
+) -> (String, &'static str) {
+    use ConditionErrorKind as Kind;
+    let inner = (error.location.strip_prefix(location)).and_then(|path| condition_in(def, path));
+    let key = match &error.kind {
+        // The two paths of a comparison of attributes give the same errors.
+        Kind::UnknownSegment { path, .. }
+        | Kind::ListInPath { path, .. }
+        | Kind::AttributeInPath { path, .. }
+        | Kind::NotAnAttribute { path } => match inner {
+            Some(ConditionDef::CompareAttributes(compare))
+                if *path == compare.other && *path != compare.path =>
+            {
+                "other"
+            }
+            _ => "path",
+        },
+        Kind::ContainmentNotSet { .. }
+        | Kind::NotASingleReference { .. }
+        | Kind::InNotAllowed { .. }
+        | Kind::CycleImpossible { .. } => "path",
+        Kind::DifferentTypes { .. } => "other",
+        Kind::InvalidValue { .. } => "value",
+        Kind::OperatorNotAllowed { .. } => "op",
+        Kind::EmptyList { kind } if kind == "In" => "values",
+        Kind::EmptyList { .. } => "conditions",
+        Kind::UnknownClass { .. } | Kind::AmbiguousClass { .. } | Kind::NotImported { .. } => {
+            "class"
+        }
+        Kind::UnknownSibling { name } => {
+            if let Some(ConditionDef::Unique(unique)) = inner
+                && let Some(index) = unique.among.iter().position(|a| a.reference == *name)
+            {
+                return (format!("{}.among[{index}]", error.location), "reference");
+            }
+            "among"
+        }
+    };
+    (error.location.clone(), key)
+}
+
+/// The condition at `path` in `def` (`.conditions[1].condition`), `def` itself for an empty path.
+/// `None` for a part that is no condition (`.values[0]`).
+fn condition_in<'a>(def: &'a ConditionDef, path: &str) -> Option<&'a ConditionDef> {
+    if path.is_empty() {
+        return Some(def);
+    }
+    match def {
+        ConditionDef::Not(not) => condition_in(&not.condition, path.strip_prefix(".condition")?),
+        ConditionDef::And(list) | ConditionDef::Or(list) => {
+            let (index, rest) = path.strip_prefix(".conditions[")?.split_once(']')?;
+            condition_in(list.conditions.get(index.parse::<usize>().ok()?)?, rest)
+        }
+        _ => None,
+    }
 }
 
 /// An icon of the application.
@@ -145,7 +223,7 @@ pub(crate) struct IconTable {
 impl IconTable {
     /// Checks the declared icons: each identifier once. A second declaration is reported once,
     /// and left out.
-    pub(crate) fn new(defs: &[IconDef], errors: &mut Vec<ConfigError>) -> IconTable {
+    pub(crate) fn new(defs: &[IconDef], errors: &mut Errors<'_>) -> IconTable {
         let mut table = IconTable {
             icons: Vec::new(),
             by_id: HashMap::new(),
@@ -153,12 +231,16 @@ impl IconTable {
         };
         // The identifiers declared more than once, reported once each.
         let mut reported = HashSet::new();
-        for def in defs {
+        for (index, def) in defs.iter().enumerate() {
             if table.by_id.contains_key(&def.id) {
                 if reported.insert(def.id.as_str()) {
-                    errors.push(ConfigError::DuplicateIcon {
-                        icon: def.id.clone(),
-                    });
+                    let errors = &mut errors.at(&format!("icons[{index}]"));
+                    errors.push(
+                        "id",
+                        ConfigError::DuplicateIcon {
+                            icon: def.id.clone(),
+                        },
+                    );
                 }
                 continue;
             }
@@ -171,21 +253,26 @@ impl IconTable {
         table
     }
 
-    /// The icon `id`, now cited; an error that names `class` and `location` if there is none.
+    /// The icon `id`, now cited; if there is none, an error on the key `key` of the object that
+    /// `errors` is at, which names `class` and `location`.
     fn cite(
         &mut self,
         model: &Model,
         class: ClassId,
         location: &str,
+        key: &str,
         id: &str,
-        errors: &mut Vec<ConfigError>,
+        errors: &mut Errors<'_>,
     ) -> Option<IconId> {
         let Some(&icon) = self.by_id.get(id) else {
-            errors.push(ConfigError::UnknownIcon {
-                class: model.class(class).name().to_owned(),
-                location: location.to_owned(),
-                icon: id.to_owned(),
-            });
+            errors.push(
+                key,
+                ConfigError::UnknownIcon {
+                    class: model.class(class).name().to_owned(),
+                    location: location.to_owned(),
+                    icon: id.to_owned(),
+                },
+            );
             return None;
         };
         self.cited[icon.0] = true;
@@ -200,19 +287,19 @@ impl IconTable {
         model: &Model,
         class: ClassId,
         def: &IconSectionDef,
-        errors: &mut Vec<ConfigError>,
+        errors: &mut Errors<'_>,
     ) -> Option<CheckedIconSection> {
         if def.default_icon.is_none() && def.rules.is_empty() && def.decorations.is_empty() {
-            errors.push(ConfigError::EmptyIconSection {
+            errors.at("icon").push_here(ConfigError::EmptyIconSection {
                 class: model.class(class).name().to_owned(),
             });
             return None;
         }
         let error_count = errors.len();
-        let default_icon = def
-            .default_icon
-            .as_deref()
-            .and_then(|id| self.cite(model, class, "icon.default", id, errors));
+        let default_icon = def.default_icon.as_deref().and_then(|id| {
+            let errors = &mut errors.at("icon");
+            self.cite(model, class, "icon.default", "default", id, errors)
+        });
         let mut rules = Vec::new();
         for (i, rule) in def.rules.iter().enumerate() {
             let location = format!("icon.rules[{i}]");
@@ -253,20 +340,32 @@ impl IconTable {
         location: &str,
         when: &ConditionDef,
         icon: &str,
-        errors: &mut Vec<ConfigError>,
+        errors: &mut Errors<'_>,
     ) -> Option<(CheckedCondition, IconId)> {
-        let icon = self.cite(model, class, location, icon, errors);
+        let icon = self.cite(
+            model,
+            class,
+            location,
+            "icon",
+            icon,
+            &mut errors.at(location),
+        );
         let condition = check_condition_at(model, class, when, &format!("{location}.when"), errors);
         Some((condition?, icon?))
     }
 
     /// The warnings of the icons that no presentation cites, in the order of `icons`.
-    pub(crate) fn warnings(&self, warnings: &mut Vec<ConfigWarning>) {
-        for (icon, &cited) in self.icons.iter().zip(&self.cited) {
+    pub(crate) fn warnings(&self, warnings: &mut Warnings<'_>) {
+        // Without error, the icons are those of the file, in the same order.
+        for (index, (icon, &cited)) in self.icons.iter().zip(&self.cited).enumerate() {
             if !cited {
-                warnings.push(ConfigWarning::UnusedIcon {
-                    icon: icon.id.clone(),
-                });
+                let warnings = &mut warnings.at(&format!("icons[{index}]"));
+                warnings.push(
+                    "id",
+                    ConfigWarning::UnusedIcon {
+                        icon: icon.id.clone(),
+                    },
+                );
             }
         }
     }

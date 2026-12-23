@@ -12,6 +12,7 @@
 mod actions;
 pub mod broker;
 mod chooser;
+mod configuration;
 mod design;
 pub mod fold;
 pub mod form;
@@ -41,6 +42,7 @@ use ortelia_config::{MAX_WINDOW_SIZE, MIN_WINDOW_SIZE, SetId, SourceOp, TableDoc
 use ortelia_model::message::{ToUserMessage, UserMessage};
 use ortelia_model::metamodel::Model;
 use ortelia_service::app::{AppContext, OpenError, SaveError, SourceLocation, SourceStatus};
+use ortelia_service::fs::same_file;
 
 pub use actions::ActionShortcut;
 pub use broker::{Event, EventKind};
@@ -193,6 +195,9 @@ pub struct UiTexts {
     /// The dialogs of data that follow a model not saved.
     pub title_save_data: String,
     pub text_save_data: String,
+    pub title_invalid_configuration: String,
+    pub text_invalid_configuration: String,
+    pub button_save_anyway: String,
     pub text_model_to_fix: String,
     pub text_form_first: String,
 }
@@ -259,6 +264,9 @@ impl UiTexts {
             button_save_model_only: text(Message::SaveModelOnly),
             title_save_data: text(Message::SaveData),
             text_save_data: text(Message::SaveDataText),
+            title_invalid_configuration: text(Message::InvalidConfiguration),
+            text_invalid_configuration: text(Message::InvalidConfigurationText),
+            button_save_anyway: text(Message::SaveAnyway),
             text_model_to_fix: text(Message::ModelToFix),
             text_form_first: text(Message::FormFirst),
         }
@@ -292,6 +300,8 @@ pub enum Intent {
     /// Writes the sources modified since they were read or last written: the action `SaveAll`
     /// (« Fichier > Enregistrer », Ctrl+S in the default menu bar).
     Save,
+    /// The answer Enregistrer quand même of the dialog of a configuration in error.
+    SaveAnyway,
     /// The user asks to close the window (its close button, the action `Quit`): closed at
     /// once without unsaved changes, else after the dialog of the unsaved changes.
     RequestClose,
@@ -427,6 +437,8 @@ pub struct DialogViewModel<'a> {
     pub lines: &'a [String],
     /// The number of the other lines, as a text: `… et 5 autres`.
     pub more: Option<String>,
+    /// After the lines, in a dialog that writes: the configuration would prevent the opening.
+    pub warning: Option<&'a str>,
     /// From left to right; one at least.
     pub buttons: Vec<DialogButton<'a>>,
 }
@@ -453,6 +465,9 @@ enum DialogKind {
     SaveFailed,
     /// The window was asked to close with unsaved changes.
     UnsavedChanges,
+    /// The configuration edited is about to be written, and would prevent the application from
+    /// opening. Only if no other dialog asks: the others that write say it too.
+    InvalidConfiguration,
     /// An action asks to delete objects: the deletion waits for the answer.
     ConfirmDelete,
     /// The list of the validation problems of the document.
@@ -867,13 +882,7 @@ impl AppState {
                 .iter()
                 .filter_map(|source| {
                     let location = source.location.as_deref()?;
-                    let same = |default: &Path| match (
-                        std::fs::canonicalize(location),
-                        std::fs::canonicalize(default),
-                    ) {
-                        (Ok(a), Ok(b)) => a == b,
-                        _ => location == default,
-                    };
+                    let same = |default: &Path| same_file(location, default);
                     if source.default_file.as_deref().is_some_and(same) {
                         return None;
                     }
@@ -1034,7 +1043,12 @@ impl AppState {
             .collect();
         if let Some(app) = &self.app {
             let context = &app.context;
-            warnings.extend(context.warnings().iter().map(|w| user(&w.user_message())));
+            warnings.extend(
+                context
+                    .warnings()
+                    .iter()
+                    .map(|w| user(&w.what.user_message())),
+            );
             warnings.extend(context.missing_files().iter().map(|missing| {
                 text(Message::SourceFileMissing {
                     file: &missing.file.display().to_string(),
@@ -1214,6 +1228,7 @@ impl AppState {
                 // A slice of one line, without copy.
                 lines: std::slice::from_ref(&texts.text_unapplied_changes),
                 more: None,
+                warning: None,
                 buttons: vec![
                     DialogButton::new(&texts.button_apply, resolve(Resolution::Apply)),
                     DialogButton::new(&texts.button_discard, resolve(Resolution::Discard)),
@@ -1295,6 +1310,14 @@ impl AppState {
                     DialogButton::new(&texts.button_cancel, Intent::CloseDialog),
                 ],
             ),
+            DialogKind::InvalidConfiguration => (
+                &texts.title_invalid_configuration,
+                std::slice::from_ref(&texts.text_invalid_configuration),
+                vec![
+                    DialogButton::new(&texts.button_save_anyway, Intent::SaveAnyway),
+                    DialogButton::new(&texts.button_cancel, Intent::CloseDialog),
+                ],
+            ),
             DialogKind::SaveSourceFirst { .. } => (
                 &texts.title_save_source_first,
                 &self.dialog_lines,
@@ -1347,6 +1370,16 @@ impl AppState {
             ),
             _ => (MAX_DIALOG_LINES, lines.len()),
         };
+        // The dialogs that write also say that the configuration would prevent the opening.
+        let refused = match kind {
+            DialogKind::UnsavedChanges
+            | DialogKind::SaveSourceFirst { .. }
+            | DialogKind::SaveDataWithModel => self.configuration_refused(),
+            DialogKind::SaveModelWithData => {
+                self.design().is_some_and(AppState::configuration_refused)
+            }
+            _ => false,
+        };
         let others = total.saturating_sub(max);
         Some(DialogViewModel {
             title,
@@ -1355,6 +1388,7 @@ impl AppState {
                 self.catalog
                     .text(self.text_language, &Message::MoreLines { count: others })
             }),
+            warning: refused.then_some(texts.text_invalid_configuration.as_str()),
             buttons,
         })
     }
@@ -1681,7 +1715,18 @@ impl AppState {
             Intent::Quit => self.quit_requested = true,
             Intent::Save => {
                 // Not over a dialog: the interface draws none of its entries then.
-                if !self.dialog_shown() {
+                if self.dialog_shown() {
+                    return;
+                }
+                if self.is_modified() && self.configuration_refused() {
+                    self.dialog = Some(DialogKind::InvalidConfiguration);
+                } else {
+                    self.save_all(false);
+                }
+            }
+            Intent::SaveAnyway => {
+                if self.dialog == Some(DialogKind::InvalidConfiguration) {
+                    self.dialog = None;
                     self.save_all(false);
                 }
             }
@@ -1726,6 +1771,12 @@ impl AppState {
         } else {
             self.quit_requested = true;
         }
+    }
+
+    /// `true` in the window of design if the application would not open with the configuration
+    /// edited: whatever source is written, the model may be at fault.
+    fn configuration_refused(&self) -> bool {
+        (self.app.as_ref()).is_some_and(|app| app.validation.configuration_refused())
     }
 
     /// `true` while the application has changes that its files do not hold yet: the branch of a
@@ -1967,9 +2018,9 @@ mod analysis_tests;
 #[cfg(test)]
 mod condition_tests;
 #[cfg(test)]
-mod config_editor_tests;
-#[cfg(test)]
 mod content_tests;
+#[cfg(test)]
+mod design_config_tests;
 #[cfg(test)]
 mod empty_tests;
 #[cfg(test)]

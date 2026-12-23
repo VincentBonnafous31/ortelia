@@ -319,7 +319,9 @@ impl Model {
             scope.extend(loaded.imported());
             files.push(loaded.file);
             info.push(FileInfo {
-                metamodel: loaded.builtin && loaded.name == BuiltinModel::Metamodel.name(),
+                builtin: (loaded.builtin)
+                    .then(|| BuiltinModel::by_name(&loaded.name))
+                    .flatten(),
                 name: loaded.name,
                 scope: Some(scope),
             });
@@ -363,7 +365,7 @@ impl Model {
         let file = model.file().clone();
         let info = FileInfo {
             name: model.name().to_owned(),
-            metamodel: false,
+            builtin: None,
             scope: None,
         };
         let compiled = compile(&[file], &[info]);

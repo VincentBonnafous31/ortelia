@@ -1,0 +1,523 @@
+//! The place of every error and every warning of the check (specification `app-config`, « Erreurs
+//! et avertissements situés dans la configuration »): each case changes a valid application, and
+//! gives the places expected. The last test fails for a message without a tested place.
+
+use std::collections::BTreeSet;
+
+use ortelia_model::message::ToUserMessage;
+use ortelia_model::metamodel::{Model, ModelFile};
+use serde_json::{Value, json};
+
+use super::*;
+use crate::AppFile;
+
+const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [
+    { "name": "p", "classes": [
+        { "name": "Racine", "references": [
+            { "name": "annuaire", "type": "Annuaire" },
+            { "name": "forme", "type": "Forme" } ] },
+        { "name": "Annuaire", "references": [
+            { "name": "personnes", "type": "Personne", "upperBound": -1 },
+            { "name": "chef", "type": "Personne" },
+            { "name": "doyen", "type": "Personne", "containment": false },
+            { "name": "formes", "type": "Forme", "upperBound": -1 } ] },
+        { "name": "Forme", "abstract": true, "references": [
+            { "name": "points", "type": "Point", "upperBound": -1 } ] },
+        { "name": "Point", "attributes": [ { "name": "x", "type": "Int" } ] },
+        { "name": "Personne",
+          "attributes": [
+            { "name": "nom", "type": "String", "identifier": true },
+            { "name": "age", "type": "Int" },
+            { "name": "actif", "type": "Boolean" },
+            { "name": "naissance", "type": "Date" } ],
+          "references": [
+            { "name": "parent", "type": "Personne", "containment": false },
+            { "name": "adresse", "type": "Point" } ] },
+        { "name": "Double" } ] },
+    { "name": "q", "classes": [ { "name": "Double" } ] } ] }"#;
+
+/// An application without error nor warning.
+fn app() -> Value {
+    json!({ "formatVersion": "0.29", "id": "a", "name": "A",
+        "languages": [ { "code": "fr" }, { "code": "en" } ],
+        "labels": [
+            { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
+            { "_type_": "ElementLabel", "element": "Personne",
+              "texts": [ { "lang": "fr", "text": "P" } ] } ],
+        "icons": [ { "id": "i", "file": "i.svg" } ],
+        "model": { "file": "m.model.json", "root": "Racine" },
+        "sources": [ { "_type_": "File", "id": "s", "format": "json", "target": "/annuaire" } ],
+        "channels": [ { "id": "c" } ],
+        "actions": [
+            { "_type_": "Create", "id": "creer", "label": "titre", "owner": "Annuaire",
+              "reference": "personnes", "shortcut": "Ctrl+N" },
+            { "_type_": "Delete", "id": "supprimer", "label": "titre" },
+            { "_type_": "Quit", "id": "quitter" } ],
+        "presentations": [
+            { "class": "Annuaire", "tree": { "children": [ { "path": "personnes" } ] } },
+            { "class": "Personne", "label": { "path": "nom" }, "icon": { "default": "i" },
+              "table": { "columns": [ { "path": "nom" }, { "path": "age" } ],
+                         "sort": [ { "path": "nom" } ] },
+              "form": { "elements": [ { "_type_": "Field", "path": "nom" },
+                  { "_type_": "Group", "elements": [ { "_type_": "Field", "path": "age" } ] } ] },
+              "features": [ { "path": "age", "values": [
+                  { "value": "-1", "label": "titre" } ] } ] } ],
+        "presentationSets": [ { "name": "a", "presentations": [ { "class": "Personne" } ] },
+            { "name": "b", "extends": "a" } ],
+        "choosers": [ { "id": "ch", "source": "/annuaire", "result": "Objects",
+            "selectable": [ { "class": "Personne" } ] } ],
+        "window": { "title": "titre",
+            "menu": [ { "_type_": "Menu", "label": "titre", "entries": [
+                { "_type_": "Item", "action": "quitter" } ] } ],
+            "content": { "_type_": "Split", "id": "sp", "direction": "horizontal", "children": [
+                { "_type_": "View", "id": "table", "widget": { "_type_": "Table",
+                    "data": "/annuaire/personnes", "send": "c", "receive": [ "c" ],
+                    "toolbar": [ { "_type_": "Item", "action": "creer" } ],
+                    "contextMenu": [ { "_type_": "Item", "action": "supprimer" } ] } },
+                { "_type_": "View", "id": "arbre", "widget": { "_type_": "Tree", "data": "/" } },
+                { "_type_": "View", "id": "form", "widget": { "_type_": "Form",
+                    "class": "Personne" } } ] } } })
+}
+
+/// Sets the value at `pointer` (`/sources/0/id`); the last segment `-` adds to a list. A `null`
+/// removes the key.
+fn set(app: &mut Value, pointer: &str, value: Value) {
+    let (parent, last) = pointer.rsplit_once('/').expect("a pointer");
+    let parent = app
+        .pointer_mut(parent)
+        .unwrap_or_else(|| panic!("{pointer}"));
+    match parent {
+        Value::Array(list) if last == "-" => list.push(value),
+        Value::Array(list) => list[last.parse::<usize>().expect("an index")] = value,
+        Value::Object(object) if value.is_null() => {
+            object.remove(last);
+        }
+        Value::Object(object) => {
+            object.insert(last.to_owned(), value);
+        }
+        _ => panic!("{pointer}"),
+    }
+}
+
+type Case = (Vec<(&'static str, Value)>, &'static [&'static str]);
+
+/// The cases: the changes, then `place message` for each error, or each warning without error.
+#[rustfmt::skip]
+fn cases() -> Vec<Case> {
+    let field = |path: &str| json!({ "_type_": "Field", "path": path });
+    let widget = |path: &str, widget: Value| json!({ "_type_": "Field", "path": path, "widget": widget });
+    let item = |action: &str| json!({ "_type_": "Item", "action": action });
+    let condition = |path: &str| json!({ "_type_": "IsSet", "path": path });
+    let element = |name: &str| json!({ "_type_": "ElementLabel", "element": name, "texts": [] });
+    let text = |key: &str, text: &str| {
+        json!({ "_type_": "TextLabel", "key": key, "texts": [ { "lang": "fr", "text": text } ] })
+    };
+    vec![
+        // The model, the languages, the sources and the channels.
+        (vec![("/model/root", json!("X"))], &["model.root config-unknown-root"]),
+        (vec![("/model/root", json!("Double"))], &["model.root config-ambiguous-class"]),
+        (vec![("/model/root", json!("Forme"))], &["model.root config-abstract-root"]),
+        (vec![("/languages", json!([])), ("/labels", json!([])), ("/window/title", Value::Null)],
+         &["languages config-no-language"]),
+        (vec![("/languages/-", json!({ "code": "fr" }))],
+         &["languages[2].code config-duplicate-language"]),
+        (vec![("/sources/0/target", json!("annuaire"))], &["sources[0].target config-invalid-target"]),
+        (vec![("/sources/0/target", json!("/x"))], &["sources[0].target config-unknown-segment"]),
+        (vec![("/sources/0/target", json!("/annuaire/personnes/adresse"))],
+         &["sources[0].target config-list-traversed"]),
+        (vec![("/sources/0/target", json!("/forme/points"))],
+         &["sources[0].target config-abstract-traversed"]),
+        (vec![("/sources/0/target", json!("/annuaire/doyen"))],
+         &["sources[0].target config-not-containment"]),
+        (vec![("/sources/-", json!({ "_type_": "File", "id": "s", "format": "json",
+            "target": "/annuaire/personnes" }))],
+         &["sources[1].id config-duplicate-source", "sources[1].target config-source-conflict"]),
+        (vec![("/sources/-", json!({ "_type_": "ModelImports", "id": "m", "of": "x",
+            "target": "/forme" }))],
+         &["sources[1].of config-model-imports-of", "sources[1].target config-model-imports-target"]),
+        (vec![("/channels/-", json!({ "id": "c" }))], &["channels[1].id config-duplicate-channel"]),
+        // The actions.
+        (vec![("/actions/-", json!({ "_type_": "Quit", "id": "creer" }))],
+         &["actions[3].id config-duplicate-action"]),
+        (vec![("/actions/1/class", json!("X"))], &["actions[1].class config-unknown-action-class"]),
+        (vec![("/actions/0/owner", json!("X"))], &["actions[0].owner config-unknown-action-class"]),
+        (vec![("/actions/0/reference", json!("x"))],
+         &["actions[0].reference config-unknown-action-reference"]),
+        (vec![("/actions/0/class", json!("Point"))], &["actions[0].class config-action-class-mismatch"]),
+        (vec![("/actions/-", json!({ "_type_": "Create", "id": "f", "label": "titre",
+            "owner": "Racine", "reference": "forme" }))],
+         &["actions[3].class config-abstract-action-class"]),
+        (vec![("/actions/0/shortcut", json!("Ctrl+"))], &["actions[0].shortcut config-invalid-shortcut"]),
+        (vec![("/actions/2/shortcut", json!("Ctrl+N"))],
+         &["actions[2].shortcut config-window-shortcut-taken"]),
+        (vec![("/actions/1/shortcut", json!("Ctrl+N"))],
+         &["actions[1].shortcut config-duplicate-shortcut"]),
+        (vec![("/actions/-", json!({ "_type_": "SaveSource", "id": "x", "label": "titre", "source": "x" }))],
+         &["actions[3].source config-unknown-action-source"]),
+        (vec![("/actions/-", json!({ "_type_": "SaveSource", "id": "x", "label": "titre", "source": "m" })),
+              ("/sources/-", json!({ "_type_": "ModelImports", "id": "m", "of": "s", "target": "/forme" }))],
+         &["sources[1].of config-model-imports-of", "sources[1].target config-model-imports-target",
+           "actions[3].source config-action-source-not-file"]),
+        // The window and its menus.
+        (vec![("/window/width", json!(1))], &["window.width config-window-size"]),
+        (vec![("/window/menu/-", item("quitter"))], &["window.menu[1] config-menu-bar-not-menu"]),
+        (vec![("/window/menu/0/entries/-", item("x"))],
+         &["window.menu[0].entries[1].action config-menu-bar-unknown-action"]),
+        (vec![("/window/menu/0/entries/-", item("quitter"))],
+         &["window.menu[0].entries[1].action config-menu-bar-duplicate-action"]),
+        (vec![("/window/menu/0/entries/-", item("creer"))],
+         &["window.menu[0].entries[1].action config-menu-bar-widget-action"]),
+        (vec![("/window/menu/-", json!({ "_type_": "Menu", "label": "titre", "entries": [] }))],
+         &["window.menu[1].entries config-menu-bar-empty-menu"]),
+        (vec![("/window/content/children", json!([])), ("/actions", json!([])),
+              ("/window/menu", Value::Null), ("/channels", json!([]))],
+         &["window.content.children config-split-children"]),
+        (vec![("/window/content/children/1/weight", json!(-1.0))],
+         &["window.content.children[1].weight config-weight"]),
+        (vec![("/window/content/children/2/id", json!("table"))],
+         &["window.content.children[2].id config-duplicate-content-id"]),
+        // The widgets.
+        (vec![("/window/content/children/0/widget/data", json!("x"))],
+         &["window.content.children[0].widget.data config-invalid-data"]),
+        (vec![("/window/content/children/0/widget/data", json!("/x"))],
+         &["window.content.children[0].widget.data config-unknown-data-segment"]),
+        (vec![("/window/content/children/0/widget/data", json!("/annuaire/personnes/adresse"))],
+         &["window.content.children[0].widget.data config-data-list-traversed"]),
+        (vec![("/window/content/children/0/widget/data", json!("/annuaire"))],
+         &["window.content.children[0].widget.data config-data-not-list"]),
+        (vec![("/window/content/children/0/widget/document", json!("x"))],
+         &["window.content.children[0].widget.document config-unknown-document"]),
+        (vec![("/window/content/children/0/widget", json!({ "_type_": "Table", "send": "c",
+            "document": "ortelia:problems", "data": "/problems", "receive": [ "c" ] }))],
+         &["window.content.children[0].widget.receive config-problems-table-key"]),
+        (vec![("/window/content/children/0/widget/presentations", json!("x"))],
+         &["window.content.children[0].widget.presentations config-unknown-widget-set"]),
+        (vec![("/window/content/children/0/widget/send", json!("x"))],
+         &["window.content.children[0].widget.send config-unknown-channel"]),
+        (vec![("/window/content/children/0/widget/receive/-", json!("c"))],
+         &["window.content.children[0].widget.receive config-duplicate-receive"]),
+        (vec![("/window/content/children/0/widget/toolbar/-", item("x"))],
+         &["window.content.children[0].widget.toolbar[1].action config-unknown-action"]),
+        (vec![("/window/content/children/0/widget/toolbar/-", item("creer"))],
+         &["window.content.children[0].widget.toolbar[1].action config-duplicate-widget-action"]),
+        (vec![("/window/content/children/0/widget/toolbar/-", json!({ "_type_": "Menu",
+            "label": "titre", "entries": [] }))],
+         &["window.content.children[0].widget.toolbar[1].entries config-empty-menu"]),
+        (vec![("/window/content/children/0/widget/toolbar/-", json!({ "_type_": "Languages" }))],
+         &["window.content.children[0].widget.toolbar[1] config-languages-outside-menu"]),
+        (vec![("/actions/-", json!({ "_type_": "Create", "id": "chef", "label": "titre",
+                  "owner": "Annuaire", "reference": "chef" })),
+              ("/window/content/children/0/widget/toolbar/-", json!({ "_type_": "Menu",
+                  "label": "titre", "entries": [ { "_type_": "Item", "action": "chef" } ] }))],
+         &["window.content.children[0].widget.toolbar[1].entries[0].action config-table-action-mismatch"]),
+        (vec![("/actions/-", json!({ "_type_": "Create", "id": "chef", "label": "titre",
+                  "owner": "Annuaire", "reference": "chef" })),
+              ("/window/content/children/1/widget/contextMenu", json!([ item("chef") ]))],
+         &["window.content.children[1].widget.contextMenu[0].action config-tree-action-hidden"]),
+        (vec![("/window/content/children/1/widget/data", json!("/annuaire/personnes"))],
+         &["window.content.children[1].widget.data config-tree-data-list"]),
+        (vec![("/window/content/children/1/widget/expandLevels", json!(99))],
+         &["window.content.children[1].widget.expandLevels config-expand-levels"]),
+        (vec![("/window/content/children/1/widget/followSelection", json!(true))],
+         &["window.content.children[1].widget.followSelection config-follow-without-receive"]),
+        (vec![("/window/content/children/2/widget/class", json!("X"))],
+         &["window.content.children[2].widget.class config-unknown-form-class"]),
+        // The presentations: their class, label and table.
+        (vec![("/presentations/0/class", json!("X"))],
+         &["presentations[0].class config-unknown-presentation-class"]),
+        (vec![("/presentations/-", json!({ "class": "Personne" }))],
+         &["presentations[2].class config-duplicate-presentation"]),
+        (vec![("/presentationSets/0/presentations/0/class", json!("X"))],
+         &["presentationSets[0].presentations[0].class config-in-set"]),
+        (vec![("/presentations/1/label", json!({}))],
+         &["presentations[1].label config-label-path-or-text"]),
+        (vec![("/presentations/1/label/path", json!("x"))],
+         &["presentations[1].label.path config-unknown-label-attribute"]),
+        (vec![("/presentations/1/label/path", json!("actif"))],
+         &["presentations[1].label.path config-boolean-label"]),
+        (vec![("/presentations/1/label", json!({ "text": "g" })), ("/labels/-", text("g", "{x}"))],
+         &["presentations[1].label.text config-unknown-template-attribute"]),
+        (vec![("/presentations/1/label", json!({ "text": "g" })), ("/labels/-", text("g", "{actif}"))],
+         &["presentations[1].label.text config-boolean-template-attribute"]),
+        (vec![("/presentations/1/label", json!({ "text": "g" })), ("/labels/-", text("g", "{"))],
+         &["presentations[1].label.text config-invalid-template"]),
+        (vec![("/presentations/1/table", json!({ "columns": [] }))],
+         &["presentations[1].table.columns config-no-column"]),
+        (vec![("/presentations/1/table/columns/1/path", json!("x"))],
+         &["presentations[1].table.columns[1].path config-unknown-column"]),
+        (vec![("/presentations/1/table/columns/1/path", json!("nom"))],
+         &["presentations[1].table.columns[1].path config-duplicate-column"]),
+        (vec![("/presentations/1/table/columns/1/width", json!(1))],
+         &["presentations[1].table.columns[1].width config-column-width"]),
+        (vec![("/presentations/1/table/columns/1/format", json!("x"))],
+         &["presentations[1].table.columns[1].format config-format-not-date"]),
+        (vec![("/presentations/1/table/columns/-", json!({ "path": "naissance", "format": "x" }))],
+         &["presentations[1].table.columns[2].format config-invalid-pattern"]),
+        (vec![("/presentations/1/table/sort/0/path", json!("actif"))],
+         &["presentations[1].table.sort[0].path config-unknown-sort-column"]),
+        (vec![("/presentations/1/table/sort/-", json!({ "path": "nom" }))],
+         &["presentations[1].table.sort[1].path config-duplicate-sort"]),
+        // The tree of a class.
+        (vec![("/presentations/0/tree/children/-", json!({ "path": "x" }))],
+         &["presentations[0].tree.children[1].path config-unknown-tree-child"]),
+        (vec![("/presentations/0/tree/children/-", json!({ "path": "personnes.adresse" }))],
+         &["presentations[0].tree.children[1].path config-tree-child-list"]),
+        (vec![("/presentations/0/tree/children/-", json!({ "path": "personnes" }))],
+         &["presentations[0].tree.children[1].path config-duplicate-tree-child"]),
+        (vec![("/presentations/0/tree/children/-", json!({ "path": "doyen" }))],
+         &["presentations[0].tree.children[1].path config-window-tree-child"]),
+        (vec![("/presentationSets/0/presentations/-",
+                  json!({ "class": "Annuaire", "tree": { "children": [ { "path": "doyen" } ] } })),
+              ("/window/content/children/1/widget/presentations", json!("a"))],
+         &["presentationSets[0].presentations[1].tree.children[0].path config-in-set"]),
+        // The conditions, down to the one at fault.
+        (vec![("/presentations/0/tree/children/0/when", condition("x"))],
+         &["presentations[0].tree.children[0].when.path config-condition"]),
+        (vec![("/presentations/1/form/elements/1/visible", json!({ "_type_": "And", "conditions": [
+                  condition("nom"), { "_type_": "Not", "condition": { "_type_": "Compare",
+                      "path": "age", "op": "EQ", "value": "x" } } ] }))],
+         &["presentations[1].form.elements[1].visible.conditions[1].condition.value config-condition"]),
+        (vec![("/presentations/1/form/elements/1/visible", json!({ "_type_": "Compare",
+                  "path": "nom", "op": "LT", "value": "x" }))],
+         &["presentations[1].form.elements[1].visible.op config-condition"]),
+        (vec![("/presentations/1/icon/rules", json!([ { "icon": "i", "when": {
+                  "_type_": "CompareAttributes", "path": "age", "op": "EQ", "other": "x" } } ]))],
+         &["presentations[1].icon.rules[0].when.other config-condition"]),
+        (vec![("/presentations/1/icon/rules", json!([ { "icon": "i", "when": {
+                  "_type_": "In", "path": "age", "values": [ { "value": "1" }, { "value": "x" } ] } } ]))],
+         &["presentations[1].icon.rules[0].when.values[1].value config-condition"]),
+        (vec![("/presentations/1/icon/rules", json!([ { "icon": "i", "when": {
+                  "_type_": "InstanceOf", "path": "parent", "class": "X" } } ]))],
+         &["presentations[1].icon.rules[0].when.class config-condition"]),
+        (vec![("/presentations/1/icon/rules", json!([ { "icon": "i", "when": {
+                  "_type_": "Or", "conditions": [] } } ]))],
+         &["presentations[1].icon.rules[0].when.conditions config-condition"]),
+        (vec![("/presentations/1/icon/rules", json!([ { "icon": "i", "when": { "_type_": "Unique",
+                  "path": "nom", "among": [ { "reference": "personnes" }, { "reference": "x" } ] } } ]))],
+         &["presentations[1].icon.rules[0].when.among[1].reference config-condition"]),
+        // The icons.
+        (vec![("/icons/-", json!({ "id": "i", "file": "j.svg" }))], &["icons[1].id config-duplicate-icon"]),
+        (vec![("/presentations/1/icon/default", json!("x"))],
+         &["presentations[1].icon.default config-unknown-icon"]),
+        (vec![("/presentations/1/icon/decorations", json!([ { "icon": "x", "when": condition("nom") } ]))],
+         &["presentations[1].icon.decorations[0].icon config-unknown-icon"]),
+        (vec![("/presentations/0/icon", json!({}))], &["presentations[0].icon config-empty-icon-section"]),
+        // The form.
+        (vec![("/presentations/1/form/elements/1/elements/-", field("x"))],
+         &["presentations[1].form.elements[1].elements[1].path config-unknown-field"]),
+        (vec![("/presentations/1/form/elements/-", widget("adresse", json!({ "_type_": "TextField" })))],
+         &["presentations[1].form.elements[2].widget config-content-widget"]),
+        (vec![("/presentations/1/form/elements/-", widget("adresse", json!({ "_type_": "ContentTable" })))],
+         &["presentations[1].form.elements[2].widget config-content-table-not-a-list"]),
+        (vec![("/presentations/0/form", json!({ "elements": [
+                  widget("personnes", json!({ "_type_": "ContentTable" })) ] }))],
+         &["presentations[0].form.elements[0].widget config-content-table-contents"]),
+        // No concrete class: no columns.
+        (vec![("/presentations/0/form", json!({ "elements": [
+                  widget("formes", json!({ "_type_": "ContentTable" })) ] }))],
+         &["presentations[0].form.elements[0].widget config-content-table-classes"]),
+        (vec![("/presentations/1/form/elements/0", widget("nom", json!({ "_type_": "CheckBox" })))],
+         &["presentations[1].form.elements[0].widget config-widget-mismatch"]),
+        (vec![("/presentations/1/form/elements/0/cell", json!({ "span": 9 }))],
+         &["presentations[1].form.elements[0].cell.span config-span-out-of-grid"]),
+        (vec![("/presentations/1/form/elements/0/labelCell", json!({ "span": 9 }))],
+         &["presentations[1].form.elements[0].labelCell.span config-span-out-of-grid"]),
+        (vec![("/presentations/1/form/columns", json!([ {}, { "grow": -1.0 } ]))],
+         &["presentations[1].form.columns[1].grow config-grow-value"]),
+        (vec![("/presentations/1/form/elements/0", widget("nom", json!({ "_type_": "TextArea", "rows": 0 })))],
+         &["presentations[1].form.elements[0].widget.rows config-text-area-rows"]),
+        (vec![("/presentations/1/form/elements/0",
+               widget("naissance", json!({ "_type_": "DateField", "format": "x" })))],
+         &["presentations[1].form.elements[0].widget.format config-field-pattern"]),
+        // The descriptions of the properties.
+        (vec![("/presentations/1/features/-", json!({ "path": "x" }))],
+         &["presentations[1].features[1].path config-unknown-feature"]),
+        (vec![("/presentations/1/features/-", json!({ "path": "age" }))],
+         &["presentations[1].features[1].path config-duplicate-feature"]),
+        (vec![("/presentations/1/features/-", json!({ "path": "parent" }))],
+         &["presentations[1].features[1].path config-feature-reference"]),
+        (vec![("/presentations/1/features/-", json!({ "path": "nom", "chooser": "x" }))],
+         &["presentations[1].features[1].chooser config-unknown-feature-chooser"]),
+        (vec![("/presentations/1/features/-", json!({ "path": "nom", "chooser": "ch" }))],
+         &["presentations[1].features[1].chooser config-feature-chooser-mismatch"]),
+        (vec![("/presentations/1/features/0/path", json!("nom"))],
+         &["presentations[1].features[0].values config-feature-values-type"]),
+        (vec![("/presentations/1/features/0/values/-", json!({ "value": "x", "label": "titre" }))],
+         &["presentations[1].features[0].values[1].value config-invalid-feature-value"]),
+        (vec![("/presentations/1/features/0/values/-", json!({ "value": "-1", "label": "titre" }))],
+         &["presentations[1].features[0].values[1].value config-duplicate-feature-value"]),
+        (vec![("/presentations/1/features/0/values/-", json!({ "value": "2", "label": "titre" }))],
+         &["presentations[1].features[0].values[1].label config-duplicate-value-text",
+           "presentations[1].features[0].values[1].label config-duplicate-value-text"]),
+        // The sets and the choosers.
+        (vec![("/presentationSets/-", json!({ "name": "a" }))],
+         &["presentationSets[2].name config-duplicate-presentation-set"]),
+        (vec![("/presentationSets/1/extends", json!("x"))],
+         &["presentationSets[1].extends config-unknown-parent-set"]),
+        (vec![("/presentationSets/0/extends", json!("b"))],
+         &["presentationSets[0].extends config-presentation-set-cycle"]),
+        (vec![("/choosers/-", json!({ "id": "ch", "source": ".", "result": "Path",
+            "selectable": [ { "class": "Personne" } ] }))],
+         &["choosers[1].id config-duplicate-chooser"]),
+        (vec![("/choosers/0/presentations", json!("x"))],
+         &["choosers[0].presentations config-unknown-chooser-set"]),
+        (vec![("/choosers/0/source", json!("x"))], &["choosers[0].source config-invalid-chooser-source"]),
+        (vec![("/choosers/0/source", json!("/x"))],
+         &["choosers[0].source config-unknown-chooser-source-segment"]),
+        (vec![("/choosers/0/source", json!("/annuaire/personnes"))],
+         &["choosers[0].source config-chooser-source-list"]),
+        (vec![("/choosers/0/selectable", json!([]))],
+         &["choosers[0].selectable config-no-selectable-class"]),
+        (vec![("/choosers/0/selectable/-", json!({ "class": "X" }))],
+         &["choosers[0].selectable[1].class config-unknown-selectable-class"]),
+        (vec![("/choosers/0/selectable/0/when", condition("x"))],
+         &["choosers[0].selectable[0].when.path config-chooser-condition"]),
+        // The labels.
+        (vec![("/labels/0/texts/-", json!({ "lang": "de", "text": "T" }))],
+         &["labels[0].texts[1].lang config-undeclared-label-language"]),
+        (vec![("/labels/0/texts/-", json!({ "lang": "fr", "text": "T" }))],
+         &["labels[0].texts[1].lang config-duplicate-label-language"]),
+        (vec![("/labels/-", text("titre", "T"))], &["labels[2].key config-duplicate-text"]),
+        (vec![("/labels/-", text("a.b", "T"))], &["labels[2].key config-text-key"]),
+        // The warnings.
+        (vec![("/labels/-", element("Personne.x"))], &["labels[2].element config-unknown-element-label"]),
+        (vec![("/labels/-", json!({ "_type_": "ElementLabel", "element": "Personne.nom", "class": "X",
+            "texts": [] }))],
+         &["labels[2].class config-unknown-element-label-of-class"]),
+        (vec![("/labels/-", element("Double"))], &["labels[2].element config-ambiguous-element-label"]),
+        (vec![("/labels/-", element("Personne"))], &["labels[2].element config-duplicate-element-label"]),
+        (vec![("/labels/-", element("Annuaire")), ("/labels/-", text("rien", "T"))],
+         &["labels[3].key config-unused-text"]),
+        (vec![("/channels/-", json!({ "id": "d" }))], &["channels[1].id config-unused-channel"]),
+        (vec![("/window/content/children/0/widget/send", Value::Null)],
+         &["channels[0].id config-channel-without-sender"]),
+        (vec![("/icons/-", json!({ "id": "j", "file": "j.svg" }))], &["icons[1].id config-unused-icon"]),
+        // Without root, then without model: the declarations that need one.
+        (vec![("/model/root", Value::Null)],
+         &["sources[0] config-no-root", "choosers[0] config-no-root",
+           "window.content.children[0] config-no-root",
+           "window.content.children[1] config-no-root"]),
+    ]
+}
+
+/// What the check finds in the application changed by `changes`: `place message`.
+fn found(changes: &[(&str, Value)]) -> Vec<String> {
+    let model = Model::compile(&[ModelFile::parse(MODEL).expect("parse")]).expect("compile");
+    let mut json = app();
+    for (pointer, value) in changes {
+        set(&mut json, pointer, value.clone());
+    }
+    let file = AppFile::parse(&json.to_string()).unwrap_or_else(|e| panic!("{e}: {changes:?}"));
+    let text = |at: &Location, id: &str| format!("{at} {id}");
+    match file.check_located(&model) {
+        Ok(app) => (app.warnings.iter())
+            .map(|w| text(&w.at, w.what.user_message().id))
+            .collect(),
+        Err(errors) => (errors.iter())
+            .map(|e| text(&e.at, e.what.user_message().id))
+            .collect(),
+    }
+}
+
+/// Every case gives its places; and the application they change has nothing to report.
+#[test]
+fn places_of_the_errors_and_of_the_warnings() {
+    assert_eq!(found(&[]), Vec::<String>::new());
+    let mut wrong = String::new();
+    for (changes, expected) in cases() {
+        let found = found(&changes);
+        if found != expected {
+            wrong += &format!("{changes:?}\n  found    {found:?}\n  expected {expected:?}\n");
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong}");
+}
+
+/// Scenario "Identifiant en double": the place of the second declaration, not of a neighbour.
+#[test]
+fn place_of_the_first_and_third_actions() {
+    let first = json!({ "_type_": "Quit", "id": "creer" });
+    assert_eq!(
+        found(&[("/actions/2", first), ("/window/menu", Value::Null)]),
+        ["actions[2].id config-duplicate-action"]
+    );
+}
+
+/// Without model, each declaration that needs one.
+#[test]
+fn places_without_model() {
+    let found = found(&[("/model", Value::Null)]);
+    for place in [
+        "sources[0]",
+        "choosers[0]",
+        "presentations[1]",
+        "actions[0]",
+        "window.content.children[0]",
+    ] {
+        assert!(
+            found.contains(&format!("{place} config-no-model")),
+            "{place}: {found:?}"
+        );
+    }
+    let in_set = "presentationSets[0].presentations[0] config-in-set".to_owned();
+    assert!(found.contains(&in_set), "{found:?}");
+}
+
+/// A new error or warning must have its place tested: each message of the samples appears in the
+/// cases, but that of the reading of the file, which comes before the check, and that of the
+/// design mode.
+#[test]
+fn every_message_has_a_tested_place() {
+    let mut tested: BTreeSet<&str> = (cases().iter())
+        .flat_map(|(_, expected)| *expected)
+        .map(|text| text.rsplit_once(' ').expect("place message").1)
+        .collect();
+    // Tested by `places_without_model`.
+    tested.insert("config-no-model");
+    let missing: BTreeSet<&str> = (crate::message::samples().iter())
+        .map(|message| message.id)
+        .filter(|id| id.starts_with("config-") && !tested.contains(id))
+        .filter(|id| !["config-version", "config-other-model-file"].contains(id))
+        .collect();
+    assert_eq!(missing, BTreeSet::new());
+}
+
+/// The places as the check builds them.
+#[test]
+fn places() {
+    let mut found = Vec::new();
+    let mut report = Report::new(&mut found);
+    report.push("languages", 0);
+    {
+        let mut table = report.at("presentations[2].table");
+        table.push_here(1);
+        table.at("columns[1]").push("path", 2);
+        table.at_root("actions[0]").push("id", 3);
+    }
+    report.push_here(4);
+    report.wrap(3, |n| n * 10);
+    let texts: Vec<_> = found.iter().map(|f| (f.at.to_string(), f.what)).collect();
+    assert_eq!(
+        texts,
+        [
+            ("languages".to_owned(), 0),
+            ("presentations[2].table".to_owned(), 1),
+            ("presentations[2].table.columns[1].path".to_owned(), 2),
+            ("actions[0].id".to_owned(), 30),
+            (String::new(), 40),
+        ]
+    );
+    assert_eq!(found[2].at.key.as_deref(), Some("path"));
+    let step = |key: &str, index| Step {
+        key: key.to_owned(),
+        index,
+    };
+    assert_eq!(
+        found[2].at.steps,
+        [
+            step("presentations", Some(2)),
+            step("table", None),
+            step("columns", Some(1))
+        ]
+    );
+}

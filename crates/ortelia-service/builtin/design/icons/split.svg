@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- A split: two panes side by side. Drawn for Ortelia. -->
+  <rect x="1.5" y="2.5" width="13" height="11" rx="1" fill="#dfe8f0" stroke="#46586b"/>
+  <rect x="2" y="3" width="5.5" height="10" fill="#9fc5e8"/>
+  <path d="M8 2.5v11" stroke="#46586b" stroke-width="1.6"/>
+</svg>

@@ -518,8 +518,8 @@ pub struct Model {
     /// inherited attribute is copied into the layout of each subclass, with the same identifier,
     /// so one entry serves them all (like a `HashMap<Integer, Object>` in Java).
     defaults: HashMap<AttrId, OwnedValue>,
-    /// Indexed by [`ClassId`]: `true` for a class of the metamodel built into Ortelia.
-    in_metamodel: Vec<bool>,
+    /// Indexed by [`ClassId`]: the model built into Ortelia that declares the class, if any.
+    builtin_of: Vec<Option<BuiltinModel>>,
     /// What the walk of the analysis needs of this model, computed at its first use (see
     /// [`crate::analysis::models_of`]): like a lazily initialised field in Java.
     model_walk: OnceLock<crate::analysis::ModelWalk>,
@@ -558,9 +558,15 @@ impl Model {
     /// file, even of the same name or built into Ortelia too (`ortelia:app`). The class `Model` of an application whose model cites
     /// `ortelia:metamodel` is the one the models of Ortelia are objects of.
     pub fn metamodel_class(&self, name: &str) -> Option<ClassId> {
+        self.builtin_class(BuiltinModel::Metamodel, name)
+    }
+
+    /// Finds a class of `model`, built into Ortelia, by its name, as [`Model::metamodel_class`]
+    /// does.
+    pub fn builtin_class(&self, model: BuiltinModel, name: &str) -> Option<ClassId> {
         self.classes
             .iter()
-            .find(|class| self.in_metamodel[class.id.index()] && class.name == name)
+            .find(|class| self.builtin_of[class.id.index()] == Some(model) && class.name == name)
             .map(|class| class.id)
     }
 
@@ -695,6 +701,13 @@ impl Model {
 
     pub fn reference(&self, id: RefId) -> &Reference {
         &self.class(id.owner).references[id.index()]
+    }
+
+    /// The classes of the objects that a reference to `target` accepts: `target` and its
+    /// subclasses, the abstract ones left out, in the order of the model.
+    pub fn concrete_classes_of(&self, target: ClassId) -> impl Iterator<Item = &Class> {
+        (self.classes().iter())
+            .filter(move |c| !c.is_abstract() && self.is_subclass_of(c.id(), target))
     }
 
     /// `true` if `class` is `ancestor` or one of its subclasses, in constant time.
@@ -1530,6 +1543,14 @@ mod tests {
         }
         // Its classes are not those of the metamodel.
         assert_eq!(model.metamodel_class("Application"), None);
+        let class = |model: &Model| model.builtin_class(BuiltinModel::App, "Application");
+        assert_eq!(class(&model), Some(id("Application")));
+        // Nor those of a file of the user with the same names.
+        let own = r#"{ "formatVersion": "0.9", "packages": [ { "name": "app",
+            "classes": [ { "name": "Application" } ] } ] }"#;
+        let own = load("m.model.json", &[("m.model.json", own)]).expect("model");
+        assert!(own.class_id("Application").is_some());
+        assert_eq!(class(&own), None);
         let mut names: Vec<&str> = (model.classes().iter().map(Class::name))
             .chain(model.enums().map(|(_, e)| e.name()))
             .collect();
