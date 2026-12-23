@@ -8,7 +8,7 @@ use crate::app::{
     APP_FORMAT_VERSION, ConfigError, ConfigWarning, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS,
     MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE,
 };
-use crate::form::TEXT_AREA_ROWS;
+use crate::form::{TEXT_AREA_ROWS, TableRefusal};
 use crate::pattern::PatternError;
 
 /// A number of the file (a size, a width, a number of lines) as a count, for the plural forms
@@ -373,6 +373,20 @@ impl ToUserMessage for ConfigError {
                 .text("class", class)
                 .text("location", location)
                 .text("path", path),
+            ConfigError::OtherModelFile { file } => m("config-other-model-file").text("file", file),
+            ConfigError::ContentTableTarget {
+                class,
+                location,
+                path,
+                reason,
+            } => m(match reason {
+                TableRefusal::NotAList => "config-content-table-not-a-list",
+                TableRefusal::Classes => "config-content-table-classes",
+                TableRefusal::Contents => "config-content-table-contents",
+            })
+            .text("class", class)
+            .text("location", location)
+            .text("path", path),
             ConfigError::WidgetMismatch {
                 class,
                 location,
@@ -586,6 +600,9 @@ pub fn samples() -> Vec<UserMessage> {
     let (class, path, location) = (s("Personne"), s("nom"), s("form.elements[0]"));
     let errors = [
         ConfigError::Version { found: s("0.7") },
+        ConfigError::OtherModelFile {
+            file: s("autre.model.json"),
+        },
         ConfigError::NoModel {
             kind: crate::DeclarationKind::Source,
             name: s("personnes"),
@@ -910,6 +927,24 @@ pub fn samples() -> Vec<UserMessage> {
             class: class.clone(),
             location: location.clone(),
             path: s("personnes"),
+        },
+        ConfigError::ContentTableTarget {
+            class: class.clone(),
+            location: location.clone(),
+            path: s("personnes"),
+            reason: TableRefusal::NotAList,
+        },
+        ConfigError::ContentTableTarget {
+            class: class.clone(),
+            location: location.clone(),
+            path: s("personnes"),
+            reason: TableRefusal::Classes,
+        },
+        ConfigError::ContentTableTarget {
+            class: class.clone(),
+            location: location.clone(),
+            path: s("personnes"),
+            reason: TableRefusal::Contents,
         },
         ConfigError::WidgetMismatch {
             class: class.clone(),

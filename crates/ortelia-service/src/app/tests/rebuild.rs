@@ -36,7 +36,8 @@ struct Design {
 impl Design {
     fn open(dir: &TempDir) -> Design {
         let app = open(dir);
-        let editor = AppContext::open_design(app.model_file().expect("file")).expect("design");
+        let editor =
+            AppContext::open_design(app.model_file().expect("file"), None).expect("design");
         let edited = edited(&editor);
         let elements = ModelElements::by_names(app.model(), (&edited.model, &edited.elements));
         Design {
@@ -336,7 +337,8 @@ fn holder_deleted() {
 fn imported_models_loaded_again() {
     let _lock = lock();
     let dir = plain_directory();
-    let editor = AppContext::open_design(&dir.path().join("annuaire.model.json")).expect("design");
+    let editor =
+        AppContext::open_design(&dir.path().join("annuaire.model.json"), None).expect("design");
     let none = ModelElements::default();
     let map = ElementMap::new((editor.model(), &none), (editor.model(), &none));
     let rebuilt = editor.rebuild(editor.model(), &map, 100).expect("valid");

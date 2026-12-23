@@ -964,3 +964,36 @@ L'écriture est symétrique de la lecture (§ 9), avec la correspondance identit
 - **D234.** Éditeur de configuration d'essai bâti sur l'application de design, hors de l'exécutable.
 
 Formats : fichiers de modèle 0.9, `app.json` 0.28.
+
+## 40. Configuration éditée dans la fenêtre de design
+
+*2026-12-23, changement `configuration-design` (incrément 19, premier de quatre).*
+
+**Pourquoi.** `app.json` se lit comme des données depuis la section 39. Il reste à l'éditer là où l'on édite le modèle, et à dire sur l'objet fautif ce que l'ouverture refuserait.
+
+**Une source de plus.** L'application de design a une source `application`, sans fichier déclaré : son emplacement, le `app.json` ouvert, est donné à l'ouverture, comme celui du modèle. Modifications, enregistrement et rechargement sont ceux de toute source.
+
+**Un nœud ou un formulaire.** Un contenu appliqué remplace ses objets : une référence venue d'ailleurs vers l'un d'eux ne se retrouve plus. Ce que d'autres désignent (canal, action, icône, libellé…) a donc un nœud dans l'arbre ; ce qui n'est qu'une partie de son conteneur se montre dans le formulaire de celui-ci. Les colonnes d'une table s'y montrent en table (`ContentTable`).
+
+**Vérifier ce qui serait écrit.** À chaque révision, la branche est écrite en JSON, lue et vérifiée par le code de l'ouverture : ce qui est dit ne diffère jamais de ce que l'ouverture ferait. Sur la plus grande configuration du dépôt, cela prend 2 ms.
+
+**De l'erreur à l'objet.** Une erreur porte sa position dans le fichier (`presentations[2].table.columns[1]`, clé `path`). Le modèle `ortelia:app` nomme ses propriétés comme les clés : suivre la position dans le document mène à l'objet et au champ.
+
+**Décisions**
+
+- **D235.** Source `application`, facultative ; sans configuration, la branche reste vide (aucun objet créé) et l'éditeur édite un modèle seul.
+- **D236.** Un nœud pour ce que d'autres désignent, le formulaire du conteneur pour le reste.
+- **D237.** Widget de champ `ContentTable`, déclaré et vérifié : une liste d'une seule classe concrète, sans contenu imbriqué.
+- **D238.** Une table est une autre façon de dessiner les mêmes lignes : brouillon, intentions et validation ne changent pas.
+- **D239.** Les erreurs de la vérification passent par un collecteur qui tient la position courante ; un test échoue pour une erreur sans position testée.
+- **D240.** `Model::builtin_class` reconnaît une classe d'un modèle intégré ; la position se suit depuis l'objet `Application`.
+- **D241.** Vérification à chaque révision par l'aller-retour JSON, contre le modèle de l'analyse, si les modèles n'ont pas d'erreur ; trois états : non vérifiée, valide, empêche l'ouverture.
+- **D242.** `ProblemKind::Configuration` porte un message rendu par les catalogues.
+- **D243.** Les erreurs de la configuration éditée ne comptent pas contre les modèles : elles ne figent pas l'aperçu.
+- **D244.** Enregistrer une configuration qui empêche l'ouverture se confirme ; une boîte qui propose déjà d'écrire porte la phrase, sans seconde question.
+- **D245.** Une action `Create` par référence de contenance de l'arbre et par classe concrète, gardées complètes par un test.
+- **D246.** L'éditeur de configuration d'essai (D234) est supprimé.
+
+**Une conséquence.** Un libellé peut désigner une classe, une propriété ou un littéral. Deux propriétés de même nom dans une classe sont donc des identifiants en double, comme deux classes de même nom, et la validation l'emporte sur l'erreur de compilation.
+
+Format : `app.json` 0.29.

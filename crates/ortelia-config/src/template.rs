@@ -10,6 +10,7 @@ use ortelia_model::metamodel::{AttrType, ClassId, Model};
 
 use crate::app::ConfigError;
 use crate::labels::Labels;
+use crate::location::Errors;
 use crate::shown::{Shown, resolve_shown};
 
 /// The template of a label, checked in each language.
@@ -39,7 +40,7 @@ pub(crate) fn check_template(
     key: &str,
     languages: &[String],
     labels: &Labels,
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) -> Option<CheckedTemplate> {
     let error_count = errors.len();
     let class_name = || model.class(class).name().to_owned();
@@ -50,12 +51,15 @@ pub(crate) fn check_template(
             let pieces = match parse(text) {
                 Ok(pieces) => pieces,
                 Err(error) => {
-                    errors.push(ConfigError::InvalidTemplate {
-                        class: class_name(),
-                        key: key.to_owned(),
-                        lang: lang.clone(),
-                        text: error.fragment,
-                    });
+                    errors.push(
+                        "text",
+                        ConfigError::InvalidTemplate {
+                            class: class_name(),
+                            key: key.to_owned(),
+                            lang: lang.clone(),
+                            text: error.fragment,
+                        },
+                    );
                     return None;
                 }
             };
@@ -64,21 +68,27 @@ pub(crate) fn check_template(
                 match piece {
                     Piece::Text(text) => checked.push(CheckedPiece::Text(text)),
                     Piece::Attribute(path) => match resolve_shown(model, class, &path) {
-                        None => errors.push(ConfigError::UnknownTemplateAttribute {
-                            class: class_name(),
-                            key: key.to_owned(),
-                            lang: lang.clone(),
-                            path,
-                        }),
-                        Some(Shown::Attribute(attr))
-                            if model.attribute(attr).attr_type() == AttrType::Boolean =>
-                        {
-                            errors.push(ConfigError::BooleanTemplateAttribute {
+                        None => errors.push(
+                            "text",
+                            ConfigError::UnknownTemplateAttribute {
                                 class: class_name(),
                                 key: key.to_owned(),
                                 lang: lang.clone(),
                                 path,
-                            });
+                            },
+                        ),
+                        Some(Shown::Attribute(attr))
+                            if model.attribute(attr).attr_type() == AttrType::Boolean =>
+                        {
+                            errors.push(
+                                "text",
+                                ConfigError::BooleanTemplateAttribute {
+                                    class: class_name(),
+                                    key: key.to_owned(),
+                                    lang: lang.clone(),
+                                    path,
+                                },
+                            );
                         }
                         Some(shown) => checked.push(CheckedPiece::Value(shown)),
                     },

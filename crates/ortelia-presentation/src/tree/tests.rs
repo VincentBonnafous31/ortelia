@@ -251,7 +251,7 @@ fn tree_inherited_despite_a_presentation_without_tree() {
             { "name": "badges", "type": "Badge", "upperBound": -1 } ] },
         { "name": "Badge", "attributes": [ { "name": "code", "type": "String" } ] } ] } ] }"#;
     let data = r#"{ "employes": [ { "nom": "Leroy", "badges": [ { "code": "B1" } ] } ] }"#;
-    let app = json!({ "formatVersion": "0.28", "id": "e", "name": "E", "languages": [{ "code": "fr" }],
+    let app = json!({ "formatVersion": "0.29", "id": "e", "name": "E", "languages": [{ "code": "fr" }],
         "model": { "file": "m.model.json", "root": "Racine" },
         "sources": [ { "_type_": "File", "id": "e", "format": "json", "file": "e.json", "target": "/" } ],
         "presentations": [
@@ -273,7 +273,7 @@ fn tree_inherited_despite_a_presentation_without_tree() {
 /// An application of the network model, from its example file, whose window is the tree view
 /// `arbre` from the root, three levels unfolded; with the given presentations.
 fn network(presentations: Json) -> (TempDir, AppState) {
-    let app = json!({ "formatVersion": "0.28", "id": "r", "name": "R", "languages": [{ "code": "fr" }],
+    let app = json!({ "formatVersion": "0.29", "id": "r", "name": "R", "languages": [{ "code": "fr" }],
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "sources": [ { "_type_": "File", "id": "r", "format": "json", "file": "reseau.json", "target": "/" } ],
         "presentations": presentations,

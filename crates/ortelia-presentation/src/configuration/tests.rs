@@ -1,0 +1,506 @@
+//! Tests of the check of the configuration edited, of its problems and of its saving
+//! (specification `configuration-editor`), in the window of design of a copy of the directory.
+
+use std::fs;
+
+use ortelia_service::test_apps::copy_directory;
+use tempfile::TempDir;
+
+use super::*;
+use crate::content_tests::{content_cell, rows, type_in_row};
+use crate::design_config_tests::{APPLICATION, PERSON, editor};
+use crate::form::FormIntent;
+use crate::links_tests::confirm;
+use crate::model_editor_tests::{
+    FORM, ask_deletion, attr, create_in, field_problem_lines, form_intent, problems, rename,
+    select, shown, type_and_leave, unfold,
+};
+use crate::table::TableIntent;
+use crate::test_support::form;
+use crate::{AppState, DialogKind, Intent, LinkFate};
+
+/// The names of the class and of the property of each problem, and its severity.
+fn summary(state: &AppState) -> Vec<(String, String, Severity)> {
+    let store = state.app.as_ref().expect("app").context.document().store();
+    let model = store.model();
+    (problems(state).iter())
+        .map(|problem| {
+            let feature = match problem.feature {
+                Some(Feature::Attribute(attr)) => model.attribute(attr).name(),
+                Some(Feature::Reference(reference)) => model.reference(reference).name(),
+                None => "",
+            };
+            let class = model.class(store.class_of(problem.object)).name();
+            (class.to_owned(), feature.to_owned(), problem.severity)
+        })
+        .collect()
+}
+
+fn error(class: &str, feature: &str) -> (String, String, Severity) {
+    (class.to_owned(), feature.to_owned(), Severity::Error)
+}
+
+fn apply(state: &mut AppState) {
+    form_intent(state, FormIntent::Apply);
+}
+
+/// Types `path` in the column `index` of the table of `Personne`, without applying.
+fn type_column(state: &mut AppState, index: usize, path: &str) {
+    select(state, "Table");
+    let row = rows(state)[index].clone();
+    type_in_row(state, &row, "Chemin", path);
+}
+
+/// The window of design whose third column, that the sort does not cite, has an unknown path.
+fn with_unknown_column() -> (TempDir, AppState) {
+    let (dir, mut state) = editor();
+    type_column(&mut state, 2, "inconnu");
+    apply(&mut state);
+    assert_eq!(summary(&state), [error("Column", "path")]);
+    (dir, state)
+}
+
+fn read(dir: &TempDir, file: &str) -> String {
+    fs::read_to_string(dir.path().join("annuaire").join(file)).expect("read")
+}
+
+/// The files of the application: its configuration, its model, its data.
+fn files(dir: &TempDir) -> [String; 3] {
+    ["app.json", "annuaire.model.json", "personnes.json"].map(|file| read(dir, file))
+}
+
+/// The application of the copy, opened again.
+fn reopened(dir: &TempDir) -> AppState {
+    let mut state = AppState::open(&dir.path().join("annuaire/app.json"));
+    assert!(state.open_errors().is_empty(), "{:?}", state.open_errors());
+    assert!(state.dialog().is_none(), "{:?}", state.dialog());
+    state.prepare();
+    state
+}
+
+// --- Checked at each modification ---
+
+/// Scenario "Chemin faux après Appliquer".
+#[test]
+fn wrong_path_after_apply() {
+    let (_dir, mut state) = editor();
+    type_column(&mut state, 4, "tailles");
+    assert_eq!(summary(&state), []);
+    apply(&mut state);
+    assert_eq!(summary(&state), [error("Column", "path")]);
+}
+
+/// Scenario "Modèle en erreur".
+#[test]
+fn models_in_error() {
+    let (_dir, mut state) = with_unknown_column();
+    create_in(&mut state, "Classe : Personne", "nouvel-attribut");
+    let required = [error("Attribute", "name"), error("Attribute", "type")];
+    assert_eq!(summary(&state), required);
+    let name = attr(&state, "Feature", "name");
+    type_and_leave(&mut state, name, "surnom");
+    crate::model_editor_tests::choose(&mut state, "Type", "Type de base : String");
+    apply(&mut state);
+    assert_eq!(summary(&state), [error("Column", "path")]);
+}
+
+// --- Located ---
+
+/// Scenario "Colonne au chemin inconnu".
+#[test]
+fn column_of_unknown_path() {
+    let (_dir, state) = with_unknown_column();
+    let shown = form(&state, FORM);
+    let cell = content_cell(&state);
+    let columns = shown.content_columns(&cell).expect("a table");
+    let crate::form::FormCell::Widget(path) = &columns[0].cell else {
+        panic!("a field")
+    };
+    let set = shown.problem_set();
+    for (index, row) in rows(&state).iter().take(8).enumerate() {
+        let lines = set.row(&cell, row).field(path).map(|p| p.lines.clone());
+        match lines {
+            Some(lines) => {
+                assert_eq!(index, 2);
+                assert!(lines[0].contains("inconnu"), "{lines:?}");
+            }
+            None => assert_ne!(index, 2),
+        }
+    }
+}
+
+/// Scenario "Aller à l'erreur".
+#[test]
+fn from_the_problem_to_the_form() {
+    let (_dir, mut state) = with_unknown_column();
+    let section = shown(&state);
+    select(&mut state, "Modèle");
+    assert_ne!(shown(&state), section);
+    state.dispatch(Intent::table(
+        "problemes",
+        TableIntent::ClickRow {
+            row: 0,
+            toggle: false,
+            range: false,
+        },
+    ));
+    state.prepare();
+    assert_eq!(shown(&state), section);
+    let tree = crate::tree::tests::tree(&state);
+    let selected: Vec<String> = (0..tree.row_count())
+        .filter(|&row| tree.is_selected(row))
+        .map(|row| tree.label(row))
+        .collect();
+    assert_eq!(selected, ["Table"]);
+}
+
+/// Scenario "Texte que rien ne cite".
+#[test]
+fn text_never_cited() {
+    let (_dir, mut state) = editor();
+    create_in(&mut state, APPLICATION, "nouveau-libelle-texte");
+    let key = attr(&state, "TextLabel", "key");
+    type_and_leave(&mut state, key, "essai");
+    apply(&mut state);
+    let warning = ("TextLabel".into(), "key".into(), Severity::Warning);
+    assert_eq!(summary(&state), [warning]);
+}
+
+/// Scenarios "Attribut qui a un libellé" and "Libellé d'un élément supprimé".
+#[test]
+fn element_deleted_with_its_label() {
+    let (_dir, mut state) = editor();
+    unfold(&mut state, "Classe : Personne");
+    ask_deletion(&mut state, "Attribut notes : TexteLong");
+    let lines = state.dialog().expect("dialog").lines.to_vec();
+    assert!(
+        lines.iter().any(|l| l.contains("Libellé : Personne.notes")),
+        "{lines:?}"
+    );
+    confirm(&mut state, LinkFate::Keep);
+    let found = problems(&state);
+    let store = state.app.as_ref().expect("app").context.document().store();
+    let labels: Vec<_> = (found.iter())
+        .filter(|p| store.model().class(store.class_of(p.object)).name() == "ElementLabel")
+        .collect();
+    assert!(
+        matches!(&labels[..], [p] if matches!(p.kind, ProblemKind::Unresolved { .. })),
+        "{labels:?}"
+    );
+    // The field of the form that showed it has an error of the check, by its path.
+    assert!(summary(&state).contains(&error("Field", "path")));
+}
+
+/// Scenario "Références vidées".
+#[test]
+fn element_deleted_and_its_label_emptied() {
+    let (_dir, mut state) = editor();
+    let label = |state: &AppState| {
+        let store = state.app.as_ref().expect("app").context.document().store();
+        let class = store.model().class_id("ElementLabel").expect("class");
+        store
+            .descendants(store.root().expect("root"))
+            .into_iter()
+            .filter(|&obj| store.class_of(obj) == class)
+            .count()
+    };
+    let before = label(&state);
+    unfold(&mut state, "Classe : Personne");
+    ask_deletion(&mut state, "Attribut notes : TexteLong");
+    confirm(&mut state, LinkFate::Clear);
+    assert_eq!(label(&state), before);
+    let required = (problems(&state).iter())
+        .filter(|p| matches!(p.kind, ProblemKind::Required { .. }))
+        .count();
+    assert_eq!(required, 1);
+    assert!(summary(&state).contains(&error("ElementLabel", "element")));
+}
+
+/// Scenario "Libellé créé".
+#[test]
+fn label_created() {
+    let (_dir, mut state) = editor();
+    create_in(&mut state, APPLICATION, "nouveau-libelle-element");
+    assert_eq!(field_link_problems(&state, "Élément").len(), 1);
+    assert_eq!(summary(&state), [error("ElementLabel", "element")]);
+    let store = state.app.as_ref().expect("app").context.document().store();
+    let app = application(store).expect("application");
+    let class = store.model().class(store.class_of(app));
+    let all = store.children(app, class.reference("labels").expect("labels"));
+    assert_eq!(all.last(), Some(&shown(&state)));
+}
+
+/// The lines of the problems of the list labelled `label` of the form.
+fn field_link_problems(state: &AppState, label: &str) -> Vec<String> {
+    let cell = crate::model_editor_tests::link_cell(state, label);
+    (form(state, FORM).link_problems(cell))
+        .map(|p| p.lines)
+        .unwrap_or_default()
+}
+
+// --- Incomplete, or of another model ---
+
+/// Scenario "Présentation créée sans classe".
+#[test]
+fn presentation_without_class() {
+    let (_dir, mut state) = editor();
+    create_in(&mut state, APPLICATION, "nouvelle-presentation");
+    assert_eq!(summary(&state), [error("Presentation", "class")]);
+}
+
+/// Scenario "Valeur hors des bornes du format".
+#[test]
+fn value_out_of_the_format() {
+    let (_dir, mut state) = editor();
+    select(&mut state, "Fenêtre");
+    let width = attr(&state, "Window", "width");
+    type_and_leave(&mut state, width, "-5");
+    apply(&mut state);
+    assert_eq!(summary(&state), [error("Application", "")]);
+    // Still said with an error that does not explain it: a label of an element deleted.
+    ask_deletion(&mut state, "Type de donnée : TexteLong");
+    confirm(&mut state, LinkFate::Keep);
+    unfold(&mut state, "Énuméré : SituationFamiliale");
+    ask_deletion(&mut state, "VEUF");
+    confirm(&mut state, LinkFate::Keep);
+    let found = summary(&state);
+    assert!(found.contains(&error("ElementLabel", "element")));
+    assert!(found.contains(&error("Application", "")), "{found:?}");
+}
+
+/// Scenario "Autre fichier".
+#[test]
+fn other_model_file() {
+    let (_dir, mut state) = editor();
+    select(&mut state, APPLICATION);
+    let row = rows(&state)[0].clone();
+    let label = {
+        let shown = form(&state, FORM);
+        let fields = &shown.row_form(row.class).expect("a row form").fields;
+        fields[0].label.clone()
+    };
+    type_in_row(&mut state, &row, &label, "autre.model.json");
+    apply(&mut state);
+    let [problem] = &problems(&state)[..] else {
+        panic!("{:?}", summary(&state))
+    };
+    assert_eq!(summary(&state)[0].1, "file");
+    let ProblemKind::Configuration(message) = &problem.kind else {
+        panic!("{problem:?}")
+    };
+    assert_eq!(message.id, "config-other-model-file");
+    state.dispatch(Intent::Save);
+    assert_eq!(state.dialog, Some(DialogKind::InvalidConfiguration));
+}
+
+// --- Renamed in the models ---
+
+/// Scenario "Classe renommée".
+#[test]
+fn class_renamed() {
+    let (dir, mut state) = editor();
+    rename(&mut state, "Classe : Personne", "Class", "Individu");
+    assert_eq!(summary(&state), []);
+    assert!(
+        state
+            .app
+            .as_ref()
+            .expect("app")
+            .modified
+            .iter()
+            .filter(|m| **m)
+            .count()
+            == 2
+    );
+    state.dispatch(Intent::Save);
+    assert!(state.dialog().is_none(), "{:?}", state.dialog());
+    assert!(!state.is_modified());
+    let state = reopened(&dir);
+    let table = crate::test_support::table(&state);
+    assert_eq!(table.row_count(), 10);
+}
+
+/// Scenario "Attribut cité par une colonne".
+#[test]
+fn attribute_of_a_column_renamed() {
+    let (_dir, mut state) = editor();
+    unfold(&mut state, "Classe : Personne");
+    rename(&mut state, "Attribut prenom : String", "Feature", "prenoms");
+    assert!(summary(&state).contains(&error("Column", "path")));
+    let found = problems(&state);
+    let store = state.app.as_ref().expect("app").context.document().store();
+    let path = |p: &&Problem| match p.feature {
+        Some(Feature::Attribute(attr)) => format!("{:?}", store.get(p.object, attr)),
+        _ => String::new(),
+    };
+    assert!(found.iter().all(|p| path(&p).contains("\"prenom\"")));
+}
+
+// --- Saved ---
+
+/// Scenario "Colonne déplacée et enregistrée".
+#[test]
+fn column_moved_and_saved() {
+    let (dir, mut state) = editor();
+    let before = files(&dir);
+    let columns = |state: &AppState| -> Vec<String> {
+        let table = crate::test_support::table(state);
+        table
+            .columns()
+            .iter()
+            .take(2)
+            .map(|c| c.header().to_owned())
+            .collect()
+    };
+    let titles = columns(&reopened(&dir));
+    select(&mut state, "Table");
+    let row = rows(&state)[0].clone();
+    let intent = form(&state, FORM).move_intent(&content_cell(&state), &row, false);
+    state.dispatch(intent);
+    apply(&mut state);
+    assert_eq!(summary(&state), []);
+    state.dispatch(Intent::Save);
+    assert!(state.dialog().is_none(), "{:?}", state.dialog());
+    let after = files(&dir);
+    assert_ne!(after[0], before[0]);
+    assert_eq!(after[1..], before[1..]);
+    let swapped = columns(&reopened(&dir));
+    assert_eq!(swapped, [titles[1].clone(), titles[0].clone()]);
+}
+
+/// Scenarios "Sortie avec une configuration modifiée", "Fermeture" and "Configuration relue à
+/// l'identique".
+#[test]
+fn design_mode_left() {
+    let dir = tempfile::tempdir().expect("temporary folder");
+    let app = copy_directory(dir.path());
+    let mut state = AppState::open(&app);
+    state.dispatch(Intent::ToggleDesign);
+    state.prepare();
+    let design = |state: &mut AppState, act: &dyn Fn(&mut AppState)| {
+        act(&mut state.design.as_mut().expect("design mode").state);
+    };
+    let warning = |state: &AppState| -> Option<String> {
+        let design = state.design().expect("design mode");
+        assert_eq!(design.dialog, Some(DialogKind::UnsavedChanges));
+        design.dialog().expect("dialog").warning.map(str::to_owned)
+    };
+    let answer = |state: &mut AppState, intent: Intent| {
+        state.dispatch(Intent::Design(Box::new(intent)));
+    };
+    design(&mut state, &|design| {
+        select(design, "Table");
+        let row = rows(design)[1].clone();
+        type_in_row(design, &row, "Largeur", "150");
+        apply(design);
+    });
+    state.dispatch(Intent::ToggleDesign);
+    assert_eq!(warning(&state), None);
+    answer(&mut state, Intent::SaveAndClose);
+    assert!(state.design().is_none());
+    // Entered again: the configuration saved, without change nor problem.
+    state.dispatch(Intent::ToggleDesign);
+    design(&mut state, &|design| {
+        design.prepare();
+        assert!(!design.is_modified());
+        assert_eq!(summary(design), []);
+        type_column(design, 2, "inconnu");
+        apply(design);
+    });
+    // In error: said by the same dialog, and written without another question.
+    state.dispatch(Intent::ToggleDesign);
+    let expected = "L'application ne s'ouvrira plus avec cette configuration.";
+    assert_eq!(warning(&state).as_deref(), Some(expected));
+    answer(&mut state, Intent::SaveAndClose);
+    assert!(state.design().is_none());
+    assert!(fs::read_to_string(&app).expect("read").contains("inconnu"));
+}
+
+/// Scenarios "Enregistrer quand même", "Annuler" and "Boîte en anglais" (`ui-texts`).
+#[test]
+fn configuration_in_error_saved() {
+    let (dir, mut state) = with_unknown_column();
+    let before = files(&dir);
+    state.dispatch(Intent::Save);
+    assert_eq!(state.dialog, Some(DialogKind::InvalidConfiguration));
+    assert_eq!(files(&dir), before);
+    state.dispatch(Intent::CloseDialog);
+    assert_eq!(files(&dir), before);
+    assert!(state.is_modified() && state.dialog().is_none());
+
+    state.dispatch(Intent::SetLanguage("en".into()));
+    state.dispatch(Intent::Save);
+    let dialog = state.dialog().expect("dialog");
+    assert_eq!(dialog.title, "Configuration in error");
+    let buttons: Vec<&str> = dialog.buttons.iter().map(|b| b.text).collect();
+    assert_eq!(buttons, ["Save anyway", "Cancel"]);
+    let anyway = dialog.buttons[0].intent.clone();
+    state.dispatch(anyway);
+    assert!(state.dialog().is_none() && !state.is_modified());
+    let after = files(&dir);
+    assert!(after[0].contains("inconnu"));
+    assert_eq!(after[1..], before[1..]);
+}
+
+/// "Recharger la configuration" of a configuration in error: the dialog that writes says it.
+#[test]
+fn configuration_in_error_reloaded() {
+    let (_dir, mut state) = with_unknown_column();
+    state.dispatch(Intent::WindowAction {
+        action: "recharger-configuration".into(),
+    });
+    assert!(matches!(
+        state.dialog,
+        Some(DialogKind::SaveSourceFirst { .. })
+    ));
+    assert!(state.dialog().expect("dialog").warning.is_some());
+    state.dispatch(Intent::DiscardSourceChanges);
+    state.prepare();
+    assert_eq!(summary(&state), []);
+    assert!(!state.is_modified());
+}
+
+/// Scenario "Libellé orphelin".
+#[test]
+fn orphan_label_saved() {
+    let (dir, mut state) = editor();
+    unfold(&mut state, "Énuméré : SituationFamiliale");
+    ask_deletion(&mut state, "VEUF");
+    confirm(&mut state, LinkFate::Keep);
+    state.dispatch(Intent::Save);
+    assert!(state.dialog().is_none(), "{:?}", state.dialog());
+    assert!(!state.is_modified());
+    assert!(!read(&dir, "annuaire.model.json").contains("VEUF"));
+}
+
+/// A section of a presentation is found again in the tree: the banner of the form names it.
+#[test]
+fn field_problem_of_the_object_shown() {
+    let (_dir, mut state) = editor();
+    unfold(&mut state, "Formulaire");
+    unfold(&mut state, "Groupe : personne-identite");
+    select(&mut state, "Champ : nom");
+    let path = attr(&state, "Field", "path");
+    type_and_leave(&mut state, path, "nomm");
+    apply(&mut state);
+    let lines = field_problem_lines(&state, "Chemin");
+    assert!(lines[0].contains("nomm"), "{lines:?}");
+    select(&mut state, PERSON);
+    assert!(form(&state, FORM).problems().is_none());
+}
+
+/// Scenario "Classe renommée, puis configuration rechargée": the model is written with it.
+#[test]
+fn reload_after_a_rename() {
+    let (dir, mut state) = editor();
+    rename(&mut state, "Classe : Personne", "Class", "Individu");
+    state.dispatch(Intent::WindowAction {
+        action: "recharger-configuration".into(),
+    });
+    state.dispatch(Intent::SaveSourceFirst);
+    state.prepare();
+    assert!(state.dialog().is_none(), "{:?}", state.dialog());
+    assert!(!state.is_modified());
+    assert!(read(&dir, "annuaire.model.json").contains("Individu"));
+    reopened(&dir);
+}

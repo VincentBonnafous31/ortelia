@@ -551,9 +551,15 @@ mod tests {
                 "ComboBox",
                 "RadioGroup",
                 "DateField",
-                "DateTimeField"
+                "DateTimeField",
+                "ContentTable"
             ]
         );
+        // Scenario "Widget `ContentTable`": its name, and no other key.
+        let widgets = definitions["FieldWidget"]["oneOf"].as_array();
+        let table = widgets.and_then(|w| w.last()).expect("oneOf");
+        assert_eq!(keys(table), ["_type_"]);
+        assert_eq!(table["additionalProperties"], false);
         assert_eq!(keys(&definitions["CellDef"]), ["span", "newRow"]);
     }
 

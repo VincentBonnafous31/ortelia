@@ -1011,7 +1011,7 @@ fn empty_window() {
     let _lock = lock_app_tests();
     let dir = tempfile::tempdir().expect("temporary folder");
     let path = dir.path().join("app.json");
-    let app = r#"{ "formatVersion": "0.28", "id": "essai", "name": "Essai",
+    let app = r#"{ "formatVersion": "0.29", "id": "essai", "name": "Essai",
         "languages": [ { "code": "fr" } ], "window": {} }"#;
     std::fs::write(&path, app).expect("write");
     let state = AppState::open(&path);

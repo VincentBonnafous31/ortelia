@@ -7,12 +7,12 @@ use ortelia_model::json_error::{JsonError, declared_format_version};
 use ortelia_model::naming::quoted_list;
 use serde::{Deserialize, Serialize};
 
-use crate::form::{FormDef, TEXT_AREA_ROWS};
+use crate::form::{FormDef, TEXT_AREA_ROWS, TableRefusal};
 use crate::icon::{IconDef, IconSectionDef};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.28";
+pub const APP_FORMAT_VERSION: &str = "0.29";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -1401,11 +1401,21 @@ pub enum ConfigError {
         location: String,
         path: String,
     },
-    /// A field of a containment reference declares a widget: its rows are not chosen.
+    /// In design mode, the file of `model.file` is not the model edited beside the
+    /// configuration. Reported by the design mode, never by the check: only it knows that model.
+    OtherModelFile { file: String },
+    /// A field of a containment reference declares another widget than `ContentTable`.
     ContentWidget {
         class: String,
         location: String,
         path: String,
+    },
+    /// The widget `ContentTable` of a field cannot show its containment reference.
+    ContentTableTarget {
+        class: String,
+        location: String,
+        path: String,
+        reason: TableRefusal,
     },
     /// The widget of a field does not suit the type of its attribute.
     WidgetMismatch {
@@ -2003,8 +2013,28 @@ impl fmt::Display for ConfigError {
             } => write!(
                 f,
                 "presentation of `{class}`: {location}: field `{path}` shows a content and \
-                 cannot declare a widget"
+                 accepts only the widget `ContentTable`"
             ),
+            ConfigError::OtherModelFile { file } => {
+                write!(f, "model.file: `{file}` is not the model edited")
+            }
+            ConfigError::ContentTableTarget {
+                class,
+                location,
+                path,
+                reason,
+            } => {
+                let reason = match reason {
+                    TableRefusal::NotAList => "it is not a list",
+                    TableRefusal::Classes => "its objects are not all of one concrete class",
+                    TableRefusal::Contents => "its objects contain other objects",
+                };
+                write!(
+                    f,
+                    "presentation of `{class}`: {location}: field `{path}` cannot have the widget \
+                     `ContentTable`: {reason}"
+                )
+            }
             ConfigError::WidgetMismatch {
                 class,
                 location,

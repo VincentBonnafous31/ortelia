@@ -119,7 +119,7 @@ fn free_key_of_the_text_of_a_value() {
     let app = state.app.as_ref().expect("app");
     assert!(
         !app.context.app().warnings.iter().any(|w| matches!(
-            w,
+            &w.what,
             ConfigWarning::UnusedText { key } if key == "enfants-aucun"
         )),
         "{:?}",

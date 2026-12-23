@@ -55,10 +55,13 @@ pub enum Owner {
     Row { field: RefId, object: ContentId },
 }
 
-/// The widget of a content field: the containment reference whose objects it shows in rows.
+/// The widget of a content field: the containment reference whose objects it shows, in rows or in
+/// a table.
 #[derive(Debug, Clone)]
 pub struct ContentCell {
     reference: RefId,
+    /// `true` for the widget `ContentTable`.
+    pub(super) table: bool,
     /// The index of the cell of its label, in the same grid.
     label_cell: usize,
 }
@@ -85,6 +88,13 @@ pub struct RowForm {
     /// The content fields: their reference, and the conditions under which they are shown
     /// (that of the field and those of its groups, all of which must hold).
     contents: Vec<(RefId, Vec<Arc<CheckedCondition>>)>,
+}
+
+impl RowForm {
+    /// The references that its content fields show.
+    pub(super) fn content_references(&self) -> impl Iterator<Item = RefId> + '_ {
+        self.contents.iter().map(|&(reference, _)| reference)
+    }
 }
 
 /// A field of a row: its label, then its widget.
@@ -191,12 +201,7 @@ pub(super) fn row_forms(
     while let Some(&reference) = refs.get(next) {
         next += 1;
         let target = model.reference(reference).target();
-        let classes: Vec<ClassId> = model
-            .classes()
-            .iter()
-            .filter(|c| !c.is_abstract() && model.is_subclass_of(c.id(), target))
-            .map(|c| c.id())
-            .collect();
+        let classes: Vec<ClassId> = model.concrete_classes_of(target).map(|c| c.id()).collect();
         choices.push((
             reference,
             classes.iter().map(|&c| (c, lookup.class(c))).collect(),
@@ -293,6 +298,7 @@ impl Builder<'_, '_> {
     pub(super) fn content(
         &mut self,
         reference: RefId,
+        table: bool,
         label: Option<&str>,
         label_cell: usize,
     ) -> [FormCell; 2] {
@@ -304,6 +310,7 @@ impl Builder<'_, '_> {
             FormCell::Label(text),
             FormCell::Content(ContentCell {
                 reference,
+                table,
                 label_cell,
             }),
         ]

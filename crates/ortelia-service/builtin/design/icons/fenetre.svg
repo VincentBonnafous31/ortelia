@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- A window: a frame with its title bar. Drawn for Ortelia. -->
+  <rect x="1.5" y="2.5" width="13" height="11" rx="1" fill="#f4f6f8" stroke="#46586b"/>
+  <rect x="2" y="3" width="12" height="2.5" fill="#7d93a8"/>
+  <path d="M11 4.25h1.5" stroke="#ffffff" stroke-linecap="round"/>
+</svg>

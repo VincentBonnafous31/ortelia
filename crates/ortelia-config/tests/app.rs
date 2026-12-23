@@ -8,12 +8,17 @@ use ortelia_config::{
     CheckedLabel, CheckedPiece, CheckedTemplate, CheckedTreeChild, CheckedTreeView, CheckedView,
     CheckedWidget, ConfigError, ConfigWarning, Content, Direction, Element, FieldDef, FormWidget,
     ItemDef, MenuEntryDef, PatternError, SetId, Shown, SortOrder, SourceFormat, SplitDef,
-    TableDocument, TableWidget, TreeWidget, ViewDef, Widget,
+    TableDocument, TableRefusal, TableWidget, TreeWidget, ViewDef, Widget,
 };
 use ortelia_model::builder::DataPath;
 use ortelia_model::fragment::Shape;
 use ortelia_model::json_error::{JsonError, JsonErrorKind};
 use ortelia_model::metamodel::{ClassId, Model, ModelFile};
+
+/// The warnings of the check, without their places.
+fn warnings(app: &CheckedApp) -> Vec<ConfigWarning> {
+    app.warnings.iter().map(|w| w.what.clone()).collect()
+}
 
 fn example(path: &str) -> String {
     let path = format!("{}/../../examples/{path}", env!("CARGO_MANIFEST_DIR"));
@@ -65,7 +70,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.28", "id": "test", "name": "Test", "languages": [{{ "code": "fr" }}],
+        r#"{{ "formatVersion": "0.29", "id": "test", "name": "Test", "languages": [{{ "code": "fr" }}],
              "model": {{ "file": "m.model.json", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -95,7 +100,7 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.28",
+  "formatVersion": "0.29",
   "id": "a",
   "name": "A",
   "model": { "file": "m.model.json", "root": "Racine" },
@@ -1324,7 +1329,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.28", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.29", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1389,16 +1394,16 @@ fn read_only_must_be_a_boolean() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.28\"", "\"0.27\"")).expect_err("0.27");
+    let error = AppFile::parse(&VALID.replace("\"0.29\"", "\"0.28\"")).expect_err("0.28");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.27".into()
+            found: "0.28".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.27`") && message.contains("`0.28`"),
+        message.contains("`0.28`") && message.contains("`0.29`"),
         "{message}"
     );
 }
@@ -1407,7 +1412,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.28\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.29\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,
@@ -2405,7 +2410,7 @@ fn unused_channels() {
     );
     let checked = app.check(&directory_model()).expect("opens");
     assert_eq!(
-        checked.warnings,
+        warnings(&checked),
         [
             ConfigWarning::ChannelWithoutSender {
                 channel: "personne".into()
@@ -3233,6 +3238,91 @@ fn widget_of_a_content_is_refused() {
     for part in ["Annuaire", "form.elements[0]", "personnes"] {
         assert!(message.contains(part), "{part}: {message}");
     }
+}
+
+/// The table of the content `path`, as a field.
+fn table_field(path: &str) -> String {
+    format!(
+        r#"{{ "_type_": "Field", "path": "{path}", "widget": {{ "_type_": "ContentTable" }} }}"#
+    )
+}
+
+/// Scenario "Contenu en table".
+#[test]
+fn content_in_a_table() {
+    let grid = directory_form(&table_field("personnes")).unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(
+        matches!(grid.elements.as_slice(), [CheckedElement::Content(content)] if content.table),
+        "{:?}",
+        grid.elements
+    );
+}
+
+/// The errors of a form of `class` whose only field is the table of `path`.
+fn table_errors(model: &Model, class: &str, path: &str) -> Vec<ConfigError> {
+    with_presentations(&format!(
+        r#"[ {{ "class": "{class}", "form": {{ "elements": [ {} ] }} }} ]"#,
+        table_field(path)
+    ))
+    .check(model)
+    .expect_err("refused")
+}
+
+/// Scenario "Table pour un attribut".
+#[test]
+fn table_of_an_attribute_is_refused() {
+    let errors = table_errors(&directory_model(), "Personne", "nom");
+    assert_eq!(
+        errors,
+        [ConfigError::WidgetMismatch {
+            class: "Personne".into(),
+            location: "form.elements[0]".into(),
+            path: "nom".into(),
+            widget: "ContentTable",
+            attr_type: "String".into(),
+        }]
+    );
+}
+
+/// Scenarios "Référence simple" and "Plusieurs classes", and a class that contains objects.
+#[test]
+fn contents_that_have_no_table() {
+    let target = |class: &str, path: &str, reason| {
+        vec![ConfigError::ContentTableTarget {
+            class: class.into(),
+            location: "form.elements[0]".into(),
+            path: path.into(),
+            reason,
+        }]
+    };
+    assert_eq!(
+        table_errors(&directory_model(), "Racine", "annuaire"),
+        target("Racine", "annuaire", TableRefusal::NotAList)
+    );
+    // The directory, with a second concrete class of persons, then persons who contain others.
+    let mut file: serde_json::Value =
+        serde_json::from_str(&example("annuaire/annuaire.model.json")).expect("JSON");
+    let classes = file["packages"][0]["classes"]
+        .as_array_mut()
+        .expect("classes");
+    classes.push(serde_json::json!({ "name": "Employe", "superClass": "Personne" }));
+    assert_eq!(
+        table_errors(&compile(&file.to_string()), "Annuaire", "personnes"),
+        target("Annuaire", "personnes", TableRefusal::Classes)
+    );
+    let classes = file["packages"][0]["classes"]
+        .as_array_mut()
+        .expect("classes");
+    classes.pop();
+    let person = (classes.iter_mut())
+        .find(|c| c["name"] == "Personne")
+        .expect("Personne");
+    person["references"] =
+        serde_json::json!([{ "name": "enfants", "type": "Personne", "upperBound": -1 }]);
+    assert_eq!(
+        table_errors(&compile(&file.to_string()), "Annuaire", "personnes"),
+        target("Annuaire", "personnes", TableRefusal::Contents)
+    );
 }
 
 // --- Document of a table, and following the selection in a tree ---

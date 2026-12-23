@@ -86,7 +86,7 @@ fn exit_by_the_toggle() {
 fn reserved_root_model() {
     let dir = folder(&[(
         "app.json",
-        r#"{ "formatVersion": "0.28", "id": "meta", "name": "Meta", "languages": [{ "code": "fr" }],
+        r#"{ "formatVersion": "0.29", "id": "meta", "name": "Meta", "languages": [{ "code": "fr" }],
             "model": { "file": "ortelia:metamodel", "root": "Model" },
             "window": { "content": { "_type_": "View", "id": "v", "widget": { "_type_": "Empty" } } } }"#,
     )]);
@@ -420,4 +420,16 @@ fn design_mode_possible() {
     assert!(state.can_toggle_design());
     state.dispatch(Intent::ToggleDesign);
     assert!(!state.design().expect("design mode").can_toggle_design());
+}
+
+/// Scenario "Fichier de configuration disparu" (`configuration-editor`).
+#[test]
+fn configuration_file_missing() {
+    let (dir, mut state) = directory();
+    fs::remove_file(dir.path().join("app.json")).expect("remove");
+    state.dispatch(Intent::ToggleDesign);
+    let design = state.design().expect("design mode");
+    assert_eq!(design.dialog, Some(DialogKind::OpenFailed));
+    let lines = design.dialog().expect("dialog").lines.join("\n");
+    assert!(lines.contains("app.json"), "{lines}");
 }

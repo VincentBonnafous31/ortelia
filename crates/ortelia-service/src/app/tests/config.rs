@@ -1,6 +1,6 @@
 //! Tests of `app.json` read as data of the model `ortelia:app` (specification
-//! `configuration-model`): the directory and the application of design, opened in the
-//! configuration editor (`test_apps::copy_config_editor`) beside their models.
+//! `configuration-model`): that of the directory and that of the application of design, opened
+//! in the application of design beside their models.
 
 use std::fs;
 
@@ -8,46 +8,43 @@ use ortelia_config::{AppFile, LabelItem};
 
 use super::*;
 use crate::app::SourceLocation;
-use crate::test_apps::{copy_config_editor, copy_config_editor_on_design};
+use crate::test_apps::{copy_design, copy_directory};
 
-/// A configuration editor written in a temporary folder.
+/// A configuration to edit, in a temporary folder.
 struct Editor {
     dir: TempDir,
-    app: PathBuf,
     /// The configuration edited.
     edited: PathBuf,
-    /// The places of its sources that it does not declare.
-    locations: Vec<SourceLocation>,
+    /// The model edited, beside it.
+    model: PathBuf,
 }
 
 fn on_the_directory() -> Editor {
     let dir = TempDir::new().expect("temporary folder");
+    let edited = copy_directory(dir.path());
     Editor {
-        app: copy_config_editor(dir.path()),
-        edited: dir.path().join("annuaire/app.json"),
-        locations: Vec::new(),
+        model: edited.with_file_name("annuaire.model.json"),
+        edited,
         dir,
     }
 }
 
 fn on_the_design() -> Editor {
     let dir = TempDir::new().expect("temporary folder");
+    let edited = copy_design(dir.path());
     Editor {
-        app: copy_config_editor_on_design(dir.path()),
-        edited: dir.path().join("design/app.json"),
-        locations: vec![SourceLocation {
-            source: "modele".to_owned(),
-            file: dir.path().join("design/editor.model.json"),
-        }],
+        model: edited.with_file_name("editor.model.json"),
+        edited,
         dir,
     }
 }
 
 impl Editor {
-    /// Opens the editor, and checks that its sources were read without error and that its own
+    /// Opens the application of design on them, and checks that its sources were read without error and that its own
     /// configuration gave no warning.
     fn open(&self) -> AppContext {
-        let context = AppContext::open(&self.app).unwrap_or_else(|e| panic!("{e}"));
+        let context = AppContext::open_design(&self.model, Some(&self.edited))
+            .unwrap_or_else(|e| panic!("{e}"));
         assert!(context.warnings().is_empty(), "{:?}", context.warnings());
         for source in context.sources() {
             if let SourceStatus::Failed(error) = &source.status {
@@ -71,6 +68,15 @@ impl Editor {
         let changed = change(&text);
         assert_ne!(changed, text, "nothing changed");
         fs::write(&self.edited, changed).expect("write");
+    }
+}
+
+/// The place of the source `modele` of the application of design, which it does not declare;
+/// ignored by the directory, which has no such source.
+fn model_location(editor: &Editor) -> SourceLocation {
+    SourceLocation {
+        source: "modele".to_owned(),
+        file: editor.model.clone(),
     }
 }
 
@@ -264,7 +270,7 @@ fn round_trip_of_the_two_configurations() {
         assert_eq!(second, first);
 
         // The application opened from the file rewritten.
-        let context = AppContext::open_with(&editor.edited, &editor.locations)
+        let context = AppContext::open_with(&editor.edited, &[model_location(&editor)])
             .unwrap_or_else(|e| panic!("{e}"));
         assert!(context.warnings().is_empty(), "{:?}", context.warnings());
     }
@@ -341,4 +347,44 @@ fn renamed_class_and_attribute() {
     assert!(elements.iter().all(|e| !e.starts_with("Personne")));
     let table = person.expect("Individu").table.as_ref().expect("table");
     assert_eq!(table.columns[0].path, "nom");
+}
+
+/// Scenario "Fichier de configuration disparu" (`configuration-editor`): the error names it.
+#[test]
+fn configuration_file_gone() {
+    let _lock = lock();
+    let editor = on_the_directory();
+    fs::remove_file(&editor.edited).expect("remove");
+    let error = AppContext::open_design(&editor.model, Some(&editor.edited)).expect_err("gone");
+    let OpenError::Io { file, .. } = &error else {
+        panic!("{error}")
+    };
+    assert_eq!(file, &editor.edited);
+}
+
+/// Scenarios "Éditeur sans configuration" (`configuration-editor`) and "Modèle seul"
+/// (`model-editor`).
+#[test]
+fn model_without_configuration() {
+    let _lock = lock();
+    let editor = on_the_directory();
+    let context = AppContext::open_design(&editor.model, None).unwrap_or_else(|e| panic!("{e}"));
+    let index = source(&context, "application");
+    assert_eq!(context.sources()[index].location, None);
+    let store = context.document().store();
+    let root = context.document().root();
+    let reference = store
+        .model()
+        .class(store.class_of(root))
+        .reference("application");
+    assert!(
+        store
+            .children(root, reference.expect("application"))
+            .is_empty()
+    );
+    assert!(validate(store).is_empty());
+    for (other, state) in context.sources().iter().enumerate() {
+        assert!(matches!(state.status, SourceStatus::Loaded { .. }));
+        assert_eq!(state.location.is_some(), other != index, "{}", state.id);
+    }
 }

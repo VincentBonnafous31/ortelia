@@ -217,7 +217,7 @@ pub fn analyze_with(store: &Store, links: Option<&ImportLinks>) -> Analysis {
         files.push(model.file().clone());
         info.push(FileInfo {
             name: model.name().to_owned(),
-            metamodel: *model == BuiltinModel::Metamodel,
+            builtin: Some(*model),
             // Itself and the built-in models it imports, as any model file.
             scope: Some(
                 std::iter::once(*model)
@@ -251,7 +251,7 @@ pub fn analyze_with(store: &Store, links: Option<&ImportLinks>) -> Analysis {
         files.push(file);
         info.push(FileInfo {
             name,
-            metamodel: builtin == Some(&BuiltinModel::Metamodel),
+            builtin: builtin.copied(),
             scope: Some(scope),
         });
     }

@@ -12,6 +12,7 @@ use serde::Deserialize;
 
 use crate::app::{ConfigError, PresentationDef};
 use crate::icon::check_condition_at;
+use crate::location::Errors;
 use crate::pattern::DatePattern;
 use crate::shown::{Shown, resolve_shown};
 
@@ -194,6 +195,9 @@ pub enum FieldWidget {
     DateField(DateFieldDef),
     /// A date and a time.
     DateTimeField(DateFieldDef),
+    /// A table of the objects of a list of contained objects, one row per object: only for a
+    /// list of objects of one class that contains no other object.
+    ContentTable(NoOptions),
 }
 
 /// A widget without options.
@@ -234,6 +238,7 @@ impl FieldWidget {
             FieldWidget::RadioGroup(_) => "RadioGroup",
             FieldWidget::DateField(_) => "DateField",
             FieldWidget::DateTimeField(_) => "DateTimeField",
+            FieldWidget::ContentTable(_) => "ContentTable",
         }
     }
 }
@@ -293,11 +298,14 @@ pub struct CheckedField {
     pub visible: Option<CheckedCondition>,
 }
 
-/// A field of a containment reference, checked: it shows the content of the reference in rows
-/// (specification `form-contents`), and has no widget.
+/// A field of a containment reference, checked: it shows the content of the reference in rows, or
+/// in a table (specification `form-contents`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckedContentField {
     pub reference: RefId,
+    /// `true` for the widget `ContentTable`: the reference is a list of a single concrete class,
+    /// which contains nothing.
+    pub table: bool,
     /// The key of the label; `None`: the label of the reference.
     pub label: Option<String>,
     pub label_cell: CheckedCell,
@@ -381,6 +389,31 @@ pub fn accepts(widget: &CheckedWidget, attr_type: AttrType) -> bool {
     }
 }
 
+/// Why a containment reference cannot be shown in a table (`ContentTable`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TableRefusal {
+    /// It holds a single object.
+    NotAList,
+    /// It accepts several concrete classes, or none: the rows would not have the same columns.
+    Classes,
+    /// Its class contains other objects, which have no place in a cell.
+    Contents,
+}
+
+/// Why `reference`, a containment reference, cannot be shown in a table; `None` if it can.
+fn table_refusal(model: &Model, reference: RefId) -> Option<TableRefusal> {
+    let reference = model.reference(reference);
+    if !reference.is_many() {
+        return Some(TableRefusal::NotAList);
+    }
+    let mut classes = model.concrete_classes_of(reference.target());
+    let (Some(class), None) = (classes.next(), classes.next()) else {
+        return Some(TableRefusal::Classes);
+    };
+    let contains = class.references().iter().any(|r| r.is_containment());
+    contains.then_some(TableRefusal::Contents)
+}
+
 /// The grid of a form or a group without `columns`: the labels, then the values, which grow.
 pub fn default_grid() -> Vec<f32> {
     vec![0.0, 1.0]
@@ -392,7 +425,7 @@ pub(crate) fn check_form(
     model: &Model,
     class: ClassId,
     form: &FormDef,
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) -> Option<CheckedGrid> {
     let error_count = errors.len();
     let mut checker = FormChecker {
@@ -429,15 +462,20 @@ pub(crate) fn form_label_keys(presentations: &[PresentationDef]) -> Vec<&str> {
 
 /// The state of the check of one form: what every step needs, so that the recursion passes
 /// only the grid and the location.
-struct FormChecker<'a> {
+struct FormChecker<'a, 'e> {
     model: &'a Model,
     class: ClassId,
-    errors: &'a mut Vec<ConfigError>,
+    errors: &'a mut Errors<'e>,
 }
 
-impl FormChecker<'_> {
+impl FormChecker<'_, '_> {
     fn class_name(&self) -> String {
         self.model.class(self.class).name().to_owned()
+    }
+
+    /// Reports `error` about the key `key` of the object at `place`.
+    fn report(&mut self, place: &str, key: &str, error: ConfigError) {
+        self.errors.at(place).push(key, error);
     }
 
     /// Checks a grid and its elements, at `location` (`form`, `form.elements[0]`). Gives a grid
@@ -457,11 +495,15 @@ impl FormChecker<'_> {
                 // (1e39) would become infinite there.
                 let weight = grow as f32;
                 if !(weight.is_finite() && grow >= 0.0) {
-                    self.errors.push(ConfigError::GrowValue {
-                        class: self.class_name(),
-                        location: location.to_owned(),
-                        index,
-                    });
+                    self.report(
+                        &format!("{location}.columns[{index}]"),
+                        "grow",
+                        ConfigError::GrowValue {
+                            class: self.class_name(),
+                            location: location.to_owned(),
+                            index,
+                        },
+                    );
                 }
                 weight
             })
@@ -561,12 +603,16 @@ impl FormChecker<'_> {
         };
         let span = cell.span.map_or(default, |span| span as usize);
         if span == 0 || span > columns {
-            self.errors.push(ConfigError::SpanOutOfGrid {
-                class: self.class_name(),
-                location: format!("{location}.{key}"),
-                span,
-                columns,
-            });
+            self.report(
+                &format!("{location}.{key}"),
+                "span",
+                ConfigError::SpanOutOfGrid {
+                    class: self.class_name(),
+                    location: format!("{location}.{key}"),
+                    span,
+                    columns,
+                },
+            );
         }
         CheckedCell {
             span,
@@ -575,7 +621,7 @@ impl FormChecker<'_> {
     }
 
     /// Checks a field: its attribute, its widget and its two cells. A field of a containment
-    /// reference becomes a [`CheckedContentField`], without widget.
+    /// reference becomes a [`CheckedContentField`].
     fn field(
         &mut self,
         field: &FieldDef,
@@ -593,27 +639,55 @@ impl FormChecker<'_> {
                 .reference(&field.path)
                 .filter(|&reference| self.model.reference(reference).is_containment());
             if let Some(reference) = content {
-                if field.widget.is_some() {
-                    self.errors.push(ConfigError::ContentWidget {
-                        class: self.class_name(),
-                        location: location.to_owned(),
-                        path: field.path.clone(),
-                    });
-                    return None;
-                }
+                let table = match &field.widget {
+                    None => false,
+                    Some(FieldWidget::ContentTable(_)) => {
+                        if let Some(reason) = table_refusal(self.model, reference) {
+                            self.report(
+                                location,
+                                "widget",
+                                ConfigError::ContentTableTarget {
+                                    class: self.class_name(),
+                                    location: location.to_owned(),
+                                    path: field.path.clone(),
+                                    reason,
+                                },
+                            );
+                            return None;
+                        }
+                        true
+                    }
+                    Some(_) => {
+                        self.report(
+                            location,
+                            "widget",
+                            ConfigError::ContentWidget {
+                                class: self.class_name(),
+                                location: location.to_owned(),
+                                path: field.path.clone(),
+                            },
+                        );
+                        return None;
+                    }
+                };
                 return Some(CheckedElement::Content(CheckedContentField {
                     reference,
+                    table,
                     label: field.label.clone(),
                     label_cell,
                     cell,
                     visible: visible?,
                 }));
             }
-            self.errors.push(ConfigError::UnknownField {
-                class: self.class_name(),
-                location: location.to_owned(),
-                path: field.path.clone(),
-            });
+            self.report(
+                location,
+                "path",
+                ConfigError::UnknownField {
+                    class: self.class_name(),
+                    location: location.to_owned(),
+                    path: field.path.clone(),
+                },
+            );
             return None;
         };
         let widget = match &field.widget {
@@ -622,33 +696,24 @@ impl FormChecker<'_> {
                 Shown::Link(reference) => default_link_widget(self.model.reference(reference)),
             },
             Some(def) => {
+                // The table of a content is the widget of no value.
+                if matches!(def, FieldWidget::ContentTable(_)) {
+                    self.report_mismatch(shown, def, &field.path, location);
+                    return None;
+                }
                 let widget = self.widget(def, &field.path, location)?;
                 // A reference is shown in a list of its targets or as a text of their
-                // identifiers, named by the class of the target in the error.
-                let (accepted, type_name) = match shown {
+                // identifiers.
+                let accepted = match shown {
                     Shown::Attribute(attr) => {
-                        let attr_type = self.model.attribute(attr).attr_type();
-                        (
-                            accepts(&widget, attr_type),
-                            self.model.type_name(attr_type).to_owned(),
-                        )
+                        accepts(&widget, self.model.attribute(attr).attr_type())
                     }
                     Shown::Link(reference) => {
-                        let compiled = self.model.reference(reference);
-                        (
-                            accepts_link(&widget, compiled),
-                            self.model.class(compiled.target()).name().to_owned(),
-                        )
+                        accepts_link(&widget, self.model.reference(reference))
                     }
                 };
                 if !accepted {
-                    self.errors.push(ConfigError::WidgetMismatch {
-                        class: self.class_name(),
-                        location: location.to_owned(),
-                        path: field.path.clone(),
-                        widget: def.name(),
-                        attr_type: type_name,
-                    });
+                    self.report_mismatch(shown, def, &field.path, location);
                 }
                 widget
             }
@@ -663,8 +728,34 @@ impl FormChecker<'_> {
         }))
     }
 
+    /// The widget `def` cannot show `shown`: the error names the type of the attribute, or the
+    /// class of the target of the reference.
+    fn report_mismatch(&mut self, shown: Shown, def: &FieldWidget, path: &str, location: &str) {
+        let attr_type = match shown {
+            Shown::Attribute(attr) => {
+                let attr_type = self.model.attribute(attr).attr_type();
+                self.model.type_name(attr_type).to_owned()
+            }
+            Shown::Link(reference) => {
+                let target = self.model.reference(reference).target();
+                self.model.class(target).name().to_owned()
+            }
+        };
+        self.report(
+            location,
+            "widget",
+            ConfigError::WidgetMismatch {
+                class: self.class_name(),
+                location: location.to_owned(),
+                path: path.to_owned(),
+                widget: def.name(),
+                attr_type,
+            },
+        );
+    }
+
     /// Checks the options of a widget: the number of lines of a text area, the pattern of a
-    /// date. Its compatibility with the attribute is checked apart.
+    /// date. Its compatibility with the attribute is checked apart. `None` after an error.
     fn widget(&mut self, def: &FieldWidget, path: &str, location: &str) -> Option<CheckedWidget> {
         let pattern = |checker: &mut Self, format: &Option<String>, with_time: bool| {
             let Some(pattern) = format else {
@@ -673,13 +764,17 @@ impl FormChecker<'_> {
             match DatePattern::parse(pattern, with_time) {
                 Ok(parsed) => Some(Some(parsed)),
                 Err(error) => {
-                    checker.errors.push(ConfigError::FieldPattern {
-                        class: checker.class_name(),
-                        location: location.to_owned(),
-                        path: path.to_owned(),
-                        pattern: pattern.clone(),
-                        error: Box::new(error),
-                    });
+                    checker.report(
+                        &format!("{location}.widget"),
+                        "format",
+                        ConfigError::FieldPattern {
+                            class: checker.class_name(),
+                            location: location.to_owned(),
+                            path: path.to_owned(),
+                            pattern: pattern.clone(),
+                            error: Box::new(error),
+                        },
+                    );
                     None
                 }
             }
@@ -689,11 +784,15 @@ impl FormChecker<'_> {
             FieldWidget::TextArea(area) => {
                 let rows = area.rows.unwrap_or(DEFAULT_TEXT_AREA_ROWS);
                 if !TEXT_AREA_ROWS.contains(&rows) {
-                    self.errors.push(ConfigError::TextAreaRows {
-                        class: self.class_name(),
-                        location: location.to_owned(),
-                        rows,
-                    });
+                    self.report(
+                        &format!("{location}.widget"),
+                        "rows",
+                        ConfigError::TextAreaRows {
+                            class: self.class_name(),
+                            location: location.to_owned(),
+                            rows,
+                        },
+                    );
                     return None;
                 }
                 CheckedWidget::TextArea { rows }
@@ -708,6 +807,7 @@ impl FormChecker<'_> {
             FieldWidget::DateTimeField(date) => {
                 CheckedWidget::DateTime(pattern(self, &date.format, true)?)
             }
+            FieldWidget::ContentTable(_) => unreachable!("refused by its caller"),
         })
     }
 }

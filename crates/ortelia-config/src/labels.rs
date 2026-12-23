@@ -13,6 +13,7 @@ use ortelia_model::metamodel::{ClassId, Model, NameError};
 use ortelia_model::naming::SEPARATOR;
 
 use crate::app::{ConfigError, ConfigWarning, ElementLabelDef, LabelItem, LabelText};
+use crate::location::{Errors, Warnings};
 
 /// The labels of an application, by language.
 //
@@ -81,21 +82,24 @@ pub(crate) fn check_labels(
     languages: &[String],
     model: &Model,
     cited: &HashSet<&str>,
-    errors: &mut Vec<ConfigError>,
-    warnings: &mut Vec<ConfigWarning>,
+    errors: &mut Errors<'_>,
+    warnings: &mut Warnings<'_>,
 ) -> Labels {
     check_label_languages(items, languages, errors);
     let mut labels = Labels::default();
     let names = ElementNames::new(model);
     let mut elements: HashSet<ElementKey> = HashSet::new();
     let mut keys: HashSet<&str> = HashSet::new();
-    for item in items {
+    for (index, item) in items.iter().enumerate() {
+        let place = format!("labels[{index}]");
+        let errors = &mut errors.at(&place);
+        let warnings = &mut warnings.at(&place);
         match item {
             LabelItem::ElementLabel(label) => {
                 let key = match resolve(label, &names, model) {
                     Ok(key) => key,
-                    Err(warning) => {
-                        warnings.push(warning);
+                    Err((key, warning)) => {
+                        warnings.push(key, warning);
                         continue;
                     }
                 };
@@ -103,9 +107,12 @@ pub(crate) fn check_labels(
                 if !elements.insert(key) {
                     // The first one is kept. Not an error: two names may come to designate the
                     // same element by a change of the model alone (a homonym deleted).
-                    warnings.push(ConfigWarning::DuplicateElementLabel {
-                        element: label.element.clone(),
-                    });
+                    warnings.push(
+                        "element",
+                        ConfigWarning::DuplicateElementLabel {
+                            element: label.element.clone(),
+                        },
+                    );
                     continue;
                 }
                 for LabelText { lang, text } in &label.texts {
@@ -116,15 +123,15 @@ pub(crate) fn check_labels(
             LabelItem::TextLabel(label) => {
                 let key = &label.key;
                 if key.is_empty() || key.contains(SEPARATOR) {
-                    errors.push(ConfigError::TextKey { key: key.clone() });
+                    errors.push("key", ConfigError::TextKey { key: key.clone() });
                     continue;
                 }
                 if !keys.insert(key) {
-                    errors.push(ConfigError::DuplicateText { key: key.clone() });
+                    errors.push("key", ConfigError::DuplicateText { key: key.clone() });
                     continue;
                 }
                 if !cited.contains(key.as_str()) {
-                    warnings.push(ConfigWarning::UnusedText { key: key.clone() });
+                    warnings.push("key", ConfigWarning::UnusedText { key: key.clone() });
                 }
                 for LabelText { lang, text } in &label.texts {
                     let language = labels.by_lang.entry(lang.clone()).or_default();
@@ -138,34 +145,41 @@ pub(crate) fn check_labels(
 
 /// The languages of the texts: each one is in `languages` (reported once per language: a language
 /// taken away would give an error per label), and once in a label.
-fn check_label_languages(items: &[LabelItem], languages: &[String], errors: &mut Vec<ConfigError>) {
+fn check_label_languages(items: &[LabelItem], languages: &[String], errors: &mut Errors<'_>) {
     let mut undeclared: HashSet<&str> = HashSet::new();
-    for item in items {
+    for (label, item) in items.iter().enumerate() {
         let texts = item.texts();
         for (index, LabelText { lang, .. }) in texts.iter().enumerate() {
+            let errors = &mut errors.at(&format!("labels[{label}].texts[{index}]"));
             if !languages.contains(lang) && undeclared.insert(lang) {
-                errors.push(ConfigError::UndeclaredLabelLanguage {
-                    lang: lang.clone(),
-                    label: item.name().to_owned(),
-                });
+                errors.push(
+                    "lang",
+                    ConfigError::UndeclaredLabelLanguage {
+                        lang: lang.clone(),
+                        label: item.name().to_owned(),
+                    },
+                );
             }
             // Reported once, at the second text of the language.
             if texts[..index].iter().filter(|t| t.lang == *lang).count() == 1 {
-                errors.push(ConfigError::DuplicateLabelLanguage {
-                    label: item.name().to_owned(),
-                    lang: lang.clone(),
-                });
+                errors.push(
+                    "lang",
+                    ConfigError::DuplicateLabelLanguage {
+                        label: item.name().to_owned(),
+                        lang: lang.clone(),
+                    },
+                );
             }
         }
     }
 }
 
-/// What `label` names in the model, or why it names nothing.
+/// What `label` names in the model, or the key at fault and why it names nothing.
 fn resolve(
     label: &ElementLabelDef,
     names: &ElementNames<'_>,
     model: &Model,
-) -> Result<ElementKey, ConfigWarning> {
+) -> Result<ElementKey, (&'static str, ConfigWarning)> {
     let unknown = || ConfigWarning::UnknownElementLabel {
         element: label.element.clone(),
         class: label.class.clone(),
@@ -177,15 +191,19 @@ fn resolve(
             candidates,
         },
     };
-    let element = (names.find(&label.element)).map_err(|error| warning(&label.element, error))?;
+    let element = (names.find(&label.element))
+        .map_err(|error| ("element", warning(&label.element, error)))?;
     let Some(class_name) = &label.class else {
         return Ok(element_key(element, None));
     };
-    let class = (model.find_class(class_name)).map_err(|error| warning(class_name, error))?;
+    let class =
+        (model.find_class(class_name)).map_err(|error| ("class", warning(class_name, error)))?;
     // Only an attribute or a reference is inherited.
-    let declaring = element.declaring_class().ok_or_else(unknown)?;
+    let declaring = element
+        .declaring_class()
+        .ok_or_else(|| ("class", unknown()))?;
     if !model.is_subclass_of(class, declaring) {
-        return Err(unknown());
+        return Err(("class", unknown()));
     }
     Ok(element_key(element, Some(class)))
 }

@@ -17,7 +17,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use ortelia_config::{AppFile, CheckedApp, CheckedSource, ConfigError, ConfigWarning, TargetPath};
+use ortelia_config::{
+    AppFile, CheckedApp, CheckedSource, ConfigError, ConfigWarning, Located, TargetPath,
+};
 use ortelia_model::analysis::ImportLinks;
 use ortelia_model::builder::{LoadErrorKind, LoadFailure};
 use ortelia_model::document::{Change, Document, IntegrateError, Target};
@@ -40,6 +42,8 @@ use crate::json::{read_json, write_json};
 pub struct AppContext {
     /// `app.json` as read, checked again when the model changes ([`AppContext::rebuild`]).
     file: Arc<AppFile>,
+    /// Where it was read, to be edited in design mode.
+    app_file: PathBuf,
     app: CheckedApp,
     /// The icons, in the order of `app.icons`: an `IconId` is an index here.
     icons: Arc<[LoadedIcon]>,
@@ -310,21 +314,28 @@ impl AppContext {
     }
 
     /// Opens the application of design built into Ortelia (`ortelia:design/app.json`, the model
-    /// editor) on the model file `model`: its source `modele`, which has no `file`, is read from
-    /// there, and saved there. A model file that does not exist is an error.
-    pub fn open_design(model: &Path) -> Result<AppContext, OpenError> {
-        let context = AppContext::open_with(
-            &builtin::design_app(),
-            &[SourceLocation {
-                source: builtin::DESIGN_MODEL_SOURCE.to_owned(),
-                file: model.to_owned(),
-            }],
-        )?;
-        // The model to edit is the only file given: without it, the source would start empty,
-        // without location to write to.
-        if !context.missing_files().is_empty() {
+    /// editor) on the model file `model` and on the `app.json` `configuration`, if given: its
+    /// sources `modele` and `application`, which have no `file`, are read from there, and saved
+    /// there. A file given that does not exist is an error.
+    pub fn open_design(
+        model: &Path,
+        configuration: Option<&Path>,
+    ) -> Result<AppContext, OpenError> {
+        let location = |source: &str, file: &Path| SourceLocation {
+            source: source.to_owned(),
+            file: file.to_owned(),
+        };
+        let mut locations = vec![location(builtin::DESIGN_MODEL_SOURCE, model)];
+        locations.extend(configuration.map(|file| location(builtin::DESIGN_APP_SOURCE, file)));
+        // Without configuration, its source is left out: no empty application to fill.
+        let left_out = configuration
+            .is_none()
+            .then_some(builtin::DESIGN_APP_SOURCE);
+        let context = AppContext::open_files(&builtin::design_app(), &locations, left_out)?;
+        // Without its file, a source would start empty, without location to write to.
+        if let Some(missing) = context.missing_files().first() {
             let error = std::io::Error::from(std::io::ErrorKind::NotFound);
-            return Err(io_error(model.to_owned(), &error));
+            return Err(io_error(missing.file.clone(), &error));
         }
         Ok(context)
     }
@@ -334,6 +345,16 @@ impl AppContext {
     /// source is read from its `file` (or starts empty without one), and the file is given by
     /// [`Self::missing_files`]. A name that is not a source is ignored.
     pub fn open_with(path: &Path, locations: &[SourceLocation]) -> Result<AppContext, OpenError> {
+        AppContext::open_files(path, locations, None)
+    }
+
+    /// [`Self::open_with`], the source `left_out` left without object if it has no file, where an
+    /// empty source starts with the object of its reference.
+    fn open_files(
+        path: &Path,
+        locations: &[SourceLocation],
+        left_out: Option<&str>,
+    ) -> Result<AppContext, OpenError> {
         let app_error = |errors| OpenError::App {
             file: path.to_owned(),
             errors,
@@ -414,7 +435,16 @@ impl AppContext {
                     }
                     None => default_file.clone(),
                 };
-                load_source(&mut document, &model, source, target, file, default_file)
+                let left_out = left_out == Some(source.id.as_str());
+                load_source(
+                    &mut document,
+                    &model,
+                    source,
+                    target,
+                    file,
+                    default_file,
+                    left_out,
+                )
             })
             .collect();
         let model_imports = (app.model_imports.iter())
@@ -423,6 +453,7 @@ impl AppContext {
             .collect();
         let mut context = AppContext {
             file: Arc::new(file),
+            app_file: path.to_owned(),
             app,
             icons: icons.into(),
             document,
@@ -471,6 +502,11 @@ impl AppContext {
 
     pub fn document_mut(&mut self) -> &mut Document {
         &mut self.document
+    }
+
+    /// The `app.json` of the application, which the design mode edits.
+    pub fn app_file(&self) -> &Path {
+        &self.app_file
     }
 
     /// The folder of `app.json`.
@@ -595,7 +631,7 @@ impl AppContext {
 
     /// The warnings of the check of `app.json`: odd but harmless, like a label whose
     /// element the model does not have.
-    pub fn warnings(&self) -> &[ConfigWarning] {
+    pub fn warnings(&self) -> &[Located<ConfigWarning>] {
         &self.app.warnings
     }
 
@@ -1166,8 +1202,10 @@ fn load_source(
     target: Target,
     file: Option<PathBuf>,
     default_file: Option<PathBuf>,
+    left_out: bool,
 ) -> SourceState {
     let status = match &file {
+        None if left_out => SourceStatus::loaded(document.revision(), true),
         None => {
             document.edit().reset(target);
             info!(source = %source.id, "source started empty");

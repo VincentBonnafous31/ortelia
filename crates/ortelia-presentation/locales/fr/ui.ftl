@@ -162,6 +162,9 @@ dialog-save-data = Enregistrer les données
 dialog-save-data-text = Les données suivent un modèle qui n'est pas enregistré.
 dialog-save-data-model-to-fix = Les données ne suivent pas le modèle enregistré, et l'aperçu n'est pas à jour. Corrigez d'abord le modèle.
 dialog-save-data-form-first = Le modèle a changé pendant la saisie en cours dans un formulaire. Appliquez ou annulez d'abord cette saisie.
+dialog-invalid-configuration = Configuration en erreur
+dialog-invalid-configuration-text = L'application ne s'ouvrira plus avec cette configuration.
+button-save-anyway = Enregistrer quand même
 
 ## Actions
 

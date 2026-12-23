@@ -158,6 +158,9 @@ dialog-save-data = Save the data
 dialog-save-data-text = The data follow a model that is not saved.
 dialog-save-data-model-to-fix = The data do not follow the saved model, and the preview is not up to date. Correct the model first.
 dialog-save-data-form-first = The model changed while a form was being filled in. Apply or cancel its changes first.
+dialog-invalid-configuration = Configuration in error
+dialog-invalid-configuration-text = The application will no longer open with this configuration.
+button-save-anyway = Save anyway
 
 ## Actions
 

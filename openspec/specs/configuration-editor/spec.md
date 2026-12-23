@@ -1,0 +1,189 @@
+# configuration-editor Specification
+
+## Purpose
+
+Décrire l'édition de la configuration d'une application (`app.json`) dans la fenêtre de design : sa place dans l'arbre, ses formulaires, la création et la suppression de ses objets, sa vérification contre le modèle édité, ses problèmes situés et son enregistrement.
+
+## Requirements
+
+### Requirement: Configuration de l'application éditée
+En mode design, l'application de design SHALL éditer aussi la configuration de l'application ouverte : sa source `application` lit le `app.json` de cette application, comme données du modèle `ortelia:app`, dans la branche `/application`. Si ce fichier n'existe plus à l'entrée en mode design, la fenêtre de design SHALL montrer l'erreur d'ouverture qui le cite. Ouverte sans configuration, l'application de design n'a pas de nœud « Application ».
+
+#### Scenario: Annuaire en mode design
+- **WHEN** l'annuaire entre en mode design
+- **THEN** la fenêtre de design s'ouvre sans erreur, sans avertissement ni problème de validation, et sa branche `/application` tient l'application `annuaire`
+
+#### Scenario: Fichier de configuration disparu
+- **WHEN** l'annuaire est ouvert depuis une copie, que son `app.json` est supprimé, puis que l'action `ToggleDesign` est déclenchée
+- **THEN** la fenêtre de design montre l'erreur d'ouverture, qui cite le fichier
+
+#### Scenario: Éditeur sans configuration
+- **WHEN** l'application de design est ouverte sur le seul modèle de l'annuaire
+- **THEN** elle s'ouvre sans problème de validation, et l'arbre n'a pas de nœud « Application »
+
+### Requirement: Arbre de la configuration
+Sous l'espace de travail, l'arbre SHALL montrer « Application » après le modèle. Sous « Application », il SHALL montrer dans l'ordre les langues, les icônes, les sources, les canaux, les actions, les présentations, les jeux de présentations, les sélecteurs, la fenêtre, puis les libellés. Chaque nœud SHALL avoir un libellé qui dit son genre et ce qui le nomme, en français et en anglais, et une icône.
+
+#### Scenario: Enfants de l'application
+- **WHEN** l'annuaire est en mode design, et que l'on déplie `Application : Annuaire des personnes`
+- **THEN** ses premiers enfants sont `Langue : fr` et `Langue : en`, `Présentation : Personne` vient avant la fenêtre, et les libellés viennent en dernier
+
+#### Scenario: Arbre en anglais
+- **WHEN** la langue de l'annuaire passe à `en`
+- **THEN** le nœud de la présentation de `Personne` est `Presentation: Personne`
+
+### Requirement: Sections d'une présentation dans l'arbre
+Sous une présentation, l'arbre SHALL montrer ses sections déclarées : libellé, table, formulaire, arbre et icône. Il SHALL s'arrêter à la section, sauf pour un formulaire, dont il montre les éléments, groupes dépliables. Les colonnes et le tri d'une table, les enfants d'un arbre, les règles et les décorations d'une icône SHALL se montrer dans le formulaire de leur section, et n'ont pas de nœud.
+
+#### Scenario: Table sans enfant
+- **WHEN** l'on déplie `Présentation : Personne`
+- **THEN** l'arbre montre son nœud `Table`, qui n'a pas de triangle
+
+#### Scenario: Éléments d'un formulaire
+- **WHEN** l'on déplie le nœud `Formulaire` de `Présentation : Personne`
+- **THEN** l'arbre montre les éléments du formulaire, dans l'ordre de `app.json`
+
+### Requirement: Formulaire d'une table
+Le formulaire de la section de table d'une présentation SHALL montrer ses colonnes en table (voir `form-contents`), une ligne par colonne, avec les en-têtes « Chemin », « Largeur », « Alignement » et « Format », et ses critères de tri en table, avec les en-têtes « Chemin » et « Ordre ». Une ligne SHALL pouvoir être modifiée, ajoutée, retirée et déplacée.
+
+#### Scenario: Colonnes de l'annuaire
+- **WHEN** l'on sélectionne le nœud `Table` de `Présentation : Personne`
+- **THEN** le formulaire a une ligne par colonne déclarée dans `app.json`, dans le même ordre, et une seule ligne d'en-têtes
+
+#### Scenario: Colonne déplacée et enregistrée
+- **WHEN** dans une copie de l'annuaire en mode design, on descend la première colonne d'un rang, applique, puis enregistre dans la fenêtre de design
+- **THEN** seul `app.json` est écrit, et l'annuaire rouvert montre les deux premières colonnes dans l'ordre inverse
+
+### Requirement: Contenus montrés dans un formulaire
+Un objet de la configuration SHALL se montrer dans le formulaire de son conteneur, et non dans l'arbre, quand il n'est qu'une partie de ce conteneur : textes d'un libellé, colonnes d'une grille, cellule, widget et condition d'un élément, descripteurs de propriété, classes choisissables d'un sélecteur, widget d'une vue avec son bandeau et son menu contextuel, barre de menus de la fenêtre, modèle de l'application. Un objet que d'autres désignent SHALL avoir son nœud dans l'arbre.
+
+#### Scenario: Textes d'un libellé
+- **WHEN** l'on sélectionne le libellé de `Personne.nom` dans l'annuaire en mode design
+- **THEN** son formulaire montre ses textes en table, une ligne par langue, avec les en-têtes « Langue » et « Texte »
+
+#### Scenario: Widget d'une vue
+- **WHEN** l'on sélectionne la vue `personnes`
+- **THEN** son formulaire montre une ligne `Table`, avec `data` de valeur `/annuaire/personnes`, et sous elle les entrées de son bandeau
+
+### Requirement: Créer et supprimer dans la configuration
+Le menu contextuel de l'arbre SHALL proposer dans « Nouveau », pour un objet de la configuration seul sélectionné, une création par référence de contenance montrée dans l'arbre et par classe qu'elle accepte ; les actions, les sources et les libellés SHALL être rangés dans un sous-menu chacun. Il SHALL proposer « Supprimer », sauf pour l'application.
+
+#### Scenario: Création dans l'application
+- **WHEN** l'on ouvre le menu contextuel de `Application : Annuaire des personnes`
+- **THEN** « Nouveau » propose entre autres une langue, une présentation, et un sous-menu des actions dont `Create` et `Delete` ; « Supprimer » n'y est pas
+
+#### Scenario: Section déjà déclarée
+- **WHEN** l'on ouvre le menu contextuel de `Présentation : Personne`, qui a une table
+- **THEN** « Nouveau » ne propose pas de table
+
+#### Scenario: Libellé créé
+- **WHEN** l'on crée un libellé d'élément dans la configuration de l'annuaire
+- **THEN** il est le dernier libellé, sélectionné et montré, et son champ `Élément` a un problème de valeur obligatoire
+
+### Requirement: Suppression d'une classe citée par la configuration
+Supprimer un élément du modèle que la configuration désigne SHALL ouvrir la boîte à trois choix (voir `actions`), qui nomme aussi les références de la configuration. Les garder laisse des références non résolues ; les vider laisse des valeurs absentes. Dans les deux cas, la validation SHALL signaler les objets concernés, et Ortelia SHALL NOT les supprimer.
+
+#### Scenario: Attribut qui a un libellé
+- **WHEN** dans l'annuaire en mode design, on supprime l'attribut `notes` de `Personne`
+- **THEN** la boîte nomme le libellé qui le désigne
+
+#### Scenario: Références vidées
+- **WHEN** l'on répond « Supprimer et vider les références »
+- **THEN** le libellé reste, et son champ `Élément` a un problème de valeur obligatoire
+
+### Requirement: Renommage suivi par la configuration
+Renommer une classe, une propriété ou un littéral du modèle édité SHALL changer ce que la configuration écrit pour le désigner, et rendre la source `application` modifiée si ce nom y est écrit. Un chemin, qui est un texte, SHALL NOT changer.
+
+#### Scenario: Classe renommée
+- **WHEN** dans une copie de l'annuaire en mode design, on renomme la classe `Personne` en `Individu`, applique, puis enregistre dans la fenêtre de design
+- **THEN** l'annuaire rouvert depuis cette copie s'ouvre sans erreur, et sa table montre les dix personnes
+
+#### Scenario: Attribut cité par une colonne
+- **WHEN** l'on renomme l'attribut `prenom` en `prenoms` et applique
+- **THEN** la colonne de chemin `prenom` garde ce texte, et son champ `Chemin` a une erreur
+
+### Requirement: Configuration vérifiée à chaque modification
+La configuration éditée SHALL être vérifiée contre le modèle édité à l'ouverture de la fenêtre de design, puis à chaque révision du document, par les règles de l'ouverture d'une application (voir `app-config`). Une saisie non appliquée SHALL NOT la vérifier. Tant que les modèles ont une erreur, la configuration SHALL NOT être vérifiée contre eux, et ses problèmes de vérification SHALL NOT être montrés.
+
+#### Scenario: Chemin faux après Appliquer
+- **WHEN** le chemin de la colonne `taille` devient `tailles`, sans appliquer, puis est appliqué
+- **THEN** aucune erreur n'est signalée avant Appliquer, et une l'est après
+
+#### Scenario: Modèle en erreur
+- **WHEN** la configuration a une erreur, puis qu'un attribut sans nom est créé dans `Personne`
+- **THEN** seuls les problèmes de l'attribut sont signalés ; l'erreur de la configuration revient quand l'attribut a un nom et un type
+
+### Requirement: Problème de configuration situé
+Chaque erreur de la vérification SHALL être un problème de sévérité erreur sur l'objet et la propriété de la configuration qui la causent, chaque avertissement un problème de sévérité avertissement. Il SHALL se montrer comme un problème de validation (champ, bandeau, arbre, table des problèmes), avec le message de l'ouverture. Comme une erreur de compilation, il SHALL NOT être montré quand la validation signale déjà une erreur sur la même propriété.
+
+#### Scenario: Colonne au chemin inconnu
+- **WHEN** le chemin de la troisième colonne de `Personne`, que le tri ne cite pas, devient `inconnu` et est appliqué
+- **THEN** le champ `Chemin` de la troisième ligne est encadré, avec un message qui cite `inconnu`, et les autres lignes n'ont pas de problème
+
+#### Scenario: Aller à l'erreur
+- **WHEN** l'on clique ensuite sur la ligne de ce problème dans la table des problèmes
+- **THEN** l'arbre sélectionne le nœud `Table` de `Présentation : Personne`, et le formulaire montre ses colonnes
+
+#### Scenario: Texte que rien ne cite
+- **WHEN** l'on crée un texte de clé `essai`, que rien ne cite, et que l'on applique
+- **THEN** le texte a un avertissement sur sa clé, et aucune erreur
+
+#### Scenario: Libellé d'un élément supprimé
+- **WHEN** un attribut qui a un libellé est supprimé en gardant les identifiants
+- **THEN** le libellé a le seul problème de référence non résolue
+
+### Requirement: Configuration incomplète
+Quand une valeur que le format exige manque à la configuration, la validation la signale, et la vérification contre le modèle SHALL attendre qu'elle soit donnée. Si la configuration ne peut pas être lue sans que la validation y signale de valeur obligatoire absente, l'erreur de lecture SHALL être un problème de l'application.
+
+#### Scenario: Présentation créée sans classe
+- **WHEN** l'on crée une présentation sans lui donner de classe
+- **THEN** son champ `Classe` a un problème de valeur obligatoire, et aucun autre problème n'est ajouté
+
+#### Scenario: Valeur hors des bornes du format
+- **WHEN** l'on donne à la fenêtre la largeur `-5` et que l'on applique
+- **THEN** l'application a un problème de sévérité erreur, qui donne l'erreur de lecture
+
+### Requirement: Fichier de modèle différent
+Quand le fichier de `model.file` dans la configuration éditée n'est pas le modèle qu'édite la fenêtre de design, ce champ SHALL avoir une erreur qui le dit : la configuration n'est vérifiée que contre le modèle édité.
+
+#### Scenario: Autre fichier
+- **WHEN** l'on remplace `annuaire.model.json` par `autre.model.json` dans le formulaire de l'application, et que l'on applique
+- **THEN** le champ du fichier a une erreur, qui cite `autre.model.json`
+
+### Requirement: Configuration enregistrée avec les modèles
+La source `application` SHALL compter avec les modèles pour les modifications non enregistrées de la fenêtre de design : titre, boîte de fermeture, Enregistrer. Enregistrer SHALL n'écrire que les fichiers modifiés. « Fichier > Recharger la configuration » SHALL relire `app.json`, comme « Recharger le modèle » relit le modèle. Si l'on enregistre d'abord, le modèle et la configuration SHALL être écrits tous les deux s'ils sont modifiés : la configuration nomme des éléments du modèle.
+
+#### Scenario: Classe renommée, puis configuration rechargée
+- **WHEN** dans une copie de l'annuaire en mode design, on renomme la classe `Personne` en `Individu`, applique, puis recharge la configuration en répondant Enregistrer
+- **THEN** `annuaire.model.json` et `app.json` sont écrits, et l'annuaire se rouvre sans erreur
+
+#### Scenario: Configuration modifiée seule
+- **WHEN** dans une copie de l'annuaire en mode design, on modifie la largeur d'une colonne, applique, puis enregistre
+- **THEN** `app.json` est écrit, `annuaire.model.json` et `personnes.json` ne le sont pas, et aucune boîte ne s'est ouverte
+
+#### Scenario: Sortie avec une configuration modifiée
+- **WHEN** la configuration est modifiée et appliquée, puis que la bascule du mode design est déclenchée
+- **THEN** la boîte « Modifications non enregistrées » s'ouvre dans la fenêtre de design
+
+#### Scenario: Configuration relue à l'identique
+- **WHEN** la configuration est modifiée, enregistrée, puis que l'on sort du mode design et y rentre
+- **THEN** la fenêtre de design montre la configuration enregistrée, sans modification ni problème
+
+### Requirement: Enregistrer une configuration en erreur
+Quand la configuration éditée empêcherait l'application de s'ouvrir (lecture impossible ou erreur de la vérification), Enregistrer, dans la fenêtre de design, SHALL ouvrir une boîte qui le dit, avec **Enregistrer quand même** et **Annuler**. Une boîte qui propose déjà d'enregistrer SHALL porter ce texte, au lieu d'ouvrir une seconde boîte. Un avertissement SHALL NOT ouvrir de boîte.
+
+#### Scenario: Enregistrer quand même
+- **WHEN** une colonne a un chemin inconnu, et que l'on enregistre dans la fenêtre de design
+- **THEN** la boîte s'ouvre et rien n'est écrit ; après « Enregistrer quand même », `app.json` est écrit
+
+#### Scenario: Annuler
+- **WHEN** dans la même situation, on répond Annuler
+- **THEN** aucun fichier n'est écrit, et la configuration reste modifiée
+
+#### Scenario: Fermeture
+- **WHEN** dans la même situation, on ferme la fenêtre de design
+- **THEN** la boîte « Modifications non enregistrées » porte le texte sur l'ouverture, et Enregistrer écrit sans autre question
+
+#### Scenario: Libellé orphelin
+- **WHEN** dans une copie de l'annuaire en mode design, on supprime le littéral `VEUF` en gardant les identifiants, puis on enregistre
+- **THEN** les fichiers sont écrits sans boîte sur la configuration

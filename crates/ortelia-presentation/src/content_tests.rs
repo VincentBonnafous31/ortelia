@@ -35,7 +35,7 @@ fn content_cell_of(state: &AppState, view: &str) -> ContentCell {
         .expect("a content field")
 }
 
-fn content_cell(state: &AppState) -> ContentCell {
+pub(crate) fn content_cell(state: &AppState) -> ContentCell {
     content_cell_of(state, FORM)
 }
 
@@ -59,7 +59,7 @@ fn rows_of(state: &AppState, view: &str) -> Vec<RowLine> {
         .collect()
 }
 
-fn rows(state: &AppState) -> Vec<RowLine> {
+pub(crate) fn rows(state: &AppState) -> Vec<RowLine> {
     rows_of(state, FORM)
 }
 
@@ -82,7 +82,7 @@ fn outline(state: &AppState) -> Vec<(String, usize)> {
 }
 
 /// The `n`-th row (from 0) whose class has the label `class`.
-fn nth_row(state: &AppState, class: &str, n: usize) -> RowLine {
+pub(crate) fn nth_row(state: &AppState, class: &str, n: usize) -> RowLine {
     rows(state)
         .into_iter()
         .filter(|row| class_text(state, row) == class)
@@ -139,7 +139,7 @@ fn class_named(
         .unwrap_or_else(|| panic!("no class {label}"))
 }
 
-fn run(state: &mut AppState, intent: Intent) {
+pub(crate) fn run(state: &mut AppState, intent: Intent) {
     state.dispatch(intent);
     state.prepare();
 }
@@ -197,7 +197,7 @@ fn add(state: &mut AppState, n: usize, class: &str) {
 }
 
 /// Types `text` in the field of label `label` of `row`, then leaves the field.
-fn type_in_row(state: &mut AppState, row: &RowLine, label: &str, text: &str) {
+pub(crate) fn type_in_row(state: &mut AppState, row: &RowLine, label: &str, text: &str) {
     let intents = {
         let shown = form(state, FORM);
         let cell = content_cell(state);
@@ -396,7 +396,7 @@ const FIXED: &str = r#"[ { "name": "f", "members": [ { "name": "a" }, { "name": 
 /// The application: the tree `arbre` from the root, and the form `proprietes` of `Group`, whose
 /// declared form shows the content field `field`.
 fn groups_app(field: &str) -> TempDir {
-    let app = json!({ "formatVersion": "0.28", "id": "t", "name": "T", "languages": [{ "code": "fr" }],
+    let app = json!({ "formatVersion": "0.29", "id": "t", "name": "T", "languages": [{ "code": "fr" }],
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [
             { "_type_": "File", "id": "groups", "format": "json", "file": "groups.json",
@@ -534,6 +534,165 @@ fn object_added_to_a_content() {
     );
     assert_eq!(revision(&state), before);
     assert!(form(&state, GROUP).modified());
+}
+
+// --- In a table (widget `ContentTable`) ---
+
+/// The application, whose group shows its members in a table, with a value `name` required, a
+/// value `level`, and a `note` shown for the members of level 1 only; the group `name`
+/// selected.
+fn members_in_a_table(name: &str) -> (TempDir, AppState) {
+    let dir = groups_app("members");
+    let write = |file: &str, text: String| {
+        std::fs::write(dir.path().join(file), text).expect("write");
+    };
+    write(
+        "t.model.json",
+        MODEL
+            .replace("\"upperBound\": 2", "\"upperBound\": -1")
+            .replace(
+                r#"{ "name": "Member", "attributes": [ { "name": "name", "type": "String" } ] }"#,
+                r#"{ "name": "Member", "attributes": [
+                { "name": "name", "type": "String", "lowerBound": 1 },
+                { "name": "level", "type": "Int" }, { "name": "note", "type": "String" } ] }"#,
+            ),
+    );
+    let members = r#"[ { "name": "g", "members": [ { "name": "m1", "level": 2, "note": "n1" },
+        { "name": "m2", "level": 1, "note": "n2" }, { "name": "m3", "level": 1 } ] },
+        { "name": "vide" } ]"#;
+    write("groups.json", members.to_owned());
+    let app = dir.path().join("app.json");
+    let mut json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&app).expect("read")).expect("JSON");
+    json["presentations"][0]["form"]["elements"][1]["widget"] = json!({ "_type_": "ContentTable" });
+    json["presentations"][0]["tree"] = json!({ "children": [ { "path": "members" } ] });
+    let member = json!({ "class": "Member", "label": { "path": "name" }, "form": { "elements": [
+        { "_type_": "Field", "path": "name" }, { "_type_": "Field", "path": "level" },
+        { "_type_": "Field", "path": "note", "visible":
+            { "_type_": "Compare", "path": "level", "op": "EQ", "value": "1" } } ] } });
+    json["presentations"]
+        .as_array_mut()
+        .expect("list")
+        .push(member);
+    write("app.json", json.to_string());
+    let mut state = open_dir(&dir);
+    let row = tree_row(&state, name);
+    let click = TreeIntent::ClickRow {
+        row,
+        toggle: false,
+        range: false,
+    };
+    tree_intent(&mut state, click);
+    (dir, state)
+}
+
+/// The headers of the table of the view `groupe`.
+fn headers(state: &AppState) -> Vec<String> {
+    form(state, GROUP)
+        .content_columns(&content_cell_of(state, GROUP))
+        .expect("a table")
+        .iter()
+        .map(|column| column.label.clone())
+        .collect()
+}
+
+/// The names of the members of the table, from top to bottom.
+fn member_names(state: &AppState) -> Vec<String> {
+    rows_of(state, GROUP)
+        .iter()
+        .map(|row| row_values_of(state, GROUP, row)[0].1.clone())
+        .collect()
+}
+
+/// Scenarios "Colonnes d'une table" and "Liste vide".
+#[test]
+fn columns_of_a_table() {
+    let (_dir, state) = members_in_a_table("g");
+    assert_eq!(headers(&state).len(), 3);
+    assert_eq!(member_names(&state), ["m1", "m2", "m3"]);
+    let (_dir, empty) = members_in_a_table("vide");
+    assert_eq!(headers(&empty), headers(&state));
+    assert_eq!(rows_of(&empty, GROUP), []);
+    assert_eq!(add_line(&empty).map(|add| add.full), Some(false));
+    // A content without the widget has no columns.
+    let (_dir, rows) = group_selected("members", "g");
+    let cell = content_cell_of(&rows, GROUP);
+    assert!(form(&rows, GROUP).content_columns(&cell).is_none());
+}
+
+/// Scenario "Ligne descendue".
+#[test]
+fn row_of_a_table_moved_down() {
+    let (_dir, mut state) = members_in_a_table("g");
+    let before = revision(&state);
+    let first = rows_of(&state, GROUP)[0].clone();
+    let intent = form(&state, GROUP).move_intent(&content_cell_of(&state, GROUP), &first, false);
+    run(&mut state, intent);
+    assert_eq!(member_names(&state), ["m2", "m1", "m3"]);
+    assert_eq!(revision(&state), before);
+    let apply = form(&state, GROUP).intent(FormIntent::Apply);
+    run(&mut state, apply);
+    assert!(revision(&state) > before);
+    assert!(!form(&state, GROUP).modified());
+    assert_eq!(member_names(&state), ["m2", "m1", "m3"]);
+}
+
+/// Scenario "Cellule masquée": the fields of a row are indices of the columns.
+#[test]
+fn hidden_cell_of_a_table() {
+    let (_dir, state) = members_in_a_table("g");
+    let rows = rows_of(&state, GROUP);
+    assert_eq!(rows[0].fields, [0, 1]);
+    assert_eq!(rows[1].fields, [0, 1, 2]);
+    assert_eq!(row_values_of(&state, GROUP, &rows[1])[2].1, "n2");
+}
+
+/// Scenario "Cellule en erreur".
+#[test]
+fn cell_of_a_table_in_error() {
+    let (_dir, mut state) = members_in_a_table("g");
+    let cell = content_cell_of(&state, GROUP);
+    let add = add_line(&state).expect("button that adds");
+    let class = form(&state, GROUP).content_classes(add.reference)[0].0;
+    let intent = form(&state, GROUP).add_intent(&cell, &add, class);
+    run(&mut state, intent);
+    let added = rows_of(&state, GROUP).pop().expect("a row");
+    let shown = form(&state, GROUP);
+    let FormCell::Widget(name) = &shown.content_columns(&cell).expect("a table")[0].cell else {
+        panic!("a field");
+    };
+    let set = shown.problem_set();
+    assert!(set.row(&cell, &added).field(name).is_some());
+    assert_eq!(set.banner().map(|p| p.count), Some(1));
+}
+
+/// Scenario "Objet montré en ligne": the table of a class shown in a row of another content is
+/// shown in rows, under the row of its object.
+#[test]
+fn table_in_a_row() {
+    let (dir, _) = members_in_a_table("g");
+    let app = dir.path().join("app.json");
+    let mut json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&app).expect("read")).expect("JSON");
+    json["presentations"]
+        .as_array_mut()
+        .expect("list")
+        .push(json!({ "class": "Root", "form": { "elements": [
+            { "_type_": "Field", "path": "groups" } ] } }));
+    let form_view = &mut json["window"]["content"]["children"][1]["widget"];
+    form_view.as_object_mut().expect("widget").remove("class");
+    std::fs::write(&app, json.to_string()).expect("write");
+    let mut state = open_dir(&dir);
+    let click = TreeIntent::ClickRow {
+        row: 0,
+        toggle: false,
+        range: false,
+    };
+    tree_intent(&mut state, click);
+    let cell = content_cell_of(&state, GROUP);
+    assert!(form(&state, GROUP).content_columns(&cell).is_none());
+    let depths: Vec<usize> = rows_of(&state, GROUP).iter().map(|row| row.depth).collect();
+    assert_eq!(depths, [0, 1, 1, 1, 0]);
 }
 
 // --- Structure ---

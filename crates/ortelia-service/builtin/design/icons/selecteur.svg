@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- A chooser: a list with a tick. Drawn for Ortelia. -->
+  <rect x="1.5" y="2.5" width="13" height="11" rx="1" fill="#f7f3df" stroke="#7a6a1f"/>
+  <path d="M3.5 7.5 5.5 9.8 9 5" fill="none" stroke="#3a8a3a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M10.5 6h2M10.5 9h2" stroke="#7a6a1f" stroke-linecap="round"/>
+</svg>

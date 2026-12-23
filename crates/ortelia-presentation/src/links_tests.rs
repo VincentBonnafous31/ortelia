@@ -42,7 +42,7 @@ const ITEMS: &str = r#"[
 /// The application: the tree `arbre` from the root, the table `items` and the form `proprietes`
 /// without class, which share the channel `sel`. `edit` changes `app.json` before it is written.
 fn links_app(edit: impl FnOnce(&mut Value)) -> TempDir {
-    let mut app = json!({ "formatVersion": "0.28", "id": "t", "name": "T", "languages": [{ "code": "fr" }],
+    let mut app = json!({ "formatVersion": "0.29", "id": "t", "name": "T", "languages": [{ "code": "fr" }],
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [
             { "_type_": "File", "id": "types", "format": "json", "file": "types.json", "target": "/types",
@@ -555,7 +555,7 @@ fn ask_type_deletion(state: &mut AppState, name: &str) {
 }
 
 /// Answers the dialog of the deletion with `fate`.
-fn confirm(state: &mut AppState, fate: LinkFate) {
+pub(crate) fn confirm(state: &mut AppState, fate: LinkFate) {
     state.dispatch(Intent::ConfirmDelete(fate));
     state.prepare();
 }

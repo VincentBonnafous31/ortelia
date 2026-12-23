@@ -9,6 +9,7 @@ use ortelia_model::metamodel::ClassId;
 
 use crate::app::{ConfigError, PresentationSetDef};
 use crate::check::CheckedPresentation;
+use crate::location::Errors;
 
 /// A set of presentations: an index in the sets of the application, wrapped (like a `ClassId`)
 /// so that it is not mixed up with another number.
@@ -61,14 +62,18 @@ pub(crate) struct SetNames {
 impl SetNames {
     /// Checks the names (each one once) and the parents (a declared set, without cycle) of the
     /// named sets. After an error, the set extends the default set: every chain ends.
-    pub(crate) fn check(defs: &[PresentationSetDef], errors: &mut Vec<ConfigError>) -> SetNames {
+    pub(crate) fn check(defs: &[PresentationSetDef], errors: &mut Errors<'_>) -> SetNames {
         let mut names = vec![None];
         for (index, def) in defs.iter().enumerate() {
             // Reported once, at the second declaration, as for a channel.
             if defs[..index].iter().filter(|d| d.name == def.name).count() == 1 {
-                errors.push(ConfigError::DuplicatePresentationSet {
-                    set: def.name.clone(),
-                });
+                let errors = &mut errors.at(&format!("presentationSets[{index}]"));
+                errors.push(
+                    "name",
+                    ConfigError::DuplicatePresentationSet {
+                        set: def.name.clone(),
+                    },
+                );
             }
             names.push(Some(def.name.clone()));
         }
@@ -76,8 +81,9 @@ impl SetNames {
             names,
             parents: vec![None],
         };
-        for def in defs {
-            let parent = sets.resolve(def.extends.as_deref(), errors, || {
+        for (index, def) in defs.iter().enumerate() {
+            let errors = &mut errors.at(&format!("presentationSets[{index}]"));
+            let parent = sets.resolve(def.extends.as_deref(), "extends", errors, || {
                 ConfigError::UnknownParentSet {
                     set: def.name.clone(),
                     parent: def.extends.clone().unwrap_or_default(),
@@ -91,7 +97,7 @@ impl SetNames {
 
     /// Reports each cycle of parents once, from its first set in the order of the file, then
     /// makes each set of a cycle extend the default set.
-    fn break_cycles(&mut self, errors: &mut Vec<ConfigError>) {
+    fn break_cycles(&mut self, errors: &mut Errors<'_>) {
         let mut in_cycle = vec![false; self.parents.len()];
         for start in 1..self.parents.len() {
             // The sets met from `start`, in order, until the default set or a set met again.
@@ -109,7 +115,8 @@ impl SetNames {
             if closes && met.iter().all(|&set| set >= start) {
                 let mut cycle: Vec<String> = met.iter().map(|&set| self.name(set)).collect();
                 cycle.push(self.name(start));
-                errors.push(ConfigError::PresentationSetCycle { sets: cycle });
+                let errors = &mut errors.at(&format!("presentationSets[{}]", start - 1));
+                errors.push("extends", ConfigError::PresentationSetCycle { sets: cycle });
             }
             if closes {
                 for &set in &met {
@@ -136,20 +143,21 @@ impl SetNames {
             .map(SetId::of_index)
     }
 
-    /// The set named `name`, the default set without a name. An unknown name is reported by the
+    /// The set named `name` in the key `key`, the default set without a name. An unknown name is reported by the
     /// error that `unknown` gives, and the default set is taken: what cites it is checked
     /// further.
     pub(crate) fn resolve(
         &self,
         name: Option<&str>,
-        errors: &mut Vec<ConfigError>,
+        key: &str,
+        errors: &mut Errors<'_>,
         unknown: impl FnOnce() -> ConfigError,
     ) -> SetId {
         let Some(name) = name else {
             return SetId::DEFAULT;
         };
         self.find(name).unwrap_or_else(|| {
-            errors.push(unknown());
+            errors.push(key, unknown());
             SetId::DEFAULT
         })
     }

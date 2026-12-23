@@ -781,20 +781,38 @@ impl FormView {
 
     /// The classes of the objects this view shows with a button that opens the chooser of index
     /// `chooser`, in a field of their form or in a line of one of its content fields: the source
-    /// of the chooser (`.`, `..`) is found from them. A form with a content field counts as soon
-    /// as a row form of the view cites the chooser. A declared class stands for its subclasses.
+    /// of the chooser (`.`, `..`) is found from them. A declared class stands for its
+    /// subclasses.
     pub(crate) fn chooser_classes(&self, chooser: usize) -> Vec<ClassId> {
-        let rows_cite = self
-            .rows
-            .iter()
-            .any(|(_, row)| row.fields.iter().any(|f| cell_cites(&f.cell, chooser)));
+        // The content fields under which a line cites the chooser, at any depth: those whose
+        // rows cite it, then those whose rows show one of these, until none is added.
+        let mut citing: Vec<RefId> = Vec::new();
+        loop {
+            let found: Vec<RefId> = (self.classes.iter())
+                .filter(|(reference, _)| !citing.contains(reference))
+                .filter(|(_, classes)| {
+                    let row = |class| self.rows.iter().find(|(c, _)| *c == class);
+                    let mut rows = classes.iter().filter_map(|&(class, _)| row(class));
+                    rows.any(|(_, row)| {
+                        row.fields.iter().any(|f| cell_cites(&f.cell, chooser))
+                            || row
+                                .content_references()
+                                .any(|inner| citing.contains(&inner))
+                    })
+                })
+                .map(|&(reference, _)| reference)
+                .collect();
+            if found.is_empty() {
+                break;
+            }
+            citing.extend(found);
+        }
         let cites = |grid: &FormGrid| {
-            grid_cites(grid, chooser)
-                || rows_cite && {
-                    let mut refs = Vec::new();
-                    content::content_references(grid, &mut refs);
-                    !refs.is_empty()
-                }
+            grid_cites(grid, chooser) || {
+                let mut refs = Vec::new();
+                content::content_references(grid, &mut refs);
+                refs.iter().any(|reference| citing.contains(reference))
+            }
         };
         match &self.forms {
             Forms::Declared(class, grid) => cites(grid).then_some(*class).into_iter().collect(),
@@ -1660,6 +1678,7 @@ fn deduced_form(model: &Model, class: ClassId, contents: bool) -> CheckedGrid {
         .map(|reference| {
             CheckedElement::Content(CheckedContentField {
                 reference: reference.id(),
+                table: false,
                 label: None,
                 label_cell: CheckedCell::ONE,
                 cell: CheckedCell::ONE,
@@ -1715,6 +1734,7 @@ impl Builder<'_, '_> {
                     let label_cell = cells.len();
                     cells.extend(self.content(
                         content.reference,
+                        content.table,
                         content.label.as_deref(),
                         label_cell,
                     ));
@@ -2585,6 +2605,17 @@ impl<'a> FormRef<'a> {
     /// The row form of `class`: the fields of a row.
     pub fn row_form(&self, class: ClassId) -> Option<&'a RowForm> {
         content::row_form(&self.view.rows, class)
+    }
+
+    /// The columns of a content shown in a table (widget `ContentTable`), without or with objects:
+    /// the fields of the row form of the only class of its objects. A row shows a cell for each
+    /// of its `fields`, and leaves the others empty. `None`: a content shown in rows.
+    pub fn content_columns(&self, cell: &ContentCell) -> Option<&'a [RowField]> {
+        if !cell.table {
+            return None;
+        }
+        let (class, _) = self.content_classes(cell.reference()).first()?;
+        Some(&self.row_form(*class)?.fields)
     }
 
     /// The classes the containment reference `reference` accepts, in the order of the model,

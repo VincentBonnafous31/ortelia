@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- A presentation set: two screens, one behind the other. Drawn for Ortelia. -->
+  <rect x="4.5" y="2" width="10" height="7.5" rx="1" fill="#e2b08f" stroke="#8a4a1f"/>
+  <rect x="1.5" y="5.5" width="10" height="7.5" rx="1" fill="#f7d9c4" stroke="#8a4a1f"/>
+  <path d="M3.5 8.5h6M3.5 10.5h4" stroke="#8a4a1f" stroke-linecap="round"/>
+</svg>

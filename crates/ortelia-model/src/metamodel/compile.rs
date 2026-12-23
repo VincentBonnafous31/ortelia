@@ -18,8 +18,8 @@ use std::sync::Arc;
 
 use super::file::{ClassDef, DataTypeDef, EnumDef, ModelFile, PackageDef, Severity};
 use super::{
-    AttrId, AttrType, Attribute, BASE_TYPES, Class, ClassId, Constraint, EnumId, EnumType, Facets,
-    Model, ModelError, RefId, Reference,
+    AttrId, AttrType, Attribute, BASE_TYPES, BuiltinModel, Class, ClassId, Constraint, EnumId,
+    EnumType, Facets, Model, ModelError, RefId, Reference,
 };
 use crate::condition::{
     CheckedCondition, ClassNames, ConditionDef, ConditionErrorKind, Target, check_condition_in,
@@ -123,8 +123,8 @@ struct Declarations<'f> {
     classes: Vec<&'f ClassDef>,
     class_paths: Vec<DeclPath>,
     class_names: Vec<Vec<&'f str>>,
-    /// Parallel to `classes`: `true` for a class of the metamodel built into Ortelia.
-    class_in_metamodel: Vec<bool>,
+    /// Parallel to `classes`: the model built into Ortelia that declares the class.
+    class_builtin: Vec<Option<BuiltinModel>>,
     enums: Vec<&'f EnumDef>,
     enum_paths: Vec<DeclPath>,
     enum_names: Vec<Vec<&'f str>>,
@@ -141,7 +141,7 @@ impl<'f> Declarations<'f> {
         package: &'f PackageDef,
         file: usize,
         (packages, names): (&[usize], &[&'f str]),
-        in_metamodel: bool,
+        builtin: Option<BuiltinModel>,
     ) {
         let path = |index| DeclPath {
             file,
@@ -157,7 +157,7 @@ impl<'f> Declarations<'f> {
             self.classes.push(class);
             self.class_paths.push(path(index));
             self.class_names.push(full_name(&class.name));
-            self.class_in_metamodel.push(in_metamodel);
+            self.class_builtin.push(builtin);
         }
         for (index, e) in package.enums.iter().enumerate() {
             self.enums.push(e);
@@ -172,12 +172,7 @@ impl<'f> Declarations<'f> {
         for (index, nested) in package.packages.iter().enumerate() {
             let mut inner = packages.to_vec();
             inner.push(index);
-            self.collect(
-                nested,
-                file,
-                (&inner, &full_name(&nested.name)),
-                in_metamodel,
-            );
+            self.collect(nested, file, (&inner, &full_name(&nested.name)), builtin);
         }
     }
 
@@ -211,8 +206,8 @@ impl<'f> Declarations<'f> {
 pub(crate) struct FileInfo {
     /// The name of the file in the messages (`NotImported`).
     pub name: String,
-    /// `true` if the file is the metamodel built into Ortelia.
-    pub metamodel: bool,
+    /// The model built into Ortelia that this file is, if any.
+    pub builtin: Option<BuiltinModel>,
     /// The files whose names this one sees, by their indices, itself included: itself and the
     /// files it imports directly. `None`: every file (tools and tests).
     pub scope: Option<Vec<usize>>,
@@ -502,9 +497,9 @@ const MAX_DECLARATIONS: usize = u16::MAX as usize + 1;
 pub(crate) fn compile(files: &[ModelFile], info: &[FileInfo]) -> Compiled {
     let mut decls = Declarations::default();
     for (file, model_file) in files.iter().enumerate() {
-        let in_metamodel = info.get(file).is_some_and(|i| i.metamodel);
+        let builtin = info.get(file).and_then(|i| i.builtin);
         for (index, package) in model_file.packages.iter().enumerate() {
-            decls.collect(package, file, (&[index], &[&package.name]), in_metamodel);
+            decls.collect(package, file, (&[index], &[&package.name]), builtin);
         }
     }
     let mut errors = Vec::new();
@@ -791,7 +786,7 @@ pub(crate) fn compile(files: &[ModelFile], info: &[FileInfo]) -> Compiled {
         designable,
         has_links,
         defaults: HashMap::new(),
-        in_metamodel: decls.class_in_metamodel.clone(),
+        builtin_of: decls.class_builtin.clone(),
         model_walk: std::sync::OnceLock::new(),
     };
     // Pass 5: the constraints, checked against the compiled model, which resolves their paths.
@@ -1852,6 +1847,7 @@ mod tests {
     fn classes_of_the_editor() {
         let model = Model::compile(&[
             example("../crates/ortelia-model/builtin/metamodel.model.json"),
+            example("../crates/ortelia-model/builtin/app.model.json"),
             example("../crates/ortelia-service/builtin/design/editor.model.json"),
         ])
         .expect("compile");
@@ -1862,6 +1858,7 @@ mod tests {
         };
         for (class, name, target, many) in [
             ("Workspace", "model", "Model", false),
+            ("Workspace", "application", "Application", false),
             ("Workspace", "baseTypes", "BaseTypes", false),
             ("BaseTypes", "types", "BaseType", true),
         ] {

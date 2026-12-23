@@ -102,7 +102,7 @@ fn attr(model: &Model, class: &str, name: &str) -> AttrId {
 
 /// The model editor, opened, and the class `Personne` of the model it edits.
 fn editor() -> (AppContext, ObjectId) {
-    let context = AppContext::open_design(&examples().join("annuaire/annuaire.model.json"))
+    let context = AppContext::open_design(&examples().join("annuaire/annuaire.model.json"), None)
         .expect("model editor");
     let store = context.document().store();
     let model = store.model();

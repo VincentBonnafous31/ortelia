@@ -6,7 +6,7 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use ortelia_service::test_apps::{copy_config_editor, copy_config_editor_on_design};
+use ortelia_service::test_apps::{copy_design, copy_directory};
 
 use super::*;
 use crate::form::{FormGrid, FormLayout, FormRef};
@@ -189,22 +189,41 @@ fn texts_of_the_directory() {
     });
 }
 
+/// The configuration edited with `MODEL`: an object of most kinds.
+const CONFIGURATION: &str = r#"{ "formatVersion": "0.29", "id": "essai", "name": "Essai",
+    "languages": [ { "code": "fr" } ],
+    "labels": [ { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "Essai" } ] } ],
+    "model": { "file": "essai.model.json" },
+    "channels": [ { "id": "objet" } ],
+    "actions": [ { "_type_": "SaveAll", "id": "enregistrer", "shortcut": "Ctrl+S" } ],
+    "window": { "title": "titre", "content": { "_type_": "View", "id": "vide",
+        "widget": { "_type_": "Empty" } } } }"#;
+
 #[test]
 fn texts_of_the_design_application() {
-    let dir = folder(&[("essai.model.json", MODEL)]);
+    let dir = folder(&[
+        ("essai.model.json", MODEL),
+        ("essai.app.json", CONFIGURATION),
+    ]);
     check("design", || {
-        AppState::open_design_on(&dir.path().join("essai.model.json"))
+        AppState::open_design_in(
+            &dir.path().join("essai.model.json"),
+            Some(&dir.path().join("essai.app.json")),
+            None,
+            &[],
+            crate::texts::TextLanguage::of(""),
+        )
     });
 }
 
-/// Rewrites the `app.json` that the configuration editor `editor` edits, as the saving writes it.
-fn rewrite(editor: &Path) {
-    let context = AppContext::open(editor).unwrap_or_else(|e| panic!("{e}"));
+/// Rewrites the `app.json` `app`, beside its model `model`, as the window of design writes it.
+fn rewrite(app: &Path, model: &str) {
+    let context = AppContext::open_design(&app.with_file_name(model), Some(app))
+        .unwrap_or_else(|e| panic!("{e}"));
     let mut sources = context.sources().iter();
     let index = sources.position(|source| source.id == "application");
     let index = index.expect("the configuration edited");
-    let file = context.sources()[index].location.clone().expect("its file");
-    context.write_source(index, &file).expect("write");
+    context.write_source(index, app).expect("write");
 }
 
 /// Scenario "Application réécrite ouverte" (`configuration-model`): the directory opened from
@@ -212,26 +231,31 @@ fn rewrite(editor: &Path) {
 #[test]
 fn texts_of_the_directory_rewritten() {
     let dir = tempfile::tempdir().expect("temporary folder");
-    rewrite(&copy_config_editor(dir.path()));
-    check("annuaire", || {
-        AppState::open(&dir.path().join("annuaire/app.json"))
-    });
+    let app = copy_directory(dir.path());
+    rewrite(&app, "annuaire.model.json");
+    check("annuaire", || AppState::open(&app));
 }
 
 /// The same for the application of design, opened from the disk on the model of its record.
 #[test]
 fn texts_of_the_design_application_rewritten() {
     let dir = tempfile::tempdir().expect("temporary folder");
-    rewrite(&copy_config_editor_on_design(dir.path()));
+    let app = copy_design(dir.path());
+    rewrite(&app, "editor.model.json");
     let model = dir.path().join("essai.model.json");
     std::fs::write(&model, MODEL).expect("write");
+    let configuration = dir.path().join("essai.app.json");
+    std::fs::write(&configuration, CONFIGURATION).expect("write");
     check("design", || {
-        let locations = [SourceLocation {
-            source: "modele".to_owned(),
-            file: model.clone(),
-        }];
-        let context = AppContext::open_with(&dir.path().join("design/app.json"), &locations)
-            .unwrap_or_else(|e| panic!("{e}"));
+        let location = |source: &str, file: &Path| SourceLocation {
+            source: source.to_owned(),
+            file: file.to_owned(),
+        };
+        let locations = [
+            location("modele", &model),
+            location("application", &configuration),
+        ];
+        let context = AppContext::open_with(&app, &locations).unwrap_or_else(|e| panic!("{e}"));
         let initial = language::initial(&context.app().languages, None, &[]);
         AppState::opened(context, initial).into_design()
     });

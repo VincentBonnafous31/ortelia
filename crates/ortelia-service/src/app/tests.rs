@@ -63,7 +63,7 @@ fn app_json(model: &str, root: &str, sources: &[(&str, &str, &str)]) -> String {
         _ => "/annuaire/personnes",
     };
     format!(
-        r#"{{ "formatVersion": "0.28", "id": "test", "name": "Test", "languages": [{{ "code": "fr" }}],
+        r#"{{ "formatVersion": "0.29", "id": "test", "name": "Test", "languages": [{{ "code": "fr" }}],
              "model": {{ "file": "{model}", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -329,7 +329,7 @@ fn metamodel_cited_by_its_reserved_name() {
     ))
     .expect("editor.model.json");
     let imports: Vec<&str> = editor.imports.iter().map(|i| i.model.as_str()).collect();
-    assert_eq!(imports, ["ortelia:metamodel"]);
+    assert_eq!(imports, ["ortelia:metamodel", "ortelia:app"]);
     let context = AppContext::open(&path).unwrap_or_else(|error| panic!("{error}"));
     let model = context.document().store().model();
     assert!(model.metamodel_class("Model").is_some());
@@ -732,7 +732,7 @@ mod sources;
 fn application_of_design_opened_on_a_model() {
     let _lock = lock();
     let model = examples().join("annuaire/annuaire.model.json");
-    let context = AppContext::open_design(&model).unwrap_or_else(|error| panic!("{error}"));
+    let context = AppContext::open_design(&model, None).unwrap_or_else(|error| panic!("{error}"));
     assert!(context.warnings().is_empty(), "{:?}", context.warnings());
     assert_eq!(context.app().icons.len(), context.icons().len());
     assert!(!context.icons().is_empty());

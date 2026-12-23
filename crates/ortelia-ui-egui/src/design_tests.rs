@@ -182,16 +182,7 @@ fn attribute_changed(
         state.dispatch(in_design(Intent::tree("arbre", TreeIntent::Toggle { row })));
         state.prepare();
     }
-    let row = row_of(&state, attribute).expect("the attribute");
-    state.dispatch(in_design(Intent::tree(
-        "arbre",
-        TreeIntent::ClickRow {
-            row,
-            toggle: false,
-            range: false,
-        },
-    )));
-    state.prepare();
+    select_in_design(&mut state, attribute);
     let intents = crate::form::tests::field_intents(
         state.design().expect("design mode"),
         field,
@@ -352,4 +343,71 @@ fn focus_and_tiles_kept_after_a_rebuild() {
         }
         _ => panic!("a table"),
     }
+}
+
+/// Selects the node `label` of the tree of the window of design.
+fn select_in_design(state: &mut AppState, label: &str) {
+    let Some(ViewRef::Tree(tree)) = state.design().and_then(|d| d.view("arbre")) else {
+        panic!("no tree")
+    };
+    let row = (0..tree.row_count()).find(|&row| tree.label(row) == label);
+    let click = TreeIntent::ClickRow {
+        row: row.unwrap_or_else(|| panic!("no {label}")),
+        toggle: false,
+        range: false,
+    };
+    state.dispatch(Intent::Design(Box::new(Intent::tree("arbre", click))));
+    state.prepare();
+}
+
+/// Shows the table of the presentation of `Personne` in the form of the window of design of
+/// the directory. By the arrows, which scroll the tree, down to the last section of the
+/// presentation then back: all its sections are in sight.
+pub(crate) fn show_table_form(harness: &mut Harness<'static, OrteliaApp>) {
+    select_in_design(&mut harness.state_mut().state, "Formulaire");
+    for arrow in [
+        TreeIntent::SelectNext,
+        TreeIntent::SelectPrevious,
+        TreeIntent::SelectPrevious,
+    ] {
+        let arrow = Intent::Design(Box::new(Intent::tree("arbre", arrow)));
+        harness.state_mut().state.dispatch(arrow);
+        // The scrolling is animated.
+        harness.run_steps(10);
+    }
+}
+
+/// The dialog of a configuration that would prevent the opening (`configuration-editor`), in the
+/// window of design: its text and its buttons, which write or give up.
+#[test]
+fn configuration_in_error_saved() {
+    let _lock = lock_app_tests();
+    let (_dir, mut harness) = in_design(Harness::builder().with_size([1200.0, 800.0]));
+    let state = &mut harness.state_mut().state;
+    select_in_design(state, "Application : Annuaire des personnes");
+    let to_design = |intent| Intent::Design(Box::new(intent));
+    // A presentation without class.
+    state.dispatch(to_design(Intent::Action {
+        view: "arbre".into(),
+        action: "nouvelle-presentation".into(),
+    }));
+    state.dispatch(to_design(Intent::Save));
+    harness.run();
+    let modified = |harness: &Harness<'static, OrteliaApp>| {
+        harness.state().state.design().map(AppState::is_modified)
+    };
+    harness.get_by_label("Configuration en erreur");
+    harness.get_by_label("L'application ne s'ouvrira plus avec cette configuration.");
+    harness
+        .get_by_role(Role::Dialog)
+        .get_by_label("Annuler")
+        .click();
+    harness.run();
+    assert!(harness.query_by_label("Configuration en erreur").is_none());
+    assert_eq!(modified(&harness), Some(true));
+    harness.state_mut().state.dispatch(to_design(Intent::Save));
+    harness.run();
+    harness.get_by_label("Enregistrer quand même").click();
+    harness.run();
+    assert_eq!(modified(&harness), Some(false));
 }

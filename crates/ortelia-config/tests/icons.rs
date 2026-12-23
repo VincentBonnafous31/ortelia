@@ -14,6 +14,11 @@ use ortelia_model::metamodel::{Model, ModelFile};
 use ortelia_model::validation::Feature;
 use serde_json::{Value, json};
 
+/// The warnings of the check, without their places.
+fn warnings(app: &CheckedApp) -> Vec<ConfigWarning> {
+    app.warnings.iter().map(|w| w.what.clone()).collect()
+}
+
 fn example(path: &str) -> String {
     let path = format!("{}/../../examples/{path}", env!("CARGO_MANIFEST_DIR"));
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
@@ -165,7 +170,7 @@ fn unused_icon() {
         .push(json!({ "id": "station", "file": "icons/station.svg" }));
     let checked = check_with(&app, &directory_model()).expect("check");
     assert_eq!(
-        checked.warnings,
+        warnings(&checked),
         [ConfigWarning::UnusedIcon {
             icon: "station".into()
         }]

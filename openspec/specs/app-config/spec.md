@@ -55,11 +55,11 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.28`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.29`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.27"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.27` et `0.28`
+- **WHEN** `app.json` déclare `"formatVersion": "0.28"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.28` et `0.29`
 
 ### Requirement: Racine vérifiée contre le modèle
 La classe désignée par `model.root`, si elle est déclarée, MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
@@ -374,7 +374,7 @@ Le `path` d'un champ SHALL désigner, dans la classe de la présentation, hérit
 - **THEN** la vérification réussit, et le champ montre le contenu de la référence de contenance `personnes`
 
 ### Requirement: Widgets d'un champ
-Le widget d'un champ SHALL être un objet polymorphe dont `_type_` vaut `TextField`, `TextArea`, `NumberField`, `CheckBox`, `ComboBox`, `RadioGroup`, `DateField` ou `DateTimeField`. `TextArea` accepte un nombre de lignes (`rows`, de 1 à 50, 4 par défaut), `DateField` et `DateTimeField` un motif de date (`format`), vérifié comme celui d'une colonne de même type (voir `value-formats`). Un `_type_` inconnu MUST être refusé.
+Le widget d'un champ SHALL être un objet polymorphe dont `_type_` vaut `TextField`, `TextArea`, `NumberField`, `CheckBox`, `ComboBox`, `RadioGroup`, `DateField`, `DateTimeField`, ou `ContentTable` pour un contenu. `TextArea` accepte un nombre de lignes (`rows`, de 1 à 50, 4 par défaut), `DateField` et `DateTimeField` un motif de date (`format`), vérifié comme celui d'une colonne de même type (voir `value-formats`). Un `_type_` inconnu MUST être refusé.
 
 #### Scenario: Zone de texte
 - **WHEN** le champ `notes` a pour widget `{ "_type_": "TextArea", "rows": 6 }`
@@ -1022,12 +1022,20 @@ La condition `visible` d'un élément SHALL être vérifiée contre la classe de
 - **WHEN** le formulaire de `Personne` a un champ dont la condition cite un chemin inconnu, et un séparateur d'étendue 5 dans une grille de deux colonnes
 - **THEN** la vérification échoue avec deux erreurs
 
-### Requirement: Champ d'un contenu sans widget
-Un champ qui désigne une référence de contenance MUST NOT déclarer de widget (`widget`) : ses lignes ne se choisissent pas. Sinon, la vérification échoue avec une erreur située dans le formulaire, qui cite le chemin du champ.
+### Requirement: Widget d'un contenu
+Un champ qui désigne une référence de contenance SHALL accepter pour seul widget `ContentTable`, sans option, qui montre son contenu en table (voir `form-contents`) ; sans widget, son contenu se montre en lignes. Un autre widget sur une référence de contenance, ou `ContentTable` sur un attribut ou une référence non contenante, MUST faire échouer la vérification, avec une erreur située dans le formulaire, qui cite le chemin du champ.
 
 #### Scenario: Widget d'un contenu
 - **WHEN** le formulaire de `Annuaire` a le champ `{ "_type_": "Field", "path": "personnes", "widget": { "_type_": "TextField" } }` en premier élément
 - **THEN** la vérification échoue avec une erreur qui cite `Annuaire`, `form.elements[0]` et `personnes`
+
+#### Scenario: Contenu en table
+- **WHEN** le même champ a pour widget `{ "_type_": "ContentTable" }`
+- **THEN** la vérification réussit
+
+#### Scenario: Table pour un attribut
+- **WHEN** le champ `nom` de `Personne` a pour widget `ContentTable`
+- **THEN** la vérification échoue avec une erreur qui cite `nom` et `ContentTable`
 
 ### Requirement: Jeux de présentations déclarés
 `app.json` SHALL pouvoir déclarer dans `presentationSets` des jeux de présentations, chacun avec un nom (`name`), un parent facultatif (`extends`) et des présentations (`presentations`), vérifiées comme celles du jeu par défaut. Deux jeux MUST NOT avoir le même nom, `extends` MUST nommer un jeu déclaré, et les parents MUST NOT former un cycle. Une erreur cite le jeu, et une erreur dans une présentation d'un jeu nommé le cite aussi.
@@ -1322,3 +1330,33 @@ Le nom réservé `ortelia:app` SHALL désigner le modèle intégré du format de
 #### Scenario: Application qui importe le modèle de la configuration
 - **WHEN** le modèle racine d'une application importe `ortelia:app` et `ortelia:metamodel`
 - **THEN** l'application s'ouvre, et le métamodèle, que `ortelia:app` importe aussi, n'est compilé qu'une fois
+
+### Requirement: Contenu qui se montre en table
+Le widget `ContentTable` MUST désigner une liste dont une seule classe concrète convient, et dont cette classe n'a aucune référence de contenance, hérités compris : les lignes ont alors toutes les mêmes colonnes. Sinon, la vérification échoue avec une erreur située dans le formulaire, qui cite le chemin du champ et la raison.
+
+#### Scenario: Plusieurs classes
+- **WHEN** dans une application d'essai, un champ `ContentTable` désigne une liste dont le type a deux sous-classes concrètes
+- **THEN** la vérification échoue avec une erreur qui cite le chemin du champ
+
+#### Scenario: Référence simple
+- **WHEN** un champ `ContentTable` du formulaire de `Racine` désigne la référence simple `annuaire`
+- **THEN** la vérification échoue avec une erreur qui cite `annuaire`
+
+### Requirement: Erreurs et avertissements situés dans la configuration
+La vérification SHALL donner, avec chaque erreur et chaque avertissement, sa position dans `app.json` : la suite des clés et des indices qui mène à l'objet en cause, puis la clé en cause s'il y en a une. Pour deux déclarations en conflit (identifiant en double, raccourci déjà pris), la position est celle de la seconde. Une erreur due à l'absence de modèle ou de racine est située sur la déclaration qui les demande.
+
+#### Scenario: Colonne d'une table
+- **WHEN** la deuxième colonne de la table de la troisième présentation a un chemin inconnu
+- **THEN** la position de l'erreur est `presentations[2].table.columns[1]`, clé `path`
+
+#### Scenario: Présentation d'un jeu
+- **WHEN** la première présentation du premier jeu désigne une classe inconnue
+- **THEN** la position de l'erreur est `presentationSets[0].presentations[0]`, clé `class`
+
+#### Scenario: Identifiant en double
+- **WHEN** la première et la troisième action ont le même identifiant
+- **THEN** la position de l'erreur est `actions[2]`, clé `id`
+
+#### Scenario: Avertissement
+- **WHEN** le quatrième libellé est un texte que rien ne cite
+- **THEN** la position de l'avertissement est `labels[3]`, clé `key`

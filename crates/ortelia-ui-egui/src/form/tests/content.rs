@@ -344,3 +344,132 @@ fn boxes_of_the_literals() {
             .is_disabled()
     );
 }
+
+/// The directory, its form showing the persons in a table (widget `ContentTable`): name, first
+/// name and size; the second person is named `second`.
+fn persons_in_a_table(second: &str) -> Harness<'static, Recorder> {
+    let mut app: serde_json::Value =
+        serde_json::from_str(&crate::tests::example("annuaire/app.json")).expect("JSON");
+    // A form of any class: the directory is shown.
+    let form_view = &mut app["window"]["content"]["children"][1]["children"][1]["widget"];
+    assert_eq!(form_view["_type_"], "Form");
+    form_view.as_object_mut().expect("widget").remove("class");
+    let presentations = app["presentations"].as_array_mut().expect("presentations");
+    let form_of = |fields: &[&str], widget: Option<&str>| {
+        let elements: Vec<serde_json::Value> = (fields.iter())
+            .map(|path| match widget {
+                Some(widget) => serde_json::json!({ "_type_": "Field", "path": path,
+                    "widget": { "_type_": widget } }),
+                None => serde_json::json!({ "_type_": "Field", "path": path }),
+            })
+            .collect();
+        serde_json::json!({ "elements": elements })
+    };
+    for presentation in presentations {
+        match presentation["class"].as_str() {
+            Some("Annuaire") => {
+                presentation["form"] = form_of(&["personnes"], Some("ContentTable"));
+            }
+            Some("Personne") => {
+                presentation["form"] = form_of(&["nom", "prenom", "taille"], None);
+            }
+            _ => {}
+        }
+    }
+    let mut state = crate::tests::directory_with(
+        &app.to_string(),
+        &serde_json::json!([ { "nom": "Dupont", "prenom": "Jean", "taille": 1.8 },
+             { "nom": second, "prenom": "A" } ])
+        .to_string(),
+    );
+    state.prepare();
+    state.dispatch(Intent::Tree {
+        view: "arbre".into(),
+        intent: ortelia_presentation::TreeIntent::ClickRow {
+            row: 1,
+            toggle: false,
+            range: false,
+        },
+    });
+    state.prepare();
+    driver(state)
+}
+
+/// The header `label` of the table of the form, then its cells from top to bottom.
+fn column(harness: &Harness<'_, Recorder>, label: &str) -> (egui::Rect, Vec<egui::Rect>) {
+    let header = form(harness).get_by_role_and_label(Role::Label, label);
+    let mut cells: Vec<egui::Rect> = form(harness)
+        .query_all_by_label(label)
+        .filter(|node| node.accesskit_node().role() == Role::TextInput)
+        .map(|node| node.rect())
+        .collect();
+    cells.sort_by(|a, b| a.top().total_cmp(&b.top()));
+    (header.rect(), cells)
+}
+
+/// Scenario "Cellules alignées".
+#[test]
+fn cells_of_a_table_aligned() {
+    let harness = persons_in_a_table("Un nom bien plus long que son en-tête et que les autres");
+    let mut rows: Vec<Vec<egui::Rect>> = vec![Vec::new(); 2];
+    let mut right = 0.0;
+    for label in ["Nom", "Prénom", "Taille (m)"] {
+        let (header, cells) = column(&harness, label);
+        assert_eq!(cells.len(), 2, "{label}");
+        for (row, cell) in cells.iter().enumerate() {
+            crate::tests::assert_near(cell.left(), header.left());
+            crate::tests::assert_near(cell.right(), cells[0].right());
+            assert!(cell.top() >= header.bottom(), "{label}");
+            rows[row].push(*cell);
+        }
+        // The columns do not overlap.
+        assert!(header.left() >= right, "{label}");
+        right = cells[0].right();
+    }
+    for row in rows {
+        assert!(row.iter().all(|cell| cell.height() == row[0].height()));
+    }
+}
+
+/// Scenario "Saisie dans une cellule".
+#[test]
+fn typing_in_a_cell_of_a_table() {
+    // In the first column: a cell out of the view, which is narrow, takes no click.
+    let mut harness = persons_in_a_table("Bo");
+    let second = |harness: &Harness<'_, Recorder>| column(harness, "Nom").1[1];
+    let field = |harness: &Harness<'_, Recorder>, rect: egui::Rect| {
+        form(harness)
+            .query_all_by_label("Nom")
+            .find(|node| node.rect() == rect)
+            .map(|node| (node.value(), node.is_focused()))
+            .expect("the cell")
+    };
+    let rect = second(&harness);
+    let node = |harness: &Harness<'_, Recorder>, act: &dyn Fn(egui_kittest::Node<'_>)| {
+        let node = form(harness)
+            .query_all_by_label("Nom")
+            .find(|node| node.rect() == rect)
+            .expect("the cell");
+        act(node);
+    };
+    node(&harness, &|node| node.click());
+    harness.run();
+    for c in "nn".chars() {
+        node(&harness, &|node| node.type_text(&c.to_string()));
+        harness.run();
+    }
+    let (value, focused) = field(&harness, second(&harness));
+    assert_eq!(value.map(|v| v.len()), Some(4));
+    assert!(focused);
+    let intents = form_intents(&mut harness);
+    assert!(
+        intents.iter().any(|intent| matches!(
+            intent,
+            Intent::Form {
+                intent: ortelia_presentation::FormIntent::Row { .. },
+                ..
+            }
+        )),
+        "{intents:?}"
+    );
+}

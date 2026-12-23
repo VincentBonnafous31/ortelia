@@ -7,7 +7,7 @@ Décrire l'application de l'éditeur de modèles (`crates/ortelia-service/builti
 ## Requirements
 
 ### Requirement: Application de l'éditeur de modèles
-L'éditeur de modèles SHALL être l'application de design incluse dans Ortelia (`ortelia:design/app.json`, voir `design-mode`) : son modèle racine est `ortelia:design/editor.model.json`, qui déclare les classes de l'éditeur et importe le métamodèle intégré (`ortelia:metamodel`), de racine `Workspace`, avec trois sources : `modele`, au format `json`, sans fichier, qui lit dans la branche `/model` le fichier de modèle qu'on lui donne à l'ouverture ; `types-de-base`, au format `json`, en lecture seule, qui lit `base-types.json` dans la branche `/baseTypes/types` ; et `modeles-importes`, source `ModelImports` qui suit `modele` et remplit la branche `/imported/models`. Dans les spécifications, « ouvrir l'éditeur de modèles » veut dire ouvrir l'application de design sur le modèle de `examples/annuaire/app.json` (`annuaire.model.json`), sauf quand un autre modèle est nommé. Ouverte sans état de session, elle SHALL s'ouvrir sans erreur, sans avertissement ni problème de validation, dans chacune de ses langues, `fr` et `en`.
+L'éditeur de modèles SHALL être l'application de design incluse dans Ortelia (`ortelia:design/app.json`, voir `design-mode`), de racine `Workspace`. Dans les spécifications, l'ouvrir veut dire l'ouvrir sur `examples/annuaire/annuaire.model.json`, sans configuration, sauf quand un autre modèle est nommé. Ouverte sans état de session, elle SHALL s'ouvrir sans erreur, sans avertissement ni problème de validation, en `fr` et en `en`.
 
 #### Scenario: Ouverture en français
 - **WHEN** on ouvre l'éditeur de modèles, sans état de session
@@ -19,7 +19,7 @@ L'éditeur de modèles SHALL être l'application de design incluse dans Ortelia 
 
 #### Scenario: Métamodèle intégré cité
 - **WHEN** le système lit `ortelia:design/app.json`
-- **THEN** `model.file` vaut `editor.model.json`, ce fichier a pour seul import `ortelia:metamodel`, et la source `modele` n'a pas de fichier
+- **THEN** `model.file` vaut `editor.model.json`, ce fichier a pour imports `ortelia:metamodel` et `ortelia:app`, et les sources `modele` et `application` n'ont pas de fichier
 
 ### Requirement: Disposition de l'éditeur
 La fenêtre de l'éditeur SHALL être partagée en deux, de haut en bas. En haut, la vue arbre `arbre`, à gauche, part de la racine avec trois niveaux dépliés ; la vue formulaire `proprietes`, à droite, n'a pas de classe déclarée. En bas, la vue table `problemes` montre le document des problèmes. L'arbre et la table des problèmes envoient sur le canal `selection`, que l'arbre et le formulaire reçoivent. L'arbre suit la sélection, actif à l'ouverture.
@@ -239,15 +239,15 @@ Dans l'arbre de l'éditeur, une contrainte SHALL n'avoir aucun enfant. La prése
 - **THEN** la contrainte a la sévérité `WARNING` dans le document
 
 ### Requirement: Barre de menus de l'éditeur
-L'éditeur de modèles SHALL déclarer sa barre de menus : le menu « Fichier », avec Recharger le modèle, un séparateur, Enregistrer (`SaveAll`, Ctrl+S), un séparateur et Quitter (`Quit`), puis le menu « Affichage », avec la case « Mode design » (`ToggleDesign`, Ctrl+Maj+D) et le sous-menu « Langue ». Ses textes SHALL être des libellés de son `app.json`, en français et en anglais, sauf ceux de `SaveAll`, `Quit` et `ToggleDesign`, textes d'Ortelia. Il ne propose ni Nouveau modèle, ni Ouvrir un modèle…, ni Enregistrer sous… : il édite le modèle de l'application ouverte.
+L'éditeur de modèles SHALL déclarer sa barre de menus : « Fichier » (Recharger le modèle, Recharger la configuration, un séparateur, Enregistrer, Ctrl+S, un séparateur, Quitter), puis « Affichage » (« Mode design », Ctrl+Maj+D, et le sous-menu « Langue »). Ses textes SHALL être des libellés de son `app.json`, sauf ceux de `SaveAll`, `Quit` et `ToggleDesign`, textes d'Ortelia. Il ne propose ni Nouveau modèle, ni Ouvrir un modèle…, ni Enregistrer sous….
 
 #### Scenario: Barre en anglais
 - **WHEN** l'éditeur de modèles est ouvert, puis passe à `en`
-- **THEN** la présentation fournit les menus `File` puis `View` ; `File` a les entrées `Reload the model`, un séparateur, `Save`, un séparateur, puis `Quit` ; `View` a l'entrée `Design mode` puis le sous-menu `Language`
+- **THEN** la présentation fournit les menus `File` puis `View` ; `File` a les entrées `Reload the model`, `Reload the configuration`, un séparateur, `Save`, un séparateur, puis `Quit` ; `View` a l'entrée `Design mode` puis le sous-menu `Language`
 
 #### Scenario: Entrées actives à l'ouverture
 - **WHEN** l'éditeur de modèles est ouvert en français, sans modification
-- **THEN** dans le menu `Fichier`, `Enregistrer` est grisée, et `Recharger le modèle` et `Quitter` sont actives
+- **THEN** dans le menu `Fichier`, `Enregistrer` et `Recharger la configuration` sont grisées, et `Recharger le modèle` et `Quitter` sont actives
 
 ### Requirement: Valeurs par défaut de l'éditeur de modèles
 Dans l'éditeur de modèles, un objet créé par une action SHALL recevoir les valeurs par défaut que le métamodèle déclare : `abstract` à faux pour une classe, `lowerBound` 0 et `upperBound` 1 pour un attribut ou une référence, `identifier` à faux pour un attribut, `containment` et `ordered` à vrai pour une référence, la sévérité `ERROR` pour une contrainte.
@@ -451,7 +451,7 @@ L'éditeur SHALL montrer chaque import du modèle édité dans l'arbre, sous le 
 
 #### Scenario: Éditeur ouvert sur son propre modèle
 - **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `editor.model.json`
-- **THEN** il n'y a aucune référence non résolue, aucune erreur de compilation, et l'arbre montre, sous `Modèles importés`, la ligne `Modèle (ortelia:metamodel)`, dépliée, puis la ligne repliée `Package : ortelia`
+- **THEN** il n'y a aucune référence non résolue, aucune erreur de compilation, et l'arbre montre, sous `Modèles importés`, la ligne `Modèle (ortelia:metamodel)`, dépliée, la ligne repliée `Package : ortelia`, puis `Modèle (ortelia:app)` et son package
 
 #### Scenario: Nœud vide
 - **WHEN** on ouvre l'éditeur de modèles, dont le modèle édité n'a pas d'import
@@ -467,3 +467,10 @@ Les tests des actions de source SHALL disposer d'une application d'essai, l'édi
 #### Scenario: Modèle neuf enregistré sous un autre nom
 - **WHEN** dans l'éditeur d'essai, on choisit Nouveau modèle, crée un package `essai` puis une classe `Chose` concrète, nomme les deux, puis Enregistrer sous… dans un dossier temporaire
 - **THEN** le fichier écrit se compile comme modèle, avec le format `0.9`, le package `essai` et la classe `Chose`
+
+### Requirement: Modèle et sources de l'éditeur
+Le modèle racine de l'éditeur SHALL être `ortelia:design/editor.model.json`, qui importe `ortelia:metamodel` et `ortelia:app`. L'éditeur a quatre sources : `modele` (`/model`) et `application` (`/application`), sans fichier, dont l'emplacement est donné à l'ouverture ; `types-de-base`, en lecture seule, qui lit `base-types.json` dans `/baseTypes/types` ; `modeles-importes`, source `ModelImports` qui suit `modele` et remplit `/imported/models`.
+
+#### Scenario: Modèle seul
+- **WHEN** on ouvre l'éditeur de modèles, sans configuration
+- **THEN** `Workspace.application` est vide, la source `application` n'a pas d'emplacement, et les trois autres sources sont lues

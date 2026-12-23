@@ -1,7 +1,7 @@
 //! Layer 1: the format of `app.json`, the definition of an application.
 //!
 //! Depends only on `ortelia-model`. Two steps, as for a model file:
-//! - [`AppFile::parse`] reads the file (format 0.28), and refuses a malformed one;
+//! - [`AppFile::parse`] reads the file (format 0.29), and refuses a malformed one;
 //! - [`AppFile::check`] checks it against its model (the languages, the class of the root, the
 //!   branch of each source, the presentations and their forms, the splits and views of the
 //!   window, the labels) before any data is read, and gives a [`CheckedApp`], resolved to model
@@ -14,6 +14,7 @@ mod features;
 mod form;
 mod icon;
 mod labels;
+mod location;
 mod message;
 mod pattern;
 mod sets;
@@ -43,14 +44,15 @@ pub use features::{CheckedFeature, folded_value_text};
 pub use form::{
     CellDef, CheckedCell, CheckedContentField, CheckedElement, CheckedField, CheckedGrid,
     CheckedWidget, DEFAULT_TEXT_AREA_ROWS, DateFieldDef, Element, FieldDef, FieldWidget, FormDef,
-    GridColumnDef, GroupDef, NoOptions, SeparatorDef, TEXT_AREA_ROWS, TextAreaDef, TextDef,
-    accepts, default_grid, default_link_widget, default_widget,
+    GridColumnDef, GroupDef, NoOptions, SeparatorDef, TEXT_AREA_ROWS, TableRefusal, TextAreaDef,
+    TextDef, accepts, default_grid, default_link_widget, default_widget,
 };
 pub use icon::{
     CheckedDecoration, CheckedIconSection, Corner, DecorationDef, IconDef, IconId, IconRuleDef,
     IconSectionDef,
 };
 pub use labels::Labels;
+pub use location::{Located, Location, Step};
 // The conditions are defined, checked and evaluated by the model; re-exported for `app.json`.
 pub use ortelia_model::condition::{
     AmongDef, CheckedCondition, CompareAttributesDef, CompareDef, CompareOp, ConditionDef,

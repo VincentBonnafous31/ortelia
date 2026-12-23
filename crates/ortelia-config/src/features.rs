@@ -15,6 +15,7 @@ use ortelia_model::value::{is_ordered, parse_storable};
 use crate::app::{ConfigError, FeatureDef};
 use crate::chooser::{ChooserId, Choosers, fits};
 use crate::labels::Labels;
+use crate::location::Errors;
 
 /// The description of a property, checked.
 // `PartialEq` without `Eq`: a value may be an `f64`.
@@ -51,13 +52,14 @@ pub(crate) fn check_features(
     languages: &[String],
     labels: &Labels,
     choosers: &Choosers,
-    errors: &mut Vec<ConfigError>,
+    errors: &mut Errors<'_>,
 ) -> Vec<CheckedFeature> {
     let class_name = || model.class(class).name().to_owned();
     let mut features = Vec::new();
     // The properties met so far, with or without error, to report a second entry once.
     let mut described: Vec<Feature> = Vec::new();
-    for def in defs {
+    for (index, def) in defs.iter().enumerate() {
+        let errors = &mut errors.at(&format!("features[{index}]"));
         let path = || def.path.clone();
         let feature = match (
             model.class(class).attribute(&def.path),
@@ -66,18 +68,24 @@ pub(crate) fn check_features(
             (Some(attr), _) => Feature::Attribute(attr),
             (None, Some(reference)) => Feature::Reference(reference),
             (None, None) => {
-                errors.push(ConfigError::UnknownFeature {
-                    class: class_name(),
-                    path: path(),
-                });
+                errors.push(
+                    "path",
+                    ConfigError::UnknownFeature {
+                        class: class_name(),
+                        path: path(),
+                    },
+                );
                 continue;
             }
         };
         if described.contains(&feature) {
-            errors.push(ConfigError::DuplicateFeature {
-                class: class_name(),
-                path: path(),
-            });
+            errors.push(
+                "path",
+                ConfigError::DuplicateFeature {
+                    class: class_name(),
+                    path: path(),
+                },
+            );
             continue;
         }
         described.push(feature);
@@ -86,22 +94,28 @@ pub(crate) fn check_features(
             None => None,
             Some(id) => match choosers.find(id) {
                 Err(()) => {
-                    errors.push(ConfigError::UnknownFeatureChooser {
-                        class: class_name(),
-                        path: path(),
-                        chooser: id.clone(),
-                    });
+                    errors.push(
+                        "chooser",
+                        ConfigError::UnknownFeatureChooser {
+                            class: class_name(),
+                            path: path(),
+                            chooser: id.clone(),
+                        },
+                    );
                     None
                 }
                 // An error of the chooser itself, already reported: the check fails anyway.
                 Ok(None) => None,
                 Ok(Some((chooser, checked))) => {
                     if !fits(checked, model, feature) {
-                        errors.push(ConfigError::FeatureChooserMismatch {
-                            class: class_name(),
-                            path: path(),
-                            chooser: id.clone(),
-                        });
+                        errors.push(
+                            "chooser",
+                            ConfigError::FeatureChooserMismatch {
+                                class: class_name(),
+                                path: path(),
+                                chooser: id.clone(),
+                            },
+                        );
                     }
                     Some(chooser)
                 }
@@ -112,10 +126,13 @@ pub(crate) fn check_features(
             // A reference has only its chooser.
             Feature::Reference(_) => {
                 if def.chooser.is_none() || def.editable.is_some() || !def.values.is_empty() {
-                    errors.push(ConfigError::FeatureReference {
-                        class: class_name(),
-                        path: path(),
-                    });
+                    errors.push(
+                        "path",
+                        ConfigError::FeatureReference {
+                            class: class_name(),
+                            path: path(),
+                        },
+                    );
                 }
                 if errors.len() == error_count {
                     features.push(CheckedFeature {
@@ -131,35 +148,48 @@ pub(crate) fn check_features(
         let attr_type = model.attribute(attr).attr_type();
         let accepts_values = is_ordered(attr_type);
         if !def.values.is_empty() && !accepts_values {
-            errors.push(ConfigError::FeatureValuesType {
-                class: class_name(),
-                path: path(),
-            });
+            errors.push(
+                "values",
+                ConfigError::FeatureValuesType {
+                    class: class_name(),
+                    path: path(),
+                },
+            );
             continue;
         }
         let mut values: Vec<(OwnedValue, String)> = Vec::new();
-        for value_def in &def.values {
+        // The index of each value kept among those declared.
+        let mut positions: Vec<usize> = Vec::new();
+        for (position, value_def) in def.values.iter().enumerate() {
+            let errors = &mut errors.at(&format!("values[{position}]"));
             let value = parse_storable(model, attr_type, &value_def.value);
             let Some(value) = value else {
-                errors.push(ConfigError::InvalidFeatureValue {
-                    class: class_name(),
-                    path: path(),
-                    value: value_def.value.clone(),
-                });
+                errors.push(
+                    "value",
+                    ConfigError::InvalidFeatureValue {
+                        class: class_name(),
+                        path: path(),
+                        value: value_def.value.clone(),
+                    },
+                );
                 continue;
             };
             if values
                 .iter()
                 .any(|(v, _)| same_value(&v.as_value(), &value))
             {
-                errors.push(ConfigError::DuplicateFeatureValue {
-                    class: class_name(),
-                    path: path(),
-                    value: value_def.value.clone(),
-                });
+                errors.push(
+                    "value",
+                    ConfigError::DuplicateFeatureValue {
+                        class: class_name(),
+                        path: path(),
+                        value: value_def.value.clone(),
+                    },
+                );
                 continue;
             }
             values.push((OwnedValue::from(value), value_def.label.clone()));
+            positions.push(position);
         }
         // In each language, two values with the same text would make typing it ambiguous. A
         // text missing in a language is shown `#key#` there (the form of `LabelLookup::key` in
@@ -167,17 +197,21 @@ pub(crate) fn check_features(
         // missing key have the same text too.
         for lang in languages {
             let mut texts: Vec<String> = Vec::new();
-            for (_, key) in &values {
+            for ((_, key), position) in values.iter().zip(&positions) {
                 let text = match labels.text(lang, key) {
                     Some(text) => folded_value_text(text),
                     None => folded_value_text(&format!("#{key}#")),
                 };
                 if texts.contains(&text) {
-                    errors.push(ConfigError::DuplicateValueText {
-                        class: class_name(),
-                        path: path(),
-                        lang: lang.clone(),
-                    });
+                    let errors = &mut errors.at(&format!("values[{position}]"));
+                    errors.push(
+                        "label",
+                        ConfigError::DuplicateValueText {
+                            class: class_name(),
+                            path: path(),
+                            lang: lang.clone(),
+                        },
+                    );
                     break;
                 }
                 texts.push(text);

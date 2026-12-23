@@ -864,6 +864,15 @@ fn prepared_classes(state: &AppState, id: &str) -> Vec<String> {
     names
 }
 
+/// The classes of the metamodel among [`prepared_classes`]: the conditions of the configuration
+/// cite the same choosers.
+fn prepared_metamodel_classes(state: &AppState, id: &str) -> Vec<String> {
+    let model = state.app.as_ref().expect("app").context.document().model();
+    let mut names = prepared_classes(state, id);
+    names.retain(|name| model.metamodel_class(name).is_some());
+    names
+}
+
 /// Only the classes that a chooser can show have their labels prepared, as for a tree view: a
 /// missing key of a class never shown in its tree is not reported. From an absolute source,
 /// the tree of its set.
@@ -901,5 +910,14 @@ fn labels_of_the_object_shown() {
                     "selectable": [ { "class": "Class" } ], "result": "Path" }),
         );
     });
-    assert_eq!(prepared_classes(&state, "essai"), ["Constraint", "Cycle"]);
+    assert_eq!(
+        prepared_metamodel_classes(&state, "essai"),
+        ["Constraint", "Cycle"]
+    );
+    // A class that shows no condition, even in its lines, is not one of them.
+    let all = prepared_classes(&state, "essai");
+    assert!(all.iter().any(|c| c == "Chooser"), "{all:?}");
+    for never in ["Channel", "Language", "Application"] {
+        assert!(!all.iter().any(|c| c == never), "{never}: {all:?}");
+    }
 }

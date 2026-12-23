@@ -7,6 +7,12 @@ use std::path::{Path, PathBuf};
 // The write buffer: the same size as the read buffer of the sources.
 use crate::json::BUFFER_SIZE;
 
+/// `true` if two paths name the same file: as written, else once resolved. A file that does not
+/// exist is only itself.
+pub fn same_file(a: &Path, b: &Path) -> bool {
+    a == b || matches!((fs::canonicalize(a), fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b)
+}
+
 /// Writes the file `path` by `write`, through a temporary file of the same folder renamed
 /// afterwards: an existing file is replaced whole, or not at all. On failure, the temporary file
 /// is removed and the error returned; `path` was never opened for writing.

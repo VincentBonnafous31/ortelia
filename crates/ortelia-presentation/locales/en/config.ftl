@@ -92,7 +92,11 @@ config-window-tree-child = view `{ $view }`: in a tree of the window, tree child
 config-unknown-sort-column = presentation of `{ $class }`: the sort names `{ $path }`, which is not a column of the table
 config-duplicate-sort = presentation of `{ $class }`: `{ $path }` appears twice in the sort
 config-unknown-field = presentation of `{ $class }`: { $location }: field `{ $path }` is not an attribute of `{ $class }`
-config-content-widget = presentation of `{ $class }`: { $location }: field `{ $path }` shows a content and cannot declare a widget
+config-other-model-file = model.file: `{ $file }` is not the model opened in the design window: the configuration is only checked against that one
+config-content-widget = presentation of `{ $class }`: { $location }: field `{ $path }` shows a content and accepts only the widget `ContentTable`
+config-content-table-not-a-list = presentation of `{ $class }`: { $location }: field `{ $path }` cannot have the widget `ContentTable`: it is not a list
+config-content-table-classes = presentation of `{ $class }`: { $location }: field `{ $path }` cannot have the widget `ContentTable`: its objects are not all of one concrete class
+config-content-table-contents = presentation of `{ $class }`: { $location }: field `{ $path }` cannot have the widget `ContentTable`: its objects contain other objects
 config-widget-mismatch = presentation of `{ $class }`: { $location }: field `{ $path }`: widget `{ $widget }` cannot show a value of type `{ $attr_type }`
 config-span-out-of-grid = presentation of `{ $class }`: { $location }: `span` { $span } is out of the grid (1 to { $columns } { $columns ->
         [one] column

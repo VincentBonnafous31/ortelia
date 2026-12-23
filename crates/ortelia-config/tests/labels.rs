@@ -11,6 +11,11 @@ use ortelia_model::elements::Element;
 use ortelia_model::metamodel::{ClassId, Model};
 use serde_json::{Value, json};
 
+/// The warnings of the check, without their places.
+fn warnings(app: &CheckedApp) -> Vec<ConfigWarning> {
+    app.warnings.iter().map(|w| w.what.clone()).collect()
+}
+
 fn directory() -> Value {
     serde_json::from_str(&example("annuaire/app.json")).expect("JSON")
 }
@@ -30,7 +35,7 @@ fn inherited_model() -> Arc<Model> {
 /// An application of languages `fr` and `en` with the labels `labels`, whose window shows the
 /// table of `/annuaire/personnes`.
 fn app(labels: Value) -> Value {
-    json!({ "formatVersion": "0.28", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.29", "id": "a", "name": "A",
         "languages": [ { "code": "fr" }, { "code": "en" } ],
         "labels": labels,
         "model": { "file": "m.model.json", "root": "Racine" },
@@ -177,7 +182,7 @@ fn element_labelled_twice() {
         let expected = ConfigWarning::DuplicateElementLabel {
             element: name.into(),
         };
-        assert_eq!(found.warnings, [expected]);
+        assert_eq!(warnings(&found), [expected]);
         assert_cites(&found.warnings[0].to_string(), &[name]);
         let nom = attribute(&model, "Personne", "nom");
         assert_eq!(found.labels.element("fr", nom, None), Some("Nom"));
@@ -207,7 +212,7 @@ fn duplicate_by_a_change_of_the_model() {
     let before = checked(labels.clone(), &model(r#", { "name": "Personne" }"#));
     assert!(
         matches!(
-            &before.warnings[..],
+            &warnings(&before)[..],
             [ConfigWarning::AmbiguousElementLabel { .. }]
         ),
         "{:?}",
@@ -217,7 +222,7 @@ fn duplicate_by_a_change_of_the_model() {
     let after = checked(labels, &model);
     let element = "Personne".to_owned();
     assert_eq!(
-        after.warnings,
+        warnings(&after),
         [ConfigWarning::DuplicateElementLabel { element }]
     );
     let class = Element::Class(model.class_id("Personne").expect("Personne"));
@@ -235,7 +240,8 @@ fn labels_of_an_attribute_for_two_classes() {
     ]);
     let found = checked(labels, &model);
     assert!(
-        !(found.warnings.iter()).any(|w| matches!(w, ConfigWarning::UnknownElementLabel { .. })),
+        !(found.warnings.iter())
+            .any(|w| matches!(w.what, ConfigWarning::UnknownElementLabel { .. })),
         "{:?}",
         found.warnings
     );
@@ -251,7 +257,7 @@ fn labels_of_an_attribute_for_two_classes() {
         element("Personne.nom", &[("fr", "Nom")]),
         element_for("Personne", "Personne.nom", &[("fr", "Nom")]),
     ]);
-    let warnings = checked(labels, &model).warnings;
+    let warnings = warnings(&checked(labels, &model));
     assert!(
         matches!(&warnings[..], [ConfigWarning::DuplicateElementLabel { .. }]),
         "{warnings:?}"
@@ -331,7 +337,7 @@ fn label_that_names_nothing() {
         &directory_model(),
     );
     assert_eq!(
-        found.warnings,
+        warnings(&found),
         [
             unknown("Personne.nmo", None),
             unknown("Personn", None),
@@ -349,7 +355,7 @@ fn label_that_names_nothing() {
     );
 
     let found = checked(json!([element("Employe.nom", &both)]), &inherited_model());
-    assert_eq!(found.warnings, [unknown("Employe.nom", None)]);
+    assert_eq!(warnings(&found), [unknown("Employe.nom", None)]);
 }
 
 /// A model whose packages `annuaire` and `rh` each declare a class `Personne`.
@@ -410,7 +416,7 @@ fn ambiguous_names() {
         candidates: candidates.map(str::to_owned).to_vec(),
     };
     assert_eq!(
-        found.warnings,
+        warnings(&found),
         [
             ambiguous("Personne.nom", ["annuaire.Personne.nom", "rh.Personne.nom"]),
             ambiguous("Personne", ["annuaire.Personne", "rh.Personne"]),
@@ -446,7 +452,7 @@ fn unused_text() {
     labels.push(text("annuaire-ttire", &[("fr", "x"), ("en", "x")]));
     let found = check_with(&app, &directory_model()).expect("check");
     let key = "annuaire-ttire".to_owned();
-    assert_eq!(found.warnings, [ConfigWarning::UnusedText { key }]);
+    assert_eq!(warnings(&found), [ConfigWarning::UnusedText { key }]);
     assert_cites(&found.warnings[0].to_string(), &["annuaire-ttire"]);
 }
 
@@ -479,5 +485,5 @@ fn texts_cited_by_a_form_and_the_window() {
         .remove("title");
     let found = check_with(&app, &model).expect("check");
     let key = "titre".to_owned();
-    assert_eq!(found.warnings, [ConfigWarning::UnusedText { key }]);
+    assert_eq!(warnings(&found), [ConfigWarning::UnusedText { key }]);
 }
