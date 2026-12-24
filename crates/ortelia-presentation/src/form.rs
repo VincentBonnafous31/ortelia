@@ -896,9 +896,16 @@ impl FormView {
     }
 
     /// Shows the object that `old`, the same form before the model of the application changed,
-    /// showed, by its `image`. `old` has no change to apply: the conversion waited for it.
-    pub(crate) fn carry(&mut self, old: &FormView, image: &dyn Fn(ObjectId) -> Option<ObjectId>) {
-        self.object = old.object.and_then(image);
+    /// showed, by its `image`, unless the form no longer shows its class. `old` has no change
+    /// to apply: the conversion waited for it.
+    pub(crate) fn carry(
+        &mut self,
+        old: &FormView,
+        store: &Store,
+        image: &dyn Fn(ObjectId) -> Option<ObjectId>,
+    ) {
+        let shows = |obj: &ObjectId| self.shows_class(store.model(), store.class_of(*obj));
+        self.object = old.object.and_then(image).filter(shows);
     }
 
     /// Gives up the changes of the copy and the text being typed.

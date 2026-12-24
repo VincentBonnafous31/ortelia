@@ -14,7 +14,7 @@ use ortelia_config::IconDef;
 use ortelia_model::message::{ToUserMessage, UserMessage, file_line, io_message};
 
 /// An icon read from its file.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoadedIcon {
     pub id: String,
     /// The content of the SVG file. An `Arc<[u8]>` rather than a `Vec<u8>`: the interface
@@ -79,36 +79,39 @@ pub(crate) fn load_icons(
     let mut loaded = Vec::new();
     let mut errors = Vec::new();
     for icon in icons {
-        let file = folder.join(&icon.file);
-        let error = |kind| IconError {
-            id: icon.id.clone(),
-            file: file.clone(),
-            kind,
-        };
-        let bytes = match crate::builtin::read(&file) {
-            Ok(bytes) => bytes,
-            Err(e) => {
-                errors.push(error(IconErrorKind::Io {
-                    kind: e.kind(),
-                    message: e.to_string(),
-                }));
-                continue;
-            }
-        };
-        if let Err(e) = usvg::Tree::from_data(&bytes, &usvg::Options::default()) {
-            errors.push(error(IconErrorKind::InvalidSvg {
-                detail: e.to_string(),
-            }));
-            continue;
+        match load_icon(folder, icon) {
+            Ok(icon) => loaded.push(icon),
+            Err(error) => errors.push(error),
         }
-        loaded.push(LoadedIcon {
-            id: icon.id.clone(),
-            bytes: bytes.into(),
-        });
     }
     if errors.is_empty() {
         Ok(loaded)
     } else {
         Err(errors)
     }
+}
+
+/// Reads and parses the file of `icon`, relative to `folder`.
+pub fn load_icon(folder: &Path, icon: &IconDef) -> Result<LoadedIcon, IconError> {
+    let file = folder.join(&icon.file);
+    let error = |kind| IconError {
+        id: icon.id.clone(),
+        file: file.clone(),
+        kind,
+    };
+    let bytes = crate::builtin::read(&file).map_err(|e| {
+        error(IconErrorKind::Io {
+            kind: e.kind(),
+            message: e.to_string(),
+        })
+    })?;
+    usvg::Tree::from_data(&bytes, &usvg::Options::default()).map_err(|e| {
+        error(IconErrorKind::InvalidSvg {
+            detail: e.to_string(),
+        })
+    })?;
+    Ok(LoadedIcon {
+        id: icon.id.clone(),
+        bytes: bytes.into(),
+    })
 }

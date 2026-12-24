@@ -6,8 +6,12 @@ use ortelia_model::analysis::{EditedModel, analyze_with};
 use ortelia_model::elements::{ElementMap, ModelElements};
 use ortelia_model::store::Position;
 
+use std::fs;
+use std::sync::Arc;
+
 use super::*;
-use crate::app::Rebuilt;
+use crate::app::{Configuration, RebuildError, Rebuilt, branch_heads};
+use ortelia_config::AppFile;
 
 /// A directory whose `app.json` names no attribute, with the persons of `examples/`.
 fn plain_directory() -> TempDir {
@@ -81,7 +85,7 @@ impl Design {
         let edited = edited(&self.editor);
         let map = ElementMap::new((from.model(), elements), (&edited.model, &edited.elements));
         let revision = from.document().revision() + 1;
-        from.rebuild(&edited.model, &map, revision)
+        from.rebuild(&from.configuration(), &[], &edited.model, &map, revision)
             .expect("app.json is valid")
     }
 
@@ -269,7 +273,10 @@ fn name_cited_by_app_json() {
         (design.app.model(), &design.elements),
         (&edited.model, &edited.elements),
     );
-    let errors = (design.app.rebuild(&edited.model, &map, 9)).expect_err("`personnes` cited");
+    let errors = (design.app).rebuild(&design.app.configuration(), &[], &edited.model, &map, 9);
+    let Err(RebuildError::Config(errors)) = errors else {
+        panic!("`personnes` cited")
+    };
     assert!(!errors.is_empty());
     assert!(errors.iter().all(|e| e.to_string().contains("personnes")));
 }
@@ -341,7 +348,9 @@ fn imported_models_loaded_again() {
         AppContext::open_design(&dir.path().join("annuaire.model.json"), None).expect("design");
     let none = ModelElements::default();
     let map = ElementMap::new((editor.model(), &none), (editor.model(), &none));
-    let rebuilt = editor.rebuild(editor.model(), &map, 100).expect("valid");
+    let rebuilt = editor
+        .rebuild(&editor.configuration(), &[], editor.model(), &map, 100)
+        .expect("valid");
     let (before, after) = (
         &editor.model_imports()[0],
         &rebuilt.context.model_imports()[0],
@@ -350,4 +359,204 @@ fn imported_models_loaded_again() {
     assert_eq!(before.links.targets.len(), after.links.targets.len());
     assert_eq!(edited(&rebuilt.context).files, edited(&editor).files);
     assert!(rebuilt.context.modified_sources().is_empty());
+}
+
+// --- Another configuration ---
+
+/// A configuration of the directory whose sources are `sources` (identifier, file, branch).
+fn configuration(
+    context: &AppContext,
+    root: &str,
+    sources: &[(&str, &str, &str)],
+) -> Configuration {
+    let text = app_json("annuaire.model.json", root, sources);
+    Configuration {
+        file: Arc::new(AppFile::parse(&text).expect("parsed")),
+        ..context.configuration()
+    }
+}
+
+/// The application rebuilt with `configuration` and the model it already has.
+fn with_configuration(
+    from: &AppContext,
+    configuration: &Configuration,
+) -> Result<Rebuilt, RebuildError> {
+    let none = ModelElements::default();
+    let map = ElementMap::new((from.model(), &none), (from.model(), &none));
+    let revision = from.document().revision() + 1;
+    from.rebuild(configuration, &[], from.model(), &map, revision)
+}
+
+const PERSONS: (&str, &str, &str) = ("personnes", "personnes.json", "/annuaire/personnes");
+
+/// Two persons, in the file `autres.json` of `dir`.
+fn write_others(dir: &TempDir) {
+    let others = r#"[ { "nom": "Un" }, { "nom": "Deux" } ]"#;
+    std::fs::write(dir.path().join("autres.json"), others).expect("write");
+}
+
+/// Same class of the root, same sources: the document is not touched; the source renamed keeps
+/// its changes.
+#[test]
+fn reconfigured_in_place() {
+    let _lock = lock();
+    let dir = plain_directory();
+    let mut context = open(&dir);
+    set_first_name(&mut context, "Dupont", "Anne");
+    let revision = context.document().revision();
+    let renamed = configuration(&context, "Racine", &[("gens", PERSONS.1, PERSONS.2)]);
+    assert!(context.reconfigure(&renamed).expect("valid"));
+    assert_eq!(context.document().revision(), revision);
+    assert_eq!(context.sources()[0].id, "gens");
+    assert_eq!(context.modified_sources(), [0]);
+    assert!(context.configuration() == renamed);
+}
+
+/// A configuration in error, or with another source, changes nothing.
+#[test]
+fn not_reconfigured() {
+    let _lock = lock();
+    let dir = plain_directory();
+    let mut context = open(&dir);
+    let before = context.configuration();
+    let wrong = configuration(&context, "Racine", &[("personnes", "p.json", "/inconnu")]);
+    assert!(context.reconfigure(&wrong).is_err());
+    let other = configuration(
+        &context,
+        "Racine",
+        &[("personnes", "autres.json", PERSONS.2)],
+    );
+    assert!(!context.reconfigure(&other).expect("valid"));
+    assert!(context.configuration() == before);
+}
+
+/// Scenario "Fichier d'une source changé".
+#[test]
+fn file_of_a_source_changed() {
+    let _lock = lock();
+    let dir = plain_directory();
+    write_others(&dir);
+    let context = open(&dir);
+    let other = configuration(
+        &context,
+        "Racine",
+        &[("personnes", "autres.json", PERSONS.2)],
+    );
+    let rebuilt = with_configuration(&context, &other).expect("valid");
+    assert!(rebuilt.sources_changed);
+    assert_eq!(rebuilt.lost, 0);
+    let rebuilt = rebuilt.context;
+    let store = rebuilt.document().store();
+    let directory = child(store, rebuilt.document().root(), "annuaire");
+    assert_eq!(children(store, directory, "personnes").len(), 2);
+    assert!(rebuilt.modified_sources().is_empty());
+    let location = rebuilt.sources()[0].location.as_deref();
+    assert_eq!(location, Some(&*dir.path().join("autres.json")));
+}
+
+/// Scenario "Source retirée puis remise": what held its branch goes with it.
+#[test]
+fn source_removed_then_put_back() {
+    let _lock = lock();
+    let dir = plain_directory();
+    let context = open(&dir);
+    let without = with_configuration(&context, &configuration(&context, "Racine", &[]));
+    let without = without.expect("valid").context;
+    assert!(without.sources().is_empty());
+    let store = without.document().store();
+    assert!(children(store, without.document().root(), "annuaire").is_empty());
+    let back = with_configuration(&without, &configuration(&context, "Racine", &[PERSONS]));
+    let back = back.expect("valid").context;
+    assert_eq!(
+        text(back.document().store(), person(&back, "Dupont"), "prenom"),
+        "Marie"
+    );
+    assert!(back.modified_sources().is_empty());
+}
+
+/// Scenario "Source modifiée": refused, by the name of the source; accepted once written.
+#[test]
+fn modified_source_refused() {
+    let _lock = lock();
+    let dir = plain_directory();
+    write_others(&dir);
+    let mut context = open(&dir);
+    set_first_name(&mut context, "Dupont", "Anne");
+    let other = configuration(
+        &context,
+        "Racine",
+        &[("personnes", "autres.json", PERSONS.2)],
+    );
+    match with_configuration(&context, &other) {
+        Err(RebuildError::ModifiedSources(names)) => assert_eq!(names, ["personnes"]),
+        other => panic!("{other:?}"),
+    }
+    context.save(0).expect("saved");
+    assert!(with_configuration(&context, &other).is_ok());
+}
+
+/// Another class of the root: the branch of the source is another one, read again.
+#[test]
+fn other_root() {
+    let _lock = lock();
+    let dir = plain_directory();
+    let context = open(&dir);
+    // The branch of the source and the data of the view.
+    let text = app_json("annuaire.model.json", "Annuaire", &[PERSONS])
+        .replace("/annuaire/personnes", "/personnes");
+    let other = Configuration {
+        file: Arc::new(AppFile::parse(&text).expect("parsed")),
+        ..context.configuration()
+    };
+    let rebuilt = with_configuration(&context, &other).expect("valid");
+    assert_eq!(rebuilt.lost, 0);
+    let document = rebuilt.context.document();
+    assert_eq!(
+        children(document.store(), document.root(), "personnes").len(),
+        10
+    );
+}
+
+/// A file that cannot be read fails its source, as at the opening.
+#[test]
+fn unreadable_new_source() {
+    let _lock = lock();
+    let dir = plain_directory();
+    let context = open(&dir);
+    let other = configuration(
+        &context,
+        "Racine",
+        &[("personnes", "absent.json", PERSONS.2)],
+    );
+    let rebuilt = with_configuration(&context, &other).expect("valid").context;
+    assert!(matches!(
+        rebuilt.sources()[0].status,
+        SourceStatus::Failed(_)
+    ));
+}
+
+/// A source of the imported models removed: its models leave the document with it.
+#[test]
+fn imported_models_removed() {
+    let _lock = lock();
+    let dir = plain_directory();
+    let file = dir.path().join("annuaire.model.json");
+    let text = fs::read_to_string(&file).expect("read");
+    let mut json: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    json["imports"] = serde_json::json!([{ "model": "ortelia:metamodel" }]);
+    fs::write(&file, json.to_string()).expect("write");
+    let editor = AppContext::open_design(&file, None).expect("design");
+    let target = editor.model_imports[0].target;
+    assert_eq!(branch_heads(editor.document().store(), target).len(), 1);
+    let mut file = AppFile::clone(&editor.configuration().file);
+    file.sources.retain(|source| source.as_file().is_some());
+    let without = Configuration {
+        file: Arc::new(file),
+        ..editor.configuration()
+    };
+    let rebuilt = with_configuration(&editor, &without).expect("valid");
+    let store = rebuilt.context.document().store();
+    let class = store.model().class_id("ImportedModels").expect("class");
+    let objects = store.descendants(rebuilt.context.document().root());
+    assert!(objects.iter().all(|&obj| store.class_of(obj) != class));
 }

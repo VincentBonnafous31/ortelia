@@ -1,6 +1,8 @@
-//! The preview: in design mode, the application follows the models edited in the window of
-//! design. After each change of them, it is rebuilt with the model of their analysis, its data
-//! converted in memory ([`AppContext::rebuild`]).
+//! The preview: in design mode, the application follows the models and the configuration edited
+//! in the window of design, together. After each change of the models, it is rebuilt with the
+//! model of their analysis, its data converted in memory ([`AppContext::rebuild`]). After a
+//! change of the configuration alone, its document stays ([`AppContext::reconfigure`]), and only
+//! its views are built again; unless the sources change, which are then read.
 //!
 //! **The reference.** A conversion never starts from a converted document, which may lack the
 //! values that its model did not accept, but from the *reference*: the data when the design mode
@@ -9,11 +11,16 @@
 //!
 //! **When.** [`AppState::refresh_preview`] ends each intent. Nothing is done twice for the same
 //! revision of the models; while the main window is busy (a dialog, a form with unapplied
-//! changes), the rebuild waits for the intent that frees it. With models in error, or that
-//! `app.json` does not fit, the application stays as it is, and [`Stale`] says why.
+//! changes), the rebuild waits for the intent that frees it. With models or a configuration in
+//! error, or a source to save before it is read again, the application stays as it is, and
+//! [`Stale`] says why.
 //!
-//! **The end.** Out of the design mode, the application goes back to the model of the file, by
-//! the same conversion: the preview outlives the window of design until it is done.
+//! **The settings of the user.** The views built again take what the user set (widths, sort,
+//! shares…), but for the values whose declaration changed ([`session::merge`]).
+//!
+//! **The end.** Out of the design mode, the application goes back to the model and the
+//! configuration of the files, by the same means: the preview outlives the window of design until
+//! it is done.
 //!
 //! The file of the model and those of the data must agree: [`AppState::save_waits`] holds the
 //! writing of data that follow a model not saved, and [`AppState::model_leaves_data`] tells the
@@ -21,32 +28,55 @@
 
 use std::sync::Arc;
 
-use ortelia_config::{ConfigError, SourceOp};
+use ortelia_config::{AppFile, FileSourceDef, SourceDef, SourceOp};
 use ortelia_model::analysis::EditedModel;
 use ortelia_model::convert::ObjectMap;
 use ortelia_model::elements::{ElementMap, ModelElements};
-use ortelia_model::message::ToUserMessage;
+use ortelia_model::message::{ToUserMessage, UserMessage};
 use ortelia_model::metamodel::file::ModelFile;
 use ortelia_model::store::ObjectId;
-use ortelia_service::app::{AppContext, Rebuilt, SourceStatus};
-use ortelia_service::builtin::DESIGN_MODEL_SOURCE;
+use ortelia_model::store::Store;
+use ortelia_service::app::{
+    AppContext, Configuration, RebuildError, Rebuilt, SourceLocation, SourceStatus,
+};
+use ortelia_service::builtin::{DESIGN_APP_SOURCE, DESIGN_MODEL_SOURCE};
+use ortelia_service::icons::LoadedIcon;
 
-use crate::language::Initial;
+use crate::configuration::{ConfigurationState, source_times};
+use crate::labels::LabelLookup;
+use crate::language::{self, Initial};
 use crate::layout::{ViewContent, WindowLayout};
-use crate::texts::Message;
-use crate::{AppState, DialogKind, OpenedApp};
+use crate::session::{self, SessionFile};
+use crate::texts::{Message, TextLanguage};
+use crate::{
+    AppState, DialogKind, OpenedApp, WindowResize, chosen_locations, declared_state, problems,
+    source_sessions,
+};
 
 /// The declarations of the models of an application: two states of the models that declare the
 /// same thing have equal files, whatever their revisions.
 pub(crate) type ModelFiles = Arc<[ModelFile]>;
 
-/// Why the application does not follow the models edited.
+/// Why the application does not follow the models and the configuration edited.
 #[derive(Debug)]
 pub(crate) enum Stale {
     /// The models have this number of errors.
     Model(usize),
-    /// `app.json` does not fit the models.
-    App(Vec<ConfigError>),
+    /// An application would not open with the configuration, for these reasons.
+    App(Vec<UserMessage>),
+    /// These sources would be read again or removed, but have unsaved changes.
+    Sources(Vec<String>),
+}
+
+impl From<RebuildError> for Stale {
+    fn from(error: RebuildError) -> Stale {
+        match error {
+            RebuildError::Config(errors) => {
+                Stale::App(errors.iter().map(ToUserMessage::user_message).collect())
+            }
+            RebuildError::ModifiedSources(names) => Stale::Sources(names),
+        }
+    }
 }
 
 /// A writing of the data held by a dialog of the preview: what goes on after its answer.
@@ -73,13 +103,23 @@ pub(crate) struct Preview {
     files: Option<ModelFiles>,
     /// The model of the file; `None` if the file has errors.
     saved: Option<EditedModel>,
+    /// The configuration of the file, as the check says it; the one followed is that of the
+    /// context of the application.
+    saved_configuration: ConfigurationState,
     /// The revisions of the editor when the model was last read from its file, and written.
-    read_at: u64,
-    saved_at: u64,
+    model_times: (u64, u64),
+    /// The same revisions for the configuration.
+    configuration_times: (u64, u64),
+    /// Where the user has the sources of a configuration of the file, which is given with them:
+    /// kept while the configuration followed has others.
+    locations: Option<(Arc<AppFile>, Vec<SourceLocation>)>,
     /// The revision of the data after the last conversion: another one means that they changed.
     data_revision: u64,
     /// The revision of the editor last followed, or that could not be.
     tried: Option<u64>,
+    /// Out of the design mode, sources to save prevent from going back to the files: not tried
+    /// again until the data change or are written.
+    held: bool,
     /// How many values, objects and links of the reference the application does not have.
     lost: usize,
     /// When closing with the models given up: the application as it will be written, kept apart
@@ -97,8 +137,20 @@ struct Reference {
 }
 
 impl Preview {
-    /// `true` if the application follows the model of the file.
-    fn follows_file(&self) -> bool {
+    /// `true` if the application `app` follows the model and the configuration of the files. A
+    /// configuration that could not be checked was not followed either.
+    fn follows_files(&self, app: &AppContext) -> bool {
+        self.follows_model()
+            && match &self.saved_configuration {
+                ConfigurationState::Valid(saved) => app.configuration() == *saved,
+                ConfigurationState::Refused => false,
+                ConfigurationState::Unchecked => true,
+            }
+    }
+
+    /// `true` if the application follows the model of the file, whatever its configuration: the
+    /// files of the data only depend on the model.
+    fn follows_model(&self) -> bool {
         match (&self.files, &self.saved) {
             // Nothing followed nor saved since the file was opened with errors.
             (None, None) => true,
@@ -112,6 +164,14 @@ impl Preview {
     fn advance(&mut self) {
         self.reference = None;
         self.lost = 0;
+    }
+
+    /// The sources that held the preview back changed, or were written: it may be followed.
+    fn release_sources(&mut self, stale: Option<&Stale>) {
+        self.held = false;
+        if matches!(stale, Some(Stale::Sources(_))) {
+            self.tried = None;
+        }
     }
 
     /// Finds by their names the objects of `model` that declare the elements of the application
@@ -129,19 +189,91 @@ impl Preview {
         }
     }
 
-    /// The application `app` converted to `model`, from the reference: nothing changes.
+    /// The application `app` converted to `model` and `configuration`, from the reference:
+    /// nothing changes.
     fn converted_to(
         &self,
         app: &AppContext,
         model: &EditedModel,
-    ) -> Result<Rebuilt, Vec<ConfigError>> {
+        configuration: &Configuration,
+    ) -> Result<Rebuilt, RebuildError> {
         let (from, elements) = match &self.reference {
             Some(reference) => (&reference.context, &reference.elements),
             None => (app, &self.elements),
         };
         let map = ElementMap::new((from.model(), elements), (&model.model, &model.elements));
         // Above the revision of the application: whoever remembers one sees a new document.
-        from.rebuild(&model.model, &map, app.document().revision() + 1)
+        let revision = app.document().revision() + 1;
+        let locations = match &self.locations_of_file(app) {
+            Some((file, locations)) => (configuration.file.sources.iter())
+                .filter_map(|source| location_in(source, file, locations))
+                .collect(),
+            None => Vec::new(),
+        };
+        from.rebuild(configuration, &locations, &model.model, &map, revision)
+    }
+
+    /// Where the user has the sources of the configuration of the file: as in `app` for those
+    /// that it follows, as remembered for the others.
+    fn locations_of_file(&self, app: &AppContext) -> Option<(Arc<AppFile>, Vec<SourceLocation>)> {
+        let ConfigurationState::Valid(saved) = &self.saved_configuration else {
+            return self.locations.clone();
+        };
+        let (followed, current) = (app.configuration().file, chosen_locations(app));
+        let locations = (saved.file.sources.iter())
+            .filter_map(|source| {
+                if same_source(source, &followed).is_some() {
+                    return location_in(source, &followed, &current);
+                }
+                let (file, locations) = self.locations.as_ref()?;
+                location_in(source, file, locations)
+            })
+            .collect();
+        Some((Arc::clone(&saved.file), locations))
+    }
+
+    /// The application `app` converted to `model` alone: its sources to save cannot change yet.
+    /// With its own configuration, else, if `model` no longer fits it, with `wanted` and the
+    /// sources of `app`. `None` if neither fits.
+    fn converted_keeping_sources(
+        &self,
+        app: &AppContext,
+        model: &EditedModel,
+        wanted: &Configuration,
+    ) -> Option<Rebuilt> {
+        let followed = app.configuration();
+        let mut file = AppFile::clone(&wanted.file);
+        file.sources.clone_from(&followed.file.sources);
+        let mixed = Configuration {
+            file: Arc::new(file),
+            icons: Arc::clone(&wanted.icons),
+        };
+        let mut candidates = [followed, mixed].into_iter();
+        candidates.find_map(|candidate| self.converted_to(app, model, &candidate).ok())
+    }
+
+    /// The configuration of the file; that of `app` when it is not known.
+    fn configuration_of_file(&self, app: &AppContext) -> Configuration {
+        match &self.saved_configuration {
+            ConfigurationState::Valid(saved) => saved.clone(),
+            _ => app.configuration(),
+        }
+    }
+
+    /// Takes note of the configuration of the file, from the application of design `editor`: when
+    /// it was just read or written, or when it can at last be checked and was not modified.
+    fn sync_configuration(&mut self, app: &AppContext, editor: &OpenedApp) {
+        let times = source_times(&editor.context, DESIGN_APP_SOURCE);
+        let current = editor.validation.configuration();
+        let known = matches!(self.saved_configuration, ConfigurationState::Valid(_));
+        let checked_at_last = !known
+            && matches!(current, ConfigurationState::Valid(_))
+            && !editor.is_source_modified(DESIGN_APP_SOURCE);
+        if times != self.configuration_times || checked_at_last {
+            self.locations = self.locations_of_file(app);
+            self.saved_configuration = current.clone();
+            self.configuration_times = times;
+        }
     }
 
     /// The models were read again from their files, as `read` (`None` with errors): the objects
@@ -176,32 +308,76 @@ fn same_files(a: &ModelFiles, b: &ModelFiles) -> bool {
     Arc::ptr_eq(a, b) || a == b
 }
 
-/// The index of the source of the editor that holds the model edited.
-fn model_source(editor: &OpenedApp) -> Option<usize> {
-    let mut sources = editor.context.sources().iter();
-    sources.position(|source| source.id == DESIGN_MODEL_SOURCE)
+/// The source of `file` that reads the same file into the same branch as `source`: that of the
+/// same identifier first, since it may only have been renamed.
+fn same_source<'a>(source: &SourceDef, file: &'a AppFile) -> Option<&'a FileSourceDef> {
+    let source = source.as_file()?;
+    let same = |other: &&FileSourceDef| {
+        (
+            &source.file,
+            source.format,
+            &source.target,
+            source.read_only,
+        ) == (&other.file, other.format, &other.target, other.read_only)
+    };
+    let candidates = || {
+        file.sources
+            .iter()
+            .filter_map(SourceDef::as_file)
+            .filter(same)
+    };
+    (candidates().find(|other| other.id == source.id)).or_else(|| candidates().next())
+}
+
+/// The location of `source` in `locations`, those of the sources of `file`.
+fn location_in(
+    source: &SourceDef,
+    file: &AppFile,
+    locations: &[SourceLocation],
+) -> Option<SourceLocation> {
+    let same = same_source(source, file)?;
+    let location = locations.iter().find(|l| l.source == same.id)?;
+    Some(SourceLocation {
+        source: source.id().to_owned(),
+        file: location.file.clone(),
+    })
 }
 
 impl OpenedApp {
     /// `true` if the model edited has unsaved changes; the configuration does not count.
     pub(crate) fn is_model_modified(&self) -> bool {
-        model_source(self).is_some_and(|index| self.modified[index])
+        self.is_source_modified(DESIGN_MODEL_SOURCE)
+    }
+
+    /// `true` if the source `id` has unsaved changes.
+    fn is_source_modified(&self, id: &str) -> bool {
+        (self.context.sources().iter().zip(&self.modified))
+            .any(|(source, &modified)| modified && source.id == id)
+    }
+
+    /// The application apart from its context, once its views are to be built again.
+    fn into_former(self) -> (AppContext, Former) {
+        let former = Former {
+            wanted: self.wanted,
+            language: self.language,
+            icons: self.icons,
+            layout: self.layout,
+            declared: self.declared,
+            chooser_openings: self.chooser_openings,
+        };
+        (self.context, former)
     }
 }
 
-/// The revisions of the editor when its model was last read, and last written. 0 if it could not
-/// be read.
-fn model_times(editor: &OpenedApp) -> (u64, u64) {
-    model_source(editor)
-        .map(|index| &editor.context.sources()[index])
-        .map_or((0, 0), |source| match source.status {
-            SourceStatus::Loaded {
-                integrated_at,
-                saved_at,
-                ..
-            } => (integrated_at, saved_at),
-            SourceStatus::Failed(_) => (0, 0),
-        })
+/// What the views built again take from the former ones.
+struct Former {
+    wanted: Initial,
+    /// The current language.
+    language: String,
+    icons: Arc<[LoadedIcon]>,
+    layout: WindowLayout,
+    declared: SessionFile,
+    chooser_openings: u64,
 }
 
 impl AppState {
@@ -232,14 +408,18 @@ impl AppState {
             return;
         };
         let read = editor.validation.edited_model().ok().cloned();
-        let (read_at, saved_at) = model_times(editor);
+        let model_times = source_times(&editor.context, DESIGN_MODEL_SOURCE);
+        let saved_configuration = editor.validation.configuration().clone();
+        let configuration_times = source_times(&editor.context, DESIGN_APP_SOURCE);
         let preview = match self.preview.take() {
             Some(mut preview) => {
                 preview.read_again(read);
                 preview.tried = None;
                 Preview {
-                    read_at,
-                    saved_at,
+                    saved_configuration,
+                    model_times,
+                    configuration_times,
+                    held: false,
                     ..*preview
                 }
             }
@@ -256,10 +436,13 @@ impl AppState {
                         .map(|read| Arc::clone(&read.files))
                 }),
                 saved: read,
-                read_at,
-                saved_at,
+                saved_configuration,
+                model_times,
+                configuration_times,
+                locations: None,
                 data_revision: app.context.document().revision(),
                 tried: None,
+                held: false,
                 lost: 0,
                 trial: None,
             },
@@ -278,15 +461,17 @@ impl AppState {
         if preview.data_revision != revision {
             preview.data_revision = revision;
             preview.advance();
+            preview.release_sources(self.stale.as_deref());
         }
         if let Some(editor) = editor {
-            let (read_at, saved_at) = model_times(editor);
-            if read_at != preview.read_at {
+            let times = source_times(&editor.context, DESIGN_MODEL_SOURCE);
+            if times.0 != preview.model_times.0 {
                 preview.read_again(editor.validation.edited_model().ok().cloned());
-            } else if saved_at != preview.saved_at {
+            } else if times.1 != preview.model_times.1 {
                 preview.saved = editor.validation.edited_model().ok().cloned();
             }
-            (preview.read_at, preview.saved_at) = (read_at, saved_at);
+            preview.model_times = times;
+            preview.sync_configuration(&app.context, editor);
         }
     }
 
@@ -294,22 +479,27 @@ impl AppState {
     pub(crate) fn data_written(&mut self) {
         if let Some(preview) = &mut self.preview {
             preview.advance();
+            preview.release_sources(self.stale.as_deref());
         }
     }
 
     /// `true` while a rebuild would take something from the user in the main window.
     fn preview_waits(&self) -> bool {
-        self.dialog_shown()
-            || self.app.as_ref().is_some_and(|app| {
-                let store = app.context.document().store();
-                app.layout.views().into_iter().any(|view| {
-                    matches!(&view.content, ViewContent::Form(form) if form.read(store).modified())
-                })
-            })
+        self.dialog_shown() || self.form_modified()
     }
 
-    /// Makes the application follow the models edited, or, out of the design mode, the model of
-    /// the file, if it does not yet and if nothing prevents it: at the end of each intent.
+    /// `true` if a form of the main window has changes to apply.
+    fn form_modified(&self) -> bool {
+        self.app.as_ref().is_some_and(|app| {
+            let store = app.context.document().store();
+            app.layout.views().into_iter().any(|view| {
+                matches!(&view.content, ViewContent::Form(form) if form.read(store).modified())
+            })
+        })
+    }
+
+    /// Makes the application follow what is edited, or, out of the design mode, the files, if
+    /// it does not yet and if nothing prevents it: at the end of each intent.
     pub(crate) fn refresh_preview(&mut self) {
         self.sync_preview();
         if self.preview.is_some() && !self.quit_requested {
@@ -331,40 +521,119 @@ impl AppState {
         }
     }
 
-    /// In design mode: follows the models of the editor, once per revision of its document.
+    /// In design mode: follows the models and the configuration of the editor, once per revision
+    /// of its document.
     fn follow_editor(&mut self) {
-        let (Some(editor), Some(preview)) = (self.editor(), &self.preview) else {
+        let (Some(app), Some(editor), Some(preview)) = (&self.app, self.editor(), &self.preview)
+        else {
             return;
         };
         let revision = editor.context.document().revision();
         if preview.tried == Some(revision) || self.preview_waits() {
             return;
         }
-        let target = editor.validation.edited_model().cloned();
-        let stale = match target {
-            Ok(model) => self.follow(&model).err().map(Stale::App),
-            Err(errors) => Some(Stale::Model(errors)),
-        };
+        let store = editor.context.document().store();
+        let model = (editor.validation.edited_model().cloned()).map_err(Stale::Model);
+        let target = model.and_then(|model| match editor.validation.configuration() {
+            ConfigurationState::Valid(configuration) => Ok((model, configuration.clone())),
+            // An application of design without configuration: that of the application stays.
+            ConfigurationState::Unchecked => Ok((model, app.context.configuration())),
+            ConfigurationState::Refused => {
+                Err(Stale::App(editor.validation.configuration_errors(store)))
+            }
+        });
+        let followed = target.and_then(|(model, configuration)| {
+            self.follow(&model, &configuration).map_err(Stale::from)
+        });
+        let stale = followed.err();
         if let Some(preview) = &mut self.preview {
             preview.tried = Some(revision);
         }
         self.set_stale(stale.map(Arc::new));
     }
 
-    /// Out of the design mode: goes back to the model of the file, and ends the preview.
+    /// Out of the design mode: goes back to the files, and ends the preview. While a source has
+    /// changes that would be lost, the preview goes on and says it: the application goes back
+    /// once the data are saved.
     fn follow_file(&mut self) {
-        let saved = self.preview.as_ref().and_then(|p| p.saved.clone());
-        let followed =
-            !self.data_behind_model() || saved.is_some_and(|model| self.follow(&model).is_ok());
+        let (Some(app), Some(preview)) = (&self.app, &self.preview) else {
+            return;
+        };
+        if preview.held {
+            return;
+        }
+        let mut followed = preview.follows_files(&app.context);
+        if !followed && !matches!(preview.saved_configuration, ConfigurationState::Refused) {
+            let configuration = preview.configuration_of_file(&app.context);
+            if let Some(model) = preview.saved.clone() {
+                match self.follow(&model, &configuration) {
+                    Ok(()) => followed = true,
+                    Err(RebuildError::ModifiedSources(names)) => {
+                        self.set_stale(Some(Arc::new(Stale::Sources(names))));
+                        if let Some(preview) = &mut self.preview {
+                            preview.held = true;
+                        }
+                        return;
+                    }
+                    Err(RebuildError::Config(_)) => {}
+                }
+            }
+        }
         self.end_preview(!followed);
     }
 
-    /// Makes the application follow `model`; the errors of `app.json` if it does not fit it,
-    /// the application unchanged.
-    fn follow(&mut self, model: &EditedModel) -> Result<(), Vec<ConfigError>> {
-        let (Some(app), Some(preview)) = (&self.app, &mut self.preview) else {
+    /// While sources to save hold the preview back, makes the application follow the model alone
+    /// (the one edited, or, out of the design mode, that of the file) with the sources it has:
+    /// their files are written in the form of that model. Nothing if a form has changes to
+    /// apply, or if no configuration fits.
+    pub(crate) fn follow_model_alone(&mut self) {
+        self.sync_preview();
+        let (Some(app), Some(preview)) = (&self.app, &self.preview) else {
+            return;
+        };
+        let held = matches!(self.stale.as_deref(), Some(Stale::Sources(_)));
+        if !held || self.form_modified() {
+            return;
+        }
+        let (model, configuration) = match self.editor() {
+            Some(editor) if preview.tried == Some(editor.context.document().revision()) => (
+                editor.validation.edited_model().ok(),
+                editor.validation.configuration(),
+            ),
+            Some(_) => return,
+            None => (preview.saved.as_ref(), &preview.saved_configuration),
+        };
+        let (Some(model), ConfigurationState::Valid(wanted)) = (model, configuration) else {
+            return;
+        };
+        if (preview.files.as_ref()).is_some_and(|files| same_files(files, &model.files)) {
+            return;
+        }
+        let model = model.clone();
+        if let Some(rebuilt) = preview.converted_keeping_sources(&app.context, &model, wanted) {
+            self.install(rebuilt, &model);
+        }
+    }
+
+    /// `true` if the application follows the model edited, even if the preview is held back by
+    /// the configuration alone.
+    fn follows_edited_model(&self) -> bool {
+        let followed = self.preview.as_ref().and_then(|p| p.files.as_ref());
+        let edited = (self.editor()).and_then(|editor| editor.validation.edited_model().ok());
+        (edited.zip(followed)).is_some_and(|(edited, followed)| same_files(&edited.files, followed))
+    }
+
+    /// Makes the application follow `model` and `configuration`; after an error, the
+    /// application is unchanged.
+    fn follow(
+        &mut self,
+        model: &EditedModel,
+        configuration: &Configuration,
+    ) -> Result<(), RebuildError> {
+        let (Some(app), Some(preview)) = (&mut self.app, &mut self.preview) else {
             return Ok(());
         };
+        preview.locations = preview.locations_of_file(&app.context);
         if (preview.files.as_ref()).is_some_and(|files| same_files(files, &model.files)) {
             // A change undone. The same elements, but maybe declared by other objects. Their
             // identifiers may differ in the two models: only the names tell them.
@@ -372,56 +641,142 @@ impl AppState {
                 app.context.model(),
                 (&model.model, &model.elements),
             ));
-            return Ok(());
+            if app.context.configuration() == *configuration {
+                return Ok(());
+            }
+            let kept = (app.context.reconfigure(configuration)).map_err(RebuildError::Config)?;
+            if kept {
+                let user = self.session();
+                if let Some(app) = self.app.take() {
+                    let (context, former) = app.into_former();
+                    self.show_again(context, &former, user, &Some);
+                    self.after_rebuild();
+                }
+                return Ok(());
+            }
         }
         preview.name_elements(&app.context, model);
-        let rebuilt = preview.converted_to(&app.context, model)?;
+        let rebuilt = preview.converted_to(&app.context, model, configuration)?;
         self.install(rebuilt, model);
         Ok(())
     }
 
-    /// Replaces the application by `rebuilt`, which follows `model`: its views are built as at
-    /// the opening, then take the state of the former ones. Its former context becomes the
-    /// reference, if it was it.
+    /// Opens the application of `context` in place of the one whose views were `former`, taken
+    /// away: its views are built as at the opening, then take the settings `user` that the
+    /// configuration did not change, and the state of the former views, by the `image` of their
+    /// objects.
+    fn show_again(
+        &mut self,
+        context: AppContext,
+        former: &Former,
+        user: Option<SessionFile>,
+        image: &dyn Fn(ObjectId) -> Option<ObjectId>,
+    ) {
+        self.generation += 1;
+        if *context.icons() != *former.icons {
+            self.icons_generation += 1;
+        }
+        let languages = &context.app().languages;
+        let mut initial = former.wanted.clone();
+        if !languages.contains(&initial.language) {
+            initial = language::initial(languages, None, &[]);
+        }
+        let language = initial.language.clone();
+        let mut app = OpenedApp::new(context, initial, &self.catalog);
+        // The interface compares the number of the last opening to the one it remembers.
+        app.chooser_openings = former.chooser_openings;
+        // Even if the configuration does not have it: it may come back.
+        app.wanted = former.wanted.clone();
+        let settings = user.map(|user| {
+            let window = user.window.clone();
+            let settings = session::merge(user, &former.declared, &app.declared);
+            (window, settings)
+        });
+        self.app = Some(app);
+        if let Some((window, settings)) = settings {
+            self.restore_views(&settings);
+            if settings.window != window
+                && let Some((width, height)) =
+                    (settings.window).and_then(|window| Some((window.width?, window.height?)))
+            {
+                self.reported_size = Some((width, height));
+                let number = self.window_resize.map_or(0, |resize| resize.number) + 1;
+                self.window_resize = Some(WindowResize {
+                    number,
+                    width,
+                    height,
+                });
+            }
+        }
+        if let Some(app) = &mut self.app {
+            let store = app.context.document().store();
+            carry_views(&mut app.layout, &former.layout, store, image);
+            for view in app.layout.views_mut() {
+                if let ViewContent::Table(table) = &mut view.content {
+                    table.set_generation(self.generation);
+                }
+            }
+        }
+        if language != former.language {
+            self.text_language = TextLanguage::of(&language);
+            self.design_follows_language(&language);
+        }
+    }
+
+    /// Brings up to date what depends on the application, just built again.
+    fn after_rebuild(&mut self) {
+        self.refresh_texts();
+        // The indexes of the tables and the rows of the trees, then the forms.
+        self.prepare();
+        self.refresh_modified();
+        self.refresh_title();
+    }
+
+    /// Replaces the application by `rebuilt`, which follows `model`. Its former context becomes
+    /// the reference, if it was it; but the new one is the reference if its sources changed,
+    /// unless it lacks something of the former.
     fn install(&mut self, rebuilt: Rebuilt, model: &EditedModel) {
         let Rebuilt {
             context,
             objects,
             lost,
+            sources_changed,
         } = rebuilt;
-        let session = self.session();
+        let user = self.session();
         let (Some(old), Some(mut preview)) = (self.app.take(), self.preview.take()) else {
             return;
         };
-        let initial = Initial {
-            language: old.language,
-            chosen: old.chosen_language.is_some(),
+        let (old, former) = old.into_former();
+        // A file that fails now, and did not: said as at the opening.
+        let failures = |context: &AppContext| -> Vec<std::path::PathBuf> {
+            (context.sources().iter())
+                .filter(|source| matches!(source.status, SourceStatus::Failed(_)))
+                .filter_map(|source| source.location.clone())
+                .collect()
         };
+        let known = failures(&old);
+        let failed = failures(&context).iter().any(|file| !known.contains(file));
         preview.data_revision = context.document().revision();
         preview.lost = lost;
-        self.app = Some(OpenedApp::new(context, initial, &self.catalog));
-        if let Some(session) = &session {
-            self.restore_views(session);
-        }
 
         // From an object of the former application to the new one.
         let between =
             (preview.reference.as_ref()).map(|reference| reference.objects.to_other(&objects));
         let image = |obj| between.as_ref().unwrap_or(&objects).get(obj);
-        if let Some(app) = &mut self.app {
-            carry_views(&mut app.layout, &old.layout, &image);
-            // The interface compares the number of the last opening to the one it remembers.
-            app.chooser_openings = old.chooser_openings;
-        }
+        self.show_again(context, &former, user, &image);
         match &mut preview.reference {
+            _ if sources_changed && lost == 0 => {
+                preview.reference = None;
+                drop(old);
+            }
             Some(reference) => {
                 reference.objects = objects;
                 // A whole document: freed before the views are prepared.
-                drop(old.context);
+                drop(old);
             }
             None => {
                 preview.reference = Some(Reference {
-                    context: old.context,
+                    context: old,
                     elements: preview.elements,
                     objects,
                 });
@@ -430,14 +785,13 @@ impl AppState {
         preview.elements = Arc::clone(&model.elements);
         preview.files = Some(Arc::clone(&model.files));
         self.preview = Some(preview);
-        self.refresh_texts();
-        // The indexes of the tables and the rows of the trees, then the forms.
-        self.prepare();
-        self.refresh_modified();
-        self.refresh_title();
+        self.after_rebuild();
+        if failed && self.dialog.is_none() {
+            self.dialog = Some(DialogKind::SourcesFailed);
+        }
     }
 
-    /// The design mode is left, and the application follows the model of the file, or cannot
+    /// The design mode is left, and the application follows the files, or cannot
     /// (`left_behind`): what it follows is kept, to be compared at the next design mode.
     fn end_preview(&mut self, left_behind: bool) {
         if let Some(preview) = self.preview.take() {
@@ -469,7 +823,10 @@ impl AppState {
                 vec![catalog.text(language, &Message::PreviewModelErrors { count })]
             }
             Some(Stale::App(errors)) => (errors.iter())
-                .map(|error| catalog.user_text(language, &error.user_message()))
+                .map(|error| catalog.user_text(language, error))
+                .collect(),
+            Some(Stale::Sources(names)) => (names.iter())
+                .map(|source| catalog.text(language, &Message::PreviewSourceModified { source }))
                 .collect(),
         };
     }
@@ -488,18 +845,23 @@ impl AppState {
     /// Holds the writing `step` of the data, by a dialog, while they follow a model that its file
     /// does not have: `true` if it waits for the answer, or cannot be done.
     pub(crate) fn save_waits(&mut self, step: SaveStep) -> bool {
-        self.sync_preview();
+        self.follow_model_alone();
         let Some(preview) = &self.preview else {
             return false;
         };
-        if preview.follows_file() {
+        if preview.follows_model() {
             return false;
         }
         let revision = (self.editor()).map(|editor| editor.context.document().revision());
+        if revision.is_none() && !self.form_modified() {
+            // Out of the design mode, sources to save that no model of the file fits: saved as
+            // they are, rather than never.
+            return false;
+        }
         let kind = if revision.is_none() || preview.tried != revision {
             // The rebuild waits for the form: the data will follow another model after it.
             DialogKind::FormFirst
-        } else if self.stale.is_some() {
+        } else if self.stale.is_some() && !self.follows_edited_model() {
             DialogKind::ModelToFix
         } else {
             DialogKind::SaveModelWithData
@@ -511,14 +873,15 @@ impl AppState {
 
     /// `true` if the files of the data would not follow the model that the window of design is
     /// about to write: it asks whether to write them too. Not while the preview does not follow
-    /// the models, which the status bar already says.
+    /// the models, which the status bar already says; but held back by the configuration alone,
+    /// it does.
     pub(crate) fn model_leaves_data(&self) -> bool {
         let (Some(app), Some(preview), Some(editor)) = (&self.app, &self.preview, self.editor())
         else {
             return false;
         };
         editor.is_model_modified()
-            && self.stale.is_none()
+            && (self.stale.is_none() || self.follows_edited_model())
             && !self.dialog_shown()
             && preview.tried == Some(editor.context.document().revision())
             && (0..app.modified.len()).any(|index| app.context.is_source_rewritten(index))
@@ -550,7 +913,31 @@ impl AppState {
     /// `true` while the application does not follow the model of the file: the files of the data
     /// may not either, which only a conversion tells.
     pub(crate) fn data_behind_model(&self) -> bool {
-        (self.preview.as_ref()).is_some_and(|preview| !preview.follows_file())
+        (self.preview.as_ref()).is_some_and(|preview| !preview.follows_model())
+    }
+
+    /// The session state to write when the window closes: `state`, that of the application, as
+    /// it would be with the configuration of the file, if the one followed was given up.
+    pub(crate) fn with_saved_declarations(&self, mut state: SessionFile) -> SessionFile {
+        let (Some(app), Some(preview)) = (&self.app, &self.preview) else {
+            return state;
+        };
+        let configuration = preview.configuration_of_file(&app.context);
+        if configuration == app.context.configuration() {
+            return state;
+        }
+        if let Some((_, locations)) = preview.locations_of_file(&app.context) {
+            state.sources = source_sessions(locations);
+        }
+        let model = (preview.saved.as_ref()).map_or(app.context.model(), |saved| &saved.model);
+        let Ok(checked) = configuration.file.check(model) else {
+            return state;
+        };
+        let mut lookup = LabelLookup::new(&checked.labels, model, &app.language);
+        let labels = problems::labels(&self.catalog, self.text_language, &app.language);
+        let layout = WindowLayout::build(&checked, model, &mut lookup, &labels);
+        let saved = declared_state(&checked, model, &layout);
+        session::merge(state, &app.declared, &saved)
     }
 
     /// When the window is asked to close: `true` if the data have unsaved changes, those that
@@ -561,10 +948,17 @@ impl AppState {
         // Even if no source is modified: the conversion to a model already written may wait for a
         // form.
         let trial = match (&self.app, &self.preview) {
-            (Some(app), Some(preview)) if !preview.follows_file() => (preview.saved.as_ref())
+            (Some(app), Some(preview)) if !preview.follows_model() => (preview.saved.as_ref())
                 .and_then(|model| {
-                    let rebuilt = preview.converted_to(&app.context, model).ok()?;
-                    Some((rebuilt, model.clone()))
+                    let wanted = preview.configuration_of_file(&app.context);
+                    let rebuilt = match preview.converted_to(&app.context, model, &wanted) {
+                        // The sources of the configuration given up, written before the closing.
+                        Err(RebuildError::ModifiedSources(_)) => {
+                            preview.converted_keeping_sources(&app.context, model, &wanted)
+                        }
+                        result => result.ok(),
+                    };
+                    Some((rebuilt?, model.clone()))
                 }),
             _ => None,
         };
@@ -608,6 +1002,7 @@ impl AppState {
 fn carry_views(
     layout: &mut WindowLayout,
     old: &WindowLayout,
+    store: &Store,
     image: &dyn Fn(ObjectId) -> Option<ObjectId>,
 ) {
     for view in layout.views_mut() {
@@ -617,8 +1012,8 @@ fn carry_views(
         match (&mut view.content, &old.content) {
             (ViewContent::Table(table), ViewContent::Table(old)) => table.carry(old, image),
             (ViewContent::Tree(tree), ViewContent::Tree(old)) => tree.carry(old, image),
-            (ViewContent::Form(form), ViewContent::Form(old)) => form.carry(old, image),
-            // The same `app.json`: the same widgets.
+            (ViewContent::Form(form), ViewContent::Form(old)) => form.carry(old, store, image),
+            // Another widget under the same identifier: another view.
             _ => {}
         }
     }

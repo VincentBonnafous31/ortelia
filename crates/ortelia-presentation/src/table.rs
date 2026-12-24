@@ -139,6 +139,8 @@ pub struct TableView {
     /// Incremented at each move of a column: tells the interface that the columns changed
     /// places (egui keeps the widths by position).
     layout: u64,
+    /// See [`crate::AppState::generation`].
+    generation: u64,
 
     /// The objects selected, shown or hidden by the filter, the anchor and the current row.
     selection: RowSelection,
@@ -220,6 +222,7 @@ impl TableView {
             sort,
             filter: String::new(),
             layout: 0,
+            generation: 0,
             selection: RowSelection::default(),
             toolbar: view.toolbar.clone(),
             context_menu: view.context_menu.clone(),
@@ -508,14 +511,18 @@ impl TableView {
         self.selection.remap(image);
     }
 
-    /// Takes the selection of `old`, the same table before the model of the application changed,
-    /// by the `image` of its objects; the columns may differ, which the interface is told.
+    /// Takes the selection of `old`, the same table before the model or the configuration of the
+    /// application changed, by the `image` of its objects.
     pub(crate) fn carry(&mut self, old: &TableView, image: &dyn Fn(ObjectId) -> Option<ObjectId>) {
         // The problems are those of another model: none of them stays selected.
         if self.document == TableDocument::App {
             self.selection = old.selection.carried(image);
         }
-        self.layout = old.layout + 1;
+    }
+
+    /// The generation of the application that the table was built for: part of its layout.
+    pub(crate) fn set_generation(&mut self, generation: u64) {
+        self.generation = generation;
     }
 
     /// The table, as the user interface reads it.
@@ -886,9 +893,10 @@ impl<'a> TableRef<'a> {
         &self.table.filter
     }
 
-    /// The number of the layout: changes when columns change places.
-    pub fn layout(&self) -> u64 {
-        self.table.layout
+    /// The layout, to be compared: changes when columns change places, and when the design mode
+    /// builds the table again.
+    pub fn layout(&self) -> (u64, u64) {
+        (self.table.generation, self.table.layout)
     }
 
     /// `true` if the object of the row `row` (shown) is selected: the row is highlighted.

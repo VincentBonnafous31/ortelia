@@ -113,7 +113,7 @@ fn draw_table(
     // it starts again from the widths of the presentation, which followed their columns.
     let layout_key = id.with("layout");
     let layout_changed = ui
-        .data(|d| d.get_temp::<u64>(layout_key))
+        .data(|d| d.get_temp::<(u64, u64)>(layout_key))
         .is_some_and(|seen| seen != table.layout());
     ui.data_mut(|d| d.insert_temp(layout_key, table.layout()));
 

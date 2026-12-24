@@ -20,11 +20,14 @@ pub(crate) fn persons_file(dir: &TempDir) -> PathBuf {
     dir.path().join("personnes.json")
 }
 
-/// The attribute `name` of `Personne`.
+/// The attribute `name` of `Personne`, or of `Individu`, which it is renamed in design mode.
 fn attr(state: &AppState, name: &str) -> AttrId {
     let model = state.app.as_ref().expect("app").context.document().model();
-    let personne = model.class_id("Personne").expect("Personne");
-    model.class(personne).attribute(name).expect(name)
+    let personne = (model.class_id("Personne")).or_else(|| model.class_id("Individu"));
+    model
+        .class(personne.expect("Personne"))
+        .attribute(name)
+        .expect(name)
 }
 
 fn form_intent(state: &mut AppState, intent: FormIntent) {

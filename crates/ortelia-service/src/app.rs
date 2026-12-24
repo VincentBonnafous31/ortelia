@@ -29,8 +29,8 @@ use ortelia_model::store::{LinkRef, ObjectId, Position, Store};
 use tracing::{info, warn};
 
 pub use model_imports::{ImportedEntry, ModelImportsState};
-pub use rebuild::Rebuilt;
 use rebuild::SourceHistory;
+pub use rebuild::{Configuration, RebuildError, Rebuilt};
 
 use crate::builtin;
 use crate::fs::write_atomically;

@@ -176,11 +176,15 @@ pub enum Message<'a> {
     PreviewModelErrors {
         count: usize,
     },
+    /// The reason when a source modified would be read again or removed.
+    PreviewSourceModified {
+        source: &'a str,
+    },
     /// The status bar: `3 valeurs absentes de l'aperçu`.
     PreviewLost {
         count: usize,
     },
-    /// The warning of an application that cannot follow the model saved.
+    /// The warning of an application that cannot follow the files saved.
     PreviewLeftBehind,
     /// The dialog of a model about to be written whose data would not follow.
     SaveModel,
@@ -358,6 +362,7 @@ impl Message<'_> {
             Message::SaveSourceFirstText { .. } => "dialog-save-source-first-text",
             Message::SourceOpenFailed => "dialog-source-open-failed",
             Message::PreviewModelErrors { .. } => "preview-model-errors",
+            Message::PreviewSourceModified { .. } => "preview-source-modified",
             Message::PreviewLost { .. } => "preview-lost",
             Message::PreviewStale => "preview-stale",
             Message::PreviewLeftBehind => "warning-preview-left-behind",
@@ -498,7 +503,7 @@ impl Message<'_> {
                 args.set("source", source);
                 args.set("count", count);
             }
-            Message::SaveSourceFirstText { source } => {
+            Message::SaveSourceFirstText { source } | Message::PreviewSourceModified { source } => {
                 args.set("source", source);
             }
             Message::SourceFileMissing { file, source } => {

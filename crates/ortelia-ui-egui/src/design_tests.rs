@@ -4,7 +4,7 @@
 use egui::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
-use ortelia_presentation::{AppState, FormIntent, FormRef, Intent, TreeIntent, ViewRef};
+use ortelia_presentation::{AppState, FormIntent, FormRef, Intent, MenuNode, TreeIntent, ViewRef};
 
 use crate::OrteliaApp;
 use crate::saving_tests::modified;
@@ -410,4 +410,153 @@ fn configuration_in_error_saved() {
     harness.get_by_label("Enregistrer quand même").click();
     harness.run();
     assert_eq!(modified(&harness), Some(false));
+}
+
+/// Changes the `app.json` of `dir` by `change`, then reads it again by « Recharger la
+/// configuration » of the window of design: the main window follows.
+fn configuration_changed(
+    dir: &tempfile::TempDir,
+    harness: &mut Harness<'static, OrteliaApp>,
+    change: impl FnOnce(&mut serde_json::Value),
+) {
+    let path = dir.path().join("app.json");
+    let text = std::fs::read_to_string(&path).expect("read");
+    let mut json = serde_json::from_str(&text).expect("JSON");
+    change(&mut json);
+    std::fs::write(&path, json.to_string()).expect("write");
+    let intent = {
+        let design = harness.state().state.design().expect("design mode");
+        let bar = design.menu_bar().expect("menu bar");
+        let entries = bar.iter().find_map(|node| match node {
+            MenuNode::Menu { label, entries, .. } if *label == "Fichier" => Some(entries),
+            _ => None,
+        });
+        let mut entries = entries.expect("the menu").iter();
+        let intent = entries.find_map(|node| match node {
+            MenuNode::Item { label, intent, .. } if *label == "Recharger la configuration" => {
+                Some(intent.clone())
+            }
+            _ => None,
+        });
+        intent.expect("the entry")
+    };
+    let app = harness.state_mut();
+    app.state.dispatch(Intent::Design(Box::new(intent)));
+    assert_eq!(app.state.preview_stale(), None);
+}
+
+/// The left top corners of the form and of the table: their first field and their filter.
+fn places(harness: &Harness<'static, OrteliaApp>) -> (egui::Pos2, egui::Pos2) {
+    // The views of the main window are drawn first.
+    let form = harness.query_all_by_role(Role::Form).next().expect("form");
+    let field = form.get_by_role_and_label(Role::TextInput, "Nom").rect();
+    let mut buttons = harness.query_all_by_label_contains("Ajouter une personne");
+    (field.min, buttons.next().expect("toolbar").rect().min)
+}
+
+/// Scenario "Direction d'un split" (`configuration-preview`).
+#[test]
+fn direction_of_a_split_changed() {
+    let _lock = lock_app_tests();
+    let (dir, mut harness) = in_design(Harness::builder().with_size([1200.0, 800.0]));
+    let (form, table) = places(&harness);
+    assert!(form.x > table.x + 100.0 && form.y < 200.0, "{form} {table}");
+    configuration_changed(&dir, &mut harness, |json| {
+        json["window"]["content"]["children"][1]["direction"] = "vertical".into();
+    });
+    harness.run();
+    let (form, table) = places(&harness);
+    assert!(
+        form.x < table.x + 200.0 && form.y > table.y + 200.0,
+        "{form} {table}"
+    );
+}
+
+/// Scenario "Parts d'un split" (`configuration-preview`): the tiles take the shares declared,
+/// and do not give the former ones back to the presentation.
+#[test]
+fn shares_of_a_split_changed() {
+    let _lock = lock_app_tests();
+    let (dir, mut harness) = in_design(Harness::builder().with_size([1200.0, 800.0]));
+    let before = places(&harness).0;
+    configuration_changed(&dir, &mut harness, |json| {
+        let children = &mut json["window"]["content"]["children"][1]["children"];
+        children[0]["weight"] = 35.into();
+        children[1]["weight"] = 65.into();
+    });
+    harness.run();
+    harness.run();
+    let after = places(&harness).0;
+    assert!(after.x < before.x - 200.0, "{before} {after}");
+    let session = harness.state().state.session().expect("session");
+    let split = session.containers.iter().find(|c| c.id == "principal");
+    let weights = &split
+        .expect("split")
+        .split
+        .as_ref()
+        .expect("shares")
+        .weights;
+    assert!((weights[0] - 0.35).abs() < 0.001, "{weights:?}");
+}
+
+/// Scenario "Icône changée" (`configuration-preview`): the icon drawn is that of the new file,
+/// under the same URI, and its former texture is forgotten.
+#[test]
+fn icon_changed() {
+    let _lock = lock_app_tests();
+    let (dir, mut harness) = in_design(Harness::builder().with_size([1200.0, 800.0]));
+    let index = |harness: &Harness<'static, OrteliaApp>, id: &str| {
+        let mut icons = harness.state().state.icons().iter();
+        icons.position(|icon| icon.id == id).expect("icon")
+    };
+    let (person, directory) = (index(&harness, "personne"), index(&harness, "annuaire"));
+    let texture = |harness: &Harness<'static, OrteliaApp>, index: usize| {
+        let uri = format!("bytes://ortelia/icon/{index}.svg");
+        let manager = harness.ctx.tex_manager();
+        let manager = manager.read();
+        let found: Vec<_> = (manager.allocated())
+            .filter(|(_, meta)| meta.name == uri)
+            .map(|(&id, _)| id)
+            .collect();
+        assert_eq!(found.len(), 1, "{uri}");
+        found[0]
+    };
+    let bytes = |harness: &Harness<'static, OrteliaApp>, index: usize| {
+        let uri = format!("bytes://ortelia/icon/{index}.svg");
+        match harness.ctx.try_load_bytes(&uri) {
+            Ok(egui::load::BytesPoll::Ready { bytes, .. }) => bytes.to_vec(),
+            _ => panic!("{uri} not registered"),
+        }
+    };
+    let (former, other) = (texture(&harness, person), bytes(&harness, directory));
+    assert_ne!(bytes(&harness, person), other);
+    configuration_changed(&dir, &mut harness, |json| {
+        json["icons"][person]["file"] = "icons/annuaire.svg".into();
+    });
+    harness.run();
+    assert_eq!(bytes(&harness, person), other);
+    assert_ne!(texture(&harness, person), former);
+}
+
+/// Scenario "Taille de la fenêtre" (`configuration-preview`): the size declared is asked to the
+/// window, once.
+#[test]
+fn size_of_the_window_asked_once() {
+    let _lock = lock_app_tests();
+    let (dir, mut harness) = in_design(Harness::builder().with_size([1200.0, 800.0]));
+    let asked = |harness: &Harness<'static, OrteliaApp>| -> Vec<egui::Vec2> {
+        let output = &harness.output().viewport_output[&egui::ViewportId::ROOT];
+        let sizes = output.commands.iter().filter_map(|command| match command {
+            egui::ViewportCommand::InnerSize(size) => Some(*size),
+            _ => None,
+        });
+        sizes.collect()
+    };
+    configuration_changed(&dir, &mut harness, |json| {
+        json["window"]["width"] = 1100.into();
+    });
+    harness.step();
+    assert_eq!(asked(&harness), [egui::vec2(1100.0, 700.0)]);
+    harness.step();
+    assert!(asked(&harness).is_empty());
 }

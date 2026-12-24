@@ -116,6 +116,7 @@ fn measure(path: &Path) -> Result<Vec<Step>, Vec<String>> {
     steps.push(timed_writing(&context)?);
     steps.push(timed_problems(path)?);
     steps.push(timed_preview(path, &view)?);
+    steps.push(timed_configuration(path, &view)?);
     Ok(steps)
 }
 
@@ -260,62 +261,35 @@ fn timed_problems(path: &Path) -> Result<Step, Vec<String>> {
     })
 }
 
-/// Times the rebuild of the application in design mode: the application opened again, an
-/// attribute of `Personne` made optional in the window of design, then Appliquer and the
-/// `prepare` that follows, timed. The analysis of the models, the conversion of the data, the
-/// views and the preparation of the table `view` are included. Nothing is written.
-fn timed_preview(path: &Path, view: &str) -> Result<Step, Vec<String>> {
-    let in_design = |intent| Intent::Design(Box::new(intent));
-    let missing = |what: &str| vec![format!("the window of design has no {what}")];
+/// The application opened again in design mode.
+fn in_design_mode(path: &Path) -> AppState {
     let mut state = AppState::open(path);
     state.prepare();
     state.dispatch(Intent::ToggleDesign);
     state.prepare();
-    // The class unfolded, then its first attribute selected, the row just under it.
-    let label = "Classe : Personne";
+    state
+}
+
+/// The row of the tree of the window of design whose label is `label`.
+fn design_row(state: &AppState, label: &str) -> Result<usize, Vec<String>> {
     let row = match state.design().and_then(|design| design.view("arbre")) {
         Some(ViewRef::Tree(tree)) => (0..tree.row_count()).find(|&row| tree.label(row) == label),
         _ => None,
-    }
-    .ok_or_else(|| missing(label))?;
-    state.dispatch(in_design(Intent::tree("arbre", TreeIntent::Toggle { row })));
+    };
+    row.ok_or_else(|| vec![format!("the window of design has no {label}")])
+}
+
+/// Times the rebuild of the application after a change of a model: an attribute of `Personne`
+/// made optional in the window of design. The analysis of the models, the conversion of the
+/// data, the views and the preparation of the table `view` are included.
+fn timed_preview(path: &Path, view: &str) -> Result<Step, Vec<String>> {
+    let mut state = in_design_mode(path);
+    // The class unfolded, then its first attribute, the row just under it.
+    let row = design_row(&state, "Classe : Personne")?;
+    let unfold = Intent::tree("arbre", TreeIntent::Toggle { row });
+    state.dispatch(Intent::Design(Box::new(unfold)));
     state.prepare();
-    state.dispatch(in_design(Intent::tree(
-        "arbre",
-        TreeIntent::ClickRow {
-            row: row + 1,
-            toggle: false,
-            range: false,
-        },
-    )));
-    state.prepare();
-    let bound = "Borne inférieure";
-    let intents = match state.design().and_then(|design| design.view("proprietes")) {
-        Some(ViewRef::Form(form)) => form.form().and_then(|grid| {
-            grid.cells.windows(2).find_map(|pair| match pair {
-                [FormCell::Label(shown), FormCell::Widget(field)] if shown == bound => Some([
-                    form.type_intent(field, "0".to_owned()),
-                    form.commit_intent(field),
-                    form.intent(FormIntent::Apply),
-                ]),
-                _ => None,
-            })
-        }),
-        _ => None,
-    }
-    .ok_or_else(|| missing(bound))?;
-    let [typed, committed, applied] = intents;
-    state.dispatch(in_design(typed));
-    state.dispatch(in_design(committed));
-    let before = layout(&state, view);
-    let start = Instant::now();
-    state.dispatch(in_design(applied));
-    state.prepare();
-    let time = start.elapsed();
-    // Otherwise, a step that does nothing would be measured.
-    if layout(&state, view) == before {
-        return Err(vec!["the application was not rebuilt".to_owned()]);
-    }
+    let time = timed_apply(&mut state, view, row + 1, "Borne inférieure", "0")?;
     Ok(Step {
         name: "rebuild of the preview (analysis and table included)",
         time,
@@ -323,12 +297,66 @@ fn timed_preview(path: &Path, view: &str) -> Result<Step, Vec<String>> {
     })
 }
 
-/// The number of the layout of the table view `view`, which grows when it is built again.
-fn layout(state: &AppState, view: &str) -> u64 {
-    match state.view(view) {
-        Some(ViewRef::Table(table)) => table.layout(),
-        _ => 0,
+/// Times the same after a change of the configuration alone, the height of the window: its
+/// check, the views and the preparation of the table `view` are included; the data stay.
+fn timed_configuration(path: &Path, view: &str) -> Result<Step, Vec<String>> {
+    let mut state = in_design_mode(path);
+    let row = design_row(&state, "Fenêtre")?;
+    let time = timed_apply(&mut state, view, row, "Hauteur", "650")?;
+    Ok(Step {
+        name: "preview of the configuration (check and table included)",
+        time,
+        rows: Some(rows(&state, view)),
+    })
+}
+
+/// In the window of design, selects the row `row` of the tree, then types `text` in the field
+/// `label` of its object. Times Appliquer and the `prepare` that follows, which build the
+/// application again. Nothing is written.
+fn timed_apply(
+    state: &mut AppState,
+    view: &str,
+    row: usize,
+    label: &str,
+    text: &str,
+) -> Result<Duration, Vec<String>> {
+    let in_design = |intent| Intent::Design(Box::new(intent));
+    state.dispatch(in_design(Intent::tree(
+        "arbre",
+        TreeIntent::ClickRow {
+            row,
+            toggle: false,
+            range: false,
+        },
+    )));
+    state.prepare();
+    let intents = match state.design().and_then(|design| design.view("proprietes")) {
+        Some(ViewRef::Form(form)) => form.form().and_then(|grid| {
+            grid.cells.windows(2).find_map(|pair| match pair {
+                [FormCell::Label(shown), FormCell::Widget(field)] if shown == label => Some([
+                    form.type_intent(field, text.to_owned()),
+                    form.commit_intent(field),
+                    form.intent(FormIntent::Apply),
+                ]),
+                _ => None,
+            })
+        }),
+        _ => None,
+    };
+    let [typed, committed, applied] =
+        intents.ok_or_else(|| vec![format!("the form shown has no field {label}")])?;
+    state.dispatch(in_design(typed));
+    state.dispatch(in_design(committed));
+    let before = state.generation();
+    let start = Instant::now();
+    state.dispatch(in_design(applied));
+    state.prepare();
+    let time = start.elapsed();
+    // Otherwise, a step that does nothing would be measured.
+    if state.generation() == before || rows(state, view) == 0 {
+        return Err(vec!["the application was not rebuilt".to_owned()]);
     }
+    Ok(time)
 }
 
 /// The identifier of the first view of the window whose widget is `wanted`.
@@ -379,8 +407,8 @@ mod tests {
         // 10 persons; `d` is in `Dupont`, `Durand`, `Richard`… and `dup` only in `Dupont`.
         // Then the tree unfolded (the root, the directory and its 10 persons), no validation
         // problem, the 10 persons written, one problem per person once their names emptied, and
-        // the 10 persons after the rebuild of the preview.
-        assert_eq!(rows, [10, 10, rows[2], 1, 12, 0, 10, 10, 10]);
+        // the 10 persons after each of the two changes followed by the preview.
+        assert_eq!(rows, [10, 10, rows[2], 1, 12, 0, 10, 10, 10, 10]);
         assert!(rows[2] < 10, "{rows:?}");
         let report = report(&steps);
         assert_eq!(report.lines().count(), 2 + steps.len(), "{report}");

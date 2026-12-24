@@ -997,3 +997,28 @@ Formats : fichiers de modèle 0.9, `app.json` 0.28.
 **Une conséquence.** Un libellé peut désigner une classe, une propriété ou un littéral. Deux propriétés de même nom dans une classe sont donc des identifiants en double, comme deux classes de même nom, et la validation l'emporte sur l'erreur de compilation.
 
 Format : `app.json` 0.29.
+
+## 41. Aperçu de la configuration
+
+*2026-12-23, changement `apercu-configuration` (incrément 19, deuxième de quatre).*
+
+**Pourquoi.** `app.json` s'édite dans la fenêtre de design (section 40), mais ne se voyait qu'à la réouverture ; et l'état de session y remettait les anciennes largeurs, l'ancien ordre et les anciennes parts par-dessus les nouveaux.
+
+**Un couple.** L'application suit le modèle et la configuration de la même révision, ou reste comme elle est. Renommer une classe citée par `app.json` se suit donc aussitôt, les deux changeant ensemble.
+
+**Garder le document.** Un changement de disposition ne touche pas aux données : les vues sont reconstruites sur le même document, sans conversion (45 ms pour 100 000 personnes). Le document n'est converti, ou une source relue, que si les modèles, la racine ou les sources changent.
+
+**Déclaré avant, déclaré après.** Une valeur dont la déclaration change prend la nouvelle ; toute autre garde le réglage de l'utilisateur. La comparaison de deux déclarations suffit : rien ne dit, dans l'état de session, ce que l'utilisateur a réglé lui-même.
+
+**Décisions**
+
+- **D247.** La configuration vérifiée à la révision est celle que l'aperçu suit ; en erreur, elle fige aussi le modèle.
+- **D248.** `reconfigure` garde le document ; `rebuild`, qui reçoit la configuration, le convertit.
+- **D249.** Sources associées par identifiant, sinon par fichier et branche ; une source changée est lue comme à l'ouverture, et refusée si l'utilisateur l'a modifiée.
+- **D250.** Après la lecture d'une source, l'application devient l'état de référence si aucune valeur n'est absente.
+- **D251.** `session::merge(utilisateur, déclaré avant, déclaré après)` ; une liste de colonnes changée impose son ordre.
+- **D252.** Une vue est reprise si son identifiant et son widget sont les mêmes ; un objet qu'elle ne montre plus quitte sa sélection.
+- **D253.** Les données ne dépendent que des fichiers de modèle ; la sortie du mode design revient aux deux fichiers. À la fermeture, l'état de session est ramené aux déclarations du fichier.
+- **D254.** Trois raisons d'un aperçu figé : modèles en erreur, configuration en erreur, sources à enregistrer d'abord.
+- **D255.** Fichiers d'icônes vérifiés avec la configuration, erreur sur le champ `file` ; un fichier lu n'est relu qu'après la relecture de `app.json`.
+- **D256.** L'interface reconstruit ses tuiles et ses icônes quand `AppState::generation` et `icons_generation` changent, et demande une fois la taille de `AppState::window_resize`.
