@@ -454,3 +454,10 @@ Les textes d'Ortelia de l'enregistrement d'une configuration en erreur SHALL êt
 #### Scenario: Boîte en anglais
 - **WHEN** l'annuaire, en anglais et en mode design, a une colonne au chemin inconnu, et que l'on enregistre dans la fenêtre de design
 - **THEN** la boîte a pour titre `Configuration in error`, et pour boutons `Save anyway` et `Cancel`
+
+### Requirement: Bouton de réparation
+Le bouton de la boîte d'erreur d'une application réparable SHALL avoir pour texte `Ouvrir en mode design` en français et `Open in design mode` en anglais.
+
+#### Scenario: Bouton en anglais
+- **WHEN** une application réparable ne s'ouvre pas, avec la langue du système `en-US`
+- **THEN** la boîte a les boutons `Open in design mode` et `Quit`

@@ -73,6 +73,21 @@ pub fn write_atomically(
     result
 }
 
+/// Creates the file `path`, which must not exist, by `write`, which writes it whole (by
+/// [`write_atomically`]): a file that exists is an error ([`io::ErrorKind::AlreadyExists`]) and
+/// stays as it is. On failure, no file is left.
+///
+/// The name is taken first, by an empty file: `create_new` checks and creates at once (`O_EXCL`
+/// in C), where a test of existence would leave time for another program.
+pub fn create_with<T>(path: &Path, write: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+    drop(File::create_new(path)?);
+    let result = write();
+    if result.is_err() {
+        let _ = fs::remove_file(path);
+    }
+    result
+}
+
 /// Under Linux, the folder of `path` on the disk after the rename: otherwise a power cut may
 /// bring the previous file back. Windows has no such call for a folder.
 #[cfg(unix)]
@@ -119,6 +134,23 @@ mod tests {
             .collect();
         names.sort();
         names
+    }
+
+    #[test]
+    fn file_created_once() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let path = dir.path().join("data.json");
+        let write = |text: &'static [u8]| {
+            create_with(&path, || write_atomically(&path, |w| w.write_all(text)))
+        };
+        write(b"first").expect("created");
+        let error = write(b"second").expect_err("it exists");
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read_to_string(&path).expect("read"), "first");
+
+        let other = dir.path().join("other.json");
+        create_with(&other, || Err::<(), _>(io::Error::other("full"))).expect_err("failed");
+        assert_eq!(file_names(dir.path()), ["data.json"]);
     }
 
     #[test]

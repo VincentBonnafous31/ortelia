@@ -513,6 +513,30 @@ fn open_error() {
     harness.snapshot("open_error");
 }
 
+/// Scenario "Boîte avec réparation conforme".
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn open_error_repair() {
+    let _lock = lock_app_tests();
+    // The dialog shows the path of `app.json`: a folder of fixed name, emptied of what a run
+    // stopped before its end left.
+    let folder = std::path::Path::new("/tmp/ortelia-capture-repair");
+    let _ = std::fs::remove_dir_all(folder);
+    let dir = tempfile::Builder::new()
+        .prefix(folder.file_name().expect("name"))
+        .rand_bytes(0)
+        .tempdir_in("/tmp")
+        .expect("temporary folder");
+    let app_file = ortelia_service::test_apps::copy_directory(dir.path());
+    let state = crate::design_tests::open_broken(&app_file);
+    let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.snapshot("open_error_repair");
+}
+
 /// Proves that the comparison is not empty: a tolerance too wide or a blank render would let
 /// a different table pass.
 #[test]

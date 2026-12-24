@@ -102,6 +102,8 @@ pub fn io_message(kind: std::io::ErrorKind, message: &str) -> UserMessage {
         ErrorKind::NotFound => UserMessage::new("system-not-found"),
         ErrorKind::PermissionDenied => UserMessage::new("system-permission-denied"),
         ErrorKind::IsADirectory => UserMessage::new("system-is-a-directory"),
+        // A file to create that appeared meanwhile.
+        ErrorKind::AlreadyExists => UserMessage::new("system-already-exists"),
         // `read_to_string` on a file that is not UTF-8.
         ErrorKind::InvalidData => UserMessage::new("system-invalid-data"),
         // `ErrorKind` is `#[non_exhaustive]`: a default arm is needed anyway.
@@ -469,6 +471,7 @@ pub fn samples() -> Vec<UserMessage> {
         ErrorKind::NotFound,
         ErrorKind::PermissionDenied,
         ErrorKind::IsADirectory,
+        ErrorKind::AlreadyExists,
         ErrorKind::InvalidData,
         ErrorKind::Interrupted,
     ] {

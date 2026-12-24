@@ -137,12 +137,12 @@ mod without_display {
         assert_eq!(output.status.code(), Some(1));
     }
 
-    /// Scenario "Code de sortie": a folder without `app.json`.
+    /// Scenario "Code de sortie": an `app.json` named that does not exist.
     #[test]
     fn application_that_does_not_open_gives_code_1() {
         let temp = tempfile::tempdir().unwrap();
         let output = ortelia_without_display()
-            .arg(temp.path())
+            .arg(temp.path().join("app.json"))
             .env("ORTELIA_LOG_DIR", temp.path().join("logs"))
             .output()
             .unwrap();
@@ -156,6 +156,29 @@ mod without_display {
                 .any(|line| line.contains("ERROR") && line.contains(&expected)),
             "{log}"
         );
+    }
+
+    /// Scenario "Dossier sans `app.json`" (`app-launch`): an empty application, and no file
+    /// written; only the window fails, without a display.
+    #[test]
+    fn folder_without_application() {
+        let temp = tempfile::tempdir().unwrap();
+        let folder = temp.path().join("stock");
+        fs::create_dir(&folder).unwrap();
+        for design in [false, true] {
+            let mut command = ortelia_without_display();
+            command.arg(&folder);
+            if design {
+                command.arg("--design");
+            }
+            let logs = temp.path().join(format!("logs-{design}"));
+            let output = command.env("ORTELIA_LOG_DIR", &logs).output().unwrap();
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(!stderr.contains("app.json"), "{stderr}");
+            assert!(stderr.contains("cannot open the main window"), "{stderr}");
+            assert_eq!(read_logs(&logs).contains("design mode entered"), design);
+        }
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
     }
 
     /// `command` with `lang` for only language variable: what the system gives.
@@ -214,7 +237,7 @@ mod without_display {
         let temp = tempfile::tempdir().unwrap();
         let mut command = ortelia_without_display();
         command
-            .arg(temp.path())
+            .arg(temp.path().join("app.json"))
             .env("ORTELIA_LOG_DIR", temp.path().join("logs"));
         with_only_lang(&mut command, "fr_FR.UTF-8");
         let output = command.output().unwrap();

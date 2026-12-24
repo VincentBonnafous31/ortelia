@@ -32,11 +32,10 @@ fn assert_shows_nothing(state: &AppState) {
     assert!(state.dialog().is_none(), "{:?}", state.dialog());
 }
 
-/// Scenarios "Titre et taille" and "Application sans modèle" (`design-mode`): the default menu
-/// bar, whose entry « Mode design » is greyed out.
+/// Scenario "Titre et taille": the default menu bar, whose entry « Mode design » applies.
 #[test]
 fn window_of_an_empty_application() {
-    let (_dir, mut state) = empty();
+    let (_dir, state) = empty();
     assert_shows_nothing(&state);
     assert_eq!(state.exit_code(), 0);
     assert_eq!(
@@ -47,14 +46,10 @@ fn window_of_an_empty_application() {
             height: 600.0
         }
     );
-    assert!(!state.can_toggle_design());
     let bar = state.menu_bar().expect("the menu bar");
     let design = entry(&bar, "Mode design").expect("the entry « Mode design »");
     let lines = outline(std::slice::from_ref(design));
-    assert!(lines[0].contains("[off]"), "{lines:?}");
-    // The shortcut does nothing either.
-    state.dispatch(Intent::ToggleDesign);
-    assert!(state.design().is_none());
+    assert!(!lines[0].contains("[off]"), "{lines:?}");
     assert_shows_nothing(&state);
 }
 

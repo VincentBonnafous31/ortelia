@@ -198,6 +198,8 @@ pub enum Message<'a> {
     InvalidConfiguration,
     InvalidConfigurationText,
     SaveAnyway,
+    /// The button that corrects, in the window of design, an application that does not open.
+    Repair,
     ModelToFix,
     FormFirst,
     /// The name of the filter of the file chooser for the format `json`.
@@ -375,6 +377,7 @@ impl Message<'_> {
             Message::InvalidConfiguration => "dialog-invalid-configuration",
             Message::InvalidConfigurationText => "dialog-invalid-configuration-text",
             Message::SaveAnyway => "button-save-anyway",
+            Message::Repair => "button-repair",
             Message::ModelToFix => "dialog-save-data-model-to-fix",
             Message::FormFirst => "dialog-save-data-form-first",
             Message::JsonFiles => "filter-json-files",
@@ -543,6 +546,7 @@ impl Message<'_> {
             | Message::InvalidConfiguration
             | Message::InvalidConfigurationText
             | Message::SaveAnyway
+            | Message::Repair
             | Message::ModelToFix
             | Message::FormFirst
             | Message::JsonFiles

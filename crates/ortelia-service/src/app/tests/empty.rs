@@ -62,7 +62,7 @@ fn model_without_root() {
     let none = ModelElements::default();
     let map = ElementMap::new((&model, &none), (&model, &none));
     let rebuilt = context
-        .rebuild(&context.configuration(), &[], &model, &map, 3)
+        .rebuild(&context.configuration(), &[], &[], &model, &map, 3)
         .expect("rebuild");
     assert_eq!(rebuilt.lost, 0);
     let document = rebuilt.context.document();

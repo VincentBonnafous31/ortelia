@@ -564,3 +564,19 @@ pub fn widget_of<'a>(app: &'a mut serde_json::Value, id: &str) -> &'a mut serde_
     }
     find(&mut app["window"]["content"], id).expect("view")
 }
+
+/// The names of the files of a folder, sorted.
+pub(crate) fn file_names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .expect("read the folder")
+        .map(|entry| {
+            entry
+                .expect("entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    names.sort();
+    names
+}

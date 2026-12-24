@@ -44,6 +44,7 @@ use ortelia_config::{MAX_WINDOW_SIZE, MIN_WINDOW_SIZE, SetId, SourceOp, TableDoc
 use ortelia_model::message::{ToUserMessage, UserMessage};
 use ortelia_model::metamodel::Model;
 use ortelia_service::app::{AppContext, OpenError, SaveError, SourceLocation, SourceStatus};
+use ortelia_service::builtin::DESIGN_MODEL_SOURCE;
 use ortelia_service::fs::same_file;
 
 pub use actions::ActionShortcut;
@@ -58,6 +59,7 @@ pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};
 pub use layout::{LayoutNode, SplitNode, ViewNode};
 pub use menu::{MenuNode, WindowShortcut};
+use sources::same_name;
 pub use sources::{FileMode, FileRequest};
 // Re-exported, so that the user interfaces need not depend on `ortelia-config` nor on
 // `ortelia-model`.
@@ -120,6 +122,7 @@ pub struct UiTexts {
     pub title_sources_failed: String,
     pub title_warnings: String,
     pub button_quit: String,
+    pub button_repair: String,
     pub button_continue: String,
     pub button_close: String,
     /// The hint of the field of the filter of a table.
@@ -212,6 +215,7 @@ impl UiTexts {
             title_sources_failed: text(Message::SourcesFailed),
             title_warnings: text(Message::Warnings),
             button_quit: text(Message::Quit),
+            button_repair: text(Message::Repair),
             button_continue: text(Message::Continue),
             button_close: text(Message::Close),
             filter_hint: text(Message::FilterHint),
@@ -302,6 +306,8 @@ pub enum Intent {
     /// Writes the sources modified since they were read or last written: the action `SaveAll`
     /// (« Fichier > Enregistrer », Ctrl+S in the default menu bar).
     Save,
+    /// The answer Ouvrir en mode design of the dialog of an opening that failed.
+    Repair,
     /// The answer Enregistrer quand même of the dialog of a configuration in error.
     SaveAnyway,
     /// The user asks to close the window (its close button, the action `Quit`): closed at
@@ -581,6 +587,9 @@ pub struct AppState {
     window_resize: Option<WindowResize>,
     /// See [`AppState::icons_generation`].
     icons_generation: u64,
+    /// The application that does not open, if the window of design can show its files; then,
+    /// while they are corrected there, until the application is shown.
+    repair: Option<Box<design::Repair>>,
 }
 
 /// A size that the main window must take: that of `app.json` changed in design mode.
@@ -623,6 +632,9 @@ struct OpenedApp {
     /// The revision of the document at which `modified` was last computed: the journal is read
     /// again only for a new revision, and only for the sources not modified yet.
     checked_at: u64,
+    /// The creation of the files of the sources to create was tried: those that still have none
+    /// wait for Enregistrer.
+    creation_tried: bool,
     /// `true` while the application follows a model not saved: no source is read (module
     /// `preview`).
     reads_blocked: bool,
@@ -674,7 +686,7 @@ impl OpenedApp {
         check_source_labels(app, &mut lookup);
         let missing_labels = lookup.missing().to_vec();
 
-        let can_toggle_design = context.model_file().is_some();
+        let can_toggle_design = context.can_design();
         let source_count = context.sources().len();
         let mut validation = ValidationState::default();
         validation.refresh(&context);
@@ -706,6 +718,7 @@ impl OpenedApp {
             title,
             modified: vec![false; source_count],
             checked_at: 0,
+            creation_tried: false,
             reads_blocked: false,
             modified_holders: Vec::new(),
             actions,
@@ -762,6 +775,9 @@ impl AppState {
                 state.restore(saved, &file);
             }
             state.session_file = Some(file);
+        } else if let Some(repair) = &mut state.repair {
+            repair.saved = saved;
+            repair.session_file = Some(file);
         }
         state
     }
@@ -780,7 +796,10 @@ impl AppState {
                 AppState::opened(context, initial)
             }
             Err(error) => {
-                AppState::with_open_error(error, language::texts_without_app(saved, system))
+                let texts = language::texts_without_app(saved, system);
+                let mut state = AppState::with_open_error(error, texts);
+                state.repair = design::Repair::of(path, locations);
+                state
             }
         }
     }
@@ -885,6 +904,11 @@ impl AppState {
     /// application, or for one opened without session state. `&self`: saving does not change
     /// the state.
     pub fn save_session(&self) {
+        // Nothing beside an `app.json` that the design mode did not create.
+        let app = self.app.as_ref();
+        if !app.is_some_and(|app| app.context.app_file().exists()) {
+            return;
+        }
         if let (Some(file), Some(state)) = (&self.session_file, self.session()) {
             session::save(file, &self.with_saved_declarations(state));
         }
@@ -981,6 +1005,7 @@ impl AppState {
             generation: 0,
             window_resize: None,
             icons_generation: 0,
+            repair: None,
         };
         state.refresh_texts();
         state
@@ -1230,11 +1255,12 @@ impl AppState {
             });
         };
         let (title, lines, buttons): (_, &[String], _) = match kind {
-            DialogKind::OpenFailed => (
-                &texts.title_open_failed,
-                &self.open_lines,
-                vec![DialogButton::new(&texts.button_quit, Intent::Quit)],
-            ),
+            DialogKind::OpenFailed => (&texts.title_open_failed, &self.open_lines, {
+                let repair = (self.can_repair())
+                    .then(|| DialogButton::new(&texts.button_repair, Intent::Repair));
+                let quit = DialogButton::new(&texts.button_quit, Intent::Quit);
+                repair.into_iter().chain([quit]).collect()
+            }),
             DialogKind::SourcesFailed => (
                 &texts.title_sources_failed,
                 &self.source_errors,
@@ -1523,6 +1549,7 @@ impl AppState {
         self.settle_design_closing();
         // An import changed, added or removed by the intent loads or unloads its models, in a
         // transaction of its own; at the cost of a signature otherwise.
+        self.name_model_to_create();
         if let Some(app) = &mut self.app {
             app.context.refresh_model_imports();
         }
@@ -1532,6 +1559,25 @@ impl AppState {
         self.refresh_forms();
         self.refresh_modified();
         self.refresh_preview();
+    }
+
+    /// In the window of design, the model whose file does not exist yet takes the name that the
+    /// configuration gives it, unless another file has it.
+    fn name_model_to_create(&mut self) {
+        let Some(app) = self.app.as_mut().filter(|_| self.is_design) else {
+            return;
+        };
+        let mut sources = app.context.sources().iter();
+        let Some(index) = sources.position(|s| s.id == DESIGN_MODEL_SOURCE && s.to_create) else {
+            return;
+        };
+        if let Some(file) = configuration::cited_model(&app.context)
+            && !(app.context.sources().iter())
+                .any(|s| (s.location.as_deref()).is_some_and(|other| same_name(other, &file)))
+            && !file.exists()
+        {
+            app.context.rename_file_to_create(index, file);
+        }
     }
 
     /// Computes again which cells each form view shows, if its object, its working copy or the
@@ -1732,7 +1778,8 @@ impl AppState {
                 if self.dialog_shown() {
                     return;
                 }
-                if self.is_modified() && self.configuration_refused() {
+                let writes = self.app.as_ref().is_some_and(OpenedApp::has_to_write);
+                if writes && self.configuration_refused() {
                     self.dialog = Some(DialogKind::InvalidConfiguration);
                 } else {
                     self.save_all(false);
@@ -1753,6 +1800,7 @@ impl AppState {
             }
             Intent::RequestClose => self.request_close(),
             Intent::ToggleDesign => self.toggle_design(),
+            Intent::Repair => self.begin_repair(),
             Intent::CloseDesign => self.dispatch_design(Intent::CloseDesign),
             Intent::Design(intent) => self.dispatch_design(*intent),
             Intent::WindowResized { width, height } => {

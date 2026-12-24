@@ -1040,3 +1040,21 @@ Format : `app.json` 0.29.
 - **D261.** La classe d'une condition est celle que désigne l'objet source du sélecteur de son chemin, calculée par ligne.
 - **D262.** À Appliquer, un identifiant changé est écrit dans les chemins qui passaient par son objet, dans la même transaction, donc sans état intermédiaire en erreur. Seuls les chemins trouvés en entier sont suivis, par la recherche de la boîte. Un sélecteur de source `.` ou `..`, et un objet renommé dans une ligne de contenu, ne sont pas suivis.
 - **D263.** `app.json` 0.30 ; les fichiers de modèle restent au format 0.9.
+
+## 43. Application nouvelle ou réparée
+
+*2026-12-24, changement `nouvelle-application` (incrément 19, quatrième de quatre).*
+
+**Pourquoi.** Un dossier vide et une application en panne posaient le même problème : le mode design demandait une application ouverte et un fichier de modèle existant.
+
+**Une application vide, puis l'aperçu.** Dans les deux cas, la fenêtre principale tient une application vide, et la fenêtre de design les fichiers à écrire ou à corriger. L'aperçu fait le reste : dès que le modèle et la configuration n'ont pas d'erreur, il reconstruit l'application, comme après toute modification.
+
+**Décisions**
+
+- **D264.** `AppContext::empty` : une configuration sans modèle, au nom du dossier, sans lire de fichier. L'exécutable la choisit pour un dossier existant sans `app.json` ; un fichier nommé qui n'existe pas reste une erreur.
+- **D265.** `DesignFile` : fichier existant, ou à créer avec son contenu de départ. Une source à créer n'est pas modifiée, mais Enregistrer l'écrit ; le modèle seulement si la configuration le cite ou s'il a changé.
+- **D266.** La première écriture réserve le nom par `File::create_new` : un fichier apparu entre-temps n'est jamais écrasé.
+- **D267.** Tant que le modèle est à créer, son nom suit `model.file`, sauf si ce fichier existe.
+- **D268.** Une application est réparable si l'application de design lit vraiment ses deux fichiers, aux versions courantes : l'essai est fait une fois, à l'ouverture en échec.
+- **D269.** `Repair` met l'application vide à la place de l'état en échec ; l'état de session est restauré à la première reconstruction, et n'est écrit qu'ensuite. Sortir sans avoir rien pu montrer rouvre l'application depuis ses fichiers. Le code de sortie reste celui du lancement.
+- **D270.** `rebuild` reçoit les sources dont le fichier peut manquer : celles que l'`app.json` du début du mode design ne déclare pas. Leurs fichiers sont créés, avec leurs données du moment, quand l'`app.json` enregistré les déclare. Un fichier déclaré qui manque reste une erreur : il a pu être déplacé.

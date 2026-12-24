@@ -68,11 +68,25 @@ fn run(path: Option<&Path>, design: bool) -> ExitCode {
     tracing::info!(languages = ?system, "system languages");
     // With its session state: the layout and the language of the last closing, saved again at
     // this one.
-    let mut state = AppState::open_with_session(&file, &system);
+    let new = cli::is_new_application(path, &file);
+    let mut state = if new {
+        AppState::new_application(file.parent().unwrap_or(Path::new("")), &system)
+    } else {
+        AppState::open_with_session(&file, &system)
+    };
+    for error in state.open_errors() {
+        eprintln!("ortelia: {error}");
+        tracing::error!("cannot open the application: {error}");
+    }
+    // Known before the design mode and the window: an application that did not open counts as
+    // such, even if it is repaired since.
+    let exit_code = state.exit_code();
     if design {
-        // Without effect on an application that did not open, or whose root model is a
-        // reserved name: the errors shown stay those of the application.
-        if state.can_toggle_design() {
+        // Without effect on an application that does not open and cannot be repaired, or whose
+        // root model is a reserved name: the errors shown stay those of the application.
+        if state.can_repair() {
+            state.dispatch(Intent::Repair);
+        } else if state.can_toggle_design() {
             state.dispatch(Intent::ToggleDesign);
         } else {
             tracing::warn!("--design ignored: no model file of the application to edit");
@@ -81,12 +95,6 @@ fn run(path: Option<&Path>, design: bool) -> ExitCode {
     if let Some(language) = state.language() {
         tracing::info!(language, "current language");
     }
-    for error in state.open_errors() {
-        eprintln!("ortelia: {error}");
-        tracing::error!("cannot open the application: {error}");
-    }
-    // Known before the window takes the state: it does not depend on how the window closes.
-    let exit_code = state.exit_code();
 
     // 6. Main window.
     match ortelia_ui_egui::run(state) {

@@ -71,6 +71,27 @@ pub fn initial(languages: &[String], saved: Option<&str>, system: &[String]) -> 
     }
 }
 
+impl Initial {
+    /// `language`, which the user did not choose.
+    pub(crate) fn proposed(language: String) -> Initial {
+        Initial {
+            language,
+            chosen: false,
+        }
+    }
+}
+
+/// The language of an application that does not declare any yet: the language alone of the first
+/// of `saved` then `system` that is one (`C` is not), else English.
+pub(crate) fn of_new_application(saved: Option<&str>, system: &[String]) -> String {
+    (saved.into_iter())
+        .chain(system.iter().map(String::as_str))
+        .map(base)
+        .find(|lang| matches!(lang.len(), 2 | 3) && lang.bytes().all(|b| b.is_ascii_alphabetic()))
+        .unwrap_or_else(|| "en".into())
+        .to_string()
+}
+
 /// `true` if the language alone of `lang` is `fr`: the conventions of the values and the texts
 /// of Ortelia are then French.
 pub fn is_french(lang: &str) -> bool {

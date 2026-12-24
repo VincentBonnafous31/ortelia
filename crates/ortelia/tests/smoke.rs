@@ -62,15 +62,16 @@ fn main_window_is_shown() {
     log_once_shown(&[annuaire.as_os_str()], &logs);
 }
 
-/// Scenario "Application sans modèle": `--design` is ignored, with a warning in the log, and the
-/// empty window opens.
+/// An application whose root model is built into Ortelia: `--design` is ignored, with a warning in
+/// the log, and its window opens.
 #[test]
 #[ignore = "needs a display: cargo test -p ortelia --test smoke -- --ignored"]
-fn design_of_an_application_without_model() {
+fn design_of_a_built_in_model() {
     let temp = tempfile::tempdir().unwrap();
     let app = temp.path().join("app.json");
     let text = r#"{ "formatVersion": "0.30", "id": "essai", "name": "Essai",
-        "languages": [ { "code": "fr" } ], "window": {} }"#;
+        "languages": [ { "code": "fr" } ], "window": {},
+        "model": { "file": "ortelia:metamodel" } }"#;
     fs::write(&app, text).unwrap();
     let args = [OsStr::new("--design"), app.as_os_str()];
     let content = log_once_shown(&args, &temp.path().join("logs"));
@@ -79,9 +80,48 @@ fn design_of_an_application_without_model() {
     assert!(ignored, "no warning in the log:\n{content}");
 }
 
+/// `--design` on an empty folder, then on an application that does not open but can be repaired:
+/// the window of design opens at once, and nothing is written.
+#[test]
+#[ignore = "needs a display: cargo test -p ortelia --test smoke -- --ignored"]
+fn design_of_a_new_and_of_a_broken_application() {
+    let temp = tempfile::tempdir().unwrap();
+    let folder = temp.path().join("stock");
+    fs::create_dir(&folder).unwrap();
+    let args = [OsStr::new("--design"), folder.as_os_str()];
+    let content = log_once_shown(&args, &temp.path().join("logs-new"));
+    assert!(content.contains("design mode entered"), "{content}");
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+
+    let app = folder.join("app.json");
+    let text = r#"{ "formatVersion": "0.30", "id": "essai", "name": "Essai",
+        "languages": [ { "code": "fr" } ], "window": {},
+        "model": { "file": "stock.model.json", "root": "Absente" } }"#;
+    fs::write(&app, text).unwrap();
+    let model = r#"{ "formatVersion": "0.9", "packages": [] }"#;
+    fs::write(folder.join("stock.model.json"), model).unwrap();
+    let content = log_of_a_run(&args, &temp.path().join("logs-broken"));
+    // Only that of its opening.
+    let errors = ortelia_errors(&content);
+    assert!(
+        !errors.is_empty() && errors.iter().all(|line| line.contains("Absente")),
+        "{content}"
+    );
+    assert!(content.contains("design mode entered"), "{content}");
+    assert_eq!(fs::read_to_string(&app).unwrap(), text);
+}
+
 /// Starts `ortelia` with `args` and its log in the folder `logs`, waits for its first frame,
 /// checks that it still runs and logged no error, then stops it. Gives the content of the log.
 fn log_once_shown(args: &[&OsStr], logs: &Path) -> String {
+    let content = log_of_a_run(args, logs);
+    let errors = ortelia_errors(&content);
+    assert!(errors.is_empty(), "Ortelia errors in the log:\n{content}");
+    content
+}
+
+/// The same, whatever the errors.
+fn log_of_a_run(args: &[&OsStr], logs: &Path) -> String {
     let child = Command::new(env!("CARGO_BIN_EXE_ortelia"))
         .args(args)
         .env("ORTELIA_LOG_DIR", logs)
@@ -113,8 +153,6 @@ fn log_once_shown(args: &[&OsStr], logs: &Path) -> String {
         child.0.try_wait().unwrap().is_none(),
         "ortelia is no longer running; log:\n{content}"
     );
-    let errors = ortelia_errors(&content);
-    assert!(errors.is_empty(), "Ortelia errors in the log:\n{content}");
     content
 }
 

@@ -4,6 +4,7 @@
 system-not-found = fichier introuvable
 system-permission-denied = accès refusé
 system-is-a-directory = c'est un dossier, et non un fichier
+system-already-exists = existe déjà : un autre programme l'a créé
 system-invalid-data = le fichier n'est pas un texte UTF-8
 system-other = erreur système : { $message }
 internal-error = erreur interne : { $detail }

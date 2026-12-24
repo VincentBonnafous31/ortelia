@@ -725,6 +725,7 @@ mod model_imports;
 mod rebuild;
 mod saving;
 mod sources;
+mod start;
 
 /// Scenarios "Application de design ouverte sur l'annuaire" and "Icônes incluses" (`design-mode`): the application of design is read from the files built into Ortelia, its
 /// icons included, and its source `modele` from the model file given.

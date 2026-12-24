@@ -41,7 +41,7 @@ impl Design {
     fn open(dir: &TempDir) -> Design {
         let app = open(dir);
         let editor =
-            AppContext::open_design(app.model_file().expect("file"), None).expect("design");
+            AppContext::open_design(&app.model_file().expect("file"), None).expect("design");
         let edited = edited(&editor);
         let elements = ModelElements::by_names(app.model(), (&edited.model, &edited.elements));
         Design {
@@ -85,8 +85,15 @@ impl Design {
         let edited = edited(&self.editor);
         let map = ElementMap::new((from.model(), elements), (&edited.model, &edited.elements));
         let revision = from.document().revision() + 1;
-        from.rebuild(&from.configuration(), &[], &edited.model, &map, revision)
-            .expect("app.json is valid")
+        from.rebuild(
+            &from.configuration(),
+            &[],
+            &[],
+            &edited.model,
+            &map,
+            revision,
+        )
+        .expect("app.json is valid")
     }
 
     fn rebuild(&self) -> Rebuilt {
@@ -273,7 +280,14 @@ fn name_cited_by_app_json() {
         (design.app.model(), &design.elements),
         (&edited.model, &edited.elements),
     );
-    let errors = (design.app).rebuild(&design.app.configuration(), &[], &edited.model, &map, 9);
+    let errors = (design.app).rebuild(
+        &design.app.configuration(),
+        &[],
+        &[],
+        &edited.model,
+        &map,
+        9,
+    );
     let Err(RebuildError::Config(errors)) = errors else {
         panic!("`personnes` cited")
     };
@@ -349,7 +363,7 @@ fn imported_models_loaded_again() {
     let none = ModelElements::default();
     let map = ElementMap::new((editor.model(), &none), (editor.model(), &none));
     let rebuilt = editor
-        .rebuild(&editor.configuration(), &[], editor.model(), &map, 100)
+        .rebuild(&editor.configuration(), &[], &[], editor.model(), &map, 100)
         .expect("valid");
     let (before, after) = (
         &editor.model_imports()[0],
@@ -384,7 +398,7 @@ fn with_configuration(
     let none = ModelElements::default();
     let map = ElementMap::new((from.model(), &none), (from.model(), &none));
     let revision = from.document().revision() + 1;
-    from.rebuild(configuration, &[], from.model(), &map, revision)
+    from.rebuild(configuration, &[], &[], from.model(), &map, revision)
 }
 
 const PERSONS: (&str, &str, &str) = ("personnes", "personnes.json", "/annuaire/personnes");
