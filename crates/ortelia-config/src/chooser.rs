@@ -3,7 +3,7 @@
 //! and gives back a dotted path or an object.
 //!
 //! The source is checked here when it is absolute; `.` (the object shown) and `..` (its
-//! container) are found when the dialog opens.
+//! container) are found when the dialog opens, as is the container that an origin names.
 
 use std::collections::HashMap;
 
@@ -51,6 +51,16 @@ pub enum ChooserSource {
     Container,
     /// `/` (empty) or `/r1/…/rn`: single containment references from the root.
     Absolute(Vec<RefId>),
+    /// The nearest container of the object of the field, itself included, of one of these
+    /// classes (or of a subclass), then the object that its single references reach.
+    Origins(Vec<Origin>),
+}
+
+/// A class of containers, and the references from it to the source.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Origin {
+    pub class: ClassId,
+    pub path: Vec<RefId>,
 }
 
 /// The choosers checked, and how the descriptions find them by identifier.
@@ -106,7 +116,14 @@ pub(crate) fn check_choosers(
                 set: def.presentations.clone().unwrap_or_default(),
             },
         );
-        let source = check_source(def, model, root, errors);
+        let source = match (&def.source, &def.origins[..]) {
+            (Some(source), []) => check_source(def, source, model, root, errors),
+            (None, [_, ..]) => check_origins(def, model, errors),
+            _ => {
+                errors.push_here(ConfigError::ChooserStart { chooser: id() });
+                None
+            }
+        };
         if def.selectable.is_empty() {
             errors.push(
                 "selectable",
@@ -166,19 +183,20 @@ pub(crate) fn check_choosers(
 /// absolute source against.
 fn check_source(
     def: &ChooserDef,
+    source: &str,
     model: &Model,
     root: Option<ClassId>,
     errors: &mut Errors<'_>,
 ) -> Option<ChooserSource> {
     let chooser = || def.id.clone();
-    match def.source.as_str() {
+    match source {
         "." => return Some(ChooserSource::Shown),
         ".." => return Some(ChooserSource::Container),
         "/" => return Some(ChooserSource::Absolute(Vec::new())),
         _ => {}
     }
     // The objects shown are not created by the dialog: an abstract type can be traversed.
-    let refs = match (path_segments(&def.source), root) {
+    let refs = match (path_segments(source), root) {
         // Wrong whatever the root: reported even without one.
         (Err(error), _) => Err(error),
         (Ok(_), None) => return None,
@@ -197,7 +215,7 @@ fn check_source(
         }
         Err(PathError::Invalid) => ConfigError::InvalidChooserSource {
             chooser: chooser(),
-            source: def.source.clone(),
+            source: source.to_owned(),
         },
         Err(PathError::UnknownSegment { segment, class }) => {
             ConfigError::UnknownChooserSourceSegment {
@@ -220,13 +238,79 @@ fn check_source(
     None
 }
 
-/// `true` if `chooser` can describe the property `feature`: a `Path` an attribute of type text,
+/// Checks the origins of a chooser: each a class of the model, named once, and a path of single
+/// references from it. `None` after an error.
+fn check_origins(
+    def: &ChooserDef,
+    model: &Model,
+    errors: &mut Errors<'_>,
+) -> Option<ChooserSource> {
+    let error_count = errors.len();
+    let mut origins: Vec<Origin> = Vec::new();
+    for (index, origin) in def.origins.iter().enumerate() {
+        let errors = &mut errors.at(&format!("origins[{index}]"));
+        let unknown = || ConfigError::UnknownOriginClass {
+            chooser: def.id.clone(),
+            class: origin.class.clone(),
+        };
+        let Some(class) = crate::check::find_class(model, &origin.class, "class", errors, unknown)
+        else {
+            continue;
+        };
+        if origins.iter().any(|o| o.class == class) {
+            let error = ConfigError::DuplicateOrigin {
+                chooser: def.id.clone(),
+                class: origin.class.clone(),
+            };
+            errors.push("class", error);
+            continue;
+        }
+        match origin_path(def, origin.path.as_deref(), class, model) {
+            Ok(path) => origins.push(Origin { class, path }),
+            Err(error) => errors.push("path", error),
+        }
+    }
+    (errors.len() == error_count).then_some(ChooserSource::Origins(origins))
+}
+
+/// The references of the path `path` of an origin of class `class`: single ones, contained or
+/// not. None without path.
+fn origin_path(
+    def: &ChooserDef,
+    path: Option<&str>,
+    class: ClassId,
+    model: &Model,
+) -> Result<Vec<RefId>, ConfigError> {
+    let mut references = Vec::new();
+    let mut owner = class;
+    for segment in path.iter().flat_map(|path| path.split('.')) {
+        let Some(id) = model.class(owner).reference(segment) else {
+            return Err(ConfigError::UnknownChooserSourceSegment {
+                chooser: def.id.clone(),
+                segment: segment.to_owned(),
+                class: model.class(owner).name().to_owned(),
+            });
+        };
+        let reference = model.reference(id);
+        if reference.is_many() {
+            return Err(ConfigError::ChooserSourceList {
+                chooser: def.id.clone(),
+                segment: segment.to_owned(),
+            });
+        }
+        references.push(id);
+        owner = reference.target();
+    }
+    Ok(references)
+}
+
+/// `true` if `chooser` can describe the property `feature`: a path an attribute of type text,
 /// an `Objects` a single non-containment reference whose target class is that of each
 /// selectable class or one of its super classes.
 pub(crate) fn fits(chooser: &CheckedChooser, model: &Model, feature: Feature) -> bool {
     let reference = match feature {
         Feature::Attribute(attr) => {
-            return chooser.result == ChooserResult::Path
+            return chooser.result != ChooserResult::Objects
                 && model.attribute(attr).attr_type() == AttrType::String;
         }
         Feature::Reference(reference) => model.reference(reference),

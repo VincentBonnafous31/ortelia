@@ -320,14 +320,17 @@ fn class_renamed() {
     assert_eq!(table.row_count(), 10);
 }
 
-/// Scenario "Attribut cité par une colonne".
+/// An attribute that columns cite, deleted: each path that cites it has an error.
 #[test]
-fn attribute_of_a_column_renamed() {
+fn attribute_of_a_column_deleted() {
     let (_dir, mut state) = editor();
     unfold(&mut state, "Classe : Personne");
-    rename(&mut state, "Attribut prenom : String", "Feature", "prenoms");
+    ask_deletion(&mut state, "Attribut prenom : String");
+    confirm(&mut state, LinkFate::Keep);
     assert!(summary(&state).contains(&error("Column", "path")));
-    let found = problems(&state);
+    let found: Vec<Problem> = (problems(&state).into_iter())
+        .filter(|p| matches!(p.kind, ProblemKind::Configuration(_)))
+        .collect();
     let store = state.app.as_ref().expect("app").context.document().store();
     let path = |p: &&Problem| match p.feature {
         Some(Feature::Attribute(attr)) => format!("{:?}", store.get(p.object, attr)),

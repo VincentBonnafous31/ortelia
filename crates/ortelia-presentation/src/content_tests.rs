@@ -396,7 +396,7 @@ const FIXED: &str = r#"[ { "name": "f", "members": [ { "name": "a" }, { "name": 
 /// The application: the tree `arbre` from the root, and the form `proprietes` of `Group`, whose
 /// declared form shows the content field `field`.
 fn groups_app(field: &str) -> TempDir {
-    let app = json!({ "formatVersion": "0.29", "id": "t", "name": "T", "languages": [{ "code": "fr" }],
+    let app = json!({ "formatVersion": "0.30", "id": "t", "name": "T", "languages": [{ "code": "fr" }],
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [
             { "_type_": "File", "id": "groups", "format": "json", "file": "groups.json",

@@ -29,7 +29,7 @@ fn plain() -> (TempDir, AppState) {
     };
     let channel = r#""send": "personne", "receive": ["personne"]"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.29", "id": "plain", "name": "Plain", "languages": [{{ "code": "fr" }}],
+        r#"{{ "formatVersion": "0.30", "id": "plain", "name": "Plain", "languages": [{{ "code": "fr" }}],
             "model": {{ "file": "{MODEL}", "root": "Racine" }},
             "sources": [ {{ "_type_": "File", "id": "personnes", "format": "json",
                 "file": "{PERSONS}", "target": "/annuaire/personnes" }} ],
@@ -315,11 +315,11 @@ fn model_in_error_then_corrected() {
     assert!(has_attribute(&state, "surnom"));
 }
 
-/// Scenarios "Nom cité par `app.json`", "Erreurs d'`app.json` montrées" and "Renommage défait".
+/// Scenarios "Nom cité par `app.json`" and "Erreurs d'`app.json` montrées".
 #[test]
 fn name_cited_by_app_json() {
     let (_dir, mut state) = directory();
-    rename(&mut state, "Attribute", "prenom", "prenoms");
+    delete(&mut state, "Attribute", "prenom");
     assert!(state.preview_stale().is_some());
     assert_eq!(value(&state, "Dupont", "prenom").as_deref(), Some("Marie"));
     // In the window that asks, and only there.
@@ -334,10 +334,6 @@ fn name_cited_by_app_json() {
         "{:?}",
         dialog.lines
     );
-    state.dispatch(in_design(Intent::CloseDialog));
-    rename(&mut state, "Attribute", "prenoms", "prenom");
-    assert_eq!(state.preview_stale(), None);
-    assert_eq!(value(&state, "Dupont", "prenom").as_deref(), Some("Marie"));
     assert!(!state.is_modified());
 }
 

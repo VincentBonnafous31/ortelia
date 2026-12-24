@@ -476,6 +476,11 @@ impl CheckedApp {
             .map(SetId::of_index)
     }
 
+    /// The sets of presentations, the default set first.
+    pub fn set_ids(&self) -> impl Iterator<Item = SetId> + use<> {
+        (0..self.sets.len()).map(SetId::of_index)
+    }
+
     /// The set of presentations `set`.
     pub fn set(&self, set: SetId) -> &CheckedSet {
         &self.sets[set.index()]
@@ -616,8 +621,8 @@ impl AppFile {
             add(&at, Need::Root, None, DeclarationKind::Source, source.id());
         }
         for (i, chooser) in self.choosers.iter().enumerate() {
-            // `.` and `..` start from the object of the form.
-            let from_root = chooser.source.starts_with('/');
+            // `.`, `..` and the origins start from the object of the field.
+            let from_root = (chooser.source.as_deref()).is_some_and(|s| s.starts_with('/'));
             let need = if from_root { Need::Root } else { Need::Model };
             let at = format!("choosers[{i}]");
             add(&at, need, None, DeclarationKind::Chooser, &chooser.id);

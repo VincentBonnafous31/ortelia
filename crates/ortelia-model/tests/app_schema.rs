@@ -39,6 +39,7 @@ const PAIRS: Pairs = Pairs {
         ("ValueTextDef", "ValueText"),
         ("PresentationSetDef", "PresentationSet"),
         ("ChooserDef", "Chooser"),
+        ("OriginDef", "Origin"),
         ("SelectableDef", "Selectable"),
         ("WindowDef", "Window"),
         ("InValueDef", "InValue"),

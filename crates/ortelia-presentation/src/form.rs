@@ -29,8 +29,8 @@ use jiff::tz::Offset;
 use ortelia_config::Align;
 use ortelia_config::{
     CheckedApp, CheckedCell, CheckedContentField, CheckedElement, CheckedField, CheckedGrid,
-    CheckedWidget, ChooserId, Labels, SetId, Shown, default_grid, default_link_widget,
-    default_widget,
+    CheckedWidget, ChooserId, ChooserSource, Labels, SetId, Shown, default_grid,
+    default_link_widget, default_widget,
 };
 use ortelia_model::condition::{CheckedCondition, Evaluator, resolve_attribute};
 use ortelia_model::document::{Document, OwnedValue, Target, same_value};
@@ -48,6 +48,7 @@ use crate::grid::{CellSpec, ColumnWidths, Grid, Placement};
 use crate::labels::{LabelLookup, with_unit};
 use crate::object_icon::ObjectIcon;
 use crate::object_label::ObjectNames;
+use crate::renames::{FollowedPath, Follower, Renaming};
 use crate::shown::link_text;
 use crate::texts::{Catalog, Message, TextLanguage};
 use crate::validation::{self, ValidationState};
@@ -122,10 +123,10 @@ pub struct FormView {
     /// The fields typed for the object shown and the objects of the rows, by owner, computed
     /// with `layout`: [`FormRef::field`] gives them in place of the fields of the class.
     typed: Vec<(Owner, FieldCell)>,
-    /// The model of the analysis and the class of context of the conditions of the object
-    /// shown, when `typed` was computed: the path chosen for a comparison is resolved with
-    /// them, to put its operator back to `EQ`.
-    typing_class: Option<(Arc<Model>, ClassId)>,
+    /// The model of the analysis and the class of context of each condition, the object shown or
+    /// that of a row, when `typed` was computed: the path chosen for a comparison is resolved
+    /// with them, to put its operator back to `EQ`.
+    typing_classes: Option<(Arc<Model>, OwnerClasses)>,
 }
 
 /// An entry of the list of a reference: the value of the list closed, or one of its choices.
@@ -716,7 +717,7 @@ impl FormView {
             draft_problems: Vec::new(),
             conditions: typing::Conditions::of(model),
             typed: Vec::new(),
-            typing_class: None,
+            typing_classes: None,
         };
         view.build_forms(app, model, lookup);
         let classes = view.named_classes(model);
@@ -925,7 +926,16 @@ impl FormView {
     /// by a [`FormIntent::Resolve`] that applies.
     ///
     /// `read_only`: the object shown is in a source in read-only mode, no field can be edited.
-    pub(crate) fn apply(&mut self, intent: FormIntent, read_only: bool, document: &mut Document) {
+    ///
+    /// `followed`: the paths of the document that follow [`FormView::renaming`], written with
+    /// the copy.
+    pub(crate) fn apply(
+        &mut self,
+        intent: FormIntent,
+        read_only: bool,
+        document: &mut Document,
+        followed: &[FollowedPath],
+    ) {
         // Before a new draft is copied: it copies the document at its current revision.
         self.drop_stale_drafts(document);
         let store = document.store();
@@ -1051,7 +1061,7 @@ impl FormView {
                     }
                 }
             }
-            FormIntent::Apply => self.write(document),
+            FormIntent::Apply => self.write(document, followed),
             FormIntent::Cancel => self.discard(),
             FormIntent::OpenCalendar { attr } => self.open_calendar(owner, attr, store),
             FormIntent::ShowMonth { year, month } => {
@@ -1068,7 +1078,7 @@ impl FormView {
                     return;
                 };
                 match resolution {
-                    Resolution::Apply => self.write(document),
+                    Resolution::Apply => self.write(document, followed),
                     Resolution::Discard => self.discard(),
                 }
                 self.show(&objects);
@@ -1145,11 +1155,12 @@ impl FormView {
     /// allow it, and empties its value if it does not read as a value of that type; for a value
     /// among, removes the values that do not read.
     fn reset_operator(&mut self, owner: Owner, attr: AttrId, path: &str, store: &Store) {
-        let (Some(conditions), Some((analysis, class))) = (self.conditions, &self.typing_class)
+        let (Some(conditions), Some((analysis, class))) =
+            (self.conditions, self.typing_class(owner))
         else {
             return;
         };
-        let (analysis, class) = (analysis.clone(), *class);
+        let analysis = analysis.clone();
         let form = self.read(store).owned(owner);
         let Some((target_store, obj)) = form.target() else {
             return;
@@ -1248,10 +1259,83 @@ impl FormView {
         }
     }
 
+    /// The change of the identifier of the object shown that `intent` applies, the text being
+    /// typed read first; `None` if it applies nothing, or not that.
+    pub(crate) fn renaming(&mut self, intent: &FormIntent, store: &Store) -> Option<Renaming> {
+        match intent {
+            FormIntent::Apply => {}
+            FormIntent::Resolve(Resolution::Apply) if self.pending.is_some() => {}
+            _ => return None,
+        }
+        self.commit(store);
+        let object = self.read(store).object()?;
+        let identifier = store.model().class(store.class_of(object)).identifier()?;
+        let (_, value) = self.edits.iter().find(|(attr, _)| *attr == identifier)?;
+        match value {
+            OwnedValue::Str(name) if store.identifier_of(object) != Some(name) => Some(Renaming {
+                object,
+                name: name.clone(),
+            }),
+            _ => None,
+        }
+    }
+
+    /// Follows a renaming about to be applied in the paths that the working copy holds: the
+    /// values changed of the object shown, and every object of the contents changed, which
+    /// replace their branch.
+    pub(crate) fn follow_in_copy(&mut self, follower: &Follower<'_>) {
+        let form = self.read(follower.store);
+        let Some(shown) = form.object else {
+            return;
+        };
+        let follow = |place: Place, attr: AttrId, text: &str| {
+            let (store, obj) = form.at(place);
+            follower.follow_attribute(store.class_of(obj), attr, text, |source| {
+                form.source_from(place, source)
+            })
+        };
+        let edits: Vec<Option<String>> = (self.edits.iter())
+            .map(|(attr, value)| match value {
+                OwnedValue::Str(text) => follow(Place::Document(shown), *attr, text),
+                _ => None,
+            })
+            .collect();
+        let mut in_drafts: Vec<(usize, ObjectId, AttrId, String)> = Vec::new();
+        for (index, (field, draft)) in self.drafts.iter().enumerate() {
+            let store = draft.store();
+            let objects = draft
+                .heads()
+                .iter()
+                .flat_map(|&head| store.descendants(head));
+            for obj in objects {
+                for attribute in store.model().class(store.class_of(obj)).attributes() {
+                    let attr = attribute.id();
+                    if let Value::Str(text) = store.get(obj, attr)
+                        && let Some(text) = follow(Place::Draft(*field, obj), attr, text)
+                    {
+                        in_drafts.push((index, obj, attr, text));
+                    }
+                }
+            }
+        }
+        for ((_, value), text) in self.edits.iter_mut().zip(edits) {
+            if let Some(text) = text {
+                *value = OwnedValue::Str(text);
+            }
+        }
+        for (index, obj, attr, text) in in_drafts {
+            if let Err(error) = self.drafts[index].1.set(obj, attr, Value::Str(&text)) {
+                tracing::warn!(view = %self.id, %error, "a path did not follow a renaming");
+            }
+        }
+    }
+
     /// Writes the copy into the object shown: the text being typed is read first, then each
     /// value and each link that differs from the object is set, in one transaction, which
-    /// `Edit` does not record if nothing changed. The copy is then that of the object.
-    fn write(&mut self, document: &mut Document) {
+    /// `Edit` does not record if nothing changed. The copy is then that of the object. The paths
+    /// `followed` are written in the same transaction, but those that the copy holds, already
+    /// followed there (see [`FormView::follow_in_copy`]).
+    fn write(&mut self, document: &mut Document, followed: &[FollowedPath]) {
         self.commit(document.store());
         let object = self.read(document.store()).object();
         let edits = std::mem::take(&mut self.edits);
@@ -1263,6 +1347,12 @@ impl FormView {
         // The transaction is recorded when `edit` is dropped, at the end of the block (a guard,
         // like a `std::lock_guard`).
         let mut edit = document.edit();
+        // First, so that a path that the copy holds too, already followed there, wins.
+        for path in followed {
+            if let Err(error) = edit.set(path.object, path.attr, Value::Str(&path.text)) {
+                tracing::warn!(view = %self.id, %error, "a path did not follow a renaming");
+            }
+        }
         for (attr, value) in &edits {
             // A value read for the type of the attribute of a living object is always
             // accepted: an error is logged, without the value, and the next field applied.
@@ -1330,7 +1420,7 @@ impl FormView {
     /// rows of its contents, with the lines just computed (see `typing`).
     fn compute_typed(&mut self, store: &Store, context: &TypingContext<'_>) {
         self.typed.clear();
-        self.typing_class = None;
+        self.typing_classes = None;
         let Some(conditions) = &self.conditions else {
             return;
         };
@@ -1338,35 +1428,53 @@ impl FormView {
         let (Some(shown), Some(form)) = (object, form) else {
             return;
         };
-        let (Some(class), Some(analysis)) = (
-            typing::context_class(context, store, shown),
-            context.validation.analysis_model(),
-        ) else {
+        let Some(analysis) = context.validation.analysis_model() else {
             return;
         };
-        let typing_class = Some((analysis.clone(), class));
+        let read = self.read(store);
+        let rows = self.lines.iter().flat_map(|(reference, lines)| {
+            lines.iter().filter_map(|line| match line {
+                ContentLine::Row(row) => Some(Owner::Row {
+                    field: *reference,
+                    object: row.object,
+                }),
+                _ => None,
+            })
+        });
+        // The class of context of each condition, that of the object shown or of a row.
+        let classes: OwnerClasses = std::iter::once(Owner::Shown)
+            .chain(rows)
+            .filter_map(|owner| {
+                let class = read.owned(owner).condition_class(conditions, context)?;
+                Some((owner, class))
+            })
+            .collect();
+        let class_of = |owner: Owner| class_of_owner(&classes, owner);
         // Computed apart, then stored: `form` and `conditions` borrow `self`.
         let new_lines: Vec<(RefId, Vec<ContentLine>)> = self
             .lines
             .iter()
             .map(|(reference, lines)| {
-                let lines = self
-                    .with_literals(store, shown, *reference, lines, conditions, analysis, class);
+                let lines = self.with_literals(
+                    store, shown, *reference, lines, conditions, analysis, &classes,
+                );
                 (*reference, lines)
             })
             .collect();
         let mut typed = Vec::new();
-        let fields = form_fields(form);
-        for field in typing::typed_fields(
-            conditions,
-            (analysis, class),
-            context.texts,
-            store,
-            shown,
-            &self.edits,
-            fields.iter().copied(),
-        ) {
-            typed.push((Owner::Shown, field));
+        if let Some(class) = class_of(Owner::Shown) {
+            let fields = form_fields(form);
+            for field in typing::typed_fields(
+                conditions,
+                (analysis, class),
+                context.texts,
+                store,
+                shown,
+                &self.edits,
+                fields.iter().copied(),
+            ) {
+                typed.push((Owner::Shown, field));
+            }
         }
         let mut new_lines = new_lines;
         for (reference, lines) in &mut new_lines {
@@ -1387,6 +1495,9 @@ impl FormView {
                 let owner = Owner::Row {
                     field: *reference,
                     object: row.object,
+                };
+                let Some(class) = class_of(owner) else {
+                    continue;
                 };
                 for field in typing::typed_fields(
                     conditions,
@@ -1413,9 +1524,21 @@ impl FormView {
                 }
             }
         }
+        let analysis = analysis.clone();
         self.lines = new_lines;
         self.typed = typed;
-        self.typing_class = typing_class;
+        self.typing_classes = Some((analysis, classes));
+    }
+
+    /// The model of the analysis and the class of context of the condition of `owner`, computed
+    /// with `typed`: a row copied since into the draft is named again by its copy.
+    fn typing_class(&self, owner: Owner) -> Option<(&Arc<Model>, ClassId)> {
+        let (analysis, classes) = self.typing_classes.as_ref()?;
+        let owner = self.translate_owner(owner);
+        let found = classes
+            .iter()
+            .find(|(o, _)| self.translate_owner(*o) == owner);
+        found.map(|&(_, class)| (analysis, class))
     }
 
     /// The lines of the content field `reference` with the values among of an enum shown as
@@ -1431,7 +1554,7 @@ impl FormView {
         lines: &[ContentLine],
         conditions: &typing::Conditions,
         analysis: &Model,
-        class: ClassId,
+        classes: &[(Owner, ClassId)],
     ) -> Vec<ContentLine> {
         let object = |id: ContentId| self.row_object(store, Some(shown), reference, id);
         let mut out = Vec::with_capacity(lines.len());
@@ -1460,6 +1583,11 @@ impl FormView {
             match line {
                 ContentLine::Row(mut row) => {
                     let names = object(row.object).and_then(|(s, obj)| {
+                        let owner = Owner::Row {
+                            field: reference,
+                            object: row.object,
+                        };
+                        let class = class_of_owner(classes, owner)?;
                         let names = conditions.in_literals(s, obj, analysis, class)?;
                         let values = conditions.in_values(s, obj);
                         Some((names, values))
@@ -1862,6 +1990,23 @@ impl Builder<'_, '_> {
             source: self.app.chooser(id).source.clone(),
         })
     }
+}
+
+/// The classes of context of the conditions of a form: of the object shown, and of its rows.
+type OwnerClasses = Vec<(Owner, ClassId)>;
+
+/// The class of context of the condition of `owner`, among `classes`.
+fn class_of_owner(classes: &[(Owner, ClassId)], owner: Owner) -> Option<ClassId> {
+    let found = classes.iter().find(|(o, _)| *o == owner);
+    found.map(|&(_, class)| class)
+}
+
+/// Where an object of a form is, in its working copy: in the document, or in the draft of a
+/// content field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Place {
+    Document(ObjectId),
+    Draft(RefId, ObjectId),
 }
 
 /// A form, as the user interface reads it: the form and the store of the values.
@@ -2442,9 +2587,132 @@ impl<'a> FormRef<'a> {
     }
 
     /// The object at the top of the tree of `chooser`: from the object shown, even for a field
-    /// of a row.
+    /// of a row, but for its origins, looked for from the object of the field.
     fn chooser_source(&self, chooser: &FieldChooser) -> Option<ObjectId> {
-        chooser::source_object(self.store, self.object, &chooser.source)
+        self.source_from(self.place()?, &chooser.source)
+    }
+
+    /// The object of the document at the top of the tree of a chooser of source `source`, for a
+    /// field of the object at `place`, in the working copy.
+    fn source_from(&self, place: Place, source: &ChooserSource) -> Option<ObjectId> {
+        let ChooserSource::Origins(origins) = source else {
+            return chooser::source_object(self.store, self.object?, source);
+        };
+        let mut place = place;
+        let origin = loop {
+            let (store, obj) = self.at(place);
+            match chooser::matching_origin(store.model(), origins, store.class_of(obj)) {
+                Some(origin) => break origin,
+                None => place = self.container(place)?,
+            }
+        };
+        for &reference in &origin.path {
+            place = self.step(place, reference)?;
+        }
+        match place {
+            Place::Document(obj) => Some(obj),
+            // An object of a draft is not in the document that the dialog shows.
+            Place::Draft(..) => None,
+        }
+    }
+
+    /// The place of the object whose fields this form reads.
+    fn place(&self) -> Option<Place> {
+        let (_, obj) = self.target()?;
+        Some(match self.owner {
+            Owner::Row {
+                field,
+                object: ContentId::Draft(_),
+            } => Place::Draft(field, obj),
+            _ => Place::Document(obj),
+        })
+    }
+
+    /// The store and the object of `place`.
+    fn at(&self, place: Place) -> (&'a Store, ObjectId) {
+        match place {
+            Place::Document(obj) => (self.store, obj),
+            Place::Draft(field, obj) => {
+                let draft = self.view.draft(field).expect("the draft of the place");
+                (draft.store(), obj)
+            }
+        }
+    }
+
+    /// The container of `place`: above a draft, the object shown.
+    fn container(&self, place: Place) -> Option<Place> {
+        let (store, obj) = self.at(place);
+        let (parent, _) = store.container(obj)?;
+        Some(match place {
+            Place::Document(_) => Place::Document(parent),
+            Place::Draft(field, _) => {
+                if self.view.draft(field)?.holder() == parent {
+                    Place::Document(self.object?)
+                } else {
+                    Place::Draft(field, parent)
+                }
+            }
+        })
+    }
+
+    /// The object that the single reference `reference` of `place` reaches in the working copy.
+    fn step(&self, place: Place, reference: RefId) -> Option<Place> {
+        let (store, obj) = self.at(place);
+        let shown = matches!(place, Place::Document(obj) if self.object == Some(obj));
+        if store.model().reference(reference).is_containment() {
+            if shown && let Some(draft) = self.view.draft(reference) {
+                let head = draft.heads().first()?;
+                return Some(Place::Draft(reference, *head));
+            }
+            let child = *store.children(obj, reference).first()?;
+            return Some(match place {
+                Place::Document(_) => Place::Document(child),
+                Place::Draft(field, _) => Place::Draft(field, child),
+            });
+        }
+        let link = if shown {
+            self.owned(Owner::Shown).copy_link(reference)?
+        } else {
+            store.link(obj, reference)?
+        };
+        match (place, link) {
+            (_, LinkRef::Object(target)) => Some(Place::Document(target)),
+            // A draft keeps its targets by their identifiers.
+            (Place::Draft(..), LinkRef::Unresolved(identifier)) => {
+                self.find_target(reference, identifier).map(Place::Document)
+            }
+            (Place::Document(_), LinkRef::Unresolved(_)) => None,
+        }
+    }
+
+    /// The class of context of the condition of this form, in the model of the analysis: that
+    /// compiled from the source of the chooser of its path (that of its `In` for a value among).
+    /// `None` for another object.
+    fn condition_class(
+        &self,
+        conditions: &typing::Conditions,
+        context: &TypingContext<'_>,
+    ) -> Option<ClassId> {
+        let place = self.place()?;
+        let (store, obj) = self.at(place);
+        let (attr, of_container) = conditions.typing_path(store, obj)?;
+        let place = if of_container {
+            self.container(place)?
+        } else {
+            place
+        };
+        let (store, obj) = self.at(place);
+        let model = store.model();
+        let feature = Feature::Attribute(attr);
+        let described =
+            (context.app).feature_of(model, self.view.set, store.class_of(obj), feature);
+        match described.and_then(|f| f.chooser) {
+            Some(id) => {
+                let source = self.source_from(place, &context.app.chooser(id).source)?;
+                context.validation.class_of_object(source)
+            }
+            None => typing::context_class(context, self.store, self.object?),
+        }
     }
 
     /// The field of `feature` whose choice dialog opens, if its button is active: its chooser,
@@ -2492,19 +2760,17 @@ impl<'a> FormRef<'a> {
         let Feature::Attribute(attr) = feature else {
             return None;
         };
-        let (conditions, (analysis, class)) = (
-            self.view.conditions.as_ref()?,
-            self.view.typing_class.as_ref()?,
-        );
+        let conditions = self.view.conditions.as_ref()?;
+        let (analysis, class) = self.view.typing_class(self.owner)?;
         let (store, obj) = self.target()?;
         let path_attr = conditions.path_of_other(store, obj, attr)?;
         let Value::Str(path) = self.copy_value(path_attr) else {
             return None;
         };
-        let attr_type = resolve_attribute(analysis, *class, path).ok()?.attr_type;
+        let attr_type = resolve_attribute(analysis, class, path).ok()?.attr_type;
         Some(chooser::PathFilter {
             analysis: analysis.clone(),
-            class: *class,
+            class,
             attr_type,
         })
     }

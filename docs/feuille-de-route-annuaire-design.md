@@ -133,7 +133,7 @@ Contenu de l'incrément :
   - application vide permise : le modèle (`model`), la classe racine (`model.root`) et le contenu de la fenêtre (`window.content`), obligatoires aujourd'hui, deviennent facultatifs, pour le départ de rien de l'incrément 19.
 - **`app.json` lu comme des données** de ce modèle, écrit et relu sans perte.
 - `app.model.json` importe le métamodèle (incrément 16) : les classes de condition y sont partagées, et ses propres classes ne reprennent pas les noms du métamodèle, ou se distinguent par leur package.
-- Tranché : ce qui nomme une classe ou un élément du modèle (racine, classe d'une présentation, `owner`, `element`) est dès maintenant une référence vers les classes du métamodèle ; les chemins restent des textes jusqu'à l'incrément 19, et renommer un attribut ne les met pas à jour. L'éditeur de configuration d'essai n'est ni un exemple, ni une partie de l'exécutable.
+- Tranché : ce qui nomme une classe ou un élément du modèle (racine, classe d'une présentation, `owner`, `element`) est dès maintenant une référence vers les classes du métamodèle ; les chemins restent des textes, que renommer un attribut ne mettait pas à jour avant `chemins-configuration` (incrément 19). L'éditeur de configuration d'essai n'est ni un exemple, ni une partie de l'exécutable.
 
 **Fini quand** : `app.model.json` se compile ; les deux `app.json` des exemples se lisent comme ses données, s'écrivent et se relisent sans perte, et la configuration relue s'ouvre comme l'originale ; le test de conformité au schéma passe.
 
@@ -143,7 +143,7 @@ En quatre changements (découpage du 2026-12-23) :
 
 - `configuration-design` (terminé et archivé) : `app.json` édité dans la fenêtre de design, erreurs situées, enregistrement ; format 0.29 (contenu en table).
 - `apercu-configuration` (terminé et archivé) : la fenêtre principale suit la configuration éditée.
-- `chemins-configuration` : les chemins se choisissent dans les boîtes.
+- `chemins-configuration` (terminé et archivé) : les chemins se choisissent dans les boîtes, les conditions de la configuration sont typées, et renommer un attribut ou une référence met à jour les chemins qui passent par lui ; format 0.30.
 - `nouvelle-application` : départ de rien, ajout et retrait d'un modèle, réparation d'une application qui ne s'ouvre pas.
 
 
@@ -154,7 +154,7 @@ En quatre changements (découpage du 2026-12-23) :
 - **Ajout et retrait d'un modèle** (nouveau fichier ou fichier existant) : un import du modèle racine ajouté ou retiré.
 - **Présentations, icônes et formulaires** de l'application de design pour les classes de `app.model.json`. Les erreurs de la configuration (vérification contre le modèle) sont situées sur les objets et les champs.
 - **Aperçu** : à chaque modification validée, la configuration est recompilée par l'aller-retour JSON et vérifiée ; l'application se reconstruit, ses données gardées. Une configuration en erreur garde le dernier aperçu valide.
-- Tranché : la reconstruction garde la sélection, le tri et les parts des splits d'une vue tant que son identifiant et son widget restent ; l'état de session est écrit à la fermeture, ce qui ne correspond plus à la configuration enregistrée étant ignoré ; un attribut renommé ne met pas à jour les chemins, l'erreur est signalée sur le champ.
+- Tranché : la reconstruction garde la sélection, le tri et les parts des splits d'une vue tant que son identifiant et son widget restent ; l'état de session est écrit à la fermeture, ce qui ne correspond plus à la configuration enregistrée étant ignoré. Tranché de nouveau le 2026-12-24 : un attribut renommé met à jour les chemins qui passent par lui (la première décision, signaler seulement l'erreur sur le champ, figeait l'aperçu) ; un nom écrit dans un gabarit de libellé ne suit pas encore (incrément 20).
 
 **Fini quand** : depuis un dossier vide, on obtient en mode design, sans JSON, une application enregistrée qui montre et modifie des objets d'un modèle créé de zéro ; dans l'annuaire ouvert en mode design, changer dans l'arbre le libellé ou l'ordre d'une colonne, ou le gabarit du libellé d'une personne, se voit dans sa fenêtre dès Appliquer ; Enregistrer écrit `app.json`, qui se rouvre à l'identique.
 

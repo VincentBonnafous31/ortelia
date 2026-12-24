@@ -18,7 +18,7 @@ Les comportements de cette capacité SHALL valoir pour les objets des classes `C
 - **THEN** le champ `value` se montre comme le champ de texte de son attribut, sans typage
 
 ### Requirement: Classe de contexte d'une condition
-La classe de contexte d'une condition SHALL être la classe, dans le modèle partiel de l'analyse (voir `model-analysis`), que compile l'objet `Class` qui contient la contrainte de la condition. Sans modèle de l'analyse, ou quand cet objet n'y est pas compilé, la condition n'a pas de classe de contexte : ses champs se montrent sans typage, comme le texte de leur attribut, et sa liste d'opérateurs les propose tous.
+La classe de contexte d'une condition SHALL être la classe, dans le modèle partiel de l'analyse (voir `model-analysis`), que compile l'objet source du sélecteur de son chemin (voir `object-chooser`) : la classe qui porte la contrainte, celle de la présentation, ou celle de l'entrée choisissable. Sans sélecteur, c'est celle que compile l'objet `Class` qui contient la condition. Sans modèle de l'analyse, ou quand cet objet n'y est pas compilé, la condition n'a pas de classe de contexte : ses champs se montrent sans typage, comme le texte de leur attribut, et sa liste d'opérateurs les propose tous.
 
 #### Scenario: Contrainte d'une classe
 - **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `metamodel.model.json`, et que l'on sélectionne la contrainte `bornes` de `Feature`
@@ -27,6 +27,14 @@ La classe de contexte d'une condition SHALL être la classe, dans le modèle par
 #### Scenario: Classe renommée sans appliquer
 - **WHEN** dans l'éditeur, on renomme la classe `Personne` en `Individu` sans appliquer, puis on sélectionne une contrainte de cette classe
 - **THEN** la classe de contexte de ses conditions est toujours la classe compilée depuis cet objet, et ses chemins se résolvent comme avant
+
+#### Scenario: Condition d'un champ de la configuration
+- **WHEN** dans l'annuaire en mode design, le champ `nom` du formulaire de `Personne` reçoit pour condition `visible` une `Comparaison` de chemin `situation`
+- **THEN** sa liste `Valeur` propose les littéraux de `situation`, et sa liste `Opérateur` finit par `parmi…`
+
+#### Scenario: Deux classes dans un même formulaire
+- **WHEN** un sélecteur de la configuration accepte deux classes, chacune sous une condition
+- **THEN** la valeur de chaque condition se montre selon l'attribut de sa propre classe
 
 ### Requirement: Valeur selon le type
 Le champ `value` d'une ligne `Compare` ou `InValue` SHALL se montrer selon le type de l'attribut que désigne le chemin du `Compare`, ou de l'`In` qui contient la valeur : texte, nombre, date avec calendrier, date-heure, liste `vrai` / `faux`, liste des noms des littéraux. La valeur MUST être montrée selon la langue courante et écrite dans la forme des fichiers de données. Sans type, c'est un champ de texte.

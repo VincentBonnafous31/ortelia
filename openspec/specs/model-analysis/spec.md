@@ -59,7 +59,7 @@ Chaque erreur de compilation SHALL être rattachée à l'objet du document qui l
 - **THEN** l'attribut `nombre_enfants` a une erreur de compilation sur `defaultValue`
 
 #### Scenario: Chemin d'une condition qui ne désigne plus rien
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` où la classe `Personne` de `annuaire.model.json` a une contrainte dont la condition est une comparaison `Compare` de chemin `nom`, puis on renomme l'attribut `nom` de `Personne` en `nom_famille` et applique
+- **WHEN** l'éditeur est ouvert sur une copie de `examples` où la classe `Personne` de `annuaire.model.json` a une contrainte dont la condition est une comparaison `Compare` de chemin `nom`, puis on supprime l'attribut `nom` de `Personne` en gardant les identifiants
 - **THEN** l'objet `Compare` a une erreur de compilation sur `path`, et la contrainte elle-même n'en a pas
 
 ### Requirement: Problème de compilation

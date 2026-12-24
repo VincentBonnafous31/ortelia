@@ -222,11 +222,11 @@ pub(crate) fn link_cell<'a>(state: &'a AppState, label: &str) -> &'a crate::form
 
 // --- Reading the dialog ---
 
-fn model(state: &AppState) -> &Model {
+pub(crate) fn model(state: &AppState) -> &Model {
     state.app.as_ref().expect("app").context.document().model()
 }
 
-fn store(state: &AppState) -> &Store {
+pub(crate) fn store(state: &AppState) -> &Store {
     state.app.as_ref().expect("app").context.document().store()
 }
 

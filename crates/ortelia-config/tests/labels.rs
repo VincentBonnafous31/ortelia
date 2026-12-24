@@ -35,7 +35,7 @@ fn inherited_model() -> Arc<Model> {
 /// An application of languages `fr` and `en` with the labels `labels`, whose window shows the
 /// table of `/annuaire/personnes`.
 fn app(labels: Value) -> Value {
-    json!({ "formatVersion": "0.29", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.30", "id": "a", "name": "A",
         "languages": [ { "code": "fr" }, { "code": "en" } ],
         "labels": labels,
         "model": { "file": "m.model.json", "root": "Racine" },

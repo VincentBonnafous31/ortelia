@@ -166,6 +166,15 @@ impl ToUserMessage for ConfigError {
                     .text("chooser", chooser)
                     .text("source", source)
             }
+            ConfigError::ChooserStart { chooser } => {
+                m("config-chooser-start").text("chooser", chooser)
+            }
+            ConfigError::UnknownOriginClass { chooser, class } => m("config-unknown-origin-class")
+                .text("chooser", chooser)
+                .text("class", class),
+            ConfigError::DuplicateOrigin { chooser, class } => m("config-duplicate-origin")
+                .text("chooser", chooser)
+                .text("class", class),
             ConfigError::UnknownChooserSourceSegment {
                 chooser,
                 segment,
@@ -739,6 +748,17 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigError::InvalidChooserSource {
             chooser: s("chemin"),
             source: s("../.."),
+        },
+        ConfigError::ChooserStart {
+            chooser: s("chemin"),
+        },
+        ConfigError::UnknownOriginClass {
+            chooser: s("chemin"),
+            class: s("Presentatio"),
+        },
+        ConfigError::DuplicateOrigin {
+            chooser: s("chemin"),
+            class: s("Presentation"),
         },
         ConfigError::UnknownChooserSourceSegment {
             chooser: s("chemin"),

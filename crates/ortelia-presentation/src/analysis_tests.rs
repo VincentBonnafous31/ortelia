@@ -17,7 +17,7 @@ use crate::model_editor_tests::{
     type_and_leave, unfold,
 };
 use crate::test_support::{examples, form};
-use crate::{AppState, FormIntent, Intent};
+use crate::{AppState, FormIntent, Intent, LinkFate};
 
 /// The errors of compilation of the document, with their objects and features.
 fn compile_problems(state: &AppState) -> Vec<(ObjectId, Option<Feature>, ModelError)> {
@@ -255,12 +255,10 @@ fn path_of_a_condition() {
     });
     assert_eq!(compile_problems(&state), []);
     unfold(&mut state, "Classe : Personne");
-    rename(
-        &mut state,
-        "Attribut nom : String",
-        "Feature",
-        "nom_famille",
-    );
+    crate::model_editor_tests::ask_deletion(&mut state, "Attribut nom : String");
+    // Nothing designates it by a reference: a path is a text.
+    state.dispatch(Intent::ConfirmDelete(LinkFate::Keep));
+    state.prepare();
     let found = compile_problems(&state);
     let [(object, on, _)] = &found[..] else {
         panic!("{found:?}")

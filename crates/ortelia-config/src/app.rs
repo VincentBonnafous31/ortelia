@@ -12,7 +12,7 @@ use crate::icon::{IconDef, IconSectionDef};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.29";
+pub const APP_FORMAT_VERSION: &str = "0.30";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -94,15 +94,34 @@ pub struct ChooserDef {
     #[serde(default)]
     pub presentations: Option<String>,
     /// The object at the top of its tree: `.` the object shown by the form, `..` its container,
-    /// `/` the root, or `/r1/…/rn`, single containment references from the root.
-    pub source: String,
+    /// `/` the root, or `/r1/…/rn`, single containment references from the root. A chooser has
+    /// either a source or origins.
+    #[serde(default)]
+    pub source: Option<String>,
+    /// Where to look for the object at the top of its tree, from the object of the field: the
+    /// nearest container of one of these classes, itself included.
+    #[serde(default)]
+    pub origins: Vec<OriginDef>,
     /// The classes whose objects can be chosen, at least one: an object of one of them, or of a
     /// subclass, that meets its condition.
     pub selectable: Vec<SelectableDef>,
     /// What the dialog gives back: `Path`, the identifiers of the objects from the source to the
-    /// object chosen, joined by points (for an attribute of type text); `Objects`, the object
-    /// chosen (for a single non-containment reference).
+    /// object chosen, joined by points (for an attribute of type text); `DataPath`, the same
+    /// each after a `/`; `Objects`, the object chosen (for a single non-containment reference).
     pub result: ChooserResult,
+}
+
+/// A class of containers from which a chooser finds the object at the top of its tree.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct OriginDef {
+    /// The name of a class of the model, abstract or not, named once.
+    pub class: String,
+    /// The object reached from the container: single references, contained or not, joined by
+    /// points; without it, the container itself.
+    #[serde(default)]
+    pub path: Option<String>,
 }
 
 /// A class whose objects can be chosen in a choice dialog.
@@ -123,6 +142,9 @@ pub struct SelectableDef {
 pub enum ChooserResult {
     /// The identifiers of the objects from the source to the object chosen, joined by points.
     Path,
+    /// The same identifiers, each after a `/`: a path of data, `/annuaire/personnes`; `/` for
+    /// the source itself.
+    DataPath,
     /// The object chosen.
     Objects,
 }
@@ -1235,6 +1257,12 @@ pub enum ConfigError {
     UnknownChooserSet { chooser: String, set: String },
     /// The source of a chooser is neither `.`, `..`, nor a path `/r1/…/rn`.
     InvalidChooserSource { chooser: String, source: String },
+    /// A chooser has both a source and origins, or neither.
+    ChooserStart { chooser: String },
+    /// An origin of a chooser names a class that the model does not have.
+    UnknownOriginClass { chooser: String, class: String },
+    /// Two origins of a chooser name the same class.
+    DuplicateOrigin { chooser: String, class: String },
     /// A segment of the source of a chooser names no reference of `class`.
     UnknownChooserSourceSegment {
         chooser: String,
@@ -1779,6 +1807,21 @@ impl fmt::Display for ConfigError {
                 "chooser `{chooser}`: the source `{source}` is neither `.`, `..`, `/` nor a path \
                  `/r1/…/rn`"
             ),
+            ConfigError::ChooserStart { chooser } => write!(
+                f,
+                "chooser `{chooser}`: it must have either a `source` or `origins`"
+            ),
+            ConfigError::UnknownOriginClass { chooser, class } => write!(
+                f,
+                "chooser `{chooser}`: `origins` names `{class}`, which is not a class of the \
+                 model"
+            ),
+            ConfigError::DuplicateOrigin { chooser, class } => {
+                write!(
+                    f,
+                    "chooser `{chooser}`: two origins name the class `{class}`"
+                )
+            }
             ConfigError::UnknownChooserSourceSegment {
                 chooser,
                 segment,

@@ -758,7 +758,7 @@ fn design_table_form() {
 }
 
 /// Scenario "Capture comparée" (`ui-snapshots`): the main window of the directory whose preview
-/// is not up to date, `prenom` renamed in the window of design: the text in the status bar, and
+/// is not up to date, `prenom` deleted in the window of design: the text in the status bar, and
 /// the dialog of its reasons. Drawn without the window of design, which would hide it here.
 #[test]
 #[cfg_attr(

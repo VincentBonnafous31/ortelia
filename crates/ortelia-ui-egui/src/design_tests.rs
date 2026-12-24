@@ -4,7 +4,9 @@
 use egui::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
-use ortelia_presentation::{AppState, FormIntent, FormRef, Intent, MenuNode, TreeIntent, ViewRef};
+use ortelia_presentation::{
+    AppState, FormIntent, FormRef, Intent, LinkFate, MenuNode, TreeIntent, ViewRef,
+};
 
 use crate::OrteliaApp;
 use crate::saving_tests::modified;
@@ -200,15 +202,19 @@ fn attribute_changed(
 }
 
 /// A copy of the directory whose preview is not up to date: `prenom`, cited by `app.json`,
-/// renamed in the window of design.
+/// deleted in the window of design.
 pub(crate) fn stale_preview(dir: &tempfile::TempDir) -> AppState {
     let state = AppState::open(&dir.path().join("app.json"));
-    let state = attribute_changed(state, "Attribut prenom : String", "Nom", |form, field| {
-        vec![
-            form.type_intent(field, "prenoms".into()),
-            form.commit_intent(field),
-        ]
-    });
+    // Its field `Nom` unchanged: the object is shown, and nothing is applied.
+    let mut state = attribute_changed(state, "Attribut prenom : String", "Nom", |_, _| Vec::new());
+    let deletion = Intent::Action {
+        view: "arbre".into(),
+        action: "supprimer".into(),
+    };
+    for intent in [deletion, Intent::ConfirmDelete(LinkFate::Keep)] {
+        state.dispatch(Intent::Design(Box::new(intent)));
+        state.prepare();
+    }
     assert!(state.preview_stale().is_some());
     state
 }
@@ -559,4 +565,98 @@ fn size_of_the_window_asked_once() {
     assert_eq!(asked(&harness), [egui::vec2(1100.0, 700.0)]);
     harness.step();
     assert!(asked(&harness).is_empty());
+}
+
+/// The buttons « Choisir… » of the form of the window of design, from top to bottom.
+fn choice_buttons<'a>(harness: &'a Harness<'static, OrteliaApp>) -> Vec<egui_kittest::Node<'a>> {
+    let form = design_window(harness).get_by_role(Role::Form);
+    let mut buttons: Vec<_> = form.query_all_by_label("Choisir…").collect();
+    buttons.sort_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
+    buttons
+}
+
+/// The labels of the rows of the tree of the choice dialog, from top to bottom.
+fn choice_rows(harness: &Harness<'static, OrteliaApp>) -> Vec<String> {
+    let tree = harness.get_by_role(Role::Dialog).get_by_role(Role::Tree);
+    let mut rows: Vec<_> = (tree.query_all_by_role(Role::Label))
+        .map(|node| (node.rect().top(), node.value().unwrap_or_default()))
+        .collect();
+    rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+    rows.into_iter().map(|(_, label)| label).collect()
+}
+
+/// Scenario "Colonne d'une présentation" (`object-chooser`) in the interface: the button of a
+/// row of the table of the columns opens the dialog on the class of the presentation; the choice
+/// is shown in the field of the row.
+#[test]
+fn path_of_a_column_chosen() {
+    let _lock = lock_app_tests();
+    let (_dir, mut harness) = in_design(Harness::builder().with_size([1200.0, 800.0]));
+    show_table_form(&mut harness);
+    let first = |harness: &Harness<'static, OrteliaApp>| {
+        design_window(harness)
+            .get_by_role(Role::Form)
+            .query_all_by_role_and_label(Role::TextInput, "Chemin")
+            .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+            .and_then(|field| field.value())
+    };
+    assert_eq!(first(&harness).as_deref(), Some("nom"));
+    choice_buttons(&harness)[0].click();
+    harness.run();
+    assert_eq!(choice_rows(&harness)[0], "Classe : Personne");
+    let dialog = harness.get_by_role(Role::Dialog);
+    dialog
+        .get_by_role(Role::Tree)
+        .get_by_label("Attribut notes : TexteLong")
+        .click();
+    harness.run();
+    harness
+        .get_by_role(Role::Dialog)
+        .get_by_label("Choisir")
+        .click();
+    harness.run();
+    assert!(harness.query_by_role(Role::Dialog).is_none());
+    assert_eq!(first(&harness).as_deref(), Some("notes"));
+}
+
+/// Scenario "Données d'une table" (`object-chooser`) in the interface: the data of a view are
+/// chosen from the root of the data; a row that is not a list cannot be chosen.
+#[test]
+fn data_of_a_view_chosen() {
+    let _lock = lock_app_tests();
+    let (_dir, mut harness) = in_design(Harness::builder().with_size([1200.0, 800.0]));
+    let state = &mut harness.state_mut().state;
+    for split in ["Split : general", "Split : principal"] {
+        select_in_design(state, split);
+        let toggle = TreeIntent::ExpandOrFirstChild;
+        state.dispatch(Intent::Design(Box::new(Intent::tree("arbre", toggle))));
+        state.prepare();
+    }
+    select_in_design(state, "Vue : personnes");
+    harness.run();
+    choice_buttons(&harness)[0].click();
+    harness.run();
+    assert_eq!(
+        choice_rows(&harness),
+        [
+            "Classe : Racine",
+            "Référence annuaire : Annuaire",
+            "Référence personnes : Personne"
+        ]
+    );
+    let choose = |harness: &Harness<'static, OrteliaApp>| {
+        let dialog = harness.get_by_role(Role::Dialog);
+        !dialog
+            .get_by_label("Choisir")
+            .accesskit_node()
+            .is_disabled()
+    };
+    assert!(choose(&harness), "the present value is selected");
+    let dialog = harness.get_by_role(Role::Dialog);
+    dialog
+        .get_by_role(Role::Tree)
+        .get_by_label("Référence annuaire : Annuaire")
+        .click();
+    harness.run();
+    assert!(!choose(&harness));
 }
