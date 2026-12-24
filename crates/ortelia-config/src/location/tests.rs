@@ -38,7 +38,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.29", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.30", "id": "a", "name": "A",
         "languages": [ { "code": "fr" }, { "code": "en" } ],
         "labels": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
@@ -362,6 +362,11 @@ fn cases() -> Vec<Case> {
         (vec![("/choosers/0/presentations", json!("x"))],
          &["choosers[0].presentations config-unknown-chooser-set"]),
         (vec![("/choosers/0/source", json!("x"))], &["choosers[0].source config-invalid-chooser-source"]),
+        (vec![("/choosers/0/source", Value::Null)], &["choosers[0] config-chooser-start"]),
+        (vec![("/choosers/0/source", Value::Null), ("/choosers/0/origins", json!([
+                { "class": "X" }, { "class": "Annuaire" }, { "class": "Annuaire" } ]))],
+         &["choosers[0].origins[0].class config-unknown-origin-class",
+           "choosers[0].origins[2].class config-duplicate-origin"]),
         (vec![("/choosers/0/source", json!("/x"))],
          &["choosers[0].source config-unknown-chooser-source-segment"]),
         (vec![("/choosers/0/source", json!("/annuaire/personnes"))],

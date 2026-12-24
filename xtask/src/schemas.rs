@@ -677,8 +677,8 @@ mod tests {
         );
     }
 
-    /// Scenario "Sélecteur dans le schéma": the keys of a chooser, its answer limited to `Path`
-    /// and `Objects`, and its selectable classes.
+    /// Scenario "Sélecteur dans le schéma": the keys of a chooser, its answer limited to `Path`,
+    /// `DataPath` and `Objects`, and its selectable classes.
     #[test]
     fn choosers_in_the_schema() {
         let app = schema("app.schema.json");
@@ -689,11 +689,18 @@ mod tests {
         let chooser = &definitions["ChooserDef"];
         assert_eq!(
             keys(chooser),
-            ["id", "presentations", "source", "selectable", "result"]
+            [
+                "id",
+                "presentations",
+                "source",
+                "origins",
+                "selectable",
+                "result"
+            ]
         );
         assert_eq!(
             chooser["required"],
-            serde_json::json!(["id", "source", "selectable", "result"])
+            serde_json::json!(["id", "selectable", "result"])
         );
         assert_eq!(chooser["additionalProperties"], false);
         let properties = &chooser["properties"];
@@ -715,7 +722,7 @@ mod tests {
             .iter()
             .map(|variant| &variant["const"])
             .collect();
-        assert_eq!(results, ["Path", "Objects"]);
+        assert_eq!(results, ["Path", "DataPath", "Objects"]);
         let selectable = &definitions["SelectableDef"];
         assert_eq!(keys(selectable), ["class", "when"]);
         assert_eq!(selectable["required"], serde_json::json!(["class"]));

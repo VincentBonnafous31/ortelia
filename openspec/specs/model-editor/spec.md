@@ -306,10 +306,11 @@ Une contrainte entière, condition comprise, SHALL pouvoir se construire dans l'
 - **THEN** la validation du document ne donne aucun problème pour la nouvelle contrainte ni pour ses conditions, et le fichier écrit se compile comme modèle, où la contrainte `bornesCopie` de `Feature` a la même condition que `bornes`
 
 ### Requirement: Jeux de choix de l'éditeur
-`ortelia:design/app.json` SHALL déclarer trois jeux pour ses boîtes de choix :
+`ortelia:design/app.json` SHALL déclarer quatre jeux pour ses boîtes de choix :
 - `choix-propriete` : une classe montre les propriétés de sa super-classe, déroulées en ligne, puis ses attributs et ses références ; une référence simple, les propriétés de sa classe cible, déroulées en ligne ;
 - `choix-propriete-directe`, dérivé du précédent : une référence n'a pas d'enfant ;
-- `choix-classe` : le modèle montre ses packages, un package ses packages puis ses classes, une classe rien.
+- `choix-classe` : le modèle montre ses packages, un package ses packages puis ses classes, une classe rien ;
+- `choix-branche` : une classe montre les références de sa super-classe, déroulées en ligne, puis les siennes ; une référence simple de contenance, celles de sa classe cible, déroulées en ligne.
 
 #### Scenario: Propriétés d'un type de donnée
 - **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `metamodel.model.json`, et qu'une boîte du jeu `choix-propriete` montre la classe `DataType`
@@ -320,8 +321,8 @@ Une contrainte entière, condition comprise, SHALL pouvoir se construire dans l'
 - **THEN** ses enfants sont ses attributs, sans propriété héritée ni propriété d'une classe cible
 
 ### Requirement: Chemins des conditions choisis dans l'éditeur
-Dans l'éditeur, le chemin pointé d'une condition SHALL se choisir dans une boîte de source `..`, la classe qui porte la contrainte, à travers des références simples :
-- un attribut pour `path` d'un `Compare`, `path` et `other` d'un `CompareAttributes` ;
+Dans l'éditeur, le chemin pointé d'une condition SHALL se choisir dans une boîte dont la racine est la classe qui porte la contrainte ou, dans la configuration, celle de l'entrée choisissable ou de la présentation qui contient la condition, à travers des références simples :
+- un attribut pour `path` d'un `Compare` et d'un `In`, `path` et `other` d'un `CompareAttributes` ;
 - un attribut ou une référence non contenante pour `path` d'un `IsSet` ;
 - une référence simple pour `path` d'un `InstanceOf`.
 
@@ -337,7 +338,7 @@ Dans l'éditeur, les champs des chemins des conditions (`path` de chaque conditi
 - **THEN** le champ `Chemin` de la ligne `Comparaison` est désactivé, et son bouton de choix est actif
 
 ### Requirement: Chemins d'un seul maillon dans l'éditeur
-Dans l'éditeur, le `path` d'un `Unique`, un attribut de la classe, et celui d'un `Cycle`, une référence simple de la classe, SHALL se choisir dans une boîte de source `..` qui ne déplie pas les références.
+Dans l'éditeur, le `path` d'un `Unique`, un attribut de la classe, et celui d'un `Cycle`, une référence simple de la classe, SHALL se choisir dans une boîte de même racine que ceux des autres conditions, qui ne déplie pas les références.
 
 #### Scenario: Chemin d'un cycle
 - **WHEN** on sélectionne la contrainte `cycleHeritage` de `Class`, et que l'on ouvre la boîte du champ `Chemin` de la ligne `Cycle`

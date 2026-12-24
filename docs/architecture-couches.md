@@ -1022,3 +1022,21 @@ Format : `app.json` 0.29.
 - **D254.** Trois raisons d'un aperçu figé : modèles en erreur, configuration en erreur, sources à enregistrer d'abord.
 - **D255.** Fichiers d'icônes vérifiés avec la configuration, erreur sur le champ `file` ; un fichier lu n'est relu qu'après la relecture de `app.json`.
 - **D256.** L'interface reconstruit ses tuiles et ses icônes quand `AppState::generation` et `icons_generation` changent, et demande une fois la taille de `AppState::window_resize`.
+
+## 42. Chemins de la configuration
+
+*2026-12-24, changement `chemins-configuration` (incrément 19, troisième de quatre).*
+
+**Pourquoi.** Les chemins de `app.json` (colonnes, données d'une vue, conditions) se tapaient à la main, sans aide, et renommer un attribut cité figeait l'aperçu.
+
+**D'où part un chemin.** Une colonne part de la classe de sa présentation, une donnée de la classe racine, une condition de l'objet qui la contient. Un sélecteur déclare donc des origines : on remonte les conteneurs de l'objet du champ jusqu'à la première classe citée, puis on suit un chemin. La boîte, le type d'une condition et le suivi d'un renommage partent tous trois de cet objet.
+
+**Décisions**
+
+- **D257.** `origins` d'un sélecteur, liste d'objets `class` et `path` facultatif, exclusive de `source`.
+- **D258.** La remontée traverse le brouillon d'un contenu puis le document, et suit la copie de travail : une classe choisie sans appliquer compte aussitôt.
+- **D259.** Réponse `DataPath` : `/annuaire/personnes`, ou `/` pour la racine, choisissable.
+- **D260.** Dans l'application de design, chaque chemin a un sélecteur qui ne propose que ce que le champ peut désigner ; la saisie reste possible, sauf dans une condition, dont le chemin fixe le type de la valeur.
+- **D261.** La classe d'une condition est celle que désigne l'objet source du sélecteur de son chemin, calculée par ligne.
+- **D262.** À Appliquer, un identifiant changé est écrit dans les chemins qui passaient par son objet, dans la même transaction, donc sans état intermédiaire en erreur. Seuls les chemins trouvés en entier sont suivis, par la recherche de la boîte. Un sélecteur de source `.` ou `..`, et un objet renommé dans une ligne de contenu, ne sont pas suivis.
+- **D263.** `app.json` 0.30 ; les fichiers de modèle restent au format 0.9.

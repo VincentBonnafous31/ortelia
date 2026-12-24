@@ -16,10 +16,10 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use ortelia_config::{
-    CheckedApp, CheckedChooser, CheckedTreeChild, ChooserId, ChooserResult, ChooserSource,
+    CheckedApp, CheckedChooser, CheckedTreeChild, ChooserId, ChooserResult, ChooserSource, Origin,
 };
 use ortelia_model::condition::{holds, reach, resolve_attribute};
-use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
+use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use ortelia_model::store::{LinkRef, ObjectId, Store};
 use ortelia_model::validation::{Edits, Feature};
 
@@ -64,18 +64,76 @@ pub(crate) struct FieldChooser {
     pub(crate) source: ChooserSource,
 }
 
-/// The object at the top of the tree of a chooser of source `source`, for a form that shows
-/// `shown`: the object shown, its container, or an object from the root; `None` if it does not
-/// exist.
+/// The object at the top of the tree of a chooser of source `source`, for a field of the object
+/// `object` of the document, which a form shows: this object, its container, an object from the
+/// root, or the one that an origin reaches; `None` if it does not exist.
 pub(crate) fn source_object(
     store: &Store,
-    shown: Option<ObjectId>,
+    object: ObjectId,
     source: &ChooserSource,
 ) -> Option<ObjectId> {
     match source {
-        ChooserSource::Shown => shown,
-        ChooserSource::Container => store.container(shown?).map(|(parent, _)| parent),
+        ChooserSource::Shown => Some(object),
+        ChooserSource::Container => store.container(object).map(|(parent, _)| parent),
         ChooserSource::Absolute(refs) => crate::object_at_path(store, refs),
+        ChooserSource::Origins(origins) => {
+            let mut holder = object;
+            let origin = loop {
+                match matching_origin(store.model(), origins, store.class_of(holder)) {
+                    Some(origin) => break origin,
+                    None => holder = store.container(holder)?.0,
+                }
+            };
+            reach(store, holder, &origin.path, &Edits::default())
+        }
+    }
+}
+
+/// The origin whose path starts from an object of the class `class`: the first of its class, or
+/// of one of its super classes.
+pub(crate) fn matching_origin<'o>(
+    model: &Model,
+    origins: &'o [Origin],
+    class: ClassId,
+) -> Option<&'o Origin> {
+    (origins.iter()).find(|origin| model.is_subclass_of(class, origin.class))
+}
+
+/// The choosers of the paths, by the index of the class: each attribute that a chooser fills
+/// (its answer is then a path), with this chooser, in every set of presentations, the default
+/// set first.
+#[derive(Debug)]
+pub(crate) struct PathChoosers(Vec<Vec<(AttrId, ChooserId)>>);
+
+impl PathChoosers {
+    pub(crate) fn new(app: &CheckedApp, model: &Model) -> PathChoosers {
+        let of_class = |class: &ortelia_model::metamodel::Class| {
+            let mut choosers = Vec::new();
+            for set in app.set_ids() {
+                for attribute in class.attributes() {
+                    let feature = Feature::Attribute(attribute.id());
+                    let described = app.feature_of(model, set, class.id(), feature);
+                    // A set often takes the description of its parent: kept once.
+                    if let Some(chooser) = described.and_then(|f| f.chooser)
+                        && !choosers.contains(&(attribute.id(), chooser))
+                    {
+                        choosers.push((attribute.id(), chooser));
+                    }
+                }
+            }
+            choosers
+        };
+        PathChoosers(model.classes().iter().map(of_class).collect())
+    }
+
+    /// `true` without such a chooser: no path to look for in the document.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.iter().all(Vec::is_empty)
+    }
+
+    /// Those of the objects of the class `class`.
+    pub(crate) fn of(&self, class: ClassId) -> &[(AttrId, ChooserId)] {
+        &self.0[class.index()]
     }
 }
 
@@ -196,6 +254,12 @@ fn shown_classes(
             // Checked: an application without root has no such source.
             target.or(app.root).into_iter().collect()
         }
+        ChooserSource::Origins(origins) => (origins.iter())
+            .map(|origin| match origin.path.last() {
+                Some(&reference) => model.reference(reference).target(),
+                None => origin.class,
+            })
+            .collect(),
     };
     let target = |reference: RefId| model.reference(reference).target();
     crate::tree::reachable_classes(model, starts, |class| match &children[class.index()] {
@@ -248,6 +312,28 @@ impl<'a> Walker<'a> {
             chooser: app.chooser(chooser),
             tree: &trees[chooser.index()],
         }
+    }
+
+    /// The objects of the path of segments `names` below `source`: each one among the children
+    /// of the row before it, by its identifier, the first in order. Shorter than `names` if a
+    /// segment is not found.
+    pub(crate) fn find_path(&self, source: ObjectId, names: &[&str]) -> Vec<ObjectId> {
+        let mut found: Vec<ObjectId> = Vec::with_capacity(names.len());
+        for &name in names {
+            let children = self.children(found.last().copied().unwrap_or(source));
+            let named = |child: &ObjectId| self.store.identifier_of(*child) == Some(name);
+            let Some(child) = children.into_iter().find(named) else {
+                break;
+            };
+            found.push(child);
+        }
+        found
+    }
+
+    /// `true` if a child row of `obj` other than `except` has the identifier `name`.
+    pub(crate) fn has_other(&self, obj: ObjectId, except: ObjectId, name: &str) -> bool {
+        (self.children(obj).into_iter())
+            .any(|child| child != except && self.store.identifier_of(child) == Some(name))
     }
 
     /// The objects of the children rows of an object `obj`, in order.
@@ -332,13 +418,16 @@ impl<'a> Walker<'a> {
             .collect()
     }
 
-    /// `true` if the row of `path` can be chosen: not the source; its object of a selectable
-    /// class, or of a subclass, that meets the condition of that entry; for a dotted path, each
-    /// object below the source with an identifier.
+    /// `true` if the row of `path` can be chosen: its object of a selectable class, or of a
+    /// subclass, that meets the condition of that entry; for a path, each object below the source
+    /// with an identifier that the path can write. The source is only chosen as a path of data, `/`.
     fn selectable(&self, path: &[ObjectId]) -> bool {
-        let Some((&obj, [_, ..])) = path.split_last() else {
+        let Some((&obj, above)) = path.split_last() else {
             return false;
         };
+        if above.is_empty() && self.chooser.result != ChooserResult::DataPath {
+            return false;
+        }
         let model = self.store.model();
         let class = self.store.class_of(obj);
         let accepted = self.chooser.selectable.iter().any(|(selectable, when)| {
@@ -349,9 +438,10 @@ impl<'a> Walker<'a> {
         });
         accepted
             && (self.chooser.result == ChooserResult::Objects
-                || path[1..]
-                    .iter()
-                    .all(|&o| self.store.identifier_of(o).is_some()))
+                || path[1..].iter().all(|&o| {
+                    (self.store.identifier_of(o))
+                        .is_some_and(|name| writable(self.chooser.result, name))
+                }))
     }
 }
 
@@ -363,7 +453,7 @@ pub(crate) struct Opener {
     pub(crate) feature: Feature,
 }
 
-/// The value of the field when the dialog opens: the text of a dotted path, or the target of a
+/// The value of the field when the dialog opens: the text of a path, or the target of a
 /// reference.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum CurrentValue {
@@ -405,16 +495,45 @@ impl PathFilter {
     }
 }
 
-/// The dotted path of the row of `path`: the identifiers of its objects below the source.
-fn dotted(store: &Store, path: &[ObjectId]) -> String {
-    path[1..]
-        .iter()
-        .filter_map(|&obj| store.identifier_of(obj))
-        .collect::<Vec<_>>()
-        .join(".")
+/// The text of the path of the row of `path` for the answer `result`: the identifiers of its
+/// objects below the source.
+fn row_text(result: ChooserResult, store: &Store, path: &[ObjectId]) -> String {
+    let names = path[1..].iter().filter_map(|&obj| store.identifier_of(obj));
+    path_text(result, &names.collect::<Vec<_>>())
 }
 
-/// The answer of the dialog: the text of a dotted path, or an object.
+/// `true` if `name` can be a segment of a path of the answer `result`: not empty, and without
+/// its separator, which would cut it in two.
+pub(crate) fn writable(result: ChooserResult, name: &str) -> bool {
+    let separator = match result {
+        ChooserResult::DataPath => '/',
+        ChooserResult::Path | ChooserResult::Objects => '.',
+    };
+    !name.is_empty() && !name.contains(separator)
+}
+
+/// The text of the path of segments `names` for the answer `result`: `type.nom`, or
+/// `/annuaire/personnes`, and `/` without segment.
+pub(crate) fn path_text(result: ChooserResult, names: &[&str]) -> String {
+    match result {
+        ChooserResult::DataPath => format!("/{}", names.join("/")),
+        ChooserResult::Path | ChooserResult::Objects => names.join("."),
+    }
+}
+
+/// The segments of the text `text` of a path of the answer `result` (see [`path_text`]);
+/// `None` for an empty text, or a path of data without its first `/`.
+pub(crate) fn path_segments(result: ChooserResult, text: &str) -> Option<Vec<&str>> {
+    match result {
+        ChooserResult::DataPath if text == "/" => Some(Vec::new()),
+        ChooserResult::DataPath => Some(text.strip_prefix('/')?.split('/').collect()),
+        ChooserResult::Path | ChooserResult::Objects => {
+            (!text.is_empty()).then(|| text.split('.').collect())
+        }
+    }
+}
+
+/// The answer of the dialog: the text of a path, or an object.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Answer {
     Path(String),
@@ -478,21 +597,19 @@ impl ChooserState {
     }
 
     /// Unfolds the rows of the current value, and selects its last one if all are found: each
-    /// segment of a dotted path among the children of the row before it, by the identifier of
-    /// their objects, the first in order; for a target, its containers from the source down,
+    /// segment of a path (see [`Walker::find_path`]); for a target, its containers from the source down,
     /// each a child of the row before it.
     fn find_current(&mut self, walker: &Walker<'_>, current: &CurrentValue) {
         // The objects found below the source, one per row, as long as each is found.
         let mut found: Vec<ObjectId> = Vec::new();
         let complete = match current {
-            CurrentValue::Text(text) if !text.is_empty() => text.split('.').all(|segment| {
-                let parent = found.last().copied().unwrap_or(self.source);
-                let child = walker
-                    .children(parent)
-                    .into_iter()
-                    .find(|&child| walker.store.identifier_of(child) == Some(segment));
-                child.inspect(|&child| found.push(child)).is_some()
-            }),
+            CurrentValue::Text(text) => {
+                let Some(names) = path_segments(walker.chooser.result, text) else {
+                    return;
+                };
+                found = walker.find_path(self.source, &names);
+                found.len() == names.len()
+            }
             CurrentValue::Target(Some(target)) => {
                 // The containers of the target up to the source, then down again.
                 let chain: Vec<ObjectId> = crate::tree::ancestors(walker.store, *target).collect();
@@ -508,16 +625,14 @@ impl ChooserState {
                     child
                 })
             }
-            _ => return,
+            CurrentValue::Target(None) => return,
         };
         if !complete {
             self.unfold_found(&found);
             return;
         }
-        let Some((_, above)) = found.split_last() else {
-            return;
-        };
-        self.unfold_found(above);
+        // The source itself, already unfolded, for the path of data `/`.
+        self.unfold_found(found.split_last().map_or(&[], |(_, above)| above));
         let path: RowPath = std::iter::once(self.source).chain(found).collect();
         let selectable = self.selectable(walker, &path);
         self.selected = Some((path, selectable));
@@ -567,10 +682,9 @@ impl ChooserState {
     fn selectable(&self, walker: &Walker<'_>, path: &[ObjectId]) -> bool {
         let obj = *path.last().expect("a path has its source");
         walker.selectable(path)
-            && self
-                .filter
-                .as_ref()
-                .is_none_or(|filter| filter.accepts(&dotted(walker.store, path)))
+            && self.filter.as_ref().is_none_or(|filter| {
+                filter.accepts(&row_text(ChooserResult::Path, walker.store, path))
+            })
             && (walker.chooser.result != ChooserResult::Objects
                 || walker.validation.visible(walker.store, self.from, obj))
     }
@@ -629,15 +743,14 @@ impl ChooserState {
             .is_some_and(|(_, selectable)| *selectable)
     }
 
-    /// The answer of the row selected: the identifiers of the objects below the source, joined
-    /// by points, or its object.
+    /// The answer of the row selected: the text of its path, or its object.
     fn answer(&self, store: &Store, chooser: &CheckedChooser) -> Outcome {
         let Some((path, _)) = &self.selected else {
             return Outcome::Open;
         };
         let answer = match chooser.result {
-            ChooserResult::Path => Answer::Path(dotted(store, path)),
             ChooserResult::Objects => Answer::Object(*path.last().expect("a path")),
+            result => Answer::Path(row_text(result, store, path)),
         };
         Outcome::Chosen(answer)
     }

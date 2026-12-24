@@ -86,7 +86,7 @@ La demande de fermeture de la fenêtre de design (sa croix) SHALL faire sortir d
 - **THEN** le modèle de l'application n'a plus cet attribut, le prénom est `Anne`, et l'annuaire a des modifications non enregistrées
 
 #### Scenario: Modèle enregistré que `app.json` ne suit pas
-- **WHEN** dans l'annuaire en mode design, `prenom` est renommé `prenoms`, le modèle enregistré, puis qu'on sort du mode design
+- **WHEN** dans l'annuaire en mode design, `prenom` est supprimé en gardant les identifiants, les fichiers enregistrés quand même, puis qu'on sort du mode design
 - **THEN** l'annuaire montre toujours les prénoms, et un avertissement dit que l'application ne suit pas les fichiers enregistrés
 
 #### Scenario: Attribut supprimé puis abandonné

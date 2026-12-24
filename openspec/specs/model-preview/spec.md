@@ -40,12 +40,12 @@ Quand un modèle de la fenêtre de design a un problème de sévérité erreur, 
 - **THEN** l'aperçu est figé tant que l'attribut n'a pas de nom, puis reconstruit
 
 #### Scenario: Nom cité par `app.json`
-- **WHEN** dans l'annuaire en mode design, l'attribut `prenom` est renommé `prenoms`
+- **WHEN** dans l'annuaire en mode design, l'attribut `prenom` est supprimé en gardant les identifiants
 - **THEN** la table de l'annuaire montre toujours les prénoms, et l'aperçu est figé
 
 #### Scenario: Renommage défait
-- **WHEN** l'attribut est ensuite renommé `prenom`
-- **THEN** l'aperçu n'est plus figé, et les prénoms sont inchangés
+- **WHEN** l'attribut `prenom` est renommé `prenoms`, puis de nouveau `prenom`
+- **THEN** l'aperçu n'est figé après aucun des deux renommages, et les prénoms sont inchangés
 
 #### Scenario: Configuration éditée en erreur
 - **WHEN** dans l'annuaire en mode design, une présentation sans classe est créée dans la configuration, puis qu'un attribut est ajouté à `Personne`, nommé et typé
@@ -59,7 +59,7 @@ Quand un modèle de la fenêtre de design a un problème de sévérité erreur, 
 Tant que l'aperçu est figé, la barre d'état des deux fenêtres SHALL montrer « Aperçu non à jour ». Choisir ce texte SHALL ouvrir, dans la même fenêtre, une boîte qui en donne les raisons dans la langue courante : le nombre d'erreurs des modèles, chaque erreur de la configuration, ou les sources à enregistrer d'abord (voir `configuration-preview`).
 
 #### Scenario: Erreurs d'`app.json` montrées
-- **WHEN** `prenom` est renommé `prenoms` dans l'annuaire en mode design, et que le texte « Aperçu non à jour » est choisi dans une des fenêtres
+- **WHEN** `prenom` est supprimé en gardant les identifiants dans l'annuaire en mode design, et que le texte « Aperçu non à jour » est choisi dans une des fenêtres
 - **THEN** une boîte s'ouvre dans cette fenêtre, qui cite `prenom` et l'endroit d'`app.json` qui le nomme
 
 ### Requirement: Données converties par identité

@@ -1972,8 +1972,19 @@
           "default": null
         },
         "source": {
-          "description": "The object at the top of its tree: `.` the object shown by the form, `..` its container,\n`/` the root, or `/r1/…/rn`, single containment references from the root.",
-          "type": "string"
+          "description": "The object at the top of its tree: `.` the object shown by the form, `..` its container,\n`/` the root, or `/r1/…/rn`, single containment references from the root. A chooser has\neither a source or origins.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "origins": {
+          "description": "Where to look for the object at the top of its tree, from the object of the field: the\nnearest container of one of these classes, itself included.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/OriginDef"
+          }
         },
         "selectable": {
           "description": "The classes whose objects can be chosen, at least one: an object of one of them, or of a\nsubclass, that meets its condition.",
@@ -1983,7 +1994,7 @@
           }
         },
         "result": {
-          "description": "What the dialog gives back: `Path`, the identifiers of the objects from the source to the\nobject chosen, joined by points (for an attribute of type text); `Objects`, the object\nchosen (for a single non-containment reference).",
+          "description": "What the dialog gives back: `Path`, the identifiers of the objects from the source to the\nobject chosen, joined by points (for an attribute of type text); `DataPath`, the same\neach after a `/`; `Objects`, the object chosen (for a single non-containment reference).",
           "allOf": [
             {
               "$ref": "#/definitions/ChooserResult"
@@ -1994,9 +2005,30 @@
       "additionalProperties": false,
       "required": [
         "id",
-        "source",
         "selectable",
         "result"
+      ]
+    },
+    "OriginDef": {
+      "description": "A class of containers from which a chooser finds the object at the top of its tree.",
+      "type": "object",
+      "properties": {
+        "class": {
+          "description": "The name of a class of the model, abstract or not, named once.",
+          "type": "string"
+        },
+        "path": {
+          "description": "The object reached from the container: single references, contained or not, joined by\npoints; without it, the container itself.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "class"
       ]
     },
     "SelectableDef": {
@@ -2031,6 +2063,11 @@
           "description": "The identifiers of the objects from the source to the object chosen, joined by points.",
           "type": "string",
           "const": "Path"
+        },
+        {
+          "description": "The same identifiers, each after a `/`: a path of data, `/annuaire/personnes`; `/` for\nthe source itself.",
+          "type": "string",
+          "const": "DataPath"
         },
         {
           "description": "The object chosen.",

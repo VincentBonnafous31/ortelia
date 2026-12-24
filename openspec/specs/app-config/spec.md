@@ -55,11 +55,11 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.29`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.30`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.28"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.28` et `0.29`
+- **WHEN** `app.json` déclare `"formatVersion": "0.29"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.29` et `0.30`
 
 ### Requirement: Racine vérifiée contre le modèle
 La classe désignée par `model.root`, si elle est déclarée, MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
@@ -1089,9 +1089,9 @@ Pour une vue arbre de la fenêtre, chaque enfant d'arbre de son jeu et de ses pa
 `app.json` SHALL pouvoir déclarer dans `choosers` des sélecteurs, chacun avec :
 - un identifiant (`id`), unique ;
 - un jeu de présentations facultatif (`presentations`), qui MUST nommer un jeu déclaré ;
-- une source (`source`) ;
+- une source (`source`) ou des origines (`origins`), l'une des deux seulement ;
 - les classes choisissables (`selectable`), au moins une ;
-- la forme de sa réponse (`result`), `Path` ou `Objects`.
+- la forme de sa réponse (`result`), `Path`, `DataPath` ou `Objects`.
 
 Une erreur cite le sélecteur.
 
@@ -1102,6 +1102,10 @@ Une erreur cite le sélecteur.
 #### Scenario: Forme de réponse inconnue
 - **WHEN** un sélecteur déclare `"result": "Text"`
 - **THEN** la lecture échoue avec une erreur qui cite `Text`
+
+#### Scenario: Source et origines
+- **WHEN** un sélecteur déclare à la fois `source` et `origins`, ou aucun des deux
+- **THEN** la vérification échoue avec une erreur qui cite le sélecteur
 
 ### Requirement: Source d'un sélecteur vérifiée
 La source d'un sélecteur SHALL être `.`, `..`, `/`, ou un chemin `/r1/…/rn` de références simples de contenance depuis la classe de la racine, vérifié comme les données d'un arbre. Sinon, la vérification échoue avec une erreur qui cite le sélecteur et la source.
@@ -1126,7 +1130,7 @@ Chaque entrée de `selectable` SHALL avoir une classe (`class`), qui MUST être 
 - **THEN** la vérification échoue avec une erreur située dans la condition
 
 ### Requirement: Sélecteur d'un descripteur vérifié
-Le `chooser` d'un descripteur SHALL nommer un sélecteur déclaré. Un sélecteur `Path` MUST décrire un attribut de type texte ; un sélecteur `Objects`, une référence non contenante simple, dont la classe cible MUST être chaque classe choisissable ou une de ses classes mères. Une entrée qui décrit une référence MUST n'avoir que `chooser`. Sinon, la vérification échoue avec une erreur qui cite la classe, le chemin et le sélecteur.
+Le `chooser` d'un descripteur SHALL nommer un sélecteur déclaré. Un sélecteur `Path` ou `DataPath` MUST décrire un attribut de type texte ; un sélecteur `Objects`, une référence non contenante simple, dont la classe cible MUST être chaque classe choisissable ou une de ses classes mères. Une entrée qui décrit une référence MUST n'avoir que `chooser`. Sinon, la vérification échoue avec une erreur qui cite la classe, le chemin et le sélecteur.
 
 #### Scenario: Sélecteur inconnu
 - **WHEN** la présentation de `Compare` décrit `{ "path": "path", "chooser": "chemin" }`, et qu'aucun sélecteur ne s'appelle `chemin`
@@ -1360,3 +1364,18 @@ La vérification SHALL donner, avec chaque erreur et chaque avertissement, sa po
 #### Scenario: Avertissement
 - **WHEN** le quatrième libellé est un texte que rien ne cite
 - **THEN** la position de l'avertissement est `labels[3]`, clé `key`
+
+### Requirement: Origines d'un sélecteur vérifiées
+Chaque entrée de `origins` SHALL avoir une classe (`class`), qui MUST être une classe du modèle, citée une seule fois dans la liste, et un chemin facultatif (`path`) de références simples, contenantes ou non, séparées par des points, vérifié depuis cette classe. La liste MUST NOT être vide. Une erreur cite le sélecteur, et le nom inconnu ou la référence multiple.
+
+#### Scenario: Origine valide
+- **WHEN** un sélecteur de l'application de design déclare l'origine `{ "class": "Presentation", "path": "class" }`
+- **THEN** la vérification réussit
+
+#### Scenario: Chemin d'origine à travers une liste
+- **WHEN** un sélecteur déclare l'origine `{ "class": "TableSection", "path": "columns" }`
+- **THEN** la vérification échoue avec une erreur qui cite le sélecteur et `columns`
+
+#### Scenario: Classe d'origine inconnue
+- **WHEN** un sélecteur déclare une origine de classe `Presentatio`
+- **THEN** la vérification échoue avec une erreur qui cite le sélecteur et `Presentatio`

@@ -14,6 +14,7 @@
 //! [`FormRef`](super::FormRef) gives them in place of the field of the class. The attribute
 //! stays a `String`: a value read for the type is written back in the form of the data files.
 
+use ortelia_config::CheckedApp;
 use ortelia_model::condition::{CompareOp, in_allowed, resolve_attribute};
 use ortelia_model::document::OwnedValue;
 use ortelia_model::draft::Draft;
@@ -189,6 +190,22 @@ impl Conditions {
             in_value,
             in_value_value: attr(in_value, "value")?,
         })
+    }
+
+    /// The attribute of the path that types the fields of the condition `obj` of `store`, and
+    /// whether it is that of the `In` that holds it (`obj` is a value among); `None` for
+    /// another object.
+    pub(crate) fn typing_path(&self, store: &Store, obj: ObjectId) -> Option<(AttrId, bool)> {
+        let is = |class| store.model().is_subclass_of(store.class_of(obj), class);
+        if is(self.in_value) {
+            return Some((self.in_path, true));
+        }
+        if is(self.in_class) {
+            return Some((self.in_path, false));
+        }
+        let comparisons = [self.compare, self.compare_attributes];
+        let comparison = comparisons.into_iter().find(|c| is(c.class))?;
+        Some((comparison.path, false))
     }
 
     /// The path of the condition `obj` of `store` that types its fields, with the fields it
@@ -523,6 +540,9 @@ struct Fields {
 pub(crate) struct TypingContext<'a> {
     pub(crate) validation: &'a ValidationState,
     pub(crate) texts: TypingTexts<'a>,
+    /// The application, for its choosers: the path of a condition starts from the
+    /// source of its chooser.
+    pub(crate) app: &'a CheckedApp,
 }
 
 /// The texts of the typed fields in the current language: `vrai` and `faux` of a boolean, and
@@ -533,9 +553,9 @@ pub(crate) struct TypingTexts<'a> {
     pub(crate) among: &'a str,
 }
 
-/// The class of context of the conditions of a form that shows `shown` (a constraint, or a
-/// condition): the class of the model of the analysis compiled from the first object `Class`
-/// that holds it. `None` without model of the analysis, or out of a class compiled.
+/// The class of context of a condition whose path has no chooser, in a form that shows `shown`:
+/// the class of the model of the analysis compiled from the first object `Class` that holds it.
+/// `None` without model of the analysis, or out of a class compiled.
 pub(crate) fn context_class(
     context: &TypingContext<'_>,
     store: &Store,

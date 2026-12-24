@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.29",
+  "formatVersion": "0.30",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "languages": [ { "code": "fr" }, { "code": "en" } ],
@@ -467,6 +467,9 @@
     { "_type_": "TextLabel", "key": "libelle-config-chooser", "texts": [
         { "lang": "fr", "text": "Sélecteur : {id}" },
         { "lang": "en", "text": "Chooser: {id}" } ] },
+    { "_type_": "TextLabel", "key": "libelle-config-origin", "texts": [
+        { "lang": "fr", "text": "Origine : {class}" },
+        { "lang": "en", "text": "Origin: {class}" } ] },
     { "_type_": "TextLabel", "key": "libelle-config-selectable", "texts": [
         { "lang": "fr", "text": "Classe choisissable : {class}" },
         { "lang": "en", "text": "Selectable class: {class}" } ] },
@@ -983,6 +986,18 @@
     { "_type_": "ElementLabel", "element": "Chooser.source", "texts": [
         { "lang": "fr", "text": "Source" },
         { "lang": "en", "text": "Source" } ] },
+    { "_type_": "ElementLabel", "element": "Chooser.origins", "texts": [
+        { "lang": "fr", "text": "Origines" },
+        { "lang": "en", "text": "Origins" } ] },
+    { "_type_": "ElementLabel", "element": "Origin", "texts": [
+        { "lang": "fr", "text": "Origine" },
+        { "lang": "en", "text": "Origin" } ] },
+    { "_type_": "ElementLabel", "element": "Origin.class", "texts": [
+        { "lang": "fr", "text": "Classe" },
+        { "lang": "en", "text": "Class" } ] },
+    { "_type_": "ElementLabel", "element": "Origin.path", "texts": [
+        { "lang": "fr", "text": "Chemin" },
+        { "lang": "en", "text": "Path" } ] },
     { "_type_": "ElementLabel", "element": "Chooser.result", "texts": [
         { "lang": "fr", "text": "Réponse" },
         { "lang": "en", "text": "Answer" } ] },
@@ -1169,6 +1184,9 @@
     { "_type_": "ElementLabel", "element": "ChooserResult.Path", "texts": [
         { "lang": "fr", "text": "Chemin" },
         { "lang": "en", "text": "Path" } ] },
+    { "_type_": "ElementLabel", "element": "ChooserResult.DataPath", "texts": [
+        { "lang": "fr", "text": "Chemin de données" },
+        { "lang": "en", "text": "Data path" } ] },
     { "_type_": "ElementLabel", "element": "ChooserResult.Objects", "texts": [
         { "lang": "fr", "text": "Objets" },
         { "lang": "en", "text": "Objects" } ] },
@@ -1884,6 +1902,7 @@
     {
       "class": "Source",
       "label": { "text": "libelle-config-source" },
+      "features": [ { "path": "target", "chooser": "branche" } ],
       "icon": { "default": "source" }
     },
     {
@@ -1895,6 +1914,18 @@
       "class": "Action",
       "label": { "text": "libelle-config-action" },
       "icon": { "default": "action" }
+    },
+    {
+      "class": "Create",
+      "features": [ { "path": "reference", "chooser": "contenance" } ]
+    },
+    {
+      "class": "Table",
+      "features": [ { "path": "data", "chooser": "donnees-table" } ]
+    },
+    {
+      "class": "Tree",
+      "features": [ { "path": "data", "chooser": "donnees-arbre" } ]
     },
     {
       "class": "Presentation",
@@ -1918,15 +1949,18 @@
     },
     {
       "class": "Column",
-      "label": { "text": "libelle-config-column" }
+      "label": { "text": "libelle-config-column" },
+      "features": [ { "path": "path", "chooser": "propriete-montree" } ]
     },
     {
       "class": "SortCriterion",
-      "label": { "text": "libelle-config-sort-criterion" }
+      "label": { "text": "libelle-config-sort-criterion" },
+      "features": [ { "path": "path", "chooser": "propriete-montree" } ]
     },
     {
       "class": "Field",
       "label": { "text": "libelle-config-field" },
+      "features": [ { "path": "path", "chooser": "propriete" } ],
       "icon": { "default": "champ" },
       "form": {
         "elements": [
@@ -1967,7 +2001,8 @@
     },
     {
       "class": "TreeChild",
-      "label": { "text": "libelle-config-tree-child" }
+      "label": { "text": "libelle-config-tree-child" },
+      "features": [ { "path": "path", "chooser": "chemin-enfant" } ]
     },
     {
       "class": "IconRule",
@@ -1979,7 +2014,8 @@
     },
     {
       "class": "PropertyDescriptor",
-      "label": { "text": "libelle-config-property-descriptor" }
+      "label": { "text": "libelle-config-property-descriptor" },
+      "features": [ { "path": "path", "chooser": "propriete" } ]
     },
     {
       "class": "ValueText",
@@ -1994,11 +2030,16 @@
         "elements": [
           { "_type_": "Field", "path": "id" },
           { "_type_": "Field", "path": "source" },
+          { "_type_": "Field", "path": "origins", "widget": { "_type_": "ContentTable" } },
           { "_type_": "Field", "path": "result" },
           { "_type_": "Field", "path": "presentations" },
           { "_type_": "Field", "path": "selectable" }
         ]
       }
+    },
+    {
+      "class": "Origin",
+      "label": { "text": "libelle-config-origin" }
     },
     {
       "class": "Selectable",
@@ -2037,6 +2078,7 @@
     },
     {
       "class": "LabelSection",
+      "features": [ { "path": "path", "chooser": "propriete-montree" } ],
       "icon": { "default": "libelle" },
       "tree": { "children": [] }
     },
@@ -2152,20 +2194,51 @@
         { "class": "Package", "tree": { "children": [ { "path": "packages" }, { "path": "classes" } ] } },
         { "class": "Class", "tree": { "children": [] } }
       ]
+    },
+    {
+      "name": "choix-branche",
+      "presentations": [
+        {
+          "class": "Class",
+          "tree": { "children": [ { "path": "superClass", "inline": true }, { "path": "references" } ] }
+        },
+        {
+          "class": "Reference",
+          "tree": { "children": [
+            { "path": "type", "inline": true,
+              "when": { "_type_": "And", "conditions": [
+                { "_type_": "Not", "condition": { "_type_": "Compare", "path": "containment", "op": "EQ", "value": "false" } },
+                { "_type_": "Or", "conditions": [
+                  { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "upperBound" } },
+                  { "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "1" }
+                ] }
+              ] } }
+          ] }
+        }
+      ]
     }
   ],
 
   "choosers": [
-    { "id": "chemin-attribut", "presentations": "choix-propriete", "source": "..",
+    { "id": "chemin-attribut", "presentations": "choix-propriete", "origins": [
+        { "class": "Class" }, { "class": "Selectable", "path": "class" },
+        { "class": "Presentation", "path": "class" }
+      ],
       "selectable": [ { "class": "Attribute" } ], "result": "Path" },
-    { "id": "chemin-attribut-ou-reference", "presentations": "choix-propriete", "source": "..",
+    { "id": "chemin-attribut-ou-reference", "presentations": "choix-propriete", "origins": [
+        { "class": "Class" }, { "class": "Selectable", "path": "class" },
+        { "class": "Presentation", "path": "class" }
+      ],
       "selectable": [
         { "class": "Attribute" },
         { "class": "Reference",
           "when": { "_type_": "Compare", "path": "containment", "op": "EQ", "value": "false" } }
       ],
       "result": "Path" },
-    { "id": "chemin-reference-simple", "presentations": "choix-propriete", "source": "..",
+    { "id": "chemin-reference-simple", "presentations": "choix-propriete", "origins": [
+        { "class": "Class" }, { "class": "Selectable", "path": "class" },
+        { "class": "Presentation", "path": "class" }
+      ],
       "selectable": [
         { "class": "Reference",
           "when": { "_type_": "Or", "conditions": [
@@ -2174,9 +2247,15 @@
           ] } }
       ],
       "result": "Path" },
-    { "id": "attribut-direct", "presentations": "choix-propriete-directe", "source": "..",
+    { "id": "attribut-direct", "presentations": "choix-propriete-directe", "origins": [
+        { "class": "Class" }, { "class": "Selectable", "path": "class" },
+        { "class": "Presentation", "path": "class" }
+      ],
       "selectable": [ { "class": "Attribute" } ], "result": "Path" },
-    { "id": "reference-directe", "presentations": "choix-propriete-directe", "source": "..",
+    { "id": "reference-directe", "presentations": "choix-propriete-directe", "origins": [
+        { "class": "Class" }, { "class": "Selectable", "path": "class" },
+        { "class": "Presentation", "path": "class" }
+      ],
       "selectable": [
         { "class": "Reference",
           "when": { "_type_": "Or", "conditions": [
@@ -2186,7 +2265,61 @@
       ],
       "result": "Path" },
     { "id": "classe", "presentations": "choix-classe", "source": "/",
-      "selectable": [ { "class": "Class" } ], "result": "Objects" }
+      "selectable": [ { "class": "Class" } ], "result": "Objects" },
+    { "id": "propriete-montree", "presentations": "choix-propriete-directe",
+      "origins": [ { "class": "Presentation", "path": "class" } ],
+      "selectable": [
+        { "class": "Attribute" },
+        { "class": "Reference",
+          "when": { "_type_": "Compare", "path": "containment", "op": "EQ", "value": "false" } }
+      ],
+      "result": "Path" },
+    { "id": "propriete", "presentations": "choix-propriete-directe",
+      "origins": [ { "class": "Presentation", "path": "class" } ],
+      "selectable": [ { "class": "Attribute" }, { "class": "Reference" } ], "result": "Path" },
+    { "id": "chemin-enfant", "presentations": "choix-propriete",
+      "origins": [ { "class": "Presentation", "path": "class" } ],
+      "selectable": [ { "class": "Reference" } ], "result": "Path" },
+    { "id": "contenance", "presentations": "choix-propriete-directe",
+      "origins": [ { "class": "Create", "path": "owner" } ],
+      "selectable": [
+        { "class": "Reference",
+          "when": { "_type_": "Not", "condition": { "_type_": "Compare", "path": "containment", "op": "EQ", "value": "false" } } }
+      ],
+      "result": "Path" },
+    { "id": "donnees-table", "presentations": "choix-branche",
+      "origins": [ { "class": "Application", "path": "model.root" } ],
+      "selectable": [
+        { "class": "Reference",
+          "when": { "_type_": "And", "conditions": [
+            { "_type_": "Not", "condition": { "_type_": "Compare", "path": "containment", "op": "EQ", "value": "false" } },
+            { "_type_": "IsSet", "path": "upperBound" },
+            { "_type_": "Compare", "path": "upperBound", "op": "NE", "value": "1" }
+          ] } }
+      ],
+      "result": "DataPath" },
+    { "id": "donnees-arbre", "presentations": "choix-branche",
+      "origins": [ { "class": "Application", "path": "model.root" } ],
+      "selectable": [
+        { "class": "Class" },
+        { "class": "Reference",
+          "when": { "_type_": "And", "conditions": [
+            { "_type_": "Not", "condition": { "_type_": "Compare", "path": "containment", "op": "EQ", "value": "false" } },
+            { "_type_": "Or", "conditions": [
+              { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "upperBound" } },
+              { "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "1" }
+            ] }
+          ] } }
+      ],
+      "result": "DataPath" },
+    { "id": "branche", "presentations": "choix-branche",
+      "origins": [ { "class": "Application", "path": "model.root" } ],
+      "selectable": [
+        { "class": "Class" },
+        { "class": "Reference",
+          "when": { "_type_": "Not", "condition": { "_type_": "Compare", "path": "containment", "op": "EQ", "value": "false" } } }
+      ],
+      "result": "DataPath" }
   ],
 
   "window": {

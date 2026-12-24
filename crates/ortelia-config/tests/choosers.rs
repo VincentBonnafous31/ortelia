@@ -7,7 +7,8 @@
 use std::sync::Arc;
 
 use ortelia_config::{
-    AppFile, CheckedApp, ChooserResult, ChooserSource, ConditionErrorKind, ConfigError, SetId,
+    AppFile, CheckedApp, ChooserResult, ChooserSource, ConditionErrorKind, ConfigError, Origin,
+    SetId,
 };
 use ortelia_model::metamodel::{ClassId, Model, ModelFile};
 use ortelia_model::validation::Feature;
@@ -45,7 +46,7 @@ fn class(model: &Model, name: &str) -> ClassId {
 /// An application of root `Package` with the choosers `choosers` and the presentations
 /// `presentations`.
 fn app(choosers: Value, presentations: Value) -> Value {
-    json!({ "formatVersion": "0.29", "id": "m", "name": "M", "languages": [{ "code": "fr" }],
+    json!({ "formatVersion": "0.30", "id": "m", "name": "M", "languages": [{ "code": "fr" }],
         "model": { "file": "m.model.json", "root": "Package" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json", "target": "/classes" } ],
         "presentations": presentations,
@@ -214,6 +215,81 @@ fn wrong_sources() {
     assert!(matches!(
         single_error(&with_source("/main/superClass"), &["superClass"]),
         ConfigError::NotContainment { .. }
+    ));
+}
+
+/// A chooser of answer `DataPath`, with these origins.
+fn origins_app(origins: Value) -> Value {
+    let mut chooser = path_chooser("chemin");
+    chooser.as_object_mut().expect("object").remove("source");
+    chooser["origins"] = origins;
+    chooser["result"] = json!("DataPath");
+    app(json!([chooser]), json!([]))
+}
+
+/// Scenario « Origine valide »: with and without path.
+#[test]
+fn valid_origins() {
+    let model = model();
+    let origins = json!([ { "class": "Attribute", "path": "type.superClass" },
+        { "class": "Class" } ]);
+    let checked = check(&origins_app(origins)).expect("check");
+    let reference = |owner: &str, name: &str| {
+        let owner = model.class(class(&model, owner));
+        owner.reference(name).expect("reference")
+    };
+    let path = vec![
+        reference("Attribute", "type"),
+        reference("Class", "superClass"),
+    ];
+    let origin = |name: &str, path| Origin {
+        class: class(&model, name),
+        path,
+    };
+    let expected = vec![origin("Attribute", path), origin("Class", Vec::new())];
+    assert_eq!(checked.choosers[0].source, ChooserSource::Origins(expected));
+    assert_eq!(checked.choosers[0].result, ChooserResult::DataPath);
+}
+
+/// Scenarios « Chemin d'origine à travers une liste », « Classe d'origine inconnue » and
+/// « Source et origines », and the other errors of the origins.
+#[test]
+fn wrong_origins() {
+    let error = |origins: Value, cited: &[&str]| single_error(&origins_app(origins), cited);
+    assert!(matches!(
+        error(
+            json!([ { "class": "Class", "path": "attributes" } ]),
+            &["chemin", "attributes"]
+        ),
+        ConfigError::ChooserSourceList { .. }
+    ));
+    assert!(matches!(
+        error(json!([ { "class": "Classe" } ]), &["chemin", "Classe"]),
+        ConfigError::UnknownOriginClass { .. }
+    ));
+    assert!(matches!(
+        error(
+            json!([ { "class": "Class", "path": "parent" } ]),
+            &["chemin", "parent"]
+        ),
+        ConfigError::UnknownChooserSourceSegment { .. }
+    ));
+    assert!(matches!(
+        error(
+            json!([ { "class": "Class" }, { "class": "Class" } ]),
+            &["chemin", "Class"]
+        ),
+        ConfigError::DuplicateOrigin { .. }
+    ));
+    assert!(matches!(
+        error(json!([]), &["chemin"]),
+        ConfigError::ChooserStart { .. }
+    ));
+    let mut both = origins_app(json!([ { "class": "Class" } ]));
+    both["choosers"][0]["source"] = json!("..");
+    assert!(matches!(
+        single_error(&both, &["chemin"]),
+        ConfigError::ChooserStart { .. }
     ));
 }
 

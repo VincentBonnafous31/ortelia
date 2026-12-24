@@ -349,7 +349,7 @@ fn network_errors(keys: Value) -> Vec<ConfigError> {
     for (key, value) in keys.as_object().expect("object") {
         action[key] = value.clone();
     }
-    let app = json!({ "formatVersion": "0.29", "id": "r", "name": "R", "languages": [{ "code": "fr" }],
+    let app = json!({ "formatVersion": "0.30", "id": "r", "name": "R", "languages": [{ "code": "fr" }],
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -382,7 +382,7 @@ fn abstract_class_created() {
                              "owner": "Station", "reference": "equipements",
                              "class": "Thermometre" });
     action["shortcut"] = json!("Insert");
-    let app = json!({ "formatVersion": "0.29", "id": "r", "name": "R", "languages": [{ "code": "fr" }],
+    let app = json!({ "formatVersion": "0.30", "id": "r", "name": "R", "languages": [{ "code": "fr" }],
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",

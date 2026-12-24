@@ -37,7 +37,7 @@ fn model() -> Arc<Model> {
 /// An application of root `Package`, with a source of the classes, a table of the classes, and
 /// the labels of the template `libelle-attribut`.
 fn app() -> Value {
-    json!({ "formatVersion": "0.29", "id": "m", "name": "M", "languages": [{ "code": "fr" }],
+    json!({ "formatVersion": "0.30", "id": "m", "name": "M", "languages": [{ "code": "fr" }],
         "labels": [ { "_type_": "TextLabel", "key": "libelle-attribut", "texts": [
             { "lang": "fr", "text": "Attribut {name} : {type}" } ] } ],
         "model": { "file": "m.model.json", "root": "Package" },

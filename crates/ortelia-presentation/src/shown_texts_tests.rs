@@ -190,7 +190,7 @@ fn texts_of_the_directory() {
 }
 
 /// The configuration edited with `MODEL`: an object of most kinds.
-const CONFIGURATION: &str = r#"{ "formatVersion": "0.29", "id": "essai", "name": "Essai",
+const CONFIGURATION: &str = r#"{ "formatVersion": "0.30", "id": "essai", "name": "Essai",
     "languages": [ { "code": "fr" } ],
     "labels": [ { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "Essai" } ] } ],
     "model": { "file": "essai.model.json" },

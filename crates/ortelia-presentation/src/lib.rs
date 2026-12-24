@@ -26,6 +26,7 @@ mod object_icon;
 mod object_label;
 mod preview;
 mod problems;
+mod renames;
 mod selection;
 pub mod session;
 mod shown;
@@ -642,6 +643,8 @@ struct OpenedApp {
     /// The children by class, the labels and the icons of the tree of each chooser, by the index
     /// of the chooser.
     chooser_trees: Vec<chooser::ChooserTree>,
+    /// The choosers of the paths, by class.
+    path_choosers: chooser::PathChoosers,
     /// The choice dialog open, if any.
     chooser: Option<chooser::ChooserState>,
     /// The number of choice dialogs opened so far: the number of the last opening.
@@ -666,6 +669,7 @@ impl OpenedApp {
         let (actions, menu_bar) = actions::Action::all(app, &mut lookup);
         let menu_labels = menu::menu_labels(app, &mut lookup);
         let chooser_trees = chooser::ChooserTree::all(app, model, &layout, &mut lookup);
+        let path_choosers = chooser::PathChoosers::new(app, model);
         check_constraint_messages(model, &mut lookup);
         check_source_labels(app, &mut lookup);
         let missing_labels = lookup.missing().to_vec();
@@ -710,6 +714,7 @@ impl OpenedApp {
             validation,
             problems,
             chooser_trees,
+            path_choosers,
             chooser: None,
             chooser_openings: 0,
             can_toggle_design,
@@ -1544,6 +1549,7 @@ impl AppState {
         let document = context.document();
         let typing = form::TypingContext {
             validation,
+            app: context.app(),
             texts: form::TypingTexts {
                 booleans: [&self.texts.value_true, &self.texts.value_false],
                 among: &self.texts.operator_among,
@@ -1580,7 +1586,12 @@ impl AppState {
             } => self.open_chooser(view, owner, feature),
             Intent::Form { view, intent } => {
                 let Some(OpenedApp {
-                    context, layout, ..
+                    context,
+                    layout,
+                    validation,
+                    chooser_trees,
+                    path_choosers,
+                    ..
                 }) = &mut self.app
                 else {
                     return;
@@ -1591,7 +1602,21 @@ impl AppState {
                     && let ViewContent::Form(form) = &mut node.content
                 {
                     let read_only = shows_read_only(context, form);
-                    form.apply(intent, read_only, context.document_mut());
+                    // The paths through the object renamed are found before it is.
+                    let renaming = form.renaming(&intent, context.document().store());
+                    let followed = renaming.map_or(Vec::new(), |renaming| {
+                        let follower = renames::Follower {
+                            app: context.app(),
+                            store: context.document().store(),
+                            trees: chooser_trees,
+                            choosers: path_choosers,
+                            validation,
+                            renaming: &renaming,
+                        };
+                        form.follow_in_copy(&follower);
+                        renames::followed_paths(context, &follower)
+                    });
+                    form.apply(intent, read_only, context.document_mut(), &followed);
                 }
             }
             Intent::Table { view, intent } => {
@@ -2096,6 +2121,8 @@ fn window_title(app: &ortelia_config::CheckedApp, lookup: &mut LabelLookup<'_>) 
 mod analysis_tests;
 #[cfg(test)]
 mod condition_tests;
+#[cfg(test)]
+mod config_paths_tests;
 #[cfg(test)]
 mod content_tests;
 #[cfg(test)]

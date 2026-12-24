@@ -60,10 +60,10 @@ Une clé de `app.json` qui cite une classe du modèle de l'application SHALL êt
 - **THEN** `app.json` cite `Individu` pour la présentation et `Individu.nom` pour le libellé de l'attribut
 
 ### Requirement: Chemins de la configuration en textes
-Un chemin de la configuration SHALL être, dans le modèle, un attribut texte : `path`, `data`, `target`, la source d'un sélecteur, la référence d'une action `Create`. Renommer un élément du modèle MUST NOT changer ces textes.
+Un chemin de la configuration SHALL être, dans le modèle, un attribut texte : `path`, `data`, `target`, la source d'un sélecteur, la référence d'une action `Create`. L'écriture d'un fichier MUST NOT changer ces textes d'après les noms actuels du modèle, contrairement à une référence. Seul Appliquer les met à jour, quand il renomme un élément qu'ils traversent (voir `object-chooser`, « Chemin qui suit un renommage »).
 
 #### Scenario: Colonne et attribut renommé
-- **WHEN** l'attribut `nom` de `Personne` est renommé `patronyme`, puis la configuration est écrite
+- **WHEN** une transaction du Document renomme l'attribut `nom` de `Personne` en `patronyme`, sans passer par Appliquer, puis la configuration est écrite
 - **THEN** la colonne de la table a toujours le chemin `nom`
 
 ### Requirement: Configuration lue comme des données
@@ -105,7 +105,7 @@ Un attribut du modèle SHALL déclarer pour valeur par défaut celle que le form
 
 #### Scenario: Version d'une application neuve
 - **WHEN** on compile `ortelia:app`
-- **THEN** l'attribut `formatVersion` de `Application` a pour valeur par défaut `0.29`, la version que le système lit
+- **THEN** l'attribut `formatVersion` de `Application` a pour valeur par défaut `0.30`, la version que le système lit
 
 #### Scenario: Clé absente gardée absente
 - **WHEN** un critère de tri sans clé `order` est lu comme une donnée, puis écrit

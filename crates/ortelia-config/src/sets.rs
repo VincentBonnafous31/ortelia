@@ -26,6 +26,7 @@ impl SetId {
         SetId(index)
     }
 
+    /// The index of the set in `CheckedApp::sets`.
     pub(crate) fn index(self) -> usize {
         self.0
     }

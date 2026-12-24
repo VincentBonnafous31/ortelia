@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.29" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.30" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -432,12 +432,22 @@
               "name": "Chooser",
               "attributes": [
                 { "name": "id", "type": "String", "lowerBound": 1, "identifier": true },
-                { "name": "source", "type": "String", "lowerBound": 1 },
+                { "name": "source", "type": "String" },
                 { "name": "result", "type": "ChooserResult", "lowerBound": 1 }
               ],
               "references": [
                 { "name": "presentations", "type": "PresentationSet", "containment": false },
+                { "name": "origins", "type": "Origin", "upperBound": -1 },
                 { "name": "selectable", "type": "Selectable", "lowerBound": 1, "upperBound": -1 }
+              ]
+            },
+            {
+              "name": "Origin",
+              "attributes": [
+                { "name": "path", "type": "String" }
+              ],
+              "references": [
+                { "name": "class", "type": "Class", "lowerBound": 1, "containment": false }
               ]
             },
             {
@@ -581,7 +591,7 @@
             },
             {
               "name": "ChooserResult",
-              "literals": [{ "name": "Path" }, { "name": "Objects" }]
+              "literals": [{ "name": "Path" }, { "name": "DataPath" }, { "name": "Objects" }]
             },
             {
               "name": "Direction",
