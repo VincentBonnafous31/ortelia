@@ -434,7 +434,7 @@ Les textes d'Ortelia du mode design SHALL être, en français et en anglais : le
 - **THEN** le menu `View` a l'entrée `Design mode`
 
 ### Requirement: Textes de l'aperçu
-Les textes de l'aperçu SHALL être, en français et en anglais : « Aperçu non à jour » (`Preview not up to date`), qui est aussi le titre de la boîte de ses raisons, le nombre d'erreurs des modèles, le nombre de valeurs absentes de l'aperçu, accordé, et les textes et boutons des boîtes d'enregistrement du modèle et des données.
+Les textes de l'aperçu SHALL être, en français et en anglais : « Aperçu non à jour » (`Preview not up to date`), qui est aussi le titre de la boîte de ses raisons, le nombre d'erreurs des modèles, la phrase qui demande d'enregistrer d'abord une source, l'avertissement d'une application qui ne suit pas les fichiers enregistrés, le nombre de valeurs absentes de l'aperçu, accordé, et les textes et boutons des boîtes d'enregistrement du modèle et des données.
 
 #### Scenario: Pluriel des valeurs absentes
 - **WHEN** une valeur, puis neuf, sont absentes de l'aperçu, en français
@@ -443,6 +443,10 @@ Les textes de l'aperçu SHALL être, en français et en anglais : « Aperçu non
 #### Scenario: Aperçu figé en anglais
 - **WHEN** l'annuaire, en anglais, a un aperçu figé
 - **THEN** la barre d'état montre `Preview not up to date`
+
+#### Scenario: Source à enregistrer en anglais
+- **WHEN** l'annuaire, en anglais, a un aperçu figé par la source modifiée `personnes`
+- **THEN** la boîte des raisons donne une phrase en anglais, qui nomme cette source
 
 ### Requirement: Textes d'une configuration en erreur
 Les textes d'Ortelia de l'enregistrement d'une configuration en erreur SHALL être, en français et en anglais : le titre de la boîte (`Configuration en erreur` ; `Configuration in error`), son texte (`L'application ne s'ouvrira plus avec cette configuration.` ; `The application will no longer open with this configuration.`) et son bouton (`Enregistrer quand même` ; `Save anyway`). Le même texte sert dans les boîtes qui proposent d'enregistrer.

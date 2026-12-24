@@ -141,7 +141,7 @@ dialog-source-open-failed = Ouverture du fichier impossible
 filter-json-files = Fichiers JSON
 warning-source-file-missing = Le fichier { $file } retenu pour la source { $source } n'existe plus.
 
-## Aperçu du modèle
+## Aperçu
 
 # The status bar of both windows, and the title of the dialog of the reasons.
 preview-stale = Aperçu non à jour
@@ -149,11 +149,12 @@ preview-model-errors = { $count ->
     [one] Le modèle a { $count } erreur.
    *[other] Le modèle a { $count } erreurs.
 }
+preview-source-modified = La source « { $source } » a des modifications non enregistrées. Enregistrez d'abord les données.
 preview-lost = { $count ->
     [one] { $count } valeur absente de l'aperçu
    *[other] { $count } valeurs absentes de l'aperçu
 }
-warning-preview-left-behind = L'application ne suit pas le modèle enregistré, qui ne correspond plus à app.json.
+warning-preview-left-behind = L'application ne suit pas les fichiers enregistrés : le modèle ou app.json a des erreurs.
 dialog-save-model = Enregistrer le modèle
 dialog-save-model-text = Les fichiers de données ne correspondraient plus au modèle.
 button-save-model-and-data = Enregistrer le modèle et les données

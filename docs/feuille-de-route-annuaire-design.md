@@ -142,7 +142,7 @@ Contenu de l'incrément :
 En quatre changements (découpage du 2026-12-23) :
 
 - `configuration-design` (terminé et archivé) : `app.json` édité dans la fenêtre de design, erreurs situées, enregistrement ; format 0.29 (contenu en table).
-- `apercu-configuration` : la fenêtre principale suit la configuration éditée.
+- `apercu-configuration` (terminé et archivé) : la fenêtre principale suit la configuration éditée.
 - `chemins-configuration` : les chemins se choisissent dans les boîtes.
 - `nouvelle-application` : départ de rien, ajout et retrait d'un modèle, réparation d'une application qui ne s'ouvre pas.
 

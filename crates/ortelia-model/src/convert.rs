@@ -96,6 +96,32 @@ pub fn convert(
     }
 }
 
+/// A new document of `model` that keeps nothing of `old`: only a root of class `root_class`,
+/// concrete, or no root. For an application whose root is no longer of the same class: its data
+/// are read again, not converted.
+pub fn start_again(
+    old: &Document,
+    model: &Arc<Model>,
+    root_class: Option<ClassId>,
+    revision: u64,
+) -> Converted {
+    let mut store = Store::new(Arc::clone(model));
+    let dead = store.dead_id();
+    if let Some(class) = root_class {
+        store
+            .create_root(class)
+            .expect("the class of the root is concrete");
+    }
+    Converted {
+        document: Document::of_store(store, root_class, revision),
+        objects: ObjectMap {
+            objects: vec![None; old.store().ids_given()],
+            dead,
+        },
+        lost: 0,
+    }
+}
+
 struct Conversion<'a> {
     from: &'a Store,
     to: Store,

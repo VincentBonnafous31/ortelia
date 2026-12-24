@@ -51,18 +51,21 @@ fn uri(scope: Scope, icon: IconId) -> String {
 }
 
 /// Registers the image loaders and the bytes of the icons of the application being drawn with
-/// egui, once per context and application: the following calls only read a flag of the memory
-/// of egui.
-pub(crate) fn register(ctx: &egui::Context, icons: &[LoadedIcon]) {
+/// egui, once per context, application and `generation` of it: the following calls only read a
+/// note in the memory of egui. A new generation may have other icons under the same indices: the
+/// former ones are forgotten first, their textures included.
+pub(crate) fn register(ctx: &egui::Context, icons: &[LoadedIcon], generation: u64) {
     let scope = scope::current(ctx);
-    let flag = scope::id(ctx, "ortelia icons registered");
-    if ctx
-        .data(|data| data.get_temp::<bool>(flag))
-        .unwrap_or(false)
-    {
+    let note = scope::id(ctx, "ortelia icons registered");
+    // The generation registered, and the number of its icons.
+    let registered = ctx.data(|data| data.get_temp::<(u64, usize)>(note));
+    if registered.is_some_and(|(registered, _)| registered == generation) {
         return;
     }
     egui_extras::install_image_loaders(ctx);
+    for index in 0..registered.map_or(0, |(_, count)| count) {
+        ctx.forget_image(&uri(scope, IconId(index)));
+    }
     for (index, icon) in icons.iter().enumerate() {
         // `Arc<[u8]>` becomes `Bytes::Shared`: the bytes are shared, not copied.
         ctx.include_bytes(uri(scope, IconId(index)), icon.bytes.clone());
@@ -70,7 +73,7 @@ pub(crate) fn register(ctx: &egui::Context, icons: &[LoadedIcon]) {
     for (uri, bytes) in BUILTIN {
         ctx.include_bytes(uri, bytes);
     }
-    ctx.data_mut(|data| data.insert_temp(flag, true));
+    ctx.data_mut(|data| data.insert_temp(note, (generation, icons.len())));
 }
 
 /// The image of the icon of `icon`, in a square of [`ICON_SIZE`] points, without its

@@ -37,6 +37,7 @@ mod validation;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use ortelia_config::{MAX_WINDOW_SIZE, MIN_WINDOW_SIZE, SetId, SourceOp, TableDocument};
 use ortelia_model::message::{ToUserMessage, UserMessage};
@@ -562,7 +563,7 @@ pub struct AppState {
     preview: Option<Box<preview::Preview>>,
     /// Why the application does not follow the models, for both windows, and the lines of its
     /// dialog in the language of the texts.
-    stale: Option<std::sync::Arc<preview::Stale>>,
+    stale: Option<Arc<preview::Stale>>,
     stale_lines: Vec<String>,
     /// The number of values absent from the preview, as the status bar shows it.
     lost_text: Option<String>,
@@ -574,6 +575,20 @@ pub struct AppState {
     /// `true` if the application could not follow the model of the file at that end: a warning
     /// says it.
     left_behind: bool,
+    /// See [`AppState::generation`] and [`AppState::window_resize`].
+    generation: u64,
+    window_resize: Option<WindowResize>,
+    /// See [`AppState::icons_generation`].
+    icons_generation: u64,
+}
+
+/// A size that the main window must take: that of `app.json` changed in design mode.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WindowResize {
+    /// Grows at each demand: the interface obeys each one once.
+    pub number: u64,
+    pub width: f32,
+    pub height: f32,
 }
 
 #[derive(Debug)]
@@ -581,14 +596,20 @@ struct OpenedApp {
     context: AppContext,
     /// The splits and views of the window, with the tables.
     layout: WindowLayout,
+    /// What the views were just after their construction, before any setting of the user: what
+    /// `app.json` declares, to know what a new configuration changes.
+    declared: SessionFile,
+    /// The icons that the views were built with: the context may get others before the views are
+    /// built again.
+    icons: Arc<[LoadedIcon]>,
     /// The routes of the events between the widgets of the views.
     broker: Broker,
     /// The current language, one of `languages`.
     language: String,
-    /// The language chosen by the user, saved in the session state: the saved one, if
-    /// `languages` has it, then each one chosen in the menu. `None`: the application follows
-    /// the system.
-    chosen_language: Option<String>,
+    /// The language wanted, and whether the user chose it, in the menu or in a former session:
+    /// the current one, or another that the configuration edited in design mode no longer has,
+    /// taken again if it comes back.
+    wanted: Initial,
     /// The keys of the labels missing in the current language, in the order found. Kept as
     /// keys: their warnings are rendered in the language of the texts.
     missing_labels: Vec<String>,
@@ -640,6 +661,7 @@ impl OpenedApp {
         let mut lookup = LabelLookup::new(&app.labels, model, &initial.language);
         let problem_labels = problems::labels(catalog, text_language, &initial.language);
         let layout = WindowLayout::build(app, model, &mut lookup, &problem_labels);
+        let declared = declared_state(app, model, &layout);
         let title = window_title(app, &mut lookup);
         let (actions, menu_bar) = actions::Action::all(app, &mut lookup);
         let menu_labels = menu::menu_labels(app, &mut lookup);
@@ -670,10 +692,12 @@ impl OpenedApp {
         });
         OpenedApp {
             broker: Broker::new(&app.channels),
+            icons: context.configuration().icons,
             context,
             layout,
-            chosen_language: initial.chosen.then(|| initial.language.clone()),
-            language: initial.language,
+            declared,
+            language: initial.language.clone(),
+            wanted: initial,
             missing_labels,
             title,
             modified: vec![false; source_count],
@@ -841,70 +865,14 @@ impl AppState {
     /// differ from their `file`. `None` if no application is open.
     pub fn session(&self) -> Option<SessionFile> {
         let app = self.app.as_ref()?;
-        let (width, height) = self.reported_window_size();
+        let model = app.context.document().model();
         Some(SessionFile {
-            format_version: session::FORMAT_VERSION.to_owned(),
             // The choice of the user only: a language of the system is not saved, so that the
             // application keeps following the system.
-            language: app.chosen_language.clone(),
-            window: Some(WindowSession {
-                width: Some(bounded_window_size(width)),
-                height: Some(bounded_window_size(height)),
-            }),
-            views: app
-                .layout
-                .views()
-                .into_iter()
-                .filter_map(|view| match &view.content {
-                    ViewContent::Table(table) => Some(ViewSession {
-                        id: view.id().to_owned(),
-                        table: Some(table.session(app.table_model(table))),
-                    }),
-                    // A form keeps nothing in the session state, nor a tree: the identifiers of
-                    // its objects last only for the session.
-                    ViewContent::Form(_) | ViewContent::Tree(_) | ViewContent::Empty => None,
-                })
-                .collect(),
-            containers: app
-                .layout
-                .splits()
-                .into_iter()
-                .map(|split| ContainerSession {
-                    id: split.id().to_owned(),
-                    split: Some(SplitSession {
-                        weights: split.parts().to_vec(),
-                    }),
-                })
-                .collect(),
-            sources: app
-                .context
-                .sources()
-                .iter()
-                .filter_map(|source| {
-                    let location = source.location.as_deref()?;
-                    let same = |default: &Path| same_file(location, default);
-                    if source.default_file.as_deref().is_some_and(same) {
-                        return None;
-                    }
-                    Some(SourceSession {
-                        id: source.id.clone(),
-                        file: std::path::absolute(location).unwrap_or_else(|_| location.to_owned()),
-                    })
-                })
-                .collect(),
-            trees: app
-                .layout
-                .views()
-                .into_iter()
-                .filter_map(|view| match &view.content {
-                    ViewContent::Tree(tree) => Some(TreeSession {
-                        view: view.id().to_owned(),
-                        follow_selection: tree.follow()?,
-                    }),
-                    _ => None,
-                })
-                .collect(),
+            language: (app.wanted.chosen).then(|| app.wanted.language.clone()),
+            sources: source_sessions(chosen_locations(&app.context)),
             design: self.design_window.map(design::DesignWindow::session),
+            ..layout_state(&app.layout, model, self.reported_window_size())
         })
     }
 
@@ -913,7 +881,7 @@ impl AppState {
     /// the state.
     pub fn save_session(&self) {
         if let (Some(file), Some(state)) = (&self.session_file, self.session()) {
-            session::save(file, &state);
+            session::save(file, &self.with_saved_declarations(state));
         }
     }
 
@@ -948,8 +916,8 @@ impl AppState {
         let window = &app.context.app().window;
         let window = WindowViewModel {
             title: app.title.clone(),
-            width: window.width.map_or(DEFAULT_SIZE.0, |w| w as f32),
-            height: window.height.map_or(DEFAULT_SIZE.1, |h| h as f32),
+            width: declared_size(window).0,
+            height: declared_size(window).1,
         };
         let sources_failed =
             (app.context.sources().iter()).any(|s| matches!(s.status, SourceStatus::Failed(_)));
@@ -1005,6 +973,9 @@ impl AppState {
             pending_save: None,
             followed_files: None,
             left_behind: false,
+            generation: 0,
+            window_resize: None,
+            icons_generation: 0,
         };
         state.refresh_texts();
         state
@@ -1087,9 +1058,27 @@ impl AppState {
         self.app.as_ref().map(|app| app.language.as_str())
     }
 
-    /// The icons of the application, read when it opened, in the order of `icons`: an
-    /// [`IconId`] of an [`ObjectIcon`] is an index here. Empty when the application did not
-    /// open. The interface registers their bytes once, at its first frame.
+    /// A number that changes each time the design mode builds the application again: the
+    /// interface then forgets what it keeps of its layout.
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// A number that changes each time the design mode changes the icons: the interface then
+    /// registers them again.
+    pub fn icons_generation(&self) -> u64 {
+        self.icons_generation
+    }
+
+    /// The last size asked to the main window because `app.json` declares another one; `None`
+    /// before the first.
+    pub fn window_resize(&self) -> Option<WindowResize> {
+        self.window_resize
+    }
+
+    /// The icons of the application, in the order of `icons`: an [`IconId`] of an
+    /// [`ObjectIcon`] is an index here. Empty when the application did not open. The interface
+    /// registers their bytes once per [`AppState::icons_generation`].
     pub fn icons(&self) -> &[LoadedIcon] {
         self.app.as_ref().map_or(&[], |app| app.context.icons())
     }
@@ -1420,7 +1409,7 @@ impl AppState {
     /// the editor of models edits), at the revision validated: its sound elements compiled, its
     /// faulty ones left out. `None` without such a model. It serves the analysis of the
     /// document, never to run an application.
-    pub fn analysis_model(&self) -> Option<&std::sync::Arc<Model>> {
+    pub fn analysis_model(&self) -> Option<&Arc<Model>> {
         self.app.as_ref()?.validation.analysis_model()
     }
 
@@ -1932,7 +1921,10 @@ impl AppState {
         }
         // The current language, chosen in the menu, becomes the choice of the user, saved even
         // if the system changes language; nothing else changes.
-        opened.chosen_language = Some(language.to_owned());
+        opened.wanted = Initial {
+            language: language.to_owned(),
+            chosen: true,
+        };
         if opened.language == language {
             return;
         }
@@ -1980,6 +1972,93 @@ impl AppState {
     /// whatever the way the window is closed.
     pub fn exit_code(&self) -> u8 {
         if self.app.is_some() { 0 } else { 1 }
+    }
+}
+
+/// The locations of the sources that differ from the files they declare, absolute.
+fn chosen_locations(context: &AppContext) -> Vec<SourceLocation> {
+    (context.sources().iter())
+        .filter_map(|source| {
+            let location = source.location.as_deref()?;
+            let same = |default: &Path| same_file(location, default);
+            if source.default_file.as_deref().is_some_and(same) {
+                return None;
+            }
+            Some(SourceLocation {
+                source: source.id.clone(),
+                file: std::path::absolute(location).unwrap_or_else(|_| location.to_owned()),
+            })
+        })
+        .collect()
+}
+
+/// `locations` as the session state keeps them.
+fn source_sessions(locations: Vec<SourceLocation>) -> Vec<SourceSession> {
+    let session = |location: SourceLocation| SourceSession {
+        id: location.source,
+        file: location.file,
+    };
+    locations.into_iter().map(session).collect()
+}
+
+/// The size that `app.json` declares for the window, or the default one.
+fn declared_size(window: &ortelia_config::CheckedWindow) -> (f32, f32) {
+    (
+        window.width.map_or(DEFAULT_SIZE.0, |w| w as f32),
+        window.height.map_or(DEFAULT_SIZE.1, |h| h as f32),
+    )
+}
+
+/// The state that `app` declares: that of its views `layout`, just built.
+fn declared_state(
+    app: &ortelia_config::CheckedApp,
+    model: &Model,
+    layout: &WindowLayout,
+) -> SessionFile {
+    layout_state(layout, model, declared_size(&app.window))
+}
+
+/// The part of the session state that `app.json` declares too: the size of the window, kept
+/// within bounds, the layout of each table, the shares of each split, the following of each tree.
+fn layout_state(layout: &WindowLayout, model: &Model, (width, height): (f32, f32)) -> SessionFile {
+    let views = layout.views();
+    SessionFile {
+        format_version: session::FORMAT_VERSION.to_owned(),
+        language: None,
+        window: Some(WindowSession {
+            width: Some(bounded_window_size(width)),
+            height: Some(bounded_window_size(height)),
+        }),
+        views: (views.iter())
+            .filter_map(|view| match &view.content {
+                ViewContent::Table(table) => Some(ViewSession {
+                    id: view.id().to_owned(),
+                    table: Some(table.session(layout::table_model(table.document(), model))),
+                }),
+                // A form keeps nothing in the session state, nor a tree: the identifiers of
+                // its objects last only for the session.
+                ViewContent::Form(_) | ViewContent::Tree(_) | ViewContent::Empty => None,
+            })
+            .collect(),
+        containers: (layout.splits().into_iter())
+            .map(|split| ContainerSession {
+                id: split.id().to_owned(),
+                split: Some(SplitSession {
+                    weights: split.parts().to_vec(),
+                }),
+            })
+            .collect(),
+        sources: Vec::new(),
+        trees: (views.iter())
+            .filter_map(|view| match &view.content {
+                ViewContent::Tree(tree) => Some(TreeSession {
+                    view: view.id().to_owned(),
+                    follow_selection: tree.follow()?,
+                }),
+                _ => None,
+            })
+            .collect(),
+        design: None,
     }
 }
 
@@ -2057,12 +2136,6 @@ impl OpenedApp {
             TableDocument::App => Some(self.context.document()),
             TableDocument::Problems => self.problems.as_ref().map(|p| p.document()),
         }
-    }
-
-    /// The model of the document that the table `table` shows: the names of its columns in the
-    /// session state.
-    fn table_model(&self, table: &TableView) -> &Model {
-        layout::table_model(table.document(), self.context.document().model())
     }
 }
 

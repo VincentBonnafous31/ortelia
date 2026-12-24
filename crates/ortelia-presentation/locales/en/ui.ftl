@@ -145,11 +145,12 @@ preview-model-errors = { $count ->
     [one] The model has { $count } error.
    *[other] The model has { $count } errors.
 }
+preview-source-modified = The source “{ $source }” has unsaved changes. Save the data first.
 preview-lost = { $count ->
     [one] { $count } value missing from the preview
    *[other] { $count } values missing from the preview
 }
-warning-preview-left-behind = The application does not follow the saved model, which no longer fits app.json.
+warning-preview-left-behind = The application does not follow the saved files: the model or app.json has errors.
 dialog-save-model = Save the model
 dialog-save-model-text = The data files would no longer match the model.
 button-save-model-and-data = Save the model and the data

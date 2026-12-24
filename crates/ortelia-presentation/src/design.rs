@@ -293,9 +293,18 @@ impl AppState {
         match intent {
             Intent::ToggleDesign | Intent::CloseDesign => self.leave_design(),
             // Only the application sees both the models and the data.
-            Intent::Save if self.model_leaves_data() && !self.design_shows_dialog() => {
-                if let Some(session) = &mut self.design {
+            Intent::Save => {
+                // Data held back by the configuration take the form of the model to write.
+                self.follow_model_alone();
+                let asked = self.model_leaves_data() && !self.design_shows_dialog();
+                let Some(session) = &mut self.design else {
+                    return;
+                };
+                if asked {
                     session.state.dialog = Some(DialogKind::SaveDataWithModel);
+                } else {
+                    session.state.dispatch(Intent::Save);
+                    self.after_design();
                 }
             }
             Intent::SaveModelAndData | Intent::SaveModelOnly => {

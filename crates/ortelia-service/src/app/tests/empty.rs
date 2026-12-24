@@ -61,7 +61,9 @@ fn model_without_root() {
     let model = Arc::clone(context.model());
     let none = ModelElements::default();
     let map = ElementMap::new((&model, &none), (&model, &none));
-    let rebuilt = context.rebuild(&model, &map, 3).expect("rebuild");
+    let rebuilt = context
+        .rebuild(&context.configuration(), &[], &model, &map, 3)
+        .expect("rebuild");
     assert_eq!(rebuilt.lost, 0);
     let document = rebuilt.context.document();
     assert_eq!((document.store().root(), document.revision()), (None, 3));

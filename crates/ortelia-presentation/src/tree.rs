@@ -198,7 +198,11 @@ impl TreeView {
                 self.unfold_first_levels(store, start);
                 self.unfolded_start = Some(start);
             }
-            if self.selection.retain_alive(&|obj| store.is_alive(obj)) {
+            // Alive, and still under the children declared: they change with the configuration.
+            let mut selection = std::mem::take(&mut self.selection);
+            let changed = selection.retain_alive(&|obj| self.can_show(store, obj));
+            self.selection = selection;
+            if changed {
                 event = Some(self.selection_event(store));
             }
             self.compute_rows(store);

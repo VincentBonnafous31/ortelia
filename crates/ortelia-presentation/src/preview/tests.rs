@@ -911,7 +911,7 @@ fn entered_again_on_a_file_with_errors() {
     assert_eq!(value(&state, "Dupont", "remarques"), notes);
 }
 
-/// Scenario "Configuration éditée en erreur": the preview follows the models all the same.
+/// Scenario "Configuration éditée en erreur": the preview waits, models included.
 #[test]
 fn configuration_in_error() {
     let (_dir, mut state) = directory();
@@ -924,9 +924,20 @@ fn configuration_in_error() {
     );
     assert_eq!(design.validation_count(), Some("✖ 1 erreur"));
     add_attribute(&mut state, Some("surnom"));
+    assert!(!has_attribute(&state, "surnom"));
+    assert!(state.preview_stale().is_some());
+    state.dispatch(Intent::ShowPreview);
+    assert_eq!(state.dialog().expect("reasons").lines.len(), 1);
+    state.dispatch(Intent::CloseDialog);
+    configuration::configure(&mut state, |json| {
+        let presentations = json["presentations"].as_array_mut();
+        presentations.expect("presentations").pop();
+    });
+    assert_eq!(configuration::reasons(&mut state), [""; 0]);
     assert!(has_attribute(&state, "surnom"));
-    assert_eq!(state.preview_stale(), None);
 }
+
+mod configuration;
 
 /// The configuration that cannot be written does not hold the data back: the model they follow
 /// is written.

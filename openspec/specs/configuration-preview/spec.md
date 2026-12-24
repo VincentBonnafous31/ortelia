@@ -1,0 +1,112 @@
+# configuration-preview Specification
+
+## Purpose
+
+Montrer dans l'application, en mode design, l'effet de chaque modification de sa configuration (`app.json`), sans la rouvrir, en gardant ses données et les réglages que l'utilisateur a faits dans ses vues.
+
+## Requirements
+
+### Requirement: Configuration éditée suivie
+En mode design, l'application SHALL suivre la configuration éditée à chaque modification validée dans la fenêtre de design (Appliquer, création, suppression, rechargement) : vues et leur disposition, présentations, libellés, langues, icônes, canaux, actions, menus et titre de la fenêtre. Une saisie non appliquée SHALL NOT la changer. Le modèle et la configuration d'une même révision SHALL être suivis ensemble.
+
+#### Scenario: Colonne déplacée
+- **WHEN** dans l'annuaire en mode design, on descend la première colonne de la table de `Personne` d'un rang, puis applique
+- **THEN** la table de la fenêtre principale montre `prenom` avant `nom`, et elle montrait l'ancien ordre avant Appliquer
+
+#### Scenario: Gabarit d'un libellé
+- **WHEN** le libellé d'une `Personne` passe de son nom au gabarit d'un texte qui montre le prénom puis le nom, et est appliqué
+- **THEN** l'arbre et le bandeau du formulaire de la fenêtre principale montrent le prénom et le nom de `Dupont`
+
+#### Scenario: Vue supprimée
+- **WHEN** la vue du formulaire est supprimée de la fenêtre
+- **THEN** la fenêtre principale ne la montre plus, et les autres vues restent
+
+#### Scenario: Icône changée
+- **WHEN** le fichier de l'icône `personne` est remplacé par `icons/annuaire.svg` et appliqué
+- **THEN** l'arbre de la fenêtre principale dessine cette image pour une personne
+
+#### Scenario: Classe citée renommée
+- **WHEN** la classe `Personne` est renommée `Individu` et appliquée
+- **THEN** l'aperçu n'est pas figé, et la table montre les dix personnes
+
+#### Scenario: Langue supprimée
+- **WHEN** l'annuaire est en `en`, et que cette langue et ses textes sont supprimés de la configuration
+- **THEN** l'annuaire est montré dans la première langue qui reste
+
+### Requirement: Données gardées sans conversion
+Quand ni le modèle, ni la classe racine, ni les sources ne changent, un changement de la configuration SHALL garder le document tel quel : ni conversion, ni lecture d'un fichier de données. Il SHALL NOT rendre une source modifiée, ni demander d'enregistrer le modèle avec les données.
+
+#### Scenario: Largeur changée
+- **WHEN** le prénom de `Dupont` est modifié et appliqué dans la fenêtre principale, puis la largeur d'une colonne dans la fenêtre de design
+- **THEN** le document de l'application garde sa révision, et la source `personnes` reste la seule modifiée
+
+#### Scenario: Données enregistrées avant la configuration
+- **WHEN** la largeur d'une colonne est changée et appliquée sans enregistrer la configuration, puis qu'on enregistre une personne modifiée dans la fenêtre principale
+- **THEN** `personnes.json` est écrit sans question, et `app.json` n'est pas écrit
+
+### Requirement: Réglages de l'utilisateur et valeurs déclarées
+Quand la configuration change, une valeur déclarée qui change SHALL l'emporter sur le réglage de l'utilisateur, et tout autre réglage SHALL être gardé. Sont comparés un à un, par l'identifiant de leur vue ou de leur split : la liste ordonnée des colonnes, la largeur de chaque colonne, le tri, les parts d'un split, l'activité du suivi de la sélection et la taille de la fenêtre. Le filtre et la langue choisie SHALL être gardés. L'état de session enregistré ensuite SHALL porter les valeurs montrées.
+
+#### Scenario: Largeur déclarée changée
+- **WHEN** l'utilisateur a élargi `nom` à 200 points et `prenom` à 180, puis que la largeur déclarée de `nom` passe de 140 à 150
+- **THEN** `nom` a 150 points de large, et `prenom` 180
+
+#### Scenario: Libellé changé
+- **WHEN** l'utilisateur a trié la table par date de naissance et mis `prenom` en tête, puis qu'un libellé est changé
+- **THEN** le tri et l'ordre des colonnes sont gardés
+
+#### Scenario: Taille de la fenêtre
+- **WHEN** la largeur déclarée de la fenêtre passe de 1000 à 1200
+- **THEN** la fenêtre principale reçoit la demande de prendre 1200 points de large, et sa hauteur est gardée
+
+#### Scenario: Réouverture avec l'état de session
+- **WHEN** dans une copie de l'annuaire ouverte avec état de session et déjà fermée une fois, on descend la première colonne et change la largeur de `nom` en mode design, applique, enregistre, ferme l'application, puis la rouvre avec état de session
+- **THEN** la table a le nouvel ordre et la nouvelle largeur
+
+### Requirement: Vues reprises
+Une vue qui garde son identifiant et son genre de widget SHALL garder sa sélection, ses nœuds dépliés et l'objet qu'elle montre, tant qu'elle peut encore les montrer. Toute autre vue SHALL être comme à l'ouverture.
+
+#### Scenario: Sélection gardée
+- **WHEN** `Dupont` est sélectionné et montré dans le formulaire, puis que l'ordre des colonnes change
+- **THEN** `Dupont` est toujours sélectionné dans la table et montré dans le formulaire
+
+#### Scenario: Objet que la vue ne montre plus
+- **WHEN** une personne est sélectionnée dans l'arbre, puis que les enfants de l'annuaire sont retirés de sa présentation d'arbre, et l'action qui les crée du menu de l'arbre
+- **THEN** l'arbre ne montre plus les personnes, et sa sélection est vide
+
+### Requirement: Sources changées
+Une source ajoutée, ou dont le fichier, le format, la branche ou le mode lecture seule change, SHALL être lue comme à l'ouverture, et une source retirée SHALL quitter le document avec ses objets. Une source dont seul l'identifiant ou le libellé change, ou qu'aucun changement ne touche, SHALL garder ses données, son emplacement et ses modifications non enregistrées. Une autre classe racine SHALL faire relire toutes les sources. Un fichier de données qui ne se lit pas SHALL être montré comme à l'ouverture, sans figer l'aperçu.
+
+#### Scenario: Fichier d'une source changé
+- **WHEN** le fichier de la source `personnes` devient `autres.json`, qui contient deux personnes, et est appliqué
+- **THEN** la table montre ces deux personnes, et la source n'est pas modifiée
+
+#### Scenario: Source retirée puis remise
+- **WHEN** la source `personnes` est supprimée, puis recréée avec les mêmes valeurs
+- **THEN** la table est vide après la suppression, et montre les dix personnes ensuite
+
+#### Scenario: Identifiant d'une source changé
+- **WHEN** le prénom de `Dupont` est modifié et appliqué, puis que la source `personnes` est renommée `gens`
+- **THEN** le prénom est gardé, et la source `gens` est modifiée
+
+### Requirement: Source modifiée à enregistrer d'abord
+Quand une source qui a des modifications non enregistrées devrait être relue ou retirée, l'aperçu SHALL rester figé, et la boîte de ses raisons SHALL nommer cette source et demander de l'enregistrer d'abord. L'aperçu SHALL suivre la configuration dès que la source est enregistrée ou que la configuration ne la change plus.
+
+#### Scenario: Source modifiée
+- **WHEN** le prénom de `Dupont` est modifié et appliqué, puis que le fichier de la source `personnes` est changé dans la fenêtre de design
+- **THEN** l'aperçu est figé, le prénom est gardé, et la boîte des raisons nomme la source `personnes`
+
+#### Scenario: Source enregistrée ensuite
+- **WHEN** l'on enregistre ensuite les données dans la fenêtre principale
+- **THEN** le prénom est écrit dans `personnes.json`, puis la table montre le contenu du nouveau fichier
+
+### Requirement: Fenêtre redessinée
+L'interface SHALL dessiner la nouvelle disposition, les nouvelles icônes et le nouveau titre à l'image qui suit le changement, sans rouvrir la fenêtre principale.
+
+#### Scenario: Direction d'un split
+- **WHEN** la direction du split `principal` passe d'horizontale à verticale et est appliquée
+- **THEN** le formulaire est dessiné sous la table
+
+#### Scenario: Parts d'un split
+- **WHEN** le poids déclaré de la table dans le split `principal` est doublé et appliqué
+- **THEN** la table est dessinée plus large, sans que l'interface n'émette de changement de parts

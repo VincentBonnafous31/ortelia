@@ -149,6 +149,117 @@ pub struct SortSession {
     pub order: SortOrder,
 }
 
+/// The state of an application whose configuration changed: `user`, its state just before;
+/// `before` and `after`, those that the former and the new `app.json` declare. A value whose
+/// declaration changed is that of `after`; any other is that of the user. The views and the
+/// containers are those of `after`; the filter, the language, the locations of the sources and
+/// the window of design have no declaration, and stay.
+pub fn merge(user: SessionFile, before: &SessionFile, after: &SessionFile) -> SessionFile {
+    let window = after.window.as_ref().map(|after| {
+        let user = user.window.clone().unwrap_or_default();
+        let before = before.window.clone().unwrap_or_default();
+        WindowSession {
+            width: kept(user.width, &before.width, &after.width),
+            height: kept(user.height, &before.height, &after.height),
+        }
+    });
+    let table = |file: &SessionFile, id: &str| {
+        let view = file.views.iter().find(|view| view.id == id)?;
+        view.table.clone()
+    };
+    let views = (after.views.iter())
+        .map(|view| {
+            let states = (table(&user, &view.id), table(before, &view.id));
+            let table = match (&view.table, states) {
+                (Some(after), (Some(user), Some(before))) => {
+                    Some(merge_tables(user, &before, after))
+                }
+                (after, _) => after.clone(),
+            };
+            ViewSession {
+                id: view.id.clone(),
+                table,
+            }
+        })
+        .collect();
+    let split = |file: &SessionFile, id: &str| {
+        let container = file.containers.iter().find(|c| c.id == id)?;
+        container.split.clone()
+    };
+    let containers = (after.containers.iter())
+        .map(|container| {
+            let id = &container.id;
+            ContainerSession {
+                id: id.clone(),
+                split: merged(split(&user, id), split(before, id), container.split.clone()),
+            }
+        })
+        .collect();
+    let follow = |file: &SessionFile, view: &str| {
+        let tree = file.trees.iter().find(|tree| tree.view == view)?;
+        Some(tree.follow_selection)
+    };
+    let trees = (after.trees.iter())
+        .map(|tree| {
+            let (view, after) = (&tree.view, tree.follow_selection);
+            let followed = merged(follow(&user, view), follow(before, view), Some(after));
+            TreeSession {
+                view: view.clone(),
+                follow_selection: followed.unwrap_or(after),
+            }
+        })
+        .collect();
+    SessionFile {
+        window,
+        views,
+        containers,
+        trees,
+        ..user
+    }
+}
+
+/// The value of the user, unless its declaration changed.
+fn kept<T: PartialEq + Clone>(user: T, before: &T, after: &T) -> T {
+    if before == after { user } else { after.clone() }
+}
+
+/// The same for the value of a view, which `user` and `before` may not have.
+fn merged<T: PartialEq>(user: Option<T>, before: Option<T>, after: Option<T>) -> Option<T> {
+    if user.is_some() && before == after {
+        user
+    } else {
+        after
+    }
+}
+
+/// The layout of a table: the columns in the order of the user if the list declared did not
+/// change, else in the new one, each with its own width.
+fn merge_tables(user: TableSession, before: &TableSession, after: &TableSession) -> TableSession {
+    let width = |table: &TableSession, path: &str| {
+        let column = table.columns.iter().find(|column| column.path == path)?;
+        column.width
+    };
+    let paths = |table: &TableSession| -> Vec<String> {
+        table.columns.iter().map(|c| c.path.clone()).collect()
+    };
+    let order = kept(paths(&user), &paths(before), &paths(after));
+    let columns = (order.into_iter())
+        .map(|path| {
+            let width = merged(
+                width(&user, &path),
+                width(before, &path),
+                width(after, &path),
+            );
+            ColumnSession { path, width }
+        })
+        .collect();
+    TableSession {
+        columns,
+        sort: kept(user.sort, &before.sort, &after.sort),
+        filter: user.filter,
+    }
+}
+
 /// The session state file of the application file `app_file`: same folder, same name, with
 /// `.json` replaced by `.session.json` (`app.json` gives `app.session.json`). A file without
 /// the `.json` extension gets `.session.json` after its whole name (`app.txt` gives

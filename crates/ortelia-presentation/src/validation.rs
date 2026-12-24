@@ -16,14 +16,14 @@ use std::time::Instant;
 
 use ortelia_config::Shown;
 use ortelia_model::analysis::{Analysis, EditedModel, VisibleModels, analyze_with};
-use ortelia_model::message::ToUserMessage;
+use ortelia_model::message::{ToUserMessage, UserMessage};
 use ortelia_model::metamodel::{ClassId, Model};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::{Feature, Problem, ProblemKind, Severity, validate_with};
 
 use ortelia_service::app::AppContext;
 
-use crate::configuration::{self, ConfigurationState};
+use crate::configuration::{self, ConfigurationState, IconCache};
 use crate::labels::LabelLookup;
 use crate::shown::LINK_SEPARATOR;
 use crate::texts::{Catalog, Message, TextLanguage};
@@ -86,6 +86,8 @@ pub(crate) struct ValidationState {
     model_errors: usize,
     /// What the check says of the configuration edited, in the window of design.
     configuration: ConfigurationState,
+    /// The files of its icons already read.
+    icons: IconCache,
     /// The analysis of the models of Ortelia of the document at this revision: the partial
     /// model compiled (`None` without such a model) and the class of each object `Class`. Its
     /// problems are moved into `problems`.
@@ -128,7 +130,8 @@ impl ValidationState {
                 (reported.iter()).any(|p| matches!(p.kind, ProblemKind::Required { .. }));
             let models = (analysis.whole()).filter(|_| self.model_errors == 0);
             let models = models.map(|edited| &*edited.model);
-            let checked = configuration::check(context, application, models, incomplete);
+            let icons = &mut self.icons;
+            let checked = configuration::check(context, application, models, incomplete, icons);
             self.configuration = checked.state;
             // Validated again only to put these problems at their place in the document.
             if !checked.problems.is_empty() {
@@ -188,7 +191,24 @@ impl ValidationState {
 
     /// `true` if an application would not open with the configuration edited.
     pub(crate) fn configuration_refused(&self) -> bool {
-        self.configuration == ConfigurationState::Refused
+        matches!(self.configuration, ConfigurationState::Refused)
+    }
+
+    /// The errors of the configuration edited in the document of `store`, validated: why an
+    /// application would not open with it.
+    pub(crate) fn configuration_errors(&self, store: &Store) -> Vec<UserMessage> {
+        let application = configuration::application(store);
+        let inside = |p: &&Problem| ancestors(store, p.object).any(|obj| Some(obj) == application);
+        (self.problems.iter())
+            .filter(|p| p.severity == Severity::Error)
+            .filter(inside)
+            .map(ToUserMessage::user_message)
+            .collect()
+    }
+
+    /// What the check says of the configuration edited.
+    pub(crate) fn configuration(&self) -> &ConfigurationState {
+        &self.configuration
     }
 
     /// The class of the model of the analysis compiled from the object `Class` `obj` of the

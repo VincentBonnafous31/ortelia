@@ -61,6 +61,9 @@ struct OrteliaApp {
     /// Set once the closing of the window was asked of the system.
     close_sent: bool,
     window: WindowTracker,
+    /// The generation of the state that `layout` was built from: the design mode may build the
+    /// application again, with other splits.
+    generation: u64,
     /// The title of the native window, which follows the language.
     title: TitleTracker,
     /// The file chooser dialogs of the requests of the presentation.
@@ -91,9 +94,10 @@ impl OrteliaApp {
     fn with_chooser(state: AppState, chooser: Box<dyn FileChooser>) -> Self {
         OrteliaApp {
             dialogs: Dialogs::new(chooser),
-            // Built once, from the layout of the state, session state restored. A change of
-            // language keeps the layout: the tiles stay.
+            // Built from the layout of the state, session state restored, once per generation. A
+            // change of language keeps the layout: the tiles stay.
             layout: LayoutTiles::of(&state, Scope::Main),
+            generation: state.generation(),
             title: TitleTracker::new(&state.window().title),
             state,
             first_frame_logged: false,
@@ -126,6 +130,10 @@ impl eframe::App for OrteliaApp {
             self.state.dispatch(intent);
         }
         self.state.prepare();
+        if self.generation != self.state.generation() {
+            self.generation = self.state.generation();
+            self.layout = LayoutTiles::of(&self.state, Scope::Main);
+        }
         // Two fields borrowed apart: the state read, the tiles changed.
         let intents = draw_main_window(ui, &self.state, self.layout.as_mut());
         if !intents.is_empty() {
@@ -142,6 +150,10 @@ impl eframe::App for OrteliaApp {
             .start(self.state.file_request(), frame, ui.ctx());
         // The title, after a change of language or of the unsaved changes.
         if let Some(command) = self.title.command(&self.state.window().title) {
+            ui.ctx().send_viewport_cmd(command);
+        }
+        // The size that `app.json` declares, changed in design mode.
+        if let Some(command) = self.window.command(ui.ctx(), &self.state) {
             ui.ctx().send_viewport_cmd(command);
         }
         // The size of the window, for the session state. Nothing to draw again: no repaint.
@@ -178,9 +190,23 @@ struct WindowTracker {
     /// a provisional size, before the system applies the size asked (640 × 480 seen on WSLg): a
     /// closing just after would save it.
     user_seen: bool,
+    /// The number of the last size asked by the presentation and sent to the window; 0 before.
+    resized: u64,
 }
 
 impl WindowTracker {
+    /// The command of a new size asked by the presentation, once.
+    fn command(&mut self, ctx: &egui::Context, state: &AppState) -> Option<egui::ViewportCommand> {
+        let resize = state.window_resize()?;
+        if resize.number == self.resized {
+            return None;
+        }
+        self.resized = resize.number;
+        // egui multiplies the size of a command by the zoom, which this size already includes.
+        let size = egui::vec2(resize.width, resize.height) / ctx.zoom_factor();
+        Some(egui::ViewportCommand::InnerSize(size))
+    }
+
     /// The intent of a new size of the window, if it has one: see [`window_intent`].
     fn intent(&mut self, ctx: &egui::Context, state: &AppState) -> Option<Intent> {
         // `viewport_rect`, not `ViewportInfo::inner_rect`, which is always `None` on Wayland.
@@ -251,7 +277,7 @@ fn draw_main_window(
     layout: Option<&mut LayoutTiles>,
 ) -> Vec<Intent> {
     // The icons, registered at the first frame of the application.
-    icon::register(ui.ctx(), state.icons());
+    icon::register(ui.ctx(), state.icons(), state.icons_generation());
     let mut intents = Vec::new();
     // The top and bottom panels are added before the central panel, which takes the remaining
     // space. No menu bar without application.

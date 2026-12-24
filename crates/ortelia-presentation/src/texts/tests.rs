@@ -25,6 +25,9 @@ impl Message<'static> {
             Message::ClearFilter,
             Message::WarningCount { count: 3 },
             Message::PreviewModelErrors { count: 2 },
+            Message::PreviewSourceModified {
+                source: "personnes",
+            },
             Message::PreviewLost { count: 9 },
             Message::PreviewStale,
             Message::PreviewLeftBehind,
