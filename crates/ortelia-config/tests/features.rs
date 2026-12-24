@@ -40,7 +40,7 @@ fn presentation<'a>(app: &'a mut Value, class: &str) -> &'a mut Value {
 
 /// Adds the text of key `key`: `fr` in French, `en` in English.
 fn add_text(app: &mut Value, key: &str, fr: &str, en: &str) {
-    let labels = app["labels"].as_array_mut().expect("labels");
+    let labels = app["labels"]["items"].as_array_mut().expect("labels");
     labels.push(json!({ "_type_": "TextLabel", "key": key, "texts": [
         { "lang": "fr", "text": fr }, { "lang": "en", "text": en } ] }));
 }

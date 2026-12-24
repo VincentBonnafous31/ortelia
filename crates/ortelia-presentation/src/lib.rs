@@ -50,10 +50,11 @@ use ortelia_service::fs::same_file;
 pub use actions::ActionShortcut;
 pub use broker::{Event, EventKind};
 pub use form::{
-    AddLine, Banner, CalendarDay, CalendarViewModel, CellProblems, ContentCell, ContentId,
-    ContentLine, FieldCell, FieldKind, FieldValue, FormCell, FormGrid, FormIntent, FormLayout,
-    FormProblemSet, FormProblems, FormRef, LinkCell, LinkEntry, LinkTarget, Owner, Resolution,
-    RowField, RowForm, RowLine, Slot,
+    AddButton, AddLine, Banner, CalendarDay, CalendarViewModel, CellProblems, ContentCell,
+    ContentId, ContentLine, FieldCell, FieldKind, FieldValue, FormCell, FormGrid, FormIntent,
+    FormLayout, FormProblemSet, FormProblems, FormRef, LinkCell, LinkEntry, LinkTarget, Owner,
+    Resolution, RevealedRow, RowField, RowForm, RowLine, Slot, TableButtons, TableCell,
+    TableColumn,
 };
 pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};
@@ -2184,6 +2185,8 @@ mod feature_tests;
 #[cfg(test)]
 mod imported_models_tests;
 #[cfg(test)]
+mod label_editor_tests;
+#[cfg(test)]
 mod language_tests;
 #[cfg(test)]
 mod links_tests;
@@ -2195,6 +2198,8 @@ mod saving_tests;
 mod session_tests;
 #[cfg(test)]
 mod shown_texts_tests;
+#[cfg(test)]
+mod table_columns_tests;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]

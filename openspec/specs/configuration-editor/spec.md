@@ -22,11 +22,11 @@ En mode design, l'application de design SHALL éditer aussi la configuration de 
 - **THEN** elle s'ouvre sans problème de validation, et l'arbre n'a pas de nœud « Application »
 
 ### Requirement: Arbre de la configuration
-Sous l'espace de travail, l'arbre SHALL montrer « Application » après le modèle. Sous « Application », il SHALL montrer dans l'ordre les langues, les icônes, les sources, les canaux, les actions, les présentations, les jeux de présentations, les sélecteurs, la fenêtre, puis les libellés. Chaque nœud SHALL avoir un libellé qui dit son genre et ce qui le nomme, en français et en anglais, et une icône.
+Sous l'espace de travail, l'arbre SHALL montrer « Application » après le modèle. Sous « Application », il SHALL montrer dans l'ordre les libellés, un seul nœud (voir `label-editor`), les icônes, les sources, les canaux, les actions, les présentations, les jeux de présentations, les sélecteurs, puis la fenêtre. Chaque nœud SHALL avoir un libellé qui dit son genre et ce qui le nomme, en français et en anglais, et une icône.
 
 #### Scenario: Enfants de l'application
 - **WHEN** l'annuaire est en mode design, et que l'on déplie `Application : Annuaire des personnes`
-- **THEN** ses premiers enfants sont `Langue : fr` et `Langue : en`, `Présentation : Personne` vient avant la fenêtre, et les libellés viennent en dernier
+- **THEN** son premier enfant est `Libellés`, `Présentation : Personne` vient avant la fenêtre, qui vient en dernier
 
 #### Scenario: Arbre en anglais
 - **WHEN** la langue de l'annuaire passe à `en`
@@ -55,30 +55,30 @@ Le formulaire de la section de table d'une présentation SHALL montrer ses colon
 - **THEN** seul `app.json` est écrit, et l'annuaire rouvert montre les deux premières colonnes dans l'ordre inverse
 
 ### Requirement: Contenus montrés dans un formulaire
-Un objet de la configuration SHALL se montrer dans le formulaire de son conteneur, et non dans l'arbre, quand il n'est qu'une partie de ce conteneur : textes d'un libellé, colonnes d'une grille, cellule, widget et condition d'un élément, descripteurs de propriété, classes choisissables d'un sélecteur, widget d'une vue avec son bandeau et son menu contextuel, barre de menus de la fenêtre, modèle de l'application. Un objet que d'autres désignent SHALL avoir son nœud dans l'arbre.
+Un objet de la configuration SHALL se montrer dans le formulaire de son conteneur, et non dans l'arbre, quand il n'est qu'une partie de ce conteneur : langues, libellés et leurs textes, colonnes d'une grille, cellule, widget et condition d'un élément, descripteurs de propriété, classes choisissables d'un sélecteur, widget d'une vue avec son bandeau et son menu contextuel, barre de menus de la fenêtre, modèle de l'application. Un objet que d'autres désignent SHALL avoir son nœud dans l'arbre, sauf une langue et un texte, que montre le formulaire des libellés.
 
 #### Scenario: Textes d'un libellé
-- **WHEN** l'on sélectionne le libellé de `Personne.nom` dans l'annuaire en mode design
-- **THEN** son formulaire montre ses textes en table, une ligne par langue, avec les en-têtes « Langue » et « Texte »
+- **WHEN** l'on sélectionne le nœud `Libellés` dans l'annuaire en mode design
+- **THEN** son formulaire montre les textes de chaque libellé sur sa ligne, un par langue
 
 #### Scenario: Widget d'une vue
 - **WHEN** l'on sélectionne la vue `personnes`
 - **THEN** son formulaire montre une ligne `Table`, avec `data` de valeur `/annuaire/personnes`, et sous elle les entrées de son bandeau
 
 ### Requirement: Créer et supprimer dans la configuration
-Le menu contextuel de l'arbre SHALL proposer dans « Nouveau », pour un objet de la configuration seul sélectionné, une création par référence de contenance montrée dans l'arbre et par classe qu'elle accepte ; les actions, les sources et les libellés SHALL être rangés dans un sous-menu chacun. Il SHALL proposer « Supprimer », sauf pour l'application.
+Le menu contextuel de l'arbre SHALL proposer dans « Nouveau », pour un objet de la configuration seul sélectionné, une création par référence de contenance montrée dans l'arbre et par classe qu'elle accepte ; les actions et les sources SHALL être rangées dans un sous-menu chacune. Il SHALL proposer « Supprimer », sauf pour l'application.
 
 #### Scenario: Création dans l'application
 - **WHEN** l'on ouvre le menu contextuel de `Application : Annuaire des personnes`
-- **THEN** « Nouveau » propose entre autres une langue, une présentation, et un sous-menu des actions dont `Create` et `Delete` ; « Supprimer » n'y est pas
+- **THEN** « Nouveau » propose entre autres une icône, une présentation, et un sous-menu des actions dont `Create` et `Delete` ; « Supprimer » n'y est pas
 
 #### Scenario: Section déjà déclarée
 - **WHEN** l'on ouvre le menu contextuel de `Présentation : Personne`, qui a une table
 - **THEN** « Nouveau » ne propose pas de table
 
 #### Scenario: Libellé créé
-- **WHEN** l'on crée un libellé d'élément dans la configuration de l'annuaire
-- **THEN** il est le dernier libellé, sélectionné et montré, et son champ `Élément` a un problème de valeur obligatoire
+- **WHEN** l'on ouvre le menu contextuel de `Application : Annuaire des personnes`, qui a ses libellés
+- **THEN** « Nouveau » ne propose ni langue, ni libellé, ni l'objet qui les regroupe : ils se créent dans son formulaire
 
 ### Requirement: Suppression d'une classe citée par la configuration
 Supprimer un élément du modèle que la configuration désigne SHALL ouvrir la boîte à trois choix (voir `actions`), qui nomme aussi les références de la configuration. Les garder laisse des références non résolues ; les vider laisse des valeurs absentes. Dans les deux cas, la validation SHALL signaler les objets concernés, et Ortelia SHALL NOT les supprimer.
@@ -220,7 +220,7 @@ La vérification de la configuration éditée SHALL lire le fichier de chaque ic
 - **THEN** l'icône n'a plus d'erreur
 
 ### Requirement: Chemins de la configuration choisis
-Chaque chemin de la configuration SHALL avoir un bouton de choix, dont la boîte ne rend choisissable que ce que ce champ peut désigner :
+Chaque chemin de la configuration, sauf ceux du widget `ContentColumns`, SHALL avoir un bouton de choix, dont la boîte ne rend choisissable que ce que ce champ peut désigner :
 - colonne, critère de tri, libellé d'une présentation : un attribut ou une référence non contenante de la classe de la présentation ;
 - champ d'un formulaire, descripteur de propriété : un attribut ou une référence de cette classe ;
 - enfant d'un arbre : une référence, à travers des références simples ;

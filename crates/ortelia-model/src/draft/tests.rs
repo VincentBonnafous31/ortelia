@@ -1,11 +1,11 @@
 //! Tests of the drafts (specification `form-contents`, design D120 to D122): copy of a branch,
-//! operations, change of class, and graft by `Edit::replace`. On documents of the metamodel,
+//! operations, change of class, and graft by `Edit::apply_drafts` (design D275). On documents of the metamodel,
 //! built object by object.
 
 use super::*;
-use crate::document::{Change, Target};
+use crate::document::{Change, Document, Target};
 use crate::store::LinkRef;
-use crate::test_support::Meta;
+use crate::test_support::{Meta, Names, links_model};
 
 /// A class `Personne` with a constraint `bornes` whose condition is
 /// `Or[ Not[ IsSet lowerBound ], Compare upperBound EQ -1 ]`.
@@ -433,7 +433,7 @@ fn change_to_an_unsuitable_class_is_refused() {
     );
 }
 
-/// The fragment of a modified draft, grafted by `Edit::replace`: one change, and the target of
+/// A modified draft, grafted by `Edit::apply_drafts`: one change, and the target of
 /// an `InstanceOf` linked again by its identifier at the end of the transaction.
 #[test]
 fn draft_grafted_into_the_document() {
@@ -451,16 +451,14 @@ fn draft_grafted_into_the_document() {
         n.reference("InstanceOf", "class"),
         Some("Annuaire"),
     );
-    let fragment = draft.into_fragment();
     let place = Target::Reference {
         parent: b.constraint,
         reference: condition,
     };
-    b.meta
-        .document
-        .edit()
-        .replace(place, fragment)
-        .expect("replace");
+    let mut edit = b.meta.document.edit();
+    edit.apply_drafts(b.constraint, vec![draft])
+        .expect("applied");
+    drop(edit);
     let document = &b.meta.document;
     let store = document.store();
     let heads = store.children(b.constraint, condition).to_vec();
@@ -484,4 +482,250 @@ fn draft_grafted_into_the_document() {
             objects: heads
         }]
     );
+}
+
+// --- References kept by Apply (design D275) ---
+
+/// A document of `links_model`: the types `T` (`DataType`) and `U` (`BaseType`), and the items
+/// `a` (type `T`, uses `T` and `U`) and `b` (type `T`, next `a`), `a` containing `c` (next `b`).
+struct Linked {
+    document: Document,
+    n: Names,
+    root: ObjectId,
+    types: [ObjectId; 2],
+    items: [ObjectId; 3],
+}
+
+fn linked() -> Linked {
+    let model = links_model();
+    let n = Names::new(&model);
+    let mut document = Document::new(model, n.class("Root")).expect("document");
+    let root = document.root();
+    let mut edit = document.edit();
+    let mut create = |parent, (owner, reference), class: &str, attr, name| {
+        let obj = edit
+            .create_child(
+                parent,
+                n.reference(owner, reference),
+                Position::End,
+                n.class(class),
+            )
+            .expect("created");
+        edit.set(obj, attr, Value::Str(name)).expect("named");
+        obj
+    };
+    let (name, code) = (n.attr("Type", "name"), n.attr("Item", "code"));
+    let t = create(root, ("Root", "types"), "DataType", name, "T");
+    let u = create(root, ("Root", "types"), "BaseType", name, "U");
+    let a = create(root, ("Root", "items"), "Item", code, "a");
+    let b = create(root, ("Root", "items"), "Item", code, "b");
+    let c = create(a, ("Item", "children"), "Item", code, "c");
+    drop(edit);
+    let mut linked = Linked {
+        document,
+        n,
+        root,
+        types: [t, u],
+        items: [a, b, c],
+    };
+    // The list is filled through a draft: it takes names.
+    let mut draft = linked.draft("items");
+    let item = |obj| draft.copy_of(obj).expect("copied");
+    let links = [
+        (item(a), "type", "T"),
+        (item(a), "uses", "T"),
+        (item(a), "uses", "U"),
+        (item(b), "type", "T"),
+        (item(b), "next", "a"),
+        (item(c), "next", "b"),
+    ];
+    for (obj, reference, name) in links {
+        draft.set_target(obj, linked.n.reference("Item", reference), Some(name));
+    }
+    linked.apply(vec![draft]);
+    let items = linked.children("items");
+    let children = linked.n.reference("Item", "children");
+    let inner = linked.document.store().children(items[0], children)[0];
+    linked.items = [items[0], items[1], inner];
+    linked
+}
+
+impl Linked {
+    fn draft(&self, reference: &str) -> Draft {
+        let reference = self.n.reference("Root", reference);
+        Draft::copy(self.document.store(), self.root, reference)
+    }
+
+    fn apply(&mut self, drafts: Vec<Draft>) {
+        let mut edit = self.document.edit();
+        edit.apply_drafts(self.root, drafts).expect("applied");
+        drop(edit);
+        let store = self.document.store();
+        store.assert_consistent(&[self.root]);
+        assert_eq!(store.unresolved_count(), store.unresolved_by_walk());
+    }
+
+    fn children(&self, reference: &str) -> Vec<ObjectId> {
+        let reference = self.n.reference("Root", reference);
+        self.document
+            .store()
+            .children(self.root, reference)
+            .to_vec()
+    }
+
+    /// The links of the reference `reference` of `obj`: the name of each target, between
+    /// brackets for an unresolved one.
+    fn links(&self, obj: ObjectId, reference: &str) -> Vec<String> {
+        let store = self.document.store();
+        (store
+            .links(obj, self.n.reference("Item", reference))
+            .into_iter())
+        .map(|link| match link {
+            LinkRef::Object(target) => store.identifier_of(target).unwrap_or("-").to_owned(),
+            LinkRef::Unresolved(name) => format!("[{name}]"),
+        })
+        .collect()
+    }
+
+    /// Names `obj`, a type of the draft `draft`.
+    fn rename(&self, draft: &mut Draft, obj: ObjectId, name: &str) {
+        let copy = draft.copy_of(obj).expect("copied");
+        draft
+            .set(copy, self.n.attr("Type", "name"), Value::Str(name))
+            .expect("renamed");
+    }
+}
+
+/// An object renamed: the references of the document follow it, single and in a list, with one
+/// change in the journal. The copies stay designated even with a homonym.
+#[test]
+fn references_follow_a_renamed_object() {
+    let mut l = linked();
+    let mut draft = l.draft("types");
+    l.rename(&mut draft, l.types[0], "T2");
+    let revision = l.document.revision();
+    l.apply(vec![draft]);
+    let [a, b, _] = l.items;
+    assert_eq!(l.links(a, "type"), ["T2"]);
+    assert_eq!(l.links(a, "uses"), ["T2", "U"]);
+    assert_eq!(l.links(b, "type"), ["T2"]);
+    let [transaction] = l.document.changes_since(revision) else {
+        panic!("one transaction");
+    };
+    assert!(matches!(transaction.changes[..], [Change::Replaced { .. }]));
+    // Named as the other type: a resolution by name would no longer choose.
+    let types = l.children("types");
+    let mut draft = l.draft("types");
+    l.rename(&mut draft, types[0], "U");
+    l.apply(vec![draft]);
+    let reference = l.n.reference("Item", "type");
+    assert_eq!(
+        l.document.store().link(a, reference),
+        Some(LinkRef::Object(l.children("types")[0]))
+    );
+}
+
+/// An object renamed in a draft and designated by an object changed in another one: both in one
+/// transaction. The links inside a draft follow too, at any depth.
+#[test]
+fn references_between_drafts() {
+    let mut l = linked();
+    let mut types = l.draft("types");
+    l.rename(&mut types, l.types[0], "T2");
+    let mut items = l.draft("items");
+    let code = l.n.attr("Item", "code");
+    let b = items.copy_of(l.items[1]).expect("b");
+    items.set(b, code, Value::Str("b2")).expect("renamed");
+    l.apply(vec![types, items]);
+    let found = l.children("items");
+    assert_eq!(l.links(found[0], "uses"), ["T2", "U"]);
+    assert_eq!(l.links(found[1], "type"), ["T2"]);
+    assert_eq!(l.links(found[1], "next"), ["a"]);
+    let children = l.n.reference("Item", "children");
+    let c = l.document.store().children(found[0], children)[0];
+    assert_eq!(l.links(c, "next"), ["b2"]);
+}
+
+/// An object removed: its references are unresolved, with its name, in the document as in
+/// another draft; the other entries of a list stay.
+#[test]
+fn references_to_a_removed_object() {
+    let remove = |l: &Linked| {
+        let mut draft = l.draft("types");
+        let copy = draft.copy_of(l.types[0]).expect("copied");
+        assert!(draft.remove(copy));
+        assert_eq!(draft.removed().collect::<Vec<_>>(), [l.types[0]]);
+        draft
+    };
+    let mut l = linked();
+    let draft = remove(&l);
+    l.apply(vec![draft]);
+    let [a, b, _] = l.items;
+    assert_eq!(l.links(a, "uses"), ["[T]", "U"]);
+    assert_eq!(l.links(b, "type"), ["[T]"]);
+    let mut l = linked();
+    let drafts = vec![remove(&l), l.draft("items")];
+    l.apply(drafts);
+    let found = l.children("items");
+    assert_eq!(l.links(found[0], "uses"), ["[T]", "U"]);
+    assert_eq!(l.links(found[1], "type"), ["[T]"]);
+}
+
+/// An object whose identifier was emptied: its references keep the name it had, which designates
+/// it again once it is given back.
+#[test]
+fn references_to_an_object_without_name() {
+    let mut l = linked();
+    let mut draft = l.draft("types");
+    let copy = draft.copy_of(l.types[0]).expect("copied");
+    let name = l.n.attr("Type", "name");
+    draft.set(copy, name, Value::Unset).expect("emptied");
+    assert_eq!(draft.originals().get(&copy), Some(&l.types[0]));
+    let items = l.draft("items");
+    l.apply(vec![draft, items]);
+    let found = l.children("items");
+    assert_eq!(l.links(found[0], "uses"), ["[T]", "U"]);
+    assert_eq!(l.links(found[1], "type"), ["[T]"]);
+    // Another change of the items loses nothing.
+    let mut draft = l.draft("types");
+    let unnamed = l.children("types")[0];
+    l.rename(&mut draft, unnamed, "T");
+    let items = l.draft("items");
+    l.apply(vec![draft, items]);
+    let found = l.children("items");
+    assert_eq!(l.links(found[0], "uses"), ["T", "U"]);
+    assert_eq!(l.links(found[1], "type"), ["T"]);
+}
+
+/// An object whose class was changed keeps its place for the references that the new class
+/// suits.
+#[test]
+fn references_to_an_object_of_a_new_class() {
+    let mut l = linked();
+    let mut draft = l.draft("types");
+    let copy = draft.copy_of(l.types[0]).expect("copied");
+    let new = draft
+        .change_class(copy, l.n.class("BaseType"))
+        .expect("changed");
+    assert_eq!(draft.copy_of(l.types[0]), Some(new));
+    assert_eq!(draft.removed().count(), 0);
+    draft
+        .set(new, l.n.attr("Type", "name"), Value::Str("T2"))
+        .expect("renamed");
+    l.apply(vec![draft]);
+    assert_eq!(l.links(l.items[1], "type"), ["T2"]);
+}
+
+/// A draft of another model is refused, and nothing changes.
+#[test]
+fn draft_of_another_model() {
+    let mut l = linked();
+    let other = linked();
+    let drafts = vec![l.draft("types"), other.draft("items")];
+    let revision = l.document.revision();
+    let mut edit = l.document.edit();
+    assert!(edit.apply_drafts(l.root, drafts).is_err());
+    drop(edit);
+    assert_eq!(l.document.revision(), revision);
+    assert_eq!(l.children("types"), l.types);
 }

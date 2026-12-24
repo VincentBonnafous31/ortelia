@@ -4,11 +4,12 @@
 use std::sync::Arc;
 
 use ortelia_config::{
-    AppFile, CheckedApp, CheckedCell, CheckedChannel, CheckedContent, CheckedElement, CheckedGrid,
-    CheckedLabel, CheckedPiece, CheckedTemplate, CheckedTreeChild, CheckedTreeView, CheckedView,
-    CheckedWidget, ConfigError, ConfigWarning, Content, Direction, Element, FieldDef, FormWidget,
-    ItemDef, MenuEntryDef, PatternError, SetId, Shown, SortOrder, SourceFormat, SplitDef,
-    TableDocument, TableRefusal, TableWidget, TreeWidget, ViewDef, Widget,
+    AppFile, CheckedApp, CheckedCell, CheckedChannel, CheckedContent, CheckedContentWidget,
+    CheckedElement, CheckedGrid, CheckedLabel, CheckedPiece, CheckedTemplate, CheckedTreeChild,
+    CheckedTreeView, CheckedView, CheckedWidget, ConfigError, ConfigWarning, Content,
+    ContentRefusal, Direction, Element, FieldDef, FormWidget, ItemDef, MenuEntryDef, PatternError,
+    SetId, Shown, SortOrder, SourceFormat, SplitDef, TableDocument, TableWidget, TreeWidget,
+    ViewDef, Widget,
 };
 use ortelia_model::builder::DataPath;
 use ortelia_model::fragment::Shape;
@@ -70,7 +71,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.30", "id": "test", "name": "Test", "languages": [{{ "code": "fr" }}],
+        r#"{{ "formatVersion": "0.31", "id": "test", "name": "Test", "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "model": {{ "file": "m.model.json", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -100,14 +101,14 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.30",
+  "formatVersion": "0.31",
   "id": "a",
   "name": "A",
   "model": { "file": "m.model.json", "root": "Racine" },
   "sources": [
     { "_type_": "File", "id": "s", "format": "json", "file": "s.json", "target": "/" }
   ],
-  "languages": [{ "code": "fr" }],
+  "labels": { "languages": [{ "code": "fr" }] },
   "window": { "content": { "_type_": "View", "id": "v", "widget": { "_type_": "Table",
                                                       "data": "/annuaire/personnes" } } }
 }"#;
@@ -170,7 +171,12 @@ fn application_of_the_directory() {
     assert!(target.shape.many);
     assert_eq!(target.data_path(&model).to_string(), "/annuaire/personnes");
 
-    let languages: Vec<&str> = app.languages.iter().map(|l| l.code.as_str()).collect();
+    let languages: Vec<&str> = app
+        .labels
+        .languages
+        .iter()
+        .map(|l| l.code.as_str())
+        .collect();
     assert_eq!(languages, ["fr", "en"]);
     // `Racine` and `Annuaire` declare their children in a tree, `Personne` its label, its table
     // and its form.
@@ -329,8 +335,8 @@ fn application_of_the_directory() {
 /// `VALID` with `languages` replaced.
 fn with_languages(languages: &str) -> String {
     VALID.replace(
-        r#""languages": [{ "code": "fr" }]"#,
-        &format!(r#""languages": {languages}"#),
+        r#""labels": { "languages": [{ "code": "fr" }] }"#,
+        &format!(r#""labels": {{ "languages": {languages} }}"#),
     )
 }
 
@@ -375,8 +381,8 @@ fn duplicate_language() {
 /// The languages and the window are required.
 #[test]
 fn languages_and_window_are_required() {
-    let without_languages = VALID.replace(r#""languages": [{ "code": "fr" }],"#, "");
-    assert!(parse_error(&without_languages).contains("`languages`"));
+    let without_languages = VALID.replace(r#""labels": { "languages": [{ "code": "fr" }] },"#, "");
+    assert!(parse_error(&without_languages).contains("`labels`"));
     let end = VALID.find(",\n  \"window\"").expect("window");
     let without_window = format!("{}\n}}", &VALID[..end]);
     let message = parse_error(&without_window);
@@ -970,8 +976,8 @@ fn table_view_in_a_nested_split() {
 /// `VALID` with the given presentations.
 fn with_presentations(presentations: &str) -> AppFile {
     let text = VALID.replace(
-        r#""languages""#,
-        &format!(r#""presentations": {presentations}, "languages""#),
+        r#""labels""#,
+        &format!(r#""presentations": {presentations}, "labels""#),
     );
     AppFile::parse(&text).unwrap_or_else(|e| panic!("{e}\n{text}"))
 }
@@ -1099,9 +1105,9 @@ fn column_of_an_inherited_attribute() {
 #[test]
 fn unknown_alignment() {
     let text = VALID.replace(
-        r#""languages""#,
+        r#""labels""#,
         &format!(
-            r#""presentations": {}, "languages""#,
+            r#""presentations": {}, "labels""#,
             person_table(r#"[ { "path": "nom", "align": "middle" } ]"#, "[]")
         ),
     );
@@ -1242,10 +1248,10 @@ fn with_text(key: &str, texts: &[(&str, &str)]) -> AppFile {
         .map(|(lang, text)| format!(r#"{{ "lang": "{lang}", "text": "{text}" }}"#))
         .collect();
     let text = VALID.replace(
-        r#""languages": [{ "code": "fr" }]"#,
+        r#""labels": { "languages": [{ "code": "fr" }] }"#,
         &format!(
-            r#""languages": [{{ "code": "fr" }}, {{ "code": "en" }}], "labels": [
-                {{ "_type_": "TextLabel", "key": "{key}", "texts": [ {} ] }} ]"#,
+            r#""labels": {{ "languages": [{{ "code": "fr" }}, {{ "code": "en" }}], "items": [
+                {{ "_type_": "TextLabel", "key": "{key}", "texts": [ {} ] }} ] }}"#,
             texts.join(", ")
         ),
     );
@@ -1256,8 +1262,8 @@ fn with_text(key: &str, texts: &[(&str, &str)]) -> AppFile {
 #[test]
 fn errors_of_several_sections() {
     let text = with_languages("[]").replace(
-        r#""languages""#,
-        r#""presentations": [ { "class": "Persone" } ], "languages""#,
+        r#""labels""#,
+        r#""presentations": [ { "class": "Persone" } ], "labels""#,
     );
     let errors = check_errors(&AppFile::parse(&text).expect("parse"), &directory_model());
     assert_eq!(
@@ -1329,7 +1335,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.30", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.31", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1394,16 +1400,16 @@ fn read_only_must_be_a_boolean() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.30\"", "\"0.29\"")).expect_err("0.29");
+    let error = AppFile::parse(&VALID.replace("\"0.31\"", "\"0.30\"")).expect_err("0.30");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.29".into()
+            found: "0.30".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.29`") && message.contains("`0.30`"),
+        message.contains("`0.30`") && message.contains("`0.31`"),
         "{message}"
     );
 }
@@ -1412,7 +1418,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.30\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.31\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,
@@ -1714,9 +1720,9 @@ fn form_errors(columns: &str, elements: &str) -> Vec<ConfigError> {
 /// The error of reading the application `VALID` with the given form, as displayed.
 fn form_parse_error(elements: &str) -> String {
     let text = VALID.replace(
-        r#""languages""#,
+        r#""labels""#,
         &format!(
-            r#""presentations": {}, "languages""#,
+            r#""presentations": {}, "labels""#,
             person_form("", elements)
         ),
     );
@@ -2229,9 +2235,9 @@ fn with_channels(channels: &[&str], content: &str) -> AppFile {
         .map(|id| format!(r#"{{ "id": "{id}" }}"#))
         .collect();
     let text = with_window(&format!(r#"{{ "content": {content} }}"#)).replace(
-        r#""languages": [{ "code": "fr" }],"#,
+        r#""labels": { "languages": [{ "code": "fr" }] },"#,
         &format!(
-            r#""languages": [{{ "code": "fr" }}], "channels": [ {} ],"#,
+            r#""labels": {{ "languages": [{{ "code": "fr" }}] }}, "channels": [ {} ],"#,
             channels.join(", ")
         ),
     );
@@ -2752,9 +2758,9 @@ fn path_of_a_tree_child() {
 #[test]
 fn old_key_of_a_tree_child() {
     let message = AppFile::parse(&VALID.replace(
-        r#""languages""#,
+        r#""labels""#,
         r#""presentations": [ { "class": "Annuaire",
-               "tree": { "children": [ { "reference": "personnes" } ] } } ], "languages""#,
+               "tree": { "children": [ { "reference": "personnes" } ] } } ], "labels""#,
     ))
     .expect_err("reference")
     .to_string();
@@ -3252,7 +3258,7 @@ fn table_field(path: &str) -> String {
 fn content_in_a_table() {
     let grid = directory_form(&table_field("personnes")).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(
-        matches!(grid.elements.as_slice(), [CheckedElement::Content(content)] if content.table),
+        matches!(grid.elements.as_slice(), [CheckedElement::Content(content)] if content.widget == (CheckedContentWidget::Table { filter: false })),
         "{:?}",
         grid.elements
     );
@@ -3284,45 +3290,250 @@ fn table_of_an_attribute_is_refused() {
     );
 }
 
-/// Scenarios "Référence simple" and "Plusieurs classes", and a class that contains objects.
+/// Scenario "Référence simple", and a list that no concrete class suits.
 #[test]
 fn contents_that_have_no_table() {
-    let target = |class: &str, path: &str, reason| {
-        vec![ConfigError::ContentTableTarget {
+    let refused = |class: &str, path: &str, reason| {
+        [ConfigError::ContentTarget {
             class: class.into(),
             location: "form.elements[0]".into(),
             path: path.into(),
+            widget: "ContentTable",
             reason,
         }]
     };
     assert_eq!(
         table_errors(&directory_model(), "Racine", "annuaire"),
-        target("Racine", "annuaire", TableRefusal::NotAList)
+        refused("Racine", "annuaire", ContentRefusal::NotAList)
     );
-    // The directory, with a second concrete class of persons, then persons who contain others.
+    let model = compile(
+        r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
+             { "name": "Racine", "references": [ { "name": "formes", "type": "Forme", "upperBound": -1 },
+                                                 { "name": "annuaire", "type": "Annuaire" } ] },
+             { "name": "Annuaire", "references": [ { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },
+             { "name": "Personne", "attributes": [ { "name": "nom", "type": "String" } ] },
+             { "name": "Forme", "abstract": true } ] } ] }"#,
+    );
+    assert_eq!(
+        table_errors(&model, "Racine", "formes"),
+        refused("Racine", "formes", ContentRefusal::NoClass)
+    );
+}
+
+/// The directory, with a second concrete class of persons, `Employe`, who holds `badges`, each
+/// one for a site of the directory.
+fn directory_with_badges() -> Arc<Model> {
     let mut file: serde_json::Value =
         serde_json::from_str(&example("annuaire/annuaire.model.json")).expect("JSON");
     let classes = file["packages"][0]["classes"]
         .as_array_mut()
         .expect("classes");
-    classes.push(serde_json::json!({ "name": "Employe", "superClass": "Personne" }));
-    assert_eq!(
-        table_errors(&compile(&file.to_string()), "Annuaire", "personnes"),
-        target("Annuaire", "personnes", TableRefusal::Classes)
-    );
-    let classes = file["packages"][0]["classes"]
+    let directory = (classes.iter_mut())
+        .find(|c| c["name"] == "Annuaire")
+        .expect("Annuaire");
+    let sites = serde_json::json!({ "name": "sites", "type": "Site", "upperBound": -1 });
+    directory["references"]
         .as_array_mut()
-        .expect("classes");
-    classes.pop();
-    let person = (classes.iter_mut())
-        .find(|c| c["name"] == "Personne")
-        .expect("Personne");
-    person["references"] =
-        serde_json::json!([{ "name": "enfants", "type": "Personne", "upperBound": -1 }]);
-    assert_eq!(
-        table_errors(&compile(&file.to_string()), "Annuaire", "personnes"),
-        target("Annuaire", "personnes", TableRefusal::Contents)
+        .expect("references")
+        .push(sites);
+    classes.extend([
+        serde_json::json!({ "name": "Employe", "superClass": "Personne", "references": [
+            { "name": "badges", "type": "Badge", "upperBound": -1 } ] }),
+        serde_json::json!({ "name": "Badge",
+            "attributes": [ { "name": "numero", "type": "Int" } ],
+            "references": [ { "name": "site", "type": "Site", "containment": false },
+                            { "name": "autres", "type": "Site", "containment": false,
+                              "upperBound": -1 } ] }),
+        serde_json::json!({ "name": "Site",
+            "attributes": [ { "name": "nom", "type": "String", "identifier": true } ] }),
+    ]);
+    compile(&file.to_string())
+}
+
+/// The form of `Employe` with the field `badges` of widget `widget` (none: `null`).
+fn employee_form(widget: &str) -> String {
+    format!(
+        r#"{{ "class": "Employe", "form": {{ "elements": [
+             {{ "_type_": "Field", "path": "nom" }},
+             {{ "_type_": "Group", "elements": [
+                {{ "_type_": "Field", "path": "badges" {widget} }} ] }} ] }} }}"#
+    )
+}
+
+const BADGES_BY_SITE: &str =
+    r#", "widget": { "_type_": "ContentColumns", "by": "site", "value": "numero" }"#;
+
+/// Scenarios "Plusieurs classes", "Contenu en lignes dans une table" and "Contenu en colonnes
+/// dans une table".
+#[test]
+fn rows_of_several_classes() {
+    let model = directory_with_badges();
+    let table = format!(
+        r#"{{ "class": "Annuaire", "form": {{ "elements": [ {} ] }} }}"#,
+        table_field("personnes")
     );
+    let row_content = |content: &str| {
+        [ConfigError::ContentTarget {
+            class: "Annuaire".into(),
+            location: "form.elements[0]".into(),
+            path: "personnes".into(),
+            widget: "ContentTable",
+            reason: ContentRefusal::RowContent {
+                content: format!("Employe.{content}"),
+            },
+        }]
+    };
+    let errors = |presentations: &str| {
+        with_presentations(presentations)
+            .check(&model)
+            .expect_err("refused")
+    };
+    // The form of `Employe` deduced from the model, then declared with its content in rows.
+    assert_eq!(errors(&format!("[ {table} ]")), row_content("badges"));
+    let rows = employee_form("");
+    assert_eq!(
+        errors(&format!("[ {table}, {rows} ]")),
+        row_content("badges")
+    );
+    // In columns, declared after the table, then before it.
+    let columns = employee_form(BADGES_BY_SITE);
+    for presentations in [
+        format!("[ {table}, {columns} ]"),
+        format!("[ {columns}, {table} ]"),
+    ] {
+        with_presentations(&presentations)
+            .check(&model)
+            .unwrap_or_else(|e| panic!("{e:?}"));
+    }
+    // Two classes without content, one of them without a presentation.
+    let hidden = r#"{ "class": "Employe", "form": { "elements": [
+        { "_type_": "Field", "path": "nom" } ] } }"#;
+    with_presentations(&format!("[ {table}, {hidden} ]"))
+        .check(&model)
+        .unwrap_or_else(|e| panic!("{e:?}"));
+}
+
+/// A set that takes the form of the table from the default set, but not that of the rows: the
+/// table is refused for this set, once.
+#[test]
+fn rows_of_a_table_in_another_set() {
+    let model = directory_with_badges();
+    let table = format!(
+        r#"{{ "class": "Annuaire", "form": {{ "elements": [ {} ] }} }}"#,
+        table_field("personnes")
+    );
+    let columns = employee_form(BADGES_BY_SITE);
+    let rows = employee_form("");
+    let text = VALID.replace(
+        r#""labels""#,
+        &format!(
+            r#""presentations": [ {table}, {columns} ],
+               "presentationSets": [ {{ "name": "a", "presentations": [ {rows} ] }},
+                                     {{ "name": "b", "extends": "a" }} ], "labels""#
+        ),
+    );
+    let file = AppFile::parse(&text).unwrap_or_else(|e| panic!("{e}\n{text}"));
+    let errors = file.check(&model).expect_err("refused");
+    assert!(
+        matches!(errors.as_slice(), [ConfigError::ContentTarget { class, reason:
+            ContentRefusal::RowContent { content }, .. }]
+            if class == "Annuaire" && content.starts_with("Employe.")),
+        "{errors:?}"
+    );
+}
+
+/// Specification "Contenu montré en colonnes": the reference and the attribute checked, both
+/// errors reported, and a missing key.
+#[test]
+fn content_in_columns() {
+    let model = directory_with_badges();
+    let check =
+        |widget: &str| with_presentations(&format!("[ {} ]", employee_form(widget))).check(&model);
+    let checked = check(BADGES_BY_SITE).unwrap_or_else(|e| panic!("{e:?}"));
+    let employee = model.class_id("Employe").expect("Employe");
+    let badge = model.class(model.class_id("Badge").expect("Badge"));
+    let form = checked.presentations()[&employee]
+        .form
+        .as_ref()
+        .expect("form");
+    let [_, CheckedElement::Group { grid, .. }] = form.elements.as_slice() else {
+        panic!("{:?}", form.elements);
+    };
+    assert!(
+        matches!(grid.elements.as_slice(), [CheckedElement::Content(content)]
+        if content.widget == CheckedContentWidget::Columns {
+            class: badge.id(),
+            by: badge.reference("site").expect("site"),
+            value: badge.attribute("numero").expect("numero"),
+        }),
+        "{:?}",
+        grid.elements
+    );
+    let errors = |by: &str, value: &str| {
+        check(&format!(
+            r#", "widget": {{ "_type_": "ContentColumns", "by": "{by}", "value": "{value}" }}"#
+        ))
+        .expect_err("refused")
+    };
+    let place = || {
+        (
+            "Employe".to_owned(),
+            "form.elements[1].elements[0]".to_owned(),
+            "badges".to_owned(),
+        )
+    };
+    let by = |by: &str| {
+        let (class, location, path) = place();
+        ConfigError::ContentColumnsBy {
+            class,
+            location,
+            path,
+            by: format!("Badge.{by}"),
+        }
+    };
+    let value = |value: &str| {
+        let (class, location, path) = place();
+        ConfigError::ContentColumnsValue {
+            class,
+            location,
+            path,
+            value: format!("Badge.{value}"),
+        }
+    };
+    // An attribute, a list of references, then an unknown name.
+    assert_eq!(errors("numero", "numero"), [by("numero")]);
+    assert_eq!(errors("autres", "numero"), [by("autres")]);
+    assert_eq!(errors("lieu", "site"), [by("lieu"), value("site")]);
+    for part in ["badges", "`Badge.lieu`"] {
+        assert!(by("lieu").to_string().contains(part), "{part}");
+    }
+    // Out of a list of one class.
+    let several = with_presentations(
+        r#"[ { "class": "Annuaire", "form": { "elements": [ { "_type_": "Field", "path": "personnes",
+             "widget": { "_type_": "ContentColumns", "by": "x", "value": "nom" } } ] } } ]"#,
+    )
+    .check(&model)
+    .expect_err("refused");
+    assert_eq!(
+        several,
+        [ConfigError::ContentTarget {
+            class: "Annuaire".into(),
+            location: "form.elements[0]".into(),
+            path: "personnes".into(),
+            widget: "ContentColumns",
+            reason: ContentRefusal::NotOneClass,
+        }]
+    );
+    // A missing key: the file is not read.
+    let text = VALID.replace(
+        r#""labels""#,
+        &format!(
+            r#""presentations": [ {} ], "labels""#,
+            employee_form(r#", "widget": { "_type_": "ContentColumns", "value": "numero" }"#)
+        ),
+    );
+    let error = AppFile::parse(&text).expect_err("no `by`").to_string();
+    assert!(error.contains("by"), "{error}");
 }
 
 // --- Document of a table, and following the selection in a tree ---

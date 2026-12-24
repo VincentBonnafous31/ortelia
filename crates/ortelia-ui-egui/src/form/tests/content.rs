@@ -348,6 +348,40 @@ fn boxes_of_the_literals() {
 /// The directory, its form showing the persons in a table (widget `ContentTable`): name, first
 /// name and size; the second person is named `second`.
 fn persons_in_a_table(second: &str) -> Harness<'static, Recorder> {
+    let persons = serde_json::json!([ { "nom": "Dupont", "prenom": "Jean", "taille": 1.8 },
+         { "nom": second, "prenom": "A" } ]);
+    let mut state = persons_table(&persons, false);
+    click_node(&mut state, 1);
+    driver(state)
+}
+
+/// Clicks on the row `row` of the tree of the directory.
+fn click_node(state: &mut AppState, row: usize) {
+    state.dispatch(Intent::Tree {
+        view: "arbre".into(),
+        intent: ortelia_presentation::TreeIntent::ClickRow {
+            row,
+            toggle: false,
+            range: false,
+        },
+    });
+    state.prepare();
+}
+
+/// The directory of `persons`, whose form of any class shows them in a table, with a filter or
+/// not.
+fn persons_table(persons: &serde_json::Value, filter: bool) -> AppState {
+    let field = |path: &str| serde_json::json!({ "_type_": "Field", "path": path });
+    let columns = serde_json::json!([field("nom"), field("prenom"), field("taille")]);
+    persons_table_of(persons, filter, &columns)
+}
+
+/// As [`persons_table`], the form of a person having the elements `columns`.
+fn persons_table_of(
+    persons: &serde_json::Value,
+    filter: bool,
+    columns: &serde_json::Value,
+) -> AppState {
     let mut app: serde_json::Value =
         serde_json::from_str(&crate::tests::example("annuaire/app.json")).expect("JSON");
     // A form of any class: the directory is shown.
@@ -355,49 +389,463 @@ fn persons_in_a_table(second: &str) -> Harness<'static, Recorder> {
     assert_eq!(form_view["_type_"], "Form");
     form_view.as_object_mut().expect("widget").remove("class");
     let presentations = app["presentations"].as_array_mut().expect("presentations");
-    let form_of = |fields: &[&str], widget: Option<&str>| {
-        let elements: Vec<serde_json::Value> = (fields.iter())
-            .map(|path| match widget {
-                Some(widget) => serde_json::json!({ "_type_": "Field", "path": path,
-                    "widget": { "_type_": widget } }),
-                None => serde_json::json!({ "_type_": "Field", "path": path }),
-            })
-            .collect();
-        serde_json::json!({ "elements": elements })
-    };
     for presentation in presentations {
         match presentation["class"].as_str() {
             Some("Annuaire") => {
-                presentation["form"] = form_of(&["personnes"], Some("ContentTable"));
+                presentation["form"] = serde_json::json!({ "elements": [
+                    { "_type_": "Field", "path": "personnes",
+                      "widget": { "_type_": "ContentTable", "filter": filter } } ] });
             }
             Some("Personne") => {
-                presentation["form"] = form_of(&["nom", "prenom", "taille"], None);
+                presentation["form"] = serde_json::json!({ "elements": columns });
             }
             _ => {}
         }
     }
-    let mut state = crate::tests::directory_with(
-        &app.to_string(),
-        &serde_json::json!([ { "nom": "Dupont", "prenom": "Jean", "taille": 1.8 },
-             { "nom": second, "prenom": "A" } ])
-        .to_string(),
-    );
+    let mut state = crate::tests::directory_with(&app.to_string(), &persons.to_string());
     state.prepare();
-    state.dispatch(Intent::Tree {
-        view: "arbre".into(),
-        intent: ortelia_presentation::TreeIntent::ClickRow {
-            row: 1,
-            toggle: false,
-            range: false,
-        },
+    state
+}
+
+/// A directory of 400 persons, `P000` to `P399`.
+fn many_persons() -> serde_json::Value {
+    let person = |i: usize| serde_json::json!({ "nom": format!("P{i:03}"), "prenom": "A" });
+    (0..400).map(person).collect()
+}
+
+/// The names in the cells drawn of the first column, from top to bottom, with their rectangles.
+fn names_drawn(harness: &Harness<'_, Recorder>) -> Vec<(String, egui::Rect)> {
+    let mut names: Vec<(String, egui::Rect)> = form(harness)
+        .query_all_by_label("Nom")
+        .filter(|node| node.accesskit_node().role() == Role::TextInput)
+        .map(|node| (node.value().unwrap_or_default(), node.rect()))
+        .collect();
+    names.sort_by(|a, b| a.1.top().total_cmp(&b.1.top()));
+    names
+}
+
+/// As [`driver`], in a window large enough for the form to show the whole width of the table.
+fn wide_driver(state: AppState) -> Harness<'static, Recorder> {
+    let builder = egui_kittest::HarnessBuilder::default().with_size([1600.0, 700.0]);
+    let mut harness = crate::tests::dispatcher_of(builder, state);
+    harness.run();
+    harness
+}
+
+/// The part of the window where the form scrolls: between its banner and its buttons.
+fn view(harness: &Harness<'_, Recorder>) -> egui::Rect {
+    let banner = harness.get_by_role(Role::Banner);
+    let banner = banner.get_by_role(Role::Image).rect();
+    let apply = harness
+        .get_by_role_and_label(Role::Button, "Appliquer")
+        .rect();
+    let right = harness.ctx.content_rect().right();
+    egui::Rect::from_x_y_ranges(banner.left()..=right, banner.bottom()..=apply.top())
+}
+
+/// Turns the wheel over `at`: the content moves by `delta`, down if it is positive.
+fn scroll(harness: &mut Harness<'_, Recorder>, at: egui::Pos2, delta: f32) {
+    harness.hover_at(at);
+    harness.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, delta),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: Modifiers::NONE,
     });
-    state.prepare();
-    driver(state)
+    harness.run_steps(30);
+}
+
+/// Scenario "Longue table": the table stops at the bottom of the view and scrolls alone: only the
+/// rows in sight are drawn, under the headers, which do not move.
+#[test]
+fn long_table_scrolled() {
+    let mut state = persons_table(&many_persons(), false);
+    click_node(&mut state, 1);
+    let mut harness = wide_driver(state);
+    let view = view(&harness);
+    let top = column(&harness, "Nom").0;
+    let shown = names_drawn(&harness);
+    assert_eq!(shown[0].0, "P000");
+    let expected = (view.height() / shown[0].1.height()) as usize + 1;
+    assert!(
+        shown.len() > 3 && shown.len() <= expected,
+        "{}",
+        shown.len()
+    );
+
+    let table = form(&harness).get_by_role(Role::Table).rect();
+    assert!(table.bottom() <= view.bottom(), "{table:?} {view:?}");
+    assert!(table.bottom() > view.bottom() - 12.0, "{table:?} {view:?}");
+
+    scroll(&mut harness, shown[1].1.center(), -4000.0);
+    let shown = names_drawn(&harness);
+    assert!(shown.len() <= expected + 1, "{}", shown.len());
+    let first: usize = shown[0].0[1..].parse().expect("a number");
+    assert!((100..300).contains(&first), "{first}");
+    let header = column(&harness, "Nom").0;
+    assert_eq!(header, top);
+    // The first row may be half under the headers, never wholly; one more row than those in
+    // sight may be drawn below.
+    assert!(shown[0].1.bottom() > header.bottom());
+    let last = shown[shown.len() - 2].1;
+    assert!(last.top() < table.bottom());
+}
+
+/// Scenario "Défilement": the person selected in the tree is the last one; the form of the
+/// directory, which shows it in line, scrolls to its row, once.
+#[test]
+fn scrolled_to_the_object_received() {
+    let mut state = persons_table(&many_persons(), false);
+    click_node(&mut state, 1);
+    let mut harness = wide_driver(state);
+    click_node(&mut harness.state_mut().state, 401);
+    harness.run_steps(30);
+    let view = view(&harness);
+    let shown = names_drawn(&harness);
+    let last = shown.last().expect("a row");
+    assert_eq!(last.0, "P399");
+    assert!(view.contains_rect(last.1), "{view:?} {:?}", last.1);
+    // Scrolled away, it does not come back.
+    scroll(&mut harness, shown[1].1.center(), 3000.0);
+    assert!(names_drawn(&harness).iter().all(|(name, _)| name != "P399"));
+}
+
+/// The first text field at the top of the form: the filter of its table.
+fn filter_place(harness: &Harness<'_, Recorder>) -> egui::Rect {
+    let fields = form(harness).query_all_by_role(Role::TextInput);
+    let tops = fields.map(|node| node.rect());
+    tops.min_by(|a, b| a.top().total_cmp(&b.top()))
+        .expect("the filter")
+}
+
+/// Clicks in the text field at `place`, then types `text`, one character per frame.
+fn type_at(harness: &mut Harness<'_, Recorder>, place: egui::Rect, text: &str) {
+    let left = egui::pos2(place.left() + 10.0, place.center().y);
+    harness.hover_at(left);
+    harness.run();
+    harness.drag_at(left);
+    harness.drop_at(left);
+    harness.run();
+    for c in text.chars() {
+        harness.event(egui::Event::Text(c.to_string()));
+        harness.run();
+    }
+}
+
+/// Ctrl+Z in the row that a filter put at the place of another: it never gives the text of the
+/// other object.
+#[test]
+fn undo_after_a_filter() {
+    let mut state = persons_table(&many_persons(), true);
+    click_node(&mut state, 1);
+    let mut harness = driver(state);
+    let place = names_drawn(&harness)[0].1;
+    type_at(&mut harness, place, "xy");
+    assert_ne!(names_drawn(&harness)[0].0, "P000");
+    let filter = filter_place(&harness);
+    type_at(&mut harness, filter, "p399");
+    let shown = names_drawn(&harness);
+    assert_eq!((shown.len(), shown[0].0.as_str()), (1, "P399"));
+    assert_eq!(shown[0].1, place);
+    type_at(&mut harness, place, "");
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    harness.run();
+    assert_eq!(names_drawn(&harness)[0].0, "P399");
+}
+
+/// The filter of a table, above it, with the button that adds: typed one character per frame,
+/// then cleared by its button.
+#[test]
+fn filter_typed_and_cleared() {
+    let mut state = persons_table(&many_persons(), true);
+    click_node(&mut state, 1);
+    let mut harness = wide_driver(state);
+    let place = filter_place(&harness);
+    assert!(place.bottom() <= column(&harness, "Nom").0.top());
+    let add = form(&harness)
+        .get_by_role_and_label(Role::Button, "+ Ajouter")
+        .rect();
+    assert!(add.bottom() <= place.bottom(), "{add:?} {place:?}");
+    form(&harness).get_by_label("400 / 400");
+    let node = |harness: &Harness<'_, Recorder>, act: &dyn Fn(egui_kittest::Node<'_>)| {
+        let fields = form(harness).query_all_by_role(Role::TextInput);
+        act(fields
+            .into_iter()
+            .find(|n| n.rect() == place)
+            .expect("the filter"));
+    };
+    node(&harness, &|node| node.click());
+    harness.run();
+    for c in "p399".chars() {
+        node(&harness, &|node| node.type_text(&c.to_string()));
+        harness.run();
+    }
+    let names: Vec<String> = names_drawn(&harness).into_iter().map(|(n, _)| n).collect();
+    assert_eq!(names, ["P399"]);
+    form(&harness).get_by_label("1 / 400");
+    form(&harness)
+        .get_by_role_and_label(Role::Button, "✖")
+        .click();
+    harness.run();
+    assert_eq!(names_drawn(&harness)[0].0, "P000");
+}
+
+/// The place of the row selected of the table of the form.
+fn selected_row(harness: &Harness<'_, Recorder>) -> Option<usize> {
+    let Some(ViewRef::Form(form)) = harness.state().state.view("proprietes") else {
+        panic!("the form view");
+    };
+    let cells = &form.form()?.cells;
+    let cell = cells.iter().find_map(|cell| match cell {
+        FormCell::Content(cell) => Some(cell),
+        _ => None,
+    })?;
+    form.selected_row(cell)
+}
+
+/// The button `label` above the table of the form.
+fn table_button<'h>(harness: &'h Harness<'_, Recorder>, label: &'h str) -> egui_kittest::Node<'h> {
+    form(harness).get_by_role_and_label(Role::Button, label)
+}
+
+fn is_enabled(harness: &Harness<'_, Recorder>, label: &str) -> bool {
+    !table_button(harness, label).accesskit_node().is_disabled()
+}
+
+/// The value of the text field of the form that has the focus, with its rectangle.
+fn focused_field(harness: &Harness<'_, Recorder>) -> Option<(String, egui::Rect)> {
+    (form(harness).query_all_by_role(Role::TextInput))
+        .find(|node| node.is_focused())
+        .map(|node| (node.value().unwrap_or_default(), node.rect()))
+}
+
+/// Scenario "Clic dans une cellule": the row is selected, the cell has the focus, and nothing is
+/// to apply; the buttons above the table act on this row (scenario "Ligne supprimée").
+#[test]
+fn row_selected_by_a_click_then_removed() {
+    let mut harness = persons_in_a_table("Durand");
+    assert!(is_enabled(&harness, "+ Ajouter"));
+    for button in ["Supprimer", "Monter", "Descendre"] {
+        assert!(!is_enabled(&harness, button), "{button}");
+    }
+    let place = column(&harness, "Nom").1[1];
+    type_at(&mut harness, place, "");
+    assert_eq!(selected_row(&harness), Some(1));
+    assert_eq!(
+        focused_field(&harness).map(|(text, _)| text).as_deref(),
+        Some("Durand")
+    );
+    let apply = harness.get_by_role_and_label(Role::Button, "Appliquer");
+    assert!(apply.accesskit_node().is_disabled());
+    assert!(is_enabled(&harness, "Supprimer") && is_enabled(&harness, "Monter"));
+    assert!(!is_enabled(&harness, "Descendre"));
+
+    table_button(&harness, "Monter").click();
+    harness.run();
+    let names = |harness: &Harness<'_, Recorder>| -> Vec<String> {
+        names_drawn(harness).into_iter().map(|(n, _)| n).collect()
+    };
+    assert_eq!(names(&harness), ["Durand", "Dupont"]);
+    assert_eq!(selected_row(&harness), Some(0));
+    table_button(&harness, "Supprimer").click();
+    harness.run();
+    assert_eq!(names(&harness), ["Dupont"]);
+    assert_eq!(selected_row(&harness), Some(0));
+}
+
+/// Scenario "Ligne ajoutée": the row added at the end of a long table is shown, and what is typed
+/// next goes to its first cell.
+#[test]
+fn row_added_then_typed() {
+    let mut state = persons_table(&many_persons(), false);
+    click_node(&mut state, 1);
+    let mut harness = wide_driver(state);
+    table_button(&harness, "+ Ajouter").click();
+    harness.run_steps(40);
+    assert_eq!(selected_row(&harness), Some(400));
+    for c in "Zoé".chars() {
+        harness.event(egui::Event::Text(c.to_string()));
+        harness.run();
+    }
+    let (text, place) = focused_field(&harness).expect("the focus");
+    assert_eq!(text, "Zoé");
+    let last = names_drawn(&harness).pop().expect("a row");
+    assert_eq!(last, ("Zoé".to_owned(), place));
+    let table = form(&harness).get_by_role(Role::Table).rect();
+    assert!(table.contains_rect(place), "{table:?} {place:?}");
+}
+
+/// Scenario "Tab": from the last cell of a row to the first of the next, whose row is selected;
+/// then down to rows that were not in sight, and back.
+#[test]
+fn tab_from_cell_to_cell() {
+    let mut state = persons_table(&many_persons(), false);
+    click_node(&mut state, 1);
+    let mut harness = wide_driver(state);
+    let place = column(&harness, "Taille (m)").1[0];
+    type_at(&mut harness, place, "");
+    assert_eq!(selected_row(&harness), Some(0));
+    harness.key_press(Key::Tab);
+    harness.run();
+    let (text, _) = focused_field(&harness).expect("the focus");
+    assert_eq!((text.as_str(), selected_row(&harness)), ("P001", Some(1)));
+
+    // From a row at an edge of the table, four rows further, of three cells each.
+    let table = form(&harness).get_by_role(Role::Table).rect();
+    let in_sight = |harness: &Harness<'_, Recorder>| -> Vec<(usize, egui::Rect)> {
+        (names_drawn(harness).into_iter())
+            .filter(|(_, rect)| table.contains_rect(*rect))
+            .map(|(name, rect)| (name[1..].parse().expect("a number"), rect))
+            .collect()
+    };
+    let go = |harness: &mut Harness<'_, Recorder>, down: bool| {
+        let rows = in_sight(harness);
+        let (start, place) = if down { rows[rows.len() - 1] } else { rows[1] };
+        type_at(harness, place, "");
+        assert_eq!(selected_row(harness), Some(start));
+        let modifiers = if down {
+            Modifiers::NONE
+        } else {
+            Modifiers::SHIFT
+        };
+        for _ in 0..3 * 4 {
+            harness.key_press_modifiers(modifiers, Key::Tab);
+            harness.run_steps(8);
+        }
+        let end = if down { start + 4 } else { start - 4 };
+        let (text, place) = focused_field(harness).expect("the focus");
+        assert_eq!(text, format!("P{end:03}"));
+        assert_eq!(selected_row(harness), Some(end));
+        assert!(table.contains_rect(place), "{table:?} {place:?}");
+    };
+    go(&mut harness, true);
+    go(&mut harness, true);
+    go(&mut harness, false);
+}
+
+/// Tab stops on a radio button: its row is selected, as for any widget.
+#[test]
+fn tab_to_a_radio_button() {
+    let persons = serde_json::json!([ { "nom": "A" }, { "nom": "B" } ]);
+    let columns = serde_json::json!([
+        { "_type_": "Field", "path": "nom" },
+        { "_type_": "Field", "path": "situation", "widget": { "_type_": "RadioGroup" } } ]);
+    let mut state = persons_table_of(&persons, false, &columns);
+    click_node(&mut state, 1);
+    let mut harness = wide_driver(state);
+    let place = names_drawn(&harness)[1].1;
+    type_at(&mut harness, place, "");
+    assert_eq!(selected_row(&harness), Some(1));
+    harness.key_press_modifiers(Modifiers::SHIFT, Key::Tab);
+    harness.run();
+    let radios = form(&harness).query_all_by_role(Role::RadioButton);
+    assert_eq!(radios.filter(|radio| radio.is_focused()).count(), 1);
+    assert_eq!(selected_row(&harness), Some(0));
+}
+
+/// The rows are high enough for the longest text of a text area, wrapped in its column; the
+/// height follows the rows that the filter shows.
+#[test]
+fn long_text_in_a_table() {
+    let long = "un texte sans retour à la ligne ".repeat(12);
+    let persons = serde_json::json!([ { "nom": "Aa", "notes": "court" },
+        { "nom": "Bb", "notes": long }, { "nom": "Cc" } ]);
+    let columns = serde_json::json!([ { "_type_": "Field", "path": "nom" },
+        { "_type_": "Field", "path": "notes", "widget": { "_type_": "TextArea", "rows": 1 } } ]);
+    let mut state = persons_table_of(&persons, true, &columns);
+    click_node(&mut state, 1);
+    let mut harness = wide_driver(state);
+    let pitch = |harness: &Harness<'_, Recorder>| {
+        let names = names_drawn(harness);
+        names[1].1.top() - names[0].1.top()
+    };
+    let text_height = |harness: &Harness<'_, Recorder>| {
+        let nodes = form(harness).query_all_by_label("Notes");
+        let texts = nodes.filter(|n| n.accesskit_node().role() == Role::MultilineTextInput);
+        texts.map(|n| n.rect().height()).fold(0.0, f32::max)
+    };
+    let all = pitch(&harness);
+    assert!(all > 100.0, "{all}");
+    // The rectangle of the field is that of its whole text.
+    assert!(
+        text_height(&harness) <= all,
+        "{} {all}",
+        text_height(&harness)
+    );
+    let filter = filter_place(&harness);
+    type_at(&mut harness, filter, "c");
+    assert_eq!(names_drawn(&harness).len(), 2);
+    assert!(pitch(&harness) < 40.0, "{}", pitch(&harness));
+    let cell = names_drawn(&harness)[0].1;
+    type_at(&mut harness, cell, "x");
+    form(&harness)
+        .get_by_role_and_label(Role::Button, "✖")
+        .click();
+    harness.run();
+    crate::tests::assert_near(pitch(&harness), all);
+}
+
+/// A table whose rows have problems and no column is drawn all the same.
+#[test]
+fn table_without_column() {
+    let persons = serde_json::json!([ { "prenom": "A" }, { "prenom": "B" } ]);
+    let mut state = persons_table_of(&persons, false, &serde_json::json!([]));
+    click_node(&mut state, 1);
+    let harness = wide_driver(state);
+    assert!(is_enabled(&harness, "+ Ajouter"));
+}
+
+/// Scenario "Colonnes dans la largeur": a very long value does not push the other columns out.
+#[test]
+fn columns_within_the_width_of_the_form() {
+    let harness = persons_in_a_table(&"Un nom interminable ".repeat(30));
+    let view = view(&harness);
+    for label in ["Nom", "Prénom", "Taille (m)"] {
+        let (header, _) = column(&harness, label);
+        assert!(
+            view.x_range().contains(header.left()),
+            "{label}: {header:?}"
+        );
+        assert!(header.right() <= view.right(), "{label}: {header:?}");
+    }
+}
+
+/// A column widened with the mouse keeps its width; the others keep theirs.
+#[test]
+fn column_resized() {
+    let mut state = persons_table(&many_persons(), false);
+    click_node(&mut state, 1);
+    let mut harness = wide_driver(state);
+    let widths = |harness: &Harness<'_, Recorder>| {
+        ["Nom", "Prénom", "Taille (m)"].map(|label| column(harness, label).0.width())
+    };
+    let before = widths(&harness);
+    let header = column(&harness, "Nom").0;
+    let edge = egui::pos2(header.right() + 4.0, header.center().y);
+    harness.hover_at(edge);
+    harness.run();
+    harness.drag_at(edge);
+    harness.run();
+    harness.hover_at(edge - egui::vec2(60.0, 0.0));
+    harness.run();
+    harness.drop_at(edge - egui::vec2(60.0, 0.0));
+    harness.run();
+    let after = widths(&harness);
+    assert!(
+        (before[0] - after[0] - 60.0).abs() < 3.0,
+        "{before:?} {after:?}"
+    );
+    assert_eq!(before[1..], after[1..]);
+    // Kept when the rows change.
+    let place = names_drawn(&harness)[0].1;
+    type_at(&mut harness, place, "xyz");
+    assert_eq!(widths(&harness), after);
 }
 
 /// The header `label` of the table of the form, then its cells from top to bottom.
 fn column(harness: &Harness<'_, Recorder>, label: &str) -> (egui::Rect, Vec<egui::Rect>) {
-    let header = form(harness).get_by_role_and_label(Role::Label, label);
+    let header = form(harness).get_by_role_and_label(Role::ColumnHeader, label);
     let mut cells: Vec<egui::Rect> = form(harness)
         .query_all_by_label(label)
         .filter(|node| node.accesskit_node().role() == Role::TextInput)
@@ -417,14 +865,15 @@ fn cells_of_a_table_aligned() {
         let (header, cells) = column(&harness, label);
         assert_eq!(cells.len(), 2, "{label}");
         for (row, cell) in cells.iter().enumerate() {
-            crate::tests::assert_near(cell.left(), header.left());
-            crate::tests::assert_near(cell.right(), cells[0].right());
+            // The room for the frame of the problems of a cell.
+            crate::tests::assert_near(cell.left(), header.left() + 2.0);
+            crate::tests::assert_near(cell.right(), header.right() - 2.0);
             assert!(cell.top() >= header.bottom(), "{label}");
             rows[row].push(*cell);
         }
         // The columns do not overlap.
         assert!(header.left() >= right, "{label}");
-        right = cells[0].right();
+        right = header.right();
     }
     for row in rows {
         assert!(row.iter().all(|cell| cell.height() == row[0].height()));
@@ -466,7 +915,7 @@ fn typing_in_a_cell_of_a_table() {
         intents.iter().any(|intent| matches!(
             intent,
             Intent::Form {
-                intent: ortelia_presentation::FormIntent::Row { .. },
+                intent: ortelia_presentation::FormIntent::Owned { .. },
                 ..
             }
         )),

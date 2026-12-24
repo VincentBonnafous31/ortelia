@@ -5,24 +5,16 @@
 //! the view of the table.
 
 use crate::actions::ViewActions;
-use crate::rows::{self, Arrows};
+use crate::rows::{self, Arrows, HEADER_HEIGHT, WIDTH_TOLERANCE};
 use crate::scope;
-use egui::{Align2, Id, Layout, Role, Sense, WidgetInfo};
+use egui::{Id, Layout, Role, Sense, WidgetInfo};
 use egui_extras::{Column, TableBuilder};
 use ortelia_presentation::{
     Align, Cell, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, TableIntent, TableRef, UiTexts,
 };
 
-/// The height of the header and of a row, in points.
-const HEADER_HEIGHT: f32 = 24.0;
+/// The height of a row, in points.
 const ROW_HEIGHT: f32 = 20.0;
-/// A width change below this is a rounding of egui, not a resize.
-const WIDTH_TOLERANCE: f32 = 0.5;
-/// The width of the filter field, and its smallest width after the toolbar (below it, the field
-/// goes to the next line); the room kept on its right for the clear button and the counter.
-const FILTER_WIDTH: f32 = 240.0;
-const FILTER_MIN_WIDTH: f32 = 120.0;
-const FILTER_RESERVE: f32 = 90.0;
 
 /// The payload of the drag of a header: its table, by its egui identifier, and the position of
 /// its column. The payload is shared by the whole window: a header dropped on a header of
@@ -70,28 +62,8 @@ fn draw_filter_bar(
     // rather than being cut, and so do the filter and the counter after too wide a toolbar.
     ui.horizontal_wrapped(|ui| {
         actions.draw_toolbar(ui);
-        if ui.available_width() < FILTER_MIN_WIDTH + FILTER_RESERVE {
-            ui.end_row();
-        }
-        // The text of the presentation, edited in a copy: the change goes back as an intent.
-        let mut text = table.filter().to_owned();
-        // Narrower after the buttons of the toolbar, so that the counter stays on the line.
-        let width = (ui.available_width() - FILTER_RESERVE).clamp(FILTER_MIN_WIDTH, FILTER_WIDTH);
-        let response = ui.add(
-            egui::TextEdit::singleline(&mut text)
-                .hint_text(&texts.filter_hint)
-                .desired_width(width),
-        );
-        if response.changed() {
-            intents.push(TableIntent::SetFilter(text));
-        }
-        if !table.filter().is_empty() && ui.button("✖").on_hover_text(&texts.clear_filter).clicked()
-        {
-            intents.push(TableIntent::SetFilter(String::new()));
-        }
-        ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(table.counter());
-        });
+        let changed = rows::draw_filter_bar(ui, table.filter(), table.counter(), texts);
+        intents.extend(changed.map(TableIntent::SetFilter));
     });
     intents
 }
@@ -213,32 +185,7 @@ fn draw_header(ui: &mut egui::Ui, table: TableRef<'_>, id: Id, column: usize) ->
     // over it there.
     let rect = ui.available_rect_before_wrap();
     let response = ui.allocate_rect(rect, Sense::click_and_drag());
-    response.widget_info(|| {
-        let mut info = WidgetInfo::labeled(Role::ColumnHeader, true, header);
-        info.current_text_value = indicator.clone();
-        info
-    });
-
-    let painter = ui.painter();
-    let font = egui::TextStyle::Button.resolve(ui.style());
-    let color = ui.visuals().strong_text_color();
-    let margin = 4.0;
-    painter.text(
-        rect.left_center() + egui::vec2(margin, 0.0),
-        Align2::LEFT_CENTER,
-        header,
-        font.clone(),
-        color,
-    );
-    if let Some(indicator) = &indicator {
-        painter.text(
-            rect.right_center() - egui::vec2(margin, 0.0),
-            Align2::RIGHT_CENTER,
-            indicator,
-            font,
-            color,
-        );
-    }
+    rows::draw_header(ui, &response, 4.0, header, indicator.as_deref());
 
     if response.clicked() {
         intents.push(TableIntent::SortBy {

@@ -22,18 +22,18 @@
 //! document changes only at [`FormIntent::Apply`], in one transaction.
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use jiff::civil::Date;
 use jiff::tz::Offset;
 use ortelia_config::Align;
 use ortelia_config::{
-    CheckedApp, CheckedCell, CheckedContentField, CheckedElement, CheckedField, CheckedGrid,
-    CheckedWidget, ChooserId, ChooserSource, Labels, SetId, Shown, default_grid,
-    default_link_widget, default_widget,
+    CheckedApp, CheckedCell, CheckedElement, CheckedField, CheckedGrid, CheckedWidget, ChooserId,
+    ChooserSource, Labels, SetId, Shown, deduced_form,
 };
 use ortelia_model::condition::{CheckedCondition, Evaluator, resolve_attribute};
-use ortelia_model::document::{Document, OwnedValue, Target, same_value};
+use ortelia_model::document::{Document, OwnedValue, same_value};
 use ortelia_model::draft::Draft;
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use ortelia_model::store::{LinkRef, ObjectId, Store};
@@ -54,11 +54,13 @@ use crate::texts::{Catalog, Message, TextLanguage};
 use crate::validation::{self, ValidationState};
 
 mod content;
+mod table;
 mod typing;
 use content::owned_intent;
 pub use content::{
     AddLine, ContentCell, ContentId, ContentLine, Owner, RowField, RowForm, RowLine, Slot,
 };
+pub use table::{AddButton, RevealedRow, TableButtons, TableCell, TableColumn};
 pub(crate) use typing::{TypingContext, TypingTexts};
 
 /// The state of a form view: its forms, built at the opening, the object it shows, and the
@@ -82,9 +84,12 @@ pub struct FormView {
     /// The text being typed in a number, date or date-time field, as typed, with the owner of
     /// the field: read when the field loses the focus. One field has the focus at a time.
     typing: Option<(Owner, AttrId, String)>,
-    /// The objects of a `Select` received while the copy was modified: shown once the user
+    /// The cell of a content in columns whose value was removed: once it is left, its object is
+    /// removed too (see [`FormView::leave_cell`]).
+    emptied: Option<Owner>,
+    /// What a `Select` received while the copy was modified asks to show: shown once the user
     /// applied or discarded the copy, in the dialog of the unapplied changes.
-    pending: Option<Vec<ObjectId>>,
+    pending: Option<Received>,
     /// The calendar open, if any: one at a time.
     calendar: Option<CalendarState>,
     /// `false`: the banner is removed (`"banner": false`).
@@ -114,9 +119,26 @@ pub struct FormView {
     classes: content::ClassChoices,
     /// The lines of each content field shown for the object shown, computed with `layout`.
     lines: Vec<(RefId, Vec<ContentLine>)>,
+    /// The columns of each content field shown in a table, computed with `layout`.
+    columns: Vec<(RefId, Vec<TableColumn>)>,
+    /// The filter, the sort and the row selected of each table that has one of them.
+    tables: Vec<table::TableState>,
+    /// `true` if a filter or a sort changed since the last refresh: out of the copy, it changes
+    /// neither the lines nor the columns, only the rows that the tables show.
+    tables_changed: bool,
+    /// `true` if a text was typed since a field was last left.
+    text_typed: bool,
+    /// The object received that the form shows in line: its row is looked for by the next
+    /// refresh.
+    received: Option<ObjectId>,
+    /// The row to show, if there was one.
+    revealed: Option<table::Reveal>,
+    /// The number of the changes of the texts of the contents (see
+    /// [`FormRef::content_version`]).
+    content_version: u64,
     /// The problems of the objects of the drafts that have some, by content field and object
     /// of the draft, computed with `layout`.
-    draft_problems: Vec<(RefId, ObjectId, Vec<Problem>)>,
+    draft_problems: HashMap<(RefId, ObjectId), Vec<Problem>>,
     /// The classes of the conditions of the metamodel built into Ortelia, if the model of the
     /// application holds it: their fields are typed by their path.
     conditions: Option<typing::Conditions>,
@@ -127,6 +149,14 @@ pub struct FormView {
     /// that of a row, when `typed` was computed: the path chosen for a comparison is resolved
     /// with them, to put its operator back to `EQ`.
     typing_classes: Option<(Arc<Model>, OwnerClasses)>,
+}
+
+/// What an event asks to show: the object of the form, if there is only one, and the object
+/// received that this one shows in line, if it is another.
+#[derive(Debug)]
+struct Received {
+    object: Option<ObjectId>,
+    line: Option<ObjectId>,
 }
 
 /// An entry of the list of a reference: the value of the list closed, or one of its choices.
@@ -196,10 +226,13 @@ pub struct FormProblemSet<'a> {
     validation: Option<FormValidation<'a>>,
 }
 
-/// The problems of the object of a row: in the store of the document, or of its draft.
+/// The problems of an object of a content: in the store of the document, or of its draft.
 struct RowProblems<'a> {
     field: RefId,
     object: ContentId,
+    /// For an object of a content in columns, the row that holds it, and the attribute that its
+    /// cell shows, if it has one: the row gives its other problems.
+    row: Option<(ContentId, Option<AttrId>)>,
     store: &'a Store,
     problems: &'a [Problem],
 }
@@ -251,21 +284,52 @@ impl<'a> FormProblemSet<'a> {
     /// The problems of the object of a row (see [`FormProblemSet::row`]) that go on the list of
     /// its classes: those of the object as a whole, and of its containment references.
     pub fn class_list(&self) -> Option<CellProblems> {
+        self.matching(|p| self.about_object(p))
+    }
+
+    /// `true` if `problem` is about its object as a whole, or about one of its contents.
+    fn about_object(&self, problem: &Problem) -> bool {
         let model = self.store.model();
         let containment = |feature: &Feature| match *feature {
             Feature::Reference(reference) => model.reference(reference).is_containment(),
             Feature::Attribute(_) => false,
         };
-        self.matching(|p| p.features().is_empty() || p.features().iter().any(containment))
+        problem.features().is_empty() || problem.features().iter().any(containment)
+    }
+
+    /// The problems that go on the row `row` of a table: those of its object that no cell
+    /// shows, and those of the objects of its contents in columns that have no cell, or are not
+    /// about the value of their cell.
+    pub fn table_row(&self, cell: &ContentCell, row: &RowLine) -> Option<CellProblems> {
+        let mut problems: Vec<&Problem> = Vec::new();
+        for held in self.rows.iter().filter(|r| r.field == cell.reference()) {
+            problems.extend(held.problems.iter().filter(|p| match held.row {
+                None => held.object == row.object && self.about_object(p),
+                Some((holder, shown)) => {
+                    let in_cell = shown.is_some_and(|attr| p.is_about(Feature::Attribute(attr)));
+                    holder == row.object && !in_cell
+                }
+            }));
+        }
+        self.described(&problems)
     }
 
     /// The problems of the object of the row `row` of `cell`, for its fields and its list of
     /// the classes.
     pub fn row(&self, cell: &ContentCell, row: &RowLine) -> FormProblemSet<'a> {
+        self.object(cell, Some(row.object))
+    }
+
+    /// The problems of the object of the cell `shown` of a table of `cell`, for its field.
+    pub fn table_cell(&self, cell: &ContentCell, shown: &TableCell<'_>) -> FormProblemSet<'a> {
+        self.object(cell, shown.object)
+    }
+
+    fn object(&self, cell: &ContentCell, object: Option<ContentId>) -> FormProblemSet<'a> {
         let found = self
             .rows
             .iter()
-            .find(|r| r.field == cell.reference() && r.object == row.object);
+            .find(|r| r.field == cell.reference() && Some(r.object) == object);
         FormProblemSet {
             problems: Cow::Borrowed(found.map_or(&[], |r| r.problems)),
             store: found.map_or(self.store, |r| r.store),
@@ -276,8 +340,13 @@ impl<'a> FormProblemSet<'a> {
     }
 
     fn matching(&self, keep: impl Fn(&Problem) -> bool) -> Option<CellProblems> {
-        let ((catalog, language), validation) = (self.texts?, self.validation?);
         let problems: Vec<&Problem> = self.problems.iter().filter(|p| keep(p)).collect();
+        self.described(&problems)
+    }
+
+    /// The severity and the messages of `problems`; `None` without problem.
+    fn described(&self, problems: &[&Problem]) -> Option<CellProblems> {
+        let ((catalog, language), validation) = (self.texts?, self.validation?);
         let severity = validation::most_severe(problems.iter().map(|p| p.severity))?;
         let model = self.store.model();
         let mut lookup = LabelLookup::quiet(validation.labels, model, validation.lang);
@@ -344,12 +413,28 @@ pub enum FormIntent {
     CloseCalendar,
     /// The answer of the dialog of the unapplied changes.
     Resolve(Resolution),
-    /// A field intent (`Type`, `Commit`, `Set`, `Link`, `OpenCalendar`) of the object of a row
-    /// of the content field of `field`.
-    Row {
-        field: RefId,
-        object: ContentId,
+    /// A field intent (`Type`, `Commit`, `Set`, `Link`, `OpenCalendar`) of `owner`, the object of
+    /// a row of a content field or that of a cell of this row: this one is created by the first
+    /// value it receives.
+    Owned {
+        owner: Owner,
         intent: Box<FormIntent>,
+    },
+    /// The text typed in the filter of the content field of `field`.
+    ContentFilter {
+        field: RefId,
+        text: String,
+    },
+    /// A click on the header of the column `column` of the table of `field`: sorts by it,
+    /// ascending, then descending, then not at all. Only for a list without order.
+    ContentSort {
+        field: RefId,
+        column: usize,
+    },
+    /// Selects the row of key `row` ([`RowLine::key`]) of the table of `field`.
+    ContentSelect {
+        field: RefId,
+        row: ContentId,
     },
     /// Chooses the class of the object of a row, or of an empty single reference; `None`: the
     /// empty entry, which removes the object of a single reference.
@@ -701,6 +786,7 @@ impl FormView {
             edits: Vec::new(),
             link_edits: Vec::new(),
             typing: None,
+            emptied: None,
             pending: None,
             calendar: None,
             banner,
@@ -714,7 +800,14 @@ impl FormView {
             rows: Vec::new(),
             classes: Vec::new(),
             lines: Vec::new(),
-            draft_problems: Vec::new(),
+            columns: Vec::new(),
+            tables: Vec::new(),
+            tables_changed: false,
+            text_typed: false,
+            received: None,
+            revealed: None,
+            content_version: 0,
+            draft_problems: HashMap::new(),
             conditions: typing::Conditions::of(model),
             typed: Vec::new(),
             typing_classes: None,
@@ -767,6 +860,9 @@ impl FormView {
                     targets.push(model.reference(link.reference).target());
                 }
             }
+            // The headers of the columns.
+            let columns = row.contents.iter().filter_map(|c| c.columns.as_ref());
+            targets.extend(columns.map(|c| model.reference(c.by).target()));
         }
         model
             .classes()
@@ -866,34 +962,41 @@ impl FormView {
     /// for later ([`FormView::pending`]): the dialog of the unapplied changes asks what to do
     /// with the copy, and the view shows the objects of the last event kept once it is answered.
     pub(crate) fn receive(&mut self, event: &Event, store: &Store) {
-        // An object shown in line in the form of an ancestor is shown by it.
-        let objects: Vec<ObjectId> = match event.objects[..] {
-            [obj] if store.is_alive(obj) => vec![self.shown_for(store, obj)],
-            _ => event.objects.clone(),
-        };
-        let form = self.read(store);
-        let same_object = matches!(objects[..], [obj] if Some(obj) == form.object());
-        if form.modified() && !same_object {
-            self.pending = Some(objects);
-            return;
-        }
-        self.show(&objects);
-    }
-
-    /// Shows the object of `objects` if there is only one, else none: a selection kept for the
-    /// dialog no longer applies. A new object gets a new copy: the changes of the previous one,
-    /// the text being typed and the calendar are given up.
-    fn show(&mut self, objects: &[ObjectId]) {
-        let object = match objects {
-            [object] => Some(*object),
+        let target = match event.objects[..] {
+            [obj] => Some(obj),
             _ => None,
         };
+        // An object shown in line in the form of an ancestor is shown by it.
+        let object = target.map(|obj| {
+            if store.is_alive(obj) {
+                self.shown_for(store, obj)
+            } else {
+                obj
+            }
+        });
+        let line = target.filter(|_| object != target);
+        let received = Received { object, line };
+        let form = self.read(store);
+        let same_object = received.object.is_some() && received.object == form.object();
+        if form.modified() && !same_object {
+            self.pending = Some(received);
+            return;
+        }
+        self.show(&received);
+    }
+
+    /// Shows the object of `received`, or none: a selection kept for the
+    /// dialog no longer applies. A new object gets a new copy: the changes of the previous one,
+    /// the text being typed, the calendar and the states of the tables are given up.
+    fn show(&mut self, received: &Received) {
         self.pending = None;
-        if object != self.object {
+        if received.object != self.object {
             self.discard();
             self.calendar = None;
+            self.tables.clear();
         }
-        self.object = object;
+        self.received = received.line;
+        self.object = received.object;
     }
 
     /// Shows the object that `old`, the same form before the model of the application changed,
@@ -914,7 +1017,9 @@ impl FormView {
         self.edits.clear();
         self.link_edits.clear();
         self.typing = None;
+        self.emptied = None;
         self.drafts.clear();
+        self.reset_tables(|_| true);
     }
 
     /// `true` if the view waits for the answer of the dialog of the unapplied changes.
@@ -941,16 +1046,32 @@ impl FormView {
         let store = document.store();
         // A field intent of a row names its owner; another intent is that of the object shown.
         let (owner, intent) = match intent {
-            FormIntent::Row {
-                field,
-                object,
-                intent,
-            } => {
+            FormIntent::Owned { owner, intent } => {
+                // The object of a column may have been deleted since.
+                let gone = matches!(owner, Owner::Cell { key, .. } if !store.is_alive(key));
                 // Only a field intent, and nothing in a source in read-only mode.
-                if read_only || !intent.is_field_intent() {
+                if read_only || gone || !intent.is_field_intent() {
                     return;
                 }
-                (self.translate_owner(Owner::Row { field, object }), *intent)
+                (self.translate_owner(owner), *intent)
+            }
+            // Not changes of the copy: possible in a source in read-only mode.
+            FormIntent::ContentFilter { field, text } => {
+                self.set_filter(field, text);
+                return;
+            }
+            FormIntent::ContentSort { field, column } => {
+                // The value being typed counts: its field gives it only after this click.
+                if self.typing.is_some() {
+                    self.commit(store);
+                    self.copy_changes += 1;
+                }
+                self.sort_by(store, field, column);
+                return;
+            }
+            FormIntent::ContentSelect { field, row } => {
+                self.table_state_mut(field).select(row);
+                return;
             }
             intent @ (FormIntent::ContentClass { .. }
             | FormIntent::ContentAdd { .. }
@@ -1012,13 +1133,18 @@ impl FormView {
         // The typing changes the copy at once for a text, but counts for the visibility when the
         // field is left: an element shown while the field has a value would otherwise vanish
         // under the cursor when its last character is erased.
-        if !matches!(
-            intent,
+        let counts = match intent {
             FormIntent::Type { .. }
-                | FormIntent::OpenCalendar { .. }
-                | FormIntent::ShowMonth { .. }
-                | FormIntent::CloseCalendar
-        ) {
+            | FormIntent::OpenCalendar { .. }
+            | FormIntent::ShowMonth { .. }
+            | FormIntent::CloseCalendar => false,
+            // A field left as it was, by Tab from cell to cell, changes nothing.
+            FormIntent::Commit { .. } => {
+                std::mem::take(&mut self.text_typed) || self.emptied.is_some()
+            }
+            _ => true,
+        };
+        if counts {
             self.copy_changes += 1;
         }
         match intent {
@@ -1031,6 +1157,7 @@ impl FormView {
                 {
                     self.commit(store);
                 }
+                self.leave_cell(store);
             }
             FormIntent::Set { attr, value } | FormIntent::Chosen { attr, value } => {
                 self.commit(store);
@@ -1045,6 +1172,7 @@ impl FormView {
                 if let Some(path) = path {
                     self.reset_operator(owner, attr, &path, store);
                 }
+                self.leave_cell(store);
                 if self
                     .calendar
                     .is_some_and(|c| c.attr == attr && c.owner == owner)
@@ -1059,6 +1187,8 @@ impl FormView {
                     Owner::Row { field, object } => {
                         self.set_row_link(field, object, reference, target, store);
                     }
+                    // The cell of a content in columns has no list of a reference.
+                    Owner::Cell { .. } => {}
                 }
             }
             FormIntent::Apply => self.write(document, followed),
@@ -1074,17 +1204,20 @@ impl FormView {
             }
             FormIntent::CloseCalendar => self.calendar = None,
             FormIntent::Resolve(resolution) => {
-                let Some(objects) = self.pending.take() else {
+                let Some(received) = self.pending.take() else {
                     return;
                 };
                 match resolution {
                     Resolution::Apply => self.write(document, followed),
                     Resolution::Discard => self.discard(),
                 }
-                self.show(&objects);
+                self.show(&received);
             }
             // Handled above.
-            FormIntent::Row { .. }
+            FormIntent::Owned { .. }
+            | FormIntent::ContentFilter { .. }
+            | FormIntent::ContentSort { .. }
+            | FormIntent::ContentSelect { .. }
             | FormIntent::ContentClass { .. }
             | FormIntent::ContentAdd { .. }
             | FormIntent::ContentRemove { .. }
@@ -1104,6 +1237,11 @@ impl FormView {
         {
             self.commit(store);
         }
+        if self.emptied.is_some_and(|emptied| emptied != owner) {
+            self.leave_cell(store);
+        }
+        self.text_typed = true;
+        self.texts_changed();
         // The commit may have copied the content of the row.
         let owner = self.translate_owner(owner);
         let value = {
@@ -1126,8 +1264,13 @@ impl FormView {
     }
 
     /// Reads the text being typed, if any: a readable text gives its value to the copy, a
-    /// blank text removes it, and an unreadable text is given up.
+    /// blank text removes it, and an unreadable text is given up. A cell emptied before is left.
     fn commit(&mut self, store: &Store) {
+        self.read_typing(store);
+        self.leave_cell(store);
+    }
+
+    fn read_typing(&mut self, store: &Store) {
         let Some((owner, attr, text)) = self.typing.take() else {
             return;
         };
@@ -1230,6 +1373,7 @@ impl FormView {
         match owner {
             Owner::Shown => self.set(attr, value, store),
             Owner::Row { field, object } => self.set_row(field, object, attr, value, store),
+            Owner::Cell { .. } => self.set_cell(owner, attr, value, store),
         }
     }
 
@@ -1338,20 +1482,35 @@ impl FormView {
     fn write(&mut self, document: &mut Document, followed: &[FollowedPath]) {
         self.commit(document.store());
         let object = self.read(document.store()).object();
+        self.drop_columns(document.store());
+        let places = self.table_places();
         let edits = std::mem::take(&mut self.edits);
         let link_edits = std::mem::take(&mut self.link_edits);
         let drafts = std::mem::take(&mut self.drafts);
         let Some(object) = object else {
             return;
         };
-        // The transaction is recorded when `edit` is dropped, at the end of the block (a guard,
-        // like a `std::lock_guard`).
+        // The transaction is recorded when `edit` is dropped (a guard, like a
+        // `std::lock_guard`).
         let mut edit = document.edit();
         // First, so that a path that the copy holds too, already followed there, wins.
         for path in followed {
             if let Err(error) = edit.set(path.object, path.attr, Value::Str(&path.text)) {
                 tracing::warn!(view = %self.id, %error, "a path did not follow a renaming");
             }
+        }
+        for &(reference, target) in &link_edits {
+            // A target chosen may have been deleted since: refused, and logged without data.
+            if let Err(error) = edit.set_link(object, reference, target) {
+                tracing::warn!(view = %self.id, %error, "a link of the form was not applied");
+            }
+        }
+        // Each content changed replaces its branch, and the references follow its objects
+        // (design D275). Before the values: the drafts name their targets by full name, which a
+        // new identifier of the object shown would change.
+        let drafts = drafts.into_iter().map(|(_, draft)| draft).collect();
+        if let Err(error) = edit.apply_drafts(object, drafts) {
+            tracing::warn!(view = %self.id, %error, "the contents of the form were not applied");
         }
         for (attr, value) in &edits {
             // A value read for the type of the attribute of a living object is always
@@ -1361,23 +1520,8 @@ impl FormView {
                 tracing::warn!(view = %self.id, %error, "a value of the form was not applied");
             }
         }
-        for &(reference, target) in &link_edits {
-            // A target chosen may have been deleted since: refused, and logged without data.
-            if let Err(error) = edit.set_link(object, reference, target) {
-                tracing::warn!(view = %self.id, %error, "a link of the form was not applied");
-            }
-        }
-        // Each content changed replaces its branch (design D125); the resolution at the end of
-        // the transaction links the identifiers of its references again.
-        for (reference, draft) in drafts {
-            let target = Target::Reference {
-                parent: object,
-                reference,
-            };
-            if let Err(error) = edit.replace(target, draft.into_fragment()) {
-                tracing::warn!(view = %self.id, %error, "a content of the form was not applied");
-            }
-        }
+        drop(edit);
+        self.restore_tables(document, places);
     }
 
     /// Opens the calendar of `attr` of `owner` on the month of the date of the copy, or of
@@ -1409,10 +1553,15 @@ impl FormView {
     pub(crate) fn refresh_if_stale(&mut self, document: &Document, context: &TypingContext<'_>) {
         self.drop_stale_drafts(document);
         let key = Some((self.object, document.revision(), self.copy_changes));
-        if self.layout_key != key {
-            self.compute_layout(document.store());
+        let changed = self.layout_key != key;
+        if changed {
+            self.compute_layout(document.store(), context.validation);
             self.compute_typed(document.store(), context);
             self.layout_key = key;
+        }
+        if changed || self.tables_changed || self.received.is_some() {
+            self.arrange_lines(document);
+            self.tables_changed = false;
         }
     }
 
@@ -1432,13 +1581,10 @@ impl FormView {
             return;
         };
         let read = self.read(store);
-        let rows = self.lines.iter().flat_map(|(reference, lines)| {
-            lines.iter().filter_map(|line| match line {
-                ContentLine::Row(row) => Some(Owner::Row {
-                    field: *reference,
-                    object: row.object,
-                }),
-                _ => None,
+        let rows = self.lines.iter().flat_map(|&(field, ref lines)| {
+            (lines.iter().filter_map(ContentLine::row)).map(move |row| Owner::Row {
+                field,
+                object: row.object,
             })
         });
         // The class of context of each condition, that of the object shown or of a row.
@@ -1449,6 +1595,10 @@ impl FormView {
                 Some((owner, class))
             })
             .collect();
+        // No condition here: no field is typed by a path.
+        if classes.is_empty() {
+            return;
+        }
         let class_of = |owner: Owner| class_of_owner(&classes, owner);
         // Computed apart, then stored: `form` and `conditions` borrow `self`.
         let new_lines: Vec<(RefId, Vec<ContentLine>)> = self
@@ -1611,7 +1761,7 @@ impl FormView {
 
     /// Computes which cells of the form of the object shown are shown, with the working copy,
     /// and the lines of its contents. Without object, a cell with a condition is hidden.
-    fn compute_layout(&mut self, store: &Store) {
+    fn compute_layout(&mut self, store: &Store, validation: &ValidationState) {
         let (object, form) = self.current(store);
         let layout = form.map(|form| match object {
             Some(obj) => {
@@ -1630,9 +1780,7 @@ impl FormView {
         // so nothing else would close it.
         let mut calendar_shown = true;
         if let (Some(form), Some(layout)) = (form, &layout) {
-            if object.is_some() {
-                content::shown_contents(form, layout, &mut contents);
-            }
+            content::shown_contents(form, layout, &mut contents);
             if let Some(CalendarState {
                 owner: Owner::Shown,
                 attr,
@@ -1643,14 +1791,18 @@ impl FormView {
             }
         }
         self.layout = layout;
-        self.compute_contents(store, object, contents);
-        if let Some(CalendarState {
-            owner: Owner::Row { field, object },
-            attr,
-            ..
-        }) = self.calendar
-        {
-            calendar_shown = self.shows_row_field(field, object, attr);
+        self.compute_contents(store, object, contents, validation);
+        match self.calendar {
+            Some(CalendarState {
+                owner: Owner::Row { field, object },
+                attr,
+                ..
+            }) => calendar_shown = self.shows_row_field(field, object, attr),
+            Some(CalendarState {
+                owner: Owner::Cell { field, row, .. },
+                ..
+            }) => calendar_shown = self.row_line(field, row).is_some(),
+            _ => {}
         }
         if !calendar_shown {
             self.calendar = None;
@@ -1681,6 +1833,20 @@ impl FormView {
             owner: Owner::Shown,
             row: None,
         }
+    }
+
+    /// The text that names `obj`, which `reference` can designate, in a list or at the top of a
+    /// column: its label, as in the tree, or for a class of qualified names the name that
+    /// `reference` writes (`Personne.nom`), for its label does not say where it is.
+    fn target_name(&self, store: &Store, reference: RefId, obj: ObjectId) -> String {
+        let model = store.model();
+        if model.class(store.class_of(obj)).is_qualified()
+            && let Some(name) =
+                (store.designations()).written(model.reference(reference).target(), obj)
+        {
+            return name.into_owned();
+        }
+        (self.names.as_ref()).map_or_else(String::new, |names| names.labels.text(store, obj))
     }
 
     /// The form the view shows for `obj`: that of the class declared, if `obj` is of it, or
@@ -1715,6 +1881,29 @@ impl FormView {
             Forms::PerClass(_) => (alive, alive.and_then(|obj| self.grid_for(store, obj))),
         }
     }
+}
+
+/// The objects of the document that the reference `reference` can designate: those of its target
+/// class and of its subclasses, in the order of the document (a depth-first walk of the
+/// containments from the root), each with `true` if `from` may designate it by the imports of its
+/// model (see [`Analysis::visible`](ortelia_model::analysis::Analysis::visible)).
+fn designable(
+    store: &Store,
+    validation: Option<&ValidationState>,
+    from: ObjectId,
+    reference: RefId,
+) -> Vec<(ObjectId, bool)> {
+    let model = store.model();
+    let target = model.reference(reference).target();
+    // The models that the model of `from` sees, found once for every object.
+    let seen = validation.map(|state| state.visible_from(store, from));
+    let Some(root) = store.root() else {
+        return Vec::new();
+    };
+    (store.descendants(root).into_iter())
+        .filter(|&obj| model.is_subclass_of(store.class_of(obj), target))
+        .map(|obj| (obj, seen.is_none_or(|seen| seen.sees(store, obj))))
+        .collect()
 }
 
 /// Adds to `targets` the target class of each list of a reference in `grid`, groups included.
@@ -1777,55 +1966,6 @@ fn form_of(
     builder.grid(checked)
 }
 
-/// The form deduced from the model: one field per attribute, inherited ones first, with the
-/// widget of its type, then one per non-containment reference, then, for the form of a row
-/// (`contents`), one content field per containment reference, on the default grid. Then a
-/// single path of code, as for a declared form.
-fn deduced_form(model: &Model, class: ClassId, contents: bool) -> CheckedGrid {
-    let field = |shown, widget| {
-        CheckedElement::Field(CheckedField {
-            shown,
-            widget,
-            label: None,
-            label_cell: CheckedCell::ONE,
-            cell: CheckedCell::ONE,
-            visible: None,
-        })
-    };
-    let class = model.class(class);
-    let attributes = class.attributes().iter().map(|attribute| {
-        field(
-            Shown::Attribute(attribute.id()),
-            default_widget(attribute.attr_type()),
-        )
-    });
-    // Then the non-containment references: a list of the targets for a single one, a text of
-    // the identifiers of its targets for a list.
-    let links = class
-        .references()
-        .iter()
-        .filter(|reference| !reference.is_containment())
-        .map(|reference| field(Shown::Link(reference.id()), default_link_widget(reference)));
-    let contents = class
-        .references()
-        .iter()
-        .filter(move |reference| contents && reference.is_containment())
-        .map(|reference| {
-            CheckedElement::Content(CheckedContentField {
-                reference: reference.id(),
-                table: false,
-                label: None,
-                label_cell: CheckedCell::ONE,
-                cell: CheckedCell::ONE,
-                visible: None,
-            })
-        });
-    CheckedGrid {
-        grow: default_grid(),
-        elements: attributes.chain(links).chain(contents).collect(),
-    }
-}
-
 /// What the flattening of a checked grid needs.
 struct Builder<'a, 'b> {
     app: &'a CheckedApp,
@@ -1843,10 +1983,6 @@ impl Builder<'_, '_> {
         let mut cells = Vec::new();
         let mut specs = Vec::new();
         let mut conditions = Vec::new();
-        let spec = |cell: &CheckedCell| CellSpec {
-            span: cell.span,
-            new_row: cell.new_row,
-        };
         for element in &checked.elements {
             match element {
                 CheckedElement::Field(field) => {
@@ -1866,16 +2002,12 @@ impl Builder<'_, '_> {
                     conditions.extend([visible.clone(), visible]);
                 }
                 CheckedElement::Content(content) => {
-                    let label_cell = cells.len();
-                    cells.extend(self.content(
-                        content.reference,
-                        content.table,
-                        content.label.as_deref(),
-                        label_cell,
-                    ));
-                    specs.extend([spec(&content.label_cell), spec(&content.cell)]);
                     let visible = content.visible.clone().map(Arc::new);
-                    conditions.extend([visible.clone(), visible]);
+                    for (cell, spec) in self.content(content, checked.grow.len()) {
+                        cells.push(cell);
+                        specs.push(spec);
+                        conditions.push(visible.clone());
+                    }
                 }
                 CheckedElement::Group {
                     label,
@@ -1989,6 +2121,14 @@ impl Builder<'_, '_> {
             id,
             source: self.app.chooser(id).source.clone(),
         })
+    }
+}
+
+/// What a cell checked asks of the grid.
+fn spec(cell: &CheckedCell) -> CellSpec {
+    CellSpec {
+        span: cell.span,
+        new_row: cell.new_row,
     }
 }
 
@@ -2182,44 +2322,38 @@ impl<'a> FormRef<'a> {
     /// The problems of the objects of the rows of the contents: those of the validation of the
     /// document for a content not copied, those of the draft otherwise.
     fn row_problems(&self) -> Vec<RowProblems<'a>> {
-        let mut rows = Vec::new();
+        let mut found = Vec::new();
         if self.object.is_none() {
-            return rows;
+            return found;
         }
         for (field, lines) in &self.view.lines {
-            for line in lines {
-                let ContentLine::Row(row) = line else {
-                    continue;
-                };
-                let (store, problems) = match row.object {
-                    ContentId::Document(obj) => (
-                        self.store,
-                        self.validation.map_or(&[][..], |v| v.state.of(obj)),
-                    ),
-                    ContentId::Draft(obj) => {
-                        let Some(draft) = self.view.draft(*field) else {
-                            continue;
-                        };
-                        let problems = self
-                            .view
-                            .draft_problems
-                            .iter()
-                            .find(|(f, o, _)| f == field && *o == obj)
-                            .map_or(&[][..], |(_, _, p)| p.as_slice());
-                        (draft.store(), problems)
-                    }
-                };
-                if !problems.is_empty() {
-                    rows.push(RowProblems {
+            for row in lines.iter().filter_map(ContentLine::row) {
+                if let Some((store, problems)) = self.problems_of(*field, row.object) {
+                    found.push(RowProblems {
                         field: *field,
                         object: row.object,
+                        row: None,
                         store,
                         problems,
                     });
                 }
+                self.cell_problems(*field, row, &mut found);
             }
         }
-        rows
+        found
+    }
+
+    /// The problems of the object `object` of the content `field`, in the document or in the
+    /// draft; `None` without problem.
+    fn problems_of(&self, field: RefId, object: ContentId) -> Option<(&'a Store, &'a [Problem])> {
+        let (store, problems) = match object {
+            ContentId::Document(obj) => (self.store, self.validation?.state.of(obj)),
+            ContentId::Draft(obj) => {
+                let problems = self.view.draft_problems.get(&(field, obj))?;
+                (self.view.draft(field)?.store(), problems.as_slice())
+            }
+        };
+        (!problems.is_empty()).then_some((store, problems))
     }
 
     /// The problems of the object shown, for the banner (see [`FormProblemSet::banner`]).
@@ -2281,20 +2415,33 @@ impl<'a> FormRef<'a> {
         }
         match self.owner {
             Owner::Shown => self.form.and_then(|grid| find_field(grid, attr)),
-            Owner::Row { .. } => self.row?.fields.iter().find_map(|f| match &f.cell {
-                FormCell::Widget(field) if field.attr == attr => Some(field),
-                _ => None,
-            }),
+            Owner::Row { .. } | Owner::Cell { .. } => {
+                self.row?.fields.iter().find_map(|f| match &f.cell {
+                    FormCell::Widget(field) if field.attr == attr => Some(field),
+                    _ => None,
+                })
+            }
         }
     }
 
     /// The store and the object whose fields this form reads: the object shown, or the object
-    /// of the row, in the document or in its draft.
+    /// of the row or of the cell, in the document or in its draft.
     fn target(&self) -> Option<(&'a Store, ObjectId)> {
         match self.owner {
             Owner::Shown => self.object.map(|obj| (self.store, obj)),
             Owner::Row { field, object } => {
                 self.view.row_object(self.store, self.object, field, object)
+            }
+            Owner::Cell {
+                field,
+                row,
+                content,
+                key,
+            } => {
+                let (store, row) = self.view.row_object(self.store, self.object, field, row)?;
+                let columns = self.view.columns_of(store.class_of(row), content)?;
+                let object = columns.designating(self.store, store, row, key)?;
+                Some((store, object))
             }
         }
     }
@@ -2302,7 +2449,7 @@ impl<'a> FormRef<'a> {
     /// The value of `attr` in the copy: the value changed, else that of the object, read now
     /// in the store; absent without object.
     fn copy_value(&self, attr: AttrId) -> Value<'a> {
-        if let Owner::Row { .. } = self.owner {
+        if self.owner != Owner::Shown {
             // A row has no list of changes: its draft holds them.
             return match self.target() {
                 Some((store, obj)) => store.get(obj, attr),
@@ -2408,27 +2555,26 @@ impl<'a> FormRef<'a> {
     fn link_list(&self, reference: RefId) -> Option<&'a LinkCell> {
         match self.owner {
             Owner::Shown => self.form.and_then(|grid| find_link_list(grid, reference)),
-            Owner::Row { .. } => self.row?.fields.iter().find_map(|f| match &f.cell {
-                FormCell::Link(link) if link.list && link.reference == reference => Some(link),
-                _ => None,
-            }),
+            Owner::Row { .. } | Owner::Cell { .. } => {
+                self.row?.fields.iter().find_map(|f| match &f.cell {
+                    FormCell::Link(link) if link.list && link.reference == reference => Some(link),
+                    _ => None,
+                })
+            }
         }
     }
 
     /// The target of `reference` in the copy: the one chosen, else the link of the object, read
     /// now in the store; `None` without object or for an empty reference.
     fn copy_link(&self, reference: RefId) -> Option<LinkRef<'a>> {
-        if let Owner::Row { object, .. } = self.owner {
+        if let Owner::Row { .. } = self.owner {
             let (store, obj) = self.target()?;
             return match store.link(obj, reference) {
-                // In a draft, a target is kept by its identifier: the object of the document it
-                // names, if any.
-                Some(LinkRef::Unresolved(identifier)) if matches!(object, ContentId::Draft(_)) => {
-                    Some(
-                        self.find_target(reference, identifier)
-                            .map_or(LinkRef::Unresolved(identifier), LinkRef::Object),
-                    )
-                }
+                // In a draft, the object of the document that the name kept designates, if any.
+                Some(LinkRef::Unresolved(name)) => Some(
+                    table::designated(self.store, store, obj, reference)
+                        .map_or(LinkRef::Unresolved(name), LinkRef::Object),
+                ),
                 link => link,
             };
         }
@@ -2444,27 +2590,12 @@ impl<'a> FormRef<'a> {
         }
     }
 
-    /// The object of the document of name `identifier` that the reference `reference` can
-    /// designate, as Apply will resolve it: `None` if no object or several fit it. Looked up in
-    /// the names the store keeps until its next change.
-    fn find_target(&self, reference: RefId, identifier: &str) -> Option<ObjectId> {
-        let target = self.store.model().reference(reference).target();
-        self.store.designations().target(target, identifier)
-    }
-
-    /// The entry of an object, with its icon and its label, as in the tree.
-    fn object_entry(&self, obj: ObjectId, selected: bool) -> LinkEntry {
-        let (icon, text) = match &self.view.names {
-            Some(names) => (
-                names.icons.icon(self.store, obj),
-                names.labels.text(self.store, obj),
-            ),
-            None => (None, String::new()),
-        };
+    /// The entry of an object that `reference` can designate, with its icon and its name.
+    fn object_entry(&self, reference: RefId, obj: ObjectId, selected: bool) -> LinkEntry {
         LinkEntry {
             target: LinkTarget::Object(obj),
-            icon,
-            text,
+            icon: (self.view.names.as_ref()).and_then(|names| names.icons.icon(self.store, obj)),
+            text: self.view.target_name(self.store, reference, obj),
             selected,
         }
     }
@@ -2499,9 +2630,18 @@ impl<'a> FormRef<'a> {
     /// frame: a link and two readings.
     pub fn link_choice(&self, cell: &LinkCell) -> LinkEntry {
         match self.copy_link(cell.reference) {
-            Some(LinkRef::Object(obj)) => self.object_entry(obj, true),
+            Some(LinkRef::Object(obj)) => self.object_entry(cell.reference, obj, true),
             Some(LinkRef::Unresolved(identifier)) => self.unresolved_entry(identifier),
             None => Self::empty_entry(true),
+        }
+    }
+
+    /// The text of [`FormRef::link_choice`], without looking for its icon.
+    fn link_choice_text(&self, cell: &LinkCell) -> String {
+        match self.copy_link(cell.reference) {
+            Some(LinkRef::Object(obj)) => self.view.target_name(self.store, cell.reference, obj),
+            Some(LinkRef::Unresolved(identifier)) => self.unresolved_entry(identifier).text,
+            None => String::new(),
         }
     }
 
@@ -2525,18 +2665,11 @@ impl<'a> FormRef<'a> {
         if !model.reference(cell.reference).is_required() {
             entries.push(Self::empty_entry(current.is_none()));
         }
-        let target = model.reference(cell.reference).target();
-        // The models that the model of the object shown sees, found once for every candidate.
-        let seen = (self.validation.as_ref()).map(|v| v.state.visible_from(self.store, shown));
-        let visible = |obj: ObjectId| seen.is_none_or(|seen| seen.sees(self.store, obj));
-        if let Some(root) = self.store.root() {
-            for obj in self.store.descendants(root) {
-                if model.is_subclass_of(self.store.class_of(obj), target) {
-                    let selected = current == Some(LinkRef::Object(obj));
-                    if selected || visible(obj) {
-                        entries.push(self.object_entry(obj, selected));
-                    }
-                }
+        let validation = self.validation.map(|v| v.state);
+        for (obj, visible) in designable(self.store, validation, shown, cell.reference) {
+            let selected = current == Some(LinkRef::Object(obj));
+            if selected || visible {
+                entries.push(self.object_entry(cell.reference, obj, selected));
             }
         }
         entries
@@ -2589,7 +2722,16 @@ impl<'a> FormRef<'a> {
     /// The object at the top of the tree of `chooser`: from the object shown, even for a field
     /// of a row, but for its origins, looked for from the object of the field.
     fn chooser_source(&self, chooser: &FieldChooser) -> Option<ObjectId> {
-        self.source_from(self.place()?, &chooser.source)
+        let place = self.place().or_else(|| match self.owner {
+            // The object of a cell does not exist before its first value: from the row that
+            // would hold it.
+            Owner::Cell { field, row, .. } => {
+                let object = row;
+                self.owned(Owner::Row { field, object }).place()
+            }
+            _ => None,
+        })?;
+        self.source_from(place, &chooser.source)
     }
 
     /// The object of the document at the top of the tree of a chooser of source `source`, for a
@@ -2619,12 +2761,11 @@ impl<'a> FormRef<'a> {
     /// The place of the object whose fields this form reads.
     fn place(&self) -> Option<Place> {
         let (_, obj) = self.target()?;
-        Some(match self.owner {
-            Owner::Row {
-                field,
-                object: ContentId::Draft(_),
-            } => Place::Draft(field, obj),
-            _ => Place::Document(obj),
+        // A content copied has its objects in its draft only.
+        let field = (self.owner.content_field()).filter(|&field| self.view.draft(field).is_some());
+        Some(match field {
+            Some(field) => Place::Draft(field, obj),
+            None => Place::Document(obj),
         })
     }
 
@@ -2670,19 +2811,15 @@ impl<'a> FormRef<'a> {
                 Place::Draft(field, _) => Place::Draft(field, child),
             });
         }
-        let link = if shown {
-            self.owned(Owner::Shown).copy_link(reference)?
-        } else {
-            store.link(obj, reference)?
-        };
-        match (place, link) {
-            (_, LinkRef::Object(target)) => Some(Place::Document(target)),
-            // A draft keeps its targets by their identifiers.
-            (Place::Draft(..), LinkRef::Unresolved(identifier)) => {
-                self.find_target(reference, identifier).map(Place::Document)
+        let target = if shown {
+            match self.owned(Owner::Shown).copy_link(reference)? {
+                LinkRef::Object(target) => Some(target),
+                LinkRef::Unresolved(_) => None,
             }
-            (Place::Document(_), LinkRef::Unresolved(_)) => None,
-        }
+        } else {
+            table::designated(self.store, store, obj, reference)
+        };
+        target.map(Place::Document)
     }
 
     /// The class of context of the condition of this form, in the model of the analysis: that
@@ -2807,7 +2944,7 @@ impl<'a> FormRef<'a> {
     fn labelled(&self, feature: Feature) -> Option<(&'a str, &'a FormCell)> {
         match self.owner {
             Owner::Shown => find_labelled(self.form?, feature),
-            Owner::Row { .. } => self
+            Owner::Row { .. } | Owner::Cell { .. } => self
                 .row?
                 .fields
                 .iter()
@@ -2834,6 +2971,16 @@ impl<'a> FormRef<'a> {
             Owner::Row { .. } => scoped
                 .target()
                 .and_then(|(store, obj)| content::row_form(&self.view.rows, store.class_of(obj))),
+            // Even without object: the field of the cell is that of the object to create.
+            Owner::Cell {
+                field,
+                row,
+                content,
+                ..
+            } => (self.view)
+                .row_object(self.store, self.object, field, row)
+                .and_then(|(store, row)| self.view.columns_of(store.class_of(row), content))
+                .map(|columns| &columns.form),
         };
         FormRef { row, ..scoped }
     }
@@ -2848,15 +2995,13 @@ impl<'a> FormRef<'a> {
     }
 
     /// The lines of the content of `cell`, from top to bottom; none without object. In a source
-    /// in read-only mode, without the buttons that add, remove or move.
+    /// in read-only mode, without the buttons that add, remove or move. The rows that a table
+    /// shows, filtered and sorted, are those of [`FormRef::table_rows`].
     pub fn content_lines(&self, cell: &ContentCell) -> Cow<'a, [ContentLine]> {
         if self.object.is_none() {
             return Cow::Borrowed(&[]);
         }
-        let view = self.view;
-        let Some((_, lines)) = view.lines.iter().find(|(r, _)| *r == cell.reference()) else {
-            return Cow::Borrowed(&[]);
-        };
+        let lines = self.view.lines_of(cell.reference()).unwrap_or(&[]);
         // Read every frame: borrowed, copied only for the read-only mode.
         if !self.read_only {
             return Cow::Borrowed(lines);
@@ -2878,17 +3023,6 @@ impl<'a> FormRef<'a> {
     /// The row form of `class`: the fields of a row.
     pub fn row_form(&self, class: ClassId) -> Option<&'a RowForm> {
         content::row_form(&self.view.rows, class)
-    }
-
-    /// The columns of a content shown in a table (widget `ContentTable`), without or with objects:
-    /// the fields of the row form of the only class of its objects. A row shows a cell for each
-    /// of its `fields`, and leaves the others empty. `None`: a content shown in rows.
-    pub fn content_columns(&self, cell: &ContentCell) -> Option<&'a [RowField]> {
-        if !cell.table {
-            return None;
-        }
-        let (class, _) = self.content_classes(cell.reference()).first()?;
-        Some(&self.row_form(*class)?.fields)
     }
 
     /// The classes the containment reference `reference` accepts, in the order of the model,

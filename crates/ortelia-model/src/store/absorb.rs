@@ -46,7 +46,7 @@ impl Store {
             u32::try_from(objects + other.objects.len()).is_ok(),
             "too many objects"
         );
-        let shift = |id: ObjectId| ObjectId::from_index(id.index() + objects);
+        let shift = |id: ObjectId| id.shifted(objects);
         self.unresolved += other.unresolved;
         let blocks = self.strings.absorb(other.strings);
 

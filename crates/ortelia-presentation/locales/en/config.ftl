@@ -96,10 +96,13 @@ config-unknown-sort-column = presentation of `{ $class }`: the sort names `{ $pa
 config-duplicate-sort = presentation of `{ $class }`: `{ $path }` appears twice in the sort
 config-unknown-field = presentation of `{ $class }`: { $location }: field `{ $path }` is not an attribute of `{ $class }`
 config-other-model-file = model.file: `{ $file }` is not the model opened in the design window: the configuration is only checked against that one
-config-content-widget = presentation of `{ $class }`: { $location }: field `{ $path }` shows a content and accepts only the widget `ContentTable`
-config-content-table-not-a-list = presentation of `{ $class }`: { $location }: field `{ $path }` cannot have the widget `ContentTable`: it is not a list
-config-content-table-classes = presentation of `{ $class }`: { $location }: field `{ $path }` cannot have the widget `ContentTable`: its objects are not all of one concrete class
-config-content-table-contents = presentation of `{ $class }`: { $location }: field `{ $path }` cannot have the widget `ContentTable`: its objects contain other objects
+config-content-widget = presentation of `{ $class }`: { $location }: field `{ $path }` shows a content and accepts only the widgets `ContentTable` and `ContentColumns`
+config-content-not-a-list = presentation of `{ $class }`: { $location }: field `{ $path }` cannot have the widget `{ $widget }`: it is not a list
+config-content-no-class = presentation of `{ $class }`: { $location }: field `{ $path }` cannot have the widget `{ $widget }`: no concrete class suits it
+config-content-not-one-class = presentation of `{ $class }`: { $location }: field `{ $path }` cannot have the widget `{ $widget }`: its objects are not all of one concrete class
+config-content-of-a-row = presentation of `{ $class }`: { $location }: field `{ $path }` cannot have the widget `{ $widget }`: the form of its rows shows the content `{ $content }` otherwise than in columns
+config-content-columns-by = presentation of `{ $class }`: { $location }: field `{ $path }`: `by`: `{ $by }` is not a single non-containment reference
+config-content-columns-value = presentation of `{ $class }`: { $location }: field `{ $path }`: `value`: `{ $value }` is not an attribute
 config-widget-mismatch = presentation of `{ $class }`: { $location }: field `{ $path }`: widget `{ $widget }` cannot show a value of type `{ $attr_type }`
 config-span-out-of-grid = presentation of `{ $class }`: { $location }: `span` { $span } is out of the grid (1 to { $columns } { $columns ->
         [one] column

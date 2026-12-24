@@ -1,10 +1,23 @@
 //! What the widgets drawn as rows (the table, the tree) have in common: the focus of the keyboard,
-//! the arrows it keeps for itself, and the scrolling to the current row.
+//! the arrows it keeps for itself, the scrolling to the current row, the filter bar and the
+//! headers.
 //!
 //! A widget calls [`scroll_target`] and [`read_arrows`] before its `TableBuilder` borrows the
 //! `Ui`, and [`register_focus`] after it, once its rows are drawn.
 
-use egui::{EventFilter, Id, Key, Sense};
+use egui::{Align, Align2, EventFilter, Id, Key, Layout, Role, Sense, WidgetInfo};
+use ortelia_presentation::UiTexts;
+
+/// The width of the filter field, and its smallest width after the buttons (below it, the field
+/// goes to the next line); the room kept on its right for the clear button and the counter.
+const FILTER_WIDTH: f32 = 240.0;
+const FILTER_MIN_WIDTH: f32 = 120.0;
+const FILTER_RESERVE: f32 = 90.0;
+
+/// The height of the headers of a table, in points.
+pub(crate) const HEADER_HEIGHT: f32 = 24.0;
+/// A change of the width of a column below this is a rounding of egui, not a resize.
+pub(crate) const WIDTH_TOLERANCE: f32 = 0.5;
 
 /// The arrows a widget keeps while it has the focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,4 +101,65 @@ pub(crate) fn register_focus(ui: &mut egui::Ui, focus_id: Id, clicked: bool) {
     if clicked {
         ui.memory_mut(|m| m.request_focus(focus_id));
     }
+}
+
+/// Draws the filter of a table after its buttons, on the same line if there is room, then the
+/// counter of its rows on the right; gives the new text if the user changed it. `ui` wraps.
+pub(crate) fn draw_filter_bar(
+    ui: &mut egui::Ui,
+    filter: &str,
+    counter: String,
+    texts: &UiTexts,
+) -> Option<String> {
+    if ui.available_width() < FILTER_MIN_WIDTH + FILTER_RESERVE {
+        ui.end_row();
+    }
+    // Narrower after the buttons, so that the counter stays on the line.
+    let width = (ui.available_width() - FILTER_RESERVE).clamp(FILTER_MIN_WIDTH, FILTER_WIDTH);
+    let changed = draw_filter(ui, filter, width, texts);
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.label(counter);
+    });
+    changed
+}
+
+/// Draws the header of a column in the place of `response`: its label, then the indicator of its
+/// sort on the right, both `margin` away from the edges.
+pub(crate) fn draw_header(
+    ui: &egui::Ui,
+    response: &egui::Response,
+    margin: f32,
+    label: &str,
+    indicator: Option<&str>,
+) {
+    response.widget_info(|| {
+        let mut info = WidgetInfo::labeled(Role::ColumnHeader, ui.is_enabled(), label);
+        info.current_text_value = indicator.map(str::to_owned);
+        info
+    });
+    let rect = response.rect;
+    let painter = ui.painter();
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let color = ui.visuals().strong_text_color();
+    let left = rect.left_center() + egui::vec2(margin, 0.0);
+    painter.text(left, Align2::LEFT_CENTER, label, font.clone(), color);
+    if let Some(indicator) = indicator {
+        let right = rect.right_center() - egui::vec2(margin, 0.0);
+        painter.text(right, Align2::RIGHT_CENTER, indicator, font, color);
+    }
+}
+
+/// Draws a filter of text, `width` wide, then its button that clears it: gives the new text if
+/// the user changed it.
+fn draw_filter(ui: &mut egui::Ui, filter: &str, width: f32, texts: &UiTexts) -> Option<String> {
+    // The text of the presentation, edited in a copy: the change goes back as an intent.
+    let mut text = filter.to_owned();
+    let response = ui.add(
+        egui::TextEdit::singleline(&mut text)
+            .hint_text(&texts.filter_hint)
+            .desired_width(width),
+    );
+    let changed = response.changed().then_some(text);
+    let clear = !filter.is_empty() && ui.button("✖").on_hover_text(&texts.clear_filter).clicked();
+    if clear { Some(String::new()) } else { changed }
 }

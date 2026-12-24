@@ -11,13 +11,12 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.30" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.31" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
               "references": [
-                { "name": "languages", "type": "Language", "lowerBound": 1, "upperBound": -1 },
-                { "name": "labels", "type": "Label", "upperBound": -1 },
+                { "name": "labels", "type": "Labels", "lowerBound": 1 },
                 { "name": "icons", "type": "Icon", "upperBound": -1 },
                 { "name": "model", "type": "ModelSection" },
                 { "name": "sources", "type": "Source", "upperBound": -1 },
@@ -27,6 +26,13 @@
                 { "name": "presentationSets", "type": "PresentationSet", "upperBound": -1 },
                 { "name": "choosers", "type": "Chooser", "upperBound": -1 },
                 { "name": "window", "type": "Window", "lowerBound": 1 }
+              ]
+            },
+            {
+              "name": "Labels",
+              "references": [
+                { "name": "languages", "type": "Language", "lowerBound": 1, "upperBound": -1 },
+                { "name": "items", "type": "Label", "upperBound": -1, "ordered": false }
               ]
             },
             {
@@ -365,7 +371,18 @@
             },
             {
               "name": "ContentTable",
-              "superClass": "FieldWidget"
+              "superClass": "FieldWidget",
+              "attributes": [
+                { "name": "filter", "type": "Boolean", "defaultValue": "false" }
+              ]
+            },
+            {
+              "name": "ContentColumns",
+              "superClass": "FieldWidget",
+              "attributes": [
+                { "name": "by", "type": "String", "lowerBound": 1 },
+                { "name": "value", "type": "String", "lowerBound": 1 }
+              ]
             },
             {
               "name": "TreeSection",

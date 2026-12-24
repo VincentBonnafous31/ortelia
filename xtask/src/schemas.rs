@@ -180,7 +180,6 @@ mod tests {
                 "formatVersion",
                 "id",
                 "name",
-                "languages",
                 "labels",
                 "icons",
                 "model",
@@ -348,7 +347,7 @@ mod tests {
         assert_eq!(model["required"], serde_json::json!(["file"]));
         assert_eq!(
             app["required"],
-            serde_json::json!(["formatVersion", "id", "name", "languages", "window"])
+            serde_json::json!(["formatVersion", "id", "name", "labels", "window"])
         );
         let variants = |name: &str| definitions[name]["oneOf"].as_array().expect(name).clone();
         let [view, split] = &variants("Content")[..] else {
@@ -552,14 +551,25 @@ mod tests {
                 "RadioGroup",
                 "DateField",
                 "DateTimeField",
-                "ContentTable"
+                "ContentTable",
+                "ContentColumns"
             ]
         );
-        // Scenario "Widget `ContentTable`": its name, and no other key.
+        // Scenarios "Widget `ContentTable`" and "Widget `ContentColumns`": the keys of each, and
+        // no other.
         let widgets = definitions["FieldWidget"]["oneOf"].as_array();
-        let table = widgets.and_then(|w| w.last()).expect("oneOf");
-        assert_eq!(keys(table), ["_type_"]);
+        let [.., table, columns] = &widgets.expect("oneOf")[..] else {
+            panic!("two widgets of a content")
+        };
+        assert_eq!(keys(table), ["_type_", "filter"]);
+        assert_eq!(table["required"], serde_json::json!(["_type_"]));
+        assert_eq!(keys(columns), ["_type_", "by", "value"]);
+        assert_eq!(
+            columns["required"],
+            serde_json::json!(["_type_", "by", "value"])
+        );
         assert_eq!(table["additionalProperties"], false);
+        assert_eq!(columns["additionalProperties"], false);
         assert_eq!(keys(&definitions["CellDef"]), ["span", "newRow"]);
     }
 

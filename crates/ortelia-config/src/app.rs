@@ -7,12 +7,12 @@ use ortelia_model::json_error::{JsonError, declared_format_version};
 use ortelia_model::naming::quoted_list;
 use serde::{Deserialize, Serialize};
 
-use crate::form::{FormDef, TEXT_AREA_ROWS, TableRefusal};
+use crate::form::{ContentRefusal, FormDef, TEXT_AREA_ROWS};
 use crate::icon::{IconDef, IconSectionDef};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.30";
+pub const APP_FORMAT_VERSION: &str = "0.31";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -40,12 +40,8 @@ pub struct AppFile {
     pub id: String,
     /// Its name, for the user.
     pub name: String,
-    /// The languages of the application, at least one. The first one is the current language
-    /// when neither the user nor the system chooses another.
-    pub languages: Vec<LanguageDef>,
-    /// The labels of the elements of the model, and the texts cited by their keys.
-    #[serde(default)]
-    pub labels: Vec<LabelItem>,
+    /// The languages of the application, and its texts in each of them.
+    pub labels: LabelsDef,
     /// The icons of the application, as SVG files: the presentations cite them by their
     /// identifier.
     #[serde(default)]
@@ -79,6 +75,20 @@ pub struct AppFile {
     pub choosers: Vec<ChooserDef>,
     /// The main window.
     pub window: WindowDef,
+}
+
+/// The languages and the labels of the application.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct LabelsDef {
+    /// The languages of the application, at least one. The first one is the current language
+    /// when neither the user nor the system chooses another.
+    pub languages: Vec<LanguageDef>,
+    /// The labels of the elements of the model, and the texts cited by their keys. Their order
+    /// has no meaning.
+    #[serde(default)]
+    pub items: Vec<LabelItem>,
 }
 
 /// A chooser: a choice dialog, opened by the button of a field whose property cites it.
@@ -1432,18 +1442,36 @@ pub enum ConfigError {
     /// In design mode, the file of `model.file` is not the model edited beside the
     /// configuration. Reported by the design mode, never by the check: only it knows that model.
     OtherModelFile { file: String },
-    /// A field of a containment reference declares another widget than `ContentTable`.
+    /// A field of a containment reference declares the widget of a value.
     ContentWidget {
         class: String,
         location: String,
         path: String,
     },
-    /// The widget `ContentTable` of a field cannot show its containment reference.
-    ContentTableTarget {
+    /// The widget `ContentTable` or `ContentColumns` of a field cannot show its containment
+    /// reference.
+    ContentTarget {
         class: String,
         location: String,
         path: String,
-        reason: TableRefusal,
+        widget: &'static str,
+        reason: ContentRefusal,
+    },
+    /// `by` of a widget `ContentColumns` is not a single non-containment reference of the
+    /// class of the objects of the content (`LabelText.lang`).
+    ContentColumnsBy {
+        class: String,
+        location: String,
+        path: String,
+        by: String,
+    },
+    /// `value` of a widget `ContentColumns` is not an attribute of this class
+    /// (`LabelText.text`).
+    ContentColumnsValue {
+        class: String,
+        location: String,
+        path: String,
+        value: String,
     },
     /// The widget of a field does not suit the type of its attribute.
     WidgetMismatch {
@@ -2056,28 +2084,55 @@ impl fmt::Display for ConfigError {
             } => write!(
                 f,
                 "presentation of `{class}`: {location}: field `{path}` shows a content and \
-                 accepts only the widget `ContentTable`"
+                 accepts only the widgets `ContentTable` and `ContentColumns`"
             ),
             ConfigError::OtherModelFile { file } => {
                 write!(f, "model.file: `{file}` is not the model edited")
             }
-            ConfigError::ContentTableTarget {
+            ConfigError::ContentTarget {
                 class,
                 location,
                 path,
+                widget,
                 reason,
             } => {
-                let reason = match reason {
-                    TableRefusal::NotAList => "it is not a list",
-                    TableRefusal::Classes => "its objects are not all of one concrete class",
-                    TableRefusal::Contents => "its objects contain other objects",
-                };
                 write!(
                     f,
                     "presentation of `{class}`: {location}: field `{path}` cannot have the widget \
-                     `ContentTable`: {reason}"
-                )
+                     `{widget}`: "
+                )?;
+                match reason {
+                    ContentRefusal::NotAList => f.write_str("it is not a list"),
+                    ContentRefusal::NoClass => f.write_str("no concrete class suits it"),
+                    ContentRefusal::NotOneClass => {
+                        f.write_str("its objects are not all of one concrete class")
+                    }
+                    ContentRefusal::RowContent { content } => write!(
+                        f,
+                        "the form of its rows shows the content `{content}` otherwise than in columns"
+                    ),
+                }
             }
+            ConfigError::ContentColumnsBy {
+                class,
+                location,
+                path,
+                by,
+            } => write!(
+                f,
+                "presentation of `{class}`: {location}: field `{path}`: `by`: `{by}` is not a \
+                 single non-containment reference"
+            ),
+            ConfigError::ContentColumnsValue {
+                class,
+                location,
+                path,
+                value,
+            } => write!(
+                f,
+                "presentation of `{class}`: {location}: field `{path}`: `value`: `{value}` is not \
+                 an attribute"
+            ),
             ConfigError::WidgetMismatch {
                 class,
                 location,

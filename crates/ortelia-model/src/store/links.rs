@@ -318,8 +318,14 @@ impl Store {
         if deleted.is_empty() {
             return;
         }
+        self.unlink(|target, _| deleted.contains(&target));
+    }
+
+    /// Makes every link to an object that is `gone`, for a reference of the given target class,
+    /// an unresolved reference (see [`Store::unlink_deleted`]).
+    pub(crate) fn unlink(&mut self, gone: impl Fn(ObjectId, ClassId) -> bool) {
         let slots = self.link_slots();
-        let names = self.deleted_names(&deleted, &slots);
+        let names = self.gone_names(gone, &slots);
         if names.is_empty() {
             return;
         }
@@ -363,22 +369,23 @@ impl Store {
         }
     }
 
-    /// The name that a reference of target class `class` writes for each object of `deleted`
-    /// that one of `slots` designates, by `(object, class)`: its written form, `None` for an
-    /// object without identifier. The designations are built only if a link designates one.
-    fn deleted_names(
+    /// The name that a reference of target class `class` writes for each object `gone` that one
+    /// of `slots` designates, by `(object, class)`: its written form, `None` for an object
+    /// without identifier. The designations are built only if a link designates one.
+    fn gone_names(
         &self,
-        deleted: &HashSet<ObjectId>,
+        gone: impl Fn(ObjectId, ClassId) -> bool,
         slots: &[(ObjectId, RefId, usize)],
     ) -> HashMap<(ObjectId, ClassId), Option<String>> {
         let designated: HashSet<(ObjectId, ClassId)> = (slots.iter())
             .flat_map(|&(obj, reference, _)| {
                 let class = self.model.reference(reference).target();
                 (self.links(obj, reference).into_iter()).filter_map(move |link| match link {
-                    LinkRef::Object(target) if deleted.contains(&target) => Some((target, class)),
-                    _ => None,
+                    LinkRef::Object(target) => Some((target, class)),
+                    LinkRef::Unresolved(_) => None,
                 })
             })
+            .filter(|&(target, class)| gone(target, class))
             .collect();
         if designated.is_empty() {
             return HashMap::new();
@@ -395,6 +402,52 @@ impl Store {
 }
 
 impl Store {
+    /// Makes every link to an object that `moved` gives another for designate this one: the
+    /// copy that takes the place of an object. The names do not change by it.
+    pub(crate) fn relink(&mut self, moved: impl Fn(ObjectId) -> Option<ObjectId>) {
+        for (obj, _, slot_index) in self.link_slots() {
+            match &mut self.entry_mut(obj).slots[slot_index] {
+                Slot::Link(target) => *target = moved(*target).unwrap_or(*target),
+                Slot::Links(Some(list)) => {
+                    let list = *list as usize;
+                    for link in &mut self.link_lists[list] {
+                        if let Link::Object(target) = link {
+                            *target = moved(*target).unwrap_or(*target);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Makes the unresolved entry `position` of the non-containment reference `reference` of
+    /// `obj` (0 for a single one) a link to `target`, of a class that suits it.
+    ///
+    /// # Panics
+    /// If the entry does not exist or is already a link.
+    pub(crate) fn resolve_link(
+        &mut self,
+        obj: ObjectId,
+        reference: RefId,
+        position: usize,
+        target: ObjectId,
+    ) {
+        let slot_index = self.ref_slot(self.entry(obj).class, reference);
+        let slot = &mut self.entry_mut(obj).slots[slot_index];
+        match slot {
+            Slot::Unresolved(_) => *slot = Slot::Link(target),
+            Slot::Links(Some(list)) => {
+                let list = *list as usize;
+                let link = &mut self.link_lists[list][position];
+                assert!(matches!(link, Link::Unresolved(_)), "already a link");
+                *link = Link::Object(target);
+            }
+            _ => panic!("not an unresolved reference"),
+        }
+        self.unresolved -= 1;
+    }
+
     /// The objects among `heads` and their descendants that a non-containment reference can
     /// designate (see [`Model::is_designable`](crate::metamodel::Model::is_designable)).
     fn designable_descendants(&self, heads: &[ObjectId]) -> Vec<ObjectId> {

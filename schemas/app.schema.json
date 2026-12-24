@@ -15,19 +15,13 @@
       "description": "Its name, for the user.",
       "type": "string"
     },
-    "languages": {
-      "description": "The languages of the application, at least one. The first one is the current language\nwhen neither the user nor the system chooses another.",
-      "type": "array",
-      "items": {
-        "$ref": "#/definitions/LanguageDef"
-      }
-    },
     "labels": {
-      "description": "The labels of the elements of the model, and the texts cited by their keys.",
-      "type": "array",
-      "items": {
-        "$ref": "#/definitions/LabelItem"
-      }
+      "description": "The languages of the application, and its texts in each of them.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/LabelsDef"
+        }
+      ]
     },
     "icons": {
       "description": "The icons of the application, as SVG files: the presentations cite them by their\nidentifier.",
@@ -102,10 +96,34 @@
     "formatVersion",
     "id",
     "name",
-    "languages",
+    "labels",
     "window"
   ],
   "definitions": {
+    "LabelsDef": {
+      "description": "The languages and the labels of the application.",
+      "type": "object",
+      "properties": {
+        "languages": {
+          "description": "The languages of the application, at least one. The first one is the current language\nwhen neither the user nor the system chooses another.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/LanguageDef"
+          }
+        },
+        "items": {
+          "description": "The labels of the elements of the model, and the texts cited by their keys. Their order\nhas no meaning.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/LabelItem"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "languages"
+      ]
+    },
     "LanguageDef": {
       "description": "A language of the application.",
       "type": "object",
@@ -1369,17 +1387,46 @@
           ]
         },
         {
-          "description": "A table of the objects of a list of contained objects, one row per object: only for a\nlist of objects of one class that contains no other object.",
+          "description": "A table of the objects of a list of contained objects, one row per object. Its columns are\nthe fields of the forms of their classes: two fields of the same property, or of the\nsame declared label, share a column. These forms show no content of their own, except\nwith the widget `ContentColumns`.",
           "type": "object",
           "properties": {
             "_type_": {
               "type": "string",
               "const": "ContentTable"
+            },
+            "filter": {
+              "description": "`true`: a text above the table filters its rows.",
+              "type": "boolean",
+              "default": false
             }
           },
           "additionalProperties": false,
           "required": [
             "_type_"
+          ]
+        },
+        {
+          "description": "In the row of a table, a list of contained objects shown in columns: one per object that\nthey can designate, for example the texts of a label, one per language. Out of a table,\nthe objects are shown in rows.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "ContentColumns"
+            },
+            "by": {
+              "description": "The name of a single non-containment reference of the class of the objects: there is a\ncolumn per object that it can designate, with its label as header.",
+              "type": "string"
+            },
+            "value": {
+              "description": "The name of the attribute of the class of the objects shown in the cells.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "by",
+            "value"
           ]
         }
       ]

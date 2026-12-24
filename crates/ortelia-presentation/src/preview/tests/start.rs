@@ -58,7 +58,7 @@ fn stock_configuration(json: &mut Json) {
         "file": "articles.json", "target": "/articles" }]);
     json["actions"] = json!([{ "_type_": "Create", "id": "ajouter", "owner": "Stock",
         "reference": "articles", "label": "ajouter" }]);
-    json["labels"] = json!([
+    json["labels"]["items"] = json!([
         { "_type_": "TextLabel", "key": "ajouter",
             "texts": [{ "lang": "fr", "text": "Ajouter" }] },
         { "_type_": "ElementLabel", "element": "Article.nom",
@@ -126,7 +126,7 @@ fn start_content() {
     assert_eq!(reasons(&mut state), [""; 0]);
     configure(&mut state, |json| {
         assert_eq!(json["name"], "stock");
-        assert_eq!(json["languages"], json!([{ "code": "fr" }]));
+        assert_eq!(json["labels"]["languages"], json!([{ "code": "fr" }]));
         assert_eq!(json["model"], json!({ "file": "stock.model.json" }));
     });
     remodel(&mut state, |json| assert!(json.get("packages").is_none()));
@@ -272,8 +272,8 @@ fn model_to_create_named_as_a_file() {
 #[test]
 fn application_without_model() {
     let (_dir, folder) = stock();
-    let app = r#"{ "formatVersion": "0.30", "id": "essai", "name": "Essai",
-        "languages": [ { "code": "fr" } ], "window": {} }"#;
+    let app = r#"{ "formatVersion": "0.31", "id": "essai", "name": "Essai",
+        "labels": { "languages": [ { "code": "fr" } ] }, "window": {} }"#;
     fs::write(folder.join("app.json"), app).expect("written");
     let mut state = AppState::open(&folder.join("app.json"));
     state.dispatch(Intent::ToggleDesign);
@@ -461,7 +461,7 @@ fn repair(dir: &TempDir) -> AppState {
 fn corrected(json: &mut Json) {
     json["model"]["root"] = json!("Base");
     json["presentations"][0]["class"] = json!("Base");
-    for label in json["labels"].as_array_mut().expect("labels") {
+    for label in json["labels"]["items"].as_array_mut().expect("labels") {
         if label["element"] == "Racine" {
             label["element"] = json!("Base");
         }

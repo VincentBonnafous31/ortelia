@@ -42,10 +42,11 @@ pub use check::{
 pub use chooser::{CheckedChooser, ChooserId, ChooserSource, Origin};
 pub use features::{CheckedFeature, folded_value_text};
 pub use form::{
-    CellDef, CheckedCell, CheckedContentField, CheckedElement, CheckedField, CheckedGrid,
-    CheckedWidget, DEFAULT_TEXT_AREA_ROWS, DateFieldDef, Element, FieldDef, FieldWidget, FormDef,
-    GridColumnDef, GroupDef, NoOptions, SeparatorDef, TEXT_AREA_ROWS, TableRefusal, TextAreaDef,
-    TextDef, accepts, default_grid, default_link_widget, default_widget,
+    CellDef, CheckedCell, CheckedContentField, CheckedContentWidget, CheckedElement, CheckedField,
+    CheckedGrid, CheckedWidget, ContentColumnsDef, ContentRefusal, ContentTableDef,
+    DEFAULT_TEXT_AREA_ROWS, DateFieldDef, Element, FieldDef, FieldWidget, FormDef, GridColumnDef,
+    GroupDef, NoOptions, SeparatorDef, TEXT_AREA_ROWS, TextAreaDef, TextDef, accepts, deduced_form,
+    default_grid, default_link_widget, default_widget,
 };
 pub use icon::{
     CheckedDecoration, CheckedIconSection, Corner, DecorationDef, IconDef, IconId, IconRuleDef,

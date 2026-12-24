@@ -11,8 +11,8 @@ use serde_json::{Value, json};
 
 /// The smallest `app.json`, with the keys of `keys` too.
 fn app(keys: Value) -> Value {
-    let mut app = json!({ "formatVersion": "0.30", "id": "essai", "name": "Essai",
-        "languages": [ { "code": "fr" } ], "window": {} });
+    let mut app = json!({ "formatVersion": "0.31", "id": "essai", "name": "Essai",
+        "labels": { "languages": [ { "code": "fr" } ] }, "window": {} });
     for (key, value) in keys.as_object().expect("an object") {
         app[key] = value.clone();
     }
@@ -60,11 +60,11 @@ fn application_without_model() {
 
     let checked = check_with(
         &app(json!({
-            "labels": [
+            "labels": { "languages": [ { "code": "fr" } ], "items": [
                 { "_type_": "TextLabel", "key": "titre", "texts": [
                     { "lang": "fr", "text": "Essai" } ] },
                 { "_type_": "TextLabel", "key": "menu-fichier", "texts": [
-                    { "lang": "fr", "text": "Fichier" } ] } ],
+                    { "lang": "fr", "text": "Fichier" } ] } ] },
             "actions": [ { "_type_": "Quit", "id": "quitter" } ],
             "window": { "title": "titre",
                 "menu": [ { "_type_": "Menu", "label": "menu-fichier", "entries": [

@@ -18,19 +18,21 @@ pub(crate) fn button_width(ui: &egui::Ui) -> f32 {
     ui.spacing().interact_size.y + 2.0 * ui.spacing().button_padding.x
 }
 
-/// Draws the button of the calendar of `field`, then the calendar if it is open; gives the
-/// intents of the user.
+/// Draws the button of the calendar of `field`, of sense `sense`, then the calendar if it is
+/// open; gives the intents of the user.
 pub(crate) fn draw(
     ui: &mut egui::Ui,
     form: FormRef<'_>,
     field: &FieldCell,
+    sense: egui::Sense,
     texts: &UiTexts,
 ) -> Vec<Intent> {
     let mut intents = Vec::new();
     // Without text, the button is named for the accessibility (and found so by the tests).
-    let button = ui
-        .add(egui::Button::new(CALENDAR_GLYPH).min_size(egui::vec2(button_width(ui), 0.0)))
-        .accessible_name(&texts.calendar);
+    let glyph = egui::Button::new(CALENDAR_GLYPH)
+        .min_size(egui::vec2(button_width(ui), 0.0))
+        .sense(sense);
+    let button = ui.add(glyph).accessible_name(&texts.calendar);
     if button.clicked() {
         intents.push(form.calendar_button_intent(field));
     }

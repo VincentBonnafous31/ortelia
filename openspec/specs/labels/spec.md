@@ -7,7 +7,7 @@ Donner aux éléments affichés d'une application (classes, attributs, littérau
 ## Requirements
 
 ### Requirement: Déclaration des libellés
-`app.json` SHALL déclarer ses langues dans `languages`, une liste non vide d'objets de clé `code`, un code de langue, et ses libellés dans `labels`, une liste optionnelle d'objets polymorphes dont `_type_` vaut `ElementLabel` (le libellé d'un élément du modèle) ou `TextLabel` (un texte désigné par une clé). Chaque libellé SHALL avoir ses textes dans `texts`, une liste de paires `lang` / `text`, une par langue au plus.
+`app.json` SHALL déclarer ses langues et ses libellés dans l'objet `labels` : les langues dans `languages`, une liste non vide d'objets de clé `code`, un code de langue, et les libellés dans `items`, une liste optionnelle d'objets polymorphes dont `_type_` vaut `ElementLabel` (le libellé d'un élément du modèle) ou `TextLabel` (un texte désigné par une clé). Chaque libellé SHALL avoir ses textes dans `texts`, une liste de paires `lang` / `text`, une par langue au plus.
 
 #### Scenario: Libellés de l'annuaire
 - **WHEN** on lit `examples/annuaire/app.json`
@@ -18,8 +18,8 @@ Donner aux éléments affichés d'une application (classes, attributs, littérau
 - **THEN** la lecture échoue avec une erreur qui cite `Label`
 
 #### Scenario: Ancienne forme
-- **WHEN** `labels` contient un groupe `{ "lang": "fr", "entries": [] }`
-- **THEN** la lecture échoue avec une erreur qui cite `_type_`
+- **WHEN** `labels` est une liste de libellés, comme au format 0.30, et que `formatVersion` vaut `0.31`
+- **THEN** la lecture échoue avec une erreur qui donne la ligne de `labels`
 
 ### Requirement: Langue courante
 Les libellés SHALL être cherchés dans la langue courante de l'application (voir `ui-language`), et dans elle seule.

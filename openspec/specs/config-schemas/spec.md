@@ -15,11 +15,11 @@ La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et
 
 #### Scenario: Clés du schéma de `app.json`
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** il décrit les clés `formatVersion`, `id`, `name`, `languages`, `labels`, `icons`, `model`, `sources`, `channels`, `actions`, `presentations` et `window`, dont seules `formatVersion`, `id`, `name`, `languages` et `window` sont obligatoires, une source y est décrite comme un objet dont `_type_` vaut `File`, avec les clés obligatoires `id`, `format` et `target` et les clés facultatives `file` et `label`, un canal la clé obligatoire `id`, et une icône les clés obligatoires `id` et `file`, des textes
+- **THEN** il décrit les clés `formatVersion`, `id`, `name`, `labels`, `icons`, `model`, `sources`, `channels`, `actions`, `presentations` et `window`, dont seules `formatVersion`, `id`, `name`, `labels` et `window` sont obligatoires, une source y est décrite comme un objet dont `_type_` vaut `File`, avec les clés obligatoires `id`, `format` et `target` et les clés facultatives `file` et `label`, un canal la clé obligatoire `id`, et une icône les clés obligatoires `id` et `file`, des textes
 
 #### Scenario: Langues et libellés
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** une langue y est décrite comme un objet de clé obligatoire `code`, un texte ; un libellé comme un objet dont `_type_` vaut `ElementLabel`, avec la clé obligatoire `element` et la clé facultative `class`, ou `TextLabel`, avec la clé obligatoire `key`, des textes ; l'un et l'autre avec la clé facultative `texts`, une liste d'objets aux clés obligatoires `lang` et `text`
+- **THEN** `labels` y est décrit comme un objet de clé obligatoire `languages`, une liste de langues, et de clé facultative `items`, une liste de libellés ; une langue y est décrite comme un objet de clé obligatoire `code`, un texte ; un libellé comme un objet dont `_type_` vaut `ElementLabel`, avec la clé obligatoire `element` et la clé facultative `class`, ou `TextLabel`, avec la clé obligatoire `key`, des textes ; l'un et l'autre avec la clé facultative `texts`, une liste d'objets aux clés obligatoires `lang` et `text`
 
 #### Scenario: Modèle et fenêtre facultatifs
 - **WHEN** on lit `schemas/app.schema.json`
@@ -211,8 +211,12 @@ Le schéma des fichiers de modèle SHALL décrire la clé facultative `qualified
 - **THEN** une classe y a la clé facultative `qualified`, un booléen de valeur par défaut `false`
 
 ### Requirement: Contenu en table dans le schéma
-Le schéma de `app.json` SHALL décrire parmi les widgets d'un champ celui dont `_type_` vaut `ContentTable`, sans autre clé, et le modèle `ortelia:app` SHALL avoir la classe `ContentTable`, sous-classe de `FieldWidget`.
+Le schéma de `app.json` SHALL décrire parmi les widgets d'un champ celui dont `_type_` vaut `ContentTable`, avec la seule clé facultative `filter`, un booléen, et celui dont `_type_` vaut `ContentColumns`, avec les clés obligatoires `by` et `value`, des textes. Le modèle `ortelia:app` SHALL avoir une classe de chacun de ces noms, sous-classe de `FieldWidget`.
 
 #### Scenario: Widget `ContentTable`
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** le widget d'un champ accepte `{ "_type_": "ContentTable" }` et refuse une clé de plus
+- **THEN** le widget d'un champ accepte `{ "_type_": "ContentTable" }` et `{ "_type_": "ContentTable", "filter": true }`, et refuse une autre clé
+
+#### Scenario: Widget `ContentColumns`
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** le widget d'un champ accepte `{ "_type_": "ContentColumns", "by": "lang", "value": "text" }`, et refuse le même objet sans `by`

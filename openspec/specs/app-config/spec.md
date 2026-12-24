@@ -7,7 +7,7 @@ Lire la définition d'une application, `app.json`, et la vérifier contre son mo
 ## Requirements
 
 ### Requirement: Contenu de `app.json`
-Le système SHALL lire un fichier `app.json` au format courant (voir « Version du format »), qui contient : `formatVersion`, `id` (identifiant de l'application), `name` (son nom), `languages`, `labels` (optionnel, voir `labels`), `icons` (optionnel, voir `icons`), `model` (optionnel : fichier du modèle racine, `file`, et classe de la racine, `root`, optionnelle), `sources` (optionnel), `channels` (optionnel), `actions` (optionnel), `presentations` (optionnel), `window`. Une source est polymorphe par `_type_` (voir « Genre d'une source ») ; une source `File` a un identifiant (`id`), un format (`json`), un fichier facultatif (`file`), une cible (`target`), une clé de libellé facultative (`label`) et, en option, la lecture seule (`readOnly`, voir « Source en lecture seule déclarée »). Les chemins de fichiers sont relatifs au dossier de `app.json` ; les autres fichiers de modèle sont atteints par les imports du modèle racine (voir `model-imports`).
+Le système SHALL lire un fichier `app.json` au format courant (voir « Version du format »), qui contient : `formatVersion`, `id` (identifiant de l'application), `name` (son nom), `labels` (les langues et les libellés, voir `labels`), `icons` (optionnel, voir `icons`), `model` (optionnel : fichier du modèle racine, `file`, et classe de la racine, `root`, optionnelle), `sources` (optionnel), `channels` (optionnel), `actions` (optionnel), `presentations` (optionnel), `window`. Une source est polymorphe par `_type_` (voir « Genre d'une source ») ; une source `File` a un identifiant (`id`), un format (`json`), un fichier facultatif (`file`), une cible (`target`), une clé de libellé facultative (`label`) et, en option, la lecture seule (`readOnly`, voir « Source en lecture seule déclarée »). Les chemins de fichiers sont relatifs au dossier de `app.json` ; les autres fichiers de modèle sont atteints par les imports du modèle racine (voir `model-imports`).
 
 #### Scenario: Application de l'annuaire
 - **WHEN** le système lit `examples/annuaire/app.json`
@@ -55,11 +55,11 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.30`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.31`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.29"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.29` et `0.30`
+- **WHEN** `app.json` déclare `"formatVersion": "0.30"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.30` et `0.31`
 
 ### Requirement: Racine vérifiée contre le modèle
 La classe désignée par `model.root`, si elle est déclarée, MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
@@ -122,19 +122,19 @@ La vérification d'`app.json` contre le modèle SHALL signaler toutes les erreur
 - **THEN** la vérification échoue avec deux erreurs, une par source
 
 ### Requirement: Langues déclarées
-`languages` MUST être une liste non vide d'objets de clé obligatoire `code`, un code de langue, sans doublon. Sinon, la lecture échoue avec une erreur qui cite `languages`.
+La clé obligatoire `languages` de `labels` MUST être une liste non vide d'objets de clé obligatoire `code`, un code de langue, sans doublon. Sinon, la lecture échoue avec une erreur qui cite `languages`.
 
 #### Scenario: Liste vide
-- **WHEN** `app.json` déclare `"languages": []`
+- **WHEN** `app.json` déclare `"labels": { "languages": [] }`
 - **THEN** la lecture échoue avec une erreur qui cite `languages`
 
 #### Scenario: Langue en double
-- **WHEN** `app.json` déclare `"languages": [{ "code": "fr" }, { "code": "fr" }]`
+- **WHEN** `app.json` déclare `"labels": { "languages": [{ "code": "fr" }, { "code": "fr" }] }`
 - **THEN** la lecture échoue avec une erreur qui cite `fr`
 
 #### Scenario: Ancienne forme
-- **WHEN** `app.json` déclare `"languages": ["fr", "en"]`
-- **THEN** la lecture échoue avec une erreur qui donne la ligne de cette clé
+- **WHEN** `app.json` déclare `languages` à côté de `labels`
+- **THEN** la lecture échoue avec une erreur qui cite la clé `languages` et donne sa ligne
 
 ### Requirement: Fenêtre
 `window` SHALL donner le titre de la fenêtre (`title`, optionnel), sa largeur et sa hauteur initiales en points (`width`, `height`, optionnelles), et son contenu (`content`, optionnel : sans lui, la fenêtre est vide, voir `window-layout`). `title` SHALL être la clé d'un texte, qui donne dans la langue courante le titre de la fenêtre (voir `labels`). Sans `title`, le titre SHALL être le `name` de l'application, tel quel. Une largeur ou une hauteur MUST être comprise entre 200 et 10 000 points.
@@ -374,7 +374,7 @@ Le `path` d'un champ SHALL désigner, dans la classe de la présentation, hérit
 - **THEN** la vérification réussit, et le champ montre le contenu de la référence de contenance `personnes`
 
 ### Requirement: Widgets d'un champ
-Le widget d'un champ SHALL être un objet polymorphe dont `_type_` vaut `TextField`, `TextArea`, `NumberField`, `CheckBox`, `ComboBox`, `RadioGroup`, `DateField`, `DateTimeField`, ou `ContentTable` pour un contenu. `TextArea` accepte un nombre de lignes (`rows`, de 1 à 50, 4 par défaut), `DateField` et `DateTimeField` un motif de date (`format`), vérifié comme celui d'une colonne de même type (voir `value-formats`). Un `_type_` inconnu MUST être refusé.
+Le widget d'un champ SHALL être un objet polymorphe dont `_type_` vaut `TextField`, `TextArea`, `NumberField`, `CheckBox`, `ComboBox`, `RadioGroup`, `DateField`, `DateTimeField`, ou, pour un contenu, `ContentTable` ou `ContentColumns`. `TextArea` accepte un nombre de lignes (`rows`, de 1 à 50, 4 par défaut), `DateField` et `DateTimeField` un motif de date (`format`), vérifié comme celui d'une colonne de même type (voir `value-formats`). Un `_type_` inconnu MUST être refusé.
 
 #### Scenario: Zone de texte
 - **WHEN** le champ `notes` a pour widget `{ "_type_": "TextArea", "rows": 6 }`
@@ -1023,7 +1023,7 @@ La condition `visible` d'un élément SHALL être vérifiée contre la classe de
 - **THEN** la vérification échoue avec deux erreurs
 
 ### Requirement: Widget d'un contenu
-Un champ qui désigne une référence de contenance SHALL accepter pour seul widget `ContentTable`, sans option, qui montre son contenu en table (voir `form-contents`) ; sans widget, son contenu se montre en lignes. Un autre widget sur une référence de contenance, ou `ContentTable` sur un attribut ou une référence non contenante, MUST faire échouer la vérification, avec une erreur située dans le formulaire, qui cite le chemin du champ.
+Un champ qui désigne une référence de contenance SHALL accepter pour widget `ContentTable`, qui montre son contenu en table, avec un filtre si sa clé facultative `filter` est vraie, ou `ContentColumns`, qui le montre en colonnes d'une table (voir `form-contents`) ; sans widget, son contenu se montre en lignes. Un autre widget sur une référence de contenance, ou l'un de ces deux widgets sur un attribut ou une référence non contenante, MUST faire échouer la vérification, avec une erreur située dans le formulaire, qui cite le chemin du champ.
 
 #### Scenario: Widget d'un contenu
 - **WHEN** le formulaire de `Annuaire` a le champ `{ "_type_": "Field", "path": "personnes", "widget": { "_type_": "TextField" } }` en premier élément
@@ -1031,6 +1031,10 @@ Un champ qui désigne une référence de contenance SHALL accepter pour seul wid
 
 #### Scenario: Contenu en table
 - **WHEN** le même champ a pour widget `{ "_type_": "ContentTable" }`
+- **THEN** la vérification réussit
+
+#### Scenario: Contenu en table avec un filtre
+- **WHEN** le même champ a pour widget `{ "_type_": "ContentTable", "filter": true }`
 - **THEN** la vérification réussit
 
 #### Scenario: Table pour un attribut
@@ -1291,7 +1295,7 @@ Sans `model`, une source, une présentation, un sélecteur, une action `Create` 
 - **THEN** la vérification échoue avec exactement deux erreurs, l'une qui cite `personnes` et `model`, l'autre `Personne` et `model`
 
 #### Scenario: Application vide
-- **WHEN** un `app.json` ne déclare que `formatVersion`, `id`, `name`, `languages` et `"window": {}`
+- **WHEN** un `app.json` ne déclare que `formatVersion`, `id`, `name`, une langue dans `labels` et `"window": {}`
 - **THEN** la vérification réussit, sans avertissement
 
 #### Scenario: Fenêtre sans données
@@ -1310,7 +1314,7 @@ Avec un modèle mais sans `model.root`, une source, un sélecteur dont la source
 - **THEN** la vérification réussit
 
 ### Requirement: Listes facultatives de la configuration
-Une liste vide et une liste absente SHALL avoir le même sens dans `app.json`. Les clés `children` d'un arbre, `elements` d'un formulaire et `texts` d'un libellé SHALL être facultatives, vides par défaut. Une liste dont la clé est obligatoire MUST être refusée quand elle est vide.
+Une liste vide et une liste absente SHALL avoir le même sens dans `app.json`. Les clés `children` d'un arbre, `elements` d'un formulaire, `items` de `labels` et `texts` d'un libellé SHALL être facultatives, vides par défaut. Une liste dont la clé est obligatoire MUST être refusée quand elle est vide.
 
 #### Scenario: Arbre sans clé `children`
 - **WHEN** la présentation de `Annuaire` déclare `"tree": {}`
@@ -1325,7 +1329,7 @@ Une liste vide et une liste absente SHALL avoir le même sens dans `app.json`. L
 - **THEN** la vérification réussit, et son texte manque dans chaque langue, comme avec une liste `texts` vide
 
 #### Scenario: Liste obligatoire vide
-- **WHEN** une configuration déclare vide l'une des listes obligatoires : `languages`, `columns` d'une table, `entries` d'un menu, `children` d'un split, `selectable` d'un sélecteur, `conditions` ou `values` d'une condition
+- **WHEN** une configuration déclare vide l'une des listes obligatoires : `languages` de `labels`, `columns` d'une table, `entries` d'un menu, `children` d'un split, `selectable` d'un sélecteur, `conditions` ou `values` d'une condition
 - **THEN** la vérification échoue avec une erreur qui la situe
 
 ### Requirement: Modèle de la configuration cité par son nom réservé
@@ -1336,11 +1340,19 @@ Le nom réservé `ortelia:app` SHALL désigner le modèle intégré du format de
 - **THEN** l'application s'ouvre, et le métamodèle, que `ortelia:app` importe aussi, n'est compilé qu'une fois
 
 ### Requirement: Contenu qui se montre en table
-Le widget `ContentTable` MUST désigner une liste dont une seule classe concrète convient, et dont cette classe n'a aucune référence de contenance, hérités compris : les lignes ont alors toutes les mêmes colonnes. Sinon, la vérification échoue avec une erreur située dans le formulaire, qui cite le chemin du champ et la raison.
+Le widget `ContentTable` MUST désigner une liste dont une classe concrète au moins convient. Le formulaire de chacune de ces classes, celui de sa présentation ou celui déduit du modèle, MUST NOT avoir d'autre champ de contenu que ceux de widget `ContentColumns` : une cellule n'a pas de place pour un contenu en lignes. Sinon, la vérification échoue avec une erreur située dans le formulaire, qui cite le chemin du champ et la raison.
 
 #### Scenario: Plusieurs classes
-- **WHEN** dans une application d'essai, un champ `ContentTable` désigne une liste dont le type a deux sous-classes concrètes
-- **THEN** la vérification échoue avec une erreur qui cite le chemin du champ
+- **WHEN** dans une application d'essai, un champ `ContentTable` désigne une liste dont le type a deux sous-classes concrètes, sans référence de contenance
+- **THEN** la vérification réussit
+
+#### Scenario: Contenu en lignes dans une table
+- **WHEN** l'une de ces classes a une référence de contenance, que son formulaire montre sans widget
+- **THEN** la vérification échoue avec une erreur qui cite le chemin du champ `ContentTable`
+
+#### Scenario: Contenu en colonnes dans une table
+- **WHEN** le formulaire de cette classe montre cette référence par le widget `ContentColumns`
+- **THEN** la vérification réussit, que ce formulaire soit déclaré avant ou après celui de la table
 
 #### Scenario: Référence simple
 - **WHEN** un champ `ContentTable` du formulaire de `Racine` désigne la référence simple `annuaire`
@@ -1363,7 +1375,7 @@ La vérification SHALL donner, avec chaque erreur et chaque avertissement, sa po
 
 #### Scenario: Avertissement
 - **WHEN** le quatrième libellé est un texte que rien ne cite
-- **THEN** la position de l'avertissement est `labels[3]`, clé `key`
+- **THEN** la position de l'avertissement est `labels.items[3]`, clé `key`
 
 ### Requirement: Origines d'un sélecteur vérifiées
 Chaque entrée de `origins` SHALL avoir une classe (`class`), qui MUST être une classe du modèle, citée une seule fois dans la liste, et un chemin facultatif (`path`) de références simples, contenantes ou non, séparées par des points, vérifié depuis cette classe. La liste MUST NOT être vide. Une erreur cite le sélecteur, et le nom inconnu ou la référence multiple.
@@ -1379,3 +1391,22 @@ Chaque entrée de `origins` SHALL avoir une classe (`class`), qui MUST être une
 #### Scenario: Classe d'origine inconnue
 - **WHEN** un sélecteur déclare une origine de classe `Presentatio`
 - **THEN** la vérification échoue avec une erreur qui cite le sélecteur et `Presentatio`
+
+### Requirement: Contenu montré en colonnes
+Le widget `ContentColumns` SHALL avoir deux clés obligatoires, `by` et `value`. Il MUST désigner une liste dont une seule classe concrète convient ; `by` MUST être une référence simple non contenante de cette classe, `value` un de ses attributs, hérités compris. Sinon, la vérification échoue avec une erreur située dans le formulaire, qui cite le chemin du champ et ce qui ne convient pas.
+
+#### Scenario: Textes par langue
+- **WHEN** dans une copie de l'application de design, le champ `texts` de `TextLabel` a pour widget `{ "_type_": "ContentColumns", "by": "lang", "value": "text" }`
+- **THEN** la vérification réussit
+
+#### Scenario: Attribut à la place de la référence
+- **WHEN** le même widget déclare `"by": "text"`
+- **THEN** la vérification échoue avec une erreur qui cite `texts` et `text`
+
+#### Scenario: Attribut inconnu
+- **WHEN** le même widget déclare `"value": "texte"`
+- **THEN** la vérification échoue avec une erreur qui cite `texts` et `texte`
+
+#### Scenario: Clé absente
+- **WHEN** le même widget ne déclare pas `by`
+- **THEN** la lecture échoue avec une erreur qui cite `by`

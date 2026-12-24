@@ -438,11 +438,11 @@ fn many_errors_of_a_source_in_english() {
 fn directory_in(languages: &[&str]) -> TempDir {
     directory_edited_with(
         |app| {
-            app["languages"] = languages
+            app["labels"]["languages"] = languages
                 .iter()
                 .map(|code| serde_json::json!({ "code": code }))
                 .collect();
-            for label in app["labels"].as_array_mut().expect("labels") {
+            for label in app["labels"]["items"].as_array_mut().expect("labels") {
                 let texts = label["texts"].as_array_mut().expect("texts");
                 texts.truncate(languages.len());
                 for (text, lang) in texts.iter_mut().zip(languages) {

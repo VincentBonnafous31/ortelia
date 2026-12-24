@@ -349,7 +349,7 @@ fn network_errors(keys: Value) -> Vec<ConfigError> {
     for (key, value) in keys.as_object().expect("object") {
         action[key] = value.clone();
     }
-    let app = json!({ "formatVersion": "0.30", "id": "r", "name": "R", "languages": [{ "code": "fr" }],
+    let app = json!({ "formatVersion": "0.31", "id": "r", "name": "R", "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -382,7 +382,7 @@ fn abstract_class_created() {
                              "owner": "Station", "reference": "equipements",
                              "class": "Thermometre" });
     action["shortcut"] = json!("Insert");
-    let app = json!({ "formatVersion": "0.30", "id": "r", "name": "R", "languages": [{ "code": "fr" }],
+    let app = json!({ "formatVersion": "0.31", "id": "r", "name": "R", "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -904,7 +904,7 @@ fn with_window_actions() -> Value {
 
 /// Adds the texts of keys `keys`, each key as its text in each language.
 fn with_menu_labels(app: &mut Value, keys: &[&str]) {
-    let labels = app["labels"].as_array_mut().expect("labels");
+    let labels = app["labels"]["items"].as_array_mut().expect("labels");
     for key in keys {
         labels.push(json!({ "_type_": "TextLabel", "key": key, "texts": [
             { "lang": "fr", "text": key }, { "lang": "en", "text": key } ] }));
@@ -1169,7 +1169,7 @@ fn menu_bar_of_the_editor() {
     else {
         panic!("{:?}", tree.context_menu)
     };
-    assert_eq!((label.as_str(), entries.len()), ("menu-nouveau", 38));
+    assert_eq!((label.as_str(), entries.len()), ("menu-nouveau", 37));
     assert_eq!(checked.actions[*delete].id, "supprimer");
 }
 

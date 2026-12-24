@@ -17,6 +17,7 @@ const PAIRS: Pairs = Pairs {
     package: "ortelia.app",
     root: "Application",
     objects: &[
+        ("LabelsDef", "Labels"),
         ("LanguageDef", "Language"),
         ("LabelText", "LabelText"),
         ("IconDef", "Icon"),

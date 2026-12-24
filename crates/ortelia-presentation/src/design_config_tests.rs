@@ -88,13 +88,10 @@ fn application_in_the_tree() {
         ["Modèle", APPLICATION, "Types de base", "Modèles importés"]
     );
     let shown = children(&state, APPLICATION);
-    assert_eq!(shown[..2], ["Langue : fr", "Langue : en"]);
+    assert_eq!(shown[0], "Libellés");
     let place = |label: &str| shown.iter().position(|l| l == label).expect(label);
     assert!(place(PERSON) < place("Fenêtre"));
-    let after = &shown[place("Fenêtre") + 1..];
-    assert_eq!(after.len(), 21);
-    let label = |l: &String| l.starts_with("Libellé : ") || l.starts_with("Texte : ");
-    assert!(after.iter().all(label), "{after:?}");
+    assert_eq!(place("Fenêtre"), shown.len() - 1);
 
     // Each node has its icon.
     let tree = tree(&state);
@@ -168,18 +165,6 @@ fn form_of_a_table() {
     );
 }
 
-/// Scenario "Textes d'un libellé".
-#[test]
-fn texts_of_a_label() {
-    let (_dir, mut state) = editor();
-    select(&mut state, "Libellé : Personne.nom");
-    let [(headers, rows)] = &tables(&state)[..] else {
-        panic!("one table")
-    };
-    assert_eq!(*rows, 2);
-    assert_eq!(headers[..], ["Langue", "Texte"]);
-}
-
 /// Scenario "Widget d'une vue".
 #[test]
 fn widget_of_a_view() {
@@ -215,14 +200,20 @@ fn creations_in_the_configuration() {
     let entries = menu(&state, APPLICATION);
     let has = |entries: &[String], label: &str| entries.iter().any(|l| l.trim() == label);
     for entry in [
-        "Nouvelle langue",
+        "Nouvelle icône",
         "Nouvelle présentation",
         "Créer un objet",
         "Supprimer des objets",
     ] {
         assert!(has(&entries, entry), "{entry}: {entries:#?}");
     }
-    for entry in ["Supprimer", "Nouvelle classe", "Nouvelle fenêtre"] {
+    // The labels are there, and what they hold is added in their form.
+    for entry in [
+        "Supprimer",
+        "Nouvelle classe",
+        "Nouvelle fenêtre",
+        "Libellés de l'application",
+    ] {
         assert!(!has(&entries, entry), "{entry}: {entries:#?}");
     }
     select(&mut state, PERSON);

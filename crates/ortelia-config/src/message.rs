@@ -8,7 +8,7 @@ use crate::app::{
     APP_FORMAT_VERSION, ConfigError, ConfigWarning, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS,
     MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE,
 };
-use crate::form::{TEXT_AREA_ROWS, TableRefusal};
+use crate::form::{ContentRefusal, TEXT_AREA_ROWS};
 use crate::pattern::PatternError;
 
 /// A number of the file (a size, a width, a number of lines) as a count, for the plural forms
@@ -383,19 +383,46 @@ impl ToUserMessage for ConfigError {
                 .text("location", location)
                 .text("path", path),
             ConfigError::OtherModelFile { file } => m("config-other-model-file").text("file", file),
-            ConfigError::ContentTableTarget {
+            ConfigError::ContentTarget {
                 class,
                 location,
                 path,
+                widget,
                 reason,
-            } => m(match reason {
-                TableRefusal::NotAList => "config-content-table-not-a-list",
-                TableRefusal::Classes => "config-content-table-classes",
-                TableRefusal::Contents => "config-content-table-contents",
-            })
-            .text("class", class)
-            .text("location", location)
-            .text("path", path),
+            } => {
+                let message = match reason {
+                    ContentRefusal::NotAList => m("config-content-not-a-list"),
+                    ContentRefusal::NoClass => m("config-content-no-class"),
+                    ContentRefusal::NotOneClass => m("config-content-not-one-class"),
+                    ContentRefusal::RowContent { content } => {
+                        m("config-content-of-a-row").text("content", content)
+                    }
+                };
+                (message.text("class", class))
+                    .text("location", location)
+                    .text("path", path)
+                    .text("widget", *widget)
+            }
+            ConfigError::ContentColumnsBy {
+                class,
+                location,
+                path,
+                by,
+            } => m("config-content-columns-by")
+                .text("class", class)
+                .text("location", location)
+                .text("path", path)
+                .text("by", by),
+            ConfigError::ContentColumnsValue {
+                class,
+                location,
+                path,
+                value,
+            } => m("config-content-columns-value")
+                .text("class", class)
+                .text("location", location)
+                .text("path", path)
+                .text("value", value),
             ConfigError::WidgetMismatch {
                 class,
                 location,
@@ -948,23 +975,47 @@ pub fn samples() -> Vec<UserMessage> {
             location: location.clone(),
             path: s("personnes"),
         },
-        ConfigError::ContentTableTarget {
+        ConfigError::ContentTarget {
             class: class.clone(),
             location: location.clone(),
             path: s("personnes"),
-            reason: TableRefusal::NotAList,
+            widget: "ContentTable",
+            reason: ContentRefusal::NotAList,
         },
-        ConfigError::ContentTableTarget {
+        ConfigError::ContentTarget {
             class: class.clone(),
             location: location.clone(),
             path: s("personnes"),
-            reason: TableRefusal::Classes,
+            widget: "ContentTable",
+            reason: ContentRefusal::NoClass,
         },
-        ConfigError::ContentTableTarget {
+        ConfigError::ContentTarget {
             class: class.clone(),
             location: location.clone(),
             path: s("personnes"),
-            reason: TableRefusal::Contents,
+            widget: "ContentColumns",
+            reason: ContentRefusal::NotOneClass,
+        },
+        ConfigError::ContentTarget {
+            class: class.clone(),
+            location: location.clone(),
+            path: s("personnes"),
+            widget: "ContentTable",
+            reason: ContentRefusal::RowContent {
+                content: s("Personne.adresses"),
+            },
+        },
+        ConfigError::ContentColumnsBy {
+            class: class.clone(),
+            location: location.clone(),
+            path: s("textes"),
+            by: s("Texte.texte"),
+        },
+        ConfigError::ContentColumnsValue {
+            class: class.clone(),
+            location: location.clone(),
+            path: s("textes"),
+            value: s("Texte.text"),
         },
         ConfigError::WidgetMismatch {
             class: class.clone(),

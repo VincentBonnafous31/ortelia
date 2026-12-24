@@ -33,7 +33,7 @@ enum At<'t> {
 }
 
 /// The directory of a copy in design mode, its files changed by `edit` before (the folder).
-fn directory_with(edit: impl FnOnce(&std::path::Path)) -> (TempDir, AppState) {
+pub(crate) fn directory_with(edit: impl FnOnce(&std::path::Path)) -> (TempDir, AppState) {
     let dir = tempfile::tempdir().expect("temporary folder");
     let app = copy_directory(dir.path());
     edit(app.parent().expect("folder"));
@@ -57,17 +57,17 @@ fn model_edited(dir: &std::path::Path, from: &str, to: &str) {
 }
 
 /// The application of design.
-fn design(state: &mut AppState) -> &mut AppState {
+pub(crate) fn design(state: &mut AppState) -> &mut AppState {
     &mut state.design.as_mut().expect("design mode").state
 }
 
 /// The main window follows what was applied in the window of design, as after any intent.
-fn follow(state: &mut AppState) {
+pub(crate) fn follow(state: &mut AppState) {
     state.dispatch(Intent::Design(Box::new(Intent::CloseDialog)));
     state.prepare();
 }
 
-fn content(state: &AppState, name: &str) -> ContentCell {
+pub(crate) fn content(state: &AppState, name: &str) -> ContentCell {
     let form = form(state, FORM);
     let cells = &form.form().expect("a form").cells;
     (cells.iter())
@@ -181,7 +181,7 @@ fn link(state: &mut AppState, at: At<'_>, label: &str, entry: &str) {
 }
 
 /// Adds an object of the class `class` by the `n`-th button `+` of a content.
-fn add(state: &mut AppState, name: &str, n: usize, class: &str) {
+pub(crate) fn add(state: &mut AppState, name: &str, n: usize, class: &str) {
     let cell = content(state, name);
     let class = model(state).class_id(class).expect("class");
     let form = form(state, FORM);
@@ -214,7 +214,7 @@ fn fill(state: &mut AppState, name: &str, n: usize, class: &str) {
     run(state, intent);
 }
 
-fn apply(state: &mut AppState) {
+pub(crate) fn apply(state: &mut AppState) {
     form_intent(state, FormIntent::Apply);
 }
 
@@ -689,7 +689,7 @@ fn items(set: &str, result: &str, data: &str) -> (TempDir, AppState) {
             format!(r#""presentations": "{set}","#),
         )
     };
-    let app = r#"{ "formatVersion": "0.30", "id": "m", "name": "M", "languages": [{ "code": "fr" }],
+    let app = r#"{ "formatVersion": "0.31", "id": "m", "name": "M", "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Box" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/items" } ],

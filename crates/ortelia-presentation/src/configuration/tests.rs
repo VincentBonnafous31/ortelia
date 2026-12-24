@@ -9,7 +9,8 @@ use tempfile::TempDir;
 use super::*;
 use crate::content_tests::{content_cell, rows, type_in_row};
 use crate::design_config_tests::{APPLICATION, PERSON, editor};
-use crate::form::FormIntent;
+use crate::form::{FormCell, FormIntent};
+use crate::label_editor_tests::{add_label, label_columns, label_rows, type_label};
 use crate::links_tests::confirm;
 use crate::model_editor_tests::{
     FORM, ask_deletion, attr, create_in, field_problem_lines, form_intent, problems, rename,
@@ -113,12 +114,13 @@ fn column_of_unknown_path() {
     let shown = form(&state, FORM);
     let cell = content_cell(&state);
     let columns = shown.content_columns(&cell).expect("a table");
-    let crate::form::FormCell::Widget(path) = &columns[0].cell else {
-        panic!("a field")
-    };
     let set = shown.problem_set();
     for (index, row) in rows(&state).iter().take(8).enumerate() {
-        let lines = set.row(&cell, row).field(path).map(|p| p.lines.clone());
+        let path = shown.table_cell(&cell, row, &columns[0]).expect("a cell");
+        let crate::form::FormCell::Widget(field) = path.cell else {
+            panic!("a field")
+        };
+        let lines = (set.table_cell(&cell, &path).field(field)).map(|p| p.lines);
         match lines {
             Some(lines) => {
                 assert_eq!(index, 2);
@@ -158,9 +160,8 @@ fn from_the_problem_to_the_form() {
 #[test]
 fn text_never_cited() {
     let (_dir, mut state) = editor();
-    create_in(&mut state, APPLICATION, "nouveau-libelle-texte");
-    let key = attr(&state, "TextLabel", "key");
-    type_and_leave(&mut state, key, "essai");
+    let row = add_label(&mut state, "TextLabel");
+    type_label(&mut state, row, "Libellé", "essai");
     apply(&mut state);
     let warning = ("TextLabel".into(), "key".into(), Severity::Warning);
     assert_eq!(summary(&state), [warning]);
@@ -220,22 +221,19 @@ fn element_deleted_and_its_label_emptied() {
 #[test]
 fn label_created() {
     let (_dir, mut state) = editor();
-    create_in(&mut state, APPLICATION, "nouveau-libelle-element");
-    assert_eq!(field_link_problems(&state, "Élément").len(), 1);
+    add_label(&mut state, "ElementLabel");
+    apply(&mut state);
     assert_eq!(summary(&state), [error("ElementLabel", "element")]);
-    let store = state.app.as_ref().expect("app").context.document().store();
-    let app = application(store).expect("application");
-    let class = store.model().class(store.class_of(app));
-    let all = store.children(app, class.reference("labels").expect("labels"));
-    assert_eq!(all.last(), Some(&shown(&state)));
-}
-
-/// The lines of the problems of the list labelled `label` of the form.
-fn field_link_problems(state: &AppState, label: &str) -> Vec<String> {
-    let cell = crate::model_editor_tests::link_cell(state, label);
-    (form(state, FORM).link_problems(cell))
-        .map(|p| p.lines)
-        .unwrap_or_default()
+    // Said by the cell of its element.
+    let columns = label_columns(&state);
+    let (cell, rows) = label_rows(&state);
+    let form = form(&state, FORM);
+    let shown = (form.table_cell(&cell, rows.last().expect("a row"), &columns[0])).expect("a cell");
+    let FormCell::Link(element) = shown.cell else {
+        panic!("a reference")
+    };
+    let set = form.problem_set();
+    assert!(set.table_cell(&cell, &shown).link(element).is_some());
 }
 
 // --- Incomplete, or of another model ---

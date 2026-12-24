@@ -642,7 +642,7 @@ L'écriture est symétrique de la lecture (§ 9), avec la correspondance identit
 - **D121.** Le contenu est copié au premier changement, un brouillon par référence ; les objets sont nommés par `ContentId`.
 - **D122.** Le changement de classe garde valeurs, enfants et cibles compatibles, ou enveloppe l'objet, selon le modèle compilé.
 - **D123.** Les lignes et les formulaires des lignes sont calculés par la présentation, avec les placements du formulaire.
-- **D124.** Un champ a un propriétaire (`Owner::Shown` ou `Owner::Row`) ; les intentions d'une ligne enveloppent celles d'un champ (`FormIntent::Row`), et quatre intentions changent la structure d'un contenu.
+- **D124.** Un champ a un propriétaire (`Owner::Shown` ou `Owner::Row`) ; les intentions d'une ligne enveloppent celles d'un champ (`FormIntent::Owned`), et quatre intentions changent la structure d'un contenu.
 - **D125.** Appliquer remplace chaque branche copiée par le fragment de son brouillon, dans la transaction des valeurs.
 - **D126.** Les objets d'un brouillon sont validés comme la copie de travail ; leurs problèmes vont sur leur ligne et dans le bandeau.
 - **D127.** L'interface dessine les lignes avec les widgets du formulaire, des boutons nommés et des identifiants egui indépendants de l'objet.
@@ -1058,3 +1058,28 @@ Format : `app.json` 0.29.
 - **D268.** Une application est réparable si l'application de design lit vraiment ses deux fichiers, aux versions courantes : l'essai est fait une fois, à l'ouverture en échec.
 - **D269.** `Repair` met l'application vide à la place de l'état en échec ; l'état de session est restauré à la première reconstruction, et n'est écrit qu'ensuite. Sortir sans avoir rien pu montrer rouvre l'application depuis ses fichiers. Le code de sortie reste celui du lancement.
 - **D270.** `rebuild` reçoit les sources dont le fichier peut manquer : celles que l'`app.json` du début du mode design ne déclare pas. Leurs fichiers sont créés, avec leurs données du moment, quand l'`app.json` enregistré les déclare. Un fichier déclaré qui manque reste une erreur : il a pu être déplacé.
+
+## 44. Libellés dans un formulaire
+
+*2026-12-24, changement `table-libelles` (incrément 20, premier de trois).*
+
+**Pourquoi.** Chaque libellé avait son nœud dans la fenêtre de design : 21 pour l'annuaire, 434 pour l'application de design, sans vue qui montre ensemble les textes de toutes les langues.
+
+**Une table qui sert ailleurs.** Rien n'est propre aux libellés dans le code : `app.json` réunit les langues et les libellés dans un objet, et le formulaire de cet objet les montre par deux mécanismes génériques, un contenu en table de plusieurs classes et une colonne par objet désigné (une par langue ici, une par mois ailleurs).
+
+**Décisions**
+
+- **D271.** `labels` est un objet, `languages` et `items` ; la clé `languages` de l'application disparaît. Format 0.31, sans migration.
+- **D272.** `ContentTable` accepte plusieurs classes : ses colonnes sont celles de leurs formulaires, partagées par la même propriété ou la même clé de libellé. Une cellule sans champ pour la classe de sa ligne reste vide.
+- **D273.** `ContentColumns` (`by`, `value`) : dans une table, une colonne par objet que la référence `by` peut désigner, pris dans le document, non dans la copie de travail. Un objet que son nom ne désigne pas seul (code vide ou en double) n'a pas de colonne.
+- **D274.** Une cellule sans objet se remplit : l'objet est créé dans le brouillon à la première frappe, et retiré quand on quitte la cellule vidée. Les widgets d'une ligne sont nommés par son objet du document (`RowLine::key`), non par sa place : ni la copie ni un filtre ne mêlent les textes.
+- **D275.** `Edit::apply_drafts` applique ensemble les brouillons d'un formulaire et refait les liens vers la copie de chaque objet : renommer une langue ou une clé garde ce qui les cite. Un objet retiré, ou dont l'identifiant est effacé, laisse ses références non résolues avec l'identifiant qu'il avait.
+- **D276.** Un objet de colonne retiré emporte à Appliquer les objets de sa colonne, dans la même transaction, sauf si un objet ajouté depuis porte le même identifiant.
+- **D277.** `filter` d'un `ContentTable` : état de la vue ; une ligne modifiée reste montrée jusqu'au prochain changement du filtre. Le nombre de lignes montrées le suit (`3 / 21`).
+- **D278.** Une vraie table (`egui_extras::TableBuilder`, comme celle de la fenêtre), sur toute la largeur du formulaire : elle prend au plus la hauteur visible et défile seule, sous ses en-têtes. Les largeurs des colonnes sont mesurées une fois par objet montré, puis ajustées à la largeur disponible ; celles que l'utilisateur change sont gardées. Une cellule montre son widget sans cadre au repos. Un premier dessin, des champs de formulaire alignés en colonnes, a été refusé au test : on y lisait une liste de champs.
+- **D279.** Un objet reçu que le formulaire montre en ligne a sa ligne montrée, une fois ; un filtre qui la cacherait est effacé.
+- **D280.** Dans l'application de design, un nœud « Libellés » sans enfant, et un formulaire des langues et des libellés.
+- **D281.** Une cible aux noms qualifiés est nommée par le nom que la référence écrit (`Personne.nom`), dans une liste comme dans un en-tête.
+- **D282.** Une table a une ligne sélectionnée au plus, et ses boutons au-dessus d'elle (un `+` par classe, Supprimer, et Monter et Descendre pour une liste ordonnée) : les lignes n'ont pas de boutons. Sélection, filtre et tri sont un état de la vue (`TableState`), hors de la copie de travail ; une ligne cachée par le filtre n'est plus sélectionnée.
+- **D283.** Un clic sur un en-tête trie une liste sans ordre (`ordered: false`), à l'affichage seulement ; l'ordre est calculé au clic, et une ligne modifiée ensuite ne bouge pas.
+- **D284.** Tab va de cellule en cellule, dans l'ordre d'egui : la table défile pour que les lignes voisines soient dessinées, et les boutons `…` et du calendrier d'une cellule modifiable ne prennent pas le focus.

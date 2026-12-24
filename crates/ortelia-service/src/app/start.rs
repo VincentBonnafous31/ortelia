@@ -207,7 +207,7 @@ fn start_text(folder: &Path, language: &str, model: Option<&str>) -> String {
         "formatVersion": APP_FORMAT_VERSION,
         "id": name,
         "name": name,
-        "languages": [ { "code": language } ],
+        "labels": { "languages": [ { "code": language } ] },
         "window": {},
     });
     if let Some(file) = model {

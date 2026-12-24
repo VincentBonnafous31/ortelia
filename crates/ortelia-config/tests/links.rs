@@ -37,9 +37,10 @@ fn model() -> Arc<Model> {
 /// An application of root `Package`, with a source of the classes, a table of the classes, and
 /// the labels of the template `libelle-attribut`.
 fn app() -> Value {
-    json!({ "formatVersion": "0.30", "id": "m", "name": "M", "languages": [{ "code": "fr" }],
-        "labels": [ { "_type_": "TextLabel", "key": "libelle-attribut", "texts": [
-            { "lang": "fr", "text": "Attribut {name} : {type}" } ] } ],
+    json!({ "formatVersion": "0.31", "id": "m", "name": "M",
+        "labels": { "languages": [{ "code": "fr" }], "items": [
+            { "_type_": "TextLabel", "key": "libelle-attribut", "texts": [
+                { "lang": "fr", "text": "Attribut {name} : {type}" } ] } ] },
         "model": { "file": "m.model.json", "root": "Package" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json", "target": "/classes" } ],
         "presentations": [],
@@ -415,7 +416,7 @@ fn key_of_the_message_of_a_constraint() {
     let model =
         Arc::new(Model::compile(&[ModelFile::parse(&text).expect("parse")]).expect("compile"));
     let mut app = app();
-    let labels = app["labels"].as_array_mut().expect("labels");
+    let labels = app["labels"]["items"].as_array_mut().expect("labels");
     for key in ["contrainte-cycle-heritage", "contrainte-cycle-heritag"] {
         labels.push(json!({ "_type_": "TextLabel", "key": key, "texts": [
             { "lang": "fr", "text": "La classe hérite d'elle-même." } ] }));
