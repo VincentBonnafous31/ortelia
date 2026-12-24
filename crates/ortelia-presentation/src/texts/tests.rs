@@ -40,6 +40,7 @@ impl Message<'static> {
             Message::InvalidConfiguration,
             Message::InvalidConfigurationText,
             Message::SaveAnyway,
+            Message::Repair,
             Message::ModelToFix,
             Message::FormFirst,
             Message::ValidationErrors { count: 2 },

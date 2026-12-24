@@ -660,3 +660,56 @@ fn data_of_a_view_chosen() {
     harness.run();
     assert!(!choose(&harness));
 }
+
+/// A copy of the directory whose class of the root is renamed in its model: it does not open, and
+/// can be repaired.
+fn repairable() -> (tempfile::TempDir, AppState) {
+    let dir = directory_copy();
+    let state = open_broken(&dir.path().join("app.json"));
+    (dir, state)
+}
+
+/// The directory of `app_file`, opened once the class of its root is renamed in its model.
+pub(crate) fn open_broken(app_file: &std::path::Path) -> AppState {
+    let model = app_file.with_file_name("annuaire.model.json");
+    let text = std::fs::read_to_string(&model).expect("read");
+    std::fs::write(&model, text.replace("\"Racine\"", "\"Base\"")).expect("written");
+    AppState::open_with_session(app_file, &["fr".into()])
+}
+
+/// Scenario "Bouton du mode design" (`app-launch`).
+#[test]
+fn repair_button() {
+    let _lock = lock_app_tests();
+    let (_dir, state) = repairable();
+    let mut harness = Harness::new_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    let title = "Impossible d'ouvrir l'application";
+    harness.get_by_label(title);
+    harness.get_by_label("Ouvrir en mode design").click();
+    harness.run();
+    assert!(harness.query_by_label(title).is_none());
+    harness.get_by_label_contains("— Design");
+}
+
+/// The window of design of a new application, in an empty folder, draws its configuration.
+#[test]
+fn window_of_a_new_application() {
+    let _lock = lock_app_tests();
+    let dir = tempfile::tempdir().expect("temporary folder");
+    let mut state = AppState::new_application(dir.path(), &["fr".into()]);
+    state.dispatch(Intent::ToggleDesign);
+    let mut harness = Harness::new_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.get_by_label_contains("— Design");
+    // In the tree of the window of design.
+    let name = dir.path().file_name().expect("name").to_string_lossy();
+    let label = format!("Application : {name}");
+    let shown = |node: &egui_kittest::Node<'_>| {
+        let node = node.accesskit_node();
+        node.value()
+            .or_else(|| node.label())
+            .is_some_and(|text| text == label)
+    };
+    assert!(harness.query_all_by(|_| true).any(|node| shown(&node)));
+}

@@ -162,6 +162,7 @@ dialog-save-data-form-first = The model changed while a form was being filled in
 dialog-invalid-configuration = Configuration in error
 dialog-invalid-configuration-text = The application will no longer open with this configuration.
 button-save-anyway = Save anyway
+button-repair = Open in design mode
 
 ## Actions
 

@@ -11,10 +11,12 @@
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
+use crate::configuration;
 use ortelia_config::{CheckedActionKind, SourceFormat, SourceOp};
 use ortelia_model::document::Target;
 use ortelia_model::store::ObjectId;
 use ortelia_service::app::{AppContext, SaveError, SourceError, SourceStatus};
+use ortelia_service::builtin::{DESIGN_MODEL_SOURCE, is_builtin};
 
 use crate::labels::LabelLookup;
 use crate::layout::ViewContent;
@@ -124,7 +126,7 @@ pub(crate) struct SourceFlags<'a> {
 
 /// Whether the operation `op` applies to the source of index `index`, with the flags `flags`:
 /// Nouveau and Enregistrer sous not to a source in read-only mode, Enregistrer sous not to a
-/// source that failed, Recharger only to a source with a location, Enregistrer only to a
+/// source that failed, Recharger only to a source whose file exists, Enregistrer only to a
 /// modified source, Ouvrir always; Nouveau, Ouvrir and Recharger not to a source whose holder
 /// object was deleted; Ouvrir and Recharger not while the readings are blocked.
 pub(crate) fn applies(
@@ -140,7 +142,7 @@ pub(crate) fn applies(
         SourceOp::Open | SourceOp::Reload if flags.reads_blocked => false,
         SourceOp::New => !source.read_only,
         SourceOp::SaveAs => !source.read_only && !matches!(source.status, SourceStatus::Failed(_)),
-        SourceOp::Reload => source.location.is_some(),
+        SourceOp::Reload => source.location.is_some() && !source.to_create,
         SourceOp::Save => flags.modified[index],
         SourceOp::Open => true,
     }
@@ -489,7 +491,7 @@ impl AppState {
         }
     }
 
-    /// Enregistrer (`SaveAll`): writes each modified source that has a location, in the order
+    /// Enregistrer (`SaveAll`): writes each source to write that has a location, in the order
     /// of `sources`, even after a failure; then asks a file for each modified source without
     /// location, one after the other. The errors open the dialog of the failed writing, once
     /// every writing is done or the requests stopped, and the window stays open; otherwise, the
@@ -504,7 +506,7 @@ impl AppState {
         };
         self.save_errors.clear();
         let (placed, unplaced): (Vec<usize>, Vec<usize>) = (0..app.modified.len())
-            .filter(|&index| app.modified[index])
+            .filter(|&index| app.is_to_write(index))
             .partition(|&index| app.context.sources()[index].location.is_some());
         for index in placed {
             if let Some(error) = self.save_one(index) {
@@ -524,6 +526,41 @@ impl AppState {
             ),
             None => self.end_saving(close_after),
         }
+    }
+
+    /// Creates the files of the sources that the design mode declared, once `app.json` declares
+    /// them too: it would not open without a warning otherwise. With what they hold now: there was
+    /// no file, so nothing is lost. Tried once: then Enregistrer writes those that could not be.
+    pub(crate) fn create_data_files(&mut self) {
+        let Some(app) = &self.app else {
+            return;
+        };
+        let to_create: Vec<usize> = (0..app.modified.len())
+            .filter(|&index| app.context.sources()[index].to_create)
+            .collect();
+        if to_create.is_empty() {
+            self.note_declared();
+            return;
+        }
+        if self.is_design || app.creation_tried || self.dialog.is_some() || !self.is_settled() {
+            return;
+        }
+        self.save_errors.clear();
+        for index in to_create {
+            // A single object that does not exist yet: no question, it has to be created first.
+            let writes = (self.app.as_ref()).is_some_and(|a| a.context.has_content_to_write(index));
+            if writes && let Some(error) = self.save_one(index) {
+                self.save_errors.push(error);
+            }
+        }
+        if let Some(app) = &mut self.app {
+            app.creation_tried = true;
+        }
+        if !self.save_errors.is_empty() {
+            // The window stays open to show them.
+            self.quit_requested = false;
+        }
+        self.end_saving(false);
     }
 
     /// Writes the source of index `source` at its location; its error, if any.
@@ -615,10 +652,38 @@ impl AppState {
     }
 }
 
+/// `true` if both paths name one file, which may not exist: under Windows, the case of the
+/// letters does not count.
+pub(crate) fn same_name(a: &Path, b: &Path) -> bool {
+    if !cfg!(windows) {
+        return a == b;
+    }
+    let lower = |path: &Path| PathBuf::from(path.to_string_lossy().to_lowercase());
+    lower(a) == lower(b)
+}
+
 impl OpenedApp {
     /// `true` while a source has unsaved changes.
     pub(crate) fn is_modified(&self) -> bool {
         self.modified.iter().any(|&m| m)
+    }
+
+    /// `true` if Enregistrer writes the source of index `index`: it has unsaved changes; or its
+    /// file is still to create, once its creation failed, or in the application of design, for
+    /// the model once the configuration names it.
+    pub(crate) fn is_to_write(&self, index: usize) -> bool {
+        let source = &self.context.sources()[index];
+        self.modified[index]
+            || (source.to_create && self.creation_tried)
+            || (source.to_create
+                && is_builtin(self.context.app_file())
+                && (source.id != DESIGN_MODEL_SOURCE
+                    || configuration::cited_model(&self.context) == source.location))
+    }
+
+    /// `true` if Enregistrer has something to write.
+    pub(crate) fn has_to_write(&self) -> bool {
+        (0..self.modified.len()).any(|index| self.is_to_write(index))
     }
 
     pub(crate) fn source_flags(&self) -> SourceFlags<'_> {

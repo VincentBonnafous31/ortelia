@@ -13,7 +13,7 @@
 
 use std::fmt;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
-use std::io;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -31,9 +31,10 @@ use tracing::{info, warn};
 pub use model_imports::{ImportedEntry, ModelImportsState};
 use rebuild::SourceHistory;
 pub use rebuild::{Configuration, RebuildError, Rebuilt};
+pub use start::{DesignFile, DesignFiles, declared_on_disk, repairable_files};
 
 use crate::builtin;
-use crate::fs::write_atomically;
+use crate::fs::{create_with, write_atomically};
 use crate::icons::{IconError, LoadedIcon, load_icons};
 use crate::json::{read_json, write_json};
 
@@ -53,9 +54,8 @@ pub struct AppContext {
     model: Arc<Model>,
     /// The folder of `app.json`, from which the files of the sources are resolved.
     folder: PathBuf,
-    /// The file of the root model (`model.file`), resolved from `folder`; `None` for a model
-    /// built into Ortelia, which has no file to edit.
-    model_file: Option<PathBuf>,
+    /// The application began in a folder without `app.json` (see [`AppContext::empty`]).
+    new: bool,
     /// The model files read at the opening, to know whether they changed since.
     model_reads: Arc<[ModelRead]>,
     sources: Vec<SourceState>,
@@ -103,6 +103,9 @@ pub struct SourceState {
     pub location: Option<PathBuf>,
     /// The `file` of `app.json`, resolved from its folder; `None` without one.
     pub default_file: Option<PathBuf>,
+    /// The file at `location` never existed: the design mode began the source empty, and its
+    /// first writing creates the file, never replacing one that appeared meanwhile.
+    pub to_create: bool,
     /// The branch of the document that the source fills.
     pub target: Target,
     /// Declared `"readOnly": true`: never written, never modified.
@@ -321,23 +324,109 @@ impl AppContext {
         model: &Path,
         configuration: Option<&Path>,
     ) -> Result<AppContext, OpenError> {
-        let location = |source: &str, file: &Path| SourceLocation {
-            source: source.to_owned(),
-            file: file.to_owned(),
-        };
-        let mut locations = vec![location(builtin::DESIGN_MODEL_SOURCE, model)];
-        locations.extend(configuration.map(|file| location(builtin::DESIGN_APP_SOURCE, file)));
+        let existing = |file: &Path| DesignFile::Existing(file.to_owned());
+        AppContext::open_design_files(existing(model), configuration.map(existing))
+    }
+
+    /// Opens the application of design as [`Self::open_design`] does, on files of which some may
+    /// be to create.
+    pub fn open_design_files(
+        model: DesignFile,
+        configuration: Option<DesignFile>,
+    ) -> Result<AppContext, OpenError> {
+        let mut locations = Vec::new();
+        let mut to_create = Vec::new();
+        let files = [
+            (builtin::DESIGN_MODEL_SOURCE, Some(model)),
+            (builtin::DESIGN_APP_SOURCE, configuration.clone()),
+        ];
+        for (source, file) in files {
+            match file {
+                Some(DesignFile::Existing(file)) => locations.push(SourceLocation {
+                    source: source.to_owned(),
+                    file,
+                }),
+                Some(DesignFile::ToCreate { path, content }) => {
+                    to_create.push((source, path, content));
+                }
+                None => {}
+            }
+        }
         // Without configuration, its source is left out: no empty application to fill.
         let left_out = configuration
             .is_none()
             .then_some(builtin::DESIGN_APP_SOURCE);
-        let context = AppContext::open_files(&builtin::design_app(), &locations, left_out)?;
+        let mut context = AppContext::open_files(&builtin::design_app(), &locations, left_out)?;
         // Without its file, a source would start empty, without location to write to.
         if let Some(missing) = context.missing_files().first() {
             let error = std::io::Error::from(std::io::ErrorKind::NotFound);
             return Err(io_error(missing.file.clone(), &error));
         }
+        for (source, path, content) in to_create {
+            context.start_source(source, path, content.as_deref());
+        }
         Ok(context)
+    }
+
+    /// Makes `path`, which does not exist, the file to create of the source `id`, whose branch
+    /// takes the object that `content` describes; without it, it stays as it is.
+    fn start_source(&mut self, id: &str, path: PathBuf, content: Option<&str>) {
+        let index = (self.sources.iter().position(|source| source.id == id))
+            .expect("a source of the application of design");
+        let target = self.sources[index].target;
+        if let Some(content) = content {
+            let checked = &self.app.sources[index];
+            integrate(
+                &mut self.document,
+                &self.model,
+                content.as_bytes(),
+                checked,
+                target,
+            )
+            .expect("the content written by Ortelia is valid");
+        }
+        self.source_filled(index, Some(path), true);
+    }
+
+    /// Takes note that the branch of the source of index `index` was just filled or emptied:
+    /// loaded, not modified, at `location`, a file still `to_create` or not.
+    fn source_filled(&mut self, index: usize, location: Option<PathBuf>, to_create: bool) {
+        let holder_alive = holder_is_alive(self.document.store(), self.sources[index].target);
+        let source = &mut self.sources[index];
+        source.location = location;
+        source.to_create = to_create;
+        source.status = SourceStatus::loaded(self.document.revision(), holder_alive);
+        // Before the names are recorded: the links resolve to the models imported.
+        self.refresh_model_imports();
+        self.record_link_names(index);
+    }
+
+    /// `true` if the source of index `index` can be written: a single reference without object has
+    /// no form in a file.
+    ///
+    /// # Panics
+    ///
+    /// If `index` is not that of a source.
+    pub fn has_content_to_write(&self, index: usize) -> bool {
+        match self.sources[index].target {
+            Target::Root => true,
+            target @ Target::Reference { reference, .. } => {
+                self.model.reference(reference).is_many()
+                    || !branch_heads(self.document.store(), target).is_empty()
+            }
+        }
+    }
+
+    /// Makes `path` the file to create of the source of index `index`, whose own file does not
+    /// exist yet.
+    ///
+    /// # Panics
+    ///
+    /// If `index` is not that of a source, or if its file is not to create.
+    pub fn rename_file_to_create(&mut self, index: usize, path: PathBuf) {
+        let source = &mut self.sources[index];
+        assert!(source.to_create, "the file of the source exists");
+        source.location = Some(path);
     }
 
     /// Opens the application of `app.json` at `path`, as [`Self::open`] does, but reads each
@@ -390,8 +479,6 @@ impl AppContext {
             return Err(error);
         }
         let model = Arc::new(loaded.map_err(OpenError::Model)?);
-        let model_file =
-            (file.model.as_ref()).and_then(|section| root_model_file(folder, &section.file));
         let app = file.check(&model).map_err(app_error)?;
         for warning in &app.warnings {
             // Names of the configuration (those of the labels), never data of the user.
@@ -459,7 +546,7 @@ impl AppContext {
             document,
             model,
             folder: folder.to_owned(),
-            model_file,
+            new: false,
             model_reads: model_reads.into(),
             sources,
             model_imports,
@@ -516,8 +603,8 @@ impl AppContext {
 
     /// The file of the root model of the application, which the design mode edits; `None` for a
     /// model built into Ortelia (`ortelia:metamodel`, or a file of the application of design).
-    pub fn model_file(&self) -> Option<&Path> {
-        self.model_file.as_deref()
+    pub fn model_file(&self) -> Option<PathBuf> {
+        root_model_file(&self.folder, &self.file.model.as_ref()?.file)
     }
 
     /// `true` if a model file no longer holds the text read at the opening, or cannot be read:
@@ -762,7 +849,15 @@ impl AppContext {
     /// its branch at the current revision; `event` is the message of the log.
     fn save_at(&mut self, index: usize, path: PathBuf, event: &str) -> Result<usize, SaveError> {
         let id = &self.sources[index].id;
-        let count = match self.write_source(index, &path) {
+        // The first writing of a file to create: one that appeared meanwhile is not replaced.
+        let create = self.sources[index].to_create
+            && self.sources[index].location.as_deref() == Some(path.as_path());
+        let written = if create {
+            create_with(&path, || self.write_source(index, &path))
+        } else {
+            self.write_source(index, &path)
+        };
+        let count = match written {
             Ok(count) => count,
             Err(error) => {
                 // The `Display` of an error of the system: never a value of the data.
@@ -779,6 +874,7 @@ impl AppContext {
         let alive = holder_is_alive(self.document.store(), self.sources[index].target);
         let source = &mut self.sources[index];
         source.location = Some(path);
+        source.to_create = false;
         if let SourceStatus::Loaded {
             saved_at,
             holder_alive,
@@ -826,15 +922,8 @@ impl AppContext {
     pub fn reset_source(&mut self, index: usize) {
         let target = self.sources[index].target;
         self.document.edit().reset(target);
-        let revision = self.document.revision();
-        let holder_alive = holder_is_alive(self.document.store(), target);
-        let source = &mut self.sources[index];
-        source.location = None;
-        source.status = SourceStatus::loaded(revision, holder_alive);
-        info!(source = %source.id, "source emptied");
-        // Before the names are recorded: the links resolve to the models imported.
-        self.refresh_model_imports();
-        self.record_link_names(index);
+        info!(source = %self.sources[index].id, "source emptied");
+        self.source_filled(index, None, false);
     }
 
     /// Reads the file `path` into the branch of the source of index `index`: the file is read
@@ -856,15 +945,9 @@ impl AppContext {
         let checked = &self.app.sources[index];
         let id = &self.sources[index].id;
         match read_and_integrate(&mut self.document, &self.model, path, checked, target) {
-            Ok((objects, revision)) => {
+            Ok((objects, _)) => {
                 info!(source = %id, file = %path.display(), objects, "source opened");
-                let holder_alive = holder_is_alive(self.document.store(), target);
-                let source = &mut self.sources[index];
-                source.location = Some(path.to_owned());
-                source.status = SourceStatus::loaded(revision, holder_alive);
-                // Before the names are recorded: the links resolve to the models imported.
-                self.refresh_model_imports();
-                self.record_link_names(index);
+                self.source_filled(index, Some(path.to_owned()), false);
                 Ok(objects)
             }
             Err(error) => {
@@ -1121,7 +1204,7 @@ fn model_file_key(path: &Path) -> std::io::Result<String> {
 
 /// The file of the root model `file` of an application whose `app.json` is in `folder`; `None`
 /// for a reserved name or a file built into Ortelia.
-fn root_model_file(folder: &Path, file: &str) -> Option<PathBuf> {
+pub fn root_model_file(folder: &Path, file: &str) -> Option<PathBuf> {
     let path = folder.join(file);
     (!file.starts_with(ortelia_model::metamodel::builtin::PREFIX) && !builtin::is_builtin(&path))
         .then_some(path)
@@ -1241,6 +1324,7 @@ fn load_source(
         id: source.id.clone(),
         location: file,
         default_file,
+        to_create: false,
         target,
         read_only: source.read_only,
         status,
@@ -1262,6 +1346,17 @@ fn read_and_integrate(
         kind: error.kind(),
         message: error.to_string(),
     })?;
+    integrate(document, model, reader, source, target)
+}
+
+/// Reads the data of the source `source` from `reader`, and integrates them into its branch.
+fn integrate(
+    document: &mut Document,
+    model: &Arc<Model>,
+    reader: impl Read,
+    source: &CheckedSource,
+    target: Target,
+) -> Result<Integrated, SourceError> {
     let base = source.target.data_path(model);
     let loaded =
         read_json(reader, model.clone(), source.target.shape, base).map_err(SourceError::Data)?;
@@ -1275,6 +1370,7 @@ fn read_and_integrate(
 
 mod model_imports;
 mod rebuild;
+mod start;
 
 #[cfg(test)]
 mod tests;

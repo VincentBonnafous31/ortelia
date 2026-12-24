@@ -1,7 +1,7 @@
 //! Tests of the preview of the configuration (specification `configuration-preview`, deltas of
 //! `design-mode`, `configuration-editor` and `ui-texts`), on copies of the directory.
 
-use ortelia_model::fragment::Shape;
+use ortelia_model::document::Target;
 use ortelia_model::validation::Severity;
 use ortelia_service::builtin::DESIGN_APP_SOURCE;
 use ortelia_service::json::{read_json, write_json};
@@ -13,31 +13,31 @@ use crate::test_support::{assert_parts, split};
 
 const APP: &str = "app.json";
 
-/// The configuration edited, as it would be written, and its branch.
-fn configuration(state: &AppState) -> (Json, ortelia_model::document::Target) {
-    let editor = state.design().expect("design mode").app.as_ref();
-    let context = &editor.expect("opened").context;
-    let mut sources = context.sources().iter();
-    let source = sources
-        .find(|source| source.id == DESIGN_APP_SOURCE)
-        .expect("source");
-    let store = context.document().store();
-    let application = crate::configuration::application(store).expect("application");
-    let mut text = Vec::new();
-    let shape = Shape::root(store.class_of(application));
-    write_json(&mut text, store, shape, &[application]).expect("written");
-    (serde_json::from_slice(&text).expect("JSON"), source.target)
-}
-
 /// Changes the configuration edited in one transaction, as an Appliquer of the window of design
 /// does.
 pub(super) fn configure(state: &mut AppState, change: impl FnOnce(&mut Json)) {
-    let (mut json, target) = configuration(state);
-    change(&mut json);
+    edit_source(state, DESIGN_APP_SOURCE, change);
+}
+
+/// Changes the only object of the source `id` of the window of design, as it would be written, in
+/// one transaction.
+pub(super) fn edit_source(state: &mut AppState, id: &str, change: impl FnOnce(&mut Json)) {
     let editor = state.design().expect("design mode").app.as_ref();
-    let model = editor.expect("opened").context.model().clone();
+    let context = &editor.expect("opened").context;
+    let mut sources = context.sources().iter();
+    let target = sources.find(|s| s.id == id).expect("source").target;
+    let Target::Reference { parent, reference } = target else {
+        panic!("a branch")
+    };
+    let document = context.document();
+    let shape = document.shape_of(target);
+    let heads = document.store().children(parent, reference);
+    let mut text = Vec::new();
+    write_json(&mut text, document.store(), shape, heads).expect("written");
+    let mut json = serde_json::from_slice(&text).expect("JSON");
+    change(&mut json);
+    let model = context.model().clone();
     edit_model(state, |document| {
-        let shape = document.shape_of(target);
         let text = json.to_string();
         let loaded = read_json(text.as_bytes(), model, shape, Default::default()).expect("read");
         (document.edit())

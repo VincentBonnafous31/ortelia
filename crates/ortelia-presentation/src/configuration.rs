@@ -8,7 +8,7 @@
 //! the forms show, since the model `ortelia:app` names its features as the keys of the file.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ortelia_config::{AppFile, ConfigError, IconDef, Location};
@@ -17,7 +17,8 @@ use ortelia_model::message::{ToUserMessage, UserMessage};
 use ortelia_model::metamodel::{BuiltinModel, Model};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::{Feature, Problem, ProblemKind, Severity};
-use ortelia_service::app::{AppContext, Configuration, SourceStatus};
+use ortelia_model::value::Value;
+use ortelia_service::app::{AppContext, Configuration, SourceStatus, root_model_file};
 use ortelia_service::builtin::{DESIGN_APP_SOURCE, DESIGN_MODEL_SOURCE};
 use ortelia_service::fs::same_file;
 use ortelia_service::icons::{IconError, LoadedIcon, load_icon};
@@ -82,6 +83,24 @@ pub(crate) fn application(store: &Store) -> Option<ObjectId> {
     (references.iter())
         .filter(|reference| reference.is_containment() && reference.target() == class)
         .find_map(|reference| store.children(root, reference.id()).first().copied())
+}
+
+/// The model file that the configuration edited names, from the folder of its `app.json`; `None`
+/// without configuration, or if it names no file.
+pub(crate) fn cited_model(context: &AppContext) -> Option<PathBuf> {
+    let store = context.document().store();
+    let named = follow(store, application(store)?, &Location::of("model", "file"));
+    let (section, Some(Feature::Attribute(file))) = named else {
+        return None;
+    };
+    let Value::Str(file) = store.get(section, file) else {
+        return None;
+    };
+    if file.is_empty() {
+        return None;
+    }
+    let source = (context.sources().iter()).find(|source| source.id == DESIGN_APP_SOURCE)?;
+    root_model_file(source.location.as_deref()?.parent()?, file)
 }
 
 /// Checks the configuration `application` against `model`, the models edited; without them (they

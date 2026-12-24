@@ -934,6 +934,7 @@ fn configuration_in_error() {
 }
 
 mod configuration;
+mod start;
 
 /// The configuration that cannot be written does not hold the data back: the model they follow
 /// is written.

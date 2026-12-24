@@ -313,7 +313,7 @@ fn tidy(nodes: Vec<MenuNode<'_>>) -> Vec<MenuNode<'_>> {
 /// allows (see `sources::applies`). An action of a widget never applies outside its widget.
 pub(crate) fn window_action_applies(kind: CheckedActionKind, app: &OpenedApp) -> bool {
     match kind {
-        CheckedActionKind::SaveAll => app.is_modified(),
+        CheckedActionKind::SaveAll => app.has_to_write(),
         CheckedActionKind::Quit => true,
         CheckedActionKind::ToggleDesign => app.can_toggle_design,
         CheckedActionKind::Source {

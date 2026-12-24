@@ -2,6 +2,7 @@
 
 use std::ffi::OsString;
 use std::fmt;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 /// What the user asked for on the command line.
@@ -103,6 +104,14 @@ pub fn app_file(path: Option<&Path>) -> PathBuf {
     }
 }
 
+/// `true` if `file`, the `app.json` to open for `path`, is that of an existing folder that has
+/// none yet: a new application. A path that does not exist, or a file named, is an error to show.
+pub fn is_new_application(path: Option<&Path>, file: &Path) -> bool {
+    // Certainly absent: a link broken or a folder that cannot be entered is an error to show.
+    let absent = matches!(file.symlink_metadata(), Err(e) if e.kind() == ErrorKind::NotFound);
+    path.is_none_or(Path::is_dir) && absent
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,6 +133,28 @@ mod tests {
                 design: false
             })
         );
+    }
+
+    #[test]
+    fn new_application_in_a_folder_only() {
+        let dir = examples();
+        let new = |path: &Path| is_new_application(Some(path), &app_file(Some(path)));
+        assert!(new(&dir));
+        assert!(!new(&dir.join("annuaire")));
+        assert!(!new(&dir.join("missing")));
+        assert!(!new(&dir.join("missing/app.json")));
+    }
+
+    /// A link whose target is missing is an error to show, not a new application.
+    #[cfg(unix)]
+    #[test]
+    fn broken_link_is_not_a_new_application() {
+        let dir = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink("missing.json", dir.path().join(APP_FILE)).unwrap();
+        assert!(!is_new_application(
+            Some(dir.path()),
+            &app_file(Some(dir.path()))
+        ));
     }
 
     #[test]

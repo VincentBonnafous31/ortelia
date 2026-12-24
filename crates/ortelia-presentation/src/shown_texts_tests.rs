@@ -6,6 +6,7 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
+use ortelia_service::app::DesignFile;
 use ortelia_service::test_apps::{copy_design, copy_directory};
 
 use super::*;
@@ -207,8 +208,8 @@ fn texts_of_the_design_application() {
     ]);
     check("design", || {
         AppState::open_design_in(
-            &dir.path().join("essai.model.json"),
-            Some(&dir.path().join("essai.app.json")),
+            DesignFile::Existing(dir.path().join("essai.model.json")),
+            Some(DesignFile::Existing(dir.path().join("essai.app.json"))),
             None,
             &[],
             crate::texts::TextLanguage::of(""),

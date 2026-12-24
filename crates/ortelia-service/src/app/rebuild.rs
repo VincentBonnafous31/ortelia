@@ -124,7 +124,8 @@ impl AppContext {
     /// objects and its state; the others are read, as at the opening, and the objects of the
     /// sources that are gone too. With another class of the root, every source is read. A source
     /// read is read from its file in `locations`, where the user had it, if there is one that
-    /// exists; else from the one it declares.
+    /// exists; else from the one it declares. That file may not exist for the sources named in
+    /// `may_create`: such a source starts empty, its file to create.
     ///
     /// This context does not change: after an error (the configuration names what the model no
     /// longer has…), it stays the last valid state; after a success, it can be converted again,
@@ -133,6 +134,7 @@ impl AppContext {
         &self,
         configuration: &Configuration,
         locations: &[SourceLocation],
+        may_create: &[String],
         model: &Arc<Model>,
         map: &ElementMap,
         revision: u64,
@@ -227,6 +229,16 @@ impl AppContext {
                         .find(|given| given.source == source.id && given.file.exists());
                     let file = given.map(|given| given.file.clone());
                     let file = file.or_else(|| default.clone());
+                    let to_create = file.clone().filter(|file| {
+                        !source.read_only && may_create.contains(&source.id) && !file.exists()
+                    });
+                    if to_create.is_some() {
+                        let mut state =
+                            load_source(&mut document, model, source, target, None, default, false);
+                        state.location = to_create;
+                        state.to_create = true;
+                        return state;
+                    }
                     load_source(&mut document, model, source, target, file, default, false)
                 }
             })
@@ -250,7 +262,7 @@ impl AppContext {
             document,
             model: Arc::clone(model),
             folder: self.folder.clone(),
-            model_file: self.model_file.clone(),
+            new: self.new,
             model_reads: Arc::clone(&self.model_reads),
             sources,
             model_imports,
@@ -364,8 +376,10 @@ impl AppContext {
     ///
     /// If `index` is not that of a source.
     pub fn is_source_rewritten(&self, index: usize) -> bool {
-        matches!(&self.sources[index].status, SourceStatus::Loaded { history, .. }
-            if history.rewritten)
+        // A file to create has no form yet.
+        !self.sources[index].to_create
+            && matches!(&self.sources[index].status, SourceStatus::Loaded { history, .. }
+                if history.rewritten)
     }
 
     /// The model of the application.

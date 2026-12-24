@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use super::*;
-use crate::test_support::{capture_log, directory_copy, folder, lock_log_tests};
+use crate::test_support::{capture_log, directory_copy, file_names, folder, lock_log_tests};
 
 /// A valid state: the window and the sort of the view `personnes`.
 fn state(order: SortOrder) -> SessionFile {
@@ -39,22 +39,6 @@ fn state(order: SortOrder) -> SessionFile {
             }),
         }],
     }
-}
-
-/// The names of the files of a folder, sorted.
-fn file_names(dir: &Path) -> Vec<String> {
-    let mut names: Vec<String> = std::fs::read_dir(dir)
-        .expect("read the folder")
-        .map(|entry| {
-            entry
-                .expect("entry")
-                .file_name()
-                .to_string_lossy()
-                .into_owned()
-        })
-        .collect();
-    names.sort();
-    names
 }
 
 /// Loads a file of the given content, and returns the result, the log and the folder.

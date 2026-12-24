@@ -38,6 +38,7 @@ use ortelia_model::store::ObjectId;
 use ortelia_model::store::Store;
 use ortelia_service::app::{
     AppContext, Configuration, RebuildError, Rebuilt, SourceLocation, SourceStatus,
+    declared_on_disk,
 };
 use ortelia_service::builtin::{DESIGN_APP_SOURCE, DESIGN_MODEL_SOURCE};
 use ortelia_service::icons::LoadedIcon;
@@ -49,8 +50,8 @@ use crate::layout::{ViewContent, WindowLayout};
 use crate::session::{self, SessionFile};
 use crate::texts::{Message, TextLanguage};
 use crate::{
-    AppState, DialogKind, OpenedApp, WindowResize, chosen_locations, declared_state, problems,
-    source_sessions,
+    AppState, DialogKind, OpenedApp, WindowResize, bounded_window_size, chosen_locations,
+    declared_state, problems, source_sessions,
 };
 
 /// The declarations of the models of an application: two states of the models that declare the
@@ -110,6 +111,10 @@ pub(crate) struct Preview {
     model_times: (u64, u64),
     /// The same revisions for the configuration.
     configuration_times: (u64, u64),
+    /// The last configuration of the file whose sources all had their files, or an error for a
+    /// missing one; `None` if it could not be read. A source that it does not declare may have no
+    /// file yet, which saving will create.
+    declared: Option<Arc<AppFile>>,
     /// Where the user has the sources of a configuration of the file, which is given with them:
     /// kept while the configuration followed has others.
     locations: Option<(Arc<AppFile>, Vec<SourceLocation>)>,
@@ -210,7 +215,31 @@ impl Preview {
                 .collect(),
             None => Vec::new(),
         };
-        from.rebuild(configuration, &locations, &model.model, &map, revision)
+        let may_create = self.sources_to_create(&configuration.file);
+        from.rebuild(
+            configuration,
+            &locations,
+            &may_create,
+            &model.model,
+            &map,
+            revision,
+        )
+    }
+
+    /// The sources of `file` that no configuration of the file declared, by their identifiers:
+    /// another file, or another branch.
+    fn sources_to_create(&self, file: &AppFile) -> Vec<String> {
+        let Some(declared) = &self.declared else {
+            return Vec::new();
+        };
+        let known = |source: &FileSourceDef| {
+            (declared.sources.iter().filter_map(SourceDef::as_file))
+                .any(|old| old.file == source.file && old.target == source.target)
+        };
+        (file.sources.iter().filter_map(SourceDef::as_file))
+            .filter(|source| !known(source))
+            .map(|source| source.id.clone())
+            .collect()
     }
 
     /// Where the user has the sources of the configuration of the file: as in `app` for those
@@ -270,6 +299,10 @@ impl Preview {
             && matches!(current, ConfigurationState::Valid(_))
             && !editor.is_source_modified(DESIGN_APP_SOURCE);
         if times != self.configuration_times || checked_at_last {
+            // Read, and not written: what it declares now has its files.
+            if times.0 != self.configuration_times.0 {
+                self.declared = declared_on_disk(app.app_file()).map(Arc::new);
+            }
             self.locations = self.locations_of_file(app);
             self.saved_configuration = current.clone();
             self.configuration_times = times;
@@ -349,6 +382,12 @@ impl OpenedApp {
         self.is_source_modified(DESIGN_MODEL_SOURCE)
     }
 
+    /// `true` if the model edited has unsaved changes, or its file is still to create.
+    pub(crate) fn is_model_to_write(&self) -> bool {
+        (self.context.sources().iter().enumerate())
+            .any(|(index, source)| source.id == DESIGN_MODEL_SOURCE && self.is_to_write(index))
+    }
+
     /// `true` if the source `id` has unsaved changes.
     fn is_source_modified(&self, id: &str) -> bool {
         (self.context.sources().iter().zip(&self.modified))
@@ -411,6 +450,16 @@ impl AppState {
         let model_times = source_times(&editor.context, DESIGN_MODEL_SOURCE);
         let saved_configuration = editor.validation.configuration().clone();
         let configuration_times = source_times(&editor.context, DESIGN_APP_SOURCE);
+        let followed = app.context.configuration().file;
+        // Read again: it may have changed since the opening, or not have opened at all.
+        let app_file = app.context.app_file();
+        let declared = if app_file.exists() {
+            declared_on_disk(app_file).map(Arc::new)
+        } else {
+            Some(Arc::clone(&followed))
+        };
+        let locations = (self.repair.as_ref().zip(declared.as_ref()))
+            .map(|(repair, file)| (Arc::clone(file), repair.locations.clone()));
         let preview = match self.preview.take() {
             Some(mut preview) => {
                 preview.read_again(read);
@@ -432,6 +481,8 @@ impl AppState {
                 // since the application was opened on it.
                 files: self.followed_files.clone().or_else(|| {
                     (read.as_ref())
+                        // Without `model`, the application was not opened on that file.
+                        .filter(|_| followed.model.is_some())
                         .filter(|_| !app.context.model_files_changed())
                         .map(|read| Arc::clone(&read.files))
                 }),
@@ -439,7 +490,8 @@ impl AppState {
                 saved_configuration,
                 model_times,
                 configuration_times,
-                locations: None,
+                declared,
+                locations,
                 data_revision: app.context.document().revision(),
                 tried: None,
                 held: false,
@@ -502,7 +554,11 @@ impl AppState {
     /// it does not yet and if nothing prevents it: at the end of each intent.
     pub(crate) fn refresh_preview(&mut self) {
         self.sync_preview();
-        if self.preview.is_some() && !self.quit_requested {
+        // When the window closes, only if the data just saved held the preview back: the file of a
+        // source that the saved configuration declares may be still to create.
+        let held_back = matches!(self.stale.as_deref(), Some(Stale::Sources(_)));
+        let released = held_back && !self.is_modified();
+        if self.preview.is_some() && (!self.quit_requested || released) {
             self.follow_models();
         }
         // What the status bar and the actions read.
@@ -511,6 +567,37 @@ impl AppState {
             app.reads_blocked = blocked;
         }
         self.render_lost();
+        self.create_data_files();
+    }
+
+    /// `true` if the application follows a configuration that its file holds.
+    pub(crate) fn is_settled(&self) -> bool {
+        let Some(app) = &self.app else {
+            return false;
+        };
+        match self.editor() {
+            Some(editor) => {
+                !editor.has_to_write()
+                    && (self.preview.as_ref()).is_some_and(|p| p.follows_files(&app.context))
+            }
+            None => self.preview.is_none() && !self.left_behind,
+        }
+    }
+
+    /// The configuration followed is that of the file, and the files of its sources are created:
+    /// one that disappears from now on is an error, not a file to create.
+    pub(crate) fn note_declared(&mut self) {
+        let (Some(app), Some(preview)) = (&self.app, &self.preview) else {
+            return;
+        };
+        let file = app.context.configuration().file;
+        let known = (preview.declared.as_ref()).is_some_and(|known| Arc::ptr_eq(known, &file));
+        if !known
+            && self.is_settled()
+            && let Some(preview) = &mut self.preview
+        {
+            preview.declared = Some(file);
+        }
     }
 
     fn follow_models(&mut self) {
@@ -699,13 +786,7 @@ impl AppState {
                 && let Some((width, height)) =
                     (settings.window).and_then(|window| Some((window.width?, window.height?)))
             {
-                self.reported_size = Some((width, height));
-                let number = self.window_resize.map_or(0, |resize| resize.number) + 1;
-                self.window_resize = Some(WindowResize {
-                    number,
-                    width,
-                    height,
-                });
+                self.resize_window((width, height));
             }
         }
         if let Some(app) = &mut self.app {
@@ -721,6 +802,20 @@ impl AppState {
             self.text_language = TextLanguage::of(&language);
             self.design_follows_language(&language);
         }
+    }
+
+    /// Asks the main window to take `size`, within the bounds of a window.
+    fn resize_window(&mut self, (width, height): (f32, f32)) {
+        if !(width.is_finite() && height.is_finite()) {
+            return;
+        }
+        let (width, height) = (bounded_window_size(width), bounded_window_size(height));
+        self.reported_size = Some((width, height));
+        self.window_resize = Some(WindowResize {
+            number: self.window_resize.map_or(0, |resize| resize.number) + 1,
+            width,
+            height,
+        });
     }
 
     /// Brings up to date what depends on the application, just built again.
@@ -746,7 +841,14 @@ impl AppState {
         let (Some(old), Some(mut preview)) = (self.app.take(), self.preview.take()) else {
             return;
         };
-        let (old, former) = old.into_former();
+        let (old, mut former) = old.into_former();
+        // The application repaired is shown for the first time: as at its opening.
+        let repair = self.repair.take();
+        if let Some(repair) = &repair {
+            let chosen = repair.chosen_language();
+            let languages = &context.app().languages;
+            former.wanted = language::initial(languages, chosen, &self.system_languages);
+        }
         // A file that fails now, and did not: said as at the opening.
         let failures = |context: &AppContext| -> Vec<std::path::PathBuf> {
             (context.sources().iter())
@@ -764,6 +866,15 @@ impl AppState {
             (preview.reference.as_ref()).map(|reference| reference.objects.to_other(&objects));
         let image = |obj| between.as_ref().unwrap_or(&objects).get(obj);
         self.show_again(context, &former, user, &image);
+        if let Some(repair) = repair {
+            if let Some(saved) = &repair.saved {
+                self.restore_views(saved);
+                if let Some(size) = (saved.window.as_ref()).and_then(|w| w.width.zip(w.height)) {
+                    self.resize_window(size);
+                }
+            }
+            self.session_file = repair.session_file;
+        }
         match &mut preview.reference {
             _ if sources_changed && lost == 0 => {
                 preview.reference = None;

@@ -14,12 +14,13 @@
 //! dialog ([`Closing`]). The application of design is held until the last answer: Annuler to
 //! either keeps both windows, and the changes of the models.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use ortelia_service::app::AppContext;
+use ortelia_service::app::{AppContext, DesignFile, DesignFiles, SourceLocation, repairable_files};
 use tracing::{info, warn};
 
-use crate::session::DesignWindowSession;
+use crate::language::Initial;
+use crate::session::{self, DesignWindowSession, SessionFile};
 use crate::texts::Message;
 use crate::{AppState, DialogKind, Intent, bounded_window_size, language};
 
@@ -80,6 +81,38 @@ enum Closing {
     /// The question of the models is answered, or had no reason to be: the application asks
     /// for its data. The window of design waits, as under a dialog.
     Data,
+}
+
+/// An application that does not open, but whose files the window of design can show: what is
+/// needed to edit them, then to show the application once they are corrected.
+#[derive(Debug)]
+pub(crate) struct Repair {
+    pub(crate) files: DesignFiles,
+    app_file: PathBuf,
+    /// Its session state, restored when it is shown; the files where the user had its sources.
+    pub(crate) saved: Option<SessionFile>,
+    pub(crate) locations: Vec<SourceLocation>,
+    /// The file of the session state, written only once the application was shown; `None` for
+    /// one opened without session state.
+    pub(crate) session_file: Option<PathBuf>,
+}
+
+impl Repair {
+    /// The application of `app_file`, which does not open, if it can be repaired.
+    pub(crate) fn of(app_file: &Path, locations: &[SourceLocation]) -> Option<Box<Repair>> {
+        Some(Box::new(Repair {
+            files: repairable_files(app_file)?,
+            app_file: app_file.to_owned(),
+            saved: None,
+            locations: locations.to_vec(),
+            session_file: None,
+        }))
+    }
+
+    /// The language that the user had chosen.
+    pub(crate) fn chosen_language(&self) -> Option<&str> {
+        self.saved.as_ref()?.language.as_deref()
+    }
 }
 
 /// The application of design held while the design mode is on.
@@ -181,8 +214,8 @@ impl AppState {
         .or(self.design_window);
     }
 
-    /// `true` if the design mode can be entered: an application opened, whose root model is a
-    /// file (not a reserved name). Used by the executable for `--design`.
+    /// `true` if the design mode can be entered: an application opened, whose root model is not
+    /// a reserved name. Used by the executable for `--design`.
     pub fn can_toggle_design(&self) -> bool {
         !self.is_design && self.app.as_ref().is_some_and(|app| app.can_toggle_design)
     }
@@ -212,17 +245,21 @@ impl AppState {
         let Some(app) = &self.app else {
             return;
         };
-        let Some(model_file) = app.context.model_file() else {
-            return;
+        let files = match &self.repair {
+            Some(repair) => repair.files.clone(),
+            None => match app.context.design_files() {
+                Some(files) => files,
+                None => return,
+            },
         };
         let state = AppState::open_design_in(
-            model_file,
-            Some(app.context.app_file()),
+            files.model,
+            Some(files.configuration),
             Some(&app.language),
             &self.system_languages,
             self.text_language,
         );
-        info!(model = %model_file.display(), "design mode entered");
+        info!(app = %app.context.app_file().display(), "design mode entered");
         self.design = Some(Box::new(DesignSession {
             state,
             closing: Closing::No,
@@ -235,20 +272,86 @@ impl AppState {
     /// in its first language, without session state: the model editor of the tests and of the
     /// snapshots.
     pub fn open_design_on(model: &Path) -> AppState {
+        let model = DesignFile::Existing(model.to_owned());
         AppState::open_design_in(model, None, None, &[], crate::texts::TextLanguage::of(""))
+    }
+
+    /// The application of `folder`, which has no `app.json` yet: an empty window named after the
+    /// folder. The design mode builds it, and its Enregistrer creates its files; nothing is
+    /// written before. `system`: as for [`AppState::open_with_session`], the first one being
+    /// the language of the application.
+    pub fn new_application(folder: &Path, system: &[String]) -> AppState {
+        let app_file = folder.join("app.json");
+        let language = language::of_new_application(None, system);
+        let context = AppContext::empty(&app_file, &language, true);
+        let mut state = AppState::opened(context, Initial::proposed(language));
+        state.system_languages = system.to_vec();
+        state.session_file = Some(session::file_for(&app_file));
+        state
+    }
+
+    /// `true` if the application does not open, but can be repaired in the window of design
+    /// ([`Intent::Repair`]).
+    pub fn can_repair(&self) -> bool {
+        self.app.is_none() && self.repair.is_some()
+    }
+
+    /// The answer « Ouvrir en mode design » of the dialog of the opening: an empty application
+    /// takes the place of the one that does not open, and the window of design shows its files.
+    /// The preview shows the application as soon as they have no error.
+    pub(crate) fn begin_repair(&mut self) {
+        let Some(repair) = self.repair.take() else {
+            return;
+        };
+        let language =
+            language::of_new_application(repair.chosen_language(), &self.system_languages);
+        let context = AppContext::empty(&repair.app_file, &language, false);
+        let mut state = AppState::opened(context, Initial::proposed(language));
+        state.design_window = (repair.saved.as_ref())
+            .and_then(|saved| saved.design)
+            .and_then(DesignWindow::restored);
+        state.repair = Some(repair);
+        self.replace_by(state);
+        self.enter_design();
+    }
+
+    /// The design mode is left, and the application was never shown: it is opened again from its
+    /// files, as it was at first.
+    fn open_again(&mut self) {
+        let Some(repair) = self.repair.take() else {
+            return;
+        };
+        let state = if repair.session_file.is_some() {
+            AppState::open_with_session(&repair.app_file, &self.system_languages)
+        } else {
+            AppState::open(&repair.app_file)
+        };
+        self.replace_by(state);
+    }
+
+    /// Puts `state` in the place of this one, in the same window: it keeps its size, and the
+    /// interface forgets what it knew of the former application.
+    fn replace_by(&mut self, mut state: AppState) {
+        state.reported_size = Some(self.reported_window_size());
+        state.system_languages = std::mem::take(&mut self.system_languages);
+        state.design_window = self.design_window.or(state.design_window);
+        state.window_resize = self.window_resize;
+        state.generation = self.generation + 1;
+        state.icons_generation = self.icons_generation + 1;
+        *self = state;
     }
 
     /// The application of design opened on `model` and `configuration`, in the language
     /// `current` if it offers it, else by the rule of the opening with the languages of the
     /// system `system`.
     pub(crate) fn open_design_in(
-        model: &Path,
-        configuration: Option<&Path>,
+        model: DesignFile,
+        configuration: Option<DesignFile>,
         current: Option<&str>,
         system: &[String],
         text_language: crate::texts::TextLanguage,
     ) -> AppState {
-        let state = match AppContext::open_design(model, configuration) {
+        let state = match AppContext::open_design_files(model, configuration) {
             Ok(context) => {
                 let initial = language::initial(&context.app().languages, current, system);
                 AppState::opened(context, initial)
@@ -344,7 +447,7 @@ impl AppState {
         if session.state.is_modified() {
             session.questions += 1;
         }
-        (session.state.app.as_ref()).is_some_and(|app| !app.is_model_modified())
+        (session.state.app.as_ref()).is_some_and(|app| !app.is_model_to_write())
     }
 
     /// Ends the design mode once the application of design asked to close; or, when the main
@@ -353,6 +456,8 @@ impl AppState {
     fn after_design(&mut self) {
         // The model may have just been written: noted before its window goes.
         self.sync_preview();
+        // Those of the sources just declared: the window of design may be about to go.
+        self.create_data_files();
         let Some(session) = &mut self.design else {
             return;
         };
@@ -410,6 +515,9 @@ impl AppState {
     fn end_design(&mut self) {
         self.design = None;
         info!("design mode left");
+        if !self.quit_requested {
+            self.open_again();
+        }
     }
 
     /// The language of the application changed: the application of design follows, if it

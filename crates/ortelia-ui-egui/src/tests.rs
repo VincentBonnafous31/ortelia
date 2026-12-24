@@ -1030,10 +1030,6 @@ fn empty_window() {
     assert_eq!(shown(&harness), ["Fichier", "Affichage"]);
     harness.get_by_label("Affichage").click();
     harness.run();
-    assert!(
-        harness
-            .get_by_label_contains("Mode design")
-            .accesskit_node()
-            .is_disabled()
-    );
+    let design = harness.get_by_label_contains("Mode design");
+    assert!(!design.accesskit_node().is_disabled());
 }
