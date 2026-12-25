@@ -158,6 +158,7 @@ impl eframe::App for OrteliaApp {
             self.state.dispatch(intent);
         }
         self.state.prepare();
+        image_chooser::release_closed(ui.ctx(), &self.state);
         if self.generation != self.state.generation() {
             self.generation = self.state.generation();
             self.layout = LayoutTiles::of(&self.state, Scope::Main);

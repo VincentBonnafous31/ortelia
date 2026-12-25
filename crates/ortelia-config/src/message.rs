@@ -9,6 +9,7 @@ use crate::app::{
     MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE,
 };
 use crate::form::{ContentRefusal, TEXT_AREA_ROWS, ToolbarFault};
+use crate::image_chooser::ImageLibrary;
 use crate::pattern::PatternError;
 
 /// A number of the file (a size, a width, a number of lines) as a count, for the plural forms
@@ -230,6 +231,12 @@ impl ToUserMessage for ConfigError {
             ConfigError::ImageFolder { chooser, folder } => m("config-image-folder")
                 .text("chooser", chooser)
                 .text("folder", folder),
+            ConfigError::UnknownImageLibrary { chooser, library } => {
+                m("config-unknown-image-library")
+                    .text("chooser", chooser)
+                    .text("library", library)
+                    .text("expected", ImageLibrary::Icons.name())
+            }
             ConfigError::DuplicateCreator { creator } => {
                 m("config-duplicate-creator").text("creator", creator)
             }
@@ -935,6 +942,10 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigError::ImageFolder {
             chooser: s("icone"),
             folder: s("../icons"),
+        },
+        ConfigError::UnknownImageLibrary {
+            chooser: s("icone"),
+            library: s("ortelia:photos"),
         },
         ConfigError::DuplicateCreator {
             creator: s("texte"),

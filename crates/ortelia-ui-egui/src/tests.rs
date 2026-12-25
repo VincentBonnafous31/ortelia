@@ -292,6 +292,19 @@ pub(crate) fn drag<State>(harness: &mut Harness<'_, State>, from: egui::Pos2, to
     harness.run();
 }
 
+/// Turns the wheel over `at`: the content moves by `delta`, down if it is positive.
+pub(crate) fn scroll<State>(harness: &mut Harness<'_, State>, at: egui::Pos2, delta: f32) {
+    harness.hover_at(at);
+    harness.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, delta),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.run_steps(30);
+}
+
 /// The intents of the table recorded, without the resizes (a first layout may adjust widths).
 pub(crate) fn table_intents(harness: &Harness<'_, Recorder>) -> Vec<TableIntent> {
     harness
@@ -1011,7 +1024,7 @@ fn empty_window() {
     let _lock = lock_app_tests();
     let dir = tempfile::tempdir().expect("temporary folder");
     let path = dir.path().join("app.json");
-    let app = r#"{ "formatVersion": "0.34", "id": "essai", "name": "Essai",
+    let app = r#"{ "formatVersion": "0.35", "id": "essai", "name": "Essai",
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {} }"#;
     std::fs::write(&path, app).expect("write");
     let state = AppState::open(&path);

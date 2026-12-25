@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.34" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.35" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -486,7 +486,8 @@
               "attributes": [
                 { "name": "target", "type": "String", "lowerBound": 1 },
                 { "name": "file", "type": "String", "lowerBound": 1 },
-                { "name": "folder", "type": "String", "lowerBound": 1 }
+                { "name": "folder", "type": "String", "lowerBound": 1 },
+                { "name": "library", "type": "String" }
               ],
               "references": [
                 { "name": "class", "type": "Class", "lowerBound": 1, "containment": false }

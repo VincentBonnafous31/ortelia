@@ -141,10 +141,8 @@ pub fn list_images(folder: &Path) -> Vec<String> {
         .collect()
 }
 
-/// Copies the SVG file `file` into `folder`, created if needed, and returns the name of the copy.
-/// A file is never replaced: a name taken by another content gets `-2`, `-3`… A file already in
-/// the folder, or whose content is already there under the name it would take, is not copied: the
-/// name of the existing file is returned.
+/// Copies the SVG file `file` into `folder`, as [`add_image`], and returns the name of the copy.
+/// A file already in the folder is not copied: its name is returned.
 pub fn import_image(file: &Path, folder: &Path) -> Result<String, ImageError> {
     let bytes = read_image(file)?;
     let name = file.file_name().unwrap_or_default().to_string_lossy();
@@ -153,11 +151,19 @@ pub fn import_image(file: &Path, folder: &Path) -> Result<String, ImageError> {
     if here {
         return Ok(listed_name(folder, &name));
     }
+    add_image(&name, &bytes, folder)
+}
+
+/// Writes the SVG `bytes` in `folder`, created if needed, under the name `name`, and returns the
+/// name of the file. A file is never replaced: a name taken by another content gets `-2`, `-3`…
+/// A content already there under the name it would take is not written again: the name of the
+/// existing file is returned.
+pub fn add_image(name: &str, bytes: &[u8], folder: &Path) -> Result<String, ImageError> {
     fs::create_dir_all(folder)?;
     // A file chosen in spite of its extension would not be seen in the folder.
-    let stem = match is_svg_name(&name) {
+    let stem = match is_svg_name(name) {
         true => &name[..name.len() - ".svg".len()],
-        false => &name[..],
+        false => name,
     };
     let mut number = 1;
     loop {
@@ -166,7 +172,7 @@ pub fn import_image(file: &Path, folder: &Path) -> Result<String, ImageError> {
             number => format!("{stem}-{number}.svg"),
         };
         let path = folder.join(&name);
-        let write = || write_atomically(&path, |writer| writer.write_all(&bytes));
+        let write = || write_atomically(&path, |writer| writer.write_all(bytes));
         match create_with(&path, write) {
             Ok(()) => return Ok(name),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
@@ -341,6 +347,19 @@ mod tests {
         assert_eq!(import().as_deref(), Ok("personne.svg"));
         fs::write(dir.path().join("personne.svg"), &green).expect("written");
         assert_eq!(import().as_deref(), Ok("personne-3.svg"));
+    }
+
+    /// An image that Ortelia built, by the rules of an import: a new file, the same one again,
+    /// and a name taken by another content.
+    #[test]
+    fn image_added() {
+        let (red, blue) = (svg("red"), svg("blue"));
+        let dir = folder(&[], &[]);
+        let add = |text: &str| add_image("usine.svg", text.as_bytes(), &dir.path().join("icons"));
+        assert_eq!(add(&red).as_deref(), Ok("usine.svg"));
+        assert_eq!(add(&blue).as_deref(), Ok("usine-2.svg"));
+        assert_eq!(add(&red).as_deref(), Ok("usine.svg"));
+        assert_eq!(names(&dir), ["usine-2.svg", "usine.svg"]);
     }
 
     /// A file already in the folder, by whatever path, and one whose extension hides that it is

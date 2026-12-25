@@ -19,6 +19,7 @@ pub mod fold;
 pub mod form;
 pub mod format;
 pub mod grid;
+mod icon_names;
 mod image_chooser;
 mod images;
 mod label_sync;
@@ -75,7 +76,10 @@ pub use sources::{FileMode, FileRequest};
 pub use chooser::{ChooserButton, ChooserIntent, ChooserRef};
 pub use creator::{CreatorIntent, CreatorRef};
 pub use design::DesignWindow;
-pub use image_chooser::{ImageCell, ImageChooserIntent, ImageChooserRef, OpenRequest};
+pub use image_chooser::{
+    ImageCell, ImageChooserIntent, ImageChooserRef, ImageColor, ImageLibraryRef, ImageTab,
+    LibraryIntent, OpenRequest,
+};
 pub use images::FileImage;
 pub use object_icon::{IconImage, ObjectIcon};
 pub use ortelia_config::{
@@ -168,6 +172,19 @@ pub struct UiTexts {
     pub image_import: String,
     pub image_edit: String,
     pub image_none: String,
+    /// Its two tabs, and the texts of that of the library.
+    pub image_tab_folder: String,
+    pub image_tab_library: String,
+    pub image_theme: String,
+    pub image_all_themes: String,
+    pub image_color: String,
+    pub image_color_invalid: String,
+    pub image_background: String,
+    pub image_background_none: String,
+    pub image_background_square: String,
+    pub image_background_disc: String,
+    pub image_no_icon: String,
+    pub image_credits: String,
     /// The dialog of the synchronization of the labels.
     pub title_sync_labels: String,
     pub sync_apply: String,
@@ -263,6 +280,18 @@ impl UiTexts {
             image_import: text(Message::ImageImport),
             image_edit: text(Message::ImageEdit),
             image_none: text(Message::ImageNone),
+            image_tab_folder: text(Message::ImageTabFolder),
+            image_tab_library: text(Message::ImageTabLibrary),
+            image_theme: text(Message::ImageTheme),
+            image_all_themes: text(Message::ImageAllThemes),
+            image_color: text(Message::ImageColor),
+            image_color_invalid: text(Message::ImageColorInvalid),
+            image_background: text(Message::ImageBackground),
+            image_background_none: text(Message::ImageBackgroundNone),
+            image_background_square: text(Message::ImageBackgroundSquare),
+            image_background_disc: text(Message::ImageBackgroundDisc),
+            image_no_icon: text(Message::ImageNoIcon),
+            image_credits: text(Message::ImageCredits),
             title_sync_labels: text(Message::SyncLabels),
             sync_apply: text(Message::SyncApply),
             sync_up_to_date: text(Message::SyncUpToDate),
@@ -608,6 +637,8 @@ pub struct AppState {
     waiting: Option<(FileRequest, sources::Pending)>,
     /// The folder of the last image imported, where the next file request for an image starts.
     import_folder: Option<PathBuf>,
+    /// The settings of the library of icons, kept from one dialog of images to the next.
+    library: image_chooser::LibrarySettings,
     /// The application of design, while the design mode is on.
     design: Option<Box<design::DesignSession>>,
     /// `true` for the application of design itself.
@@ -1084,6 +1115,7 @@ impl AppState {
             open_failure: None,
             waiting: None,
             import_folder: None,
+            library: image_chooser::LibrarySettings::default(),
             design: None,
             is_design: false,
             system_languages: Vec::new(),
@@ -2055,6 +2087,8 @@ impl AppState {
                     chooser,
                     opener,
                     &current,
+                    self.library,
+                    self.text_language,
                 );
                 return;
             }
@@ -2226,7 +2260,14 @@ impl AppState {
         let Some(state) = &mut opened.image_chooser else {
             return;
         };
-        let chosen = match state.apply(intent, &opened.images) {
+        let outcome = state.apply(
+            intent,
+            &opened.context,
+            &opened.images,
+            &mut self.library,
+            self.text_language,
+        );
+        let chosen = match outcome {
             image_chooser::Outcome::Open => return,
             image_chooser::Outcome::Cancelled => {
                 opened.image_chooser = None;
@@ -2281,6 +2322,7 @@ impl AppState {
         Some(ImageChooserRef {
             state,
             files: &app.images,
+            library: app.context.app().image_chooser(state.chooser).library,
             title,
             texts: &self.texts,
             catalog: &self.catalog,
@@ -2374,6 +2416,9 @@ impl AppState {
         if let Some(state) = &mut opened.creator {
             let store = opened.context.document().store();
             state.form.relabel(app, model, store, &mut lookup);
+        }
+        if let Some(state) = &mut opened.image_chooser {
+            state.relabel(text_language);
         }
         check_constraint_messages(model, &mut lookup);
         check_source_labels(app, &mut lookup);

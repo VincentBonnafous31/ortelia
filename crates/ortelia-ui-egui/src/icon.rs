@@ -87,21 +87,37 @@ pub(crate) fn register(ctx: &egui::Context, icons: &[LoadedIcon], generation: u6
 /// The URI of the image `image` of a file, whose bytes are registered at the first drawing of
 /// each version; the former version is forgotten, its texture included.
 pub(crate) fn file_uri(ctx: &egui::Context, image: &FileImage) -> String {
-    let uri = |version| format!("bytes://ortelia/file/{}-{version}.svg", image.number);
-    // The version registered of each file. Not by application: the numbers of the files are
-    // those of the program.
-    let note = Id::unique("ortelia images of files");
-    let former = ctx.data_mut(|data| {
-        let versions = data.get_temp_mut_or_default::<HashMap<u64, u64>>(note);
-        versions.insert(image.number, image.version)
-    });
+    let uri = version_uri(image.number, image.version);
+    let former = file_versions(ctx, |versions| versions.insert(image.number, image.version));
     if former != Some(image.version) {
         if let Some(former) = former {
-            ctx.forget_image(&uri(former));
+            ctx.forget_image(&version_uri(image.number, former));
         }
-        ctx.include_bytes(uri(image.version), image.bytes.clone());
+        ctx.include_bytes(uri.clone(), image.bytes.clone());
     }
-    uri(image.version)
+    uri
+}
+
+/// Forgets the image of the file of number `number`, its textures included; it is registered
+/// again if it is drawn later.
+pub(crate) fn forget_file(ctx: &egui::Context, number: u64) {
+    if let Some(version) = file_versions(ctx, |versions| versions.remove(&number)) {
+        ctx.forget_image(&version_uri(number, version));
+    }
+}
+
+fn version_uri(number: u64, version: u64) -> String {
+    format!("bytes://ortelia/file/{number}-{version}.svg")
+}
+
+/// What `change` does with the version registered of each file. Not by application: the numbers
+/// of the files are those of the program.
+fn file_versions(
+    ctx: &egui::Context,
+    change: impl FnOnce(&mut HashMap<u64, u64>) -> Option<u64>,
+) -> Option<u64> {
+    let note = Id::unique("ortelia images of files");
+    ctx.data_mut(|data| change(data.get_temp_mut_or_default(note)))
 }
 
 /// The URI of the image `image`, registered.

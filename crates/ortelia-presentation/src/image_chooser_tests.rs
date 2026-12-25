@@ -2,6 +2,8 @@
 //! `ui-texts`), with the chooser of icons of the application of design, in the window of design
 //! of a copy of the directory.
 
+mod library;
+
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -26,7 +28,9 @@ use crate::test_support::{
     declared, directory_edited, file_names, form, open_dir, presentation_of, svg, widget_of,
 };
 use crate::tree::tests::{select_row, tree};
-use crate::{AppState, FileMode, FileRequest, ImageChooserIntent as Act, ImageChooserRef, Intent};
+use crate::{
+    AppState, FileMode, FileRequest, ImageChooserIntent as Act, ImageChooserRef, ImageTab, Intent,
+};
 
 const SECTION: &str = "Icône d'objet";
 const DEFAULT: &str = "Icône par défaut";
@@ -208,9 +212,7 @@ fn import(state: &mut AppState, path: Option<PathBuf>) {
 }
 
 fn folder(dir: &Folder) -> Vec<String> {
-    let mut names = file_names(&dir.path().join("icons"));
-    names.sort();
-    names
+    file_names(&dir.path().join("icons"))
 }
 
 // --- Opening ---
@@ -371,6 +373,7 @@ fn application_without_folder() {
         without_icons(dir, Some(json!({ "image": "nom" })));
     });
     open(&mut state, At::Shown, DEFAULT);
+    act(&mut state, Act::ShowTab(ImageTab::Folder));
     assert_eq!(cells(&state), [""; 0]);
     assert_eq!(
         dialog_of(&state).empty_text(),
@@ -743,6 +746,7 @@ fn icons_of_the_directory_made_again() {
     let dir = Folder(dir);
     create_in(design(&mut state), PERSON, "nouvelle-section-icone");
     open(&mut state, At::Shown, DEFAULT);
+    act(&mut state, Act::ShowTab(ImageTab::Folder));
     import(&mut state, Some(dir.path().join("autres/personne.svg")));
     act(&mut state, Act::Choose);
     apply(design(&mut state));

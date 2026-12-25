@@ -2235,6 +2235,14 @@
             "folder": {
               "description": "The folder of the images, `icons` or `images/icons`: its SVG files are shown, and the\nfiles imported are copied there.",
               "type": "string"
+            },
+            "library": {
+              "description": "The library of images that the dialog also offers: `ortelia:icons`, the icons built into\nOrtelia. The one chosen is written in the folder. Without it, the folder alone.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
             }
           },
           "additionalProperties": false,

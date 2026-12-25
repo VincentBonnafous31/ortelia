@@ -22,9 +22,9 @@ use crate::language::is_french;
 /// One file of a catalog: its path, for the messages of the tests and of the panics, and its
 /// text, included in the program at compile time.
 #[derive(Debug, Clone, Copy)]
-struct CatalogFile {
-    path: &'static str,
-    text: &'static str,
+pub(crate) struct CatalogFile {
+    pub(crate) path: &'static str,
+    pub(crate) text: &'static str,
 }
 
 // `include_str!` takes a literal path only: one line per file. The files are split by the
@@ -243,12 +243,32 @@ pub enum Message<'a> {
     ImageImport,
     ImageEdit,
     ImageNone,
+    /// The two tabs of that dialog, for a chooser with a library of icons.
+    ImageTabFolder,
+    ImageTabLibrary,
+    /// The settings of the library: the theme, the colour and its field, the background.
+    ImageTheme,
+    ImageAllThemes,
+    ImageColor,
+    ImageColorInvalid,
+    ImageBackground,
+    ImageBackgroundNone,
+    ImageBackgroundSquare,
+    ImageBackgroundDisc,
+    /// The text without icon, and the origin of the icons.
+    ImageNoIcon,
+    ImageCredits,
     SvgFiles,
     ImageImportFailed {
         file: &'a str,
         error: &'a str,
     },
     ImageOpenFailed {
+        file: &'a str,
+        error: &'a str,
+    },
+    /// An image of the library could not be written in the folder.
+    ImageWriteFailed {
         file: &'a str,
         error: &'a str,
     },
@@ -438,9 +458,22 @@ impl Message<'_> {
             Message::ImageImport => "image-import",
             Message::ImageEdit => "image-edit",
             Message::ImageNone => "image-none",
+            Message::ImageTabFolder => "image-tab-folder",
+            Message::ImageTabLibrary => "image-tab-library",
+            Message::ImageTheme => "image-theme",
+            Message::ImageAllThemes => "image-all-themes",
+            Message::ImageColor => "image-color",
+            Message::ImageColorInvalid => "image-color-invalid",
+            Message::ImageBackground => "image-background",
+            Message::ImageBackgroundNone => "image-background-none",
+            Message::ImageBackgroundSquare => "image-background-square",
+            Message::ImageBackgroundDisc => "image-background-disc",
+            Message::ImageNoIcon => "image-no-icon",
+            Message::ImageCredits => "image-credits",
             Message::SvgFiles => "filter-svg-files",
             Message::ImageImportFailed { .. } => "image-import-failed",
             Message::ImageOpenFailed { .. } => "image-open-failed",
+            Message::ImageWriteFailed { .. } => "image-write-failed",
             Message::SyncLabelsAction => "action-sync-labels",
             Message::SyncLabels => "dialog-sync-labels",
             Message::SyncApply => "sync-labels-apply",
@@ -569,7 +602,8 @@ impl Message<'_> {
                 args.set("title", title);
             }
             Message::ImageImportFailed { file, error }
-            | Message::ImageOpenFailed { file, error } => {
+            | Message::ImageOpenFailed { file, error }
+            | Message::ImageWriteFailed { file, error } => {
                 args.set("file", file);
                 args.set("error", error);
             }
@@ -630,6 +664,18 @@ impl Message<'_> {
             | Message::ImageImport
             | Message::ImageEdit
             | Message::ImageNone
+            | Message::ImageTabFolder
+            | Message::ImageTabLibrary
+            | Message::ImageTheme
+            | Message::ImageAllThemes
+            | Message::ImageColor
+            | Message::ImageColorInvalid
+            | Message::ImageBackground
+            | Message::ImageBackgroundNone
+            | Message::ImageBackgroundSquare
+            | Message::ImageBackgroundDisc
+            | Message::ImageNoIcon
+            | Message::ImageCredits
             | Message::SvgFiles
             | Message::SyncLabelsAction
             | Message::SyncLabels
@@ -810,7 +856,7 @@ fn joined(items: &[String]) -> String {
 
 /// The bundle of one language, made of all its files. A file that does not parse, or a message
 /// in two files, is a programming error, which the tests catch.
-fn bundle(lang: &str, files: &[CatalogFile]) -> FluentBundle<FluentResource> {
+pub(crate) fn bundle(lang: &str, files: &[CatalogFile]) -> FluentBundle<FluentResource> {
     let lang: LanguageIdentifier = lang.parse().expect("a language identifier");
     let mut bundle = FluentBundle::new(vec![lang]);
     // Without the marks U+2068 and U+2069 around each parameter: the fonts of the interface do
@@ -827,4 +873,4 @@ fn bundle(lang: &str, files: &[CatalogFile]) -> FluentBundle<FluentResource> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

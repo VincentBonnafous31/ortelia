@@ -733,9 +733,9 @@ mod tests {
         );
         assert_eq!(chooser["additionalProperties"], false);
         assert_eq!(image["properties"]["_type_"]["const"], "ImageChooser");
-        let all = ["_type_", "id", "target", "class", "file", "folder"];
-        assert_eq!(keys(image), all);
-        assert_eq!(image["required"], serde_json::json!(all));
+        let required = ["_type_", "id", "target", "class", "file", "folder"];
+        assert_eq!(keys(image), [&required[..], &["library"]].concat());
+        assert_eq!(image["required"], serde_json::json!(required));
         assert_eq!(image["additionalProperties"], false);
         let properties = &chooser["properties"];
         assert_eq!(

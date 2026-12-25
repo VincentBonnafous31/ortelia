@@ -1,0 +1,18 @@
+Icons of the library ortelia:icons
+
+Each icon names its origin in library.json, and in a comment of the SVG files
+that Ortelia writes. The drawings of other projects were modified for Ortelia:
+the path is the same; its size, its colour and its background are not.
+
+Fluent UI System Icons
+https://github.com/microsoft/fluentui-system-icons
+Copyright (c) 2020 Microsoft Corporation, under the MIT License.
+
+Material Design Icons
+https://github.com/Templarian/MaterialDesign
+By Pictogrammers and its contributors, Google among them, under the Apache
+License 2.0.
+
+Ortelia
+Copyright (c) 2026 Ortelia contributors, under the licences of Ortelia: the MIT
+License or the Apache License 2.0.

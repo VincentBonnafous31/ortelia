@@ -154,7 +154,7 @@ Le schéma des fichiers de modèle SHALL décrire la clé facultative `ordered` 
 ### Requirement: Jeux de présentations et sélecteurs dans le schéma
 Le schéma de `app.json` SHALL décrire :
 - la clé facultative `presentationSets`, liste de jeux (`name`, `extends` facultatif, `presentations`) ;
-- la clé facultative `choosers`, liste de sélecteurs polymorphes par `_type_` : `TreeChooser` (`id`, `presentations` et `source` facultatifs, `origins`, liste facultative d'objets de clés `class` et `path`, cette dernière facultative, `selectable`, `result` parmi `Path`, `DataPath` et `Objects`) et `ImageChooser` (`id`, `target`, `class`, `file` et `folder`, toutes obligatoires) ;
+- la clé facultative `choosers`, liste de sélecteurs polymorphes par `_type_` : `TreeChooser` (`id`, `presentations` et `source` facultatifs, `origins`, liste facultative d'objets de clés `class` et `path`, cette dernière facultative, `selectable`, `result` parmi `Path`, `DataPath` et `Objects`) et `ImageChooser` (`id`, `target`, `class`, `file` et `folder` obligatoires, `library` facultative) ;
 - la clé facultative `chooser` d'un descripteur de propriété ;
 - la clé facultative `presentations` des widgets `Tree`, `Table` et `Form`.
 
@@ -164,7 +164,7 @@ Le schéma de `app.json` SHALL décrire :
 
 #### Scenario: Sélecteur d'images dans le schéma
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** la définition d'un `ImageChooser` a les clés obligatoires `_type_`, `id`, `target`, `class`, `file` et `folder`, et aucune autre
+- **THEN** la définition d'un `ImageChooser` a les clés obligatoires `_type_`, `id`, `target`, `class`, `file` et `folder`, et la seule clé facultative `library`
 
 ### Requirement: Enfant d'arbre dans le schéma
 Le schéma de `app.json` SHALL décrire un enfant d'arbre par la clé obligatoire `path` et les clés facultatives `inline`, un booléen, et `when`, une condition, et MUST NOT décrire de clé `reference` pour lui.

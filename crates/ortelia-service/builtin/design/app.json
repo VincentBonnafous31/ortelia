@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.34",
+  "formatVersion": "0.35",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -1067,6 +1067,9 @@
       { "_type_": "ElementLabel", "element": "ImageChooser.folder", "texts": [
           { "lang": "fr", "text": "Dossier" },
           { "lang": "en", "text": "Folder" } ] },
+      { "_type_": "ElementLabel", "element": "ImageChooser.library", "texts": [
+          { "lang": "fr", "text": "Bibliothèque" },
+          { "lang": "en", "text": "Library" } ] },
       { "_type_": "ElementLabel", "element": "Creator", "texts": [
           { "lang": "fr", "text": "Créateur" },
           { "lang": "en", "text": "Creator" } ] },
@@ -2199,7 +2202,8 @@
           { "_type_": "Field", "path": "target" },
           { "_type_": "Field", "path": "class" },
           { "_type_": "Field", "path": "file" },
-          { "_type_": "Field", "path": "folder" }
+          { "_type_": "Field", "path": "folder" },
+          { "_type_": "Field", "path": "library" }
         ]
       }
     },
@@ -2544,7 +2548,7 @@
       ],
       "result": "DataPath" },
     { "_type_": "ImageChooser", "id": "icone", "target": "/application/icons", "class": "Icon",
-      "file": "file", "folder": "icons" }
+      "file": "file", "folder": "icons", "library": "ortelia:icons" }
   ],
 
   "creators": [

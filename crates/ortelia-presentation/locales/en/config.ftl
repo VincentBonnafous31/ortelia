@@ -69,6 +69,7 @@ config-unknown-feature-chooser = presentation of `{ $class }`: `features` cites 
 config-feature-chooser-mismatch = presentation of `{ $class }`: the answer of the chooser `{ $chooser }` does not fit `{ $path }`
 config-image-attribute = chooser `{ $chooser }`: `{ $file }` is not an attribute of type text of `{ $class }`, other than its identifier
 config-image-folder = chooser `{ $chooser }`: the folder `{ $folder }` is not a relative path without `..`, whose parts are joined by `/`
+config-unknown-image-library = chooser `{ $chooser }`: the library of images `{ $library }` does not exist, expected `{ $expected }`
 config-duplicate-creator = two creators have the identifier `{ $creator }`
 config-unknown-creator-set = creator `{ $creator }`: `{ $set }` is not a declared set of presentations
 config-list-declaration = { $kind ->

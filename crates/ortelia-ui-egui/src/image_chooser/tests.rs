@@ -3,6 +3,8 @@
 //! into intents, for the photo of a person of the directory; then, in the window of design, the
 //! file asked to the system and the image opened in another program, both replaced by scripts.
 
+mod library;
+
 use std::io;
 
 use egui::accesskit::Toggled;
@@ -17,7 +19,7 @@ use crate::design_tests::{design_window, select_in_design};
 use crate::file_dialog::{FileChooser, ScriptedChooser};
 use crate::file_opener::{FileOpener, ScriptedOpener};
 use crate::tests::{
-    Recorder, WINDOW, directory_copy, lock_app_tests, recorder_of, show, take_intents,
+    Recorder, WINDOW, directory_copy, lock_app_tests, recorder_of, scroll, show, take_intents,
 };
 use crate::{OrteliaApp, default_chooser, default_opener};
 
@@ -39,9 +41,8 @@ fn named<'j>(list: &'j mut Json, key: &str, name: &str) -> &'j mut Json {
     items.find(|item| item[key] == name).expect("an item")
 }
 
-/// A directory whose persons have a photo, chosen among the images of its folder `icons`, the
-/// person `Dupont` shown, without photo, and the dialog open.
-fn photo_dialog() -> (TempDir, AppState) {
+/// A directory whose persons have a photo, chosen among the images of its folder `icons`.
+fn photo_directory() -> TempDir {
     let dir = directory_copy();
     edited(&dir, "annuaire.model.json", |model| {
         let person = named(&mut model["packages"][0]["classes"], "name", "Personne");
@@ -56,6 +57,12 @@ fn photo_dialog() -> (TempDir, AppState) {
         person["features"] = json!([ { "path": "photo", "chooser": "photo" } ]);
         person["form"] = json!({ "elements": [ { "_type_": "Field", "path": "photo" } ] });
     });
+    dir
+}
+
+/// This directory, the person `Dupont` shown, without photo, and the dialog open.
+fn photo_dialog() -> (TempDir, AppState) {
+    let dir = photo_directory();
     let state = dialog_open(&dir);
     (dir, state)
 }
@@ -304,7 +311,13 @@ fn opened(
     let mut harness = builder.build_eframe(|_cc| OrteliaApp::with_system(state, chooser, opener));
     harness.run();
     crate::design_tests::show_default_icon(&mut harness);
-    let form = design_window(&harness).get_by_role(Role::Form);
+    open_dialog(&mut harness);
+    harness
+}
+
+/// Opens the dialog of the icon by default, by its button.
+fn open_dialog(harness: &mut Harness<'static, OrteliaApp>) {
+    let form = design_window(harness).get_by_role(Role::Form);
     let list = form.get_by_role_and_label(Role::ComboBox, "Icône par défaut");
     let line = list.rect().y_range();
     let mut buttons = form.query_all_by_label(OPEN);
@@ -312,7 +325,21 @@ fn opened(
     button.expect("a button").click();
     drop(buttons);
     harness.run();
-    harness
+}
+
+/// The number of textures of images of files loaded, `width` wide.
+fn textures<S>(harness: &Harness<'_, S>, width: usize) -> usize {
+    let manager = harness.ctx.tex_manager();
+    let manager = manager.read();
+    let of_files = |name: &str| name.starts_with("bytes://ortelia/file/");
+    (manager.allocated())
+        .filter(|(_, meta)| of_files(&meta.name) && meta.size[0] == width)
+        .count()
+}
+
+/// Those of the cells of the dialog.
+fn large(harness: &Harness<'_, OrteliaApp>) -> usize {
+    textures(harness, 32)
 }
 
 /// Scenario « Cases de la boîte »: an image and a name per icon, that of the field selected.
@@ -323,14 +350,8 @@ fn icons_of_the_configuration() {
     let selected = |name: &str| (name.to_owned(), name == "personne");
     assert_eq!(cells(&harness), ["annuaire", "personne"].map(selected));
     assert!(enabled(&harness, EDIT) && enabled(&harness, "Choisir"));
-    let manager = harness.ctx.tex_manager();
-    let manager = manager.read();
     // At 32 points in the dialog; the tree draws them at 16.
-    let of_files = |name: &str| name.starts_with("bytes://ortelia/file/");
-    let drawn = (manager.allocated())
-        .filter(|(_, meta)| of_files(&meta.name) && meta.size == [32, 32])
-        .count();
-    assert_eq!(drawn, 2);
+    assert_eq!(large(&harness), 2);
 }
 
 /// The file is asked once to the system by the window of design, and its answer selects the
