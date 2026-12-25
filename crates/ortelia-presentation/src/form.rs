@@ -30,7 +30,7 @@ use jiff::tz::Offset;
 use ortelia_config::Align;
 use ortelia_config::{
     CheckedApp, CheckedCell, CheckedElement, CheckedField, CheckedGrid, CheckedWidget, ChooserId,
-    ChooserSource, Labels, SetId, Shown, deduced_form,
+    ChooserSource, CreatorId, Labels, SetId, Shown, deduced_form,
 };
 use ortelia_model::condition::{CheckedCondition, Evaluator, resolve_attribute};
 use ortelia_model::document::{Document, OwnedValue, same_value};
@@ -54,12 +54,16 @@ use crate::texts::{Catalog, Message, TextLanguage};
 use crate::validation::{self, ValidationState};
 
 mod content;
+mod creation;
 mod table;
 mod typing;
 use content::owned_intent;
 pub use content::{
     AddLine, ContentCell, ContentId, ContentLine, Owner, RowField, RowForm, RowLine, Slot,
 };
+pub(crate) use creation::CreatorEntry;
+pub use creation::{CreationField, CreatorButton};
+pub(crate) use table::next_number;
 pub use table::{AddButton, RevealedRow, TableButtons, TableCell, TableColumn};
 pub(crate) use typing::{TypingContext, TypingTexts};
 
@@ -72,6 +76,8 @@ pub struct FormView {
     class: Option<ClassId>,
     /// The set of presentations of its forms, descriptions, banner and lists.
     set: SetId,
+    /// For the form of a creation dialog, what it creates.
+    created: Option<creation::Created>,
     forms: Forms,
     object: Option<ObjectId>,
     /// The values of the working copy that differ from the object: one per attribute changed,
@@ -386,8 +392,9 @@ pub enum FormIntent {
         attr: AttrId,
         value: OwnedValue,
     },
-    /// The choice dialog of the field of `attr` gave a value: written as by `Set`, even in a
-    /// field that cannot be typed in (`editable: false`), whose description cites a chooser.
+    /// The choice or creation dialog of the field of `attr` gave a value: written as by `Set`,
+    /// even in a field that cannot be typed in (`editable: false`), whose description cites a
+    /// chooser or a creator.
     Chosen {
         attr: AttrId,
         value: OwnedValue,
@@ -650,6 +657,8 @@ pub struct LinkCell {
     list: bool,
     /// The chooser cited by the description of the reference: a button follows the list.
     chooser: Option<FieldChooser>,
+    /// The creator cited by the description of the reference: another button follows.
+    creator: Option<CreatorId>,
 }
 
 impl LinkCell {
@@ -661,6 +670,11 @@ impl LinkCell {
     /// `true` if a button follows the list, which opens a choice dialog.
     pub fn has_chooser(&self) -> bool {
         self.chooser.is_some()
+    }
+
+    /// `true` if a button follows the list, which opens a creation dialog.
+    pub fn has_creator(&self) -> bool {
+        self.creator.is_some()
     }
 
     /// `true` if the reference is chosen in a list (`ComboBox`), `false` if it is shown as a
@@ -709,6 +723,8 @@ pub struct FieldCell {
     editable: bool,
     /// The chooser cited by the description of the attribute: a button follows the widget.
     chooser: Option<FieldChooser>,
+    /// The creator cited by the description of the attribute: another button follows.
+    creator: Option<CreatorId>,
     /// For a field of a condition of the metamodel typed by its path: how its value is kept in
     /// its attribute (see `typing`); `None` for a field of the class.
     typed: Option<typing::Typed>,
@@ -722,6 +738,11 @@ impl FieldCell {
     /// `true` if a button follows the widget, which opens a choice dialog.
     pub fn has_chooser(&self) -> bool {
         self.chooser.is_some()
+    }
+
+    /// `true` if a button follows the widget, which opens a creation dialog.
+    pub fn has_creator(&self) -> bool {
+        self.creator.is_some()
     }
 
     /// `true` for a field whose text is read when it loses the focus: a number, a date, a
@@ -777,10 +798,26 @@ impl FormView {
         model: &Model,
         lookup: &mut LabelLookup<'_>,
     ) -> FormView {
+        FormView::build(app, id, class, banner, set, None, model, lookup)
+    }
+
+    /// [`FormView::new`], or the form of a creation dialog, which creates `created`.
+    #[allow(clippy::too_many_arguments)]
+    fn build(
+        app: &CheckedApp,
+        id: &str,
+        class: Option<ClassId>,
+        banner: bool,
+        set: SetId,
+        created: Option<creation::Created>,
+        model: &Model,
+        lookup: &mut LabelLookup<'_>,
+    ) -> FormView {
         let mut view = FormView {
             id: id.to_owned(),
             class,
             set,
+            created,
             forms: Forms::PerClass(Vec::new()),
             object: None,
             edits: Vec::new(),
@@ -931,6 +968,9 @@ impl FormView {
     /// Builds the forms in the language of `lookup`.
     fn build_forms(&mut self, app: &CheckedApp, model: &Model, lookup: &mut LabelLookup<'_>) {
         self.forms = match self.class {
+            Some(class) if let Some(created) = self.created => {
+                Forms::Declared(class, FormView::creation_grid(created))
+            }
             Some(class) => Forms::Declared(class, form_of(app, model, self.set, class, lookup)),
             // A form per concrete class: an object always has a concrete class. A few dozens
             // in a real model.
@@ -952,7 +992,11 @@ impl FormView {
                 }
             }
         }
-        (self.rows, self.classes) = content::row_forms(app, model, self.set, refs, lookup);
+        (self.rows, self.classes) =
+            content::row_forms(app, model, self.set, refs, self.created, lookup);
+        if self.created.is_some() {
+            self.remove_dialog_buttons();
+        }
     }
 
     /// Applies an event received from another widget: its object if it has only one, and
@@ -1092,7 +1136,7 @@ impl FormView {
         // A disabled widget emits nothing, but the presentation does not rely on the interface:
         // an intent that would change a read-only field (or any field of an object in read-only
         // mode), or a field the form does not show, or open its calendar, is ignored. The answer
-        // of a choice dialog only needs a field that cites a chooser.
+        // of a dialog only needs a field that cites a chooser or a creator.
         let target = match &intent {
             FormIntent::Type { attr, .. }
             | FormIntent::Commit { attr }
@@ -1110,7 +1154,7 @@ impl FormView {
                 .is_none_or(|field| {
                     read_only
                         || if chosen {
-                            field.chooser.is_none()
+                            field.chooser.is_none() && field.creator.is_none()
                         } else {
                             !field.editable
                         }
@@ -1832,6 +1876,7 @@ impl FormView {
             validation: None,
             owner: Owner::Shown,
             row: None,
+            creators: &[],
         }
     }
 
@@ -2094,6 +2139,7 @@ impl Builder<'_, '_> {
             },
             editable: feature.is_none_or(|f| f.editable),
             chooser: feature.and_then(|f| self.chooser(f.chooser)),
+            creator: feature.and_then(|f| f.creator),
             typed: None,
         }
     }
@@ -2111,6 +2157,7 @@ impl Builder<'_, '_> {
             label_cell,
             list: field.widget == CheckedWidget::ComboBox,
             chooser: feature.and_then(|f| self.chooser(f.chooser)),
+            creator: feature.and_then(|f| f.creator),
         }
     }
 
@@ -2171,6 +2218,9 @@ pub struct FormRef<'a> {
     owner: Owner,
     /// The row form of the object of the row; `None` for the object shown.
     row: Option<&'a RowForm>,
+    /// The creators of the application, for the buttons of creation; empty for a form read for
+    /// an intent that opens none.
+    creators: &'a [CreatorEntry],
 }
 
 impl<'a> FormRef<'a> {
@@ -2314,6 +2364,17 @@ impl<'a> FormRef<'a> {
             problems: Cow::Owned(self.object_problems()),
             store: self.store,
             rows: self.row_problems(),
+            texts: self.texts,
+            validation: self.validation,
+        }
+    }
+
+    /// No problem: for a creation dialog in which nothing was typed yet.
+    pub(crate) fn no_problem_set(&self) -> FormProblemSet<'a> {
+        FormProblemSet {
+            problems: Cow::Borrowed(&[]),
+            store: self.store,
+            rows: Vec::new(),
             texts: self.texts,
             validation: self.validation,
         }

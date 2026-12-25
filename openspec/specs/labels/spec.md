@@ -18,7 +18,7 @@ Donner aux éléments affichés d'une application (classes, attributs, littérau
 - **THEN** la lecture échoue avec une erreur qui cite `Label`
 
 #### Scenario: Ancienne forme
-- **WHEN** `labels` est une liste de libellés, comme au format 0.30, et que `formatVersion` vaut `0.31`
+- **WHEN** `labels` est une liste de libellés, comme au format 0.30, et que `formatVersion` vaut `0.32`
 - **THEN** la lecture échoue avec une erreur qui donne la ligne de `labels`
 
 ### Requirement: Langue courante
@@ -211,7 +211,7 @@ L'`element` d'un `ElementLabel` SHALL désigner une classe (`Personne`), un attr
 - **THEN** le libellé du champ `superClass` d'une classe est celui de l'élément `Class.superClass`, et celui du champ de contenu `condition` d'une contrainte celui de `Constraint.condition`
 
 ### Requirement: Texte désigné par une clé
-La `key` d'un `TextLabel` SHALL désigner son texte partout où `app.json` ou un modèle cite un texte : titre de la fenêtre, libellé d'une action, d'un menu, d'une source ou d'un champ, titre d'un groupe, texte fixe, gabarit d'un libellé, texte d'une valeur décrite, message d'une contrainte. Une clé citée SHALL NOT désigner un élément du modèle.
+La `key` d'un `TextLabel` SHALL désigner son texte partout où `app.json` ou un modèle cite un texte : titre de la fenêtre, libellé d'une action, d'un menu, d'une source, d'un champ ou d'un créateur, titre d'un groupe, texte fixe, gabarit d'un libellé, texte d'une valeur décrite, message d'une contrainte. Une clé citée SHALL NOT désigner un élément du modèle.
 
 #### Scenario: Titre d'un groupe de formulaire
 - **WHEN** le texte français de clé `personne-identite` est `Identité`, cité comme titre d'un groupe du formulaire de `Personne`
@@ -284,3 +284,10 @@ Au lancement, un `TextLabel` que ni `app.json` ni une contrainte du modèle ne c
 #### Scenario: Texte cité par un jeu de présentations
 - **WHEN** une clé n'est citée que par le gabarit d'une présentation d'un jeu nommé
 - **THEN** son texte ne produit aucun avertissement
+
+### Requirement: Libellé manquant d'un créateur
+Au lancement, le `label` de chaque créateur SHALL produire un avertissement de libellé manquant s'il n'a pas de texte dans la langue courante, avec les mêmes règles que les autres libellés manquants.
+
+#### Scenario: Titre manquant
+- **WHEN** dans une copie de l'annuaire, un créateur a pour `label` la clé `nouvelle-personne`, sans texte
+- **THEN** l'application s'ouvre, avec un avertissement qui cite `nouvelle-personne`, et le nom du bouton est `#nouvelle-personne#`

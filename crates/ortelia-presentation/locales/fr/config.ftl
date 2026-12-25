@@ -6,6 +6,7 @@ config-no-model = { $kind ->
     [source] la source
     [presentation] la présentation de
     [chooser] le sélecteur
+    [creator] le créateur
     [action] l'action
    *[view] la vue
 } `{ $name }` a besoin d'un modèle, et l'application n'en déclare pas (`model`)
@@ -13,6 +14,7 @@ config-no-root = { $kind ->
     [source] la source
     [presentation] la présentation de
     [chooser] le sélecteur
+    [creator] le créateur
     [action] l'action
    *[view] la vue
 } `{ $name }` a besoin d'une racine, et l'application n'en déclare pas la classe (`model.root`)
@@ -65,6 +67,17 @@ config-unknown-selectable-class = sélecteur `{ $chooser }` : `selectable` nomme
 config-chooser-condition = sélecteur `{ $chooser }`, classe `{ $class }` : condition `{ $location }` : { $detail }
 config-unknown-feature-chooser = présentation de `{ $class }` : `features` cite pour `{ $path }` le sélecteur `{ $chooser }`, qui n'est pas déclaré
 config-feature-chooser-mismatch = présentation de `{ $class }` : la réponse du sélecteur `{ $chooser }` ne convient pas à `{ $path }`
+config-duplicate-creator = deux créateurs ont l'identifiant `{ $creator }`
+config-unknown-creator-set = créateur `{ $creator }` : `{ $set }` n'est pas un jeu de présentations déclaré
+config-invalid-creator-target = créateur `{ $creator }` : la cible `{ $target }` n'est pas un chemin `/r1/…/rn` dont seule la dernière référence est une liste
+config-unknown-creator-segment = créateur `{ $creator }` : la cible nomme `{ $segment }`, qui n'est pas une référence de `{ $class }`
+config-unknown-creator-class = créateur `{ $creator }` : aucune classe `{ $class }` dans le modèle
+config-creator-class-not-in-list = créateur `{ $creator }` : la liste `{ $target }` n'accepte pas la classe `{ $class }`
+config-abstract-creator-class = créateur `{ $creator }` : la classe `{ $class }` est abstraite
+config-creator-class-without-identifier = créateur `{ $creator }` : la classe `{ $class }` n'a pas d'identifiant, rien ne pourrait désigner ses objets
+config-creator-row-content = créateur `{ $creator }` : le formulaire de sa classe montre le contenu `{ $content }` en lignes ou en table ; la boîte de création ne montre un contenu qu'en colonnes
+config-unknown-feature-creator = présentation de `{ $class }` : `features` cite pour `{ $path }` le créateur `{ $creator }`, qui n'est pas déclaré
+config-feature-creator-mismatch = présentation de `{ $class }` : `{ $path }` ne peut pas désigner les objets du créateur `{ $creator }`
 config-no-column = présentation de `{ $class }` : la table n'a aucune colonne
 config-unknown-column = présentation de `{ $class }` : la colonne `{ $path }` n'est pas un attribut de `{ $class }`
 config-duplicate-column = présentation de `{ $class }` : la colonne `{ $path }` apparaît deux fois
@@ -89,7 +102,7 @@ config-empty-icon-section = présentation de `{ $class }` : la section `icon` n'
 config-unknown-tree-child = présentation de `{ $class }` : dans l'enfant `{ $path }` de l'arbre, `{ $segment }` n'est pas une référence de `{ $owner }`
 config-tree-child-list = présentation de `{ $class }` : dans l'enfant `{ $path }` de l'arbre, la référence `{ $segment }` est une liste : seul le dernier maillon peut en être une
 config-not-containment = la référence `{ $reference }` de `{ $class }` ne contient pas ses objets : elle ne peut pas être une branche de l'arbre des objets
-config-feature-reference = présentation de `{ $class }` : `features` décrit la référence `{ $path }`, que seul un `chooser` peut décrire
+config-feature-reference = présentation de `{ $class }` : `features` décrit la référence `{ $path }`, que seuls un `chooser` et un `creator` peuvent décrire
 config-duplicate-tree-child = présentation de `{ $class }` : l'enfant `{ $path }` de l'arbre apparaît deux fois
 config-window-tree-child = vue `{ $view }` : dans un arbre de la fenêtre, l'enfant `{ $path }` de `{ $class }` doit être une seule référence de contenance, sans `inline` ni `when`
 config-unknown-sort-column = présentation de `{ $class }` : le tri nomme `{ $path }`, qui n'est pas une colonne de la table

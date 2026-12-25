@@ -237,6 +237,7 @@ pub enum Message<'a> {
     ChooserChoose,
     ChooserCancel,
     ChooserOpen,
+    CreatorCreate,
     /// The names, for the accessibility, of the buttons of the calendar.
     Calendar,
     PreviousMonth,
@@ -401,6 +402,7 @@ impl Message<'_> {
             Message::ChooserChoose => "chooser-choose",
             Message::ChooserCancel => "chooser-cancel",
             Message::ChooserOpen => "chooser-open",
+            Message::CreatorCreate => "creator-create",
             Message::Calendar => "calendar-open",
             Message::PreviousMonth => "calendar-previous-month",
             Message::NextMonth => "calendar-next-month",
@@ -569,6 +571,7 @@ impl Message<'_> {
             | Message::ChooserChoose
             | Message::ChooserCancel
             | Message::ChooserOpen
+            | Message::CreatorCreate
             | Message::Calendar
             | Message::PreviousMonth
             | Message::NextMonth

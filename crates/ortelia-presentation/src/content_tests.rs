@@ -148,7 +148,7 @@ pub(crate) fn run(state: &mut AppState, intent: Intent) {
     state.prepare();
 }
 
-fn revision(state: &AppState) -> u64 {
+pub(crate) fn revision(state: &AppState) -> u64 {
     state
         .app
         .as_ref()
@@ -400,7 +400,7 @@ const FIXED: &str = r#"[ { "name": "f", "members": [ { "name": "a" }, { "name": 
 /// The application: the tree `arbre` from the root, and the form `proprietes` of `Group`, whose
 /// declared form shows the content field `field`.
 fn groups_app(field: &str) -> TempDir {
-    let app = json!({ "formatVersion": "0.31", "id": "t", "name": "T", "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.32", "id": "t", "name": "T", "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [
             { "_type_": "File", "id": "groups", "format": "json", "file": "groups.json",
@@ -840,7 +840,7 @@ fn rows_not_moved_under_a_filter() {
 /// fields `code` and `title` have the same label key.
 #[test]
 fn columns_of_two_classes() {
-    let app = json!({ "formatVersion": "0.31", "id": "t", "name": "T",
+    let app = json!({ "formatVersion": "0.32", "id": "t", "name": "T",
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "TextLabel", "key": "nom",
               "texts": [ { "lang": "fr", "text": "Nom" } ] } ] },

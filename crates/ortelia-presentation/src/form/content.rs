@@ -25,6 +25,7 @@ use ortelia_model::metamodel::{AttrId, ClassId, Model, RefId};
 use ortelia_model::store::{LinkRef, ObjectId, Store};
 use ortelia_model::validation::{Edits, Feature, validate_object};
 
+use super::creation::Created;
 use super::table::ColumnsContent;
 use super::{
     Builder, CalendarState, FormCell, FormGrid, FormIntent, FormLayout, FormView, deduced_form,
@@ -115,6 +116,18 @@ pub(super) struct TableHead {
 }
 
 impl ContentCell {
+    /// The table of `reference` alone, for the form of a creation dialog.
+    pub(super) fn table(reference: RefId) -> ContentCell {
+        let head = TableHead {
+            label: String::new(),
+            filter: false,
+        };
+        ContentCell {
+            reference,
+            table: Some(head),
+        }
+    }
+
     /// The containment reference shown.
     pub fn reference(&self) -> RefId {
         self.reference
@@ -171,6 +184,19 @@ impl RowForm {
     fn push_content(&mut self, content: RowContent) {
         self.order.push(RowPart::Content(self.contents.len()));
         self.contents.push(content);
+    }
+
+    /// Removes the buttons that open a dialog after its fields.
+    pub(super) fn remove_buttons(&mut self) {
+        let columns = self.contents.iter_mut().filter_map(|c| c.columns.as_mut());
+        let cells = columns.flat_map(|c| &mut c.form.fields);
+        for field in self.fields.iter_mut().chain(cells) {
+            match &mut field.cell {
+                FormCell::Widget(field) => (field.chooser, field.creator) = (None, None),
+                FormCell::Link(link) => (link.chooser, link.creator) = (None, None),
+                _ => {}
+            }
+        }
     }
 
     /// The references that its content fields show.
@@ -303,12 +329,14 @@ pub(super) fn references_of(grid: &FormGrid, tables: bool, refs: &mut Vec<RefId>
 }
 
 /// The row forms of the classes that can appear in the contents of `refs`, nested contents
-/// included, and the classes each of these references accepts.
+/// included, and the classes each of these references accepts; for that of `created`, the class
+/// created only.
 pub(super) fn row_forms(
     app: &CheckedApp,
     model: &Model,
     set: SetId,
     mut refs: Vec<RefId>,
+    created: Option<Created>,
     lookup: &mut LabelLookup<'_>,
 ) -> (Vec<(ClassId, RowForm)>, ClassChoices) {
     let mut forms: Vec<(ClassId, RowForm)> = Vec::new();
@@ -318,7 +346,10 @@ pub(super) fn row_forms(
     while let Some(&reference) = refs.get(next) {
         next += 1;
         let target = model.reference(reference).target();
-        let classes: Vec<ClassId> = model.concrete_classes_of(target).map(|c| c.id()).collect();
+        let classes: Vec<ClassId> = match created {
+            Some(created) if created.list == reference => vec![created.class],
+            _ => model.concrete_classes_of(target).map(|c| c.id()).collect(),
+        };
         choices.push((
             reference,
             classes.iter().map(|&c| (c, lookup.class(c))).collect(),

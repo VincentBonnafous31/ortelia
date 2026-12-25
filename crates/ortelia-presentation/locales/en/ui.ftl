@@ -31,6 +31,7 @@ content-move-down = Move down
 chooser-choose = Choose
 chooser-cancel = Cancel
 chooser-open = Choose…
+creator-create = Create
 dialog-unapplied-changes = Unapplied changes
 dialog-unapplied-changes-text = The changes in the form have not been applied.
 dialog-content-changed = Content changed elsewhere

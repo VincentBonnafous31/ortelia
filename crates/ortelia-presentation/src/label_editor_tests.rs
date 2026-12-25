@@ -185,7 +185,7 @@ pub(crate) fn add_label(state: &mut AppState, class: &str) -> RowLine {
 }
 
 /// Gives the code `code` to the language of the row `index`, without applying.
-fn type_code(state: &mut AppState, index: usize, code: &str) {
+pub(crate) fn type_code(state: &mut AppState, index: usize, code: &str) {
     let intents = {
         let (cell, rows) = content_rows(state, "languages");
         let form = form(state, FORM);

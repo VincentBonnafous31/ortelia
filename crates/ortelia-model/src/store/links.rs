@@ -76,6 +76,12 @@ impl Designations {
         Some(index.written(&name.segments, obj, name.min_segments))
     }
 
+    /// `true` if an object that a reference of target class `class` may designate has the full
+    /// name `full_name`.
+    fn has_full_name(&self, class: ClassId, full_name: &str) -> bool {
+        (self.by_class.get(&class)).is_some_and(|index| index.has_full_name(full_name))
+    }
+
     /// The full name of `obj`, if it is indexed.
     pub fn full_name(&self, obj: ObjectId) -> Option<String> {
         self.names.get(&obj).map(|name| join(&name.segments))
@@ -267,6 +273,23 @@ impl Store {
             }
         });
         duplicates
+    }
+
+    /// `true` if an object of class `class` and of identifier `identifier`, created in
+    /// `container`, would have the full name of another object that a same non-containment
+    /// reference may designate: the rule of [`Store::duplicate_identifiers`], before the object
+    /// is in the store.
+    pub fn is_name_taken(&self, container: ObjectId, class: ClassId, identifier: &str) -> bool {
+        if !self.model.is_designable(class) {
+            return false;
+        }
+        let mut segments = self.container_segments(container);
+        segments.push(identifier);
+        let full_name = join(&segments);
+        let designations = self.designations();
+        (self.link_targets().into_iter())
+            .filter(|&target| self.model.is_subclass_of(class, target))
+            .any(|target| designations.has_full_name(target, &full_name))
     }
 
     /// The target classes of the non-containment references of the model, each once.
@@ -619,16 +642,26 @@ impl Store {
     /// containers that have one, not empty, from the farthest to the nearest, then its own.
     /// `None` for an object without identifier.
     pub fn name_segments(&self, obj: ObjectId) -> Option<Vec<&str>> {
-        let mut segments = vec![self.identifier_of(obj)?];
-        let mut current = obj;
-        while let Some((container, _)) = self.container(current) {
-            if let Some(identifier) = self.identifier_of(container).filter(|id| !id.is_empty()) {
-                segments.push(identifier);
-            }
-            current = container;
-        }
-        segments.reverse();
+        let identifier = self.identifier_of(obj)?;
+        let mut segments = match self.container(obj) {
+            Some((container, _)) => self.container_segments(container),
+            None => Vec::new(),
+        };
+        segments.push(identifier);
         Some(segments)
+    }
+
+    /// The segments that `container` gives to the full names of the objects it contains: its
+    /// identifier and those of its own containers, the farthest first, without the empty ones.
+    fn container_segments(&self, container: ObjectId) -> Vec<&str> {
+        let containers =
+            std::iter::successors(Some(container), |&obj| self.container(obj).map(|(c, _)| c));
+        let mut segments: Vec<&str> = containers
+            .filter_map(|obj| self.identifier_of(obj))
+            .filter(|identifier| !identifier.is_empty())
+            .collect();
+        segments.reverse();
+        segments
     }
 
     /// The full name of `obj` (`annuaire.Personne`), if it has an identifier.

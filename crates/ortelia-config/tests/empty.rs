@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 /// The smallest `app.json`, with the keys of `keys` too.
 fn app(keys: Value) -> Value {
-    let mut app = json!({ "formatVersion": "0.31", "id": "essai", "name": "Essai",
+    let mut app = json!({ "formatVersion": "0.32", "id": "essai", "name": "Essai",
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {} });
     for (key, value) in keys.as_object().expect("an object") {
         app[key] = value.clone();
@@ -103,6 +103,7 @@ fn declarations_that_need_a_model() {
     let app = app(json!({
         "choosers": [ { "id": "classe", "source": "..", "result": "Objects",
             "selectable": [ { "class": "Class" } ] } ],
+        "creators": [ { "id": "texte", "label": "l", "target": "/textes", "class": "Texte" } ],
         "actions": [
             { "_type_": "Create", "id": "creer", "label": "l", "owner": "A", "reference": "r" },
             { "_type_": "Delete", "id": "supprimer", "label": "l", "class": "A" },
@@ -120,6 +121,7 @@ fn declarations_that_need_a_model() {
         missing(&errors, true),
         [
             (DeclarationKind::Chooser, "classe"),
+            (DeclarationKind::Creator, "texte"),
             (DeclarationKind::Action, "creer"),
             (DeclarationKind::Action, "supprimer"),
             (DeclarationKind::View, "table"),

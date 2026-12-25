@@ -241,7 +241,7 @@ Un champ au widget `ContentTable` SHALL se montrer en table dans le formulaire d
 - **THEN** ce contenu se montre en lignes, en retrait sous la ligne de l'objet
 
 ### Requirement: Contenu en colonnes
-Dans un contenu en table, un champ au widget `ContentColumns` SHALL donner une colonne par objet du document que sa référence `by` peut désigner, dans l'ordre du document, d'en-tête le libellé de cet objet. Un objet sans identifiant, ou dont le nom désigne aussi un autre objet, SHALL NOT avoir de colonne. La cellule d'une ligne SHALL montrer l'attribut `value` de l'objet de son contenu qui désigne l'objet de la colonne, et être vide s'il n'y en a pas. Les objets de ce contenu n'ont pas de ligne. Ailleurs que dans une table, ce contenu SHALL se montrer en lignes, comme sans widget.
+Dans un contenu en table, un champ au widget `ContentColumns` SHALL donner une colonne par objet du document que sa référence `by` peut désigner, dans l'ordre du document, d'en-tête le libellé de cet objet. Un objet sans identifiant, ou dont le nom désigne aussi un autre objet, SHALL NOT avoir de colonne. La cellule d'une ligne SHALL montrer l'attribut `value` de l'objet de son contenu qui désigne l'objet de la colonne, et être vide s'il n'y en a pas. Les objets de ce contenu n'ont pas de ligne. La boîte de création (voir `object-creator`) SHALL montrer ces colonnes en champs. Ailleurs, ce contenu SHALL se montrer en lignes, comme sans widget.
 
 #### Scenario: Une colonne par langue
 - **WHEN** dans une copie de l'annuaire en mode design, dont le libellé de `Personne.nom` n'a que le texte français, on sélectionne `Libellés`

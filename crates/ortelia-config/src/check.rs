@@ -18,7 +18,9 @@ use crate::app::{
     ModelImportsSourceDef, Need, PresentationDef, SortDef, SortOrder, SourceActionDef, SourceDef,
     SourceFormat, SplitDef, TableWidget, TreeChildDef, ViewDef, Widget, WindowDef,
 };
-use crate::chooser::{CheckedChooser, ChooserId, Choosers, check_choosers};
+use crate::chooser::{CheckedChooser, ChooserId, check_choosers};
+use crate::creator::{CheckedCreator, CreatorId, check_creators};
+use crate::declared::Declared;
 use crate::features::{CheckedFeature, check_features};
 use crate::form::{
     CheckedGrid, ContentRefusal, check_form, content_in_rows, deduced_form, form_label_keys,
@@ -56,6 +58,8 @@ pub struct CheckedApp {
     pub sets: Vec<CheckedSet>,
     /// The choosers, in the order of `choosers`; a [`ChooserId`] is an index here.
     pub choosers: Vec<CheckedChooser>,
+    /// The creators, in the order of `creators`; a [`CreatorId`] is an index here.
+    pub creators: Vec<CheckedCreator>,
     pub window: CheckedWindow,
     /// The routes of the events: for each channel, the widgets that send on it and those that
     /// receive it. In the order of `channels`.
@@ -489,6 +493,11 @@ impl CheckedApp {
         &self.sets[set.index()]
     }
 
+    /// The creator `creator`.
+    pub fn creator(&self, creator: CreatorId) -> &CheckedCreator {
+        &self.creators[creator.index()]
+    }
+
     /// The chooser `chooser`.
     pub fn chooser(&self, chooser: ChooserId) -> &CheckedChooser {
         &self.choosers[chooser.index()]
@@ -630,6 +639,10 @@ impl AppFile {
             let at = format!("choosers[{i}]");
             add(&at, need, None, DeclarationKind::Chooser, &chooser.id);
         }
+        for (i, creator) in self.creators.iter().enumerate() {
+            let at = format!("creators[{i}]");
+            add(&at, Need::Root, None, DeclarationKind::Creator, &creator.id);
+        }
         let names = self.presentation_sets.iter().map(|s| Some(s.name.as_str()));
         let names = std::iter::once(None).chain(names);
         for (index, (set, defs)) in names.zip(self.set_presentations()).enumerate() {
@@ -700,7 +713,7 @@ impl AppFile {
         check_languages(&languages, errors);
         let set_defs = self.set_presentations();
         // The keys of the texts cited: by the forms of every set, by the title of the window, by
-        // the actions, the sources and the menus, by the templates, by the values described, and
+        // the actions, the sources, the creators and the menus, by the templates, by the values described, and
         // by the messages of the constraints of the model.
         let mut cited: HashSet<&str> = set_defs
             .iter()
@@ -709,6 +722,7 @@ impl AppFile {
         cited.extend(self.window.title.as_deref());
         cited.extend(self.actions.iter().filter_map(ActionDef::label));
         cited.extend(self.sources.iter().filter_map(SourceDef::label));
+        cited.extend(self.creators.iter().map(|c| c.label.as_str()));
         // The labels of the menus: of the menu bar, and of the toolbars and context menus.
         cited.extend(MenuEntryDef::label_keys(&self.window.menu));
         for (_, view) in self.views() {
@@ -752,11 +766,13 @@ impl AppFile {
         let set_names = SetNames::check(&self.presentation_sets, errors);
         // Before the presentations, whose descriptions cite them.
         let choosers = check_choosers(&self.choosers, model, root, &set_names, errors);
+        let creators = check_creators(&self.creators, model, root, &set_names, errors);
         let scope = PresentationScope {
             model,
             languages: &languages,
             labels: &labels,
             choosers: &choosers,
+            creators: &creators,
         };
         let before_sets = errors.len();
         let sets: Vec<CheckedSet> = set_names
@@ -778,6 +794,7 @@ impl AppFile {
         // Not after an error: a form in error has no value, and another would be taken for it.
         if errors.len() == before_sets {
             check_table_rows(&set_defs, &sets, model, errors);
+            check_creator_forms(&self.creators, &creators.checked, &sets, model, errors);
         }
         icons.warnings(warnings);
         let mut channels = check_channels(&self.channels, errors);
@@ -813,6 +830,7 @@ impl AppFile {
             model_imports,
             sets,
             choosers: choosers.checked,
+            creators: creators.checked,
             window,
             channels,
             actions,
@@ -1585,12 +1603,13 @@ fn check_table_data(
 }
 
 /// What the checking of the presentations of every set reads: the model, the languages and the
-/// labels of the application, and its choosers, which the descriptions cite.
-struct PresentationScope<'a> {
-    model: &'a Model,
-    languages: &'a [String],
-    labels: &'a Labels,
-    choosers: &'a Choosers,
+/// labels of the application, and its choosers and creators, which the descriptions cite.
+pub(crate) struct PresentationScope<'a> {
+    pub(crate) model: &'a Model,
+    pub(crate) languages: &'a [String],
+    pub(crate) labels: &'a Labels,
+    pub(crate) choosers: &'a Declared<CheckedChooser>,
+    pub(crate) creators: &'a Declared<CheckedCreator>,
 }
 
 /// `error`, found in a presentation of the set `set`, wrapped with the name of the set if it is
@@ -1641,10 +1660,7 @@ fn check_table_rows(
                 let target = model.reference(reference).target();
                 let refused = users.iter().find_map(|&set| {
                     model.concrete_classes_of(target).find_map(|row| {
-                        let content = match form_in(set, row.id()) {
-                            Some(grid) => content_in_rows(grid),
-                            None => content_in_rows(&deduced_form(model, row.id(), true)),
-                        };
+                        let content = row_content(sets, model, set, row.id());
                         content.map(|content| (row, content))
                     })
                 });
@@ -1673,6 +1689,41 @@ fn check_table_rows(
     }
 }
 
+/// The content that the form of a row of the class `class`, declared for the set `set` or deduced,
+/// shows in rows or in a table (see [`content_in_rows`]).
+fn row_content(sets: &[CheckedSet], model: &Model, set: SetId, class: ClassId) -> Option<RefId> {
+    match nearest_section(sets, model, set, class, |p| p.form.as_ref()) {
+        Some(grid) => content_in_rows(grid),
+        None => content_in_rows(&deduced_form(model, class, true)),
+    }
+}
+
+/// Checks the forms of the dialogs of the creators, which are those of a row of a table: a
+/// content shown in rows would have no field there.
+fn check_creator_forms(
+    defs: &[crate::CreatorDef],
+    creators: &[CheckedCreator],
+    sets: &[CheckedSet],
+    model: &Model,
+    errors: &mut Errors<'_>,
+) {
+    for (index, def) in defs.iter().enumerate() {
+        let Some(creator) = creators.iter().find(|creator| creator.id == def.id) else {
+            continue;
+        };
+        if let Some(content) = row_content(sets, model, creator.set, creator.class) {
+            let (class, reference) = (model.class(creator.class), model.reference(content));
+            errors.at(&format!("creators[{index}]")).push(
+                "class",
+                ConfigError::CreatorRowContent {
+                    creator: def.id.clone(),
+                    content: format!("{}.{}", class.name(), reference.name()),
+                },
+            );
+        }
+    }
+}
+
 /// Checks the presentations of the set of index `set`: one per class at most.
 fn check_presentations(
     set: usize,
@@ -1686,7 +1737,7 @@ fn check_presentations(
         model,
         languages,
         labels,
-        choosers,
+        ..
     } = scope;
     let mut presentations = HashMap::new();
     for (index, def) in defs.iter().enumerate() {
@@ -1713,15 +1764,7 @@ fn check_presentations(
             .tree
             .as_ref()
             .and_then(|tree| check_tree_children(model, class, &tree.children, errors));
-        let features = check_features(
-            model,
-            class,
-            &def.features,
-            languages,
-            labels,
-            choosers,
-            errors,
-        );
+        let features = check_features(scope, class, &def.features, errors);
         let icon = def
             .icon
             .as_ref()

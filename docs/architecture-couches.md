@@ -1083,3 +1083,20 @@ Format : `app.json` 0.29.
 - **D282.** Une table a une ligne sélectionnée au plus, et ses boutons au-dessus d'elle (un `+` par classe, Supprimer, et Monter et Descendre pour une liste ordonnée) : les lignes n'ont pas de boutons. Sélection, filtre et tri sont un état de la vue (`TableState`), hors de la copie de travail ; une ligne cachée par le filtre n'est plus sélectionnée.
 - **D283.** Un clic sur un en-tête trie une liste sans ordre (`ordered: false`), à l'affichage seulement ; l'ordre est calculé au clic, et une ligne modifiée ensuite ne bouge pas.
 - **D284.** Tab va de cellule en cellule, dans l'ordre d'egui : la table défile pour que les lignes voisines soient dessinées, et les boutons `…` et du calendrier d'une cellule modifiable ne prennent pas le focus.
+
+## 45. Création d'un objet depuis un champ
+
+*2026-12-24, changement `creation-texte` (incrément 20, deuxième de trois).*
+
+**Pourquoi.** Donner un libellé à une action demandait de quitter son formulaire, de créer le texte dans « Libellés », puis de revenir le choisir.
+
+**Décisions**
+
+- **D285.** Des créateurs (`creators`), déclarés dans `app.json` et cités par les descripteurs de propriété (`creator`), comme les sélecteurs : une liste (`target`), une classe à identifiant, un titre, un jeu de présentations. Sans descripteur, pas de bouton. Format 0.32, sans migration.
+- **D286.** Dans l'application de design, un descripteur par référence vers un `TextLabel`, plus celui de `Constraint.message` ; un test nomme un champ oublié.
+- **D287.** La boîte tient un formulaire à elle, dont le seul contenu est la liste du créateur en table, avec un brouillon vide d'une ligne : elle montre les cellules de cette ligne l'une sous l'autre. Tant qu'elle est ouverte, les intentions de formulaire sont les siennes.
+- **D288.** « Créer » ajoute l'objet à la fin de la liste dans sa propre transaction (`Edit::append_draft`, `Change::Appended`) : les objets déjà là gardent leur identité, et le champ désigne un objet qui existe. Annuler ensuite le formulaire laisse le texte, signalé comme inutilisé.
+- **D289.** « Créer » est actif si la validation ne donne aucune erreur sur l'objet et si son nom est libre dans le document ; les problèmes ne sont montrés qu'après la première saisie.
+- **D290.** La réponse passe par les intentions du champ qui a ouvert la boîte : l'objet pour une référence, son identifiant pour un attribut texte. La saisie en cours est gardée.
+- **D291.** Une suite de boutons après le widget : `…`, puis `+`. Échap ferme la boîte, un clic à côté non : `ModalResponse::should_close`, vrai pour les deux, ne sert pas.
+- **D292.** L'application de design déclare le créateur `nouveau-texte` et le jeu `creation`, et édite les créateurs d'une autre application (nœud entre les sélecteurs et la fenêtre).

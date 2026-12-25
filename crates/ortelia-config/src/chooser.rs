@@ -5,14 +5,13 @@
 //! The source is checked here when it is absolute; `.` (the object shown) and `..` (its
 //! container) are found when the dialog opens, as is the container that an origin names.
 
-use std::collections::HashMap;
-
 use ortelia_model::condition::CheckedCondition;
 use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
 use ortelia_model::validation::Feature;
 
 use crate::app::{ChooserDef, ChooserResult, ConfigError};
 use crate::check::{PathError, follow_segments, path_segments};
+use crate::declared::Declared;
 use crate::icon::condition_errors;
 use crate::location::Errors;
 use crate::sets::{SetId, SetNames};
@@ -20,7 +19,7 @@ use crate::sets::{SetId, SetNames};
 /// A chooser: an index in [`CheckedApp::choosers`](crate::CheckedApp::choosers), wrapped like a
 /// [`SetId`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ChooserId(usize);
+pub struct ChooserId(pub(crate) usize);
 
 impl ChooserId {
     pub fn index(self) -> usize {
@@ -63,27 +62,6 @@ pub struct Origin {
     pub path: Vec<RefId>,
 }
 
-/// The choosers checked, and how the descriptions find them by identifier.
-#[derive(Debug, Default)]
-pub(crate) struct Choosers {
-    pub(crate) checked: Vec<CheckedChooser>,
-    /// For each identifier, its chooser among `checked`, or `None` if it has an error (already
-    /// reported).
-    by_id: HashMap<String, Option<ChooserId>>,
-}
-
-impl Choosers {
-    /// The chooser of identifier `id`: `Err(())` if no chooser has it, `Ok(None)` if it has an
-    /// error already reported.
-    pub(crate) fn find(&self, id: &str) -> Result<Option<(ChooserId, &CheckedChooser)>, ()> {
-        match self.by_id.get(id) {
-            None => Err(()),
-            Some(None) => Ok(None),
-            Some(Some(chooser)) => Ok(Some((*chooser, &self.checked[chooser.index()]))),
-        }
-    }
-}
-
 /// Checks the choosers: each identifier once, a declared set, a source, at least one selectable
 /// class, each a class of the model with a condition checked against it. Every error is
 /// reported; a chooser with an error is left out. `root`: the class of the root, if correct.
@@ -93,8 +71,8 @@ pub(crate) fn check_choosers(
     root: Option<ClassId>,
     sets: &SetNames,
     errors: &mut Errors<'_>,
-) -> Choosers {
-    let mut choosers = Choosers::default();
+) -> Declared<CheckedChooser> {
+    let mut choosers = Declared::new();
     for (index, def) in defs.iter().enumerate() {
         let id = || def.id.clone();
         let earlier = defs[..index].iter().filter(|d| d.id == def.id).count();
@@ -161,19 +139,16 @@ pub(crate) fn check_choosers(
             selectable.push((class, when));
         }
         let checked = match source {
-            Some(source) if errors.len() == error_count => {
-                choosers.checked.push(CheckedChooser {
-                    id: id(),
-                    set,
-                    source,
-                    selectable,
-                    result: def.result,
-                });
-                Some(ChooserId(choosers.checked.len() - 1))
-            }
+            Some(source) if errors.len() == error_count => Some(CheckedChooser {
+                id: id(),
+                set,
+                source,
+                selectable,
+                result: def.result,
+            }),
             _ => None,
         };
-        choosers.by_id.insert(id(), checked);
+        choosers.add(id(), checked);
     }
     choosers
 }

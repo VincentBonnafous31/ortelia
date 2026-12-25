@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.31",
+  "formatVersion": "0.32",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -470,6 +470,9 @@
       { "_type_": "TextLabel", "key": "libelle-config-chooser", "texts": [
           { "lang": "fr", "text": "Sélecteur : {id}" },
           { "lang": "en", "text": "Chooser: {id}" } ] },
+      { "_type_": "TextLabel", "key": "libelle-config-creator", "texts": [
+          { "lang": "fr", "text": "Créateur : {id}" },
+          { "lang": "en", "text": "Creator: {id}" } ] },
       { "_type_": "TextLabel", "key": "libelle-config-origin", "texts": [
           { "lang": "fr", "text": "Origine : {class}" },
           { "lang": "en", "text": "Origin: {class}" } ] },
@@ -527,6 +530,9 @@
       { "_type_": "ElementLabel", "element": "Application.choosers", "texts": [
           { "lang": "fr", "text": "Sélecteurs" },
           { "lang": "en", "text": "Choosers" } ] },
+      { "_type_": "ElementLabel", "element": "Application.creators", "texts": [
+          { "lang": "fr", "text": "Créateurs" },
+          { "lang": "en", "text": "Creators" } ] },
       { "_type_": "ElementLabel", "element": "Application.window", "texts": [
           { "lang": "fr", "text": "Fenêtre" },
           { "lang": "en", "text": "Window" } ] },
@@ -989,6 +995,9 @@
       { "_type_": "ElementLabel", "element": "PropertyDescriptor.chooser", "texts": [
           { "lang": "fr", "text": "Sélecteur" },
           { "lang": "en", "text": "Chooser" } ] },
+      { "_type_": "ElementLabel", "element": "PropertyDescriptor.creator", "texts": [
+          { "lang": "fr", "text": "Créateur" },
+          { "lang": "en", "text": "Creator" } ] },
       { "_type_": "ElementLabel", "element": "ValueText", "texts": [
           { "lang": "fr", "text": "Texte d'une valeur" },
           { "lang": "en", "text": "Value text" } ] },
@@ -1028,6 +1037,24 @@
       { "_type_": "ElementLabel", "element": "Chooser.selectable", "texts": [
           { "lang": "fr", "text": "Classes choisissables" },
           { "lang": "en", "text": "Selectable classes" } ] },
+      { "_type_": "ElementLabel", "element": "Creator", "texts": [
+          { "lang": "fr", "text": "Créateur" },
+          { "lang": "en", "text": "Creator" } ] },
+      { "_type_": "ElementLabel", "element": "Creator.id", "texts": [
+          { "lang": "fr", "text": "Identifiant" },
+          { "lang": "en", "text": "Identifier" } ] },
+      { "_type_": "ElementLabel", "element": "Creator.label", "texts": [
+          { "lang": "fr", "text": "Libellé" },
+          { "lang": "en", "text": "Label" } ] },
+      { "_type_": "ElementLabel", "element": "Creator.presentations", "texts": [
+          { "lang": "fr", "text": "Jeu de présentations" },
+          { "lang": "en", "text": "Presentation set" } ] },
+      { "_type_": "ElementLabel", "element": "Creator.target", "texts": [
+          { "lang": "fr", "text": "Liste" },
+          { "lang": "en", "text": "List" } ] },
+      { "_type_": "ElementLabel", "element": "Creator.class", "texts": [
+          { "lang": "fr", "text": "Classe créée" },
+          { "lang": "en", "text": "Class created" } ] },
       { "_type_": "ElementLabel", "element": "Selectable", "texts": [
           { "lang": "fr", "text": "Classe choisissable" },
           { "lang": "en", "text": "Selectable class" } ] },
@@ -1280,6 +1307,12 @@
       { "_type_": "TextLabel", "key": "action-nouveau-selecteur", "texts": [
           { "lang": "fr", "text": "Nouveau sélecteur" },
           { "lang": "en", "text": "New chooser" } ] },
+      { "_type_": "TextLabel", "key": "action-nouveau-createur", "texts": [
+          { "lang": "fr", "text": "Nouveau créateur" },
+          { "lang": "en", "text": "New creator" } ] },
+      { "_type_": "TextLabel", "key": "titre-nouveau-texte", "texts": [
+          { "lang": "fr", "text": "Nouveau texte" },
+          { "lang": "en", "text": "New text" } ] },
       { "_type_": "TextLabel", "key": "action-nouvelle-fenetre", "texts": [
           { "lang": "fr", "text": "Nouvelle fenêtre" },
           { "lang": "en", "text": "New window" } ] },
@@ -1354,6 +1387,7 @@
     { "id": "formulaire", "file": "icons/formulaire.svg" },
     { "id": "arbre", "file": "icons/arbre.svg" },
     { "id": "selecteur", "file": "icons/selecteur.svg" },
+    { "id": "createur", "file": "icons/createur.svg" },
     { "id": "fenetre", "file": "icons/fenetre.svg" },
     { "id": "vue", "file": "icons/vue.svg" },
     { "id": "split", "file": "icons/split.svg" },
@@ -1511,6 +1545,8 @@
       "owner": "Application", "reference": "presentationSets" },
     { "_type_": "Create", "id": "nouveau-selecteur", "label": "action-nouveau-selecteur",
       "owner": "Application", "reference": "choosers" },
+    { "_type_": "Create", "id": "nouveau-createur", "label": "action-nouveau-createur",
+      "owner": "Application", "reference": "creators" },
     { "_type_": "Create", "id": "nouvelle-fenetre", "label": "action-nouvelle-fenetre",
       "owner": "Application", "reference": "window" },
     { "_type_": "Create", "id": "nouvelle-section-libelle", "label": "action-nouvelle-section-libelle",
@@ -1754,6 +1790,7 @@
     {
       "class": "Constraint",
       "label": { "text": "libelle-contrainte" },
+      "features": [ { "path": "message", "creator": "nouveau-texte" } ],
       "icon": { "default": "contrainte" },
       "tree": { "children": [] },
       "form": {
@@ -1851,7 +1888,8 @@
       "tree": { "children": [
         { "path": "labels" }, { "path": "icons" }, { "path": "sources" },
         { "path": "channels" }, { "path": "actions" }, { "path": "presentations" },
-        { "path": "presentationSets" }, { "path": "choosers" }, { "path": "window" }
+        { "path": "presentationSets" }, { "path": "choosers" }, { "path": "creators" },
+        { "path": "window" }
       ] },
       "form": {
         "elements": [
@@ -1924,7 +1962,10 @@
     {
       "class": "Source",
       "label": { "text": "libelle-config-source" },
-      "features": [ { "path": "target", "chooser": "branche" } ],
+      "features": [
+        { "path": "target", "chooser": "branche" },
+        { "path": "label", "creator": "nouveau-texte" }
+      ],
       "icon": { "default": "source" }
     },
     {
@@ -1939,7 +1980,46 @@
     },
     {
       "class": "Create",
-      "features": [ { "path": "reference", "chooser": "contenance" } ]
+      "features": [
+        { "path": "reference", "chooser": "contenance" },
+        { "path": "label", "creator": "nouveau-texte" }
+      ]
+    },
+    {
+      "class": "Delete",
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+    },
+    {
+      "class": "NewSource",
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+    },
+    {
+      "class": "OpenSource",
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+    },
+    {
+      "class": "ReloadSource",
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+    },
+    {
+      "class": "SaveSource",
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+    },
+    {
+      "class": "SaveSourceAs",
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+    },
+    {
+      "class": "SaveAll",
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+    },
+    {
+      "class": "Quit",
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+    },
+    {
+      "class": "ToggleDesign",
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
       "class": "Table",
@@ -1982,7 +2062,10 @@
     {
       "class": "Field",
       "label": { "text": "libelle-config-field" },
-      "features": [ { "path": "path", "chooser": "propriete" } ],
+      "features": [
+        { "path": "path", "chooser": "propriete" },
+        { "path": "label", "creator": "nouveau-texte" }
+      ],
       "icon": { "default": "champ" },
       "form": {
         "elements": [
@@ -1998,6 +2081,7 @@
     {
       "class": "Group",
       "label": { "text": "libelle-config-group" },
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ],
       "icon": { "default": "groupe" },
       "tree": { "children": [ { "path": "elements" } ] },
       "form": {
@@ -2012,6 +2096,7 @@
     {
       "class": "Text",
       "label": { "text": "libelle-config-text" },
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ],
       "icon": { "default": "libelle" },
       "form": {
         "elements": [
@@ -2041,7 +2126,8 @@
     },
     {
       "class": "ValueText",
-      "label": { "text": "libelle-config-value-text" }
+      "label": { "text": "libelle-config-value-text" },
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
       "class": "Chooser",
@@ -2060,6 +2146,25 @@
       }
     },
     {
+      "class": "Creator",
+      "label": { "text": "libelle-config-creator" },
+      "features": [
+        { "path": "label", "creator": "nouveau-texte" },
+        { "path": "target", "chooser": "donnees-table" }
+      ],
+      "icon": { "default": "createur" },
+      "tree": { "children": [] },
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "id" },
+          { "_type_": "Field", "path": "label" },
+          { "_type_": "Field", "path": "presentations" },
+          { "_type_": "Field", "path": "target" },
+          { "_type_": "Field", "path": "class" }
+        ]
+      }
+    },
+    {
       "class": "Origin",
       "label": { "text": "libelle-config-origin" }
     },
@@ -2069,7 +2174,8 @@
     },
     {
       "class": "Menu",
-      "label": { "text": "libelle-config-menu" }
+      "label": { "text": "libelle-config-menu" },
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
       "class": "Item",
@@ -2100,7 +2206,10 @@
     },
     {
       "class": "LabelSection",
-      "features": [ { "path": "path", "chooser": "propriete-montree" } ],
+      "features": [
+        { "path": "path", "chooser": "propriete-montree" },
+        { "path": "text", "creator": "nouveau-texte" }
+      ],
       "icon": { "default": "libelle" },
       "tree": { "children": [] }
     },
@@ -2153,6 +2262,7 @@
     },
     {
       "class": "Window",
+      "features": [ { "path": "title", "creator": "nouveau-texte" } ],
       "icon": { "default": "fenetre" },
       "tree": { "children": [ { "path": "content" } ] },
       "form": {
@@ -2215,6 +2325,21 @@
         { "class": "Model", "tree": { "children": [ { "path": "packages" } ] } },
         { "class": "Package", "tree": { "children": [ { "path": "packages" }, { "path": "classes" } ] } },
         { "class": "Class", "tree": { "children": [] } }
+      ]
+    },
+    {
+      "name": "creation",
+      "presentations": [
+        {
+          "class": "TextLabel",
+          "form": {
+            "elements": [
+              { "_type_": "Field", "path": "key" },
+              { "_type_": "Field", "path": "texts",
+                "widget": { "_type_": "ContentColumns", "by": "lang", "value": "text" } }
+            ]
+          }
+        }
       ]
     },
     {
@@ -2344,6 +2469,11 @@
       "result": "DataPath" }
   ],
 
+  "creators": [
+    { "id": "nouveau-texte", "label": "titre-nouveau-texte", "presentations": "creation",
+      "target": "/application/labels/items", "class": "TextLabel" }
+  ],
+
   "window": {
     "title": "editeur-titre",
     "width": 1000,
@@ -2434,6 +2564,7 @@
                       { "_type_": "Item", "action": "nouvelle-presentation-du-jeu" },
                       { "_type_": "Item", "action": "nouveau-jeu" },
                       { "_type_": "Item", "action": "nouveau-selecteur" },
+                      { "_type_": "Item", "action": "nouveau-createur" },
                       { "_type_": "Item", "action": "nouvelle-fenetre" },
                       { "_type_": "Item", "action": "nouvelle-section-libelle" },
                       { "_type_": "Item", "action": "nouvelle-section-table" },

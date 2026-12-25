@@ -781,6 +781,30 @@ fn design_table_form() {
     harness.snapshot("design_table_form");
 }
 
+/// Scenario "Boîte de création conforme": the dialog « Nouveau texte » over the form of an
+/// action, with the button that opened it. Larger than the others, for the button to be seen.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn design_new_text() {
+    let _lock = lock_app_tests();
+    let builder = snapshot_harness().with_size([1120.0, 640.0]);
+    let (_dir, mut harness) = crate::design_tests::in_design(builder);
+    crate::design_tests::show_new_text(&mut harness);
+    // Without the cursor, which blinks.
+    harness.event(egui::Event::Text("action-essai".to_owned()));
+    harness.run();
+    harness.ctx.memory_mut(|m| {
+        if let Some(id) = m.focused() {
+            m.surrender_focus(id);
+        }
+    });
+    harness.run();
+    harness.snapshot("design_new_text");
+}
+
 /// Scenario "Formulaire des libellés conforme": the languages, the filter, and the labels with a
 /// column per language. Larger than the others: the columns do not fit in their width.
 #[test]

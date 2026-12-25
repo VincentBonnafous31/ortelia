@@ -34,7 +34,7 @@ Le libellé (`label`), la table (`table`), le formulaire (`form`), l'arbre (`tre
 - **THEN** l'icône d'un attribut de borne supérieure -1 est `attribut`, sans décoration
 
 ### Requirement: Descripteurs de propriété
-La section `features` d'une présentation SHALL décrire des propriétés de sa classe, une entrée par propriété : un attribut, ou une référence qui cite un sélecteur (`chooser`). Pour une classe et une propriété, le descripteur SHALL être l'entrée de la classe la plus proche, elle-même puis ses classes mères, qui décrit cette propriété, prise en entier. Un attribut que nulle classe ne décrit SHALL être modifiable, sans valeur montrée par un texte ni sélecteur.
+La section `features` d'une présentation SHALL décrire des propriétés de sa classe, une entrée par propriété : un attribut, ou une référence qui cite un sélecteur (`chooser`), un créateur (`creator`) ou les deux. Pour une classe et une propriété, le descripteur SHALL être l'entrée de la classe la plus proche, elle-même puis ses classes mères, qui décrit cette propriété, prise en entier. Un attribut que nulle classe ne décrit SHALL être modifiable, sans valeur montrée par un texte, ni sélecteur, ni créateur.
 
 #### Scenario: Entrée héritée malgré une section redéclarée
 - **WHEN** `Employe` hérite de `Personne`, que la présentation de `Personne` décrit `nombre_enfants`, et que celle de `Employe` déclare une section `features` qui ne décrit que `taille`
@@ -51,6 +51,10 @@ La section `features` d'une présentation SHALL décrire des propriétés de sa 
 #### Scenario: Référence décrite par son sélecteur
 - **WHEN** la présentation de `Class` décrit `{ "path": "superClass", "chooser": "classe" }`
 - **THEN** pour une classe, le descripteur de la référence `superClass` cite le sélecteur `classe`
+
+#### Scenario: Référence décrite par son créateur
+- **WHEN** la présentation de `Create` décrit `{ "path": "label", "creator": "nouveau-texte" }`
+- **THEN** pour une action de création, le descripteur de la référence `label` cite le créateur `nouveau-texte`
 
 ### Requirement: Valeur montrée par un texte
 Une valeur stockée que le descripteur de son attribut cite dans `values` SHALL être montrée par le texte de sa clé dans la langue courante, à la place de sa mise en forme : dans une cellule de table, dans un champ du formulaire et dans un libellé d'objet. Les autres valeurs SHALL être mises en forme selon `value-formats`. Le tri d'une table SHALL ordonner les valeurs stockées.

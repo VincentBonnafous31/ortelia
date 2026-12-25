@@ -40,7 +40,9 @@ fn design_entries<'a>(harness: &'a Harness<'static, OrteliaApp>) -> Vec<egui_kit
 }
 
 /// The node of the window of design: the window of egui of its title.
-fn design_window<'a>(harness: &'a Harness<'static, OrteliaApp>) -> egui_kittest::Node<'a> {
+pub(crate) fn design_window<'a>(
+    harness: &'a Harness<'static, OrteliaApp>,
+) -> egui_kittest::Node<'a> {
     harness.get_by_role_and_label(Role::Window, "Annuaire — Design")
 }
 
@@ -352,7 +354,7 @@ fn focus_and_tiles_kept_after_a_rebuild() {
 }
 
 /// Selects the node `label` of the tree of the window of design.
-fn select_in_design(state: &mut AppState, label: &str) {
+pub(crate) fn select_in_design(state: &mut AppState, label: &str) {
     let Some(ViewRef::Tree(tree)) = state.design().and_then(|d| d.view("arbre")) else {
         panic!("no tree")
     };
@@ -369,6 +371,27 @@ fn select_in_design(state: &mut AppState, label: &str) {
 /// Shows the form of the labels in the window of design of the directory.
 pub(crate) fn show_labels(harness: &mut Harness<'static, OrteliaApp>) {
     select_in_design(&mut harness.state_mut().state, "Libellés");
+    harness.run();
+}
+
+/// Opens the dialog that creates a text, for the label of the action `ajouter-personne`.
+pub(crate) fn show_new_text(harness: &mut Harness<'static, OrteliaApp>) {
+    select_in_design(&mut harness.state_mut().state, "Action : ajouter-personne");
+    harness.run();
+    let state = &mut harness.state_mut().state;
+    let intent = {
+        let Some(ViewRef::Form(form)) = state.design().and_then(|d| d.view("proprietes")) else {
+            panic!("the form of the action");
+        };
+        let cells = &form.form().expect("a form").cells;
+        let button = cells.iter().find_map(|cell| match cell {
+            FormCell::Link(link) => form.link_creator(link),
+            _ => None,
+        });
+        form.creator_intent(&button.expect("the button that creates a text"))
+    };
+    state.dispatch(Intent::Design(Box::new(intent)));
+    state.prepare();
     harness.run();
 }
 

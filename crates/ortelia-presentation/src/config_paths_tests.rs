@@ -27,7 +27,7 @@ use ortelia_model::value::Value;
 /// A field of the form: of the object shown, or of the `n`-th row of the class `class` of the
 /// content `content`.
 #[derive(Clone, Copy)]
-enum At<'t> {
+pub(crate) enum At<'t> {
     Shown,
     Row(&'t str, &'t str, usize),
 }
@@ -44,12 +44,12 @@ pub(crate) fn directory_with(edit: impl FnOnce(&std::path::Path)) -> (TempDir, A
     (dir, state)
 }
 
-fn directory() -> (TempDir, AppState) {
+pub(crate) fn directory() -> (TempDir, AppState) {
     directory_with(|_| {})
 }
 
 /// Changes one text of the model of the directory.
-fn model_edited(dir: &std::path::Path, from: &str, to: &str) {
+pub(crate) fn model_edited(dir: &std::path::Path, from: &str, to: &str) {
     let path = dir.join("annuaire.model.json");
     let text = fs::read_to_string(&path).expect("read");
     assert_eq!(text.matches(from).count(), 1, "{from}");
@@ -82,7 +82,10 @@ pub(crate) fn content(state: &AppState, name: &str) -> ContentCell {
         .unwrap_or_else(|| panic!("no content {name}"))
 }
 
-fn row(state: &AppState, (name, class, n): (&str, &str, usize)) -> (ContentCell, RowLine) {
+pub(crate) fn row(
+    state: &AppState,
+    (name, class, n): (&str, &str, usize),
+) -> (ContentCell, RowLine) {
     let cell = content(state, name);
     let found = (form(state, FORM).content_lines(&cell).iter())
         .filter_map(|line| match line {
@@ -96,7 +99,12 @@ fn row(state: &AppState, (name, class, n): (&str, &str, usize)) -> (ContentCell,
 }
 
 /// Reads the field of label `label` at `at`, with the form of its object.
-fn field<R>(state: &AppState, at: At<'_>, label: &str, f: impl Fn(&FormRef, &FormCell) -> R) -> R {
+pub(crate) fn field<R>(
+    state: &AppState,
+    at: At<'_>,
+    label: &str,
+    f: impl Fn(&FormRef, &FormCell) -> R,
+) -> R {
     let form = form(state, FORM);
     let missing = || panic!("no field {label}");
     match at {
@@ -118,7 +126,7 @@ fn field<R>(state: &AppState, at: At<'_>, label: &str, f: impl Fn(&FormRef, &For
 }
 
 /// The intent of the button of a field, if it is active.
-fn button(state: &AppState, at: At<'_>, label: &str) -> Option<Intent> {
+pub(crate) fn button(state: &AppState, at: At<'_>, label: &str) -> Option<Intent> {
     field(state, at, label, |form, cell| {
         let button = match cell {
             FormCell::Widget(widget) => form.chooser(widget),
@@ -145,7 +153,7 @@ fn choose_row(state: &mut AppState, path: &[&str]) {
     assert!(state.chooser().is_none());
 }
 
-fn text(state: &AppState, at: At<'_>, label: &str) -> String {
+pub(crate) fn text(state: &AppState, at: At<'_>, label: &str) -> String {
     field(state, at, label, |form, cell| match cell {
         FormCell::Widget(widget) => match form.value(widget) {
             FieldValue::Text(text) | FieldValue::Choice { text, .. } => text,
@@ -219,7 +227,7 @@ pub(crate) fn apply(state: &mut AppState) {
 }
 
 /// The texts of the attribute `attr` of the objects of the class `class`, in the document order.
-fn texts(state: &AppState, class: &str, attr: &str) -> Vec<String> {
+pub(crate) fn texts(state: &AppState, class: &str, attr: &str) -> Vec<String> {
     let store = store(state);
     let class = store.model().class_id(class).expect(class);
     let attr = store.model().class(class).attribute(attr).expect(attr);
@@ -232,7 +240,7 @@ fn texts(state: &AppState, class: &str, attr: &str) -> Vec<String> {
         .collect()
 }
 
-fn no_problem(state: &AppState) {
+pub(crate) fn no_problem(state: &AppState) {
     assert_eq!(problems(state), []);
 }
 
@@ -689,7 +697,7 @@ fn items(set: &str, result: &str, data: &str) -> (TempDir, AppState) {
             format!(r#""presentations": "{set}","#),
         )
     };
-    let app = r#"{ "formatVersion": "0.31", "id": "m", "name": "M", "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.32", "id": "m", "name": "M", "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Box" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/items" } ],

@@ -16,9 +16,9 @@ use egui::{
     TextStyle, TextWrapMode, UiBuilder, WidgetText,
 };
 use ortelia_presentation::{
-    Banner, CellProblems, ChooserButton, FieldCell, FieldKind, FieldValue, FormCell, FormGrid,
-    FormIntent, FormLayout, FormProblemSet, FormProblems, FormRef, Intent, LinkCell, LinkEntry,
-    LinkTarget, Severity, UiTexts,
+    Banner, CellProblems, ChooserButton, CreatorButton, CreatorRef, FieldCell, FieldKind,
+    FieldValue, FormCell, FormGrid, FormIntent, FormLayout, FormProblemSet, FormProblems, FormRef,
+    Intent, LinkCell, LinkEntry, LinkTarget, Severity, UiTexts,
 };
 
 use crate::{calendar, icon};
@@ -61,6 +61,7 @@ pub(crate) fn draw_form_view(ui: &mut egui::Ui, form: FormRef<'_>, texts: &UiTex
         intents: Vec::new(),
         page: Page::default(),
         cell: None,
+        awaits_focus: false,
     };
     // The banner at the top, then the buttons at the bottom: both out of the scroll area,
     // always in sight, however long the form.
@@ -139,6 +140,55 @@ fn draw_banner(ui: &mut egui::Ui, banner: &Banner, problems: Option<FormProblems
     });
 }
 
+/// Draws the fields of the creation dialog one under another, their labels in a column of their
+/// own, with the widgets of a form. `focus`: the first one takes the focus.
+pub(crate) fn draw_creation_fields(
+    ui: &mut egui::Ui,
+    creator: CreatorRef<'_>,
+    texts: &UiTexts,
+    mut focus: bool,
+) -> Vec<Intent> {
+    let mut intents = Vec::new();
+    let fields = creator.fields();
+    let problems = creator.problems();
+    let labels = (fields.iter())
+        .map(|field| text_width(ui, field.label))
+        .fold(0.0, f32::max);
+    for (index, field) in fields.iter().enumerate() {
+        let problems = field.problems(&problems);
+        let mut drawer = Drawer {
+            form: field.cell.form,
+            problems: &problems,
+            texts,
+            intents: Vec::new(),
+            page: Page::default(),
+            cell: None,
+            awaits_focus: focus,
+        };
+        // The widget keeps its identifier when a field comes or goes before it: that of a
+        // language follows its object.
+        let key = (
+            field.column.key(),
+            field.column.key().is_none().then_some(index),
+        );
+        ui.push_id(key, |ui| {
+            ui.horizontal_top(|ui| {
+                let size = egui::vec2(labels, ui.spacing().interact_size.y);
+                let layout = Layout::left_to_right(Align::Center);
+                let label = ui.allocate_ui_with_layout(size, layout, |ui| {
+                    ui.set_min_width(labels);
+                    ui.add(egui::Label::new(field.label).extend())
+                });
+                let label = [Some(label.inner.id)];
+                ui.vertical(|ui| drawer.draw_cell(ui, field.cell.cell, None, &label));
+            });
+        });
+        focus = drawer.awaits_focus;
+        intents.append(&mut drawer.intents);
+    }
+    intents
+}
+
 /// The colour of `severity` in the theme: that of the errors, of the warnings, or of the links
 /// for a notice.
 fn severity_color(visuals: &egui::Visuals, severity: Severity) -> egui::Color32 {
@@ -193,6 +243,8 @@ struct Drawer<'a> {
     page: Page,
     /// The focus of the widget drawn, in a cell of a table.
     cell: Option<CellFocus>,
+    /// `true` until a widget takes the focus: in a dialog that opens.
+    awaits_focus: bool,
 }
 
 /// The visible part of a form, for a table that scrolls alone in what remains of it: the top of
@@ -225,6 +277,7 @@ impl Drawer<'_> {
             intents: Vec::new(),
             page: self.page,
             cell: None,
+            awaits_focus: false,
         }
     }
 
@@ -240,6 +293,10 @@ impl Drawer<'_> {
     /// it, and tells the cell that it has it: for each widget where Tab stops, the radio buttons
     /// of a group and the `…` button of a field that cannot be typed in included.
     fn follow_focus(&mut self, response: &egui::Response) {
+        if self.awaits_focus && response.sense.is_focusable() && response.enabled() {
+            response.request_focus();
+            self.awaits_focus = false;
+        }
         let Some(cell) = &mut self.cell else {
             return;
         };
@@ -363,8 +420,8 @@ impl Drawer<'_> {
                 // Without object, nothing to edit: the widgets are disabled; so is the widget of
                 // an attribute that its description makes read-only.
                 let editable = self.form.field_editable(field);
-                let button = self.form.chooser(field);
-                let response = self.with_chooser(ui, button, editable, |drawer, ui| {
+                let buttons = (self.form.chooser(field), self.form.creator(field));
+                let response = self.with_buttons(ui, buttons, editable, |drawer, ui| {
                     ui.add_enabled_ui(editable, |ui| drawer.draw_field(ui, field))
                         .inner
                 });
@@ -374,8 +431,8 @@ impl Drawer<'_> {
             FormCell::Link(cell) if cell.list() => {
                 // Disabled without object, or for an object of a source in read-only mode.
                 let editable = self.form.link_editable(cell);
-                let button = self.form.link_chooser(cell);
-                let response = self.with_chooser(ui, button, editable, |drawer, ui| {
+                let buttons = (self.form.link_chooser(cell), self.form.link_creator(cell));
+                let response = self.with_buttons(ui, buttons, editable, |drawer, ui| {
                     ui.add_enabled_ui(editable, |ui| drawer.draw_link_list(ui, cell))
                         .inner
                 });
@@ -385,8 +442,8 @@ impl Drawer<'_> {
             FormCell::Link(cell) => {
                 // Never edited: a text field always disabled, with the identifiers of the targets.
                 let mut text = self.form.link_text(cell);
-                let button = self.form.link_chooser(cell);
-                let response = self.with_chooser(ui, button, false, |drawer, ui| {
+                let buttons = (self.form.link_chooser(cell), self.form.link_creator(cell));
+                let response = self.with_buttons(ui, buttons, false, |drawer, ui| {
                     let edit =
                         egui::TextEdit::singleline(&mut text).desired_width(ui.available_width());
                     let id = ui.make_persistent_id("link");
@@ -417,45 +474,66 @@ impl Drawer<'_> {
         None
     }
 
-    /// Draws the widget of a field by `draw` and, if the field has a chooser, its button `…`
-    /// on its right, on the same line: the widget takes the width the button leaves. Gives the
+    /// Draws the widget of a field by `draw` and, on its right, on the same line, the button `…`
+    /// of its chooser, then the button `+` of its creator, if it has them: the widget takes the
+    /// width the buttons leave. Gives the
     /// response of the widget, which its frame of problems and its label follow. `editable`:
     /// `true` if the user can change the value in the widget itself.
-    fn with_chooser(
+    fn with_buttons(
         &mut self,
         ui: &mut egui::Ui,
-        button: Option<ChooserButton>,
+        (chooser, creator): (Option<ChooserButton>, Option<CreatorButton<'_>>),
         editable: bool,
         draw: impl FnOnce(&mut Self, &mut egui::Ui) -> egui::Response,
     ) -> egui::Response {
-        let Some(button) = button else {
+        let count = usize::from(chooser.is_some()) + usize::from(creator.is_some());
+        if count == 0 {
             return draw(self, ui);
-        };
+        }
         let width = ui.available_width();
         let height = ui.spacing().interact_size.y;
         let layout = Layout::left_to_right(Align::Center);
         ui.allocate_ui_with_layout(egui::vec2(width, height), layout, |ui| {
-            let widget = egui::vec2(width - side_button_room(ui), height);
+            let widget = egui::vec2(width - count as f32 * side_button_room(ui), height);
             let response = ui
                 .allocate_ui_with_layout(widget, Layout::top_down(Align::Min), |ui| draw(self, ui))
                 .inner;
-            // Named for the accessibility, and in a tooltip: « Choisir… ».
-            let name = &self.texts.chooser_open;
-            let size = egui::vec2(calendar::button_width(ui), height);
-            let choose = egui::Button::new("…")
-                .min_size(size)
-                .sense(self.side_button_sense(editable));
-            let choose = ui
-                .add_enabled(button.enabled, choose)
-                .accessible_name(name)
-                .on_hover_text(name);
-            self.follow_focus(&choose);
-            if choose.clicked() {
-                self.intents.push(self.form.chooser_intent(&button));
+            if let Some(button) = chooser {
+                let name = &self.texts.chooser_open;
+                let sense = self.side_button_sense(editable);
+                if self.draw_side_button(ui, ("…", name), button.enabled, sense) {
+                    self.intents.push(self.form.chooser_intent(&button));
+                }
+            }
+            if let Some(button) = creator {
+                // In a cell, Tab stops on the widget, or on the button of its chooser.
+                let sense = self.side_button_sense(editable || chooser.is_some());
+                if self.draw_side_button(ui, ("+", button.name), button.enabled, sense) {
+                    self.intents.push(self.form.creator_intent(&button));
+                }
             }
             response
         })
         .inner
+    }
+
+    /// Draws a button on the right of a widget: its text, and its name for the accessibility and
+    /// in a tooltip. Gives `true` if it was clicked.
+    fn draw_side_button(
+        &mut self,
+        ui: &mut egui::Ui,
+        (text, name): (&str, &str),
+        enabled: bool,
+        sense: Sense,
+    ) -> bool {
+        let size = egui::vec2(calendar::button_width(ui), ui.spacing().interact_size.y);
+        let button = egui::Button::new(text).min_size(size).sense(sense);
+        let response = ui
+            .add_enabled(enabled, button)
+            .accessible_name(name)
+            .on_hover_text(name);
+        self.follow_focus(&response);
+        response.clicked()
     }
 
     /// Draws the list of the targets of a reference: closed, the target of the copy; open, the
@@ -642,30 +720,26 @@ fn min_widths(ui: &egui::Ui, grid: &FormGrid, layout: &FormLayout) -> Vec<f32> {
         .collect()
 }
 
-/// The minimum width of a cell shown, the button of its chooser included; `group`: the layout
+/// The minimum width of a cell shown, the buttons on its right included; `group`: the layout
 /// of a group.
 fn min_width(ui: &egui::Ui, cell: &FormCell, group: Option<&FormLayout>) -> f32 {
-    widget_min_width(ui, cell, group) + chooser_extra(ui, cell)
+    widget_min_width(ui, cell, group) + buttons_extra(ui, cell)
 }
 
-/// The room a button takes on the right of a widget (that of a chooser, or of the calendar of a
-/// date): its width and a space.
+/// The room a button takes on the right of a widget (that of a chooser, of a creator, or of
+/// the calendar of a date): its width and a space.
 fn side_button_room(ui: &egui::Ui) -> f32 {
     calendar::button_width(ui) + ui.spacing().item_spacing.x
 }
 
-/// The room of the button of the chooser of `cell`, if it has one.
-fn chooser_extra(ui: &egui::Ui, cell: &FormCell) -> f32 {
-    let has_chooser = match cell {
-        FormCell::Widget(field) => field.has_chooser(),
-        FormCell::Link(link) => link.has_chooser(),
-        _ => false,
+/// The room of the buttons of the chooser and of the creator of `cell`, if it has them.
+fn buttons_extra(ui: &egui::Ui, cell: &FormCell) -> f32 {
+    let (chooser, creator) = match cell {
+        FormCell::Widget(field) => (field.has_chooser(), field.has_creator()),
+        FormCell::Link(link) => (link.has_chooser(), link.has_creator()),
+        _ => (false, false),
     };
-    if has_chooser {
-        side_button_room(ui)
-    } else {
-        0.0
-    }
+    f32::from(u8::from(chooser) + u8::from(creator)) * side_button_room(ui)
 }
 
 /// The minimum width of the widget of a field.
@@ -693,7 +767,7 @@ pub(super) fn field_min_width(ui: &egui::Ui, field: &FieldCell) -> f32 {
     }
 }
 
-/// The minimum width of a cell shown, without the button of its chooser.
+/// The minimum width of a cell shown, without the buttons on its right.
 fn widget_min_width(ui: &egui::Ui, cell: &FormCell, group: Option<&FormLayout>) -> f32 {
     match cell {
         FormCell::Label(text) | FormCell::Text(text) => text_width(ui, text.as_str()),
