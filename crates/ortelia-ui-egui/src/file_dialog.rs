@@ -11,7 +11,7 @@
 use std::path::PathBuf;
 use std::sync::mpsc;
 
-use ortelia_presentation::{FileMode, FileRequest, Intent};
+use ortelia_presentation::{AppState, FileMode, FileRequest, Intent};
 
 /// The answer of a dialog: the identifier of its request, and the path chosen, `None` if the
 /// dialog was cancelled.
@@ -19,8 +19,9 @@ pub(crate) type Answer = (u64, Option<PathBuf>);
 
 /// A file chooser dialog.
 pub(crate) trait FileChooser {
-    /// Starts the dialog of `request`, without blocking.
-    fn start(&mut self, request: &FileRequest, frame: &eframe::Frame, ctx: &egui::Context);
+    /// Starts the dialog of `request`, without blocking, attached to the window of `parent` if
+    /// it is given.
+    fn start(&mut self, request: &FileRequest, parent: Option<&eframe::Frame>, ctx: &egui::Context);
     /// The answer of a dialog started, once it came.
     fn poll(&mut self) -> Option<Answer>;
 }
@@ -40,12 +41,19 @@ impl Default for RfdChooser {
 }
 
 impl FileChooser for RfdChooser {
-    fn start(&mut self, request: &FileRequest, frame: &eframe::Frame, ctx: &egui::Context) {
+    fn start(
+        &mut self,
+        request: &FileRequest,
+        parent: Option<&eframe::Frame>,
+        ctx: &egui::Context,
+    ) {
         let mut dialog = rfd::AsyncFileDialog::new()
             .add_filter(request.filter_name.as_str(), &request.extensions)
+            .set_directory(&request.folder);
+        if let Some(frame) = parent {
             // Attached to the window: modal on Windows, above it on Linux.
-            .set_directory(&request.folder)
-            .set_parent(frame);
+            dialog = dialog.set_parent(frame);
+        }
         if let Some(name) = &request.file_name {
             dialog = dialog.set_file_name(name.as_str());
         }
@@ -82,34 +90,35 @@ impl FileChooser for RfdChooser {
 /// time its answer takes.
 pub(crate) struct Dialogs {
     chooser: Box<dyn FileChooser>,
-    /// The identifier of the last request started.
-    started: Option<u64>,
+    /// The identifier of the last request started; they are numbered from 1 in the program.
+    started: u64,
 }
 
 impl Dialogs {
     pub(crate) fn new(chooser: Box<dyn FileChooser>) -> Dialogs {
         Dialogs {
             chooser,
-            started: None,
+            started: 0,
         }
     }
 
-    /// Starts the dialog of `request` if it was not started yet.
-    pub(crate) fn start(
-        &mut self,
-        request: Option<&FileRequest>,
-        frame: &eframe::Frame,
-        ctx: &egui::Context,
-    ) {
-        if let Some(request) = request
-            && self.started != Some(request.id)
-        {
-            self.chooser.start(request, frame, ctx);
-            self.started = Some(request.id);
+    /// Starts the dialogs of the requests of `state` and of its application of design, those
+    /// not started yet. That of the window of design is not attached to it: eframe only gives
+    /// the handle of the main window, which may be behind.
+    pub(crate) fn start(&mut self, state: &AppState, frame: &eframe::Frame, ctx: &egui::Context) {
+        let design = state.design().and_then(AppState::file_request);
+        let last = self.started;
+        let requests = [(state.file_request(), Some(frame)), (design, None)];
+        for (request, parent) in requests {
+            if let Some(request) = request.filter(|request| request.id > last) {
+                self.chooser.start(request, parent, ctx);
+                self.started = self.started.max(request.id);
+            }
         }
     }
 
-    /// The intent of the answer of a dialog, once it came.
+    /// The intent of the answer of a dialog, once it came. Never wrapped for the window of
+    /// design: the main state hands it over.
     pub(crate) fn answer(&mut self) -> Option<Intent> {
         self.chooser
             .poll()
@@ -132,7 +141,12 @@ pub(crate) struct Script {
 
 #[cfg(test)]
 impl FileChooser for ScriptedChooser {
-    fn start(&mut self, request: &FileRequest, _frame: &eframe::Frame, _ctx: &egui::Context) {
+    fn start(
+        &mut self,
+        request: &FileRequest,
+        _parent: Option<&eframe::Frame>,
+        _ctx: &egui::Context,
+    ) {
         self.0.borrow_mut().started.push(request.clone());
     }
 

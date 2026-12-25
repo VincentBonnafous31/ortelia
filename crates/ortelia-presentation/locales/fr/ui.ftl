@@ -35,6 +35,12 @@ chooser-choose = Choisir
 chooser-cancel = Annuler
 chooser-open = Choisir…
 creator-create = Créer
+# The dialog of images: its buttons, its text without image, and what failed.
+image-import = Importer un fichier…
+image-edit = Modifier…
+image-none = Aucune image dans ce dossier.
+image-import-failed = Import de { $file } impossible : { $error }.
+image-open-failed = Ouverture de { $file } impossible : { $error }.
 action-sync-labels = Synchroniser les libellés…
 # The dialog that brings the labels in line with the model: its title, its button, the text of a
 # dialog without gap, and the checkboxes of its three groups.
@@ -161,6 +167,7 @@ dialog-save-source-first = Enregistrer les modifications ?
 dialog-save-source-first-text = La source « { $source } » a des modifications non enregistrées.
 dialog-source-open-failed = Ouverture du fichier impossible
 filter-json-files = Fichiers JSON
+filter-svg-files = Images SVG
 warning-source-file-missing = Le fichier { $file } retenu pour la source { $source } n'existe plus.
 
 ## Aperçu

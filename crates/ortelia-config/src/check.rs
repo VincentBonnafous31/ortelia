@@ -12,13 +12,13 @@ use ortelia_model::metamodel::{AttrType, BuiltinModel, ClassId, Model, NameError
 use ortelia_model::validation::Feature;
 
 use crate::app::{
-    ActionDef, Align, AppFile, ChannelDef, ColumnDef, ConfigError, ConfigWarning, Content,
-    DEFAULT_EXPAND_LEVELS, DeclarationKind, Direction, LabelDef, MAX_COLUMN_WIDTH,
+    ActionDef, Align, AppFile, ChannelDef, ChooserDef, ColumnDef, ConfigError, ConfigWarning,
+    Content, DEFAULT_EXPAND_LEVELS, DeclarationKind, Direction, LabelDef, MAX_COLUMN_WIDTH,
     MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, MenuEntryDef,
     ModelImportsSourceDef, Need, PresentationDef, SortDef, SortOrder, SourceActionDef, SourceDef,
     SourceFormat, SplitDef, TableWidget, TreeChildDef, ViewDef, Widget, WindowDef,
 };
-use crate::chooser::{CheckedChooser, ChooserId, check_choosers};
+use crate::chooser::{CheckedChooser, ChooserId, Choosers, check_choosers};
 use crate::creator::{CheckedCreator, CreatorId, check_creators};
 use crate::declared::Declared;
 use crate::features::{CheckedFeature, check_features};
@@ -27,6 +27,7 @@ use crate::form::{
     deduced_form, form_label_keys, set_table_toolbars, table_fields,
 };
 use crate::icon::{CheckedIconSection, IconDef, IconTable, check_condition_at};
+use crate::image_chooser::{CheckedImageChooser, ImageChooserId};
 use crate::labels::{Labels, check_labels};
 use crate::location::{Errors, Located, Warnings};
 use crate::pattern::DatePattern;
@@ -56,8 +57,12 @@ pub struct CheckedApp {
     /// The sets of presentations, indexed by [`SetId`]: the default set first, then the named
     /// sets in the order of `presentationSets`.
     pub sets: Vec<CheckedSet>,
-    /// The choosers, in the order of `choosers`; a [`ChooserId`] is an index here.
+    /// The choosers that show a tree, in the order of `choosers`; a [`ChooserId`] is an index
+    /// here.
     pub choosers: Vec<CheckedChooser>,
+    /// The choosers that show images, in the order of `choosers`; an [`ImageChooserId`] is an
+    /// index here.
+    pub image_choosers: Vec<CheckedImageChooser>,
     /// The creators, in the order of `creators`; a [`CreatorId`] is an index here.
     pub creators: Vec<CheckedCreator>,
     pub window: CheckedWindow,
@@ -501,9 +506,14 @@ impl CheckedApp {
         &self.creators[creator.index()]
     }
 
-    /// The chooser `chooser`.
+    /// The tree chooser `chooser`.
     pub fn chooser(&self, chooser: ChooserId) -> &CheckedChooser {
         &self.choosers[chooser.index()]
+    }
+
+    /// The image chooser `chooser`.
+    pub fn image_chooser(&self, chooser: ImageChooserId) -> &CheckedImageChooser {
+        &self.image_choosers[chooser.index()]
     }
 
     /// The label of the objects of `class`; `None`: the label of their class.
@@ -636,11 +646,16 @@ impl AppFile {
             add(&at, Need::Root, None, DeclarationKind::Source, source.id());
         }
         for (i, chooser) in self.choosers.iter().enumerate() {
-            // `.`, `..` and the origins start from the object of the field.
-            let from_root = (chooser.source.as_deref()).is_some_and(|s| s.starts_with('/'));
+            let from_root = match chooser {
+                // `.`, `..` and the origins start from the object of the field.
+                ChooserDef::TreeChooser(tree) => {
+                    (tree.source.as_deref()).is_some_and(|s| s.starts_with('/'))
+                }
+                ChooserDef::ImageChooser(_) => true,
+            };
             let need = if from_root { Need::Root } else { Need::Model };
             let at = format!("choosers[{i}]");
-            add(&at, need, None, DeclarationKind::Chooser, &chooser.id);
+            add(&at, need, None, DeclarationKind::Chooser, chooser.id());
         }
         for (i, creator) in self.creators.iter().enumerate() {
             let at = format!("creators[{i}]");
@@ -840,7 +855,8 @@ impl AppFile {
             sources,
             model_imports,
             sets,
-            choosers: choosers.checked,
+            choosers: choosers.trees,
+            image_choosers: choosers.images,
             creators: creators.checked,
             window,
             channels,
@@ -1619,7 +1635,7 @@ pub(crate) struct PresentationScope<'a> {
     pub(crate) model: &'a Model,
     pub(crate) languages: &'a [String],
     pub(crate) labels: &'a Labels,
-    pub(crate) choosers: &'a Declared<CheckedChooser>,
+    pub(crate) choosers: &'a Choosers,
     pub(crate) creators: &'a Declared<CheckedCreator>,
 }
 

@@ -183,7 +183,7 @@ fn click_on_the_button_of_the_super_class() {
 fn directory_with_chooser() -> AppState {
     let mut app: serde_json::Value =
         serde_json::from_str(&example("annuaire/app.json")).expect("JSON");
-    app["choosers"] = serde_json::json!([ { "id": "essai", "source": "..",
+    app["choosers"] = serde_json::json!([ { "_type_": "TreeChooser", "id": "essai", "source": "..",
         "selectable": [ { "class": "Personne" } ], "result": "Path" } ]);
     let personne = app["presentations"]
         .as_array_mut()

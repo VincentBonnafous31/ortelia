@@ -355,10 +355,16 @@ fn focus_and_tiles_kept_after_a_rebuild() {
 
 /// Selects the node `label` of the tree of the window of design.
 pub(crate) fn select_in_design(state: &mut AppState, label: &str) {
+    select_in_design_after(state, label, label);
+}
+
+/// The same, for the first row `label` from the row `after`.
+fn select_in_design_after(state: &mut AppState, after: &str, label: &str) {
     let Some(ViewRef::Tree(tree)) = state.design().and_then(|d| d.view("arbre")) else {
         panic!("no tree")
     };
-    let row = (0..tree.row_count()).find(|&row| tree.label(row) == label);
+    let mut rows = (0..tree.row_count()).skip_while(|&row| tree.label(row) != after);
+    let row = rows.find(|&row| tree.label(row) == label);
     let click = TreeIntent::ClickRow {
         row: row.unwrap_or_else(|| panic!("no {label}")),
         toggle: false,
@@ -392,6 +398,17 @@ pub(crate) fn show_new_text(harness: &mut Harness<'static, OrteliaApp>) {
     };
     state.dispatch(Intent::Design(Box::new(intent)));
     state.prepare();
+    harness.run();
+}
+
+/// Selects the section of the icon of `Personne` in the window of design of the directory: its
+/// form shows the field « Icône par défaut ».
+pub(crate) fn show_default_icon(harness: &mut Harness<'static, OrteliaApp>) {
+    select_in_design_after(
+        &mut harness.state_mut().state,
+        "Présentation : Personne",
+        "Icône d'objet",
+    );
     harness.run();
 }
 
@@ -878,4 +895,40 @@ pub(crate) fn label_sync_open(
         .click();
     harness.run();
     (dir, harness)
+}
+
+/// Scenarios « Image modifiée par un autre programme » (`icons`) and « Icône redessinée »
+/// (`configuration-preview`): when the focus comes back, both windows draw the new image, and
+/// the texture of the former one is forgotten.
+#[test]
+fn image_changed_by_another_program() {
+    let _lock = lock_app_tests();
+    let (dir, mut harness) = in_design(Harness::builder().with_size([1200.0, 800.0]));
+    harness.run();
+    // The names of the textures of the images of files, sorted.
+    let textures = |harness: &Harness<'static, OrteliaApp>| {
+        let manager = harness.ctx.tex_manager();
+        let manager = manager.read();
+        let mut names: Vec<String> = (manager.allocated())
+            .map(|(_, meta)| meta.name.clone())
+            .filter(|name| name.starts_with("bytes://ortelia/file/"))
+            .collect();
+        names.sort();
+        names
+    };
+    // The icons `annuaire` and `personne` of the configuration, in the tree.
+    let before = textures(&harness);
+    assert_eq!(before.len(), 2, "{before:?}");
+    let generation = harness.state().state.icons_generation();
+
+    let red = ortelia_service::test_apps::svg("red");
+    std::fs::write(dir.path().join("icons/personne.svg"), red).expect("written");
+    harness.run();
+    assert_eq!(textures(&harness), before, "not looked at yet");
+    harness.event(egui::Event::WindowFocused(true));
+    harness.run();
+    let after = textures(&harness);
+    assert_eq!(after.len(), 2, "{after:?}");
+    assert_eq!(after.iter().filter(|name| before.contains(name)).count(), 1);
+    assert_ne!(harness.state().state.icons_generation(), generation);
 }

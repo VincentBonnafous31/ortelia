@@ -116,7 +116,7 @@ pub(crate) fn draw_filter_bar(
     }
     // Narrower after the buttons, so that the counter stays on the line.
     let width = (ui.available_width() - FILTER_RESERVE).clamp(FILTER_MIN_WIDTH, FILTER_WIDTH);
-    let changed = draw_filter(ui, filter, width, texts);
+    let changed = draw_filter(ui, filter, width, texts, false);
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         ui.label(counter);
     });
@@ -151,7 +151,13 @@ pub(crate) fn draw_header(
 
 /// Draws a filter of text, `width` wide, then its button that clears it: gives the new text if
 /// the user changed it.
-fn draw_filter(ui: &mut egui::Ui, filter: &str, width: f32, texts: &UiTexts) -> Option<String> {
+pub(crate) fn draw_filter(
+    ui: &mut egui::Ui,
+    filter: &str,
+    width: f32,
+    texts: &UiTexts,
+    focus: bool,
+) -> Option<String> {
     // The text of the presentation, edited in a copy: the change goes back as an intent.
     let mut text = filter.to_owned();
     let response = ui.add(
@@ -159,6 +165,9 @@ fn draw_filter(ui: &mut egui::Ui, filter: &str, width: f32, texts: &UiTexts) -> 
             .hint_text(&texts.filter_hint)
             .desired_width(width),
     );
+    if focus {
+        response.request_focus();
+    }
     let changed = response.changed().then_some(text);
     let clear = !filter.is_empty() && ui.button("✖").on_hover_text(&texts.clear_filter).clicked();
     if clear { Some(String::new()) } else { changed }

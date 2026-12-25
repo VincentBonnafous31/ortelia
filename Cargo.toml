@@ -41,6 +41,8 @@ egui_tiles = { version = "0.18.0", default-features = false }
 rfd = "0.18.0"
 # Waits for the future of an rfd dialog, on a thread of its own.
 pollster = "1.0.3"
+# Opens a file in the program of the system, on Linux.
+open = "5.4.5"
 fastrand = "2.5.0"
 # The catalogs of the texts of Ortelia itself (`ortelia-presentation`, module `texts`).
 fluent-bundle = "0.16.0"

@@ -44,6 +44,7 @@ pub(crate) fn select_constraint(state: &mut AppState, class: &str, name: &str) {
 /// Adds the chooser `chooser` (with the identifier `essai`) to `app`, and makes it that of the
 /// path of a `Cycle`: the constraint `cycleHeritage` of `Class` opens it.
 fn with_test_chooser(app: &mut Value, mut chooser: Value) {
+    chooser["_type_"] = json!("TreeChooser");
     chooser["id"] = json!("essai");
     app["choosers"]
         .as_array_mut()
@@ -916,7 +917,7 @@ fn labels_of_the_object_shown() {
     );
     // A class that shows no condition, even in its lines, is not one of them.
     let all = prepared_classes(&state, "essai");
-    assert!(all.iter().any(|c| c == "Chooser"), "{all:?}");
+    assert!(all.iter().any(|c| c == "TreeChooser"), "{all:?}");
     for never in ["Channel", "Language", "Application"] {
         assert!(!all.iter().any(|c| c == never), "{never}: {all:?}");
     }

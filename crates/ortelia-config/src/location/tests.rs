@@ -41,7 +41,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.33", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.34", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -66,7 +66,7 @@ fn app() -> Value {
                   { "value": "-1", "label": "titre" } ] } ] } ],
         "presentationSets": [ { "name": "a", "presentations": [ { "class": "Personne" } ] },
             { "name": "b", "extends": "a" } ],
-        "choosers": [ { "id": "ch", "source": "/annuaire", "result": "Objects",
+        "choosers": [ { "_type_": "TreeChooser", "id": "ch", "source": "/annuaire", "result": "Objects",
             "selectable": [ { "class": "Personne" } ] } ],
         "creators": [ { "id": "cr", "label": "titre", "target": "/annuaire/personnes",
             "class": "Personne" } ],
@@ -112,6 +112,14 @@ fn cases() -> Vec<Case> {
     let widget = |path: &str, widget: Value| json!({ "_type_": "Field", "path": path, "widget": widget });
     let item = |action: &str| json!({ "_type_": "Item", "action": action });
     let toolbar = |entries: Value| json!({ "elements": [ widget("personnes", json!({ "_type_": "ContentTable", "toolbar": entries })) ] });
+    let images = |changes: Value| {
+        let mut chooser = json!({ "_type_": "ImageChooser", "id": "im", "target": "/annuaire/personnes",
+            "class": "Personne", "file": "nom", "folder": "images" });
+        for (key, value) in changes.as_object().expect("changes") {
+            chooser[key] = value.clone();
+        }
+        chooser
+    };
     let condition = |path: &str| json!({ "_type_": "IsSet", "path": path });
     let element = |name: &str| json!({ "_type_": "ElementLabel", "element": name, "texts": [] });
     let text = |key: &str, text: &str| {
@@ -306,6 +314,8 @@ fn cases() -> Vec<Case> {
          &["presentations[1].icon.default config-unknown-icon"]),
         (vec![("/presentations/1/icon/decorations", json!([ { "icon": "x", "when": condition("nom") } ]))],
          &["presentations[1].icon.decorations[0].icon config-unknown-icon"]),
+        (vec![("/presentations/1/icon/image", json!("age"))],
+         &["presentations[1].icon.image config-icon-image"]),
         (vec![("/presentations/0/icon", json!({}))], &["presentations[0].icon config-empty-icon-section"]),
         // The form.
         (vec![("/presentations/1/form/elements/1/elements/-", field("x"))],
@@ -387,7 +397,7 @@ fn cases() -> Vec<Case> {
          &["presentationSets[1].extends config-unknown-parent-set"]),
         (vec![("/presentationSets/0/extends", json!("b"))],
          &["presentationSets[0].extends config-presentation-set-cycle"]),
-        (vec![("/choosers/-", json!({ "id": "ch", "source": ".", "result": "Path",
+        (vec![("/choosers/-", json!({ "_type_": "TreeChooser", "id": "ch", "source": ".", "result": "Path",
             "selectable": [ { "class": "Personne" } ] }))],
          &["choosers[1].id config-duplicate-chooser"]),
         (vec![("/choosers/0/presentations", json!("x"))],
@@ -408,6 +418,11 @@ fn cases() -> Vec<Case> {
          &["choosers[0].selectable[1].class config-unknown-selectable-class"]),
         (vec![("/choosers/0/selectable/0/when", condition("x"))],
          &["choosers[0].selectable[0].when.path config-chooser-condition"]),
+        (vec![("/choosers/-", images(json!({ "target": "/annuaire", "folder": "../images" })))],
+         &["choosers[1].target config-invalid-list-target", "choosers[1].file config-image-attribute",
+           "choosers[1].folder config-image-folder"]),
+        (vec![("/choosers/-", images(json!({ "class": "X" })))],
+         &["choosers[1].class config-unknown-list-class"]),
         // The creators, and the descriptions that cite them.
         (vec![("/creators/-", json!({ "id": "cr", "label": "titre", "target": "/annuaire/personnes",
             "class": "Personne" }))],
@@ -415,16 +430,16 @@ fn cases() -> Vec<Case> {
         (vec![("/creators/0/presentations", json!("x"))],
          &["creators[0].presentations config-unknown-creator-set"]),
         (vec![("/creators/0/target", json!("/annuaire"))],
-         &["creators[0].target config-invalid-creator-target"]),
+         &["creators[0].target config-invalid-list-target"]),
         (vec![("/creators/0/target", json!("/x"))],
-         &["creators[0].target config-unknown-creator-segment"]),
-        (vec![("/creators/0/class", json!("X"))], &["creators[0].class config-unknown-creator-class"]),
+         &["creators[0].target config-unknown-list-segment"]),
+        (vec![("/creators/0/class", json!("X"))], &["creators[0].class config-unknown-list-class"]),
         (vec![("/creators/0/class", json!("Annuaire"))],
-         &["creators[0].class config-creator-class-not-in-list"]),
+         &["creators[0].class config-class-not-in-list"]),
         (vec![("/creators/0/target", json!("/annuaire/etiquettes")), ("/creators/0/class", json!("Etiquette"))],
-         &["creators[0].class config-abstract-creator-class"]),
+         &["creators[0].class config-abstract-list-class"]),
         (vec![("/creators/0/target", json!("/annuaire/etiquettes")), ("/creators/0/class", json!("Note"))],
-         &["creators[0].class config-creator-class-without-identifier"]),
+         &["creators[0].class config-list-class-without-identifier"]),
         (vec![("/presentations/1/features/-", json!({ "path": "nom", "creator": "x" }))],
          &["presentations[1].features[1].creator config-unknown-feature-creator"]),
         (vec![("/presentations/1/features/0/creator", json!("cr"))],

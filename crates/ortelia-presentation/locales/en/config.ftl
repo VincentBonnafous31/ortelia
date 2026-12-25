@@ -67,14 +67,20 @@ config-unknown-selectable-class = chooser `{ $chooser }`: `selectable` names `{ 
 config-chooser-condition = chooser `{ $chooser }`, class `{ $class }`: condition `{ $location }`: { $detail }
 config-unknown-feature-chooser = presentation of `{ $class }`: `features` cites the chooser `{ $chooser }` for `{ $path }`, which is not declared
 config-feature-chooser-mismatch = presentation of `{ $class }`: the answer of the chooser `{ $chooser }` does not fit `{ $path }`
+config-image-attribute = chooser `{ $chooser }`: `{ $file }` is not an attribute of type text of `{ $class }`, other than its identifier
+config-image-folder = chooser `{ $chooser }`: the folder `{ $folder }` is not a relative path without `..`, whose parts are joined by `/`
 config-duplicate-creator = two creators have the identifier `{ $creator }`
 config-unknown-creator-set = creator `{ $creator }`: `{ $set }` is not a declared set of presentations
-config-invalid-creator-target = creator `{ $creator }`: the target `{ $target }` is not a path `/r1/…/rn` whose last reference alone is a list
-config-unknown-creator-segment = creator `{ $creator }`: the target names `{ $segment }`, which is not a reference of `{ $class }`
-config-unknown-creator-class = creator `{ $creator }`: no class `{ $class }` in the model
-config-creator-class-not-in-list = creator `{ $creator }`: the list `{ $target }` does not accept the class `{ $class }`
-config-abstract-creator-class = creator `{ $creator }`: the class `{ $class }` is abstract
-config-creator-class-without-identifier = creator `{ $creator }`: the class `{ $class }` has no identifier, nothing could designate its objects
+config-list-declaration = { $kind ->
+    [chooser] chooser
+   *[creator] creator
+} `{ $name }`
+config-invalid-list-target = { $declaration }: the target `{ $target }` is not a path `/r1/…/rn` whose last reference alone is a list
+config-unknown-list-segment = { $declaration }: the target names `{ $segment }`, which is not a reference of `{ $class }`
+config-unknown-list-class = { $declaration }: no class `{ $class }` in the model
+config-class-not-in-list = { $declaration }: the list `{ $target }` does not accept the class `{ $class }`
+config-abstract-list-class = { $declaration }: the class `{ $class }` is abstract
+config-list-class-without-identifier = { $declaration }: the class `{ $class }` has no identifier, nothing could designate its objects
 config-creator-row-content = creator `{ $creator }`: the form of its class shows the content `{ $content }` in rows or in a table; the creation dialog shows a content in columns only
 config-unknown-feature-creator = presentation of `{ $class }`: `features` cites the creator `{ $creator }` for `{ $path }`, which is not declared
 config-feature-creator-mismatch = presentation of `{ $class }`: `{ $path }` cannot designate the objects of the creator `{ $creator }`
@@ -98,7 +104,8 @@ config-duplicate-feature-value = presentation of `{ $class }`: feature `{ $path 
 config-duplicate-value-text = presentation of `{ $class }`: feature `{ $path }`: two values have the same text in `{ $lang }`
 config-condition = presentation of `{ $class }`: condition `{ $location }`: { $detail }
 config-unknown-icon = presentation of `{ $class }`: `{ $location }`: icon `{ $icon }` is not declared in `icons`
-config-empty-icon-section = presentation of `{ $class }`: the section `icon` has no default, no rule and no decoration
+config-empty-icon-section = presentation of `{ $class }`: the section `icon` has no image, no default, no rule and no decoration
+config-icon-image = presentation of `{ $class }`: `icon.image`: `{ $path }` does not lead to an attribute of type text
 config-unknown-tree-child = presentation of `{ $class }`: in tree child `{ $path }`, `{ $segment }` is not a reference of `{ $owner }`
 config-tree-child-list = presentation of `{ $class }`: in tree child `{ $path }`, reference `{ $segment }` is a list: only the last link may be one
 config-not-containment = reference `{ $reference }` of `{ $class }` does not contain its objects: it cannot be a branch of the tree of objects
@@ -174,7 +181,6 @@ config-channel-without-sender = channel `{ $channel }` is received, but no widge
 config-unused-channel = channel `{ $channel }` is neither sent nor received
 config-unused-icon = icon `{ $icon }` is cited by no presentation
 config-icon-unreadable = icon `{ $icon }`: { $detail }
-config-icon-invalid = icon `{ $icon }`: the file is not a valid SVG
 
 ## Errors of a date format
 

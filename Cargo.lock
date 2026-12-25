@@ -2795,6 +2795,7 @@ dependencies = [
  "egui_extras",
  "egui_kittest",
  "egui_tiles",
+ "open",
  "ortelia-config",
  "ortelia-presentation",
  "ortelia-service",

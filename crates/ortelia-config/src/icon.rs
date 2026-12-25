@@ -10,8 +10,9 @@ use std::collections::{HashMap, HashSet};
 
 use ortelia_model::condition::{
     CheckedCondition, ConditionDef, ConditionError, ConditionErrorKind, check_condition,
+    resolve_attribute,
 };
-use ortelia_model::metamodel::{ClassId, Model};
+use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use serde::Deserialize;
 
 use crate::app::{ConfigError, ConfigWarning};
@@ -135,11 +136,17 @@ pub struct IconDef {
     pub file: String,
 }
 
-/// The icon of the objects of a class: at least one of its three keys.
+/// The icon of the objects of a class: at least one of its keys.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct IconSectionDef {
+    /// The attribute of type text that holds the path of the SVG file of each object, relative to
+    /// the folder of the file of its source: its image is the icon of the object. An attribute of
+    /// the class, or reached through single references joined by points. The rules, then the
+    /// default, hold for an object without a readable file.
+    #[serde(default)]
+    pub image: Option<String>,
     /// The identifier of the icon shown when no rule holds. Absent: no icon then.
     // `default` is a keyword of Rust: the field is renamed for serde only.
     #[serde(default, rename = "default")]
@@ -198,6 +205,9 @@ pub struct IconId(pub usize);
 // `PartialEq` without `Eq`: a condition may compare an `f64`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckedIconSection {
+    /// The references followed from the object, and the attribute that holds the path of its
+    /// file.
+    pub image: Option<(Vec<RefId>, AttrId)>,
     pub default_icon: Option<IconId>,
     pub rules: Vec<(CheckedCondition, IconId)>,
     pub decorations: Vec<CheckedDecoration>,
@@ -289,13 +299,35 @@ impl IconTable {
         def: &IconSectionDef,
         errors: &mut Errors<'_>,
     ) -> Option<CheckedIconSection> {
-        if def.default_icon.is_none() && def.rules.is_empty() && def.decorations.is_empty() {
+        if def.image.is_none()
+            && def.default_icon.is_none()
+            && def.rules.is_empty()
+            && def.decorations.is_empty()
+        {
             errors.at("icon").push_here(ConfigError::EmptyIconSection {
                 class: model.class(class).name().to_owned(),
             });
             return None;
         }
         let error_count = errors.len();
+        let image = def.image.as_deref().and_then(|path| {
+            // As the path of a condition: through single references, contained or not.
+            match resolve_attribute(model, class, path) {
+                Ok(found) if found.attr_type == AttrType::String => {
+                    Some((found.references, found.attribute))
+                }
+                _ => {
+                    errors.at("icon").push(
+                        "image",
+                        ConfigError::IconImage {
+                            class: model.class(class).name().to_owned(),
+                            path: path.to_owned(),
+                        },
+                    );
+                    None
+                }
+            }
+        });
         let default_icon = def.default_icon.as_deref().and_then(|id| {
             let errors = &mut errors.at("icon");
             self.cite(model, class, "icon.default", "default", id, errors)
@@ -325,6 +357,7 @@ impl IconTable {
             }
         }
         (errors.len() == error_count).then_some(CheckedIconSection {
+            image,
             default_icon,
             rules,
             decorations,

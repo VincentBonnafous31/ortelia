@@ -231,17 +231,17 @@ impl<'a> FormRef<'a> {
     ) -> Option<CreatorButton<'a>> {
         let entry = self.creators.get(creator.index())?;
         Some(CreatorButton {
-            enabled: editable && entry.parent().is_some() && !self.edits_list(entry),
+            enabled: editable && entry.parent().is_some() && !self.edits_list(&entry.holders),
             name: &entry.title,
             feature,
         })
     }
 
-    /// `true` if the list of `entry` is in a content copied by the form: an object added to the
-    /// document would give the copy up, with all that was typed in it.
-    fn edits_list(&self, entry: &CreatorEntry) -> bool {
+    /// `true` if a list, held by the contents `holders`, is in a content copied by the form: an
+    /// object added to the document would give the copy up, with all that was typed in it.
+    pub(super) fn edits_list(&self, holders: &[(ObjectId, RefId)]) -> bool {
         self.view.object.is_some_and(|shown| {
-            (self.view.drafts.iter()).any(|&(field, _)| entry.holders.contains(&(shown, field)))
+            (self.view.drafts.iter()).any(|&(field, _)| holders.contains(&(shown, field)))
         })
     }
 

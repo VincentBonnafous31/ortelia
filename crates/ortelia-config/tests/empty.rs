@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 /// The smallest `app.json`, with the keys of `keys` too.
 fn app(keys: Value) -> Value {
-    let mut app = json!({ "formatVersion": "0.33", "id": "essai", "name": "Essai",
+    let mut app = json!({ "formatVersion": "0.34", "id": "essai", "name": "Essai",
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {} });
     for (key, value) in keys.as_object().expect("an object") {
         app[key] = value.clone();
@@ -101,7 +101,7 @@ fn source_and_presentation_without_model() {
 #[test]
 fn declarations_that_need_a_model() {
     let app = app(json!({
-        "choosers": [ { "id": "classe", "source": "..", "result": "Objects",
+        "choosers": [ { "_type_": "TreeChooser", "id": "classe", "source": "..", "result": "Objects",
             "selectable": [ { "class": "Class" } ] } ],
         "creators": [ { "id": "texte", "label": "l", "target": "/textes", "class": "Texte" } ],
         "actions": [
@@ -179,7 +179,7 @@ fn invalid_chooser_source_without_root() {
     for source in ["annuaire", ""] {
         let app = app(json!({
             "model": { "file": "annuaire.model.json" },
-            "choosers": [ { "id": "c", "source": source, "result": "Objects",
+            "choosers": [ { "_type_": "TreeChooser", "id": "c", "source": source, "result": "Objects",
                 "selectable": [ { "class": "Personne" } ] } ] }));
         let errors = check_with(&app, &directory_model()).expect_err("errors");
         let expected = ConfigError::InvalidChooserSource {
@@ -195,7 +195,7 @@ fn invalid_chooser_source_without_root() {
 #[test]
 fn declarations_that_need_a_root() {
     let chooser = |id: &str, source: &str| {
-        json!({ "id": id, "source": source, "result": "Objects",
+        json!({ "_type_": "TreeChooser", "id": id, "source": source, "result": "Objects",
             "selectable": [ { "class": "Personne" } ] })
     };
     let app = app(json!({

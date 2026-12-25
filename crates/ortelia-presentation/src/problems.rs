@@ -140,7 +140,7 @@ pub(crate) struct ProblemsDocument {
     /// for another object (the root). A table rather than a `HashMap`: the identifiers of a
     /// new store are dense.
     positions: Vec<u32>,
-    /// The revision of the document of the application and the language of the content; `None`
+    /// The number of the validation of the application and the language of the content; `None`
     /// before the first build.
     built_for: Option<(u64, String)>,
     /// The number of builds, for the tests.
@@ -169,11 +169,12 @@ impl ProblemsDocument {
         &self.document
     }
 
-    /// `true` if the content is not that of the revision `revision` in the language `language`.
-    pub(crate) fn is_stale(&self, revision: u64, language: &str) -> bool {
+    /// `true` if the content is not that of the validation number `validations` in the language
+    /// `language`.
+    pub(crate) fn is_stale(&self, validations: u64, language: &str) -> bool {
         self.built_for
             .as_ref()
-            .is_none_or(|(built, lang)| *built != revision || lang != language)
+            .is_none_or(|(built, lang)| *built != validations || lang != language)
     }
 
     /// The key of the object `obj` of this document: the problem it shows; `None` for another
@@ -256,10 +257,7 @@ impl ProblemsDocument {
             keys,
             objects,
             positions,
-            built_for: Some((
-                sources.validation.revision().unwrap_or(0),
-                sources.language.to_owned(),
-            )),
+            built_for: Some((sources.validation.validations, sources.language.to_owned())),
             #[cfg(test)]
             builds: self.builds + 1,
         }

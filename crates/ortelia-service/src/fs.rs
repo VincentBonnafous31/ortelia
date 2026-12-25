@@ -7,6 +7,12 @@ use std::path::{Path, PathBuf};
 // The write buffer: the same size as the read buffer of the sources.
 use crate::json::BUFFER_SIZE;
 
+/// The file `path`, links resolved, so that two paths to a file are equal; as written if it does
+/// not exist.
+pub fn real_path(path: &Path) -> PathBuf {
+    fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
+}
+
 /// `true` if two paths name the same file: as written, else once resolved. A file that does not
 /// exist is only itself.
 pub fn same_file(a: &Path, b: &Path) -> bool {
@@ -36,7 +42,7 @@ pub fn write_atomically(
         ));
     }
     // The real file, links resolved; the path as given if it does not exist yet.
-    let path = &fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    let path = &real_path(path);
     let permissions = match fs::metadata(path) {
         Ok(metadata) if metadata.permissions().readonly() => {
             return Err(io::Error::new(

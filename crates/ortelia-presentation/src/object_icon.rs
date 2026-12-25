@@ -7,17 +7,29 @@
 //! evaluation of a few conditions. Unlike a label, an icon does not depend on the language.
 
 use ortelia_config::{CheckedApp, CheckedIconSection, Corner, IconId, SetId};
-use ortelia_model::condition::holds;
+use ortelia_model::condition::{holds, reach};
 use ortelia_model::metamodel::{ClassId, Model};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::Edits;
+use ortelia_model::value::Value;
+
+use crate::images::{FileImage, Images};
+
+/// The image of an icon.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum IconImage {
+    /// An icon declared: an index in [`AppState::icons`](crate::AppState::icons).
+    Declared(IconId),
+    /// The image of a file that the object designates.
+    File(FileImage),
+}
 
 /// The icon of an object, for the interface: its icon, if any, and its decorations, in the order
 /// of the presentation. Never both empty: an object without either has no `ObjectIcon`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ObjectIcon {
-    /// An index in [`AppState::icons`](crate::AppState::icons).
-    pub icon: Option<IconId>,
+    pub icon: Option<IconImage>,
+    /// Their icons, and their corners.
     pub decorations: Vec<(IconId, Corner)>,
 }
 
@@ -47,15 +59,22 @@ impl ObjectIcons {
 
     /// The icon of `obj`, computed now from its current values in the document (not those of the
     /// working copy of a form); `None` without an icon nor a decoration, so that the interface
-    /// keeps no room for it.
-    pub(crate) fn icon(&self, store: &Store, obj: ObjectId) -> Option<ObjectIcon> {
+    /// keeps no room for it. An attribute `image` comes first, if `images` has its file.
+    pub(crate) fn icon(
+        &self,
+        store: &Store,
+        obj: ObjectId,
+        images: Option<Images<'_>>,
+    ) -> Option<ObjectIcon> {
         let section = self.sections[store.class_of(obj).index()].as_ref()?;
-        let icon = section
-            .rules
-            .iter()
-            .find(|(condition, _)| holds(condition, store, obj, &Edits::default()))
-            .map(|&(_, icon)| icon)
-            .or(section.default_icon);
+        let declared = || {
+            (section.rules.iter())
+                .find(|(condition, _)| holds(condition, store, obj, &Edits::default()))
+                .map(|&(_, icon)| icon)
+                .or(section.default_icon)
+        };
+        let icon = (image_of(section, store, obj, images).map(IconImage::File))
+            .or_else(|| declared().map(IconImage::Declared));
         let decorations: Vec<(IconId, Corner)> = section
             .decorations
             .iter()
@@ -64,6 +83,21 @@ impl ObjectIcons {
             .collect();
         (icon.is_some() || !decorations.is_empty()).then_some(ObjectIcon { icon, decorations })
     }
+}
+
+/// The image of the file that the attribute `image` of `section` gives for `obj`.
+fn image_of(
+    section: &CheckedIconSection,
+    store: &Store,
+    obj: ObjectId,
+    images: Option<Images<'_>>,
+) -> Option<FileImage> {
+    let (via, attr) = section.image.as_ref()?;
+    let holder = reach(store, obj, via, &Edits::default())?;
+    let Value::Str(file) = store.get(holder, *attr) else {
+        return None;
+    };
+    images?.of(holder, file)
 }
 
 #[cfg(test)]

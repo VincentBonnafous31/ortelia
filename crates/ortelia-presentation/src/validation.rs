@@ -23,7 +23,8 @@ use ortelia_model::validation::{Feature, Problem, ProblemKind, Severity, validat
 
 use ortelia_service::app::AppContext;
 
-use crate::configuration::{self, ConfigurationState, IconCache};
+use crate::configuration::{self, ConfigurationState};
+use crate::images::ImageFiles;
 use crate::label_sync;
 use crate::labels::LabelLookup;
 use crate::shown::LINK_SEPARATOR;
@@ -71,8 +72,10 @@ impl Counts {
 /// The problems of the document at one revision, with the indexes the views read at each frame.
 #[derive(Debug, Default)]
 pub(crate) struct ValidationState {
-    /// The revision validated; `None` before the first validation.
-    revision: Option<u64>,
+    /// The revision validated, and the changes of the files of images then (see
+    /// [`ImageFiles::changes`]), which the check of the configuration reads; `None` before the
+    /// first validation.
+    validated: Option<(u64, u64)>,
     /// In the order of the document. Shared with the document of the problems, which keeps
     /// them as the keys of its objects: an `Arc`, like a `std::shared_ptr`, not a copy.
     problems: Arc<Vec<Problem>>,
@@ -87,28 +90,25 @@ pub(crate) struct ValidationState {
     model_errors: usize,
     /// What the check says of the configuration edited, in the window of design.
     configuration: ConfigurationState,
-    /// The files of its icons already read.
-    icons: IconCache,
     /// The analysis of the models of Ortelia of the document at this revision: the partial
     /// model compiled (`None` without such a model) and the class of each object `Class`. Its
     /// problems are moved into `problems`.
     analysis: Analysis,
-    /// The number of validations, for the tests: one per revision.
-    #[cfg(test)]
-    pub(crate) validations: usize,
+    /// The number of validations: one per revision, and one more each time an image changed.
+    pub(crate) validations: u64,
     /// The number of compilations of the models of the document, for the tests.
     #[cfg(test)]
     pub(crate) analyses: usize,
 }
 
 impl ValidationState {
-    /// Validates the document of `context` if its revision changed since the last validation,
-    /// with the errors of the compilation of its models of Ortelia, compiled once per revision,
+    /// Validates the document of `context` if its revision, or an image of `images`, changed since
+    /// the last validation, with the errors of the compilation of its models of Ortelia, compiled once per revision,
     /// with the links of its sources of the imported models. `true` if it was validated.
-    pub(crate) fn refresh(&mut self, context: &AppContext) -> bool {
+    pub(crate) fn refresh(&mut self, context: &AppContext, images: &ImageFiles) -> bool {
         let document = context.document();
         let revision = document.revision();
-        if self.revision == Some(revision) {
+        if self.validated == Some((revision, images.changes())) {
             return false;
         }
         let start = Instant::now();
@@ -134,8 +134,9 @@ impl ValidationState {
                 (reported.iter()).any(|p| matches!(p.kind, ProblemKind::Required { .. }));
             let models = (analysis.whole()).filter(|_| self.model_errors == 0);
             let models = models.map(|edited| &*edited.model);
-            let icons = &mut self.icons;
-            let checked = configuration::check(context, application, models, incomplete, icons);
+            // The files without image may have been corrected, or created.
+            images.retry_failures();
+            let checked = configuration::check(context, application, models, incomplete, images);
             self.configuration = checked.state;
             // Validated again only to put these problems at their place in the document.
             if !checked.problems.is_empty() {
@@ -146,7 +147,8 @@ impl ValidationState {
                 self.counts = Counts::of(problems.iter().map(|p| p.severity));
             }
         }
-        self.revision = Some(revision);
+        // With the changes that this validation found.
+        self.validated = Some((revision, images.changes()));
         self.by_object.clear();
         self.marked.clear();
         // The problems of an object follow one another, in the order of the document.
@@ -160,9 +162,9 @@ impl ValidationState {
             mark_with_containers(&mut self.marked, store, problem.object, problem.severity);
         }
         self.problems = Arc::new(problems);
+        self.validations += 1;
         #[cfg(test)]
         {
-            self.validations += 1;
             self.analyses += usize::from(analysis.model.is_some());
         }
         // Counts only: a problem may cite a value of the data, and the names of a model edited
@@ -256,11 +258,6 @@ impl ValidationState {
     /// problem.
     pub(crate) fn range_of(&self, obj: ObjectId) -> Range<usize> {
         self.by_object.get(&obj).cloned().unwrap_or_default()
-    }
-
-    /// The revision validated; `None` before the first validation.
-    pub(crate) fn revision(&self) -> Option<u64> {
-        self.revision
     }
 
     /// The most severe problem of `obj` in the document; `None` without problem.

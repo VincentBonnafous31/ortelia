@@ -9,7 +9,7 @@ use ortelia_model::value::Value;
 use ortelia_service::app::AppContext;
 use serde_json::{Value as Json, json};
 
-use super::{ObjectIcon, ObjectIcons};
+use super::{IconImage, ObjectIcon, ObjectIcons};
 use crate::test_support::{directory, examples, name_of};
 
 /// The identifier of the icon `id` in `app`.
@@ -20,7 +20,7 @@ fn icon(app: &CheckedApp, id: &str) -> IconId {
 /// The icon `id` alone, without decoration.
 fn only(app: &CheckedApp, id: &str) -> Option<ObjectIcon> {
     Some(ObjectIcon {
-        icon: Some(icon(app, id)),
+        icon: Some(IconImage::Declared(icon(app, id))),
         decorations: vec![],
     })
 }
@@ -50,8 +50,11 @@ fn icons_of_the_directory() {
                 && name_of(store, o) == "Dupont"
         })
         .expect("Dupont");
-    assert_eq!(icons.icon(store, dupont), only(context.app(), "personne"));
-    assert_eq!(icons.icon(store, document.root()), None);
+    assert_eq!(
+        icons.icon(store, dupont, None),
+        only(context.app(), "personne")
+    );
+    assert_eq!(icons.icon(store, document.root(), None), None);
 }
 
 /// A class that the widget does not show has no icon, even with a section.
@@ -66,9 +69,12 @@ fn class_not_shown() {
         .find(|&o| store.model().class(store.class_of(o)).name() == "Annuaire")
         .expect("Annuaire");
     let icons = icons_of(context.app(), store, &["Personne"]);
-    assert_eq!(icons.icon(store, annuaire), None);
+    assert_eq!(icons.icon(store, annuaire, None), None);
     let icons = icons_of(context.app(), store, &["Annuaire"]);
-    assert_eq!(icons.icon(store, annuaire), only(context.app(), "annuaire"));
+    assert_eq!(
+        icons.icon(store, annuaire, None),
+        only(context.app(), "annuaire")
+    );
 }
 
 /// The application of the model editor, with the icons `ids` and the section `icon` given for
@@ -151,7 +157,7 @@ fn first_rule_that_holds() {
         class_section(),
     );
     let icons = icons_of(&app, context.document().store(), &["Class"]);
-    let icon_of = |context: &AppContext| icons.icon(context.document().store(), personne);
+    let icon_of = |context: &AppContext| icons.icon(context.document().store(), personne, None);
     assert_eq!(icon_of(&context), only(&app, "classe"));
     set(
         &mut context,
@@ -186,7 +192,7 @@ fn rules_without_default() {
     let app = editor_app(model, &["classe-abstraite"], "Class", section);
     let store = context.document().store();
     assert_eq!(
-        icons_of(&app, store, &["Class"]).icon(store, personne),
+        icons_of(&app, store, &["Class"]).icon(store, personne, None),
         None
     );
 }
@@ -241,10 +247,10 @@ fn multiple_attribute() {
     let store = context.document().store();
     let icons = icons_of(&app, store, &["Attribute"]);
     let decorated = Some(ObjectIcon {
-        icon: Some(icon(&app, "attribut")),
+        icon: Some(IconImage::Declared(icon(&app, "attribut"))),
         decorations: vec![(icon(&app, "multiple"), Corner::BottomRight)],
     });
-    let shown: Vec<_> = objs.iter().map(|&o| icons.icon(store, o)).collect();
+    let shown: Vec<_> = objs.iter().map(|&o| icons.icon(store, o, None)).collect();
     assert_eq!(
         shown,
         [
@@ -271,7 +277,7 @@ fn two_decorations() {
     let store = context.document().store();
     let icons = icons_of(&app, store, &["Attribute"]);
     assert_eq!(
-        icons.icon(store, objs[0]),
+        icons.icon(store, objs[0], None),
         Some(ObjectIcon {
             icon: None,
             decorations: vec![
@@ -281,7 +287,7 @@ fn two_decorations() {
         })
     );
     // Neither an icon nor a decoration: nothing.
-    assert_eq!(icons.icon(store, objs[1]), None);
+    assert_eq!(icons.icon(store, objs[1], None), None);
 }
 
 /// The decoration of a reference whose type is an abstract class, in the application of the
@@ -308,12 +314,12 @@ fn reference_to_an_abstract_class() {
     let abstract_type = (icon(&app, "classe-abstraite"), Corner::TopRight);
     let icon_of = |context: &AppContext| {
         let store = context.document().store();
-        icons_of(&app, store, &["Reference"]).icon(store, personnes)
+        icons_of(&app, store, &["Reference"]).icon(store, personnes, None)
     };
     assert_eq!(
         icon_of(&context),
         Some(ObjectIcon {
-            icon: Some(icon(&app, "reference")),
+            icon: Some(IconImage::Declared(icon(&app, "reference"))),
             decorations: vec![multiple],
         })
     );
@@ -327,7 +333,7 @@ fn reference_to_an_abstract_class() {
     assert_eq!(
         icon_of(&context),
         Some(ObjectIcon {
-            icon: Some(icon(&app, "reference")),
+            icon: Some(IconImage::Declared(icon(&app, "reference"))),
             decorations: vec![multiple, abstract_type],
         })
     );

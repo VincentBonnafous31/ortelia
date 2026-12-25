@@ -9,7 +9,7 @@ mod common;
 use std::sync::Arc;
 
 use common::{check_with, compile};
-use ortelia_config::{AppFile, CheckedApp, ConfigError, SetId};
+use ortelia_config::{AppFile, CheckedApp, ConfigError, DeclarationKind, SetId};
 use ortelia_model::metamodel::Model;
 use ortelia_model::validation::Feature;
 use serde_json::{Value, json};
@@ -46,7 +46,7 @@ fn model() -> Arc<Model> {
 /// An application of root `Root` with the creators `creators` and the descriptions `features`
 /// of the properties of a button.
 fn app(creators: Value, features: Value) -> Value {
-    json!({ "formatVersion": "0.33", "id": "m", "name": "M",
+    json!({ "formatVersion": "0.34", "id": "m", "name": "M",
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "TextLabel", "key": "nouveau-texte",
               "texts": [ { "lang": "fr", "text": "Nouveau texte" } ] } ] },
@@ -167,11 +167,11 @@ fn unknown_set() {
 fn target_that_is_no_list() {
     for target in ["/texts", "/", "texts/items", "/buttons/label"] {
         let error = creator_error(json!({ "target": target }), &["texte", target]);
-        let invalid = matches!(error, ConfigError::InvalidCreatorTarget { .. });
+        let invalid = matches!(error, ConfigError::InvalidListTarget { .. });
         assert!(invalid, "{target}: {error:?}");
     }
     let error = creator_error(json!({ "target": "/texts/textes" }), &["texte", "textes"]);
-    assert!(matches!(error, ConfigError::UnknownCreatorSegment { .. }));
+    assert!(matches!(error, ConfigError::UnknownListSegment { .. }));
     let error = creator_error(json!({ "target": "/cited" }), &["cited"]);
     assert!(matches!(error, ConfigError::NotContainment { .. }));
 }
@@ -182,23 +182,18 @@ fn target_that_is_no_list() {
 fn class_that_cannot_be_created() {
     let error = |class: &str| creator_error(json!({ "class": class }), &["texte", class]);
     let not_in_list = error("Button");
-    assert!(matches!(
-        not_in_list,
-        ConfigError::CreatorClassNotInList { .. }
-    ));
+    assert!(matches!(not_in_list, ConfigError::ClassNotInList { .. }));
     let is_abstract = error("Label");
-    assert!(matches!(
-        is_abstract,
-        ConfigError::AbstractCreatorClass { .. }
-    ));
+    assert!(matches!(is_abstract, ConfigError::AbstractListClass { .. }));
     let no_identifier = error("Note");
-    let expected = ConfigError::CreatorClassWithoutIdentifier {
-        creator: "texte".into(),
+    let expected = ConfigError::ListClassWithoutIdentifier {
+        kind: DeclarationKind::Creator,
+        name: "texte".into(),
         class: "Note".into(),
     };
     assert_eq!(no_identifier, expected);
     let unknown = error("Texte");
-    assert!(matches!(unknown, ConfigError::UnknownCreatorClass { .. }));
+    assert!(matches!(unknown, ConfigError::UnknownListClass { .. }));
 }
 
 /// Scenario « Contenu en lignes dans la boîte »: the form deduced of the class, or the one

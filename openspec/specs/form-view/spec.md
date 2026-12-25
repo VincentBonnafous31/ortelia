@@ -415,11 +415,19 @@ L'interface SHALL dessiner les seules cellules que la présentation place, et ri
 - **THEN** le champ de libellé `Motif` est présent, et aucun champ de libellé `Minimum` ni `Maximum` n'est présent
 
 ### Requirement: Bouton de choix d'un champ
-Le champ d'une propriété dont le descripteur cite un sélecteur (voir `class-presentations`) SHALL avoir, après son widget, un bouton `…` qui ouvre la boîte de choix (voir `object-chooser`), dans le formulaire de l'objet montré comme dans une ligne de contenu. Le bouton SHALL être désactivé sans objet montré, pour une source en lecture seule, ou quand le sélecteur n'a pas d'objet source. La saisie dans le champ reste possible, sauf pour un champ non modifiable.
+Le champ d'une propriété dont le descripteur cite un sélecteur (voir `class-presentations`) SHALL avoir, après son widget, un bouton `…` qui ouvre la boîte de choix (voir `object-chooser`), ou la boîte d'images d'un sélecteur `ImageChooser` (voir `image-chooser`), dans le formulaire de l'objet montré comme dans une ligne de contenu. Le bouton SHALL être désactivé sans objet montré, pour une source en lecture seule, ou quand le sélecteur n'a pas d'objet source. Pour un sélecteur `ImageChooser`, il SHALL l'être aussi quand sa liste n'existe pas dans le document ou que la source qui la tient n'a pas d'emplacement ; et, pour une référence, quand cette liste est en lecture seule ou pleine, ou que le formulaire a des changements non appliqués dans un contenu qui la comprend. La saisie dans le champ reste possible, sauf pour un champ non modifiable.
 
 #### Scenario: Super-classe
 - **WHEN** l'éditeur de modèles montre la classe `Personne`
 - **THEN** le champ `Super-classe` a sa liste et, après elle, un bouton de choix actif
+
+#### Scenario: Icône par défaut
+- **WHEN** l'annuaire est en mode design, et que l'on sélectionne la section icône de `Personne`
+- **THEN** le champ `Icône par défaut` a sa liste et, après elle, un bouton de choix actif
+
+#### Scenario: Images sans emplacement
+- **WHEN** la source qui tient la liste d'un sélecteur d'images n'a encore été ni lue ni enregistrée dans un fichier
+- **THEN** le bouton de choix d'un champ qui cite ce sélecteur est désactivé
 
 #### Scenario: Formulaire sans objet
 - **WHEN** la vue formulaire de l'éditeur ne montre aucun objet

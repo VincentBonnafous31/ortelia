@@ -6,7 +6,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::test_support::{
-    add_label, annuaire, capture_log, click, directory_copy, directory_edited,
+    add_label, annuaire, capture_log, click, declared, directory_copy, directory_edited,
     directory_edited_with, directory_with, example, folder, form, lock_log_tests, open_dir,
     open_example, person, remove_labels,
 };
@@ -202,7 +202,7 @@ fn inherited(presentations: &str) -> TempDir {
         { "name": "Employe", "superClass": "Personne",
           "attributes": [ { "name": "matricule", "type": "Int" } ] } ] } ] }"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.33", "id": "e", "name": "E", "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.34", "id": "e", "name": "E", "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "model": {{ "file": "m.model.json", "root": "Racine" }},
              "presentations": {presentations},
              "window": {{ "content": {{ "_type_": "View", "id": "proprietes",
@@ -793,7 +793,9 @@ fn banner(state: &AppState) -> Option<(Option<String>, Option<String>)> {
     let banner = form(state, "proprietes").banner()?;
     let icon = banner.icon.map(|icon| {
         assert!(icon.decorations.is_empty(), "{icon:?}");
-        state.icons()[icon.icon.expect("icon").0].id.clone()
+        state.icons()[declared(icon.icon.expect("icon")).0]
+            .id
+            .clone()
     });
     Some((icon, banner.label))
 }

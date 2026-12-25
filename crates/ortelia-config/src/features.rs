@@ -15,7 +15,7 @@ use ortelia_model::value::{is_ordered, parse_storable};
 
 use crate::app::{ConfigError, FeatureDef};
 use crate::check::PresentationScope;
-use crate::chooser::{self, ChooserId};
+use crate::chooser::CitedChooser;
 use crate::creator::{self, CreatorId};
 use crate::location::Errors;
 
@@ -32,7 +32,7 @@ pub struct CheckedFeature {
     /// for a reference.
     pub values: Vec<(OwnedValue, String)>,
     /// The chooser whose dialog the button of the field opens.
-    pub chooser: Option<ChooserId>,
+    pub chooser: Option<CitedChooser>,
     /// The creator whose dialog the second button of the field opens.
     pub creator: Option<CreatorId>,
 }
@@ -98,24 +98,22 @@ pub(crate) fn check_features(
         }
         described.push(feature);
         let error_count = errors.len();
-        let chooser = choosers
-            .cited(
-                def.chooser.as_deref(),
-                "chooser",
-                errors,
-                |checked| chooser::fits(checked, model, feature),
-                |chooser| ConfigError::UnknownFeatureChooser {
-                    class: class_name(),
-                    path: path(),
-                    chooser,
-                },
-                |chooser| ConfigError::FeatureChooserMismatch {
-                    class: class_name(),
-                    path: path(),
-                    chooser,
-                },
-            )
-            .map(ChooserId);
+        let chooser = choosers.cited(
+            def.chooser.as_deref(),
+            errors,
+            model,
+            feature,
+            |chooser| ConfigError::UnknownFeatureChooser {
+                class: class_name(),
+                path: path(),
+                chooser,
+            },
+            |chooser| ConfigError::FeatureChooserMismatch {
+                class: class_name(),
+                path: path(),
+                chooser,
+            },
+        );
         let creator = creators
             .cited(
                 def.creator.as_deref(),

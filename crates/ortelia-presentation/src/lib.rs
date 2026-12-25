@@ -19,6 +19,8 @@ pub mod fold;
 pub mod form;
 pub mod format;
 pub mod grid;
+mod image_chooser;
+mod images;
 mod label_sync;
 pub mod labels;
 mod language;
@@ -43,6 +45,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ortelia_config::{MAX_WINDOW_SIZE, MIN_WINDOW_SIZE, SetId, SourceOp, TableDocument};
+use ortelia_model::draft::Draft;
 use ortelia_model::message::{ToUserMessage, UserMessage};
 use ortelia_model::metamodel::Model;
 use ortelia_service::app::{AppContext, OpenError, SaveError, SourceLocation, SourceStatus};
@@ -72,7 +75,9 @@ pub use sources::{FileMode, FileRequest};
 pub use chooser::{ChooserButton, ChooserIntent, ChooserRef};
 pub use creator::{CreatorIntent, CreatorRef};
 pub use design::DesignWindow;
-pub use object_icon::ObjectIcon;
+pub use image_chooser::{ImageCell, ImageChooserIntent, ImageChooserRef, OpenRequest};
+pub use images::FileImage;
+pub use object_icon::{IconImage, ObjectIcon};
 pub use ortelia_config::{
     Align, Corner, Direction, IconId, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, Shortcut, ShortcutKey,
 };
@@ -82,10 +87,12 @@ pub use ortelia_model::store::ObjectId;
 use ortelia_model::validation::Feature;
 pub use ortelia_model::validation::Severity;
 pub use ortelia_service::icons::LoadedIcon;
+pub use ortelia_service::images::ImageError;
 pub use table::{Column, TableIntent, TableRef, TableView};
 pub use tree::{NodeView, TreeIntent, TreeRef, TreeView};
 
 use broker::Broker;
+use images::{ImageFiles, Images};
 use labels::LabelLookup;
 use language::Initial;
 use layout::{ViewContent, WindowLayout};
@@ -157,6 +164,10 @@ pub struct UiTexts {
     pub chooser_open: String,
     /// The button of the creation dialog that creates.
     pub creator_create: String,
+    /// The buttons of the dialog of images, and its text without image.
+    pub image_import: String,
+    pub image_edit: String,
+    pub image_none: String,
     /// The dialog of the synchronization of the labels.
     pub title_sync_labels: String,
     pub sync_apply: String,
@@ -203,6 +214,7 @@ pub struct UiTexts {
     pub title_source_open_failed: String,
     /// The name of the filter of the file chooser for the JSON files.
     pub filter_json: String,
+    pub filter_svg: String,
     /// The status bar, and the title of its dialog, when the preview does not follow the models.
     pub preview_stale: String,
     /// The dialog of a model written alone or with the data, in the window of design.
@@ -248,6 +260,9 @@ impl UiTexts {
             chooser_cancel: text(Message::ChooserCancel),
             chooser_open: text(Message::ChooserOpen),
             creator_create: text(Message::CreatorCreate),
+            image_import: text(Message::ImageImport),
+            image_edit: text(Message::ImageEdit),
+            image_none: text(Message::ImageNone),
             title_sync_labels: text(Message::SyncLabels),
             sync_apply: text(Message::SyncApply),
             sync_up_to_date: text(Message::SyncUpToDate),
@@ -280,6 +295,7 @@ impl UiTexts {
             title_save_source_first: text(Message::SaveSourceFirst),
             title_source_open_failed: text(Message::SourceOpenFailed),
             filter_json: text(Message::JsonFiles),
+            filter_svg: text(Message::SvgFiles),
             preview_stale: text(Message::PreviewStale),
             title_save_model: text(Message::SaveModel),
             text_save_model: text(Message::SaveModelText),
@@ -377,6 +393,10 @@ pub enum Intent {
     },
     /// An intent of the choice dialog open.
     Chooser(ChooserIntent),
+    /// An intent of the dialog of images open.
+    ImageChooser(ImageChooserIntent),
+    /// The file of the request `id` (see [`AppState::open_request`]) could not be opened.
+    OpenFailed { id: u64, error: ImageError },
     /// A click on the button `+` of the field of `feature` of `owner`, in the form of the view
     /// `view`: opens the creation dialog of the creator that its description cites.
     OpenCreator {
@@ -395,6 +415,9 @@ pub enum Intent {
     /// The close button of the window of design: leaves the design mode, after the dialog of
     /// the unsaved changes of the models if they have some.
     CloseDesign,
+    /// A window of Ortelia has the focus again: the images that another program changed are read
+    /// again, for both windows.
+    RefreshImages,
     /// An intent of the window of design, for the application of design: the interface wraps in
     /// it every intent of that window.
     Design(Box<Intent>),
@@ -583,8 +606,8 @@ pub struct AppState {
     open_failure: Option<sources::OpenFailure>,
     /// The file request that waits for its answer, and what waits with it.
     waiting: Option<(FileRequest, sources::Pending)>,
-    /// The identifier of the last file request.
-    next_request: u64,
+    /// The folder of the last image imported, where the next file request for an image starts.
+    import_folder: Option<PathBuf>,
     /// The application of design, while the design mode is on.
     design: Option<Box<design::DesignSession>>,
     /// `true` for the application of design itself.
@@ -642,6 +665,8 @@ struct OpenedApp {
     /// The icons that the views were built with: the context may get others before the views are
     /// built again.
     icons: Arc<[LoadedIcon]>,
+    /// The images of the files that the objects designate.
+    images: ImageFiles,
     /// The routes of the events between the widgets of the views.
     broker: Broker,
     /// The current language, one of `languages`.
@@ -689,6 +714,8 @@ struct OpenedApp {
     path_choosers: chooser::PathChoosers,
     /// The choice dialog open, if any.
     chooser: Option<chooser::ChooserState>,
+    /// The dialog of images open, if any: alone too.
+    image_chooser: Option<image_chooser::ImageChooserState>,
     /// The creators, by their index in `CheckedApp::creators`: their titles, and their lists.
     creators: Vec<form::CreatorEntry>,
     /// The creation dialog open, if any: never with a choice dialog.
@@ -724,8 +751,9 @@ impl OpenedApp {
 
         let can_toggle_design = context.can_design();
         let source_count = context.sources().len();
+        let images = ImageFiles::default();
         let mut validation = ValidationState::default();
-        validation.refresh(&context);
+        validation.refresh(&context, &images);
         // Built only if a view shows it.
         let shows_problems = app
             .window
@@ -745,6 +773,7 @@ impl OpenedApp {
         OpenedApp {
             broker: Broker::new(&app.channels),
             icons: context.configuration().icons,
+            images,
             context,
             layout,
             declared,
@@ -765,6 +794,7 @@ impl OpenedApp {
             chooser_trees,
             path_choosers,
             chooser: None,
+            image_chooser: None,
             creators,
             creator: None,
             label_sync: None,
@@ -774,6 +804,23 @@ impl OpenedApp {
 }
 
 impl OpenedApp {
+    /// Reads again the files of images that changed on the disk, and the folder of the dialog of
+    /// images open.
+    fn refresh_images(&mut self) {
+        if let Some(state) = &mut self.image_chooser {
+            state.refresh(&self.context);
+        }
+        self.images.refresh();
+    }
+
+    /// The images of its objects.
+    fn images(&self) -> Images<'_> {
+        Images {
+            files: &self.images,
+            context: &self.context,
+        }
+    }
+
     /// `true` if a form has changes to apply.
     fn form_modified(&self) -> bool {
         let store = self.context.document().store();
@@ -1036,7 +1083,7 @@ impl AppState {
             dialog_lines: Vec::new(),
             open_failure: None,
             waiting: None,
-            next_request: 0,
+            import_folder: None,
             design: None,
             is_design: false,
             system_languages: Vec::new(),
@@ -1228,11 +1275,14 @@ impl AppState {
             || self.own_dialog_open()
     }
 
-    /// `true` while a dialog with its own state is open, that of a choice, of a creation or of
+    /// `true` while a dialog with its own state is open, that of a choice, of images, of a creation or of
     /// the synchronization of the labels: the rest of the window receives nothing.
     fn own_dialog_open(&self) -> bool {
         (self.app.as_ref()).is_some_and(|app| {
-            app.chooser.is_some() || app.creator.is_some() || app.label_sync.is_some()
+            app.chooser.is_some()
+                || app.image_chooser.is_some()
+                || app.creator.is_some()
+                || app.label_sync.is_some()
         })
     }
 
@@ -1256,6 +1306,7 @@ impl AppState {
                     form.read(app.context.document().store())
                         .read_only(read_only)
                         .creators(&app.creators)
+                        .images(app.images())
                         .menus(self.node_builder(false))
                         .texts(&self.catalog, self.text_language)
                         .validation(&app.validation, &app.context.app().labels, &app.language),
@@ -1265,7 +1316,7 @@ impl AppState {
                 tree.read(app.context.document())
                     .validation(&app.validation)
                     .modified(&app.modified_holders)
-                    .entry_names(&app.context),
+                    .images(app.images()),
             ),
             ViewContent::Empty => ViewRef::Empty,
         })
@@ -1501,7 +1552,7 @@ impl AppState {
         let Some(app) = &mut self.app else {
             return;
         };
-        if app.validation.refresh(&app.context) {
+        if app.validation.refresh(&app.context, &app.images) {
             self.render_validation();
         }
         self.refresh_problems();
@@ -1522,7 +1573,7 @@ impl AppState {
         else {
             return;
         };
-        if !current.is_stale(validation.revision().unwrap_or(0), language) {
+        if !current.is_stale(validation.validations, language) {
             return;
         }
         let rebuilt = current.rebuild(&problems::Sources {
@@ -1850,6 +1901,8 @@ impl AppState {
             Intent::DiscardSourceChanges => self.discard_source_changes(),
             Intent::FileChosen { id, path } => self.file_chosen(id, path),
             Intent::Chooser(intent) => self.apply_chooser(intent),
+            Intent::ImageChooser(intent) => self.apply_image_chooser(intent),
+            Intent::OpenFailed { id, error } => self.open_failed(id, error),
             Intent::Quit => self.quit_requested = true,
             Intent::Save => {
                 // Not over a dialog: the interface draws none of its entries then.
@@ -1880,6 +1933,7 @@ impl AppState {
             Intent::ToggleDesign => self.toggle_design(),
             Intent::Repair => self.begin_repair(),
             Intent::CloseDesign => self.dispatch_design(Intent::CloseDesign),
+            Intent::RefreshImages => self.refresh_images(),
             Intent::Design(intent) => self.dispatch_design(*intent),
             Intent::WindowResized { width, height } => {
                 if width.is_finite() && height.is_finite() {
@@ -1976,7 +2030,7 @@ impl AppState {
 
     /// Opens the choice dialog of the field of `feature` of `owner` in the form of `view`, if
     /// its button is active and no dialog is shown: the source unfolded, the current value of
-    /// the field unfolded and selected.
+    /// the field unfolded and selected; or the dialog of images, that of its value selected.
     fn open_chooser(&mut self, view: String, owner: Owner, feature: Feature) {
         if self.dialog_shown() {
             return;
@@ -1988,6 +2042,23 @@ impl AppState {
         else {
             return;
         };
+        let opener = chooser::Opener {
+            view,
+            owner,
+            feature,
+        };
+        let field = match field {
+            chooser::OpenField::Tree(field) => field,
+            chooser::OpenField::Image { chooser, current } => {
+                opened.image_chooser = image_chooser::ImageChooserState::open(
+                    &opened.context,
+                    chooser,
+                    opener,
+                    &current,
+                );
+                return;
+            }
+        };
         let walker = chooser::Walker::new(
             opened.context.app(),
             opened.context.document().store(),
@@ -1995,11 +2066,6 @@ impl AppState {
             field.chooser,
             &opened.validation,
         );
-        let opener = chooser::Opener {
-            view,
-            owner,
-            feature,
-        };
         let state = chooser::ChooserState::open(&walker, opener, field);
         opened.chooser = Some(state);
     }
@@ -2113,7 +2179,15 @@ impl AppState {
             return;
         }
         let state = opened.creator.take().expect("a dialog open");
-        let Some((parent, draft)) = state.form.into_created() else {
+        if let Some((parent, draft)) = state.form.into_created() {
+            self.add_and_choose(&state.opener, parent, draft);
+        }
+    }
+
+    /// Adds the object of `draft` at the end of its list of `parent`, in a transaction of its
+    /// own, then chooses it in the field that opened a dialog.
+    fn add_and_choose(&mut self, opener: &chooser::Opener, parent: ObjectId, draft: Draft) {
+        let Some(opened) = &mut self.app else {
             return;
         };
         let mut edit = opened.context.document_mut().edit();
@@ -2129,7 +2203,6 @@ impl AppState {
             }
         };
         let store = opened.context.document().store();
-        let opener = state.opener;
         let answer = match opener.feature {
             Feature::Reference(_) => chooser::Answer::Object(object),
             Feature::Attribute(_) => match store.identifier_of(object) {
@@ -2137,7 +2210,88 @@ impl AppState {
                 None => return,
             },
         };
+        self.answer_field(opener, answer);
+    }
+
+    /// Applies an intent of the dialog of images open, but while a file is asked: « Choisir »
+    /// closes it, then chooses the image in its field; an image that no object designates is
+    /// declared first, for a field that shows a reference (design D305, D306).
+    fn apply_image_chooser(&mut self, intent: ImageChooserIntent) {
+        if self.waiting.is_some() {
+            return;
+        }
+        let Some(opened) = &mut self.app else {
+            return;
+        };
+        let Some(state) = &mut opened.image_chooser else {
+            return;
+        };
+        let chosen = match state.apply(intent, &opened.images) {
+            image_chooser::Outcome::Open => return,
+            image_chooser::Outcome::Cancelled => {
+                opened.image_chooser = None;
+                return;
+            }
+            image_chooser::Outcome::Import => {
+                self.request_image();
+                return;
+            }
+            image_chooser::Outcome::Chosen(chosen) => chosen,
+        };
+        let state = opened.image_chooser.take().expect("a dialog open");
+        let opener = state.opener;
+        let answer = match (opener.feature, chosen.object) {
+            (Feature::Attribute(_), _) => chooser::Answer::Path(chosen.file),
+            (Feature::Reference(_), Some(object)) => chooser::Answer::Object(object),
+            (Feature::Reference(_), None) => {
+                let store = opened.context.document().store();
+                let checked = opened.context.app().image_chooser(state.chooser);
+                let declared = image_chooser::declaration(store, checked, &chosen.file);
+                if let Some((parent, draft)) = declared {
+                    self.add_and_choose(&opener, parent, draft);
+                }
+                return;
+            }
+        };
         self.answer_field(&opener, answer);
+    }
+
+    /// The answer of the interface to the request `id` of [`AppState::open_request`], of this
+    /// application or of that of design; ignored once the dialog is closed.
+    fn open_failed(&mut self, id: u64, error: ImageError) {
+        let dialog = (self.app.as_mut()).and_then(|app| app.image_chooser.as_mut());
+        if dialog.is_some_and(|dialog| dialog.open_failed(id, &error)) {
+            return;
+        }
+        if let Some(session) = &mut self.design {
+            session.state.open_failed(id, error);
+        }
+    }
+
+    /// The dialog of images open, as the interface reads it; `None` without one, or under a
+    /// dialog of the application (see [`AppState::chooser`]).
+    pub fn image_chooser(&self) -> Option<ImageChooserRef<'_>> {
+        if self.dialog.is_some() {
+            return None;
+        }
+        let app = self.app.as_ref()?;
+        let state = app.image_chooser.as_ref()?;
+        let title = owned_form(app, &state.opener.view, state.opener.owner)?
+            .field_label(state.opener.feature)?;
+        Some(ImageChooserRef {
+            state,
+            files: &app.images,
+            title,
+            texts: &self.texts,
+            catalog: &self.catalog,
+            language: self.text_language,
+        })
+    }
+
+    /// The file to open in another program, asked by the dialog of images open: the interface
+    /// opens it once per request, and tells only a failure ([`Intent::OpenFailed`]).
+    pub fn open_request(&self) -> Option<&OpenRequest> {
+        (self.app.as_ref()?.image_chooser.as_ref()?).open_request()
     }
 
     /// The creation dialog open, as the interface reads it; `None` without one, or under a
@@ -2150,6 +2304,7 @@ impl AppState {
         let state = app.creator.as_ref()?;
         let form = (state.form.read(app.context.document().store()))
             .texts(&self.catalog, self.text_language)
+            .images(app.images())
             .validation(&app.validation, &app.context.app().labels, &app.language);
         Some(CreatorRef {
             state,
@@ -2173,7 +2328,7 @@ impl AppState {
         Some(state.read(
             title,
             &app.chooser_trees[state.chooser.index()],
-            &app.context,
+            app.images(),
             &self.texts,
         ))
     }
@@ -2387,6 +2542,10 @@ mod error_message_tests;
 #[cfg(test)]
 mod feature_tests;
 #[cfg(test)]
+mod image_chooser_tests;
+#[cfg(test)]
+mod image_tests;
+#[cfg(test)]
 mod imported_models_tests;
 #[cfg(test)]
 mod label_editor_tests;
@@ -2442,6 +2601,7 @@ fn owned_form<'a>(opened: &'a OpenedApp, view: &str, owner: Owner) -> Option<For
         form.read(opened.context.document().store())
             .read_only(read_only)
             .creators(&opened.creators)
+            .images(opened.images())
             .owned(owner),
     )
 }

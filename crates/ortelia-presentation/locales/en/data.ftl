@@ -40,3 +40,5 @@ validation-identifier-separator = an identifier that a reference can designate m
 validation-unresolved = `{ $identifier }` designates no single object of class `{ $target }`
 validation-ambiguous-reference = `{ $identifier }` is ambiguous for class `{ $target }`: it fits { $candidates }
 validation-constraint = Constraint `{ $name }` not satisfied.
+image-invalid = the file is not a valid SVG
+image-linked-file = the SVG refers to another file; only an image embedded in the SVG is accepted

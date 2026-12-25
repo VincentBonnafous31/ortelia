@@ -6,12 +6,20 @@
 //! loader of egui_extras rasterizes them at the scale of the screen. With the bytes in memory,
 //! this loader is synchronous: an icon is drawn from the first frame where it appears.
 //!
+//! The image of a file that an object designates is registered the first time it is drawn, under
+//! `bytes://ortelia/file/<number>-<version>.svg`: its number is that of its file, in both
+//! applications, and a new version of its content takes the place of the former one.
+//!
 //! The marks of the severities of validation (error, warning, notice) are icons of Ortelia
 //! itself, included in the program (`icons/error.svg`, `warning.svg`, `info.svg`) and
 //! registered with those of the application.
 
-use egui::{Image, Rect, Vec2};
-use ortelia_presentation::{Corner, IconId, LoadedIcon, ObjectIcon, Severity};
+use std::collections::HashMap;
+
+use egui::{Id, Image, Rect, Vec2};
+use ortelia_presentation::{
+    Corner, FileImage, IconId, IconImage, LoadedIcon, ObjectIcon, Severity,
+};
 
 use crate::scope::{self, Scope};
 
@@ -76,11 +84,39 @@ pub(crate) fn register(ctx: &egui::Context, icons: &[LoadedIcon], generation: u6
     ctx.data_mut(|data| data.insert_temp(note, (generation, icons.len())));
 }
 
+/// The URI of the image `image` of a file, whose bytes are registered at the first drawing of
+/// each version; the former version is forgotten, its texture included.
+pub(crate) fn file_uri(ctx: &egui::Context, image: &FileImage) -> String {
+    let uri = |version| format!("bytes://ortelia/file/{}-{version}.svg", image.number);
+    // The version registered of each file. Not by application: the numbers of the files are
+    // those of the program.
+    let note = Id::unique("ortelia images of files");
+    let former = ctx.data_mut(|data| {
+        let versions = data.get_temp_mut_or_default::<HashMap<u64, u64>>(note);
+        versions.insert(image.number, image.version)
+    });
+    if former != Some(image.version) {
+        if let Some(former) = former {
+            ctx.forget_image(&uri(former));
+        }
+        ctx.include_bytes(uri(image.version), image.bytes.clone());
+    }
+    uri(image.version)
+}
+
+/// The URI of the image `image`, registered.
+fn image_uri(ctx: &egui::Context, image: &IconImage) -> String {
+    match image {
+        IconImage::Declared(icon) => uri(scope::current(ctx), *icon),
+        IconImage::File(image) => file_uri(ctx, image),
+    }
+}
+
 /// The image of the icon of `icon`, in a square of [`ICON_SIZE`] points, without its
 /// decorations: for a place where egui lays it out itself, next to a text (an entry of a list).
 pub(crate) fn image(ctx: &egui::Context, icon: &ObjectIcon) -> Option<Image<'static>> {
-    let base = icon.icon?;
-    Some(Image::new(uri(scope::current(ctx), base)).fit_to_exact_size(Vec2::splat(ICON_SIZE)))
+    let uri = image_uri(ctx, icon.icon.as_ref()?);
+    Some(Image::new(uri).fit_to_exact_size(Vec2::splat(ICON_SIZE)))
 }
 
 /// Draws the icon `icon` and its decorations in a square of [`ICON_SIZE`] points, at the current

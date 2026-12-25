@@ -11,8 +11,10 @@ mod creator;
 mod design;
 mod dialogs;
 mod file_dialog;
+mod file_opener;
 mod form;
 mod icon;
+mod image_chooser;
 mod label_sync;
 mod layout;
 mod menu;
@@ -22,6 +24,7 @@ mod table;
 mod tree;
 
 use file_dialog::{Dialogs, FileChooser};
+use file_opener::{FileOpener, Openings};
 use layout::LayoutTiles;
 use menu::TitleTracker;
 use ortelia_presentation::{AppState, Intent, MainContent, ViewRef};
@@ -70,6 +73,8 @@ struct OrteliaApp {
     title: TitleTracker,
     /// The file chooser dialogs of the requests of the presentation.
     dialogs: Dialogs,
+    /// The images that the presentation asks to open in another program.
+    openings: Openings,
     /// The window of design, while the design mode is on.
     design: Option<design::DesignWindow>,
 }
@@ -81,21 +86,39 @@ fn default_chooser() -> Box<dyn FileChooser> {
 }
 
 /// The file chooser of the tests: no dialog of the system ever opens; the tests that answer give
-/// their own chooser to [`OrteliaApp::with_chooser`].
+/// their own chooser to [`OrteliaApp::with_system`].
 #[cfg(test)]
 fn default_chooser() -> Box<dyn FileChooser> {
     Box::new(file_dialog::ScriptedChooser::default())
 }
 
+/// What opens an image in another program: the system.
+#[cfg(not(test))]
+fn default_opener() -> Box<dyn FileOpener> {
+    Box::new(file_opener::SystemOpener::default())
+}
+
+/// In the tests, no program is ever launched.
+#[cfg(test)]
+fn default_opener() -> Box<dyn FileOpener> {
+    Box::new(file_opener::ScriptedOpener::default())
+}
+
 impl OrteliaApp {
     fn new(state: AppState) -> Self {
-        OrteliaApp::with_chooser(state, default_chooser())
+        OrteliaApp::with_system(state, default_chooser(), default_opener())
     }
 
-    /// The application, whose file requests are answered by `chooser`.
-    fn with_chooser(state: AppState, chooser: Box<dyn FileChooser>) -> Self {
+    /// The application, whose file requests are answered by `chooser`, and whose images are
+    /// opened by `opener`.
+    fn with_system(
+        state: AppState,
+        chooser: Box<dyn FileChooser>,
+        opener: Box<dyn FileOpener>,
+    ) -> Self {
         OrteliaApp {
             dialogs: Dialogs::new(chooser),
+            openings: Openings::new(opener),
             // Built from the layout of the state, session state restored, once per generation. A
             // change of language keeps the layout: the tiles stay.
             layout: LayoutTiles::of(&state, Scope::Main),
@@ -131,6 +154,9 @@ impl eframe::App for OrteliaApp {
         if let Some(intent) = self.dialogs.answer() {
             self.state.dispatch(intent);
         }
+        if let Some(intent) = self.openings.failure() {
+            self.state.dispatch(intent);
+        }
         self.state.prepare();
         if self.generation != self.state.generation() {
             self.generation = self.state.generation();
@@ -147,9 +173,9 @@ impl eframe::App for OrteliaApp {
         }
         // The window of design, after the main window: its own frame, in its own viewport.
         design::show(ui.ctx(), frame, &mut self.state, &mut self.design);
-        // The dialog of a new file request, once.
-        self.dialogs
-            .start(self.state.file_request(), frame, ui.ctx());
+        // The dialog of a new file request, and the opening of an image, once each.
+        self.dialogs.start(&self.state, frame, ui.ctx());
+        self.openings.start(&self.state, ui.ctx());
         // The title, after a change of language or of the unsaved changes.
         if let Some(command) = self.title.command(&self.state.window().title) {
             ui.ctx().send_viewport_cmd(command);
@@ -281,6 +307,11 @@ fn draw_main_window(
     // The icons, registered at the first frame of the application.
     icon::register(ui.ctx(), state.icons(), state.icons_generation());
     let mut intents = Vec::new();
+    // Back in the window: another program may have changed the images meanwhile.
+    let focused = |event: &egui::Event| matches!(event, egui::Event::WindowFocused(true));
+    if ui.ctx().input(|i| i.events.iter().any(focused)) {
+        intents.push(Intent::RefreshImages);
+    }
     // The top and bottom panels are added before the central panel, which takes the remaining
     // space. No menu bar without application.
     // The shortcuts of the window first, which act wherever the focus is, then those of the
@@ -319,6 +350,13 @@ fn draw_main_window(
     }
     if let Some(chooser) = state.chooser() {
         intents.extend(chooser::draw_chooser(ui.ctx(), chooser, state.texts()));
+    }
+    if let Some(images) = state.image_chooser() {
+        intents.extend(image_chooser::draw_image_chooser(
+            ui.ctx(),
+            images,
+            state.texts(),
+        ));
     }
     if let Some(creator) = state.creator() {
         intents.extend(creator::draw_creator(ui.ctx(), creator, state.texts()));

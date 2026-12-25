@@ -835,6 +835,27 @@ fn design_sync_labels() {
     harness.snapshot("design_sync_labels");
 }
 
+/// Scenario "Boîte d'images conforme" (`ui-snapshots`): the icons of the directory, one that
+/// nothing declares, and a file that is not an image; that of `Personne` selected.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn design_image_chooser() {
+    let _lock = lock_app_tests();
+    let builder = snapshot_harness().with_size([1120.0, 640.0]);
+    let (_dir, mut harness) = crate::image_chooser::tests::icons_open(builder);
+    // The cursor of the filter blinks.
+    harness.ctx.memory_mut(|m| {
+        if let Some(id) = m.focused() {
+            m.surrender_focus(id);
+        }
+    });
+    harness.run();
+    harness.snapshot("design_image_chooser");
+}
+
 /// Scenario "Capture comparée" (`ui-snapshots`): the main window of the directory whose preview
 /// is not up to date, `prenom` deleted in the window of design: the text in the status bar, and
 /// the dialog of its reasons. Drawn without the window of design, which would hide it here.

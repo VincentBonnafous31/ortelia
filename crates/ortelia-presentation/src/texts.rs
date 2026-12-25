@@ -238,6 +238,20 @@ pub enum Message<'a> {
     ChooserCancel,
     ChooserOpen,
     CreatorCreate,
+    /// The dialog of images: its buttons, its text without image, the filter of the file it
+    /// asks, and what failed.
+    ImageImport,
+    ImageEdit,
+    ImageNone,
+    SvgFiles,
+    ImageImportFailed {
+        file: &'a str,
+        error: &'a str,
+    },
+    ImageOpenFailed {
+        file: &'a str,
+        error: &'a str,
+    },
     /// The action `SyncLabels`, and its dialog: title, buttons, groups.
     SyncLabelsAction,
     SyncLabels,
@@ -421,6 +435,12 @@ impl Message<'_> {
             Message::ChooserCancel => "chooser-cancel",
             Message::ChooserOpen => "chooser-open",
             Message::CreatorCreate => "creator-create",
+            Message::ImageImport => "image-import",
+            Message::ImageEdit => "image-edit",
+            Message::ImageNone => "image-none",
+            Message::SvgFiles => "filter-svg-files",
+            Message::ImageImportFailed { .. } => "image-import-failed",
+            Message::ImageOpenFailed { .. } => "image-open-failed",
             Message::SyncLabelsAction => "action-sync-labels",
             Message::SyncLabels => "dialog-sync-labels",
             Message::SyncApply => "sync-labels-apply",
@@ -548,6 +568,11 @@ impl Message<'_> {
             Message::DesignTitle { title } => {
                 args.set("title", title);
             }
+            Message::ImageImportFailed { file, error }
+            | Message::ImageOpenFailed { file, error } => {
+                args.set("file", file);
+                args.set("error", error);
+            }
             Message::OpenFailed
             | Message::SourcesFailed
             | Message::Warnings
@@ -602,6 +627,10 @@ impl Message<'_> {
             | Message::ChooserCancel
             | Message::ChooserOpen
             | Message::CreatorCreate
+            | Message::ImageImport
+            | Message::ImageEdit
+            | Message::ImageNone
+            | Message::SvgFiles
             | Message::SyncLabelsAction
             | Message::SyncLabels
             | Message::SyncApply

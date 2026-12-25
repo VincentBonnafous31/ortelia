@@ -7,8 +7,8 @@
 use std::sync::Arc;
 
 use ortelia_config::{
-    AppFile, CheckedApp, ChooserResult, ChooserSource, ConditionErrorKind, ConfigError, Origin,
-    SetId,
+    AppFile, CheckedApp, CheckedFeature, ChooserResult, ChooserSource, CitedChooser,
+    ConditionErrorKind, ConfigError, Origin, SetId,
 };
 use ortelia_model::metamodel::{ClassId, Model, ModelFile};
 use ortelia_model::validation::Feature;
@@ -46,7 +46,7 @@ fn class(model: &Model, name: &str) -> ClassId {
 /// An application of root `Package` with the choosers `choosers` and the presentations
 /// `presentations`.
 fn app(choosers: Value, presentations: Value) -> Value {
-    json!({ "formatVersion": "0.33", "id": "m", "name": "M", "labels": { "languages": [{ "code": "fr" }] },
+    json!({ "formatVersion": "0.34", "id": "m", "name": "M", "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Package" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json", "target": "/classes" } ],
         "presentations": presentations,
@@ -58,13 +58,13 @@ fn app(choosers: Value, presentations: Value) -> Value {
 
 /// A chooser of the classes, of answer `Objects`.
 fn classes_chooser(id: &str) -> Value {
-    json!({ "id": id, "source": "/", "selectable": [ { "class": "Class" } ],
+    json!({ "_type_": "TreeChooser", "id": id, "source": "/", "selectable": [ { "class": "Class" } ],
         "result": "Objects" })
 }
 
 /// A chooser of the attributes, of answer `Path`.
 fn path_chooser(id: &str) -> Value {
-    json!({ "id": id, "source": "..", "selectable": [ { "class": "Attribute" } ],
+    json!({ "_type_": "TreeChooser", "id": id, "source": "..", "selectable": [ { "class": "Attribute" } ],
         "result": "Path" })
 }
 
@@ -85,18 +85,26 @@ fn single_error(app: &Value, cited: &[&str]) -> ConfigError {
     error
 }
 
+/// The identifier of the tree chooser that the description `feature` cites.
+fn tree_chooser<'a>(checked: &'a CheckedApp, feature: &CheckedFeature) -> &'a str {
+    match feature.chooser {
+        Some(CitedChooser::Tree(id)) => &checked.chooser(id).id,
+        other => panic!("{other:?}"),
+    }
+}
+
 /// The choosers checked: set, source, selectable classes with their condition, and answer.
 #[test]
 fn valid_choosers() {
     let model = model();
     let app = app(
         json!([
-            { "id": "classe", "presentations": "choix", "source": "/main",
+            { "_type_": "TreeChooser", "id": "classe", "presentations": "choix", "source": "/main",
               "selectable": [ { "class": "Class",
                   "when": { "_type_": "IsSet", "path": "name" } } ],
               "result": "Objects" },
             path_chooser("chemin"),
-            { "id": "ici", "source": ".", "selectable": [ { "class": "Attribute" } ],
+            { "_type_": "TreeChooser", "id": "ici", "source": ".", "selectable": [ { "class": "Attribute" } ],
               "result": "Path" },
             classes_chooser("racine") ]),
         json!([]),
@@ -168,7 +176,7 @@ fn source_to_a_list() {
     let model = Model::compile(&[ModelFile::parse(&read("annuaire.model.json")).expect("parse")])
         .expect("compile");
     let mut app: Value = serde_json::from_str(&read("app.json")).expect("JSON");
-    app["choosers"] = json!([ { "id": "personne", "source": "/annuaire/personnes",
+    app["choosers"] = json!([ { "_type_": "TreeChooser", "id": "personne", "source": "/annuaire/personnes",
         "selectable": [ { "class": "Personne" } ], "result": "Objects" } ]);
     let errors = AppFile::parse(&app.to_string())
         .expect("parse")
@@ -368,18 +376,14 @@ fn descriptions_with_a_chooser() {
             Feature::Reference(super_class),
         )
         .expect("superClass");
-    let chooser = feature.chooser.expect("chooser");
-    assert_eq!(checked.chooser(chooser).id, "classe");
+    assert_eq!(tree_chooser(&checked, feature), "classe");
     assert!(feature.editable && feature.values.is_empty());
     let compare = class(&model, "Compare");
     let path = model.class(compare).attribute("path").expect("path");
     let feature = checked
         .feature_of(&model, SetId::DEFAULT, compare, Feature::Attribute(path))
         .expect("path");
-    assert_eq!(
-        checked.chooser(feature.chooser.expect("chooser")).id,
-        "chemin"
-    );
+    assert_eq!(tree_chooser(&checked, feature), "chemin");
 }
 
 /// Scenario « Référence non modifiable », and a reference without chooser or with values: a
@@ -428,7 +432,7 @@ fn unknown_chooser() {
 /// attribute, a list of references or a containment reference.
 #[test]
 fn answers_that_do_not_fit() {
-    let attribute = json!({ "id": "attribut", "source": "/",
+    let attribute = json!({ "_type_": "TreeChooser", "id": "attribut", "source": "/",
         "selectable": [ { "class": "Attribute" } ], "result": "Objects" });
     let choosers = json!([
         path_chooser("chemin-attribut"),
@@ -465,7 +469,7 @@ fn answers_that_do_not_fit() {
 fn subclass_and_chooser_with_an_error() {
     let model = model();
     let app = app(
-        json!([ { "id": "attribut", "source": "/", "selectable": [ { "class": "Atribute" } ],
+        json!([ { "_type_": "TreeChooser", "id": "attribut", "source": "/", "selectable": [ { "class": "Atribute" } ],
             "result": "Objects" } ]),
         json!([ { "class": "Attribute", "features": [ { "path": "type", "chooser": "attribut" } ] } ]),
     );

@@ -154,13 +154,17 @@ Le schéma des fichiers de modèle SHALL décrire la clé facultative `ordered` 
 ### Requirement: Jeux de présentations et sélecteurs dans le schéma
 Le schéma de `app.json` SHALL décrire :
 - la clé facultative `presentationSets`, liste de jeux (`name`, `extends` facultatif, `presentations`) ;
-- la clé facultative `choosers`, liste de sélecteurs (`id`, `presentations` et `source` facultatifs, `origins`, liste facultative d'objets de clés `class` et `path`, cette dernière facultative, `selectable`, `result` parmi `Path`, `DataPath` et `Objects`) ;
+- la clé facultative `choosers`, liste de sélecteurs polymorphes par `_type_` : `TreeChooser` (`id`, `presentations` et `source` facultatifs, `origins`, liste facultative d'objets de clés `class` et `path`, cette dernière facultative, `selectable`, `result` parmi `Path`, `DataPath` et `Objects`) et `ImageChooser` (`id`, `target`, `class`, `file` et `folder`, toutes obligatoires) ;
 - la clé facultative `chooser` d'un descripteur de propriété ;
 - la clé facultative `presentations` des widgets `Tree`, `Table` et `Form`.
 
 #### Scenario: Sélecteur dans le schéma
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** la définition d'un sélecteur a les clés obligatoires `id`, `selectable` et `result`, cette dernière limitée à `Path`, `DataPath` et `Objects`, et les clés facultatives `source` et `origins`
+- **THEN** la définition d'un `TreeChooser` a les clés obligatoires `_type_`, `id`, `selectable` et `result`, cette dernière limitée à `Path`, `DataPath` et `Objects`, et les clés facultatives `source` et `origins`
+
+#### Scenario: Sélecteur d'images dans le schéma
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** la définition d'un `ImageChooser` a les clés obligatoires `_type_`, `id`, `target`, `class`, `file` et `folder`, et aucune autre
 
 ### Requirement: Enfant d'arbre dans le schéma
 Le schéma de `app.json` SHALL décrire un enfant d'arbre par la clé obligatoire `path` et les clés facultatives `inline`, un booléen, et `when`, une condition, et MUST NOT décrire de clé `reference` pour lui.
@@ -238,3 +242,10 @@ Le schéma de `app.json` SHALL décrire l'action `SyncLabels` et la clé `toolba
 #### Scenario: Schéma et modèle d'accord
 - **WHEN** on compare le modèle `ortelia:app` au schéma
 - **THEN** ils ont les mêmes clés pour `SyncLabels` et `ContentTable`
+
+### Requirement: Image d'une icône dans le schéma
+Le schéma de `app.json` SHALL décrire la clé facultative `image`, un texte, de la section `icon` d'une présentation.
+
+#### Scenario: Clé dans le schéma
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** la définition d'une section `icon` a la clé `image`, qui n'est pas obligatoire

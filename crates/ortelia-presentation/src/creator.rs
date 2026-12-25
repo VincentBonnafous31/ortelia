@@ -6,7 +6,8 @@
 use std::iter;
 
 use ortelia_config::{CheckedApp, CreatorId};
-use ortelia_model::metamodel::Model;
+use ortelia_model::metamodel::{Model, RefId};
+use ortelia_model::store::ObjectId;
 use ortelia_service::app::AppContext;
 
 use crate::chooser::Opener;
@@ -74,17 +75,26 @@ pub(crate) fn entries(
         .collect()
 }
 
-/// Finds the contents that hold the list of each creator: none if it does not exist, or if its
-/// list is full or in a source in read-only mode.
+/// Finds the contents that hold the list of each creator.
 pub(crate) fn refresh_entries(entries: &mut [CreatorEntry], context: &AppContext) {
-    let store = context.document().store();
     for (entry, creator) in entries.iter_mut().zip(&context.app().creators) {
-        let (holder, list) = creator.list();
-        let parent = object_at_path(store, holder)
-            .filter(|&obj| context.can_create_in(obj, list) && !store.is_full(obj, list));
-        let held = parent.map(|parent| (parent, list));
-        entry.holders = iter::successors(held, |&(obj, _)| store.container(obj)).collect();
+        entry.holders = list_holders(context, creator.list());
     }
+}
+
+/// The contents that hold the list `list`, the references from the root to its holder, then the
+/// list: from this list up to the root, each one an object and one of its containment references.
+/// None if no object can be added to it: it does not exist, is full, or is in a source in
+/// read-only mode.
+pub(crate) fn list_holders(
+    context: &AppContext,
+    (holder, list): (&[RefId], RefId),
+) -> Vec<(ObjectId, RefId)> {
+    let store = context.document().store();
+    let parent = object_at_path(store, holder)
+        .filter(|&obj| context.can_create_in(obj, list) && !store.is_full(obj, list));
+    let held = parent.map(|parent| (parent, list));
+    iter::successors(held, |&(obj, _)| store.container(obj)).collect()
 }
 
 /// The creation dialog, as the interface reads it.

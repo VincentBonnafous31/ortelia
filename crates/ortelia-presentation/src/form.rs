@@ -29,8 +29,8 @@ use jiff::civil::Date;
 use jiff::tz::Offset;
 use ortelia_config::Align;
 use ortelia_config::{
-    CheckedApp, CheckedCell, CheckedElement, CheckedField, CheckedGrid, CheckedWidget, ChooserId,
-    ChooserSource, CreatorId, Labels, SetId, Shown, deduced_form,
+    CheckedApp, CheckedCell, CheckedElement, CheckedField, CheckedGrid, CheckedWidget,
+    ChooserSource, CitedChooser, CreatorId, ImageChooserId, Labels, SetId, Shown, deduced_form,
 };
 use ortelia_model::condition::{CheckedCondition, Evaluator, resolve_attribute};
 use ortelia_model::document::{Document, OwnedValue, same_value};
@@ -42,9 +42,14 @@ use ortelia_model::value::Value;
 
 use crate::Intent;
 use crate::broker::Event;
-use crate::chooser::{self, Answer, ChooserButton, CurrentValue, FieldChooser, OpenField};
+use crate::chooser::{
+    self, Answer, ChooserButton, CurrentValue, FieldChooser, OpenField, TreeField,
+};
+use crate::creator::list_holders;
 use crate::format::{Conventions, Read, ValueFormat, default_align, is_reversible};
 use crate::grid::{CellSpec, ColumnWidths, Grid, Placement};
+use crate::image_chooser;
+use crate::images::Images;
 use crate::label_sync::Followed;
 use crate::labels::{LabelLookup, with_unit};
 use crate::menu::NodeBuilder;
@@ -1880,6 +1885,7 @@ impl FormView {
             row: None,
             creators: &[],
             menus: None,
+            images: None,
         }
     }
 
@@ -1967,8 +1973,8 @@ fn list_targets(grid: &FormGrid, model: &Model, targets: &mut Vec<ClassId>) {
     }
 }
 
-/// `true` if a field of `grid`, or of one of its groups, has a button that opens the chooser of
-/// index `chooser`.
+/// `true` if a field of `grid`, or of one of its groups, has a button that opens the tree chooser
+/// of index `chooser`.
 fn grid_cites(grid: &FormGrid, chooser: usize) -> bool {
     grid.cells.iter().any(|cell| match cell {
         FormCell::Group { grid, .. } => grid_cites(grid, chooser),
@@ -1976,14 +1982,14 @@ fn grid_cites(grid: &FormGrid, chooser: usize) -> bool {
     })
 }
 
-/// `true` if the field of `cell` has a button that opens the chooser of index `chooser`.
+/// `true` if the field of `cell` has a button that opens the tree chooser of index `chooser`.
 fn cell_cites(cell: &FormCell, chooser: usize) -> bool {
     let cited = match cell {
         FormCell::Widget(field) => field.chooser.as_ref(),
         FormCell::Link(link) => link.chooser.as_ref(),
         _ => None,
     };
-    cited.is_some_and(|cited| cited.id.index() == chooser)
+    matches!(cited, Some(FieldChooser::Tree { id, .. }) if id.index() == chooser)
 }
 
 /// The form of `class`: that of its presentation, or of its nearest super class that declares
@@ -2164,12 +2170,14 @@ impl Builder<'_, '_> {
         }
     }
 
-    /// The chooser `id` of a description, with its source.
-    fn chooser(&self, id: Option<ChooserId>) -> Option<FieldChooser> {
-        let id = id?;
-        Some(FieldChooser {
-            id,
-            source: self.app.chooser(id).source.clone(),
+    /// The chooser that a description cites, with the source of a tree.
+    fn chooser(&self, cited: Option<CitedChooser>) -> Option<FieldChooser> {
+        Some(match cited? {
+            CitedChooser::Tree(id) => FieldChooser::Tree {
+                id,
+                source: self.app.chooser(id).source.clone(),
+            },
+            CitedChooser::Image(id) => FieldChooser::Image(id),
         })
     }
 }
@@ -2226,6 +2234,9 @@ pub struct FormRef<'a> {
     creators: &'a [CreatorEntry],
     /// What the toolbars of its contents are made from; `None` for a form read for an intent.
     menus: Option<NodeBuilder<'a>>,
+    /// The images of the objects named, and what the buttons of the image choosers need; `None`:
+    /// only the icons declared, and no such button is active.
+    images: Option<Images<'a>>,
 }
 
 impl<'a> FormRef<'a> {
@@ -2238,6 +2249,14 @@ impl<'a> FormRef<'a> {
     /// branch of a source in read-only mode, which the application knows.
     pub(crate) fn read_only(self, read_only: bool) -> FormRef<'a> {
         FormRef { read_only, ..self }
+    }
+
+    /// The same form, with the images of the objects that it names.
+    pub(crate) fn images(self, images: Images<'a>) -> FormRef<'a> {
+        FormRef {
+            images: Some(images),
+            ..self
+        }
     }
 
     /// The same form, whose toolbars of contents are made by `menus`.
@@ -2300,7 +2319,7 @@ impl<'a> FormRef<'a> {
         let names = self.view.names.as_ref()?;
         Some(match self.object {
             Some(obj) => Banner {
-                icon: names.icons.icon(self.store, obj),
+                icon: names.icons.icon(self.store, obj, self.images),
                 label: Some(names.labels.text(self.store, obj)),
                 marked: self.validation.and_then(|v| v.state.severity_of(obj)),
             },
@@ -2665,7 +2684,8 @@ impl<'a> FormRef<'a> {
     fn object_entry(&self, reference: RefId, obj: ObjectId, selected: bool) -> LinkEntry {
         LinkEntry {
             target: LinkTarget::Object(obj),
-            icon: (self.view.names.as_ref()).and_then(|names| names.icons.icon(self.store, obj)),
+            icon: (self.view.names.as_ref())
+                .and_then(|names| names.icons.icon(self.store, obj, self.images)),
             text: self.view.target_name(self.store, reference, obj),
             selected,
         }
@@ -2762,22 +2782,47 @@ impl<'a> FormRef<'a> {
 
     /// The button of the chooser of `field`, if the description of its attribute cites one:
     /// active if an object is shown, not in a source in read-only mode, and the chooser has an
-    /// object at the top of its tree. A field that cannot be typed in (`editable: false`) keeps
-    /// it: its value is then only chosen.
+    /// object at the top of its tree, or a folder of images. A field that cannot be typed in
+    /// (`editable: false`) keeps it: its value is then only chosen.
     pub fn chooser(&self, field: &FieldCell) -> Option<ChooserButton> {
-        let chooser = field.chooser.as_ref()?;
+        let ready = match field.chooser.as_ref()? {
+            FieldChooser::Tree { source, .. } => self.chooser_source(source).is_some(),
+            FieldChooser::Image(id) => self.images_located(*id),
+        };
         Some(ChooserButton {
-            enabled: self.content_editable() && self.chooser_source(chooser).is_some(),
+            enabled: self.content_editable() && ready,
             feature: Feature::Attribute(field.attr),
         })
     }
 
-    /// The button of the chooser of the list of `cell`, as [`FormRef::chooser`].
+    /// The button of the chooser of the list of `cell`, as [`FormRef::chooser`]. An image that
+    /// no object designates is declared by its choice: the list that receives this object must
+    /// accept it too.
     pub fn link_chooser(&self, cell: &LinkCell) -> Option<ChooserButton> {
-        let chooser = cell.chooser.as_ref()?;
+        let ready = match cell.chooser.as_ref()? {
+            FieldChooser::Tree { source, .. } => self.chooser_source(source).is_some(),
+            FieldChooser::Image(id) => self.images_located(*id) && self.can_declare_image(*id),
+        };
         Some(ChooserButton {
-            enabled: self.link_editable(cell) && self.chooser_source(chooser).is_some(),
+            enabled: self.link_editable(cell) && ready,
             feature: Feature::Reference(cell.reference),
+        })
+    }
+
+    /// `true` if the folder of the images of `chooser` is known.
+    fn images_located(&self, chooser: ImageChooserId) -> bool {
+        self.images.is_some_and(|images| {
+            let chooser = images.context.app().image_chooser(chooser);
+            image_chooser::base_folder(images.context, chooser).is_some()
+        })
+    }
+
+    /// `true` if an object can be added to the list of `chooser`.
+    fn can_declare_image(&self, chooser: ImageChooserId) -> bool {
+        self.images.is_some_and(|images| {
+            let chooser = images.context.app().image_chooser(chooser);
+            let holders = list_holders(images.context, chooser.list());
+            !holders.is_empty() && !self.edits_list(&holders)
         })
     }
 
@@ -2790,9 +2835,9 @@ impl<'a> FormRef<'a> {
         }
     }
 
-    /// The object at the top of the tree of `chooser`: from the object shown, even for a field
-    /// of a row, but for its origins, looked for from the object of the field.
-    fn chooser_source(&self, chooser: &FieldChooser) -> Option<ObjectId> {
+    /// The object at the top of the tree of a chooser of source `source`: from the object shown,
+    /// even for a field of a row, but for its origins, looked for from the object of the field.
+    fn chooser_source(&self, source: &ChooserSource) -> Option<ObjectId> {
         let place = self.place().or_else(|| match self.owner {
             // The object of a cell does not exist before its first value: from the row that
             // would hold it.
@@ -2802,7 +2847,7 @@ impl<'a> FormRef<'a> {
             }
             _ => None,
         })?;
-        self.source_from(place, &chooser.source)
+        self.source_from(place, source)
     }
 
     /// The object of the document at the top of the tree of a chooser of source `source`, for a
@@ -2915,49 +2960,51 @@ impl<'a> FormRef<'a> {
         let described =
             (context.app).feature_of(model, self.view.set, store.class_of(obj), feature);
         match described.and_then(|f| f.chooser) {
-            Some(id) => {
+            Some(CitedChooser::Tree(id)) => {
                 let source = self.source_from(place, &context.app.chooser(id).source)?;
                 context.validation.class_of_object(source)
             }
-            None => typing::context_class(context, self.store, self.object?),
+            _ => typing::context_class(context, self.store, self.object?),
         }
     }
 
     /// The field of `feature` whose choice dialog opens, if its button is active: its chooser,
-    /// the object at the top of the dialog, and its value in the copy, as the field shows it.
+    /// and its value in the copy, as the field shows it.
     pub(crate) fn chooser_field(&self, feature: Feature) -> Option<OpenField> {
-        let (chooser, editable, current) = match self.labelled(feature)?.1 {
+        let (chooser, button, current) = match self.labelled(feature)?.1 {
             FormCell::Widget(field) => {
                 let text = match self.value(field) {
                     FieldValue::Text(text) => text,
                     _ => String::new(),
                 };
-                let editable = self.content_editable();
-                (field.chooser.as_ref()?, editable, CurrentValue::Text(text))
+                let button = self.chooser(field)?;
+                (field.chooser.as_ref()?, button, CurrentValue::Text(text))
             }
             FormCell::Link(link) => {
                 let target = match self.copy_link(link.reference) {
                     Some(LinkRef::Object(obj)) => Some(obj),
                     _ => None,
                 };
-                let editable = self.link_editable(link);
-                (
-                    link.chooser.as_ref()?,
-                    editable,
-                    CurrentValue::Target(target),
-                )
+                let button = self.link_chooser(link)?;
+                (link.chooser.as_ref()?, button, CurrentValue::Target(target))
             }
             _ => return None,
         };
-        if !editable {
+        if !button.enabled {
             return None;
         }
-        Some(OpenField {
-            chooser: chooser.id,
-            source: self.chooser_source(chooser)?,
-            current,
-            filter: self.path_filter(feature),
-            from: self.object?,
+        Some(match chooser {
+            FieldChooser::Tree { id, source } => OpenField::Tree(TreeField {
+                chooser: *id,
+                source: self.chooser_source(source)?,
+                current,
+                filter: self.path_filter(feature),
+                from: self.object?,
+            }),
+            FieldChooser::Image(id) => OpenField::Image {
+                chooser: *id,
+                current,
+            },
         })
     }
 

@@ -145,10 +145,10 @@ fn required_lists_are_not_empty() {
             "principal",
         ),
         (
-            "ChooserDef.selectable",
+            "TreeChooser.selectable",
             Box::new(|app| {
                 app["choosers"] = json!([
-                    { "id": "choix", "source": "/", "selectable": [], "result": "Objects" } ]);
+                    { "_type_": "TreeChooser", "id": "choix", "source": "/", "selectable": [], "result": "Objects" } ]);
             }),
             "choix",
         ),

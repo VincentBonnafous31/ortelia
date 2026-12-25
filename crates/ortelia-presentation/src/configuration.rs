@@ -24,6 +24,8 @@ use ortelia_service::fs::same_file;
 use ortelia_service::icons::{IconError, LoadedIcon, load_icon};
 use ortelia_service::json::write_json;
 
+use crate::images::ImageFiles;
+
 /// What the check says of the configuration edited.
 #[derive(Debug, Clone, Default)]
 pub(crate) enum ConfigurationState {
@@ -38,31 +40,31 @@ pub(crate) enum ConfigurationState {
     Refused,
 }
 
-/// The files of the icons already read, by their path as the configuration writes it: a change
-/// that touches no icon reads no file. A failure is not kept: the file is looked for again at
-/// the next revision.
-#[derive(Debug, Default)]
-pub(crate) struct IconCache {
-    /// The revision at which the configuration was read from its file: read again, it forgets
-    /// the icons, which may have changed too.
-    read_at: Option<u64>,
-    bytes: HashMap<String, Arc<[u8]>>,
+/// The icon `icon`, its file relative to `folder`: a file already read is not read again.
+fn read_icon(images: &ImageFiles, folder: &Path, icon: &IconDef) -> Result<LoadedIcon, IconError> {
+    load_icon(folder, icon, |file| {
+        images.get(file).map(|image| image.bytes)
+    })
 }
 
-impl IconCache {
-    /// The icon `icon`, its file relative to `folder`.
-    fn load(&mut self, folder: &Path, icon: &IconDef) -> Result<LoadedIcon, IconError> {
-        if let Some(bytes) = self.bytes.get(&icon.file) {
-            return Ok(LoadedIcon {
-                id: icon.id.clone(),
-                bytes: Arc::clone(bytes),
-            });
-        }
-        let loaded = load_icon(folder, icon)?;
-        let bytes = Arc::clone(&loaded.bytes);
-        self.bytes.insert(icon.file.clone(), bytes);
-        Ok(loaded)
-    }
+/// The folder of the `app.json` edited, from which the files of its icons are looked for.
+fn configuration_folder(context: &AppContext) -> &Path {
+    let application = application(context.document().store());
+    (application.and_then(|application| context.folder_of(application))).unwrap_or(context.folder())
+}
+
+/// Gives `configuration` the images that the files of its icons have now, in `images`; an icon
+/// whose file has none keeps the former one.
+pub(crate) fn update_icons(
+    configuration: &mut Configuration,
+    context: &AppContext,
+    images: &ImageFiles,
+) {
+    let folder = configuration_folder(context);
+    let icons = configuration.file.icons.iter().zip(&*configuration.icons);
+    configuration.icons = icons
+        .map(|(icon, former)| read_icon(images, folder, icon).unwrap_or_else(|_| former.clone()))
+        .collect();
 }
 
 /// The result of a check: the problems by object, in the order of the file.
@@ -89,7 +91,8 @@ pub(crate) fn application(store: &Store) -> Option<ObjectId> {
 /// without configuration, or if it names no file.
 pub(crate) fn cited_model(context: &AppContext) -> Option<PathBuf> {
     let store = context.document().store();
-    let named = follow(store, application(store)?, &Location::of("model", "file"));
+    let application = application(store)?;
+    let named = follow(store, application, &Location::of("model", "file"));
     let (section, Some(Feature::Attribute(file))) = named else {
         return None;
     };
@@ -99,19 +102,18 @@ pub(crate) fn cited_model(context: &AppContext) -> Option<PathBuf> {
     if file.is_empty() {
         return None;
     }
-    let source = (context.sources().iter()).find(|source| source.id == DESIGN_APP_SOURCE)?;
-    root_model_file(source.location.as_deref()?.parent()?, file)
+    root_model_file(context.folder_of(application)?, file)
 }
 
 /// Checks the configuration `application` against `model`, the models edited; without them (they
 /// have errors), only its reading. `incomplete`: the validation already found a required value
-/// missing in it, which explains why it cannot be read. `icons`: the files already read.
+/// missing in it, which explains why it cannot be read. `images`: the files already read.
 pub(crate) fn check(
     context: &AppContext,
     application: ObjectId,
     model: Option<&Model>,
     incomplete: bool,
-    icons: &mut IconCache,
+    images: &ImageFiles,
 ) -> Checked {
     let store = context.document().store();
     let mut checked = Checked::default();
@@ -161,17 +163,10 @@ pub(crate) fn check(
         let place = follow(store, application, &at);
         refuse(&mut checked, place, error.user_message());
     }
-    let source = (context.sources().iter()).find(|source| source.id == DESIGN_APP_SOURCE);
-    let folder = (source.and_then(|source| source.location.as_deref()?.parent()))
-        .unwrap_or(context.folder());
-    let read_at = Some(source_times(context, DESIGN_APP_SOURCE).0);
-    if icons.read_at != read_at {
-        icons.read_at = read_at;
-        icons.bytes.clear();
-    }
+    let folder = configuration_folder(context);
     let mut loaded = Vec::with_capacity(file.icons.len());
     for (index, icon) in file.icons.iter().enumerate() {
-        match icons.load(folder, icon) {
+        match read_icon(images, folder, icon) {
             Ok(icon) => loaded.push(icon),
             Err(error) => {
                 let at = Location::of(&format!("icons[{index}]"), "file");

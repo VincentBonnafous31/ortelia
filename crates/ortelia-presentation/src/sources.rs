@@ -17,7 +17,9 @@ use ortelia_model::document::Target;
 use ortelia_model::store::ObjectId;
 use ortelia_service::app::{AppContext, SaveError, SourceError, SourceStatus};
 use ortelia_service::builtin::{DESIGN_MODEL_SOURCE, is_builtin};
+use ortelia_service::images::import_image;
 
+use crate::form::next_number;
 use crate::labels::LabelLookup;
 use crate::layout::ViewContent;
 use crate::preview::SaveStep;
@@ -36,7 +38,8 @@ pub enum FileMode {
 /// per request, and gives its answer by [`Intent::FileChosen`] with the same `id`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileRequest {
-    /// Increases with each request: an answer to an older request is ignored.
+    /// Different for each request, of any window, and increasing: an answer to an older request
+    /// is ignored.
     pub id: u64,
     pub mode: FileMode,
     /// The name of the filter, in the current language: `Fichiers JSON`.
@@ -53,6 +56,8 @@ pub struct FileRequest {
 /// What waits for the answer of a file request.
 #[derive(Debug)]
 pub(crate) enum Pending {
+    /// « Importer un fichier… » of the dialog of images open.
+    Image,
     /// Ouvrir: the file read into the source.
     Open { source: usize },
     /// Enregistrer sous, or Enregistrer for a source without location: the file where the source
@@ -395,13 +400,14 @@ impl AppState {
         }
     }
 
-    /// The branch of the source of index `source` was replaced: it is no longer modified, the
-    /// trees unfold their first levels again, and the widgets give up the objects removed now
-    /// rather than at the next frame (the selection of a table or a tree, and with it the object
-    /// of a form and its copy).
+    /// The branch of the source of index `source` was replaced: it is no longer modified, its images
+    /// are read again too, the trees unfold their first levels again, and the widgets give up the
+    /// objects removed now rather than at the next frame (the selection of a table or a tree, and
+    /// with it the object of a form and its copy).
     fn source_replaced(&mut self, source: usize) {
         if let Some(app) = &mut self.app {
             app.modified[source] = false;
+            app.images.read_all_again();
             for view in app.layout.views_mut() {
                 if let ViewContent::Tree(tree) = &mut view.content {
                     tree.branch_replaced();
@@ -436,9 +442,8 @@ impl AppState {
                     .unwrap_or_else(|| format!("{}.{extension}", checked.id)),
             ),
         };
-        self.next_request += 1;
         let request = FileRequest {
-            id: self.next_request,
+            id: next_number(),
             mode,
             filter_name: self.texts.filter_json.clone(),
             extensions: vec![extension.to_owned()],
@@ -446,6 +451,41 @@ impl AppState {
             file_name,
         };
         self.waiting = Some((request, pending));
+    }
+
+    /// Asks the interface for an image to import into the folder of the dialog of images open:
+    /// from the folder of the last one imported, else from that of the source of the images.
+    pub(crate) fn request_image(&mut self) {
+        let dialog = (self.app.as_ref()).and_then(|app| app.image_chooser.as_ref());
+        let Some(dialog) = dialog else {
+            return;
+        };
+        let request = FileRequest {
+            id: next_number(),
+            mode: FileMode::Open,
+            filter_name: self.texts.filter_svg.clone(),
+            extensions: vec!["svg".to_owned()],
+            folder: (self.import_folder.clone()).unwrap_or_else(|| dialog.base.clone()),
+            file_name: None,
+        };
+        self.waiting = Some((request, Pending::Image));
+    }
+
+    /// Copies the image `path` into the folder of the dialog of images open, and selects it.
+    fn import(&mut self, path: &Path) {
+        let Some(app) = &mut self.app else {
+            return;
+        };
+        let Some(dialog) = &mut app.image_chooser else {
+            return;
+        };
+        let result = import_image(path, &dialog.folder);
+        if result.is_ok() {
+            self.import_folder = path.parent().map(Path::to_owned);
+            // The new file may be one that an object designated already.
+            app.images.retry_failures();
+        }
+        dialog.imported(&app.context, path, result);
     }
 
     /// The answer of the dialog of the system ([`Intent::FileChosen`]): `None` for a dialog
@@ -456,6 +496,10 @@ impl AppState {
             .as_ref()
             .is_none_or(|(request, _)| request.id != id)
         {
+            // A request of the window of design.
+            if let Some(session) = &mut self.design {
+                session.state.dispatch(Intent::FileChosen { id, path });
+            }
             return;
         }
         let Some((_, pending)) = self.waiting.take() else {
@@ -472,6 +516,7 @@ impl AppState {
             return;
         };
         match pending {
+            Pending::Image => self.import(&path),
             Pending::Open { source } => {
                 let result = app.context.load_source_from(source, &path);
                 self.source_read(source, Some(path), result);
