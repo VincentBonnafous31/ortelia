@@ -10,8 +10,8 @@ use crate::{AppState, FormIntent, Intent, MainContent, WindowViewModel};
 /// The smallest `app.json`, named `Essai`, of 800 × 600 points, with `keys` before its window.
 fn app(keys: &str) -> String {
     format!(
-        r#"{{ "formatVersion": "0.30", "id": "essai", "name": "Essai",
-             "languages": [ {{ "code": "fr" }}, {{ "code": "en" }} ], {keys}
+        r#"{{ "formatVersion": "0.31", "id": "essai", "name": "Essai",
+             "labels": {{ "languages": [ {{ "code": "fr" }}, {{ "code": "en" }} ] }}, {keys}
              "window": {{ "width": 800, "height": 600 }} }}"#
     )
 }

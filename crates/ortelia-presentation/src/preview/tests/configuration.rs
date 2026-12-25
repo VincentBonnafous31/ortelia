@@ -65,8 +65,11 @@ fn columns(json: &mut Json) -> &mut Vec<Json> {
 
 /// The configuration in French only.
 fn without_english(json: &mut Json) {
-    json["languages"].as_array_mut().expect("languages").pop();
-    for label in json["labels"].as_array_mut().expect("labels") {
+    json["labels"]["languages"]
+        .as_array_mut()
+        .expect("languages")
+        .pop();
+    for label in json["labels"]["items"].as_array_mut().expect("labels") {
         let texts = label["texts"].as_array_mut().expect("texts");
         texts.retain(|text| text["lang"] == "fr");
     }
@@ -148,7 +151,10 @@ fn template_of_a_label() {
         let text = |lang: &str| json!({ "lang": lang, "text": "{prenom} {nom}" });
         let label = json!({ "_type_": "TextLabel", "key": "personne-gabarit",
             "texts": [text("fr"), text("en")] });
-        json["labels"].as_array_mut().expect("labels").push(label);
+        json["labels"]["items"]
+            .as_array_mut()
+            .expect("labels")
+            .push(label);
         json["presentations"][2]["label"] = json!({ "text": "personne-gabarit" });
     });
     assert_eq!(reasons(&mut state), [""; 0]);
@@ -284,7 +290,7 @@ fn settings_kept_by_another_change() {
     });
     let before = state.session().expect("session");
     configure(&mut state, |json| {
-        json["labels"][0]["texts"][0]["text"] = json!("Autre texte");
+        json["labels"]["items"][0]["texts"][0]["text"] = json!("Autre texte");
     });
     assert_eq!(state.session(), Some(before));
     assert_parts(split(&state, "principal").parts(), &[0.5, 0.5]);

@@ -80,7 +80,7 @@ fn default_title() {
             .expect("window")
             .remove("title");
         // Its text too: cited by nothing, it would be a warning.
-        let labels = app["labels"].as_array_mut().expect("labels");
+        let labels = app["labels"]["items"].as_array_mut().expect("labels");
         labels.retain(|label| label["key"] != "annuaire-titre");
     });
     let state = open_dir(&dir);

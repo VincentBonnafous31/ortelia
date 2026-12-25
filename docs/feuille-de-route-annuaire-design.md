@@ -11,7 +11,8 @@ Le but est de refaire l'application 1 (annuaire des personnes) en mode design : 
 | 17 | Mode design et fenêtre de design | fenêtres multiples |
 | 18 | Le format de `app.json` décrit par un modèle | — |
 | 19 | Éditeur de la configuration et aperçu | — |
-| 20 | Libellés et icônes | — |
+| 20 | Libellés | — |
+| à placer | Icônes | — |
 | 21 | Présentations par classe | — |
 | 22 | Disposition à la souris | — |
 | 23 | Actions, menus et jalon | — |
@@ -158,14 +159,22 @@ En quatre changements (découpage du 2026-12-23) :
 
 **Fini quand** : depuis un dossier vide, on obtient en mode design, sans JSON, une application enregistrée qui montre et modifie des objets d'un modèle créé de zéro ; dans l'annuaire ouvert en mode design, changer dans l'arbre le libellé ou l'ordre d'une colonne, ou le gabarit du libellé d'une personne, se voit dans sa fenêtre dès Appliquer ; Enregistrer écrit `app.json`, qui se rouvre à l'identique.
 
-## Incrément 20 — Libellés et icônes
+## Incrément 20 — Libellés
 
-- **Table des libellés** : une ligne par clé, une colonne par langue de l'application. Deux voies, à trancher : des colonnes répétées sur une liste (mécanisme générique de la table : une colonne par objet d'une liste, sa cellule lue par un chemin relatif à cet objet, utile ailleurs, par exemple une colonne par mois) ; ou, en attendant, la table des clés et un formulaire des traductions en lignes (champ de contenu de l'incrément 13).
-- **Génération des libellés manquants** à partir des modèles (classes, propriétés, littéraux) et des clés citées par la configuration ; texte initial : le nom, à traduire ensuite. Une clé sans texte dans une langue est signalée par la validation.
+*2026-12-24 : l'incrément est réduit aux libellés, à la demande du porteur du projet ; les icônes ont leur incrément à part. Trois changements OpenSpec.*
+
+- `table-libelles` (terminé) : un seul nœud « Libellés », dont le formulaire montre les langues, puis tous les libellés dans une table filtrée, une ligne par libellé et une colonne par langue. Ajouter une langue ajoute une colonne ; la retirer retire ses textes ; renommer une langue ou une clé garde ce qui les cite. `app.json` au format 0.31 (`labels` : `languages` et `items` ; widget `ContentColumns`, générique : une colonne par objet désigné ; `ContentTable` de plusieurs classes, avec un filtre).
+- `creation-texte` : un bouton `+` au bout de chaque champ qui choisit un texte (libellé d'une action, d'une source, d'un menu, titre de la fenêtre…, et message d'une contrainte) ouvre une boîte qui demande la clé et un texte par langue, crée le texte et le choisit dans le champ.
+- `synchro-libelles` : libellés tenus à jour avec le modèle (créés, renommés et supprimés avec leur élément) ; bouton « Synchroniser » pour l'existant, qui liste les libellés manquants et en trop ; textes à traduire et message d'une contrainte sans texte signalés ; nom d'un attribut suivi dans les gabarits (`{prenom}`).
+
+**Fini quand** : les libellés de l'annuaire se refont sans JSON, en partant de libellés générés.
+
+## Incrément à placer — Icônes
+
 - **Table des icônes** : import d'un fichier SVG par la boîte de fichier (copie dans `icons/` de l'application, contrôle du SVG comme à l'ouverture, création de l'objet). L'icône est montrée dans sa ligne : l'icône d'un objet peut être lue dans un de ses attributs, et non plus seulement déclarée.
-- **Commandes intégrées** (générer, importer) : une forme d'action pour les opérations codées, à trancher ; soit une action par opération, soit une action `Command` qui nomme une commande enregistrée par Ortelia, forme que les plugins reprendront.
+- **Commandes intégrées** (importer) : une forme d'action pour les opérations codées, à trancher ; soit une action par opération, soit une action `Command` qui nomme une commande enregistrée par Ortelia, forme que les plugins reprendront.
 
-**Fini quand** : les libellés et les icônes de l'annuaire se refont sans JSON, en partant de libellés générés.
+**Fini quand** : les icônes de l'annuaire se refont sans JSON.
 
 ## Incrément 21 — Présentations par classe
 

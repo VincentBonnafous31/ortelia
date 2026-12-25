@@ -91,7 +91,7 @@ pub(crate) fn check_labels(
     let mut elements: HashSet<ElementKey> = HashSet::new();
     let mut keys: HashSet<&str> = HashSet::new();
     for (index, item) in items.iter().enumerate() {
-        let place = format!("labels[{index}]");
+        let place = format!("labels.items[{index}]");
         let errors = &mut errors.at(&place);
         let warnings = &mut warnings.at(&place);
         match item {
@@ -150,7 +150,7 @@ fn check_label_languages(items: &[LabelItem], languages: &[String], errors: &mut
     for (label, item) in items.iter().enumerate() {
         let texts = item.texts();
         for (index, LabelText { lang, .. }) in texts.iter().enumerate() {
-            let errors = &mut errors.at(&format!("labels[{label}].texts[{index}]"));
+            let errors = &mut errors.at(&format!("labels.items[{label}].texts[{index}]"));
             if !languages.contains(lang) && undeclared.insert(lang) {
                 errors.push(
                     "lang",

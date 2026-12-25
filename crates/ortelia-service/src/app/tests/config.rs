@@ -149,13 +149,14 @@ fn directory_as_data() {
     let app = application(&context);
     assert_eq!(class_name(store, app), "Application");
     assert_eq!(text(store, app, "name"), "Annuaire des personnes");
-    assert_eq!(children(store, app, "languages").len(), 2);
+    let all_labels = child(store, app, "labels");
+    assert_eq!(children(store, all_labels, "languages").len(), 2);
     assert_eq!(children(store, app, "presentations").len(), 3);
     let window = child(store, app, "window");
     assert_eq!(class_name(store, child(store, window, "content")), "Split");
 
     // The names of the configuration. A channel and an icon have the same name, `personne`.
-    let title = named(store, app, "labels", "key", "annuaire-titre");
+    let title = named(store, all_labels, "items", "key", "annuaire-titre");
     assert_eq!(target(store, window, "title"), title);
     let channel = named(store, app, "channels", "id", "personne");
     let table = widget(store, app, "personnes");
@@ -170,8 +171,8 @@ fn directory_as_data() {
     };
     let received = store.links(form, reference(form, "receive"));
     assert_eq!(received, [LinkRef::Object(channel)]);
-    let languages = children(store, app, "languages");
-    for &label in children(store, app, "labels") {
+    let languages = children(store, all_labels, "languages");
+    for &label in children(store, all_labels, "items") {
         let texts = children(store, label, "texts");
         let found: Vec<ObjectId> = texts.iter().map(|&t| target(store, t, "lang")).collect();
         assert_eq!(found, languages);
@@ -188,7 +189,7 @@ fn directory_as_data() {
     let class = target(store, delete, "class");
     assert_eq!(text(store, class, "name"), "Personne");
     let designated = |element: &str| {
-        (children(store, app, "labels").iter().copied())
+        (children(store, all_labels, "items").iter().copied())
             .filter(|&label| class_name(store, label) == "ElementLabel")
             .find(|&label| store.link_names(label, reference(label, "element")) == [element])
             .map(|label| class_name(store, target(store, label, "element")))
@@ -340,7 +341,7 @@ fn renamed_class_and_attribute() {
     }
     let file = declarations(&fs::read_to_string(&editor.edited).expect("read"));
     let person = file.presentations.iter().find(|p| p.class == "Individu");
-    let elements: Vec<&str> = file.labels.iter().map(LabelItem::name).collect();
+    let elements: Vec<&str> = file.labels.items.iter().map(LabelItem::name).collect();
     for element in ["Individu", "Individu.patronyme", "Individu.prenom"] {
         assert!(elements.contains(&element), "{element}: {elements:?}");
     }

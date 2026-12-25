@@ -88,7 +88,10 @@ fn empty_grid_is_the_default_one() {
 fn label_without_texts() {
     let mut app = directory();
     for (name, label) in [("key", "annuaire-titre"), ("element", "Personne.nom")] {
-        let labels = app["labels"].as_array_mut().expect("labels").iter_mut();
+        let labels = app["labels"]["items"]
+            .as_array_mut()
+            .expect("labels")
+            .iter_mut();
         let found = labels.filter(|l| l[name] == label);
         for label in found {
             label.as_object_mut().expect("object").remove("texts");
@@ -99,7 +102,7 @@ fn label_without_texts() {
         assert_eq!(checked.labels.text(language, "annuaire-titre"), None);
     }
     let parsed = AppFile::parse(&app.to_string()).expect("parse");
-    let empty = parsed.labels.iter().filter(|l| l.texts().is_empty());
+    let empty = parsed.labels.items.iter().filter(|l| l.texts().is_empty());
     assert_eq!(empty.count(), 2);
 }
 
@@ -119,8 +122,8 @@ fn required_lists_are_not_empty() {
     // what the error cites.
     let cases: Vec<(&str, Change, &str)> = vec![
         (
-            "app.languages",
-            Box::new(|app| app["languages"] = json!([])),
+            "LabelsDef.languages",
+            Box::new(|app| app["labels"]["languages"] = json!([])),
             "languages",
         ),
         (

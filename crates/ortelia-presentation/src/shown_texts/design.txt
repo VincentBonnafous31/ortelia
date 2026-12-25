@@ -156,10 +156,10 @@ view problemes
       label Maximum
       Text("") []
   row 1 Application : Essai
-    menu ["Nouveau", "  Nouvelle langue", "  Nouvelle icône", "  Nouvelle source", "    Fichier", "    Modèles importés", "  Nouveau canal", "  Nouvelle action", "    Créer un objet", "    Supprimer des objets", "    Nouvelle source", "    Ouvrir une source", "    Recharger une source", "    Enregistrer une source", "    Enregistrer une source sous", "    Tout enregistrer", "    Quitter", "    Mode design", "  Nouvelle présentation", "  Nouveau jeu de présentations", "  Nouveau sélecteur", "  Nouveau libellé", "    Libellé d'élément", "    Texte cité"]
+    menu ["Nouveau", "  Nouvelle icône", "  Nouvelle source", "    Fichier", "    Modèles importés", "  Nouveau canal", "  Nouvelle action", "    Créer un objet", "    Supprimer des objets", "    Nouvelle source", "    Ouvrir une source", "    Recharger une source", "    Enregistrer une source", "    Enregistrer une source sous", "    Tout enregistrer", "    Quitter", "    Mode design", "  Nouvelle présentation", "  Nouveau jeu de présentations", "  Nouveau sélecteur"]
     banner Some("Application : Essai")
       label Version du format
-      Text("0.30") []
+      Text("0.31") []
       label Identifiant
       Text("essai") []
       label Nom
@@ -169,11 +169,18 @@ view problemes
         Fichier: Text("essai.model.json") []
         Racine: 
         literals None
-  row 2 Langue : fr
+  row 2 Libellés
     menu ["Supprimer"]
-    banner Some("Langue : fr")
-      label Code
-      Text("fr") []
+    banner Some("Libellés")
+      label Langues
+      content ["Langue"]
+        Code: Text("fr") []
+        literals None
+      label Libellés
+      content ["Élément", "Texte"]
+        Libellé: Text("titre") []
+        fr: Text("Essai") []
+        literals None
   row 2 Canal : objet
     menu ["Supprimer"]
     banner Some("Canal : objet")
@@ -208,16 +215,6 @@ view problemes
       Text("") []
       label Widget
       content ["Widget table", "Widget vide", "Widget formulaire", "Widget arbre"]
-        literals None
-  row 2 Texte : titre
-    menu ["Supprimer"]
-    banner Some("Texte : titre")
-      label Clé
-      Text("titre") []
-      label Textes
-      content ["Texte"]
-        Langue: fr
-        Texte: Text("Essai") []
         literals None
   row 1 Types de base
     menu []
@@ -413,10 +410,10 @@ view problemes
       label Maximum
       Text("") []
   row 1 Application: Essai
-    menu ["New", "  New language", "  New icon", "  New source", "    File", "    Imported models", "  New channel", "  New action", "    Create an object", "    Delete objects", "    New source", "    Open a source", "    Reload a source", "    Save a source", "    Save a source as", "    Save all", "    Quit", "    Design mode", "  New presentation", "  New presentation set", "  New chooser", "  New label", "    Element label", "    Text label"]
+    menu ["New", "  New icon", "  New source", "    File", "    Imported models", "  New channel", "  New action", "    Create an object", "    Delete objects", "    New source", "    Open a source", "    Reload a source", "    Save a source", "    Save a source as", "    Save all", "    Quit", "    Design mode", "  New presentation", "  New presentation set", "  New chooser"]
     banner Some("Application: Essai")
       label Format version
-      Text("0.30") []
+      Text("0.31") []
       label Identifier
       Text("essai") []
       label Name
@@ -426,11 +423,18 @@ view problemes
         File: Text("essai.model.json") []
         Root: 
         literals None
-  row 2 Language: fr
+  row 2 Labels
     menu ["Delete"]
-    banner Some("Language: fr")
-      label Code
-      Text("fr") []
+    banner Some("Labels")
+      label Languages
+      content ["Language"]
+        Code: Text("fr") []
+        literals None
+      label Labels
+      content ["Element", "Text"]
+        Label: Text("titre") []
+        fr: Text("Essai") []
+        literals None
   row 2 Channel: objet
     menu ["Delete"]
     banner Some("Channel: objet")
@@ -465,16 +469,6 @@ view problemes
       Text("") []
       label Widget
       content ["Table widget", "Empty widget", "Form widget", "Tree widget"]
-        literals None
-  row 2 Text: titre
-    menu ["Delete"]
-    banner Some("Text: titre")
-      label Key
-      Text("titre") []
-      label Texts
-      content ["Text"]
-        Language: fr
-        Text: Text("Essai") []
         literals None
   row 1 Base types
     menu []

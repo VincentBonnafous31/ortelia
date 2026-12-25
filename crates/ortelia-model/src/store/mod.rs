@@ -51,6 +51,12 @@ impl ObjectId {
         self.0 as usize
     }
 
+    /// The identifier that this one becomes in a store that absorbs its own (see
+    /// [`Store::absorb`]), which has given `by` identifiers before.
+    pub(crate) fn shifted(self, by: usize) -> ObjectId {
+        ObjectId::from_index(self.index() + by)
+    }
+
     /// Identifier of the object table entry `index`.
     ///
     /// # Panics

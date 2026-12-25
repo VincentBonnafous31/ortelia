@@ -35,6 +35,36 @@ pub fn fold_into(text: &str, out: &mut String) {
     );
 }
 
+/// Between two cells in the text of a row: a word of a filter, cut at the spaces, cannot hold
+/// it, so "each word in at least one cell" is "each word in the text of the row".
+const CELL_SEPARATOR: char = '\u{1F}';
+
+/// Appends a cell to `row`, the text of a row prepared for a filter.
+pub fn push_cell(cell: &str, row: &mut String) {
+    fold_into(cell, row);
+    row.push(CELL_SEPARATOR);
+}
+
+/// The words of the filter of a table, folded.
+pub struct FilterWords(Vec<String>);
+
+impl FilterWords {
+    pub fn new(filter: &str) -> FilterWords {
+        let folded = fold(filter);
+        FilterWords(folded.split_whitespace().map(str::to_owned).collect())
+    }
+
+    /// `true` for a filter that keeps every row.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// `true` if each word is in one of the cells of `row` (see [`push_cell`]).
+    pub fn all_in(&self, row: &str) -> bool {
+        self.0.iter().all(|word| row.contains(word.as_str()))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -71,6 +101,23 @@ mod tests {
         let mut out = String::from("a\u{1f}");
         fold_into("B", &mut out);
         assert_eq!(out, "a\u{1f}b");
+    }
+
+    /// Each word in a cell of the row, in any order, never across two cells.
+    #[test]
+    fn words_of_a_filter() {
+        let mut row = String::new();
+        push_cell("Émile de La Tour", &mut row);
+        push_cell("Nantes", &mut row);
+        for (filter, kept) in [
+            ("nan  EMI", true),
+            ("  ", true),
+            ("tournantes", false),
+            ("emile paris", false),
+        ] {
+            assert_eq!(FilterWords::new(filter).all_in(&row), kept, "{filter}");
+        }
+        assert!(FilterWords::new(" \t").is_empty());
     }
 
     /// The order of the folded texts is the one of the scenario "Accents et casse".

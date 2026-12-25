@@ -42,7 +42,7 @@ const ITEMS: &str = r#"[
 /// The application: the tree `arbre` from the root, the table `items` and the form `proprietes`
 /// without class, which share the channel `sel`. `edit` changes `app.json` before it is written.
 fn links_app(edit: impl FnOnce(&mut Value)) -> TempDir {
-    let mut app = json!({ "formatVersion": "0.30", "id": "t", "name": "T", "languages": [{ "code": "fr" }],
+    let mut app = json!({ "formatVersion": "0.31", "id": "t", "name": "T", "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [
             { "_type_": "File", "id": "types", "format": "json", "file": "types.json", "target": "/types",
@@ -539,7 +539,7 @@ fn deletion_app(items: &str, read_only: bool) -> (TempDir, AppState) {
     let dir = links_app(|app| {
         app["sources"][0]["readOnly"] = json!(false);
         app["sources"][1]["readOnly"] = json!(read_only);
-        app["labels"] = json!([ { "_type_": "ElementLabel", "element": "Item.uses", "texts": [
+        app["labels"]["items"] = json!([ { "_type_": "ElementLabel", "element": "Item.uses", "texts": [
             { "lang": "fr", "text": "Utilise" } ] } ]);
     });
     std::fs::write(dir.path().join("items.json"), items).expect("write");

@@ -13,10 +13,11 @@
 //! A source feeds a branch by a [`Fragment`] read apart, then grafted with [`Edit::replace`]: the
 //! fragment's store is absorbed, not copied, and only the objects of the replaced branch die.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
+use crate::draft::{Draft, DraftParts};
 use crate::fragment::{Fragment, Shape};
 use crate::message::{ToUserMessage, UserMessage, internal_message};
 use crate::metamodel::{AttrId, ClassId, Model, RefId};
@@ -580,6 +581,94 @@ impl Edit<'_> {
             target,
             objects: heads,
         });
+        Ok(())
+    }
+
+    /// Grafts the drafts of several contents of `parent`, each in place of the branch it copied,
+    /// and records a [`Change::Replaced`] per draft (design D275).
+    ///
+    /// The references keep their targets, even renamed in a draft: a reference of the document
+    /// or of a draft that designated an object copied designates the object that takes its
+    /// place. That of an object removed from its draft, or whose identifier was emptied, becomes
+    /// unresolved, with the name the object had. As the links made by a resolution, these links are not changes of the journal.
+    ///
+    /// Nothing changes if one of the drafts was made with another model or for another shape.
+    ///
+    /// # Panics
+    /// If `parent` does not hold the reference of a draft: a programming error.
+    pub fn apply_drafts(
+        &mut self,
+        parent: ObjectId,
+        drafts: Vec<Draft>,
+    ) -> Result<(), IntegrateError> {
+        // Without content changed, no walk of the references of the document.
+        if drafts.is_empty() {
+            return Ok(());
+        }
+        let document = &mut *self.document;
+        // The names of the targets are resolved before anything changes.
+        let mut base = document.store.ids_given();
+        let mut parts: Vec<DraftParts> = Vec::with_capacity(drafts.len());
+        for draft in drafts {
+            let part = draft.into_parts(&document.store, base);
+            base += part.fragment.store().ids_given();
+            parts.push(part);
+        }
+        for part in &parts {
+            let target = Target::Reference {
+                parent,
+                reference: part.reference,
+            };
+            document.check_fragment(&part.fragment, document.shape_of(target))?;
+        }
+        let store = &mut document.store;
+        // A shared pointer to the model, read while the store changes.
+        let model = Arc::clone(store.model_arc());
+        let replaced: HashSet<ObjectId> = (parts.iter())
+            .flat_map(|part| store.children(parent, part.reference))
+            .flat_map(|&head| store.descendants(head))
+            .collect();
+        // The object that takes the place of each one, and its class.
+        let moved: HashMap<ObjectId, (ObjectId, ClassId)> = (parts.iter())
+            .flat_map(|part| part.copies.iter().copied())
+            .collect();
+        // Before the copies come in, whose names would be homonyms of those of the originals. A
+        // copy of another class may no longer suit a reference: it is removed for this one.
+        if model.has_links() {
+            store.unlink(|target, class| {
+                let suits = |&(_, copy): &(_, ClassId)| model.is_subclass_of(copy, class);
+                replaced.contains(&target) && !moved.get(&target).is_some_and(suits)
+            });
+        }
+        let mut links = Vec::new();
+        let mut grafts = Vec::with_capacity(parts.len());
+        for part in parts {
+            links.extend(part.links);
+            let (objects, heads) = part.fragment.into_parts();
+            grafts.push((part.reference, store.absorb(objects, heads)));
+        }
+        if model.has_links() {
+            store.relink(|target| moved.get(&target).map(|&(new, _)| new));
+            for link in links {
+                let target = match moved.get(&link.target) {
+                    Some(&(new, _)) => new,
+                    // Removed from its draft, or without a name now: the former name stays.
+                    None if replaced.contains(&link.target) => continue,
+                    None => link.target,
+                };
+                if store.check_link_target(link.reference, target).is_ok() {
+                    store.resolve_link(link.obj, link.reference, link.position, target);
+                }
+            }
+        }
+        for (reference, heads) in grafts {
+            store.clear_reference(parent, reference);
+            store.attach(parent, reference, heads.clone());
+            self.changes.push(Change::Replaced {
+                target: Target::Reference { parent, reference },
+                objects: heads,
+            });
+        }
         Ok(())
     }
 

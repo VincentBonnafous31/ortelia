@@ -29,7 +29,7 @@ use ortelia_model::validation::Feature;
 use ortelia_model::value::Value;
 
 use crate::broker::Event;
-use crate::fold::{fold, fold_into};
+use crate::fold::{FilterWords, fold, push_cell};
 use crate::format::{Cell, Conventions, ValueFormat, default_align, default_width};
 use crate::labels::{LabelLookup, with_unit};
 use crate::object_at_path;
@@ -37,11 +37,6 @@ use crate::selection::{RowSelection, Selected, VisibleRows};
 use crate::session::{ColumnSession, SortSession, TableSession};
 use crate::shown::link_text;
 use ortelia_config::CheckedMenuEntry;
-
-/// The separator of the columns in the text of a row prepared for the filter: a word of the
-/// filter, cut at the spaces, cannot hold it, so "each word in at least one column" is "each
-/// word in the text of the row".
-const COLUMN_SEPARATOR: char = '\u{1F}';
 
 /// The criteria of a sort: attributes and directions, the first one first.
 type SortCriteria = Vec<(Shown, SortOrder)>;
@@ -403,11 +398,7 @@ impl TableView {
     /// end of the sort. Clicks on a sorted column cycle ascending, descending, no sort.
     fn sort_by(&mut self, attr: Shown, add: bool) {
         let position = self.sort.iter().position(|&(a, _)| a == attr);
-        let next = match position.map(|p| self.sort[p].1) {
-            None => Some(SortOrder::Asc),
-            Some(SortOrder::Asc) => Some(SortOrder::Desc),
-            Some(SortOrder::Desc) => None,
-        };
+        let next = next_order(position.map(|p| self.sort[p].1));
         if !add {
             self.sort = next.map(|order| vec![(attr, order)]).unwrap_or_default();
             return;
@@ -651,8 +642,7 @@ impl TableView {
     }
 
     fn filter_rows(&mut self, store: &Store) {
-        let filter = fold(&self.filter);
-        let words: Vec<&str> = filter.split_whitespace().collect();
+        let words = FilterWords::new(&self.filter);
         if words.is_empty() {
             self.rows = self.sorted.clone();
             return;
@@ -664,10 +654,7 @@ impl TableView {
                 .map(|&obj| {
                     let mut text = String::new();
                     for column in self.columns.iter().filter(|c| c.filterable()) {
-                        if let Some(shown) = column.cell(store, obj).text() {
-                            fold_into(shown, &mut text);
-                        }
-                        text.push(COLUMN_SEPARATOR);
+                        push_cell(column.cell(store, obj).text().unwrap_or(""), &mut text);
                     }
                     text
                 })
@@ -677,10 +664,7 @@ impl TableView {
             .sorted
             .iter()
             .copied()
-            .filter(|&i| {
-                let text = &texts[i as usize];
-                words.iter().all(|word| text.contains(word))
-            })
+            .filter(|&i| words.all_in(&texts[i as usize]))
             .collect();
     }
 }
@@ -703,6 +687,23 @@ impl VisibleRows for TableRows<'_> {
         self.rows
             .iter()
             .position(|&position| self.base[position as usize] == obj)
+    }
+}
+
+/// The sort of a column after a click on its header: ascending, descending, none.
+pub(crate) fn next_order(order: Option<SortOrder>) -> Option<SortOrder> {
+    match order {
+        None => Some(SortOrder::Asc),
+        Some(SortOrder::Asc) => Some(SortOrder::Desc),
+        Some(SortOrder::Desc) => None,
+    }
+}
+
+/// The arrow that a header shows for a sort.
+pub(crate) fn sort_arrow(order: SortOrder) -> &'static str {
+    match order {
+        SortOrder::Asc => "⏶",
+        SortOrder::Desc => "⏷",
     }
 }
 
@@ -784,20 +785,10 @@ impl Criterion<'_> {
                     unreachable!("a reference is sorted by its folded keys")
                 };
                 let (x, y) = (store.get(base[a], attr), store.get(base[b], attr));
-                match (x, y) {
-                    (Value::Unset, _) | (_, Value::Unset) => {
-                        return absent_last(x == Value::Unset, y == Value::Unset);
-                    }
-                    (Value::Int(x), Value::Int(y)) => x.cmp(&y),
-                    (Value::Float(x), Value::Float(y)) => x.total_cmp(&y),
-                    (Value::Bool(x), Value::Bool(y)) => x.cmp(&y),
-                    (Value::Enum(x), Value::Enum(y)) => x.cmp(&y),
-                    (Value::Date(x), Value::Date(y)) => x.cmp(&y),
-                    (Value::DateTime(x), Value::DateTime(y)) => x.cmp(&y),
-                    // Two values of one attribute have the same type; the texts are compared by
-                    // their folded keys, above.
-                    _ => Ordering::Equal,
+                if x == Value::Unset || y == Value::Unset {
+                    return absent_last(x == Value::Unset, y == Value::Unset);
                 }
+                value_order(&x, &y)
             }
         };
         if self.descending {
@@ -808,8 +799,23 @@ impl Criterion<'_> {
     }
 }
 
+/// The natural order of two values of one attribute, neither absent; the texts are compared by
+/// their folded keys instead.
+pub(crate) fn value_order(x: &Value<'_>, y: &Value<'_>) -> Ordering {
+    match (x, y) {
+        (Value::Int(x), Value::Int(y)) => x.cmp(y),
+        (Value::Float(x), Value::Float(y)) => x.total_cmp(y),
+        (Value::Bool(x), Value::Bool(y)) => x.cmp(y),
+        (Value::Enum(x), Value::Enum(y)) => x.cmp(y),
+        (Value::Date(x), Value::Date(y)) => x.cmp(y),
+        (Value::DateTime(x), Value::DateTime(y)) => x.cmp(y),
+        // Two values of one attribute have the same type.
+        _ => Ordering::Equal,
+    }
+}
+
 /// The order of two values of which one at least is absent: the absent one last.
-fn absent_last(a_absent: bool, b_absent: bool) -> Ordering {
+pub(crate) fn absent_last(a_absent: bool, b_absent: bool) -> Ordering {
     match (a_absent, b_absent) {
         (true, false) => Ordering::Greater,
         (false, true) => Ordering::Less,
@@ -842,10 +848,7 @@ impl<'a> TableRef<'a> {
         let attr = self.table.columns.get(column)?.shown;
         let sort = &self.table.sort;
         let rank = sort.iter().position(|&(a, _)| a == attr)?;
-        let arrow = match sort[rank].1 {
-            SortOrder::Asc => '⏶',
-            SortOrder::Desc => '⏷',
-        };
+        let arrow = sort_arrow(sort[rank].1);
         Some(if sort.len() > 1 {
             format!("{arrow} {}", rank + 1)
         } else {

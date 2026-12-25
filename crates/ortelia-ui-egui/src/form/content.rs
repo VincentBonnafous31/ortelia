@@ -1,7 +1,6 @@
 //! The drawing of a content field: its lines from top to bottom, each shifted by its depth, a
 //! row with the list of its classes, its fields and its buttons, the button that adds at the
-//! end of a list (design D127); or, for the widget `ContentTable`, a table of a column per field
-//! and a row per object (design D238).
+//! end of a list (design D127); or, for the widget `ContentTable`, a table (module `table`).
 //!
 //! Drawing only: the lines, the classes proposed, the fields shown and the state of the buttons
 //! come from the presentation (`FormRef::content_lines`); the interface gives back the intents
@@ -9,8 +8,7 @@
 
 use egui::{Layout, TextWrapMode};
 use ortelia_presentation::{
-    AddLine, ContentCell, ContentLine, FieldValue, FormCell, FormRef, RefId, RowField, RowLine,
-    Slot,
+    AddLine, ContentCell, ContentLine, FieldValue, FormCell, FormRef, RefId, RowLine, Slot,
 };
 
 use super::{
@@ -19,9 +17,9 @@ use super::{
 
 impl Drawer<'_> {
     /// Draws the lines of the content of `cell`, one under the other. The identifiers of the
-    /// widgets of a line come from the cell, the index of the line and the index of the field,
-    /// never from the object: the copy of the content at its first change keeps the focus and
-    /// the cursor.
+    /// widgets of a line come from the cell, its object ([`RowLine::key`], which the copy of the
+    /// content at its first change does not change; the index of a line without object) and the
+    /// index of the field: egui keeps the cursor and what Ctrl+Z gives back under them.
     pub(super) fn draw_content(&mut self, ui: &mut egui::Ui, cell: &ContentCell) {
         let form = self.form;
         if let Some(columns) = form.content_columns(cell) {
@@ -32,7 +30,11 @@ impl Drawer<'_> {
         ui.vertical(|ui| {
             for (index, line) in lines.iter().enumerate() {
                 let depth = line.depth();
-                ui.push_id(index, |ui| {
+                let salt = match line {
+                    ContentLine::Row(row) => (Some(row.key), 0),
+                    _ => (None, index),
+                };
+                ui.push_id(salt, |ui| {
                     ui.horizontal(|ui| {
                         ui.add_space(indent * depth as f32);
                         // The fields that do not fit go to the next line, at the indent of the
@@ -56,66 +58,6 @@ impl Drawer<'_> {
         });
     }
 
-    /// Draws the content of `cell` in a table: the headers, a row per object, then the button that
-    /// adds. The columns have the same width on every row, computed before the drawing; the cells
-    /// not shown for an object stay empty.
-    fn draw_table(&mut self, ui: &mut egui::Ui, cell: &ContentCell, columns: &[RowField]) {
-        let form = self.form;
-        let lines = form.content_lines(cell);
-        let widths = column_widths(ui, form, cell, columns, &lines);
-        let height = ui.spacing().interact_size.y;
-        ui.vertical(|ui| {
-            // The cells are named by the header of their column, for the accessibility.
-            let headers: Vec<egui::Id> = ui
-                .horizontal(|ui| {
-                    let draw = |(column, &width): (&RowField, &f32)| {
-                        table_cell(ui, width, height, |ui| {
-                            ui.add(egui::Label::new(column.label.as_str()).extend()).id
-                        })
-                    };
-                    columns.iter().zip(&widths).map(draw).collect()
-                })
-                .inner;
-            for (index, line) in lines.iter().enumerate() {
-                // As in rows: the identifiers follow the places, never the objects.
-                ui.push_id(index, |ui| match line {
-                    ContentLine::Row(row) => {
-                        let problems = self.problems.row(cell, row);
-                        let mut drawer = Drawer {
-                            form: form.row(cell, row),
-                            problems: &problems,
-                            texts: self.texts,
-                            intents: Vec::new(),
-                        };
-                        let response = ui
-                            .horizontal(|ui| {
-                                for (index, column) in columns.iter().enumerate() {
-                                    let shown = row.fields.contains(&index);
-                                    ui.push_id(index, |ui| {
-                                        table_cell(ui, widths[index], height, |ui| {
-                                            if shown {
-                                                let label = [Some(headers[index])];
-                                                drawer.draw_cell(ui, &column.cell, None, &label);
-                                            }
-                                        });
-                                    });
-                                }
-                                self.draw_row_buttons(ui, cell, row);
-                            })
-                            .response;
-                        // The problems of the object itself: a row has no list of the classes
-                        // that would carry them.
-                        mark_problems(ui, response, problems.class_list());
-                        self.intents.append(&mut drawer.intents);
-                    }
-                    ContentLine::Add(add) => self.draw_add(ui, cell, add),
-                    // Only for a single reference, which has no table.
-                    ContentLine::Empty { .. } => {}
-                });
-            }
-        });
-    }
-
     /// Draws a row: the list of its classes, its fields, then its buttons.
     fn draw_row(&mut self, ui: &mut egui::Ui, cell: &ContentCell, row: &RowLine) {
         let form = self.form;
@@ -127,12 +69,7 @@ impl Drawer<'_> {
         if let Some(row_form) = form.row_form(row.class) {
             // The fields of the row, drawn by the drawer of the form of its object: the same
             // widgets as those of the object shown, whose intents name the row.
-            let mut drawer = Drawer {
-                form: form.row(cell, row),
-                problems: &row_problems,
-                texts: self.texts,
-                intents: Vec::new(),
-            };
+            let mut drawer = self.of_object(form.row(cell, row), &row_problems);
             for &index in &row.fields {
                 let field = &row_form.fields[index];
                 // The label and the widget in one box of a known size: the row wraps before it
@@ -293,68 +230,16 @@ impl Drawer<'_> {
     }
 }
 
-/// Draws a cell of a table by `draw`, in a box of `width` by `height` even if it needs less.
-fn table_cell<R>(
-    ui: &mut egui::Ui,
-    width: f32,
-    height: f32,
-    draw: impl FnOnce(&mut egui::Ui) -> R,
-) -> R {
-    let size = egui::vec2(width, height);
-    ui.allocate_ui_with_layout(size, Layout::top_down(egui::Align::Min), |ui| {
-        ui.set_min_size(size);
-        ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
-        draw(ui)
-    })
-    .inner
-}
-
-/// The width of each column of a table: that of its header, or of its widest cell.
-fn column_widths(
-    ui: &egui::Ui,
-    form: FormRef<'_>,
-    cell: &ContentCell,
-    columns: &[RowField],
-    lines: &[ContentLine],
-) -> Vec<f32> {
-    let mut widths: Vec<f32> = (columns.iter())
-        .map(|column| text_width(ui, column.label.as_str()).max(COMBO_MIN))
-        .collect();
-    for line in lines {
-        let ContentLine::Row(row) = line else {
-            continue;
-        };
-        let row_form = form.row(cell, row);
-        for &index in &row.fields {
-            let width = row_field_width(ui, row_form, &columns[index].cell);
-            widths[index] = widths[index].max(width);
-        }
-    }
-    widths
-}
-
-/// The width of the content of `cell` shown in a table, the buttons of its rows included; `None`
-/// for a content shown in rows.
-pub(super) fn table_width(ui: &egui::Ui, form: FormRef<'_>, cell: &ContentCell) -> Option<f32> {
-    let columns = form.content_columns(cell)?;
-    let widths = column_widths(ui, form, cell, columns, &form.content_lines(cell));
-    let spacing = ui.spacing();
-    let buttons = ["⏶", "⏷", "✖"]
-        .map(|text| text_width(ui, text) + 2.0 * spacing.button_padding.x + spacing.item_spacing.x);
-    let cells: f32 = widths.iter().map(|w| w + spacing.item_spacing.x).sum();
-    Some(cells + buttons.iter().sum::<f32>())
-}
-
 /// The width of the widget of a field of a row: its minimum, or more, as wide as its value, then
 /// the button of its chooser, if it has one. A row is drawn on as many lines as it needs: its
 /// fields do not share a column, and a field cut to a fixed width would hide a path or wrap the
 /// label of a target over several lines.
-fn row_field_width(ui: &egui::Ui, form: FormRef<'_>, cell: &FormCell) -> f32 {
+pub(super) fn row_field_width(ui: &egui::Ui, form: FormRef<'_>, cell: &FormCell) -> f32 {
     let spacing = ui.spacing();
     // A field as it is shown: the value of a comparison is typed by its path.
     let minimum = match cell {
         FormCell::Widget(field) => field_min_width(ui, form.shown_field(field)),
-        cell => widget_min_width(ui, form, cell, None),
+        cell => widget_min_width(ui, cell, None),
     }
     .max(COMBO_MIN);
     let value = match cell {

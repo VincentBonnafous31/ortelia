@@ -49,11 +49,11 @@ pub fn model_editor_app() -> String {
         ",\n    { \"_type_\": \"ReloadSource\", \"id\": \"recharger-configuration\", \
          \"label\": \"action-recharger-configuration\",\n      \"source\": \"application\" }",
         "          { \"_type_\": \"Item\", \"action\": \"recharger-configuration\" },\n",
-        ",\n    { \"_type_\": \"TextLabel\", \"key\": \"source-application\", \"texts\": [\n        \
-         { \"lang\": \"fr\", \"text\": \"Configuration\" },\n        \
+        ",\n      { \"_type_\": \"TextLabel\", \"key\": \"source-application\", \"texts\": [\n          \
+         { \"lang\": \"fr\", \"text\": \"Configuration\" },\n          \
          { \"lang\": \"en\", \"text\": \"Configuration\" } ] }",
-        ",\n    { \"_type_\": \"TextLabel\", \"key\": \"action-recharger-configuration\", \"texts\": [\n        \
-         { \"lang\": \"fr\", \"text\": \"Recharger la configuration\" },\n        \
+        ",\n      { \"_type_\": \"TextLabel\", \"key\": \"action-recharger-configuration\", \"texts\": [\n          \
+         { \"lang\": \"fr\", \"text\": \"Recharger la configuration\" },\n          \
          { \"lang\": \"en\", \"text\": \"Reload the configuration\" } ] }",
     ] {
         text = replaced(&text, left_out, "");
@@ -71,7 +71,7 @@ pub fn model_editor_app() -> String {
 /// menu « Fichier », and their labels.
 pub fn test_editor_app() -> String {
     let mut text = model_editor_app();
-    let reload = "    { \"_type_\": \"TextLabel\", \"key\": \"action-recharger-modele\",";
+    let reload = "      { \"_type_\": \"TextLabel\", \"key\": \"action-recharger-modele\",";
     let added: String = [
         ("nouveau-modele", "Nouveau modèle", "New model"),
         ("ouvrir-modele", "Ouvrir un modèle…", "Open a model…"),
@@ -80,8 +80,8 @@ pub fn test_editor_app() -> String {
     .iter()
     .map(|(key, fr, en)| {
         format!(
-            "    {{ \"_type_\": \"TextLabel\", \"key\": \"action-{key}\", \"texts\": [\n        \
-             {{ \"lang\": \"fr\", \"text\": \"{fr}\" }},\n        \
+            "      {{ \"_type_\": \"TextLabel\", \"key\": \"action-{key}\", \"texts\": [\n          \
+             {{ \"lang\": \"fr\", \"text\": \"{fr}\" }},\n          \
              {{ \"lang\": \"en\", \"text\": \"{en}\" }} ] }},\n"
         )
     })

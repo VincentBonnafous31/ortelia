@@ -200,7 +200,7 @@ fn label_name(label: &serde_json::Value) -> &str {
 /// one of `names` (an element or a key), each found once.
 pub fn remove_labels(app: &mut serde_json::Value, lang: &str, names: &[&str]) {
     let mut count = 0;
-    for label in app["labels"].as_array_mut().expect("labels") {
+    for label in app["labels"]["items"].as_array_mut().expect("labels") {
         if names.contains(&label_name(label)) {
             let texts = label["texts"].as_array_mut().expect("texts");
             let before = texts.len();
@@ -215,7 +215,7 @@ pub fn remove_labels(app: &mut serde_json::Value, lang: &str, names: &[&str]) {
 /// `name`, created if there is none: that of an element for a qualified name (`Personne.nom`), a
 /// text for another one.
 pub fn add_label(app: &mut serde_json::Value, lang: &str, name: &str, text: &str) {
-    let labels = app["labels"].as_array_mut().expect("labels");
+    let labels = app["labels"]["items"].as_array_mut().expect("labels");
     let text = serde_json::json!({ "lang": lang, "text": text });
     match labels.iter_mut().find(|label| label_name(label) == name) {
         Some(label) => label["texts"].as_array_mut().expect("texts").push(text),

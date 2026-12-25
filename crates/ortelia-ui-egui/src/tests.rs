@@ -510,7 +510,7 @@ fn missing_labels() {
     let mut app: serde_json::Value =
         serde_json::from_str(&example("annuaire/app.json")).expect("app.json");
     let missing = ["Personne.prenom", "SituationFamiliale.VEUF"];
-    for label in app["labels"].as_array_mut().expect("labels") {
+    for label in app["labels"]["items"].as_array_mut().expect("labels") {
         if missing.iter().any(|name| label["element"] == *name) {
             let texts = label["texts"].as_array_mut().expect("texts");
             texts.retain(|text| text["lang"] != "fr");
@@ -1011,8 +1011,8 @@ fn empty_window() {
     let _lock = lock_app_tests();
     let dir = tempfile::tempdir().expect("temporary folder");
     let path = dir.path().join("app.json");
-    let app = r#"{ "formatVersion": "0.30", "id": "essai", "name": "Essai",
-        "languages": [ { "code": "fr" } ], "window": {} }"#;
+    let app = r#"{ "formatVersion": "0.31", "id": "essai", "name": "Essai",
+        "labels": { "languages": [ { "code": "fr" } ] }, "window": {} }"#;
     std::fs::write(&path, app).expect("write");
     let state = AppState::open(&path);
     let mut harness = Harness::new_eframe(|_cc| OrteliaApp::new(state));

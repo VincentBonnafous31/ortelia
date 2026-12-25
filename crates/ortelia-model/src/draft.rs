@@ -4,13 +4,11 @@
 //! A draft owns a store of its own, as a [`Fragment`] does: it never touches the store of the
 //! document, which only the [`Document`](crate::Document) modifies. Its root stands in for the
 //! object whose content is copied (the *holder*, without its values), so that every object of
-//! the content has a container and the operations are those of children. Apply turns the draft
-//! into a fragment ([`Draft::into_fragment`]), that [`Edit::replace`](crate::document::Edit::replace)
-//! grafts in place of the branch.
+//! the content has a container and the operations are those of children. Apply grafts the draft
+//! in place of the branch ([`Edit::apply_drafts`](crate::document::Edit::apply_drafts)).
 //!
-//! The non-containment references of the copied objects keep the identifier of their target,
-//! as in an object read from a file: the resolution at the end of the transaction of Apply
-//! links them again.
+//! The non-containment references of the copied objects keep the name of their target, as in
+//! an object read from a file: Apply links them again.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -31,12 +29,48 @@ pub struct Draft {
     /// The root of the store, of the class of the object whose content is copied.
     holder: ObjectId,
     reference: RefId,
-    /// The copy of each object of the document copied, by its identifier in the document.
+    /// The copy of each object of the document copied, by its identifier in the document; the
+    /// object that took its place, if its class was changed.
     copies: HashMap<ObjectId, ObjectId>,
     /// The names of the targets that designated an object of the document when the draft was
     /// last checked against it, or chosen since among its objects, with the target class of
     /// their reference (see [`Draft::lost_targets`]).
     found: HashSet<TargetName>,
+}
+
+/// A draft about to be grafted into the document.
+pub(crate) struct DraftParts {
+    /// The containment reference whose content was copied.
+    pub(crate) reference: RefId,
+    /// The object that takes the place of each object of the document still there, with its
+    /// class, if a reference can still designate it: not the one whose identifier was emptied.
+    pub(crate) copies: Vec<(ObjectId, (ObjectId, ClassId))>,
+    pub(crate) links: Vec<DraftLink>,
+    pub(crate) fragment: Fragment,
+}
+
+/// A non-containment reference of an object of a draft that designates an object of the
+/// document.
+pub(crate) struct DraftLink {
+    /// In the document, once the draft is grafted.
+    pub(crate) obj: ObjectId,
+    pub(crate) reference: RefId,
+    /// Its position in the list, 0 for a single reference.
+    pub(crate) position: usize,
+    /// In the document.
+    pub(crate) target: ObjectId,
+}
+
+/// A target of an object of the draft, kept by its name.
+struct NamedTarget<'a> {
+    /// In the draft.
+    obj: ObjectId,
+    reference: RefId,
+    /// Its position in the list, 0 for a single reference.
+    position: usize,
+    name: &'a str,
+    /// The object of the document that the name designates, if any.
+    target: Option<ObjectId>,
 }
 
 /// The name of a target of the draft, with the target class of its reference.
@@ -135,26 +169,43 @@ impl Draft {
     }
 
     /// The names of the targets of the draft, each with `true` if it designates an object of
-    /// `source`. None, without walking, for a draft that holds no target: every link of a draft
-    /// is kept by name, so unresolved in its store.
+    /// `source`.
     fn names(&self, source: &Store) -> HashMap<TargetName, bool> {
-        let mut names = HashMap::new();
+        (self.named_targets(source).into_iter())
+            .map(|named| {
+                let class = self.store.model().reference(named.reference).target();
+                ((class, Box::from(named.name)), named.target.is_some())
+            })
+            .collect()
+    }
+
+    /// The targets that the draft holds, looked up in `source`, the document. None, without
+    /// walking, for a draft that holds no target: every link of a draft is kept by name, so
+    /// unresolved in its store.
+    fn named_targets(&self, source: &Store) -> Vec<NamedTarget<'_>> {
+        let mut found = Vec::new();
         if self.store.unresolved_count() == 0 {
-            return names;
+            return found;
         }
         let designations = source.designations();
         for obj in self.store.descendants(self.holder) {
             let class = self.store.model().class(self.store.class_of(obj));
             for reference in class.references().iter().filter(|r| !r.is_containment()) {
-                for link in self.store.links(obj, reference.id()) {
+                let links = self.store.links(obj, reference.id());
+                for (position, link) in links.into_iter().enumerate() {
                     if let LinkRef::Unresolved(name) = link {
-                        let designates = designations.target(reference.target(), name).is_some();
-                        names.insert((reference.target(), Box::from(name)), designates);
+                        found.push(NamedTarget {
+                            obj,
+                            reference: reference.id(),
+                            position,
+                            name,
+                            target: designations.target(reference.target(), name),
+                        });
                     }
                 }
             }
         }
-        names
+        found
     }
 
     /// The objects of the draft, to read them. The objects of the content are the descendants
@@ -180,6 +231,22 @@ impl Draft {
             .get(&original)
             .copied()
             .filter(|&copy| self.store.is_alive(copy))
+    }
+
+    /// The objects of the document that were copied and are no longer in the draft.
+    pub fn removed(&self) -> impl Iterator<Item = ObjectId> + '_ {
+        (self.copies.iter())
+            .filter(|&(_, &copy)| !self.store.is_alive(copy))
+            .map(|(&original, _)| original)
+    }
+
+    /// The object of the document that each object copied stands for, by its identifier in the
+    /// draft. An object created in the draft is not there.
+    pub fn originals(&self) -> HashMap<ObjectId, ObjectId> {
+        (self.copies.iter())
+            .filter(|&(_, &copy)| self.store.is_alive(copy))
+            .map(|(&original, &copy)| (copy, original))
+            .collect()
     }
 
     /// `true` if `obj` is an object of the content: alive in the draft, and not the holder.
@@ -377,12 +444,44 @@ impl Draft {
             }
         }
         self.store.delete_detached(obj);
+        // The new object is the same one for what designates it in the document.
+        if let Some(copy) = self.copies.values_mut().find(|copy| **copy == obj) {
+            *copy = new;
+        }
         Ok(new)
     }
 
-    /// The fragment of the content, in order, for [`Edit::replace`](crate::document::Edit::replace)
-    /// on the reference copied.
-    pub fn into_fragment(mut self) -> Fragment {
+    /// The parts of the draft that [`Edit::apply_drafts`](crate::document::Edit::apply_drafts)
+    /// grafts, the names of its targets resolved in `source`, the document. `base`: the number
+    /// of identifiers given by the document when the fragment comes in, by which those of its
+    /// objects are shifted.
+    pub(crate) fn into_parts(self, source: &Store, base: usize) -> DraftParts {
+        let links = (self.named_targets(source).into_iter())
+            .filter_map(|named| {
+                Some(DraftLink {
+                    obj: named.obj.shifted(base),
+                    reference: named.reference,
+                    position: named.position,
+                    target: named.target?,
+                })
+            })
+            .collect();
+        let copies = (self.copies.iter())
+            .filter(|&(_, &copy)| {
+                self.store.is_alive(copy) && self.store.identifier_of(copy).is_some()
+            })
+            .map(|(&original, &copy)| (original, (copy.shifted(base), self.store.class_of(copy))))
+            .collect();
+        DraftParts {
+            reference: self.reference,
+            copies,
+            links,
+            fragment: self.into_fragment(),
+        }
+    }
+
+    /// The fragment of the content, in order.
+    fn into_fragment(mut self) -> Fragment {
         let heads = self.heads().to_vec();
         for &head in &heads {
             self.store.detach(head);

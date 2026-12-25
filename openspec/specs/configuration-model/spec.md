@@ -71,7 +71,7 @@ Un `app.json` que le système accepte SHALL se lire comme les données d'une app
 
 #### Scenario: Annuaire en données
 - **WHEN** une copie de `examples/annuaire/app.json` et de son modèle est lue comme des données
-- **THEN** l'ouverture réussit sans erreur ni problème de validation, et l'objet `Application` contient deux langues, trois présentations et une fenêtre dont le contenu est un objet `Split`
+- **THEN** l'ouverture réussit sans erreur ni problème de validation, et l'objet `Application` contient un objet `Labels` de deux langues, trois présentations et une fenêtre dont le contenu est un objet `Split`
 
 #### Scenario: Application de design en données
 - **WHEN** une copie de `ortelia:design/app.json`, de son modèle et des modèles que celui-ci importe est lue comme des données
@@ -105,7 +105,7 @@ Un attribut du modèle SHALL déclarer pour valeur par défaut celle que le form
 
 #### Scenario: Version d'une application neuve
 - **WHEN** on compile `ortelia:app`
-- **THEN** l'attribut `formatVersion` de `Application` a pour valeur par défaut `0.30`, la version que le système lit
+- **THEN** l'attribut `formatVersion` de `Application` a pour valeur par défaut `0.31`, la version que le système lit
 
 #### Scenario: Clé absente gardée absente
 - **WHEN** un critère de tri sans clé `order` est lu comme une donnée, puis écrit

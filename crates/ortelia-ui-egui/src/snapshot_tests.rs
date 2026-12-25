@@ -14,7 +14,7 @@ use crate::tests::{directory, field_intent, lock_app_tests, open_failed, recorde
 use egui_kittest::{Harness, HarnessBuilder, OsThreshold, SnapshotError, SnapshotOptions};
 use ortelia_presentation::{Intent, TableIntent};
 
-/// Size of every snapshot, in points (and in pixels, at scale 1).
+/// Size of the snapshots, in points (and in pixels, at scale 1), except that of the labels.
 const SNAPSHOT_SIZE: egui::Vec2 = egui::vec2(640.0, 400.0);
 
 /// Builder of every snapshot harness: fixed size, scale and theme, so that the image does not
@@ -779,6 +779,23 @@ fn design_table_form() {
     crate::design_tests::show_table_form(&mut harness);
     harness.run();
     harness.snapshot("design_table_form");
+}
+
+/// Scenario "Formulaire des libellés conforme": the languages, the filter, and the labels with a
+/// column per language. Larger than the others: the columns do not fit in their width.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn design_labels() {
+    let _lock = lock_app_tests();
+    let builder = snapshot_harness().with_size([1120.0, 640.0]);
+    let (_dir, mut harness) = crate::design_tests::in_design(builder);
+    crate::design_tests::show_labels(&mut harness);
+    crate::design_tests::select_label(&mut harness, 2);
+    harness.run();
+    harness.snapshot("design_labels");
 }
 
 /// Scenario "Capture comparée" (`ui-snapshots`): the main window of the directory whose preview

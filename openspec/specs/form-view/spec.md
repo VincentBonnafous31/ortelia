@@ -288,7 +288,7 @@ L'interface SHALL dessiner le bandeau en haut de la vue formulaire, hors de la z
 - **THEN** le bandeau de la vue `proprietes` ne contient ni image ni libellé
 
 ### Requirement: Référence simple en liste
-La liste déroulante (`ComboBox`) d'une référence non contenante simple SHALL montrer, fermée, l'icône et le libellé de la cible dans la copie de travail, calculés comme dans l'arbre, avec les valeurs du document. Pour une référence non résolue, elle SHALL montrer l'identifiant gardé suivi de « (introuvable) » dans la langue courante, sans icône. Pour une référence vide, ou sans objet montré, la liste SHALL être vide.
+La liste déroulante (`ComboBox`) d'une référence non contenante simple SHALL montrer, fermée, l'icône et le libellé de la cible dans la copie de travail, calculés comme dans l'arbre, avec les valeurs du document. Une cible dont la classe a des noms qualifiés (clé `qualified`, voir `metamodel`) SHALL être nommée par le nom que la référence écrit (`Personne.nom`), dans la liste fermée comme dans ses entrées, car son libellé ne dit pas où elle se trouve. Pour une référence non résolue, elle SHALL montrer l'identifiant gardé suivi de « (introuvable) » dans la langue courante, sans icône. Pour une référence vide, ou sans objet montré, la liste SHALL être vide.
 
 #### Scenario: Type d'un attribut
 - **WHEN** l'éditeur de modèles montre l'attribut `taille` de `Personne`, la langue courante étant `fr`
@@ -301,6 +301,10 @@ La liste déroulante (`ComboBox`) d'une référence non contenante simple SHALL 
 #### Scenario: Référence non résolue
 - **WHEN** après la suppression de la classe `Personne`, l'éditeur de modèles montre la référence `personnes` d'`Annuaire`, la langue courante étant `fr`
 - **THEN** la liste du champ `Type` montre `Personne (introuvable)`, sans icône ; en anglais, `Personne (not found)`
+
+#### Scenario: Attribut désigné par un libellé
+- **WHEN** dans l'annuaire en mode design, le formulaire des libellés montre le libellé de l'attribut `nom` de `Personne`
+- **THEN** la liste de son champ `Libellé` montre l'icône d'un attribut et `Personne.nom`, non `Attribut nom : String`
 
 ### Requirement: Problèmes de l'objet montré dans le bandeau
 Le bandeau d'un formulaire SHALL donner les nombres de problèmes de l'objet montré par sévérité, et leur liste : par problème, les libellés de ses propriétés, s'il en a, séparés par `, `, et son message. Ce sont ceux de la copie de travail pour les règles évaluées sur elle, et du document pour les autres (voir `validation`). L'icône du bandeau SHALL porter la marque de la sévérité la plus grave des problèmes du document sur l'objet.

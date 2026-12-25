@@ -1,74 +1,75 @@
 {
-  "formatVersion": "0.30",
+  "formatVersion": "0.31",
   "id": "annuaire",
   "name": "Annuaire des personnes",
-  "languages": [ { "code": "fr" }, { "code": "en" } ],
-
-  "labels": [
-    { "_type_": "TextLabel", "key": "annuaire-titre", "texts": [
-        { "lang": "fr", "text": "Annuaire" },
-        { "lang": "en", "text": "Directory" } ] },
-    { "_type_": "TextLabel", "key": "action-ajouter-personne", "texts": [
-        { "lang": "fr", "text": "Ajouter une personne" },
-        { "lang": "en", "text": "Add a person" } ] },
-    { "_type_": "TextLabel", "key": "action-supprimer-personne", "texts": [
-        { "lang": "fr", "text": "Supprimer" },
-        { "lang": "en", "text": "Delete" } ] },
-    { "_type_": "ElementLabel", "element": "Racine", "texts": [
-        { "lang": "fr", "text": "Racine" },
-        { "lang": "en", "text": "Root" } ] },
-    { "_type_": "ElementLabel", "element": "Annuaire", "texts": [
-        { "lang": "fr", "text": "Annuaire" },
-        { "lang": "en", "text": "Directory" } ] },
-    { "_type_": "ElementLabel", "element": "Personne", "texts": [
-        { "lang": "fr", "text": "Personne" },
-        { "lang": "en", "text": "Person" } ] },
-    { "_type_": "TextLabel", "key": "personne-identite", "texts": [
-        { "lang": "fr", "text": "Identité" },
-        { "lang": "en", "text": "Identity" } ] },
-    { "_type_": "ElementLabel", "element": "Personne.nom", "texts": [
-        { "lang": "fr", "text": "Nom" },
-        { "lang": "en", "text": "Last name" } ] },
-    { "_type_": "ElementLabel", "element": "Personne.prenom", "texts": [
-        { "lang": "fr", "text": "Prénom" },
-        { "lang": "en", "text": "First name" } ] },
-    { "_type_": "ElementLabel", "element": "Personne.date_naissance", "texts": [
-        { "lang": "fr", "text": "Né le" },
-        { "lang": "en", "text": "Born" } ] },
-    { "_type_": "ElementLabel", "element": "Personne.nombre_enfants", "texts": [
-        { "lang": "fr", "text": "Enfants" },
-        { "lang": "en", "text": "Children" } ] },
-    { "_type_": "ElementLabel", "element": "Personne.taille", "texts": [
-        { "lang": "fr", "text": "Taille" },
-        { "lang": "en", "text": "Height" } ] },
-    { "_type_": "ElementLabel", "element": "Personne.contact_autorise", "texts": [
-        { "lang": "fr", "text": "Contact" },
-        { "lang": "en", "text": "Contact" } ] },
-    { "_type_": "ElementLabel", "element": "Personne.situation", "texts": [
-        { "lang": "fr", "text": "Situation" },
-        { "lang": "en", "text": "Status" } ] },
-    { "_type_": "ElementLabel", "element": "Personne.inscription", "texts": [
-        { "lang": "fr", "text": "Inscription" },
-        { "lang": "en", "text": "Registered" } ] },
-    { "_type_": "ElementLabel", "element": "Personne.notes", "texts": [
-        { "lang": "fr", "text": "Notes" },
-        { "lang": "en", "text": "Notes" } ] },
-    { "_type_": "ElementLabel", "element": "SituationFamiliale.CELIBATAIRE", "texts": [
-        { "lang": "fr", "text": "Célibataire" },
-        { "lang": "en", "text": "Single" } ] },
-    { "_type_": "ElementLabel", "element": "SituationFamiliale.MARIE", "texts": [
-        { "lang": "fr", "text": "Marié(e)" },
-        { "lang": "en", "text": "Married" } ] },
-    { "_type_": "ElementLabel", "element": "SituationFamiliale.PACSE", "texts": [
-        { "lang": "fr", "text": "Pacsé(e)" },
-        { "lang": "en", "text": "Civil union" } ] },
-    { "_type_": "ElementLabel", "element": "SituationFamiliale.DIVORCE", "texts": [
-        { "lang": "fr", "text": "Divorcé(e)" },
-        { "lang": "en", "text": "Divorced" } ] },
-    { "_type_": "ElementLabel", "element": "SituationFamiliale.VEUF", "texts": [
-        { "lang": "fr", "text": "Veuf, veuve" },
-        { "lang": "en", "text": "Widowed" } ] }
-  ],
+  "labels": {
+    "languages": [ { "code": "fr" }, { "code": "en" } ],
+    "items": [
+      { "_type_": "TextLabel", "key": "annuaire-titre", "texts": [
+          { "lang": "fr", "text": "Annuaire" },
+          { "lang": "en", "text": "Directory" } ] },
+      { "_type_": "TextLabel", "key": "action-ajouter-personne", "texts": [
+          { "lang": "fr", "text": "Ajouter une personne" },
+          { "lang": "en", "text": "Add a person" } ] },
+      { "_type_": "TextLabel", "key": "action-supprimer-personne", "texts": [
+          { "lang": "fr", "text": "Supprimer" },
+          { "lang": "en", "text": "Delete" } ] },
+      { "_type_": "ElementLabel", "element": "Racine", "texts": [
+          { "lang": "fr", "text": "Racine" },
+          { "lang": "en", "text": "Root" } ] },
+      { "_type_": "ElementLabel", "element": "Annuaire", "texts": [
+          { "lang": "fr", "text": "Annuaire" },
+          { "lang": "en", "text": "Directory" } ] },
+      { "_type_": "ElementLabel", "element": "Personne", "texts": [
+          { "lang": "fr", "text": "Personne" },
+          { "lang": "en", "text": "Person" } ] },
+      { "_type_": "TextLabel", "key": "personne-identite", "texts": [
+          { "lang": "fr", "text": "Identité" },
+          { "lang": "en", "text": "Identity" } ] },
+      { "_type_": "ElementLabel", "element": "Personne.nom", "texts": [
+          { "lang": "fr", "text": "Nom" },
+          { "lang": "en", "text": "Last name" } ] },
+      { "_type_": "ElementLabel", "element": "Personne.prenom", "texts": [
+          { "lang": "fr", "text": "Prénom" },
+          { "lang": "en", "text": "First name" } ] },
+      { "_type_": "ElementLabel", "element": "Personne.date_naissance", "texts": [
+          { "lang": "fr", "text": "Né le" },
+          { "lang": "en", "text": "Born" } ] },
+      { "_type_": "ElementLabel", "element": "Personne.nombre_enfants", "texts": [
+          { "lang": "fr", "text": "Enfants" },
+          { "lang": "en", "text": "Children" } ] },
+      { "_type_": "ElementLabel", "element": "Personne.taille", "texts": [
+          { "lang": "fr", "text": "Taille" },
+          { "lang": "en", "text": "Height" } ] },
+      { "_type_": "ElementLabel", "element": "Personne.contact_autorise", "texts": [
+          { "lang": "fr", "text": "Contact" },
+          { "lang": "en", "text": "Contact" } ] },
+      { "_type_": "ElementLabel", "element": "Personne.situation", "texts": [
+          { "lang": "fr", "text": "Situation" },
+          { "lang": "en", "text": "Status" } ] },
+      { "_type_": "ElementLabel", "element": "Personne.inscription", "texts": [
+          { "lang": "fr", "text": "Inscription" },
+          { "lang": "en", "text": "Registered" } ] },
+      { "_type_": "ElementLabel", "element": "Personne.notes", "texts": [
+          { "lang": "fr", "text": "Notes" },
+          { "lang": "en", "text": "Notes" } ] },
+      { "_type_": "ElementLabel", "element": "SituationFamiliale.CELIBATAIRE", "texts": [
+          { "lang": "fr", "text": "Célibataire" },
+          { "lang": "en", "text": "Single" } ] },
+      { "_type_": "ElementLabel", "element": "SituationFamiliale.MARIE", "texts": [
+          { "lang": "fr", "text": "Marié(e)" },
+          { "lang": "en", "text": "Married" } ] },
+      { "_type_": "ElementLabel", "element": "SituationFamiliale.PACSE", "texts": [
+          { "lang": "fr", "text": "Pacsé(e)" },
+          { "lang": "en", "text": "Civil union" } ] },
+      { "_type_": "ElementLabel", "element": "SituationFamiliale.DIVORCE", "texts": [
+          { "lang": "fr", "text": "Divorcé(e)" },
+          { "lang": "en", "text": "Divorced" } ] },
+      { "_type_": "ElementLabel", "element": "SituationFamiliale.VEUF", "texts": [
+          { "lang": "fr", "text": "Veuf, veuve" },
+          { "lang": "en", "text": "Widowed" } ] }
+    ]
+  },
 
   "icons": [
     { "id": "annuaire", "file": "icons/annuaire.svg" },

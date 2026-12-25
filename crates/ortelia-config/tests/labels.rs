@@ -35,9 +35,8 @@ fn inherited_model() -> Arc<Model> {
 /// An application of languages `fr` and `en` with the labels `labels`, whose window shows the
 /// table of `/annuaire/personnes`.
 fn app(labels: Value) -> Value {
-    json!({ "formatVersion": "0.30", "id": "a", "name": "A",
-        "languages": [ { "code": "fr" }, { "code": "en" } ],
-        "labels": labels,
+    json!({ "formatVersion": "0.31", "id": "a", "name": "A",
+        "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": labels },
         "model": { "file": "m.model.json", "root": "Racine" },
         "window": { "content": { "_type_": "View", "id": "v",
             "widget": { "_type_": "Table", "data": "/annuaire/personnes" } } } })
@@ -157,7 +156,7 @@ fn undeclared_language() {
 #[test]
 fn language_taken_away() {
     let mut app = directory();
-    app["languages"] = json!([ { "code": "fr" } ]);
+    app["labels"]["languages"] = json!([ { "code": "fr" } ]);
     let errors = check_with(&app, &directory_model()).expect_err("errors");
     let expected = ConfigError::UndeclaredLabelLanguage {
         lang: "en".into(),
@@ -448,7 +447,7 @@ fn point_in_a_key() {
 #[test]
 fn unused_text() {
     let mut app = directory();
-    let labels = app["labels"].as_array_mut().expect("labels");
+    let labels = app["labels"]["items"].as_array_mut().expect("labels");
     labels.push(text("annuaire-ttire", &[("fr", "x"), ("en", "x")]));
     let found = check_with(&app, &directory_model()).expect("check");
     let key = "annuaire-ttire".to_owned();

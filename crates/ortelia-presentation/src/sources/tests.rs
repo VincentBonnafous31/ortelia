@@ -507,7 +507,7 @@ fn reload_from_the_menu_of_the_table() {
 /// `data/stations.json`, and `zones`, without file.
 fn network() -> TempDir {
     let model = crate::test_support::example("reseau-meteo/reseau.model.json");
-    let app = r#"{ "formatVersion": "0.30", "id": "test", "name": "Test", "languages": [{ "code": "fr" }],
+    let app = r#"{ "formatVersion": "0.31", "id": "test", "name": "Test", "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "sources": [
             { "_type_": "File", "id": "stations", "format": "json", "file": "data/stations.json",
@@ -642,7 +642,7 @@ fn new_model_at_the_closing() {
 #[test]
 fn save_as_without_label() {
     let dir = directory_edited(|app| {
-        app["languages"] = json!([{ "code": "fr" }, { "code": "en" }]);
+        app["labels"]["languages"] = json!([{ "code": "fr" }, { "code": "en" }]);
         add_to_menu_bar(
             app,
             json!({ "_type_": "SaveSourceAs", "id": "sous", "source": "personnes" }),

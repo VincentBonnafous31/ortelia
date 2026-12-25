@@ -20,7 +20,10 @@ use crate::app::{
 };
 use crate::chooser::{CheckedChooser, ChooserId, Choosers, check_choosers};
 use crate::features::{CheckedFeature, check_features};
-use crate::form::{CheckedGrid, check_form, form_label_keys};
+use crate::form::{
+    CheckedGrid, ContentRefusal, check_form, content_in_rows, deduced_form, form_label_keys,
+    table_fields,
+};
 use crate::icon::{CheckedIconSection, IconDef, IconTable, check_condition_at};
 use crate::labels::{Labels, check_labels};
 use crate::location::{Errors, Located, Warnings};
@@ -691,7 +694,9 @@ impl AppFile {
         if self.model.is_none() && errors.len() > 0 {
             return Err(found);
         }
-        let languages: Vec<String> = self.languages.iter().map(|l| l.code.clone()).collect();
+        let languages: Vec<String> = (self.labels.languages.iter())
+            .map(|l| l.code.clone())
+            .collect();
         check_languages(&languages, errors);
         let set_defs = self.set_presentations();
         // The keys of the texts cited: by the forms of every set, by the title of the window, by
@@ -719,7 +724,14 @@ impl AppFile {
                 .map(|v| v.label.as_str()),
         );
         cited.extend(model.constraints().iter().filter_map(|c| c.message()));
-        let labels = check_labels(&self.labels, &languages, model, &cited, errors, warnings);
+        let labels = check_labels(
+            &self.labels.items,
+            &languages,
+            model,
+            &cited,
+            errors,
+            warnings,
+        );
 
         let root_name = (self.model.as_ref()).and_then(|section| section.root.as_deref());
         let root = root_name.and_then(|name| {
@@ -746,6 +758,7 @@ impl AppFile {
             labels: &labels,
             choosers: &choosers,
         };
+        let before_sets = errors.len();
         let sets: Vec<CheckedSet> = set_names
             .parts()
             .zip(&set_defs)
@@ -761,6 +774,11 @@ impl AppFile {
                 }
             })
             .collect();
+        // Once every form is known: a form may be declared after the table that shows its rows.
+        // Not after an error: a form in error has no value, and another would be taken for it.
+        if errors.len() == before_sets {
+            check_table_rows(&set_defs, &sets, model, errors);
+        }
         icons.warnings(warnings);
         let mut channels = check_channels(&self.channels, errors);
         let (actions, by_id) = check_actions(&self.actions, &self.sources, model, errors);
@@ -898,12 +916,14 @@ fn channel_warnings(channels: &[CheckedChannel], warnings: &mut Warnings<'_>) {
 
 fn check_languages(languages: &[String], errors: &mut Errors<'_>) {
     if languages.is_empty() {
-        errors.push("languages", ConfigError::NoLanguage);
+        errors
+            .at("labels")
+            .push("languages", ConfigError::NoLanguage);
     }
     for (index, lang) in languages.iter().enumerate() {
         // Reported once, at the second occurrence.
         if languages[..index].iter().filter(|l| *l == lang).count() == 1 {
-            let errors = &mut errors.at(&format!("languages[{index}]"));
+            let errors = &mut errors.at(&format!("labels.languages[{index}]"));
             errors.push(
                 "code",
                 ConfigError::DuplicateLanguage { lang: lang.clone() },
@@ -1582,6 +1602,74 @@ fn in_set(set: Option<&str>, error: ConfigError) -> ConfigError {
             set: set.to_owned(),
             error: Box::new(error),
         },
+    }
+}
+
+/// Checks the forms of the rows of each table of a content (`ContentTable`): they show no content
+/// otherwise than in columns. A form is the same in the set that declares it and in those that
+/// take it from this one, but the forms of its rows may change: it is checked in each of them,
+/// and reported once.
+fn check_table_rows(
+    set_defs: &[&[PresentationDef]],
+    sets: &[CheckedSet],
+    model: &Model,
+    errors: &mut Errors<'_>,
+) {
+    for (index, defs) in set_defs.iter().enumerate() {
+        let start = errors.len();
+        for (i, def) in defs.iter().enumerate() {
+            let (Some(form), Some(class)) = (&def.form, model.class_id(&def.class)) else {
+                continue;
+            };
+            let declared = (sets[index].presentations.get(&class)).and_then(|p| p.form.as_ref());
+            let form_in = |set: SetId, class: ClassId| {
+                nearest_section(sets, model, set, class, |p| p.form.as_ref())
+            };
+            // The sets where the form of the class is this one: the same object, compared by
+            // address, as `==` in Java.
+            let users: Vec<SetId> = (0..sets.len())
+                .map(SetId::of_index)
+                .filter(|&set| match (form_in(set, class), declared) {
+                    (Some(found), Some(declared)) => std::ptr::eq(found, declared),
+                    _ => false,
+                })
+                .collect();
+            for (location, path) in table_fields(form) {
+                let Some(reference) = model.class(class).reference(path) else {
+                    continue;
+                };
+                let target = model.reference(reference).target();
+                let refused = users.iter().find_map(|&set| {
+                    model.concrete_classes_of(target).find_map(|row| {
+                        let content = match form_in(set, row.id()) {
+                            Some(grid) => content_in_rows(grid),
+                            None => content_in_rows(&deduced_form(model, row.id(), true)),
+                        };
+                        content.map(|content| (row, content))
+                    })
+                });
+                if let Some((row, content)) = refused {
+                    let place = format!("{}.{location}", presentation_place(index, i));
+                    errors.at(&place).push(
+                        "widget",
+                        ConfigError::ContentTarget {
+                            class: model.class(class).name().to_owned(),
+                            location,
+                            path: path.to_owned(),
+                            widget: "ContentTable",
+                            reason: ContentRefusal::RowContent {
+                                content: format!(
+                                    "{}.{}",
+                                    row.name(),
+                                    model.reference(content).name()
+                                ),
+                            },
+                        },
+                    );
+                }
+            }
+        }
+        errors.wrap(start, |error| in_set(sets[index].name.as_deref(), error));
     }
 }
 

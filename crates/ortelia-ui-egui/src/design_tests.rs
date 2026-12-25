@@ -1,11 +1,11 @@
 //! Tests of the window of design in the interface (specification `design-mode`): egui_kittest
 //! cannot open a native window, and egui draws it as an `egui::Window` inside the main one.
 
-use egui::Role;
+use egui::{Key, Role};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use ortelia_presentation::{
-    AppState, FormIntent, FormRef, Intent, LinkFate, MenuNode, TreeIntent, ViewRef,
+    AppState, FormCell, FormIntent, FormRef, Intent, LinkFate, MenuNode, TreeIntent, ViewRef,
 };
 
 use crate::OrteliaApp;
@@ -364,6 +364,122 @@ fn select_in_design(state: &mut AppState, label: &str) {
     };
     state.dispatch(Intent::Design(Box::new(Intent::tree("arbre", click))));
     state.prepare();
+}
+
+/// Shows the form of the labels in the window of design of the directory.
+pub(crate) fn show_labels(harness: &mut Harness<'static, OrteliaApp>) {
+    select_in_design(&mut harness.state_mut().state, "Libellés");
+    harness.run();
+}
+
+/// Selects the row `index` of the table of the labels, without giving the focus to a cell.
+pub(crate) fn select_label(harness: &mut Harness<'static, OrteliaApp>, index: usize) {
+    let state = &mut harness.state_mut().state;
+    let intent = {
+        let Some(ViewRef::Form(form)) = state.design().and_then(|d| d.view("proprietes")) else {
+            panic!("the form of the labels");
+        };
+        let cells = &form.form().expect("a form").cells;
+        let mut tables = cells.iter().filter_map(|cell| match cell {
+            FormCell::Content(cell) => Some(cell),
+            _ => None,
+        });
+        let cell = tables.next_back().expect("the table of the labels");
+        form.select_intent(cell, form.table_rows(cell)[index])
+    };
+    state.dispatch(Intent::Design(Box::new(intent)));
+    harness.run();
+}
+
+/// The texts of the column `header` of the labels, from top to bottom.
+fn label_texts(harness: &Harness<'static, OrteliaApp>, header: &str) -> Vec<String> {
+    let table = design_window(harness).get_by_role_and_label(Role::Table, "Libellés");
+    let mut cells: Vec<(f32, String)> = table
+        .query_all_by_role_and_label(Role::TextInput, header)
+        .map(|node| (node.rect().top(), node.value().unwrap_or_default()))
+        .collect();
+    cells.sort_by(|a, b| a.0.total_cmp(&b.0));
+    cells.into_iter().map(|(_, text)| text).collect()
+}
+
+/// Scenarios "Tri croissant puis décroissant" and "Liste ordonnée" in the interface: a click on
+/// a header sorts the labels; that of the languages, whose order matters, does nothing.
+#[test]
+fn labels_sorted_by_a_click() {
+    let _lock = lock_app_tests();
+    let (_dir, mut harness) = in_design(Harness::builder().with_size([1600.0, 1200.0]));
+    show_labels(&mut harness);
+    let click = |harness: &mut Harness<'static, OrteliaApp>, table: &str, header: &str| {
+        let table = design_window(harness).get_by_role_and_label(Role::Table, table);
+        let header = table.get_by_role_and_label(Role::ColumnHeader, header);
+        header.click();
+        harness.run();
+    };
+    let indicator = |harness: &Harness<'static, OrteliaApp>, table: &str, header: &str| {
+        let table = design_window(harness).get_by_role_and_label(Role::Table, table);
+        let header = table.get_by_role_and_label(Role::ColumnHeader, header);
+        header.value()
+    };
+    let before = label_texts(&harness, "fr");
+    assert!(before.len() > 5 && !before.is_sorted(), "{before:?}");
+    click(&mut harness, "Libellés", "fr");
+    let sorted = label_texts(&harness, "fr");
+    assert_eq!(sorted[0], "Ajouter une personne");
+    assert_eq!(indicator(&harness, "Libellés", "fr").as_deref(), Some("⏶"));
+    click(&mut harness, "Libellés", "fr");
+    assert_ne!(label_texts(&harness, "fr")[0], sorted[0]);
+    assert_eq!(indicator(&harness, "Libellés", "fr").as_deref(), Some("⏷"));
+    click(&mut harness, "Libellés", "fr");
+    assert_eq!(label_texts(&harness, "fr"), before);
+
+    click(&mut harness, "Langues", "Code");
+    assert_eq!(indicator(&harness, "Langues", "Code"), None);
+}
+
+/// Scenario "Cellule vide remplie" in the interface: the first key typed in an empty cell
+/// creates its text, and the cell keeps the focus for the next ones.
+#[test]
+fn text_typed_in_an_empty_cell() {
+    let _lock = lock_app_tests();
+    let (_dir, mut harness) = in_design(Harness::builder().with_size([1600.0, 900.0]));
+    show_labels(&mut harness);
+    // The first label, emptied of its English text by the presentation.
+    let cell = |harness: &Harness<'static, OrteliaApp>| {
+        let form = design_window(harness).get_by_role(Role::Form);
+        let mut cells: Vec<(egui::Rect, Option<String>, bool)> = form
+            .query_all_by_role_and_label(Role::TextInput, "en")
+            .map(|node| (node.rect(), node.value(), node.is_focused()))
+            .collect();
+        cells.sort_by(|a, b| a.0.top().total_cmp(&b.0.top()));
+        cells.swap_remove(0)
+    };
+    let press = |harness: &mut Harness<'static, OrteliaApp>, key: Key| {
+        harness.key_press(key);
+        harness.run();
+    };
+    let (place, text, _) = cell(&harness);
+    assert!(text.is_some_and(|text| !text.is_empty()));
+    harness.hover_at(place.center());
+    harness.run();
+    harness.drag_at(place.center());
+    harness.drop_at(place.center());
+    harness.run();
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+    harness.run();
+    press(&mut harness, Key::Delete);
+    press(&mut harness, Key::Enter);
+    let (_, text, focused) = cell(&harness);
+    assert_eq!((text.as_deref(), focused), (Some(""), false));
+
+    harness.drag_at(place.center());
+    harness.drop_at(place.center());
+    harness.run();
+    for c in "Trial".chars() {
+        harness.event(egui::Event::Text(c.to_string()));
+        harness.run();
+    }
+    let (_, text, focused) = cell(&harness);
+    assert_eq!((text.as_deref(), focused), (Some("Trial"), true));
 }
 
 /// Shows the table of the presentation of `Personne` in the form of the window of design of

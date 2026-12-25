@@ -67,7 +67,7 @@ Objectif : **reconstruire entièrement l'application 1 sans éditer de JSON**. C
 
 - Une seule fenêtre de design, à côté de la fenêtre de l'application, qui sert d'aperçu : les modèles de l'application (un ou plusieurs) et sa configuration dans le même arbre.
 - Le document de configuration est la seule vérité : les gestes faits sur la fenêtre de l'application sont des transactions sur la configuration, et l'arbre et l'aperçu en découlent. L'aperçu se reconstruit à chaque modification validée.
-- Incréments : 15, le modèle compris pendant l'édition (premier client : l'éditeur de modèles) ; 16, plusieurs modèles : imports et noms qualifiés (premier client : l'éditeur) ; 17, mode design et fenêtre de design (éditeur de modèles inclus dans l'exécutable) ; 18, le format de `app.json` décrit par un modèle (`app.model.json`) ; 19, éditeur de la configuration et aperçu, à partir d'une fenêtre vide ; 20, libellés et icônes ; 21, présentations par classe ; 22, disposition à la souris ; 23, actions, menus et jalon.
+- Incréments : 15, le modèle compris pendant l'édition (premier client : l'éditeur de modèles) ; 16, plusieurs modèles : imports et noms qualifiés (premier client : l'éditeur) ; 17, mode design et fenêtre de design (éditeur de modèles inclus dans l'exécutable) ; 18, le format de `app.json` décrit par un modèle (`app.model.json`) ; 19, éditeur de la configuration et aperçu, à partir d'une fenêtre vide ; 20, libellés, puis les icônes dans un incrément à part ; 21, présentations par classe ; 22, disposition à la souris ; 23, actions, menus et jalon.
 
 **Fini quand** : partant d'un dossier vide, on obtient en mode design un `app.json` et un `annuaire.model.json` équivalents à ceux de l'application 1.
 

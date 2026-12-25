@@ -56,18 +56,19 @@ fn write_form(form: &FormRef<'_>, grid: &FormGrid, layout: &FormLayout, out: &mu
                 Ok(())
             }
             FormCell::Content(content) => {
+                if let Some(label) = content.label() {
+                    writeln!(out, "      label {label}").expect("write");
+                }
                 let names = form.content_classes(content.reference());
                 let names: Vec<&str> = names.iter().map(|(_, name)| name.as_str()).collect();
                 writeln!(out, "      content {names:?}").expect("write");
+                let columns = form.content_columns(content);
                 for line in form.content_lines(content).iter() {
                     let ContentLine::Row(row) = line else {
                         continue;
                     };
-                    let inner = form.row(content, row);
-                    let fields = &form.row_form(row.class).expect("row form").fields;
-                    for &index in &row.fields {
-                        let label = &fields[index].label;
-                        match &fields[index].cell {
+                    let mut write_field = |inner: FormRef<'_>, label: &str, cell: &FormCell| {
+                        match cell {
                             FormCell::Widget(field) => {
                                 let field = inner.shown_field(field);
                                 let value = inner.value(field);
@@ -79,6 +80,18 @@ fn write_form(form: &FormRef<'_>, grid: &FormGrid, layout: &FormLayout, out: &mu
                             _ => Ok(()),
                         }
                         .expect("write");
+                    };
+                    for column in columns.unwrap_or(&[]) {
+                        if let Some(shown) = form.table_cell(content, row, column) {
+                            write_field(shown.form, &column.label, shown.cell);
+                        }
+                    }
+                    if columns.is_none() {
+                        let fields = &form.row_form(row.class).expect("row form").fields;
+                        for &index in &row.fields {
+                            let field = &fields[index];
+                            write_field(form.row(content, row), &field.label, &field.cell);
+                        }
                     }
                     writeln!(out, "        literals {:?}", row.literals).expect("write");
                 }
@@ -191,9 +204,9 @@ fn texts_of_the_directory() {
 }
 
 /// The configuration edited with `MODEL`: an object of most kinds.
-const CONFIGURATION: &str = r#"{ "formatVersion": "0.30", "id": "essai", "name": "Essai",
-    "languages": [ { "code": "fr" } ],
-    "labels": [ { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "Essai" } ] } ],
+const CONFIGURATION: &str = r#"{ "formatVersion": "0.31", "id": "essai", "name": "Essai",
+    "labels": { "languages": [ { "code": "fr" } ], "items": [
+        { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "Essai" } ] } ] },
     "model": { "file": "essai.model.json" },
     "channels": [ { "id": "objet" } ],
     "actions": [ { "_type_": "SaveAll", "id": "enregistrer", "shortcut": "Ctrl+S" } ],

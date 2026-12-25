@@ -369,7 +369,7 @@ fn drop_down_button() {
     assert_eq!(table["_type_"], "Table");
     table["toolbar"] = serde_json::json!([{ "_type_": "Menu", "label": "plus", "entries": [
         { "_type_": "Item", "action": "ajouter-personne" } ] }]);
-    let labels = app["labels"].as_array_mut().expect("labels");
+    let labels = app["labels"]["items"].as_array_mut().expect("labels");
     labels.push(
         serde_json::json!({ "_type_": "TextLabel", "key": "plus", "texts": [
         { "lang": "fr", "text": "Plus" }, { "lang": "en", "text": "More" } ] }),
