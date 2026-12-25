@@ -202,7 +202,7 @@ fn inherited(presentations: &str) -> TempDir {
         { "name": "Employe", "superClass": "Personne",
           "attributes": [ { "name": "matricule", "type": "Int" } ] } ] } ] }"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.31", "id": "e", "name": "E", "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.32", "id": "e", "name": "E", "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "model": {{ "file": "m.model.json", "root": "Racine" }},
              "presentations": {presentations},
              "window": {{ "content": {{ "_type_": "View", "id": "proprietes",

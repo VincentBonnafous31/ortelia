@@ -21,7 +21,7 @@ use std::fmt;
 
 use crate::document::OwnedValue;
 use crate::message::{ToUserMessage, UserMessage};
-use crate::metamodel::{ClassId, RefId};
+use crate::metamodel::{ClassId, Model, RefId};
 use crate::validation::Feature;
 
 pub use check::{
@@ -83,6 +83,28 @@ pub enum CheckedCondition {
 }
 
 impl CheckedCondition {
+    /// `true` if the condition, or one of its terms, reads an object through a non-containment
+    /// reference: its value depends on the target, and not only on the content of the object.
+    pub fn follows_links(&self, model: &Model) -> bool {
+        let links = |via: &[RefId]| via.iter().any(|&r| !model.reference(r).is_containment());
+        match self {
+            CheckedCondition::Compare { target, .. }
+            | CheckedCondition::In { target, .. }
+            | CheckedCondition::IsSet(target) => links(&target.via),
+            CheckedCondition::CompareAttributes { path, other, .. } => {
+                links(&path.via) || links(&other.via)
+            }
+            CheckedCondition::InstanceOf { via, .. } | CheckedCondition::Cycle { via } => {
+                links(via)
+            }
+            CheckedCondition::Unique { .. } => false,
+            CheckedCondition::And(conditions) | CheckedCondition::Or(conditions) => conditions
+                .iter()
+                .any(|condition| condition.follows_links(model)),
+            CheckedCondition::Not(condition) => condition.follows_links(model),
+        }
+    }
+
     /// `true` if the condition, or one of its terms, is a `Unique`: it reads the neighbours of
     /// the object, which the working copy of a form does not change.
     pub fn reads_neighbours(&self) -> bool {

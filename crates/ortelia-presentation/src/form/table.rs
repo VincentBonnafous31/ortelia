@@ -227,7 +227,7 @@ pub struct AddButton<'a> {
 
 /// A number never given before: the interface, which keeps the last one it saw, notices a change
 /// even when the view was built again (preview of the design mode).
-pub(super) fn next_number() -> u64 {
+pub(crate) fn next_number() -> u64 {
     static LAST: AtomicU64 = AtomicU64::new(0);
     LAST.fetch_add(1, atomic::Ordering::Relaxed) + 1
 }

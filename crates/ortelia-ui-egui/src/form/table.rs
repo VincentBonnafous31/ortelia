@@ -19,7 +19,7 @@ use ortelia_presentation::{
 };
 
 use super::content::row_field_width;
-use super::{CellFocus, Drawer, chooser_extra, frame_problems, min_width, text_width};
+use super::{CellFocus, Drawer, buttons_extra, frame_problems, min_width, text_width};
 use crate::rows::{self, HEADER_HEIGHT, WIDTH_TOLERANCE, counter_changed};
 use crate::scope;
 
@@ -487,7 +487,7 @@ impl Table<'_> {
             .map(|(shown, width)| match shown.cell {
                 FormCell::Widget(field) => match (field.kind(), shown.form.value(field)) {
                     (FieldKind::TextArea { rows }, FieldValue::Text(text)) => {
-                        let room = width - margins.x - chooser_extra(ui, shown.cell);
+                        let room = width - margins.x - buttons_extra(ui, shown.cell);
                         let text = egui::WidgetText::from(text)
                             .into_galley(ui, Some(TextWrapMode::Wrap), room, TextStyle::Body)
                             .size();

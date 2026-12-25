@@ -82,6 +82,13 @@
         "$ref": "#/definitions/ChooserDef"
       }
     },
+    "creators": {
+      "description": "The creators: dialogs that create an object. A description of property (`features`) cites\none by its identifier, and its field then has a button `+` that opens it.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/CreatorDef"
+      }
+    },
     "window": {
       "description": "The main window.",
       "allOf": [
@@ -1922,7 +1929,7 @@
       "type": "object",
       "properties": {
         "path": {
-          "description": "The name of a property of the class, inherited ones included, described once by the\npresentation: an attribute, or a reference described only by its `chooser`.",
+          "description": "The name of a property of the class, inherited ones included, described once by the\npresentation: an attribute, or a reference described only by its `chooser` and its\n`creator`.",
           "type": "string"
         },
         "editable": {
@@ -1942,6 +1949,14 @@
         },
         "chooser": {
           "description": "The identifier of a chooser: the field has a button that opens its dialog, whose answer\nbecomes the value of the field. A `Path` chooser for an attribute of type text, an\n`Objects` chooser for a single non-containment reference.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "creator": {
+          "description": "The identifier of a creator: the field has a button that opens its dialog, and designates\nthe object created. For a single non-containment reference to its class, or for an\nattribute of type text, which gets the identifier of the object.",
           "type": [
             "string",
             "null"
@@ -2121,6 +2136,43 @@
           "type": "string",
           "const": "Objects"
         }
+      ]
+    },
+    "CreatorDef": {
+      "description": "A creator: a dialog that creates an object at the end of a list, opened by the button `+` of a\nfield whose property cites it. The field then designates the object created.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Its identifier, distinct from those of the other creators: a description cites it.",
+          "type": "string"
+        },
+        "label": {
+          "description": "The key of its text in `labels`: the title of the dialog, and the name of the button.",
+          "type": "string"
+        },
+        "presentations": {
+          "description": "The name of the set of presentations of the form of the dialog; without it, the default\nset.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "target": {
+          "description": "The list that receives the object: `/r1/…/rn`, single containment references from the\nroot, then a containment list.",
+          "type": "string"
+        },
+        "class": {
+          "description": "The name of the class of the object: that of the objects of the list or a subclass,\nconcrete, with an identifier.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "target",
+        "class"
       ]
     },
     "WindowDef": {

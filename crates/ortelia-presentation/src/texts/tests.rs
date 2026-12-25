@@ -99,6 +99,7 @@ impl Message<'static> {
             Message::ChooserChoose,
             Message::ChooserCancel,
             Message::ChooserOpen,
+            Message::CreatorCreate,
             Message::Calendar,
             Message::PreviousMonth,
             Message::NextMonth,

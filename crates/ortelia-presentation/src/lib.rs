@@ -13,6 +13,7 @@ mod actions;
 pub mod broker;
 mod chooser;
 mod configuration;
+mod creator;
 mod design;
 pub mod fold;
 pub mod form;
@@ -51,10 +52,10 @@ pub use actions::ActionShortcut;
 pub use broker::{Event, EventKind};
 pub use form::{
     AddButton, AddLine, Banner, CalendarDay, CalendarViewModel, CellProblems, ContentCell,
-    ContentId, ContentLine, FieldCell, FieldKind, FieldValue, FormCell, FormGrid, FormIntent,
-    FormLayout, FormProblemSet, FormProblems, FormRef, LinkCell, LinkEntry, LinkTarget, Owner,
-    Resolution, RevealedRow, RowField, RowForm, RowLine, Slot, TableButtons, TableCell,
-    TableColumn,
+    ContentId, ContentLine, CreationField, CreatorButton, FieldCell, FieldKind, FieldValue,
+    FormCell, FormGrid, FormIntent, FormLayout, FormProblemSet, FormProblems, FormRef, LinkCell,
+    LinkEntry, LinkTarget, Owner, Resolution, RevealedRow, RowField, RowForm, RowLine, Slot,
+    TableButtons, TableCell, TableColumn,
 };
 pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};
@@ -65,6 +66,7 @@ pub use sources::{FileMode, FileRequest};
 // Re-exported, so that the user interfaces need not depend on `ortelia-config` nor on
 // `ortelia-model`.
 pub use chooser::{ChooserButton, ChooserIntent, ChooserRef};
+pub use creator::{CreatorIntent, CreatorRef};
 pub use design::DesignWindow;
 pub use object_icon::ObjectIcon;
 pub use ortelia_config::{
@@ -149,6 +151,8 @@ pub struct UiTexts {
     pub chooser_choose: String,
     pub chooser_cancel: String,
     pub chooser_open: String,
+    /// The button of the creation dialog that creates.
+    pub creator_create: String,
     pub title_unapplied_changes: String,
     pub text_unapplied_changes: String,
     pub title_content_changed: String,
@@ -235,6 +239,7 @@ impl UiTexts {
             chooser_choose: text(Message::ChooserChoose),
             chooser_cancel: text(Message::ChooserCancel),
             chooser_open: text(Message::ChooserOpen),
+            creator_create: text(Message::CreatorCreate),
             title_unapplied_changes: text(Message::UnappliedChanges),
             text_unapplied_changes: text(Message::UnappliedChangesText),
             title_content_changed: text(Message::ContentChanged),
@@ -361,6 +366,15 @@ pub enum Intent {
     },
     /// An intent of the choice dialog open.
     Chooser(ChooserIntent),
+    /// A click on the button `+` of the field of `feature` of `owner`, in the form of the view
+    /// `view`: opens the creation dialog of the creator that its description cites.
+    OpenCreator {
+        view: String,
+        owner: Owner,
+        feature: Feature,
+    },
+    /// An intent of the creation dialog open, but for its fields, which emit intents of a form.
+    Creator(CreatorIntent),
     /// The action `ToggleDesign`: enters the design mode, or leaves it.
     ToggleDesign,
     /// The close button of the window of design: leaves the design mode, after the dialog of
@@ -660,8 +674,10 @@ struct OpenedApp {
     path_choosers: chooser::PathChoosers,
     /// The choice dialog open, if any.
     chooser: Option<chooser::ChooserState>,
-    /// The number of choice dialogs opened so far: the number of the last opening.
-    chooser_openings: u64,
+    /// The creators, by their index in `CheckedApp::creators`: their titles, and their lists.
+    creators: Vec<form::CreatorEntry>,
+    /// The creation dialog open, if any: never with a choice dialog.
+    creator: Option<creator::CreatorState>,
     /// Whether the action `ToggleDesign` applies: the root model has a file to edit, or this is
     /// the application of design, where it leaves the design mode.
     can_toggle_design: bool,
@@ -683,6 +699,8 @@ impl OpenedApp {
         let menu_labels = menu::menu_labels(app, &mut lookup);
         let chooser_trees = chooser::ChooserTree::all(app, model, &layout, &mut lookup);
         let path_choosers = chooser::PathChoosers::new(app, model);
+        let mut creators = creator::entries(app, model, &mut lookup);
+        creator::refresh_entries(&mut creators, &context);
         check_constraint_messages(model, &mut lookup);
         check_source_labels(app, &mut lookup);
         let missing_labels = lookup.missing().to_vec();
@@ -730,7 +748,8 @@ impl OpenedApp {
             chooser_trees,
             path_choosers,
             chooser: None,
-            chooser_openings: 0,
+            creators,
+            creator: None,
             can_toggle_design,
         }
     }
@@ -1180,12 +1199,13 @@ impl AppState {
         self.dialog.is_some()
             || self.waiting_form().is_some()
             || self.waiting.is_some()
-            || self.has_chooser()
+            || self.field_dialog_open()
     }
 
-    /// `true` while a choice dialog is open: the rest of the window receives nothing.
-    fn has_chooser(&self) -> bool {
-        self.app.as_ref().is_some_and(|app| app.chooser.is_some())
+    /// `true` while a dialog opened by a field is open, that of a choice or of a creation: the
+    /// rest of the window receives nothing.
+    fn field_dialog_open(&self) -> bool {
+        (self.app.as_ref()).is_some_and(|app| app.chooser.is_some() || app.creator.is_some())
     }
 
     /// What the window shows.
@@ -1207,6 +1227,7 @@ impl AppState {
                 ViewRef::Form(
                     form.read(app.context.document().store())
                         .read_only(read_only)
+                        .creators(&app.creators)
                         .texts(&self.catalog, self.text_language)
                         .validation(&app.validation, &app.context.app().labels, &app.language),
                 )
@@ -1588,11 +1609,14 @@ impl AppState {
             context,
             layout,
             validation,
+            creators,
+            creator,
             ..
         }) = &mut self.app
         else {
             return;
         };
+        creator::refresh_entries(creators, context);
         let document = context.document();
         let typing = form::TypingContext {
             validation,
@@ -1609,6 +1633,15 @@ impl AppState {
                 reset |= form.take_content_reset();
             }
         }
+        if let Some(state) = creator {
+            state.form.refresh_if_stale(document, &typing);
+            // Its list changed elsewhere, or a name it gave: the object begun is given up.
+            if state.form.take_content_reset() {
+                *creator = None;
+            } else {
+                state.form.validate_created(document.store());
+            }
+        }
         // Another dialog open keeps its place: the form shows the document again anyway.
         if reset && self.dialog.is_none() {
             self.dialog = Some(DialogKind::ContentChanged);
@@ -1616,8 +1649,14 @@ impl AppState {
     }
 
     fn dispatch_one(&mut self, intent: Intent) {
-        // While a choice dialog is open, the rest of the window receives nothing.
-        if self.has_chooser()
+        // The fields of the creation dialog open are the only ones that can be typed in.
+        if let Intent::Form { intent, .. } = &intent
+            && self.type_in_creator(intent)
+        {
+            return;
+        }
+        // While a dialog opened by a field is open, the rest of the window receives nothing.
+        if self.field_dialog_open()
             && matches!(
                 intent,
                 Intent::Form { .. } | Intent::Table { .. } | Intent::Tree { .. }
@@ -1631,6 +1670,12 @@ impl AppState {
                 owner,
                 feature,
             } => self.open_chooser(view, owner, feature),
+            Intent::OpenCreator {
+                view,
+                owner,
+                feature,
+            } => self.open_creator(view, owner, feature),
+            Intent::Creator(intent) => self.apply_creator(intent),
             Intent::Form { view, intent } => {
                 let Some(OpenedApp {
                     context,
@@ -1911,8 +1956,6 @@ impl AppState {
         else {
             return;
         };
-        opened.chooser_openings += 1;
-        let opening = opened.chooser_openings;
         let walker = chooser::Walker::new(
             opened.context.app(),
             opened.context.document().store(),
@@ -1925,7 +1968,7 @@ impl AppState {
             owner,
             feature,
         };
-        let state = chooser::ChooserState::open(&walker, opener, field, opening);
+        let state = chooser::ChooserState::open(&walker, opener, field);
         opened.chooser = Some(state);
     }
 
@@ -1954,12 +1997,134 @@ impl AppState {
             chooser::Outcome::Chosen(answer) => answer,
         };
         let opener = opened.chooser.take().expect("a dialog open").opener;
-        let intents = owned_form(opened, &opener.view, opener.owner)
+        self.answer_field(&opener, answer);
+    }
+
+    /// Writes the answer of a dialog in the field that opened it, by the intents of that field,
+    /// as if they came from the interface.
+    fn answer_field(&mut self, opener: &chooser::Opener, answer: chooser::Answer) {
+        let intents = (self.app.as_ref())
+            .and_then(|opened| owned_form(opened, &opener.view, opener.owner))
             .map(|form| form.answer_intents(opener.feature, answer))
             .unwrap_or_default();
         for intent in intents {
             self.dispatch_one(intent);
         }
+    }
+
+    /// Opens the creation dialog of the field of `feature` of `owner` in the form of `view`, if
+    /// its button is active and no dialog is shown.
+    fn open_creator(&mut self, view: String, owner: Owner, feature: Feature) {
+        if self.dialog_shown() {
+            return;
+        }
+        let Some(opened) = &mut self.app else {
+            return;
+        };
+        let found = owned_form(opened, &view, owner).and_then(|form| form.creator_field(feature));
+        let Some((creator, parent)) = found else {
+            return;
+        };
+        let app = opened.context.app();
+        let document = opened.context.document();
+        let model = document.model();
+        // Quiet: the missing labels were reported at the opening.
+        let mut lookup = LabelLookup::quiet(&app.labels, model, &opened.language);
+        let mut form = form::FormView::of_creator(app, app.creator(creator), model, &mut lookup);
+        if !form.begin(document.store(), parent, document.revision()) {
+            return;
+        }
+        let opener = chooser::Opener {
+            view,
+            owner,
+            feature,
+        };
+        opened.creator = Some(creator::CreatorState::new(creator, opener, form));
+    }
+
+    /// Applies `intent` to the fields of the creation dialog, if it is open: they are the only
+    /// ones that can be typed in.
+    fn type_in_creator(&mut self, intent: &FormIntent) -> bool {
+        let Some(opened) = &mut self.app else {
+            return false;
+        };
+        let Some(state) = &mut opened.creator else {
+            return false;
+        };
+        if intent.is_of_creation() {
+            state.touch(intent);
+            let document = opened.context.document_mut();
+            state.form.apply(intent.clone(), false, document, &[]);
+        }
+        true
+    }
+
+    /// Applies an intent of the creation dialog open: « Créer » adds the object to the document
+    /// and closes the dialog, then chooses the object in the field by the intents of that field,
+    /// as if they came from the interface (design D290).
+    fn apply_creator(&mut self, intent: CreatorIntent) {
+        let Some(opened) = &mut self.app else {
+            return;
+        };
+        let Some(state) = &mut opened.creator else {
+            return;
+        };
+        if intent == CreatorIntent::Cancel {
+            opened.creator = None;
+            return;
+        }
+        let store = opened.context.document().store();
+        // A text still being typed counts: Enter in its field, then the button.
+        state.form.finish(store);
+        state.form.validate_created(store);
+        if !state.form.can_create() {
+            return;
+        }
+        let state = opened.creator.take().expect("a dialog open");
+        let Some((parent, draft)) = state.form.into_created() else {
+            return;
+        };
+        let mut edit = opened.context.document_mut().edit();
+        let created = edit.append_draft(parent, draft);
+        // The end of the transaction, which links the references of the object.
+        drop(edit);
+        let object = match created.as_deref() {
+            Ok([object, ..]) => *object,
+            Ok([]) => return,
+            Err(error) => {
+                tracing::warn!(%error, "an object was not created");
+                return;
+            }
+        };
+        let store = opened.context.document().store();
+        let opener = state.opener;
+        let answer = match opener.feature {
+            Feature::Reference(_) => chooser::Answer::Object(object),
+            Feature::Attribute(_) => match store.identifier_of(object) {
+                Some(name) => chooser::Answer::Path(name.to_owned()),
+                None => return,
+            },
+        };
+        self.answer_field(&opener, answer);
+    }
+
+    /// The creation dialog open, as the interface reads it; `None` without one, or under a
+    /// dialog of the application (see [`AppState::chooser`]).
+    pub fn creator(&self) -> Option<CreatorRef<'_>> {
+        if self.dialog.is_some() {
+            return None;
+        }
+        let app = self.app.as_ref()?;
+        let state = app.creator.as_ref()?;
+        let form = (state.form.read(app.context.document().store()))
+            .texts(&self.catalog, self.text_language)
+            .validation(&app.validation, &app.context.app().labels, &app.language);
+        Some(CreatorRef {
+            state,
+            form,
+            title: &app.creators[state.creator.index()].title,
+            texts: &self.texts,
+        })
     }
 
     /// The choice dialog open, as the interface reads it, its title the label of its field in
@@ -2018,6 +2183,11 @@ impl AppState {
         actions::Action::relabel(&mut opened.actions, app, &opened.menu_bar, &mut lookup);
         opened.menu_labels = menu::menu_labels(app, &mut lookup);
         chooser::ChooserTree::relabel(&mut opened.chooser_trees, app, model, &mut lookup);
+        opened.creators = creator::entries(app, model, &mut lookup);
+        if let Some(state) = &mut opened.creator {
+            let store = opened.context.document().store();
+            state.form.relabel(app, model, store, &mut lookup);
+        }
         check_constraint_messages(model, &mut lookup);
         check_source_labels(app, &mut lookup);
         // The missing labels of the new language replace those of the previous one.
@@ -2175,6 +2345,8 @@ mod config_paths_tests;
 #[cfg(test)]
 mod content_tests;
 #[cfg(test)]
+mod creator_tests;
+#[cfg(test)]
 mod design_config_tests;
 #[cfg(test)]
 mod empty_tests;
@@ -2237,6 +2409,7 @@ fn owned_form<'a>(opened: &'a OpenedApp, view: &str, owner: Owner) -> Option<For
     Some(
         form.read(opened.context.document().store())
             .read_only(read_only)
+            .creators(&opened.creators)
             .owned(owner),
     )
 }

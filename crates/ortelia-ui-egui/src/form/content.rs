@@ -12,7 +12,7 @@ use ortelia_presentation::{
 };
 
 use super::{
-    COMBO_MIN, Drawer, chooser_extra, field_min_width, mark_problems, text_width, widget_min_width,
+    COMBO_MIN, Drawer, buttons_extra, field_min_width, mark_problems, text_width, widget_min_width,
 };
 
 impl Drawer<'_> {
@@ -231,7 +231,7 @@ impl Drawer<'_> {
 }
 
 /// The width of the widget of a field of a row: its minimum, or more, as wide as its value, then
-/// the button of its chooser, if it has one. A row is drawn on as many lines as it needs: its
+/// the buttons on its right, if it has some. A row is drawn on as many lines as it needs: its
 /// fields do not share a column, and a field cut to a fixed width would hide a path or wrap the
 /// label of a target over several lines.
 pub(super) fn row_field_width(ui: &egui::Ui, form: FormRef<'_>, cell: &FormCell) -> f32 {
@@ -265,7 +265,7 @@ pub(super) fn row_field_width(ui: &egui::Ui, form: FormRef<'_>, cell: &FormCell)
         }
         _ => 0.0,
     };
-    minimum.max(value) + chooser_extra(ui, cell)
+    minimum.max(value) + buttons_extra(ui, cell)
 }
 
 /// The width a closed list adds to its text: its margins and its triangle.

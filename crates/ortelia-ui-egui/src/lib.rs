@@ -7,6 +7,7 @@
 mod actions;
 mod calendar;
 mod chooser;
+mod creator;
 mod design;
 mod dialogs;
 mod file_dialog;
@@ -317,6 +318,9 @@ fn draw_main_window(
     }
     if let Some(chooser) = state.chooser() {
         intents.extend(chooser::draw_chooser(ui.ctx(), chooser, state.texts()));
+    }
+    if let Some(creator) = state.creator() {
+        intents.extend(creator::draw_creator(ui.ctx(), creator, state.texts()));
     }
     intents
 }

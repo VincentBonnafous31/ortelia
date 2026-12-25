@@ -12,7 +12,7 @@ use crate::icon::{IconDef, IconSectionDef};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.31";
+pub const APP_FORMAT_VERSION: &str = "0.32";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -73,6 +73,10 @@ pub struct AppFile {
     /// its field then has a button that opens it.
     #[serde(default)]
     pub choosers: Vec<ChooserDef>,
+    /// The creators: dialogs that create an object. A description of property (`features`) cites
+    /// one by its identifier, and its field then has a button `+` that opens it.
+    #[serde(default)]
+    pub creators: Vec<CreatorDef>,
     /// The main window.
     pub window: WindowDef,
 }
@@ -119,6 +123,28 @@ pub struct ChooserDef {
     /// object chosen, joined by points (for an attribute of type text); `DataPath`, the same
     /// each after a `/`; `Objects`, the object chosen (for a single non-containment reference).
     pub result: ChooserResult,
+}
+
+/// A creator: a dialog that creates an object at the end of a list, opened by the button `+` of a
+/// field whose property cites it. The field then designates the object created.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct CreatorDef {
+    /// Its identifier, distinct from those of the other creators: a description cites it.
+    pub id: String,
+    /// The key of its text in `labels`: the title of the dialog, and the name of the button.
+    pub label: String,
+    /// The name of the set of presentations of the form of the dialog; without it, the default
+    /// set.
+    #[serde(default)]
+    pub presentations: Option<String>,
+    /// The list that receives the object: `/r1/…/rn`, single containment references from the
+    /// root, then a containment list.
+    pub target: String,
+    /// The name of the class of the object: that of the objects of the list or a subclass,
+    /// concrete, with an identifier.
+    pub class: String,
 }
 
 /// A class of containers from which a chooser finds the object at the top of its tree.
@@ -660,7 +686,8 @@ pub struct PresentationDef {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct FeatureDef {
     /// The name of a property of the class, inherited ones included, described once by the
-    /// presentation: an attribute, or a reference described only by its `chooser`.
+    /// presentation: an attribute, or a reference described only by its `chooser` and its
+    /// `creator`.
     pub path: String,
     /// `false`: the field of the attribute is disabled in every form of the class; with a
     /// `chooser`, its value is then only chosen in the dialog. `true` by default.
@@ -676,6 +703,11 @@ pub struct FeatureDef {
     /// `Objects` chooser for a single non-containment reference.
     #[serde(default)]
     pub chooser: Option<String>,
+    /// The identifier of a creator: the field has a button that opens its dialog, and designates
+    /// the object created. For a single non-containment reference to its class, or for an
+    /// attribute of type text, which gets the identifier of the object.
+    #[serde(default)]
+    pub creator: Option<String>,
 }
 
 /// A stored value shown by a text.
@@ -1129,6 +1161,7 @@ pub enum DeclarationKind {
     Source,
     Presentation,
     Chooser,
+    Creator,
     Action,
     View,
 }
@@ -1140,6 +1173,7 @@ impl DeclarationKind {
             DeclarationKind::Source => "source",
             DeclarationKind::Presentation => "presentation",
             DeclarationKind::Chooser => "chooser",
+            DeclarationKind::Creator => "creator",
             DeclarationKind::Action => "action",
             DeclarationKind::View => "view",
         }
@@ -1307,6 +1341,46 @@ pub enum ConfigError {
         path: String,
         chooser: String,
     },
+    /// Two creators have the same identifier.
+    DuplicateCreator { creator: String },
+    /// A creator names a set of presentations that is not declared.
+    UnknownCreatorSet { creator: String, set: String },
+    /// The target of a creator is not a path `/r1/…/rn` of single references, then a list.
+    InvalidCreatorTarget { creator: String, target: String },
+    /// A segment of the target of a creator names no reference of `class`.
+    UnknownCreatorSegment {
+        creator: String,
+        segment: String,
+        class: String,
+    },
+    /// The class of a creator is not in the model.
+    UnknownCreatorClass { creator: String, class: String },
+    /// The list of a creator does not accept the objects of its class.
+    CreatorClassNotInList {
+        creator: String,
+        class: String,
+        target: String,
+    },
+    /// The class of a creator is abstract.
+    AbstractCreatorClass { creator: String, class: String },
+    /// The class of a creator has no identifier: nothing could designate the object created.
+    CreatorClassWithoutIdentifier { creator: String, class: String },
+    /// The dialog has no field for a content shown in rows: `content` is `Class.reference`.
+    CreatorRowContent { creator: String, content: String },
+    /// A description of property cites a creator that is not declared.
+    UnknownFeatureCreator {
+        class: String,
+        path: String,
+        creator: String,
+    },
+    /// A description of property cites a creator whose objects the property cannot designate: it
+    /// is neither an attribute of type text, nor a single non-containment reference to the class
+    /// of the creator or to one of its super classes.
+    FeatureCreatorMismatch {
+        class: String,
+        path: String,
+        creator: String,
+    },
     /// The table of a presentation has no column.
     NoColumn { class: String },
     /// A column names no attribute of the class.
@@ -1416,7 +1490,7 @@ pub enum ConfigError {
     /// A branch of the tree of objects (a target, the data of a view, the reference of a
     /// creation) goes through a reference of `class` that does not contain its objects.
     NotContainment { class: String, reference: String },
-    /// A description of property (`features`) names a reference without `chooser`, or with
+    /// A description of property (`features`) names a reference without `chooser` nor `creator`, or with
     /// `editable` or `values`.
     FeatureReference { class: String, path: String },
     /// A path appears twice among the children of the tree of a presentation.
@@ -1877,6 +1951,68 @@ impl fmt::Display for ConfigError {
                 class,
                 error,
             } => write!(f, "chooser `{chooser}`, class `{class}`: {error}"),
+            ConfigError::DuplicateCreator { creator } => {
+                write!(f, "two creators have the identifier `{creator}`")
+            }
+            ConfigError::UnknownCreatorSet { creator, set } => write!(
+                f,
+                "creator `{creator}`: `{set}` is not a declared set of presentations"
+            ),
+            ConfigError::InvalidCreatorTarget { creator, target } => write!(
+                f,
+                "creator `{creator}`: the target `{target}` is not a path `/r1/…/rn` whose last \
+                 reference alone is a list"
+            ),
+            ConfigError::UnknownCreatorSegment {
+                creator,
+                segment,
+                class,
+            } => write!(
+                f,
+                "creator `{creator}`: the target names `{segment}`, which is not a reference of \
+                 `{class}`"
+            ),
+            ConfigError::UnknownCreatorClass { creator, class } => {
+                write!(f, "creator `{creator}`: no class `{class}` in the model")
+            }
+            ConfigError::CreatorClassNotInList {
+                creator,
+                class,
+                target,
+            } => write!(
+                f,
+                "creator `{creator}`: the list `{target}` does not accept the class `{class}`"
+            ),
+            ConfigError::AbstractCreatorClass { creator, class } => {
+                write!(f, "creator `{creator}`: the class `{class}` is abstract")
+            }
+            ConfigError::CreatorRowContent { creator, content } => write!(
+                f,
+                "creator `{creator}`: the form of its class shows the content `{content}` in rows or in a table; the dialog shows a content in columns only"
+            ),
+            ConfigError::CreatorClassWithoutIdentifier { creator, class } => write!(
+                f,
+                "creator `{creator}`: the class `{class}` has no identifier, nothing could \
+                 designate its objects"
+            ),
+            ConfigError::UnknownFeatureCreator {
+                class,
+                path,
+                creator,
+            } => write!(
+                f,
+                "presentation of `{class}`: `features` cites the creator `{creator}` for \
+                 `{path}`, which is not declared"
+            ),
+            ConfigError::FeatureCreatorMismatch {
+                class,
+                path,
+                creator,
+            } => write!(
+                f,
+                "presentation of `{class}`: `{path}` cannot designate the objects of the creator \
+                 `{creator}`"
+            ),
             ConfigError::UnknownFeatureChooser {
                 class,
                 path,
@@ -2046,7 +2182,7 @@ impl fmt::Display for ConfigError {
             ConfigError::FeatureReference { class, path } => write!(
                 f,
                 "presentation of `{class}`: `features` describes the reference `{path}`, which \
-                 only a `chooser` can describe"
+                 only a `chooser` and a `creator` can describe"
             ),
             ConfigError::DuplicateTreeChild { class, path } => write!(
                 f,

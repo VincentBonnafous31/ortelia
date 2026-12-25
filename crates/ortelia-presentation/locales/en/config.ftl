@@ -6,6 +6,7 @@ config-no-model = { $kind ->
     [source] the source
     [presentation] the presentation of
     [chooser] the chooser
+    [creator] the creator
     [action] the action
    *[view] the view
 } `{ $name }` needs a model, and the application declares none (`model`)
@@ -13,6 +14,7 @@ config-no-root = { $kind ->
     [source] the source
     [presentation] the presentation of
     [chooser] the chooser
+    [creator] the creator
     [action] the action
    *[view] the view
 } `{ $name }` needs a root object, and the application does not declare its class (`model.root`)
@@ -65,6 +67,17 @@ config-unknown-selectable-class = chooser `{ $chooser }`: `selectable` names `{ 
 config-chooser-condition = chooser `{ $chooser }`, class `{ $class }`: condition `{ $location }`: { $detail }
 config-unknown-feature-chooser = presentation of `{ $class }`: `features` cites the chooser `{ $chooser }` for `{ $path }`, which is not declared
 config-feature-chooser-mismatch = presentation of `{ $class }`: the answer of the chooser `{ $chooser }` does not fit `{ $path }`
+config-duplicate-creator = two creators have the identifier `{ $creator }`
+config-unknown-creator-set = creator `{ $creator }`: `{ $set }` is not a declared set of presentations
+config-invalid-creator-target = creator `{ $creator }`: the target `{ $target }` is not a path `/r1/…/rn` whose last reference alone is a list
+config-unknown-creator-segment = creator `{ $creator }`: the target names `{ $segment }`, which is not a reference of `{ $class }`
+config-unknown-creator-class = creator `{ $creator }`: no class `{ $class }` in the model
+config-creator-class-not-in-list = creator `{ $creator }`: the list `{ $target }` does not accept the class `{ $class }`
+config-abstract-creator-class = creator `{ $creator }`: the class `{ $class }` is abstract
+config-creator-class-without-identifier = creator `{ $creator }`: the class `{ $class }` has no identifier, nothing could designate its objects
+config-creator-row-content = creator `{ $creator }`: the form of its class shows the content `{ $content }` in rows or in a table; the creation dialog shows a content in columns only
+config-unknown-feature-creator = presentation of `{ $class }`: `features` cites the creator `{ $creator }` for `{ $path }`, which is not declared
+config-feature-creator-mismatch = presentation of `{ $class }`: `{ $path }` cannot designate the objects of the creator `{ $creator }`
 config-no-column = presentation of `{ $class }`: the table has no column
 config-unknown-column = presentation of `{ $class }`: column `{ $path }` is not an attribute of `{ $class }`
 config-duplicate-column = presentation of `{ $class }`: column `{ $path }` appears twice
@@ -89,7 +102,7 @@ config-empty-icon-section = presentation of `{ $class }`: the section `icon` has
 config-unknown-tree-child = presentation of `{ $class }`: in tree child `{ $path }`, `{ $segment }` is not a reference of `{ $owner }`
 config-tree-child-list = presentation of `{ $class }`: in tree child `{ $path }`, reference `{ $segment }` is a list: only the last link may be one
 config-not-containment = reference `{ $reference }` of `{ $class }` does not contain its objects: it cannot be a branch of the tree of objects
-config-feature-reference = presentation of `{ $class }`: `features` describes the reference `{ $path }`, which only a `chooser` can describe
+config-feature-reference = presentation of `{ $class }`: `features` describes the reference `{ $path }`, which only a `chooser` and a `creator` can describe
 config-duplicate-tree-child = presentation of `{ $class }`: tree child `{ $path }` appears twice
 config-window-tree-child = view `{ $view }`: in a tree of the window, tree child `{ $path }` of `{ $class }` must be a single containment reference, without `inline` nor `when`
 config-unknown-sort-column = presentation of `{ $class }`: the sort names `{ $path }`, which is not a column of the table

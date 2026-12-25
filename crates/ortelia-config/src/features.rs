@@ -1,20 +1,22 @@
 //! The descriptions of the properties of a class (`features` of a presentation), in the manner
 //! of the property descriptors of EMF.Edit: whether the field of an attribute can be edited, the
-//! stored values shown by a text (`-1` shown `*`), and the chooser whose dialog gives the value
-//! of the field. A reference is described only by its chooser.
+//! stored values shown by a text (`-1` shown `*`), the chooser whose dialog gives the value of the
+//! field, and the creator whose dialog creates the object that the field designates. A reference is
+//! described only by its chooser and its creator.
 //!
 //! A value is written in the form of the data files and read by
 //! [`parse_canonical`](ortelia_model::value::parse_canonical), the reading of the builder: one
 //! definition of the canonical form.
 
 use ortelia_model::document::{OwnedValue, same_value};
-use ortelia_model::metamodel::{ClassId, Model};
+use ortelia_model::metamodel::ClassId;
 use ortelia_model::validation::Feature;
 use ortelia_model::value::{is_ordered, parse_storable};
 
 use crate::app::{ConfigError, FeatureDef};
-use crate::chooser::{ChooserId, Choosers, fits};
-use crate::labels::Labels;
+use crate::check::PresentationScope;
+use crate::chooser::{self, ChooserId};
+use crate::creator::{self, CreatorId};
 use crate::location::Errors;
 
 /// The description of a property, checked.
@@ -31,6 +33,8 @@ pub struct CheckedFeature {
     pub values: Vec<(OwnedValue, String)>,
     /// The chooser whose dialog the button of the field opens.
     pub chooser: Option<ChooserId>,
+    /// The creator whose dialog the second button of the field opens.
+    pub creator: Option<CreatorId>,
 }
 
 /// A text of a value as the reading of a typed text compares it: without the spaces around it,
@@ -41,19 +45,23 @@ pub fn folded_value_text(text: &str) -> String {
 }
 
 /// Checks the descriptions of the properties of `class`: each an attribute of the class, or a
-/// reference described only by its chooser, described once; values only for an integer, a
+/// reference described only by its chooser and its creator, described once; values only for an integer, a
 /// decimal, a date or a date-time, each readable and cited once, with distinct texts in each
-/// language; a chooser declared, whose answer fits the property. Every error is reported; an
+/// language; a chooser and a creator declared, whose answer fits the property. Every error is reported; an
 /// entry with an error is left out.
 pub(crate) fn check_features(
-    model: &Model,
+    scope: &PresentationScope<'_>,
     class: ClassId,
     defs: &[FeatureDef],
-    languages: &[String],
-    labels: &Labels,
-    choosers: &Choosers,
     errors: &mut Errors<'_>,
 ) -> Vec<CheckedFeature> {
+    let &PresentationScope {
+        model,
+        languages,
+        labels,
+        choosers,
+        creators,
+    } = scope;
     let class_name = || model.class(class).name().to_owned();
     let mut features = Vec::new();
     // The properties met so far, with or without error, to report a second entry once.
@@ -90,42 +98,48 @@ pub(crate) fn check_features(
         }
         described.push(feature);
         let error_count = errors.len();
-        let chooser = match &def.chooser {
-            None => None,
-            Some(id) => match choosers.find(id) {
-                Err(()) => {
-                    errors.push(
-                        "chooser",
-                        ConfigError::UnknownFeatureChooser {
-                            class: class_name(),
-                            path: path(),
-                            chooser: id.clone(),
-                        },
-                    );
-                    None
-                }
-                // An error of the chooser itself, already reported: the check fails anyway.
-                Ok(None) => None,
-                Ok(Some((chooser, checked))) => {
-                    if !fits(checked, model, feature) {
-                        errors.push(
-                            "chooser",
-                            ConfigError::FeatureChooserMismatch {
-                                class: class_name(),
-                                path: path(),
-                                chooser: id.clone(),
-                            },
-                        );
-                    }
-                    Some(chooser)
-                }
-            },
-        };
+        let chooser = choosers
+            .cited(
+                def.chooser.as_deref(),
+                "chooser",
+                errors,
+                |checked| chooser::fits(checked, model, feature),
+                |chooser| ConfigError::UnknownFeatureChooser {
+                    class: class_name(),
+                    path: path(),
+                    chooser,
+                },
+                |chooser| ConfigError::FeatureChooserMismatch {
+                    class: class_name(),
+                    path: path(),
+                    chooser,
+                },
+            )
+            .map(ChooserId);
+        let creator = creators
+            .cited(
+                def.creator.as_deref(),
+                "creator",
+                errors,
+                |checked| creator::fits(checked, model, feature),
+                |creator| ConfigError::UnknownFeatureCreator {
+                    class: class_name(),
+                    path: path(),
+                    creator,
+                },
+                |creator| ConfigError::FeatureCreatorMismatch {
+                    class: class_name(),
+                    path: path(),
+                    creator,
+                },
+            )
+            .map(CreatorId);
         let attr = match feature {
             Feature::Attribute(attr) => attr,
-            // A reference has only its chooser.
+            // A reference has only its chooser and its creator.
             Feature::Reference(_) => {
-                if def.chooser.is_none() || def.editable.is_some() || !def.values.is_empty() {
+                let cites_none = def.chooser.is_none() && def.creator.is_none();
+                if cites_none || def.editable.is_some() || !def.values.is_empty() {
                     errors.push(
                         "path",
                         ConfigError::FeatureReference {
@@ -140,6 +154,7 @@ pub(crate) fn check_features(
                         editable: true,
                         values: Vec::new(),
                         chooser,
+                        creator,
                     });
                 }
                 continue;
@@ -223,6 +238,7 @@ pub(crate) fn check_features(
                 editable: def.editable.unwrap_or(true),
                 values,
                 chooser,
+                creator,
             });
         }
     }

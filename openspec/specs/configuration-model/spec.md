@@ -26,7 +26,7 @@ Ortelia SHALL inclure dans l'exécutable un modèle du format de `app.json`, de 
 - **THEN** aucun n'est commun aux deux
 
 ### Requirement: Noms de la configuration en références
-Une clé de `app.json` qui cite par son nom un autre objet de la configuration SHALL être, dans le modèle, une référence non contenante vers la classe de cet objet : un texte (`TextLabel`), une icône, un canal, une action, une source, un jeu de présentations, un sélecteur ou une langue.
+Une clé de `app.json` qui cite par son nom un autre objet de la configuration SHALL être, dans le modèle, une référence non contenante vers la classe de cet objet : un texte (`TextLabel`), une icône, un canal, une action, une source, un jeu de présentations, un sélecteur, un créateur ou une langue.
 
 #### Scenario: Références de l'annuaire
 - **WHEN** `examples/annuaire/app.json` est lu comme des données
@@ -105,7 +105,7 @@ Un attribut du modèle SHALL déclarer pour valeur par défaut celle que le form
 
 #### Scenario: Version d'une application neuve
 - **WHEN** on compile `ortelia:app`
-- **THEN** l'attribut `formatVersion` de `Application` a pour valeur par défaut `0.31`, la version que le système lit
+- **THEN** l'attribut `formatVersion` de `Application` a pour valeur par défaut `0.32`, la version que le système lit
 
 #### Scenario: Clé absente gardée absente
 - **WHEN** un critère de tri sans clé `order` est lu comme une donnée, puis écrit

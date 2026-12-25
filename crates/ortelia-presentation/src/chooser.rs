@@ -572,14 +572,9 @@ pub(crate) struct ChooserState {
 }
 
 impl ChooserState {
-    /// The dialog of `opener` for its field `field`, the opening number `opening`: the source
+    /// The dialog of `opener` for its field `field`: the source
     /// unfolded, then the current value unfolded and selected, if it is found.
-    pub(crate) fn open(
-        walker: &Walker<'_>,
-        opener: Opener,
-        field: OpenField,
-        opening: u64,
-    ) -> ChooserState {
+    pub(crate) fn open(walker: &Walker<'_>, opener: Opener, field: OpenField) -> ChooserState {
         let mut state = ChooserState {
             opener,
             chooser: field.chooser,
@@ -587,7 +582,7 @@ impl ChooserState {
             expanded: HashSet::from([vec![field.source]]),
             selected: None,
             rows: Vec::new(),
-            opening,
+            opening: crate::form::next_number(),
             filter: field.filter,
             from: field.from,
         };

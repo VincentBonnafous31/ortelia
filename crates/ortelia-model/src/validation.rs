@@ -24,6 +24,7 @@ use std::sync::Arc;
 
 use crate::condition::{Evaluator, holds};
 use crate::document::OwnedValue;
+use crate::draft::Draft;
 use crate::message::{ToUserMessage, UserMessage};
 use crate::metamodel::{
     AttrId, Attribute, ClassId, Constraint, Facets, Model, ModelError, ModelLoadError,
@@ -360,6 +361,16 @@ pub fn validate_with(store: &Store, compiled: &HashMap<ObjectId, Vec<Problem>>) 
 /// after the copy is applied. The problems that only the whole document tells
 /// ([`Problem::is_global`]) are not given.
 pub fn validate_object(store: &Store, obj: ObjectId, edits: &Edits<'_>) -> Vec<Problem> {
+    validate_proper(store, obj, edits, |_| true)
+}
+
+/// [`validate_object`], with the constraints that `evaluated` accepts only.
+fn validate_proper(
+    store: &Store,
+    obj: ObjectId,
+    edits: &Edits<'_>,
+    evaluated: impl Fn(&Constraint) -> bool,
+) -> Vec<Problem> {
     let mut problems = Vec::new();
     let class = store.model().class(store.class_of(obj));
     for attribute in class.attributes() {
@@ -384,8 +395,40 @@ pub fn validate_object(store: &Store, obj: ObjectId, edits: &Edits<'_>) -> Vec<P
     }
     // The constraints that read the neighbours are global: the document tells them.
     for constraint in store.model().constraints_of(class.id()) {
-        if !constraint.is_global() && !holds(constraint.condition(), store, obj, edits) {
+        if !constraint.is_global()
+            && evaluated(constraint)
+            && !holds(constraint.condition(), store, obj, edits)
+        {
             problems.push(constraint_problem(obj, constraint));
+        }
+    }
+    problems
+}
+
+/// Validates the objects of `draft`, which are to be added to a list of `parent`, an object of
+/// `document`: the rules proper to each one ([`validate_object`]), and for those of the list, a
+/// name that another object of the document has already.
+///
+/// A draft keeps the targets of its references by name: a constraint that reads one of them has
+/// no value before the objects are in the document, whose validation tells it then.
+pub fn validate_new(document: &Store, parent: ObjectId, draft: &Draft) -> Vec<Problem> {
+    let store = draft.store();
+    let mut problems = Vec::new();
+    for &head in draft.heads() {
+        let class = store.class_of(head);
+        if let Some(name) = store.identifier_of(head)
+            && let Some(attribute) = store.model().class(class).identifier()
+            && document.is_name_taken(parent, class, name)
+        {
+            let feature = Feature::Attribute(attribute);
+            problems.push(problem(head, feature, 0, ProblemKind::DuplicateIdentifier));
+        }
+        for obj in store.descendants(head) {
+            let evaluated = |constraint: &Constraint| {
+                store.unresolved_count() == 0
+                    || !constraint.condition().follows_links(store.model())
+            };
+            problems.extend(validate_proper(store, obj, &Edits::default(), evaluated));
         }
     }
     problems

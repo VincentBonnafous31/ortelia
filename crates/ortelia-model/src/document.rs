@@ -689,18 +689,50 @@ impl Edit<'_> {
         reference: RefId,
         fragment: Fragment,
     ) -> Result<Vec<ObjectId>, IntegrateError> {
+        let one = Shape {
+            many: false,
+            ..Shape::of(self.document.store.model(), reference)
+        };
+        self.append_of_shape(parent, reference, one, fragment)
+    }
+
+    /// Puts the objects of a draft begun empty ([`Draft::empty`]) at the end of the containment
+    /// list of `parent` that it is for, and records a single [`Change::Appended`] (design D288).
+    /// Returns the objects put.
+    ///
+    /// The objects already there keep their identity, unlike [`Edit::apply_drafts`], which
+    /// replaces the whole branch: a target chosen in a form stays the same object. The targets of
+    /// the new objects, kept by full name, are linked at the end of the transaction, like any
+    /// reference left unresolved. Nothing changes if the draft was made with another model.
+    ///
+    /// # Panics
+    /// If the draft holds a copy of an object of the document, or if its reference is not a
+    /// containment list of the class of `parent`: a programming error.
+    pub fn append_draft(
+        &mut self,
+        parent: ObjectId,
+        draft: Draft,
+    ) -> Result<Vec<ObjectId>, IntegrateError> {
+        let (reference, fragment) = draft.into_new_objects();
+        let shape = Shape::of(self.document.store.model(), reference);
+        self.append_of_shape(parent, reference, shape, fragment)
+    }
+
+    /// [`Edit::append`], for a fragment of shape `shape`.
+    fn append_of_shape(
+        &mut self,
+        parent: ObjectId,
+        reference: RefId,
+        shape: Shape,
+        fragment: Fragment,
+    ) -> Result<Vec<ObjectId>, IntegrateError> {
         let document = &mut *self.document;
-        let model = document.store.model();
-        let def = model.reference(reference);
+        let def = document.store.model().reference(reference);
         assert!(
             def.is_containment() && def.is_many(),
             "objects are appended to a containment list"
         );
-        let one = Shape {
-            many: false,
-            ..Shape::of(model, reference)
-        };
-        document.check_fragment(&fragment, one)?;
+        document.check_fragment(&fragment, shape)?;
         let (store, heads) = fragment.into_parts();
         let heads = document.store.absorb(store, heads);
         let end = document.store.children(parent, reference).len();

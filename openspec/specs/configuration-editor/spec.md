@@ -22,7 +22,7 @@ En mode design, l'application de design SHALL éditer aussi la configuration de 
 - **THEN** elle s'ouvre sans problème de validation, et l'arbre n'a pas de nœud « Application »
 
 ### Requirement: Arbre de la configuration
-Sous l'espace de travail, l'arbre SHALL montrer « Application » après le modèle. Sous « Application », il SHALL montrer dans l'ordre les libellés, un seul nœud (voir `label-editor`), les icônes, les sources, les canaux, les actions, les présentations, les jeux de présentations, les sélecteurs, puis la fenêtre. Chaque nœud SHALL avoir un libellé qui dit son genre et ce qui le nomme, en français et en anglais, et une icône.
+Sous l'espace de travail, l'arbre SHALL montrer « Application » après le modèle. Sous « Application », il SHALL montrer dans l'ordre les libellés, un seul nœud (voir `label-editor`), les icônes, les sources, les canaux, les actions, les présentations, les jeux de présentations, les sélecteurs, les créateurs, puis la fenêtre. Chaque nœud SHALL avoir un libellé qui dit son genre et ce qui le nomme, en français et en anglais, et une icône.
 
 #### Scenario: Enfants de l'application
 - **WHEN** l'annuaire est en mode design, et que l'on déplie `Application : Annuaire des personnes`
@@ -31,6 +31,10 @@ Sous l'espace de travail, l'arbre SHALL montrer « Application » après le mod�
 #### Scenario: Arbre en anglais
 - **WHEN** la langue de l'annuaire passe à `en`
 - **THEN** le nœud de la présentation de `Personne` est `Presentation: Personne`
+
+#### Scenario: Créateur dans l'arbre
+- **WHEN** l'on ajoute à l'annuaire en mode design un créateur `nouvelle-personne`
+- **THEN** son nœud est `Créateur : nouvelle-personne`, entre les sélecteurs et la fenêtre
 
 ### Requirement: Sections d'une présentation dans l'arbre
 Sous une présentation, l'arbre SHALL montrer ses sections déclarées : libellé, table, formulaire, arbre et icône. Il SHALL s'arrêter à la section, sauf pour un formulaire, dont il montre les éléments, groupes dépliables. Les colonnes et le tri d'une table, les enfants d'un arbre, les règles et les décorations d'une icône SHALL se montrer dans le formulaire de leur section, et n'ont pas de nœud.
@@ -225,7 +229,7 @@ Chaque chemin de la configuration, sauf ceux du widget `ContentColumns`, SHALL a
 - champ d'un formulaire, descripteur de propriété : un attribut ou une référence de cette classe ;
 - enfant d'un arbre : une référence, à travers des références simples ;
 - référence d'une action `Create` : une référence de contenance de la classe qui la porte ;
-- données d'une table : une liste de contenance depuis la classe racine de l'application ;
+- données d'une table, liste d'un créateur : une liste de contenance depuis la classe racine de l'application ;
 - données d'un arbre : la racine, ou une référence simple de contenance ;
 - branche d'une source : la racine, ou une référence de contenance.
 

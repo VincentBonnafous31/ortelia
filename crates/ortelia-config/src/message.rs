@@ -219,6 +219,67 @@ impl ToUserMessage for ConfigError {
                 .text("class", class)
                 .text("path", path)
                 .text("chooser", chooser),
+            ConfigError::DuplicateCreator { creator } => {
+                m("config-duplicate-creator").text("creator", creator)
+            }
+            ConfigError::UnknownCreatorSet { creator, set } => m("config-unknown-creator-set")
+                .text("creator", creator)
+                .text("set", set),
+            ConfigError::InvalidCreatorTarget { creator, target } => {
+                m("config-invalid-creator-target")
+                    .text("creator", creator)
+                    .text("target", target)
+            }
+            ConfigError::UnknownCreatorSegment {
+                creator,
+                segment,
+                class,
+            } => m("config-unknown-creator-segment")
+                .text("creator", creator)
+                .text("segment", segment)
+                .text("class", class),
+            ConfigError::UnknownCreatorClass { creator, class } => {
+                m("config-unknown-creator-class")
+                    .text("creator", creator)
+                    .text("class", class)
+            }
+            ConfigError::CreatorClassNotInList {
+                creator,
+                class,
+                target,
+            } => m("config-creator-class-not-in-list")
+                .text("creator", creator)
+                .text("class", class)
+                .text("target", target),
+            ConfigError::AbstractCreatorClass { creator, class } => {
+                m("config-abstract-creator-class")
+                    .text("creator", creator)
+                    .text("class", class)
+            }
+            ConfigError::CreatorRowContent { creator, content } => m("config-creator-row-content")
+                .text("creator", creator)
+                .text("content", content),
+            ConfigError::CreatorClassWithoutIdentifier { creator, class } => {
+                m("config-creator-class-without-identifier")
+                    .text("creator", creator)
+                    .text("class", class)
+            }
+            ConfigError::UnknownFeatureCreator {
+                class,
+                path,
+                creator,
+            } => m("config-unknown-feature-creator")
+                .text("class", class)
+                .text("path", path)
+                .text("creator", creator),
+            ConfigError::FeatureCreatorMismatch {
+                class,
+                path,
+                creator,
+            } => m("config-feature-creator-mismatch")
+                .text("class", class)
+                .text("path", path)
+                .text("creator", creator),
             ConfigError::NoColumn { class } => m("config-no-column").text("class", class),
             ConfigError::UnknownColumn { class, path } => m("config-unknown-column")
                 .text("class", class)
@@ -824,6 +885,53 @@ pub fn samples() -> Vec<UserMessage> {
             class: s("Class"),
             path: s("superClass"),
             chooser: s("chemin-attribut"),
+        },
+        ConfigError::DuplicateCreator {
+            creator: s("texte"),
+        },
+        ConfigError::UnknownCreatorSet {
+            creator: s("texte"),
+            set: s("creation"),
+        },
+        ConfigError::InvalidCreatorTarget {
+            creator: s("texte"),
+            target: s("/annuaire"),
+        },
+        ConfigError::UnknownCreatorSegment {
+            creator: s("texte"),
+            segment: s("textes"),
+            class: s("Annuaire"),
+        },
+        ConfigError::UnknownCreatorClass {
+            creator: s("texte"),
+            class: s("Texte"),
+        },
+        ConfigError::CreatorClassNotInList {
+            creator: s("texte"),
+            class: s("Annuaire"),
+            target: s("/annuaire/personnes"),
+        },
+        ConfigError::AbstractCreatorClass {
+            creator: s("texte"),
+            class: s("Label"),
+        },
+        ConfigError::CreatorRowContent {
+            creator: s("texte"),
+            content: s("TextLabel.texts"),
+        },
+        ConfigError::CreatorClassWithoutIdentifier {
+            creator: s("texte"),
+            class: s("Texte"),
+        },
+        ConfigError::UnknownFeatureCreator {
+            class: s("Create"),
+            path: s("label"),
+            creator: s("texte"),
+        },
+        ConfigError::FeatureCreatorMismatch {
+            class: s("Class"),
+            path: s("superClass"),
+            creator: s("texte"),
         },
         ConfigError::NoColumn {
             class: class.clone(),

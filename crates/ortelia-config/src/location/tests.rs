@@ -20,9 +20,12 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [
             { "name": "personnes", "type": "Personne", "upperBound": -1 },
             { "name": "chef", "type": "Personne" },
             { "name": "doyen", "type": "Personne", "containment": false },
-            { "name": "formes", "type": "Forme", "upperBound": -1 } ] },
+            { "name": "formes", "type": "Forme", "upperBound": -1 },
+            { "name": "etiquettes", "type": "Etiquette", "upperBound": -1 } ] },
         { "name": "Forme", "abstract": true, "references": [
             { "name": "points", "type": "Point", "upperBound": -1 } ] },
+        { "name": "Etiquette", "abstract": true },
+        { "name": "Note", "superClass": "Etiquette" },
         { "name": "Point", "attributes": [ { "name": "x", "type": "Int" } ] },
         { "name": "Personne",
           "attributes": [
@@ -38,7 +41,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.31", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.32", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -65,6 +68,8 @@ fn app() -> Value {
             { "name": "b", "extends": "a" } ],
         "choosers": [ { "id": "ch", "source": "/annuaire", "result": "Objects",
             "selectable": [ { "class": "Personne" } ] } ],
+        "creators": [ { "id": "cr", "label": "titre", "target": "/annuaire/personnes",
+            "class": "Personne" } ],
         "window": { "title": "titre",
             "menu": [ { "_type_": "Menu", "label": "titre", "entries": [
                 { "_type_": "Item", "action": "quitter" } ] } ],
@@ -308,15 +313,17 @@ fn cases() -> Vec<Case> {
          &["presentations[1].form.elements[2].widget config-content-widget"]),
         (vec![("/presentations/1/form/elements/-", widget("adresse", json!({ "_type_": "ContentTable" })))],
          &["presentations[1].form.elements[2].widget config-content-not-a-list"]),
-        // The form of the rows shows a content, in a group of the form of the table.
+        // The form of the rows shows a content, which the creator of a `Personne` cannot show either; in a group of the form of the table.
         (vec![("/presentations/1/form/elements/-", field("adresse")),
               ("/presentations/0/form", json!({ "elements": [ { "_type_": "Group", "elements": [
                   widget("personnes", json!({ "_type_": "ContentTable" })) ] } ] }))],
-         &["presentations[0].form.elements[0].elements[0].widget config-content-of-a-row"]),
+         &["presentations[0].form.elements[0].elements[0].widget config-content-of-a-row",
+           "creators[0].class config-creator-row-content"]),
         (vec![("/presentationSets/0/presentations/0", json!({ "class": "Annuaire", "form": { "elements": [
                   widget("personnes", json!({ "_type_": "ContentTable" })) ] } })),
               ("/presentations/1/form/elements/-", field("adresse"))],
-         &["presentationSets[0].presentations[0].form.elements[0].widget config-in-set"]),
+         &["presentationSets[0].presentations[0].form.elements[0].widget config-in-set",
+           "creators[0].class config-creator-row-content"]),
         (vec![("/presentations/0/form", json!({ "elements": [ widget("formes",
                   json!({ "_type_": "ContentColumns", "by": "x", "value": "x" })) ] }))],
          &["presentations[0].form.elements[0].widget config-content-not-one-class"]),
@@ -389,6 +396,27 @@ fn cases() -> Vec<Case> {
          &["choosers[0].selectable[1].class config-unknown-selectable-class"]),
         (vec![("/choosers/0/selectable/0/when", condition("x"))],
          &["choosers[0].selectable[0].when.path config-chooser-condition"]),
+        // The creators, and the descriptions that cite them.
+        (vec![("/creators/-", json!({ "id": "cr", "label": "titre", "target": "/annuaire/personnes",
+            "class": "Personne" }))],
+         &["creators[1].id config-duplicate-creator"]),
+        (vec![("/creators/0/presentations", json!("x"))],
+         &["creators[0].presentations config-unknown-creator-set"]),
+        (vec![("/creators/0/target", json!("/annuaire"))],
+         &["creators[0].target config-invalid-creator-target"]),
+        (vec![("/creators/0/target", json!("/x"))],
+         &["creators[0].target config-unknown-creator-segment"]),
+        (vec![("/creators/0/class", json!("X"))], &["creators[0].class config-unknown-creator-class"]),
+        (vec![("/creators/0/class", json!("Annuaire"))],
+         &["creators[0].class config-creator-class-not-in-list"]),
+        (vec![("/creators/0/target", json!("/annuaire/etiquettes")), ("/creators/0/class", json!("Etiquette"))],
+         &["creators[0].class config-abstract-creator-class"]),
+        (vec![("/creators/0/target", json!("/annuaire/etiquettes")), ("/creators/0/class", json!("Note"))],
+         &["creators[0].class config-creator-class-without-identifier"]),
+        (vec![("/presentations/1/features/-", json!({ "path": "nom", "creator": "x" }))],
+         &["presentations[1].features[1].creator config-unknown-feature-creator"]),
+        (vec![("/presentations/1/features/0/creator", json!("cr"))],
+         &["presentations[1].features[0].creator config-feature-creator-mismatch"]),
         // The labels.
         (vec![("/labels/items/0/texts/-", json!({ "lang": "de", "text": "T" }))],
          &["labels.items[0].texts[1].lang config-undeclared-label-language"]),
@@ -411,7 +439,7 @@ fn cases() -> Vec<Case> {
         (vec![("/icons/-", json!({ "id": "j", "file": "j.svg" }))], &["icons[1].id config-unused-icon"]),
         // Without root, then without model: the declarations that need one.
         (vec![("/model/root", Value::Null)],
-         &["sources[0] config-no-root", "choosers[0] config-no-root",
+         &["sources[0] config-no-root", "choosers[0] config-no-root", "creators[0] config-no-root",
            "window.content.children[0] config-no-root",
            "window.content.children[1] config-no-root"]),
     ]
@@ -467,6 +495,7 @@ fn places_without_model() {
     for place in [
         "sources[0]",
         "choosers[0]",
+        "creators[0]",
         "presentations[1]",
         "actions[0]",
         "window.content.children[0]",

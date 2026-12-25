@@ -402,7 +402,6 @@ impl OpenedApp {
             icons: self.icons,
             layout: self.layout,
             declared: self.declared,
-            chooser_openings: self.chooser_openings,
         };
         (self.context, former)
     }
@@ -416,7 +415,6 @@ struct Former {
     icons: Arc<[LoadedIcon]>,
     layout: WindowLayout,
     declared: SessionFile,
-    chooser_openings: u64,
 }
 
 impl AppState {
@@ -770,8 +768,6 @@ impl AppState {
         }
         let language = initial.language.clone();
         let mut app = OpenedApp::new(context, initial, &self.catalog);
-        // The interface compares the number of the last opening to the one it remembers.
-        app.chooser_openings = former.chooser_openings;
         // Even if the configuration does not have it: it may come back.
         app.wanted = former.wanted.clone();
         let settings = user.map(|user| {

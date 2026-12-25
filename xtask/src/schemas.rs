@@ -189,6 +189,7 @@ mod tests {
                 "presentations",
                 "presentationSets",
                 "choosers",
+                "creators",
                 "window"
             ]
         );
@@ -742,6 +743,27 @@ mod tests {
         );
     }
 
+    /// Scenario "Créateur dans le schéma".
+    #[test]
+    fn creators_in_the_schema() {
+        let app = schema("app.schema.json");
+        let creators = &app["properties"]["creators"];
+        assert_eq!(creators["type"], "array");
+        assert_eq!(creators["items"]["$ref"], "#/definitions/CreatorDef");
+        let creator = &app["definitions"]["CreatorDef"];
+        assert_eq!(
+            keys(creator),
+            ["id", "label", "presentations", "target", "class"]
+        );
+        assert_eq!(
+            creator["required"],
+            serde_json::json!(["id", "label", "target", "class"])
+        );
+        assert_eq!(creator["additionalProperties"], false);
+        let cited = &app["definitions"]["FeatureDef"]["properties"]["creator"];
+        assert_eq!(cited["type"], serde_json::json!(["string", "null"]));
+    }
+
     /// Scenario "Descripteurs d'une présentation".
     #[test]
     fn features_of_a_presentation() {
@@ -751,7 +773,10 @@ mod tests {
         assert_eq!(features["type"], "array");
         assert_eq!(features["items"]["$ref"], "#/definitions/FeatureDef");
         let feature = &definitions["FeatureDef"];
-        assert_eq!(keys(feature), ["path", "editable", "values", "chooser"]);
+        assert_eq!(
+            keys(feature),
+            ["path", "editable", "values", "chooser", "creator"]
+        );
         assert_eq!(feature["required"], serde_json::json!(["path"]));
         let properties = &feature["properties"];
         assert_eq!(properties["path"]["type"], "string");

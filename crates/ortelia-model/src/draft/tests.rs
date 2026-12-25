@@ -729,3 +729,217 @@ fn draft_of_another_model() {
     assert_eq!(l.document.revision(), revision);
     assert_eq!(l.children("types"), l.types);
 }
+
+// --- Objects added to a list (design D287 to D289) ---
+
+/// A draft begun empty holds no copy of the objects of the list; its objects go at the end of
+/// the list, whose objects keep their identity, with one change in the journal, and their
+/// targets are linked.
+#[test]
+fn objects_of_an_empty_draft_appended() {
+    let mut linked = linked();
+    let n = &linked.n;
+    let (items, children) = (
+        n.reference("Root", "items"),
+        n.reference("Item", "children"),
+    );
+    let mut draft = Draft::empty(linked.document.store(), linked.root, items);
+    assert!(draft.heads().is_empty());
+    assert_eq!(draft.removed().count(), 0);
+    let holder = draft.holder();
+    let mut create = |parent, reference, code| {
+        let obj = draft.create(parent, reference, n.class("Item"));
+        let obj = obj.expect("created");
+        let value = Value::Str(code);
+        draft.set(obj, n.attr("Item", "code"), value).expect("set");
+        obj
+    };
+    let d = create(holder, items, "d");
+    create(d, children, "e");
+    draft.set_target(d, n.reference("Item", "type"), Some("U"));
+    draft.set_target(d, n.reference("Item", "next"), Some("a.c"));
+    draft.set_target(d, n.reference("Item", "uses"), Some("T"));
+
+    let before = linked.children("items");
+    let revision = linked.document.revision();
+    let mut edit = linked.document.edit();
+    let created = edit.append_draft(linked.root, draft).expect("appended");
+    drop(edit);
+
+    let store = linked.document.store();
+    store.assert_consistent(&[linked.root]);
+    assert_eq!(store.unresolved_count(), 0);
+    assert_eq!(store.unresolved_by_walk(), 0);
+    let [d] = created[..] else {
+        panic!("one object: {created:?}")
+    };
+    assert_eq!(linked.children("items"), [&before[..], &[d]].concat());
+    assert_eq!(store.identifier_of(d), Some("d"));
+    let inner = store.children(d, linked.n.reference("Item", "children"));
+    assert_eq!(store.identifier_of(inner[0]), Some("e"));
+    let links = ["type", "next", "uses"].map(|reference| linked.links(d, reference));
+    assert_eq!(links, [["U"], ["c"], ["T"]]);
+    assert_eq!(linked.document.revision(), revision + 1);
+    assert_eq!(
+        linked
+            .document
+            .journal()
+            .last()
+            .expect("transaction")
+            .changes,
+        [Change::Appended {
+            parent: linked.root,
+            reference: items,
+            objects: created,
+        }]
+    );
+}
+
+/// Nothing changes for a draft made with another model.
+#[test]
+fn empty_draft_of_another_model() {
+    let mut linked = linked();
+    let other = self::linked();
+    let items = other.n.reference("Root", "items");
+    let draft = Draft::empty(other.document.store(), other.root, items);
+    let before = linked.children("items");
+    let error = linked.document.edit().append_draft(linked.root, draft);
+    assert_eq!(error, Err(crate::document::IntegrateError::OtherModel));
+    assert_eq!(linked.children("items"), before);
+}
+
+/// The name of an object to come: taken when a reference would no longer know which of the two
+/// it designates, that is by their full names.
+#[test]
+fn name_taken_by_another_object() {
+    let linked = linked();
+    let store = linked.document.store();
+    let taken = |container, class: &str, name: &str| {
+        store.is_name_taken(container, linked.n.class(class), name)
+    };
+    let [a, _, _] = linked.items;
+    assert!(taken(linked.root, "Item", "a"));
+    // Another class, that the same references can designate.
+    assert!(taken(linked.root, "BaseType", "T"));
+    // Other references designate the types.
+    assert!(!taken(linked.root, "Item", "T"));
+    assert!(!taken(linked.root, "Item", "z"));
+    // `c` is in `a`: its full name is `a.c`.
+    assert!(!taken(linked.root, "Item", "c"));
+    assert!(taken(a, "Item", "c"));
+    assert!(!taken(a, "Item", "a"));
+}
+
+/// A class with qualified names: the full names are compared too, the same name in another
+/// container being free.
+#[test]
+fn qualified_name_taken() {
+    let model = crate::test_support::compiled(
+        r#""classes": [
+            { "name": "Root", "references": [
+                { "name": "owners", "type": "Owner", "upperBound": -1 },
+                { "name": "cited", "type": "Member", "containment": false } ] },
+            { "name": "Owner",
+              "attributes": [ { "name": "name", "type": "String", "identifier": true } ],
+              "references": [ { "name": "members", "type": "Member", "upperBound": -1 } ] },
+            { "name": "Member", "qualified": true,
+              "attributes": [ { "name": "name", "type": "String", "identifier": true } ] } ]"#,
+    );
+    let n = Names::new(&model);
+    let mut document = Document::new(model, n.class("Root")).expect("document");
+    let root = document.root();
+    let mut edit = document.edit();
+    let mut create = |parent, (owner, reference), class: &str, name| {
+        let reference = n.reference(owner, reference);
+        let obj = edit.create_child(parent, reference, Position::End, n.class(class));
+        let obj = obj.expect("created");
+        edit.set(obj, n.attr(class, "name"), Value::Str(name))
+            .expect("named");
+        obj
+    };
+    let person = create(root, ("Root", "owners"), "Owner", "Personne");
+    let company = create(root, ("Root", "owners"), "Owner", "Societe");
+    create(person, ("Owner", "members"), "Member", "nom");
+    drop(edit);
+    let store = document.store();
+    assert!(store.is_name_taken(person, n.class("Member"), "nom"));
+    assert!(!store.is_name_taken(company, n.class("Member"), "nom"));
+}
+
+/// The problems of the objects of a draft: those of each object, and a name already taken.
+#[test]
+fn problems_of_new_objects() {
+    use crate::validation::{Feature, ProblemKind, validate_new};
+    let mut meta = Meta::new();
+    let person = meta.class("Personne");
+    let n = &meta.n;
+    let (attributes, name) = (
+        n.reference("Class", "attributes"),
+        n.attr("Attribute", "name"),
+    );
+    let store = meta.store();
+    let (package, classes) = store.container(person).expect("in a package");
+    let mut draft = Draft::empty(store, package, classes);
+    let class = (draft.create(draft.holder(), classes, n.class("Class"))).expect("created");
+    let class_name = n.attr("Class", "name");
+    let kinds = |draft: &Draft| -> Vec<(ObjectId, Option<Feature>, ProblemKind)> {
+        (validate_new(store, package, draft).into_iter())
+            .map(|p| (p.object, p.feature, p.kind))
+            .collect()
+    };
+    let on_name = |kind| (class, Some(Feature::Attribute(class_name)), kind);
+    assert_eq!(
+        kinds(&draft),
+        [on_name(ProblemKind::Required { lower_bound: 1 })]
+    );
+    let set =
+        |draft: &mut Draft, name| draft.set(class, class_name, Value::Str(name)).expect("set");
+    set(&mut draft, "Personne");
+    assert_eq!(kinds(&draft), [on_name(ProblemKind::DuplicateIdentifier)]);
+    set(&mut draft, "a.b");
+    // The pattern of the names refuses it too.
+    assert!(kinds(&draft).contains(&on_name(ProblemKind::IdentifierSeparator)));
+    set(&mut draft, "Societe");
+    assert_eq!(kinds(&draft), []);
+    // A target chosen, kept by name in the draft, is no problem.
+    draft.set_target(class, n.reference("Class", "superClass"), Some("Personne"));
+    assert_eq!(kinds(&draft), []);
+    // An object inside the new one.
+    let attribute = (draft.create(class, attributes, n.class("Attribute"))).expect("created");
+    let found = kinds(&draft);
+    let required = ProblemKind::Required { lower_bound: 1 };
+    assert!(found.contains(&(attribute, Some(Feature::Attribute(name)), required)));
+}
+
+/// Scenario "Contrainte à travers une référence": a constraint that reads the target of a
+/// reference chosen in the draft, which keeps it by name, is left to the document; with the
+/// reference empty, it is evaluated.
+#[test]
+fn constraint_through_a_link_of_a_new_object() {
+    use crate::metamodel::{Model, ModelFile};
+    use crate::validation::validate_new;
+    let model = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
+        { "name": "Root", "references": [ { "name": "people", "type": "Person", "upperBound": -1 } ] },
+        { "name": "Person",
+          "attributes": [
+            { "name": "name", "type": "String", "lowerBound": 1, "identifier": true },
+            { "name": "active", "type": "Boolean" } ],
+          "references": [ { "name": "chief", "type": "Person", "containment": false } ],
+          "constraints": [ { "name": "activeChief", "message": "m",
+            "condition": { "_type_": "Compare", "path": "chief.active", "op": "EQ", "value": "true" } } ] }
+        ] } ] }"#;
+    let model = Model::compile(&[ModelFile::parse(model).expect("parse")]).expect("compile");
+    let class = |name: &str| model.class_id(name).expect("class");
+    let (root, person) = (class("Root"), class("Person"));
+    let people = model.class(root).reference("people").expect("people");
+    let chief = model.class(person).reference("chief").expect("chief");
+    let name = model.class(person).attribute("name").expect("name");
+    let mut store = Store::new(Arc::new(model));
+    let holder = store.create_root(root).expect("root");
+    let mut draft = Draft::empty(&store, holder, people);
+    let new = (draft.create(draft.holder(), people, person)).expect("created");
+    draft.set(new, name, Value::Str("B")).expect("set");
+    assert_eq!(validate_new(&store, holder, &draft).len(), 1, "no chief");
+    draft.set_target(new, chief, Some("A"));
+    assert_eq!(validate_new(&store, holder, &draft), []);
+}

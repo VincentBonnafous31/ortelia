@@ -85,6 +85,32 @@ fn designating(names: &HashMap<TargetName, bool>) -> HashSet<TargetName> {
 }
 
 impl Draft {
+    /// A draft without object for the containment reference `reference` of `parent`, an object
+    /// of `source`: for objects to add to the list
+    /// ([`Edit::append_draft`](crate::document::Edit::append_draft)), whose present objects are
+    /// not copied.
+    ///
+    /// # Panics
+    /// As [`Draft::copy`].
+    pub fn empty(source: &Store, parent: ObjectId, reference: RefId) -> Draft {
+        let model = Arc::clone(source.model_arc());
+        assert!(
+            model.reference(reference).is_containment(),
+            "not a containment"
+        );
+        let mut store = Store::new(model);
+        let holder = store
+            .create_root(source.class_of(parent))
+            .expect("the class of an object is concrete");
+        Draft {
+            store,
+            holder,
+            reference,
+            copies: HashMap::new(),
+            found: HashSet::new(),
+        }
+    }
+
     /// Copies the content of the containment reference `reference` of `parent`, an object of
     /// `source`: the objects of the branch and their descendants, with their values, and their
     /// non-containment references as the identifiers of their targets.
@@ -93,29 +119,22 @@ impl Draft {
     /// If `parent` does not exist or `reference` is not one of its containment references: a
     /// programming error.
     pub fn copy(source: &Store, parent: ObjectId, reference: RefId) -> Draft {
+        let mut draft = Draft::empty(source, parent, reference);
         let model = Arc::clone(source.model_arc());
-        assert!(
-            model.reference(reference).is_containment(),
-            "not a containment"
-        );
-        let mut store = Store::new(Arc::clone(&model));
-        let holder = store
-            .create_root(source.class_of(parent))
-            .expect("the class of an object is concrete");
-        let mut copies = HashMap::new();
+        let store = &mut draft.store;
         // Breadth first: the children of a reference are created in their order, each at the
         // end of the list of its copied container.
         let mut queue: VecDeque<(ObjectId, ObjectId, RefId)> = source
             .children(parent, reference)
             .iter()
-            .map(|&child| (child, holder, reference))
+            .map(|&child| (child, draft.holder, reference))
             .collect();
         while let Some((original, container, held_in)) = queue.pop_front() {
             let class = source.class_of(original);
             let copy = store
                 .create_child(container, held_in, Position::End, class)
                 .expect("the document holds the same objects");
-            copies.insert(original, copy);
+            draft.copies.insert(original, copy);
             for attribute in model.class(class).attributes() {
                 let value = source.get(original, attribute.id());
                 if value != Value::Unset {
@@ -141,13 +160,6 @@ impl Draft {
                 }
             }
         }
-        let mut draft = Draft {
-            store,
-            holder,
-            reference,
-            copies,
-            found: HashSet::new(),
-        };
         // The names that fit an object of the document now: those a later check compares.
         draft.found = designating(&draft.names(source));
         draft
@@ -478,6 +490,17 @@ impl Draft {
             links,
             fragment: self.into_fragment(),
         }
+    }
+
+    /// The reference whose content the draft holds, and the fragment of its objects, for
+    /// [`Edit::append_draft`](crate::document::Edit::append_draft).
+    ///
+    /// # Panics
+    /// If the draft holds a copy of an object of the document, which would be there twice: a
+    /// programming error.
+    pub(crate) fn into_new_objects(self) -> (RefId, Fragment) {
+        assert!(self.copies.is_empty(), "a draft begun empty");
+        (self.reference, self.into_fragment())
     }
 
     /// The fragment of the content, in order.

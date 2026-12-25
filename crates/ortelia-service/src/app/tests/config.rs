@@ -218,7 +218,7 @@ fn design_application_as_data() {
     let context = on_the_design().open_cleanly();
     let store = context.document().store();
     let app = application(&context);
-    assert_eq!(children(store, app, "presentationSets").len(), 4);
+    assert_eq!(children(store, app, "presentationSets").len(), 5);
     assert_eq!(children(store, app, "choosers").len(), 13);
 }
 
