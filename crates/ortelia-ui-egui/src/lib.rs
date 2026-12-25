@@ -13,6 +13,7 @@ mod dialogs;
 mod file_dialog;
 mod form;
 mod icon;
+mod label_sync;
 mod layout;
 mod menu;
 mod rows;
@@ -321,6 +322,9 @@ fn draw_main_window(
     }
     if let Some(creator) = state.creator() {
         intents.extend(creator::draw_creator(ui.ctx(), creator, state.texts()));
+    }
+    if let Some(sync) = state.label_sync() {
+        intents.extend(label_sync::draw_label_sync(ui.ctx(), sync));
     }
     intents
 }

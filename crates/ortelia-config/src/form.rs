@@ -10,7 +10,8 @@ use ortelia_model::condition::{CheckedCondition, ConditionDef};
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId, Reference};
 use serde::Deserialize;
 
-use crate::app::{ConfigError, PresentationDef};
+use crate::app::{ConfigError, MenuEntryDef, PresentationDef};
+use crate::check::CheckedMenuEntry;
 use crate::icon::check_condition_at;
 use crate::location::Errors;
 use crate::pattern::DatePattern;
@@ -220,6 +221,10 @@ pub struct ContentTableDef {
     /// `true`: a text above the table filters its rows.
     #[serde(default)]
     pub filter: bool,
+    /// The entries shown after the buttons of the table, as those of the toolbar of a table of
+    /// the window: actions of the window only, for the rows are not the selection of a view.
+    #[serde(default)]
+    pub toolbar: Vec<MenuEntryDef>,
 }
 
 /// The options of a content shown in columns. All its objects are of one class.
@@ -432,7 +437,7 @@ pub fn accepts(widget: &CheckedWidget, attr_type: AttrType) -> bool {
 }
 
 /// How a content field shows the objects of its reference.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CheckedContentWidget {
     /// In rows, the default.
     Rows,
@@ -440,6 +445,8 @@ pub enum CheckedContentWidget {
     Table {
         /// `true`: a text filters its rows.
         filter: bool,
+        /// The entries shown after its buttons: actions of the window, by index.
+        toolbar: Vec<CheckedMenuEntry>,
     },
     /// In columns of the table of the object that holds them, for a list of a single concrete
     /// class: one column per object that `by`, a single non-containment reference of this
@@ -466,16 +473,42 @@ pub enum ContentRefusal {
     RowContent { content: String },
 }
 
-/// The fields of `form` with the widget `ContentTable`, groups included: their place
-/// (`form.elements[0]`) and their path.
-pub(crate) fn table_fields(form: &FormDef) -> Vec<(String, &str)> {
-    fn collect<'a>(at: &str, elements: &'a [Element], found: &mut Vec<(String, &'a str)>) {
+/// What is wrong with an entry of the toolbar of a widget `ContentTable`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ToolbarFault {
+    /// It names an action that `actions` does not declare.
+    UnknownAction { action: String },
+    /// Its action is cited twice in the same list of entries.
+    DuplicateAction { action: String },
+    /// Its action needs the selection of a widget.
+    WidgetAction { action: String },
+    /// A menu without entry.
+    EmptyMenu { label: String },
+    /// `Languages` out of a menu.
+    LanguagesOutsideMenu,
+}
+
+/// A field with the widget `ContentTable`, as declared.
+pub(crate) struct TableField<'a> {
+    /// Its place: `form.elements[0]`.
+    pub(crate) location: String,
+    pub(crate) path: &'a str,
+    pub(crate) toolbar: &'a [MenuEntryDef],
+}
+
+/// The fields of `form` with the widget `ContentTable`, groups included.
+pub(crate) fn table_fields(form: &FormDef) -> Vec<TableField<'_>> {
+    fn collect<'a>(at: &str, elements: &'a [Element], found: &mut Vec<TableField<'a>>) {
         for (index, element) in elements.iter().enumerate() {
             let at = format!("{at}.elements[{index}]");
             match element {
                 Element::Field(field) => {
-                    if matches!(field.widget, Some(FieldWidget::ContentTable(_))) {
-                        found.push((at, &field.path));
+                    if let Some(FieldWidget::ContentTable(table)) = &field.widget {
+                        found.push(TableField {
+                            location: at,
+                            path: &field.path,
+                            toolbar: &table.toolbar,
+                        });
                     }
                 }
                 Element::Group(group) => collect(&at, &group.elements, found),
@@ -486,6 +519,25 @@ pub(crate) fn table_fields(form: &FormDef) -> Vec<(String, &str)> {
     let mut found = Vec::new();
     collect("form", &form.elements, &mut found);
     found
+}
+
+/// Gives to each table of a content of `grid`, groups included, its toolbar: `toolbars` has one
+/// per table, in the order of [`table_fields`].
+pub(crate) fn set_table_toolbars(
+    grid: &mut CheckedGrid,
+    toolbars: &mut std::vec::IntoIter<Vec<CheckedMenuEntry>>,
+) {
+    for element in &mut grid.elements {
+        match element {
+            CheckedElement::Content(content) => {
+                if let CheckedContentWidget::Table { toolbar, .. } = &mut content.widget {
+                    *toolbar = toolbars.next().unwrap_or_default();
+                }
+            }
+            CheckedElement::Group { grid, .. } => set_table_toolbars(grid, toolbars),
+            _ => {}
+        }
+    }
 }
 
 /// The first content that the form `grid` of a row shows in rows or in a table, groups
@@ -572,7 +624,12 @@ pub(crate) fn form_label_keys(presentations: &[PresentationDef]) -> Vec<&str> {
     fn collect<'a>(elements: &'a [Element], keys: &mut Vec<&'a str>) {
         for element in elements {
             match element {
-                Element::Field(field) => keys.extend(field.label.as_deref()),
+                Element::Field(field) => {
+                    keys.extend(field.label.as_deref());
+                    if let Some(FieldWidget::ContentTable(table)) = &field.widget {
+                        keys.extend(MenuEntryDef::label_keys(&table.toolbar));
+                    }
+                }
                 Element::Group(group) => {
                     keys.extend(group.label.as_deref());
                     collect(&group.elements, keys);
@@ -851,7 +908,9 @@ impl FormChecker<'_, '_> {
             Some(FieldWidget::ContentTable(table)) => {
                 if !classes.is_empty() {
                     let filter = table.filter;
-                    return Some(CheckedContentWidget::Table { filter });
+                    // The toolbar comes later, once the actions are checked.
+                    let toolbar = Vec::new();
+                    return Some(CheckedContentWidget::Table { filter, toolbar });
                 }
                 ContentRefusal::NoClass
             }

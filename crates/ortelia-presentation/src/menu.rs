@@ -16,13 +16,13 @@
 use std::collections::{HashMap, HashSet};
 
 use ortelia_config::{
-    CheckedAction, CheckedActionKind, CheckedApp, CheckedMenuEntry, CheckedView, DESIGN_SHORTCUT,
-    SAVE_SHORTCUT, Shortcut,
+    CheckedAction, CheckedActionKind, CheckedApp, CheckedContentWidget, CheckedElement,
+    CheckedGrid, CheckedMenuEntry, CheckedView, DESIGN_SHORTCUT, SAVE_SHORTCUT, Shortcut,
 };
 
 use crate::actions::Action;
 use crate::labels::LabelLookup;
-use crate::{AppState, Intent, OpenedApp, UiTexts, language, sources};
+use crate::{AppState, Intent, OpenedApp, UiTexts, label_sync, language, sources};
 
 // The keys of the labels of the menus of the default menu bar, texts of Ortelia. `app.json`
 // cannot hold them: its keys never start with `#`.
@@ -84,7 +84,7 @@ pub(crate) fn menu_bar(
 }
 
 /// The lists of entries of the widgets of `app`: the toolbar and the context menu of each table,
-/// the context menu of each tree.
+/// the context menu of each tree, then the toolbars of the contents in a table of the forms.
 fn widget_menus(app: &CheckedApp) -> Vec<&[CheckedMenuEntry]> {
     let mut lists: Vec<&[CheckedMenuEntry]> = Vec::new();
     for view in app.window.views() {
@@ -94,7 +94,32 @@ fn widget_menus(app: &CheckedApp) -> Vec<&[CheckedMenuEntry]> {
             CheckedView::Empty { .. } | CheckedView::Form { .. } => {}
         }
     }
+    for set in &app.sets {
+        // In the order of the model: the labels missing are reported in the order found.
+        let mut forms: Vec<_> = (set.presentations.iter())
+            .filter_map(|(class, presentation)| Some((class, presentation.form.as_ref()?)))
+            .collect();
+        forms.sort_by_key(|(class, _)| class.index());
+        for (_, form) in forms {
+            add_toolbars(form, &mut lists);
+        }
+    }
     lists
+}
+
+/// Adds to `lists` the toolbars of the contents that `form` shows in a table.
+fn add_toolbars<'a>(form: &'a CheckedGrid, lists: &mut Vec<&'a [CheckedMenuEntry]>) {
+    for element in &form.elements {
+        match element {
+            CheckedElement::Content(content) => {
+                if let CheckedContentWidget::Table { toolbar, .. } = &content.widget {
+                    lists.push(toolbar);
+                }
+            }
+            CheckedElement::Group { grid, .. } => add_toolbars(grid, lists),
+            _ => {}
+        }
+    }
 }
 
 /// The actions that an entry cites: of the menu bar `bar`, of a toolbar or of a context menu.
@@ -184,7 +209,9 @@ impl MenuNode<'_> {
 }
 
 /// What the nodes of a list of entries are made from.
+#[derive(Clone, Copy)]
 pub(crate) struct NodeBuilder<'a> {
+    app: &'a OpenedApp,
     actions: &'a [Action],
     /// The texts of the labels of the declared menus, by key.
     labels: &'a HashMap<String, String>,
@@ -199,6 +226,13 @@ pub(crate) struct NodeBuilder<'a> {
 }
 
 impl<'a> NodeBuilder<'a> {
+    /// The nodes of `entries`, which cite only actions of the window: greyed out when they do not
+    /// apply.
+    pub(crate) fn build_window(&self, entries: &'a [CheckedMenuEntry]) -> Vec<MenuNode<'a>> {
+        let applies = |kind| window_action_applies(kind, self.app);
+        self.build(entries, None, false, &applies)
+    }
+
     /// The nodes of `entries`, at any depth, proposed by the widget of the view `view` (`None`:
     /// the menu bar); `applies` tells whether an action applies. With `prune` (a context menu),
     /// what cannot be chosen is left out rather than greyed out, and so are a submenu left empty
@@ -280,6 +314,7 @@ fn intent_of(action: &CheckedAction, view: Option<&str>) -> Intent {
         CheckedActionKind::SaveAll => Intent::Save,
         CheckedActionKind::Quit => Intent::RequestClose,
         CheckedActionKind::ToggleDesign => Intent::ToggleDesign,
+        CheckedActionKind::SyncLabels => Intent::SyncLabels,
         // An action on a source it names acts on no widget.
         CheckedActionKind::Source {
             source: Some(_), ..
@@ -316,6 +351,7 @@ pub(crate) fn window_action_applies(kind: CheckedActionKind, app: &OpenedApp) ->
         CheckedActionKind::SaveAll => app.has_to_write(),
         CheckedActionKind::Quit => true,
         CheckedActionKind::ToggleDesign => app.can_toggle_design,
+        CheckedActionKind::SyncLabels => label_sync::applies(app),
         CheckedActionKind::Source {
             op,
             source: Some(source),
@@ -339,6 +375,7 @@ impl AppState {
     pub(crate) fn node_builder(&self, menu_bar: bool) -> Option<NodeBuilder<'_>> {
         let app = self.app.as_ref()?;
         Some(NodeBuilder {
+            app,
             actions: &app.actions,
             labels: &app.menu_labels,
             texts: &self.texts,
@@ -356,8 +393,7 @@ impl AppState {
     pub fn menu_bar(&self) -> Option<Vec<MenuNode<'_>>> {
         let app = self.app.as_ref()?;
         let builder = self.node_builder(true)?;
-        let applies = |kind| window_action_applies(kind, app);
-        let mut menus = builder.build(&app.menu_bar, None, false, &applies);
+        let mut menus = builder.build_window(&app.menu_bar);
         for menu in &mut menus {
             if let MenuNode::Menu { enabled, .. } = menu {
                 *enabled = true;
@@ -381,10 +417,11 @@ impl AppState {
         let mut shortcuts: Vec<WindowShortcut> = app
             .actions
             .iter()
-            .filter(|action| action.cited && window_action_applies(action.def.kind, app))
+            .filter(|action| action.cited)
             .filter_map(|action| {
                 let shortcut = action.def.shortcut?;
-                (!typing || shortcut.ctrl || shortcut.alt).then(|| WindowShortcut {
+                let read = !typing || shortcut.ctrl || shortcut.alt;
+                (read && window_action_applies(action.def.kind, app)).then(|| WindowShortcut {
                     shortcut,
                     intent: intent_of(&action.def, None),
                 })

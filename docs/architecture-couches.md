@@ -1100,3 +1100,21 @@ Format : `app.json` 0.29.
 - **D290.** La réponse passe par les intentions du champ qui a ouvert la boîte : l'objet pour une référence, son identifiant pour un attribut texte. La saisie en cours est gardée.
 - **D291.** Une suite de boutons après le widget : `…`, puis `+`. Échap ferme la boîte, un clic à côté non : `ModalResponse::should_close`, vrai pour les deux, ne sert pas.
 - **D292.** L'application de design déclare le créateur `nouveau-texte` et le jeu `creation`, et édite les créateurs d'une autre application (nœud entre les sélecteurs et la fenêtre).
+
+## 46. Libellés tenus à jour avec le modèle
+
+*2026-12-25, changement `synchro-libelles` (incrément 20, troisième de trois).*
+
+**Pourquoi.** Un attribut ajouté au modèle n'avait pas de libellé, un attribut supprimé laissait le sien en erreur, et rien ne disait ce qui restait à traduire.
+
+**Décisions**
+
+- **D293.** Les libellés suivent les gestes, non le journal : Appliquer qui donne ou change un nom, et la suppression confirmée, écrivent dans leur transaction ce que le module `label_sync` de la présentation a calculé avant elle.
+- **D294.** Le libellé d'une classe, d'un attribut, d'une référence ou d'un littéral naît avec son premier nom, qui en est le texte dans la première langue. Un élément déjà nommé, sans libellé, n'en reçoit pas à son renommage.
+- **D295.** Un texte suit un renommage tant qu'il est exactement l'ancien nom ; rien ne marque un texte généré dans le fichier.
+- **D296.** Une suppression emporte les libellés des éléments supprimés ; la boîte en dit le nombre, et ne les compte pas parmi les références.
+- **D297.** Les écarts entre le modèle et les libellés sont calculés par une fonction, sur les objets : éléments sans libellé, libellés sans élément ou en double, textes que rien ne cite. Une boîte les montre, une case par groupe, et les corrige en une transaction.
+- **D298.** Action de la fenêtre `SyncLabels`, déclarée, et bandeau `toolbar` d'un `ContentTable`, qui ne cite que des actions de la fenêtre. L'action attend que le formulaire n'ait pas de modification et que les modèles se compilent. Format 0.33, sans migration.
+- **D299.** Un libellé sans texte dans une langue est une information, une par libellé, et le message d'une contrainte sans texte un avertissement : dans la fenêtre de design seulement, sans figer l'aperçu.
+- **D300.** Un nom cité entre accolades suit le renommage de sa propriété (`rename_in_template`, à côté de la lecture d'un gabarit), sauf si le gabarit sert aussi à une classe où ce nom désigne une autre propriété.
+- **D301.** Boîte `egui::Modal`, qu'Échap ferme et qu'un clic à côté laisse ouverte, comme celle de création.

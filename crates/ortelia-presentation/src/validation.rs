@@ -24,6 +24,7 @@ use ortelia_model::validation::{Feature, Problem, ProblemKind, Severity, validat
 use ortelia_service::app::AppContext;
 
 use crate::configuration::{self, ConfigurationState, IconCache};
+use crate::label_sync;
 use crate::labels::LabelLookup;
 use crate::shown::LINK_SEPARATOR;
 use crate::texts::{Catalog, Message, TextLanguage};
@@ -115,6 +116,9 @@ impl ValidationState {
         let mut analysis = analyze_with(store, context.import_links());
         let compile_errors = analysis.problem_count();
         let mut added = std::mem::take(&mut analysis.problems);
+        for problem in label_sync::problems(context) {
+            added.entry(problem.object).or_default().push(problem);
+        }
         let mut problems = validate_with(store, &added);
         self.counts = Counts::of(problems.iter().map(|p| p.severity));
         self.model_errors = self.counts.errors;
@@ -135,7 +139,9 @@ impl ValidationState {
             self.configuration = checked.state;
             // Validated again only to put these problems at their place in the document.
             if !checked.problems.is_empty() {
-                added.extend(checked.problems);
+                for (object, problems) in checked.problems {
+                    added.entry(object).or_default().extend(problems);
+                }
                 problems = validate_with(store, &added);
                 self.counts = Counts::of(problems.iter().map(|p| p.severity));
             }

@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.32" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.33" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -212,6 +212,13 @@
               ]
             },
             {
+              "name": "SyncLabels",
+              "superClass": "Action",
+              "references": [
+                { "name": "label", "type": "TextLabel", "containment": false }
+              ]
+            },
+            {
               "name": "Presentation",
               "references": [
                 { "name": "class", "type": "Class", "lowerBound": 1, "containment": false },
@@ -375,6 +382,9 @@
               "superClass": "FieldWidget",
               "attributes": [
                 { "name": "filter", "type": "Boolean", "defaultValue": "false" }
+              ],
+              "references": [
+                { "name": "toolbar", "type": "MenuEntry", "upperBound": -1 }
               ]
             },
             {

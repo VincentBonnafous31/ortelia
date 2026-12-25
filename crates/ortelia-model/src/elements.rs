@@ -63,6 +63,27 @@ impl Element {
     }
 }
 
+/// The elements of `model` that a label can name, in its order: each class, followed by the
+/// attributes and references that it declares, then the literals of the enums.
+pub fn named_elements(model: &Model) -> Vec<Element> {
+    let mut elements = Vec::new();
+    for class in model.classes() {
+        elements.push(Element::Class(class.id()));
+        // An inherited feature comes with the class that declares it.
+        let attributes = class.attributes().iter().map(|a| a.id());
+        let declared = attributes.filter(|a| a.owner() == class.id());
+        elements.extend(declared.map(Element::Attribute));
+        let references = class.references().iter().map(|r| r.id());
+        let declared = references.filter(|r| r.owner() == class.id());
+        elements.extend(declared.map(Element::Reference));
+    }
+    for (id, enum_type) in model.enums() {
+        let literals = (0..).zip(enum_type.literals());
+        elements.extend(literals.map(|(literal, _)| Element::Literal(id, literal)));
+    }
+    elements
+}
+
 /// The classes of a model, the attributes and references that each one declares, and the
 /// literals of its enums, by the rule of qualified names (see [`crate::naming`]): `Personne`,
 /// `Personne.nom`, `SituationFamiliale.MARIE`, or a longer or shorter name that fits a single
@@ -80,25 +101,8 @@ impl<'m> ElementNames<'m> {
     /// The names of the elements of `model`: built for a series of searches, then thrown away.
     pub fn new(model: &'m Model) -> ElementNames<'m> {
         let mut index = NameIndex::default();
-        let mut add = |element: Element| index.insert(&element.full_name(model), element);
-        for class in model.classes() {
-            add(Element::Class(class.id()));
-            // An inherited feature is added with the class that declares it.
-            for attribute in class.attributes() {
-                if attribute.id().owner() == class.id() {
-                    add(Element::Attribute(attribute.id()));
-                }
-            }
-            for reference in class.references() {
-                if reference.id().owner() == class.id() {
-                    add(Element::Reference(reference.id()));
-                }
-            }
-        }
-        for (id, enum_type) in model.enums() {
-            for (literal, _) in (0..).zip(enum_type.literals()) {
-                add(Element::Literal(id, literal));
-            }
+        for element in named_elements(model) {
+            index.insert(&element.full_name(model), element);
         }
         ElementNames { model, index }
     }
@@ -119,7 +123,7 @@ pub struct ModelElements {
 
 impl ModelElements {
     /// The object that declares `element`.
-    pub(crate) fn get(&self, element: Element) -> Option<ObjectId> {
+    pub fn get(&self, element: Element) -> Option<ObjectId> {
         self.objects.get(&element).copied()
     }
 

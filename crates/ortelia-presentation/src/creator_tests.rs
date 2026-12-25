@@ -137,7 +137,7 @@ fn create(state: &mut AppState) {
 }
 
 /// Creates the text `key`, with a French text, from the field `label` at `at`.
-fn create_text(state: &mut AppState, at: At<'_>, label: &str, key: &str) {
+pub(crate) fn create_text(state: &mut AppState, at: At<'_>, label: &str, key: &str) {
     open(state, at, label);
     type_only(state, "Clé", key);
     type_only(state, "fr", "Essai");

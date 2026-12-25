@@ -41,7 +41,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.32", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.33", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -111,6 +111,7 @@ fn cases() -> Vec<Case> {
     let field = |path: &str| json!({ "_type_": "Field", "path": path });
     let widget = |path: &str, widget: Value| json!({ "_type_": "Field", "path": path, "widget": widget });
     let item = |action: &str| json!({ "_type_": "Item", "action": action });
+    let toolbar = |entries: Value| json!({ "elements": [ widget("personnes", json!({ "_type_": "ContentTable", "toolbar": entries })) ] });
     let condition = |path: &str| json!({ "_type_": "IsSet", "path": path });
     let element = |name: &str| json!({ "_type_": "ElementLabel", "element": name, "texts": [] });
     let text = |key: &str, text: &str| {
@@ -331,6 +332,17 @@ fn cases() -> Vec<Case> {
                   json!({ "_type_": "ContentColumns", "by": "nom", "value": "parent" })) ] }))],
          &["presentations[0].form.elements[0].widget.by config-content-columns-by",
            "presentations[0].form.elements[0].widget.value config-content-columns-value"]),
+        // The toolbar of a content in a table.
+        (vec![("/presentations/0/form", toolbar(json!([ item("x") ])))],
+         &["presentations[0].form.elements[0].widget.toolbar[0].action config-content-toolbar-unknown-action"]),
+        (vec![("/presentations/0/form", toolbar(json!([ item("quitter"), item("quitter") ])))],
+         &["presentations[0].form.elements[0].widget.toolbar[1].action config-content-toolbar-duplicate-action"]),
+        (vec![("/presentations/0/form", toolbar(json!([ item("creer") ])))],
+         &["presentations[0].form.elements[0].widget.toolbar[0].action config-content-toolbar-widget-action"]),
+        (vec![("/presentations/0/form", toolbar(json!([ { "_type_": "Menu", "label": "titre", "entries": [] } ])))],
+         &["presentations[0].form.elements[0].widget.toolbar[0].entries config-content-toolbar-empty-menu"]),
+        (vec![("/presentations/0/form", toolbar(json!([ { "_type_": "Languages" } ])))],
+         &["presentations[0].form.elements[0].widget.toolbar[0] config-content-toolbar-languages"]),
         // No concrete class: no columns.
         (vec![("/presentations/0/form", json!({ "elements": [
                   widget("formes", json!({ "_type_": "ContentTable" })) ] }))],

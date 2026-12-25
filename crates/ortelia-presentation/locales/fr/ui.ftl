@@ -35,6 +35,27 @@ chooser-choose = Choisir
 chooser-cancel = Annuler
 chooser-open = Choisir…
 creator-create = Créer
+action-sync-labels = Synchroniser les libellés…
+# The dialog that brings the labels in line with the model: its title, its button, the text of a
+# dialog without gap, and the checkboxes of its three groups.
+dialog-sync-labels = Synchroniser les libellés
+sync-labels-apply = Synchroniser
+sync-labels-up-to-date = Les libellés sont à jour.
+sync-labels-missing =
+    { $count ->
+        [one] Créer { $count } libellé manquant
+       *[other] Créer { $count } libellés manquants
+    }
+sync-labels-stray =
+    { $count ->
+        [one] Supprimer { $count } libellé sans élément
+       *[other] Supprimer { $count } libellés sans élément
+    }
+sync-labels-unused =
+    { $count ->
+        [one] Supprimer { $count } texte inutilisé
+       *[other] Supprimer { $count } textes inutilisés
+    }
 dialog-unapplied-changes = Modifications non appliquées
 dialog-unapplied-changes-text = Les modifications du formulaire n'ont pas été appliquées.
 dialog-content-changed = Contenu modifié ailleurs
@@ -178,6 +199,12 @@ delete-one = Supprimer « { $label } » ?
 delete-one-with-content = Supprimer « { $label } » et tout son contenu ?
 delete-many = Supprimer les { $count } objets sélectionnés ?
 delete-many-with-content = Supprimer les { $count } objets sélectionnés et tout leur contenu ?
+# The labels of the elements of the model deleted, deleted with them.
+delete-labels =
+    { $count ->
+        [one] { $count } libellé sera aussi supprimé.
+       *[other] { $count } libellés seront aussi supprimés.
+    }
 # When references designate the deleted objects: the announce, one line per reference (the
 # label of the object that holds it, the label of the reference), and the two answers that delete.
 delete-referrers = Références qui désignent les objets supprimés :

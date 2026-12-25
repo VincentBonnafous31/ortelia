@@ -156,10 +156,10 @@ view problemes
       label Maximum
       Text("") []
   row 1 Application : Essai
-    menu ["Nouveau", "  Nouvelle icône", "  Nouvelle source", "    Fichier", "    Modèles importés", "  Nouveau canal", "  Nouvelle action", "    Créer un objet", "    Supprimer des objets", "    Nouvelle source", "    Ouvrir une source", "    Recharger une source", "    Enregistrer une source", "    Enregistrer une source sous", "    Tout enregistrer", "    Quitter", "    Mode design", "  Nouvelle présentation", "  Nouveau jeu de présentations", "  Nouveau sélecteur", "  Nouveau créateur"]
+    menu ["Nouveau", "  Nouvelle icône", "  Nouvelle source", "    Fichier", "    Modèles importés", "  Nouveau canal", "  Nouvelle action", "    Créer un objet", "    Supprimer des objets", "    Nouvelle source", "    Ouvrir une source", "    Recharger une source", "    Enregistrer une source", "    Enregistrer une source sous", "    Tout enregistrer", "    Quitter", "    Mode design", "    Synchroniser les libellés", "  Nouvelle présentation", "  Nouveau jeu de présentations", "  Nouveau sélecteur", "  Nouveau créateur"]
     banner Some("Application : Essai")
       label Version du format
-      Text("0.32") []
+      Text("0.33") []
       label Identifiant
       Text("essai") []
       label Nom
@@ -410,10 +410,10 @@ view problemes
       label Maximum
       Text("") []
   row 1 Application: Essai
-    menu ["New", "  New icon", "  New source", "    File", "    Imported models", "  New channel", "  New action", "    Create an object", "    Delete objects", "    New source", "    Open a source", "    Reload a source", "    Save a source", "    Save a source as", "    Save all", "    Quit", "    Design mode", "  New presentation", "  New presentation set", "  New chooser", "  New creator"]
+    menu ["New", "  New icon", "  New source", "    File", "    Imported models", "  New channel", "  New action", "    Create an object", "    Delete objects", "    New source", "    Open a source", "    Reload a source", "    Save a source", "    Save a source as", "    Save all", "    Quit", "    Design mode", "    Synchronize labels", "  New presentation", "  New presentation set", "  New chooser", "  New creator"]
     banner Some("Application: Essai")
       label Format version
-      Text("0.32") []
+      Text("0.33") []
       label Identifier
       Text("essai") []
       label Name

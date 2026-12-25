@@ -253,7 +253,16 @@ mod tests {
         let variants = definitions["ActionDef"]["oneOf"]
             .as_array()
             .expect("ActionDef");
-        let [create, delete, sources @ .., save_all, quit, toggle_design] = &variants[..] else {
+        let [
+            create,
+            delete,
+            sources @ ..,
+            save_all,
+            quit,
+            toggle_design,
+            sync_labels,
+        ] = &variants[..]
+        else {
             panic!("the variants of ActionDef")
         };
         // The actions on a source: `id` only is required, `source` is optional.
@@ -321,6 +330,7 @@ mod tests {
             (save_all, "SaveAll"),
             (quit, "Quit"),
             (toggle_design, "ToggleDesign"),
+            (sync_labels, "SyncLabels"),
         ] {
             assert_eq!(action["properties"]["_type_"]["const"], name);
             assert_eq!(keys(action), ["_type_", "id", "label", "shortcut"]);
@@ -562,7 +572,7 @@ mod tests {
         let [.., table, columns] = &widgets.expect("oneOf")[..] else {
             panic!("two widgets of a content")
         };
-        assert_eq!(keys(table), ["_type_", "filter"]);
+        assert_eq!(keys(table), ["_type_", "filter", "toolbar"]);
         assert_eq!(table["required"], serde_json::json!(["_type_"]));
         assert_eq!(keys(columns), ["_type_", "by", "value"]);
         assert_eq!(

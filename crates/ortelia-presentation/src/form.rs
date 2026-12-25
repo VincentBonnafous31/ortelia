@@ -45,10 +45,12 @@ use crate::broker::Event;
 use crate::chooser::{self, Answer, ChooserButton, CurrentValue, FieldChooser, OpenField};
 use crate::format::{Conventions, Read, ValueFormat, default_align, is_reversible};
 use crate::grid::{CellSpec, ColumnWidths, Grid, Placement};
+use crate::label_sync::Followed;
 use crate::labels::{LabelLookup, with_unit};
+use crate::menu::NodeBuilder;
 use crate::object_icon::ObjectIcon;
 use crate::object_label::ObjectNames;
-use crate::renames::{FollowedPath, Follower, Renaming};
+use crate::renames::{Follower, Renaming};
 use crate::shown::link_text;
 use crate::texts::{Catalog, Message, TextLanguage};
 use crate::validation::{self, ValidationState};
@@ -1076,14 +1078,13 @@ impl FormView {
     ///
     /// `read_only`: the object shown is in a source in read-only mode, no field can be edited.
     ///
-    /// `followed`: the paths of the document that follow [`FormView::renaming`], written with
-    /// the copy.
+    /// `followed`: what follows [`FormView::renaming`] in the document, written with the copy.
     pub(crate) fn apply(
         &mut self,
         intent: FormIntent,
         read_only: bool,
         document: &mut Document,
-        followed: &[FollowedPath],
+        followed: &Followed,
     ) {
         // Before a new draft is copied: it copies the document at its current revision.
         self.drop_stale_drafts(document);
@@ -1520,10 +1521,10 @@ impl FormView {
 
     /// Writes the copy into the object shown: the text being typed is read first, then each
     /// value and each link that differs from the object is set, in one transaction, which
-    /// `Edit` does not record if nothing changed. The copy is then that of the object. The paths
-    /// `followed` are written in the same transaction, but those that the copy holds, already
+    /// `Edit` does not record if nothing changed. The copy is then that of the object. What
+    /// `followed` holds is written in the same transaction, but the paths of the copy, already
     /// followed there (see [`FormView::follow_in_copy`]).
-    fn write(&mut self, document: &mut Document, followed: &[FollowedPath]) {
+    fn write(&mut self, document: &mut Document, followed: &Followed) {
         self.commit(document.store());
         let object = self.read(document.store()).object();
         self.drop_columns(document.store());
@@ -1538,7 +1539,7 @@ impl FormView {
         // `std::lock_guard`).
         let mut edit = document.edit();
         // First, so that a path that the copy holds too, already followed there, wins.
-        for path in followed {
+        for path in &followed.paths {
             if let Err(error) = edit.set(path.object, path.attr, Value::Str(&path.text)) {
                 tracing::warn!(view = %self.id, %error, "a path did not follow a renaming");
             }
@@ -1564,6 +1565,7 @@ impl FormView {
                 tracing::warn!(view = %self.id, %error, "a value of the form was not applied");
             }
         }
+        followed.create_label(&mut edit);
         drop(edit);
         self.restore_tables(document, places);
     }
@@ -1877,6 +1879,7 @@ impl FormView {
             owner: Owner::Shown,
             row: None,
             creators: &[],
+            menus: None,
         }
     }
 
@@ -2221,6 +2224,8 @@ pub struct FormRef<'a> {
     /// The creators of the application, for the buttons of creation; empty for a form read for
     /// an intent that opens none.
     creators: &'a [CreatorEntry],
+    /// What the toolbars of its contents are made from; `None` for a form read for an intent.
+    menus: Option<NodeBuilder<'a>>,
 }
 
 impl<'a> FormRef<'a> {
@@ -2233,6 +2238,11 @@ impl<'a> FormRef<'a> {
     /// branch of a source in read-only mode, which the application knows.
     pub(crate) fn read_only(self, read_only: bool) -> FormRef<'a> {
         FormRef { read_only, ..self }
+    }
+
+    /// The same form, whose toolbars of contents are made by `menus`.
+    pub(crate) fn menus(self, menus: Option<NodeBuilder<'a>>) -> FormRef<'a> {
+        FormRef { menus, ..self }
     }
 
     /// The same form, whose texts of Ortelia are rendered by `catalog` in `language`.

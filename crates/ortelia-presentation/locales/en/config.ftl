@@ -114,6 +114,11 @@ config-content-not-a-list = presentation of `{ $class }`: { $location }: field `
 config-content-no-class = presentation of `{ $class }`: { $location }: field `{ $path }` cannot have the widget `{ $widget }`: no concrete class suits it
 config-content-not-one-class = presentation of `{ $class }`: { $location }: field `{ $path }` cannot have the widget `{ $widget }`: its objects are not all of one concrete class
 config-content-of-a-row = presentation of `{ $class }`: { $location }: field `{ $path }` cannot have the widget `{ $widget }`: the form of its rows shows the content `{ $content }` otherwise than in columns
+config-content-toolbar-unknown-action = presentation of `{ $class }`: { $location }: no action `{ $action }` in `actions`
+config-content-toolbar-duplicate-action = presentation of `{ $class }`: { $location }: the action `{ $action }` is cited twice in the same list
+config-content-toolbar-widget-action = presentation of `{ $class }`: { $location }: the action `{ $action }` needs the selection of a widget; this toolbar accepts only actions of the window
+config-content-toolbar-empty-menu = presentation of `{ $class }`: { $location }: the menu `{ $label }` has no entry
+config-content-toolbar-languages = presentation of `{ $class }`: { $location }: an entry `Languages` must be placed in a menu
 config-content-columns-by = presentation of `{ $class }`: { $location }: field `{ $path }`: `by`: `{ $by }` is not a single non-containment reference
 config-content-columns-value = presentation of `{ $class }`: { $location }: field `{ $path }`: `value`: `{ $value }` is not an attribute
 config-widget-mismatch = presentation of `{ $class }`: { $location }: field `{ $path }`: widget `{ $widget }` cannot show a value of type `{ $attr_type }`
@@ -159,6 +164,12 @@ config-unknown-element-label-of-class = labels: `{ $element }` names no attribut
 config-ambiguous-element-label = labels: `{ $name }` is ambiguous: it fits { $candidates }
 config-duplicate-element-label = labels: `{ $element }` already has a label: the first one is kept
 config-unused-text = labels: nothing cites the text `{ $key }`
+config-text-to-translate =
+    { $count ->
+        [one] text to translate in the language { $languages }
+       *[other] texts to translate in the languages { $languages }
+    }
+config-constraint-message = no text has the key `{ $key }`: the message of the constraint cannot be shown
 config-channel-without-sender = channel `{ $channel }` is received, but no widget sends on it
 config-unused-channel = channel `{ $channel }` is neither sent nor received
 config-unused-icon = icon `{ $icon }` is cited by no presentation
