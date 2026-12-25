@@ -41,7 +41,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.34", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.35", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -421,6 +421,8 @@ fn cases() -> Vec<Case> {
         (vec![("/choosers/-", images(json!({ "target": "/annuaire", "folder": "../images" })))],
          &["choosers[1].target config-invalid-list-target", "choosers[1].file config-image-attribute",
            "choosers[1].folder config-image-folder"]),
+        (vec![("/choosers/-", images(json!({ "library": "x" })))],
+         &["choosers[1].file config-image-attribute", "choosers[1].library config-unknown-image-library"]),
         (vec![("/choosers/-", images(json!({ "class": "X" })))],
          &["choosers[1].class config-unknown-list-class"]),
         // The creators, and the descriptions that cite them.

@@ -12,7 +12,7 @@
 use super::*;
 use crate::tests::{directory, field_intent, lock_app_tests, open_failed, recorder_of, show};
 use egui_kittest::{Harness, HarnessBuilder, OsThreshold, SnapshotError, SnapshotOptions};
-use ortelia_presentation::{Intent, TableIntent};
+use ortelia_presentation::{ImageChooserIntent, ImageTab, Intent, LibraryIntent, TableIntent};
 
 /// Size of the snapshots, in points (and in pixels, at scale 1), except that of the labels.
 const SNAPSHOT_SIZE: egui::Vec2 = egui::vec2(640.0, 400.0);
@@ -25,6 +25,16 @@ fn snapshot_harness<State>() -> HarnessBuilder<State> {
         .with_pixels_per_point(1.0)
         // The theme egui picks when it does not know the one of the system.
         .with_theme(egui::Theme::Dark)
+}
+
+/// Draws the window without the cursor of its field, which blinks.
+fn without_cursor(harness: &mut Harness<'_, OrteliaApp>) {
+    harness.ctx.memory_mut(|m| {
+        if let Some(id) = m.focused() {
+            m.surrender_focus(id);
+        }
+    });
+    harness.run();
 }
 
 // `cfg_attr` adds the attribute only when the condition holds (an `#ifdef` on an annotation):
@@ -793,15 +803,9 @@ fn design_new_text() {
     let builder = snapshot_harness().with_size([1120.0, 640.0]);
     let (_dir, mut harness) = crate::design_tests::in_design(builder);
     crate::design_tests::show_new_text(&mut harness);
-    // Without the cursor, which blinks.
     harness.event(egui::Event::Text("action-essai".to_owned()));
     harness.run();
-    harness.ctx.memory_mut(|m| {
-        if let Some(id) = m.focused() {
-            m.surrender_focus(id);
-        }
-    });
-    harness.run();
+    without_cursor(&mut harness);
     harness.snapshot("design_new_text");
 }
 
@@ -846,14 +850,33 @@ fn design_image_chooser() {
     let _lock = lock_app_tests();
     let builder = snapshot_harness().with_size([1120.0, 640.0]);
     let (_dir, mut harness) = crate::image_chooser::tests::icons_open(builder);
-    // The cursor of the filter blinks.
-    harness.ctx.memory_mut(|m| {
-        if let Some(id) = m.focused() {
-            m.surrender_focus(id);
-        }
-    });
-    harness.run();
+    without_cursor(&mut harness);
     harness.snapshot("design_image_chooser");
+}
+
+/// Scenario "Bibliothèque conforme" (`ui-snapshots`): the tab of the library of the same dialog,
+/// its icons white on an orange disc, one of them selected.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn design_icon_library() {
+    let _lock = lock_app_tests();
+    let builder = snapshot_harness().with_size([1120.0, 640.0]);
+    let (_dir, mut harness) = crate::image_chooser::tests::icons_open(builder);
+    for intent in [
+        ImageChooserIntent::ShowTab(ImageTab::Library),
+        ImageChooserIntent::Library(LibraryIntent::Color(5)),
+        ImageChooserIntent::Library(LibraryIntent::Background(2)),
+        ImageChooserIntent::Click { cell: 7 },
+    ] {
+        let intent = Intent::Design(Box::new(Intent::ImageChooser(intent)));
+        harness.state_mut().state.dispatch(intent);
+    }
+    harness.run();
+    without_cursor(&mut harness);
+    harness.snapshot("design_icon_library");
 }
 
 /// Scenario "Capture comparée" (`ui-snapshots`): the main window of the directory whose preview

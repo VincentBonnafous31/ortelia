@@ -13,6 +13,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::builtin;
+use crate::library::{self, Background, Color};
 
 /// The folder `examples/` of the repository.
 pub fn examples() -> PathBuf {
@@ -24,6 +25,14 @@ pub fn svg(color: &str) -> String {
     format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="{color}" d="M0 0h16v16H0z"/></svg>"#
     )
+}
+
+/// The SVG of the icon `id` of the library, in the colour of code `code` on `background`.
+pub fn library_svg(id: &str, code: &str, background: Background) -> String {
+    let library = library::icons();
+    let mut icons = library.themes.iter().flat_map(|theme| &theme.icons);
+    let icon = icons.find(|icon| icon.id == id).expect("an icon");
+    library.svg(icon, Color::parse(code).expect("a colour"), background)
 }
 
 /// The metamodel of Ortelia in the repository, a model file that a test may open as data.

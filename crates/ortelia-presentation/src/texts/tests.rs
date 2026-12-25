@@ -103,6 +103,22 @@ impl Message<'static> {
             Message::ImageImport,
             Message::ImageEdit,
             Message::ImageNone,
+            Message::ImageTabFolder,
+            Message::ImageTabLibrary,
+            Message::ImageTheme,
+            Message::ImageAllThemes,
+            Message::ImageColor,
+            Message::ImageColorInvalid,
+            Message::ImageBackground,
+            Message::ImageBackgroundNone,
+            Message::ImageBackgroundSquare,
+            Message::ImageBackgroundDisc,
+            Message::ImageNoIcon,
+            Message::ImageCredits,
+            Message::ImageWriteFailed {
+                file: "usine.svg",
+                error: "x",
+            },
             Message::SvgFiles,
             Message::ImageImportFailed {
                 file: "photo.svg",
@@ -182,7 +198,7 @@ impl Message<'static> {
 }
 
 /// The messages of a catalog, with the names of their parameters.
-fn messages(text: &str) -> BTreeMap<String, BTreeSet<String>> {
+pub(crate) fn messages(text: &str) -> BTreeMap<String, BTreeSet<String>> {
     let resource = FluentResource::try_new(text.to_owned()).expect("a valid catalog");
     resource
         .entries()

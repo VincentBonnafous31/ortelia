@@ -41,6 +41,20 @@ image-edit = Modifier…
 image-none = Aucune image dans ce dossier.
 image-import-failed = Import de { $file } impossible : { $error }.
 image-open-failed = Ouverture de { $file } impossible : { $error }.
+image-write-failed = Écriture de { $file } impossible : { $error }.
+# Its tabs, for a chooser with a library of icons, and those of the settings of the library.
+image-tab-folder = Mes images
+image-tab-library = Bibliothèque
+image-theme = Thème
+image-all-themes = Tous les thèmes
+image-color = Couleur
+image-color-invalid = Six chiffres hexadécimaux attendus, par exemple #2f7fd6.
+image-background = Fond
+image-background-none = Aucun
+image-background-square = Carré
+image-background-disc = Disque
+image-no-icon = Aucune icône ne correspond.
+image-credits = Icônes : Fluent UI System Icons (MIT), Material Design Icons (Apache 2.0) et Ortelia
 action-sync-labels = Synchroniser les libellés…
 # The dialog that brings the labels in line with the model: its title, its button, the text of a
 # dialog without gap, and the checkboxes of its three groups.

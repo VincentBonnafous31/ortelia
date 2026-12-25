@@ -701,7 +701,7 @@ fn items(set: &str, result: &str, data: &str) -> (TempDir, AppState) {
             format!(r#""presentations": "{set}","#),
         )
     };
-    let app = r#"{ "formatVersion": "0.34", "id": "m", "name": "M", "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.35", "id": "m", "name": "M", "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Box" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/items" } ],

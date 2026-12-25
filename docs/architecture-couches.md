@@ -1139,3 +1139,22 @@ Format : `app.json` 0.29.
 - **D311.** « Modifier… » ouvre l'image dans un autre programme, sans l'attendre : la boîte « Ouvrir avec » sous Windows, où le programme par défaut d'un SVG est souvent un navigateur, le programme par défaut sous Linux (crate `open`). La présentation demande (`OpenRequest`), l'interface lance, derrière un trait (`FileOpener`) que les tests remplacent. Seul un fichier d'extension `svg` s'ouvre.
 - **D312.** État de la boîte dans la présentation (module `image_chooser`), grille dessinée dans un `egui::Modal`, seules les rangées visibles l'étant ; un clic à côté la ferme, car il n'y a pas de saisie à perdre.
 - **D313.** Dans l'application de design, le sélecteur `icone` est cité par chaque champ qui désigne une icône et par le fichier d'une icône ; une icône y est montrée par sa propre image. Un test nomme une référence vers `Icon` qui l'oublierait.
+
+## 48. Bibliothèque d'icônes
+
+*2026-12-25, changement `bibliotheque-icones` (incrément des icônes, deuxième de trois).*
+
+**Pourquoi.** Le sélecteur d'images ne montre que les fichiers de l'application : donner une icône à une classe demandait encore de la trouver ailleurs, hors d'Ortelia, dans un style et une couleur qui aillent avec les autres.
+
+**Décisions**
+
+- **D314.** La bibliothèque est déclarée par le sélecteur, `"library": "ortelia:icons"`, facultatif : un nom réservé, comme `ortelia:metamodel` pour un modèle (`ImageLibrary`). Format 0.35. Une application qui choisit des photos n'a pas d'onglet de pictogrammes.
+- **D315.** 354 pictogrammes en 15 thèmes dans un seul fichier de `ortelia-service` (`builtin/icons/library.json`, module `library`), un tracé par icône, lu à la première ouverture de l'onglet. 285 viennent de Fluent UI System Icons (MIT), 33 de Material Design Icons (Apache 2.0), 36 sont dessinés pour Ortelia (espace, UML). Leur identifiant est celui du jeu d'origine.
+- **D316.** Les noms sont des textes d'Ortelia, dans un fichier Fluent à part (`locales/<langue>/icons.ftl`, module `icon_names`), avec des mots-clés en attribut (`.keywords`). Le filtre compare des débuts de mots, les lettres liées étant séparées : `eau` ne trouve ni bateau ni tableau, et `oeil` trouve « œil ». Un test refuse une icône sans nom, deux noms égaux, ou deux noms qui donneraient le même fichier.
+- **D317.** L'image écrite est un SVG ordinaire de 16 × 16 (`Library::svg`), que « Modifier… » peut ouvrir. Les mêmes choix donnent les mêmes octets.
+- **D318.** Une seule couleur à choisir : celle du pictogramme, ou du fond s'il y en a un ; le pictogramme est alors blanc, ou presque noir si le contraste (WCAG) serait inférieur à 3. Onze couleurs, lisibles sur les deux thèmes, et un champ pour un autre code.
+- **D319.** Deux onglets, « Mes images » et « Bibliothèque », de même taille, chacun avec sa sélection, le filtre étant commun. Thème, couleur et fond sont gardés par `AppState` d'une ouverture à l'autre (`LibrarySettings`), jamais dans un fichier.
+- **D320.** « Choisir » écrit l'image (`images::add_image`, séparé de l'import : aucun fichier remplacé, une même image reprise), puis suit le chemin d'un fichier du dossier (D305, D306). Le fichier porte le nom de l'icône dans la langue courante : `usine.svg`, puis `usine-2.svg` dans une autre couleur.
+- **D321.** Une case montre le SVG qui serait écrit : une `FileImage` dont la version augmente avec la couleur et le fond. Seules les rangées visibles sont construites.
+- **D322.** L'interface oublie les images que la boîte a dessinées quand elle se ferme ou quand la fenêtre de design se ferme avec elle (`release_closed`, au début de chaque image) ; celle que l'arbre montre aussi est enregistrée de nouveau quand il se dessine.
+- **D323.** La provenance est dite : un commentaire dans chaque SVG écrit, une ligne sous les cases, les notices en infobulle et le texte des licences au clic (egui ferme une infobulle dès que l'on tourne la molette). `NOTICE.txt`, `LICENSE-FLUENT` et `LICENSE-APACHE` sont inclus dans l'exécutable.

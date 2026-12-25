@@ -174,7 +174,7 @@ En quatre changements (découpage du 2026-12-23) :
 *2026-12-25 : vision du porteur du projet, puis découpage en trois changements OpenSpec. La table des icônes prévue d'abord est abandonnée : le sélecteur en tient lieu. Un éditeur de SVG intégré et la génération d'icônes par IA sont écartés pour l'instant ; une image s'ouvre dans un autre programme.*
 
 - `selecteur-icones` (terminé et archivé) : le bouton `…` d'un champ qui choisit une icône ouvre une grille des images du dossier `icons/`, avec leur nom et un filtre ; choisir une image non déclarée la déclare. « Importer un fichier… » copie un SVG dans ce dossier, « Modifier… » l'ouvre dans un autre programme, et l'image changée est relue au retour. Dans l'arbre et les listes, une icône est montrée par sa propre image. `app.json` au format 0.34 (sélecteurs polymorphes `TreeChooser` et `ImageChooser`, clé `image` d'une section `icon` : génériques, un annuaire peut montrer une image par personne).
-- `bibliotheque-icones` : icônes fournies avec Ortelia (Fluent, licence MIT), classées par thème, utilisables hors ligne ; couleur et fond choisis.
+- `bibliotheque-icones` (terminé et archivé) : 354 icônes fournies avec Ortelia (Fluent, Material Design Icons, et des dessins faits pour Ortelia), en 15 thèmes, dont « Espace et observation de la Terre » et « Modélisation (UML) », utilisables hors ligne dans un onglet « Bibliothèque » de la boîte ; couleur et fond choisis. `app.json` au format 0.35 (clé `library` d'un `ImageChooser`).
 - `icones-table` : icônes selon des conditions dans les colonnes d'une table.
 
 **Fini quand** : les icônes de l'annuaire se refont sans JSON.

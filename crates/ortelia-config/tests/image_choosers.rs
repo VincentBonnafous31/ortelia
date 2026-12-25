@@ -8,7 +8,9 @@ mod common;
 use std::sync::Arc;
 
 use common::{check_with, compile};
-use ortelia_config::{AppFile, CheckedApp, CitedChooser, ConfigError, DeclarationKind, SetId};
+use ortelia_config::{
+    AppFile, CheckedApp, CitedChooser, ConfigError, DeclarationKind, ImageLibrary, SetId,
+};
 use ortelia_model::metamodel::Model;
 use ortelia_model::validation::Feature;
 use serde_json::{Value, json};
@@ -43,7 +45,7 @@ fn model() -> Arc<Model> {
 /// An application of root `Root` with the choosers `choosers` and the descriptions `features` of
 /// the properties of a button.
 fn app(choosers: Value, features: Value) -> Value {
-    json!({ "formatVersion": "0.34", "id": "m", "name": "M",
+    json!({ "formatVersion": "0.35", "id": "m", "name": "M",
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "m.model.json", "root": "Root" },
         "presentations": [ { "class": "Button", "features": features } ],
@@ -200,6 +202,30 @@ fn folder() {
         let expected = ConfigError::ImageFolder {
             chooser: "icone".into(),
             folder: folder.into(),
+        };
+        assert_eq!(error, expected);
+    }
+}
+
+/// Scenarios « Bibliothèque inconnue » and « Sans bibliothèque »; the name is the reserved one,
+/// prefix included.
+#[test]
+fn library() {
+    let library = |changes: Value| {
+        let checked = check(&app(json!([chooser(changes)]), json!([]))).expect("check");
+        checked.image_choosers[0].library
+    };
+    assert_eq!(library(json!({})), None);
+    let icons = json!({ "library": "ortelia:icons" });
+    assert_eq!(library(icons), Some(ImageLibrary::Icons));
+    for name in ["ortelia:photos", "icons", ""] {
+        let error = chooser_error(
+            json!({ "library": name }),
+            &["icone", name, "ortelia:icons"],
+        );
+        let expected = ConfigError::UnknownImageLibrary {
+            chooser: "icone".into(),
+            library: name.into(),
         };
         assert_eq!(error, expected);
     }

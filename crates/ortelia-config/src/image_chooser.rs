@@ -23,6 +23,27 @@ impl ImageChooserId {
     }
 }
 
+/// A library of images built into Ortelia, that a chooser cites by its reserved name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageLibrary {
+    /// The icons, one pictogram each, drawn in the colour the user chooses.
+    Icons,
+}
+
+impl ImageLibrary {
+    /// The library of reserved name `name` (`ortelia:icons`), if there is one.
+    pub fn by_name(name: &str) -> Option<ImageLibrary> {
+        (name == ImageLibrary::Icons.name()).then_some(ImageLibrary::Icons)
+    }
+
+    /// The reserved name, prefix included.
+    pub fn name(self) -> &'static str {
+        match self {
+            ImageLibrary::Icons => "ortelia:icons",
+        }
+    }
+}
+
 /// An image chooser, checked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckedImageChooser {
@@ -38,6 +59,8 @@ pub struct CheckedImageChooser {
     /// The folder of the images, relative to the same folder: parts joined by `/`, none of them
     /// `.` nor `..`.
     pub folder: String,
+    /// The library that the dialog also offers.
+    pub library: Option<ImageLibrary>,
 }
 
 impl CheckedImageChooser {
@@ -55,6 +78,7 @@ pub(crate) fn check_image_chooser(
     root: Option<ClassId>,
     errors: &mut Errors<'_>,
 ) -> Option<CheckedImageChooser> {
+    let error_count = errors.len();
     let list = ObjectList {
         kind: DeclarationKind::Chooser,
         id: &def.id,
@@ -80,8 +104,7 @@ pub(crate) fn check_image_chooser(
         }
         attr
     });
-    let folder = is_inner_folder(&def.folder);
-    if !folder {
+    if !is_inner_folder(&def.folder) {
         errors.push(
             "folder",
             ConfigError::ImageFolder {
@@ -90,12 +113,26 @@ pub(crate) fn check_image_chooser(
             },
         );
     }
-    folder.then_some(CheckedImageChooser {
+    let library = def.library.as_deref().and_then(|name| {
+        let library = ImageLibrary::by_name(name);
+        if library.is_none() {
+            errors.push(
+                "library",
+                ConfigError::UnknownImageLibrary {
+                    chooser: def.id.clone(),
+                    library: name.to_owned(),
+                },
+            );
+        }
+        library
+    });
+    (errors.len() == error_count).then_some(CheckedImageChooser {
         id: def.id.clone(),
         target: target?,
         class: class?,
         file: file?,
         folder: def.folder.clone(),
+        library,
     })
 }
 

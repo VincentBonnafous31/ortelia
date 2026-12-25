@@ -22,7 +22,7 @@ const WORKSPACE: &str = r#"{
 }"#;
 
 const APP: &str = r#"{
-  "formatVersion": "0.34", "id": "ws", "name": "WS", "labels": { "languages": [{ "code": "fr" }] },
+  "formatVersion": "0.35", "id": "ws", "name": "WS", "labels": { "languages": [{ "code": "fr" }] },
   "model": { "file": "ws.model.json", "root": "Workspace" },
   "sources": [
     { "_type_": "File", "id": "modele", "format": "json", "file": "edite.model.json",

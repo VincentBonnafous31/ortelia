@@ -9,10 +9,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::form::{ContentRefusal, FormDef, TEXT_AREA_ROWS, ToolbarFault};
 use crate::icon::{IconDef, IconSectionDef};
+use crate::image_chooser::ImageLibrary;
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.34";
+pub const APP_FORMAT_VERSION: &str = "0.35";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -168,6 +169,10 @@ pub struct ImageChooserDef {
     /// The folder of the images, `icons` or `images/icons`: its SVG files are shown, and the
     /// files imported are copied there.
     pub folder: String,
+    /// The library of images that the dialog also offers: `ortelia:icons`, the icons built into
+    /// Ortelia. The one chosen is written in the folder. Without it, the folder alone.
+    #[serde(default)]
+    pub library: Option<String>,
 }
 
 /// A creator: a dialog that creates an object at the end of a list, opened by the button `+` of a
@@ -1408,6 +1413,8 @@ pub enum ConfigError {
     },
     /// The folder of an image chooser is not a relative path without `..`.
     ImageFolder { chooser: String, folder: String },
+    /// An image chooser names a library that Ortelia does not have.
+    UnknownImageLibrary { chooser: String, library: String },
     /// Two creators have the same identifier.
     DuplicateCreator { creator: String },
     /// A creator names a set of presentations that is not declared.
@@ -2059,6 +2066,12 @@ impl fmt::Display for ConfigError {
                 f,
                 "chooser `{chooser}`: the folder `{folder}` is not a relative path without `..`, \
                  whose parts are joined by `/`"
+            ),
+            ConfigError::UnknownImageLibrary { chooser, library } => write!(
+                f,
+                "chooser `{chooser}`: the library of images `{library}` does not exist, \
+                 expected `{}`",
+                ImageLibrary::Icons.name()
             ),
             ConfigError::DuplicateCreator { creator } => {
                 write!(f, "two creators have the identifier `{creator}`")

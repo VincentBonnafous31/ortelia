@@ -8,6 +8,7 @@ pub mod fs;
 pub mod icons;
 pub mod images;
 pub mod json;
+pub mod library;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_apps;
 

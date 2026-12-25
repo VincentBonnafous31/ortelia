@@ -8,7 +8,7 @@ use egui_kittest::kittest::{NodeT as _, Queryable};
 use ortelia_presentation::{AppState, ContentLine, FormCell, Intent, Slot, ViewRef};
 
 use super::{driver, editor_showing_in, editor_with, form, form_intents};
-use crate::tests::Recorder;
+use crate::tests::{Recorder, scroll};
 
 /// The editor on a copy of `examples` whose source `modele` reads the metamodel itself, its form
 /// showing the constraint `label` of the class `class`.
@@ -441,19 +441,6 @@ fn view(harness: &Harness<'_, Recorder>) -> egui::Rect {
         .rect();
     let right = harness.ctx.content_rect().right();
     egui::Rect::from_x_y_ranges(banner.left()..=right, banner.bottom()..=apply.top())
-}
-
-/// Turns the wheel over `at`: the content moves by `delta`, down if it is positive.
-fn scroll(harness: &mut Harness<'_, Recorder>, at: egui::Pos2, delta: f32) {
-    harness.hover_at(at);
-    harness.event(egui::Event::MouseWheel {
-        unit: egui::MouseWheelUnit::Point,
-        delta: egui::vec2(0.0, delta),
-        phase: egui::TouchPhase::Move,
-        source: egui::MouseWheelSource::Wheel,
-        modifiers: Modifiers::NONE,
-    });
-    harness.run_steps(30);
 }
 
 /// Scenario "Longue table": the table stops at the bottom of the view and scrolls alone: only the

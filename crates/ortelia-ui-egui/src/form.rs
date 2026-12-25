@@ -220,18 +220,26 @@ fn frame_problems(
     let Some(problems) = problems else {
         return response;
     };
-    let color = severity_color(visuals, problems.severity);
+    let text = problems.lines.join("\n");
+    outlined(painter, visuals, response, problems.severity, &text)
+}
+
+/// Frames the field `response` in the colour of `severity`, with `text` as its tooltip.
+pub(crate) fn outlined(
+    painter: &egui::Painter,
+    visuals: &egui::Visuals,
+    response: egui::Response,
+    severity: Severity,
+    text: &str,
+) -> egui::Response {
     painter.rect_stroke(
         response.rect,
         visuals.widgets.inactive.corner_radius,
-        Stroke::new(PROBLEM_STROKE, color),
+        Stroke::new(PROBLEM_STROKE, severity_color(visuals, severity)),
         StrokeKind::Outside,
     );
-    let text = problems.lines.join("\n");
     // A disabled widget (no object, a read-only source) shows its own tooltip.
-    response
-        .on_hover_text(text.clone())
-        .on_disabled_hover_text(text)
+    response.on_hover_text(text).on_disabled_hover_text(text)
 }
 
 /// What the drawing of a form needs, and the intents it gathers.

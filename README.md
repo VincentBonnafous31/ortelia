@@ -30,5 +30,10 @@ Licensed under either of
 
 at your option.
 
+The library of icons built into Ortelia comes from [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons)
+(Copyright (c) 2020 Microsoft Corporation, MIT license), from
+[Material Design Icons](https://github.com/Templarian/MaterialDesign) (Pictogrammers, Apache License 2.0), and from drawings
+made for Ortelia; see [`NOTICE.txt`](crates/ortelia-service/builtin/icons/NOTICE.txt).
+
 Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in the work by you,
 as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.
