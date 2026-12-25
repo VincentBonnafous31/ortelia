@@ -1,7 +1,7 @@
 //! Layer 1: the format of `app.json`, the definition of an application.
 //!
 //! Depends only on `ortelia-model`. Two steps, as for a model file:
-//! - [`AppFile::parse`] reads the file (format 0.33), and refuses a malformed one;
+//! - [`AppFile::parse`] reads the file (format 0.34), and refuses a malformed one;
 //! - [`AppFile::check`] checks it against its model (the languages, the class of the root, the
 //!   branch of each source, the presentations and their forms, the splits and views of the
 //!   window, the labels) before any data is read, and gives a [`CheckedApp`], resolved to model
@@ -15,9 +15,11 @@ mod declared;
 mod features;
 mod form;
 mod icon;
+mod image_chooser;
 mod labels;
 mod location;
 mod message;
+mod object_list;
 mod pattern;
 mod sets;
 mod shortcut;
@@ -28,12 +30,12 @@ pub use app::{
     APP_FORMAT_VERSION, ActionDef, Align, AppFile, ChannelDef, ChooserDef, ChooserResult,
     ColumnDef, ConfigError, ConfigWarning, Content, CreateActionDef, CreatorDef,
     DEFAULT_EXPAND_LEVELS, DeclarationKind, DeleteActionDef, Direction, EmptyWidget, FeatureDef,
-    FileSourceDef, FormWidget, ItemDef, LabelDef, LabelItem, LabelText, LanguageDef,
-    MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE,
-    MenuDef, MenuEntryDef, ModelImportsSourceDef, ModelSection, NoKeys, OriginDef, PresentationDef,
-    PresentationSetDef, SelectableDef, SortDef, SortOrder, SourceActionDef, SourceDef,
-    SourceFormat, SplitDef, TableDef, TableWidget, TreeChildDef, TreeDef, TreeWidget, ValueTextDef,
-    ViewDef, Widget, WindowActionDef, WindowDef,
+    FileSourceDef, FormWidget, ImageChooserDef, ItemDef, LabelDef, LabelItem, LabelText,
+    LanguageDef, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH,
+    MIN_WINDOW_SIZE, MenuDef, MenuEntryDef, ModelImportsSourceDef, ModelSection, NoKeys, OriginDef,
+    PresentationDef, PresentationSetDef, SelectableDef, SortDef, SortOrder, SourceActionDef,
+    SourceDef, SourceFormat, SplitDef, TableDef, TableWidget, TreeChildDef, TreeChooserDef,
+    TreeDef, TreeWidget, ValueTextDef, ViewDef, Widget, WindowActionDef, WindowDef,
 };
 pub use check::{
     CheckedAction, CheckedActionKind, CheckedApp, CheckedChannel, CheckedColumn, CheckedContent,
@@ -41,7 +43,7 @@ pub use check::{
     CheckedSplit, CheckedTable, CheckedTableView, CheckedTreeChild, CheckedTreeView, CheckedView,
     CheckedWindow, SourceOp, TableDocument, TargetPath,
 };
-pub use chooser::{CheckedChooser, ChooserId, ChooserSource, Origin};
+pub use chooser::{CheckedChooser, ChooserId, ChooserSource, CitedChooser, Origin};
 pub use creator::{CheckedCreator, CreatorId};
 pub use features::{CheckedFeature, folded_value_text};
 pub use form::{
@@ -55,6 +57,7 @@ pub use icon::{
     CheckedDecoration, CheckedIconSection, Corner, DecorationDef, IconDef, IconId, IconRuleDef,
     IconSectionDef,
 };
+pub use image_chooser::{CheckedImageChooser, ImageChooserId};
 pub use labels::Labels;
 pub use location::{Located, Location, Step};
 pub use template::rename_in_template;

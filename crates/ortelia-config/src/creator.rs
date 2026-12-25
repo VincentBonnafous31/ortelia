@@ -2,13 +2,13 @@
 //! (`creator` of a `features` entry), that creates an object of a class at the end of a list of
 //! the document, which the field that opened it then designates.
 
-use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
+use ortelia_model::metamodel::{ClassId, Model, RefId};
 use ortelia_model::validation::Feature;
 
-use crate::app::{ConfigError, CreatorDef};
-use crate::check::{PathError, find_class, follow};
+use crate::app::{ConfigError, CreatorDef, DeclarationKind};
 use crate::declared::Declared;
 use crate::location::Errors;
+use crate::object_list::{ObjectList, designates, split_list};
 use crate::sets::{SetId, SetNames};
 
 /// A creator: an index in [`CheckedApp::creators`](crate::CheckedApp::creators), wrapped like a
@@ -40,8 +40,7 @@ pub struct CheckedCreator {
 impl CheckedCreator {
     /// The references from the root to the object that holds the list, and the list.
     pub fn list(&self) -> (&[RefId], RefId) {
-        let (&list, holder) = self.target.split_last().expect("never empty");
-        (holder, list)
+        split_list(&self.target)
     }
 }
 
@@ -77,9 +76,13 @@ pub(crate) fn check_creators(
                 set: def.presentations.clone().unwrap_or_default(),
             },
         );
-        let target = check_target(def, model, root, errors);
-        let class = check_class(def, model, target.as_deref(), errors);
-        let checked = match (target, class) {
+        let list = ObjectList {
+            kind: DeclarationKind::Creator,
+            id: &def.id,
+            target: &def.target,
+            class: &def.class,
+        };
+        let checked = match list.check(model, root, errors) {
             (Some(target), Some(class)) if errors.len() == error_count => Some(CheckedCreator {
                 id: id(),
                 label: def.label.clone(),
@@ -94,96 +97,9 @@ pub(crate) fn check_creators(
     creators
 }
 
-/// Checks the list of a creator, as the data of a table: `None` after an error, or without root
-/// to check it against (reported elsewhere, see [`ConfigError::NoRoot`]).
-fn check_target(
-    def: &CreatorDef,
-    model: &Model,
-    root: Option<ClassId>,
-    errors: &mut Errors<'_>,
-) -> Option<Vec<RefId>> {
-    let not_a_list = || ConfigError::InvalidCreatorTarget {
-        creator: def.id.clone(),
-        target: def.target.clone(),
-    };
-    // The holder of the list is not created by the dialog: an abstract type can be traversed.
-    let error = match follow(model, root?, &def.target, true) {
-        Ok(refs) => {
-            let last = *refs.last().expect("at least one segment");
-            if model.reference(last).is_many() {
-                return Some(refs);
-            }
-            not_a_list()
-        }
-        Err(PathError::Invalid | PathError::ListTraversed { .. }) => not_a_list(),
-        Err(PathError::UnknownSegment { segment, class }) => ConfigError::UnknownCreatorSegment {
-            creator: def.id.clone(),
-            segment,
-            class,
-        },
-        Err(PathError::AbstractTraversed { .. }) => unreachable!("abstract types are allowed"),
-        Err(PathError::NotContainment { segment, class }) => ConfigError::NotContainment {
-            class,
-            reference: segment,
-        },
-    };
-    errors.push("target", error);
-    None
-}
-
-/// Checks the class of a creator: concrete, with an identifier, and accepted by the list
-/// `target`, if it is correct.
-fn check_class(
-    def: &CreatorDef,
-    model: &Model,
-    target: Option<&[RefId]>,
-    errors: &mut Errors<'_>,
-) -> Option<ClassId> {
-    let creator = || def.id.clone();
-    let class_name = || def.class.clone();
-    let unknown = || ConfigError::UnknownCreatorClass {
-        creator: creator(),
-        class: class_name(),
-    };
-    let class = find_class(model, &def.class, "class", errors, unknown)?;
-    let accepted = target.and_then(<[RefId]>::last).is_none_or(|&list| {
-        let list = model.reference(list);
-        model.is_subclass_of(class, list.target())
-    });
-    let error = if !accepted {
-        ConfigError::CreatorClassNotInList {
-            creator: creator(),
-            class: class_name(),
-            target: def.target.clone(),
-        }
-    } else if model.class(class).is_abstract() {
-        ConfigError::AbstractCreatorClass {
-            creator: creator(),
-            class: class_name(),
-        }
-    } else if model.class(class).identifier().is_none() {
-        ConfigError::CreatorClassWithoutIdentifier {
-            creator: creator(),
-            class: class_name(),
-        }
-    } else {
-        return Some(class);
-    };
-    errors.push("class", error);
-    None
-}
-
 /// `true` if `creator` can describe the property `feature`: an attribute of type text, which
 /// gets the identifier of the object created, or a single non-containment reference whose target
 /// class is that of the creator or one of its super classes.
 pub(crate) fn fits(creator: &CheckedCreator, model: &Model, feature: Feature) -> bool {
-    match feature {
-        Feature::Attribute(attr) => model.attribute(attr).attr_type() == AttrType::String,
-        Feature::Reference(reference) => {
-            let reference = model.reference(reference);
-            !reference.is_containment()
-                && !reference.is_many()
-                && model.is_subclass_of(creator.class, reference.target())
-        }
-    }
+    designates(model, feature, creator.class)
 }

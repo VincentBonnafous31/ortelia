@@ -7,16 +7,18 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use ortelia_presentation::{AppState, FileMode, Intent, TreeIntent, ViewRef};
 
-use crate::OrteliaApp;
 use crate::file_dialog::{FileChooser, RfdChooser, ScriptedChooser};
 use crate::tests::{Recorder, WINDOW, examples, recorder_of, take_intents, test_editor};
+use crate::{OrteliaApp, default_opener};
 
 /// The whole application on `state`, its file requests answered by `chooser`.
 fn harness(state: AppState, chooser: &ScriptedChooser) -> Harness<'static, OrteliaApp> {
     let chooser = chooser.clone();
     Harness::builder()
         .with_size(WINDOW)
-        .build_eframe(move |_cc| OrteliaApp::with_chooser(state, Box::new(chooser)))
+        .build_eframe(move |_cc| {
+            OrteliaApp::with_system(state, Box::new(chooser), default_opener())
+        })
 }
 
 /// The labels of the rows of the tree of the view `arbre`.

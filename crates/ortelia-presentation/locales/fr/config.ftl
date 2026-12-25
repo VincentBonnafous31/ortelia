@@ -67,14 +67,20 @@ config-unknown-selectable-class = sélecteur `{ $chooser }` : `selectable` nomme
 config-chooser-condition = sélecteur `{ $chooser }`, classe `{ $class }` : condition `{ $location }` : { $detail }
 config-unknown-feature-chooser = présentation de `{ $class }` : `features` cite pour `{ $path }` le sélecteur `{ $chooser }`, qui n'est pas déclaré
 config-feature-chooser-mismatch = présentation de `{ $class }` : la réponse du sélecteur `{ $chooser }` ne convient pas à `{ $path }`
+config-image-attribute = sélecteur `{ $chooser }` : `{ $file }` n'est pas un attribut de type texte de `{ $class }`, autre que son identifiant
+config-image-folder = sélecteur `{ $chooser }` : le dossier `{ $folder }` n'est pas un chemin relatif sans `..`, dont les parties sont séparées par `/`
 config-duplicate-creator = deux créateurs ont l'identifiant `{ $creator }`
 config-unknown-creator-set = créateur `{ $creator }` : `{ $set }` n'est pas un jeu de présentations déclaré
-config-invalid-creator-target = créateur `{ $creator }` : la cible `{ $target }` n'est pas un chemin `/r1/…/rn` dont seule la dernière référence est une liste
-config-unknown-creator-segment = créateur `{ $creator }` : la cible nomme `{ $segment }`, qui n'est pas une référence de `{ $class }`
-config-unknown-creator-class = créateur `{ $creator }` : aucune classe `{ $class }` dans le modèle
-config-creator-class-not-in-list = créateur `{ $creator }` : la liste `{ $target }` n'accepte pas la classe `{ $class }`
-config-abstract-creator-class = créateur `{ $creator }` : la classe `{ $class }` est abstraite
-config-creator-class-without-identifier = créateur `{ $creator }` : la classe `{ $class }` n'a pas d'identifiant, rien ne pourrait désigner ses objets
+config-list-declaration = { $kind ->
+    [chooser] sélecteur
+   *[creator] créateur
+} `{ $name }`
+config-invalid-list-target = { $declaration } : la cible `{ $target }` n'est pas un chemin `/r1/…/rn` dont seule la dernière référence est une liste
+config-unknown-list-segment = { $declaration } : la cible nomme `{ $segment }`, qui n'est pas une référence de `{ $class }`
+config-unknown-list-class = { $declaration } : aucune classe `{ $class }` dans le modèle
+config-class-not-in-list = { $declaration } : la liste `{ $target }` n'accepte pas la classe `{ $class }`
+config-abstract-list-class = { $declaration } : la classe `{ $class }` est abstraite
+config-list-class-without-identifier = { $declaration } : la classe `{ $class }` n'a pas d'identifiant, rien ne pourrait désigner ses objets
 config-creator-row-content = créateur `{ $creator }` : le formulaire de sa classe montre le contenu `{ $content }` en lignes ou en table ; la boîte de création ne montre un contenu qu'en colonnes
 config-unknown-feature-creator = présentation de `{ $class }` : `features` cite pour `{ $path }` le créateur `{ $creator }`, qui n'est pas déclaré
 config-feature-creator-mismatch = présentation de `{ $class }` : `{ $path }` ne peut pas désigner les objets du créateur `{ $creator }`
@@ -98,7 +104,8 @@ config-duplicate-feature-value = présentation de `{ $class }` : descripteur `{ 
 config-duplicate-value-text = présentation de `{ $class }` : descripteur `{ $path }` : deux valeurs ont le même texte en `{ $lang }`
 config-condition = présentation de `{ $class }` : condition `{ $location }` : { $detail }
 config-unknown-icon = présentation de `{ $class }` : `{ $location }` : l'icône `{ $icon }` n'est pas déclarée dans `icons`
-config-empty-icon-section = présentation de `{ $class }` : la section `icon` n'a ni icône par défaut, ni règle, ni décoration
+config-empty-icon-section = présentation de `{ $class }` : la section `icon` n'a ni image, ni icône par défaut, ni règle, ni décoration
+config-icon-image = présentation de `{ $class }` : `icon.image` : `{ $path }` ne mène pas à un attribut de type texte
 config-unknown-tree-child = présentation de `{ $class }` : dans l'enfant `{ $path }` de l'arbre, `{ $segment }` n'est pas une référence de `{ $owner }`
 config-tree-child-list = présentation de `{ $class }` : dans l'enfant `{ $path }` de l'arbre, la référence `{ $segment }` est une liste : seul le dernier maillon peut en être une
 config-not-containment = la référence `{ $reference }` de `{ $class }` ne contient pas ses objets : elle ne peut pas être une branche de l'arbre des objets
@@ -174,7 +181,6 @@ config-channel-without-sender = canal `{ $channel }` reçu, mais aucun widget n'
 config-unused-channel = canal `{ $channel }` ni envoyé ni reçu
 config-unused-icon = icône `{ $icon }` citée par aucune présentation
 config-icon-unreadable = icône `{ $icon }` : { $detail }
-config-icon-invalid = icône `{ $icon }` : le fichier n'est pas un SVG valide
 
 ## Errors of a date format
 

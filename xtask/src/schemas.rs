@@ -707,10 +707,18 @@ mod tests {
         let choosers = &app["properties"]["choosers"];
         assert_eq!(choosers["type"], "array");
         assert_eq!(choosers["items"]["$ref"], "#/definitions/ChooserDef");
-        let chooser = &definitions["ChooserDef"];
+        let kinds = definitions["ChooserDef"]["oneOf"].as_array();
+        let [chooser, image] = &kinds.expect("oneOf")[..] else {
+            panic!("two kinds")
+        };
+        assert_eq!(
+            chooser["properties"]["_type_"]["const"], "TreeChooser",
+            "{chooser}"
+        );
         assert_eq!(
             keys(chooser),
             [
+                "_type_",
                 "id",
                 "presentations",
                 "source",
@@ -721,9 +729,14 @@ mod tests {
         );
         assert_eq!(
             chooser["required"],
-            serde_json::json!(["id", "selectable", "result"])
+            serde_json::json!(["_type_", "id", "selectable", "result"])
         );
         assert_eq!(chooser["additionalProperties"], false);
+        assert_eq!(image["properties"]["_type_"]["const"], "ImageChooser");
+        let all = ["_type_", "id", "target", "class", "file", "folder"];
+        assert_eq!(keys(image), all);
+        assert_eq!(image["required"], serde_json::json!(all));
+        assert_eq!(image["additionalProperties"], false);
         let properties = &chooser["properties"];
         assert_eq!(
             properties["presentations"]["type"],
@@ -822,9 +835,13 @@ mod tests {
         let icon = &definitions["PresentationDef"]["properties"]["icon"];
         assert_eq!(icon["anyOf"][0]["$ref"], "#/definitions/IconSectionDef");
         let section = &definitions["IconSectionDef"];
-        assert_eq!(keys(section), ["default", "rules", "decorations"]);
+        assert_eq!(keys(section), ["image", "default", "rules", "decorations"]);
         assert_eq!(section.get("required"), None);
         let properties = &section["properties"];
+        assert_eq!(
+            properties["image"]["type"],
+            serde_json::json!(["string", "null"])
+        );
         assert_eq!(
             properties["default"]["type"],
             serde_json::json!(["string", "null"])

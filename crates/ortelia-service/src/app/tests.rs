@@ -63,7 +63,7 @@ fn app_json(model: &str, root: &str, sources: &[(&str, &str, &str)]) -> String {
         _ => "/annuaire/personnes",
     };
     format!(
-        r#"{{ "formatVersion": "0.33", "id": "test", "name": "Test", "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.34", "id": "test", "name": "Test", "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "model": {{ "file": "{model}", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -771,4 +771,34 @@ fn unknown_built_in_application() {
         ),
         "{error}"
     );
+}
+
+/// The folder of the paths written in an object is that of the file of its source, even for a
+/// branch still empty; an object that no source holds has none, nor the branch of a source
+/// without file.
+#[test]
+fn folder_of_the_paths_of_an_object() {
+    let _lock = lock();
+    let app = app_json(
+        "reseau.model.json",
+        "Reseau",
+        &[
+            ("stations", "donnees/stations.json", "/stations"),
+            ("zones", "zones.json", "/zones"),
+        ],
+    )
+    .replace(r#""file": "zones.json", "#, "");
+    let model = example("reseau-meteo/reseau.model.json");
+    let dir = folder(&[("app.json", &app), ("reseau.model.json", &model)]);
+    std::fs::create_dir(dir.path().join("donnees")).expect("a folder");
+    std::fs::write(dir.path().join("donnees/stations.json"), STATIONS).expect("written");
+    let context = open(&dir);
+    let root = context.document().root();
+    let station = children(context.document().store(), root, "stations")[0];
+    let data = dir.path().join("donnees");
+    assert_eq!(context.folder_of(station), Some(data.as_path()));
+    assert_eq!(context.folder_of(root), None);
+    let targets: Vec<Target> = context.sources().iter().map(|s| s.target).collect();
+    assert_eq!(context.folder_in(targets[0]), Some(data.as_path()));
+    assert_eq!(context.folder_in(targets[1]), None);
 }

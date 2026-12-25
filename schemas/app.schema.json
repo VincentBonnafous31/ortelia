@@ -76,7 +76,7 @@
       }
     },
     "choosers": {
-      "description": "The choosers: choice dialogs that show a tree of the objects and give back a dotted path\nor an object. A description of property (`features`) cites one by its identifier, and\nits field then has a button that opens it.",
+      "description": "The choosers: choice dialogs that show a tree of the objects, or the images of a folder. A\ndescription of property (`features`) cites one by its identifier, and its field then has a\nbutton that opens it.",
       "type": "array",
       "items": {
         "$ref": "#/definitions/ChooserDef"
@@ -1950,9 +1950,17 @@
       ]
     },
     "IconSectionDef": {
-      "description": "The icon of the objects of a class: at least one of its three keys.",
+      "description": "The icon of the objects of a class: at least one of its keys.",
       "type": "object",
       "properties": {
+        "image": {
+          "description": "The attribute of type text that holds the path of the SVG file of each object, relative to\nthe folder of the file of its source: its image is the icon of the object. An attribute of\nthe class, or reached through single references joined by points. The rules, then the\ndefault, hold for an object without a readable file.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
         "default": {
           "description": "The identifier of the icon shown when no rule holds. Absent: no icon then.",
           "type": [
@@ -2139,57 +2147,106 @@
       ]
     },
     "ChooserDef": {
-      "description": "A chooser: a choice dialog, opened by the button of a field whose property cites it.",
-      "type": "object",
-      "properties": {
-        "id": {
-          "description": "Its identifier, distinct from those of the other choosers: a description cites it.",
-          "type": "string"
-        },
-        "presentations": {
-          "description": "The name of the set of presentations of its tree (children, labels, icons); without it,\nthe default set.",
-          "type": [
-            "string",
-            "null"
-          ],
-          "default": null
-        },
-        "source": {
-          "description": "The object at the top of its tree: `.` the object shown by the form, `..` its container,\n`/` the root, or `/r1/…/rn`, single containment references from the root. A chooser has\neither a source or origins.",
-          "type": [
-            "string",
-            "null"
-          ],
-          "default": null
-        },
-        "origins": {
-          "description": "Where to look for the object at the top of its tree, from the object of the field: the\nnearest container of one of these classes, itself included.",
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/OriginDef"
-          }
-        },
-        "selectable": {
-          "description": "The classes whose objects can be chosen, at least one: an object of one of them, or of a\nsubclass, that meets its condition.",
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/SelectableDef"
-          }
-        },
-        "result": {
-          "description": "What the dialog gives back: `Path`, the identifiers of the objects from the source to the\nobject chosen, joined by points (for an attribute of type text); `DataPath`, the same\neach after a `/`; `Objects`, the object chosen (for a single non-containment reference).",
-          "allOf": [
-            {
-              "$ref": "#/definitions/ChooserResult"
+      "description": "A chooser, chosen by `_type_`: a choice dialog, opened by the button of a field whose property\ncites it.",
+      "oneOf": [
+        {
+          "description": "Shows a tree of the objects, and gives back a path or an object.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "TreeChooser"
+            },
+            "id": {
+              "description": "Its identifier, distinct from those of the other choosers: a description cites it.",
+              "type": "string"
+            },
+            "presentations": {
+              "description": "The name of the set of presentations of its tree (children, labels, icons); without it,\nthe default set.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "source": {
+              "description": "The object at the top of its tree: `.` the object shown by the form, `..` its container,\n`/` the root, or `/r1/…/rn`, single containment references from the root. A chooser has\neither a source or origins.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "origins": {
+              "description": "Where to look for the object at the top of its tree, from the object of the field: the\nnearest container of one of these classes, itself included.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/OriginDef"
+              }
+            },
+            "selectable": {
+              "description": "The classes whose objects can be chosen, at least one: an object of one of them, or of a\nsubclass, that meets its condition.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/SelectableDef"
+              }
+            },
+            "result": {
+              "description": "What the dialog gives back: `Path`, the identifiers of the objects from the source to the\nobject chosen, joined by points (for an attribute of type text); `DataPath`, the same\neach after a `/`; `Objects`, the object chosen (for a single non-containment reference).",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/ChooserResult"
+                }
+              ]
             }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "id",
+            "selectable",
+            "result"
+          ]
+        },
+        {
+          "description": "Shows the images of a folder, and gives back the object that designates one, or its file.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "ImageChooser"
+            },
+            "id": {
+              "description": "Its identifier, distinct from those of the other choosers: a description cites it.",
+              "type": "string"
+            },
+            "target": {
+              "description": "The list of the objects that designate the images: `/r1/…/rn`, single containment\nreferences from the root, then a containment list.",
+              "type": "string"
+            },
+            "class": {
+              "description": "The name of the class of these objects: that of the objects of the list or a subclass,\nconcrete, with an identifier.",
+              "type": "string"
+            },
+            "file": {
+              "description": "The attribute of this class that holds the path of the file: of type text, and not the\nidentifier.",
+              "type": "string"
+            },
+            "folder": {
+              "description": "The folder of the images, `icons` or `images/icons`: its SVG files are shown, and the\nfiles imported are copied there.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "id",
+            "target",
+            "class",
+            "file",
+            "folder"
           ]
         }
-      },
-      "additionalProperties": false,
-      "required": [
-        "id",
-        "selectable",
-        "result"
       ]
     },
     "OriginDef": {

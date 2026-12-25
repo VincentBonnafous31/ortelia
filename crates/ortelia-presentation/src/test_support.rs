@@ -11,8 +11,8 @@ use ortelia_service::app::{AppContext, OpenError};
 use tempfile::TempDir;
 
 use crate::{
-    AppState, Cell, FormCell, FormGrid, FormLayout, FormRef, Intent, LayoutNode, MainContent,
-    MenuNode, ObjectId, SplitNode, TableIntent, TableRef, ViewRef,
+    AppState, Cell, FormCell, FormGrid, FormLayout, FormRef, IconId, IconImage, Intent, LayoutNode,
+    MainContent, MenuNode, ObjectId, SplitNode, TableIntent, TableRef, ViewRef,
 };
 
 /// The tests that capture the log run one at a time: each installs its own subscriber. The
@@ -137,6 +137,16 @@ pub fn app_errors(count: usize) -> OpenError {
             .collect(),
     }
 }
+
+/// The icon declared whose image is `image`.
+pub fn declared(image: IconImage) -> IconId {
+    match image {
+        IconImage::Declared(id) => id,
+        IconImage::File(image) => panic!("the image of a file: {image:?}"),
+    }
+}
+
+pub use ortelia_service::test_apps::svg;
 
 /// A folder with the given files, `(name, content)`.
 pub fn folder(files: &[(&str, &str)]) -> TempDir {

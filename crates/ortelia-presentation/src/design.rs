@@ -395,6 +395,8 @@ impl AppState {
         }
         match intent {
             Intent::ToggleDesign | Intent::CloseDesign => self.leave_design(),
+            // The images of both windows.
+            Intent::RefreshImages => self.refresh_images(),
             // Only the application sees both the models and the data.
             Intent::Save => {
                 // Data held back by the configuration take the form of the model to write.

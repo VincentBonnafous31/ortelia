@@ -286,6 +286,54 @@ fn empty_section() {
     assert!(errors[0].to_string().contains("`Personne`"));
 }
 
+/// Scenarios "Image seule" and "Attribut qui n'est pas un texte": the image of each object, read
+/// in an attribute of type text, alone in its section.
+#[test]
+fn image_of_the_object() {
+    let model = directory_model();
+    let class = model.class_id("Personne").expect("Personne");
+    let mut app = directory();
+    presentation(&mut app, "Personne")["icon"] = json!({ "image": "notes" });
+    let checked = check_with(&app, &model).expect("check");
+    let section = checked
+        .icon_of(&model, SetId::DEFAULT, class)
+        .expect("icon");
+    let notes = model.class(class).attribute("notes").expect("notes");
+    assert_eq!(section.image, Some((Vec::new(), notes)));
+    assert_eq!(section.default_icon, None);
+    for path in ["date_naissance", "photo", "notes.x"] {
+        presentation(&mut app, "Personne")["icon"] = json!({ "image": path });
+        let expected = ConfigError::IconImage {
+            class: "Personne".into(),
+            path: path.into(),
+        };
+        let errors = errors(&app);
+        assert_eq!(errors, [expected]);
+        assert!(errors[0].to_string().contains(path), "{}", errors[0]);
+    }
+}
+
+/// The path of the image goes through the references of the object, contained or not.
+#[test]
+fn image_through_a_reference() {
+    let model = metamodel();
+    let mut app: Value = serde_json::from_str(&example(
+        "../crates/ortelia-service/builtin/design/app.json",
+    ))
+    .expect("JSON");
+    presentation(&mut app, "Attribute")["icon"] = json!({ "image": "type.name" });
+    let checked = (AppFile::parse(&app.to_string()).expect("parse"))
+        .check(&model)
+        .expect("check");
+    let attribute = model.class_id("Attribute").expect("Attribute");
+    let section = checked.icon_of(&model, SetId::DEFAULT, attribute);
+    let (via, _) = (section.and_then(|s| s.image.clone())).expect("image");
+    assert_eq!(
+        via,
+        [model.class(attribute).reference("type").expect("type")]
+    );
+}
+
 /// The icon of a rule and the conditions are checked, each error at its location.
 #[test]
 fn rules_checked() {

@@ -1,0 +1,107 @@
+//! The image choosers of `app.json` (design D302): a choice dialog that shows the images of a
+//! folder. The field that opens it gets the object that designates the image, declared at the
+//! end of a list if there is none, or the path of the file.
+//!
+//! Only the declaration is checked here: the folder is read by ortelia-service when the dialog
+//! opens.
+
+use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
+
+use crate::app::{ConfigError, DeclarationKind, ImageChooserDef};
+use crate::location::Errors;
+use crate::object_list::{ObjectList, split_list};
+
+/// An image chooser: an index in
+/// [`CheckedApp::image_choosers`](crate::CheckedApp::image_choosers), wrapped like a
+/// [`SetId`](crate::SetId).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ImageChooserId(pub(crate) usize);
+
+impl ImageChooserId {
+    pub fn index(self) -> usize {
+        self.0
+    }
+}
+
+/// An image chooser, checked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedImageChooser {
+    pub id: String,
+    /// The list of the objects that designate the images: single containment references from the
+    /// root, then a containment list. Never empty.
+    pub target: Vec<RefId>,
+    /// The class of the objects that the dialog declares: concrete, with an identifier.
+    pub class: ClassId,
+    /// The attribute of `class`, of type text, that holds the path of the file, relative to the
+    /// folder of the file of its source.
+    pub file: AttrId,
+    /// The folder of the images, relative to the same folder: parts joined by `/`, none of them
+    /// `.` nor `..`.
+    pub folder: String,
+}
+
+impl CheckedImageChooser {
+    /// The references from the root to the object that holds the list, and the list.
+    pub fn list(&self) -> (&[RefId], RefId) {
+        split_list(&self.target)
+    }
+}
+
+/// Checks the chooser `def`: `None` after an error, every one reported, or without root to check
+/// its list against. `root`: the class of the root, if correct.
+pub(crate) fn check_image_chooser(
+    def: &ImageChooserDef,
+    model: &Model,
+    root: Option<ClassId>,
+    errors: &mut Errors<'_>,
+) -> Option<CheckedImageChooser> {
+    let list = ObjectList {
+        kind: DeclarationKind::Chooser,
+        id: &def.id,
+        target: &def.target,
+        class: &def.class,
+    };
+    let (target, class) = list.check(model, root, errors);
+    let file = class.and_then(|class| {
+        let attr = model.class(class).attribute(&def.file).filter(|&attr| {
+            // The identifier names the object: a path would be refused there (it holds a point).
+            model.attribute(attr).attr_type() == AttrType::String
+                && model.class(class).identifier() != Some(attr)
+        });
+        if attr.is_none() {
+            errors.push(
+                "file",
+                ConfigError::ImageAttribute {
+                    chooser: def.id.clone(),
+                    file: def.file.clone(),
+                    class: def.class.clone(),
+                },
+            );
+        }
+        attr
+    });
+    let folder = is_inner_folder(&def.folder);
+    if !folder {
+        errors.push(
+            "folder",
+            ConfigError::ImageFolder {
+                chooser: def.id.clone(),
+                folder: def.folder.clone(),
+            },
+        );
+    }
+    folder.then_some(CheckedImageChooser {
+        id: def.id.clone(),
+        target: target?,
+        class: class?,
+        file: file?,
+        folder: def.folder.clone(),
+    })
+}
+
+/// `true` if `folder` is a relative path that stays below its start, written the same way on
+/// every system: parts joined by `/`, without `.`, `..`, a drive (`C:`) nor a `\`.
+fn is_inner_folder(folder: &str) -> bool {
+    !folder.contains(['\\', ':'])
+        && (folder.split('/')).all(|part| !matches!(part, "" | "." | ".."))
+}

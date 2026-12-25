@@ -16,7 +16,8 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use ortelia_config::{
-    CheckedApp, CheckedChooser, CheckedTreeChild, ChooserId, ChooserResult, ChooserSource, Origin,
+    CheckedApp, CheckedChooser, CheckedTreeChild, ChooserId, ChooserResult, ChooserSource,
+    CitedChooser, ImageChooserId, Origin,
 };
 use ortelia_model::condition::{holds, reach, resolve_attribute};
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
@@ -25,12 +26,12 @@ use ortelia_model::validation::{Edits, Feature};
 
 use crate::Intent;
 use crate::form::Owner;
+use crate::images::Images;
 use crate::labels::LabelLookup;
 use crate::layout::{ViewContent, WindowLayout};
 use crate::object_label::ObjectNames;
 use crate::tree::NodeView;
 use crate::validation::ValidationState;
-use ortelia_service::app::AppContext;
 
 /// What the user interface asks of the choice dialog open.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,12 +57,16 @@ pub struct ChooserButton {
     pub(crate) feature: Feature,
 }
 
-/// The chooser of a field, as the form keeps it: the chooser, and its source, resolved for the
-/// object shown when the button is read.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct FieldChooser {
-    pub(crate) id: ChooserId,
-    pub(crate) source: ChooserSource,
+/// The chooser that the description of a property cites, as its field needs it: the kind of the
+/// dialog that its button opens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum FieldChooser {
+    /// With its source: the button is active only if the object at the top of the tree exists.
+    Tree {
+        id: ChooserId,
+        source: ChooserSource,
+    },
+    Image(ImageChooserId),
 }
 
 /// The object at the top of the tree of a chooser of source `source`, for a field of the object
@@ -114,7 +119,7 @@ impl PathChoosers {
                     let feature = Feature::Attribute(attribute.id());
                     let described = app.feature_of(model, set, class.id(), feature);
                     // A set often takes the description of its parent: kept once.
-                    if let Some(chooser) = described.and_then(|f| f.chooser)
+                    if let Some(CitedChooser::Tree(chooser)) = described.and_then(|f| f.chooser)
                         && !choosers.contains(&(attribute.id(), chooser))
                     {
                         choosers.push((attribute.id(), chooser));
@@ -463,7 +468,17 @@ pub(crate) enum CurrentValue {
 
 /// The field whose choice dialog opens, read in its form.
 #[derive(Debug, Clone)]
-pub(crate) struct OpenField {
+pub(crate) enum OpenField {
+    Tree(TreeField),
+    Image {
+        chooser: ImageChooserId,
+        current: CurrentValue,
+    },
+}
+
+/// What the choice dialog with a tree needs of its field.
+#[derive(Debug, Clone)]
+pub(crate) struct TreeField {
     pub(crate) chooser: ChooserId,
     /// The object at the top of the tree.
     pub(crate) source: ObjectId,
@@ -567,14 +582,14 @@ pub(crate) struct ChooserState {
     opening: u64,
     /// The filter of the rows that can be chosen, if the field gives one.
     filter: Option<PathFilter>,
-    /// The object of the field (see [`OpenField::from`]).
+    /// The object of the field (see [`TreeField::from`]).
     from: ObjectId,
 }
 
 impl ChooserState {
     /// The dialog of `opener` for its field `field`: the source
     /// unfolded, then the current value unfolded and selected, if it is found.
-    pub(crate) fn open(walker: &Walker<'_>, opener: Opener, field: OpenField) -> ChooserState {
+    pub(crate) fn open(walker: &Walker<'_>, opener: Opener, field: TreeField) -> ChooserState {
         let mut state = ChooserState {
             opener,
             chooser: field.chooser,
@@ -755,7 +770,7 @@ impl ChooserState {
         &'a self,
         title: &'a str,
         tree: &'a ChooserTree,
-        context: &'a AppContext,
+        images: Images<'a>,
         texts: &'a crate::UiTexts,
     ) -> ChooserRef<'a> {
         ChooserRef {
@@ -763,7 +778,7 @@ impl ChooserState {
             title,
             names: &tree.names,
             texts,
-            context,
+            images,
         }
     }
 }
@@ -776,8 +791,9 @@ pub struct ChooserRef<'a> {
     title: &'a str,
     names: &'a ObjectNames,
     texts: &'a crate::UiTexts,
-    /// The application: its document, and the names of the files of the models imported.
-    context: &'a AppContext,
+    /// The images of the objects, and the application: its document, and the names of the files
+    /// of the models imported.
+    images: Images<'a>,
 }
 
 impl<'a> ChooserRef<'a> {
@@ -796,16 +812,17 @@ impl<'a> ChooserRef<'a> {
     pub fn node(&self, row: usize) -> Option<NodeView> {
         let r = self.state.rows.get(row)?;
         let obj = *r.path.last()?;
-        let store = self.context.document().store();
+        let context = self.images.context;
+        let store = context.document().store();
         Some(NodeView {
             depth: u32::try_from(r.path.len() - 1).unwrap_or(u32::MAX),
             expandable: r.expandable,
             expanded: r.expanded,
-            icon: self.names.icons.icon(store, obj),
+            icon: self.names.icons.icon(store, obj, Some(self.images)),
             marked: None,
             label: crate::tree::with_entry_name(
                 self.names.labels.text(store, obj),
-                self.context.imported_entry_name(obj),
+                context.imported_entry_name(obj),
             ),
             selected: self
                 .state

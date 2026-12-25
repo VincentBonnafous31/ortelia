@@ -40,7 +40,7 @@ fn problem_count(state: &AppState) -> usize {
 }
 
 /// The number of validations of the document of `state` since its opening.
-fn validations(state: &AppState) -> usize {
+fn validations(state: &AppState) -> u64 {
     state.app.as_ref().expect("app").validation.validations
 }
 

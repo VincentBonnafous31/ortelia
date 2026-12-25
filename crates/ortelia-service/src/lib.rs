@@ -6,6 +6,7 @@ pub mod app;
 pub mod builtin;
 pub mod fs;
 pub mod icons;
+pub mod images;
 pub mod json;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_apps;
@@ -38,13 +39,14 @@ pub fn message_samples() -> Vec<ortelia_model::message::UserMessage> {
         .user_messages(&source_file),
     );
     for kind in [
-        icons::IconErrorKind::Io {
+        images::ImageError::Io {
             kind: ErrorKind::NotFound,
             message: "os error".to_owned(),
         },
-        icons::IconErrorKind::InvalidSvg {
+        images::ImageError::InvalidSvg {
             detail: "unknown token at 1:1".to_owned(),
         },
+        images::ImageError::LinkedFile,
     ] {
         samples.push(
             icons::IconError {

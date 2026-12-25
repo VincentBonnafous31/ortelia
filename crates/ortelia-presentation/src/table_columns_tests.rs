@@ -31,12 +31,12 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "c
 fn application(elements: Json) -> (TempDir, AppState) {
     let mut fields = vec![json!({ "_type_": "Field", "path": "name" })];
     fields.extend(elements.as_array().expect("elements").iter().cloned());
-    let app = json!({ "formatVersion": "0.33", "id": "t", "name": "T",
+    let app = json!({ "formatVersion": "0.34", "id": "t", "name": "T",
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/" } ],
-        "choosers": [ { "id": "code", "origins": [ { "class": "Root" } ],
+        "choosers": [ { "_type_": "TreeChooser", "id": "code", "origins": [ { "class": "Root" } ],
             "selectable": [ { "class": "Lang" } ], "result": "Path" } ],
         "presentations": [
             { "class": "Root", "tree": { "children": [ { "path": "langs" } ] },

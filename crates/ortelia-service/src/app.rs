@@ -628,6 +628,44 @@ impl AppContext {
         &self.missing_files
     }
 
+    /// The folder of the file of the source that holds `obj`, from which the paths written in
+    /// `obj` start: that of the nearest source, when a source fills a branch inside that of
+    /// another. `None` outside the branch of any source, for a source without file, and for a
+    /// model imported.
+    pub fn folder_of(&self, obj: ObjectId) -> Option<&Path> {
+        self.folder_in(self.branch_of(obj))
+    }
+
+    /// The same for the objects of the branch `target`, even empty.
+    pub fn folder_in(&self, target: Target) -> Option<&Path> {
+        let imported = |target| (self.model_imports.iter()).any(|state| state.target == target);
+        let source = (self.branches(target))
+            .take_while(|&target| !imported(target))
+            .find_map(|target| self.source_of(target))?;
+        self.sources[source].location.as_deref()?.parent()
+    }
+
+    /// The branch `target`, then those that hold it, up to the root.
+    fn branches(&self, target: Target) -> impl Iterator<Item = Target> + '_ {
+        std::iter::successors(Some(target), |&target| match target {
+            Target::Reference { parent, .. } => Some(self.branch_of(parent)),
+            Target::Root => None,
+        })
+    }
+
+    /// The index of the source that fills the branch `target`.
+    fn source_of(&self, target: Target) -> Option<usize> {
+        (self.sources.iter()).position(|source| source.target == target)
+    }
+
+    /// The branch that holds `obj` directly.
+    fn branch_of(&self, obj: ObjectId) -> Target {
+        match self.document.store().container(obj) {
+            Some((parent, reference)) => Target::Reference { parent, reference },
+            None => Target::Root,
+        }
+    }
+
     /// `true` if `obj` is in the branch of a source in read-only mode: it cannot be changed,
     /// nor deleted, nor receive a new object.
     pub fn is_read_only(&self, obj: ObjectId) -> bool {
@@ -687,16 +725,7 @@ impl AppContext {
     /// containers, else the source at the root. The cost is the depth of `obj` times the
     /// number of sources.
     pub fn branch_source(&self, obj: ObjectId) -> Option<usize> {
-        let store = self.document.store();
-        let mut current = obj;
-        while let Some((parent, reference)) = store.container(current) {
-            let target = Target::Reference { parent, reference };
-            if let Some(index) = self.sources.iter().position(|s| s.target == target) {
-                return Some(index);
-            }
-            current = parent;
-        }
-        self.sources.iter().position(|s| s.target == Target::Root)
+        (self.branches(self.branch_of(obj))).find_map(|target| self.source_of(target))
     }
 
     /// `true` if `obj` is the object of a source whose branch is a single reference: deleting

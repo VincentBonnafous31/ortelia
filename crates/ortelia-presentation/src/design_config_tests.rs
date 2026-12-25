@@ -56,7 +56,7 @@ fn children(state: &AppState, label: &str) -> Vec<String> {
 }
 
 /// Selects the node `label` shown under the node `parent`.
-fn select_under(state: &mut AppState, parent: &str, label: &str) {
+pub(crate) fn select_under(state: &mut AppState, parent: &str, label: &str) {
     let from = row(state, parent);
     let shown = labels(state);
     let found = (from..shown.len()).find(|&row| shown[row] == label);

@@ -10,7 +10,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::chooser::tests as chooser_tests;
-use crate::test_support::{entry_intent, examples, form, layout, outline, shown_labels};
+use crate::test_support::{declared, entry_intent, examples, form, layout, outline, shown_labels};
 use crate::tree::tests::{labels, row, select_row, toggle, tree, tree_intent};
 
 const TREE: &str = "arbre";
@@ -157,8 +157,8 @@ pub(crate) fn choose(state: &mut AppState, label: &str, entry: &str) {
 
 /// The name of the icon of an entry of a list.
 fn icon_name(state: &AppState, entry: &LinkEntry) -> Option<String> {
-    let icon = entry.icon.as_ref()?.icon?;
-    Some(state.icons()[icon.0].id.clone())
+    let icon = entry.icon.as_ref()?.icon.clone()?;
+    Some(state.icons()[declared(icon).0].id.clone())
 }
 
 /// The field of label `label` of the form.
@@ -797,7 +797,7 @@ fn icon_of(state: &AppState, label: &str) -> (Option<String>, Vec<String>) {
     let icon = tree(state).icon(row(state, label)).expect("icon");
     let name = |id: crate::IconId| state.icons()[id.0].id.clone();
     (
-        icon.icon.map(name),
+        icon.icon.map(declared).map(name),
         icon.decorations
             .into_iter()
             .map(|(id, _)| name(id))
@@ -957,7 +957,10 @@ fn banner_of_the_editor() {
     let banner = form(&state, FORM).banner().expect("banner");
     let icon = banner.icon.expect("icon");
     let name = |id: crate::IconId| state.icons()[id.0].id.clone();
-    assert_eq!(icon.icon.map(name).as_deref(), Some("reference"));
+    assert_eq!(
+        icon.icon.map(declared).map(name).as_deref(),
+        Some("reference")
+    );
     let decorations: Vec<String> = icon
         .decorations
         .into_iter()

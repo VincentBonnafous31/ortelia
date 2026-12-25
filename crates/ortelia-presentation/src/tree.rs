@@ -21,9 +21,9 @@ use ortelia_model::document::Document;
 use ortelia_model::metamodel::{ClassId, Model, RefId};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::Severity;
-use ortelia_service::app::AppContext;
 
 use crate::broker::Event;
+use crate::images::Images;
 use crate::labels::LabelLookup;
 use crate::object_at_path;
 use crate::object_icon::{ObjectIcon, ObjectIcons};
@@ -580,7 +580,7 @@ impl TreeView {
             store: document.store(),
             validation: None,
             modified: &[],
-            context: None,
+            images: None,
         }
     }
 
@@ -684,8 +684,9 @@ pub struct TreeRef<'a> {
     validation: Option<&'a ValidationState>,
     /// The objects that hold the branch of a modified source: their labels start with `* `.
     modified: &'a [ObjectId],
-    /// The application, for the names of the files of the models imported; `None`: no name.
-    context: Option<&'a AppContext>,
+    /// The images of the objects, and the application, for the names of the files of the models
+    /// imported; `None`: neither.
+    images: Option<Images<'a>>,
 }
 
 impl<'a> TreeRef<'a> {
@@ -706,11 +707,11 @@ impl<'a> TreeRef<'a> {
         }
     }
 
-    /// The same tree, whose labels of the models imported by `context` end with the name of
-    /// their file.
-    pub(crate) fn entry_names(self, context: &'a AppContext) -> TreeRef<'a> {
+    /// The same tree, with the images of the objects, and whose labels of the models imported end
+    /// with the name of their file.
+    pub(crate) fn images(self, images: Images<'a>) -> TreeRef<'a> {
         TreeRef {
-            context: Some(context),
+            images: Some(images),
             ..self
         }
     }
@@ -769,8 +770,7 @@ impl<'a> TreeRef<'a> {
             .set(self.tree.computed_labels.get() + 1);
         let label = with_entry_name(
             self.tree.labels.text(self.store, r.obj),
-            self.context
-                .and_then(|context| context.imported_entry_name(r.obj)),
+            (self.images).and_then(|images| images.context.imported_entry_name(r.obj)),
         );
         // Common to both languages, like the asterisk of the title: a few objects at most.
         if self.modified.contains(&r.obj) {
@@ -784,7 +784,7 @@ impl<'a> TreeRef<'a> {
     /// an icon nor a decoration, or past the last row.
     pub fn icon(&self, row: usize) -> Option<ObjectIcon> {
         let r = self.tree.rows.get(row)?;
-        self.tree.icons.icon(self.store, r.obj)
+        self.tree.icons.icon(self.store, r.obj, self.images)
     }
 
     /// The row `row` as the interface draws it, its label and icon computed now; `None` past

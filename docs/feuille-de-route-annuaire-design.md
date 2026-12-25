@@ -12,7 +12,7 @@ Le but est de refaire l'application 1 (annuaire des personnes) en mode design : 
 | 18 | Le format de `app.json` décrit par un modèle | — |
 | 19 | Éditeur de la configuration et aperçu | — |
 | 20 | Libellés | — |
-| à placer | Icônes | — |
+| Icônes | Icônes : sélecteur, bibliothèque, tables | — |
 | 21 | Présentations par classe | — |
 | 22 | Disposition à la souris | — |
 | 23 | Actions, menus et jalon | — |
@@ -169,10 +169,13 @@ En quatre changements (découpage du 2026-12-23) :
 
 **Fini quand** : les libellés de l'annuaire se refont sans JSON, en partant de libellés générés.
 
-## Incrément à placer — Icônes
+## Incrément des icônes (entre les incréments 20 et 21)
 
-- **Table des icônes** : import d'un fichier SVG par la boîte de fichier (copie dans `icons/` de l'application, contrôle du SVG comme à l'ouverture, création de l'objet). L'icône est montrée dans sa ligne : l'icône d'un objet peut être lue dans un de ses attributs, et non plus seulement déclarée.
-- **Commandes intégrées** (importer) : une forme d'action pour les opérations codées, à trancher ; soit une action par opération, soit une action `Command` qui nomme une commande enregistrée par Ortelia, forme que les plugins reprendront.
+*2026-12-25 : vision du porteur du projet, puis découpage en trois changements OpenSpec. La table des icônes prévue d'abord est abandonnée : le sélecteur en tient lieu. Un éditeur de SVG intégré et la génération d'icônes par IA sont écartés pour l'instant ; une image s'ouvre dans un autre programme.*
+
+- `selecteur-icones` (terminé et archivé) : le bouton `…` d'un champ qui choisit une icône ouvre une grille des images du dossier `icons/`, avec leur nom et un filtre ; choisir une image non déclarée la déclare. « Importer un fichier… » copie un SVG dans ce dossier, « Modifier… » l'ouvre dans un autre programme, et l'image changée est relue au retour. Dans l'arbre et les listes, une icône est montrée par sa propre image. `app.json` au format 0.34 (sélecteurs polymorphes `TreeChooser` et `ImageChooser`, clé `image` d'une section `icon` : génériques, un annuaire peut montrer une image par personne).
+- `bibliotheque-icones` : icônes fournies avec Ortelia (Fluent, licence MIT), classées par thème, utilisables hors ligne ; couleur et fond choisis.
+- `icones-table` : icônes selon des conditions dans les colonnes d'une table.
 
 **Fini quand** : les icônes de l'annuaire se refont sans JSON.
 

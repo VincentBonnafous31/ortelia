@@ -14,6 +14,7 @@ use serde::Deserialize;
 use tracing::info;
 
 use super::{AppContext, SourceStatus, root_model_file};
+use crate::fs::real_path;
 
 /// The name of an application whose folder has none: the root of a disk.
 const UNNAMED: &str = "application";
@@ -192,8 +193,7 @@ fn folder_name(folder: &Path) -> String {
     } else {
         folder
     };
-    let resolved = fs::canonicalize(folder).unwrap_or_else(|_| folder.to_owned());
-    match resolved.file_name() {
+    match real_path(folder).file_name() {
         Some(name) => name.to_string_lossy().into_owned(),
         None => UNNAMED.to_owned(),
     }

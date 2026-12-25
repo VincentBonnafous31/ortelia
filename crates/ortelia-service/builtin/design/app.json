@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.33",
+  "formatVersion": "0.34",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -959,6 +959,9 @@
       { "_type_": "ElementLabel", "element": "IconSection", "texts": [
           { "lang": "fr", "text": "Icône d'objet" },
           { "lang": "en", "text": "Object icon" } ] },
+      { "_type_": "ElementLabel", "element": "IconSection.image", "texts": [
+          { "lang": "fr", "text": "Attribut de l'image" },
+          { "lang": "en", "text": "Image attribute" } ] },
       { "_type_": "ElementLabel", "element": "IconSection.default", "texts": [
           { "lang": "fr", "text": "Icône par défaut" },
           { "lang": "en", "text": "Default icon" } ] },
@@ -1022,10 +1025,13 @@
       { "_type_": "ElementLabel", "element": "Chooser.id", "texts": [
           { "lang": "fr", "text": "Identifiant" },
           { "lang": "en", "text": "Identifier" } ] },
-      { "_type_": "ElementLabel", "element": "Chooser.source", "texts": [
+      { "_type_": "ElementLabel", "element": "TreeChooser", "texts": [
+          { "lang": "fr", "text": "Sélecteur en arbre" },
+          { "lang": "en", "text": "Tree chooser" } ] },
+      { "_type_": "ElementLabel", "element": "TreeChooser.source", "texts": [
           { "lang": "fr", "text": "Source" },
           { "lang": "en", "text": "Source" } ] },
-      { "_type_": "ElementLabel", "element": "Chooser.origins", "texts": [
+      { "_type_": "ElementLabel", "element": "TreeChooser.origins", "texts": [
           { "lang": "fr", "text": "Origines" },
           { "lang": "en", "text": "Origins" } ] },
       { "_type_": "ElementLabel", "element": "Origin", "texts": [
@@ -1037,15 +1043,30 @@
       { "_type_": "ElementLabel", "element": "Origin.path", "texts": [
           { "lang": "fr", "text": "Chemin" },
           { "lang": "en", "text": "Path" } ] },
-      { "_type_": "ElementLabel", "element": "Chooser.result", "texts": [
+      { "_type_": "ElementLabel", "element": "TreeChooser.result", "texts": [
           { "lang": "fr", "text": "Réponse" },
           { "lang": "en", "text": "Answer" } ] },
-      { "_type_": "ElementLabel", "element": "Chooser.presentations", "texts": [
+      { "_type_": "ElementLabel", "element": "TreeChooser.presentations", "texts": [
           { "lang": "fr", "text": "Jeu de présentations" },
           { "lang": "en", "text": "Presentation set" } ] },
-      { "_type_": "ElementLabel", "element": "Chooser.selectable", "texts": [
+      { "_type_": "ElementLabel", "element": "TreeChooser.selectable", "texts": [
           { "lang": "fr", "text": "Classes choisissables" },
           { "lang": "en", "text": "Selectable classes" } ] },
+      { "_type_": "ElementLabel", "element": "ImageChooser", "texts": [
+          { "lang": "fr", "text": "Sélecteur d'images" },
+          { "lang": "en", "text": "Image chooser" } ] },
+      { "_type_": "ElementLabel", "element": "ImageChooser.target", "texts": [
+          { "lang": "fr", "text": "Liste" },
+          { "lang": "en", "text": "List" } ] },
+      { "_type_": "ElementLabel", "element": "ImageChooser.class", "texts": [
+          { "lang": "fr", "text": "Classe des images" },
+          { "lang": "en", "text": "Class of the images" } ] },
+      { "_type_": "ElementLabel", "element": "ImageChooser.file", "texts": [
+          { "lang": "fr", "text": "Attribut du fichier" },
+          { "lang": "en", "text": "File attribute" } ] },
+      { "_type_": "ElementLabel", "element": "ImageChooser.folder", "texts": [
+          { "lang": "fr", "text": "Dossier" },
+          { "lang": "en", "text": "Folder" } ] },
       { "_type_": "ElementLabel", "element": "Creator", "texts": [
           { "lang": "fr", "text": "Créateur" },
           { "lang": "en", "text": "Creator" } ] },
@@ -1322,6 +1343,9 @@
       { "_type_": "TextLabel", "key": "action-nouveau-selecteur", "texts": [
           { "lang": "fr", "text": "Nouveau sélecteur" },
           { "lang": "en", "text": "New chooser" } ] },
+      { "_type_": "TextLabel", "key": "action-nouveau-selecteur-images", "texts": [
+          { "lang": "fr", "text": "Nouveau sélecteur d'images" },
+          { "lang": "en", "text": "New image chooser" } ] },
       { "_type_": "TextLabel", "key": "action-nouveau-createur", "texts": [
           { "lang": "fr", "text": "Nouveau créateur" },
           { "lang": "en", "text": "New creator" } ] },
@@ -1561,7 +1585,9 @@
     { "_type_": "Create", "id": "nouveau-jeu", "label": "action-nouveau-jeu",
       "owner": "Application", "reference": "presentationSets" },
     { "_type_": "Create", "id": "nouveau-selecteur", "label": "action-nouveau-selecteur",
-      "owner": "Application", "reference": "choosers" },
+      "owner": "Application", "reference": "choosers", "class": "TreeChooser" },
+    { "_type_": "Create", "id": "nouveau-selecteur-images", "label": "action-nouveau-selecteur-images",
+      "owner": "Application", "reference": "choosers", "class": "ImageChooser" },
     { "_type_": "Create", "id": "nouveau-createur", "label": "action-nouveau-createur",
       "owner": "Application", "reference": "creators" },
     { "_type_": "Create", "id": "nouvelle-fenetre", "label": "action-nouvelle-fenetre",
@@ -1972,7 +1998,8 @@
     {
       "class": "Icon",
       "label": { "text": "libelle-config-icon" },
-      "icon": { "default": "icone" }
+      "features": [ { "path": "file", "chooser": "icone" } ],
+      "icon": { "image": "file", "default": "icone" }
     },
     {
       "class": "ModelSection",
@@ -2136,11 +2163,13 @@
     },
     {
       "class": "IconRule",
-      "label": { "text": "libelle-config-icon-rule" }
+      "label": { "text": "libelle-config-icon-rule" },
+      "features": [ { "path": "icon", "chooser": "icone" } ]
     },
     {
       "class": "Decoration",
-      "label": { "text": "libelle-config-decoration" }
+      "label": { "text": "libelle-config-decoration" },
+      "features": [ { "path": "icon", "chooser": "icone" } ]
     },
     {
       "class": "PropertyDescriptor",
@@ -2156,7 +2185,26 @@
       "class": "Chooser",
       "label": { "text": "libelle-config-chooser" },
       "icon": { "default": "selecteur" },
-      "tree": { "children": [] },
+      "tree": { "children": [] }
+    },
+    {
+      "class": "ImageChooser",
+      "features": [
+        { "path": "target", "chooser": "donnees-table" },
+        { "path": "file", "chooser": "attribut-direct" }
+      ],
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "id" },
+          { "_type_": "Field", "path": "target" },
+          { "_type_": "Field", "path": "class" },
+          { "_type_": "Field", "path": "file" },
+          { "_type_": "Field", "path": "folder" }
+        ]
+      }
+    },
+    {
+      "class": "TreeChooser",
       "form": {
         "elements": [
           { "_type_": "Field", "path": "id" },
@@ -2269,10 +2317,15 @@
     },
     {
       "class": "IconSection",
+      "features": [
+        { "path": "image", "chooser": "chemin-attribut" },
+        { "path": "default", "chooser": "icone" }
+      ],
       "icon": { "default": "icone" },
       "tree": { "children": [] },
       "form": {
         "elements": [
+          { "_type_": "Field", "path": "image" },
           { "_type_": "Field", "path": "default" },
           { "_type_": "Field", "path": "rules" },
           { "_type_": "Field", "path": "decorations" }
@@ -2390,12 +2443,12 @@
   ],
 
   "choosers": [
-    { "id": "chemin-attribut", "presentations": "choix-propriete", "origins": [
+    { "_type_": "TreeChooser", "id": "chemin-attribut", "presentations": "choix-propriete", "origins": [
         { "class": "Class" }, { "class": "Selectable", "path": "class" },
         { "class": "Presentation", "path": "class" }
       ],
       "selectable": [ { "class": "Attribute" } ], "result": "Path" },
-    { "id": "chemin-attribut-ou-reference", "presentations": "choix-propriete", "origins": [
+    { "_type_": "TreeChooser", "id": "chemin-attribut-ou-reference", "presentations": "choix-propriete", "origins": [
         { "class": "Class" }, { "class": "Selectable", "path": "class" },
         { "class": "Presentation", "path": "class" }
       ],
@@ -2405,7 +2458,7 @@
           "when": { "_type_": "Compare", "path": "containment", "op": "EQ", "value": "false" } }
       ],
       "result": "Path" },
-    { "id": "chemin-reference-simple", "presentations": "choix-propriete", "origins": [
+    { "_type_": "TreeChooser", "id": "chemin-reference-simple", "presentations": "choix-propriete", "origins": [
         { "class": "Class" }, { "class": "Selectable", "path": "class" },
         { "class": "Presentation", "path": "class" }
       ],
@@ -2417,12 +2470,12 @@
           ] } }
       ],
       "result": "Path" },
-    { "id": "attribut-direct", "presentations": "choix-propriete-directe", "origins": [
+    { "_type_": "TreeChooser", "id": "attribut-direct", "presentations": "choix-propriete-directe", "origins": [
         { "class": "Class" }, { "class": "Selectable", "path": "class" },
-        { "class": "Presentation", "path": "class" }
+        { "class": "Presentation", "path": "class" }, { "class": "ImageChooser", "path": "class" }
       ],
       "selectable": [ { "class": "Attribute" } ], "result": "Path" },
-    { "id": "reference-directe", "presentations": "choix-propriete-directe", "origins": [
+    { "_type_": "TreeChooser", "id": "reference-directe", "presentations": "choix-propriete-directe", "origins": [
         { "class": "Class" }, { "class": "Selectable", "path": "class" },
         { "class": "Presentation", "path": "class" }
       ],
@@ -2434,9 +2487,9 @@
           ] } }
       ],
       "result": "Path" },
-    { "id": "classe", "presentations": "choix-classe", "source": "/",
+    { "_type_": "TreeChooser", "id": "classe", "presentations": "choix-classe", "source": "/",
       "selectable": [ { "class": "Class" } ], "result": "Objects" },
-    { "id": "propriete-montree", "presentations": "choix-propriete-directe",
+    { "_type_": "TreeChooser", "id": "propriete-montree", "presentations": "choix-propriete-directe",
       "origins": [ { "class": "Presentation", "path": "class" } ],
       "selectable": [
         { "class": "Attribute" },
@@ -2444,20 +2497,20 @@
           "when": { "_type_": "Compare", "path": "containment", "op": "EQ", "value": "false" } }
       ],
       "result": "Path" },
-    { "id": "propriete", "presentations": "choix-propriete-directe",
+    { "_type_": "TreeChooser", "id": "propriete", "presentations": "choix-propriete-directe",
       "origins": [ { "class": "Presentation", "path": "class" } ],
       "selectable": [ { "class": "Attribute" }, { "class": "Reference" } ], "result": "Path" },
-    { "id": "chemin-enfant", "presentations": "choix-propriete",
+    { "_type_": "TreeChooser", "id": "chemin-enfant", "presentations": "choix-propriete",
       "origins": [ { "class": "Presentation", "path": "class" } ],
       "selectable": [ { "class": "Reference" } ], "result": "Path" },
-    { "id": "contenance", "presentations": "choix-propriete-directe",
+    { "_type_": "TreeChooser", "id": "contenance", "presentations": "choix-propriete-directe",
       "origins": [ { "class": "Create", "path": "owner" } ],
       "selectable": [
         { "class": "Reference",
           "when": { "_type_": "Not", "condition": { "_type_": "Compare", "path": "containment", "op": "EQ", "value": "false" } } }
       ],
       "result": "Path" },
-    { "id": "donnees-table", "presentations": "choix-branche",
+    { "_type_": "TreeChooser", "id": "donnees-table", "presentations": "choix-branche",
       "origins": [ { "class": "Application", "path": "model.root" } ],
       "selectable": [
         { "class": "Reference",
@@ -2468,7 +2521,7 @@
           ] } }
       ],
       "result": "DataPath" },
-    { "id": "donnees-arbre", "presentations": "choix-branche",
+    { "_type_": "TreeChooser", "id": "donnees-arbre", "presentations": "choix-branche",
       "origins": [ { "class": "Application", "path": "model.root" } ],
       "selectable": [
         { "class": "Class" },
@@ -2482,14 +2535,16 @@
           ] } }
       ],
       "result": "DataPath" },
-    { "id": "branche", "presentations": "choix-branche",
+    { "_type_": "TreeChooser", "id": "branche", "presentations": "choix-branche",
       "origins": [ { "class": "Application", "path": "model.root" } ],
       "selectable": [
         { "class": "Class" },
         { "class": "Reference",
           "when": { "_type_": "Not", "condition": { "_type_": "Compare", "path": "containment", "op": "EQ", "value": "false" } } }
       ],
-      "result": "DataPath" }
+      "result": "DataPath" },
+    { "_type_": "ImageChooser", "id": "icone", "target": "/application/icons", "class": "Icon",
+      "file": "file", "folder": "icons" }
   ],
 
   "creators": [
@@ -2588,6 +2643,7 @@
                       { "_type_": "Item", "action": "nouvelle-presentation-du-jeu" },
                       { "_type_": "Item", "action": "nouveau-jeu" },
                       { "_type_": "Item", "action": "nouveau-selecteur" },
+                      { "_type_": "Item", "action": "nouveau-selecteur-images" },
                       { "_type_": "Item", "action": "nouveau-createur" },
                       { "_type_": "Item", "action": "nouvelle-fenetre" },
                       { "_type_": "Item", "action": "nouvelle-section-libelle" },

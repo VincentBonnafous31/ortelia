@@ -22,7 +22,7 @@ const WORKSPACE: &str = r#"{
 }"#;
 
 const APP: &str = r#"{
-  "formatVersion": "0.33", "id": "ws", "name": "WS", "labels": { "languages": [{ "code": "fr" }] },
+  "formatVersion": "0.34", "id": "ws", "name": "WS", "labels": { "languages": [{ "code": "fr" }] },
   "model": { "file": "ws.model.json", "root": "Workspace" },
   "sources": [
     { "_type_": "File", "id": "modele", "format": "json", "file": "edite.model.json",
@@ -116,6 +116,9 @@ fn metamodel_imported() {
         Some("ortelia:metamodel")
     );
     assert_eq!(context.imported_entry_name(edited(&context)), None);
+    // Its paths start from no folder, unlike those of the edited model.
+    assert_eq!(context.folder_of(package), None);
+    assert_eq!(context.folder_of(edited(&context)), Some(dir.path()));
 }
 
 /// Scenarios "Imports de proche en proche" and "Fichier importé deux fois".

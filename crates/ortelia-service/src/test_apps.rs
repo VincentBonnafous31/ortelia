@@ -19,6 +19,13 @@ pub fn examples() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
 }
 
+/// An SVG file: a square of the color `color`, so that two colors are two images.
+pub fn svg(color: &str) -> String {
+    format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="{color}" d="M0 0h16v16H0z"/></svg>"#
+    )
+}
+
 /// The metamodel of Ortelia in the repository, a model file that a test may open as data.
 pub fn metamodel_file() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../ortelia-model/builtin/metamodel.model.json")

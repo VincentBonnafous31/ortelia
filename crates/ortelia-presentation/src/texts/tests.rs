@@ -100,6 +100,18 @@ impl Message<'static> {
             Message::ChooserCancel,
             Message::ChooserOpen,
             Message::CreatorCreate,
+            Message::ImageImport,
+            Message::ImageEdit,
+            Message::ImageNone,
+            Message::SvgFiles,
+            Message::ImageImportFailed {
+                file: "photo.svg",
+                error: "illisible",
+            },
+            Message::ImageOpenFailed {
+                file: "photo.svg",
+                error: "illisible",
+            },
             Message::SyncLabelsAction,
             Message::SyncLabels,
             Message::SyncApply,

@@ -1,7 +1,7 @@
 //! Tests of the reading of the icons when an application opens (specification `icons`,
 //! requirement « Fichiers d'icônes lus à l'ouverture »), on copies of the directory.
 
-use crate::icons::IconErrorKind;
+use crate::images::ImageError;
 
 use super::*;
 
@@ -39,7 +39,7 @@ fn missing_file() {
     assert_eq!(error.id, "personne");
     assert!(matches!(
         error.kind,
-        IconErrorKind::Io {
+        ImageError::Io {
             kind: ErrorKind::NotFound,
             ..
         }
@@ -62,7 +62,7 @@ fn unreadable_svg() {
     };
     let ids: Vec<&str> = errors.iter().map(|e| e.id.as_str()).collect();
     assert_eq!(ids, ["annuaire", "personne"]);
-    assert!(matches!(errors[1].kind, IconErrorKind::InvalidSvg { .. }));
+    assert!(matches!(errors[1].kind, ImageError::InvalidSvg { .. }));
     // One line per icon, for the dialog and for the log.
     assert_eq!(error.user_messages().len(), 2);
     let lines = error.lines();

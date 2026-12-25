@@ -12,7 +12,7 @@ use crate::icon::{IconDef, IconSectionDef};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.33";
+pub const APP_FORMAT_VERSION: &str = "0.34";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -68,9 +68,9 @@ pub struct AppFile {
     /// a section it does not declare is taken from its parent, then from the default set.
     #[serde(default)]
     pub presentation_sets: Vec<PresentationSetDef>,
-    /// The choosers: choice dialogs that show a tree of the objects and give back a dotted path
-    /// or an object. A description of property (`features`) cites one by its identifier, and
-    /// its field then has a button that opens it.
+    /// The choosers: choice dialogs that show a tree of the objects, or the images of a folder. A
+    /// description of property (`features`) cites one by its identifier, and its field then has a
+    /// button that opens it.
     #[serde(default)]
     pub choosers: Vec<ChooserDef>,
     /// The creators: dialogs that create an object. A description of property (`features`) cites
@@ -95,12 +95,33 @@ pub struct LabelsDef {
     pub items: Vec<LabelItem>,
 }
 
-/// A chooser: a choice dialog, opened by the button of a field whose property cites it.
+/// A chooser, chosen by `_type_`: a choice dialog, opened by the button of a field whose property
+/// cites it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(tag = "_type_", deny_unknown_fields)]
+pub enum ChooserDef {
+    /// Shows a tree of the objects, and gives back a path or an object.
+    TreeChooser(TreeChooserDef),
+    /// Shows the images of a folder, and gives back the object that designates one, or its file.
+    ImageChooser(ImageChooserDef),
+}
+
+impl ChooserDef {
+    pub fn id(&self) -> &str {
+        match self {
+            ChooserDef::TreeChooser(chooser) => &chooser.id,
+            ChooserDef::ImageChooser(chooser) => &chooser.id,
+        }
+    }
+}
+
+/// A choice dialog that shows a tree of the objects.
 // A key `multiple` (false by default) may come later, for a choice of several objects.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub struct ChooserDef {
+pub struct TreeChooserDef {
     /// Its identifier, distinct from those of the other choosers: a description cites it.
     pub id: String,
     /// The name of the set of presentations of its tree (children, labels, icons); without it,
@@ -123,6 +144,30 @@ pub struct ChooserDef {
     /// object chosen, joined by points (for an attribute of type text); `DataPath`, the same
     /// each after a `/`; `Objects`, the object chosen (for a single non-containment reference).
     pub result: ChooserResult,
+}
+
+/// A choice dialog that shows the images of a folder: a reference gets the object that designates
+/// the image chosen, created at the end of a list if there is none; an attribute of type text
+/// gets the path of the file. The paths are relative to the folder of the file of the source that
+/// holds the list.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ImageChooserDef {
+    /// Its identifier, distinct from those of the other choosers: a description cites it.
+    pub id: String,
+    /// The list of the objects that designate the images: `/r1/…/rn`, single containment
+    /// references from the root, then a containment list.
+    pub target: String,
+    /// The name of the class of these objects: that of the objects of the list or a subclass,
+    /// concrete, with an identifier.
+    pub class: String,
+    /// The attribute of this class that holds the path of the file: of type text, and not the
+    /// identifier.
+    pub file: String,
+    /// The folder of the images, `icons` or `images/icons`: its SVG files are shown, and the
+    /// files imported are copied there.
+    pub folder: String,
 }
 
 /// A creator: a dialog that creates an object at the end of a list, opened by the button `+` of a
@@ -1173,6 +1218,12 @@ pub enum DeclarationKind {
     View,
 }
 
+impl fmt::Display for DeclarationKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
 impl DeclarationKind {
     /// Its name: in the log, and the value that its translated messages select on.
     pub fn name(self) -> &'static str {
@@ -1348,30 +1399,59 @@ pub enum ConfigError {
         path: String,
         chooser: String,
     },
+    /// The key `file` of an image chooser names no attribute of type text of its class, or its
+    /// identifier.
+    ImageAttribute {
+        chooser: String,
+        file: String,
+        class: String,
+    },
+    /// The folder of an image chooser is not a relative path without `..`.
+    ImageFolder { chooser: String, folder: String },
     /// Two creators have the same identifier.
     DuplicateCreator { creator: String },
     /// A creator names a set of presentations that is not declared.
     UnknownCreatorSet { creator: String, set: String },
-    /// The target of a creator is not a path `/r1/…/rn` of single references, then a list.
-    InvalidCreatorTarget { creator: String, target: String },
-    /// A segment of the target of a creator names no reference of `class`.
-    UnknownCreatorSegment {
-        creator: String,
+    /// The target of a creator, or of an image chooser, is not a path `/r1/…/rn` of single
+    /// references, then a list.
+    InvalidListTarget {
+        kind: DeclarationKind,
+        name: String,
+        target: String,
+    },
+    /// A segment of such a target names no reference of `class`.
+    UnknownListSegment {
+        kind: DeclarationKind,
+        name: String,
         segment: String,
         class: String,
     },
-    /// The class of a creator is not in the model.
-    UnknownCreatorClass { creator: String, class: String },
-    /// The list of a creator does not accept the objects of its class.
-    CreatorClassNotInList {
-        creator: String,
+    /// The class of a creator, or of an image chooser, is not in the model.
+    UnknownListClass {
+        kind: DeclarationKind,
+        name: String,
+        class: String,
+    },
+    /// The list of a creator, or of an image chooser, does not accept the objects of its class.
+    ClassNotInList {
+        kind: DeclarationKind,
+        name: String,
         class: String,
         target: String,
     },
-    /// The class of a creator is abstract.
-    AbstractCreatorClass { creator: String, class: String },
-    /// The class of a creator has no identifier: nothing could designate the object created.
-    CreatorClassWithoutIdentifier { creator: String, class: String },
+    /// The class of a creator, or of an image chooser, is abstract.
+    AbstractListClass {
+        kind: DeclarationKind,
+        name: String,
+        class: String,
+    },
+    /// The class of a creator, or of an image chooser, has no identifier: nothing could designate
+    /// the object created.
+    ListClassWithoutIdentifier {
+        kind: DeclarationKind,
+        name: String,
+        class: String,
+    },
     /// The dialog has no field for a content shown in rows: `content` is `Class.reference`.
     CreatorRowContent { creator: String, content: String },
     /// A description of property cites a creator that is not declared.
@@ -1478,8 +1558,10 @@ pub enum ConfigError {
         location: String,
         icon: String,
     },
-    /// The section `icon` of a presentation has no default, no rule and no decoration.
+    /// The section `icon` of a presentation has no image, no default, no rule and no decoration.
     EmptyIconSection { class: String },
+    /// The key `image` of a section `icon` leads to no attribute of type text.
+    IconImage { class: String, path: String },
     /// A link of the path of a child of the tree of a presentation names no reference of the
     /// class reached (`owner`).
     UnknownTreeChild {
@@ -1964,6 +2046,20 @@ impl fmt::Display for ConfigError {
                 class,
                 error,
             } => write!(f, "chooser `{chooser}`, class `{class}`: {error}"),
+            ConfigError::ImageAttribute {
+                chooser,
+                file,
+                class,
+            } => write!(
+                f,
+                "chooser `{chooser}`: `{file}` is not an attribute of type text of `{class}`, \
+                 other than its identifier"
+            ),
+            ConfigError::ImageFolder { chooser, folder } => write!(
+                f,
+                "chooser `{chooser}`: the folder `{folder}` is not a relative path without `..`, \
+                 whose parts are joined by `/`"
+            ),
             ConfigError::DuplicateCreator { creator } => {
                 write!(f, "two creators have the identifier `{creator}`")
             }
@@ -1971,41 +2067,43 @@ impl fmt::Display for ConfigError {
                 f,
                 "creator `{creator}`: `{set}` is not a declared set of presentations"
             ),
-            ConfigError::InvalidCreatorTarget { creator, target } => write!(
+            ConfigError::InvalidListTarget { kind, name, target } => write!(
                 f,
-                "creator `{creator}`: the target `{target}` is not a path `/r1/…/rn` whose last \
+                "{kind} `{name}`: the target `{target}` is not a path `/r1/…/rn` whose last \
                  reference alone is a list"
             ),
-            ConfigError::UnknownCreatorSegment {
-                creator,
+            ConfigError::UnknownListSegment {
+                kind,
+                name,
                 segment,
                 class,
             } => write!(
                 f,
-                "creator `{creator}`: the target names `{segment}`, which is not a reference of \
+                "{kind} `{name}`: the target names `{segment}`, which is not a reference of \
                  `{class}`"
             ),
-            ConfigError::UnknownCreatorClass { creator, class } => {
-                write!(f, "creator `{creator}`: no class `{class}` in the model")
+            ConfigError::UnknownListClass { kind, name, class } => {
+                write!(f, "{kind} `{name}`: no class `{class}` in the model")
             }
-            ConfigError::CreatorClassNotInList {
-                creator,
+            ConfigError::ClassNotInList {
+                kind,
+                name,
                 class,
                 target,
             } => write!(
                 f,
-                "creator `{creator}`: the list `{target}` does not accept the class `{class}`"
+                "{kind} `{name}`: the list `{target}` does not accept the class `{class}`"
             ),
-            ConfigError::AbstractCreatorClass { creator, class } => {
-                write!(f, "creator `{creator}`: the class `{class}` is abstract")
+            ConfigError::AbstractListClass { kind, name, class } => {
+                write!(f, "{kind} `{name}`: the class `{class}` is abstract")
             }
             ConfigError::CreatorRowContent { creator, content } => write!(
                 f,
                 "creator `{creator}`: the form of its class shows the content `{content}` in rows or in a table; the dialog shows a content in columns only"
             ),
-            ConfigError::CreatorClassWithoutIdentifier { creator, class } => write!(
+            ConfigError::ListClassWithoutIdentifier { kind, name, class } => write!(
                 f,
-                "creator `{creator}`: the class `{class}` has no identifier, nothing could \
+                "{kind} `{name}`: the class `{class}` has no identifier, nothing could \
                  designate its objects"
             ),
             ConfigError::UnknownFeatureCreator {
@@ -2165,8 +2263,13 @@ impl fmt::Display for ConfigError {
             ),
             ConfigError::EmptyIconSection { class } => write!(
                 f,
-                "presentation of `{class}`: the section `icon` has no default, no rule and no \
-                 decoration"
+                "presentation of `{class}`: the section `icon` has no image, no default, no rule and \
+                 no decoration"
+            ),
+            ConfigError::IconImage { class, path } => write!(
+                f,
+                "presentation of `{class}`: `icon.image`: `{path}` does not lead to an \
+                 attribute of type text"
             ),
             ConfigError::UnknownTreeChild {
                 class,

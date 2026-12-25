@@ -1020,7 +1020,7 @@ Format : `app.json` 0.29.
 - **D252.** Une vue est reprise si son identifiant et son widget sont les mêmes ; un objet qu'elle ne montre plus quitte sa sélection.
 - **D253.** Les données ne dépendent que des fichiers de modèle ; la sortie du mode design revient aux deux fichiers. À la fermeture, l'état de session est ramené aux déclarations du fichier.
 - **D254.** Trois raisons d'un aperçu figé : modèles en erreur, configuration en erreur, sources à enregistrer d'abord.
-- **D255.** Fichiers d'icônes vérifiés avec la configuration, erreur sur le champ `file` ; un fichier lu n'est relu qu'après la relecture de `app.json`.
+- **D255.** Fichiers d'icônes vérifiés avec la configuration, erreur sur le champ `file` ; un fichier lu n'est relu qu'après la relecture de `app.json`, ou s'il a changé sur le disque (D310).
 - **D256.** L'interface reconstruit ses tuiles et ses icônes quand `AppState::generation` et `icons_generation` changent, et demande une fois la taille de `AppState::window_resize`.
 
 ## 42. Chemins de la configuration
@@ -1118,3 +1118,24 @@ Format : `app.json` 0.29.
 - **D299.** Un libellé sans texte dans une langue est une information, une par libellé, et le message d'une contrainte sans texte un avertissement : dans la fenêtre de design seulement, sans figer l'aperçu.
 - **D300.** Un nom cité entre accolades suit le renommage de sa propriété (`rename_in_template`, à côté de la lecture d'un gabarit), sauf si le gabarit sert aussi à une classe où ce nom désigne une autre propriété.
 - **D301.** Boîte `egui::Modal`, qu'Échap ferme et qu'un clic à côté laisse ouverte, comme celle de création.
+
+## 47. Icônes choisies par leur image
+
+*2026-12-25, changement `selecteur-icones` (incrément des icônes, premier de trois).*
+
+**Pourquoi.** Donner une icône à une classe demandait de copier un SVG à la main, de créer un objet « Icône », puis de le retrouver par son nom dans une liste où toutes les icônes avaient la même image.
+
+**Décisions**
+
+- **D302.** Un sélecteur a un genre, polymorphe par `_type_` : `TreeChooser` (celui d'avant) ou `ImageChooser` (`target`, une liste ; `class`, à identifiant ; `file`, son attribut du fichier ; `folder`). Vérifiés, ils sont rangés par genre, et un descripteur en cite un par `CitedChooser`. Format 0.34, sans migration.
+- **D303.** `folder` et la valeur de l'attribut du fichier partent du dossier du fichier de la source qui tient l'objet (`AppContext::folder_of`) : `app.json` pour une icône, `personnes.json` pour une photo. Une source sans emplacement n'a pas de dossier, et le bouton est grisé.
+- **D304.** La grille montre les objets de la liste, puis les SVG du dossier que rien ne désigne, triés par nom. Un fichier illisible garde sa case, avec la raison, et ne se choisit pas.
+- **D305.** Choisir un fichier que rien ne désigne ajoute l'objet qui le désigne, dans sa propre transaction (`Edit::append_draft`, comme D288), puis le choisit dans le champ. Son identifiant est le nom du fichier, un point devenant un tiret.
+- **D306.** Une référence reçoit l'objet, un attribut texte reçoit le chemin, par les intentions du champ.
+- **D307.** Importer copie tout de suite, après contrôle du SVG, sans jamais remplacer un fichier (`fs::create_with`) : exception voulue à « rien n'est écrit avant Enregistrer », car la grille montre un dossier. La copie seule ne change pas l'application, et Ortelia n'efface jamais une image. Un SVG dont une image est un autre fichier est refusé partout où une image est lue (`ImageError::LinkedFile`) : usvg et egui suivraient ce lien, même vers le réseau.
+- **D308.** L'image d'un objet peut se lire dans un de ses attributs : clé `image` de la section `icon`, avant les règles et l'icône par défaut. `ObjectIcon` porte une icône déclarée ou l'image d'un fichier (`IconImage`) : l'arbre, les listes, le bandeau et les boîtes n'ont pas d'autre changement.
+- **D309.** Un seul cache d'images par application (`ImageFiles`), rempli à la première image dessinée ; la vérification de la configuration s'en sert aussi. Il est derrière un `RefCell`, l'équivalent d'un membre `mutable` en C++. La lecture reste dans `ortelia-service` (module `images`).
+- **D310.** Les images changées sont relues quand une fenêtre d'Ortelia reprend le focus (`Intent::RefreshImages` : date et taille comparées), sans surveiller le dossier ; en mode design, la configuration est revérifiée et la fenêtre principale suit. Un fichier en échec est réessayé à chaque révision, et tous sont relus quand une source est rechargée. `ImageFiles` compte les changements : la validation et l'aperçu en tiennent compte comme d'une révision du document.
+- **D311.** « Modifier… » ouvre l'image dans un autre programme, sans l'attendre : la boîte « Ouvrir avec » sous Windows, où le programme par défaut d'un SVG est souvent un navigateur, le programme par défaut sous Linux (crate `open`). La présentation demande (`OpenRequest`), l'interface lance, derrière un trait (`FileOpener`) que les tests remplacent. Seul un fichier d'extension `svg` s'ouvre.
+- **D312.** État de la boîte dans la présentation (module `image_chooser`), grille dessinée dans un `egui::Modal`, seules les rangées visibles l'étant ; un clic à côté la ferme, car il n'y a pas de saisie à perdre.
+- **D313.** Dans l'application de design, le sélecteur `icone` est cité par chaque champ qui désigne une icône et par le fichier d'une icône ; une icône y est montrée par sa propre image. Un test nomme une référence vers `Icon` qui l'oublierait.

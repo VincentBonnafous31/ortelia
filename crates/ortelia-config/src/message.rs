@@ -5,8 +5,8 @@
 use ortelia_model::message::{ToUserMessage, UserMessage};
 
 use crate::app::{
-    APP_FORMAT_VERSION, ConfigError, ConfigWarning, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS,
-    MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE,
+    APP_FORMAT_VERSION, ConfigError, ConfigWarning, DeclarationKind, MAX_COLUMN_WIDTH,
+    MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE,
 };
 use crate::form::{ContentRefusal, TEXT_AREA_ROWS, ToolbarFault};
 use crate::pattern::PatternError;
@@ -219,49 +219,58 @@ impl ToUserMessage for ConfigError {
                 .text("class", class)
                 .text("path", path)
                 .text("chooser", chooser),
+            ConfigError::ImageAttribute {
+                chooser,
+                file,
+                class,
+            } => m("config-image-attribute")
+                .text("chooser", chooser)
+                .text("file", file)
+                .text("class", class),
+            ConfigError::ImageFolder { chooser, folder } => m("config-image-folder")
+                .text("chooser", chooser)
+                .text("folder", folder),
             ConfigError::DuplicateCreator { creator } => {
                 m("config-duplicate-creator").text("creator", creator)
             }
             ConfigError::UnknownCreatorSet { creator, set } => m("config-unknown-creator-set")
                 .text("creator", creator)
                 .text("set", set),
-            ConfigError::InvalidCreatorTarget { creator, target } => {
-                m("config-invalid-creator-target")
-                    .text("creator", creator)
+            ConfigError::InvalidListTarget { kind, name, target } => {
+                m("config-invalid-list-target")
+                    .message("declaration", list_declaration(*kind, name))
                     .text("target", target)
             }
-            ConfigError::UnknownCreatorSegment {
-                creator,
+            ConfigError::UnknownListSegment {
+                kind,
+                name,
                 segment,
                 class,
-            } => m("config-unknown-creator-segment")
-                .text("creator", creator)
+            } => m("config-unknown-list-segment")
+                .message("declaration", list_declaration(*kind, name))
                 .text("segment", segment)
                 .text("class", class),
-            ConfigError::UnknownCreatorClass { creator, class } => {
-                m("config-unknown-creator-class")
-                    .text("creator", creator)
-                    .text("class", class)
-            }
-            ConfigError::CreatorClassNotInList {
-                creator,
+            ConfigError::UnknownListClass { kind, name, class } => m("config-unknown-list-class")
+                .message("declaration", list_declaration(*kind, name))
+                .text("class", class),
+            ConfigError::ClassNotInList {
+                kind,
+                name,
                 class,
                 target,
-            } => m("config-creator-class-not-in-list")
-                .text("creator", creator)
+            } => m("config-class-not-in-list")
+                .message("declaration", list_declaration(*kind, name))
                 .text("class", class)
                 .text("target", target),
-            ConfigError::AbstractCreatorClass { creator, class } => {
-                m("config-abstract-creator-class")
-                    .text("creator", creator)
-                    .text("class", class)
-            }
+            ConfigError::AbstractListClass { kind, name, class } => m("config-abstract-list-class")
+                .message("declaration", list_declaration(*kind, name))
+                .text("class", class),
             ConfigError::CreatorRowContent { creator, content } => m("config-creator-row-content")
                 .text("creator", creator)
                 .text("content", content),
-            ConfigError::CreatorClassWithoutIdentifier { creator, class } => {
-                m("config-creator-class-without-identifier")
-                    .text("creator", creator)
+            ConfigError::ListClassWithoutIdentifier { kind, name, class } => {
+                m("config-list-class-without-identifier")
+                    .message("declaration", list_declaration(*kind, name))
                     .text("class", class)
             }
             ConfigError::UnknownFeatureCreator {
@@ -390,6 +399,9 @@ impl ToUserMessage for ConfigError {
             ConfigError::EmptyIconSection { class } => {
                 m("config-empty-icon-section").text("class", class)
             }
+            ConfigError::IconImage { class, path } => m("config-icon-image")
+                .text("class", class)
+                .text("path", path),
             ConfigError::UnknownTreeChild {
                 class,
                 path,
@@ -659,6 +671,13 @@ impl ToUserMessage for ConfigError {
     }
 }
 
+/// The chooser or the creator `name` whose list is wrong, nested in the message of its error.
+fn list_declaration(kind: DeclarationKind, name: &str) -> UserMessage {
+    UserMessage::new("config-list-declaration")
+        .text("kind", kind.name())
+        .text("name", name)
+}
+
 impl ToUserMessage for ConfigWarning {
     fn user_message(&self) -> UserMessage {
         match self {
@@ -908,6 +927,15 @@ pub fn samples() -> Vec<UserMessage> {
             path: s("superClass"),
             chooser: s("chemin-attribut"),
         },
+        ConfigError::ImageAttribute {
+            chooser: s("icone"),
+            file: s("fichier"),
+            class: s("Icon"),
+        },
+        ConfigError::ImageFolder {
+            chooser: s("icone"),
+            folder: s("../icons"),
+        },
         ConfigError::DuplicateCreator {
             creator: s("texte"),
         },
@@ -915,34 +943,40 @@ pub fn samples() -> Vec<UserMessage> {
             creator: s("texte"),
             set: s("creation"),
         },
-        ConfigError::InvalidCreatorTarget {
-            creator: s("texte"),
+        ConfigError::InvalidListTarget {
+            kind: crate::DeclarationKind::Creator,
+            name: s("texte"),
             target: s("/annuaire"),
         },
-        ConfigError::UnknownCreatorSegment {
-            creator: s("texte"),
+        ConfigError::UnknownListSegment {
+            kind: crate::DeclarationKind::Creator,
+            name: s("texte"),
             segment: s("textes"),
             class: s("Annuaire"),
         },
-        ConfigError::UnknownCreatorClass {
-            creator: s("texte"),
-            class: s("Texte"),
+        ConfigError::UnknownListClass {
+            kind: crate::DeclarationKind::Chooser,
+            name: s("icone"),
+            class: s("Icone"),
         },
-        ConfigError::CreatorClassNotInList {
-            creator: s("texte"),
+        ConfigError::ClassNotInList {
+            kind: crate::DeclarationKind::Creator,
+            name: s("texte"),
             class: s("Annuaire"),
             target: s("/annuaire/personnes"),
         },
-        ConfigError::AbstractCreatorClass {
-            creator: s("texte"),
+        ConfigError::AbstractListClass {
+            kind: crate::DeclarationKind::Creator,
+            name: s("texte"),
             class: s("Label"),
         },
         ConfigError::CreatorRowContent {
             creator: s("texte"),
             content: s("TextLabel.texts"),
         },
-        ConfigError::CreatorClassWithoutIdentifier {
-            creator: s("texte"),
+        ConfigError::ListClassWithoutIdentifier {
+            kind: crate::DeclarationKind::Creator,
+            name: s("texte"),
             class: s("Texte"),
         },
         ConfigError::UnknownFeatureCreator {
@@ -1058,6 +1092,10 @@ pub fn samples() -> Vec<UserMessage> {
         },
         ConfigError::EmptyIconSection {
             class: class.clone(),
+        },
+        ConfigError::IconImage {
+            class: class.clone(),
+            path: s("photo"),
         },
         ConfigError::UnknownTreeChild {
             class: s("Racine"),

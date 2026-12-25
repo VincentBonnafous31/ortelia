@@ -43,7 +43,8 @@ use ortelia_service::app::{
 use ortelia_service::builtin::{DESIGN_APP_SOURCE, DESIGN_MODEL_SOURCE};
 use ortelia_service::icons::LoadedIcon;
 
-use crate::configuration::{ConfigurationState, source_times};
+use crate::configuration::{self, ConfigurationState, source_times};
+use crate::images::ImageFiles;
 use crate::labels::LabelLookup;
 use crate::language::{self, Initial};
 use crate::layout::{ViewContent, WindowLayout};
@@ -120,8 +121,12 @@ pub(crate) struct Preview {
     locations: Option<(Arc<AppFile>, Vec<SourceLocation>)>,
     /// The revision of the data after the last conversion: another one means that they changed.
     data_revision: u64,
-    /// The revision of the editor last followed, or that could not be.
+    /// The validation of the editor last followed, or that could not be: its number, which changes
+    /// with the document and with the files of the images.
     tried: Option<u64>,
+    /// The changes of the images of the editor that `saved_configuration` has (see
+    /// [`ImageFiles::changes`]).
+    image_changes: u64,
     /// Out of the design mode, sources to save prevent from going back to the files: not tried
     /// again until the data change or are written.
     held: bool,
@@ -169,6 +174,19 @@ impl Preview {
     fn advance(&mut self) {
         self.reference = None;
         self.lost = 0;
+    }
+
+    /// The configuration of the file has the images that its files have now, read again by the
+    /// application of design `editor`.
+    fn sync_images(&mut self, editor: &OpenedApp) {
+        let changes = editor.images.changes();
+        if self.image_changes == changes {
+            return;
+        }
+        self.image_changes = changes;
+        if let ConfigurationState::Valid(saved) = &mut self.saved_configuration {
+            configuration::update_icons(saved, &editor.context, &editor.images);
+        }
     }
 
     /// The sources that held the preview back changed, or were written: it may be followed.
@@ -400,6 +418,7 @@ impl OpenedApp {
             wanted: self.wanted,
             language: self.language,
             icons: self.icons,
+            images: self.images,
             layout: self.layout,
             declared: self.declared,
         };
@@ -413,6 +432,8 @@ struct Former {
     /// The current language.
     language: String,
     icons: Arc<[LoadedIcon]>,
+    /// Kept: the interface has registered their images.
+    images: ImageFiles,
     layout: WindowLayout,
     declared: SessionFile,
 }
@@ -448,6 +469,7 @@ impl AppState {
         let model_times = source_times(&editor.context, DESIGN_MODEL_SOURCE);
         let saved_configuration = editor.validation.configuration().clone();
         let configuration_times = source_times(&editor.context, DESIGN_APP_SOURCE);
+        let image_changes = editor.images.changes();
         let followed = app.context.configuration().file;
         // Read again: it may have changed since the opening, or not have opened at all.
         let app_file = app.context.app_file();
@@ -466,6 +488,7 @@ impl AppState {
                     saved_configuration,
                     model_times,
                     configuration_times,
+                    image_changes,
                     held: false,
                     ..*preview
                 }
@@ -492,6 +515,7 @@ impl AppState {
                 locations,
                 data_revision: app.context.document().revision(),
                 tried: None,
+                image_changes,
                 held: false,
                 lost: 0,
                 trial: None,
@@ -522,6 +546,20 @@ impl AppState {
             }
             preview.model_times = times;
             preview.sync_configuration(&app.context, editor);
+            preview.sync_images(editor);
+        }
+    }
+
+    /// Looks again at the files of the images already read, in both windows: those that another
+    /// program changed are drawn anew ([`crate::Intent::RefreshImages`]).
+    pub(crate) fn refresh_images(&mut self) {
+        if let Some(app) = &mut self.app {
+            app.refresh_images();
+        }
+        if let Some(session) = &mut self.design {
+            session.state.refresh_images();
+            // The check of the configuration, which the preview follows.
+            session.state.refresh_validation();
         }
     }
 
@@ -601,15 +639,15 @@ impl AppState {
         }
     }
 
-    /// In design mode: follows the models and the configuration of the editor, once per revision
+    /// In design mode: follows the models and the configuration of the editor, once per validation
     /// of its document.
     fn follow_editor(&mut self) {
         let (Some(app), Some(editor), Some(preview)) = (&self.app, self.editor(), &self.preview)
         else {
             return;
         };
-        let revision = editor.context.document().revision();
-        if preview.tried == Some(revision) || self.preview_waits() {
+        let validation = editor.validation.validations;
+        if preview.tried == Some(validation) || self.preview_waits() {
             return;
         }
         let store = editor.context.document().store();
@@ -627,7 +665,7 @@ impl AppState {
         });
         let stale = followed.err();
         if let Some(preview) = &mut self.preview {
-            preview.tried = Some(revision);
+            preview.tried = Some(validation);
         }
         self.set_stale(stale.map(Arc::new));
     }
@@ -676,7 +714,7 @@ impl AppState {
             return;
         }
         let (model, configuration) = match self.editor() {
-            Some(editor) if preview.tried == Some(editor.context.document().revision()) => (
+            Some(editor) if preview.tried == Some(editor.validation.validations) => (
                 editor.validation.edited_model().ok(),
                 editor.validation.configuration(),
             ),
@@ -729,7 +767,7 @@ impl AppState {
                 let user = self.session();
                 if let Some(app) = self.app.take() {
                     let (context, former) = app.into_former();
-                    self.show_again(context, &former, user, &Some);
+                    self.show_again(context, former, user, &Some);
                     self.after_rebuild();
                 }
                 return Ok(());
@@ -748,7 +786,7 @@ impl AppState {
     fn show_again(
         &mut self,
         context: AppContext,
-        former: &Former,
+        former: Former,
         user: Option<SessionFile>,
         image: &dyn Fn(ObjectId) -> Option<ObjectId>,
     ) {
@@ -763,8 +801,9 @@ impl AppState {
         }
         let language = initial.language.clone();
         let mut app = OpenedApp::new(context, initial, &self.catalog);
+        app.images = former.images;
         // Even if the configuration does not have it: it may come back.
-        app.wanted = former.wanted.clone();
+        app.wanted = former.wanted;
         let settings = user.map(|user| {
             let window = user.window.clone();
             let settings = session::merge(user, &former.declared, &app.declared);
@@ -856,7 +895,7 @@ impl AppState {
         let between =
             (preview.reference.as_ref()).map(|reference| reference.objects.to_other(&objects));
         let image = |obj| between.as_ref().unwrap_or(&objects).get(obj);
-        self.show_again(context, &former, user, &image);
+        self.show_again(context, former, user, &image);
         if let Some(repair) = repair {
             if let Some(saved) = &repair.saved {
                 self.restore_views(saved);
@@ -954,13 +993,13 @@ impl AppState {
         if preview.follows_model() {
             return false;
         }
-        let revision = (self.editor()).map(|editor| editor.context.document().revision());
-        if revision.is_none() && !self.form_modified() {
+        let validation = (self.editor()).map(|editor| editor.validation.validations);
+        if validation.is_none() && !self.form_modified() {
             // Out of the design mode, sources to save that no model of the file fits: saved as
             // they are, rather than never.
             return false;
         }
-        let kind = if revision.is_none() || preview.tried != revision {
+        let kind = if validation.is_none() || preview.tried != validation {
             // The rebuild waits for the form: the data will follow another model after it.
             DialogKind::FormFirst
         } else if self.stale.is_some() && !self.follows_edited_model() {
@@ -985,7 +1024,7 @@ impl AppState {
         editor.is_model_modified()
             && (self.stale.is_none() || self.follows_edited_model())
             && !self.dialog_shown()
-            && preview.tried == Some(editor.context.document().revision())
+            && preview.tried == Some(editor.validation.validations)
             && (0..app.modified.len()).any(|index| app.context.is_source_rewritten(index))
     }
 

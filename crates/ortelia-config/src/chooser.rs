@@ -4,19 +4,24 @@
 //!
 //! The source is checked here when it is absolute; `.` (the object shown) and `..` (its
 //! container) are found when the dialog opens, as is the container that an origin names.
+//!
+//! A chooser of the other kind shows images (`image_chooser`): both are declared in the same
+//! list, and cited by the same key.
 
 use ortelia_model::condition::CheckedCondition;
 use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
 use ortelia_model::validation::Feature;
 
-use crate::app::{ChooserDef, ChooserResult, ConfigError};
+use crate::app::{ChooserDef, ChooserResult, ConfigError, TreeChooserDef};
 use crate::check::{PathError, follow_segments, path_segments};
 use crate::declared::Declared;
 use crate::icon::condition_errors;
+use crate::image_chooser::{CheckedImageChooser, ImageChooserId, check_image_chooser};
 use crate::location::Errors;
+use crate::object_list::designates;
 use crate::sets::{SetId, SetNames};
 
-/// A chooser: an index in [`CheckedApp::choosers`](crate::CheckedApp::choosers), wrapped like a
+/// A tree chooser: an index in [`CheckedApp::choosers`](crate::CheckedApp::choosers), wrapped like a
 /// [`SetId`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ChooserId(pub(crate) usize);
@@ -27,7 +32,45 @@ impl ChooserId {
     }
 }
 
-/// A chooser, checked.
+/// The chooser that a description cites, by its kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CitedChooser {
+    Tree(ChooserId),
+    Image(ImageChooserId),
+}
+
+/// The choosers of the application, once checked.
+// One list per kind, rather than a list of an enum: what works on a tree chooser cannot be given
+// the other kind, and the compiler checks it, as two classes would in Java.
+#[derive(Debug)]
+pub(crate) struct Choosers {
+    cited: Declared<CitedChooser>,
+    pub(crate) trees: Vec<CheckedChooser>,
+    pub(crate) images: Vec<CheckedImageChooser>,
+}
+
+impl Choosers {
+    /// The chooser that the key `chooser` cites by `id`: as [`Declared::cited`].
+    pub(crate) fn cited(
+        &self,
+        id: Option<&str>,
+        errors: &mut Errors<'_>,
+        model: &Model,
+        feature: Feature,
+        unknown: impl FnOnce(String) -> ConfigError,
+        mismatch: impl FnOnce(String) -> ConfigError,
+    ) -> Option<CitedChooser> {
+        let fits = |cited: &CitedChooser| match *cited {
+            CitedChooser::Tree(id) => fits(&self.trees[id.0], model, feature),
+            // The object that designates the image, or the path of the file.
+            CitedChooser::Image(id) => designates(model, feature, self.images[id.0].class),
+        };
+        let index = (self.cited).cited(id, "chooser", errors, fits, unknown, mismatch)?;
+        Some(self.cited.checked[index])
+    }
+}
+
+/// A tree chooser, checked.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckedChooser {
     pub id: String,
@@ -62,20 +105,25 @@ pub struct Origin {
     pub path: Vec<RefId>,
 }
 
-/// Checks the choosers: each identifier once, a declared set, a source, at least one selectable
-/// class, each a class of the model with a condition checked against it. Every error is
-/// reported; a chooser with an error is left out. `root`: the class of the root, if correct.
+/// Checks the choosers of both kinds: each identifier once. Every error is reported; a chooser
+/// with an error is left out. `root`: the class of the root, if correct.
 pub(crate) fn check_choosers(
     defs: &[ChooserDef],
     model: &Model,
     root: Option<ClassId>,
     sets: &SetNames,
     errors: &mut Errors<'_>,
-) -> Declared<CheckedChooser> {
-    let mut choosers = Declared::new();
+) -> Choosers {
+    let mut choosers = Choosers {
+        cited: Declared::new(),
+        trees: Vec::new(),
+        images: Vec::new(),
+    };
     for (index, def) in defs.iter().enumerate() {
-        let id = || def.id.clone();
-        let earlier = defs[..index].iter().filter(|d| d.id == def.id).count();
+        let id = || def.id().to_owned();
+        let earlier = (defs[..index].iter())
+            .filter(|d| d.id() == def.id())
+            .count();
         let errors = &mut errors.at(&format!("choosers[{index}]"));
         // Reported once, at the second declaration; the first one stands.
         if earlier == 1 {
@@ -84,80 +132,105 @@ pub(crate) fn check_choosers(
         if earlier > 0 {
             continue;
         }
-        let error_count = errors.len();
-        let set = sets.resolve(
-            def.presentations.as_deref(),
-            "presentations",
-            errors,
-            || ConfigError::UnknownChooserSet {
-                chooser: id(),
-                set: def.presentations.clone().unwrap_or_default(),
-            },
-        );
-        let source = match (&def.source, &def.origins[..]) {
-            (Some(source), []) => check_source(def, source, model, root, errors),
-            (None, [_, ..]) => check_origins(def, model, errors),
-            _ => {
-                errors.push_here(ConfigError::ChooserStart { chooser: id() });
-                None
+        let cited = match def {
+            ChooserDef::TreeChooser(def) => {
+                check_tree_chooser(def, model, root, sets, errors).map(|checked| {
+                    choosers.trees.push(checked);
+                    CitedChooser::Tree(ChooserId(choosers.trees.len() - 1))
+                })
+            }
+            ChooserDef::ImageChooser(def) => {
+                check_image_chooser(def, model, root, errors).map(|checked| {
+                    choosers.images.push(checked);
+                    CitedChooser::Image(ImageChooserId(choosers.images.len() - 1))
+                })
             }
         };
-        if def.selectable.is_empty() {
-            errors.push(
-                "selectable",
-                ConfigError::NoSelectableClass { chooser: id() },
-            );
-        }
-        let mut selectable = Vec::new();
-        for (position, entry) in def.selectable.iter().enumerate() {
-            let unknown = || ConfigError::UnknownSelectableClass {
-                chooser: id(),
-                class: entry.class.clone(),
-            };
-            let class = {
-                let errors = &mut errors.at(&format!("selectable[{position}]"));
-                crate::check::find_class(model, &entry.class, "class", errors, unknown)
-            };
-            let Some(class) = class else {
-                continue;
-            };
-            let when = entry.when.as_ref().and_then(|when| {
-                let location = format!("selectable[{position}].when");
-                let (condition, found) = condition_errors(model, class, when, &location);
-                for (place, key, error) in found {
-                    errors.at(&place).push(
-                        key,
-                        ConfigError::ChooserCondition {
-                            chooser: id(),
-                            class: entry.class.clone(),
-                            error: Box::new(error),
-                        },
-                    );
-                }
-                condition
-            });
-            selectable.push((class, when));
-        }
-        let checked = match source {
-            Some(source) if errors.len() == error_count => Some(CheckedChooser {
-                id: id(),
-                set,
-                source,
-                selectable,
-                result: def.result,
-            }),
-            _ => None,
-        };
-        choosers.add(id(), checked);
+        choosers.cited.add(id(), cited);
     }
     choosers
+}
+
+/// Checks a tree chooser: a declared set, a source, at least one selectable class, each a class
+/// of the model with a condition checked against it. `None` after an error, every one reported,
+/// or without root to check its source against.
+fn check_tree_chooser(
+    def: &TreeChooserDef,
+    model: &Model,
+    root: Option<ClassId>,
+    sets: &SetNames,
+    errors: &mut Errors<'_>,
+) -> Option<CheckedChooser> {
+    let id = || def.id.clone();
+    let error_count = errors.len();
+    let set = sets.resolve(
+        def.presentations.as_deref(),
+        "presentations",
+        errors,
+        || ConfigError::UnknownChooserSet {
+            chooser: id(),
+            set: def.presentations.clone().unwrap_or_default(),
+        },
+    );
+    let source = match (&def.source, &def.origins[..]) {
+        (Some(source), []) => check_source(def, source, model, root, errors),
+        (None, [_, ..]) => check_origins(def, model, errors),
+        _ => {
+            errors.push_here(ConfigError::ChooserStart { chooser: id() });
+            None
+        }
+    };
+    if def.selectable.is_empty() {
+        errors.push(
+            "selectable",
+            ConfigError::NoSelectableClass { chooser: id() },
+        );
+    }
+    let mut selectable = Vec::new();
+    for (position, entry) in def.selectable.iter().enumerate() {
+        let unknown = || ConfigError::UnknownSelectableClass {
+            chooser: id(),
+            class: entry.class.clone(),
+        };
+        let class = {
+            let errors = &mut errors.at(&format!("selectable[{position}]"));
+            crate::check::find_class(model, &entry.class, "class", errors, unknown)
+        };
+        let Some(class) = class else {
+            continue;
+        };
+        let when = entry.when.as_ref().and_then(|when| {
+            let location = format!("selectable[{position}].when");
+            let (condition, found) = condition_errors(model, class, when, &location);
+            for (place, key, error) in found {
+                errors.at(&place).push(
+                    key,
+                    ConfigError::ChooserCondition {
+                        chooser: id(),
+                        class: entry.class.clone(),
+                        error: Box::new(error),
+                    },
+                );
+            }
+            condition
+        });
+        selectable.push((class, when));
+    }
+    let source = source.filter(|_| errors.len() == error_count)?;
+    Some(CheckedChooser {
+        id: id(),
+        set,
+        source,
+        selectable,
+        result: def.result,
+    })
 }
 
 /// Checks the source of a chooser: `.`, `..`, `/`, or single containment references from the
 /// class of the root, as the data of a tree. `None` after an error, or without root to check an
 /// absolute source against.
 fn check_source(
-    def: &ChooserDef,
+    def: &TreeChooserDef,
     source: &str,
     model: &Model,
     root: Option<ClassId>,
@@ -216,7 +289,7 @@ fn check_source(
 /// Checks the origins of a chooser: each a class of the model, named once, and a path of single
 /// references from it. `None` after an error.
 fn check_origins(
-    def: &ChooserDef,
+    def: &TreeChooserDef,
     model: &Model,
     errors: &mut Errors<'_>,
 ) -> Option<ChooserSource> {
@@ -251,7 +324,7 @@ fn check_origins(
 /// The references of the path `path` of an origin of class `class`: single ones, contained or
 /// not. None without path.
 fn origin_path(
-    def: &ChooserDef,
+    def: &TreeChooserDef,
     path: Option<&str>,
     class: ClassId,
     model: &Model,
@@ -282,7 +355,7 @@ fn origin_path(
 /// `true` if `chooser` can describe the property `feature`: a path an attribute of type text,
 /// an `Objects` a single non-containment reference whose target class is that of each
 /// selectable class or one of its super classes.
-pub(crate) fn fits(chooser: &CheckedChooser, model: &Model, feature: Feature) -> bool {
+fn fits(chooser: &CheckedChooser, model: &Model, feature: Feature) -> bool {
     let reference = match feature {
         Feature::Attribute(attr) => {
             return chooser.result != ChooserResult::Objects
