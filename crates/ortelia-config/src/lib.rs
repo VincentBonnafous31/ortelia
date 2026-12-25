@@ -1,7 +1,7 @@
 //! Layer 1: the format of `app.json`, the definition of an application.
 //!
 //! Depends only on `ortelia-model`. Two steps, as for a model file:
-//! - [`AppFile::parse`] reads the file (format 0.32), and refuses a malformed one;
+//! - [`AppFile::parse`] reads the file (format 0.33), and refuses a malformed one;
 //! - [`AppFile::check`] checks it against its model (the languages, the class of the root, the
 //!   branch of each source, the presentations and their forms, the splits and views of the
 //!   window, the labels) before any data is read, and gives a [`CheckedApp`], resolved to model
@@ -48,8 +48,8 @@ pub use form::{
     CellDef, CheckedCell, CheckedContentField, CheckedContentWidget, CheckedElement, CheckedField,
     CheckedGrid, CheckedWidget, ContentColumnsDef, ContentRefusal, ContentTableDef,
     DEFAULT_TEXT_AREA_ROWS, DateFieldDef, Element, FieldDef, FieldWidget, FormDef, GridColumnDef,
-    GroupDef, NoOptions, SeparatorDef, TEXT_AREA_ROWS, TextAreaDef, TextDef, accepts, deduced_form,
-    default_grid, default_link_widget, default_widget,
+    GroupDef, NoOptions, SeparatorDef, TEXT_AREA_ROWS, TextAreaDef, TextDef, ToolbarFault, accepts,
+    deduced_form, default_grid, default_link_widget, default_widget,
 };
 pub use icon::{
     CheckedDecoration, CheckedIconSection, Corner, DecorationDef, IconDef, IconId, IconRuleDef,
@@ -57,6 +57,7 @@ pub use icon::{
 };
 pub use labels::Labels;
 pub use location::{Located, Location, Step};
+pub use template::rename_in_template;
 // The conditions are defined, checked and evaluated by the model; re-exported for `app.json`.
 pub use ortelia_model::condition::{
     AmongDef, CheckedCondition, CompareAttributesDef, CompareDef, CompareOp, ConditionDef,

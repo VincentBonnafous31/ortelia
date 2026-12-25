@@ -8,7 +8,7 @@ use crate::app::{
     APP_FORMAT_VERSION, ConfigError, ConfigWarning, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS,
     MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE,
 };
-use crate::form::{ContentRefusal, TEXT_AREA_ROWS};
+use crate::form::{ContentRefusal, TEXT_AREA_ROWS, ToolbarFault};
 use crate::pattern::PatternError;
 
 /// A number of the file (a size, a width, a number of lines) as a count, for the plural forms
@@ -463,6 +463,28 @@ impl ToUserMessage for ConfigError {
                     .text("location", location)
                     .text("path", path)
                     .text("widget", *widget)
+            }
+            ConfigError::ContentToolbar {
+                class,
+                location,
+                fault,
+            } => {
+                let message = match fault {
+                    ToolbarFault::UnknownAction { action } => {
+                        m("config-content-toolbar-unknown-action").text("action", action)
+                    }
+                    ToolbarFault::DuplicateAction { action } => {
+                        m("config-content-toolbar-duplicate-action").text("action", action)
+                    }
+                    ToolbarFault::WidgetAction { action } => {
+                        m("config-content-toolbar-widget-action").text("action", action)
+                    }
+                    ToolbarFault::EmptyMenu { label } => {
+                        m("config-content-toolbar-empty-menu").text("label", label)
+                    }
+                    ToolbarFault::LanguagesOutsideMenu => m("config-content-toolbar-languages"),
+                };
+                message.text("class", class).text("location", location)
             }
             ConfigError::ContentColumnsBy {
                 class,
@@ -1112,6 +1134,31 @@ pub fn samples() -> Vec<UserMessage> {
             reason: ContentRefusal::RowContent {
                 content: s("Personne.adresses"),
             },
+        },
+        ConfigError::ContentToolbar {
+            class: class.clone(),
+            location: location.clone(),
+            fault: ToolbarFault::UnknownAction { action: s("suppr") },
+        },
+        ConfigError::ContentToolbar {
+            class: class.clone(),
+            location: location.clone(),
+            fault: ToolbarFault::DuplicateAction { action: s("suppr") },
+        },
+        ConfigError::ContentToolbar {
+            class: class.clone(),
+            location: location.clone(),
+            fault: ToolbarFault::WidgetAction { action: s("suppr") },
+        },
+        ConfigError::ContentToolbar {
+            class: class.clone(),
+            location: location.clone(),
+            fault: ToolbarFault::EmptyMenu { label: s("plus") },
+        },
+        ConfigError::ContentToolbar {
+            class: class.clone(),
+            location: location.clone(),
+            fault: ToolbarFault::LanguagesOutsideMenu,
         },
         ConfigError::ContentColumnsBy {
             class: class.clone(),

@@ -4,9 +4,10 @@
 use std::fs;
 use std::path::Path;
 
+use ortelia_model::message::MessageArg;
 use ortelia_model::metamodel::RefId;
 use ortelia_model::store::{LinkRef, ObjectId, Position, Store};
-use ortelia_model::validation::Severity;
+use ortelia_model::validation::{ProblemKind, Severity};
 use ortelia_model::value::Value;
 use serde_json::{Value as Json, json};
 use tempfile::TempDir;
@@ -32,7 +33,7 @@ const NAME: &str = "Libellé";
 
 /// The window of design of a copy of the directory, its `app.json` changed by `edit` before; the
 /// node of the labels selected.
-fn editor_with(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
+pub(crate) fn editor_with(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
     let (dir, mut state) = both_windows(edit);
     let mut state = state.design.take().expect("design mode").state;
     state.prepare();
@@ -46,12 +47,13 @@ fn editor() -> (TempDir, AppState) {
 
 /// The directory of a copy in design mode, its `app.json` changed by `edit` before.
 fn both_windows(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
-    directory_with(|dir| {
-        let path = dir.join("app.json");
-        let mut json = read(&path);
-        edit(&mut json);
-        fs::write(&path, json.to_string()).expect("write");
-    })
+    directory_with(|dir| edit_json(&dir.join("app.json"), edit))
+}
+
+pub(crate) fn edit_json(path: &Path, edit: impl FnOnce(&mut Json)) {
+    let mut json = read(path);
+    edit(&mut json);
+    fs::write(path, json.to_string()).expect("write");
 }
 
 fn read(path: &Path) -> Json {
@@ -59,8 +61,25 @@ fn read(path: &Path) -> Json {
 }
 
 /// The configuration of the copy, as it is in its file.
-fn saved(dir: &TempDir) -> Json {
+pub(crate) fn saved(dir: &TempDir) -> Json {
     read(&dir.path().join("annuaire/app.json"))
+}
+
+/// The languages that the problems of the labels cite, all of them texts to translate.
+pub(crate) fn to_translate(state: &AppState) -> Vec<String> {
+    (problems(state).into_iter())
+        .map(|problem| {
+            assert_eq!(problem.severity, Severity::Info);
+            let ProblemKind::Configuration(message) = problem.kind else {
+                panic!("{problem:?}")
+            };
+            assert_eq!(message.id, "config-text-to-translate");
+            match &message.args[1].1 {
+                MessageArg::List(languages) => languages.join(","),
+                other => panic!("{other:?}"),
+            }
+        })
+        .collect()
 }
 
 /// The label of the element or of the key `name` in `json`.
@@ -138,7 +157,7 @@ fn names(state: &AppState) -> Vec<String> {
 }
 
 /// The row of the label `name`, among those shown.
-fn row_of(state: &AppState, name: &str) -> RowLine {
+pub(crate) fn row_of(state: &AppState, name: &str) -> RowLine {
     let (_, rows) = label_rows(state);
     (rows.into_iter())
         .find(|row| text(state, row, NAME).as_deref() == Some(name))
@@ -146,7 +165,7 @@ fn row_of(state: &AppState, name: &str) -> RowLine {
 }
 
 /// Types `value` in the cell of `row` in the column `header`, without leaving it.
-fn type_only(state: &mut AppState, row: &RowLine, header: &str, value: &str) {
+pub(crate) fn type_only(state: &mut AppState, row: &RowLine, header: &str, value: &str) {
     let intent = cell(state, row, header, |_, shown| match shown {
         Some(TableCell {
             form,
@@ -211,7 +230,7 @@ fn remove_language(state: &mut AppState, index: usize) {
     run(state, intent);
 }
 
-fn remove_label(state: &mut AppState, name: &str) {
+pub(crate) fn remove_label(state: &mut AppState, name: &str) {
     let row = row_of(state, name);
     let intent = form(state, FORM).remove_intent(&content(state, "items"), &row);
     run(state, intent);
@@ -432,7 +451,7 @@ fn empty_cell_left_empty() {
     let before = texts_by_language(&state);
     apply(&mut state);
     assert_eq!(texts_by_language(&state), before);
-    assert_eq!(problems(&state), []);
+    assert_eq!(to_translate(&state), ["en"]);
 }
 
 /// Scenario "Cellule vidée".
@@ -449,7 +468,7 @@ fn emptied_cell() {
     let first = row_of(&state, "Personne.prenom");
     type_only(&mut state, &first, "en", "");
     apply(&mut state);
-    assert_eq!(problems(&state), []);
+    assert_eq!(to_translate(&state), ["en", "en"]);
     assert_eq!(
         texts_by_language(&state),
         [("fr".to_owned(), french), ("en".to_owned(), english - 2)]
@@ -512,7 +531,7 @@ fn text_added() {
     type_label(&mut state, added, "fr", "Essai");
     apply(&mut state);
     let found: Vec<Severity> = problems(&state).iter().map(|p| p.severity).collect();
-    assert_eq!(found, [Severity::Warning]);
+    assert_eq!(found, [Severity::Info, Severity::Warning]);
     let row = row_of(&state, "essai");
     assert_eq!(text(&state, &row, "fr").as_deref(), Some("Essai"));
 }
@@ -539,7 +558,7 @@ fn label_of_an_element_added() {
     run(&mut state, intent);
     type_label(&mut state, added, "fr", "Personnes");
     apply(&mut state);
-    assert_eq!(problems(&state), []);
+    assert_eq!(to_translate(&state), ["en"]);
     let row = row_of(&state, "Annuaire.personnes");
     assert_eq!(text(&state, &row, "fr").as_deref(), Some("Personnes"));
 }
@@ -713,7 +732,7 @@ fn language_of_the_same_code() {
     apply(&mut state);
     assert_eq!(headers(&state), [NAME, "fr", "en", "es", "Classe"]);
     assert_eq!(texts_by_language(&state)[..2], before);
-    assert_eq!(problems(&state).len(), 0);
+    assert_eq!(to_translate(&state), ["es"; 21]);
 }
 
 /// Scenario "Retrait annulé".

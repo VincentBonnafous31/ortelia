@@ -238,6 +238,20 @@ pub enum Message<'a> {
     ChooserCancel,
     ChooserOpen,
     CreatorCreate,
+    /// The action `SyncLabels`, and its dialog: title, buttons, groups.
+    SyncLabelsAction,
+    SyncLabels,
+    SyncApply,
+    SyncUpToDate,
+    SyncMissing {
+        count: usize,
+    },
+    SyncStray {
+        count: usize,
+    },
+    SyncUnused {
+        count: usize,
+    },
     /// The names, for the accessibility, of the buttons of the calendar.
     Calendar,
     PreviousMonth,
@@ -310,6 +324,10 @@ pub enum Message<'a> {
     /// them: the label of the object that holds it and the label of the reference, as in a form;
     /// marked when the object is in a read-only source.
     DeleteReferrers,
+    /// The labels of elements deleted with them.
+    DeleteLabels {
+        count: usize,
+    },
     DeleteReferrer {
         label: &'a str,
         feature: &'a str,
@@ -403,6 +421,13 @@ impl Message<'_> {
             Message::ChooserCancel => "chooser-cancel",
             Message::ChooserOpen => "chooser-open",
             Message::CreatorCreate => "creator-create",
+            Message::SyncLabelsAction => "action-sync-labels",
+            Message::SyncLabels => "dialog-sync-labels",
+            Message::SyncApply => "sync-labels-apply",
+            Message::SyncUpToDate => "sync-labels-up-to-date",
+            Message::SyncMissing { .. } => "sync-labels-missing",
+            Message::SyncStray { .. } => "sync-labels-stray",
+            Message::SyncUnused { .. } => "sync-labels-unused",
             Message::Calendar => "calendar-open",
             Message::PreviousMonth => "calendar-previous-month",
             Message::NextMonth => "calendar-next-month",
@@ -434,6 +459,7 @@ impl Message<'_> {
             Message::DeleteMany { .. } => "delete-many",
             Message::DeleteManyWithContent { .. } => "delete-many-with-content",
             Message::DeleteReferrers => "delete-referrers",
+            Message::DeleteLabels { .. } => "delete-labels",
             Message::DeleteReferrer { .. } => "delete-referrer",
             Message::DeleteReferrerReadOnly { .. } => "delete-referrer-read-only",
             Message::DeleteClearButton => "button-delete-clear",
@@ -457,6 +483,10 @@ impl Message<'_> {
             | Message::ValidationErrors { count }
             | Message::ValidationWarnings { count }
             | Message::ValidationInfos { count }
+            | Message::SyncMissing { count }
+            | Message::SyncStray { count }
+            | Message::SyncUnused { count }
+            | Message::DeleteLabels { count }
             | Message::DeleteMany { count }
             | Message::DeleteManyWithContent { count } => {
                 args.set("count", count);
@@ -572,6 +602,10 @@ impl Message<'_> {
             | Message::ChooserCancel
             | Message::ChooserOpen
             | Message::CreatorCreate
+            | Message::SyncLabelsAction
+            | Message::SyncLabels
+            | Message::SyncApply
+            | Message::SyncUpToDate
             | Message::Calendar
             | Message::PreviousMonth
             | Message::NextMonth

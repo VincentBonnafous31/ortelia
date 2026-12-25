@@ -183,6 +183,30 @@ fn parse(text: &str) -> Result<Vec<Piece>, TemplateError> {
     Ok(pieces)
 }
 
+/// The template `text` where the name `old` between braces is `new`; `None` if it does not cite
+/// `old`, or cannot be read.
+pub fn rename_in_template(text: &str, old: &str, new: &str) -> Option<String> {
+    let mut pieces = parse(text).ok()?;
+    let mut found = false;
+    for piece in &mut pieces {
+        if let Piece::Attribute(name) = piece
+            && name == old
+        {
+            new.clone_into(name);
+            found = true;
+        }
+    }
+    // Written back as it was read: a brace of a text is doubled again.
+    found.then(|| {
+        (pieces.iter())
+            .map(|piece| match piece {
+                Piece::Text(text) => text.replace('{', "{{").replace('}', "}}"),
+                Piece::Attribute(name) => format!("{{{name}}}"),
+            })
+            .collect()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -231,6 +255,22 @@ mod tests {
         );
         assert_eq!(parse("a {{b}} c"), Ok(vec![text("a {b} c")]));
         assert_eq!(parse("{{}}"), Ok(vec![text("{}")]));
+    }
+
+    /// Scenarios « Gabarit de l'annuaire » and « Accolades doublées » (`configuration-editor`).
+    #[test]
+    fn name_renamed() {
+        let renamed = |text| rename_in_template(text, "prenom", "prenoms");
+        assert_eq!(
+            renamed("{prenom} {nom}").as_deref(),
+            Some("{prenoms} {nom}")
+        );
+        assert_eq!(
+            renamed("{{prenom}} {prenom}").as_deref(),
+            Some("{{prenom}} {prenoms}")
+        );
+        assert_eq!(renamed("{nom} prenom {{prenom}}"), None);
+        assert_eq!(renamed("{prenom"), None);
     }
 
     #[test]

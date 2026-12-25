@@ -540,12 +540,7 @@ impl AppState {
 
     /// `true` if a form of the main window has changes to apply.
     fn form_modified(&self) -> bool {
-        self.app.as_ref().is_some_and(|app| {
-            let store = app.context.document().store();
-            app.layout.views().into_iter().any(|view| {
-                matches!(&view.content, ViewContent::Form(form) if form.read(store).modified())
-            })
-        })
+        self.app.as_ref().is_some_and(OpenedApp::form_modified)
     }
 
     /// Makes the application follow what is edited, or, out of the design mode, the files, if

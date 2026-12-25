@@ -791,6 +791,41 @@
             "_type_",
             "id"
           ]
+        },
+        {
+          "description": "Asks, in the window of design, to bring the labels in line with the model edited: the\nlabels missing, and those in excess. Never applies elsewhere.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "SyncLabels"
+            },
+            "id": {
+              "description": "The identifier of the action, unique among the actions, cited by the menus.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The key of the label of the action (in `labels`). By default, the text of Ortelia:\n« Enregistrer » or « Quitter », in the current language.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "shortcut": {
+              "description": "The keyboard shortcut, as for the other actions. It acts wherever the focus is, and no\nother action may have it.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "id"
+          ]
         }
       ]
     },
@@ -1405,6 +1440,13 @@
               "description": "`true`: a text above the table filters its rows.",
               "type": "boolean",
               "default": false
+            },
+            "toolbar": {
+              "description": "The entries shown after the buttons of the table, as those of the toolbar of a table of\nthe window: actions of the window only, for the rows are not the selection of a view.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/MenuEntryDef"
+              }
             }
           },
           "additionalProperties": false,
@@ -1434,6 +1476,85 @@
             "_type_",
             "by",
             "value"
+          ]
+        }
+      ]
+    },
+    "MenuEntryDef": {
+      "description": "An entry of a menu, chosen by `_type_`: in the menu bar, the toolbar of a table, a context\nmenu.",
+      "oneOf": [
+        {
+          "description": "A menu: a submenu in a menu, a drop-down button in a toolbar.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Menu"
+            },
+            "label": {
+              "description": "The key of its label (in `labels`).",
+              "type": "string"
+            },
+            "entries": {
+              "description": "Its entries, from top to bottom: at least one.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/MenuEntryDef"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "label",
+            "entries"
+          ]
+        },
+        {
+          "description": "An action: its label and its shortcut are those of the action.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Item"
+            },
+            "action": {
+              "description": "The identifier of an action of `actions`.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "action"
+          ]
+        },
+        {
+          "description": "A line between the entries around it.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "MenuSeparator"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_"
+          ]
+        },
+        {
+          "description": "One entry per language of `languages`, the current one marked. Only in a menu.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Languages"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_"
           ]
         }
       ]
@@ -2227,85 +2348,6 @@
         }
       },
       "additionalProperties": false
-    },
-    "MenuEntryDef": {
-      "description": "An entry of a menu, chosen by `_type_`: in the menu bar, the toolbar of a table, a context\nmenu.",
-      "oneOf": [
-        {
-          "description": "A menu: a submenu in a menu, a drop-down button in a toolbar.",
-          "type": "object",
-          "properties": {
-            "_type_": {
-              "type": "string",
-              "const": "Menu"
-            },
-            "label": {
-              "description": "The key of its label (in `labels`).",
-              "type": "string"
-            },
-            "entries": {
-              "description": "Its entries, from top to bottom: at least one.",
-              "type": "array",
-              "items": {
-                "$ref": "#/definitions/MenuEntryDef"
-              }
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "_type_",
-            "label",
-            "entries"
-          ]
-        },
-        {
-          "description": "An action: its label and its shortcut are those of the action.",
-          "type": "object",
-          "properties": {
-            "_type_": {
-              "type": "string",
-              "const": "Item"
-            },
-            "action": {
-              "description": "The identifier of an action of `actions`.",
-              "type": "string"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "_type_",
-            "action"
-          ]
-        },
-        {
-          "description": "A line between the entries around it.",
-          "type": "object",
-          "properties": {
-            "_type_": {
-              "type": "string",
-              "const": "MenuSeparator"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "_type_"
-          ]
-        },
-        {
-          "description": "One entry per language of `languages`, the current one marked. Only in a menu.",
-          "type": "object",
-          "properties": {
-            "_type_": {
-              "type": "string",
-              "const": "Languages"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "_type_"
-          ]
-        }
-      ]
     },
     "Content": {
       "description": "The content of a window, or a child of a split, chosen by `_type_`.",

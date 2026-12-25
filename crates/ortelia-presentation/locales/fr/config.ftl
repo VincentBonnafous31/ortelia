@@ -114,6 +114,11 @@ config-content-not-a-list = présentation de `{ $class }` : { $location } : le c
 config-content-no-class = présentation de `{ $class }` : { $location } : le champ `{ $path }` ne peut pas avoir le widget `{ $widget }` : aucune classe concrète ne lui convient
 config-content-not-one-class = présentation de `{ $class }` : { $location } : le champ `{ $path }` ne peut pas avoir le widget `{ $widget }` : ses objets ne sont pas tous d'une même classe concrète
 config-content-of-a-row = présentation de `{ $class }` : { $location } : le champ `{ $path }` ne peut pas avoir le widget `{ $widget }` : le formulaire de ses lignes montre le contenu `{ $content }` autrement qu'en colonnes
+config-content-toolbar-unknown-action = présentation de `{ $class }` : { $location } : aucune action `{ $action }` dans `actions`
+config-content-toolbar-duplicate-action = présentation de `{ $class }` : { $location } : l'action `{ $action }` est citée deux fois dans la même liste
+config-content-toolbar-widget-action = présentation de `{ $class }` : { $location } : l'action `{ $action }` demande la sélection d'un widget ; ce bandeau n'accepte que des actions de la fenêtre
+config-content-toolbar-empty-menu = présentation de `{ $class }` : { $location } : le menu `{ $label }` n'a aucune entrée
+config-content-toolbar-languages = présentation de `{ $class }` : { $location } : une entrée `Languages` doit être placée dans un menu
 config-content-columns-by = présentation de `{ $class }` : { $location } : champ `{ $path }` : `by` : `{ $by }` n'est pas une référence simple non contenante
 config-content-columns-value = présentation de `{ $class }` : { $location } : champ `{ $path }` : `value` : `{ $value }` n'est pas un attribut
 config-widget-mismatch = présentation de `{ $class }` : { $location } : champ `{ $path }` : le widget `{ $widget }` ne peut pas montrer une valeur de type `{ $attr_type }`
@@ -159,6 +164,12 @@ config-unknown-element-label-of-class = labels : `{ $element }` ne nomme aucun a
 config-ambiguous-element-label = labels : `{ $name }` est ambigu : il convient à { $candidates }
 config-duplicate-element-label = labels : `{ $element }` a déjà un libellé : le premier est gardé
 config-unused-text = labels : rien ne cite le texte `{ $key }`
+config-text-to-translate =
+    { $count ->
+        [one] texte à traduire dans la langue { $languages }
+       *[other] textes à traduire dans les langues { $languages }
+    }
+config-constraint-message = aucun texte n'a la clé `{ $key }` : le message de la contrainte ne peut pas être montré
 config-channel-without-sender = canal `{ $channel }` reçu, mais aucun widget n'y envoie
 config-unused-channel = canal `{ $channel }` ni envoyé ni reçu
 config-unused-icon = icône `{ $icon }` citée par aucune présentation

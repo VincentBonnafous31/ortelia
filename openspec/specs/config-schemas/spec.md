@@ -227,3 +227,14 @@ Le schéma de `app.json` SHALL décrire la clé facultative `creators`, liste de
 #### Scenario: Créateur dans le schéma
 - **WHEN** on lit `schemas/app.schema.json`
 - **THEN** la définition d'un créateur a les clés obligatoires `id`, `label`, `target` et `class`, et la clé facultative `presentations`
+
+### Requirement: Synchronisation dans le schéma
+Le schéma de `app.json` SHALL décrire l'action `SyncLabels` et la clé `toolbar` du widget `ContentTable`, et le modèle `ortelia:app` SHALL les décrire de même.
+
+#### Scenario: Application de design conforme
+- **WHEN** on valide `ortelia:design/app.json`, dont la table des libellés déclare un bandeau, contre le schéma
+- **THEN** elle est conforme
+
+#### Scenario: Schéma et modèle d'accord
+- **WHEN** on compare le modèle `ortelia:app` au schéma
+- **THEN** ils ont les mêmes clés pour `SyncLabels` et `ContentTable`

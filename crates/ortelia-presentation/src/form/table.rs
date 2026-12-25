@@ -26,6 +26,7 @@ use super::{
 };
 use crate::Intent;
 use crate::fold::{FilterWords, fold, push_cell};
+use crate::menu::MenuNode;
 use crate::table::{absent_last, next_order, sort_arrow, value_order};
 use crate::validation::ValidationState;
 
@@ -1034,6 +1035,18 @@ impl<'a> FormRef<'a> {
             remove: (selected.filter(|row| row.removable)).map(|row| self.remove_intent(cell, row)),
             moves: ordered.then(|| [moves(true), moves(false)]),
         })
+    }
+
+    /// The entries of the toolbar of the table of `cell`, after its buttons: actions of the
+    /// window, greyed out when they do not apply.
+    pub fn table_toolbar<'c>(&self, cell: &'c ContentCell) -> Vec<MenuNode<'c>>
+    where
+        'a: 'c,
+    {
+        match (&cell.table, self.menus) {
+            (Some(head), Some(builder)) => builder.build_window(&head.toolbar),
+            _ => Vec::new(),
+        }
     }
 
     /// The row to show of the table of `cell`: the one just added or moved, or that of an object

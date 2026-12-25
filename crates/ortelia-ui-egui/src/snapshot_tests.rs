@@ -822,6 +822,19 @@ fn design_labels() {
     harness.snapshot("design_labels");
 }
 
+/// Scenario "Boîte de synchronisation conforme" (`ui-snapshots`): the three groups of gaps.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn design_sync_labels() {
+    let _lock = lock_app_tests();
+    let builder = snapshot_harness().with_size([1120.0, 640.0]);
+    let (_dir, mut harness) = crate::design_tests::label_sync_open(builder);
+    harness.snapshot("design_sync_labels");
+}
+
 /// Scenario "Capture comparée" (`ui-snapshots`): the main window of the directory whose preview
 /// is not up to date, `prenom` deleted in the window of design: the text in the status bar, and
 /// the dialog of its reasons. Drawn without the window of design, which would hide it here.

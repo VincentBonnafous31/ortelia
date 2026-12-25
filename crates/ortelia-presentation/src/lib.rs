@@ -19,6 +19,7 @@ pub mod fold;
 pub mod form;
 pub mod format;
 pub mod grid;
+mod label_sync;
 pub mod labels;
 mod language;
 pub mod layout;
@@ -48,6 +49,8 @@ use ortelia_service::app::{AppContext, OpenError, SaveError, SourceLocation, Sou
 use ortelia_service::builtin::DESIGN_MODEL_SOURCE;
 use ortelia_service::fs::same_file;
 
+use label_sync::Followed;
+
 pub use actions::ActionShortcut;
 pub use broker::{Event, EventKind};
 pub use form::{
@@ -59,6 +62,7 @@ pub use form::{
 };
 pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};
+pub use label_sync::{LabelGroup, LabelGroupRef, LabelSyncIntent, LabelSyncRef};
 pub use layout::{LayoutNode, SplitNode, ViewNode};
 pub use menu::{MenuNode, WindowShortcut};
 use sources::same_name;
@@ -153,6 +157,10 @@ pub struct UiTexts {
     pub chooser_open: String,
     /// The button of the creation dialog that creates.
     pub creator_create: String,
+    /// The dialog of the synchronization of the labels.
+    pub title_sync_labels: String,
+    pub sync_apply: String,
+    pub sync_up_to_date: String,
     pub title_unapplied_changes: String,
     pub text_unapplied_changes: String,
     pub title_content_changed: String,
@@ -240,6 +248,9 @@ impl UiTexts {
             chooser_cancel: text(Message::ChooserCancel),
             chooser_open: text(Message::ChooserOpen),
             creator_create: text(Message::CreatorCreate),
+            title_sync_labels: text(Message::SyncLabels),
+            sync_apply: text(Message::SyncApply),
+            sync_up_to_date: text(Message::SyncUpToDate),
             title_unapplied_changes: text(Message::UnappliedChanges),
             text_unapplied_changes: text(Message::UnappliedChangesText),
             title_content_changed: text(Message::ContentChanged),
@@ -375,6 +386,10 @@ pub enum Intent {
     },
     /// An intent of the creation dialog open, but for its fields, which emit intents of a form.
     Creator(CreatorIntent),
+    /// The action `SyncLabels`: opens the dialog of the synchronization of the labels.
+    SyncLabels,
+    /// An intent of this dialog.
+    LabelSync(LabelSyncIntent),
     /// The action `ToggleDesign`: enters the design mode, or leaves it.
     ToggleDesign,
     /// The close button of the window of design: leaves the design mode, after the dialog of
@@ -678,6 +693,8 @@ struct OpenedApp {
     creators: Vec<form::CreatorEntry>,
     /// The creation dialog open, if any: never with a choice dialog.
     creator: Option<creator::CreatorState>,
+    /// The dialog of the synchronization of the labels, if it is open: alone too.
+    label_sync: Option<label_sync::LabelSyncState>,
     /// Whether the action `ToggleDesign` applies: the root model has a file to edit, or this is
     /// the application of design, where it leaves the design mode.
     can_toggle_design: bool,
@@ -750,8 +767,17 @@ impl OpenedApp {
             chooser: None,
             creators,
             creator: None,
+            label_sync: None,
             can_toggle_design,
         }
+    }
+}
+
+impl OpenedApp {
+    /// `true` if a form has changes to apply.
+    fn form_modified(&self) -> bool {
+        let store = self.context.document().store();
+        self.layout.forms().any(|form| form.read(store).modified())
     }
 }
 
@@ -1199,13 +1225,15 @@ impl AppState {
         self.dialog.is_some()
             || self.waiting_form().is_some()
             || self.waiting.is_some()
-            || self.field_dialog_open()
+            || self.own_dialog_open()
     }
 
-    /// `true` while a dialog opened by a field is open, that of a choice or of a creation: the
-    /// rest of the window receives nothing.
-    fn field_dialog_open(&self) -> bool {
-        (self.app.as_ref()).is_some_and(|app| app.chooser.is_some() || app.creator.is_some())
+    /// `true` while a dialog with its own state is open, that of a choice, of a creation or of
+    /// the synchronization of the labels: the rest of the window receives nothing.
+    fn own_dialog_open(&self) -> bool {
+        (self.app.as_ref()).is_some_and(|app| {
+            app.chooser.is_some() || app.creator.is_some() || app.label_sync.is_some()
+        })
     }
 
     /// What the window shows.
@@ -1228,6 +1256,7 @@ impl AppState {
                     form.read(app.context.document().store())
                         .read_only(read_only)
                         .creators(&app.creators)
+                        .menus(self.node_builder(false))
                         .texts(&self.catalog, self.text_language)
                         .validation(&app.validation, &app.context.app().labels, &app.language),
                 )
@@ -1655,8 +1684,8 @@ impl AppState {
         {
             return;
         }
-        // While a dialog opened by a field is open, the rest of the window receives nothing.
-        if self.field_dialog_open()
+        // While one of these dialogs is open, the rest of the window receives nothing.
+        if self.own_dialog_open()
             && matches!(
                 intent,
                 Intent::Form { .. } | Intent::Table { .. } | Intent::Tree { .. }
@@ -1676,6 +1705,8 @@ impl AppState {
                 feature,
             } => self.open_creator(view, owner, feature),
             Intent::Creator(intent) => self.apply_creator(intent),
+            Intent::SyncLabels => self.open_label_sync(),
+            Intent::LabelSync(intent) => self.apply_label_sync(intent),
             Intent::Form { view, intent } => {
                 let Some(OpenedApp {
                     context,
@@ -1696,7 +1727,7 @@ impl AppState {
                     let read_only = shows_read_only(context, form);
                     // The paths through the object renamed are found before it is.
                     let renaming = form.renaming(&intent, context.document().store());
-                    let followed = renaming.map_or(Vec::new(), |renaming| {
+                    let followed = renaming.map_or(Followed::default(), |renaming| {
                         let follower = renames::Follower {
                             app: context.app(),
                             store: context.document().store(),
@@ -1706,7 +1737,8 @@ impl AppState {
                             renaming: &renaming,
                         };
                         form.follow_in_copy(&follower);
-                        renames::followed_paths(context, &follower)
+                        let paths = renames::followed_paths(context, &follower);
+                        Followed::new(context, &renaming, paths)
                     });
                     form.apply(intent, read_only, context.document_mut(), &followed);
                 }
@@ -2054,7 +2086,7 @@ impl AppState {
         if intent.is_of_creation() {
             state.touch(intent);
             let document = opened.context.document_mut();
-            state.form.apply(intent.clone(), false, document, &[]);
+            (state.form).apply(intent.clone(), false, document, &Followed::default());
         }
         true
     }

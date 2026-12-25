@@ -32,6 +32,27 @@ chooser-choose = Choose
 chooser-cancel = Cancel
 chooser-open = Choose…
 creator-create = Create
+action-sync-labels = Synchronize labels…
+# The dialog that brings the labels in line with the model: its title, its button, the text of a
+# dialog without gap, and the checkboxes of its three groups.
+dialog-sync-labels = Synchronize labels
+sync-labels-apply = Synchronize
+sync-labels-up-to-date = The labels are up to date.
+sync-labels-missing =
+    { $count ->
+        [one] Create { $count } missing label
+       *[other] Create { $count } missing labels
+    }
+sync-labels-stray =
+    { $count ->
+        [one] Delete { $count } label without element
+       *[other] Delete { $count } labels without element
+    }
+sync-labels-unused =
+    { $count ->
+        [one] Delete { $count } unused text
+       *[other] Delete { $count } unused texts
+    }
 dialog-unapplied-changes = Unapplied changes
 dialog-unapplied-changes-text = The changes in the form have not been applied.
 dialog-content-changed = Content changed elsewhere
@@ -174,6 +195,12 @@ delete-one = Delete "{ $label }"?
 delete-one-with-content = Delete "{ $label }" and all its content?
 delete-many = Delete the { $count } selected objects?
 delete-many-with-content = Delete the { $count } selected objects and all their content?
+# The labels of the elements of the model deleted, deleted with them.
+delete-labels =
+    { $count ->
+        [one] { $count } label will be deleted too.
+       *[other] { $count } labels will be deleted too.
+    }
 # When references designate the deleted objects: the announce, one line per reference (the
 # label of the object that holds it, the label of the reference), and the two answers that delete.
 delete-referrers = References to the deleted objects:

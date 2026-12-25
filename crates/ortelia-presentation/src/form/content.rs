@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use ortelia_config::{
     CheckedApp, CheckedContentField, CheckedContentWidget, CheckedElement, CheckedField,
-    CheckedGrid, SetId, Shown, default_widget,
+    CheckedGrid, CheckedMenuEntry, SetId, Shown, default_widget,
 };
 use ortelia_model::condition::{CheckedCondition, Evaluator};
 use ortelia_model::document::{Change, Document, OwnedValue, Target};
@@ -113,6 +113,8 @@ pub(super) struct TableHead {
     label: String,
     /// `true` for a table with a filter.
     pub(super) filter: bool,
+    /// The entries after its buttons, as declared.
+    pub(super) toolbar: Vec<CheckedMenuEntry>,
 }
 
 impl ContentCell {
@@ -121,6 +123,7 @@ impl ContentCell {
         let head = TableHead {
             label: String::new(),
             filter: false,
+            toolbar: Vec::new(),
         };
         ContentCell {
             reference,
@@ -496,12 +499,17 @@ impl Builder<'_, '_> {
                 table,
             })
         };
-        if let CheckedContentWidget::Table { filter } = content.widget {
+        if let CheckedContentWidget::Table { filter, toolbar } = &content.widget {
             let whole_row = CellSpec {
                 span: columns,
                 new_row: true,
             };
-            return vec![(cell(Some(TableHead { label, filter })), whole_row)];
+            let head = TableHead {
+                label,
+                filter: *filter,
+                toolbar: toolbar.clone(),
+            };
+            return vec![(cell(Some(head)), whole_row)];
         }
         // Out of a table, a content in columns is shown in rows.
         vec![

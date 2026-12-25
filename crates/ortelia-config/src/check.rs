@@ -23,8 +23,8 @@ use crate::creator::{CheckedCreator, CreatorId, check_creators};
 use crate::declared::Declared;
 use crate::features::{CheckedFeature, check_features};
 use crate::form::{
-    CheckedGrid, ContentRefusal, check_form, content_in_rows, deduced_form, form_label_keys,
-    table_fields,
+    CheckedGrid, ContentRefusal, TableField, ToolbarFault, check_form, content_in_rows,
+    deduced_form, form_label_keys, set_table_toolbars, table_fields,
 };
 use crate::icon::{CheckedIconSection, IconDef, IconTable, check_condition_at};
 use crate::labels::{Labels, check_labels};
@@ -158,6 +158,8 @@ pub enum CheckedActionKind {
     Quit,
     /// Enters the design mode, or leaves it.
     ToggleDesign,
+    /// Asks to bring the labels in line with the model edited.
+    SyncLabels,
 }
 
 /// What an action on a source does.
@@ -186,7 +188,8 @@ impl CheckedActionKind {
             CheckedActionKind::Source { source, .. } => source.is_none(),
             CheckedActionKind::SaveAll
             | CheckedActionKind::Quit
-            | CheckedActionKind::ToggleDesign => false,
+            | CheckedActionKind::ToggleDesign
+            | CheckedActionKind::SyncLabels => false,
         }
     }
 }
@@ -807,6 +810,7 @@ impl AppFile {
             set_names: &set_names,
             root,
         };
+        let toolbars = check_content_toolbars(&set_defs, model, &scope, errors);
         let window = check_window(&self.window, model, root, &mut channels, &scope, errors);
         if let Some(window) = &window {
             check_window_trees(window, &set_defs, &sets, model, errors);
@@ -819,6 +823,13 @@ impl AppFile {
         let Some(window) = window.filter(|_| found.is_empty()) else {
             return Err(found);
         };
+        let mut sets = sets;
+        for FormToolbars { set, class, tables } in toolbars {
+            let presentation = sets[set].presentations.get_mut(&class);
+            if let Some(form) = presentation.and_then(|p| p.form.as_mut()) {
+                set_table_toolbars(form, &mut tables.into_iter());
+            }
+        }
         Ok(CheckedApp {
             id: self.id.clone(),
             name: self.name.clone(),
@@ -1653,7 +1664,7 @@ fn check_table_rows(
                     _ => false,
                 })
                 .collect();
-            for (location, path) in table_fields(form) {
+            for TableField { location, path, .. } in table_fields(form) {
                 let Some(reference) = model.class(class).reference(path) else {
                     continue;
                 };
@@ -1687,6 +1698,49 @@ fn check_table_rows(
         }
         errors.wrap(start, |error| in_set(sets[index].name.as_deref(), error));
     }
+}
+
+/// The toolbars of the tables of the contents that a form shows, in the order of the form.
+struct FormToolbars {
+    /// The index of the set that declares the form.
+    set: usize,
+    class: ClassId,
+    tables: Vec<Vec<CheckedMenuEntry>>,
+}
+
+/// Checks the toolbars of the contents in a table of every form: only actions of the window.
+/// After the presentations, which are checked before the actions.
+fn check_content_toolbars(
+    set_defs: &[&[PresentationDef]],
+    model: &Model,
+    scope: &ActionScope<'_>,
+    errors: &mut Errors<'_>,
+) -> Vec<FormToolbars> {
+    let mut found = Vec::new();
+    for (set, defs) in set_defs.iter().enumerate() {
+        let start = errors.len();
+        for (i, def) in defs.iter().enumerate() {
+            let (Some(form), Some(class)) = (&def.form, model.class_id(&def.class)) else {
+                continue;
+            };
+            let tables = (table_fields(form).into_iter())
+                .map(|field| {
+                    let place = MenuPlace::Content {
+                        class: model.class(class).name(),
+                        location: &field.location,
+                    };
+                    let at = format!("{}.{}.widget", presentation_place(set, i), field.location);
+                    let errors = &mut errors.at(&at);
+                    check_entries(place, "toolbar", field.toolbar, true, scope, errors)
+                })
+                .collect();
+            found.push(FormToolbars { set, class, tables });
+        }
+        errors.wrap(start, |error| {
+            in_set(scope.sets[set].name.as_deref(), error)
+        });
+    }
+    found
 }
 
 /// The content that the form of a row of the class `class`, declared for the set `set` or deduced,
@@ -2206,6 +2260,7 @@ fn check_action_kind(
         ActionDef::SaveAll(_) => Some(CheckedActionKind::SaveAll),
         ActionDef::Quit(_) => Some(CheckedActionKind::Quit),
         ActionDef::ToggleDesign(_) => Some(CheckedActionKind::ToggleDesign),
+        ActionDef::SyncLabels(_) => Some(CheckedActionKind::SyncLabels),
         ActionDef::Delete(delete) => match &delete.class {
             None => Some(CheckedActionKind::Delete { class: None }),
             Some(name) => class_id(name, "class", errors)
@@ -2394,14 +2449,21 @@ fn action_place(defs: &[ActionDef], id: &str) -> String {
     format!("actions[{}]", index.expect("an action declared"))
 }
 
-/// Where a list of entries is: the widget of a view, or the menu bar. Its errors name it.
+/// Where a list of entries is: the widget of a view, the menu bar, or a content shown in a table
+/// by the form of a class. Its errors name it.
 #[derive(Debug, Clone, Copy)]
 enum MenuPlace<'a> {
     View(&'a str),
     MenuBar,
+    Content { class: &'a str, location: &'a str },
 }
 
 impl MenuPlace<'_> {
+    /// `true` if its actions have no selection to act on.
+    fn has_no_selection(self) -> bool {
+        !matches!(self, MenuPlace::View(_))
+    }
+
     fn unknown_action(self, action: &str) -> ConfigError {
         let action = action.to_owned();
         match self {
@@ -2410,6 +2472,9 @@ impl MenuPlace<'_> {
                 action,
             },
             MenuPlace::MenuBar => ConfigError::MenuBarUnknownAction { action },
+            MenuPlace::Content { class, location } => {
+                content_toolbar(class, location, ToolbarFault::UnknownAction { action })
+            }
         }
     }
 
@@ -2421,6 +2486,9 @@ impl MenuPlace<'_> {
                 action,
             },
             MenuPlace::MenuBar => ConfigError::MenuBarDuplicateAction { action },
+            MenuPlace::Content { class, location } => {
+                content_toolbar(class, location, ToolbarFault::DuplicateAction { action })
+            }
         }
     }
 
@@ -2432,14 +2500,37 @@ impl MenuPlace<'_> {
                 label,
             },
             MenuPlace::MenuBar => ConfigError::MenuBarEmptyMenu { label },
+            MenuPlace::Content { class, location } => {
+                content_toolbar(class, location, ToolbarFault::EmptyMenu { label })
+            }
+        }
+    }
+
+    /// The error of an action that needs the selection of a widget.
+    fn widget_action(self, action: &str) -> ConfigError {
+        let action = action.to_owned();
+        match self {
+            MenuPlace::Content { class, location } => {
+                content_toolbar(class, location, ToolbarFault::WidgetAction { action })
+            }
+            MenuPlace::MenuBar | MenuPlace::View(_) => ConfigError::MenuBarWidgetAction { action },
         }
     }
 }
 
-/// Checks a list of entries at `place`, under the key `key` of the current object, and the menus it holds, at any depth: each action
-/// declared, once in a list (but maybe in two lists), each menu with an entry, `Languages` in a
-/// menu. In the menu bar, `first_level` holds menus only, and no action needs a widget. Gives
-/// the entries checked; an entry with an error is left out.
+fn content_toolbar(class: &str, location: &str, fault: ToolbarFault) -> ConfigError {
+    ConfigError::ContentToolbar {
+        class: class.to_owned(),
+        location: location.to_owned(),
+        fault,
+    }
+}
+
+/// Checks a list of entries at `place`, under the key `key` of the current object, and the menus
+/// it holds, at any depth: each action declared, once in a list (but maybe in two lists), each
+/// menu with an entry, `Languages` in a menu. In the menu bar, `first_level` holds menus only;
+/// there and in a content, no action needs a widget. Gives the entries checked; an entry with an
+/// error is left out.
 fn check_entries(
     place: MenuPlace<'_>,
     key: &str,
@@ -2483,13 +2574,10 @@ fn check_entries(
                     None => errors.push("action", place.unknown_action(name)),
                     // An action with an error, already reported.
                     Some(None) => {}
-                    Some(&Some(index)) if in_bar && scope.actions[index].kind.needs_widget() => {
-                        errors.push(
-                            "action",
-                            ConfigError::MenuBarWidgetAction {
-                                action: name.to_owned(),
-                            },
-                        );
+                    Some(&Some(index))
+                        if place.has_no_selection() && scope.actions[index].kind.needs_widget() =>
+                    {
+                        errors.push("action", place.widget_action(name));
                     }
                     Some(&Some(index)) => checked.push(CheckedMenuEntry::Item(index)),
                 }
@@ -2510,6 +2598,10 @@ fn check_entries(
                     errors.push_here(ConfigError::LanguagesOutsideMenu {
                         view: view.to_owned(),
                     });
+                }
+                MenuPlace::Content { class, location } if first_level => {
+                    let fault = ToolbarFault::LanguagesOutsideMenu;
+                    errors.push_here(content_toolbar(class, location, fault));
                 }
                 _ => checked.push(CheckedMenuEntry::Languages),
             },
@@ -2601,7 +2693,8 @@ fn table_accepts(
         | CheckedActionKind::Source { .. }
         | CheckedActionKind::SaveAll
         | CheckedActionKind::Quit
-        | CheckedActionKind::ToggleDesign => true,
+        | CheckedActionKind::ToggleDesign
+        | CheckedActionKind::SyncLabels => true,
         CheckedActionKind::Delete { class: Some(class) } => {
             model.is_subclass_of(class, table.class) || model.is_subclass_of(table.class, class)
         }

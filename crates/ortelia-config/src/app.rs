@@ -7,12 +7,12 @@ use ortelia_model::json_error::{JsonError, declared_format_version};
 use ortelia_model::naming::quoted_list;
 use serde::{Deserialize, Serialize};
 
-use crate::form::{ContentRefusal, FormDef, TEXT_AREA_ROWS};
+use crate::form::{ContentRefusal, FormDef, TEXT_AREA_ROWS, ToolbarFault};
 use crate::icon::{IconDef, IconSectionDef};
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.32";
+pub const APP_FORMAT_VERSION: &str = "0.33";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -234,6 +234,9 @@ pub enum ActionDef {
     /// Enters the design mode, or leaves it: the model of the application edited in a second
     /// window.
     ToggleDesign(WindowActionDef),
+    /// Asks, in the window of design, to bring the labels in line with the model edited: the
+    /// labels missing, and those in excess. Never applies elsewhere.
+    SyncLabels(WindowActionDef),
 }
 
 impl ActionDef {
@@ -243,7 +246,8 @@ impl ActionDef {
             ActionDef::Delete(action) => &action.id,
             ActionDef::SaveAll(action)
             | ActionDef::Quit(action)
-            | ActionDef::ToggleDesign(action) => &action.id,
+            | ActionDef::ToggleDesign(action)
+            | ActionDef::SyncLabels(action) => &action.id,
             ActionDef::NewSource(action)
             | ActionDef::OpenSource(action)
             | ActionDef::ReloadSource(action)
@@ -261,6 +265,7 @@ impl ActionDef {
             | ActionDef::SaveAll(_)
             | ActionDef::Quit(_)
             | ActionDef::ToggleDesign(_)
+            | ActionDef::SyncLabels(_)
             // Their source, declared, needs a root.
             | ActionDef::NewSource(_)
             | ActionDef::OpenSource(_)
@@ -278,7 +283,8 @@ impl ActionDef {
             ActionDef::Delete(action) => Some(&action.label),
             ActionDef::SaveAll(action)
             | ActionDef::Quit(action)
-            | ActionDef::ToggleDesign(action) => action.label.as_deref(),
+            | ActionDef::ToggleDesign(action)
+            | ActionDef::SyncLabels(action) => action.label.as_deref(),
             ActionDef::NewSource(action)
             | ActionDef::OpenSource(action)
             | ActionDef::ReloadSource(action)
@@ -293,7 +299,8 @@ impl ActionDef {
             ActionDef::Delete(action) => action.shortcut.as_deref(),
             ActionDef::SaveAll(action)
             | ActionDef::Quit(action)
-            | ActionDef::ToggleDesign(action) => action.shortcut.as_deref(),
+            | ActionDef::ToggleDesign(action)
+            | ActionDef::SyncLabels(action) => action.shortcut.as_deref(),
             ActionDef::NewSource(action)
             | ActionDef::OpenSource(action)
             | ActionDef::ReloadSource(action)
@@ -1531,6 +1538,12 @@ pub enum ConfigError {
         widget: &'static str,
         reason: ContentRefusal,
     },
+    /// An entry of the toolbar of a widget `ContentTable` is not accepted.
+    ContentToolbar {
+        class: String,
+        location: String,
+        fault: ToolbarFault,
+    },
     /// `by` of a widget `ContentColumns` is not a single non-containment reference of the
     /// class of the objects of the content (`LabelText.lang`).
     ContentColumnsBy {
@@ -2247,6 +2260,32 @@ impl fmt::Display for ConfigError {
                         f,
                         "the form of its rows shows the content `{content}` otherwise than in columns"
                     ),
+                }
+            }
+            ConfigError::ContentToolbar {
+                class,
+                location,
+                fault,
+            } => {
+                write!(f, "presentation of `{class}`: {location}: `toolbar`: ")?;
+                match fault {
+                    ToolbarFault::UnknownAction { action } => {
+                        write!(f, "no action `{action}` in `actions`")
+                    }
+                    ToolbarFault::DuplicateAction { action } => {
+                        write!(f, "the action `{action}` is cited twice in the same list")
+                    }
+                    ToolbarFault::WidgetAction { action } => write!(
+                        f,
+                        "the action `{action}` needs the selection of a widget: only the actions \
+                         of the window are accepted here"
+                    ),
+                    ToolbarFault::EmptyMenu { label } => {
+                        write!(f, "the menu `{label}` has no entry")
+                    }
+                    ToolbarFault::LanguagesOutsideMenu => {
+                        f.write_str("an entry `Languages` must be in a menu")
+                    }
                 }
             }
             ConfigError::ContentColumnsBy {

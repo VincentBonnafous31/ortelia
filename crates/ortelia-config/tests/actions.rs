@@ -6,7 +6,7 @@ use std::sync::Arc;
 use ortelia_config::{
     ActionDef, AppFile, CheckedActionKind, CheckedApp, CheckedMenuEntry, CheckedView, ConfigError,
     ConfigWarning, CreateActionDef, DeleteActionDef, ItemDef, MenuEntryDef, Shortcut, ShortcutKey,
-    SourceActionDef, SourceOp, WindowActionDef,
+    SourceActionDef, SourceOp, ToolbarFault, WindowActionDef,
 };
 use ortelia_model::metamodel::{Model, ModelFile};
 use serde_json::{Value, json};
@@ -349,7 +349,7 @@ fn network_errors(keys: Value) -> Vec<ConfigError> {
     for (key, value) in keys.as_object().expect("object") {
         action[key] = value.clone();
     }
-    let app = json!({ "formatVersion": "0.32", "id": "r", "name": "R", "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.33", "id": "r", "name": "R", "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -382,7 +382,7 @@ fn abstract_class_created() {
                              "owner": "Station", "reference": "equipements",
                              "class": "Thermometre" });
     action["shortcut"] = json!("Insert");
-    let app = json!({ "formatVersion": "0.32", "id": "r", "name": "R", "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.33", "id": "r", "name": "R", "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -807,6 +807,55 @@ fn toggle_design_with_a_source() {
     assert!(message.contains("source"), "{message}");
 }
 
+/// The directory with the action `SyncLabels` `synchroniser`, and the form of `Annuaire` that
+/// shows its persons in a table, whose toolbar has `entries`.
+fn with_content_toolbar(entries: Value) -> Value {
+    let mut app = directory();
+    let actions = app["actions"].as_array_mut().expect("actions");
+    actions.push(json!({ "_type_": "SyncLabels", "id": "synchroniser" }));
+    let presentations = app["presentations"].as_array_mut().expect("presentations");
+    let annuaire = presentations.iter_mut().find(|p| p["class"] == "Annuaire");
+    annuaire.expect("presentation")["form"] = json!({ "elements": [
+        { "_type_": "Field", "path": "personnes",
+          "widget": { "_type_": "ContentTable", "toolbar": entries } } ] });
+    app
+}
+
+/// Scenarios "Action déclarée" and "Action de la fenêtre" (`app-config`).
+#[test]
+fn sync_labels_in_the_toolbar_of_a_content() {
+    let checked = check(&with_content_toolbar(items(&["synchroniser"]))).expect("check");
+    let sync = checked.actions.iter().find(|a| a.id == "synchroniser");
+    let sync = sync.expect("the action");
+    assert_eq!(sync.kind, CheckedActionKind::SyncLabels);
+    assert!(!sync.kind.needs_widget());
+}
+
+/// Scenario "Clé en trop" of the synchronization (`app-config`).
+#[test]
+fn sync_labels_with_a_class() {
+    let mut app = with_content_toolbar(json!([]));
+    action(&mut app, "synchroniser")["class"] = json!("Personne");
+    let message = parse_error(&app);
+    assert!(message.contains("class"), "{message}");
+}
+
+/// Scenario "Action qui dépend d'une sélection" (`app-config`).
+#[test]
+fn toolbar_of_a_content_with_an_action_of_a_widget() {
+    assert_single(
+        &errors(&with_content_toolbar(items(&["ajouter-personne"]))),
+        ConfigError::ContentToolbar {
+            class: "Annuaire".into(),
+            location: "form.elements[0]".into(),
+            fault: ToolbarFault::WidgetAction {
+                action: "ajouter-personne".into(),
+            },
+        },
+        &["ajouter-personne"],
+    );
+}
+
 /// The default menu bar has Ctrl+Shift+D, for its entry « Mode design » (`menus`).
 #[test]
 fn ctrl_shift_d_taken_by_the_default_bar() {
@@ -1091,7 +1140,7 @@ fn actions_of_the_window_of_the_editor() {
         shortcut: None,
         source: Some(source.into()),
     };
-    let last: Vec<&ActionDef> = app.actions.iter().rev().take(5).rev().collect();
+    let last: Vec<&ActionDef> = app.actions.iter().rev().take(6).rev().collect();
     assert_eq!(
         last,
         [
@@ -1120,10 +1169,15 @@ fn actions_of_the_window_of_the_editor() {
                 label: None,
                 shortcut: Some("Ctrl+Shift+D".into()),
             }),
+            &ActionDef::SyncLabels(WindowActionDef {
+                id: "synchroniser".into(),
+                label: Some("action-synchroniser".into()),
+                shortcut: None,
+            }),
         ]
     );
     // The `Create` and `Delete` come before them.
-    let before = &app.actions[..app.actions.len() - 5];
+    let before = &app.actions[..app.actions.len() - 6];
     assert!(
         before
             .iter()

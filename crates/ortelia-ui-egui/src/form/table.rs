@@ -20,6 +20,7 @@ use ortelia_presentation::{
 
 use super::content::row_field_width;
 use super::{CellFocus, Drawer, buttons_extra, frame_problems, min_width, text_width};
+use crate::menu::{self, Place};
 use crate::rows::{self, HEADER_HEIGHT, WIDTH_TOLERANCE, counter_changed};
 use crate::scope;
 
@@ -229,7 +230,8 @@ impl Drawer<'_> {
         }
     }
 
-    /// Draws the line above a table: its label, its buttons, then its filter if it has one.
+    /// Draws the line above a table: its label, its buttons, the entries of its toolbar, then its
+    /// filter if it has one.
     fn draw_table_bar(&mut self, ui: &mut egui::Ui, cell: &ContentCell) {
         let form = self.form;
         ui.horizontal_wrapped(|ui| {
@@ -239,6 +241,12 @@ impl Drawer<'_> {
             if let Some(buttons) = form.table_buttons(cell) {
                 self.draw_table_buttons(ui, buttons);
             }
+            menu::draw_entries(
+                ui,
+                &form.table_toolbar(cell),
+                Place::Toolbar,
+                &mut self.intents,
+            );
             if let Some(filter) = form.content_filter(cell) {
                 let counter = form.content_counter(cell);
                 if let Some(text) = rows::draw_filter_bar(ui, filter, counter, self.texts) {

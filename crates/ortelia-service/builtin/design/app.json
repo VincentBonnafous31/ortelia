@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.32",
+  "formatVersion": "0.33",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -731,6 +731,12 @@
       { "_type_": "ElementLabel", "element": "ToggleDesign.label", "texts": [
           { "lang": "fr", "text": "Libellé" },
           { "lang": "en", "text": "Label" } ] },
+      { "_type_": "ElementLabel", "element": "SyncLabels", "texts": [
+          { "lang": "fr", "text": "Synchroniser les libellés" },
+          { "lang": "en", "text": "Synchronize labels" } ] },
+      { "_type_": "ElementLabel", "element": "SyncLabels.label", "texts": [
+          { "lang": "fr", "text": "Libellé" },
+          { "lang": "en", "text": "Label" } ] },
       { "_type_": "ElementLabel", "element": "Presentation", "texts": [
           { "lang": "fr", "text": "Présentation" },
           { "lang": "en", "text": "Presentation" } ] },
@@ -920,6 +926,9 @@
       { "_type_": "ElementLabel", "element": "ContentTable.filter", "texts": [
           { "lang": "fr", "text": "Filtre" },
           { "lang": "en", "text": "Filter" } ] },
+      { "_type_": "ElementLabel", "element": "ContentTable.toolbar", "texts": [
+          { "lang": "fr", "text": "Bandeau" },
+          { "lang": "en", "text": "Toolbar" } ] },
       { "_type_": "ElementLabel", "element": "ContentColumns", "texts": [
           { "lang": "fr", "text": "Contenu en colonnes" },
           { "lang": "en", "text": "Content in columns" } ] },
@@ -1298,6 +1307,12 @@
       { "_type_": "TextLabel", "key": "action-nouvelle-action-mode-design", "texts": [
           { "lang": "fr", "text": "Mode design" },
           { "lang": "en", "text": "Design mode" } ] },
+      { "_type_": "TextLabel", "key": "action-nouvelle-action-synchroniser", "texts": [
+          { "lang": "fr", "text": "Synchroniser les libellés" },
+          { "lang": "en", "text": "Synchronize labels" } ] },
+      { "_type_": "TextLabel", "key": "action-synchroniser", "texts": [
+          { "lang": "fr", "text": "Synchroniser…" },
+          { "lang": "en", "text": "Synchronize…" } ] },
       { "_type_": "TextLabel", "key": "action-nouvelle-presentation", "texts": [
           { "lang": "fr", "text": "Nouvelle présentation" },
           { "lang": "en", "text": "New presentation" } ] },
@@ -1537,6 +1552,8 @@
       "owner": "Application", "reference": "actions", "class": "Quit" },
     { "_type_": "Create", "id": "nouvelle-action-mode-design", "label": "action-nouvelle-action-mode-design",
       "owner": "Application", "reference": "actions", "class": "ToggleDesign" },
+    { "_type_": "Create", "id": "nouvelle-action-synchroniser", "label": "action-nouvelle-action-synchroniser",
+      "owner": "Application", "reference": "actions", "class": "SyncLabels" },
     { "_type_": "Create", "id": "nouvelle-presentation", "label": "action-nouvelle-presentation",
       "owner": "Application", "reference": "presentations" },
     { "_type_": "Create", "id": "nouvelle-presentation-du-jeu", "label": "action-nouvelle-presentation",
@@ -1594,7 +1611,8 @@
       "source": "application" },
     { "_type_": "SaveAll", "id": "enregistrer", "shortcut": "Ctrl+S" },
     { "_type_": "Quit", "id": "quitter" },
-    { "_type_": "ToggleDesign", "id": "mode-design", "shortcut": "Ctrl+Shift+D" }
+    { "_type_": "ToggleDesign", "id": "mode-design", "shortcut": "Ctrl+Shift+D" },
+    { "_type_": "SyncLabels", "id": "synchroniser", "label": "action-synchroniser" }
   ],
 
   "presentations": [
@@ -1908,7 +1926,8 @@
         "elements": [
           { "_type_": "Field", "path": "languages", "widget": { "_type_": "ContentTable" } },
           { "_type_": "Field", "path": "items",
-            "widget": { "_type_": "ContentTable", "filter": true } }
+            "widget": { "_type_": "ContentTable", "filter": true,
+              "toolbar": [ { "_type_": "Item", "action": "synchroniser" } ] } }
         ]
       }
     },
@@ -2019,6 +2038,10 @@
     },
     {
       "class": "ToggleDesign",
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+    },
+    {
+      "class": "SyncLabels",
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
@@ -2558,7 +2581,8 @@
                         { "_type_": "Item", "action": "nouvelle-action-enregistrer-source-sous" },
                         { "_type_": "Item", "action": "nouvelle-action-tout-enregistrer" },
                         { "_type_": "Item", "action": "nouvelle-action-quitter" },
-                        { "_type_": "Item", "action": "nouvelle-action-mode-design" }
+                        { "_type_": "Item", "action": "nouvelle-action-mode-design" },
+                        { "_type_": "Item", "action": "nouvelle-action-synchroniser" }
                       ] },
                       { "_type_": "Item", "action": "nouvelle-presentation" },
                       { "_type_": "Item", "action": "nouvelle-presentation-du-jeu" },

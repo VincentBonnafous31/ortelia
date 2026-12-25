@@ -21,6 +21,7 @@ use ortelia_model::metamodel::{ClassId, RefId};
 use ortelia_model::store::{ObjectId, Position, Store};
 use ortelia_service::app::AppContext;
 
+use crate::label_sync::element_label_class;
 use crate::labels::LabelLookup;
 use crate::layout::ViewContent;
 use crate::menu::{self, MenuNode};
@@ -107,6 +108,7 @@ impl Action {
                     CheckedActionKind::SaveAll => Message::Save,
                     CheckedActionKind::Quit => Message::Quit,
                     CheckedActionKind::ToggleDesign => Message::ToggleDesignAction,
+                    CheckedActionKind::SyncLabels => Message::SyncLabelsAction,
                     CheckedActionKind::Source { op, .. } => match op {
                         SourceOp::New => Message::NewSourceAction,
                         SourceOp::Open => Message::OpenSourceAction,
@@ -238,9 +240,10 @@ pub(crate) fn target(
             })
         }
         // The actions of the window act on no widget: see `menu::window_action_applies`.
-        CheckedActionKind::SaveAll | CheckedActionKind::Quit | CheckedActionKind::ToggleDesign => {
-            None
-        }
+        CheckedActionKind::SaveAll
+        | CheckedActionKind::Quit
+        | CheckedActionKind::ToggleDesign
+        | CheckedActionKind::SyncLabels => None,
         // The source named, or that of the selection.
         CheckedActionKind::Source { op, source } => {
             let source = source.or_else(|| sources::source_of(selected, context))?;
@@ -265,9 +268,10 @@ pub(crate) fn applies(
             target(action, scope, selected, context, flags).is_some()
         }
         // They act on no widget: see `menu::window_action_applies`, which their entries use.
-        CheckedActionKind::SaveAll | CheckedActionKind::Quit | CheckedActionKind::ToggleDesign => {
-            false
-        }
+        CheckedActionKind::SaveAll
+        | CheckedActionKind::Quit
+        | CheckedActionKind::ToggleDesign
+        | CheckedActionKind::SyncLabels => false,
     }
 }
 
@@ -303,12 +307,14 @@ fn has_content(store: &Store, objects: &[ObjectId]) -> bool {
 
 /// The deletion that waits for the answer of its dialog: the view that asked it, the objects as
 /// they were then, the references that designate them, to list in the dialog and to empty for
-/// Supprimer et vider les références, and the deleted objects that they designate. Nothing changes
-/// the document while the dialog is shown: no action runs over a dialog.
+/// Supprimer et vider les références, and the deleted objects that they designate. Nothing
+/// changes the document while the dialog is shown: no action runs over a dialog.
 #[derive(Debug, Clone)]
 pub(crate) struct PendingDeletion {
     view: String,
     objects: Vec<ObjectId>,
+    /// Their labels, deleted with them and not listed.
+    labels: Vec<ObjectId>,
     referrers: Vec<Referrer>,
     targets: HashSet<ObjectId>,
 }
@@ -319,7 +325,10 @@ impl PendingDeletion {
     /// [`Store::referrers`]); none for a model without non-containment references, where
     /// nothing is walked.
     fn new(context: &AppContext, view: &str, objects: Vec<ObjectId>) -> PendingDeletion {
-        let found = context.document().store().referrers(&objects);
+        let store = context.document().store();
+        let found = store.referrers(&objects);
+        let label_class = element_label_class(store.model());
+        let mut labels = Vec::new();
         let referrers = found
             .found
             .into_iter()
@@ -328,10 +337,20 @@ impl PendingDeletion {
                 reference,
                 read_only: context.is_read_only(obj),
             })
+            .filter(|referrer| {
+                let label =
+                    !referrer.read_only && label_class == Some(store.class_of(referrer.obj));
+                // By its element and by its class: found twice, one after the other.
+                if label && labels.last() != Some(&referrer.obj) {
+                    labels.push(referrer.obj);
+                }
+                !label
+            })
             .collect();
         PendingDeletion {
             view: view.to_owned(),
             objects,
+            labels,
             referrers,
             targets: found.targets,
         }
@@ -604,6 +623,7 @@ impl AppState {
         let Some(PendingDeletion {
             view,
             objects,
+            labels,
             referrers,
             targets,
         }) = self.pending_deletion.take()
@@ -632,6 +652,7 @@ impl AppState {
         };
         let alive: Vec<ObjectId> = objects
             .into_iter()
+            .chain(labels)
             .filter(|&obj| store.is_alive(obj))
             .collect();
         // The references of a read-only source are never emptied: the deletion leaves them
@@ -708,6 +729,10 @@ impl AppState {
             }),
         };
         let mut lines = vec![question];
+        let count = pending.labels.len();
+        if count > 0 {
+            lines.push(text(&Message::DeleteLabels { count }));
+        }
         if pending.referrers.is_empty() {
             return lines;
         }

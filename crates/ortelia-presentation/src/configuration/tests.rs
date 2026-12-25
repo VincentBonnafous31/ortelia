@@ -41,6 +41,11 @@ fn error(class: &str, feature: &str) -> (String, String, Severity) {
     (class.to_owned(), feature.to_owned(), Severity::Error)
 }
 
+/// The information about a label without text in some language.
+fn to_translate(class: &str) -> (String, String, Severity) {
+    (class.to_owned(), "texts".to_owned(), Severity::Info)
+}
+
 fn apply(state: &mut AppState) {
     form_intent(state, FormIntent::Apply);
 }
@@ -102,7 +107,11 @@ fn models_in_error() {
     type_and_leave(&mut state, name, "surnom");
     crate::model_editor_tests::choose(&mut state, "Type", "Type de base : String");
     apply(&mut state);
-    assert_eq!(summary(&state), [error("Column", "path")]);
+    // The label of the attribute, created with its name, has no English text.
+    assert_eq!(
+        summary(&state),
+        [to_translate("ElementLabel"), error("Column", "path")]
+    );
 }
 
 // --- Located ---
@@ -164,57 +173,47 @@ fn text_never_cited() {
     type_label(&mut state, row, "Libellé", "essai");
     apply(&mut state);
     let warning = ("TextLabel".into(), "key".into(), Severity::Warning);
-    assert_eq!(summary(&state), [warning]);
+    assert_eq!(summary(&state), [to_translate("TextLabel"), warning]);
 }
 
-/// Scenarios "Attribut qui a un libellé" and "Libellé d'un élément supprimé".
+/// Scenario "Attribut qui a un libellé".
 #[test]
 fn element_deleted_with_its_label() {
     let (_dir, mut state) = editor();
     unfold(&mut state, "Classe : Personne");
     ask_deletion(&mut state, "Attribut notes : TexteLong");
-    let lines = state.dialog().expect("dialog").lines.to_vec();
-    assert!(
-        lines.iter().any(|l| l.contains("Libellé : Personne.notes")),
-        "{lines:?}"
-    );
+    let dialog = state.dialog().expect("dialog");
+    let expected = [
+        "Supprimer « Attribut notes : TexteLong » ?",
+        "1 libellé sera aussi supprimé.",
+    ];
+    assert_eq!(dialog.lines, expected);
+    // Nothing else designates it: no choice about the references.
+    let buttons: Vec<&str> = dialog.buttons.iter().map(|b| b.text).collect();
+    assert_eq!(buttons, ["Supprimer", "Annuler"]);
     confirm(&mut state, LinkFate::Keep);
-    let found = problems(&state);
-    let store = state.app.as_ref().expect("app").context.document().store();
-    let labels: Vec<_> = (found.iter())
-        .filter(|p| store.model().class(store.class_of(p.object)).name() == "ElementLabel")
-        .collect();
-    assert!(
-        matches!(&labels[..], [p] if matches!(p.kind, ProblemKind::Unresolved { .. })),
-        "{labels:?}"
-    );
     // The field of the form that showed it has an error of the check, by its path.
-    assert!(summary(&state).contains(&error("Field", "path")));
+    assert_eq!(summary(&state), [error("Field", "path")]);
 }
 
-/// Scenario "Références vidées".
+/// Scenarios "Classe qui a une présentation" and "Références vidées".
 #[test]
-fn element_deleted_and_its_label_emptied() {
+fn class_deleted_and_its_presentation_emptied() {
     let (_dir, mut state) = editor();
-    let label = |state: &AppState| {
-        let store = state.app.as_ref().expect("app").context.document().store();
-        let class = store.model().class_id("ElementLabel").expect("class");
-        store
-            .descendants(store.root().expect("root"))
-            .into_iter()
-            .filter(|&obj| store.class_of(obj) == class)
-            .count()
-    };
-    let before = label(&state);
-    unfold(&mut state, "Classe : Personne");
-    ask_deletion(&mut state, "Attribut notes : TexteLong");
+    ask_deletion(&mut state, "Classe : Personne");
+    let lines = state.dialog().expect("dialog").lines.to_vec();
+    let names = |text: &str| lines.iter().any(|line| line.contains(text));
+    assert!(names("Présentation : Personne"), "{lines:?}");
+    assert!(!names("Libellé :"), "{lines:?}");
+    assert!(names("libellés seront aussi supprimés"), "{lines:?}");
     confirm(&mut state, LinkFate::Clear);
-    assert_eq!(label(&state), before);
-    let required = (problems(&state).iter())
-        .filter(|p| matches!(p.kind, ProblemKind::Required { .. }))
-        .count();
-    assert_eq!(required, 1);
-    assert!(summary(&state).contains(&error("ElementLabel", "element")));
+    let store = state.app.as_ref().expect("app").context.document().store();
+    let model = store.model();
+    let required = problems(&state).into_iter().any(|p| {
+        matches!(p.kind, ProblemKind::Required { .. })
+            && model.class(store.class_of(p.object)).name() == "Presentation"
+    });
+    assert!(required, "{:?}", summary(&state));
 }
 
 /// Scenario "Libellé créé".
@@ -223,7 +222,11 @@ fn label_created() {
     let (_dir, mut state) = editor();
     add_label(&mut state, "ElementLabel");
     apply(&mut state);
-    assert_eq!(summary(&state), [error("ElementLabel", "element")]);
+    let expected = [
+        error("ElementLabel", "element"),
+        to_translate("ElementLabel"),
+    ];
+    assert_eq!(summary(&state), expected);
     // Said by the cell of its element.
     let columns = label_columns(&state);
     let (cell, rows) = label_rows(&state);
@@ -255,14 +258,12 @@ fn value_out_of_the_format() {
     type_and_leave(&mut state, width, "-5");
     apply(&mut state);
     assert_eq!(summary(&state), [error("Application", "")]);
-    // Still said with an error that does not explain it: a label of an element deleted.
-    ask_deletion(&mut state, "Type de donnée : TexteLong");
+    // Still said with an error that does not explain it: an icon deleted.
+    ask_deletion(&mut state, "Icône : personne");
     confirm(&mut state, LinkFate::Keep);
-    unfold(&mut state, "Énuméré : SituationFamiliale");
-    ask_deletion(&mut state, "VEUF");
-    confirm(&mut state, LinkFate::Keep);
+    let unresolved = |p: &Problem| matches!(p.kind, ProblemKind::Unresolved { .. });
+    assert!(problems(&state).iter().any(unresolved));
     let found = summary(&state);
-    assert!(found.contains(&error("ElementLabel", "element")));
     assert!(found.contains(&error("Application", "")), "{found:?}");
 }
 

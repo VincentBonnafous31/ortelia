@@ -852,3 +852,30 @@ fn window_of_a_new_application() {
     };
     assert!(harness.query_all_by(|_| true).any(|node| shown(&node)));
 }
+
+/// Opens the dialog of the synchronization in the window of design of a copy of the directory,
+/// with two elements without label, a label without element and a text that nothing cites.
+pub(crate) fn label_sync_open(
+    builder: egui_kittest::HarnessBuilder<OrteliaApp>,
+) -> (tempfile::TempDir, Harness<'static, OrteliaApp>) {
+    let dir = directory_copy();
+    let path = dir.path().join("app.json");
+    let text = std::fs::read_to_string(&path).expect("read");
+    let mut app: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    let labels = app["labels"]["items"].as_array_mut().expect("labels");
+    let texts = serde_json::json!([ { "lang": "fr", "text": "T" }, { "lang": "en", "text": "T" } ]);
+    labels.push(serde_json::json!(
+        { "_type_": "ElementLabel", "element": "Personne.age", "texts": texts }));
+    labels.push(serde_json::json!({ "_type_": "TextLabel", "key": "essai", "texts": texts }));
+    std::fs::write(&path, app.to_string()).expect("write");
+    let mut state = AppState::open(&path);
+    state.dispatch(Intent::ToggleDesign);
+    let mut harness = builder.build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    show_labels(&mut harness);
+    design_window(&harness)
+        .get_by_role_and_label(Role::Button, "Synchroniser…")
+        .click();
+    harness.run();
+    (dir, harness)
+}

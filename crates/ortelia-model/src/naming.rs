@@ -212,6 +212,13 @@ impl<'a, T: Copy + PartialEq> NameIndex<'a, T> {
     }
 }
 
+/// `true` if `name` is `full_name` or one of its suffixes: what it takes to designate the
+/// element, if no other fits.
+pub fn fits(full_name: &str, name: &str) -> bool {
+    (full_name.strip_suffix(name))
+        .is_some_and(|before| before.is_empty() || before.ends_with(SEPARATOR))
+}
+
 /// The segments joined by the separator: a full name, or one of its suffixes.
 pub fn join<S: AsRef<str>>(segments: &[S]) -> String {
     let mut text = String::new();

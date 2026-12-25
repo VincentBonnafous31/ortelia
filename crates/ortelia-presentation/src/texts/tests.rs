@@ -100,6 +100,13 @@ impl Message<'static> {
             Message::ChooserCancel,
             Message::ChooserOpen,
             Message::CreatorCreate,
+            Message::SyncLabelsAction,
+            Message::SyncLabels,
+            Message::SyncApply,
+            Message::SyncUpToDate,
+            Message::SyncMissing { count: 2 },
+            Message::SyncStray { count: 2 },
+            Message::SyncUnused { count: 2 },
             Message::Calendar,
             Message::PreviousMonth,
             Message::NextMonth,
@@ -142,6 +149,7 @@ impl Message<'static> {
             Message::DeleteMany { count: 3 },
             Message::DeleteManyWithContent { count: 2 },
             Message::DeleteReferrers,
+            Message::DeleteLabels { count: 2 },
             Message::DeleteReferrer {
                 label: "Référence personnes : Personne",
                 feature: "Type",
@@ -522,6 +530,7 @@ fn lower_samples() -> Vec<UserMessage> {
     let mut samples = ortelia_model::message::samples();
     samples.extend(ortelia_config::message_samples());
     samples.extend(ortelia_service::message_samples());
+    samples.extend(crate::label_sync::message_samples());
     samples
 }
 
