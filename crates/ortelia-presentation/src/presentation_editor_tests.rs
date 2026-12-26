@@ -15,8 +15,8 @@ use crate::config_paths_tests::{
 use crate::content_tests::run;
 use crate::creator_tests::create_text;
 use crate::design_config_tests::{
-    APPLICATION, BEHAVIOR, FORM_TAB, LABEL_ICON_TREE, PERSON, TABLE, add_element, element_buttons,
-    elements, press_element, select_element, show_element, show_presentation,
+    APPLICATION, BEHAVIOR, FORM_TAB, LABEL_ICON_TREE, PERSON, TABLE, add_element, drop_element,
+    element_buttons, elements, press_element, select_element, show_element, show_presentation,
 };
 use crate::form::{FormCell, FormIntent, TableDetail};
 use crate::label_editor_tests::edit_json;
@@ -471,6 +471,69 @@ fn form_made_again() {
     let editor = design(&mut state);
     show_presentation(editor, PERSON, FORM_TAB);
     assert_eq!(elements(editor), expected);
+}
+
+/// Scenario "Formulaire de `Personne` rangé": the criterion of the drag and drop, applied once only.
+#[test]
+fn form_arranged_with_the_mouse() {
+    let (dir, mut state) = directory();
+    let editor = design(&mut state);
+    show_element(editor, PERSON, "Champ : notes");
+    add_element(editor, "Groupe");
+    create_text(editor, At::Shown, "Libellé", "etat-civil");
+    let group = "Groupe : etat-civil";
+    add_element(editor, "Onglets");
+    // Out of the group, by the bottom.
+    drop_element(editor, "Onglets", "Onglets", 0.9, 0);
+    add_element(editor, "Onglet");
+    create_text(editor, At::Shown, "Titre", "onglet-notes");
+    let (notes, children, size) = ("Champ : notes", "Champ : nombre_enfants", "Champ : taille");
+    drop_element(editor, size, group, 0.5, 0);
+    drop_element(editor, notes, "Onglet : onglet-notes", 0.5, 0);
+    drop_element(editor, children, notes, 0.9, 9);
+    drop_element(editor, "Champ : prenom", "Champ : nom", 0.1, 1);
+    // Out of the tab.
+    drop_element(editor, children, children, 0.9, 0);
+    let expected = [
+        "Groupe : personne-identite",
+        "  Champ : prenom",
+        "  Champ : nom",
+        "  Champ : date_naissance",
+        "Champ : contact_autorise",
+        "Champ : situation",
+        "Champ : inscription",
+        "Séparateur",
+        "Groupe : etat-civil",
+        "  Champ : taille",
+        "Onglets",
+        "  Onglet : onglet-notes",
+        "    Champ : notes",
+        "Champ : nombre_enfants*",
+    ];
+    assert_eq!(elements(editor), expected);
+    apply(editor);
+    let errors = |p: &Problem| p.severity == Severity::Error;
+    assert!(
+        !problems(editor).iter().any(errors),
+        "{:?}",
+        problems(editor)
+    );
+    follow(&mut state);
+    assert_eq!(state.preview_stale(), None);
+    let labels = shown_labels(&form(&state, PERSON_FORM));
+    let tabs = (labels.iter().position(|label| label.starts_with('|'))).expect("tabs");
+    assert_eq!(labels[1..3], ["Prénom", "Nom"], "{labels:?}");
+    assert_eq!(labels[tabs + 1..], ["Notes", "Enfants"]);
+
+    state.dispatch(Intent::Design(Box::new(Intent::Save)));
+    let mut state = AppState::open(&dir.path().join("annuaire/app.json"));
+    state.dispatch(Intent::ToggleDesign);
+    state.prepare();
+    let editor = design(&mut state);
+    show_presentation(editor, PERSON, FORM_TAB);
+    let opened = elements(editor);
+    assert_eq!(opened[..13], expected[..13]);
+    assert_eq!(opened[13], children);
 }
 
 /// Scenario "Références contenantes laissées à l'arbre"; and without class, no button either.

@@ -277,17 +277,24 @@ pub(crate) fn settle(harness: &mut Harness<'_, Recorder>) {
     }
 }
 
-/// Drags the pointer from `from` to `to`, in steps, as a real pointer: a drag starts beyond a
-/// small distance.
-pub(crate) fn drag<State>(harness: &mut Harness<'_, State>, from: egui::Pos2, to: egui::Pos2) {
+/// Presses the button at `from` and moves the pointer to `to`, in steps, the button still held.
+/// Counted frames: what is held may make its view scroll on and on.
+pub(crate) fn hold<State>(harness: &mut Harness<'_, State>, from: egui::Pos2, to: egui::Pos2) {
     harness.hover_at(from);
     harness.run();
     harness.drag_at(from);
     harness.run();
     for step in 1..=4 {
         harness.hover_at(from + (to - from) * (step as f32 / 4.0));
-        harness.run();
+        harness.run_steps(2);
     }
+}
+
+/// Drags the pointer from `from` to `to`, in steps, as a real pointer: a drag starts beyond a
+/// small distance.
+pub(crate) fn drag<State>(harness: &mut Harness<'_, State>, from: egui::Pos2, to: egui::Pos2) {
+    hold(harness, from, to);
+    harness.run();
     harness.drop_at(to);
     harness.run();
 }

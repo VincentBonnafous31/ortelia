@@ -577,18 +577,39 @@ pub(crate) fn show_table_form(harness: &mut Harness<'static, OrteliaApp>) {
 /// Shows the elements of the form of `Personne` in the window of design, the field `nom` selected
 /// by a click: its settings are under the tree.
 pub(crate) fn show_form_elements(harness: &mut Harness<'static, OrteliaApp>) {
+    show_form_tab(harness);
+    form_elements(harness).get_by_label("Champ : nom").click();
+    harness.run();
+    harness.event(egui::Event::PointerGone);
+    harness.run();
+}
+
+/// The tree of the elements of the form shown.
+fn form_elements<'a>(harness: &'a Harness<'static, OrteliaApp>) -> egui_kittest::Node<'a> {
+    let form = design_window(harness).get_by_role(Role::Form);
+    form.get_by_role_and_label(Role::Tree, "Éléments")
+}
+
+/// Shows the elements of the form of `Personne`, none of which is selected.
+fn show_form_tab(harness: &mut Harness<'static, OrteliaApp>) {
     select_in_design(&mut harness.state_mut().state, "Présentation : Personne");
     harness.run();
     design_window(harness)
         .get_by_role_and_label(Role::Tab, "Formulaire")
         .click();
     harness.run();
-    let form = design_window(harness).get_by_role(Role::Form);
-    let elements = form.get_by_role_and_label(Role::Tree, "Éléments");
-    elements.get_by_label("Champ : nom").click();
-    harness.run();
-    harness.event(egui::Event::PointerGone);
-    harness.run();
+}
+
+/// Holds the field `date_naissance` of the form of `Personne` between two fields of its group.
+pub(crate) fn hold_form_element(harness: &mut Harness<'static, OrteliaApp>) {
+    show_form_tab(harness);
+    let place = |harness: &Harness<'static, OrteliaApp>, label: &str| {
+        form_elements(harness).get_by_label(label).rect()
+    };
+    let from = place(harness, "Champ : date_naissance").center();
+    let over = place(harness, "Champ : prenom");
+    let to = egui::pos2(over.center().x, over.top());
+    crate::tests::hold(harness, from, to);
 }
 
 /// Shows the form of the table of `Personne`, then gives to its second column an icon by

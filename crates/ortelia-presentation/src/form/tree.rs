@@ -1,5 +1,5 @@
 //! A content shown in a tree (widget `ContentTree`, specification `content-tree`, designs D350 to
-//! D358): a node per object of its list and of what their classes show under them, the form of the
+//! D361): a node per object of its list and of what their classes show under them, the form of the
 //! node selected, and the buttons that add, remove and move.
 //!
 //! Like the rows of a table, the nodes are read in the document until the content changes, then in
@@ -67,6 +67,40 @@ pub enum TreeAction {
     Leave,
     /// Adds the objects that the tree lacks.
     Fill,
+    /// Moves the node of this key, with its content, to where the user dropped it.
+    Drop { node: ContentId, to: DropPlace },
+}
+
+/// The place of a node dropped, named by the key of another node: unlike a rank, a key stays right
+/// when the content is copied.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DropPlace {
+    /// Just before this node, in its list.
+    Before(ContentId),
+    /// Just after this node, in its list.
+    After(ContentId),
+    /// At the end of what this node shows.
+    Into(ContentId),
+}
+
+/// Where the pointer is among the nodes, as the interface measures it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TreePointer {
+    /// The row under the pointer.
+    pub row: usize,
+    /// The height in this row: 0 at its top, 1 at its bottom.
+    pub height: f32,
+    /// The level whose indent is the nearest one on the left of the pointer.
+    pub depth: u32,
+}
+
+/// What shows the place of a node held over the tree, on the row under the pointer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DropMark {
+    /// A line above the row, or under it (`below`), from the indent of the level `depth`.
+    Line { below: bool, depth: u32 },
+    /// A frame around the row, whose node receives the one held.
+    Frame,
 }
 
 /// The state of a tree that the user sets without changing the working copy.
@@ -146,6 +180,14 @@ impl NodeAt<'_> {
 
 /// Where an object goes: its container, the reference, and its rank there.
 type Destination = (ObjectId, RefId, usize);
+
+/// What becomes of a node dropped at a place.
+enum Landing {
+    Moves(Destination),
+    /// It is there already.
+    Stays,
+    Refused,
+}
 
 /// `true` if the list or the single reference `reference` of `parent` accepts one more object of
 /// the class `class`.
@@ -433,6 +475,59 @@ impl FormView {
         (nodes[..nodes.len() - 1].iter().rev()).find_map(|&obj| after(node.store, obj, class))
     }
 
+    /// The reference of `into` that receives the object `obj` of the same store, if one does. Its own
+    /// list, if it has no order, has no other place for it.
+    fn receiver(&self, store: &Store, into: ObjectId, obj: ObjectId) -> Option<RefId> {
+        let references = &self.tree_children[store.class_of(into).index()];
+        (references.iter().copied()).find(|&r| {
+            store.can_move_to(obj, into, r)
+                && (store.container(obj) != Some((into, r))
+                    || store.model().reference(r).is_ordered())
+        })
+    }
+
+    /// What becomes of the node `node` of the tree of `path`, dropped at `to` (design D360).
+    fn landing(
+        &self,
+        store: &Store,
+        path: &ContentPath,
+        node: &NodeAt<'_>,
+        to: DropPlace,
+    ) -> Landing {
+        let (held, obj) = (node.store, node.obj);
+        let (DropPlace::Before(key) | DropPlace::After(key) | DropPlace::Into(key)) = to;
+        let Some(target) = self.node_at(store, path, key).map(|target| target.obj) else {
+            return Landing::Refused;
+        };
+        let destination = match to {
+            DropPlace::Into(_) => self
+                .receiver(held, target, obj)
+                .map(|reference| (target, reference, held.children(target, reference).len())),
+            DropPlace::Before(_) => rank_of(held, target),
+            DropPlace::After(_) => rank_of(held, target).map(|(p, r, rank)| (p, r, rank + 1)),
+        };
+        let (Some((parent, reference, rank)), Some((from, held_in, current))) =
+            (destination, rank_of(held, obj))
+        else {
+            return Landing::Refused;
+        };
+        if !held.can_move_to(obj, parent, reference) {
+            return Landing::Refused;
+        }
+        if (parent, reference) != (from, held_in) {
+            return Landing::Moves((parent, reference, rank));
+        }
+        // In its own list, the rank is counted without the node.
+        let rank = if rank > current { rank - 1 } else { rank };
+        if rank == current {
+            Landing::Stays
+        } else if held.model().reference(reference).is_ordered() {
+            Landing::Moves((parent, reference, rank))
+        } else {
+            Landing::Refused
+        }
+    }
+
     /// `true` if the node selected of the tree of `path` can move one place up (`up`) or down.
     fn can_move(&self, store: &Store, path: &ContentPath, up: bool) -> bool {
         let Some(node) = self.selected_node(store, path) else {
@@ -443,6 +538,22 @@ impl FormView {
             let count = node.store.children(parent, reference).len();
             shape.is_many() && shape.is_ordered() && if up { rank > 0 } else { rank + 1 < count }
         })
+    }
+
+    /// Moves the node `object` of the tree of `path` to the rank `rank` of the reference
+    /// `reference` of `parent` (`None`: the object shown), and shows it.
+    fn move_node(
+        &mut self,
+        store: &Store,
+        path: &ContentPath,
+        object: ContentId,
+        (parent, reference, rank): (Option<ContentId>, RefId, usize),
+    ) {
+        self.edit_content(path.root(), Some(object), store, |draft, obj| {
+            in_draft(draft, parent)
+                .is_some_and(|parent| draft.move_to(obj, parent, reference, rank))
+        });
+        self.show_node(store, path, object, false);
     }
 
     /// Applies `action` to the working copy of the tree of `path`. The text being typed was read.
@@ -505,12 +616,21 @@ impl FormView {
                 let (Some((parent, reference, rank)), Some(object)) = (destination, object) else {
                     return;
                 };
-                let parent = container(parent);
-                self.edit_content(root, Some(object), store, |draft, obj| {
-                    in_draft(draft, parent)
-                        .is_some_and(|parent| draft.move_to(obj, parent, reference, rank))
-                });
-                self.show_node(store, path, object, false);
+                let place = (container(parent), reference, rank);
+                self.move_node(store, path, object, place);
+            }
+            TreeAction::Drop { node: key, to } => {
+                let Some(node) = self.node_at(store, path, key) else {
+                    return;
+                };
+                let Landing::Moves((parent, reference, rank)) =
+                    self.landing(store, path, &node, to)
+                else {
+                    return;
+                };
+                let (object, place) = (node.object, (container(parent), reference, rank));
+                self.select_node(path, Some(key));
+                self.move_node(store, path, object, place);
             }
             TreeAction::Fill => {
                 let lines = self.tree_lines(path);
@@ -912,8 +1032,80 @@ impl ContentTree<'_> {
 
     /// The row of the node selected.
     pub fn selected_row(&self) -> Option<usize> {
-        let selected = self.selected?;
-        self.nodes.iter().position(|node| node.key == selected)
+        self.row_of(self.selected?)
+    }
+
+    /// The row of the node of key `key`, if it is visible.
+    pub fn row_of(&self, key: ContentId) -> Option<usize> {
+        self.nodes.iter().position(|node| node.key == key)
+    }
+
+    /// `true` if the nodes can be moved: not in a source in read-only mode.
+    pub fn movable(&self) -> bool {
+        self.form.content_editable()
+    }
+
+    /// The key of the node of the row `row`, by which the interface names the node held.
+    pub fn key(&self, row: usize) -> Option<ContentId> {
+        self.nodes.get(row).map(|node| node.key)
+    }
+
+    /// The place that the pointer designates for the node of key `held` (design D361): what shows
+    /// it, and the intent of a drop there. `None`: no place, nothing is shown and a drop does
+    /// nothing.
+    pub fn drop_place(&self, held: ContentId, at: TreePointer) -> Option<(DropMark, Intent)> {
+        if !self.movable() {
+            return None;
+        }
+        let (view, store) = (self.form.view, self.form.store);
+        let dragged = view.node_at(store, &self.path, held)?;
+        let node = self.nodes.get(at.row)?;
+        let landing = |to| view.landing(store, &self.path, &dragged, to);
+        let place = |mark, to| {
+            let drop = TreeAction::Drop { node: held, to };
+            matches!(landing(to), Landing::Moves(_)).then(|| (mark, self.intent(drop)))
+        };
+
+        let target = view.node_at(store, &self.path, node.key)?;
+        let receives = (view.receiver(target.store, target.obj, dragged.obj)).is_some();
+        let (top, bottom) = if receives { (0.25, 0.75) } else { (0.5, 0.5) };
+        let line = |below, depth| DropMark::Line { below, depth };
+        if at.height < top {
+            return place(line(false, node.depth), DropPlace::Before(node.key));
+        }
+        if at.height < bottom {
+            return place(DropMark::Frame, DropPlace::Into(node.key));
+        }
+        let next = self.nodes.get(at.row + 1);
+        if let Some(child) = next.filter(|next| next.depth > node.depth) {
+            return place(line(true, child.depth), DropPlace::Before(child.key));
+        }
+
+        // The node and those that hold it whose last visible row is this one, from the deepest:
+        // one place per level, all at the same height.
+        let highest = next.map_or(0, |next| next.depth);
+        let mut ends = vec![node];
+        for above in self.nodes[..at.row].iter().rev() {
+            let depth = ends[ends.len() - 1].depth;
+            if depth == highest {
+                break;
+            }
+            if above.depth < depth {
+                ends.push(above);
+            }
+        }
+        // The level of the pointer, or the nearest one that suits the node: towards the root
+        // first. The current place of the node stops the search: a small move keeps it there.
+        let level = (ends.iter().position(|end| end.depth <= at.depth)).unwrap_or(ends.len() - 1);
+        for end in ends[level..].iter().chain(ends[..level].iter().rev()) {
+            let to = DropPlace::After(end.key);
+            match landing(to) {
+                Landing::Refused => {}
+                Landing::Stays => return None,
+                Landing::Moves(_) => return place(line(true, end.depth), to),
+            }
+        }
+        None
     }
 
     fn intent(&self, action: TreeAction) -> Intent {
@@ -971,7 +1163,7 @@ impl ContentTree<'_> {
         let reveal = (self.form.view.revealed_node.as_ref()).filter(|r| r.path == self.path)?;
         Some(RevealedRow {
             count: reveal.count,
-            row: self.nodes.iter().position(|node| node.key == reveal.row),
+            row: self.row_of(reveal.row),
             added: reveal.added,
         })
     }

@@ -7,6 +7,7 @@
 //! will add columns to the same table.
 
 use crate::scope;
+use egui::scroll_area::ScrollAreaOutput;
 use egui::{Id, Layout, Role, Sense, UiBuilder};
 use egui_extras::{Column, TableBuilder};
 use ortelia_presentation::{NodeView, TreeIntent, TreeRef, UiTexts};
@@ -18,7 +19,7 @@ use crate::rows::{self, Arrows};
 /// The height of a row, in points: that of a row of a table.
 pub(crate) const ROW_HEIGHT: f32 = 20.0;
 /// The indent of one level of depth, in points.
-const INDENT: f32 = 16.0;
+pub(crate) const INDENT: f32 = 16.0;
 /// The width of the triangle, kept empty for a leaf, so that the labels of one depth line up.
 const TRIANGLE_WIDTH: f32 = 18.0;
 /// The triangles of a node unfolded and of a node folded: in the fonts of egui.
@@ -107,7 +108,7 @@ fn draw_tree(
     let modifiers = ui.input(|i| i.modifiers);
     let mut clicked = false;
 
-    let builder = TableBuilder::new(ui).id_salt(id);
+    let builder = TableBuilder::new(ui).id_salt(id).sense(Sense::click());
     let node = |row| tree.node(row);
     draw_node_rows(builder, tree.row_count(), scroll_to, texts, node, |click| {
         let NodeClick {
@@ -149,9 +150,10 @@ pub(crate) struct NodeClick<'a> {
     pub(crate) response: &'a egui::Response,
 }
 
-/// Draws the `count` rows of a tree in the only column of `builder`, whose place and height the
-/// caller sets: the tree of a view, that of a content, or that of the choice dialog. `node` gives
-/// the node of a row, asked for the visible rows only; `on_row` receives each row drawn.
+/// Draws the `count` rows of a tree in the only column of `builder`, whose place, height
+/// and `sense` (that of the response of a row) the caller sets: the tree of a view, that of a content, or that of the choice dialog. `node` gives
+/// the node of a row, asked for the visible rows only; `on_row` receives each row drawn. Returns the state of
+/// their scrolling.
 pub(crate) fn draw_node_rows(
     builder: TableBuilder<'_>,
     count: usize,
@@ -159,11 +161,9 @@ pub(crate) fn draw_node_rows(
     texts: &UiTexts,
     mut node: impl FnMut(usize) -> Option<NodeView>,
     mut on_row: impl FnMut(NodeClick<'_>),
-) {
+) -> ScrollAreaOutput<()> {
     let mut builder = builder
         .striped(true)
-        // The cell senses the clicks: the response of a row.
-        .sense(Sense::click())
         .cell_layout(Layout::left_to_right(egui::Align::Center))
         // Not clipped: the column is at least as wide as the widest row drawn in the previous
         // frame (the visible rows), and the horizontal scroll area shows the rest.
@@ -189,7 +189,7 @@ pub(crate) fn draw_node_rows(
                 response: &row.response(),
             });
         });
-    });
+    })
 }
 
 /// The cell of a row of a tree: the indent, the triangle or its empty place, the icon, the label.

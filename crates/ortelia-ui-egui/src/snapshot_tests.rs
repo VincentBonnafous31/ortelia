@@ -850,6 +850,21 @@ fn design_form_elements() {
     harness.snapshot("design_form_elements");
 }
 
+/// Scenario "Trait dans un groupe": the element held is dimmed, and the line of its place starts at
+/// the indent of the fields of the group.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn design_form_drag() {
+    let _lock = lock_app_tests();
+    let builder = snapshot_harness().with_size([1120.0, 640.0]);
+    let (_dir, mut harness) = crate::design_tests::in_design(builder);
+    crate::design_tests::hold_form_element(&mut harness);
+    harness.snapshot("design_form_drag");
+}
+
 /// Scenario "Boîte de création conforme": the dialog « Nouveau texte » over the form of an
 /// action, with the button that opened it. Larger than the others, for the button to be seen.
 #[test]
