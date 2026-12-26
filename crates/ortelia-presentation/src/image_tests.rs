@@ -10,11 +10,11 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::config_paths_tests::{design, follow};
-use crate::design_config_tests::{PERSON, editor, select_under};
+use crate::design_config_tests::{PERSON, editor};
 use crate::icon_editor_tests::{ICONS, image_of};
-use crate::model_editor_tests::{FORM, link_cell, rename, select, unfold};
+use crate::model_editor_tests::{link_in, rename, select, unfold};
 use crate::test_support::{
-    directory_copy, directory_edited, example, form, icon_name, open_dir, presentation_of, svg,
+    directory_copy, directory_edited, example, icon_name, open_dir, presentation_of, svg,
 };
 use crate::tree::tests::tree;
 
@@ -43,8 +43,9 @@ fn icon_of_the_configuration() {
     select(&mut state, ICONS);
     assert_eq!(content(image_of(&state, "personne")), person);
 
-    select_under(&mut state, PERSON, "Icône d'objet");
-    let entries = form(&state, FORM).link_candidates(link_cell(&state, "Icône par défaut"));
+    select(&mut state, PERSON);
+    let (shown, link) = link_in(&state, "Icône par défaut");
+    let entries = shown.link_candidates(link);
     let images: Vec<(String, String)> = (entries.into_iter())
         .filter(|entry| matches!(entry.target, LinkTarget::Object(_)))
         .map(|entry| {

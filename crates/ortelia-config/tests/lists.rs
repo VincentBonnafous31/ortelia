@@ -145,6 +145,14 @@ fn required_lists_are_not_empty() {
             "principal",
         ),
         (
+            "Tabs.tabs",
+            Box::new(|app| {
+                presentation(app, "Personne")["form"] =
+                    json!({ "elements": [ { "_type_": "Tabs", "tabs": [] } ] });
+            }),
+            "form.elements[0]",
+        ),
+        (
             "TreeChooser.selectable",
             Box::new(|app| {
                 app["choosers"] = json!([

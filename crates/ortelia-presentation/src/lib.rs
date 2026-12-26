@@ -59,10 +59,11 @@ pub use actions::ActionShortcut;
 pub use broker::{Event, EventKind};
 pub use form::{
     AddButton, AddLine, Banner, CalendarDay, CalendarViewModel, CellProblems, ContentCell,
-    ContentId, ContentLine, CreationField, CreatorButton, DetailContent, FieldCell, FieldKind,
-    FieldValue, FormCell, FormGrid, FormIntent, FormLayout, FormProblemSet, FormProblems, FormRef,
-    LinkCell, LinkEntry, LinkTarget, Owner, Resolution, RevealedRow, RowField, RowForm, RowIcons,
-    RowLine, Slot, TableButtons, TableCell, TableColumn, TableDetail,
+    ContentForm, ContentId, ContentLine, ContentPath, CreationField, CreatorButton, DetailContent,
+    FieldCell, FieldKind, FieldValue, FormCell, FormGrid, FormIntent, FormLayout, FormProblemSet,
+    FormProblems, FormRef, FormTab, LinkCell, LinkEntry, LinkTarget, Owner, Resolution,
+    RevealedRow, RowField, RowForm, RowIcons, RowLine, Slot, TableButtons, TableCell, TableColumn,
+    TableDetail, TabsCell, TabsKey, TabsLayout,
 };
 pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};
@@ -2608,6 +2609,8 @@ mod language_tests;
 mod links_tests;
 #[cfg(test)]
 mod model_editor_tests;
+#[cfg(test)]
+mod presentation_editor_tests;
 #[cfg(test)]
 mod saving_tests;
 #[cfg(test)]

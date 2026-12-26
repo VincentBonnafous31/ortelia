@@ -901,7 +901,8 @@ fn labels_of_the_container() {
 }
 
 /// From `.`, the objects that a form shows with the button: a `Cycle`, whose form cites the
-/// chooser, and a constraint, whose lines do.
+/// chooser, and a constraint, whose lines do. A section of icon too, whose rules have conditions:
+/// as it is no node of the tree, its children are not declared, and all of these can show.
 #[test]
 fn labels_of_the_object_shown() {
     let (_dir, state) = metamodel_editor(|app| {
@@ -913,7 +914,21 @@ fn labels_of_the_object_shown() {
     });
     assert_eq!(
         prepared_metamodel_classes(&state, "essai"),
-        ["Constraint", "Cycle"]
+        [
+            "Among",
+            "And",
+            "Compare",
+            "CompareAttributes",
+            "Constraint",
+            "Cycle",
+            "In",
+            "InValue",
+            "InstanceOf",
+            "IsSet",
+            "Not",
+            "Or",
+            "Unique"
+        ]
     );
     // A class that shows no condition, even in its lines, is not one of them.
     let all = prepared_classes(&state, "essai");

@@ -211,7 +211,7 @@ L'`element` d'un `ElementLabel` SHALL désigner une classe (`Personne`), un attr
 - **THEN** le libellé du champ `superClass` d'une classe est celui de l'élément `Class.superClass`, et celui du champ de contenu `condition` d'une contrainte celui de `Constraint.condition`
 
 ### Requirement: Texte désigné par une clé
-La `key` d'un `TextLabel` SHALL désigner son texte partout où `app.json` ou un modèle cite un texte : titre de la fenêtre, libellé d'une action, d'un menu, d'une source, d'un champ ou d'un créateur, titre d'un groupe, texte fixe, gabarit d'un libellé, texte d'une valeur décrite, message d'une contrainte. Une clé citée SHALL NOT désigner un élément du modèle.
+La `key` d'un `TextLabel` SHALL désigner son texte partout où `app.json` ou un modèle cite un texte : titre de la fenêtre, libellé d'une action, d'un menu, d'une source, d'un champ ou d'un créateur, titre d'un groupe ou d'un onglet, texte fixe, gabarit d'un libellé, texte d'une valeur décrite, message d'une contrainte. Une clé citée SHALL NOT désigner un élément du modèle.
 
 #### Scenario: Titre d'un groupe de formulaire
 - **WHEN** le texte français de clé `personne-identite` est `Identité`, cité comme titre d'un groupe du formulaire de `Personne`

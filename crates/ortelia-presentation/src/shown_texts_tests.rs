@@ -55,6 +55,16 @@ fn write_form(form: &FormRef<'_>, grid: &FormGrid, layout: &FormLayout, out: &mu
                 write_form(form, grid, layout.group(index).expect("group"), out);
                 Ok(())
             }
+            FormCell::Tabs(tabs) => {
+                let layouts = layout.tabs(index).expect("tabs");
+                for (rank, tab) in tabs.tabs.iter().enumerate() {
+                    writeln!(out, "      tab {}", tab.title).expect("write");
+                    if rank == layouts.current() {
+                        write_form(form, &tab.grid, layouts.current_layout(), out);
+                    }
+                }
+                Ok(())
+            }
             FormCell::Content(content) => {
                 if let Some(label) = content.label() {
                     writeln!(out, "      label {label}").expect("write");
@@ -204,7 +214,7 @@ fn texts_of_the_directory() {
 }
 
 /// The configuration edited with `MODEL`: an object of most kinds.
-const CONFIGURATION: &str = r#"{ "formatVersion": "0.37", "id": "essai", "name": "Essai", "icons": {},
+const CONFIGURATION: &str = r#"{ "formatVersion": "0.38", "id": "essai", "name": "Essai", "icons": {},
     "labels": { "languages": [ { "code": "fr" } ], "items": [
         { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "Essai" } ] } ] },
     "model": { "file": "essai.model.json" },

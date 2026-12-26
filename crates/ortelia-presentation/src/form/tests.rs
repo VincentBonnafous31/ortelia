@@ -5,6 +5,7 @@ use ortelia_model::store::Position;
 use tempfile::TempDir;
 
 use super::*;
+use crate::grid::Grid;
 use crate::test_support::{
     add_label, annuaire, capture_log, click, declared, directory_copy, directory_edited,
     directory_edited_with, directory_with, example, folder, form, lock_log_tests, open_dir,
@@ -29,7 +30,7 @@ type Described = (String, usize, usize, usize);
 
 /// The cells of `grid` placed as if all were shown.
 fn all_shown(grid: &FormGrid) -> Grid {
-    FormLayout::of(grid, &mut |_| true).grid
+    Grid::new(grid.grow.clone(), &grid.specs)
 }
 
 fn describe(grid: &FormGrid, model: &Model) -> Vec<Described> {
@@ -48,6 +49,10 @@ fn describe(grid: &FormGrid, model: &Model) -> Vec<Described> {
                 }
                 FormCell::Group { title, .. } => {
                     format!("Group({})", title.as_deref().unwrap_or(""))
+                }
+                FormCell::Tabs(tabs) => {
+                    let titles: Vec<&str> = tabs.tabs.iter().map(|t| t.title.as_str()).collect();
+                    format!("Tabs({})", titles.join(", "))
                 }
                 FormCell::Separator => "---".to_owned(),
                 FormCell::Text(text) => format!("Text({text})"),
@@ -73,13 +78,9 @@ fn first_group(grid: &FormGrid) -> &FormGrid {
         .expect("a group")
 }
 
-/// The widget of the first field of the attribute `name`, in the grid or its groups.
+/// The widget of the first field of the attribute `name`, in the grid, its groups or its tabs.
 fn field<'a>(grid: &'a FormGrid, model: &Model, name: &str) -> Option<&'a FieldCell> {
-    grid.cells.iter().find_map(|cell| match cell {
-        FormCell::Widget(field) if model.attribute(field.attr).name() == name => Some(field),
-        FormCell::Group { grid, .. } => self::field(grid, model, name),
-        _ => None,
-    })
+    form_fields(grid).find(|field| model.attribute(field.attr).name() == name)
 }
 
 /// The value of the field of the attribute `name` of the form view `proprietes`.
@@ -202,7 +203,7 @@ fn inherited(presentations: &str) -> TempDir {
         { "name": "Employe", "superClass": "Personne",
           "attributes": [ { "name": "matricule", "type": "Int" } ] } ] } ] }"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.37", "id": "e", "name": "E", "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.38", "id": "e", "name": "E", "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "model": {{ "file": "m.model.json", "root": "Racine" }},
              "presentations": {presentations},
              "window": {{ "content": {{ "_type_": "View", "id": "proprietes",
@@ -785,7 +786,9 @@ fn form_translated() {
     assert_eq!(value(&state, "taille"), text("1.68"));
 }
 
+mod contained;
 mod editing;
+mod tabs;
 mod visibility;
 
 /// The banner of the view `proprietes`: the identifier of its icon and its label.

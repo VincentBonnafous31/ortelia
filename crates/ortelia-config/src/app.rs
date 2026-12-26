@@ -13,7 +13,7 @@ use crate::image_chooser::ImageLibrary;
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.37";
+pub const APP_FORMAT_VERSION: &str = "0.38";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -1643,8 +1643,10 @@ pub enum ConfigError {
         location: String,
         path: String,
     },
-    /// The widget `ContentTable` or `ContentColumns` of a field cannot show its containment
-    /// reference.
+    /// An element `Tabs` without tab.
+    NoTab { class: String, location: String },
+    /// The widget `ContentTable`, `ContentColumns` or `ContentForm` of a field cannot show its
+    /// containment reference.
     ContentTarget {
         class: String,
         location: String,
@@ -2387,11 +2389,15 @@ impl fmt::Display for ConfigError {
             } => write!(
                 f,
                 "presentation of `{class}`: {location}: field `{path}` shows a content and \
-                 accepts only the widgets `ContentTable` and `ContentColumns`"
+                 accepts only the widgets `ContentTable`, `ContentColumns` and `ContentForm`"
             ),
             ConfigError::OtherModelFile { file } => {
                 write!(f, "model.file: `{file}` is not the model edited")
             }
+            ConfigError::NoTab { class, location } => write!(
+                f,
+                "presentation of `{class}`: {location}: `tabs` has no tab"
+            ),
             ConfigError::ContentTarget {
                 class,
                 location,
@@ -2406,6 +2412,7 @@ impl fmt::Display for ConfigError {
                 )?;
                 match reason {
                     ContentRefusal::NotAList => f.write_str("it is not a list"),
+                    ContentRefusal::List => f.write_str("it is a list"),
                     ContentRefusal::NoClass => f.write_str("no concrete class suits it"),
                     ContentRefusal::NoColumn { content } => write!(
                         f,

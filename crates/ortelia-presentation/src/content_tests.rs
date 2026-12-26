@@ -5,11 +5,13 @@
 use serde_json::json;
 use tempfile::TempDir;
 
-use crate::form::{ContentCell, ContentLine, FieldKind, FieldValue, FormCell, RowLine, Slot};
+use crate::form::{
+    ContentCell, ContentLine, FieldKind, FieldValue, FormCell, FormRef, RowLine, Slot,
+};
 use crate::model_editor_tests::{
     FORM, create_in, form_intent, metamodel_in_the_editor, problems, select, shown, unfold,
 };
-use crate::test_support::{folder, form, open_dir};
+use crate::test_support::{cells_of, folder, form, open_dir};
 use crate::tree::tests::{row as tree_row, tree_intent};
 use crate::{AppState, FormIntent, Intent, TreeIntent};
 use ortelia_model::analysis;
@@ -22,17 +24,19 @@ use ortelia_model::value::Value;
 // --- Reading ---
 
 /// The content field of the form `view`: its first.
-pub(crate) fn content_cell_of(state: &AppState, view: &str) -> ContentCell {
-    form(state, view)
-        .form()
-        .expect("a form")
-        .cells
-        .iter()
-        .find_map(|cell| match cell {
-            FormCell::Content(content) => Some(content.clone()),
+/// The first content of the view `view` shown in rows or in a table, with the form that shows it:
+/// that of the view, or of an object that it contains.
+fn content_in<'a>(state: &'a AppState, view: &str) -> (FormRef<'a>, &'a ContentCell) {
+    (cells_of(form(state, view)).into_iter())
+        .find_map(|(form, cell)| match cell {
+            FormCell::Content(content) if !content.is_form() => Some((form, content)),
             _ => None,
         })
         .expect("a content field")
+}
+
+pub(crate) fn content_cell_of(state: &AppState, view: &str) -> ContentCell {
+    content_in(state, view).1.clone()
 }
 
 pub(crate) fn content_cell(state: &AppState) -> ContentCell {
@@ -40,9 +44,8 @@ pub(crate) fn content_cell(state: &AppState) -> ContentCell {
 }
 
 fn lines_of(state: &AppState, view: &str) -> Vec<ContentLine> {
-    form(state, view)
-        .content_lines(&content_cell_of(state, view))
-        .into_owned()
+    let (form, cell) = content_in(state, view);
+    form.content_lines(cell).into_owned()
 }
 
 fn lines(state: &AppState) -> Vec<ContentLine> {
@@ -51,9 +54,9 @@ fn lines(state: &AppState) -> Vec<ContentLine> {
 
 /// The rows of the content of the form of `view`, as its table shows them if it is one.
 pub(crate) fn rows_of(state: &AppState, view: &str) -> Vec<RowLine> {
-    let cell = content_cell_of(state, view);
+    let (form, cell) = content_in(state, view);
     if cell.is_table() {
-        let rows = form(state, view).table_rows(&cell);
+        let rows = form.table_rows(cell);
         return rows.into_iter().cloned().collect();
     }
     let lines = lines_of(state, view);
@@ -96,9 +99,8 @@ pub(crate) fn nth_row(state: &AppState, class: &str, n: usize) -> RowLine {
 
 /// The fields shown by `row`, as `(label, value)`.
 pub(crate) fn row_values_of(state: &AppState, view: &str, row: &RowLine) -> Vec<(String, String)> {
-    let shown = form(state, view);
-    let cell = content_cell_of(state, view);
-    let scoped = shown.row(&cell, row);
+    let (shown, cell) = content_in(state, view);
+    let scoped = shown.row(cell, row);
     let row_form = shown.row_form(row.class).expect("a row form");
     row.fields
         .iter()
@@ -203,9 +205,8 @@ fn add(state: &mut AppState, n: usize, class: &str) {
 /// Types `text` in the field of label `label` of `row`, then leaves the field.
 pub(crate) fn type_in_row(state: &mut AppState, row: &RowLine, label: &str, text: &str) {
     let intents = {
-        let shown = form(state, FORM);
-        let cell = content_cell(state);
-        let scoped = shown.row(&cell, row);
+        let (shown, cell) = content_in(state, FORM);
+        let scoped = shown.row(cell, row);
         let row_form = shown.row_form(row.class).expect("a row form");
         let field = row_form
             .fields
@@ -400,7 +401,7 @@ const FIXED: &str = r#"[ { "name": "f", "members": [ { "name": "a" }, { "name": 
 /// The application: the tree `arbre` from the root, and the form `proprietes` of `Group`, whose
 /// declared form shows the content field `field`.
 fn groups_app(field: &str) -> TempDir {
-    let app = json!({ "formatVersion": "0.37", "id": "t", "name": "T", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.38", "id": "t", "name": "T", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [
             { "_type_": "File", "id": "groups", "format": "json", "file": "groups.json",
@@ -840,7 +841,7 @@ fn rows_not_moved_under_a_filter() {
 /// fields `code` and `title` have the same label key.
 #[test]
 fn columns_of_two_classes() {
-    let app = json!({ "formatVersion": "0.37", "id": "t", "name": "T", "icons": {},
+    let app = json!({ "formatVersion": "0.38", "id": "t", "name": "T", "icons": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "TextLabel", "key": "nom",
               "texts": [ { "lang": "fr", "text": "Nom" } ] } ] },

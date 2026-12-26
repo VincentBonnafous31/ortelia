@@ -882,6 +882,7 @@ pub(crate) fn form_field<'a>(
                 _ => None,
             },
             FormCell::Group { grid, .. } => find(grid, label),
+            FormCell::Tabs(tabs) => tabs.tabs.iter().find_map(|tab| find(&tab.grid, label)),
             _ => None,
         })
     }
@@ -1037,7 +1038,7 @@ fn empty_window() {
     let _lock = lock_app_tests();
     let dir = tempfile::tempdir().expect("temporary folder");
     let path = dir.path().join("app.json");
-    let app = r#"{ "formatVersion": "0.37", "id": "essai", "name": "Essai", "icons": {},
+    let app = r#"{ "formatVersion": "0.38", "id": "essai", "name": "Essai", "icons": {},
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {} }"#;
     std::fs::write(&path, app).expect("write");
     let state = AppState::open(&path);

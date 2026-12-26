@@ -41,7 +41,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.37", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.38", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -332,6 +332,15 @@ fn cases() -> Vec<Case> {
          &["presentations[1].form.elements[2].widget config-content-widget"]),
         (vec![("/presentations/1/form/elements/-", widget("adresse", json!({ "_type_": "ContentTable" })))],
          &["presentations[1].form.elements[2].widget config-content-not-a-list"]),
+        (vec![("/presentations/0/form", json!({ "elements": [
+                  widget("personnes", json!({ "_type_": "ContentForm" })) ] }))],
+         &["presentations[0].form.elements[0].widget config-content-list"]),
+        // Tabs, and an error in one of them.
+        (vec![("/presentations/1/form/elements/-", json!({ "_type_": "Tabs", "tabs": [] }))],
+         &["presentations[1].form.elements[2].tabs config-no-tab"]),
+        (vec![("/presentations/1/form/elements/-", json!({ "_type_": "Tabs", "tabs": [
+                  { "label": "titre" }, { "label": "titre", "elements": [ field("x") ] } ] }))],
+         &["presentations[1].form.elements[2].tabs[1].elements[0].path config-unknown-field"]),
         // A content that a table shows under it, but not the dialog of a creator.
         (vec![("/presentations/1/form/elements/-", field("adresse")),
               ("/presentations/0/form", json!({ "elements": [

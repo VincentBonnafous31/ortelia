@@ -21,10 +21,10 @@ use ortelia_model::store::{LinkRef, ObjectId, Store};
 use ortelia_model::validation::Feature;
 use ortelia_model::value::Value;
 
-use super::content::{RowForm, RowPart, references_of, row_form};
+use super::content::{RowForm, RowPart, contents_of, row_form};
 use super::{
-    ContentCell, ContentId, ContentLine, FieldValue, FormCell, FormIntent, FormRef, FormView,
-    Owner, Place, RowLine, RowProblems, designable,
+    ContentCell, ContentId, ContentLine, ContentPath, FieldValue, FormCell, FormGrid, FormIntent,
+    FormRef, FormView, Owner, Place, RowLine, RowProblems, designable,
 };
 use crate::Intent;
 use crate::fold::{FilterWords, fold, push_cell};
@@ -136,7 +136,7 @@ pub struct TableCell<'a> {
 /// filter, its sort and its row selected.
 #[derive(Debug)]
 pub(super) struct TableState {
-    field: RefId,
+    path: ContentPath,
     filter: String,
     /// The column that sorts it. Compared by [`TableColumn::is_same`]: the columns are made
     /// again when the content changes.
@@ -157,9 +157,9 @@ pub(super) struct TableState {
 }
 
 impl TableState {
-    fn new(field: RefId) -> TableState {
+    fn new(path: ContentPath) -> TableState {
         TableState {
-            field,
+            path,
             filter: String::new(),
             sort: None,
             rows: None,
@@ -183,7 +183,7 @@ impl TableState {
 /// The state of a table by places among its rows, across Apply, which replaces their objects.
 #[derive(Debug)]
 pub(super) struct TablePlaces {
-    field: RefId,
+    path: ContentPath,
     rows: Option<Vec<usize>>,
     selected: Option<usize>,
 }
@@ -232,10 +232,10 @@ impl SortKey<'_> {
 }
 
 /// The row to show: the interface scrolls to it once, when `count` changes.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(super) struct Reveal {
-    pub(super) count: u64,
-    field: RefId,
+    count: u64,
+    path: ContentPath,
     /// Its key ([`RowLine::key`]).
     row: ContentId,
     /// `true` for a row just added.
@@ -505,13 +505,14 @@ impl FormView {
         if removed.is_empty() {
             return;
         }
-        let mut fields = Vec::new();
+        let mut tables = Vec::new();
         if let (_, Some(form)) = self.current(store) {
-            references_of(form, true, &mut fields);
+            self.add_tables(store, form, None, &mut tables);
         }
         let mut objects: Vec<(RefId, ContentId)> = Vec::new();
-        for field in &fields {
-            let Some((held, rows, id)) = self.content_rows(store, *field) else {
+        for path in &tables {
+            let field = path.root();
+            let Some((held, rows, id)) = self.content_rows(store, path) else {
                 continue;
             };
             for &row in rows {
@@ -522,7 +523,7 @@ impl FormView {
                         designated(store, held, obj, columns.by)
                             .is_some_and(|key| removed.contains(&key))
                     });
-                    objects.extend(orphans.map(|&obj| (*field, id(obj))));
+                    objects.extend(orphans.map(|&obj| (field, id(obj))));
                 }
             }
         }
@@ -533,47 +534,71 @@ impl FormView {
         }
     }
 
-    /// The objects of the content `field`: those of the draft if the content was copied.
-    fn content_rows<'a>(&'a self, store: &'a Store, field: RefId) -> Option<ContentObjects<'a>> {
-        if let Some(draft) = self.draft(field) {
-            return Some((draft.store(), draft.heads(), ContentId::Draft));
+    /// Adds to `tables` the contents that `grid`, the form of the object of the content `holder`
+    /// or of the object shown, has in a table, even hidden by a condition or by a tab.
+    fn add_tables(
+        &self,
+        store: &Store,
+        grid: &FormGrid,
+        holder: Option<&ContentPath>,
+        tables: &mut Vec<ContentPath>,
+    ) {
+        for cell in contents_of(grid) {
+            let path = ContentPath::under(holder, cell.reference());
+            if cell.is_form() {
+                let object = (self.content_rows(store, &path))
+                    .and_then(|(held, rows, _)| Some(held.class_of(*rows.first()?)));
+                if let Some(grid) = object.and_then(|class| self.object_grid(class)) {
+                    self.add_tables(store, grid, Some(&path), tables);
+                }
+            } else if cell.is_table() && !tables.contains(&path) {
+                tables.push(path);
+            }
         }
-        let shown = self.object.filter(|&obj| store.is_alive(obj))?;
-        Some((store, store.children(shown, field), ContentId::Document))
     }
 
-    /// The state of the table of `field`, a new one if it has none.
-    pub(super) fn table_state_mut(&mut self, field: RefId) -> &mut TableState {
-        let index = (self.tables.iter().position(|t| t.field == field)).unwrap_or_else(|| {
-            self.tables.push(TableState::new(field));
+    /// The objects of the content of `path`: those of the draft if the content was copied.
+    pub(super) fn content_rows<'a>(
+        &'a self,
+        store: &'a Store,
+        path: &ContentPath,
+    ) -> Option<ContentObjects<'a>> {
+        let (store, holder, id) = self.content_holder(store, path)?;
+        Some((store, store.children(holder, path.reference()), id))
+    }
+
+    /// The state of the table of `path`, a new one if it has none.
+    pub(super) fn table_state_mut(&mut self, path: &ContentPath) -> &mut TableState {
+        let index = (self.tables.iter().position(|t| t.path == *path)).unwrap_or_else(|| {
+            self.tables.push(TableState::new(path.clone()));
             self.tables.len() - 1
         });
         &mut self.tables[index]
     }
 
-    fn table_state(&self, field: RefId) -> Option<&TableState> {
-        self.tables.iter().find(|table| table.field == field)
+    fn table_state(&self, path: &ContentPath) -> Option<&TableState> {
+        self.tables.iter().find(|table| table.path == *path)
     }
 
-    /// Changes the text of the filter of the content `field`.
-    pub(super) fn set_filter(&mut self, field: RefId, text: String) {
-        let table = self.table_state_mut(field);
+    /// Changes the text of the filter of the content of `path`.
+    pub(super) fn set_filter(&mut self, path: &ContentPath, text: String) {
+        let table = self.table_state_mut(path);
         table.filter = text;
         table.rows = None;
         self.tables_changed = true;
     }
 
-    /// A click on the header of the column `column` of the content `field`. The order of a list
-    /// that has one matters: it is not sorted.
-    pub(super) fn sort_by(&mut self, store: &Store, field: RefId, column: usize) {
-        if store.model().reference(field).is_ordered() {
+    /// A click on the header of the column `column` of the content of `path`. The order of a
+    /// list that has one matters: it is not sorted.
+    pub(super) fn sort_by(&mut self, store: &Store, path: &ContentPath, column: usize) {
+        if store.model().reference(path.reference()).is_ordered() {
             return;
         }
-        let columns = self.columns_shown(field).unwrap_or(&[]);
+        let columns = self.columns_shown(path).unwrap_or(&[]);
         let Some(column) = columns.get(column).cloned() else {
             return;
         };
-        let table = self.table_state_mut(field);
+        let table = self.table_state_mut(path);
         let current = (table.sort.as_ref()).filter(|(sorted, _)| sorted.is_same(&column));
         let next = next_order(current.map(|&(_, order)| order));
         table.sort = next.map(|order| (column, order));
@@ -581,26 +606,32 @@ impl FormView {
         self.tables_changed = true;
     }
 
-    /// Shows and selects the row of the object `object` just added to the content `field`, if
-    /// this is a table: its filter would hide it.
-    pub(super) fn show_added(&mut self, field: RefId, object: ObjectId) {
-        if self.is_table(field) {
-            self.reveal(field, ContentId::Draft(object), true);
+    /// The table that has a row for the object `object` in the content of `field`; `None` for an
+    /// object shown in a line.
+    fn table_of(&self, store: &Store, field: RefId, object: ContentId) -> Option<ContentPath> {
+        self.path_to(store, field, object)
+            .filter(|path| self.is_table(path))
+    }
+
+    /// Shows and selects the row of the object `object` just added in the draft of `field`, if a
+    /// table holds it: its filter would hide it.
+    pub(super) fn show_added(&mut self, store: &Store, field: RefId, object: ObjectId) {
+        let object = ContentId::Draft(object);
+        if let Some(path) = self.table_of(store, field, object) {
+            self.reveal(&path, object, true);
         }
     }
 
-    /// Shows the row of the object `object` of the content `field`, about to move, if this is a
-    /// table.
-    pub(super) fn show_moved(&mut self, field: RefId, object: ContentId) {
-        if self.is_table(field)
-            && let Some(row) = self.row_key(field, object)
-        {
-            self.reveal(field, row, false);
+    /// Shows the row of the object `object` of the content `field`, about to move, if a table
+    /// holds it.
+    pub(super) fn show_moved(&mut self, store: &Store, field: RefId, object: ContentId) {
+        if let Some((path, row)) = self.row_key(store, field, object) {
+            self.reveal(&path, row, false);
         }
     }
 
-    fn reveal(&mut self, field: RefId, row: ContentId, added: bool) {
-        let table = self.table_state_mut(field);
+    fn reveal(&mut self, path: &ContentPath, row: ContentId, added: bool) {
+        let table = self.table_state_mut(path);
         table.selected = Some(row);
         if !table.filter.is_empty() {
             table.filter.clear();
@@ -608,7 +639,7 @@ impl FormView {
         }
         self.revealed = Some(Reveal {
             count: next_number(),
-            field,
+            path: path.clone(),
             row,
             added,
         });
@@ -616,40 +647,55 @@ impl FormView {
 
     /// Before the removal of the object `object` of the content `field`: if its row is the one
     /// selected, selects the next one shown, or the previous one for the last.
-    pub(super) fn select_neighbour(&mut self, field: RefId, object: ContentId) {
-        let row = self.row_key(field, object);
-        if row.is_none() || self.table_state(field).and_then(|table| table.selected) != row {
+    pub(super) fn select_neighbour(&mut self, store: &Store, field: RefId, object: ContentId) {
+        let Some((path, row)) = self.row_key(store, field, object) else {
+            return;
+        };
+        if self.table_state(&path).and_then(|table| table.selected) != Some(row) {
             return;
         }
-        let rows = self.shown_rows(field);
-        let place = row.and_then(|key| row_place(&rows, key));
+        let rows = self.shown_rows(&path);
+        let place = row_place(&rows, row);
         let neighbour = place.and_then(|place| {
             (rows.get(place + 1)).or_else(|| place.checked_sub(1).and_then(|p| rows.get(p)))
         });
-        self.table_state_mut(field).selected = neighbour.map(|row| row.key);
+        let neighbour = neighbour.map(|row| row.key);
+        self.table_state_mut(&path).selected = neighbour;
     }
 
-    /// The key of the row that shows the object `object` of the content `field`; `None` for an
-    /// object of the detail of a row.
-    fn row_key(&self, field: RefId, object: ContentId) -> Option<ContentId> {
+    /// The table that shows the object `object` of the content `field`, and the key of its row;
+    /// `None` for an object shown in a line, or in the detail of a row.
+    fn row_key(
+        &self,
+        store: &Store,
+        field: RefId,
+        object: ContentId,
+    ) -> Option<(ContentPath, ContentId)> {
         let object = self.translate(field, object);
-        self.all_rows(field)
-            .find(|row| self.translate(field, row.object) == object)
-            .map(|row| row.key)
+        let path = self.table_of(store, field, object)?;
+        let row = (self.all_rows(&path))
+            .find(|row| self.translate(field, row.object) == object)?
+            .key;
+        Some((path, row))
     }
 
     /// The states of the tables by places, before Apply replaces their objects; given to
     /// [`FormView::restore_tables`] after it.
-    pub(super) fn table_places(&self) -> Vec<TablePlaces> {
+    pub(super) fn table_places(&self, store: &Store) -> Vec<TablePlaces> {
         (self.tables.iter())
             .map(|table| {
-                // The places of the rows are those of their objects in the content.
-                let places: HashMap<ContentId, usize> = (self.all_rows(table.field).enumerate())
-                    .map(|(place, row)| (row.key, place))
+                // The places of the objects in the content, and not those of its lines: a table
+                // in a tab that is not current has none.
+                let places: HashMap<ContentId, usize> = (self.content_rows(store, &table.path))
+                    .into_iter()
+                    .flat_map(|(_, objects, id)| objects.iter().map(move |&obj| id(obj)))
+                    .enumerate()
+                    .map(|(place, object)| (object, place))
                     .collect();
-                let place = |key: &ContentId| places.get(key).copied();
+                let root = table.path.root();
+                let place = |&key: &ContentId| places.get(&self.translate(root, key)).copied();
                 TablePlaces {
-                    field: table.field,
+                    path: table.path.clone(),
                     rows: (table.rows.as_ref()).map(|rows| rows.iter().filter_map(place).collect()),
                     selected: table.selected.as_ref().and_then(place),
                 }
@@ -660,23 +706,24 @@ impl FormView {
     /// The states of the tables, at the same places after Apply.
     pub(super) fn restore_tables(&mut self, document: &Document, places: Vec<TablePlaces>) {
         for places in places {
-            let Some((_, rows, id)) = self.content_rows(document.store(), places.field) else {
+            let Some((_, rows, id)) = self.content_rows(document.store(), &places.path) else {
                 continue;
             };
             let key = |place: usize| rows.get(place).map(|&obj| id(obj));
             let shown = (places.rows).map(|rows| rows.into_iter().filter_map(key).collect());
             let selected = places.selected.and_then(key);
-            let table = self.table_state_mut(places.field);
+            let table = self.table_state_mut(&places.path);
             table.rows = shown;
             table.revision = document.revision();
             table.selected = selected;
         }
     }
 
-    /// The contents that `of` accepts went back to the document: the rows that their tables show
-    /// are computed again by the next refresh, and a row added is no longer selected.
+    /// The contents that `of` accepts, by their reference of the object shown, went back to the
+    /// document: the rows that their tables show are computed again by the next refresh, and a row
+    /// added is no longer selected.
     pub(super) fn reset_tables(&mut self, of: impl Fn(RefId) -> bool) {
-        for table in self.tables.iter_mut().filter(|table| of(table.field)) {
+        for table in (self.tables.iter_mut()).filter(|table| of(table.path.root())) {
             table.rows = None;
             (table.selected).take_if(|row| matches!(row, ContentId::Draft(_)));
         }
@@ -695,27 +742,27 @@ impl FormView {
     pub(super) fn arrange_lines(&mut self, document: &Document) {
         let store = document.store();
         if let Some(obj) = self.received.take()
-            && let Some((field, row)) = self.row_of(store, obj)
+            && let Some((path, row)) = self.row_of(store, obj)
         {
-            self.reveal(field, row, false);
+            self.reveal(&path, row, false);
         }
         // Other rows may be shown: their height may be another one.
         self.content_version = next_number();
         for index in 0..self.tables.len() {
             let mut texts = self.tables[index].texts.take();
             let table = &self.tables[index];
-            let field = table.field;
+            let path = &table.path;
             // Hidden by its condition: its rows are computed when it is shown again.
-            let Some(lines) = self.lines_of(field) else {
+            let Some(lines) = self.lines_of(path) else {
                 let table = &mut self.tables[index];
                 (table.rows, table.places) = (None, None);
                 continue;
             };
             // A draft does not change with the document; its rows changed stay.
             let stale = table.rows.is_none()
-                || (self.draft(field).is_none() && table.revision != document.revision());
+                || (self.draft(path.root()).is_none() && table.revision != document.revision());
             let sort = (table.sort.as_ref()).and_then(|(column, order)| {
-                let columns = self.columns_shown(field)?;
+                let columns = self.columns_shown(path)?;
                 Some((columns.iter().find(|c| c.is_same(column))?, *order))
             });
             // The column that sorted it may be gone: a language removed.
@@ -724,7 +771,7 @@ impl FormView {
                 None
             } else if stale || sort_lost {
                 if table.is_filtered() && texts.is_none() {
-                    texts = Some(self.row_texts(store, field));
+                    texts = Some(self.row_texts(store, path));
                 }
                 let texts = texts.as_deref().unwrap_or(&[]);
                 Some(self.rows_shown(store, table, texts, sort))
@@ -744,31 +791,32 @@ impl FormView {
 
     /// The table and the row that show `obj`, an object of the document received: the row of the
     /// object, or of its ancestor that has one, for the object of a cell or of the detail.
-    fn row_of(&self, store: &Store, obj: ObjectId) -> Option<(RefId, ContentId)> {
+    fn row_of(&self, store: &Store, obj: ObjectId) -> Option<(ContentPath, ContentId)> {
         crate::tree::ancestors(store, obj).find_map(|obj| {
             let key = ContentId::Document(obj);
             (self.columns.iter())
-                .map(|&(field, _)| field)
-                .find(|&field| self.all_rows(field).any(|row| row.key == key))
-                .map(|field| (field, key))
+                .map(|(path, _)| path)
+                .find(|path| self.all_rows(path).any(|row| row.key == key))
+                .map(|path| (path.clone(), key))
         })
     }
 
-    /// The rows of the content `field`, without the filter nor the sort of its table.
-    fn all_rows(&self, field: RefId) -> impl Iterator<Item = &RowLine> {
-        let lines = self.lines_of(field).unwrap_or(&[]);
+    /// The rows of the content of `path`, without the filter nor the sort of its table.
+    fn all_rows(&self, path: &ContentPath) -> impl Iterator<Item = &RowLine> + use<'_> {
+        let lines = self.lines_of(path).unwrap_or(&[]);
         lines.iter().filter_map(ContentLine::row)
     }
 
-    /// The text of the cells of each row of the content `field`, folded, for its filter.
-    fn row_texts(&self, store: &Store, field: RefId) -> Vec<String> {
+    /// The text of the cells of each row of the content of `path`, folded, for its filter.
+    fn row_texts(&self, store: &Store, path: &ContentPath) -> Vec<String> {
         let form = self.read(store);
-        let columns = self.columns_shown(field).unwrap_or(&[]);
-        (self.all_rows(field))
+        let columns = self.columns_shown(path).unwrap_or(&[]);
+        (self.all_rows(path))
             .map(|row| {
                 let mut cells = String::new();
                 for column in columns {
-                    let text = (form.column_cell(field, row, column)).map(|cell| cell.text());
+                    let cell = form.column_cell(path.root(), row, column);
+                    let text = cell.map(|cell| cell.text());
                     push_cell(&text.unwrap_or_default(), &mut cells);
                 }
                 cells
@@ -785,10 +833,10 @@ impl FormView {
         texts: &[String],
         sort: Option<(&TableColumn, SortOrder)>,
     ) -> Vec<ContentId> {
-        let field = table.field;
+        let field = table.path.root();
         let words = FilterWords::new(&table.filter);
         let form = self.read(store);
-        let rows = (self.all_rows(field).enumerate())
+        let rows = (self.all_rows(&table.path).enumerate())
             .filter(|(index, _)| texts.get(*index).is_none_or(|text| words.all_in(text)))
             .map(|(_, row)| row);
         let Some((column, order)) = sort else {
@@ -808,33 +856,33 @@ impl FormView {
         rows.into_iter().map(|(_, key)| key).collect()
     }
 
-    /// The rows of the content `field` that its table shows, filtered and sorted.
-    fn shown_rows(&self, field: RefId) -> Vec<&RowLine> {
-        let places = (self.table_state(field)).and_then(|table| table.places.as_ref());
-        match (places, self.lines_of(field)) {
+    /// The rows of the content of `path` that its table shows, filtered and sorted.
+    fn shown_rows(&self, path: &ContentPath) -> Vec<&RowLine> {
+        let places = (self.table_state(path)).and_then(|table| table.places.as_ref());
+        match (places, self.lines_of(path)) {
             (Some(places), Some(lines)) => (places.iter())
                 .filter_map(|&place| lines.get(place)?.row())
                 .collect(),
-            _ => self.all_rows(field).collect(),
+            _ => self.all_rows(path).collect(),
         }
     }
 
-    /// The lines of the content `field`, without the filter nor the sort of its table.
-    pub(super) fn lines_of(&self, field: RefId) -> Option<&[ContentLine]> {
+    /// The lines of the content of `path`, without the filter nor the sort of its table.
+    pub(super) fn lines_of(&self, path: &ContentPath) -> Option<&[ContentLine]> {
         (self.lines.iter())
-            .find(|(r, _)| *r == field)
+            .find(|(other, _)| other == path)
             .map(|(_, lines)| lines.as_slice())
     }
 
-    /// `true` if the content `field` is shown in a table.
-    pub(super) fn is_table(&self, field: RefId) -> bool {
-        self.columns_shown(field).is_some()
+    /// `true` if the content of `path` is shown in a table.
+    fn is_table(&self, path: &ContentPath) -> bool {
+        self.columns_shown(path).is_some()
     }
 
-    /// The columns of the content `field`, if it is shown in a table.
-    fn columns_shown(&self, field: RefId) -> Option<&[TableColumn]> {
+    /// The columns of the content of `path`, if it is shown in a table.
+    fn columns_shown(&self, path: &ContentPath) -> Option<&[TableColumn]> {
         (self.columns.iter())
-            .find(|(r, _)| *r == field)
+            .find(|(other, _)| other == path)
             .map(|(_, columns)| columns.as_slice())
     }
 }
@@ -899,20 +947,40 @@ fn plan_columns<'a>(
 }
 
 impl<'a> FormRef<'a> {
+    /// The reference of the object shown whose content holds that of `cell`, a cell of this form:
+    /// its own for the form of the object shown.
+    pub(super) fn content_field(&self, cell: &ContentCell) -> RefId {
+        (self.owner.content_field()).unwrap_or_else(|| cell.reference())
+    }
+
+    /// The path of the content of `cell`, a cell of this form: a key for the state that the
+    /// interface keeps of it.
+    pub fn content_path(&self, cell: &ContentCell) -> ContentPath {
+        ContentPath::under(self.holder().as_ref(), cell.reference())
+    }
+
+    /// The path of the content whose object this form reads; `None` for the object shown.
+    pub(super) fn holder(&self) -> Option<ContentPath> {
+        match self.owner {
+            Owner::Row { field, object } => self.view.path_to(self.store, field, object),
+            Owner::Shown | Owner::Cell { .. } => None,
+        }
+    }
+
     /// The columns of a content shown in a table (widget `ContentTable`), without or with
     /// objects. `None`: a content shown in rows.
     pub fn content_columns(&self, cell: &ContentCell) -> Option<&'a [TableColumn]> {
         if !cell.is_table() {
             return None;
         }
-        Some(self.view.columns_shown(cell.reference()).unwrap_or(&[]))
+        Some((self.view.columns_shown(&self.content_path(cell))).unwrap_or(&[]))
     }
 
     /// The rows that the table of `cell` shows, from top to bottom: those that its filter keeps,
     /// in the order of its sort. None without object.
     pub fn table_rows(&self, cell: &ContentCell) -> Vec<&'a RowLine> {
         match self.object {
-            Some(_) => self.view.shown_rows(cell.reference()),
+            Some(_) => self.view.shown_rows(&self.content_path(cell)),
             None => Vec::new(),
         }
     }
@@ -921,7 +989,7 @@ impl<'a> FormRef<'a> {
     /// them ([`ContentCell::has_row_icons`]).
     pub fn row_icons(&self, cell: &ContentCell) -> Option<RowIcons<'a>> {
         let icons = &self.view.names.as_ref()?.icons;
-        let (parent, reference) = (self.object?, cell.reference());
+        let (parent, reference) = (self.object?, self.content_field(cell));
         let copy = self.view.draft(reference).map(|draft| {
             // No source holds an object of a draft: its paths start where those of the list do.
             let target = Target::Reference { parent, reference };
@@ -949,7 +1017,7 @@ impl<'a> FormRef<'a> {
         row: &RowLine,
         column: &TableColumn,
     ) -> Option<TableCell<'a>> {
-        self.column_cell(cell.reference(), row, column)
+        self.column_cell(self.content_field(cell), row, column)
     }
 
     fn column_cell(
@@ -991,7 +1059,7 @@ impl<'a> FormRef<'a> {
     /// has a cell if it is the first of its content that designates the object of a column.
     pub(super) fn cell_problems(
         &self,
-        field: RefId,
+        path: &'a ContentPath,
         row: &RowLine,
         found: &mut Vec<RowProblems<'a>>,
     ) {
@@ -1001,6 +1069,7 @@ impl<'a> FormRef<'a> {
         let Some(form) = self.row_form(row.class) else {
             return;
         };
+        let field = path.root();
         let held = (self.view).row_object(self.store, self.object, field, row.object);
         let Some((store, holder)) = held else {
             return;
@@ -1015,11 +1084,11 @@ impl<'a> FormRef<'a> {
                     continue;
                 };
                 let in_cell = designated(self.store, store, obj, columns.by).is_some_and(|key| {
-                    self.has_column(field, key)
+                    self.has_column(path, key)
                         && columns.designating(self.store, store, holder, key) == Some(obj)
                 });
                 found.push(RowProblems {
-                    field,
+                    path,
                     object,
                     row: Some((row.object, in_cell.then_some(columns.value))),
                     store,
@@ -1029,25 +1098,25 @@ impl<'a> FormRef<'a> {
         }
     }
 
-    /// `true` if the table of the content `field` has a column for the object `object`.
-    fn has_column(&self, field: RefId, object: ObjectId) -> bool {
-        let columns = self.view.columns_shown(field).unwrap_or(&[]);
+    /// `true` if the table of the content of `path` has a column for the object `object`.
+    fn has_column(&self, path: &ContentPath, object: ObjectId) -> bool {
+        let columns = self.view.columns_shown(path).unwrap_or(&[]);
         columns.iter().any(|column| column.key() == Some(object))
     }
 
     /// The text of the filter of `cell`; `None` for a content without filter.
     pub fn content_filter(&self, cell: &ContentCell) -> Option<&'a str> {
-        if !cell.table.as_ref()?.filter {
+        if !cell.head()?.filter {
             return None;
         }
-        let table = self.view.table_state(cell.reference());
+        let table = self.view.table_state(&self.content_path(cell));
         Some(table.map_or("", |table| &table.filter))
     }
 
     /// The number of rows that the table of `cell` shows, and that of all its rows: `3 / 21`.
     pub fn content_counter(&self, cell: &ContentCell) -> String {
         let all = match self.object {
-            Some(_) => self.view.all_rows(cell.reference()).count(),
+            Some(_) => self.view.all_rows(&self.content_path(cell)).count(),
             None => 0,
         };
         format!("{} / {all}", self.table_rows(cell).len())
@@ -1056,34 +1125,35 @@ impl<'a> FormRef<'a> {
     /// The intent of a text typed in the filter of `cell`.
     pub fn filter_intent(&self, cell: &ContentCell, text: String) -> Intent {
         self.intent(FormIntent::ContentFilter {
-            field: cell.reference(),
+            path: self.content_path(cell),
             text,
         })
     }
 
     /// The arrow of the header of the column `column` of the table of `cell`, if it sorts it.
     pub fn sort_indicator(&self, cell: &ContentCell, column: &TableColumn) -> Option<&'static str> {
-        let (sorted, order) = self.view.table_state(cell.reference())?.sort.as_ref()?;
+        let table = self.view.table_state(&self.content_path(cell))?;
+        let (sorted, order) = table.sort.as_ref()?;
         sorted.is_same(column).then(|| sort_arrow(*order))
     }
 
     /// The intent of a click on the header of the column at `column` of the table of `cell`;
     /// `None` for a list whose order matters: it is not sorted.
     pub fn sort_intent(&self, cell: &ContentCell, column: usize) -> Option<Intent> {
-        let field = cell.reference();
-        let sortable = !self.store.model().reference(field).is_ordered();
-        sortable.then(|| self.intent(FormIntent::ContentSort { field, column }))
+        let sortable = !(self.store.model().reference(cell.reference())).is_ordered();
+        let path = self.content_path(cell);
+        sortable.then(|| self.intent(FormIntent::ContentSort { path, column }))
     }
 
     /// The place of the row selected of the table of `cell` among those it shows; `None` if the
     /// filter hides it.
     pub fn selected_row(&self, cell: &ContentCell) -> Option<usize> {
-        let selected = self.view.table_state(cell.reference())?.selected?;
+        let selected = self.view.table_state(&self.content_path(cell))?.selected?;
         row_place(&self.table_rows(cell), selected)
     }
 
     fn selected_line(&self, cell: &ContentCell) -> Option<&'a RowLine> {
-        let selected = self.view.table_state(cell.reference())?.selected?;
+        let selected = self.view.table_state(&self.content_path(cell))?.selected?;
         (self.table_rows(cell).into_iter()).find(|row| row.key == selected)
     }
 
@@ -1130,7 +1200,7 @@ impl<'a> FormRef<'a> {
     /// The intent that selects `row` in the table of `cell`.
     pub fn select_intent(&self, cell: &ContentCell, row: &RowLine) -> Intent {
         self.intent(FormIntent::ContentSelect {
-            field: cell.reference(),
+            path: self.content_path(cell),
             row: row.key,
         })
     }
@@ -1138,18 +1208,18 @@ impl<'a> FormRef<'a> {
     /// The buttons above the table of `cell`: those that add, then those that act on the row
     /// selected. `None` without object, or in a source in read-only mode.
     pub fn table_buttons(&self, cell: &ContentCell) -> Option<TableButtons<'a>> {
-        let field = cell.reference();
-        let Some(ContentLine::Add(add)) = self.view.lines_of(field)?.last() else {
+        let path = self.content_path(cell);
+        let Some(ContentLine::Add(add)) = self.view.lines_of(&path)?.last() else {
             return None;
         };
         if !self.content_editable() {
             return None;
         }
-        let classes = self.content_classes(field);
+        let classes = self.content_classes(cell.reference());
         let selected = self.selected_line(cell);
-        let ordered = self.store.model().reference(field).is_ordered();
+        let ordered = (self.store.model().reference(cell.reference())).is_ordered();
         // The neighbours of a row may be hidden: it does not move under a filter.
-        let filtered = (self.view.table_state(field)).is_some_and(TableState::is_filtered);
+        let filtered = (self.view.table_state(&path)).is_some_and(TableState::is_filtered);
         let moves = |up: bool| {
             let row = selected.filter(|row| {
                 if filtered {
@@ -1177,7 +1247,7 @@ impl<'a> FormRef<'a> {
     where
         'a: 'c,
     {
-        match (&cell.table, self.menus) {
+        match (cell.head(), self.menus) {
             (Some(head), Some(builder)) => builder.build_window(&head.toolbar),
             _ => Vec::new(),
         }
@@ -1186,7 +1256,8 @@ impl<'a> FormRef<'a> {
     /// The row to show of the table of `cell`: the one just added or moved, or that of an object
     /// received.
     pub fn revealed_row(&self, cell: &ContentCell) -> Option<RevealedRow> {
-        let reveal = (self.view.revealed).filter(|reveal| reveal.field == cell.reference())?;
+        let path = self.content_path(cell);
+        let reveal = (self.view.revealed.as_ref()).filter(|reveal| reveal.path == path)?;
         Some(RevealedRow {
             count: reveal.count,
             row: row_place(&self.table_rows(cell), reveal.row),

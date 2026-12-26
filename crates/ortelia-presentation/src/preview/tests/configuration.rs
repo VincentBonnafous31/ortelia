@@ -8,6 +8,7 @@ use ortelia_service::json::{read_json, write_json};
 use serde_json::{Value as Json, json};
 
 use super::*;
+use crate::FormCell;
 use crate::session::SessionFile;
 use crate::test_support::{assert_parts, split};
 
@@ -402,6 +403,56 @@ fn merge_of_the_columns() {
 }
 
 // --- Views ---
+
+/// Scenario "Onglet gardé": a field added to the first tab, the second one being shown.
+#[test]
+fn tab_kept() {
+    let dir = directory_copy();
+    let app = dir.path().join(APP);
+    let mut json: Json = serde_json::from_str(&read(&dir, APP)).expect("JSON");
+    let field = |path: &str| json!({ "_type_": "Field", "path": path });
+    let tab = |path: &str| json!({ "label": "menu-fichier", "elements": [field(path)] });
+    json["presentations"][2]["form"]["elements"] =
+        json!([ { "_type_": "Tabs", "tabs": [tab("nom"), tab("notes")] } ]);
+    fs::write(&app, json.to_string()).expect("write");
+    let mut state = enter(&dir);
+    click(&mut state, "personnes", "Dupont");
+    let tabs = |json: &mut Json| std::mem::take(&mut json["presentations"][2]["form"]["elements"]);
+    let show_second = {
+        let shown = form(&state, "proprietes");
+        let FormCell::Tabs(cell) = &shown.form().expect("a form").cells[0] else {
+            panic!("tabs")
+        };
+        shown.tab_intent(cell, 1)
+    };
+    state.dispatch(show_second);
+    state.prepare();
+    let before = shown_labels(&form(&state, "proprietes"));
+    assert_eq!(before[1..], ["Notes"]);
+    configure(&mut state, |json| {
+        let mut elements = tabs(json);
+        let first = &mut elements[0]["tabs"][0]["elements"];
+        first
+            .as_array_mut()
+            .expect("elements")
+            .push(field("prenom"));
+        json["presentations"][2]["form"]["elements"] = elements;
+    });
+    state.prepare();
+    assert_eq!(reasons(&mut state), [""; 0]);
+    assert_eq!(shown_labels(&form(&state, "proprietes")), before);
+    // The second tab removed: the first one, with its new field.
+    configure(&mut state, |json| {
+        let mut elements = tabs(json);
+        elements[0]["tabs"].as_array_mut().expect("tabs").pop();
+        json["presentations"][2]["form"]["elements"] = elements;
+    });
+    state.prepare();
+    assert_eq!(
+        shown_labels(&form(&state, "proprietes"))[1..],
+        ["Nom", "Prénom"]
+    );
+}
 
 /// Scenario "Objet que la vue ne montre plus".
 #[test]

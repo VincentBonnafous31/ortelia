@@ -23,6 +23,7 @@ use ortelia_presentation::{
 use crate::icon;
 use crate::rows;
 use crate::scope::{self, Scope};
+use crate::tabs::{self, Title};
 
 /// The size of the dialog, in points: five cells wide, four rows of them high.
 const WIDTH: f32 = 500.0;
@@ -128,16 +129,12 @@ pub(crate) fn draw_image_chooser(
 
 /// The tabs, `shown` being the one shown; gives another one that is clicked.
 fn draw_tabs(ui: &mut egui::Ui, tabs: [(ImageTab, &str); 2], shown: ImageTab) -> Option<ImageTab> {
-    let draw = |ui: &mut egui::Ui| {
-        tabs.map(|(tab, text)| {
-            let selected = tab == shown;
-            let response = ui.selectable_label(selected, text);
-            let info = || WidgetInfo::selected(Role::Tab, ui.is_enabled(), selected, text);
-            response.widget_info(info);
-            (response.clicked() && !selected).then_some(tab)
-        })
-    };
-    ui.horizontal(draw).inner.into_iter().flatten().next()
+    let titles = tabs.map(|(_, text)| Title {
+        text,
+        problems: None,
+    });
+    let current = usize::from(tabs[1].0 == shown);
+    tabs::draw_titles(ui, titles, current).map(|rank| tabs[rank].0)
 }
 
 /// The images that the dialog of the application `scope` drew since it opened.

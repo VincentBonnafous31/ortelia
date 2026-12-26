@@ -10,7 +10,9 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::chooser::tests as chooser_tests;
-use crate::test_support::{declared, entry_intent, examples, form, layout, outline, shown_labels};
+use crate::test_support::{
+    cell_labelled, declared, entry_intent, examples, form, layout, outline, shown_labels,
+};
 use crate::tree::tests::{labels, row, select_row, toggle, tree, tree_intent};
 
 const TREE: &str = "arbre";
@@ -98,51 +100,41 @@ fn field_labels(state: &AppState) -> Vec<String> {
 /// The text of the field of the reference of label `label`: the identifier of its target in
 /// the document.
 pub(crate) fn link_value(state: &AppState, label: &str) -> String {
-    let shown = form(state, FORM);
-    let grid = shown.form().expect("a form");
-    grid.cells
-        .windows(2)
-        .find_map(|pair| match pair {
-            [FormCell::Label(l), FormCell::Link(link)] if l == label => Some(shown.link_text(link)),
-            _ => None,
-        })
-        .unwrap_or_else(|| panic!("no reference field {label}"))
+    let (form, link) = link_in(state, label);
+    form.link_text(link)
+}
+
+/// The cell of the reference of label `label`, with the form that reads it: that of the object
+/// shown, or of an object that it contains.
+pub(crate) fn link_in<'a>(state: &'a AppState, label: &str) -> (FormRef<'a>, &'a LinkCell) {
+    match cell_labelled(state, FORM, label) {
+        (form, FormCell::Link(link)) => (form, link),
+        (_, other) => panic!("{other:?}"),
+    }
 }
 
 /// The cell of the reference of label `label`.
 pub(crate) fn link_cell<'a>(state: &'a AppState, label: &str) -> &'a LinkCell {
-    let shown = form(state, FORM);
-    shown
-        .form()
-        .expect("a form")
-        .cells
-        .windows(2)
-        .find_map(|pair| match pair {
-            [FormCell::Label(l), FormCell::Link(link)] if l == label => Some(link),
-            _ => None,
-        })
-        .unwrap_or_else(|| panic!("no reference field {label}"))
+    link_in(state, label).1
 }
 
 /// The value of the list of the reference of label `label`, closed.
 fn list_value(state: &AppState, label: &str) -> LinkEntry {
-    form(state, FORM).link_choice(link_cell(state, label))
+    let (form, link) = link_in(state, label);
+    form.link_choice(link)
 }
 
 /// The texts of the entries of the list of the reference of label `label`, open.
 pub(crate) fn list_entries(state: &AppState, label: &str) -> Vec<String> {
-    form(state, FORM)
-        .link_candidates(link_cell(state, label))
-        .into_iter()
-        .map(|entry| entry.text)
-        .collect()
+    let (form, link) = link_in(state, label);
+    let entries = form.link_candidates(link).into_iter();
+    entries.map(|entry| entry.text).collect()
 }
 
 /// Chooses the entry of text `entry` in the list of the reference of label `label`.
 pub(crate) fn choose(state: &mut AppState, label: &str, entry: &str) {
     let intent = {
-        let shown = form(state, FORM);
-        let cell = link_cell(state, label);
+        let (shown, cell) = link_in(state, label);
         let target = shown
             .link_candidates(cell)
             .into_iter()

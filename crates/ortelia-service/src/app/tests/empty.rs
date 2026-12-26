@@ -11,7 +11,7 @@ use super::*;
 /// The smallest `app.json`, with `keys` before its window (`"model": { … },`).
 fn app(keys: &str) -> String {
     format!(
-        r#"{{ "formatVersion": "0.37", "id": "essai", "name": "Essai", "icons": {{}},
+        r#"{{ "formatVersion": "0.38", "id": "essai", "name": "Essai", "icons": {{}},
              "labels": {{ "languages": [ {{ "code": "fr" }} ] }}, {keys} "window": {{}} }}"#
     )
 }

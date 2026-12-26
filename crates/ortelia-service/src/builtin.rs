@@ -70,9 +70,7 @@ const DESIGN_FILES: &[(&str, &[u8])] = &[
     file!("icons/action.svg"),
     file!("icons/presentation.svg"),
     file!("icons/jeu.svg"),
-    file!("icons/table.svg"),
     file!("icons/formulaire.svg"),
-    file!("icons/arbre.svg"),
     file!("icons/selecteur.svg"),
     file!("icons/createur.svg"),
     file!("icons/fenetre.svg"),
@@ -81,6 +79,8 @@ const DESIGN_FILES: &[(&str, &[u8])] = &[
     file!("icons/libelle.svg"),
     file!("icons/champ.svg"),
     file!("icons/groupe.svg"),
+    file!("icons/onglets.svg"),
+    file!("icons/onglet.svg"),
     file!("icons/separateur.svg"),
 ];
 

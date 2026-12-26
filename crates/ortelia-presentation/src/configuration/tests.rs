@@ -7,8 +7,9 @@ use ortelia_service::test_apps::copy_directory;
 use tempfile::TempDir;
 
 use super::*;
+use crate::config_paths_tests::holder;
 use crate::content_tests::{content_cell, rows, type_in_row};
-use crate::design_config_tests::{APPLICATION, PERSON, editor};
+use crate::design_config_tests::{APPLICATION, BEHAVIOR, PERSON, TABLE, editor, show_presentation};
 use crate::form::{FormCell, FormIntent};
 use crate::icon_editor_tests::remove_icon;
 use crate::label_editor_tests::{add_label, label_columns, label_rows, type_label};
@@ -18,7 +19,7 @@ use crate::model_editor_tests::{
     select, shown, type_and_leave, unfold,
 };
 use crate::table::TableIntent;
-use crate::test_support::form;
+use crate::test_support::{cells_of, form, show_tab};
 use crate::{AppState, DialogKind, Intent, LinkFate};
 
 /// The names of the class and of the property of each problem, and its severity.
@@ -53,7 +54,7 @@ fn apply(state: &mut AppState) {
 
 /// Types `path` in the column `index` of the table of `Personne`, without applying.
 fn type_column(state: &mut AppState, index: usize, path: &str) {
-    select(state, "Table");
+    show_presentation(state, PERSON, TABLE);
     let row = rows(state)[index].clone();
     type_in_row(state, &row, "Chemin", path);
 }
@@ -121,10 +122,19 @@ fn models_in_error() {
 #[test]
 fn column_of_unknown_path() {
     let (_dir, state) = with_unknown_column();
+    // The form of the section, with its problems among those of the presentation.
     let shown = form(&state, FORM);
+    let (_, section) = (cells_of(shown).into_iter())
+        .find(|(_, cell)| matches!(cell, FormCell::Content(content) if content.is_form()))
+        .expect("the table");
+    let FormCell::Content(section) = section else {
+        unreachable!("found above");
+    };
+    let slot = shown.content_form(section).slot;
+    let set = shown.problem_set().content_object(section, slot);
+    let shown = holder(&state, "columns");
     let cell = content_cell(&state);
     let columns = shown.content_columns(&cell).expect("a table");
-    let set = shown.problem_set();
     for (index, row) in rows(&state).iter().take(8).enumerate() {
         let path = shown.table_cell(&cell, row, &columns[0]).expect("a cell");
         let crate::form::FormCell::Widget(field) = path.cell else {
@@ -141,13 +151,16 @@ fn column_of_unknown_path() {
     }
 }
 
-/// Scenario "Aller à l'erreur".
+/// Scenarios "Aller à l'erreur", "Problème d'une colonne" (`form-tabs`) and "Colonne montrée par
+/// sa présentation" (`form-view`).
 #[test]
 fn from_the_problem_to_the_form() {
     let (_dir, mut state) = with_unknown_column();
-    let section = shown(&state);
-    select(&mut state, "Modèle");
-    assert_ne!(shown(&state), section);
+    let presentation = shown(&state);
+    // Another presentation, its first tab shown: the problem shows the tab of the table, and the row.
+    select(&mut state, "Présentation : Annuaire");
+    show_tab(&mut state, FORM, BEHAVIOR);
+    assert_ne!(shown(&state), presentation);
     state.dispatch(Intent::table(
         "problemes",
         TableIntent::ClickRow {
@@ -157,13 +170,15 @@ fn from_the_problem_to_the_form() {
         },
     ));
     state.prepare();
-    assert_eq!(shown(&state), section);
+    assert_eq!(shown(&state), presentation);
+    let (form, cell) = (holder(&state, "columns"), content_cell(&state));
+    assert_eq!(form.selected_row(&cell), Some(2));
     let tree = crate::tree::tests::tree(&state);
     let selected: Vec<String> = (0..tree.row_count())
         .filter(|&row| tree.is_selected(row))
         .map(|row| tree.label(row))
         .collect();
-    assert_eq!(selected, ["Table"]);
+    assert_eq!(selected, [PERSON]);
 }
 
 /// Scenario "Texte que rien ne cite".
@@ -355,9 +370,9 @@ fn column_moved_and_saved() {
             .collect()
     };
     let titles = columns(&reopened(&dir));
-    select(&mut state, "Table");
+    show_presentation(&mut state, PERSON, TABLE);
     let row = rows(&state)[0].clone();
-    let intent = form(&state, FORM).move_intent(&content_cell(&state), &row, false);
+    let intent = holder(&state, "columns").move_intent(&content_cell(&state), &row, false);
     state.dispatch(intent);
     apply(&mut state);
     assert_eq!(summary(&state), []);
@@ -391,7 +406,7 @@ fn design_mode_left() {
         state.dispatch(Intent::Design(Box::new(intent)));
     };
     design(&mut state, &|design| {
-        select(design, "Table");
+        show_presentation(design, PERSON, TABLE);
         let row = rows(design)[1].clone();
         type_in_row(design, &row, "Largeur", "150");
         apply(design);

@@ -37,6 +37,7 @@ pub fn holds(
     // Without a table: a single `Unique` scans the neighbours, and stops at the first equal.
     Evaluator {
         store,
+        document: None,
         neighbours: None,
     }
     .holds(condition, obj, edits)
@@ -98,6 +99,8 @@ struct Neighbours<'s> {
 #[derive(Debug)]
 pub struct Evaluator<'s> {
     store: &'s Store,
+    /// For the store of a draft, the document that it was copied from.
+    document: Option<&'s Store>,
     /// `None` for a single evaluation ([`holds`]): no table, a scan.
     neighbours: Option<HashMap<NeighbourKey, Neighbours<'s>>>,
 }
@@ -106,7 +109,91 @@ impl<'s> Evaluator<'s> {
     pub fn new(store: &'s Store) -> Evaluator<'s> {
         Evaluator {
             store,
+            document: None,
             neighbours: Some(HashMap::new()),
+        }
+    }
+
+    /// Evaluates conditions on the objects of a draft, whose store is `draft`. It keeps the
+    /// targets of its references by name only: a path that goes through one of them goes on in
+    /// `document`, with the object that the name designates there.
+    pub fn in_draft(draft: &'s Store, document: &'s Store) -> Evaluator<'s> {
+        Evaluator {
+            document: Some(document),
+            ..Evaluator::new(draft)
+        }
+    }
+
+    /// The object reached from `obj` by `via`, with its store (see [`reach`]).
+    fn reach(&self, obj: ObjectId, via: &[RefId], edits: &Edits<'_>) -> Option<Reached<'s>> {
+        walk((self.store, obj), self.document, via, edits)
+    }
+
+    /// The value of the attribute of `target`; `None` if its path stops on an empty or
+    /// unresolved reference. `Value::Unset` for an attribute without a value.
+    fn read<'v>(&self, obj: ObjectId, target: &Target, edits: &'v Edits<'_>) -> Option<Value<'v>>
+    where
+        's: 'v,
+    {
+        let Feature::Attribute(attr) = target.feature else {
+            // The check gives an attribute to every comparison.
+            return None;
+        };
+        if target.via.is_empty() {
+            return Some(edits.get(self.store, obj, attr));
+        }
+        let (store, reached) = self.reach(obj, &target.via, edits)?;
+        Some(store.get(reached, attr))
+    }
+
+    /// `true` if the feature of `target` has a value: an attribute set, or a non-containment
+    /// reference that designates at least one object or keeps an identifier.
+    fn is_set(&self, obj: ObjectId, target: &Target, edits: &Edits<'_>) -> bool {
+        match target.feature {
+            Feature::Attribute(_) => {
+                (self.read(obj, target, edits)).is_some_and(|value| !matches!(value, Value::Unset))
+            }
+            Feature::Reference(reference) => {
+                if target.via.is_empty()
+                    && let Some(chosen) = edits.link(reference)
+                {
+                    return chosen.is_some();
+                }
+                self.reach(obj, &target.via, edits)
+                    .is_some_and(|(store, reached)| store.has_links(reached, reference))
+            }
+        }
+    }
+
+    /// `true` if following `via` from `obj`, then from each object reached, comes back to
+    /// `obj`. The walk stops on an empty or unresolved reference, or on an object already
+    /// reached: each step reaches a new object or stops, so that it always ends.
+    fn cycle(&self, obj: ObjectId, via: &[RefId], edits: &Edits<'_>) -> bool {
+        // Two stores may name two objects alike.
+        let same = |a: Reached<'_>, b: Reached<'_>| std::ptr::eq(a.0, b.0) && a.1 == b.1;
+        let Some(mut current) = self.reach(obj, via, edits) else {
+            return false;
+        };
+        // A chain of inheritance: a few objects.
+        let mut reached: Vec<Reached<'_>> = Vec::new();
+        loop {
+            if same(current, (self.store, obj)) {
+                return true;
+            }
+            if reached.iter().any(|&other| same(other, current)) {
+                return false;
+            }
+            reached.push(current);
+            // The target class of the path may be a super class of the class of the condition:
+            // an object reached may then be of a sibling class, without the first reference.
+            let (store, at) = current;
+            if !(store.model()).is_subclass_of(store.class_of(at), via[0].owner()) {
+                return false;
+            }
+            match walk(current, self.document, via, &Edits::default()) {
+                Some(next) => current = next,
+                None => return false,
+            }
         }
     }
 
@@ -117,42 +204,39 @@ impl<'s> Evaluator<'s> {
         obj: ObjectId,
         edits: &Edits<'_>,
     ) -> bool {
-        let store = self.store;
         match condition {
             CheckedCondition::Compare { target, op, value } => {
-                match read(store, obj, target, edits) {
+                match self.read(obj, target, edits) {
                     Some(stored) => compare(&stored, *op, &value.as_value()),
                     None => false,
                 }
             }
             CheckedCondition::In { target, values } => {
-                read(store, obj, target, edits).is_some_and(|stored| {
+                self.read(obj, target, edits).is_some_and(|stored| {
                     values
                         .iter()
                         .any(|value| compare(&stored, CompareOp::Eq, &value.as_value()))
                 })
             }
-            CheckedCondition::IsSet(target) => is_set(store, obj, target, edits),
+            CheckedCondition::IsSet(target) => self.is_set(obj, target, edits),
             CheckedCondition::CompareAttributes { path, op, other } => {
-                match (
-                    read(store, obj, path, edits),
-                    read(store, obj, other, edits),
-                ) {
+                match (self.read(obj, path, edits), self.read(obj, other, edits)) {
                     (Some(first), Some(second)) => compare(&first, *op, &second),
                     _ => false,
                 }
             }
-            CheckedCondition::InstanceOf { via, class } => reach(store, obj, via, edits)
-                .is_some_and(|reached| {
+            CheckedCondition::InstanceOf { via, class } => {
+                self.reach(obj, via, edits).is_some_and(|(store, reached)| {
                     store
                         .model()
                         .is_subclass_of(store.class_of(reached), *class)
-                }),
+                })
+            }
             CheckedCondition::Unique { attr, among } => {
                 let term = std::ptr::from_ref(condition) as usize;
                 self.unique(term, obj, attr, among, edits)
             }
-            CheckedCondition::Cycle { via } => cycle(store, obj, via, edits),
+            CheckedCondition::Cycle { via } => self.cycle(obj, via, edits),
             // `all` and `any` stop at the first term that decides, like `&&` and `||`.
             CheckedCondition::And(conditions) => {
                 conditions.iter().all(|c| self.holds(c, obj, edits))
@@ -289,65 +373,54 @@ fn count_values<'s>(
 /// none); `None` if one of them is empty or not resolved. The first step reads the working copy.
 /// A containment reference reaches its only child, another reference its target.
 pub fn reach(store: &Store, obj: ObjectId, via: &[RefId], edits: &Edits<'_>) -> Option<ObjectId> {
+    walk((store, obj), None, via, edits).map(|(_, reached)| reached)
+}
+
+/// An object, with the store that has it.
+type Reached<'s> = (&'s Store, ObjectId);
+
+/// See [`reach`]. With `document`, the store of departure is that of a draft (see
+/// [`Evaluator::in_draft`]).
+fn walk<'s>(
+    from: Reached<'s>,
+    document: Option<&'s Store>,
+    via: &[RefId],
+    edits: &Edits<'_>,
+) -> Option<Reached<'s>> {
     let Some((&first, rest)) = via.split_first() else {
-        return Some(obj);
+        return Some(from);
     };
     // Only the object of departure is read through the working copy.
-    let mut current = step(store, obj, first, edits)?;
+    let mut current = step(from, document, first, edits)?;
     for &reference in rest {
-        current = step(store, current, reference, &Edits::default())?;
+        current = step(current, document, reference, &Edits::default())?;
     }
     Some(current)
 }
 
 /// The object designated by the single reference `reference` of `obj`: its target if it is
 /// resolved, or its only child for a containment reference.
-fn step(store: &Store, obj: ObjectId, reference: RefId, edits: &Edits<'_>) -> Option<ObjectId> {
-    if store.model().reference(reference).is_containment() {
-        return store.children(obj, reference).first().copied();
+fn step<'s>(
+    (store, obj): Reached<'s>,
+    document: Option<&'s Store>,
+    reference: RefId,
+    edits: &Edits<'_>,
+) -> Option<Reached<'s>> {
+    let shape = store.model().reference(reference);
+    if shape.is_containment() {
+        let child = store.children(obj, reference).first()?;
+        return Some((store, *child));
     }
     if let Some(target) = edits.link(reference) {
-        return target;
+        return target.map(|target| (store, target));
     }
-    match store.link(obj, reference) {
-        Some(LinkRef::Object(target)) => Some(target),
-        Some(LinkRef::Unresolved(_)) | None => None,
-    }
-}
-
-/// The value of the attribute of `target`; `None` if its path stops on an empty or unresolved
-/// reference. `Value::Unset` for an attribute without a value.
-fn read<'s>(
-    store: &'s Store,
-    obj: ObjectId,
-    target: &Target,
-    edits: &'s Edits<'_>,
-) -> Option<Value<'s>> {
-    let Feature::Attribute(attr) = target.feature else {
-        // The check gives an attribute to every comparison.
-        return None;
-    };
-    if target.via.is_empty() {
-        return Some(edits.get(store, obj, attr));
-    }
-    reach(store, obj, &target.via, edits).map(|reached| store.get(reached, attr))
-}
-
-/// `true` if the feature of `target` has a value: an attribute set, or a non-containment
-/// reference that designates at least one object or keeps an identifier.
-fn is_set(store: &Store, obj: ObjectId, target: &Target, edits: &Edits<'_>) -> bool {
-    match target.feature {
-        Feature::Attribute(_) => {
-            read(store, obj, target, edits).is_some_and(|value| !matches!(value, Value::Unset))
-        }
-        Feature::Reference(reference) => {
-            if target.via.is_empty()
-                && let Some(chosen) = edits.link(reference)
-            {
-                return chosen.is_some();
-            }
-            reach(store, obj, &target.via, edits)
-                .is_some_and(|reached| store.has_links(reached, reference))
+    match store.link(obj, reference)? {
+        LinkRef::Object(target) => Some((store, target)),
+        // In the document itself, a name unresolved designates nothing: the same answer.
+        LinkRef::Unresolved(name) => {
+            let document = document?;
+            let target = document.designations().target(shape.target(), name)?;
+            Some((document, target))
         }
     }
 }
@@ -389,37 +462,5 @@ fn order(first: &Value<'_>, second: &Value<'_>) -> Option<Ordering> {
         (Value::Date(a), Value::Date(b)) => Some(a.cmp(b)),
         (Value::DateTime(a), Value::DateTime(b)) => Some(a.cmp(b)),
         _ => None,
-    }
-}
-
-/// `true` if following `via` from `obj`, then from each object reached, comes back to `obj`.
-/// The walk stops on an empty or unresolved reference, or on an object already reached: each
-/// step reaches a new object or stops, so that it always ends.
-fn cycle(store: &Store, obj: ObjectId, via: &[RefId], edits: &Edits<'_>) -> bool {
-    let Some(mut current) = reach(store, obj, via, edits) else {
-        return false;
-    };
-    // A chain of inheritance: a few objects.
-    let mut reached = Vec::new();
-    loop {
-        if current == obj {
-            return true;
-        }
-        if reached.contains(&current) {
-            return false;
-        }
-        reached.push(current);
-        // The target class of the path may be a super class of the class of the condition:
-        // an object reached may then be of a sibling class, without the first reference.
-        if !store
-            .model()
-            .is_subclass_of(store.class_of(current), via[0].owner())
-        {
-            return false;
-        }
-        match reach(store, current, via, &Edits::default()) {
-            Some(next) => current = next,
-            None => return false,
-        }
     }
 }

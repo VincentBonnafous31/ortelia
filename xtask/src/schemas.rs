@@ -526,7 +526,10 @@ mod tests {
             definitions["FormDef"]["properties"]["elements"]["items"]["$ref"],
             "#/definitions/Element"
         );
-        assert_eq!(consts("Element"), ["Field", "Group", "Separator", "Text"]);
+        assert_eq!(
+            consts("Element"),
+            ["Field", "Group", "Separator", "Text", "Tabs"]
+        );
         let variants = definitions["Element"]["oneOf"].as_array().expect("oneOf");
         let (field, group) = (&variants[0], &variants[1]);
         assert_eq!(
@@ -551,6 +554,22 @@ mod tests {
             group["properties"]["elements"]["items"]["$ref"],
             "#/definitions/Element"
         );
+        // Scenario "Élément `Tabs`": its tabs, a title each, and elements as in a group.
+        let tabs = &variants[4];
+        assert_eq!(keys(tabs), ["_type_", "tabs", "cell", "visible"]);
+        assert_eq!(tabs["required"], serde_json::json!(["_type_", "tabs"]));
+        let tab = &definitions["TabDef"];
+        assert_eq!(
+            tabs["properties"]["tabs"]["items"]["$ref"],
+            "#/definitions/TabDef"
+        );
+        assert_eq!(keys(tab), ["label", "columns", "elements"]);
+        assert_eq!(tab["required"], serde_json::json!(["label"]));
+        assert_eq!(tab["additionalProperties"], false);
+        assert_eq!(
+            tab["properties"]["elements"]["items"]["$ref"],
+            "#/definitions/Element"
+        );
         assert_eq!(
             consts("FieldWidget"),
             [
@@ -563,15 +582,18 @@ mod tests {
                 "DateField",
                 "DateTimeField",
                 "ContentTable",
-                "ContentColumns"
+                "ContentColumns",
+                "ContentForm"
             ]
         );
-        // Scenarios "Widget `ContentTable`" and "Widget `ContentColumns`": the keys of each, and
-        // no other.
+        // Scenarios "Widget `ContentTable`", "Widget `ContentColumns`" and "Widget
+        // `ContentForm`": the keys of each, and no other.
         let widgets = definitions["FieldWidget"]["oneOf"].as_array();
-        let [.., table, columns] = &widgets.expect("oneOf")[..] else {
-            panic!("two widgets of a content")
+        let [.., table, columns, form] = &widgets.expect("oneOf")[..] else {
+            panic!("three widgets of a content")
         };
+        assert_eq!(keys(form), ["_type_"]);
+        assert_eq!(form["additionalProperties"], false);
         assert_eq!(keys(table), ["_type_", "filter", "objectIcon", "toolbar"]);
         assert_eq!(table["required"], serde_json::json!(["_type_"]));
         assert_eq!(keys(columns), ["_type_", "by", "value"]);
@@ -584,14 +606,14 @@ mod tests {
         assert_eq!(keys(&definitions["CellDef"]), ["span", "newRow"]);
     }
 
-    /// Scenario "Clé `visible` des quatre éléments": an optional condition, the polymorphic
+    /// Scenario "Clé `visible` des quatre éléments", and that of the tabs: an optional condition, the polymorphic
     /// definition of the conditions of the icon rules.
     #[test]
     fn visible_key_of_the_elements_of_a_form() {
         let app = schema("app.schema.json");
         let definitions = &app["definitions"];
         let variants = definitions["Element"]["oneOf"].as_array().expect("oneOf");
-        assert_eq!(variants.len(), 4);
+        assert_eq!(variants.len(), 5);
         for variant in variants {
             let visible = &variant["properties"]["visible"];
             assert_eq!(

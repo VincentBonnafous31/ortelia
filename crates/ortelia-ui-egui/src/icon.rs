@@ -44,7 +44,7 @@ const BUILTIN: [(&str, &[u8]); 4] = [
 ];
 
 /// The URI of the mark of `severity`.
-fn mark_uri(severity: Severity) -> &'static str {
+pub(crate) fn mark_uri(severity: Severity) -> &'static str {
     match severity {
         Severity::Error => ERROR_MARK_URI,
         Severity::Warning => WARNING_MARK_URI,

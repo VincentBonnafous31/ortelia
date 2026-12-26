@@ -18,20 +18,22 @@ use crate::config_paths_tests::{
     At, add, apply, button, design, directory_with, field, follow, no_problem, text, texts,
 };
 use crate::content_tests::revision;
-use crate::design_config_tests::{PERSON, editor, select_under};
+use crate::design_config_tests::{PERSON, editor};
 use crate::form::{FormCell, FormIntent};
 use crate::icon_editor_tests::{ICONS, only_unused};
 use crate::label_editor_tests::edit_json;
-use crate::model_editor_tests::{FORM, create_in, form_intent, problems, select};
+use crate::model_editor_tests::{FORM, form_intent, problems, select};
 use crate::test_support::{
-    declared, directory_edited, file_names, form, open_dir, presentation_of, svg, widget_of,
+    click_box, declared, directory_edited, file_names, form, open_dir, presentation_of, svg,
+    widget_of,
 };
 use crate::tree::tests::{select_row, tree};
 use crate::{
     AppState, FileMode, FileRequest, ImageChooserIntent as Act, ImageChooserRef, ImageTab, Intent,
 };
 
-const SECTION: &str = "Icône d'objet";
+/// The box of the section icon of a presentation.
+const SECTION: &str = "Icône";
 const DEFAULT: &str = "Icône par défaut";
 /// The row of the icon `personne`, in the table of the icons.
 const PERSON_ICON: At<'static> = At::Row("items", "Icon", 1);
@@ -57,7 +59,7 @@ fn chosen(state: &mut AppState) -> String {
 /// `Personne` selected.
 fn section_with(edit: impl FnOnce(&Path)) -> (Folder, AppState) {
     let (dir, mut state) = directory_with(|app| edit(app));
-    select_under(design(&mut state), PERSON, SECTION);
+    select(design(&mut state), PERSON);
     (Folder(dir), state)
 }
 
@@ -732,7 +734,8 @@ fn every_icon_can_be_chosen() {
 fn icons_of_the_directory_made_again() {
     let (dir, mut state) = directory_with(|dir| without_icons(dir, None));
     let dir = Folder(dir);
-    create_in(design(&mut state), PERSON, "nouvelle-section-icone");
+    select(design(&mut state), PERSON);
+    click_box(design(&mut state), FORM, SECTION);
     open(&mut state, At::Shown, DEFAULT);
     act(&mut state, Act::ShowTab(ImageTab::Folder));
     import(&mut state, Some(dir.path().join("autres/personne.svg")));

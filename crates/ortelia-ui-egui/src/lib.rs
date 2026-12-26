@@ -21,6 +21,7 @@ mod menu;
 mod rows;
 mod scope;
 mod table;
+mod tabs;
 mod tree;
 
 use file_dialog::{Dialogs, FileChooser};

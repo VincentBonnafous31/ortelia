@@ -1539,7 +1539,7 @@
           }
         },
         "elements": {
-          "description": "The fields, groups, separators and texts, in the order of the grid.",
+          "description": "The fields, groups, tabs, separators and texts, in the order of the grid.",
           "type": "array",
           "items": {
             "$ref": "#/definitions/Element"
@@ -1565,7 +1565,7 @@
       "additionalProperties": false
     },
     "Element": {
-      "description": "An element of a form or of a group, chosen by `_type_`.",
+      "description": "An element of a form, of a group or of a tab, chosen by `_type_`.",
       "oneOf": [
         {
           "description": "An attribute of the object: its label, then its widget, in two cells.",
@@ -1770,6 +1770,50 @@
             "_type_",
             "label"
           ]
+        },
+        {
+          "description": "Tabs: only the elements of the current one are shown.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Tabs"
+            },
+            "tabs": {
+              "description": "The tabs, at least one, in the order of their titles. The first one is current when the\napplication opens.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/TabDef"
+              }
+            },
+            "cell": {
+              "description": "The cell of the tabs; by default, the whole row.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CellDef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "visible": {
+              "description": "The condition under which the element is shown, checked against the class of the\npresentation and evaluated on the object shown, with its changes not yet applied. Without\nit, the element is always shown; while no object is shown, an element with a condition is\nhidden. A hidden element takes no room in the grid, and its values stay unchanged.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ConditionDef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "tabs"
+          ]
         }
       ]
     },
@@ -1968,6 +2012,20 @@
             "by",
             "value"
           ]
+        },
+        {
+          "description": "The whole form of the object of a single containment reference, in a frame: that of its\nclass, with its groups, its tabs and its tables. A check box, in the title of the frame,\ncreates the object or removes it; a list of the classes if there are several. In a row, the\nobject is shown in rows.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "ContentForm"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_"
+          ]
         }
       ]
     },
@@ -2055,7 +2113,7 @@
       "type": "object",
       "properties": {
         "span": {
-          "description": "The number of columns the cell takes, from 1 to the number of columns of the grid. By\ndefault 1, and the whole row for a group or a separator.",
+          "description": "The number of columns the cell takes, from 1 to the number of columns of the grid. By\ndefault 1, and the whole row for a group, tabs or a separator.",
           "type": [
             "integer",
             "null"
@@ -2071,6 +2129,33 @@
         }
       },
       "additionalProperties": false
+    },
+    "TabDef": {
+      "description": "A tab: its title, and a grid of its own.",
+      "type": "object",
+      "properties": {
+        "label": {
+          "description": "The key of the title, in `labels`.",
+          "type": "string"
+        },
+        "columns": {
+          "description": "The columns of the grid of the tab; by default, or empty, two, as for a form.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/GridColumnDef"
+          }
+        },
+        "elements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Element"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "label"
+      ]
     },
     "TreeDef": {
       "description": "The children of an object of a class in a tree.",

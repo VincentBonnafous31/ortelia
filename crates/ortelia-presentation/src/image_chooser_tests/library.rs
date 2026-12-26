@@ -346,7 +346,7 @@ fn settings_kept() {
         state.dispatch(Intent::ToggleDesign);
         state.prepare();
     }
-    select_under(design(&mut state), PERSON, SECTION);
+    select(design(&mut state), PERSON);
     open_library(&mut state, DEFAULT);
     assert_eq!(style(&state), (Some("bleu"), "Aucun"));
     assert_eq!(settings(&state).theme(), 0);
@@ -471,7 +471,8 @@ fn icons_of_the_directory_made_with_the_library() {
         fs::remove_dir_all(dir.join("autres")).expect("removed");
     });
     for (presentation, icon) in [("Présentation : Annuaire", "livre"), (PERSON, "personne")] {
-        create_in(design(&mut state), presentation, "nouvelle-section-icone");
+        select(design(&mut state), presentation);
+        click_box(design(&mut state), FORM, SECTION);
         open(&mut state, At::Shown, DEFAULT);
         // The first time, the folder has no image: the library is shown.
         act(&mut state, Act::ShowTab(ImageTab::Library));

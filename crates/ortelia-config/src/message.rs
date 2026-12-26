@@ -474,6 +474,9 @@ impl ToUserMessage for ConfigError {
                 .text("location", location)
                 .text("path", path),
             ConfigError::OtherModelFile { file } => m("config-other-model-file").text("file", file),
+            ConfigError::NoTab { class, location } => m("config-no-tab")
+                .text("class", class)
+                .text("location", location),
             ConfigError::ContentTarget {
                 class,
                 location,
@@ -483,6 +486,7 @@ impl ToUserMessage for ConfigError {
             } => {
                 let message = match reason {
                     ContentRefusal::NotAList => m("config-content-not-a-list"),
+                    ContentRefusal::List => m("config-content-list"),
                     ContentRefusal::NoClass => m("config-content-no-class"),
                     ContentRefusal::NotOneClass => m("config-content-not-one-class"),
                     ContentRefusal::NoColumn { content } => {
@@ -1180,6 +1184,17 @@ pub fn samples() -> Vec<UserMessage> {
             path: s("personnes"),
             widget: "ContentTable",
             reason: ContentRefusal::NotAList,
+        },
+        ConfigError::ContentTarget {
+            class: class.clone(),
+            location: location.clone(),
+            path: s("personnes"),
+            widget: "ContentForm",
+            reason: ContentRefusal::List,
+        },
+        ConfigError::NoTab {
+            class: class.clone(),
+            location: location.clone(),
         },
         ConfigError::ContentTarget {
             class: class.clone(),
