@@ -15,7 +15,7 @@ La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et
 
 #### Scenario: Clés du schéma de `app.json`
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** il décrit les clés `formatVersion`, `id`, `name`, `labels`, `icons`, `model`, `sources`, `channels`, `actions`, `presentations` et `window`, dont seules `formatVersion`, `id`, `name`, `labels`, `icons` et `window` sont obligatoires, une source y est décrite comme un objet dont `_type_` vaut `File`, avec les clés obligatoires `id`, `format` et `target` et les clés facultatives `file` et `label`, un canal la clé obligatoire `id`, `icons` la clé facultative `items`, une liste d'icônes, et une icône les clés obligatoires `id` et `file`, des textes
+- **THEN** il décrit les clés `formatVersion`, `id`, `name`, `labels`, `icons`, `model`, `sources`, `channels`, `actions`, `presentations` et `window`, dont seules `formatVersion`, `id`, `name`, `labels`, `icons`, `presentations` et `window` sont obligatoires, une source y est décrite comme un objet dont `_type_` vaut `File`, avec les clés obligatoires `id`, `format` et `target` et les clés facultatives `file` et `label`, un canal la clé obligatoire `id`, `icons` la clé facultative `items`, une liste d'icônes, et une icône les clés obligatoires `id` et `file`, des textes
 
 #### Scenario: Langues et libellés
 - **WHEN** on lit `schemas/app.schema.json`
@@ -215,7 +215,7 @@ Le schéma des fichiers de modèle SHALL décrire la clé facultative `qualified
 - **THEN** une classe y a la clé facultative `qualified`, un booléen de valeur par défaut `false`
 
 ### Requirement: Contenu en table dans le schéma
-Le schéma de `app.json` SHALL décrire parmi les widgets d'un champ celui dont `_type_` vaut `ContentTable`, avec les clés facultatives `filter` et `objectIcon`, des booléens, et `toolbar` (voir « Synchronisation dans le schéma »), et celui dont `_type_` vaut `ContentColumns`, avec les clés obligatoires `by` et `value`, des textes. Le modèle `ortelia:app` SHALL avoir une classe de chacun de ces noms, sous-classe de `FieldWidget`.
+Le schéma de `app.json` SHALL décrire parmi les widgets d'un champ celui dont `_type_` vaut `ContentTable`, avec les clés facultatives `filter` et `objectIcon`, des booléens, `rowPer`, un texte, et `toolbar` (voir « Synchronisation dans le schéma »), et celui dont `_type_` vaut `ContentColumns`, avec les clés obligatoires `by` et `value`, des textes. Le modèle `ortelia:app` SHALL avoir une classe de chacun de ces noms, sous-classe de `FieldWidget`.
 
 #### Scenario: Widget `ContentTable`
 - **WHEN** on lit `schemas/app.schema.json`
@@ -265,11 +265,11 @@ Le schéma de `app.json` SHALL décrire un élément `Tabs`, de clé obligatoire
 - **THEN** un élément de formulaire accepte `{ "_type_": "Tabs", "tabs": [ { "label": "onglet-adresse" } ] }`, et refuse le même objet sans `tabs`, ou dont l'onglet n'a pas de `label`
 
 ### Requirement: Formulaire d'un contenu dans le schéma
-Le schéma de `app.json` SHALL décrire parmi les widgets d'un champ celui dont `_type_` vaut `ContentForm`, sans autre clé. Le modèle `ortelia:app` SHALL avoir une classe de ce nom, sous-classe de `FieldWidget`.
+Le schéma de `app.json` SHALL décrire parmi les widgets d'un champ celui dont `_type_` vaut `ContentForm`, avec la clé facultative `prefill`, un texte. Le modèle `ortelia:app` SHALL avoir une classe de ce nom, sous-classe de `FieldWidget`.
 
 #### Scenario: Widget `ContentForm`
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** le widget d'un champ accepte `{ "_type_": "ContentForm" }`, et refuse une autre clé
+- **THEN** le widget d'un champ accepte `{ "_type_": "ContentForm" }` et `{ "_type_": "ContentForm", "prefill": "ortelia:presentation" }`, et refuse une autre clé
 
 ### Requirement: Contenu en arbre dans le schéma
 Le schéma de `app.json` SHALL décrire parmi les widgets d'un champ celui dont `_type_` vaut `ContentTree`, avec sa clé facultative `fill` et les quatre clés obligatoires de celle-ci. Le modèle `ortelia:app` SHALL avoir une classe de ce nom, sous-classe de `FieldWidget`, où `fill` est contenu, et où ses `label`, `class` et `chooser` sont des références non contenantes.
@@ -277,3 +277,10 @@ Le schéma de `app.json` SHALL décrire parmi les widgets d'un champ celui dont 
 #### Scenario: Widget `ContentTree`
 - **WHEN** on lit `schemas/app.schema.json`
 - **THEN** le widget d'un champ accepte `{ "_type_": "ContentTree" }`, et refuse un `fill` sans `chooser`
+
+### Requirement: Présentations dans le schéma
+Le schéma de `app.json` SHALL décrire `presentations` comme un objet de clé facultative `items`, une liste de présentations. Le modèle `ortelia:app` SHALL avoir une classe `Presentations`, de référence `items`.
+
+#### Scenario: Clé `presentations`
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** `presentations` accepte `{}` et `{ "items": [ { "class": "Personne" } ] }`, et refuse une liste

@@ -8,7 +8,7 @@ use crate::app::{
     APP_FORMAT_VERSION, ConfigError, ConfigWarning, DeclarationKind, MAX_COLUMN_WIDTH,
     MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE,
 };
-use crate::form::{ContentRefusal, FillFault, TEXT_AREA_ROWS, ToolbarFault};
+use crate::form::{ContentRefusal, FillFault, PREFILL, RowPerFault, TEXT_AREA_ROWS, ToolbarFault};
 use crate::image_chooser::ImageLibrary;
 use crate::pattern::PatternError;
 
@@ -567,6 +567,44 @@ impl ToUserMessage for ConfigError {
                 .text("location", location)
                 .text("path", path)
                 .text("by", by),
+            ConfigError::ContentRowPer {
+                class,
+                location,
+                path,
+                fault,
+            } => {
+                let message = match fault {
+                    RowPerFault::Reference { reference } => {
+                        m("config-content-row-per").text("reference", reference)
+                    }
+                    RowPerFault::Ordered => m("config-content-row-per-ordered"),
+                    RowPerFault::Bounded => m("config-content-row-per-bounded"),
+                    RowPerFault::NotOneClass => m("config-content-row-per-class"),
+                };
+                (message.text("class", class))
+                    .text("location", location)
+                    .text("path", path)
+            }
+            ConfigError::UnknownPrefill {
+                class,
+                location,
+                path,
+                prefill,
+            } => m("config-unknown-prefill")
+                .text("class", class)
+                .text("location", location)
+                .text("path", path)
+                .text("prefill", prefill)
+                .text("expected", PREFILL),
+            ConfigError::PrefillTarget {
+                class,
+                location,
+                path,
+            } => m("config-prefill-target")
+                .text("class", class)
+                .text("location", location)
+                .text("path", path)
+                .text("prefill", PREFILL),
             ConfigError::ContentColumnsValue {
                 class,
                 location,
@@ -1328,6 +1366,43 @@ pub fn samples() -> Vec<UserMessage> {
             location: location.clone(),
             path: s("textes"),
             by: s("Texte.texte"),
+        },
+        ConfigError::ContentRowPer {
+            class: class.clone(),
+            location: location.clone(),
+            path: s("personnes"),
+            fault: RowPerFault::Reference {
+                reference: s("Personne.ville"),
+            },
+        },
+        ConfigError::ContentRowPer {
+            class: class.clone(),
+            location: location.clone(),
+            path: s("personnes"),
+            fault: RowPerFault::Ordered,
+        },
+        ConfigError::ContentRowPer {
+            class: class.clone(),
+            location: location.clone(),
+            path: s("personnes"),
+            fault: RowPerFault::Bounded,
+        },
+        ConfigError::ContentRowPer {
+            class: class.clone(),
+            location: location.clone(),
+            path: s("personnes"),
+            fault: RowPerFault::NotOneClass,
+        },
+        ConfigError::UnknownPrefill {
+            class: class.clone(),
+            location: location.clone(),
+            path: s("adresse"),
+            prefill: s("ortelia:autre"),
+        },
+        ConfigError::PrefillTarget {
+            class: class.clone(),
+            location: location.clone(),
+            path: s("adresse"),
         },
         ConfigError::ContentColumnsValue {
             class: class.clone(),

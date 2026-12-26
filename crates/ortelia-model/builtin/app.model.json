@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.39" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.40" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -22,7 +22,7 @@
                 { "name": "sources", "type": "Source", "upperBound": -1 },
                 { "name": "channels", "type": "Channel", "upperBound": -1 },
                 { "name": "actions", "type": "Action", "upperBound": -1 },
-                { "name": "presentations", "type": "Presentation", "upperBound": -1 },
+                { "name": "presentations", "type": "Presentations", "lowerBound": 1 },
                 { "name": "presentationSets", "type": "PresentationSet", "upperBound": -1 },
                 { "name": "choosers", "type": "Chooser", "upperBound": -1 },
                 { "name": "creators", "type": "Creator", "upperBound": -1 },
@@ -225,6 +225,12 @@
               ]
             },
             {
+              "name": "Presentations",
+              "references": [
+                { "name": "items", "type": "Presentation", "upperBound": -1, "ordered": false }
+              ]
+            },
+            {
               "name": "Presentation",
               "references": [
                 { "name": "class", "type": "Class", "lowerBound": 1, "containment": false },
@@ -243,7 +249,7 @@
               ],
               "references": [
                 { "name": "extends", "type": "PresentationSet", "containment": false },
-                { "name": "presentations", "type": "Presentation", "upperBound": -1 }
+                { "name": "presentations", "type": "Presentation", "upperBound": -1, "ordered": false }
               ]
             },
             {
@@ -427,7 +433,8 @@
               "superClass": "FieldWidget",
               "attributes": [
                 { "name": "filter", "type": "Boolean", "defaultValue": "false" },
-                { "name": "objectIcon", "type": "Boolean", "defaultValue": "false" }
+                { "name": "objectIcon", "type": "Boolean", "defaultValue": "false" },
+                { "name": "rowPer", "type": "String" }
               ],
               "references": [
                 { "name": "toolbar", "type": "MenuEntry", "upperBound": -1 }
@@ -443,7 +450,10 @@
             },
             {
               "name": "ContentForm",
-              "superClass": "FieldWidget"
+              "superClass": "FieldWidget",
+              "attributes": [
+                { "name": "prefill", "type": "String" }
+              ]
             },
             {
               "name": "ContentTree",

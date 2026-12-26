@@ -60,7 +60,7 @@ pub(super) fn reasons(state: &mut AppState) -> Vec<String> {
 
 /// The columns of the table of `Personne`.
 fn columns(json: &mut Json) -> &mut Vec<Json> {
-    let columns = &mut json["presentations"][2]["table"]["columns"];
+    let columns = &mut json["presentations"]["items"][2]["table"]["columns"];
     columns.as_array_mut().expect("columns")
 }
 
@@ -156,7 +156,7 @@ fn template_of_a_label() {
             .as_array_mut()
             .expect("labels")
             .push(label);
-        json["presentations"][2]["label"] = json!({ "text": "personne-gabarit" });
+        json["presentations"]["items"][2]["label"] = json!({ "text": "personne-gabarit" });
     });
     assert_eq!(reasons(&mut state), [""; 0]);
     let banner = form(&state, "proprietes").banner().expect("banner").label;
@@ -231,7 +231,7 @@ fn language_removed() {
 fn label_of_an_element_removed() {
     let (_dir, mut state) = directory();
     configure(&mut state, |json| {
-        let elements = json["presentations"][2]["form"]["elements"].as_array_mut();
+        let elements = json["presentations"]["items"][2]["form"]["elements"].as_array_mut();
         elements.expect("elements").pop();
     });
     delete(&mut state, "Attribute", "notes");
@@ -412,12 +412,14 @@ fn tab_kept() {
     let mut json: Json = serde_json::from_str(&read(&dir, APP)).expect("JSON");
     let field = |path: &str| json!({ "_type_": "Field", "path": path });
     let tab = |path: &str| json!({ "label": "menu-fichier", "elements": [field(path)] });
-    json["presentations"][2]["form"]["elements"] =
+    json["presentations"]["items"][2]["form"]["elements"] =
         json!([ { "_type_": "Tabs", "tabs": [tab("nom"), tab("notes")] } ]);
     fs::write(&app, json.to_string()).expect("write");
     let mut state = enter(&dir);
     click(&mut state, "personnes", "Dupont");
-    let tabs = |json: &mut Json| std::mem::take(&mut json["presentations"][2]["form"]["elements"]);
+    let tabs = |json: &mut Json| {
+        std::mem::take(&mut json["presentations"]["items"][2]["form"]["elements"])
+    };
     let show_second = {
         let shown = form(&state, "proprietes");
         let FormCell::Tabs(cell) = &shown.form().expect("a form").cells[0] else {
@@ -436,7 +438,7 @@ fn tab_kept() {
             .as_array_mut()
             .expect("elements")
             .push(field("prenom"));
-        json["presentations"][2]["form"]["elements"] = elements;
+        json["presentations"]["items"][2]["form"]["elements"] = elements;
     });
     state.prepare();
     assert_eq!(reasons(&mut state), [""; 0]);
@@ -445,7 +447,7 @@ fn tab_kept() {
     configure(&mut state, |json| {
         let mut elements = tabs(json);
         elements[0]["tabs"].as_array_mut().expect("tabs").pop();
-        json["presentations"][2]["form"]["elements"] = elements;
+        json["presentations"]["items"][2]["form"]["elements"] = elements;
     });
     state.prepare();
     assert_eq!(
@@ -462,7 +464,7 @@ fn object_no_longer_in_the_tree() {
     assert_eq!(selected_in_the_tree(&state), ["Dupont"]);
     configure(&mut state, |json| {
         // A `tree` without children: a leaf. Without `tree`, they would be deduced.
-        json["presentations"][1]["tree"] = json!({});
+        json["presentations"]["items"][1]["tree"] = json!({});
         // The tree may only cite an action that creates a child it shows.
         let tree = json["window"]["content"]["children"][0]["widget"].as_object_mut();
         tree.expect("tree").remove("contextMenu");

@@ -23,7 +23,9 @@ pub(crate) fn directory_with_tabs(tabs: &[(&str, &[&str])]) -> AppState {
         };
         let element = json!({ "_type_": "Tabs",
             "tabs": tabs.iter().map(tab).collect::<Vec<Json>>() });
-        let presentations = app["presentations"].as_array_mut().expect("presentations");
+        let presentations = app["presentations"]["items"]
+            .as_array_mut()
+            .expect("presentations");
         let person = (presentations.iter_mut()).find(|p| p["class"] == "Personne");
         person.expect("Personne")["form"]["elements"] = json!([element]);
         let labels = app["labels"]["items"].as_array_mut().expect("labels");

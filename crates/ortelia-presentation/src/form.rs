@@ -58,6 +58,7 @@ use crate::labels::{LabelLookup, with_unit};
 use crate::menu::NodeBuilder;
 use crate::object_icon::ObjectIcon;
 use crate::object_label::ObjectNames;
+use crate::prefill::EditedClasses;
 use crate::renames::{Follower, Renaming};
 use crate::shown::link_text;
 use crate::texts::{Catalog, Message, TextLanguage};
@@ -66,6 +67,7 @@ use crate::validation::{self, ValidationState};
 mod content;
 mod creation;
 mod layout;
+mod per_object;
 mod table;
 mod tree;
 mod typing;
@@ -73,11 +75,12 @@ pub use content::{
     AddLine, ContentCell, ContentForm, ContentId, ContentLine, ContentPath, Owner, RowField,
     RowForm, RowLine, Slot,
 };
-use content::{ContentShown, owned_intent};
+use content::{ContentShown, GridFor, owned_intent};
 pub(crate) use creation::CreatorEntry;
 pub use creation::{CreationField, CreatorButton};
 use layout::Placer;
 pub use layout::{FormLayout, FormTab, TabsCell, TabsKey, TabsLayout};
+pub(crate) use table::designated;
 pub(crate) use table::next_number;
 pub use table::{
     AddButton, DetailContent, RevealedRow, RowIcons, TableButtons, TableCell, TableColumn,
@@ -147,6 +150,14 @@ pub struct FormView {
     /// one per class, even for a class that contains itself, and another one for its nodes in a
     /// tree.
     object_grids: Vec<(content::GridKey, FormGrid)>,
+    /// The contents whose drafts were prepared for their rows without any change (design D368).
+    prepared: Vec<RefId>,
+    /// The tables of the object shown that have a row per object, found with the layout.
+    per_object: Vec<per_object::PerObject>,
+    /// The model edited, from which Ortelia fills the objects of some contents (see `prefill`).
+    edited_classes: Option<EditedClasses>,
+    /// The objects of these tables, at any depth, that have a problem, each with that of its row.
+    faulty_rows: Vec<(ContentPath, Vec<(ContentId, ContentId)>)>,
     /// The references that a node of a tree shows, by the index of its class.
     tree_children: Vec<Vec<RefId>>,
     /// The classes of the nodes of each content shown in a tree, by its reference, with their
@@ -158,7 +169,7 @@ pub struct FormView {
     classes: content::ClassChoices,
     /// The object of each content shown in its form, and the node selected of each tree, those of
     /// the tabs that are not current included, computed with `layout`; `true` for a node.
-    contained: Vec<(ContentPath, ContentId, bool)>,
+    contained: Vec<(ContentPath, ContentId, GridFor)>,
     /// The nodes folded and the node selected of each tree that has one of them.
     trees: Vec<tree::TreeState>,
     /// The nodes of each content shown in a tree, computed with `layout`.
@@ -893,6 +904,10 @@ impl FormView {
             drafts_revision: 0,
             content_reset: false,
             object_grids: Vec::new(),
+            prepared: Vec::new(),
+            per_object: Vec::new(),
+            edited_classes: None,
+            faulty_rows: Vec::new(),
             tree_children: Vec::new(),
             tree_classes: Vec::new(),
             trees: Vec::new(),
@@ -1033,10 +1048,9 @@ impl FormView {
         grids
     }
 
-    /// The form of the objects of class `class` that a content shows in their form, or (`node`) that
-    /// a tree shows when they are selected.
-    fn object_grid(&self, class: ClassId, node: bool) -> Option<&FormGrid> {
-        let found = (self.object_grids.iter()).find(|(key, _)| *key == (class, node));
+    /// The form of the objects of class `class` where `place` says.
+    fn object_grid(&self, class: ClassId, place: GridFor) -> Option<&FormGrid> {
+        let found = (self.object_grids.iter()).find(|(key, _)| *key == (class, place));
         found.map(|(_, grid)| grid)
     }
 
@@ -1168,6 +1182,7 @@ impl FormView {
         self.typing = None;
         self.emptied = None;
         self.drafts.clear();
+        self.prepared.clear();
         self.reset_tables(|_| true);
         self.reset_trees(|_| true);
     }
@@ -1237,10 +1252,7 @@ impl FormView {
                 return;
             }
             FormIntent::ContentSelect { path, row } => {
-                // The detail of the row left goes away, maybe with the field being typed in.
-                if self.table_state_mut(&path).select(row) {
-                    self.leave_field(store);
-                }
+                self.select_row(store, &path, row);
                 return;
             }
             intent @ (FormIntent::ContentClass { .. }
@@ -1672,6 +1684,10 @@ impl FormView {
         self.commit(document.store());
         let object = self.read(document.store()).object();
         self.drop_columns(document.store());
+        // A draft prepared holds no change, and the others give a row without object to each
+        // target.
+        self.drop_prepared();
+        self.strip_blank_rows();
         let places = self.table_places(document.store());
         let trees = self.tree_places(document.store());
         let edits = std::mem::take(&mut self.edits);
@@ -1712,7 +1728,8 @@ impl FormView {
         }
         followed.create_label(&mut edit);
         drop(edit);
-        // The contents of the form of a node are found by it.
+        // The contents of the form of a row or of a node are found by it.
+        self.reselect_rows(document.store());
         self.restore_trees(document.store(), trees);
         self.restore_tables(document, places);
     }
@@ -1755,8 +1772,10 @@ impl FormView {
         // An object received may be in a tab that is not current.
         let changed = self.layout_key != key || self.received.is_some();
         if changed {
+            self.prepare_rows(document.store(), context.validation);
+            self.edited_classes = context.validation.analysis();
             if self.drafts_key != key {
-                self.validate_drafts(document.store());
+                self.validate_drafts(document.store(), context.validation);
                 self.drafts_key = key;
             }
             self.compute_layout(document.store(), context);
@@ -1766,6 +1785,9 @@ impl FormView {
         if changed || self.tables_changed {
             self.arrange_lines(document);
             self.tables_changed = false;
+        }
+        if changed {
+            self.remember_rows(document.store());
         }
     }
 
@@ -1826,10 +1848,10 @@ impl FormView {
         let mut typed = Vec::new();
         // The object shown, then those shown in their form.
         let mut forms = vec![(Owner::Shown, store, shown, self.edits.as_slice(), form)];
-        for &(ref path, object, node) in &self.contained {
+        for &(ref path, object, place) in &self.contained {
             let field = path.root();
             if let Some((held, obj)) = self.row_object(store, Some(shown), field, object)
-                && let Some(grid) = self.object_grid(held.class_of(obj), node)
+                && let Some(grid) = self.object_grid(held.class_of(obj), place)
             {
                 forms.push((Owner::Row { field, object }, held, obj, &[], grid));
             }
@@ -2002,7 +2024,7 @@ impl FormView {
         }
         let form = self.read(store);
         let mut contents: Vec<ContentShown> = Vec::new();
-        let mut contained: Vec<(ContentPath, ContentId, bool)> = Vec::new();
+        let mut contained: Vec<(ContentPath, ContentId, GridFor)> = Vec::new();
         let mut trees = Vec::new();
         // The calendar of a field hidden is closed: the interface no longer draws its button, so
         // nothing else would close it.
@@ -2011,10 +2033,13 @@ impl FormView {
             for shown in form.cells_shown(grid, layout) {
                 if let Some((path, cell)) = shown.content() {
                     if !cell.is_form() && !cell.is_tree() {
-                        content::add_shown(&mut contents, path, cell, shown.around.hidden);
-                    } else if contained.iter().all(|(other, ..)| *other != path) {
+                        content::add_shown(&mut contents, path.clone(), cell, shown.around.hidden);
+                    }
+                    if let Some(kind) = cell.grid_for()
+                        && contained.iter().all(|(other, ..)| *other != path)
+                    {
                         if let Some((object, _)) = form.object_in(cell, &path, shown.around.place) {
-                            contained.push((path.clone(), object.content_id(), cell.is_tree()));
+                            contained.push((path.clone(), object.content_id(), kind));
                         }
                         if let (Some(head), Some(place)) = (cell.tree_head(), shown.around.place) {
                             trees.push(tree::TreeShown {
@@ -2262,7 +2287,8 @@ struct Builder<'a, 'b> {
     lookup: &'a mut LabelLookup<'b>,
     /// The number of elements `Tabs` built so far.
     tabs_count: usize,
-    /// The containment references whose contents are left out of the grid: a tree shows them.
+    /// The references left out of the grid: a tree shows their contents, or a table names its row
+    /// by them.
     left_out: &'a [RefId],
 }
 
@@ -2274,6 +2300,10 @@ impl Builder<'_, '_> {
         let mut conditions = Vec::new();
         for element in &checked.elements {
             match element {
+                CheckedElement::Field(CheckedField {
+                    shown: Shown::Link(reference),
+                    ..
+                }) if self.left_out.contains(reference) => {}
                 CheckedElement::Field(field) => {
                     let label_cell = cells.len();
                     cells.push(FormCell::Label(self.label(field)));
@@ -2605,12 +2635,12 @@ impl<'a> FormRef<'a> {
         // A content copied is validated in its draft: its number of objects is that of the
         // draft. A constraint that reads it is evaluated on the document, which no longer
         // tells: its problem waits for Apply.
-        let drafted = |reference: RefId| self.view.draft(reference).is_some();
+        let drafted = |reference: RefId| self.view.changed_draft(reference).is_some();
         let drafted_feature =
             |feature: &Feature| matches!(*feature, Feature::Reference(r) if drafted(r));
         problems.retain(|p| !p.features().iter().any(drafted_feature));
         let model = self.store.model();
-        for (reference, draft) in &self.view.drafts {
+        for (reference, draft) in self.view.changed_drafts() {
             let lower_bound = model.reference(*reference).lower_bound();
             if draft.heads().len() < lower_bound {
                 problems.push(Problem {
@@ -2683,7 +2713,11 @@ impl<'a> FormRef<'a> {
         }
         for (path, lines) in self.view.lines.iter().chain(&self.view.hidden_lines) {
             for row in lines.iter().filter_map(ContentLine::row) {
-                found.extend(self.problems_in(path, row.object, None));
+                // The row selected may be shown in its form too.
+                let contained = &self.view.contained;
+                if !(contained.iter()).any(|(p, object, _)| p == path && *object == row.object) {
+                    found.extend(self.problems_in(path, row.object, None));
+                }
                 self.cell_problems(path, row, &mut found);
                 let holder = Some((row.object, None));
                 for inner in row.detail_rows() {
@@ -2691,14 +2725,25 @@ impl<'a> FormRef<'a> {
                 }
             }
         }
-        // The other objects of the trees: the nodes that are not selected, and what they hold.
-        if !self.view.tree_lines.is_empty() {
+        // The other objects of the trees, and of the tables with a row per object: the nodes and the
+        // rows that are not selected, and what they hold.
+        let trees = (self.view.tree_lines.iter()).map(|lines| (&lines.path, &lines.faulty));
+        if trees.len() > 0 || !self.view.faulty_rows.is_empty() {
             let known: HashSet<(RefId, ContentId)> =
                 (found.iter()).map(|r| (r.path.root(), r.object)).collect();
-            for lines in &self.view.tree_lines {
-                let others = (lines.faulty.iter())
-                    .filter(|&&object| !known.contains(&(lines.path.root(), object)));
-                found.extend(others.filter_map(|&obj| self.problems_in(&lines.path, obj, None)));
+            for (path, faulty) in trees {
+                let others = faulty
+                    .iter()
+                    .filter(|&&obj| !known.contains(&(path.root(), obj)));
+                found.extend(others.filter_map(|&obj| self.problems_in(path, obj, None)));
+            }
+            // What a row holds is on the row: no cell shows it.
+            for (path, faulty) in &self.view.faulty_rows {
+                let others =
+                    (faulty.iter()).filter(|(obj, _)| !known.contains(&(path.root(), *obj)));
+                found.extend(others.filter_map(|&(obj, row)| {
+                    self.problems_in(path, obj, (obj != row).then_some((row, None)))
+                }));
             }
         }
         found
@@ -2729,7 +2774,9 @@ impl<'a> FormRef<'a> {
             ContentId::Document(obj) => (self.store, self.validation?.state.of(obj)),
             ContentId::Draft(obj) => {
                 let problems = self.view.draft_problems.get(&(field, obj))?;
-                (self.view.draft(field)?.store(), problems.as_slice())
+                // The problems of a draft prepared are those of the document.
+                let store = (self.view.changed_draft(field)).map_or(self.store, Draft::store);
+                (store, problems.as_slice())
             }
         };
         (!problems.is_empty()).then_some((store, problems))
@@ -2772,7 +2819,7 @@ impl<'a> FormRef<'a> {
         }
         if !self.view.edits.is_empty()
             || !self.view.link_edits.is_empty()
-            || !self.view.drafts.is_empty()
+            || self.view.changed_drafts().next().is_some()
         {
             return true;
         }

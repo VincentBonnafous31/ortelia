@@ -50,7 +50,7 @@ fn with_test_chooser(app: &mut Value, mut chooser: Value) {
         .as_array_mut()
         .expect("choosers")
         .push(chooser);
-    let cycle = app["presentations"]
+    let cycle = app["presentations"]["items"]
         .as_array_mut()
         .expect("presentations")
         .iter_mut()

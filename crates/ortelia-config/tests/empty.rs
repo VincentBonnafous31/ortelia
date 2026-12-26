@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 /// The smallest `app.json`, with the keys of `keys` too.
 fn app(keys: Value) -> Value {
-    let mut app = json!({ "formatVersion": "0.39", "id": "essai", "name": "Essai", "icons": {},
+    let mut app = json!({ "formatVersion": "0.40", "id": "essai", "name": "Essai", "presentations": {}, "icons": {},
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {} });
     for (key, value) in keys.as_object().expect("an object") {
         app[key] = value.clone();
@@ -85,7 +85,7 @@ fn application_without_model() {
 fn source_and_presentation_without_model() {
     let app = app(json!({
         "sources": [ file_source("personnes", "/annuaire/personnes") ],
-        "presentations": [ { "class": "Personne" } ] }));
+        "presentations": { "items": [ { "class": "Personne" } ] } }));
     let errors = check_with(&app, &Model::empty()).expect_err("errors");
     assert_eq!(
         missing(&errors, true),
@@ -154,7 +154,9 @@ fn model_without_root() {
     let model = directory_model();
     let section = json!({ "file": "annuaire.model.json" });
     let checked = check_with(
-        &app(json!({ "model": section, "presentations": [ { "class": "Personne" } ] })),
+        &app(
+            json!({ "model": section, "presentations": { "items": [ { "class": "Personne" } ] } }),
+        ),
         &model,
     )
     .expect("check");
@@ -203,7 +205,7 @@ fn declarations_that_need_a_root() {
         "sources": [ file_source("personnes", "/annuaire/personnes") ],
         "choosers": [ chooser("racine", "/"), chooser("annuaire", "/annuaire"),
             chooser("objet", ".") ],
-        "presentations": [ { "class": "Persone" } ] }));
+        "presentations": { "items": [ { "class": "Persone" } ] } }));
     let errors = check_with(&app, &directory_model()).expect_err("errors");
     let (last, needing) = errors.split_last().expect("errors");
     assert_eq!(

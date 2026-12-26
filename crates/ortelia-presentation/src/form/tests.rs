@@ -104,7 +104,7 @@ fn choice(selected: Option<usize>, text: &str) -> FieldValue {
 
 /// The presentation of `Personne` in an `app.json`.
 fn person_presentation(app: &mut serde_json::Value) -> &mut serde_json::Value {
-    app["presentations"]
+    app["presentations"]["items"]
         .as_array_mut()
         .expect("presentations")
         .iter_mut()
@@ -203,9 +203,9 @@ fn inherited(presentations: &str) -> TempDir {
         { "name": "Employe", "superClass": "Personne",
           "attributes": [ { "name": "matricule", "type": "Int" } ] } ] } ] }"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.39", "id": "e", "name": "E", "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.40", "id": "e", "name": "E", "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "model": {{ "file": "m.model.json", "root": "Racine" }},
-             "presentations": {presentations},
+             "presentations": {{ "items": {presentations} }},
              "window": {{ "content": {{ "_type_": "View", "id": "proprietes",
                  "widget": {{ "_type_": "Form", "class": "Employe" }} }} }} }}"#
     );

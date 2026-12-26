@@ -42,7 +42,9 @@ fn metamodel() -> Arc<Model> {
 }
 
 fn presentation<'a>(app: &'a mut Value, class: &str) -> &'a mut Value {
-    let presentations = app["presentations"].as_array_mut().expect("presentations");
+    let presentations = app["presentations"]["items"]
+        .as_array_mut()
+        .expect("presentations");
     if !presentations.iter().any(|p| p["class"] == class) {
         presentations.push(json!({ "class": class }));
     }
@@ -54,7 +56,10 @@ fn presentation<'a>(app: &'a mut Value, class: &str) -> &'a mut Value {
 
 /// Removes the section `icon` of every presentation.
 fn without_icon_sections(app: &mut Value) {
-    for p in app["presentations"].as_array_mut().expect("presentations") {
+    for p in app["presentations"]["items"]
+        .as_array_mut()
+        .expect("presentations")
+    {
         p.as_object_mut().expect("object").remove("icon");
     }
 }
@@ -484,7 +489,7 @@ fn errors_of_the_icon_of_a_column() {
     let check = |keys: Value| {
         // The third presentation, and its first column.
         let app = with_column("nom", &keys);
-        assert_eq!(app["presentations"][2]["class"], "Personne");
+        assert_eq!(app["presentations"]["items"][2]["class"], "Personne");
         let found = (AppFile::parse(&app.to_string()).expect("parse"))
             .check_located(&directory_model())
             .expect_err("errors");
@@ -510,17 +515,17 @@ fn errors_of_the_icon_of_a_column() {
             icon
         }
     );
-    assert_eq!(at, "presentations[2].table.columns[0].icon.default");
+    assert_eq!(at, "presentations.items[2].table.columns[0].icon.default");
 
     let rule = json!({ "when": married("prenon"), "icon": "personne" });
     let (error, at) = check(conditional(json!({ "rules": [rule] })));
     assert!(error.to_string().contains("`prenon`"), "{error}");
-    let place = "presentations[2].table.columns[0].icon.rules[0].when.path";
+    let place = "presentations.items[2].table.columns[0].icon.rules[0].when.path";
     assert_eq!(at, place);
 
     let (error, at) = check(conditional(json!({ "image": "date_naissance" })));
     assert!(matches!(error, ConfigError::IconImage { .. }), "{error}");
-    assert_eq!(at, "presentations[2].table.columns[0].icon.image");
+    assert_eq!(at, "presentations.items[2].table.columns[0].icon.image");
 
     let (class, path) = (class(), "nom".to_owned());
     let (error, at) = check(conditional(json!({})));
@@ -535,11 +540,11 @@ fn errors_of_the_icon_of_a_column() {
             path: path.clone()
         }
     );
-    assert_eq!(at, "presentations[2].table.columns[0].icon");
+    assert_eq!(at, "presentations.items[2].table.columns[0].icon");
 
     let (error, at) = check(json!({ "hideValue": true }));
     assert_eq!(error, ConfigError::HiddenColumn { class, path });
-    assert_eq!(at, "presentations[2].table.columns[0].hideValue");
+    assert_eq!(at, "presentations.items[2].table.columns[0].hideValue");
 }
 
 /// Scenario « Genre inconnu », and a key of an icon of the object.

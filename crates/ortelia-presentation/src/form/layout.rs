@@ -71,7 +71,7 @@ enum Inner {
     Nothing,
     Group(FormLayout),
     Tabs(TabsLayout),
-    /// The form of the object contained, or of the node selected.
+    /// The form of the object contained, or of the node or of the row selected.
     Object(GridKey, FormLayout),
 }
 
@@ -121,7 +121,7 @@ impl FormLayout {
     }
 
     /// The layout of the form of the object contained that the cell `cell` shows, or of the node
-    /// selected of its tree; `None` for another cell, or without object.
+    /// selected of its tree, or of the row selected of its table; `None` for another cell, or without object.
     pub fn object(&self, cell: usize) -> Option<&FormLayout> {
         match self.inner.get(cell)? {
             Inner::Object(_, layout) => Some(layout),
@@ -220,7 +220,10 @@ impl<'a> Placer<'a> {
                     return Inner::Nothing;
                 };
                 let (store, obj) = form.at(object);
-                let key = (store.class_of(obj), content.is_tree());
+                let Some(kind) = content.grid_for() else {
+                    return Inner::Nothing;
+                };
+                let key = (store.class_of(obj), kind);
                 let Some(grid) = form.view.object_grid(key.0, key.1) else {
                     return Inner::Nothing;
                 };
@@ -432,10 +435,10 @@ impl<'a> FormRef<'a> {
             let object = (shown.content())
                 .and_then(|(path, cell)| self.object_in(cell, &path, around.place));
             found.push(shown);
-            // Under the box of the object, or the tree, its form.
-            if let (Some((place, path)), &Inner::Object((class, node), ref layout)) =
+            // Under the box of the object, the tree or the table, its form.
+            if let (Some((place, path)), &Inner::Object((class, kind), ref layout)) =
                 (object, &layout.inner[index])
-                && let Some(grid) = self.view.object_grid(class, node)
+                && let Some(grid) = self.view.object_grid(class, kind)
             {
                 let around = Around {
                     place: Some(place),

@@ -26,7 +26,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "c
 /// tree shows the root, the items and their parts; the root is selected. `part`: the first part
 /// of the second item.
 fn application(part: Json) -> (TempDir, AppState) {
-    let app = json!({ "formatVersion": "0.39", "id": "t", "name": "T", "icons": {},
+    let app = json!({ "formatVersion": "0.40", "id": "t", "name": "T", "icons": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "ElementLabel", "element": "Item.parts",
               "texts": [ { "lang": "fr", "text": "Pièces" } ] },
@@ -35,13 +35,13 @@ fn application(part: Json) -> (TempDir, AppState) {
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/" } ],
-        "presentations": [
+        "presentations": { "items": [
             { "class": "Root", "tree": { "children": [ { "path": "items" } ] },
               "form": { "elements": [ { "_type_": "Field", "path": "items",
                   "widget": { "_type_": "ContentTable", "filter": true } } ] } },
             { "class": "Item", "label": { "path": "name" },
               "tree": { "children": [ { "path": "parts" } ] } },
-            { "class": "Part", "label": { "path": "name" } } ],
+            { "class": "Part", "label": { "path": "name" } } ] },
         "channels": [ { "id": "sel" } ],
         "window": { "content": { "_type_": "Split", "id": "sp", "direction": "horizontal",
             "children": [

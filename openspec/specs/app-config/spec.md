@@ -7,7 +7,7 @@ Lire la définition d'une application, `app.json`, et la vérifier contre son mo
 ## Requirements
 
 ### Requirement: Contenu de `app.json`
-Le système SHALL lire un fichier `app.json` au format courant (voir « Version du format »), qui contient : `formatVersion`, `id` (identifiant de l'application), `name` (son nom), `labels` (les langues et les libellés, voir `labels`), `icons` (les icônes, voir `icons`), `model` (optionnel : fichier du modèle racine, `file`, et classe de la racine, `root`, optionnelle), `sources` (optionnel), `channels` (optionnel), `actions` (optionnel), `presentations` (optionnel), `window`. Une source est polymorphe par `_type_` (voir « Genre d'une source ») ; une source `File` a un identifiant (`id`), un format (`json`), un fichier facultatif (`file`), une cible (`target`), une clé de libellé facultative (`label`) et, en option, la lecture seule (`readOnly`, voir « Source en lecture seule déclarée »). Les chemins de fichiers sont relatifs au dossier de `app.json` ; les autres fichiers de modèle sont atteints par les imports du modèle racine (voir `model-imports`).
+Le système SHALL lire un fichier `app.json` au format courant (voir « Version du format »), qui contient : `formatVersion`, `id` (identifiant de l'application), `name` (son nom), `labels` (les langues et les libellés, voir `labels`), `icons` (les icônes, voir `icons`), `model` (optionnel : fichier du modèle racine, `file`, et classe de la racine, `root`, optionnelle), `sources` (optionnel), `channels` (optionnel), `actions` (optionnel), `presentations` (les présentations, une liste facultative `items`), `window`. Une source est polymorphe par `_type_` (voir « Genre d'une source ») ; une source `File` a un identifiant (`id`), un format (`json`), un fichier facultatif (`file`), une cible (`target`), une clé de libellé facultative (`label`) et, en option, la lecture seule (`readOnly`, voir « Source en lecture seule déclarée »). Les chemins de fichiers sont relatifs au dossier de `app.json` ; les autres fichiers de modèle sont atteints par les imports du modèle racine (voir `model-imports`).
 
 #### Scenario: Application de l'annuaire
 - **WHEN** le système lit `examples/annuaire/app.json`
@@ -55,11 +55,11 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.39`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.40`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.38"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.38` et `0.39`
+- **WHEN** `app.json` déclare `"formatVersion": "0.39"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.39` et `0.40`
 
 ### Requirement: Racine vérifiée contre le modèle
 La classe désignée par `model.root`, si elle est déclarée, MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
@@ -1390,7 +1390,7 @@ La vérification SHALL donner, avec chaque erreur et chaque avertissement, sa po
 
 #### Scenario: Colonne d'une table
 - **WHEN** la deuxième colonne de la table de la troisième présentation a un chemin inconnu
-- **THEN** la position de l'erreur est `presentations[2].table.columns[1]`, clé `path`
+- **THEN** la position de l'erreur est `presentations.items[2].table.columns[1]`, clé `path`
 
 #### Scenario: Présentation d'un jeu
 - **WHEN** la première présentation du premier jeu désigne une classe inconnue
@@ -1674,3 +1674,37 @@ La clé facultative `fill` d'un `ContentTree` SHALL avoir `label`, `class`, `att
 #### Scenario: Attribut qui n'est pas un texte
 - **WHEN** `fill.attribute` cite un attribut `Int` de la classe
 - **THEN** la vérification échoue avec une erreur qui cite `fill.attribute`
+
+### Requirement: Table à une ligne par objet désigné vérifiée
+La clé facultative `rowPer` d'un widget `ContentTable` MUST nommer une référence non contenante simple de la classe des lignes, dans une liste sans ordre ni borne supérieure qui accepte une seule classe concrète. Sinon, la vérification échoue avec une erreur située dans le formulaire, qui cite le chemin du champ et la raison.
+
+#### Scenario: Référence simple
+- **WHEN** dans une application d'essai, le champ d'une liste sans ordre déclare `"rowPer": "cible"`, une référence non contenante simple de la classe de ses objets
+- **THEN** la vérification réussit
+
+#### Scenario: Nom inconnu
+- **WHEN** ce champ déclare `"rowPer": "cibles"`, que la classe n'a pas
+- **THEN** la vérification échoue avec une erreur qui cite le champ et `cibles`
+
+#### Scenario: Liste ordonnée
+- **WHEN** la liste de ce champ est ordonnée
+- **THEN** la vérification échoue avec une erreur qui cite le champ
+
+#### Scenario: Liste bornée
+- **WHEN** la liste de ce champ a trois objets au plus
+- **THEN** la vérification échoue avec une erreur qui cite le champ
+
+### Requirement: Contenu prérempli vérifié
+La clé facultative `prefill` d'un widget `ContentForm` MUST valoir `ortelia:presentation`, et le champ MUST alors désigner le libellé, l'icône, l'arbre, le formulaire ou la table d'une présentation du modèle `ortelia:app`. Sinon, la vérification échoue avec une erreur située dans le formulaire.
+
+#### Scenario: Section d'une présentation
+- **WHEN** l'application de design déclare `prefill` sur les cinq sections d'une présentation
+- **THEN** la vérification réussit
+
+#### Scenario: Valeur inconnue
+- **WHEN** un champ déclare `"prefill": "ortelia:autre"`
+- **THEN** la vérification échoue avec une erreur qui cite `ortelia:autre`
+
+#### Scenario: Autre contenu
+- **WHEN** un champ d'une application d'essai, qui montre un autre objet contenu, déclare `"prefill": "ortelia:presentation"`
+- **THEN** la vérification échoue avec une erreur qui cite ce champ

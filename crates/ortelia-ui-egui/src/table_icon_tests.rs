@@ -41,7 +41,9 @@ pub(crate) fn table_with_icons(hide_situation: bool) -> AppState {
     for (id, _) in ICONS {
         icons.push(json!({ "id": id, "file": format!("icons/{id}.svg") }));
     }
-    let person = app["presentations"].as_array_mut().expect("presentations");
+    let person = app["presentations"]["items"]
+        .as_array_mut()
+        .expect("presentations");
     let person = (person.iter_mut()).find(|p| p["class"] == "Personne");
     let table = &mut person.expect("Personne")["table"];
     table["sort"] = json!([{ "path": "nom" }]);

@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.39",
+  "formatVersion": "0.40",
   "id": "annuaire",
   "name": "Annuaire des personnes",
   "labels": {
@@ -113,7 +113,7 @@
     }
   ],
 
-  "presentations": [
+  "presentations": { "items": [
     {
       "class": "Racine",
       "tree": { "children": [ { "path": "annuaire" } ] }
@@ -160,7 +160,7 @@
         ]
       }
     }
-  ],
+  ] },
 
   "window": {
     "title": "annuaire-titre",

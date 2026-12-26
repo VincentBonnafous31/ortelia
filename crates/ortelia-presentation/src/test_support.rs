@@ -11,8 +11,9 @@ use ortelia_service::app::{AppContext, OpenError};
 use tempfile::TempDir;
 
 use crate::{
-    AppState, Cell, FormCell, FormGrid, FormLayout, FormRef, IconId, IconImage, Intent, LayoutNode,
-    MainContent, MenuNode, ObjectId, SplitNode, TableIntent, TableRef, TreeDetail, ViewRef,
+    AppState, Cell, ContentCell, FormCell, FormGrid, FormLayout, FormProblemSet, FormRef, IconId,
+    IconImage, Intent, LayoutNode, MainContent, MenuNode, ObjectId, RowLine, Slot, SplitNode,
+    TableIntent, TableRef, TreeDetail, ViewRef,
 };
 
 /// The tests that capture the log run one at a time: each installs its own subscriber. The
@@ -264,7 +265,7 @@ pub fn presentation_of<'a>(
     app: &'a mut serde_json::Value,
     class: &str,
 ) -> &'a mut serde_json::Value {
-    app["presentations"]
+    app["presentations"]["items"]
         .as_array_mut()
         .expect("presentations")
         .iter_mut()
@@ -326,10 +327,10 @@ pub fn shown_labels(form: &FormRef<'_>) -> Vec<String> {
                         collect(&object, grid, layout, labels);
                     }
                 }
-                FormCell::Content(content) if content.is_tree() => {
+                FormCell::Content(content) if content.is_tree() || content.has_row_form() => {
                     labels.push(format!("<{}>", content.label().unwrap_or("")));
                     if let (Some(TreeDetail::Object { form: node, .. }), Some(layout)) =
-                        (form.tree_detail(content), layout.object(index))
+                        (object_detail(*form, content), layout.object(index))
                     {
                         collect(&node, node.form().expect("a form"), layout, labels);
                     }
@@ -378,9 +379,9 @@ pub(crate) fn cells_of(form: FormRef<'_>) -> Vec<(FormRef<'_>, &FormCell)> {
                         collect(object, object.form().expect("a form"), layout, found);
                     }
                 }
-                FormCell::Content(content) if content.is_tree() => {
+                FormCell::Content(content) if content.is_tree() || content.has_row_form() => {
                     if let (Some(TreeDetail::Object { form: node, .. }), Some(layout)) =
-                        (form.tree_detail(content), layout.object(index))
+                        (object_detail(form, content), layout.object(index))
                     {
                         collect(*node, node.form().expect("a form"), layout, found);
                     }
@@ -396,6 +397,61 @@ pub(crate) fn cells_of(form: FormRef<'_>) -> Vec<(FormRef<'_>, &FormCell)> {
     );
     collect(form, grid, layout, &mut found);
     found
+}
+
+/// What is under a tree, or under a table with a row per object.
+fn object_detail<'a>(form: FormRef<'a>, content: &ContentCell) -> Option<TreeDetail<'a>> {
+    (form.tree_detail(content)).or_else(|| form.row_detail(content))
+}
+
+/// The problems of the cells of the form `form`; if it holds only a table with a row per object,
+/// those of the form of its row selected.
+pub(crate) fn problems_shown(form: FormRef<'_>) -> FormProblemSet<'_> {
+    let set = form.problem_set();
+    let table = (cells_of(form).into_iter()).find_map(|(_, cell)| match cell {
+        FormCell::Content(content) if content.has_row_form() => Some(content),
+        _ => None,
+    });
+    match table.and_then(|table| Some((table, form.row_detail(table)?))) {
+        Some((table, TreeDetail::Object { object, .. })) => {
+            set.content_object(table, Slot::Object(object))
+        }
+        _ => set,
+    }
+}
+
+/// Selects the row of the class `class` in the table of the presentations that the window of design
+/// shows.
+pub(crate) fn select_class(state: &mut AppState, class: &str) {
+    let form = form(state, "proprietes");
+    let (shown, cell) = (cells_of(form).into_iter())
+        .find_map(|(form, cell)| match cell {
+            FormCell::Content(content) if content.has_row_form() => Some((form, content)),
+            _ => None,
+        })
+        .expect("the table of the classes");
+    let rows = shown.table_rows(cell);
+    let names: Vec<String> = rows.iter().map(|row| row_name(shown, cell, row)).collect();
+    let row = (names.iter().position(|name| name == class))
+        .unwrap_or_else(|| panic!("no row {class}: {names:?}"));
+    let intent = shown.select_intent(cell, rows[row]);
+    state.dispatch(intent);
+    state.prepare();
+}
+
+/// What names the row `row` of the table `cell`: the target of its first column.
+pub(crate) fn row_name(form: FormRef<'_>, cell: &ContentCell, row: &RowLine) -> String {
+    let columns = form.content_columns(cell).expect("a table");
+    let shown = form.table_cell(cell, row, &columns[0]).expect("a cell");
+    match shown.cell {
+        FormCell::Link(link) => {
+            let text = shown.form.link_choice(link).text;
+            // The label of a class says its kind, in both languages.
+            let name = text.rsplit(": ").next().unwrap_or_default();
+            name.to_owned()
+        }
+        _ => panic!("a reference"),
+    }
 }
 
 /// The first cell of the view `id` that follows the label `label`, with the form that reads it.

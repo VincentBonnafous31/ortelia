@@ -79,6 +79,19 @@ impl Drawer<'_> {
         });
     }
 
+    /// Draws the box of `cell`, a content of the object of this form, in a cell of a table: without
+    /// text, the header of its column names it.
+    pub(super) fn draw_check(&mut self, ui: &mut egui::Ui, cell: &ContentCell) -> egui::Response {
+        let content = self.form.content_form(cell);
+        let mut on = content.object.is_some();
+        let editable = content.toggle.is_some() && self.form.content_editable();
+        let response = ui.add_enabled(editable, egui::Checkbox::without_text(&mut on));
+        if response.clicked() {
+            self.intents.extend(content.toggle.clone());
+        }
+        mark_problems(ui, response, self.problems.content(cell, &content))
+    }
+
     /// Draws `lines`, lines of the content of `cell`, one under the other, each shifted by its
     /// depth. The identifiers of the widgets of a line come from the cell, its object
     /// ([`RowLine::key`], which the copy of the content at its first change does not change; the
@@ -302,6 +315,8 @@ pub(super) fn row_field_width(ui: &egui::Ui, form: FormRef<'_>, cell: &FormCell)
     // A field as it is shown: the value of a comparison is typed by its path.
     let minimum = match cell {
         FormCell::Widget(field) => field_min_width(ui, form.shown_field(field)),
+        // A box in a cell of a table.
+        FormCell::Content(_) => return widget_min_width(ui, cell),
         cell => widget_min_width(ui, cell),
     }
     .max(COMBO_MIN);

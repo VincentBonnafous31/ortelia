@@ -59,7 +59,9 @@ fn person_label(context: &AppContext, name: &str, lang: &str) -> String {
 /// The directory, whose presentation of `Personne` declares the label `path`.
 fn labelled_by(path: &str) -> (TempDir, AppContext) {
     let dir = directory_edited(|app| {
-        let presentations = app["presentations"].as_array_mut().expect("presentations");
+        let presentations = app["presentations"]["items"]
+            .as_array_mut()
+            .expect("presentations");
         let person = presentations
             .iter_mut()
             .find(|p| p["class"] == "Personne")
@@ -93,14 +95,14 @@ fn employee_label(presentations: &str) -> String {
         Model::compile(&[ModelFile::parse(INHERITED_MODEL).expect("parse")]).expect("compile"),
     );
     let text = format!(
-        r#"{{ "formatVersion": "0.39", "id": "a", "name": "A", "icons": {{}},
+        r#"{{ "formatVersion": "0.40", "id": "a", "name": "A", "icons": {{}},
              "labels": {{ "languages": [{{ "code": "fr" }}], "items": [
                  {{ "_type_": "ElementLabel", "element": "Personne", "texts": [
                      {{ "lang": "fr", "text": "Personne" }} ] }},
                  {{ "_type_": "ElementLabel", "element": "Employe", "texts": [
                      {{ "lang": "fr", "text": "Employé" }} ] }} ] }},
              "model": {{ "file": "m.model.json", "root": "Racine" }},
-             "presentations": {presentations},
+             "presentations": {{ "items": {presentations} }},
              "window": {{ "content": {{ "_type_": "View", "id": "v",
                  "widget": {{ "_type_": "Tree", "data": "/" }} }} }} }}"#
     );

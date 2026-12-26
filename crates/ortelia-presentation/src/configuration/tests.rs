@@ -17,9 +17,10 @@ use crate::icon_editor_tests::remove_icon;
 use crate::label_editor_tests::{add_label, label_columns, label_rows, type_label};
 use crate::links_tests::confirm;
 use crate::model_editor_tests::{
-    FORM, ask_deletion, attr, create_in, form_intent, problems, rename, select, shown,
-    type_and_leave, unfold,
+    FORM, ask_deletion, attr, create_in, form_intent, problems, rename, select, type_and_leave,
+    unfold,
 };
+use crate::presentation_editor_tests::selected_class;
 use crate::table::TableIntent;
 use crate::test_support::{cell_labelled, cells_of, form, show_tab};
 use crate::{AppState, DialogKind, Intent, LinkFate};
@@ -126,14 +127,14 @@ fn column_of_unknown_path() {
     let (_dir, state) = with_unknown_column();
     // The form of the section, with its problems among those of the presentation.
     let shown = form(&state, FORM);
-    let (_, section) = (cells_of(shown).into_iter())
+    let (own, section) = (cells_of(shown).into_iter())
         .find(|(_, cell)| matches!(cell, FormCell::Content(content) if content.is_form()))
         .expect("the table");
     let FormCell::Content(section) = section else {
         unreachable!("found above");
     };
-    let slot = shown.content_form(section).slot;
-    let set = shown.problem_set().content_object(section, slot);
+    let slot = own.content_form(section).slot;
+    let set = crate::test_support::problems_shown(shown).content_object(section, slot);
     let shown = holder(&state, "columns");
     let cell = content_cell(&state);
     let columns = shown.content_columns(&cell).expect("a table");
@@ -158,11 +159,10 @@ fn column_of_unknown_path() {
 #[test]
 fn from_the_problem_to_the_form() {
     let (_dir, mut state) = with_unknown_column();
-    let presentation = shown(&state);
     // Another presentation, its first tab shown: the problem shows the tab of the table, and the row.
     select(&mut state, "Présentation : Annuaire");
     show_tab(&mut state, FORM, BEHAVIOR);
-    assert_ne!(shown(&state), presentation);
+    assert_eq!(selected_class(&state).as_deref(), Some("Annuaire"));
     state.dispatch(Intent::table(
         "problemes",
         TableIntent::ClickRow {
@@ -172,7 +172,7 @@ fn from_the_problem_to_the_form() {
         },
     ));
     state.prepare();
-    assert_eq!(shown(&state), presentation);
+    assert_eq!(selected_class(&state).as_deref(), Some("Personne"));
     let (form, cell) = (holder(&state, "columns"), content_cell(&state));
     assert_eq!(form.selected_row(&cell), Some(2));
     let tree = crate::tree::tests::tree(&state);
@@ -180,7 +180,7 @@ fn from_the_problem_to_the_form() {
         .filter(|&row| tree.is_selected(row))
         .map(|row| tree.label(row))
         .collect();
-    assert_eq!(selected, [PERSON]);
+    assert_eq!(selected, ["Présentations"]);
 }
 
 /// Scenario "Texte que rien ne cite".
@@ -259,12 +259,13 @@ fn label_created() {
 
 // --- Incomplete, or of another model ---
 
-/// Scenario "Présentation créée sans classe".
+/// Scenario "Présentation créée sans classe": the set is not checked against the model until it has
+/// its name.
 #[test]
-fn presentation_without_class() {
+fn set_without_name() {
     let (_dir, mut state) = editor();
-    create_in(&mut state, APPLICATION, "nouvelle-presentation");
-    assert_eq!(summary(&state), [error("Presentation", "class")]);
+    create_in(&mut state, APPLICATION, "nouveau-jeu");
+    assert_eq!(summary(&state), [error("PresentationSet", "name")]);
 }
 
 /// Scenario "Valeur hors des bornes du format".
@@ -514,7 +515,7 @@ fn field_problem_of_the_object_shown() {
     let lines = element_problems(&state, "Chemin");
     assert!(lines[0].contains("nomm"), "{lines:?}");
     assert_eq!(form(&state, FORM).problems().map(|p| p.count), Some(1));
-    select(&mut state, "Présentation : Annuaire");
+    select(&mut state, "Libellés");
     assert!(form(&state, FORM).problems().is_none());
 }
 

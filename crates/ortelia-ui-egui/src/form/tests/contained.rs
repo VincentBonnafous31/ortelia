@@ -25,8 +25,8 @@ fn root_with(paths: &[&str], read_only: bool) -> Harness<'static, Recorder> {
         let mut elements: Vec<Json> = paths.iter().map(contained).collect();
         let table = || json!({ "_type_": "ContentTable" });
         elements.push(json!({ "_type_": "Field", "path": "items", "widget": table() }));
-        app["presentations"][0]["form"]["elements"] = elements.into();
-        app["presentations"]
+        app["presentations"]["items"][0]["form"]["elements"] = elements.into();
+        app["presentations"]["items"]
             .as_array_mut()
             .expect("list")
             .push(json!({ "class": "Item",

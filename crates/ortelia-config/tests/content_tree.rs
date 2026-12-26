@@ -27,7 +27,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "c
 
 /// An application whose form view reads the presentations `presentations`.
 fn app(presentations: Value) -> Value {
-    json!({ "formatVersion": "0.39", "id": "a", "name": "A", "icons": {},
+    json!({ "formatVersion": "0.40", "id": "a", "name": "A", "icons": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "TextLabel", "key": "manquants",
               "texts": [ { "lang": "fr", "text": "Manquants" } ] } ] },
@@ -37,7 +37,7 @@ fn app(presentations: Value) -> Value {
               "selectable": [ { "class": "Bloc" } ] },
             { "_type_": "TreeChooser", "id": "objets", "source": ".", "result": "Objects",
               "selectable": [ { "class": "Bloc" } ] } ],
-        "presentations": presentations,
+        "presentations": { "items": presentations },
         "window": { "content": { "_type_": "View", "id": "v", "widget": { "_type_": "Form" } } } })
 }
 
@@ -205,7 +205,7 @@ fn faults_of_the_missing_objects() {
     // Classes that have the attribute: one out of the tree, and an abstract one.
     for (name, attribute) in [("Page", "titre"), ("Bloc", "id")] {
         let mut app = filled("class", name);
-        app["presentations"][0]["form"]["elements"][0]["widget"]["fill"]["attribute"] =
+        app["presentations"]["items"][0]["form"]["elements"][0]["widget"]["fill"]["attribute"] =
             json!(attribute);
         let errors = check(&app).expect_err("refused");
         assert!(

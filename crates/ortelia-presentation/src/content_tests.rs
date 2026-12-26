@@ -29,7 +29,9 @@ use ortelia_model::value::Value;
 fn content_in<'a>(state: &'a AppState, view: &str) -> (FormRef<'a>, &'a ContentCell) {
     (cells_of(form(state, view)).into_iter())
         .find_map(|(form, cell)| match cell {
-            FormCell::Content(content) if !content.is_form() => Some((form, content)),
+            FormCell::Content(content) if !content.is_form() && !content.has_row_form() => {
+                Some((form, content))
+            }
             _ => None,
         })
         .expect("a content field")
@@ -401,7 +403,7 @@ const FIXED: &str = r#"[ { "name": "f", "members": [ { "name": "a" }, { "name": 
 /// The application: the tree `arbre` from the root, and the form `proprietes` of `Group`, whose
 /// declared form shows the content field `field`.
 fn groups_app(field: &str) -> TempDir {
-    let app = json!({ "formatVersion": "0.39", "id": "t", "name": "T", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.40", "id": "t", "name": "T", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [
             { "_type_": "File", "id": "groups", "format": "json", "file": "groups.json",
@@ -409,12 +411,12 @@ fn groups_app(field: &str) -> TempDir {
             { "_type_": "File", "id": "fixed", "format": "json", "file": "fixed.json",
               "target": "/fixed", "readOnly": true } ],
         "channels": [ { "id": "sel" } ],
-        "presentations": [
+        "presentations": { "items": [
             { "class": "Group", "label": { "path": "name" },
               "tree": { "children": [] },
               "form": { "elements": [
                   { "_type_": "Field", "path": "name" },
-                  { "_type_": "Field", "path": field } ] } } ],
+                  { "_type_": "Field", "path": field } ] } } ] },
         "window": { "content": { "_type_": "Split", "id": "s", "direction": "horizontal",
             "children": [
                 { "_type_": "View", "id": "arbre", "widget": { "_type_": "Tree", "data": "/",
@@ -569,13 +571,14 @@ fn members_in_a_table(name: &str) -> (TempDir, AppState) {
     let app = dir.path().join("app.json");
     let mut json: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&app).expect("read")).expect("JSON");
-    json["presentations"][0]["form"]["elements"][1]["widget"] = json!({ "_type_": "ContentTable" });
-    json["presentations"][0]["tree"] = json!({ "children": [ { "path": "members" } ] });
+    json["presentations"]["items"][0]["form"]["elements"][1]["widget"] =
+        json!({ "_type_": "ContentTable" });
+    json["presentations"]["items"][0]["tree"] = json!({ "children": [ { "path": "members" } ] });
     let member = json!({ "class": "Member", "label": { "path": "name" }, "form": { "elements": [
         { "_type_": "Field", "path": "name" }, { "_type_": "Field", "path": "level" },
         { "_type_": "Field", "path": "note", "visible":
             { "_type_": "Compare", "path": "level", "op": "EQ", "value": "1" } } ] } });
-    json["presentations"]
+    json["presentations"]["items"]
         .as_array_mut()
         .expect("list")
         .push(member);
@@ -681,7 +684,7 @@ fn filtered_table_hidden_then_shown() {
     let app = dir.path().join("app.json");
     let text = std::fs::read_to_string(&app).expect("read");
     let mut json: serde_json::Value = serde_json::from_str(&text).expect("JSON");
-    let field = &mut json["presentations"][0]["form"]["elements"][1];
+    let field = &mut json["presentations"]["items"][0]["form"]["elements"][1];
     field["widget"]["filter"] = json!(true);
     field["visible"] = json!({ "_type_": "Compare", "path": "name", "op": "NE", "value": "h" });
     std::fs::write(&app, json.to_string()).expect("write");
@@ -798,7 +801,7 @@ fn rows_not_moved_under_a_filter() {
     let app = dir.path().join("app.json");
     let mut json: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&app).expect("read")).expect("JSON");
-    json["presentations"][0]["form"]["elements"][1]["widget"]["filter"] = json!(true);
+    json["presentations"]["items"][0]["form"]["elements"][1]["widget"]["filter"] = json!(true);
     std::fs::write(&app, json.to_string()).expect("write");
     let mut state = open_dir(&dir);
     let row = tree_row(&state, "g");
@@ -841,14 +844,14 @@ fn rows_not_moved_under_a_filter() {
 /// fields `code` and `title` have the same label key.
 #[test]
 fn columns_of_two_classes() {
-    let app = json!({ "formatVersion": "0.39", "id": "t", "name": "T", "icons": {},
+    let app = json!({ "formatVersion": "0.40", "id": "t", "name": "T", "icons": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "TextLabel", "key": "nom",
               "texts": [ { "lang": "fr", "text": "Nom" } ] } ] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/" } ],
-        "presentations": [
+        "presentations": { "items": [
             { "class": "Root", "tree": { "children": [] }, "form": { "elements": [
                 { "_type_": "Field", "path": "items", "widget": { "_type_": "ContentTable" } } ] } },
             { "class": "Coded", "form": { "elements": [
@@ -857,7 +860,7 @@ fn columns_of_two_classes() {
                 { "_type_": "Field", "path": "level" } ] } },
             { "class": "Titled", "form": { "elements": [
                 { "_type_": "Field", "path": "note" },
-                { "_type_": "Field", "path": "title", "label": "nom" } ] } } ],
+                { "_type_": "Field", "path": "title", "label": "nom" } ] } } ] },
         "window": { "content": { "_type_": "Split", "id": "s", "direction": "horizontal",
             "children": [
                 { "_type_": "View", "id": "arbre", "widget": { "_type_": "Tree", "data": "/",
@@ -926,7 +929,7 @@ fn table_in_a_row() {
     let app = dir.path().join("app.json");
     let mut json: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&app).expect("read")).expect("JSON");
-    json["presentations"]
+    json["presentations"]["items"]
         .as_array_mut()
         .expect("list")
         .push(json!({ "class": "Root", "form": { "elements": [

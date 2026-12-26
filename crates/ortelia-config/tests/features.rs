@@ -30,7 +30,7 @@ fn directory() -> Value {
 
 /// The presentation of `class` in `app`.
 fn presentation<'a>(app: &'a mut Value, class: &str) -> &'a mut Value {
-    app["presentations"]
+    app["presentations"]["items"]
         .as_array_mut()
         .expect("presentations")
         .iter_mut()
@@ -255,7 +255,7 @@ fn inherited_model() -> (Arc<Model>, ClassId, ClassId) {
 fn inherited(features: Value, employe: Value) -> CheckedApp {
     let (model, ..) = inherited_model();
     let mut app = with_features(features);
-    app["presentations"]
+    app["presentations"]["items"]
         .as_array_mut()
         .expect("presentations")
         .push(employe);

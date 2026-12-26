@@ -38,6 +38,47 @@ pub struct Draft {
     found: HashSet<TargetName>,
 }
 
+/// A copy of an object with its content, out of any store: to graft into a draft (see
+/// [`Draft::graft`]), from the document or from the draft itself.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Cutting {
+    class: ClassId,
+    values: Vec<(AttrId, OwnedValue)>,
+    /// The targets of its non-containment references, by full name.
+    targets: Vec<(RefId, String)>,
+    children: Vec<(RefId, Cutting)>,
+}
+
+impl Cutting {
+    /// The copy of `obj`, an object of `store`.
+    pub fn of(store: &Store, obj: ObjectId) -> Cutting {
+        let class = store.model().class(store.class_of(obj));
+        let mut cutting = Cutting {
+            class: class.id(),
+            values: Vec::new(),
+            targets: Vec::new(),
+            children: Vec::new(),
+        };
+        for attribute in class.attributes() {
+            let value = store.get(obj, attribute.id());
+            if value != Value::Unset {
+                (cutting.values).push((attribute.id(), OwnedValue::from(value)));
+            }
+        }
+        for reference in class.references().iter().map(|r| r.id()) {
+            if store.model().reference(reference).is_containment() {
+                let children = store.children(obj, reference).iter();
+                (cutting.children)
+                    .extend(children.map(|&child| (reference, Cutting::of(store, child))));
+            } else {
+                let names = store.link_full_names(obj, reference).into_iter();
+                (cutting.targets).extend(names.map(|name| (reference, name.into_owned())));
+            }
+        }
+        cutting
+    }
+}
+
 /// A draft about to be grafted into the document.
 pub(crate) struct DraftParts {
     /// The containment reference whose content was copied.
@@ -309,6 +350,18 @@ impl Draft {
         reference: RefId,
         class: ClassId,
     ) -> Option<ObjectId> {
+        let obj = self.create_bare(parent, reference, class)?;
+        self.set_defaults(obj);
+        Some(obj)
+    }
+
+    /// [`Draft::create`], without any value.
+    fn create_bare(
+        &mut self,
+        parent: ObjectId,
+        reference: RefId,
+        class: ClassId,
+    ) -> Option<ObjectId> {
         // Checked here, not by the caller: an intent of an older frame may name a reference of
         // another class, which the store would refuse by a panic.
         let model = self.store.model();
@@ -317,12 +370,52 @@ impl Draft {
         if !owned || self.store.is_full(parent, reference) {
             return None;
         }
-        let obj = self
-            .store
+        (self.store)
             .create_child(parent, reference, Position::End, class)
-            .ok()?;
-        self.set_defaults(obj);
+            .ok()
+    }
+
+    /// Creates the object of `cutting`, with its content, at the end of the containment reference
+    /// `reference` of `parent`: a new object, which stands for none of the document. `None`, and
+    /// nothing changes, where [`Draft::create`] refuses its class.
+    pub fn graft(
+        &mut self,
+        parent: ObjectId,
+        reference: RefId,
+        cutting: &Cutting,
+    ) -> Option<ObjectId> {
+        let obj = self.create_bare(parent, reference, cutting.class)?;
+        for (attr, value) in &cutting.values {
+            (self.store.set(obj, *attr, value.as_value())).expect("a value of the same attribute");
+        }
+        for (reference, name) in &cutting.targets {
+            self.store.add_unresolved(obj, *reference, name);
+        }
+        for (reference, child) in &cutting.children {
+            let grafted = self.graft(obj, *reference, child);
+            grafted.expect("the object copied holds the same objects");
+        }
         Some(obj)
+    }
+
+    /// `true` if `obj` holds nothing but the target of its reference `by`: no value but the
+    /// default ones, no object, and no other target.
+    pub fn is_blank(&self, obj: ObjectId, by: RefId) -> bool {
+        let store = &self.store;
+        let model = store.model();
+        let class = model.class(store.class_of(obj));
+        (class.attributes().iter()).all(|attribute| {
+            let value = store.get(obj, attribute.id());
+            value == Value::Unset
+                || (model.default_value(attribute.id())).is_some_and(|d| d.as_value() == value)
+        }) && (class.references().iter()).all(|reference| {
+            let id = reference.id();
+            id == by
+                || match reference.is_containment() {
+                    true => store.children(obj, id).is_empty(),
+                    false => store.links(obj, id).is_empty(),
+                }
+        })
     }
 
     /// Removes `obj` and its content from the draft. `false`, and nothing changes, if `obj` is

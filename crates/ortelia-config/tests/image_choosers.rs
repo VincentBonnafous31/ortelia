@@ -45,10 +45,10 @@ fn model() -> Arc<Model> {
 /// An application of root `Root` with the choosers `choosers` and the descriptions `features` of
 /// the properties of a button.
 fn app(choosers: Value, features: Value) -> Value {
-    json!({ "formatVersion": "0.39", "id": "m", "name": "M", "icons": {},
+    json!({ "formatVersion": "0.40", "id": "m", "name": "M", "icons": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "m.model.json", "root": "Root" },
-        "presentations": [ { "class": "Button", "features": features } ],
+        "presentations": { "items": [ { "class": "Button", "features": features } ] },
         "choosers": choosers,
         "window": {} })
 }

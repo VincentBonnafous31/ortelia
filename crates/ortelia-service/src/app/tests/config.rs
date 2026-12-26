@@ -122,9 +122,11 @@ fn target(store: &Store, obj: ObjectId, reference: &str) -> ObjectId {
 
 /// The presentation of the class `class` in `app`.
 fn presentation(store: &Store, app: ObjectId, class: &str) -> ObjectId {
-    (children(store, app, "presentations").iter().copied())
-        .find(|&p| text(store, target(store, p, "class"), "name") == class)
-        .unwrap_or_else(|| panic!("presentation of {class}"))
+    (children(store, child(store, app, "presentations"), "items")
+        .iter()
+        .copied())
+    .find(|&p| text(store, target(store, p, "class"), "name") == class)
+    .unwrap_or_else(|| panic!("presentation of {class}"))
 }
 
 /// The view `id` of the directory, in its split `general` then `principal`.
@@ -151,7 +153,8 @@ fn directory_as_data() {
     assert_eq!(text(store, app, "name"), "Annuaire des personnes");
     let all_labels = child(store, app, "labels");
     assert_eq!(children(store, all_labels, "languages").len(), 2);
-    assert_eq!(children(store, app, "presentations").len(), 3);
+    let presentations = child(store, app, "presentations");
+    assert_eq!(children(store, presentations, "items").len(), 3);
     let window = child(store, app, "window");
     assert_eq!(class_name(store, child(store, window, "content")), "Split");
 
@@ -298,7 +301,11 @@ fn empty_section_and_absent_key_kept() {
     });
     let text = written(&editor.open_cleanly(), &editor.dir);
     let file = declarations(&text);
-    let person = file.presentations.iter().find(|p| p.class == "Personne");
+    let person = file
+        .presentations
+        .items
+        .iter()
+        .find(|p| p.class == "Personne");
     let tree = person.expect("Personne").tree.as_ref().expect("a tree");
     assert!(tree.children.is_empty());
     let packed: String = text.split_whitespace().collect();
@@ -341,7 +348,11 @@ fn renamed_class_and_attribute() {
         context.save(index).expect("save");
     }
     let file = declarations(&fs::read_to_string(&editor.edited).expect("read"));
-    let person = file.presentations.iter().find(|p| p.class == "Individu");
+    let person = file
+        .presentations
+        .items
+        .iter()
+        .find(|p| p.class == "Individu");
     let elements: Vec<&str> = file.labels.items.iter().map(LabelItem::name).collect();
     for element in ["Individu", "Individu.patronyme", "Individu.prenom"] {
         assert!(elements.contains(&element), "{element}: {elements:?}");

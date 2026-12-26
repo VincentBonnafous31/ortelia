@@ -142,7 +142,7 @@ pub(crate) fn element_problems(state: &AppState, label: &str) -> Vec<String> {
     let Some(TreeDetail::Object { object, .. }) = form.tree_detail(tree) else {
         panic!("no element selected")
     };
-    let problems = shown.problem_set();
+    let problems = crate::test_support::problems_shown(shown);
     let problems = problems.content_object(section, holder.content_form(section).slot);
     let problems = problems.content_object(tree, Slot::Object(object));
     let (_, cell) = crate::test_support::cell_labelled(state, FORM, label);
@@ -194,7 +194,7 @@ fn application_in_the_tree() {
     let shown = children(&state, APPLICATION);
     assert_eq!(shown[0], "Libellés");
     let place = |label: &str| shown.iter().position(|l| l == label).expect(label);
-    assert!(place(PERSON) < place("Fenêtre"));
+    assert!(place("Présentations") < place("Fenêtre"));
     assert_eq!(place("Fenêtre"), shown.len() - 1);
 
     // Each node has its icon.
@@ -207,7 +207,7 @@ fn application_in_the_tree() {
 
     state.dispatch(Intent::SetLanguage("en".into()));
     state.prepare();
-    assert!(labels(&state).contains(&"Presentation: Personne".to_owned()));
+    assert!(labels(&state).contains(&"Presentations".to_owned()));
 }
 
 /// Scenarios "Présentation sans nœud sous elle" and "Éléments du formulaire de l'annuaire"
@@ -215,9 +215,7 @@ fn application_in_the_tree() {
 #[test]
 fn elements_of_a_form() {
     let (_dir, mut state) = editor();
-    for presentation in ["Présentation : Racine", PERSON] {
-        assert!(!tree(&state).expandable(row(&state, presentation)));
-    }
+    assert!(!tree(&state).expandable(row(&state, "Présentations")));
     show_presentation(&mut state, PERSON, FORM_TAB);
     let shown = elements(&state);
     assert_eq!(
@@ -236,7 +234,8 @@ fn tables(state: &AppState) -> Vec<(Vec<String>, usize)> {
     (cells_of(form(state, FORM)).into_iter())
         .filter_map(|(form, cell)| match cell {
             FormCell::Content(content) => {
-                let columns = form.content_columns(content)?;
+                let columns =
+                    (form.content_columns(content)).filter(|_| !content.has_row_form())?;
                 let headers = columns.iter().map(|c| c.label.clone()).collect();
                 let rows = (form.content_lines(content).iter())
                     .filter(|line| matches!(line, ContentLine::Row(_)))
@@ -255,7 +254,11 @@ fn form_of_a_table() {
     show_presentation(&mut state, PERSON, TABLE);
     let app = std::fs::read_to_string(dir.path().join("annuaire/app.json")).expect("read");
     let file = ortelia_config::AppFile::parse(&app).expect("parse");
-    let person = file.presentations.iter().find(|p| p.class == "Personne");
+    let person = file
+        .presentations
+        .items
+        .iter()
+        .find(|p| p.class == "Personne");
     let section = person.expect("Personne").table.as_ref().expect("table");
     let headers = |names: &[&str]| names.iter().map(|&n| n.to_owned()).collect::<Vec<_>>();
     assert_eq!(
@@ -311,7 +314,7 @@ fn creations_in_the_configuration() {
     let entries = menu(&state, APPLICATION);
     let has = |entries: &[String], label: &str| entries.iter().any(|l| l.trim() == label);
     for entry in [
-        "Nouvelle présentation",
+        "Nouveau jeu de présentations",
         "Créer un objet",
         "Supprimer des objets",
     ] {
@@ -328,8 +331,7 @@ fn creations_in_the_configuration() {
     ] {
         assert!(!has(&entries, entry), "{entry}: {entries:#?}");
     }
-    select(&mut state, PERSON);
-    let entries = menu(&state, PERSON);
+    let entries = menu(&state, "Présentations");
     assert!(has(&entries, "Supprimer"), "{entries:#?}");
 }
 
@@ -343,7 +345,7 @@ fn every_node_can_be_created() {
     let file = file.expect("parse");
     let model: &Model = context.document().model();
     let mut missing = Vec::new();
-    for presentation in &file.presentations {
+    for presentation in &file.presentations.items {
         let owner = model.class_id(&presentation.class).expect("class");
         if !model.full_name(owner).starts_with("ortelia.app.")
             || ["Group", "Tabs", "Tab"].contains(&presentation.class.as_str())

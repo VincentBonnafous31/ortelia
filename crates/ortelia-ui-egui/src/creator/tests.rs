@@ -182,7 +182,10 @@ fn persons_with_creator() -> (tempfile::TempDir, AppState) {
     form_view.as_object_mut().expect("widget").remove("class");
     app["creators"] = json!([ { "id": "personne", "label": "action-ajouter-personne",
         "class": "Personne", "target": "/annuaire/personnes" } ]);
-    for presentation in app["presentations"].as_array_mut().expect("a list") {
+    for presentation in app["presentations"]["items"]
+        .as_array_mut()
+        .expect("a list")
+    {
         let field = |path: &str| json!({ "_type_": "Field", "path": path });
         match presentation["class"].as_str() {
             Some("Annuaire") => {

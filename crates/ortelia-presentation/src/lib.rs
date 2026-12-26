@@ -29,6 +29,7 @@ pub mod layout;
 mod menu;
 mod object_icon;
 mod object_label;
+mod prefill;
 mod preview;
 mod problems;
 mod renames;
@@ -2620,6 +2621,8 @@ mod links_tests;
 mod model_editor_tests;
 #[cfg(test)]
 mod presentation_editor_tests;
+#[cfg(test)]
+mod row_per_tests;
 #[cfg(test)]
 mod saving_tests;
 #[cfg(test)]

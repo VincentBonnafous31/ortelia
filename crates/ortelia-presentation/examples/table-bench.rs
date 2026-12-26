@@ -247,7 +247,10 @@ fn persons(document: &Document) -> Option<(ClassId, Vec<ObjectId>)> {
 /// follows is timed: the validation of the document, the sort and the icons of all the rows.
 fn timed_icons(path: &Path, view: &str) -> Result<Step, Vec<String>> {
     let mut state = opened_with(path, |app| {
-        let presentations = app["presentations"].as_array_mut().into_iter().flatten();
+        let presentations = app["presentations"]["items"]
+            .as_array_mut()
+            .into_iter()
+            .flatten();
         for presentation in presentations.filter(|p| p["class"] == "Personne") {
             presentation["table"]["columns"][0]["icon"] = serde_json::json!({
                 "_type_": "ConditionalIcon",

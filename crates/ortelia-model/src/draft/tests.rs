@@ -564,6 +564,82 @@ fn draft_grafted_into_the_document() {
     );
 }
 
+// --- Objects grafted into a draft (design D368 and D371) ---
+
+/// The copy of a condition of the document, grafted in a draft: values, content and targets are
+/// there, the objects stand for none of the document, and the original does not change.
+#[test]
+fn cutting_grafted_into_a_draft() {
+    let b = bornes();
+    let store = b.meta.store();
+    let conditions = b.meta.n.reference("Or", "conditions");
+    let cutting = Cutting::of(store, b.or);
+    let mut draft = b.draft();
+    let or = draft.copy_of(b.or).expect("or");
+    let grafted = draft.graft(or, conditions, &cutting).expect("grafted");
+    let held = draft.store();
+    assert_eq!(
+        classes(held, held.children(or, conditions)),
+        ["Not", "Compare", "Or"]
+    );
+    assert_eq!(Cutting::of(held, grafted), cutting);
+    assert!(!draft.originals().contains_key(&grafted));
+    assert_eq!(store.children(b.or, conditions).len(), 2);
+
+    // Refused by the list, nothing changes: a constraint is no condition.
+    let constraint = Cutting::of(store, b.constraint);
+    assert_eq!(draft.graft(or, conditions, &constraint), None);
+    assert_eq!(draft.store().children(or, conditions).len(), 3);
+}
+
+/// The targets of a copy are kept by name, and designate their objects once applied.
+#[test]
+fn cutting_keeps_its_targets() {
+    let mut l = linked();
+    let [a, b, _] = l.items;
+    let children = l.n.reference("Item", "children");
+    let cutting = Cutting::of(l.document.store(), a);
+    let mut draft = l.draft("items");
+    let host = draft.copy_of(b).expect("b");
+    draft.graft(host, children, &cutting).expect("grafted");
+    l.apply(vec![draft]);
+    let host = l.children("items")[1];
+    let copy = l.document.store().children(host, children)[0];
+    assert_eq!(l.links(copy, "type"), ["T"]);
+    assert_eq!(l.links(copy, "uses"), ["T", "U"]);
+    assert_eq!(l.document.store().children(copy, children).len(), 1);
+}
+
+/// An object is blank while it holds nothing but the target of the reference given.
+#[test]
+fn blank_objects() {
+    let l = linked();
+    let n = &l.n;
+    let (items, by) = (n.reference("Root", "items"), n.reference("Item", "type"));
+    let mut draft = l.draft("items");
+    let holder = draft.holder();
+    let new = |draft: &mut Draft| {
+        let obj = draft.create(holder, items, n.class("Item")).expect("item");
+        draft.set_target(obj, by, Some("U"));
+        obj
+    };
+    let copied = draft.copy_of(l.items[0]).expect("a");
+    assert!(!draft.is_blank(copied, by));
+    let obj = new(&mut draft);
+    assert!(draft.is_blank(obj, by));
+    // The target of another reference counts.
+    assert!(!draft.is_blank(obj, n.reference("Item", "next")));
+    draft
+        .set(obj, n.attr("Item", "code"), Value::Str("d"))
+        .expect("set");
+    assert!(!draft.is_blank(obj, by));
+    let obj = new(&mut draft);
+    let child = draft.create(obj, n.reference("Item", "children"), n.class("Item"));
+    assert!(!draft.is_blank(obj, by));
+    draft.remove(child.expect("child"));
+    assert!(draft.is_blank(obj, by));
+}
+
 // --- References kept by Apply (design D275) ---
 
 /// A document of `links_model`: the types `T` (`DataType`) and `U` (`BaseType`), and the items

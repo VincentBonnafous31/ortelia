@@ -73,7 +73,7 @@ pub struct Analysis {
     pub problems: HashMap<ObjectId, Vec<Problem>>,
     /// The class of `model` compiled from each object `Class` of the document that the
     /// conversion kept.
-    classes: HashMap<ObjectId, ClassId>,
+    classes: Arc<HashMap<ObjectId, ClassId>>,
     /// With links: for each model of the document, the models of the document it sees, itself
     /// included. `None` without links: every model sees every other one.
     visible: Option<HashMap<ObjectId, Vec<ObjectId>>>,
@@ -104,6 +104,12 @@ impl Analysis {
     /// By the object, not by its name: a class renamed in a working copy keeps its class.
     pub fn class_of_object(&self, obj: ObjectId) -> Option<ClassId> {
         self.classes.get(&obj).copied()
+    }
+
+    /// The class of the partial model compiled from each object `Class` of the document that the
+    /// conversion kept (see [`Analysis::class_of_object`]).
+    pub fn classes(&self) -> &Arc<HashMap<ObjectId, ClassId>> {
+        &self.classes
     }
 
     /// The number of problems of the compilation.
@@ -279,7 +285,7 @@ pub fn analyze_with(store: &Store, links: Option<&ImportLinks>) -> Analysis {
     Analysis {
         model: Some(model),
         problems,
-        classes,
+        classes: Arc::new(classes),
         visible,
         whole,
     }

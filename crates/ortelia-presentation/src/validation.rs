@@ -27,6 +27,7 @@ use crate::configuration::{self, ConfigurationState};
 use crate::images::ImageFiles;
 use crate::label_sync;
 use crate::labels::LabelLookup;
+use crate::prefill::EditedClasses;
 use crate::shown::LINK_SEPARATOR;
 use crate::texts::{Catalog, Message, TextLanguage};
 use crate::tree::ancestors;
@@ -217,6 +218,15 @@ impl ValidationState {
     /// What the check says of the configuration edited.
     pub(crate) fn configuration(&self) -> &ConfigurationState {
         &self.configuration
+    }
+
+    /// The partial model of the analysis, with the class compiled from each object `Class` of the
+    /// document.
+    pub(crate) fn analysis(&self) -> Option<EditedClasses> {
+        Some(EditedClasses {
+            model: Arc::clone(self.analysis.model.as_ref()?),
+            classes: Arc::clone(self.analysis.classes()),
+        })
     }
 
     /// The class of the model of the analysis compiled from the object `Class` `obj` of the

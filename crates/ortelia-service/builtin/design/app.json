@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.39",
+  "formatVersion": "0.40",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -746,6 +746,12 @@
       { "_type_": "ElementLabel", "element": "SyncLabels.label", "texts": [
           { "lang": "fr", "text": "Libellé" },
           { "lang": "en", "text": "Label" } ] },
+      { "_type_": "ElementLabel", "element": "Presentations", "texts": [
+          { "lang": "fr", "text": "Présentations" },
+          { "lang": "en", "text": "Presentations" } ] },
+      { "_type_": "ElementLabel", "element": "Presentations.items", "texts": [
+          { "lang": "fr", "text": "Classes" },
+          { "lang": "en", "text": "Classes" } ] },
       { "_type_": "ElementLabel", "element": "Presentation", "texts": [
           { "lang": "fr", "text": "Présentation" },
           { "lang": "en", "text": "Presentation" } ] },
@@ -983,6 +989,9 @@
       { "_type_": "ElementLabel", "element": "ContentTable.objectIcon", "texts": [
           { "lang": "fr", "text": "Icône de l'objet" },
           { "lang": "en", "text": "Icon of the object" } ] },
+      { "_type_": "ElementLabel", "element": "ContentTable.rowPer", "texts": [
+          { "lang": "fr", "text": "Une ligne par" },
+          { "lang": "en", "text": "One row per" } ] },
       { "_type_": "ElementLabel", "element": "ContentTable.toolbar", "texts": [
           { "lang": "fr", "text": "Bandeau" },
           { "lang": "en", "text": "Toolbar" } ] },
@@ -998,6 +1007,9 @@
       { "_type_": "ElementLabel", "element": "ContentForm", "texts": [
           { "lang": "fr", "text": "Formulaire du contenu" },
           { "lang": "en", "text": "Form of the content" } ] },
+      { "_type_": "ElementLabel", "element": "ContentForm.prefill", "texts": [
+          { "lang": "fr", "text": "Préremplissage" },
+          { "lang": "en", "text": "Prefill" } ] },
       { "_type_": "ElementLabel", "element": "ContentTree", "texts": [
           { "lang": "fr", "text": "Arbre du contenu" },
           { "lang": "en", "text": "Tree of the content" } ] },
@@ -1415,9 +1427,9 @@
       { "_type_": "TextLabel", "key": "action-synchroniser", "texts": [
           { "lang": "fr", "text": "Synchroniser…" },
           { "lang": "en", "text": "Synchronize…" } ] },
-      { "_type_": "TextLabel", "key": "action-nouvelle-presentation", "texts": [
-          { "lang": "fr", "text": "Nouvelle présentation" },
-          { "lang": "en", "text": "New presentation" } ] },
+      { "_type_": "TextLabel", "key": "action-nouvelles-presentations", "texts": [
+          { "lang": "fr", "text": "Présentations de l'application" },
+          { "lang": "en", "text": "Presentations of the application" } ] },
       { "_type_": "TextLabel", "key": "action-nouveau-jeu", "texts": [
           { "lang": "fr", "text": "Nouveau jeu de présentations" },
           { "lang": "en", "text": "New presentation set" } ] },
@@ -1651,10 +1663,8 @@
       "owner": "Application", "reference": "actions", "class": "ToggleDesign" },
     { "_type_": "Create", "id": "nouvelle-action-synchroniser", "label": "action-nouvelle-action-synchroniser",
       "owner": "Application", "reference": "actions", "class": "SyncLabels" },
-    { "_type_": "Create", "id": "nouvelle-presentation", "label": "action-nouvelle-presentation",
+    { "_type_": "Create", "id": "nouvelles-presentations", "label": "action-nouvelles-presentations",
       "owner": "Application", "reference": "presentations" },
-    { "_type_": "Create", "id": "nouvelle-presentation-du-jeu", "label": "action-nouvelle-presentation",
-      "owner": "PresentationSet", "reference": "presentations" },
     { "_type_": "Create", "id": "nouveau-jeu", "label": "action-nouveau-jeu",
       "owner": "Application", "reference": "presentationSets" },
     { "_type_": "Create", "id": "nouveau-selecteur", "label": "action-nouveau-selecteur",
@@ -1688,7 +1698,7 @@
     { "_type_": "SyncLabels", "id": "synchroniser", "label": "action-synchroniser" }
   ],
 
-  "presentations": [
+  "presentations": { "items": [
     {
       "class": "Workspace",
       "icon": { "default": "espace" },
@@ -2138,6 +2148,17 @@
       "features": [ { "path": "data", "chooser": "donnees-arbre" } ]
     },
     {
+      "class": "Presentations",
+      "icon": { "default": "presentation" },
+      "tree": { "children": [] },
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "items",
+            "widget": { "_type_": "ContentTable", "filter": true, "rowPer": "class" } }
+        ]
+      }
+    },
+    {
       "class": "Presentation",
       "label": { "text": "libelle-config-presentation" },
       "features": [ { "path": "class", "chooser": "classe" } ],
@@ -2148,15 +2169,20 @@
           { "_type_": "Field", "path": "class" },
           { "_type_": "Tabs", "tabs": [
               { "label": "onglet-libelle-icone-arbre", "elements": [
-                  { "_type_": "Field", "path": "label", "widget": { "_type_": "ContentForm" } },
-                  { "_type_": "Field", "path": "icon", "widget": { "_type_": "ContentForm" } },
-                  { "_type_": "Field", "path": "tree", "widget": { "_type_": "ContentForm" } }
+                  { "_type_": "Field", "path": "label",
+                    "widget": { "_type_": "ContentForm", "prefill": "ortelia:presentation" } },
+                  { "_type_": "Field", "path": "icon",
+                    "widget": { "_type_": "ContentForm", "prefill": "ortelia:presentation" } },
+                  { "_type_": "Field", "path": "tree",
+                    "widget": { "_type_": "ContentForm", "prefill": "ortelia:presentation" } }
                 ] },
               { "label": "onglet-formulaire", "elements": [
-                  { "_type_": "Field", "path": "form", "widget": { "_type_": "ContentForm" } }
+                  { "_type_": "Field", "path": "form",
+                    "widget": { "_type_": "ContentForm", "prefill": "ortelia:presentation" } }
                 ] },
               { "label": "onglet-table", "elements": [
-                  { "_type_": "Field", "path": "table", "widget": { "_type_": "ContentForm" } }
+                  { "_type_": "Field", "path": "table",
+                    "widget": { "_type_": "ContentForm", "prefill": "ortelia:presentation" } }
                 ] },
               { "label": "onglet-comportement", "elements": [
                   { "_type_": "Field", "path": "features", "widget": { "_type_": "ContentTable" } }
@@ -2168,7 +2194,16 @@
     {
       "class": "PresentationSet",
       "label": { "text": "libelle-config-presentation-set" },
-      "icon": { "default": "jeu" }
+      "icon": { "default": "jeu" },
+      "tree": { "children": [] },
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "name" },
+          { "_type_": "Field", "path": "extends" },
+          { "_type_": "Field", "path": "presentations",
+            "widget": { "_type_": "ContentTable", "filter": true, "rowPer": "class" } }
+        ]
+      }
     },
     {
       "class": "Column",
@@ -2460,7 +2495,7 @@
         ]
       }
     }
-  ],
+  ] },
 
   "presentationSets": [
     {
@@ -2739,8 +2774,7 @@
                         { "_type_": "Item", "action": "nouvelle-action-mode-design" },
                         { "_type_": "Item", "action": "nouvelle-action-synchroniser" }
                       ] },
-                      { "_type_": "Item", "action": "nouvelle-presentation" },
-                      { "_type_": "Item", "action": "nouvelle-presentation-du-jeu" },
+                      { "_type_": "Item", "action": "nouvelles-presentations" },
                       { "_type_": "Item", "action": "nouveau-jeu" },
                       { "_type_": "Item", "action": "nouveau-selecteur" },
                       { "_type_": "Item", "action": "nouveau-selecteur-images" },

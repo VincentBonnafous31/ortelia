@@ -326,8 +326,13 @@ fn path_typed() {
 fn presentation_without_class() {
     let (_dir, mut state) = directory();
     let editor = design(&mut state);
-    select(editor, PERSON);
-    empty_link(editor, At::Shown, "Classe");
+    // Only a class deleted leaves its presentation without any.
+    crate::model_editor_tests::ask_deletion(editor, "Classe : Personne");
+    crate::links_tests::confirm(editor, crate::LinkFate::Clear);
+    select(editor, "Présentation : ");
+    crate::test_support::show_tab(editor, FORM, crate::design_config_tests::FORM_TAB);
+    let fill = crate::design_config_tests::element_buttons(editor).fill;
+    assert_eq!(fill.expect("the button").1, None);
     crate::test_support::show_tab(editor, FORM, TABLE);
     assert_eq!(
         button(editor, At::Row("columns", "Column", 0), "Chemin"),
@@ -703,14 +708,14 @@ fn items(set: &str, result: &str, data: &str) -> (TempDir, AppState) {
             format!(r#""presentations": "{set}","#),
         )
     };
-    let app = r#"{ "formatVersion": "0.39", "id": "m", "name": "M", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.40", "id": "m", "name": "M", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Box" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/items" } ],
         "channels": [ { "id": "c" } ],
-        "presentations": [
+        "presentations": { "items": [
             { "class": "Item", "form": { "elements": [ { "_type_": "Field", "path": "name" },
-                { "_type_": "Field", "path": "rules" } ] } }DEFAULT ],
+                { "_type_": "Field", "path": "rules" } ] } }DEFAULT ] },
         SETS
         "choosers": [ { "_type_": "TreeChooser", "id": "item", "source": "/", "selectable": [ { "class": "Item" } ],
             "result": "RESULT" } ],

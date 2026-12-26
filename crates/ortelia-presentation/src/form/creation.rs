@@ -241,7 +241,7 @@ impl<'a> FormRef<'a> {
     /// object added to the document would give the copy up, with all that was typed in it.
     pub(super) fn edits_list(&self, holders: &[(ObjectId, RefId)]) -> bool {
         self.view.object.is_some_and(|shown| {
-            (self.view.drafts.iter()).any(|&(field, _)| holders.contains(&(shown, field)))
+            (self.view.changed_drafts()).any(|&(field, _)| holders.contains(&(shown, field)))
         })
     }
 

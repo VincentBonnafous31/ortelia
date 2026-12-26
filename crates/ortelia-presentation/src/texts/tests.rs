@@ -99,6 +99,7 @@ impl Message<'static> {
             Message::ContentEnter,
             Message::ContentLeave,
             Message::SelectNode,
+            Message::SelectRowForm,
             Message::SelectRow { fields: "Icône" },
             Message::ChooserChoose,
             Message::ChooserCancel,

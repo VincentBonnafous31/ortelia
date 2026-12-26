@@ -388,7 +388,9 @@ fn persons_table_of(
     let form_view = &mut app["window"]["content"]["children"][1]["children"][1]["widget"];
     assert_eq!(form_view["_type_"], "Form");
     form_view.as_object_mut().expect("widget").remove("class");
-    let presentations = app["presentations"].as_array_mut().expect("presentations");
+    let presentations = app["presentations"]["items"]
+        .as_array_mut()
+        .expect("presentations");
     for presentation in presentations {
         match presentation["class"].as_str() {
             Some("Annuaire") => {

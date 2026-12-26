@@ -185,7 +185,7 @@ fn directory_with_chooser() -> AppState {
         serde_json::from_str(&example("annuaire/app.json")).expect("JSON");
     app["choosers"] = serde_json::json!([ { "_type_": "TreeChooser", "id": "essai", "source": "..",
         "selectable": [ { "class": "Personne" } ], "result": "Path" } ]);
-    let personne = app["presentations"]
+    let personne = app["presentations"]["items"]
         .as_array_mut()
         .expect("presentations")
         .iter_mut()

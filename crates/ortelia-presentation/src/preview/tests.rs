@@ -29,7 +29,7 @@ fn plain() -> (TempDir, AppState) {
     };
     let channel = r#""send": "personne", "receive": ["personne"]"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.39", "id": "plain", "name": "Plain", "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.40", "id": "plain", "name": "Plain", "presentations": {{}}, "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
             "model": {{ "file": "{MODEL}", "root": "Racine" }},
             "sources": [ {{ "_type_": "File", "id": "personnes", "format": "json",
                 "file": "{PERSONS}", "target": "/annuaire/personnes" }} ],
@@ -916,7 +916,7 @@ fn configuration_in_error() {
     crate::model_editor_tests::create_in(
         design,
         "Application : Annuaire des personnes",
-        "nouvelle-presentation",
+        "nouveau-jeu",
     );
     assert_eq!(design.validation_count(), Some("✖ 1 erreur"));
     add_attribute(&mut state, Some("surnom"));
@@ -926,8 +926,7 @@ fn configuration_in_error() {
     assert_eq!(state.dialog().expect("reasons").lines.len(), 1);
     state.dispatch(Intent::CloseDialog);
     configuration::configure(&mut state, |json| {
-        let presentations = json["presentations"].as_array_mut();
-        presentations.expect("presentations").pop();
+        json["presentationSets"][0]["name"] = "compact".into();
     });
     assert_eq!(configuration::reasons(&mut state), [""; 0]);
     assert!(has_attribute(&state, "surnom"));

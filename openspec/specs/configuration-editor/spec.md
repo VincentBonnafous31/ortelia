@@ -22,15 +22,15 @@ En mode design, l'application de design SHALL éditer aussi la configuration de 
 - **THEN** elle s'ouvre sans problème de validation, et l'arbre n'a pas de nœud « Application »
 
 ### Requirement: Arbre de la configuration
-Sous l'espace de travail, l'arbre SHALL montrer « Application » après le modèle. Sous « Application », il SHALL montrer dans l'ordre les libellés, un seul nœud (voir `label-editor`), les icônes, un seul nœud aussi (voir `icon-editor`), les sources, les canaux, les actions, les présentations, les jeux de présentations, les sélecteurs, les créateurs, puis la fenêtre. Chaque nœud SHALL avoir un libellé qui dit son genre et ce qui le nomme, en français et en anglais, et une icône.
+Sous l'espace de travail, l'arbre SHALL montrer « Application » après le modèle. Sous « Application », il SHALL montrer dans l'ordre les libellés, un seul nœud (voir `label-editor`), les icônes, un seul nœud aussi (voir `icon-editor`), les sources, les canaux, les actions, les présentations, un seul nœud encore (voir `presentation-editor`), les jeux de présentations, les sélecteurs, les créateurs, puis la fenêtre. Chaque nœud SHALL avoir un libellé qui dit son genre et ce qui le nomme, en français et en anglais, et une icône.
 
 #### Scenario: Enfants de l'application
 - **WHEN** l'annuaire est en mode design, et que l'on déplie `Application : Annuaire des personnes`
-- **THEN** ses premiers enfants sont `Libellés` et `Icônes`, `Présentation : Personne` vient avant la fenêtre, qui vient en dernier
+- **THEN** ses premiers enfants sont `Libellés` et `Icônes`, `Présentations` vient avant la fenêtre, qui vient en dernier
 
 #### Scenario: Arbre en anglais
 - **WHEN** la langue de l'annuaire passe à `en`
-- **THEN** le nœud de la présentation de `Personne` est `Presentation: Personne`
+- **THEN** le nœud des présentations est `Presentations`
 
 #### Scenario: Créateur dans l'arbre
 - **WHEN** l'on ajoute à l'annuaire en mode design un créateur `nouvelle-personne`
@@ -79,15 +79,15 @@ Le menu contextuel de l'arbre SHALL proposer dans « Nouveau », pour un objet d
 
 #### Scenario: Création dans l'application
 - **WHEN** l'on ouvre le menu contextuel de `Application : Annuaire des personnes`
-- **THEN** « Nouveau » propose entre autres un canal, une présentation, et un sous-menu des actions dont `Create` et `Delete` ; « Supprimer » n'y est pas
+- **THEN** « Nouveau » propose entre autres un canal, un jeu de présentations, et un sous-menu des actions dont `Create` et `Delete` ; « Supprimer » n'y est pas
 
 #### Scenario: Section créée
-- **WHEN** l'on ouvre le menu contextuel de `Présentation : Racine`
-- **THEN** « Nouveau » n'y est pas : les cases de son formulaire créent ses sections (voir `presentation-editor`), et « Supprimer » y est
+- **WHEN** l'on ouvre le menu contextuel de `Présentations`
+- **THEN** « Nouveau » n'y est pas : les cases de sa table créent les présentations et leurs sections (voir `presentation-editor`)
 
 #### Scenario: Section déjà déclarée
-- **WHEN** l'on ouvre le menu contextuel de `Présentation : Personne`, qui a un formulaire
-- **THEN** « Nouveau » n'y est pas non plus : les éléments de ce formulaire se créent dans l'onglet « Formulaire »
+- **WHEN** l'on ouvre le menu contextuel d'un jeu de présentations
+- **THEN** « Nouveau » n'y est pas non plus : la table de son formulaire crée ses présentations
 
 #### Scenario: Libellé créé
 - **WHEN** l'on ouvre le menu contextuel de `Application : Annuaire des personnes`, qui a ses libellés
@@ -165,8 +165,8 @@ Chaque erreur de la vérification SHALL être un problème de sévérité erreur
 Quand une valeur que le format exige manque à la configuration, la validation la signale, et la vérification contre le modèle SHALL attendre qu'elle soit donnée. Si la configuration ne peut pas être lue sans que la validation y signale de valeur obligatoire absente, l'erreur de lecture SHALL être un problème de l'application.
 
 #### Scenario: Présentation créée sans classe
-- **WHEN** l'on crée une présentation sans lui donner de classe
-- **THEN** son champ `Classe` a un problème de valeur obligatoire, et aucun autre problème n'est ajouté
+- **WHEN** l'on crée un jeu de présentations sans lui donner de nom (une présentation, elle, naît avec sa classe : voir `presentation-editor`)
+- **THEN** son champ `Nom` a un problème de valeur obligatoire, et aucun autre problème n'est ajouté
 
 #### Scenario: Valeur hors des bornes du format
 - **WHEN** l'on donne à la fenêtre la largeur `-5` et que l'on applique
