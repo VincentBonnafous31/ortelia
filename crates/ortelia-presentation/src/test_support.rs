@@ -12,7 +12,7 @@ use tempfile::TempDir;
 
 use crate::{
     AppState, Cell, FormCell, FormGrid, FormLayout, FormRef, IconId, IconImage, Intent, LayoutNode,
-    MainContent, MenuNode, ObjectId, SplitNode, TableIntent, TableRef, ViewRef,
+    MainContent, MenuNode, ObjectId, SplitNode, TableIntent, TableRef, TreeDetail, ViewRef,
 };
 
 /// The tests that capture the log run one at a time: each installs its own subscriber. The
@@ -286,7 +286,8 @@ pub fn describe_children(app: &mut serde_json::Value, french: bool) {
 /// The labels of the cells shown of `form`, in their order: the label of a field, the title of
 /// a group in brackets, then the labels of its cells; the titles of tabs between bars, that of
 /// the current one marked by a star, then the labels of this one; the box of a content shown in
-/// its form, then the labels of this form.
+/// its form, then the labels of this form; that of a content shown in a tree between angle
+/// brackets, then the labels of the form of the node selected.
 pub fn shown_labels(form: &FormRef<'_>) -> Vec<String> {
     fn collect(form: &FormRef<'_>, grid: &FormGrid, layout: &FormLayout, labels: &mut Vec<String>) {
         for (index, cell) in grid.cells.iter().enumerate() {
@@ -325,6 +326,14 @@ pub fn shown_labels(form: &FormRef<'_>) -> Vec<String> {
                         collect(&object, grid, layout, labels);
                     }
                 }
+                FormCell::Content(content) if content.is_tree() => {
+                    labels.push(format!("<{}>", content.label().unwrap_or("")));
+                    if let (Some(TreeDetail::Object { form: node, .. }), Some(layout)) =
+                        (form.tree_detail(content), layout.object(index))
+                    {
+                        collect(&node, node.form().expect("a form"), layout, labels);
+                    }
+                }
                 _ => {}
             }
         }
@@ -341,7 +350,7 @@ pub fn shown_labels(form: &FormRef<'_>) -> Vec<String> {
 
 /// The cells that `form` shows, in their order, each with the form that reads it: a group and tabs
 /// are followed by the cells they hold, those of the current tab only, and a content shown in the
-/// form of its object by those of this form.
+/// form of its object, or in a tree, by those of this form or of that of the node selected.
 pub(crate) fn cells_of(form: FormRef<'_>) -> Vec<(FormRef<'_>, &FormCell)> {
     fn collect<'a>(
         form: FormRef<'a>,
@@ -367,6 +376,13 @@ pub(crate) fn cells_of(form: FormRef<'_>) -> Vec<(FormRef<'_>, &FormCell)> {
                     let object = form.content_form(content).object;
                     if let (Some(object), Some(layout)) = (object, layout.object(index)) {
                         collect(object, object.form().expect("a form"), layout, found);
+                    }
+                }
+                FormCell::Content(content) if content.is_tree() => {
+                    if let (Some(TreeDetail::Object { form: node, .. }), Some(layout)) =
+                        (form.tree_detail(content), layout.object(index))
+                    {
+                        collect(*node, node.form().expect("a form"), layout, found);
                     }
                 }
                 _ => {}

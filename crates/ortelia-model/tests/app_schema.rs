@@ -33,6 +33,7 @@ const PAIRS: Pairs = Pairs {
         ("TabDef", "Tab"),
         ("GridColumnDef", "GridColumn"),
         ("CellDef", "Cell"),
+        ("FillDef", "ContentFill"),
         ("TreeDef", "TreeSection"),
         ("TreeChildDef", "TreeChild"),
         ("IconSectionDef", "IconSection"),

@@ -7,13 +7,13 @@ use ortelia_model::json_error::{JsonError, declared_format_version};
 use ortelia_model::naming::quoted_list;
 use serde::{Deserialize, Serialize};
 
-use crate::form::{ContentRefusal, FormDef, TEXT_AREA_ROWS, ToolbarFault};
+use crate::form::{ContentRefusal, FillFault, FormDef, TEXT_AREA_ROWS, ToolbarFault};
 use crate::icon::{ColumnIconDef, IconDef, IconSectionDef};
 use crate::image_chooser::ImageLibrary;
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.38";
+pub const APP_FORMAT_VERSION: &str = "0.39";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -1645,7 +1645,7 @@ pub enum ConfigError {
     },
     /// An element `Tabs` without tab.
     NoTab { class: String, location: String },
-    /// The widget `ContentTable`, `ContentColumns` or `ContentForm` of a field cannot show its
+    /// The widget `ContentTable`, `ContentColumns`, `ContentForm` or `ContentTree` of a field cannot show its
     /// containment reference.
     ContentTarget {
         class: String,
@@ -1659,6 +1659,21 @@ pub enum ConfigError {
         class: String,
         location: String,
         fault: ToolbarFault,
+    },
+    /// Under a tree of a content, the child `child` (`Class.reference`) is not a single containment
+    /// reference, or has `inline` or `when`.
+    ContentTreeChild {
+        class: String,
+        location: String,
+        path: String,
+        child: String,
+    },
+    /// The key `fill` of a widget `ContentTree` is not accepted.
+    ContentFill {
+        class: String,
+        location: String,
+        path: String,
+        fault: FillFault,
     },
     /// `by` of a widget `ContentColumns` is not a single non-containment reference of the
     /// class of the objects of the content (`LabelText.lang`).
@@ -2389,7 +2404,8 @@ impl fmt::Display for ConfigError {
             } => write!(
                 f,
                 "presentation of `{class}`: {location}: field `{path}` shows a content and \
-                 accepts only the widgets `ContentTable`, `ContentColumns` and `ContentForm`"
+                 accepts only the widgets `ContentTable`, `ContentColumns`, `ContentForm` and \
+                 `ContentTree`"
             ),
             ConfigError::OtherModelFile { file } => {
                 write!(f, "model.file: `{file}` is not the model edited")
@@ -2448,6 +2464,45 @@ impl fmt::Display for ConfigError {
                     ToolbarFault::LanguagesOutsideMenu => {
                         f.write_str("an entry `Languages` must be in a menu")
                     }
+                }
+            }
+            ConfigError::ContentTreeChild {
+                class,
+                location,
+                path,
+                child,
+            } => write!(
+                f,
+                "presentation of `{class}`: {location}: field `{path}`: in the tree of a content, \
+                 tree child `{child}` must be a single containment reference, \
+                 without `inline` nor `when`"
+            ),
+            ConfigError::ContentFill {
+                class,
+                location,
+                path,
+                fault,
+            } => {
+                write!(f, "presentation of `{class}`: {location}: field `{path}`: ")?;
+                match fault {
+                    FillFault::UnknownClass { class } => {
+                        write!(f, "`fill.class`: no class `{class}` in the model")
+                    }
+                    FillFault::ClassNotShown { class } => write!(
+                        f,
+                        "`fill.class`: `{class}` is not a concrete class that the tree can show"
+                    ),
+                    FillFault::Attribute { attribute } => write!(
+                        f,
+                        "`fill.attribute`: `{attribute}` is not an attribute of type text"
+                    ),
+                    FillFault::UnknownChooser { chooser } => {
+                        write!(f, "`fill.chooser`: no chooser `{chooser}` in `choosers`")
+                    }
+                    FillFault::ChooserResult { chooser } => write!(
+                        f,
+                        "`fill.chooser`: `{chooser}` is not a tree chooser that answers by a path"
+                    ),
                 }
             }
             ConfigError::ContentColumnsBy {

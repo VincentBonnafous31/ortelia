@@ -107,8 +107,60 @@ fn draw_tree(
     let modifiers = ui.input(|i| i.modifiers);
     let mut clicked = false;
 
-    let mut builder = TableBuilder::new(ui)
-        .id_salt(id)
+    let builder = TableBuilder::new(ui).id_salt(id);
+    let node = |row| tree.node(row);
+    draw_node_rows(builder, tree.row_count(), scroll_to, texts, node, |click| {
+        let NodeClick {
+            row,
+            toggled,
+            response,
+        } = click;
+        if toggled {
+            intents.push(TreeIntent::Toggle { row });
+        }
+        if response.clicked() {
+            clicked = true;
+            intents.push(TreeIntent::ClickRow {
+                row,
+                toggle: modifiers.command,
+                range: modifiers.shift,
+            });
+        }
+        if response.double_clicked() {
+            intents.push(TreeIntent::Toggle { row });
+        }
+        // The menu is computed for the selection that this right click gives.
+        if actions.context_menu(response, Some(row)) {
+            clicked = true;
+            intents.push(TreeIntent::ContextClick { row });
+        }
+    });
+    clicked |= actions.context_menu_below_rows(ui);
+    rows::register_focus(ui, focus_id, clicked);
+    intents.extend(key_intents);
+    intents
+}
+
+/// What the user does on a row of a tree.
+pub(crate) struct NodeClick<'a> {
+    pub(crate) row: usize,
+    /// The triangle was clicked: this click stays with it, and the row does not see it.
+    pub(crate) toggled: bool,
+    pub(crate) response: &'a egui::Response,
+}
+
+/// Draws the `count` rows of a tree in the only column of `builder`, whose place and height the
+/// caller sets: the tree of a view, that of a content, or that of the choice dialog. `node` gives
+/// the node of a row, asked for the visible rows only; `on_row` receives each row drawn.
+pub(crate) fn draw_node_rows(
+    builder: TableBuilder<'_>,
+    count: usize,
+    scroll_to: Option<usize>,
+    texts: &UiTexts,
+    mut node: impl FnMut(usize) -> Option<NodeView>,
+    mut on_row: impl FnMut(NodeClick<'_>),
+) {
+    let mut builder = builder
         .striped(true)
         // The cell senses the clicks: the response of a row.
         .sense(Sense::click())
@@ -121,48 +173,28 @@ fn draw_tree(
         builder = builder.scroll_to_row(row, None);
     }
     builder.body(|body| {
-        body.rows(ROW_HEIGHT, tree.row_count(), |mut row| {
+        body.rows(ROW_HEIGHT, count, |mut row| {
             let index = row.index();
             // Without a cell, `row.response()` below would panic.
-            let Some(node) = tree.node(index) else {
+            let Some(node) = node(index) else {
                 return;
             };
             // Before the cell: the highlighting applies to the cells added after it.
             row.set_selected(node.selected);
             let mut toggled = false;
             row.col(|ui| toggled = draw_node(ui, &node, texts));
-            if toggled {
-                intents.push(TreeIntent::Toggle { row: index });
-            }
-            let response = row.response();
-            // A click on the triangle stays with the button: the row does not see it.
-            if response.clicked() {
-                clicked = true;
-                intents.push(TreeIntent::ClickRow {
-                    row: index,
-                    toggle: modifiers.command,
-                    range: modifiers.shift,
-                });
-            }
-            if response.double_clicked() {
-                intents.push(TreeIntent::Toggle { row: index });
-            }
-            // The menu is computed for the selection that this right click gives.
-            if actions.context_menu(&response, Some(index)) {
-                clicked = true;
-                intents.push(TreeIntent::ContextClick { row: index });
-            }
+            on_row(NodeClick {
+                row: index,
+                toggled,
+                response: &row.response(),
+            });
         });
     });
-    clicked |= actions.context_menu_below_rows(ui);
-    rows::register_focus(ui, focus_id, clicked);
-    intents.extend(key_intents);
-    intents
 }
 
-/// The cell of a row of a tree, that of a view or that of the choice dialog: the indent, the
-/// triangle or its empty place, the icon, the label. `true` if the triangle was clicked.
-pub(crate) fn draw_node(ui: &mut egui::Ui, node: &NodeView, texts: &UiTexts) -> bool {
+/// The cell of a row of a tree: the indent, the triangle or its empty place, the icon, the label.
+/// `true` if the triangle was clicked.
+fn draw_node(ui: &mut egui::Ui, node: &NodeView, texts: &UiTexts) -> bool {
     ui.add_space(node.depth as f32 * INDENT);
     let size = egui::vec2(TRIANGLE_WIDTH, ROW_HEIGHT);
     let mut toggled = false;

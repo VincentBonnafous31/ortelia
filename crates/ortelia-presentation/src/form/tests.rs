@@ -203,7 +203,7 @@ fn inherited(presentations: &str) -> TempDir {
         { "name": "Employe", "superClass": "Personne",
           "attributes": [ { "name": "matricule", "type": "Int" } ] } ] } ] }"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.38", "id": "e", "name": "E", "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.39", "id": "e", "name": "E", "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "model": {{ "file": "m.model.json", "root": "Racine" }},
              "presentations": {presentations},
              "window": {{ "content": {{ "_type_": "View", "id": "proprietes",
@@ -789,6 +789,7 @@ fn form_translated() {
 mod contained;
 mod editing;
 mod tabs;
+mod tree;
 mod visibility;
 
 /// The banner of the view `proprietes`: the identifier of its icon and its label.

@@ -5,13 +5,13 @@
 //! Drawing only: the rows, their texts and the state of « Choisir » come from the presentation
 //! (`ChooserRef`), and every interaction becomes an intent of the dialog.
 
-use egui::{Layout, Role, Sense, UiBuilder};
-use egui_extras::{Column, TableBuilder};
+use egui::{Layout, Role, UiBuilder};
+use egui_extras::TableBuilder;
 use ortelia_presentation::{ChooserIntent, ChooserRef, Intent, UiTexts};
 
 use crate::rows;
 use crate::scope;
-use crate::tree::{ROW_HEIGHT, draw_node};
+use crate::tree::draw_node_rows;
 
 /// The size of the dialog, in points: wide enough for the label of a property, high enough for
 /// the properties of a class and those of a target.
@@ -69,39 +69,29 @@ fn draw_rows(ui: &mut egui::Ui, chooser: ChooserRef<'_>, texts: &UiTexts) -> Vec
     let scroll_to = rows::counter_changed(ui, id, chooser.opening(), true)
         .then(|| chooser.selected_row())
         .flatten();
-    let mut builder = TableBuilder::new(ui)
+    let builder = TableBuilder::new(ui)
         .id_salt(id)
-        .striped(true)
-        .sense(Sense::click())
-        .cell_layout(Layout::left_to_right(egui::Align::Center))
         .min_scrolled_height(ROWS_HEIGHT)
-        .max_scroll_height(ROWS_HEIGHT)
-        .column(Column::remainder().clip(false));
-    if let Some(row) = scroll_to {
-        // `None`: just enough to show the row.
-        builder = builder.scroll_to_row(row, None);
-    }
-    builder.body(|body| {
-        body.rows(ROW_HEIGHT, chooser.row_count(), |mut row| {
-            let index = row.index();
-            let Some(node) = chooser.node(index) else {
-                return;
-            };
-            row.set_selected(node.selected);
-            let mut toggled = false;
-            row.col(|ui| toggled = draw_node(ui, &node, texts));
-            // A click on the triangle stays with its button: the row does not see it.
-            if toggled {
-                intents.push(chooser.intent(ChooserIntent::Toggle { row: index }));
+        .max_scroll_height(ROWS_HEIGHT);
+    let node = |row| chooser.node(row);
+    draw_node_rows(
+        builder,
+        chooser.row_count(),
+        scroll_to,
+        texts,
+        node,
+        |click| {
+            let row = click.row;
+            if click.toggled {
+                intents.push(chooser.intent(ChooserIntent::Toggle { row }));
             }
-            let response = row.response();
-            if response.double_clicked() {
-                intents.push(chooser.intent(ChooserIntent::DoubleClick { row: index }));
-            } else if response.clicked() {
-                intents.push(chooser.intent(ChooserIntent::Click { row: index }));
+            if click.response.double_clicked() {
+                intents.push(chooser.intent(ChooserIntent::DoubleClick { row }));
+            } else if click.response.clicked() {
+                intents.push(chooser.intent(ChooserIntent::Click { row }));
             }
-        });
-    });
+        },
+    );
     intents
 }
 

@@ -583,16 +583,27 @@ mod tests {
                 "DateTimeField",
                 "ContentTable",
                 "ContentColumns",
-                "ContentForm"
+                "ContentForm",
+                "ContentTree"
             ]
         );
         // Scenarios "Widget `ContentTable`", "Widget `ContentColumns`" and "Widget
         // `ContentForm`": the keys of each, and no other.
         let widgets = definitions["FieldWidget"]["oneOf"].as_array();
-        let [.., table, columns, form] = &widgets.expect("oneOf")[..] else {
-            panic!("three widgets of a content")
+        let [.., table, columns, form, tree] = &widgets.expect("oneOf")[..] else {
+            panic!("four widgets of a content")
         };
         assert_eq!(keys(form), ["_type_"]);
+        // Scenario "Widget `ContentTree`": `fill` is optional, its four keys are not.
+        assert_eq!(keys(tree), ["_type_", "fill"]);
+        assert_eq!(tree["required"], serde_json::json!(["_type_"]));
+        assert_eq!(tree["additionalProperties"], false);
+        let fill = &definitions["FillDef"];
+        assert_eq!(
+            fill["required"],
+            serde_json::json!(["label", "class", "attribute", "chooser"])
+        );
+        assert_eq!(fill["additionalProperties"], false);
         assert_eq!(form["additionalProperties"], false);
         assert_eq!(keys(table), ["_type_", "filter", "objectIcon", "toolbar"]);
         assert_eq!(table["required"], serde_json::json!(["_type_"]));

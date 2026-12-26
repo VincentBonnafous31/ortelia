@@ -242,6 +242,86 @@ fn targets_replaced_and_chosen_in_the_draft() {
     assert!(draft.lost_targets(b.meta.document.store()));
 }
 
+/// An object moved to another list keeps its content and its values; a place that does not suit
+/// it changes nothing.
+#[test]
+fn moved_to_another_list() {
+    let b = bornes();
+    let n = &b.meta.n;
+    let mut draft = b.draft();
+    let copy = |obj| draft.copy_of(obj).expect("copied");
+    let (or, not, is_set, compare) = (copy(b.or), copy(b.not), copy(b.is_set), copy(b.compare));
+    let (conditions, condition) = (
+        n.reference("Or", "conditions"),
+        n.reference("Not", "condition"),
+    );
+    let holder = draft.holder();
+    // Into its own content, itself, a full reference, a list past its end, a reference of
+    // another class.
+    assert!(!draft.move_to(or, or, conditions, 0));
+    assert!(!draft.move_to(or, not, condition, 0));
+    assert!(!draft.move_to(compare, not, condition, 0));
+    assert!(!draft.move_to(is_set, or, conditions, 3));
+    assert!(!draft.move_to(is_set, or, condition, 0));
+    // The condition of the constraint is taken, and only this content is under the holder.
+    assert!(!draft.move_to(is_set, holder, n.reference("Constraint", "condition"), 0));
+    let children = |draft: &Draft, obj, reference| {
+        classes(draft.store(), draft.store().children(obj, reference))
+    };
+    assert_eq!(children(&draft, or, conditions), ["Not", "Compare"]);
+    assert_eq!(children(&draft, not, condition), ["IsSet"]);
+    // Out of the `Not`, between the two others, then the `Compare` in its place.
+    assert!(draft.move_to(is_set, or, conditions, 1));
+    assert!(draft.move_to(compare, not, condition, 0));
+    assert_eq!(children(&draft, or, conditions), ["Not", "IsSet"]);
+    assert_eq!(
+        text(draft.store(), is_set, n.attr("IsSet", "path")).as_deref(),
+        Some("lowerBound")
+    );
+    // With its content: a second `Or` receives the `Not` and what it holds.
+    let second = draft
+        .create(or, conditions, n.class("Or"))
+        .expect("created");
+    assert!(draft.move_to(not, second, conditions, 0));
+    assert_eq!(children(&draft, second, conditions), ["Not"]);
+    assert_eq!(children(&draft, not, condition), ["Compare"]);
+    assert_eq!(draft.copy_of(b.compare), Some(compare));
+}
+
+/// The object moved keeps the target of its reference; a class that a list does not accept is
+/// refused.
+#[test]
+fn moved_with_its_targets() {
+    let mut b = bornes();
+    let n = b.meta.n.clone();
+    let target = b.meta.class("Annuaire");
+    let class_ref = n.reference("InstanceOf", "class");
+    let mut edit = b.meta.document.edit();
+    let conditions = n.reference("Or", "conditions");
+    let obj = edit
+        .create_child(b.or, conditions, Position::End, n.class("InstanceOf"))
+        .expect("instance");
+    edit.set_link(obj, class_ref, Some(target)).expect("link");
+    drop(edit);
+    let mut draft = b.draft();
+    let copy = |obj| draft.copy_of(obj).expect("copied");
+    let (instance, not, is_set) = (copy(obj), copy(b.not), copy(b.is_set));
+    assert!(draft.remove(is_set));
+    assert!(draft.move_to(instance, not, n.reference("Not", "condition"), 0));
+    assert_eq!(
+        draft.store().link(instance, class_ref),
+        Some(LinkRef::Unresolved("p.Annuaire"))
+    );
+    // A constraint is not a condition.
+    let constraints = n.reference("Class", "constraints");
+    let mut other = Draft::copy(b.meta.store(), b.class, constraints);
+    let or = other.copy_of(b.or).expect("or");
+    let constraint = other.heads()[0];
+    let second = (other.create(other.holder(), constraints, n.class("Constraint"))).expect("new");
+    assert!(!other.can_move_to(second, or, conditions));
+    assert!(other.can_move_to(constraint, other.holder(), constraints));
+}
+
 #[test]
 fn operations_of_a_draft() {
     let b = bornes();

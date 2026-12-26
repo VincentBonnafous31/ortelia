@@ -23,8 +23,8 @@ use ortelia_model::value::Value;
 
 use super::content::{RowForm, RowPart, contents_of, row_form};
 use super::{
-    ContentCell, ContentId, ContentLine, ContentPath, FieldValue, FormCell, FormGrid, FormIntent,
-    FormRef, FormView, Owner, Place, RowLine, RowProblems, designable,
+    ContentCell, ContentId, ContentLine, ContentPath, FieldValue, FormCell, FormIntent, FormRef,
+    FormView, Owner, Place, RowLine, RowProblems, designable,
 };
 use crate::Intent;
 use crate::fold::{FilterWords, fold, push_cell};
@@ -57,13 +57,18 @@ impl RowIcons<'_> {
     /// stays that of the document until the copy is applied. While a text is typed, no file is
     /// read: each beginning of a path would be looked for on the disk.
     pub fn icon(&mut self, row: &RowLine) -> Option<ObjectIcon> {
+        self.icon_of(row.object, row.key)
+    }
+
+    /// The icon of `object`, of key `key` (see [`RowLine::key`]).
+    pub(super) fn icon_of(&mut self, object: ContentId, key: ContentId) -> Option<ObjectIcon> {
         let owner = Owner::Row {
             field: self.field,
-            object: row.object,
+            object,
         };
         let place = self.form.owned(owner).place()?;
         let (store, obj) = self.form.at(place);
-        let in_document = match (place, row.key) {
+        let in_document = match (place, key) {
             (Place::Document(obj), _) => Some(obj),
             (Place::Draft(..), ContentId::Document(original)) => Some(original)
                 .filter(|&original| self.form.store.class_of(original) == store.class_of(obj))
@@ -170,6 +175,10 @@ impl TableState {
         }
     }
 
+    pub(super) fn path(&self) -> &ContentPath {
+        &self.path
+    }
+
     fn is_filtered(&self) -> bool {
         !self.filter.trim().is_empty()
     }
@@ -234,12 +243,23 @@ impl SortKey<'_> {
 /// The row to show: the interface scrolls to it once, when `count` changes.
 #[derive(Debug, Clone)]
 pub(super) struct Reveal {
-    count: u64,
-    path: ContentPath,
+    pub(super) count: u64,
+    pub(super) path: ContentPath,
     /// Its key ([`RowLine::key`]).
-    row: ContentId,
+    pub(super) row: ContentId,
     /// `true` for a row just added.
-    added: bool,
+    pub(super) added: bool,
+}
+
+impl Reveal {
+    pub(super) fn new(path: ContentPath, row: ContentId, added: bool) -> Reveal {
+        Reveal {
+            count: next_number(),
+            path,
+            row,
+            added,
+        }
+    }
 }
 
 /// The row to show of a table: see [`FormRef::revealed_row`].
@@ -507,14 +527,18 @@ impl FormView {
         }
         let mut tables = Vec::new();
         if let (_, Some(form)) = self.current(store) {
-            self.add_tables(store, form, None, &mut tables);
+            for cell in contents_of(form) {
+                let path = ContentPath::under(None, cell.reference());
+                if let Some((held, holder, id)) = self.content_holder(store, &path) {
+                    let mut found = Vec::new();
+                    self.add_tables(held, holder, cell, &mut found);
+                    tables.extend(found.into_iter().map(|rows| (path.root(), held, rows, id)));
+                }
+            }
         }
         let mut objects: Vec<(RefId, ContentId)> = Vec::new();
-        for path in &tables {
-            let field = path.root();
-            let Some((held, rows, id)) = self.content_rows(store, path) else {
-                continue;
-            };
+        let mut seen: HashSet<(RefId, ContentId)> = HashSet::new();
+        for (field, held, rows, id) in tables {
             for &row in rows {
                 let form = row_form(&self.rows, held.class_of(row));
                 let contents = form.map_or(&[][..], |form| &form.contents);
@@ -523,7 +547,12 @@ impl FormView {
                         designated(store, held, obj, columns.by)
                             .is_some_and(|key| removed.contains(&key))
                     });
-                    objects.extend(orphans.map(|&obj| (field, id(obj))));
+                    for &obj in orphans {
+                        // Two tables may show the same objects.
+                        if seen.insert((field, id(obj))) {
+                            objects.push((field, id(obj)));
+                        }
+                    }
                 }
             }
         }
@@ -534,25 +563,31 @@ impl FormView {
         }
     }
 
-    /// Adds to `tables` the contents that `grid`, the form of the object of the content `holder`
-    /// or of the object shown, has in a table, even hidden by a condition or by a tab.
-    fn add_tables(
+    /// Adds to `tables` the objects of each table that `cell`, a content of `holder`, shows: its
+    /// own, or those in the forms of its object or of its nodes, selected or not; even hidden by a
+    /// condition or by a tab.
+    fn add_tables<'s>(
         &self,
-        store: &Store,
-        grid: &FormGrid,
-        holder: Option<&ContentPath>,
-        tables: &mut Vec<ContentPath>,
+        store: &'s Store,
+        holder: ObjectId,
+        cell: &ContentCell,
+        tables: &mut Vec<&'s [ObjectId]>,
     ) {
-        for cell in contents_of(grid) {
-            let path = ContentPath::under(holder, cell.reference());
-            if cell.is_form() {
-                let object = (self.content_rows(store, &path))
-                    .and_then(|(held, rows, _)| Some(held.class_of(*rows.first()?)));
-                if let Some(grid) = object.and_then(|class| self.object_grid(class)) {
-                    self.add_tables(store, grid, Some(&path), tables);
-                }
-            } else if cell.is_table() && !tables.contains(&path) {
-                tables.push(path);
+        let objects = store.children(holder, cell.reference());
+        let nodes = if cell.is_tree() {
+            self.every_node(store, holder, cell.reference())
+        } else if cell.is_form() {
+            objects.to_vec()
+        } else {
+            if cell.is_table() {
+                tables.push(objects);
+            }
+            return;
+        };
+        for obj in nodes {
+            let grid = self.object_grid(store.class_of(obj), cell.is_tree());
+            for inner in grid.into_iter().flat_map(contents_of) {
+                self.add_tables(store, obj, inner, tables);
             }
         }
     }
@@ -637,12 +672,7 @@ impl FormView {
             table.filter.clear();
             table.rows = None;
         }
-        self.revealed = Some(Reveal {
-            count: next_number(),
-            path: path.clone(),
-            row,
-            added,
-        });
+        self.revealed = Some(Reveal::new(path.clone(), row, added));
     }
 
     /// Before the removal of the object `object` of the content `field`: if its row is the one
@@ -988,8 +1018,16 @@ impl<'a> FormRef<'a> {
     /// The icons of the rows of `cell`, for the time of its drawing; `None` unless they begin with
     /// them ([`ContentCell::has_row_icons`]).
     pub fn row_icons(&self, cell: &ContentCell) -> Option<RowIcons<'a>> {
+        (cell
+            .has_row_icons()
+            .then(|| self.icons_of(self.content_field(cell))))
+        .flatten()
+    }
+
+    /// The icons of the objects of the content `reference` of the object shown.
+    pub(super) fn icons_of(&self, reference: RefId) -> Option<RowIcons<'a>> {
         let icons = &self.view.names.as_ref()?.icons;
-        let (parent, reference) = (self.object?, self.content_field(cell));
+        let parent = self.object?;
         let copy = self.view.draft(reference).map(|draft| {
             // No source holds an object of a draft: its paths start where those of the list do.
             let target = Target::Reference { parent, reference };
@@ -1000,7 +1038,7 @@ impl<'a> FormRef<'a> {
             };
             (Evaluator::new(draft.store()), images)
         });
-        cell.has_row_icons().then_some(RowIcons {
+        Some(RowIcons {
             form: *self,
             field: reference,
             icons,

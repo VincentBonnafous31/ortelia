@@ -1174,7 +1174,7 @@ Format : `app.json` 0.29.
 - **D328.** `hideValue` ne change que l'affichage : le tri, le filtre et l'état de session portent toujours sur la valeur, qui devient l'infobulle de la cellule et le nom de l'icône.
 - **D329.** L'icône a une place fixe au bord gauche de la cellule, gardée sur une ligne sans icône : les textes restent alignés, et un nombre reste à droite.
 - **D330.** Un contenu en table montre sous lui le détail de sa ligne sélectionnée (`FormRef::table_detail`) : ses contenus qui ne sont pas des colonnes, en lignes ordinaires, dans la même copie de travail. Le détail est rangé dans sa ligne (`RowLine::detail`) : une ligne du détail n'est pas une ligne de la table ; ses problèmes sont signalés aussi par la ligne qui la porte. La boîte de création garde son refus.
-- **D331.** Une table qui a un détail s'arrête à la moitié de la partie visible du formulaire, trois lignes au moins : le détail se voit changer quand on sélectionne une autre ligne.
+- **D331.** Une table qui a un détail s'arrête à la moitié de la partie visible du formulaire, trois lignes au moins, ou plus bas si le reste du formulaire laisse de la place libre (D358) : le détail se voit changer quand on sélectionne une autre ligne.
 - **D332.** Quand un objet montre plusieurs listes, le bouton d'ajout de chacune porte son libellé (`+ Règles`, `+ Décorations`). Un libellé qui ne s'affiche nulle part n'est pas cherché, donc pas signalé manquant.
 - **D333.** L'application de design décrit les deux genres par des libellés et des descripteurs : aucun code propre aux colonnes.
 
@@ -1196,7 +1196,7 @@ Format : `app.json` 0.29.
 
 ## 51. Onglets d'un formulaire, et formulaire d'un contenu
 
-*2026-12-26, changement `onglets` (incrément 21, premier de trois).*
+*2026-12-26, changement `onglets` (incrément 21, premier de quatre).*
 
 **Pourquoi.** Les sections d'une présentation avaient chacune leur nœud dans l'arbre de la fenêtre de design : régler comment une classe se montre demandait d'aller de nœud en nœud. Deux briques manquaient pour les réunir dans un seul formulaire : des onglets, et un objet contenu montré par son formulaire complet, et non en lignes compactes. Les deux servent aussi aux formulaires des applications.
 
@@ -1209,3 +1209,17 @@ Format : `app.json` 0.29.
 - **D347.** Un objet reçu rend courant, à chaque niveau, l'onglet qui le montre, puis sa ligne est désignée. Un problème de l'objet montré lui-même ne change pas d'onglet : la marque sur le titre y conduit.
 - **D348.** La fenêtre de design : `Présentation` montre sa classe, puis trois onglets, « Libellé / Icône / Arbre », « Table » et « Comportement des champs ». Seul le formulaire garde un nœud, avec ses éléments, jusqu'au changement suivant ; les actions qui créaient les quatre autres sections disparaissent, une case les remplace. `Tabs` et `Tab` sont des nœuds, comme un groupe.
 - **D349.** Les titres sont dessinés par le module `tabs` de l'interface, partagé avec la boîte d'images : rôle `Tab`, passage à la ligne dans une vue étroite, marque de sévérité après le titre.
+
+## 52. Éléments d'un formulaire en arbre
+
+*2026-12-26, changement `elements-formulaire` (incrément 21, deuxième de quatre).*
+
+- **D350.** Un widget `ContentTree` montre en arbre une liste d'objets contenus, dans un formulaire. Ce qui est sous un nœud vient de la section `tree` de sa classe, dans le jeu de la vue, comme pour un arbre de la fenêtre (un maillon de contenance). Format 0.39.
+- **D351.** Les lignes sont lues dans la copie de travail (module `form::tree` de la présentation), recalculées quand elle, la révision ou les nœuds repliés changent. Une ligne est un `NodeView`, que dessine la fonction de l'arbre d'une vue et de la boîte de choix.
+- **D352.** L'état d'un arbre (nœuds repliés, nœud sélectionné) est rangé par son chemin. Les nœuds repliés sont gardés, non les dépliés : un objet ajouté est déplié. Appliquer remplace les objets : l'état passe par leurs rangs depuis la racine.
+- **D353.** Sous l'arbre, le formulaire complet du nœud sélectionné, sans les contenus que l'arbre montre. Choisir un autre nœud oublie l'état des tables de ce formulaire, dont deux nœuds de même classe partagent le chemin.
+- **D354.** Un objet ajouté va dans la première liste qui accepte sa classe : dans le nœud sélectionné, sinon après lui, sinon après chaque ancêtre. Le menu ne montre que les classes qui ont une place.
+- **D355.** `Draft::move_to` déplace un objet d'une liste à l'autre avec son contenu, ou refuse sans rien changer. « Entrer » et « Sortir » calculent leur destination comme l'état actif de leur bouton.
+- **D356.** Les objets manquants sont déclarés par le widget (`fill` : libellé du bouton, classe, attribut et sélecteur) : un objet par réponse directe du sélecteur que rien ne montre encore, copie de travail comprise.
+- **D357.** La fenêtre de design : un onglet « Formulaire » dans le formulaire d'une présentation, ses éléments en arbre et le bouton « Champs manquants ». Une présentation n'a plus rien sous son nœud, et les actions qui créaient ces éléments disparaissent.
+- **D358.** L'arbre est dessiné dans une zone qui défile seule, au plus la moitié de la partie visible du formulaire, ou davantage si le reste laisse de la place libre (mesuré à l'image précédente), pour que les réglages restent en vue ; clavier et focus du module `rows`.

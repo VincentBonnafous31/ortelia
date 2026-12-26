@@ -60,6 +60,96 @@ pub(crate) fn children(state: &AppState, label: &str) -> Vec<String> {
         .collect()
 }
 
+/// The tab of the elements of a form.
+pub(crate) const FORM_TAB: &str = "Formulaire";
+
+/// The tree of the elements of the form shown.
+fn elements_tree(state: &AppState) -> (FormRef<'_>, &ContentCell) {
+    (cells_of(form(state, FORM)).into_iter())
+        .find_map(|(form, cell)| match cell {
+            FormCell::Content(content) if content.is_tree() => Some((form, content)),
+            _ => None,
+        })
+        .expect("the tree of the elements")
+}
+
+/// The elements of the form shown, two spaces per level, a star after the one selected.
+pub(crate) fn elements(state: &AppState) -> Vec<String> {
+    let (form, cell) = elements_tree(state);
+    let mut tree = form.content_tree(cell);
+    (0..tree.len())
+        .filter_map(|row| tree.node(row))
+        .map(|node| {
+            let star = if node.selected { "*" } else { "" };
+            format!("{}{}{star}", "  ".repeat(node.depth as usize), node.label)
+        })
+        .collect()
+}
+
+/// Selects the element of label `label` in the tree of the form shown.
+pub(crate) fn select_element(state: &mut AppState, label: &str) {
+    let shown = elements(state);
+    let named = |line: &String| line.trim().trim_end_matches('*') == label;
+    let row = shown.iter().position(named);
+    let row = row.unwrap_or_else(|| panic!("no {label} in {shown:?}"));
+    let (form, cell) = elements_tree(state);
+    let intent = form.content_tree(cell).select_intent(row).expect("a row");
+    crate::content_tests::run(state, intent);
+}
+
+/// Shows the tab of the form of the presentation `presentation`, and selects its element
+/// `label`.
+pub(crate) fn show_element(state: &mut AppState, presentation: &str, label: &str) {
+    show_presentation(state, presentation, FORM_TAB);
+    select_element(state, label);
+}
+
+/// The buttons above the tree of the elements.
+pub(crate) fn element_buttons(state: &AppState) -> TreeButtons<'_> {
+    let (form, cell) = elements_tree(state);
+    form.tree_buttons(cell).expect("the buttons")
+}
+
+/// Clicks on one of these buttons.
+pub(crate) fn press_element(state: &mut AppState, of: impl Fn(&TreeButtons<'_>) -> Option<Intent>) {
+    let intent = of(&element_buttons(state));
+    crate::content_tests::run(state, intent.expect("an active button"));
+}
+
+/// The messages that frame the field `label` of the element selected.
+pub(crate) fn element_problems(state: &AppState, label: &str) -> Vec<String> {
+    let shown = form(state, FORM);
+    let section = (cells_of(shown).into_iter()).find_map(|(form, cell)| match cell {
+        FormCell::Content(content) if content.label() == Some(FORM_TAB) => Some((form, content)),
+        _ => None,
+    });
+    let (holder, section) = section.expect("the box of the form");
+    let (form, tree) = elements_tree(state);
+    let Some(TreeDetail::Object { object, .. }) = form.tree_detail(tree) else {
+        panic!("no element selected")
+    };
+    let problems = shown.problem_set();
+    let problems = problems.content_object(section, holder.content_form(section).slot);
+    let problems = problems.content_object(tree, Slot::Object(object));
+    let (_, cell) = crate::test_support::cell_labelled(state, FORM, label);
+    let FormCell::Widget(field) = cell else {
+        panic!("{cell:?}")
+    };
+    problems
+        .field(field)
+        .map_or(Vec::new(), |found| found.lines)
+}
+
+/// Adds an element of the class of label `class`, at its place.
+pub(crate) fn add_element(state: &mut AppState, class: &str) {
+    let buttons = element_buttons(state).add;
+    let proposed: Vec<_> = buttons.iter().map(|add| add.class).collect();
+    let button = (buttons.iter()).find(|add| add.class == Some(class));
+    let button = button.unwrap_or_else(|| panic!("no {class} in {proposed:?}"));
+    let intent = button.intent.clone().expect("an active button");
+    crate::content_tests::run(state, intent);
+}
+
 /// Selects the presentation of label `label`, then shows the tab `tab` of its form.
 pub(crate) fn show_presentation(state: &mut AppState, label: &str, tab: &str) {
     select(state, label);
@@ -106,24 +196,25 @@ fn application_in_the_tree() {
     assert!(labels(&state).contains(&"Presentation: Personne".to_owned()));
 }
 
-/// Scenarios "Présentation dépliée", "Présentation sans formulaire" and "Éléments d'un
-/// formulaire".
+/// Scenarios "Présentation sans nœud sous elle" and "Éléments du formulaire de l'annuaire"
+/// (`content-tree`): in the order of the file, the group unfolded.
 #[test]
-fn form_in_the_tree() {
+fn elements_of_a_form() {
     let (_dir, mut state) = editor();
-    assert!(!tree(&state).expandable(row(&state, "Présentation : Racine")));
-    if !tree(&state).expanded(row(&state, PERSON)) {
-        unfold(&mut state, PERSON);
+    for presentation in ["Présentation : Racine", PERSON] {
+        assert!(!tree(&state).expandable(row(&state, presentation)));
     }
-    assert_eq!(children(&state, PERSON), ["Formulaire"]);
-    unfold(&mut state, "Formulaire");
-    let shown = children(&state, "Formulaire");
+    show_presentation(&mut state, PERSON, FORM_TAB);
+    let shown = elements(&state);
     assert_eq!(
         shown[..2],
-        ["Groupe : personne-identite", "Champ : nombre_enfants"]
+        ["Groupe : personne-identite", "  Champ : nom"],
+        "{shown:?}"
     );
-    unfold(&mut state, &shown[0]);
-    assert_eq!(children(&state, &shown[0])[0], "Champ : nom");
+    assert!(
+        shown.contains(&"Champ : nombre_enfants".to_owned()),
+        "{shown:?}"
+    );
 }
 
 /// The headers and the number of rows of each table of a content of the form shown.
@@ -226,18 +317,10 @@ fn creations_in_the_configuration() {
     select(&mut state, PERSON);
     let entries = menu(&state, PERSON);
     assert!(has(&entries, "Supprimer"), "{entries:#?}");
-    assert!(!has(&entries, "Nouveau formulaire"), "{entries:#?}");
-    let root = "Présentation : Racine";
-    select(&mut state, root);
-    let entries = menu(&state, root);
-    let created = entries
-        .iter()
-        .filter(|entry| entry.trim().starts_with("Nouve"));
-    let created: Vec<&str> = created.map(|entry| entry.trim()).collect();
-    assert_eq!(created, ["Nouveau", "Nouveau formulaire"]);
 }
 
-/// Each concrete class of a containment shown in the tree has its action `Create`.
+/// Each concrete class of a containment shown in the tree has its action `Create`, except the
+/// elements of a form, which are created in its tab.
 #[test]
 fn every_node_can_be_created() {
     let (_dir, state) = editor();
@@ -248,7 +331,9 @@ fn every_node_can_be_created() {
     let mut missing = Vec::new();
     for presentation in &file.presentations {
         let owner = model.class_id(&presentation.class).expect("class");
-        if !model.full_name(owner).starts_with("ortelia.app.") {
+        if !model.full_name(owner).starts_with("ortelia.app.")
+            || ["Group", "Tabs", "Tab"].contains(&presentation.class.as_str())
+        {
             continue;
         }
         for child in presentation.tree.iter().flat_map(|tree| &tree.children) {

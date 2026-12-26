@@ -18,14 +18,15 @@ use egui::{
 use ortelia_presentation::{
     Banner, CellProblems, ChooserButton, CreatorButton, CreatorRef, FieldCell, FieldKind,
     FieldValue, FormCell, FormGrid, FormIntent, FormLayout, FormProblemSet, FormProblems, FormRef,
-    Intent, LinkCell, LinkEntry, LinkTarget, Severity, TabsCell, TabsLayout, UiTexts,
+    Intent, LinkCell, LinkEntry, LinkTarget, Severity, TabsCell, TabsLayout, TreeDetail, UiTexts,
 };
 
 use crate::tabs::{self, Title};
-use crate::{calendar, icon};
+use crate::{calendar, icon, scope};
 
 mod content;
 mod table;
+mod tree;
 
 /// The width of the frame of a field that has problems, in points.
 const PROBLEM_STROKE: f32 = 1.5;
@@ -92,7 +93,9 @@ pub(crate) fn draw_form_view(ui: &mut egui::Ui, form: FormRef<'_>, texts: &UiTex
                             top: ui.cursor().top(),
                             height,
                         };
+                        let filling = Filling::begin(ui, &form);
                         drawer.draw_grid(ui, grid, layout, width);
+                        filling.end(ui, &form);
                     });
             });
     });
@@ -264,6 +267,80 @@ struct Page {
     height: f32,
 }
 
+/// The rows of a form (a content in a tree, or in a table that has a detail) that fill the room
+/// that the rest of the form leaves free. The rest is drawn after them, so its height is that of the previous frame, kept in the memory of egui.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Filling {
+    /// The height of the form without these rows, in the previous frame; `None` without them.
+    rest: Option<f32>,
+    /// Their height in this frame: only the first content drawn, for two of them would take the
+    /// same room twice.
+    rows: Option<f32>,
+    /// Their height in the previous frame, and the visible height of the form then.
+    before: Option<(f32, f32)>,
+    /// The visible height of the form.
+    page: f32,
+}
+
+impl Filling {
+    fn id(ui: &egui::Ui, form: &FormRef<'_>) -> Id {
+        scope::id(ui.ctx(), ("form_filling", form.id()))
+    }
+
+    /// Before the grid: no rows are drawn yet.
+    fn begin(ui: &egui::Ui, form: &FormRef<'_>) -> Filling {
+        let id = Filling::id(ui, form);
+        ui.data_mut(|d| {
+            let filling: &mut Filling = d.get_temp_mut_or_default(id);
+            filling.before = filling.rows.take().map(|rows| (rows, filling.page));
+            *filling
+        })
+    }
+
+    /// The height of rows that need `wanted`, in a form of visible height `page`: at most
+    /// `room`, or more if the rest of the form leaves it free; `true` if they
+    /// shrink. Not while a button of the mouse is down: the widget pressed stays under it.
+    fn height(ui: &egui::Ui, form: &FormRef<'_>, page: f32, wanted: f32, room: f32) -> (f32, bool) {
+        let id = Filling::id(ui, form);
+        let pressed = ui.input(|i| i.pointer.any_down());
+        ui.data_mut(|d| {
+            let filling: &mut Filling = d.get_temp_mut_or_default(id);
+            if filling.rows.is_some() {
+                return (wanted.min(room), false);
+            }
+            let free = filling.rest.map_or(0.0, |rest| (page - rest).floor());
+            let held = (filling.before)
+                .filter(|&(_, before)| pressed && before == page)
+                .map_or(0.0, |(rows, _)| rows);
+            let height = wanted.min(room.max(free).max(held));
+            filling.page = page;
+            filling.rows = Some(height);
+            (
+                height,
+                filling.before.is_some_and(|(before, _)| height < before),
+            )
+        })
+    }
+
+    /// After the grid: measures the rest, and draws once more if it changed.
+    fn end(self, ui: &egui::Ui, form: &FormRef<'_>) {
+        let id = Filling::id(ui, form);
+        let total = ui.min_rect().height();
+        let rest = ui.data_mut(|d| {
+            let filling: &mut Filling = d.get_temp_mut_or_default(id);
+            filling.rest = filling.rows.map(|rows| total - rows);
+            filling.rest
+        });
+        let changed = match (self.rest, rest) {
+            (Some(before), Some(now)) => (before - now).abs() >= 1.0,
+            (before, now) => before.is_some() != now.is_some(),
+        };
+        if changed {
+            ui.ctx().request_repaint();
+        }
+    }
+}
+
 /// The focus of the widget of a cell of a table.
 #[derive(Debug, Clone, Copy, Default)]
 struct CellFocus {
@@ -411,6 +488,9 @@ impl Drawer<'_> {
                 }
                 FormCell::Content(cell) if cell.is_form() => {
                     self.draw_content_form(&mut child, cell, layout.object(index));
+                }
+                FormCell::Content(cell) if cell.is_tree() => {
+                    self.draw_tree(&mut child, cell, layout.object(index));
                 }
                 cell => labels[index] = self.draw_cell(&mut child, cell, &labels),
             }
@@ -803,6 +883,15 @@ fn min_widths(ui: &egui::Ui, form: FormRef<'_>, grid: &FormGrid, layout: &FormLa
                         (object.form()).map_or(0.0, |grid| inner(object, grid, layout))
                     });
                 inner.max(content::head_min_width(ui, cell)) + frame
+            }
+            FormCell::Content(cell) if cell.is_tree() => {
+                let inner = match (form.tree_detail(cell), layout.object(index)) {
+                    (Some(TreeDetail::Object { form, .. }), Some(layout)) => {
+                        (form.form()).map_or(0.0, |grid| inner(*form, grid, layout)) + frame
+                    }
+                    _ => 0.0,
+                };
+                inner.max(table::TABLE_MIN)
             }
             cell => min_width(ui, cell),
         })

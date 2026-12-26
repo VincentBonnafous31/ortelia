@@ -1,0 +1,177 @@
+# content-tree Specification
+
+## Purpose
+
+Montrer et modifier en arbre, dans un formulaire, une liste d'objets qui en contiennent d'autres : choisir un nœud, régler son objet sous l'arbre, en ajouter, en retirer et les ranger, sans rien changer au document avant Appliquer.
+
+## Requirements
+
+### Requirement: Contenu en arbre
+Un champ de contenu au widget `ContentTree` SHALL montrer, sous son libellé, un nœud par objet de sa liste, dans l'ordre de la liste, et sous chaque nœud les objets que son arbre montre : les enfants déclarés par la section `tree` de sa classe, dans le jeu de présentations de la vue, ou à défaut ceux de toutes ses références de contenance (voir `tree-view`). Chaque nœud SHALL avoir l'icône et le libellé de son objet, lus dans la copie de travail. Sans objet montré, l'arbre SHALL être vide.
+
+#### Scenario: Éléments du formulaire de l'annuaire
+- **WHEN** l'annuaire est en mode design, et que l'on montre l'onglet « Formulaire » de `Présentation : Personne`
+- **THEN** l'arbre montre les éléments du formulaire dans l'ordre de `app.json`, le groupe `Identité` déplié, avec ses champs un niveau plus bas
+
+#### Scenario: Libellé avant Appliquer
+- **WHEN** l'on change le chemin du champ sélectionné en `notes`, sans appliquer
+- **THEN** son nœud devient `Champ : notes`, et le document n'a pas changé
+
+#### Scenario: Conteneur sans enfant
+- **WHEN** l'arbre montre un groupe sans élément
+- **THEN** son nœud n'a pas de triangle
+
+### Requirement: Nœuds pliés d'un contenu en arbre
+Les nœuds SHALL être dépliés au départ. Un clic sur le triangle d'un nœud, ou un double-clic sur sa ligne, SHALL le replier ou le déplier. Les nœuds repliés SHALL le rester tant que le formulaire montre le même objet, copie du contenu et Appliquer compris. Replier un nœud qui contient le nœud sélectionné SHALL le sélectionner à sa place.
+
+#### Scenario: Groupe replié gardé
+- **WHEN** l'on replie le groupe `Identité`, change le libellé d'un champ hors de ce groupe, puis applique
+- **THEN** le groupe est toujours replié
+
+#### Scenario: Sélection dans un nœud replié
+- **WHEN** un champ du groupe `Identité` est sélectionné, et que l'on replie ce groupe
+- **THEN** le groupe est sélectionné
+
+### Requirement: Nœud sélectionné et ses réglages
+Un clic sur une ligne SHALL sélectionner son nœud, un seul à la fois ; les flèches SHALL déplacer la sélection, replier et déplier, comme dans un arbre de la fenêtre. Sous l'arbre SHALL se montrer le formulaire complet de l'objet sélectionné, comme celui d'un contenu au widget `ContentForm`, sans les contenus que l'arbre montre déjà. Sans nœud sélectionné, un texte SHALL inviter à en choisir un. La sélection SHALL être gardée par Appliquer et par Annuler, si son objet existe encore. La saisie en cours SHALL être lue avant que la sélection change.
+
+#### Scenario: Champ sélectionné
+- **WHEN** l'on clique sur le nœud `Champ : prenom`
+- **THEN** ses réglages se montrent sous l'arbre : chemin, libellé, widget, cellules et condition
+
+#### Scenario: Groupe sélectionné
+- **WHEN** l'on clique sur le nœud du groupe `Identité`
+- **THEN** ses réglages montrent son titre et sa grille, et non ses éléments
+
+#### Scenario: Aucune sélection
+- **WHEN** aucun nœud n'est sélectionné
+- **THEN** un texte sous l'arbre invite à choisir un élément
+
+#### Scenario: Sélection gardée par Appliquer
+- **WHEN** l'on change le chemin du deuxième champ d'un groupe, puis que l'on applique
+- **THEN** ce champ est toujours sélectionné, et ses réglages montrés
+
+#### Scenario: Saisie en cours
+- **WHEN** l'on tape un chemin dans les réglages d'un champ, puis que l'on clique sur un autre nœud
+- **THEN** le chemin tapé est gardé dans la copie de travail
+
+#### Scenario: Deux objets de même classe
+- **WHEN** deux groupes ont chacun une table de colonnes, que l'on y sélectionne la deuxième ligne du premier, puis que l'on sélectionne le second groupe
+- **THEN** aucune ligne de la table du second n'est sélectionnée
+
+### Requirement: Place d'un objet ajouté
+La place d'un objet d'une classe donnée SHALL être la première qui l'accepte parmi : la fin de la liste que montre le nœud sélectionné ; juste après ce nœud, dans sa liste ; juste après chacun de ses ancêtres, du plus proche au plus lointain. Sans nœud sélectionné, elle SHALL être la fin du contenu. Une liste pleine n'accepte rien.
+
+#### Scenario: Dans un groupe
+- **WHEN** le groupe `Identité` est sélectionné, et que l'on ajoute un champ
+- **THEN** il est le dernier élément de ce groupe
+
+#### Scenario: Après un champ
+- **WHEN** le premier champ d'un groupe est sélectionné, et que l'on ajoute un séparateur
+- **THEN** il est le deuxième élément du groupe
+
+#### Scenario: Onglet depuis un champ
+- **WHEN** un champ du premier onglet d'un élément `Tabs` est sélectionné, et que l'on ajoute un onglet
+- **THEN** il vient juste après le premier onglet
+
+#### Scenario: Champ depuis un élément `Tabs`
+- **WHEN** un élément `Tabs` est sélectionné, et que l'on ajoute un champ
+- **THEN** il vient juste après cet élément, et non dans un onglet
+
+### Requirement: Boutons d'un contenu en arbre
+Au-dessus de l'arbre, un bouton « Ajouter » SHALL proposer dans un menu les classes concrètes qui ont une place, ou ajouter directement s'il n'y en a qu'une. L'objet ajouté SHALL recevoir les valeurs par défaut de sa classe et devenir le nœud sélectionné, ses ancêtres dépliés. « Supprimer » SHALL retirer le nœud sélectionné avec son contenu, sans boîte de confirmation, et sélectionner celui qui prend sa place, sinon le précédent, sinon son conteneur. Les boutons sans effet, et tous pour une source en lecture seule, SHALL être désactivés.
+
+#### Scenario: Classes proposées
+- **WHEN** aucun nœud n'est sélectionné dans l'arbre d'un formulaire
+- **THEN** « Ajouter » propose un champ, un groupe, un séparateur, un texte et des onglets, mais pas un onglet seul
+
+#### Scenario: Groupe supprimé puis rendu
+- **WHEN** l'on supprime le groupe `Identité`, puis que l'on clique sur Annuler
+- **THEN** le groupe et ses champs sont revenus
+
+#### Scenario: Dernier élément d'un groupe supprimé
+- **WHEN** l'on supprime le seul élément d'un groupe
+- **THEN** le groupe est sélectionné
+
+#### Scenario: Lecture seule
+- **WHEN** l'objet montré vient d'une source en lecture seule
+- **THEN** les boutons sont désactivés, et un nœud se sélectionne
+
+### Requirement: Déplacer un nœud
+« Monter » et « Descendre » SHALL déplacer le nœud sélectionné d'un rang dans sa liste, si elle est ordonnée. « Entrer » SHALL le mettre à la fin du nœud précédent de sa liste, ou, si celui-ci ne l'accepte pas, à la fin de son dernier enfant, et ainsi de suite. « Sortir » SHALL le mettre juste après le plus proche de ses ancêtres dont la liste l'accepte. Le nœud SHALL garder son contenu, ses références et la sélection. Un déplacement impossible SHALL avoir son bouton désactivé.
+
+#### Scenario: Champ entré dans un groupe
+- **WHEN** un champ suit le groupe `Identité`, et que l'on clique sur « Entrer »
+- **THEN** il est le dernier élément du groupe, toujours sélectionné
+
+#### Scenario: Champ entré dans un onglet
+- **WHEN** un champ suit un élément `Tabs` de deux onglets, et que l'on clique sur « Entrer »
+- **THEN** il est le dernier élément du second onglet
+
+#### Scenario: Champ sorti d'un onglet
+- **WHEN** un champ d'un onglet est sélectionné, et que l'on clique sur « Sortir »
+- **THEN** il vient juste après l'élément `Tabs`
+
+#### Scenario: Onglet qui ne peut pas sortir
+- **WHEN** un onglet d'un élément `Tabs` placé au premier niveau est sélectionné
+- **THEN** « Sortir » est désactivé
+
+#### Scenario: Groupe déplacé avec son contenu
+- **WHEN** l'on fait entrer dans un onglet un groupe de trois champs, dont l'un a un libellé choisi, puis que l'on applique
+- **THEN** le groupe a ses trois champs dans leur ordre, et le même libellé
+
+### Requirement: Objets manquants
+Un widget `ContentTree` qui déclare `fill` (voir `app-config`) SHALL avoir un bouton au libellé déclaré. Un clic SHALL ajouter un objet de la classe déclarée par réponse d'un seul nom que son sélecteur propose et qu'aucun objet de cette classe, à n'importe quelle profondeur de l'arbre, n'a pour valeur de l'attribut déclaré, cet attribut recevant la réponse. Les objets SHALL être ajoutés dans l'ordre du sélecteur, à la suite, à la place d'un objet ajouté. Le bouton SHALL être désactivé quand il n'en manque aucun, ou que le sélecteur n'a pas de point de départ.
+
+#### Scenario: Formulaire neuf
+- **WHEN** dans une copie de l'annuaire en mode design, on coche la case `Formulaire` d'une présentation neuve de `Personne`, puis que l'on clique sur « Champs manquants »
+- **THEN** l'arbre a un champ par attribut de `Personne`, dans l'ordre du modèle, et le bouton est désactivé
+
+#### Scenario: Champs déjà là
+- **WHEN** le formulaire de `Personne` montre tous ses attributs, certains dans un groupe, sauf `notes`, et que l'on clique sur ce bouton
+- **THEN** le seul champ ajouté est `notes`
+
+#### Scenario: Attributs hérités
+- **WHEN** la classe de la présentation hérite d'une classe qui a l'attribut `code`
+- **THEN** le champ `code` est ajouté, avant ceux de la classe elle-même
+
+#### Scenario: Dans le groupe sélectionné
+- **WHEN** un groupe vide est sélectionné, et que l'on clique sur ce bouton
+- **THEN** les champs ajoutés sont dans ce groupe
+
+#### Scenario: Présentation sans classe
+- **WHEN** la présentation n'a pas encore de classe
+- **THEN** le bouton est désactivé
+
+### Requirement: Problèmes d'un contenu en arbre
+Un nœud SHALL porter la marque du problème le plus grave de son objet et de ce qu'il contient, qu'il soit déplié ou non. Les problèmes de l'objet sélectionné SHALL encadrer ses champs, et ceux de tous les nœuds compter dans le bandeau et marquer le titre de l'onglet. Un problème du contenu entier SHALL encadrer l'arbre.
+
+#### Scenario: Erreur dans un groupe
+- **WHEN** le chemin d'un champ du groupe `Identité` devient `inconnu`, appliqué, et que l'on replie le groupe
+- **THEN** le nœud du groupe porte la marque d'erreur, comme le titre de l'onglet « Formulaire »
+
+#### Scenario: Élément `Tabs` sans onglet
+- **WHEN** l'on ajoute un élément `Tabs` et que l'on applique
+- **THEN** son nœud porte la marque d'erreur, avec le message de la liste vide dans le bandeau
+
+### Requirement: Contenu en arbre dans une ligne
+Dans la ligne d'un contenu et dans le détail d'une table, un champ au widget `ContentTree` SHALL se montrer en lignes, comme sans widget.
+
+#### Scenario: Objet montré en ligne
+- **WHEN** la classe d'un objet montré dans une ligne de contenu a un formulaire dont un champ a le widget `ContentTree`
+- **THEN** ses objets se montrent en lignes, sous cette ligne
+
+### Requirement: Affichage d'un contenu en arbre
+L'interface SHALL dessiner les nœuds comme ceux d'un arbre de la fenêtre, dans une zone à la hauteur de ses lignes, trois lignes au moins, au plus la moitié de la partie visible du formulaire ou davantage si le reste du formulaire laisse de la place libre, qui défile seule ; quand elle rétrécit, le nœud sélectionné SHALL rester visible ; les réglages SHALL suivre le défilement du formulaire. Le nœud d'un objet ajouté ou reçu SHALL être amené dans la partie visible, une fois. Un clic sur une ligne, un triangle ou un bouton SHALL produire l'intention correspondante.
+
+#### Scenario: Clic sur une ligne
+- **WHEN** dans un test sans écran, on clique sur la ligne d'un groupe, puis sur son triangle
+- **THEN** l'interface émet la sélection de ce nœud, puis son repli
+
+#### Scenario: Long formulaire
+- **WHEN** l'arbre a cinquante nœuds
+- **THEN** les réglages du nœud sélectionné se voient dessous ; s'ils ne tiennent pas dans l'autre moitié, l'arbre garde la moitié de la partie visible du formulaire
+
+#### Scenario: Place laissée libre
+- **WHEN** l'arbre a cinquante nœuds et que ce qui le suit prend moins de la moitié de la partie visible du formulaire
+- **THEN** l'arbre s'étend jusqu'à ce que le formulaire remplisse la vue ; un clic sur la dernière ligne visible montre ses réglages, et cette ligne reste visible

@@ -559,12 +559,8 @@ fn text_typed_in_an_empty_cell() {
 /// the directory: its tab « Table ». By the arrows, which scroll the tree, down to the node after
 /// the presentation then back: the presentation is in sight.
 pub(crate) fn show_table_form(harness: &mut Harness<'static, OrteliaApp>) {
-    select_in_design(&mut harness.state_mut().state, "Formulaire");
-    for arrow in [
-        TreeIntent::SelectNext,
-        TreeIntent::SelectPrevious,
-        TreeIntent::SelectPrevious,
-    ] {
+    select_in_design(&mut harness.state_mut().state, "Présentation : Personne");
+    for arrow in [TreeIntent::SelectNext, TreeIntent::SelectPrevious] {
         let arrow = Intent::Design(Box::new(Intent::tree("arbre", arrow)));
         harness.state_mut().state.dispatch(arrow);
         // The scrolling is animated.
@@ -573,6 +569,23 @@ pub(crate) fn show_table_form(harness: &mut Harness<'static, OrteliaApp>) {
     design_window(harness)
         .get_by_role_and_label(Role::Tab, "Table")
         .click();
+    harness.run();
+    harness.event(egui::Event::PointerGone);
+    harness.run();
+}
+
+/// Shows the elements of the form of `Personne` in the window of design, the field `nom` selected
+/// by a click: its settings are under the tree.
+pub(crate) fn show_form_elements(harness: &mut Harness<'static, OrteliaApp>) {
+    select_in_design(&mut harness.state_mut().state, "Présentation : Personne");
+    harness.run();
+    design_window(harness)
+        .get_by_role_and_label(Role::Tab, "Formulaire")
+        .click();
+    harness.run();
+    let form = design_window(harness).get_by_role(Role::Form);
+    let elements = form.get_by_role_and_label(Role::Tree, "Éléments");
+    elements.get_by_label("Champ : nom").click();
     harness.run();
     harness.event(egui::Event::PointerGone);
     harness.run();
@@ -629,7 +642,7 @@ fn act_on_columns(
         FormCell::Tabs(tabs) => Some(tabs),
         _ => None,
     });
-    let section = form.content_form(content(&tabs.expect("the tabs").tabs[1].grid));
+    let section = form.content_form(content(&tabs.expect("the tabs").tabs[2].grid));
     let section = section.object.expect("the table");
     let intent = act(section, content(section.form().expect("its form")));
     state.dispatch(Intent::Design(Box::new(intent)));

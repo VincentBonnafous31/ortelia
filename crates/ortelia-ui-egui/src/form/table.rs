@@ -7,7 +7,8 @@
 //! its rows need more, the height that remains in the visible part of the form: it then scrolls
 //! alone, under its headers. A cell always holds its widget, without frame at rest: a click in a
 //! text starts the typing where the click is. What the row selected holds besides its cells is
-//! drawn under the table, as a content in lines; the table then stops at half of the visible part.
+//! drawn under the table, as a content in lines; the table then stops at half of the visible part,
+//! or further if the rest of the form leaves room free.
 //! A table whose rows begin with the icon of their object has a column more for them, before the
 //! others: of a fixed width, without header.
 
@@ -17,12 +18,12 @@ use egui::{
 };
 use egui_extras::{Column, TableBuilder};
 use ortelia_presentation::{
-    ContentCell, ContentId, FieldKind, FieldValue, FormCell, FormRef, MAX_COLUMN_WIDTH,
+    AddButton, ContentCell, ContentId, FieldKind, FieldValue, FormCell, FormRef, MAX_COLUMN_WIDTH,
     MIN_COLUMN_WIDTH, RowLine, TableButtons, TableColumn, TableDetail,
 };
 
 use super::content::row_field_width;
-use super::{CellFocus, Drawer, buttons_extra, frame_problems, min_width, text_width};
+use super::{CellFocus, Drawer, Filling, buttons_extra, frame_problems, min_width, text_width};
 use crate::icon::{self, ICON_SIZE};
 use crate::menu::{self, Place};
 use crate::rows::{self, HEADER_HEIGHT, WIDTH_TOLERANCE, counter_changed};
@@ -37,7 +38,7 @@ const ICON_COLUMN: f32 = ICON_SIZE + 2.0 * CELL_MARGIN;
 /// The smallest height of a table that scrolls, in rows: in a very low view, the form scrolls.
 const MIN_ROWS: f32 = 10.0;
 /// The same for a table that has a detail under it.
-const MIN_ROWS_WITH_DETAIL: f32 = 3.0;
+pub(super) const MIN_ROWS_WITH_DETAIL: f32 = 3.0;
 /// The width that a column takes at most by itself; the user may widen it.
 const WIDE: f32 = 320.0;
 /// The rows measured to give their widths to the columns.
@@ -119,39 +120,25 @@ impl Drawer<'_> {
         let row_height = table.row_height(ui, &widths);
         let pitch = row_height + spacing.y;
         let head = HEADER_HEIGHT + spacing.y;
-        // All the rows if they fit in what remains of the visible part, or of its first half when
-        // there is a detail to see below; else this room.
+        // All the rows if they fit in what remains of the visible part, or, when there is a detail
+        // to see below, of its first half or what the rest leaves free; else this room.
         let detail = form.table_detail(cell);
         let (share, least) = match detail {
             Some(_) => (0.5, MIN_ROWS_WITH_DETAIL),
             None => (1.0, MIN_ROWS),
         };
-        let room = share * self.page.height - (ui.cursor().top() - self.page.top);
-        let room = room.max(head + least * pitch).floor();
+        let room = self.room_for_rows(ui, share, head + least * pitch);
         let drawn = widths.iter().map(|width| width + spacing.x).sum::<f32>();
-        let size = egui::vec2(
-            (table.icon_room(ui) + drawn).min(ui.available_width()),
-            // The room of a row in an empty table: it does not pass for a line.
-            (head + rows.len().max(1) as f32 * pitch).min(room),
-        );
-        let (area, _) = ui.allocate_exact_size(size, Sense::hover());
-        let builder = UiBuilder::new()
-            .scope_id(id)
-            .max_rect(area)
-            .layout(Layout::top_down(Align::Min))
-            .accessibility_role(Role::Table);
-        let mut child = ui.new_child(builder);
-        child.shrink_clip_rect(area);
-        // Its node has neither name nor place by itself.
-        ui.ctx().accesskit_node_builder(child.unique_id(), |node| {
-            node.set_bounds(accesskit::Rect {
-                x0: area.min.x.into(),
-                y0: area.min.y.into(),
-                x1: area.max.x.into(),
-                y1: area.max.y.into(),
-            });
-            node.set_label(cell.label().unwrap_or_default());
-        });
+        // The room of a row in an empty table: it does not pass for a line.
+        let wanted = head + rows.len().max(1) as f32 * pitch;
+        let (height, shrinks) = match detail {
+            Some(_) => Filling::height(ui, &form, self.page.height, wanted, room),
+            None => (wanted.min(room), false),
+        };
+        let width = (table.icon_room(ui) + drawn).min(ui.available_width());
+        let size = egui::vec2(width, height);
+        let (response, mut child) = rows_area(ui, id, size, Role::Table, cell);
+        let area = response.rect;
 
         // The row to show: once, in the table, then the table in the form.
         let revealed = (form.revealed_row(cell))
@@ -175,6 +162,8 @@ impl Drawer<'_> {
         ScrollArea::horizontal()
             .auto_shrink(false)
             .show(&mut child, |ui| {
+                let offset_id = id.with("offset");
+                let offset: f32 = ui.data(|d| d.get_temp(offset_id)).unwrap_or_default();
                 let mut builder = TableBuilder::new(ui)
                     .striped(true)
                     .resizable(true)
@@ -185,6 +174,15 @@ impl Drawer<'_> {
                     .auto_shrink([false, true])
                     .min_scrolled_height(0.0)
                     .max_scroll_height(size.y - head);
+                if let Some(row) = state.selected.filter(|_| shrinks) {
+                    // The detail of a row just selected may take its place: it stays in sight.
+                    // By the offset, at once: `scroll_to_row` acts in the next frame, and a
+                    // widget not drawn in this one would lose the focus.
+                    let least = (row + 1) as f32 * pitch - (size.y - head);
+                    if least > offset {
+                        builder = builder.vertical_scroll_offset(least);
+                    }
+                }
                 if let Some((row, _)) = revealed {
                     builder = builder.scroll_to_row(row, None);
                 }
@@ -201,7 +199,7 @@ impl Drawer<'_> {
                 if refitted {
                     builder.reset();
                 }
-                builder
+                let scrolled = builder
                     .header(HEADER_HEIGHT, |mut header| {
                         if icons {
                             header.col(|_| {});
@@ -251,6 +249,7 @@ impl Drawer<'_> {
                             }
                         });
                     });
+                ui.data_mut(|d| d.insert_temp(offset_id, scrolled.state.clamped_offset().y));
             });
         ui.data_mut(|d| d.insert_temp(awaited_id, state.awaited));
 
@@ -270,6 +269,13 @@ impl Drawer<'_> {
         }
     }
 
+    /// The height that rows drawn at the cursor may take: what remains of the part `share` of the
+    /// visible part of the form, at least `least`.
+    pub(super) fn room_for_rows(&self, ui: &egui::Ui, share: f32, least: f32) -> f32 {
+        let room = share * self.page.height - (ui.cursor().top() - self.page.top);
+        room.max(least).floor()
+    }
+
     /// Draws under the table of `cell` what the row `selected` holds besides its cells.
     fn draw_detail(
         &mut self,
@@ -279,10 +285,7 @@ impl Drawer<'_> {
         detail: &TableDetail<'_>,
     ) {
         let contents = match detail {
-            TableDetail::Invite(text) => {
-                ui.add(egui::Label::new(egui::RichText::new(text).weak()).wrap());
-                return;
-            }
+            TableDetail::Invite(text) => return draw_invitation(ui, text),
             TableDetail::Contents(contents) => contents,
         };
         for (index, content) in contents.iter().enumerate() {
@@ -330,12 +333,28 @@ impl Drawer<'_> {
 
     fn draw_table_buttons(&mut self, ui: &mut egui::Ui, buttons: TableButtons<'_>) {
         let texts = self.texts;
+        self.draw_add_buttons(ui, buttons.add, MAX_ADD_BUTTONS);
+        self.draw_table_button(ui, &texts.button_delete, buttons.remove);
+        if let Some([up, down]) = buttons.moves {
+            self.draw_table_button(ui, &texts.content_move_up, up);
+            self.draw_table_button(ui, &texts.content_move_down, down);
+        }
+    }
+
+    /// Draws the buttons that add an object: one per class up to `most` of them, else a menu.
+    pub(super) fn draw_add_buttons(
+        &mut self,
+        ui: &mut egui::Ui,
+        buttons: Vec<AddButton<'_>>,
+        most: usize,
+    ) {
+        let texts = self.texts;
         let add = |class: Option<&str>| format!("+ {}", class.unwrap_or(&texts.content_add));
-        if buttons.add.len() > MAX_ADD_BUTTONS {
-            let enabled = buttons.add.iter().any(|button| button.intent.is_some());
+        if buttons.len() > most {
+            let enabled = buttons.iter().any(|button| button.intent.is_some());
             ui.add_enabled_ui(enabled, |ui| {
                 ui.menu_button(add(None), |ui| {
-                    for button in buttons.add {
+                    for button in buttons {
                         if ui.button(button.class.unwrap_or_default()).clicked() {
                             self.intents.extend(button.intent);
                             ui.close();
@@ -344,19 +363,14 @@ impl Drawer<'_> {
                 });
             });
         } else {
-            for button in buttons.add {
+            for button in buttons {
                 self.draw_table_button(ui, &add(button.class), button.intent);
             }
-        }
-        self.draw_table_button(ui, &texts.button_delete, buttons.remove);
-        if let Some([up, down]) = buttons.moves {
-            self.draw_table_button(ui, &texts.content_move_up, up);
-            self.draw_table_button(ui, &texts.content_move_down, down);
         }
     }
 
     /// Draws a button, disabled without intent.
-    fn draw_table_button(
+    pub(super) fn draw_table_button(
         &mut self,
         ui: &mut egui::Ui,
         text: &str,
@@ -451,6 +465,41 @@ impl Drawer<'_> {
         }
         pressed || focus.gained
     }
+}
+
+/// Reserves `size` for the rows of `cell`, which scroll alone, in a node of role `role` named by the
+/// label of the content.
+pub(super) fn rows_area(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    size: egui::Vec2,
+    role: Role,
+    cell: &ContentCell,
+) -> (egui::Response, egui::Ui) {
+    let (area, response) = ui.allocate_exact_size(size, Sense::hover());
+    let builder = UiBuilder::new()
+        .scope_id(id)
+        .max_rect(area)
+        .layout(Layout::top_down(Align::Min))
+        .accessibility_role(role);
+    let mut child = ui.new_child(builder);
+    child.shrink_clip_rect(area);
+    // Its node has neither name nor place by itself.
+    ui.ctx().accesskit_node_builder(child.unique_id(), |node| {
+        node.set_bounds(accesskit::Rect {
+            x0: area.min.x.into(),
+            y0: area.min.y.into(),
+            x1: area.max.x.into(),
+            y1: area.max.y.into(),
+        });
+        node.set_label(cell.label().unwrap_or_default());
+    });
+    (response, child)
+}
+
+/// Draws the text that invites to select a row, where its detail goes.
+pub(super) fn draw_invitation(ui: &mut egui::Ui, text: &str) {
+    ui.add(egui::Label::new(egui::RichText::new(text).weak()).wrap());
 }
 
 /// `true` if the user presses the button of the mouse in the cell of `ui`: the row is chosen.

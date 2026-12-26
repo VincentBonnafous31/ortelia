@@ -349,7 +349,7 @@ fn network_errors(keys: Value) -> Vec<ConfigError> {
     for (key, value) in keys.as_object().expect("object") {
         action[key] = value.clone();
     }
-    let app = json!({ "formatVersion": "0.38", "id": "r", "name": "R", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.39", "id": "r", "name": "R", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -382,7 +382,7 @@ fn abstract_class_created() {
                              "owner": "Station", "reference": "equipements",
                              "class": "Thermometre" });
     action["shortcut"] = json!("Insert");
-    let app = json!({ "formatVersion": "0.38", "id": "r", "name": "R", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.39", "id": "r", "name": "R", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -1223,7 +1223,7 @@ fn menu_bar_of_the_editor() {
     else {
         panic!("{:?}", tree.context_menu)
     };
-    assert_eq!((label.as_str(), entries.len()), ("menu-nouveau", 43));
+    assert_eq!((label.as_str(), entries.len()), ("menu-nouveau", 26));
     assert_eq!(checked.actions[*delete].id, "supprimer");
 }
 

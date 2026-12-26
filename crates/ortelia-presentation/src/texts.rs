@@ -232,6 +232,12 @@ pub enum Message<'a> {
     ContentRemove,
     ContentMoveUp,
     ContentMoveDown,
+    /// The buttons that move the node selected of a tree into the previous one, or out of the one
+    /// that holds it.
+    ContentEnter,
+    ContentLeave,
+    /// Under a tree without node selected.
+    SelectNode,
     /// Under a table without row selected, what the detail of a row shows: `fields`, the labels
     /// of its contents.
     SelectRow {
@@ -456,6 +462,9 @@ impl Message<'_> {
             Message::ContentRemove => "content-remove",
             Message::ContentMoveUp => "content-move-up",
             Message::ContentMoveDown => "content-move-down",
+            Message::ContentEnter => "content-enter",
+            Message::ContentLeave => "content-leave",
+            Message::SelectNode => "content-select-node",
             Message::SelectRow { .. } => "content-select-row",
             Message::ChooserChoose => "chooser-choose",
             Message::ChooserCancel => "chooser-cancel",
@@ -664,6 +673,9 @@ impl Message<'_> {
             | Message::ContentRemove
             | Message::ContentMoveUp
             | Message::ContentMoveDown
+            | Message::ContentEnter
+            | Message::ContentLeave
+            | Message::SelectNode
             | Message::ChooserChoose
             | Message::ChooserCancel
             | Message::ChooserOpen

@@ -76,7 +76,7 @@ fn tabs_json(tabs: &[(&str, Json)]) -> Json {
 /// `read_only`.
 fn boards_app(elements: &Json, read_only: bool) -> TempDir {
     let table = json!({ "_type_": "ContentTable", "filter": true });
-    let app = json!({ "formatVersion": "0.38", "id": "t", "name": "T", "icons": {},
+    let app = json!({ "formatVersion": "0.39", "id": "t", "name": "T", "icons": {},
         "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "boards", "format": "json", "file": "boards.json",

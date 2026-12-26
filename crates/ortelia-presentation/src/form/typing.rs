@@ -543,6 +543,8 @@ pub(crate) struct TypingContext<'a> {
     /// The application, for its choosers: the path of a condition starts from the
     /// source of its chooser.
     pub(crate) app: &'a CheckedApp,
+    /// The trees of its choosers.
+    pub(crate) choosers: &'a [crate::chooser::ChooserTree],
 }
 
 /// The texts of the typed fields in the current language: `vrai` and `faux` of a boolean, and

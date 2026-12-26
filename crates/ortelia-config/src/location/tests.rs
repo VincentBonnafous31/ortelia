@@ -41,7 +41,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.38", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.39", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -101,6 +101,18 @@ fn set(app: &mut Value, pointer: &str, value: Value) {
         }
         _ => panic!("{pointer}"),
     }
+}
+
+/// The form of the directory with the tree of its people, and its key `fill`.
+fn filled(class: &str, attribute: &str, chooser: &str) -> Value {
+    filled_in("personnes", class, attribute, chooser)
+}
+
+fn filled_in(path: &str, class: &str, attribute: &str, chooser: &str) -> Value {
+    let fill = json!({ "label": "titre", "class": class, "attribute": attribute,
+        "chooser": chooser });
+    json!({ "elements": [ { "_type_": "Field", "path": path,
+        "widget": { "_type_": "ContentTree", "fill": fill } } ] })
 }
 
 type Case = (Vec<(&'static str, Value)>, &'static [&'static str]);
@@ -364,6 +376,21 @@ fn cases() -> Vec<Case> {
                   json!({ "_type_": "ContentColumns", "by": "nom", "value": "parent" })) ] }))],
          &["presentations[0].form.elements[0].widget.by config-content-columns-by",
            "presentations[0].form.elements[0].widget.value config-content-columns-value"]),
+        // A content in a tree: a child that the trees of the window refuse too, then `fill`.
+        (vec![("/presentations/0/form", json!({ "elements": [
+                  widget("personnes", json!({ "_type_": "ContentTree" })) ] })),
+              ("/presentations/1/tree", json!({ "children": [ { "path": "parent" } ] }))],
+         &["presentations[1].tree.children[0].path config-window-tree-child",
+           "presentations[0].form.elements[0].widget config-content-tree-child"]),
+        (vec![("/presentations/0/form", filled("Personne", "age", "x"))],
+         &["presentations[0].form.elements[0].widget.fill.attribute config-content-fill-attribute",
+           "presentations[0].form.elements[0].widget.fill.chooser config-content-fill-unknown-chooser"]),
+        (vec![("/presentations/0/form", filled("X", "nom", "ch"))],
+         &["presentations[0].form.elements[0].widget.fill.class config-content-fill-unknown-class",
+           "presentations[0].form.elements[0].widget.fill.chooser config-content-fill-chooser"]),
+        (vec![("/choosers/0/result", json!("Path")),
+              ("/presentations/0/form", filled_in("etiquettes", "Personne", "nom", "ch"))],
+         &["presentations[0].form.elements[0].widget.fill.class config-content-fill-class"]),
         // The toolbar of a content in a table.
         (vec![("/presentations/0/form", toolbar(json!([ item("x") ])))],
          &["presentations[0].form.elements[0].widget.toolbar[0].action config-content-toolbar-unknown-action"]),

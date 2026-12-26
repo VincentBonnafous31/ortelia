@@ -341,6 +341,14 @@ impl<'a> Walker<'a> {
             .any(|child| child != except && self.store.identifier_of(child) == Some(name))
     }
 
+    /// The answers of a single name below `source`: the identifiers of its children rows that can
+    /// be chosen, in order.
+    pub(crate) fn names(&self, source: ObjectId) -> impl Iterator<Item = &'a str> {
+        (self.children(source).into_iter())
+            .filter(move |&child| self.selectable(&[source, child]))
+            .filter_map(|child| self.store.identifier_of(child))
+    }
+
     /// The objects of the children rows of an object `obj`, in order.
     fn children(&self, obj: ObjectId) -> Vec<ObjectId> {
         let mut children = Vec::new();

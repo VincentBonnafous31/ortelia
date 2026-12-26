@@ -456,11 +456,15 @@ Les problèmes des objets du détail SHALL encadrer leurs champs comme dans un c
 - **THEN** la troisième ligne est sélectionnée et montrée, et le détail montre cet objet
 
 ### Requirement: Affichage du détail
-L'interface SHALL dessiner le détail sous les lignes de la table, comme un contenu en lignes. Une table qui a un détail SHALL lui laisser au moins la moitié de la partie visible du formulaire, ses lignes défilant alors seules. L'interface SHALL NOT calculer le contenu du détail.
+L'interface SHALL dessiner le détail sous les lignes de la table, comme un contenu en lignes. Une table qui a un détail SHALL prendre au plus la moitié de la partie visible du formulaire, ou davantage si le reste du formulaire laisse de la place libre, ses lignes défilant alors seules ; quand elle rétrécit, la ligne sélectionnée SHALL rester visible. L'interface SHALL NOT calculer le contenu du détail.
 
 #### Scenario: Longue table avec un détail
 - **WHEN** dans un test sans écran, une table de cent lignes a un détail, et que l'on sélectionne sa première ligne
 - **THEN** la première ligne du détail est dans la partie visible du formulaire, sans le faire défiler
+
+#### Scenario: Place laissée libre sous une table
+- **WHEN** une table de cent lignes a un détail court, et que l'on clique dans la dernière ligne entièrement visible
+- **THEN** la table remplissait la vue avant le clic ; elle laisse la place au détail au relâchement du bouton de la souris, et la ligne, où la saisie commence, reste visible
 
 ### Requirement: Icône d'une ligne d'un contenu en table
 Un contenu en table dont le widget déclare `objectIcon` SHALL montrer, avant la première cellule de chaque ligne, l'icône de l'objet de la ligne, celle de sa présentation dans le jeu du formulaire (voir `icons`). Elle SHALL être calculée avec les valeurs de la copie de travail ; un fichier d'image désigné par l'objet part du dossier de la source qui tient la liste. Une icône qui dépend d'un objet désigné par une référence non contenante reste celle du document jusqu'à Appliquer. Un chemin en cours de frappe n'est lu sur le disque qu'au départ du champ. Un objet sans icône laisse la place vide. Sans `objectIcon`, une ligne n'a ni icône ni place pour elle.

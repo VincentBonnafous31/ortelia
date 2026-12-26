@@ -17,7 +17,10 @@ const VIEW: &str = "racine";
 const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "attributes": [ { "name": "name", "type": "String" } ], "references": [
         { "name": "langs", "type": "Lang", "upperBound": -1 },
-        { "name": "items", "type": "Item", "upperBound": -1, "ordered": false } ] },
+        { "name": "items", "type": "Item", "upperBound": -1, "ordered": false },
+        { "name": "groups", "type": "Group", "upperBound": -1 } ] },
+    { "name": "Group", "references": [
+        { "name": "items", "type": "Item", "upperBound": -1 } ] },
     { "name": "Lang", "attributes": [
         { "name": "code", "type": "String", "identifier": true },
         { "name": "name", "type": "String" } ] },
@@ -31,7 +34,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "c
 fn application(elements: Json) -> (TempDir, AppState) {
     let mut fields = vec![json!({ "_type_": "Field", "path": "name" })];
     fields.extend(elements.as_array().expect("elements").iter().cloned());
-    let app = json!({ "formatVersion": "0.38", "id": "t", "name": "T", "icons": {},
+    let app = json!({ "formatVersion": "0.39", "id": "t", "name": "T", "icons": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
@@ -47,6 +50,8 @@ fn application(elements: Json) -> (TempDir, AppState) {
                 { "_type_": "Field", "path": "name" },
                 { "_type_": "Field", "path": "texts",
                   "widget": { "_type_": "ContentColumns", "by": "lang", "value": "text" } } ] } },
+            { "class": "Group", "tree": { "children": [] },
+              "form": { "elements": [ table_of("items") ] } },
             { "class": "Text",
               "features": [ { "path": "text", "chooser": "code", "editable": false } ] } ],
         "channels": [ { "id": "sel" } ],
@@ -57,12 +62,16 @@ fn application(elements: Json) -> (TempDir, AppState) {
                 { "_type_": "View", "id": VIEW,
                   "widget": { "_type_": "Form", "receive": ["sel"] } } ] } } });
     let text = |lang: &str, text: &str| json!({ "lang": lang, "text": text });
-    let data = json!({ "name": "r",
+    let mut data = json!({ "name": "r",
         "langs": [ { "code": "fr", "name": "Français" }, { "code": "fr-CA", "name": "Français" } ],
         "items": [
             { "name": "a", "texts": [ text("fr", "2"), text("fr-CA", "1") ] },
             { "name": "b", "texts": [ text("fr", "1"), text("fr-CA", "2") ] },
             { "name": "c" } ] });
+    if elements.to_string().contains("groups") {
+        let group = |name: &str| json!({ "items": [ { "name": name, "texts": [ text("fr", "3"), text("fr-CA", "4") ] } ] });
+        data["groups"] = json!([group("d"), group("e")]);
+    }
     let dir = folder(&[
         ("app.json", &app.to_string()),
         ("t.model.json", MODEL),
@@ -179,6 +188,41 @@ fn columns_of_the_same_header() {
     assert_eq!(arrows, [None, Some("⏶"), None]);
 }
 
+fn remove_first(state: &mut AppState, table: &ContentCell) {
+    let first = rows(state, table).remove(0);
+    let select = form(state, VIEW).select_intent(table, &first);
+    run(state, select);
+    let buttons = form(state, VIEW).table_buttons(table);
+    let remove = buttons.and_then(|buttons| buttons.remove);
+    run(state, remove.expect("a row selected"));
+}
+
+/// The number of texts of the document, and that of its references that designate nothing.
+fn texts_and_unresolved(state: &AppState) -> (usize, usize) {
+    let store = state.app.as_ref().expect("app").context.document().store();
+    let texts = (store.descendants(store.root().expect("a root")).into_iter())
+        .filter(|&obj| store.model().class_name(store.class_of(obj)) == "Text");
+    (texts.count(), store.unresolved_count())
+}
+
+/// The same with the tables in the forms of the nodes of a tree: only one node is selected, and
+/// the texts of the others go too.
+#[test]
+fn column_removed_from_the_tables_of_every_node() {
+    let mut tree = table_of("groups");
+    tree["widget"]["_type_"] = json!("ContentTree");
+    let (_dir, mut state) = application(json!([table_of("langs"), tree]));
+    let groups = content(&state, 1);
+    let select = form(&state, VIEW).content_tree(&groups).select_intent(0);
+    run(&mut state, select.expect("a node"));
+    assert_eq!(texts_and_unresolved(&state), (8, 0));
+    let langs = content(&state, 0);
+    remove_first(&mut state, &langs);
+    rename_root(&mut state, "k");
+    // Those of the items out of the groups, which the form does not show, stay.
+    assert_eq!(texts_and_unresolved(&state), (6, 2));
+}
+
 /// A language removed while the table of the items is hidden by its condition: its texts go with
 /// it all the same.
 #[test]
@@ -188,20 +232,9 @@ fn column_removed_while_its_table_is_hidden() {
     let (_dir, mut state) = application(json!([table_of("langs"), items]));
     rename_root(&mut state, "h");
     let langs = content(&state, 0);
-    let first = rows(&state, &langs).remove(0);
-    let select = form(&state, VIEW).select_intent(&langs, &first);
-    run(&mut state, select);
-    let buttons = form(&state, VIEW).table_buttons(&langs);
-    let remove = buttons.and_then(|buttons| buttons.remove);
-    run(&mut state, remove.expect("a row selected"));
+    remove_first(&mut state, &langs);
     rename_root(&mut state, "k");
-
-    let store = state.app.as_ref().expect("app").context.document().store();
-    let texts = (store.descendants(store.root().expect("a root")).into_iter())
-        .filter(|&obj| store.model().class_name(store.class_of(obj)) == "Text")
-        .count();
-    assert_eq!(texts, 2);
-    assert_eq!(store.unresolved_count(), 0);
+    assert_eq!(texts_and_unresolved(&state), (2, 0));
     let items = content(&state, 1);
     assert_eq!(text(&state, &items, (0, 1)), "1");
 }

@@ -9,17 +9,19 @@ use tempfile::TempDir;
 use super::*;
 use crate::config_paths_tests::holder;
 use crate::content_tests::{content_cell, rows, type_in_row};
-use crate::design_config_tests::{APPLICATION, BEHAVIOR, PERSON, TABLE, editor, show_presentation};
+use crate::design_config_tests::{
+    APPLICATION, BEHAVIOR, PERSON, TABLE, editor, element_problems, show_element, show_presentation,
+};
 use crate::form::{FormCell, FormIntent};
 use crate::icon_editor_tests::remove_icon;
 use crate::label_editor_tests::{add_label, label_columns, label_rows, type_label};
 use crate::links_tests::confirm;
 use crate::model_editor_tests::{
-    FORM, ask_deletion, attr, create_in, field_problem_lines, form_intent, problems, rename,
-    select, shown, type_and_leave, unfold,
+    FORM, ask_deletion, attr, create_in, form_intent, problems, rename, select, shown,
+    type_and_leave, unfold,
 };
 use crate::table::TableIntent;
-use crate::test_support::{cells_of, form, show_tab};
+use crate::test_support::{cell_labelled, cells_of, form, show_tab};
 use crate::{AppState, DialogKind, Intent, LinkFate};
 
 /// The names of the class and of the property of each problem, and its severity.
@@ -490,19 +492,29 @@ fn orphan_label_saved() {
     assert!(!read(&dir, "annuaire.model.json").contains("VEUF"));
 }
 
-/// A section of a presentation is found again in the tree: the banner of the form names it.
+/// The problem of an element of a form frames its field, and is counted for its presentation.
 #[test]
 fn field_problem_of_the_object_shown() {
     let (_dir, mut state) = editor();
-    unfold(&mut state, "Formulaire");
-    unfold(&mut state, "Groupe : personne-identite");
-    select(&mut state, "Champ : nom");
-    let path = attr(&state, "Field", "path");
-    type_and_leave(&mut state, path, "nomm");
+    show_element(&mut state, PERSON, "Champ : nom");
+    let intents = {
+        let (form, cell) = cell_labelled(&state, FORM, "Chemin");
+        let FormCell::Widget(path) = cell else {
+            panic!("{cell:?}")
+        };
+        [
+            form.type_intent(path, "nomm".into()),
+            form.commit_intent(path),
+        ]
+    };
+    for intent in intents {
+        state.dispatch(intent);
+    }
     apply(&mut state);
-    let lines = field_problem_lines(&state, "Chemin");
+    let lines = element_problems(&state, "Chemin");
     assert!(lines[0].contains("nomm"), "{lines:?}");
-    select(&mut state, PERSON);
+    assert_eq!(form(&state, FORM).problems().map(|p| p.count), Some(1));
+    select(&mut state, "Présentation : Annuaire");
     assert!(form(&state, FORM).problems().is_none());
 }
 

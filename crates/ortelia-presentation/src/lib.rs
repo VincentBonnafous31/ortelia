@@ -59,11 +59,12 @@ pub use actions::ActionShortcut;
 pub use broker::{Event, EventKind};
 pub use form::{
     AddButton, AddLine, Banner, CalendarDay, CalendarViewModel, CellProblems, ContentCell,
-    ContentForm, ContentId, ContentLine, ContentPath, CreationField, CreatorButton, DetailContent,
-    FieldCell, FieldKind, FieldValue, FormCell, FormGrid, FormIntent, FormLayout, FormProblemSet,
-    FormProblems, FormRef, FormTab, LinkCell, LinkEntry, LinkTarget, Owner, Resolution,
-    RevealedRow, RowField, RowForm, RowIcons, RowLine, Slot, TableButtons, TableCell, TableColumn,
-    TableDetail, TabsCell, TabsKey, TabsLayout,
+    ContentForm, ContentId, ContentLine, ContentPath, ContentTree, CreationField, CreatorButton,
+    DetailContent, FieldCell, FieldKind, FieldValue, FormCell, FormGrid, FormIntent, FormLayout,
+    FormProblemSet, FormProblems, FormRef, FormTab, LinkCell, LinkEntry, LinkTarget, Owner,
+    Resolution, RevealedRow, RowField, RowForm, RowIcons, RowLine, Slot, TableButtons, TableCell,
+    TableColumn, TableDetail, TabsCell, TabsKey, TabsLayout, TreeAction, TreeArrow, TreeButtons,
+    TreeDetail,
 };
 pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};
@@ -163,6 +164,10 @@ pub struct UiTexts {
     pub content_remove: String,
     pub content_move_up: String,
     pub content_move_down: String,
+    /// The buttons that move the node selected of a tree into the previous one, or out of the one
+    /// that holds it.
+    pub content_enter: String,
+    pub content_leave: String,
     /// The buttons of the choice dialog, and the name of the button of a field that opens it.
     pub chooser_choose: String,
     pub chooser_cancel: String,
@@ -274,6 +279,8 @@ impl UiTexts {
             content_remove: text(Message::ContentRemove),
             content_move_up: text(Message::ContentMoveUp),
             content_move_down: text(Message::ContentMoveDown),
+            content_enter: text(Message::ContentEnter),
+            content_leave: text(Message::ContentLeave),
             chooser_choose: text(Message::ChooserChoose),
             chooser_cancel: text(Message::ChooserCancel),
             chooser_open: text(Message::ChooserOpen),
@@ -1728,6 +1735,7 @@ impl AppState {
             validation,
             creators,
             creator,
+            chooser_trees,
             ..
         }) = &mut self.app
         else {
@@ -1738,6 +1746,7 @@ impl AppState {
         let typing = form::TypingContext {
             validation,
             app: context.app(),
+            choosers: chooser_trees,
             texts: form::TypingTexts {
                 booleans: [&self.texts.value_true, &self.texts.value_false],
                 among: &self.texts.operator_among,

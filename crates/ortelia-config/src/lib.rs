@@ -1,7 +1,7 @@
 //! Layer 1: the format of `app.json`, the definition of an application.
 //!
 //! Depends only on `ortelia-model`. Two steps, as for a model file:
-//! - [`AppFile::parse`] reads the file (format 0.38), and refuses a malformed one;
+//! - [`AppFile::parse`] reads the file (format 0.39), and refuses a malformed one;
 //! - [`AppFile::check`] checks it against its model (the languages, the class of the root, the
 //!   branch of each source, the presentations and their forms, the splits and views of the
 //!   window, the labels) before any data is read, and gives a [`CheckedApp`], resolved to model
@@ -48,10 +48,11 @@ pub use creator::{CheckedCreator, CreatorId};
 pub use features::{CheckedFeature, folded_value_text};
 pub use form::{
     CellDef, CheckedCell, CheckedContentField, CheckedContentWidget, CheckedElement, CheckedField,
-    CheckedGrid, CheckedTab, CheckedWidget, ContentColumnsDef, ContentRefusal, ContentTableDef,
-    DEFAULT_TEXT_AREA_ROWS, DateFieldDef, Element, FieldDef, FieldWidget, FormDef, GridColumnDef,
-    GroupDef, NoOptions, SeparatorDef, TEXT_AREA_ROWS, TabDef, TabsDef, TextAreaDef, TextDef,
-    ToolbarFault, accepts, deduced_form, default_grid, default_link_widget, default_widget,
+    CheckedFill, CheckedGrid, CheckedTab, CheckedWidget, ContentColumnsDef, ContentRefusal,
+    ContentTableDef, ContentTreeDef, DEFAULT_TEXT_AREA_ROWS, DateFieldDef, Element, FieldDef,
+    FieldWidget, FillDef, FillFault, FormDef, GridColumnDef, GroupDef, NoOptions, SeparatorDef,
+    TEXT_AREA_ROWS, TabDef, TabsDef, TextAreaDef, TextDef, ToolbarFault, accepts, deduced_form,
+    default_grid, default_link_widget, default_widget,
 };
 pub use icon::{
     CheckedColumnIcon, CheckedDecoration, CheckedIconSection, ColumnIconDef, Corner, DecorationDef,
