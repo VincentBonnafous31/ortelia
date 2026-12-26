@@ -2026,6 +2026,31 @@
           "required": [
             "_type_"
           ]
+        },
+        {
+          "description": "The objects of a list of contained objects, and what they contain, in a tree: under each\none, the children that the section `tree` of its class declares, as in a tree of the\nwindow. Under the tree, the form of the object selected. In a row, the objects are shown\nin rows.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "ContentTree"
+            },
+            "fill": {
+              "description": "A button that adds the objects that the tree lacks. Without it, no such button.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/FillDef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_"
+          ]
         }
       ]
     },
@@ -2106,6 +2131,35 @@
             "_type_"
           ]
         }
+      ]
+    },
+    "FillDef": {
+      "description": "The objects that a tree of a content can lack: one per answer of a chooser. Its button adds an\nobject for each answer that no object of the tree has yet.",
+      "type": "object",
+      "properties": {
+        "label": {
+          "description": "The key of the text of the button, in `labels`.",
+          "type": "string"
+        },
+        "class": {
+          "description": "The class of the objects added: a concrete class that the tree can show.",
+          "type": "string"
+        },
+        "attribute": {
+          "description": "The name of the attribute of this class, a text, that receives the answer.",
+          "type": "string"
+        },
+        "chooser": {
+          "description": "The chooser whose answers are expected: a `TreeChooser` whose `result` is `Path`. Only\nits answers of a single name count.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "class",
+        "attribute",
+        "chooser"
       ]
     },
     "CellDef": {

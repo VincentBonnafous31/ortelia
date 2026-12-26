@@ -15,6 +15,7 @@ use ortelia_model::validation::Feature;
 use crate::app::{ChooserDef, ChooserResult, ConfigError, TreeChooserDef};
 use crate::check::{PathError, follow_segments, path_segments};
 use crate::declared::Declared;
+use crate::form::FillFault;
 use crate::icon::condition_errors;
 use crate::image_chooser::{CheckedImageChooser, ImageChooserId, check_image_chooser};
 use crate::location::Errors;
@@ -67,6 +68,22 @@ impl Choosers {
         };
         let index = (self.cited).cited(id, "chooser", errors, fits, unknown, mismatch)?;
         Some(self.cited.checked[index])
+    }
+
+    /// The tree chooser `id`, if it answers by a path. `Ok(None)`: its declaration has an error,
+    /// already reported.
+    pub(crate) fn path_chooser(&self, id: &str) -> Result<Option<ChooserId>, FillFault> {
+        let chooser = || id.to_owned();
+        match self.cited.find(id) {
+            Err(()) => Err(FillFault::UnknownChooser { chooser: chooser() }),
+            Ok(None) => Ok(None),
+            Ok(Some((_, &CitedChooser::Tree(tree))))
+                if self.trees[tree.0].result == ChooserResult::Path =>
+            {
+                Ok(Some(tree))
+            }
+            Ok(Some(_)) => Err(FillFault::ChooserResult { chooser: chooser() }),
+        }
     }
 }
 

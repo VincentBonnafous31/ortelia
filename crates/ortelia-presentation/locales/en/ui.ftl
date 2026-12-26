@@ -28,6 +28,10 @@ content-add = Add
 content-remove = Remove
 content-move-up = Move up
 content-move-down = Move down
+content-enter = Move in
+content-leave = Move out
+# Under a tree of a form, without item selected.
+content-select-node = Select an item to see its settings
 # Under a table of a form without row selected: what is shown there for a row.
 content-select-row = Select a row to see: { $fields }
 chooser-choose = Choose

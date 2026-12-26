@@ -15,20 +15,20 @@ use crate::config_paths_tests::{
 use crate::content_tests::run;
 use crate::creator_tests::create_text;
 use crate::design_config_tests::{
-    APPLICATION, BEHAVIOR, LABEL_ICON_TREE, PERSON, TABLE, children, show_presentation,
+    APPLICATION, BEHAVIOR, FORM_TAB, LABEL_ICON_TREE, PERSON, TABLE, add_element, element_buttons,
+    elements, press_element, select_element, show_element, show_presentation,
 };
 use crate::form::{FormCell, FormIntent, TableDetail};
 use crate::label_editor_tests::edit_json;
-use crate::links_tests::confirm;
 use crate::model_editor_tests::{
-    FORM, ask_deletion, choose, create_in, form_intent, menu, problems, select, unfold,
+    FORM, choose, create_in, form_intent, menu, problems, select, unfold,
 };
 use crate::test_support::{
     cells_of, click as click_person, click_box, form, presentation_of, show_tab, shown_labels,
     table,
 };
 use crate::tree::tests::{labels, row as tree_row, select_row, tree};
-use crate::{AppState, Intent, LinkFate};
+use crate::{AppState, Intent, TreeButtons};
 
 const ROOT: &str = "Présentation : Racine";
 const DIRECTORY: &str = "Présentation : Annuaire";
@@ -93,7 +93,7 @@ fn presentation_of_a_class() {
         shown(editor),
         [
             "Classe",
-            "|Libellé / Icône / Arbre*|Table|Comportement des champs|",
+            "|Libellé / Icône / Arbre*|Formulaire|Table|Comportement des champs|",
             "[x] Libellé",
             "Chemin",
             "Texte",
@@ -110,7 +110,7 @@ fn presentation_of_a_class() {
         shown(editor),
         [
             "Classe",
-            "|Libellé / Icône / Arbre|Table*|Comportement des champs|",
+            "|Libellé / Icône / Arbre|Formulaire|Table*|Comportement des champs|",
             "[x] Table",
         ]
     );
@@ -141,7 +141,7 @@ fn presentation_of_a_set() {
     let node = tree_row(editor, &set) + 1;
     assert_eq!(labels(editor)[node], PERSON);
     select_row(editor, node);
-    let tabs = "|Libellé / Icône / Arbre*|Table|Comportement des champs|";
+    let tabs = "|Libellé / Icône / Arbre*|Formulaire|Table|Comportement des champs|";
     assert_eq!(
         shown(editor),
         ["Classe", tabs, "[ ] Libellé", "[ ] Icône", "[ ] Arbre"]
@@ -157,7 +157,7 @@ fn tabs_in_english() {
     select(editor, "Presentation: Personne");
     assert_eq!(
         shown(editor)[1],
-        "|Label / Icon / Tree*|Table|Field behavior|"
+        "|Label / Icon / Tree*|Form|Table|Field behavior|"
     );
 }
 
@@ -335,56 +335,49 @@ fn tab_kept_for_another_presentation() {
     let editor = design(&mut state);
     show_presentation(editor, PERSON, TABLE);
     select(editor, DIRECTORY);
-    let tabs = "|Libellé / Icône / Arbre|Table*|Comportement des champs|";
+    let tabs = "|Libellé / Icône / Arbre|Formulaire|Table*|Comportement des champs|";
     assert_eq!(shown(editor), ["Classe", tabs, "[ ] Table"]);
     show_tab(editor, FORM, LABEL_ICON_TREE);
     select(editor, PERSON);
     assert_eq!(shown(editor)[2], "[x] Libellé");
 }
 
-/// Scenarios "Onglets ajoutés au formulaire de l'annuaire" and "Éléments d'un onglet"
-/// (`configuration-editor`).
+/// Scenario "Onglets ajoutés au formulaire de l'annuaire": applied once only.
 #[test]
 fn tabs_made_without_json() {
     let (_dir, mut state): (TempDir, AppState) = directory();
     let editor = design(&mut state);
-    if !tree(editor).expanded(tree_row(editor, PERSON)) {
-        unfold(editor, PERSON);
-    }
-    unfold(editor, "Formulaire");
-    ask_deletion(editor, "Champ : notes");
-    confirm(editor, LinkFate::Clear);
-    create_in(editor, "Formulaire", "nouveaux-onglets");
-    assert!(shown(editor).iter().any(|label| label == "Cellule"));
-    let choose_title = |state: &mut AppState, key: &str| {
-        create_text(state, At::Shown, "Titre", key);
-        apply(state);
-    };
+    show_element(editor, PERSON, "Champ : notes");
+    press_element(editor, |buttons| buttons.remove.clone());
+    // Out of any group: just after the last element.
+    let last = (elements(editor).into_iter()).rfind(|line| !line.starts_with(' '));
+    let last = last.expect("an element");
+    select_element(editor, last.trim_end_matches('*'));
+    add_element(editor, "Onglets");
     for key in ["onglet-notes", "onglet-aide"] {
-        create_in(editor, "Onglets", "nouvel-onglet");
-        choose_title(editor, key);
+        add_element(editor, "Onglet");
+        create_text(editor, At::Shown, "Titre", key);
     }
-    let tabs = ["Onglet : onglet-notes", "Onglet : onglet-aide"];
-    assert_eq!(children(editor, "Onglets"), tabs);
-
-    create_in(editor, tabs[0], "nouveau-champ-de-l-onglet");
+    select_element(editor, "Onglet : onglet-notes");
+    add_element(editor, "Champ");
     open(editor, At::Shown, "Chemin");
     choose_row(editor, &["notes"]);
-    apply(editor);
-    create_in(editor, tabs[1], "nouveau-texte-fixe-de-l-onglet");
+    select_element(editor, "Onglet : onglet-aide");
+    add_element(editor, "Texte fixe");
     choose(editor, "Libellé", "Texte : annuaire-titre");
-    assert_eq!(children(editor, tabs[0]), ["Champ : notes"]);
-    // A tab holds the same elements as a group, tabs included, and the first one can go.
-    let entries = menu(editor, tabs[0]);
-    for entry in [
-        "Nouveau champ",
-        "Nouveau groupe",
-        "Nouveaux onglets",
-        "Supprimer",
-    ] {
-        assert!(entries.iter().any(|e| e.trim() == entry), "{entries:?}");
-    }
+    let shown = elements(editor);
+    assert_eq!(
+        shown[shown.len() - 5..],
+        [
+            "Onglets",
+            "  Onglet : onglet-notes",
+            "    Champ : notes",
+            "  Onglet : onglet-aide",
+            "    Texte fixe : annuaire-titre*"
+        ]
+    );
     apply(editor);
+    assert_eq!(elements(editor), shown);
     // The texts created have no English text yet.
     let missing = problems(editor);
     assert!(
@@ -406,4 +399,131 @@ fn tabs_made_without_json() {
         PERSON_FORM,
         title.trim_matches('|').rsplit('|').next().expect("two"),
     );
+}
+
+/// The attributes of a person, in the order of the model.
+fn person_fields(state: &AppState) -> Vec<String> {
+    let app = state.app.as_ref().expect("app");
+    let model = app.context.document().model();
+    let person = model.class(model.class_id("Personne").expect("Personne"));
+    (person.attributes().iter())
+        .map(|a| format!("Champ : {}", a.name()))
+        .collect()
+}
+
+/// Scenarios "Formulaire refait en une fois", "Formulaire enregistré et rouvert" and "Formulaire
+/// neuf" (`content-tree`): the criterion of the change, applied once only.
+#[test]
+fn form_made_again() {
+    let (dir, mut state) = directory();
+    let fields = person_fields(&state);
+    let editor = design(&mut state);
+    show_presentation(editor, PERSON, FORM_TAB);
+    click_box(editor, FORM, "Formulaire");
+    click_box(editor, FORM, "Formulaire");
+    assert_eq!(elements(editor), Vec::<String>::new());
+    let fill = |buttons: &TreeButtons<'_>| buttons.fill.as_ref().expect("the button").1.clone();
+    let button = fill(&element_buttons(editor));
+    run(editor, button.expect("missing fields"));
+    assert_eq!(elements(editor), fields);
+    assert_eq!(fill(&element_buttons(editor)), None);
+
+    // A group before the first two fields, which enter it.
+    select_element(editor, &fields[0]);
+    add_element(editor, "Groupe");
+    create_text(editor, At::Shown, "Libellé", "etat-civil");
+    press_element(editor, |buttons| buttons.moves[0].clone());
+    for field in &fields[..2] {
+        select_element(editor, field);
+        press_element(editor, |buttons| buttons.nest[0].clone());
+    }
+    let mut expected = vec!["Groupe : etat-civil".to_owned()];
+    expected.extend(fields[..2].iter().map(|field| format!("  {field}")));
+    expected.extend(fields[2..].iter().cloned());
+    let plain = |state: &AppState| -> Vec<String> {
+        let lines = elements(state).into_iter();
+        lines
+            .map(|line| line.trim_end_matches('*').to_owned())
+            .collect()
+    };
+    assert_eq!(plain(editor), expected);
+    apply(editor);
+    let errors = |p: &Problem| p.severity == Severity::Error;
+    assert!(
+        !problems(editor).iter().any(errors),
+        "{:?}",
+        problems(editor)
+    );
+    follow(&mut state);
+    assert_eq!(state.preview_stale(), None);
+    let labels = shown_labels(&form(&state, PERSON_FORM));
+    assert_eq!(
+        labels[..4],
+        ["[Essai]", "Nom", "Prénom", "Né le"],
+        "{labels:?}"
+    );
+    assert_eq!(labels.len(), fields.len() + 1);
+
+    state.dispatch(Intent::Design(Box::new(Intent::Save)));
+    let mut state = AppState::open(&dir.path().join("annuaire/app.json"));
+    state.dispatch(Intent::ToggleDesign);
+    state.prepare();
+    let editor = design(&mut state);
+    show_presentation(editor, PERSON, FORM_TAB);
+    assert_eq!(elements(editor), expected);
+}
+
+/// Scenario "Références contenantes laissées à l'arbre"; and without class, no button either.
+#[test]
+fn contents_are_not_missing_fields() {
+    let (_dir, mut state) = directory();
+    let editor = design(&mut state);
+    let active = |state: &AppState| element_buttons(state).fill.expect("the button").1.is_some();
+    show_presentation(editor, DIRECTORY, FORM_TAB);
+    click_box(editor, FORM, "Formulaire");
+    assert!(!active(editor));
+    form_intent(editor, FormIntent::Cancel);
+    create_in(editor, APPLICATION, "nouvelle-presentation");
+    show_tab(editor, FORM, FORM_TAB);
+    click_box(editor, FORM, "Formulaire");
+    assert!(!active(editor));
+    // Chosen without applying.
+    choose(editor, "Classe", "Classe : Personne");
+    assert!(active(editor));
+}
+
+/// Scenario "Attributs hérités" (`content-tree`): before those of the class itself.
+#[test]
+fn inherited_attributes_are_missing_fields() {
+    let (_dir, mut state) = directory_with(|dir| {
+        edit_json(&dir.join("annuaire.model.json"), |model| {
+            let classes = model["packages"][0]["classes"]
+                .as_array_mut()
+                .expect("list");
+            let person = classes.iter_mut().find(|c| c["name"] == "Personne");
+            person.expect("Personne")["superClass"] = json!("Fiche");
+            classes.push(json!({ "name": "Fiche",
+                "attributes": [ { "name": "code", "type": "String" } ] }));
+        });
+    });
+    let editor = design(&mut state);
+    show_presentation(editor, PERSON, FORM_TAB);
+    click_box(editor, FORM, "Formulaire");
+    click_box(editor, FORM, "Formulaire");
+    let button = element_buttons(editor).fill.expect("the button").1;
+    run(editor, button.expect("missing fields"));
+    assert_eq!(elements(editor)[..2], ["Champ : code", "Champ : nom"]);
+}
+
+/// Scenarios "Section créée" and "Section déjà déclarée" (`configuration-editor`): a presentation
+/// has nothing to create under its node.
+#[test]
+fn nothing_to_create_under_a_presentation() {
+    let (_dir, mut state) = directory();
+    let editor = design(&mut state);
+    for presentation in [ROOT, PERSON] {
+        let entries: Vec<String> = menu(editor, presentation);
+        let entries: Vec<&str> = entries.iter().map(|entry| entry.trim()).collect();
+        assert_eq!(entries, ["Supprimer"], "{presentation}");
+    }
 }

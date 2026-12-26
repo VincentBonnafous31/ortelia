@@ -10,11 +10,11 @@ use std::sync::Arc;
 
 use ortelia_config::CheckedTab;
 use ortelia_model::condition::{CheckedCondition, Evaluator};
-use ortelia_model::metamodel::{AttrId, ClassId, RefId};
+use ortelia_model::metamodel::{AttrId, RefId};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::{Edits, Feature};
 
-use super::content::{ContentCell, ContentPath};
+use super::content::{ContentCell, ContentPath, GridKey};
 use super::{
     Builder, CellProblems, FormCell, FormGrid, FormIntent, FormProblemSet, FormRef, FormView,
     Owner, Place,
@@ -71,8 +71,8 @@ enum Inner {
     Nothing,
     Group(FormLayout),
     Tabs(TabsLayout),
-    /// The form of the object contained, of this class.
-    Object(ClassId, FormLayout),
+    /// The form of the object contained, or of the node selected.
+    Object(GridKey, FormLayout),
 }
 
 /// The layouts of the tabs of a cell.
@@ -120,8 +120,8 @@ impl FormLayout {
         }
     }
 
-    /// The layout of the form of the object contained that the cell `cell` shows; `None` for
-    /// another cell, or without object.
+    /// The layout of the form of the object contained that the cell `cell` shows, or of the node
+    /// selected of its tree; `None` for another cell, or without object.
     pub fn object(&self, cell: usize) -> Option<&FormLayout> {
         match self.inner.get(cell)? {
             Inner::Object(_, layout) => Some(layout),
@@ -213,19 +213,18 @@ impl<'a> Placer<'a> {
                     .map(|tab| self.place(&tab.grid, place, holder))
                     .collect(),
             }),
-            FormCell::Content(content) if content.is_form() => {
-                let reference = content.reference();
+            FormCell::Content(content) => {
                 let form = self.form;
-                let Some(object) = place.and_then(|place| form.step(place, reference)) else {
+                let path = ContentPath::under(holder, content.reference());
+                let Some((object, path)) = form.object_in(content, &path, place) else {
                     return Inner::Nothing;
                 };
                 let (store, obj) = form.at(object);
-                let class = store.class_of(obj);
-                let Some(grid) = form.view.object_grid(class) else {
+                let key = (store.class_of(obj), content.is_tree());
+                let Some(grid) = form.view.object_grid(key.0, key.1) else {
                     return Inner::Nothing;
                 };
-                let path = ContentPath::under(holder, reference);
-                Inner::Object(class, self.place(grid, Some(object), Some(&path)))
+                Inner::Object(key, self.place(grid, Some(object), Some(&path)))
             }
             _ => Inner::Nothing,
         }
@@ -430,14 +429,16 @@ impl<'a> FormRef<'a> {
                 cell,
                 around: around.clone(),
             };
-            let content = shown.content().map(|(path, _)| path);
+            let object = (shown.content())
+                .and_then(|(path, cell)| self.object_in(cell, &path, around.place));
             found.push(shown);
-            // Under the box of the object, its form.
-            if let (Some(path), Inner::Object(class, layout)) = (content, &layout.inner[index])
-                && let Some(grid) = self.view.object_grid(*class)
+            // Under the box of the object, or the tree, its form.
+            if let (Some((place, path)), &Inner::Object((class, node), ref layout)) =
+                (object, &layout.inner[index])
+                && let Some(grid) = self.view.object_grid(class, node)
             {
                 let around = Around {
-                    place: (around.place).and_then(|place| self.step(place, path.reference())),
+                    place: Some(place),
                     holder: Some(path),
                     tabs: around.tabs.clone(),
                     hidden: around.hidden,

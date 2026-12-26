@@ -8,7 +8,7 @@ use crate::app::{
     APP_FORMAT_VERSION, ConfigError, ConfigWarning, DeclarationKind, MAX_COLUMN_WIDTH,
     MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE,
 };
-use crate::form::{ContentRefusal, TEXT_AREA_ROWS, ToolbarFault};
+use crate::form::{ContentRefusal, FillFault, TEXT_AREA_ROWS, ToolbarFault};
 use crate::image_chooser::ImageLibrary;
 use crate::pattern::PatternError;
 
@@ -519,6 +519,43 @@ impl ToUserMessage for ConfigError {
                     ToolbarFault::LanguagesOutsideMenu => m("config-content-toolbar-languages"),
                 };
                 message.text("class", class).text("location", location)
+            }
+            ConfigError::ContentTreeChild {
+                class,
+                location,
+                path,
+                child,
+            } => m("config-content-tree-child")
+                .text("class", class)
+                .text("location", location)
+                .text("path", path)
+                .text("child", child),
+            ConfigError::ContentFill {
+                class,
+                location,
+                path,
+                fault,
+            } => {
+                let message = match fault {
+                    FillFault::UnknownClass { class } => {
+                        m("config-content-fill-unknown-class").text("added", class)
+                    }
+                    FillFault::ClassNotShown { class } => {
+                        m("config-content-fill-class").text("added", class)
+                    }
+                    FillFault::Attribute { attribute } => {
+                        m("config-content-fill-attribute").text("attribute", attribute)
+                    }
+                    FillFault::UnknownChooser { chooser } => {
+                        m("config-content-fill-unknown-chooser").text("chooser", chooser)
+                    }
+                    FillFault::ChooserResult { chooser } => {
+                        m("config-content-fill-chooser").text("chooser", chooser)
+                    }
+                };
+                (message.text("class", class))
+                    .text("location", location)
+                    .text("path", path)
             }
             ConfigError::ContentColumnsBy {
                 class,
@@ -1243,6 +1280,48 @@ pub fn samples() -> Vec<UserMessage> {
             class: class.clone(),
             location: location.clone(),
             fault: ToolbarFault::LanguagesOutsideMenu,
+        },
+        ConfigError::ContentTreeChild {
+            class: class.clone(),
+            location: location.clone(),
+            path: s("elements"),
+            child: s("Groupe.titre"),
+        },
+        ConfigError::ContentFill {
+            class: class.clone(),
+            location: location.clone(),
+            path: s("elements"),
+            fault: FillFault::UnknownClass { class: s("Champ") },
+        },
+        ConfigError::ContentFill {
+            class: class.clone(),
+            location: location.clone(),
+            path: s("elements"),
+            fault: FillFault::ClassNotShown { class: s("Champ") },
+        },
+        ConfigError::ContentFill {
+            class: class.clone(),
+            location: location.clone(),
+            path: s("elements"),
+            fault: FillFault::Attribute {
+                attribute: s("Champ.rang"),
+            },
+        },
+        ConfigError::ContentFill {
+            class: class.clone(),
+            location: location.clone(),
+            path: s("elements"),
+            fault: FillFault::UnknownChooser {
+                chooser: s("propriete"),
+            },
+        },
+        ConfigError::ContentFill {
+            class: class.clone(),
+            location: location.clone(),
+            path: s("elements"),
+            fault: FillFault::ChooserResult {
+                chooser: s("classe"),
+            },
         },
         ConfigError::ContentColumnsBy {
             class: class.clone(),

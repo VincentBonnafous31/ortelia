@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.38" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.39" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -444,6 +444,24 @@
             {
               "name": "ContentForm",
               "superClass": "FieldWidget"
+            },
+            {
+              "name": "ContentTree",
+              "superClass": "FieldWidget",
+              "references": [
+                { "name": "fill", "type": "ContentFill" }
+              ]
+            },
+            {
+              "name": "ContentFill",
+              "attributes": [
+                { "name": "attribute", "type": "String", "lowerBound": 1 }
+              ],
+              "references": [
+                { "name": "label", "type": "TextLabel", "lowerBound": 1, "containment": false },
+                { "name": "class", "type": "Class", "lowerBound": 1, "containment": false },
+                { "name": "chooser", "type": "Chooser", "lowerBound": 1, "containment": false }
+              ]
             },
             {
               "name": "TreeSection",

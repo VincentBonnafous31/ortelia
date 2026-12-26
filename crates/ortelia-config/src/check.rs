@@ -24,8 +24,9 @@ use crate::creator::{CheckedCreator, CreatorId, check_creators};
 use crate::declared::Declared;
 use crate::features::{CheckedFeature, check_features};
 use crate::form::{
-    CheckedGrid, ContentRefusal, TableField, ToolbarFault, check_form, content_in_rows,
-    deduced_form, form_label_keys, has_column, set_table_toolbars, table_fields,
+    CheckedGrid, ContentRefusal, FieldWidget, FillFault, TableField, ToolbarFault, check_form,
+    content_in_rows, deduced_form, fields, form_label_keys, has_column, set_table_toolbars,
+    table_fields,
 };
 use crate::icon::{
     CheckedColumnIcon, CheckedIconSection, ColumnIconDef, IconDef, IconTable, check_condition_at,
@@ -281,6 +282,15 @@ pub struct CheckedTreeChild {
     pub inline: bool,
     /// The condition under which the child is followed, evaluated on the object of the node.
     pub when: Option<CheckedCondition>,
+}
+
+impl CheckedTreeChild {
+    /// `true` for a single containment reference without option, the only child that a tree of
+    /// nodes accepts: that of the window, or that of a content.
+    fn is_contained(&self, model: &Model) -> bool {
+        let contained = matches!(self.links[..], [link] if model.reference(link).is_containment());
+        contained && !self.inline && self.when.is_none()
+    }
 }
 
 /// The label of the objects of a class, checked: a sum type, like a sealed class with two
@@ -835,6 +845,7 @@ impl AppFile {
         let window = check_window(&self.window, model, root, &mut channels, &scope, errors);
         if let Some(window) = &window {
             check_window_trees(window, &set_defs, &sets, model, errors);
+            check_content_trees(window, &set_defs, &sets, model, errors);
         }
         let default_bar = self.window.menu.is_empty();
         check_window_shortcuts(&self.actions, &actions, default_bar, errors);
@@ -1673,18 +1684,7 @@ fn check_table_rows(
             let (Some(form), Some(class)) = (&def.form, model.class_id(&def.class)) else {
                 continue;
             };
-            let declared = (sets[index].presentations.get(&class)).and_then(|p| p.form.as_ref());
-            let form_in =
-                |set: SetId| nearest_section(sets, model, set, class, |p| p.form.as_ref());
-            // The sets where the form of the class is this one: the same object, compared by
-            // address, as `==` in Java.
-            let users: Vec<SetId> = (0..sets.len())
-                .map(SetId::of_index)
-                .filter(|&set| match (form_in(set), declared) {
-                    (Some(found), Some(declared)) => std::ptr::eq(found, declared),
-                    _ => false,
-                })
-                .collect();
+            let users = form_users(sets, model, index, class);
             for TableField { location, path, .. } in table_fields(form) {
                 let Some(reference) = model.class(class).reference(path) else {
                     continue;
@@ -1717,6 +1717,131 @@ fn check_table_rows(
         }
         errors.wrap(start, |error| in_set(sets[index].name.as_deref(), error));
     }
+}
+
+/// The sets where the form of `class` is the one that the set of index `declaring` declares.
+fn form_users(sets: &[CheckedSet], model: &Model, declaring: usize, class: ClassId) -> Vec<SetId> {
+    let declared = (sets[declaring].presentations.get(&class)).and_then(|p| p.form.as_ref());
+    let form_in = |set: SetId| nearest_section(sets, model, set, class, |p| p.form.as_ref());
+    (0..sets.len())
+        .map(SetId::of_index)
+        // The same object, compared by address, as `==` in Java.
+        .filter(|&set| match (form_in(set), declared) {
+            (Some(found), Some(declared)) => std::ptr::eq(found, declared),
+            _ => false,
+        })
+        .collect()
+}
+
+/// Checks the trees of a content (`ContentTree`) in the sets of presentations that the form
+/// views of the window read: under each object that such a tree can show, only single
+/// containment references, as in a tree of the window (design D350); and the class of the objects that
+/// it can lack is one that it can show. Each error is reported once per field.
+fn check_content_trees(
+    window: &CheckedWindow,
+    set_defs: &[&[PresentationDef]],
+    sets: &[CheckedSet],
+    model: &Model,
+    errors: &mut Errors<'_>,
+) {
+    let mut read: Vec<SetId> = (window.views().into_iter())
+        .filter_map(|view| match view {
+            CheckedView::Form { set, .. } => Some(*set),
+            _ => None,
+        })
+        .collect();
+    read.sort_by_key(|set| set.index());
+    read.dedup();
+    for (index, defs) in set_defs.iter().enumerate() {
+        let start = errors.len();
+        for (i, def) in defs.iter().enumerate() {
+            let (Some(form), Some(class)) = (&def.form, model.class_id(&def.class)) else {
+                continue;
+            };
+            let mut users = form_users(sets, model, index, class);
+            users.retain(|set| read.contains(set));
+            for (location, field) in fields(form) {
+                let Some(FieldWidget::ContentTree(tree)) = &field.widget else {
+                    continue;
+                };
+                let Some(reference) = model.class(class).reference(&field.path) else {
+                    continue;
+                };
+                let target = model.reference(reference).target();
+                let place = format!("{}.{}.widget", presentation_place(index, i), location);
+                let class_name = || model.class(class).name().to_owned();
+                let trees = users
+                    .iter()
+                    .map(|&set| tree_classes(sets, model, set, target));
+                let trees: Result<Vec<_>, _> = trees.collect();
+                let trees = match trees {
+                    Ok(trees) => trees,
+                    Err((child_class, child)) => {
+                        let error = ConfigError::ContentTreeChild {
+                            class: class_name(),
+                            location: location.clone(),
+                            path: field.path.to_owned(),
+                            child: format!("{}.{child}", model.class(child_class).name()),
+                        };
+                        errors.at(&place).push_here(error);
+                        continue;
+                    }
+                };
+                let Some(fill) = &tree.fill else {
+                    continue;
+                };
+                // An unknown name was reported with the form.
+                let Ok(added) = model.find_class(&fill.class) else {
+                    continue;
+                };
+                if model.class(added).is_abstract() || trees.iter().any(|t| !t.contains(&added)) {
+                    let error = ConfigError::ContentFill {
+                        class: class_name(),
+                        location: location.clone(),
+                        path: field.path.to_owned(),
+                        fault: FillFault::ClassNotShown {
+                            class: fill.class.clone(),
+                        },
+                    };
+                    errors.at(&format!("{place}.fill")).push("class", error);
+                }
+            }
+        }
+        errors.wrap(start, |error| in_set(sets[index].name.as_deref(), error));
+    }
+}
+
+/// The concrete classes of the objects that a tree of a content can show, for a list of objects
+/// of `target` and the set `set`. `Err`: a class reached and the path of one of its children
+/// that is not a single containment reference without option.
+fn tree_classes(
+    sets: &[CheckedSet],
+    model: &Model,
+    set: SetId,
+    target: ClassId,
+) -> Result<Vec<ClassId>, (ClassId, String)> {
+    let concrete = |class| model.concrete_classes_of(class).map(|c| c.id());
+    let mut found: Vec<ClassId> = concrete(target).collect();
+    let mut next = 0;
+    // A class that contains itself is met again, and not added twice: the walk ends.
+    while let Some(&class) = found.get(next) {
+        next += 1;
+        let declared = nearest_section(sets, model, set, class, |p| p.tree.as_ref());
+        for child in declared.into_iter().flatten() {
+            if !child.is_contained(model) {
+                let names = child.links.iter().map(|&l| model.reference(l).name());
+                return Err((class, names.collect::<Vec<_>>().join(".")));
+            }
+        }
+        for reference in tree_children(sets, model, set, class) {
+            for class in concrete(model.reference(reference).target()) {
+                if !found.contains(&class) {
+                    found.push(class);
+                }
+            }
+        }
+    }
+    Ok(found)
 }
 
 /// The toolbars of the tables of the contents that a form shows, in the order of the form.
@@ -1815,6 +1940,7 @@ fn check_presentations(
         model,
         languages,
         labels,
+        choosers,
         ..
     } = scope;
     let mut presentations = HashMap::new();
@@ -1833,7 +1959,7 @@ fn check_presentations(
         let form = def
             .form
             .as_ref()
-            .and_then(|form| check_form(model, class, form, errors));
+            .and_then(|form| check_form(model, class, form, choosers, errors));
         let label = def.label.as_ref().and_then(|label| {
             let errors = &mut errors.at("label");
             check_label(model, class, label, languages, labels, errors)
@@ -1989,11 +2115,7 @@ fn check_window_trees(
                 continue;
             };
             for (i, (child, child_def)) in children.iter().zip(&tree_def.children).enumerate() {
-                let containment = match child.links[..] {
-                    [link] => model.reference(link).is_containment(),
-                    _ => false,
-                };
-                if !containment || child.inline || child.when.is_some() {
+                if !child.is_contained(model) {
                     let error = ConfigError::WindowTreeChild {
                         view: tree.id.clone(),
                         class: def.class.clone(),

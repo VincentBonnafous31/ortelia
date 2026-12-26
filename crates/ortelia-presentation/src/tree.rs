@@ -606,7 +606,7 @@ impl TreeView {
 }
 
 /// `true` if `ancestor` contains `obj`, at any depth, and is not `obj` itself.
-fn is_below(store: &Store, obj: ObjectId, ancestor: ObjectId) -> bool {
+pub(crate) fn is_below(store: &Store, obj: ObjectId, ancestor: ObjectId) -> bool {
     let mut current = obj;
     while let Some((parent, _)) = store.container(current) {
         if parent == ancestor {

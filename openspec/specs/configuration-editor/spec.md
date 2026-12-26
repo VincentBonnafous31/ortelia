@@ -60,7 +60,7 @@ L'onglet « Table » du formulaire d'une présentation SHALL montrer ses colonne
 - **THEN** le chemin de la colonne et celui de la condition de sa règle deviennent `etat_civil`
 
 ### Requirement: Contenus montrés dans un formulaire
-Un objet de la configuration SHALL se montrer dans le formulaire de son conteneur, et non dans l'arbre, quand il n'est qu'une partie de ce conteneur : langues, libellés et leurs textes, sections d'une présentation sauf son formulaire, colonnes d'une grille, cellule, widget et condition d'un élément, descripteurs de propriété, classes choisissables d'un sélecteur, widget d'une vue avec son bandeau et son menu contextuel, barre de menus de la fenêtre, modèle de l'application. Un objet que d'autres désignent SHALL avoir son nœud dans l'arbre, sauf une langue et un texte, que montre le formulaire des libellés.
+Un objet de la configuration SHALL se montrer dans le formulaire de son conteneur, et non dans l'arbre, quand il n'est qu'une partie de ce conteneur : langues, libellés et leurs textes, sections d'une présentation et éléments de son formulaire, colonnes d'une grille, cellule, widget et condition d'un élément, descripteurs de propriété, classes choisissables d'un sélecteur, widget d'une vue avec son bandeau et son menu contextuel, barre de menus de la fenêtre, modèle de l'application. Un objet que d'autres désignent SHALL avoir son nœud dans l'arbre, sauf une langue et un texte, que montre le formulaire des libellés.
 
 #### Scenario: Textes d'un libellé
 - **WHEN** l'on sélectionne le nœud `Libellés` dans l'annuaire en mode design
@@ -69,6 +69,10 @@ Un objet de la configuration SHALL se montrer dans le formulaire de son conteneu
 #### Scenario: Widget d'une vue
 - **WHEN** l'on sélectionne la vue `personnes`
 - **THEN** son formulaire montre une ligne `Table`, avec `data` de valeur `/annuaire/personnes`, et sous elle les entrées de son bandeau
+
+#### Scenario: Présentation sans nœud sous elle
+- **WHEN** l'annuaire est en mode design
+- **THEN** le nœud `Présentation : Personne` n'a pas de triangle : son formulaire et ses éléments se montrent dans l'onglet « Formulaire »
 
 ### Requirement: Créer et supprimer dans la configuration
 Le menu contextuel de l'arbre SHALL proposer dans « Nouveau », pour un objet de la configuration seul sélectionné, une création par référence de contenance montrée dans l'arbre et par classe qu'elle accepte ; les actions et les sources SHALL être rangées dans un sous-menu chacune. Il SHALL proposer « Supprimer », sauf pour l'application.
@@ -79,11 +83,11 @@ Le menu contextuel de l'arbre SHALL proposer dans « Nouveau », pour un objet d
 
 #### Scenario: Section créée
 - **WHEN** l'on ouvre le menu contextuel de `Présentation : Racine`
-- **THEN** « Nouveau » propose un formulaire, et ni libellé, ni table, ni arbre, ni icône : leurs cases les créent (voir `presentation-editor`)
+- **THEN** « Nouveau » n'y est pas : les cases de son formulaire créent ses sections (voir `presentation-editor`), et « Supprimer » y est
 
 #### Scenario: Section déjà déclarée
 - **WHEN** l'on ouvre le menu contextuel de `Présentation : Personne`, qui a un formulaire
-- **THEN** « Nouveau » ne propose pas de formulaire
+- **THEN** « Nouveau » n'y est pas non plus : les éléments de ce formulaire se créent dans l'onglet « Formulaire »
 
 #### Scenario: Libellé créé
 - **WHEN** l'on ouvre le menu contextuel de `Application : Annuaire des personnes`, qui a ses libellés
@@ -329,22 +333,3 @@ Dans la fenêtre de design, chaque champ de la configuration qui désigne une ic
 #### Scenario: Icônes de l'annuaire refaites avec la bibliothèque
 - **WHEN** dans une copie de l'annuaire sans dossier `icons`, sans icône ni section icône, on crée les sections icône d'`Annuaire` et de `Personne`, choisit dans la bibliothèque `livre` pour la première et `personne` pour la seconde, applique et enregistre, puis que l'on rouvre l'application
 - **THEN** elle s'ouvre sans erreur, son dossier `icons` a les fichiers `livre.svg` et `personne.svg`, et l'arbre dessine ces images
-
-### Requirement: Formulaire d'une présentation dans l'arbre
-Sous une présentation, l'arbre SHALL montrer sa seule section formulaire, si elle est déclarée, puis les éléments de ce formulaire, groupes, éléments `Tabs` et onglets dépliables. Ses autres sections, et ce qu'elles contiennent, SHALL se montrer dans les onglets de son formulaire (voir `presentation-editor`), et n'ont pas de nœud.
-
-#### Scenario: Présentation dépliée
-- **WHEN** l'on déplie `Présentation : Personne`
-- **THEN** l'arbre montre sous elle le seul nœud `Formulaire`
-
-#### Scenario: Présentation sans formulaire
-- **WHEN** l'on montre `Présentation : Racine`, dont la seule section est celle de l'arbre
-- **THEN** son nœud n'a pas de triangle
-
-#### Scenario: Éléments d'un formulaire
-- **WHEN** l'on déplie le nœud `Formulaire` de `Présentation : Personne`
-- **THEN** l'arbre montre les éléments du formulaire, dans l'ordre de `app.json`
-
-#### Scenario: Éléments d'un onglet
-- **WHEN** un formulaire a un élément `Tabs` de deux onglets, et que l'on déplie ce nœud puis le premier onglet
-- **THEN** l'arbre montre les deux onglets, nommés par leur titre, et sous le premier ses éléments

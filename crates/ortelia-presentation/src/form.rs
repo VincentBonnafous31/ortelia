@@ -67,6 +67,7 @@ mod content;
 mod creation;
 mod layout;
 mod table;
+mod tree;
 mod typing;
 pub use content::{
     AddLine, ContentCell, ContentForm, ContentId, ContentLine, ContentPath, Owner, RowField,
@@ -82,6 +83,7 @@ pub use table::{
     AddButton, DetailContent, RevealedRow, RowIcons, TableButtons, TableCell, TableColumn,
     TableDetail,
 };
+pub use tree::{ContentTree, TreeAction, TreeArrow, TreeButtons, TreeDetail};
 pub(crate) use typing::{TypingContext, TypingTexts};
 
 /// The state of a form view: its forms, built at the opening, the object it shows, and the
@@ -130,7 +132,7 @@ pub struct FormView {
     /// The object shown, the revision of the document, the number of its validations and
     /// `copy_changes` when `layout` was computed: a change of any of them computes it again.
     /// `None` before the first time.
-    layout_key: Option<(Option<ObjectId>, u64, u64, u64)>,
+    layout_key: Option<LayoutKey>,
     /// The draft of each content field whose content changed, by its reference (design D121).
     drafts: Vec<(RefId, Draft)>,
     /// The revision of the document up to which the drafts are known to copy the content of
@@ -140,15 +142,27 @@ pub struct FormView {
     /// `true` once a draft was given up, until the application reads it to open its dialog.
     content_reset: bool,
     /// The form of each class whose objects a content shows in their form, built with the forms:
-    /// one per class, even for a class that contains itself.
-    object_grids: Vec<(ClassId, FormGrid)>,
+    /// one per class, even for a class that contains itself, and another one for its nodes in a
+    /// tree.
+    object_grids: Vec<(content::GridKey, FormGrid)>,
+    /// The references that a node of a tree shows, by the index of its class.
+    tree_children: Vec<Vec<RefId>>,
+    /// The classes of the nodes of each content shown in a tree, by its reference, with their
+    /// labels.
+    tree_classes: content::ClassChoices,
     /// The row form of each class that can appear in a content, built with the forms.
     rows: Vec<(ClassId, RowForm)>,
     /// The classes each reference of a content accepts, with their labels.
     classes: content::ClassChoices,
-    /// The object of each content shown in its form, those of the tabs that are not current
-    /// included, computed with `layout`.
-    contained: Vec<(ContentPath, ContentId)>,
+    /// The object of each content shown in its form, and the node selected of each tree, those of
+    /// the tabs that are not current included, computed with `layout`; `true` for a node.
+    contained: Vec<(ContentPath, ContentId, bool)>,
+    /// The nodes folded and the node selected of each tree that has one of them.
+    trees: Vec<tree::TreeState>,
+    /// The nodes of each content shown in a tree, computed with `layout`.
+    tree_lines: Vec<tree::TreeLines>,
+    /// The node to show, if there was one.
+    revealed_node: Option<table::Reveal>,
     /// The lines of each content field shown for the object shown, computed with `layout`.
     lines: Vec<(ContentPath, Vec<ContentLine>)>,
     /// Those of the contents that have a problem in the tabs that are not current: the title of
@@ -174,6 +188,9 @@ pub struct FormView {
     /// The problems of the objects of the drafts that have some, by content field and object
     /// of the draft, computed with `layout`.
     draft_problems: HashMap<(RefId, ObjectId), Vec<Problem>>,
+    /// The key of the layout for which they were computed: a layout computed again with the same
+    /// one (a node folded or selected, another tab) keeps them.
+    drafts_key: Option<LayoutKey>,
     /// The classes of the conditions of the metamodel built into Ortelia, if the model of the
     /// application holds it: their fields are typed by their path.
     conditions: Option<typing::Conditions>,
@@ -548,6 +565,11 @@ pub enum FormIntent {
         key: TabsKey,
         tab: usize,
     },
+    /// An action in the tree of the content of `path`.
+    Tree {
+        path: ContentPath,
+        action: TreeAction,
+    },
     /// Selects the row of key `row` ([`RowLine::key`]) of the table of `path`.
     ContentSelect {
         path: ContentPath,
@@ -869,6 +891,11 @@ impl FormView {
             drafts_revision: 0,
             content_reset: false,
             object_grids: Vec::new(),
+            tree_children: Vec::new(),
+            tree_classes: Vec::new(),
+            trees: Vec::new(),
+            tree_lines: Vec::new(),
+            revealed_node: None,
             rows: Vec::new(),
             classes: Vec::new(),
             contained: Vec::new(),
@@ -882,6 +909,7 @@ impl FormView {
             revealed: None,
             content_version: 0,
             draft_problems: HashMap::new(),
+            drafts_key: None,
             conditions: typing::Conditions::of(model),
             typed: Vec::new(),
             typing_classes: None,
@@ -908,6 +936,7 @@ impl FormView {
         self.build_forms(app, model, lookup);
         // Computed again by the next refresh, with the analysis and the texts of the language.
         self.layout_key = None;
+        self.drafts_key = None;
         if let Some(names) = &mut self.names {
             names.relabel(app, model, lookup);
         }
@@ -920,6 +949,9 @@ impl FormView {
         let mut targets = Vec::new();
         for grid in self.grids() {
             list_targets(grid, model, &mut targets);
+        }
+        for (_, nodes) in &self.tree_classes {
+            targets.extend(nodes.iter().map(|&(class, _)| class));
         }
         for (_, row) in &self.rows {
             for field in &row.fields {
@@ -964,7 +996,9 @@ impl FormView {
                             || row
                                 .content_references()
                                 .any(|inner| citing.contains(&inner))
-                    })
+                    }) || (classes.iter())
+                        .flat_map(|(class, _)| &self.tree_children[class.index()])
+                        .any(|shown| citing.contains(shown))
                 })
                 .map(|&(reference, _)| reference)
                 .collect();
@@ -997,9 +1031,10 @@ impl FormView {
         grids
     }
 
-    /// The form of the objects of class `class` that a content shows in their form.
-    fn object_grid(&self, class: ClassId) -> Option<&FormGrid> {
-        let found = self.object_grids.iter().find(|(c, _)| *c == class);
+    /// The form of the objects of class `class` that a content shows in their form, or (`node`) that
+    /// a tree shows when they are selected.
+    fn object_grid(&self, class: ClassId, node: bool) -> Option<&FormGrid> {
+        let found = (self.object_grids.iter()).find(|(key, _)| *key == (class, node));
         found.map(|(_, grid)| grid)
     }
 
@@ -1016,9 +1051,10 @@ impl FormView {
             Some(class) if let Some(created) = self.created => {
                 Forms::Declared(class, FormView::creation_grid(created))
             }
-            Some(class) => {
-                Forms::Declared(class, form_of(app, model, self.set, class, false, lookup))
-            }
+            Some(class) => Forms::Declared(
+                class,
+                form_of(app, model, self.set, class, false, &[], lookup),
+            ),
             // A form per concrete class: an object always has a concrete class. A few dozens
             // in a real model.
             None => Forms::PerClass(
@@ -1027,16 +1063,33 @@ impl FormView {
                     .iter()
                     .filter(|c| !c.is_abstract())
                     .map(|c| {
-                        let form = form_of(app, model, self.set, c.id(), false, lookup);
+                        let form = form_of(app, model, self.set, c.id(), false, &[], lookup);
                         (c.id(), form)
                     })
                     .collect(),
             ),
         };
+        self.tree_children = (model.classes().iter())
+            .map(|class| app.tree_children(model, self.set, class.id()))
+            .collect();
+        let children = &self.tree_children;
         self.object_grids =
-            content::object_grids(app, model, self.set, &self.forms.grids(), lookup);
+            content::object_grids(app, model, self.set, &self.forms.grids(), children, lookup);
+        let grids = self.grids();
         (self.rows, self.classes) =
-            content::row_forms(app, model, self.set, &self.grids(), self.created, lookup);
+            content::row_forms(app, model, self.set, &grids, children, self.created, lookup);
+        let mut tree_classes: content::ClassChoices = Vec::new();
+        for grid in self.grids() {
+            for tree in content::contents_of(grid).filter(|cell| cell.is_tree()) {
+                let reference = tree.reference();
+                if tree_classes.iter().all(|(known, _)| *known != reference) {
+                    let classes = content::node_classes(model, &self.tree_children, reference);
+                    let labels = classes.iter().map(|&c| (c, lookup.class(c))).collect();
+                    tree_classes.push((reference, labels));
+                }
+            }
+        }
+        self.tree_classes = tree_classes;
         if self.created.is_some() {
             self.remove_dialog_buttons();
         }
@@ -1085,6 +1138,7 @@ impl FormView {
             self.discard();
             self.calendar = None;
             self.tables.clear();
+            self.trees.clear();
         }
         self.received = received.line;
         self.object = received.object;
@@ -1113,6 +1167,7 @@ impl FormView {
         self.emptied = None;
         self.drafts.clear();
         self.reset_tables(|_| true);
+        self.reset_trees(|_| true);
     }
 
     /// `true` if the view waits for the answer of the dialog of the unapplied changes.
@@ -1161,6 +1216,22 @@ impl FormView {
             FormIntent::ShowTab { key, tab } => {
                 self.leave_field(store);
                 self.show_tab(key, tab);
+                return;
+            }
+            FormIntent::Tree {
+                path,
+                action: action @ (TreeAction::Select { .. } | TreeAction::Toggle(_)),
+            } => {
+                self.browse_tree(&path, &action, store);
+                return;
+            }
+            FormIntent::Tree { path, action } => {
+                if read_only || self.read(store).object().is_none() {
+                    return;
+                }
+                self.copy_changes += 1;
+                self.leave_field(store);
+                self.change_tree(&path, &action, store);
                 return;
             }
             FormIntent::ContentSelect { path, row } => {
@@ -1320,6 +1391,7 @@ impl FormView {
             | FormIntent::ContentFilter { .. }
             | FormIntent::ContentSort { .. }
             | FormIntent::ContentSelect { .. }
+            | FormIntent::Tree { .. }
             | FormIntent::ShowTab { .. }
             | FormIntent::ContentClass { .. }
             | FormIntent::ContentAdd { .. }
@@ -1599,6 +1671,7 @@ impl FormView {
         let object = self.read(document.store()).object();
         self.drop_columns(document.store());
         let places = self.table_places(document.store());
+        let trees = self.tree_places(document.store());
         let edits = std::mem::take(&mut self.edits);
         let link_edits = std::mem::take(&mut self.link_edits);
         let drafts = std::mem::take(&mut self.drafts);
@@ -1637,6 +1710,8 @@ impl FormView {
         }
         followed.create_label(&mut edit);
         drop(edit);
+        // The contents of the form of a node are found by it.
+        self.restore_trees(document.store(), trees);
         self.restore_tables(document, places);
     }
 
@@ -1678,7 +1753,11 @@ impl FormView {
         // An object received may be in a tab that is not current.
         let changed = self.layout_key != key || self.received.is_some();
         if changed {
-            self.compute_layout(document.store(), context.validation);
+            if self.drafts_key != key {
+                self.validate_drafts(document.store());
+                self.drafts_key = key;
+            }
+            self.compute_layout(document.store(), context);
             self.compute_typed(document.store(), context);
             self.layout_key = key;
         }
@@ -1710,10 +1789,13 @@ impl FormView {
                 object: row.object,
             })
         });
-        let contained = self.contained.iter().map(|&(ref path, object)| Owner::Row {
-            field: path.root(),
-            object,
-        });
+        let contained = self
+            .contained
+            .iter()
+            .map(|&(ref path, object, _)| Owner::Row {
+                field: path.root(),
+                object,
+            });
         // The class of context of each condition, that of the object shown or of a row.
         let classes: OwnerClasses = std::iter::once(Owner::Shown)
             .chain(contained)
@@ -1742,10 +1824,10 @@ impl FormView {
         let mut typed = Vec::new();
         // The object shown, then those shown in their form.
         let mut forms = vec![(Owner::Shown, store, shown, self.edits.as_slice(), form)];
-        for &(ref path, object) in &self.contained {
+        for &(ref path, object, node) in &self.contained {
             let field = path.root();
             if let Some((held, obj)) = self.row_object(store, Some(shown), field, object)
-                && let Some(grid) = self.object_grid(held.class_of(obj))
+                && let Some(grid) = self.object_grid(held.class_of(obj), node)
             {
                 forms.push((Owner::Row { field, object }, held, obj, &[], grid));
             }
@@ -1903,30 +1985,43 @@ impl FormView {
 
     /// Computes which cells of the form of the object shown are shown, with the working copy,
     /// and the lines of its contents. Without object, a cell with a condition is hidden.
-    fn compute_layout(&mut self, store: &Store, validation: &ValidationState) {
+    fn compute_layout(&mut self, store: &Store, context: &TypingContext<'_>) {
         self.place_cells(store);
-        // The tabs that hold the object received are shown.
-        if let Some(obj) = self.received
-            && self.show_tabs_of(store, obj)
-        {
-            self.place_cells(store);
+        if let Some(obj) = self.received {
+            // The nodes that show it, the outermost tree first: the form of a node may have
+            // another one.
+            while self.select_received(store, obj) {
+                self.place_cells(store);
+            }
+            // The tabs that hold it are shown.
+            if self.show_tabs_of(store, obj) {
+                self.place_cells(store);
+            }
         }
         let form = self.read(store);
         let mut contents: Vec<ContentShown> = Vec::new();
-        let mut contained = Vec::new();
+        let mut contained: Vec<(ContentPath, ContentId, bool)> = Vec::new();
+        let mut trees = Vec::new();
         // The calendar of a field hidden is closed: the interface no longer draws its button, so
         // nothing else would close it.
         let mut calendar_shown = false;
         if let (Some(grid), Some(layout)) = (form.form, form.layout) {
             for shown in form.cells_shown(grid, layout) {
                 if let Some((path, cell)) = shown.content() {
-                    if !cell.is_form() {
+                    if !cell.is_form() && !cell.is_tree() {
                         content::add_shown(&mut contents, path, cell, shown.around.hidden);
-                    } else if let Some(object) =
-                        (shown.around.place).and_then(|place| form.step(place, cell.reference()))
-                        && contained.iter().all(|(other, _)| *other != path)
-                    {
-                        contained.push((path, object.content_id()));
+                    } else if contained.iter().all(|(other, ..)| *other != path) {
+                        if let Some((object, _)) = form.object_in(cell, &path, shown.around.place) {
+                            contained.push((path.clone(), object.content_id(), cell.is_tree()));
+                        }
+                        if let (Some(head), Some(place)) = (cell.tree_head(), shown.around.place) {
+                            trees.push(tree::TreeShown {
+                                path,
+                                place,
+                                hidden: shown.around.hidden,
+                                fill: head.fill.clone(),
+                            });
+                        }
                     }
                 }
                 calendar_shown |= self
@@ -1936,7 +2031,8 @@ impl FormView {
         }
         let object = form.object;
         self.contained = contained;
-        self.compute_contents(store, object, contents, validation);
+        let marks = self.compute_contents(store, object, contents, context.validation);
+        self.compute_trees(store, trees, &marks, context);
         match self.calendar {
             Some(CalendarState {
                 owner: Owner::Row { field, object },
@@ -1956,6 +2052,7 @@ impl FormView {
 
     /// Places the cells of the form of the object shown, those of every tab.
     fn place_cells(&mut self, store: &Store) {
+        self.follow_nodes(store);
         let form = self.read(store);
         let layout = (form.form).map(|grid| Placer::new(form).place(grid, form.place(), None));
         self.layout = layout;
@@ -2120,13 +2217,15 @@ fn cell_cites(cell: &FormCell, chooser: usize) -> bool {
 }
 
 /// The form of `class`: that of its presentation, or of its nearest super class that declares
-/// one, or else the form deduced from the model, with its containments if `contents`.
+/// one, or else the form deduced from the model, with its containments if `contents`. The contents
+/// of the references `left_out` are not in it.
 fn form_of(
     app: &CheckedApp,
     model: &Model,
     set: SetId,
     class: ClassId,
     contents: bool,
+    left_out: &[RefId],
     lookup: &mut LabelLookup<'_>,
 ) -> FormGrid {
     let deduced;
@@ -2145,6 +2244,7 @@ fn form_of(
         conventions: Conventions::of(lookup.lang()),
         lookup,
         tabs_count: 0,
+        left_out,
     };
     builder.grid(checked)
 }
@@ -2160,6 +2260,8 @@ struct Builder<'a, 'b> {
     lookup: &'a mut LabelLookup<'b>,
     /// The number of elements `Tabs` built so far.
     tabs_count: usize,
+    /// The containment references whose contents are left out of the grid: a tree shows them.
+    left_out: &'a [RefId],
 }
 
 impl Builder<'_, '_> {
@@ -2186,6 +2288,7 @@ impl Builder<'_, '_> {
                     let visible = field.visible.clone().map(Arc::new);
                     conditions.extend([visible.clone(), visible]);
                 }
+                CheckedElement::Content(content) if self.left_out.contains(&content.reference) => {}
                 CheckedElement::Content(content) => {
                     let visible = content.visible.clone().map(Arc::new);
                     for (cell, spec) in self.content(content, checked.grow.len()) {
@@ -2338,6 +2441,9 @@ fn class_of_owner(classes: &[(Owner, ClassId)], owner: Owner) -> Option<ClassId>
     let found = classes.iter().find(|(o, _)| *o == owner);
     found.map(|&(_, class)| class)
 }
+
+/// What the layout of a form depends on (see `FormView::layout_key`).
+type LayoutKey = (Option<ObjectId>, u64, u64, u64);
 
 /// Where an object of a form is, in its working copy: in the document, or in the draft of a
 /// content field.
@@ -2570,7 +2676,7 @@ impl<'a> FormRef<'a> {
         if self.object.is_none() {
             return found;
         }
-        for &(ref path, object) in &self.view.contained {
+        for &(ref path, object, _) in &self.view.contained {
             found.extend(self.problems_in(path, object, None));
         }
         for (path, lines) in self.view.lines.iter().chain(&self.view.hidden_lines) {
@@ -2581,6 +2687,16 @@ impl<'a> FormRef<'a> {
                 for inner in row.detail_rows() {
                     found.extend(self.problems_in(path, inner.object, holder));
                 }
+            }
+        }
+        // The other objects of the trees: the nodes that are not selected, and what they hold.
+        if !self.view.tree_lines.is_empty() {
+            let known: HashSet<(RefId, ContentId)> =
+                (found.iter()).map(|r| (r.path.root(), r.object)).collect();
+            for lines in &self.view.tree_lines {
+                let others = (lines.faulty.iter())
+                    .filter(|&&object| !known.contains(&(lines.path.root(), object)));
+                found.extend(others.filter_map(|&obj| self.problems_in(&lines.path, obj, None)));
             }
         }
         found

@@ -11,7 +11,7 @@
 //! draft, which has a store of its own. An identifier of the document received while the draft
 //! exists is translated by the draft ([`FormView::translate`]).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use ortelia_config::{
@@ -23,11 +23,12 @@ use ortelia_model::document::{Change, Document, OwnedValue, Target};
 use ortelia_model::draft::Draft;
 use ortelia_model::metamodel::{AttrId, ClassId, Model, RefId};
 use ortelia_model::store::{LinkRef, ObjectId, Store};
-use ortelia_model::validation::{Edits, Feature, validate_in_draft};
+use ortelia_model::validation::{Edits, Feature, Severity, validate_in_draft};
 
 use super::creation::Created;
 use super::layout::{Around, Placer};
 use super::table::ColumnsContent;
+use super::tree::{TreeFill, TreeHead};
 use super::{
     Builder, CalendarState, FormCell, FormGrid, FormIntent, FormRef, FormView, Place, deduced_form,
     form_of, spec,
@@ -79,6 +80,11 @@ impl ContentPath {
 
     pub(super) fn references(&self) -> &[RefId] {
         &self.0
+    }
+
+    /// `true` if it leads to a content of an object of the content `other`.
+    pub(super) fn is_under(&self, other: &ContentPath) -> bool {
+        self.0.len() > other.0.len() && self.0.starts_with(&other.0)
     }
 
     /// The references from `top` to `obj`, both of `store`; `None` if `top` does not contain it.
@@ -173,6 +179,8 @@ enum Display {
     Table(TableHead),
     /// Its only object in the form of its class (widget `ContentForm`), under this label.
     Form(String),
+    /// In a tree, over the form of the node selected (widget `ContentTree`).
+    Tree(TreeHead),
 }
 
 /// What a table has above its rows.
@@ -209,6 +217,7 @@ impl ContentCell {
             Display::Rows => None,
             Display::Table(head) => Some(&head.label),
             Display::Form(label) => Some(label),
+            Display::Tree(head) => Some(&head.label),
         }
     }
 
@@ -228,6 +237,19 @@ impl ContentCell {
     /// `true` for a content whose object is shown in its form (see [`FormRef::content_form`]).
     pub fn is_form(&self) -> bool {
         matches!(self.display, Display::Form(_))
+    }
+
+    /// `true` for a content shown in a tree (see [`FormRef::content_tree`]).
+    pub fn is_tree(&self) -> bool {
+        self.tree_head().is_some()
+    }
+
+    /// What the tree has above its nodes; `None` for a content that is not in a tree.
+    pub(super) fn tree_head(&self) -> Option<&TreeHead> {
+        match &self.display {
+            Display::Tree(head) => Some(head),
+            _ => None,
+        }
     }
 
     /// `true` for a table whose rows begin with the icon of their object: it has a column for
@@ -486,7 +508,7 @@ impl<'a> FormRef<'a> {
             _ => None,
         };
         let form = object.zip(class).map(|(object, class)| FormRef {
-            form: self.view.object_grid(class),
+            form: self.view.object_grid(class, false),
             layout: None,
             ..self.owned(Owner::Row {
                 field,
@@ -511,23 +533,53 @@ pub(super) fn content_references(grid: &FormGrid, refs: &mut Vec<RefId>) {
     }
 }
 
+/// The class of an object shown in its form, and whether it is a node of a tree: the form of a node
+/// has not the contents that the tree shows.
+pub(super) type GridKey = (ClassId, bool);
+
+/// The concrete classes of the nodes of a tree of the reference `reference`, in the order of the
+/// model; `children`: the references that a node shows, by the index of its class.
+pub(super) fn node_classes(
+    model: &Model,
+    children: &[Vec<RefId>],
+    reference: RefId,
+) -> Vec<ClassId> {
+    let target = |reference: RefId| model.reference(reference).target();
+    let reached = crate::tree::reachable_classes(model, [target(reference)], |class| {
+        let shown = children[class.index()].iter();
+        shown.map(|&r| (target(r), true)).collect()
+    });
+    (model.classes().iter().map(|class| class.id()))
+        .filter(|class| reached.contains(class))
+        .collect()
+}
+
 /// The forms of the classes whose objects a content of `grids` shows in their form, those that
-/// these forms show themselves included. Without form declared, that of a class is deduced from
-/// the model with its containments, as in a row: nothing else would show them.
+/// these forms show themselves included; `children`: see [`node_classes`]. Without form
+/// declared, that of a class is deduced from the model with its containments, as in a row:
+/// nothing else would show them.
 pub(super) fn object_grids(
     app: &CheckedApp,
     model: &Model,
     set: SetId,
     grids: &[&FormGrid],
+    children: &[Vec<RefId>],
     lookup: &mut LabelLookup<'_>,
-) -> Vec<(ClassId, FormGrid)> {
-    let mut classes: Vec<ClassId> = Vec::new();
-    let reached = |grid: &FormGrid, classes: &mut Vec<ClassId>| {
-        for content in contents_of(grid).filter(|content| content.is_form()) {
-            let target = model.reference(content.reference).target();
-            for class in model.concrete_classes_of(target) {
-                if !classes.contains(&class.id()) {
-                    classes.push(class.id());
+) -> Vec<(GridKey, FormGrid)> {
+    let mut classes: Vec<GridKey> = Vec::new();
+    let reached = |grid: &FormGrid, classes: &mut Vec<GridKey>| {
+        for content in contents_of(grid) {
+            let shown = if content.is_tree() {
+                node_classes(model, children, content.reference)
+            } else if content.is_form() {
+                let target = model.reference(content.reference).target();
+                model.concrete_classes_of(target).map(|c| c.id()).collect()
+            } else {
+                continue;
+            };
+            for key in shown.into_iter().map(|class| (class, content.is_tree())) {
+                if !classes.contains(&key) {
+                    classes.push(key);
                 }
             }
         }
@@ -536,11 +588,16 @@ pub(super) fn object_grids(
         reached(grid, &mut classes);
     }
     // A worklist: a class that contains itself is met once.
-    let mut built: Vec<(ClassId, FormGrid)> = Vec::new();
-    while let Some(&class) = classes.get(built.len()) {
-        let grid = form_of(app, model, set, class, true, lookup);
+    let mut built: Vec<(GridKey, FormGrid)> = Vec::new();
+    while let Some(&(class, node)) = classes.get(built.len()) {
+        let left_out = if node {
+            &children[class.index()][..]
+        } else {
+            &[]
+        };
+        let grid = form_of(app, model, set, class, true, left_out, lookup);
         reached(&grid, &mut classes);
-        built.push((class, grid));
+        built.push(((class, node), grid));
     }
     built
 }
@@ -553,6 +610,7 @@ pub(super) fn row_forms(
     model: &Model,
     set: SetId,
     grids: &[&FormGrid],
+    children: &[Vec<RefId>],
     created: Option<Created>,
     lookup: &mut LabelLookup<'_>,
 ) -> (Vec<(ClassId, RowForm)>, ClassChoices) {
@@ -561,6 +619,15 @@ pub(super) fn row_forms(
     let mut refs = Vec::new();
     for grid in grids {
         content_references(grid, &mut refs);
+    }
+    // The nodes of the trees, whose lists no form may show.
+    let trees = (grids.iter().flat_map(|grid| contents_of(grid))).filter(|cell| cell.is_tree());
+    for class in trees.flat_map(|tree| node_classes(model, children, tree.reference)) {
+        for &reference in &children[class.index()] {
+            if !refs.contains(&reference) {
+                refs.push(reference);
+            }
+        }
     }
     // The classes of the rows of the tables.
     let in_table: Vec<ClassId> = (grids.iter().flat_map(|grid| contents_of(grid)))
@@ -624,6 +691,7 @@ fn row_form_of(
         conventions: Conventions::of(lookup.lang()),
         lookup,
         tabs_count: 0,
+        left_out: &[],
     };
     let mut form = RowForm::default();
     builder.flatten(checked, &[], &mut form);
@@ -755,6 +823,16 @@ impl Builder<'_, '_> {
                 toolbar: toolbar.clone(),
             }),
             CheckedContentWidget::Form => Display::Form(label),
+            CheckedContentWidget::Tree { fill } => Display::Tree(TreeHead {
+                label,
+                fill: fill.as_ref().map(|fill| TreeFill {
+                    label: self.lookup.key(&fill.label),
+                    class: fill.class,
+                    attribute: fill.attribute,
+                    chooser: fill.chooser,
+                    source: self.app.chooser(fill.chooser).source.clone(),
+                }),
+            }),
             // Out of a table, a content in columns is shown in rows.
             CheckedContentWidget::Rows | CheckedContentWidget::Columns { .. } => {
                 return vec![
@@ -1006,6 +1084,7 @@ impl FormView {
         }
         // The table of a draft kept keeps its rows, even changed.
         self.reset_tables(|field| given_up.contains(&field));
+        self.reset_trees(|field| given_up.contains(&field));
         self.copy_changes += 1;
         self.content_reset = true;
     }
@@ -1047,11 +1126,7 @@ impl FormView {
             }
         };
         let draft = &mut self.drafts[index].1;
-        let obj = match object {
-            None => Some(draft.holder()),
-            Some(ContentId::Document(obj)) => draft.copy_of(obj),
-            Some(ContentId::Draft(obj)) => draft.contains(obj).then_some(obj),
-        };
+        let obj = in_draft(draft, object);
         let done = obj.is_some_and(|obj| op(draft, obj));
         match (done, existed) {
             (false, None) => {
@@ -1269,7 +1344,7 @@ impl FormView {
         object: Option<ObjectId>,
         contents: Vec<ContentShown>,
         validation: &ValidationState,
-    ) {
+    ) -> HashMap<(RefId, ObjectId), Severity> {
         self.texts_changed();
         self.columns = (contents.iter())
             .filter(|content| content.table && !content.hidden)
@@ -1282,20 +1357,13 @@ impl FormView {
         self.hidden_lines.clear();
         let Some(object) = object else {
             self.lines.clear();
-            self.draft_problems.clear();
-            return;
+            return HashMap::new();
         };
-        self.validate_drafts(store);
         // The objects of the drafts that have a problem, or that hold one that does.
-        let faulty: HashSet<(RefId, ObjectId)> = (self.draft_problems.keys())
-            .filter_map(|&(field, obj)| Some((field, self.draft(field)?.store(), obj)))
-            .flat_map(|(field, held, obj)| {
-                crate::tree::ancestors(held, obj).map(move |obj| (field, obj))
-            })
-            .collect();
+        let faulty = self.draft_marks();
         let is_faulty = |field: RefId, object: ContentId| match object {
             ContentId::Document(obj) => validation.mark(obj).is_some(),
-            ContentId::Draft(obj) => faulty.contains(&(field, obj)),
+            ContentId::Draft(obj) => faulty.contains_key(&(field, obj)),
         };
         let (mut shown, mut hidden) = (Vec::with_capacity(contents.len()), Vec::new());
         for content in contents {
@@ -1330,10 +1398,11 @@ impl FormView {
             }
         }
         (self.lines, self.hidden_lines) = (shown, hidden);
+        faulty
     }
 
     /// Validates the objects of the drafts.
-    fn validate_drafts(&mut self, document: &Store) {
+    pub(super) fn validate_drafts(&mut self, document: &Store) {
         self.draft_problems = self
             .drafts
             .iter()
@@ -1379,6 +1448,7 @@ impl FormView {
         store: &'a Store,
         path: &ContentPath,
     ) -> Option<Holder<'a>> {
+        let document = store;
         let (store, top, id): (_, _, fn(ObjectId) -> ContentId) = match self.draft(path.root()) {
             Some(draft) => (draft.store(), draft.holder(), ContentId::Draft),
             None => {
@@ -1387,7 +1457,9 @@ impl FormView {
             }
         };
         let step = |obj, &reference: &RefId| store.children(obj, reference).first().copied();
-        let above = &path.references()[..path.references().len() - 1];
+        // In the form of a node, from this node.
+        let (top, passed) = self.node_above(document, path).unwrap_or((top, 0));
+        let above = &path.references()[passed..path.references().len() - 1];
         let holder = above.iter().try_fold(top, step)?;
         Some((store, holder, id))
     }
@@ -1429,17 +1501,27 @@ impl FormView {
     /// `true` if the form the view shows for `holder` has a row of `obj` in one of its content
     /// fields shown.
     fn shows_in_line(&self, store: &Store, holder: ObjectId, obj: ObjectId) -> bool {
-        let Some(grid) = self.grid_for(store, holder) else {
-            return false;
-        };
-        // The cells shown for `holder` as the view would place them, without the working copy,
+        (self.grid_for(store, holder))
+            .is_some_and(|grid| self.grid_shows(store, grid, holder, holder, obj))
+    }
+
+    /// `true` if `grid`, the form of `held` in that of `holder`, has a row or a node of `obj`.
+    fn grid_shows(
+        &self,
+        store: &Store,
+        grid: &FormGrid,
+        holder: ObjectId,
+        held: ObjectId,
+        obj: ObjectId,
+    ) -> bool {
+        // The cells shown for `held` as the view would place them, without the working copy,
         // then their contents, those of every tab.
         let form = FormRef {
             object: None,
             ..self.read(store)
         };
         let around = Around {
-            place: Some(Place::Document(holder)),
+            place: Some(Place::Document(held)),
             ..Around::default()
         };
         let layout = Placer::new(form).place(grid, around.place, None);
@@ -1457,6 +1539,15 @@ impl FormView {
             }
             if cell.is_form() {
                 return store.children(parent, cell.reference).contains(&obj);
+            }
+            if cell.is_tree() {
+                // A node, or an object in the form of the nearest one.
+                let nodes = self.nodes_to(store, parent, cell.reference, obj);
+                return nodes.last().is_some_and(|&node| {
+                    let grid = self.object_grid(store.class_of(node), true);
+                    node == obj
+                        || grid.is_some_and(|grid| self.grid_shows(store, grid, holder, node, obj))
+                });
             }
             let mut walker = Walker {
                 store,
@@ -1477,6 +1568,15 @@ impl FormView {
 /// or itself, is held by `field` in `shown`.
 fn in_content(store: &Store, obj: ObjectId, shown: ObjectId, field: RefId) -> bool {
     ContentPath::of(store, shown, obj).is_some_and(|path| path.root() == field)
+}
+
+/// The object of `draft` that `object` names, the holder without name; `None` if it is not there.
+pub(super) fn in_draft(draft: &Draft, object: Option<ContentId>) -> Option<ObjectId> {
+    match object {
+        None => Some(draft.holder()),
+        Some(ContentId::Document(obj)) => draft.copy_of(obj),
+        Some(ContentId::Draft(obj)) => draft.contains(obj).then_some(obj),
+    }
 }
 
 /// The object that holds a content, in the store that has it now, document or draft, and how the

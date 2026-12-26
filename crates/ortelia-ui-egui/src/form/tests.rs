@@ -1006,3 +1006,4 @@ pub(crate) mod content;
 mod detail;
 mod row_icons;
 pub(crate) mod tabs;
+mod tree;

@@ -31,6 +31,10 @@ content-add = Ajouter
 content-remove = Retirer
 content-move-up = Monter
 content-move-down = Descendre
+content-enter = Entrer
+content-leave = Sortir
+# Sous un arbre du formulaire, sans élément sélectionné.
+content-select-node = Sélectionnez un élément pour voir ses réglages
 # Under a table of a form without row selected: what is shown there for a row.
 content-select-row = Sélectionnez une ligne pour voir : { $fields }
 chooser-choose = Choisir

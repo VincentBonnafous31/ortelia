@@ -69,7 +69,7 @@ fn main_window_is_shown() {
 fn design_of_a_built_in_model() {
     let temp = tempfile::tempdir().unwrap();
     let app = temp.path().join("app.json");
-    let text = r#"{ "formatVersion": "0.38", "id": "essai", "name": "Essai", "icons": {},
+    let text = r#"{ "formatVersion": "0.39", "id": "essai", "name": "Essai", "icons": {},
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {},
         "model": { "file": "ortelia:metamodel" } }"#;
     fs::write(&app, text).unwrap();
@@ -94,7 +94,7 @@ fn design_of_a_new_and_of_a_broken_application() {
     assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
 
     let app = folder.join("app.json");
-    let text = r#"{ "formatVersion": "0.38", "id": "essai", "name": "Essai", "icons": {},
+    let text = r#"{ "formatVersion": "0.39", "id": "essai", "name": "Essai", "icons": {},
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {},
         "model": { "file": "stock.model.json", "root": "Absente" } }"#;
     fs::write(&app, text).unwrap();

@@ -26,7 +26,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "c
 
 /// An application whose only presentation is the form of `class`, of elements `elements`.
 fn app(class: &str, elements: Value) -> Value {
-    json!({ "formatVersion": "0.38", "id": "a", "name": "A", "icons": {},
+    json!({ "formatVersion": "0.39", "id": "a", "name": "A", "icons": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "TextLabel", "key": "un", "texts": [ { "lang": "fr", "text": "Un" } ] } ] },
         "model": { "file": "m.model.json", "root": "Racine" },

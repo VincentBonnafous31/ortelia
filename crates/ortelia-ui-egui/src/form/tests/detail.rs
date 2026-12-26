@@ -50,7 +50,7 @@ pub(super) fn items_with(count: usize, edit: impl FnOnce(&mut Json)) -> Harness<
         json!({ "_type_": "ElementLabel", "element": element,
             "texts": [ { "lang": "fr", "text": text } ] })
     });
-    let mut app = json!({ "formatVersion": "0.38", "id": "t", "name": "T", "icons": {},
+    let mut app = json!({ "formatVersion": "0.39", "id": "t", "name": "T", "icons": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
@@ -85,17 +85,16 @@ pub(super) fn items_with(count: usize, edit: impl FnOnce(&mut Json)) -> Harness<
     wide_driver(state)
 }
 
-/// Scenario "Longue table avec un détail": the table stops at half of the view and scrolls alone;
-/// the detail of the row selected is in sight.
+/// Scenarios "Longue table avec un détail" and "Place laissée libre sous une table": the table
+/// fills the view and scrolls alone, and gives way to the detail of the row selected, both in
+/// sight.
 #[test]
 fn detail_of_a_long_table_in_sight() {
     let mut harness = items(100);
     let view = view(&harness, Role::Label);
     let table = form(&harness).get_by_role(Role::Table).rect();
-    assert!(
-        table.bottom() <= view.center().y + 12.0,
-        "{table:?} {view:?}"
-    );
+    let gap = view.bottom() - table.bottom();
+    assert!((0.0..60.0).contains(&gap), "{table:?} {view:?}");
     let invite = "Sélectionnez une ligne pour voir : parts";
     assert!(form(&harness).get_by_label(invite).rect().top() >= table.bottom());
     assert!(fields(&harness, "code").is_empty());
@@ -105,14 +104,47 @@ fn detail_of_a_long_table_in_sight() {
     let parts = fields(&harness, "code");
     let texts: Vec<&str> = parts.iter().map(|(text, _)| text.as_str()).collect();
     assert_eq!(texts, ["P000"]);
-    assert!(parts[0].1.top() >= table.bottom() && view.contains_rect(parts[0].1));
-    // The table did not move, and the form did not scroll.
-    assert_eq!(form(&harness).get_by_role(Role::Table).rect(), table);
+    let bottom = form(&harness).get_by_role(Role::Table).rect().bottom();
+    assert!(parts[0].1.top() >= bottom && view.contains_rect(parts[0].1));
+    // The form did not scroll.
+    let top = form(&harness).get_by_role(Role::Table).rect().top();
+    assert_eq!(top, table.top());
     assert!(form(&harness).query_by_label(invite).is_none());
 
     let second = fields(&harness, "name")[1].1;
     type_at(&mut harness, second, "");
     assert_eq!(fields(&harness, "code")[0].0, "P001");
+}
+
+/// Scenario "Place laissée libre sous une table": a click in the last row wholly in sight, which
+/// the detail then covers, starts the typing there, and the row stays in sight.
+#[test]
+fn last_row_in_sight_selected() {
+    let mut harness = items(100);
+    let table =
+        |harness: &Harness<'static, Recorder>| form(harness).get_by_role(Role::Table).rect();
+    let full = table(&harness);
+    let shown = fields(&harness, "name");
+    let whole = shown.iter().rfind(|(_, rect)| full.contains_rect(*rect));
+    let (name, rect) = whole.expect("a row").clone();
+    let left = egui::pos2(rect.left() + 10.0, rect.center().y);
+    harness.hover_at(left);
+    harness.run();
+    harness.drag_at(left);
+    // Two frames of 0.25 s: a longer press is no longer a click.
+    harness.run_steps(2);
+    assert_eq!(table(&harness), full, "held while the button is down");
+    harness.drop_at(left);
+    harness.run_steps(12);
+    harness.event(egui::Event::Text("x".to_owned()));
+    harness.run_steps(12);
+    let area = table(&harness);
+    assert!(area.bottom() < full.bottom(), "{area:?} {full:?}");
+    let shown = fields(&harness, "name");
+    let typed = shown.iter().find(|(text, _)| text.len() == 5);
+    let (text, rect) = typed.unwrap_or_else(|| panic!("{name} not typed in: {shown:?}"));
+    assert_eq!(text.replace('x', ""), name);
+    assert!(area.expand(1.0).contains_rect(*rect), "{area:?} {rect:?}");
 }
 
 /// A short table keeps the height of its rows, its detail right under it.

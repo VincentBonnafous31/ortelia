@@ -11,7 +11,7 @@ use tempfile::TempDir;
 use crate::chooser::tests::{apply_intent, click, model, row_at, rows, selected, store, toggle};
 use crate::chooser::{ChooserIntent, PathChoosers};
 use crate::content_tests::run;
-use crate::design_config_tests::{APPLICATION, PERSON, TABLE, show_presentation};
+use crate::design_config_tests::{APPLICATION, PERSON, TABLE, show_element, show_presentation};
 use crate::form::{
     ContentCell, ContentLine, FieldValue, FormCell, FormIntent, FormRef, LinkTarget, RowLine, Slot,
 };
@@ -432,8 +432,7 @@ fn owner_chosen_without_applying() {
 fn visible_condition() {
     let (_dir, mut state) = directory();
     let editor = design(&mut state);
-    unfold(editor, "Formulaire");
-    select(editor, "Champ : notes");
+    show_element(editor, PERSON, "Champ : notes");
     fill(editor, "visible", 0, "Compare");
     let at = At::Row("visible", "Compare", 0);
     open(editor, at, "Chemin");
@@ -704,7 +703,7 @@ fn items(set: &str, result: &str, data: &str) -> (TempDir, AppState) {
             format!(r#""presentations": "{set}","#),
         )
     };
-    let app = r#"{ "formatVersion": "0.38", "id": "m", "name": "M", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.39", "id": "m", "name": "M", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Box" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/items" } ],
