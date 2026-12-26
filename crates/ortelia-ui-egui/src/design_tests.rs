@@ -11,14 +11,23 @@ use ortelia_presentation::{
 
 use crate::OrteliaApp;
 use crate::saving_tests::modified;
-use crate::tests::{WINDOW, directory_copy, lock_app_tests, show};
+use crate::tests::{WINDOW, directory_copy, edited, lock_app_tests, show};
 
 /// The application of a copy of the directory, entered in design mode, in a harness of the
 /// whole egui application, which draws the window of design inside the main one.
 pub(crate) fn in_design(
     builder: egui_kittest::HarnessBuilder<OrteliaApp>,
 ) -> (tempfile::TempDir, Harness<'static, OrteliaApp>) {
+    in_design_with(builder, |_| {})
+}
+
+/// The same, the files of the copy changed by `edit` before.
+fn in_design_with(
+    builder: egui_kittest::HarnessBuilder<OrteliaApp>,
+    edit: impl FnOnce(&tempfile::TempDir),
+) -> (tempfile::TempDir, Harness<'static, OrteliaApp>) {
     let dir = directory_copy();
+    edit(&dir);
     let mut state = AppState::open(&dir.path().join("app.json"));
     state.dispatch(Intent::ToggleDesign);
     assert!(state.design().is_some(), "design mode");
@@ -381,6 +390,34 @@ pub(crate) fn show_labels(harness: &mut Harness<'static, OrteliaApp>) {
     harness.run();
 }
 
+/// The same, of the icons.
+pub(crate) fn show_icons(harness: &mut Harness<'static, OrteliaApp>) {
+    select_in_design(&mut harness.state_mut().state, "Icônes");
+    harness.run();
+}
+
+/// The table of the icons in the window of design of a copy of the directory that declares, after
+/// its own, the icons `ids` of the library, each in a colour of its own.
+pub(crate) fn icons_shown(
+    builder: egui_kittest::HarnessBuilder<OrteliaApp>,
+    ids: &[(&str, &str)],
+) -> (tempfile::TempDir, Harness<'static, OrteliaApp>) {
+    use ortelia_service::library::Background;
+    let (dir, mut harness) = in_design_with(builder, |dir| {
+        edited(dir, "app.json", |app| {
+            let icons = app["icons"]["items"].as_array_mut().expect("icons");
+            for (id, color) in ids {
+                let file = format!("icons/{id}.svg");
+                let svg = ortelia_service::test_apps::library_svg(id, color, Background::None);
+                std::fs::write(dir.path().join(&file), svg).expect("written");
+                icons.push(serde_json::json!({ "id": id, "file": file }));
+            }
+        });
+    });
+    show_icons(&mut harness);
+    (dir, harness)
+}
+
 /// Opens the dialog that creates a text, for the label of the action `ajouter-personne`.
 pub(crate) fn show_new_text(harness: &mut Harness<'static, OrteliaApp>) {
     select_in_design(&mut harness.state_mut().state, "Action : ajouter-personne");
@@ -413,28 +450,33 @@ pub(crate) fn show_default_icon(harness: &mut Harness<'static, OrteliaApp>) {
     harness.run();
 }
 
-/// Selects the row `index` of the table of the labels, without giving the focus to a cell.
-pub(crate) fn select_label(harness: &mut Harness<'static, OrteliaApp>, index: usize) {
+/// Selects the row `index` of the last table of the form, that of the labels or of the icons,
+/// without giving the focus to a cell.
+pub(crate) fn select_line(harness: &mut Harness<'static, OrteliaApp>, index: usize) {
     let state = &mut harness.state_mut().state;
     let intent = {
         let Some(ViewRef::Form(form)) = state.design().and_then(|d| d.view("proprietes")) else {
-            panic!("the form of the labels");
+            panic!("the form of the node");
         };
         let cells = &form.form().expect("a form").cells;
         let mut tables = cells.iter().filter_map(|cell| match cell {
             FormCell::Content(cell) => Some(cell),
             _ => None,
         });
-        let cell = tables.next_back().expect("the table of the labels");
+        let cell = tables.next_back().expect("a table");
         form.select_intent(cell, form.table_rows(cell)[index])
     };
     state.dispatch(Intent::Design(Box::new(intent)));
     harness.run();
 }
 
-/// The texts of the column `header` of the labels, from top to bottom.
-fn label_texts(harness: &Harness<'static, OrteliaApp>, header: &str) -> Vec<String> {
-    let table = design_window(harness).get_by_role_and_label(Role::Table, "Libellés");
+/// The texts of the column `header` of the table `table` of the form, from top to bottom.
+pub(crate) fn column_texts(
+    harness: &Harness<'static, OrteliaApp>,
+    table: &str,
+    header: &str,
+) -> Vec<String> {
+    let table = design_window(harness).get_by_role_and_label(Role::Table, table);
     let mut cells: Vec<(f32, String)> = table
         .query_all_by_role_and_label(Role::TextInput, header)
         .map(|node| (node.rect().top(), node.value().unwrap_or_default()))
@@ -461,17 +503,17 @@ fn labels_sorted_by_a_click() {
         let header = table.get_by_role_and_label(Role::ColumnHeader, header);
         header.value()
     };
-    let before = label_texts(&harness, "fr");
+    let before = column_texts(&harness, "Libellés", "fr");
     assert!(before.len() > 5 && !before.is_sorted(), "{before:?}");
     click(&mut harness, "Libellés", "fr");
-    let sorted = label_texts(&harness, "fr");
+    let sorted = column_texts(&harness, "Libellés", "fr");
     assert_eq!(sorted[0], "Ajouter une personne");
     assert_eq!(indicator(&harness, "Libellés", "fr").as_deref(), Some("⏶"));
     click(&mut harness, "Libellés", "fr");
-    assert_ne!(label_texts(&harness, "fr")[0], sorted[0]);
+    assert_ne!(column_texts(&harness, "Libellés", "fr")[0], sorted[0]);
     assert_eq!(indicator(&harness, "Libellés", "fr").as_deref(), Some("⏷"));
     click(&mut harness, "Libellés", "fr");
-    assert_eq!(label_texts(&harness, "fr"), before);
+    assert_eq!(column_texts(&harness, "Libellés", "fr"), before);
 
     click(&mut harness, "Langues", "Code");
     assert_eq!(indicator(&harness, "Langues", "Code"), None);
@@ -632,11 +674,7 @@ fn configuration_changed(
     harness: &mut Harness<'static, OrteliaApp>,
     change: impl FnOnce(&mut serde_json::Value),
 ) {
-    let path = dir.path().join("app.json");
-    let text = std::fs::read_to_string(&path).expect("read");
-    let mut json = serde_json::from_str(&text).expect("JSON");
-    change(&mut json);
-    std::fs::write(&path, json.to_string()).expect("write");
+    edited(dir, "app.json", change);
     let intent = {
         let design = harness.state().state.design().expect("design mode");
         let bar = design.menu_bar().expect("menu bar");
@@ -744,7 +782,7 @@ fn icon_changed() {
     let (former, other) = (texture(&harness, person), bytes(&harness, directory));
     assert_ne!(bytes(&harness, person), other);
     configuration_changed(&dir, &mut harness, |json| {
-        json["icons"][person]["file"] = "icons/annuaire.svg".into();
+        json["icons"]["items"][person]["file"] = "icons/annuaire.svg".into();
     });
     harness.run();
     assert_eq!(bytes(&harness, person), other);
@@ -926,20 +964,16 @@ fn window_of_a_new_application() {
 pub(crate) fn label_sync_open(
     builder: egui_kittest::HarnessBuilder<OrteliaApp>,
 ) -> (tempfile::TempDir, Harness<'static, OrteliaApp>) {
-    let dir = directory_copy();
-    let path = dir.path().join("app.json");
-    let text = std::fs::read_to_string(&path).expect("read");
-    let mut app: serde_json::Value = serde_json::from_str(&text).expect("JSON");
-    let labels = app["labels"]["items"].as_array_mut().expect("labels");
-    let texts = serde_json::json!([ { "lang": "fr", "text": "T" }, { "lang": "en", "text": "T" } ]);
-    labels.push(serde_json::json!(
-        { "_type_": "ElementLabel", "element": "Personne.age", "texts": texts }));
-    labels.push(serde_json::json!({ "_type_": "TextLabel", "key": "essai", "texts": texts }));
-    std::fs::write(&path, app.to_string()).expect("write");
-    let mut state = AppState::open(&path);
-    state.dispatch(Intent::ToggleDesign);
-    let mut harness = builder.build_eframe(|_cc| OrteliaApp::new(state));
-    harness.run();
+    use serde_json::json;
+    let (dir, mut harness) = in_design_with(builder, |dir| {
+        edited(dir, "app.json", |app| {
+            let labels = app["labels"]["items"].as_array_mut().expect("labels");
+            let texts = json!([ { "lang": "fr", "text": "T" }, { "lang": "en", "text": "T" } ]);
+            labels.push(json!(
+                { "_type_": "ElementLabel", "element": "Personne.age", "texts": texts }));
+            labels.push(json!({ "_type_": "TextLabel", "key": "essai", "texts": texts }));
+        });
+    });
     show_labels(&mut harness);
     design_window(&harness)
         .get_by_role_and_label(Role::Button, "Synchroniser…")
@@ -955,7 +989,7 @@ pub(crate) fn label_sync_open(
 fn image_changed_by_another_program() {
     let _lock = lock_app_tests();
     let (dir, mut harness) = in_design(Harness::builder().with_size([1200.0, 800.0]));
-    harness.run();
+    show_icons(&mut harness);
     // The names of the textures of the images of files, sorted.
     let textures = |harness: &Harness<'static, OrteliaApp>| {
         let manager = harness.ctx.tex_manager();
@@ -967,7 +1001,7 @@ fn image_changed_by_another_program() {
         names.sort();
         names
     };
-    // The icons `annuaire` and `personne` of the configuration, in the tree.
+    // The icons `annuaire` and `personne` of the configuration, in their table.
     let before = textures(&harness);
     assert_eq!(before.len(), 2, "{before:?}");
     let generation = harness.state().state.icons_generation();

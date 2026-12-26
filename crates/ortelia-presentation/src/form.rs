@@ -72,7 +72,8 @@ pub(crate) use creation::CreatorEntry;
 pub use creation::{CreationField, CreatorButton};
 pub(crate) use table::next_number;
 pub use table::{
-    AddButton, DetailContent, RevealedRow, TableButtons, TableCell, TableColumn, TableDetail,
+    AddButton, DetailContent, RevealedRow, RowIcons, TableButtons, TableCell, TableColumn,
+    TableDetail,
 };
 pub(crate) use typing::{TypingContext, TypingTexts};
 
@@ -109,8 +110,8 @@ pub struct FormView {
     calendar: Option<CalendarState>,
     /// `false`: the banner is removed (`"banner": false`).
     banner: bool,
-    /// The labels and the icons of the objects the banner and the lists of references show;
-    /// `None` if the view has neither.
+    /// The labels and the icons of the objects that the banner, the lists of references and the
+    /// tables with icons show; `None` if the view has none of them.
     names: Option<ObjectNames>,
     /// The cells shown of the form of the object shown, placed; `None` without form.
     layout: Option<FormLayout>,
@@ -403,10 +404,12 @@ pub enum FormIntent {
     },
     /// The choice or creation dialog of the field of `attr` gave a value: written as by `Set`,
     /// even in a field that cannot be typed in (`editable: false`), whose description cites a
-    /// chooser or a creator.
+    /// chooser or a creator. With the path of a file, `identifier` is that which its object
+    /// receives, having none yet (design D339).
     Chosen {
         attr: AttrId,
         value: OwnedValue,
+        identifier: Option<(AttrId, String)>,
     },
     /// The list of a non-containment reference gave a target, or `None`: its empty entry.
     Link {
@@ -885,9 +888,9 @@ impl FormView {
         }
     }
 
-    /// The concrete classes whose objects the view names: those it shows, if it has a banner,
-    /// and those the lists of its references can designate. Empty without banner nor list: the
-    /// directory prepares nothing more.
+    /// The concrete classes whose objects the view names, or shows by their icon: those it shows,
+    /// if it has a banner, those the lists of its references can designate, and those of its
+    /// tables with icons. Empty without any of them: the directory prepares nothing more.
     fn named_classes(&self, model: &Model) -> Vec<ClassId> {
         let mut targets = Vec::new();
         match &self.forms {
@@ -1151,7 +1154,10 @@ impl FormView {
             | FormIntent::OpenCalendar { attr } => Some(*attr),
             _ => None,
         };
-        let chosen = matches!(intent, FormIntent::Chosen { .. });
+        let (chosen, identifier) = match &intent {
+            FormIntent::Chosen { identifier, .. } => (true, identifier.clone()),
+            _ => (false, None),
+        };
         if let Some(attr) = target
             && self
                 .read(store)
@@ -1209,7 +1215,7 @@ impl FormView {
                 }
                 self.leave_cell(store);
             }
-            FormIntent::Set { attr, value } | FormIntent::Chosen { attr, value } => {
+            FormIntent::Set { attr, value } | FormIntent::Chosen { attr, value, .. } => {
                 self.commit(store);
                 // The commit may have copied the content of the row.
                 let owner = self.translate_owner(owner);
@@ -1221,6 +1227,9 @@ impl FormView {
                 let owner = self.translate_owner(owner);
                 if let Some(path) = path {
                     self.reset_operator(owner, attr, &path, store);
+                }
+                if let Some((attr, name)) = identifier {
+                    self.set_stored(owner, attr, OwnedValue::Str(name), store);
                 }
                 self.leave_cell(store);
                 if self
@@ -1980,6 +1989,9 @@ fn list_targets(grid: &FormGrid, model: &Model, targets: &mut Vec<ClassId>) {
         match cell {
             FormCell::Link(link) if link.list => {
                 targets.push(model.reference(link.reference).target());
+            }
+            FormCell::Content(content) if content.has_row_icons() => {
+                targets.push(model.reference(content.reference()).target());
             }
             FormCell::Group { grid, .. } => list_targets(grid, model, targets),
             _ => {}
@@ -3077,11 +3089,49 @@ impl<'a> FormRef<'a> {
         }
     }
 
-    /// The intent that writes the text `text`, answer of a choice dialog, in `field`.
+    /// The attribute that identifies the object of this form, if the object is of the class
+    /// `class` and has no identifier yet in the copy.
+    pub(crate) fn missing_identifier(&self, class: ClassId) -> Option<AttrId> {
+        let (store, obj) = self.target()?;
+        let model = store.model();
+        let own = store.class_of(obj);
+        let identifier = model.class(own).identifier()?;
+        let empty = matches!(self.copy_value(identifier), Value::Unset | Value::Str(""));
+        (empty && model.is_subclass_of(own, class)).then_some(identifier)
+    }
+
+    /// `true` if `name`, given as identifier to the object of this form, which has none in the
+    /// copy, would be taken: see [`Store::is_name_taken`] and [`Draft::is_name_taken`]. The name
+    /// that it has itself in the document is free.
+    pub(crate) fn is_name_taken(&self, name: &str) -> bool {
+        match (self.place(), self.object) {
+            (Some(Place::Document(obj)), _) => {
+                let Some((parent, _)) = self.store.container(obj) else {
+                    return false;
+                };
+                self.store.identifier_of(obj) != Some(name)
+                    && (self.store).is_name_taken(parent, self.store.class_of(obj), name)
+            }
+            (Some(Place::Draft(field, obj)), Some(parent)) => (self.view.draft(field))
+                .is_some_and(|draft| draft.is_name_taken(self.store, parent, obj, name)),
+            _ => false,
+        }
+    }
+
+    /// The intent that writes the text `text`, answer of a choice dialog, in `field`. The file of
+    /// an image also gives its identifier to an object without any.
     pub fn chosen_intent(&self, field: &FieldCell, text: String) -> Intent {
+        let identifier = match (&field.chooser, self.images) {
+            (Some(FieldChooser::Image(id)), Some(images)) => {
+                let chooser = images.context.app().image_chooser(*id);
+                image_chooser::identifier_given(*self, chooser, field.attr, &text)
+            }
+            _ => None,
+        };
         self.intent(FormIntent::Chosen {
             attr: field.attr,
             value: OwnedValue::Str(text),
+            identifier,
         })
     }
 

@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use ortelia_config::{CheckedImageChooser, ImageChooserId, ImageLibrary};
 use ortelia_model::draft::Draft;
 use ortelia_model::message::ToUserMessage as _;
+use ortelia_model::metamodel::AttrId;
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::value::Value;
 use ortelia_service::app::AppContext;
@@ -26,7 +27,7 @@ use ortelia_service::images::{ImageError, add_image, is_svg_name, list_images};
 
 use crate::chooser::{CurrentValue, Opener};
 use crate::fold::fold;
-use crate::form::next_number;
+use crate::form::{FormRef, next_number};
 use crate::images::{FileImage, ImageFiles};
 use crate::texts::{Catalog, Message, TextLanguage};
 use crate::{Intent, UiTexts, object_at_path};
@@ -537,19 +538,45 @@ pub(crate) fn declaration(
     let (holder, list) = chooser.list();
     let parent = object_at_path(store, holder).filter(|&obj| !store.is_full(obj, list))?;
     let identifier = store.model().class(chooser.class).identifier()?;
-    // The point separates the names of a qualified name: refused in an identifier.
-    let name = stem(file).replace('.', "-");
-    let name = (1..)
-        .map(|number| match number {
-            1 => name.clone(),
-            number => format!("{name}-{number}"),
-        })
-        .find(|name| !store.is_name_taken(parent, chooser.class, name))?;
+    let name = free_name(file, |name| {
+        store.is_name_taken(parent, chooser.class, name)
+    });
     let mut draft = Draft::empty(store, parent, list);
     let object = draft.create(draft.holder(), list, chooser.class)?;
     draft.set(object, identifier, Value::Str(&name)).ok()?;
     draft.set(object, chooser.file, Value::Str(file)).ok()?;
     Some((parent, draft))
+}
+
+/// The identifier that the file `file` gives to the object that designates it: its name, then
+/// followed by a number as long as it is taken.
+fn free_name(file: &str, is_taken: impl Fn(&str) -> bool) -> String {
+    // The point separates the names of a qualified name: refused in an identifier.
+    let stem = stem(file).replace('.', "-");
+    let mut name = stem.clone();
+    let mut number = 2;
+    while is_taken(&name) {
+        name = format!("{stem}-{number}");
+        number += 1;
+    }
+    name
+}
+
+/// The identifier that `file` gives to the object of `form`, with its attribute, when `attr`,
+/// which the dialog of `chooser` fills, is the attribute of the files and the object has no
+/// identifier yet: an icon added to its table is then declared by the choice of its image, as
+/// one chosen for a class is (design D339).
+pub(crate) fn identifier_given(
+    form: FormRef<'_>,
+    chooser: &CheckedImageChooser,
+    attr: AttrId,
+    file: &str,
+) -> Option<(AttrId, String)> {
+    if attr != chooser.file {
+        return None;
+    }
+    let identifier = form.missing_identifier(chooser.class)?;
+    Some((identifier, free_name(file, |name| form.is_name_taken(name))))
 }
 
 /// The dialog of images, as the interface reads it.

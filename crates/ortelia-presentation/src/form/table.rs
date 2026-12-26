@@ -14,7 +14,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{self, AtomicU64};
 
 use ortelia_config::SortOrder;
-use ortelia_model::document::{Document, OwnedValue, same_value};
+use ortelia_model::condition::Evaluator;
+use ortelia_model::document::{Document, OwnedValue, Target, same_value};
 use ortelia_model::metamodel::{AttrId, ClassId, RefId};
 use ortelia_model::store::{LinkRef, ObjectId, Store};
 use ortelia_model::validation::Feature;
@@ -23,15 +24,60 @@ use ortelia_model::value::Value;
 use super::content::{RowForm, RowPart, references_of, row_form};
 use super::{
     ContentCell, ContentId, ContentLine, FieldValue, FormCell, FormIntent, FormRef, FormView,
-    Owner, RowLine, RowProblems, designable,
+    Owner, Place, RowLine, RowProblems, designable,
 };
 use crate::Intent;
 use crate::fold::{FilterWords, fold, push_cell};
+use crate::images::Images;
 use crate::menu::MenuNode;
+use crate::object_icon::{ObjectIcon, ObjectIcons};
 use crate::shown::LINK_SEPARATOR;
 use crate::table::{absent_last, next_order, sort_arrow, value_order};
 use crate::texts::Message;
 use crate::validation::ValidationState;
+
+/// The icons of the rows of a table, each computed when it is asked: for the rows drawn only. One
+/// value serves a whole drawing: a condition that compares an object to its neighbours counts
+/// them once, not for each row.
+pub struct RowIcons<'a> {
+    form: FormRef<'a>,
+    field: RefId,
+    icons: &'a ObjectIcons,
+    /// The conditions read in the document.
+    document: Evaluator<'a>,
+    /// Those read in the copy of the content, once it is changed, and the images of its objects.
+    copy: Option<(Evaluator<'a>, Option<Images<'a>>)>,
+}
+
+impl RowIcons<'_> {
+    /// The icon of the object of `row`, from the values of the copy; `None` if its class gives it
+    /// none.
+    ///
+    /// A draft keeps the targets of its references by name: an icon that depends on one of them
+    /// stays that of the document until the copy is applied. While a text is typed, no file is
+    /// read: each beginning of a path would be looked for on the disk.
+    pub fn icon(&mut self, row: &RowLine) -> Option<ObjectIcon> {
+        let owner = Owner::Row {
+            field: self.field,
+            object: row.object,
+        };
+        let place = self.form.owned(owner).place()?;
+        let (store, obj) = self.form.at(place);
+        let in_document = match (place, row.key) {
+            (Place::Document(obj), _) => Some(obj),
+            (Place::Draft(..), ContentId::Document(original)) => Some(original)
+                .filter(|&original| self.form.store.class_of(original) == store.class_of(obj))
+                .filter(|_| self.icons.follows_links(store, obj)),
+            (Place::Draft(..), ContentId::Draft(_)) => None,
+        };
+        if let Some(obj) = in_document {
+            let (store, images) = (self.form.store, self.form.images);
+            return (self.icons).icon_among(store, &mut self.document, obj, images);
+        }
+        let (evaluator, images) = self.copy.as_mut()?;
+        self.icons.icon_among(store, evaluator, obj, *images)
+    }
+}
 
 /// How a content is shown in columns: one per object that `by` can designate.
 #[derive(Debug)]
@@ -869,6 +915,30 @@ impl<'a> FormRef<'a> {
             Some(_) => self.view.shown_rows(cell.reference()),
             None => Vec::new(),
         }
+    }
+
+    /// The icons of the rows of `cell`, for the time of its drawing; `None` unless they begin with
+    /// them ([`ContentCell::has_row_icons`]).
+    pub fn row_icons(&self, cell: &ContentCell) -> Option<RowIcons<'a>> {
+        let icons = &self.view.names.as_ref()?.icons;
+        let (parent, reference) = (self.object?, cell.reference());
+        let copy = self.view.draft(reference).map(|draft| {
+            // No source holds an object of a draft: its paths start where those of the list do.
+            let target = Target::Reference { parent, reference };
+            let images = self.images.and_then(|images| images.from(target));
+            let images = match self.view.text_typed {
+                true => images.map(Images::already_read),
+                false => images,
+            };
+            (Evaluator::new(draft.store()), images)
+        });
+        cell.has_row_icons().then_some(RowIcons {
+            form: *self,
+            field: reference,
+            icons,
+            document: Evaluator::new(self.store),
+            copy,
+        })
     }
 
     /// The cell of `row` in `column`, one of the columns of `cell`; `None` if the class of the

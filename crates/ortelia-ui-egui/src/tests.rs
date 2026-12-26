@@ -774,6 +774,19 @@ pub(crate) fn directory_copy() -> tempfile::TempDir {
     )
 }
 
+/// Changes the JSON file `name` of `dir`.
+pub(crate) fn edited(
+    dir: &tempfile::TempDir,
+    name: &str,
+    edit: impl FnOnce(&mut serde_json::Value),
+) {
+    let path = dir.path().join(name);
+    let text = std::fs::read_to_string(&path).expect("read");
+    let mut json = serde_json::from_str(&text).expect("JSON");
+    edit(&mut json);
+    std::fs::write(&path, json.to_string()).expect("written");
+}
+
 /// The width of the column of header `header` of the table of the annuaire, and the indicator
 /// of its sort.
 fn column_state(state: &AppState, header: &str) -> (f32, Option<String>) {
@@ -1024,7 +1037,7 @@ fn empty_window() {
     let _lock = lock_app_tests();
     let dir = tempfile::tempdir().expect("temporary folder");
     let path = dir.path().join("app.json");
-    let app = r#"{ "formatVersion": "0.36", "id": "essai", "name": "Essai",
+    let app = r#"{ "formatVersion": "0.37", "id": "essai", "name": "Essai", "icons": {},
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {} }"#;
     std::fs::write(&path, app).expect("write");
     let state = AppState::open(&path);

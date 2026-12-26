@@ -162,7 +162,8 @@ fn directory_as_data() {
     let table = widget(store, app, "personnes");
     assert_eq!(target(store, table, "send"), channel);
     let person = presentation(store, app, "Personne");
-    let icon = named(store, app, "icons", "id", "personne");
+    let icons = child(store, app, "icons");
+    let icon = named(store, icons, "items", "id", "personne");
     assert_eq!(target(store, child(store, person, "icon"), "default"), icon);
     let form = widget(store, app, "proprietes");
     let reference = |obj: ObjectId, name: &str| {

@@ -8,6 +8,8 @@
 //! alone, under its headers. A cell always holds its widget, without frame at rest: a click in a
 //! text starts the typing where the click is. What the row selected holds besides its cells is
 //! drawn under the table, as a content in lines; the table then stops at half of the visible part.
+//! A table whose rows begin with the icon of their object has a column more for them, before the
+//! others: of a fixed width, without header.
 
 use egui::{
     Align, Button, Color32, Layout, Rect, Role, ScrollArea, Sense, TextStyle, TextWrapMode,
@@ -21,6 +23,7 @@ use ortelia_presentation::{
 
 use super::content::row_field_width;
 use super::{CellFocus, Drawer, buttons_extra, frame_problems, min_width, text_width};
+use crate::icon::{self, ICON_SIZE};
 use crate::menu::{self, Place};
 use crate::rows::{self, HEADER_HEIGHT, WIDTH_TOLERANCE, counter_changed};
 use crate::scope;
@@ -29,6 +32,8 @@ use crate::scope;
 pub(super) const TABLE_MIN: f32 = 240.0;
 /// The room around the widget of a cell, for the frame of its problems.
 const CELL_MARGIN: f32 = 2.0;
+/// The width of the column of the icons of the rows.
+const ICON_COLUMN: f32 = ICON_SIZE + 2.0 * CELL_MARGIN;
 /// The smallest height of a table that scrolls, in rows: in a very low view, the form scrolls.
 const MIN_ROWS: f32 = 10.0;
 /// The same for a table that has a detail under it.
@@ -120,8 +125,9 @@ impl Drawer<'_> {
         };
         let room = share * self.page.height - (ui.cursor().top() - self.page.top);
         let room = room.max(head + least * pitch).floor();
+        let drawn = widths.iter().map(|width| width + spacing.x).sum::<f32>();
         let size = egui::vec2(
-            (widths.iter().map(|width| width + spacing.x).sum::<f32>()).min(ui.available_width()),
+            (table.icon_room(ui) + drawn).min(ui.available_width()),
             // The room of a row in an empty table: it does not pass for a line.
             (head + rows.len().max(1) as f32 * pitch).min(room),
         );
@@ -179,6 +185,10 @@ impl Drawer<'_> {
                 if let Some((row, _)) = revealed {
                     builder = builder.scroll_to_row(row, None);
                 }
+                let icons = cell.has_row_icons();
+                if icons {
+                    builder = builder.column(Column::exact(ICON_COLUMN).resizable(false));
+                }
                 for &width in &widths {
                     let column = Column::initial(width)
                         .range(MIN_COLUMN_WIDTH as f32..=MAX_COLUMN_WIDTH as f32)
@@ -190,20 +200,34 @@ impl Drawer<'_> {
                 }
                 builder
                     .header(HEADER_HEIGHT, |mut header| {
+                        if icons {
+                            header.col(|_| {});
+                        }
                         for index in 0..columns.len() {
                             header.col(|ui| self.draw_table_header(ui, table, index));
                         }
                     })
                     .body(|mut body| {
-                        let resized = body.widths().to_vec();
+                        let resized = body.widths()[usize::from(icons)..].to_vec();
                         let ui = body.ui_mut();
                         keep_resized(ui.ctx(), id, &widths, &resized);
                         let (painter, visuals) = (ui.painter().clone(), ui.visuals().clone());
+                        let mut row_icons = form.row_icons(cell);
                         body.rows(row_height, rows.len(), |mut row| {
                             let line = rows[row.index()];
                             // Before the cells: the highlighting applies to those added after it.
                             row.set_selected(state.selected == Some(row.index()));
                             let mut chosen = false;
+                            if icons {
+                                row.col(|ui| {
+                                    chosen |= pressed_in(ui);
+                                    let object_icon = row_icons.as_mut().and_then(|i| i.icon(line));
+                                    if let Some(object_icon) = object_icon {
+                                        ui.add_space(CELL_MARGIN);
+                                        icon::draw(ui, &object_icon, None);
+                                    }
+                                });
+                            }
                             for place in 0..columns.len() {
                                 row.col(|ui| {
                                     chosen |=
@@ -379,13 +403,8 @@ impl Drawer<'_> {
         place: usize,
     ) -> bool {
         let rect = ui.max_rect();
-        let (pressed, pointer) = ui.input(|i| {
-            (
-                i.pointer.primary_pressed(),
-                i.pointer.any_down() || i.pointer.any_click(),
-            )
-        });
-        let pressed = pressed && ui.rect_contains_pointer(rect);
+        let pressed = pressed_in(ui);
+        let pointer = ui.input(|i| i.pointer.any_down() || i.pointer.any_click());
         let column = &table.columns[place];
         // Empty if the class of the row has not this field, or if it is hidden.
         let Some(shown) = self.form.table_cell(table.cell, row, column) else {
@@ -431,7 +450,21 @@ impl Drawer<'_> {
     }
 }
 
+/// `true` if the user presses the button of the mouse in the cell of `ui`: the row is chosen.
+fn pressed_in(ui: &egui::Ui) -> bool {
+    ui.input(|i| i.pointer.primary_pressed()) && ui.rect_contains_pointer(ui.max_rect())
+}
+
 impl Table<'_> {
+    /// The room that the column of the icons takes, with the space after it; 0 without it.
+    fn icon_room(self, ui: &egui::Ui) -> f32 {
+        if self.cell.has_row_icons() {
+            ICON_COLUMN + ui.spacing().item_spacing.x
+        } else {
+            0.0
+        }
+    }
+
     fn header_id(self, column: usize) -> egui::Id {
         self.id.with(("header", column))
     }
@@ -443,7 +476,7 @@ impl Table<'_> {
             id, form, columns, ..
         } = self;
         let spacing = ui.spacing();
-        let gaps = columns.len() as f32 * spacing.item_spacing.x;
+        let gaps = columns.len() as f32 * spacing.item_spacing.x + self.icon_room(ui);
         let available = ui.available_width() - gaps - spacing.scroll.allocated_width();
         let labels: Vec<&str> = columns.iter().map(|column| column.label.as_str()).collect();
         let scale = ui.ctx().pixels_per_point().to_bits();

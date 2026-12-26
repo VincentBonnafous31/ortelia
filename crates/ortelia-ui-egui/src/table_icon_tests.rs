@@ -37,7 +37,7 @@ fn equal(path: &str, value: &str) -> Json {
 /// and an icon instead of the check box; `hide_situation`: the situation is hidden too.
 pub(crate) fn table_with_icons(hide_situation: bool) -> AppState {
     let mut app: Json = serde_json::from_str(&example("annuaire/app.json")).expect("app.json");
-    let icons = app["icons"].as_array_mut().expect("icons");
+    let icons = app["icons"]["items"].as_array_mut().expect("icons");
     for (id, _) in ICONS {
         icons.push(json!({ "id": id, "file": format!("icons/{id}.svg") }));
     }

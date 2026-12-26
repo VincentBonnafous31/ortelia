@@ -608,7 +608,7 @@ fn is_enabled(harness: &Harness<'_, Recorder>, label: &str) -> bool {
 }
 
 /// The value of the text field of the form that has the focus, with its rectangle.
-fn focused_field(harness: &Harness<'_, Recorder>) -> Option<(String, egui::Rect)> {
+pub(super) fn focused_field(harness: &Harness<'_, Recorder>) -> Option<(String, egui::Rect)> {
     (form(harness).query_all_by_role(Role::TextInput))
         .find(|node| node.is_focused())
         .map(|node| (node.value().unwrap_or_default(), node.rect()))
@@ -838,7 +838,10 @@ fn column_resized() {
 }
 
 /// The header `label` of the table of the form, then its cells from top to bottom.
-fn column(harness: &Harness<'_, Recorder>, label: &str) -> (egui::Rect, Vec<egui::Rect>) {
+pub(super) fn column(
+    harness: &Harness<'_, Recorder>,
+    label: &str,
+) -> (egui::Rect, Vec<egui::Rect>) {
     let header = form(harness).get_by_role_and_label(Role::ColumnHeader, label);
     let cells = fields(harness, label);
     (

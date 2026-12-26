@@ -14,6 +14,7 @@ use crate::config_paths_tests::{
 use crate::content_tests::revision;
 use crate::creator_tests::create_text;
 use crate::form::FormIntent;
+use crate::icon_editor_tests::remove_icon;
 use crate::label_editor_tests::{
     edit_json, editor_with, row_of, to_translate, type_code, type_label,
 };
@@ -568,8 +569,7 @@ fn unused_text_with_a_configuration_in_error() {
     let (_dir, mut state) = editor_with(|app| {
         items(app).push(json!({ "_type_": "TextLabel", "key": "essai", "texts": [] }));
     });
-    ask_deletion(&mut state, "Icône : personne");
-    confirm(&mut state, LinkFate::Keep);
+    remove_icon(&mut state, "personne");
     state.dispatch(Intent::SyncLabels);
     let found = groups(&state);
     assert_eq!(found.last().expect("a group").2, ["essai"]);

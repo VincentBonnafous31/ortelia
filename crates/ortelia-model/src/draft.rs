@@ -245,6 +245,33 @@ impl Draft {
             .filter(|&copy| self.store.is_alive(copy))
     }
 
+    /// `true` if `name`, given as identifier to `obj`, an object of the draft without any, would be
+    /// taken (see [`Store::is_name_taken`]) by another object of the draft or, for an object of
+    /// its list, by one of `document`, where `parent` holds the content copied. The name that
+    /// `obj` has itself in the document, emptied in the draft, is free.
+    pub fn is_name_taken(
+        &self,
+        document: &Store,
+        parent: ObjectId,
+        obj: ObjectId,
+        name: &str,
+    ) -> bool {
+        let Some((container, _)) = self.store.container(obj) else {
+            return false;
+        };
+        let class = self.store.class_of(obj);
+        if self.store.is_name_taken(container, class, name) {
+            return true;
+        }
+        // Inside an object not applied yet, the document knows no name.
+        if container != self.holder {
+            return false;
+        }
+        let original = (self.copies.iter()).find(|&(_, &copy)| copy == obj);
+        let own = original.and_then(|(&original, _)| document.identifier_of(original));
+        own != Some(name) && document.is_name_taken(parent, class, name)
+    }
+
     /// The objects of the document that were copied and are no longer in the draft.
     pub fn removed(&self) -> impl Iterator<Item = ObjectId> + '_ {
         (self.copies.iter())

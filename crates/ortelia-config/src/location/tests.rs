@@ -41,12 +41,12 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.36", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.37", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
               "texts": [ { "lang": "fr", "text": "P" } ] } ] },
-        "icons": [ { "id": "i", "file": "i.svg" } ],
+        "icons": { "items": [ { "id": "i", "file": "i.svg" } ] },
         "model": { "file": "m.model.json", "root": "Racine" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "target": "/annuaire" } ],
         "channels": [ { "id": "c" } ],
@@ -317,7 +317,7 @@ fn cases() -> Vec<Case> {
                   "path": "nom", "among": [ { "reference": "personnes" }, { "reference": "x" } ] } } ]))],
          &["presentations[1].icon.rules[0].when.among[1].reference config-condition"]),
         // The icons.
-        (vec![("/icons/-", json!({ "id": "i", "file": "j.svg" }))], &["icons[1].id config-duplicate-icon"]),
+        (vec![("/icons/items/-", json!({ "id": "i", "file": "j.svg" }))], &["icons.items[1].id config-duplicate-icon"]),
         (vec![("/presentations/1/icon/default", json!("x"))],
          &["presentations[1].icon.default config-unknown-icon"]),
         (vec![("/presentations/1/icon/decorations", json!([ { "icon": "x", "when": condition("nom") } ]))],
@@ -478,7 +478,7 @@ fn cases() -> Vec<Case> {
         (vec![("/channels/-", json!({ "id": "d" }))], &["channels[1].id config-unused-channel"]),
         (vec![("/window/content/children/0/widget/send", Value::Null)],
          &["channels[0].id config-channel-without-sender"]),
-        (vec![("/icons/-", json!({ "id": "j", "file": "j.svg" }))], &["icons[1].id config-unused-icon"]),
+        (vec![("/icons/items/-", json!({ "id": "j", "file": "j.svg" }))], &["icons.items[1].id config-unused-icon"]),
         // Without root, then without model: the declarations that need one.
         (vec![("/model/root", Value::Null)],
          &["sources[0] config-no-root", "choosers[0] config-no-root", "creators[0] config-no-root",

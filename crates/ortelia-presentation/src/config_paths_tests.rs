@@ -50,12 +50,8 @@ pub(crate) fn directory() -> (TempDir, AppState) {
 
 /// Changes one text of the model of the directory.
 pub(crate) fn model_edited(dir: &std::path::Path, from: &str, to: &str) {
-    file_edited(&dir.join("annuaire.model.json"), from, to);
-}
-
-/// Replaces `from` by `to` in the file `path`, once.
-pub(crate) fn file_edited(path: &std::path::Path, from: &str, to: &str) {
-    let text = fs::read_to_string(path).expect("read");
+    let path = dir.join("annuaire.model.json");
+    let text = fs::read_to_string(&path).expect("read");
     assert_eq!(text.matches(from).count(), 1, "{from}");
     fs::write(path, text.replace(from, to)).expect("write");
 }
@@ -713,7 +709,7 @@ fn items(set: &str, result: &str, data: &str) -> (TempDir, AppState) {
             format!(r#""presentations": "{set}","#),
         )
     };
-    let app = r#"{ "formatVersion": "0.36", "id": "m", "name": "M", "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.37", "id": "m", "name": "M", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Box" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/items" } ],

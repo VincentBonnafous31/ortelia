@@ -358,7 +358,7 @@ mod tests {
         assert_eq!(model["required"], serde_json::json!(["file"]));
         assert_eq!(
             app["required"],
-            serde_json::json!(["formatVersion", "id", "name", "labels", "window"])
+            serde_json::json!(["formatVersion", "id", "name", "labels", "icons", "window"])
         );
         let variants = |name: &str| definitions[name]["oneOf"].as_array().expect(name).clone();
         let [view, split] = &variants("Content")[..] else {
@@ -572,7 +572,7 @@ mod tests {
         let [.., table, columns] = &widgets.expect("oneOf")[..] else {
             panic!("two widgets of a content")
         };
-        assert_eq!(keys(table), ["_type_", "filter", "toolbar"]);
+        assert_eq!(keys(table), ["_type_", "filter", "objectIcon", "toolbar"]);
         assert_eq!(table["required"], serde_json::json!(["_type_"]));
         assert_eq!(keys(columns), ["_type_", "by", "value"]);
         assert_eq!(

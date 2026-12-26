@@ -61,8 +61,8 @@ pub use form::{
     AddButton, AddLine, Banner, CalendarDay, CalendarViewModel, CellProblems, ContentCell,
     ContentId, ContentLine, CreationField, CreatorButton, DetailContent, FieldCell, FieldKind,
     FieldValue, FormCell, FormGrid, FormIntent, FormLayout, FormProblemSet, FormProblems, FormRef,
-    LinkCell, LinkEntry, LinkTarget, Owner, Resolution, RevealedRow, RowField, RowForm, RowLine,
-    Slot, TableButtons, TableCell, TableColumn, TableDetail,
+    LinkCell, LinkEntry, LinkTarget, Owner, Resolution, RevealedRow, RowField, RowForm, RowIcons,
+    RowLine, Slot, TableButtons, TableCell, TableColumn, TableDetail,
 };
 pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};
@@ -846,10 +846,7 @@ impl OpenedApp {
 
     /// The images of its objects.
     fn images(&self) -> Images<'_> {
-        Images {
-            files: &self.images,
-            context: &self.context,
-        }
+        Images::new(&self.images, &self.context)
     }
 
     /// `true` if a form has changes to apply.
@@ -2595,6 +2592,8 @@ mod empty_tests;
 mod error_message_tests;
 #[cfg(test)]
 mod feature_tests;
+#[cfg(test)]
+mod icon_editor_tests;
 #[cfg(test)]
 mod image_chooser_tests;
 #[cfg(test)]

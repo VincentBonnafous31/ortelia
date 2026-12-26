@@ -10,6 +10,7 @@ use super::*;
 use crate::content_tests::{content_cell, rows, type_in_row};
 use crate::design_config_tests::{APPLICATION, PERSON, editor};
 use crate::form::{FormCell, FormIntent};
+use crate::icon_editor_tests::remove_icon;
 use crate::label_editor_tests::{add_label, label_columns, label_rows, type_label};
 use crate::links_tests::confirm;
 use crate::model_editor_tests::{
@@ -259,8 +260,7 @@ fn value_out_of_the_format() {
     apply(&mut state);
     assert_eq!(summary(&state), [error("Application", "")]);
     // Still said with an error that does not explain it: an icon deleted.
-    ask_deletion(&mut state, "Icône : personne");
-    confirm(&mut state, LinkFate::Keep);
+    remove_icon(&mut state, "personne");
     let unresolved = |p: &Problem| matches!(p.kind, ProblemKind::Unresolved { .. });
     assert!(problems(&state).iter().any(unresolved));
     let found = summary(&state);

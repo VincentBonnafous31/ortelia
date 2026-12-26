@@ -33,7 +33,7 @@ fn directory_with_columns(columns: &[(&str, Json)]) -> TempDir {
 }
 
 fn set_columns(app: &mut Json, columns: &[(&str, Json)]) {
-    app["icons"] = (ICONS.iter())
+    app["icons"]["items"] = (ICONS.iter())
         .map(|&id| json!({ "id": id, "file": "icons/personne.svg" }))
         .collect();
     let all = presentation_of(app, "Personne")["table"]["columns"]

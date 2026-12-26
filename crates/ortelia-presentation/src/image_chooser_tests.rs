@@ -2,7 +2,7 @@
 //! `ui-texts`), with the chooser of icons of the application of design, in the window of design
 //! of a copy of the directory.
 
-mod library;
+pub(crate) mod library;
 
 use std::fs;
 use std::io;
@@ -12,17 +12,16 @@ use serde_json::{Value as Json, json};
 use tempfile::TempDir;
 
 use ortelia_config::{CitedChooser, SetId};
-use ortelia_model::validation::{Feature, Severity};
-
-use crate::chooser::tests::store;
+use ortelia_model::validation::Feature;
 
 use crate::config_paths_tests::{
-    At, add, apply, button, design, directory_with, field, file_edited, follow, no_problem, text,
-    texts,
+    At, add, apply, button, design, directory_with, field, follow, no_problem, text, texts,
 };
 use crate::content_tests::revision;
 use crate::design_config_tests::{PERSON, editor, select_under};
 use crate::form::{FormCell, FormIntent};
+use crate::icon_editor_tests::{ICONS, only_unused};
+use crate::label_editor_tests::edit_json;
 use crate::model_editor_tests::{FORM, create_in, form_intent, problems, select};
 use crate::test_support::{
     declared, directory_edited, file_names, form, open_dir, presentation_of, svg, widget_of,
@@ -34,7 +33,8 @@ use crate::{
 
 const SECTION: &str = "Icône d'objet";
 const DEFAULT: &str = "Icône par défaut";
-const PERSON_ICON: &str = "Icône : personne";
+/// The row of the icon `personne`, in the table of the icons.
+const PERSON_ICON: At<'static> = At::Row("items", "Icon", 1);
 const FILE: &str = "Fichier";
 
 // --- Helpers ---
@@ -78,6 +78,14 @@ pub(crate) fn images(dir: &Path, folder: &str, files: &[&str]) {
     }
 }
 
+/// Declares an icon `station`, first, whose file is not in the folder of the icons.
+fn declare_station(dir: &Path) {
+    edit_json(&dir.join("app.json"), |app| {
+        let icons = app["icons"]["items"].as_array_mut().expect("icons");
+        icons.insert(0, json!({ "id": "station", "file": "autres/station.svg" }));
+    });
+}
+
 /// `true` if the button `…` of the field `label` is active.
 fn enabled(state: &mut AppState, at: At<'_>, label: &str) -> bool {
     button(design(state), at, label).is_some()
@@ -96,7 +104,7 @@ fn is_open(state: &AppState) -> bool {
 }
 
 /// An intent of the dialog.
-fn act(state: &mut AppState, intent: Act) {
+pub(crate) fn act(state: &mut AppState, intent: Act) {
     let intent = Intent::ImageChooser(intent);
     state.dispatch(Intent::Design(Box::new(intent)));
 }
@@ -174,19 +182,8 @@ fn modified(state: &AppState) -> bool {
     form(state.design().expect("design mode"), FORM).modified()
 }
 
-/// The icon `personne`, no longer cited, is the only thing reported: by a warning.
-fn only_personne_unused(state: &mut AppState) {
-    let found = problems(design(state));
-    let [problem] = found.as_slice() else {
-        panic!("{found:?}")
-    };
-    assert_eq!(problem.severity, Severity::Warning);
-    let store = store(design(state));
-    assert_eq!(store.identifier_of(problem.object), Some("personne"));
-}
-
 /// The identifiers and the files of the icons of the configuration edited.
-fn icons(state: &mut AppState) -> Vec<(String, String)> {
+pub(crate) fn icons(state: &mut AppState) -> Vec<(String, String)> {
     let names = texts(design(state), "Icon", "id");
     let files = texts(design(state), "Icon", "file");
     names.into_iter().zip(files).collect()
@@ -307,13 +304,7 @@ fn cells_of_the_folder_and_of_the_icons() {
         images(dir, "icons/vieux", &["ancien.svg"]);
         images(dir, "autres", &["station.svg"]);
         fs::write(dir.join("icons/notes.txt"), "x").expect("written");
-        let app = dir.join("app.json");
-        file_edited(
-            &app,
-            "\"icons\": [",
-            "\"icons\": [
-            { \"id\": \"station\", \"file\": \"autres/station.svg\" },",
-        );
+        declare_station(dir);
     });
     open(&mut state, At::Shown, DEFAULT);
     let expected = ["annuaire", "Éolienne", "essai", "personne", "station"];
@@ -354,16 +345,15 @@ fn unreadable_image() {
 /// has the section icon `person`.
 fn without_icons(dir: &Path, person: Option<Json>) {
     fs::rename(dir.join("icons"), dir.join("autres")).expect("renamed");
-    let path = dir.join("app.json");
-    let mut app: Json = serde_json::from_slice(&fs::read(&path).expect("read")).expect("JSON");
-    app.as_object_mut().expect("object").remove("icons");
-    for presentation in app["presentations"].as_array_mut().expect("presentations") {
-        presentation.as_object_mut().expect("object").remove("icon");
-    }
-    if let Some(section) = person {
-        presentation_of(&mut app, "Personne")["icon"] = section;
-    }
-    fs::write(path, app.to_string()).expect("written");
+    edit_json(&dir.join("app.json"), |app| {
+        app["icons"] = json!({});
+        for presentation in app["presentations"].as_array_mut().expect("presentations") {
+            presentation.as_object_mut().expect("object").remove("icon");
+        }
+        if let Some(section) = person {
+            presentation_of(app, "Personne")["icon"] = section;
+        }
+    });
 }
 
 /// Scenarios « Application neuve », « Dossier créé » and « Dossier vide » (`ui-texts`).
@@ -420,7 +410,7 @@ fn declared_icon_chosen() {
     assert_eq!(revision(design(&mut state)), before);
     assert_eq!(chosen(&mut state), "Icône : annuaire");
     apply(design(&mut state));
-    only_personne_unused(&mut state);
+    only_unused(design(&mut state), "personne");
     // The first person, in the main window.
     follow(&mut state);
     let icon = tree(&state).icon(2).and_then(|icon| icon.icon);
@@ -470,7 +460,7 @@ fn file_declared_by_its_choice() {
     choose(&mut state, "essai");
     assert_eq!(icons(&mut state).len(), 3);
     apply(design(&mut state));
-    only_personne_unused(&mut state);
+    only_unused(design(&mut state), "personne");
     assert_eq!(state.icons().len(), 3, "the main window follows");
 }
 
@@ -480,12 +470,7 @@ fn identifier_of_a_file() {
     let (_dir, mut state) = section_with(|dir| {
         images(dir, "icons", &["station.svg", "pompe.v2.svg"]);
         images(dir, "autres", &["station.svg"]);
-        file_edited(
-            &dir.join("app.json"),
-            "\"icons\": [",
-            "\"icons\": [
-            { \"id\": \"station\", \"file\": \"autres/station.svg\" },",
-        );
+        declare_station(dir);
     });
     open(&mut state, At::Shown, DEFAULT);
     assert_eq!(
@@ -506,14 +491,17 @@ fn identifier_of_a_file() {
 #[test]
 fn path_chosen_for_a_text() {
     let (_dir, mut state) = section(&["essai.svg"]);
-    select(design(&mut state), PERSON_ICON);
-    open(&mut state, At::Shown, FILE);
+    select(design(&mut state), ICONS);
+    open(&mut state, PERSON_ICON, FILE);
     assert_eq!(selected(&state), ["personne"]);
     choose(&mut state, "essai");
-    assert_eq!(text(design(&mut state), At::Shown, FILE), "icons/essai.svg");
+    assert_eq!(
+        text(design(&mut state), PERSON_ICON, FILE),
+        "icons/essai.svg"
+    );
     assert!(modified(&state));
     assert_eq!(icons(&mut state).len(), 2);
-    open(&mut state, At::Shown, FILE);
+    open(&mut state, PERSON_ICON, FILE);
     assert_eq!(selected(&state), ["essai"], "the value of the copy");
 }
 

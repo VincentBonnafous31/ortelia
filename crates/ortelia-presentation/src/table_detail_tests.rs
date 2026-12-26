@@ -26,7 +26,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "c
 /// tree shows the root, the items and their parts; the root is selected. `part`: the first part
 /// of the second item.
 fn application(part: Json) -> (TempDir, AppState) {
-    let app = json!({ "formatVersion": "0.36", "id": "t", "name": "T",
+    let app = json!({ "formatVersion": "0.37", "id": "t", "name": "T", "icons": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "ElementLabel", "element": "Item.parts",
               "texts": [ { "lang": "fr", "text": "Pièces" } ] },
@@ -138,7 +138,8 @@ fn add_part(state: &mut AppState) {
     run(state, intent);
 }
 
-fn type_name(state: &mut AppState, line: &RowLine, text: &str) {
+/// Types `text` in the first field of the row `line` of the table of the view `racine`.
+pub(crate) fn type_name(state: &mut AppState, line: &RowLine, text: &str) {
     let shown = form(state, VIEW);
     let row_form = shown.row_form(line.class).expect("a row form");
     let FormCell::Widget(field) = &row_form.fields[0].cell else {

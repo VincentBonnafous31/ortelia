@@ -64,7 +64,7 @@ fn without_icon_sections(app: &mut Value) {
 fn directory() -> Value {
     let mut app: Value = serde_json::from_str(&example("annuaire/app.json")).expect("JSON");
     without_icon_sections(&mut app);
-    app["icons"] = json!([
+    app["icons"]["items"] = json!([
         { "id": "annuaire", "file": "icons/annuaire.svg" },
         { "id": "personne", "file": "icons/personne.svg" }
     ]);
@@ -125,11 +125,21 @@ fn icons_of_the_directory() {
     assert!(check_with(&app, &model).is_ok());
 }
 
+/// Scenario "Application sans icône".
+#[test]
+fn no_icon() {
+    let mut app = directory();
+    without_icon_sections(&mut app);
+    app["icons"] = json!({});
+    let checked = check_with(&app, &directory_model()).expect("check");
+    assert!(checked.icons.is_empty() && checked.warnings.is_empty());
+}
+
 /// Scenario "Identifiant en double".
 #[test]
 fn duplicate_identifier() {
     let mut app = directory();
-    app["icons"]
+    app["icons"]["items"]
         .as_array_mut()
         .unwrap()
         .push(json!({ "id": "personne", "file": "icons/autre.svg" }));
@@ -164,7 +174,7 @@ fn unknown_icon() {
 #[test]
 fn unused_icon() {
     let mut app = directory();
-    app["icons"]
+    app["icons"]["items"]
         .as_array_mut()
         .unwrap()
         .push(json!({ "id": "station", "file": "icons/station.svg" }));
@@ -185,7 +195,7 @@ fn model_editor(ids: &[&str]) -> Value {
     ))
     .expect("JSON");
     without_icon_sections(&mut app);
-    app["icons"] = ids
+    app["icons"]["items"] = ids
         .iter()
         .map(|id| json!({ "id": id, "file": format!("icons/{id}.svg") }))
         .collect();
@@ -442,7 +452,7 @@ fn icons_of_a_column() {
     let icon = json!({ "_type_": "ConditionalIcon",
         "rules": [{ "when": married("situation"), "icon": "mariage" }] });
     let mut app = with_column("situation", &json!({ "icon": icon, "hideValue": true }));
-    (app["icons"].as_array_mut().expect("icons"))
+    (app["icons"]["items"].as_array_mut().expect("icons"))
         .push(json!({ "id": "mariage", "file": "icons/mariage.svg" }));
     let checked = check_with(&app, &model).expect("check");
     assert_eq!(warnings(&checked), []);

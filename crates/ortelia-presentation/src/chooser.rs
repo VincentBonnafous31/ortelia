@@ -548,7 +548,7 @@ pub(crate) fn path_segments(result: ChooserResult, text: &str) -> Option<Vec<&st
     }
 }
 
-/// The answer of the dialog: the text of a path, or an object.
+/// The answer of the dialog, or of that of images: the text of a path, or an object.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Answer {
     Path(String),

@@ -61,7 +61,12 @@ pub(crate) fn update_icons(
     images: &ImageFiles,
 ) {
     let folder = configuration_folder(context);
-    let icons = configuration.file.icons.iter().zip(&*configuration.icons);
+    let icons = configuration
+        .file
+        .icons
+        .items
+        .iter()
+        .zip(&*configuration.icons);
     configuration.icons = icons
         .map(|(icon, former)| read_icon(images, folder, icon).unwrap_or_else(|_| former.clone()))
         .collect();
@@ -164,12 +169,12 @@ pub(crate) fn check(
         refuse(&mut checked, place, error.user_message());
     }
     let folder = configuration_folder(context);
-    let mut loaded = Vec::with_capacity(file.icons.len());
-    for (index, icon) in file.icons.iter().enumerate() {
+    let mut loaded = Vec::with_capacity(file.icons.items.len());
+    for (index, icon) in file.icons.items.iter().enumerate() {
         match read_icon(images, folder, icon) {
             Ok(icon) => loaded.push(icon),
             Err(error) => {
-                let at = Location::of(&format!("icons[{index}]"), "file");
+                let at = Location::of(&format!("icons.items[{index}]"), "file");
                 let place = follow(store, application, &at);
                 refuse(&mut checked, place, error.user_message());
             }

@@ -214,8 +214,9 @@ fn opened_with(
         }
     };
     absolute(&mut app["model"]["file"]);
-    for key in ["sources", "icons"] {
-        for entry in app[key].as_array_mut().into_iter().flatten() {
+    for list in ["/sources", "/icons/items"] {
+        let entries = app.pointer_mut(list).and_then(|list| list.as_array_mut());
+        for entry in entries.into_iter().flatten() {
             absolute(&mut entry["file"]);
         }
     }

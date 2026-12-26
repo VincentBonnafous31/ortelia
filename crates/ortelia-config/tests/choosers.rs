@@ -46,7 +46,7 @@ fn class(model: &Model, name: &str) -> ClassId {
 /// An application of root `Package` with the choosers `choosers` and the presentations
 /// `presentations`.
 fn app(choosers: Value, presentations: Value) -> Value {
-    json!({ "formatVersion": "0.36", "id": "m", "name": "M", "labels": { "languages": [{ "code": "fr" }] },
+    json!({ "formatVersion": "0.37", "id": "m", "name": "M", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Package" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json", "target": "/classes" } ],
         "presentations": presentations,
