@@ -2,7 +2,7 @@
 //! against the model.
 //!
 //! A form is a tree of elements placed in a grid: fields (an attribute and its widget), groups
-//! (a framed title and a grid of their own), separators and fixed texts. The check resolves
+//! (a framed title and a grid of their own), tabs (a grid each), separators and fixed texts. The check resolves
 //! every default (grid, spans, widgets), so that the presentation layer has no rule of the file
 //! format left to know.
 
@@ -37,7 +37,7 @@ pub struct FormDef {
     /// take the width left.
     #[serde(default)]
     pub columns: Vec<GridColumnDef>,
-    /// The fields, groups, separators and texts, in the order of the grid.
+    /// The fields, groups, tabs, separators and texts, in the order of the grid.
     #[serde(default)]
     pub elements: Vec<Element>,
 }
@@ -59,7 +59,7 @@ pub struct GridColumnDef {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct CellDef {
     /// The number of columns the cell takes, from 1 to the number of columns of the grid. By
-    /// default 1, and the whole row for a group or a separator.
+    /// default 1, and the whole row for a group, tabs or a separator.
     #[serde(default)]
     pub span: Option<u32>,
     /// `true`: the cell starts a new row, unless the current row is still empty.
@@ -67,10 +67,10 @@ pub struct CellDef {
     pub new_row: bool,
 }
 
-/// An element of a form or of a group, chosen by `_type_`.
+/// An element of a form, of a group or of a tab, chosen by `_type_`.
 //
-// An internally tagged enum, like `Content`. `GroupDef::elements` holds `Element` again: the
-// type is recursive through the `Vec`, which needs no `Box`.
+// An internally tagged enum, like `Content`. `GroupDef::elements` and `TabDef::elements` hold
+// `Element` again: the type is recursive through the `Vec`, which needs no `Box`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(tag = "_type_", deny_unknown_fields)]
@@ -83,6 +83,8 @@ pub enum Element {
     Separator(SeparatorDef),
     /// A fixed text.
     Text(TextDef),
+    /// Tabs: only the elements of the current one are shown.
+    Tabs(TabsDef),
 }
 
 /// A field: an attribute of the object, shown by a widget next to its label.
@@ -135,6 +137,39 @@ pub struct GroupDef {
     /// hidden. A hidden element takes no room in the grid, and its values stay unchanged.
     #[serde(default)]
     pub visible: Option<ConditionDef>,
+}
+
+/// Tabs: a title per tab, and the elements of the current one.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct TabsDef {
+    /// The tabs, at least one, in the order of their titles. The first one is current when the
+    /// application opens.
+    pub tabs: Vec<TabDef>,
+    /// The cell of the tabs; by default, the whole row.
+    #[serde(default)]
+    pub cell: Option<CellDef>,
+    /// The condition under which the element is shown, checked against the class of the
+    /// presentation and evaluated on the object shown, with its changes not yet applied. Without
+    /// it, the element is always shown; while no object is shown, an element with a condition is
+    /// hidden. A hidden element takes no room in the grid, and its values stay unchanged.
+    #[serde(default)]
+    pub visible: Option<ConditionDef>,
+}
+
+/// A tab: its title, and a grid of its own.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct TabDef {
+    /// The key of the title, in `labels`.
+    pub label: String,
+    /// The columns of the grid of the tab; by default, or empty, two, as for a form.
+    #[serde(default)]
+    pub columns: Vec<GridColumnDef>,
+    #[serde(default)]
+    pub elements: Vec<Element>,
 }
 
 /// A separator: a horizontal line.
@@ -205,6 +240,11 @@ pub enum FieldWidget {
     /// they can designate, for example the texts of a label, one per language. Out of a table,
     /// the objects are shown in rows.
     ContentColumns(ContentColumnsDef),
+    /// The whole form of the object of a single containment reference, in a frame: that of its
+    /// class, with its groups, its tabs and its tables. A check box, in the title of the frame,
+    /// creates the object or removes it; a list of the classes if there are several. In a row, the
+    /// object is shown in rows.
+    ContentForm(NoOptions),
 }
 
 /// A widget without options.
@@ -276,6 +316,21 @@ impl FieldWidget {
             FieldWidget::DateTimeField(_) => "DateTimeField",
             FieldWidget::ContentTable(_) => "ContentTable",
             FieldWidget::ContentColumns(_) => "ContentColumns",
+            FieldWidget::ContentForm(_) => "ContentForm",
+        }
+    }
+}
+
+impl Element {
+    /// The lists of elements that it holds, each with the key of its holder under it: that of a
+    /// group (``), one per tab of `Tabs` (`.tabs[0]`), none for another element.
+    fn nested(&self) -> Vec<(String, &[Element])> {
+        match self {
+            Element::Group(group) => vec![(String::new(), group.elements.as_slice())],
+            Element::Tabs(tabs) => (tabs.tabs.iter().enumerate())
+                .map(|(index, tab)| (format!(".tabs[{index}]"), tab.elements.as_slice()))
+                .collect(),
+            Element::Field(_) | Element::Separator(_) | Element::Text(_) => Vec::new(),
         }
     }
 }
@@ -315,6 +370,40 @@ pub enum CheckedElement {
         cell: CheckedCell,
         visible: Option<CheckedCondition>,
     },
+    Tabs {
+        /// At least one.
+        tabs: Vec<CheckedTab>,
+        cell: CheckedCell,
+        visible: Option<CheckedCondition>,
+    },
+}
+
+/// A tab, checked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckedTab {
+    /// The key of the title.
+    pub label: String,
+    pub grid: CheckedGrid,
+}
+
+impl CheckedElement {
+    /// The grids that it holds: that of a group, one per tab of `Tabs`, none for another element.
+    pub fn grids(&self) -> Vec<&CheckedGrid> {
+        match self {
+            CheckedElement::Group { grid, .. } => vec![grid],
+            CheckedElement::Tabs { tabs, .. } => tabs.iter().map(|tab| &tab.grid).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The same grids, to change them.
+    fn grids_mut(&mut self) -> Vec<&mut CheckedGrid> {
+        match self {
+            CheckedElement::Group { grid, .. } => vec![grid],
+            CheckedElement::Tabs { tabs, .. } => tabs.iter_mut().map(|tab| &mut tab.grid).collect(),
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// A field, checked.
@@ -462,14 +551,19 @@ pub enum CheckedContentWidget {
         by: RefId,
         value: AttrId,
     },
+    /// The whole form of the object, for a single reference of at least one concrete class.
+    Form,
 }
 
-/// Why a containment reference cannot have the widget `ContentTable` or `ContentColumns`.
+/// Why a containment reference cannot have the widget `ContentTable`, `ContentColumns` or
+/// `ContentForm`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ContentRefusal {
     /// It holds a single object.
     NotAList,
-    /// It accepts no concrete class: the table would have no column.
+    /// It is a list (`ContentForm`).
+    List,
+    /// It accepts no concrete class: the table would have no column, the form no field.
     NoClass,
     /// It accepts several concrete classes, or none (`ContentColumns`).
     NotOneClass,
@@ -502,23 +596,22 @@ pub(crate) struct TableField<'a> {
     pub(crate) toolbar: &'a [MenuEntryDef],
 }
 
-/// The fields of `form` with the widget `ContentTable`, groups included.
+/// The fields of `form` with the widget `ContentTable`, groups and tabs included.
 pub(crate) fn table_fields(form: &FormDef) -> Vec<TableField<'_>> {
     fn collect<'a>(at: &str, elements: &'a [Element], found: &mut Vec<TableField<'a>>) {
         for (index, element) in elements.iter().enumerate() {
             let at = format!("{at}.elements[{index}]");
-            match element {
-                Element::Field(field) => {
-                    if let Some(FieldWidget::ContentTable(table)) = &field.widget {
-                        found.push(TableField {
-                            location: at,
-                            path: &field.path,
-                            toolbar: &table.toolbar,
-                        });
-                    }
-                }
-                Element::Group(group) => collect(&at, &group.elements, found),
-                Element::Separator(_) | Element::Text(_) => {}
+            for (holder, elements) in element.nested() {
+                collect(&format!("{at}{holder}"), elements, found);
+            }
+            if let Element::Field(field) = element
+                && let Some(FieldWidget::ContentTable(table)) = &field.widget
+            {
+                found.push(TableField {
+                    location: at,
+                    path: &field.path,
+                    toolbar: &table.toolbar,
+                });
             }
         }
     }
@@ -527,54 +620,51 @@ pub(crate) fn table_fields(form: &FormDef) -> Vec<TableField<'_>> {
     found
 }
 
-/// Gives to each table of a content of `grid`, groups included, its toolbar: `toolbars` has one
+/// Gives to each table of a content of `grid`, groups and tabs included, its toolbar: `toolbars` has one
 /// per table, in the order of [`table_fields`].
 pub(crate) fn set_table_toolbars(
     grid: &mut CheckedGrid,
     toolbars: &mut std::vec::IntoIter<Vec<CheckedMenuEntry>>,
 ) {
     for element in &mut grid.elements {
-        match element {
-            CheckedElement::Content(content) => {
-                if let CheckedContentWidget::Table { toolbar, .. } = &mut content.widget {
-                    *toolbar = toolbars.next().unwrap_or_default();
-                }
-            }
-            CheckedElement::Group { grid, .. } => set_table_toolbars(grid, toolbars),
-            _ => {}
+        if let CheckedElement::Content(content) = element
+            && let CheckedContentWidget::Table { toolbar, .. } = &mut content.widget
+        {
+            *toolbar = toolbars.next().unwrap_or_default();
+        }
+        for grid in element.grids_mut() {
+            set_table_toolbars(grid, toolbars);
         }
     }
 }
 
 /// `true` if the form `grid` of a row gives columns to a table: a field, or a content in columns,
-/// groups included.
+/// groups and tabs included.
 pub(crate) fn has_column(grid: &CheckedGrid) -> bool {
     grid.elements.iter().any(|element| match element {
         CheckedElement::Field(_) => true,
         CheckedElement::Content(content) => {
             matches!(content.widget, CheckedContentWidget::Columns { .. })
         }
-        CheckedElement::Group { grid, .. } => has_column(grid),
-        CheckedElement::Separator { .. } | CheckedElement::Text { .. } => false,
+        element => element.grids().into_iter().any(has_column),
     })
 }
 
-/// The first content that the form `grid` of a row shows in rows or in a table, groups
-/// included: a table has it under its rows, and the dialog of a creator refuses it.
+/// The first content that the form `grid` of a row shows otherwise than in columns, groups and
+/// tabs included: a table has it under its rows, and the dialog of a creator refuses it.
 pub(crate) fn content_in_rows(grid: &CheckedGrid) -> Option<RefId> {
     grid.elements.iter().find_map(|element| match element {
         CheckedElement::Content(content) => match content.widget {
             CheckedContentWidget::Columns { .. } => None,
-            CheckedContentWidget::Rows | CheckedContentWidget::Table { .. } => {
-                Some(content.reference)
-            }
+            CheckedContentWidget::Rows
+            | CheckedContentWidget::Table { .. }
+            | CheckedContentWidget::Form => Some(content.reference),
         },
-        CheckedElement::Group { grid, .. } => content_in_rows(grid),
-        _ => None,
+        element => element.grids().into_iter().find_map(content_in_rows),
     })
 }
 
-/// The grid of a form or a group without `columns`: the labels, then the values, which grow.
+/// The grid of a form, a group or a tab without `columns`: the labels, then the values, which grow.
 pub fn default_grid() -> Vec<f32> {
     vec![0.0, 1.0]
 }
@@ -637,8 +727,8 @@ pub(crate) fn check_form(
     (errors.len() == error_count).then_some(grid)
 }
 
-/// The keys of labels cited by the forms of `presentations` (titles of groups, texts, labels of
-/// fields), on the definitions as read: a key stays known even if its form has another error.
+/// The keys of labels cited by the forms of `presentations` (titles of groups and of tabs, texts,
+/// labels of fields), on the definitions as read: a key stays known even if its form has another error.
 pub(crate) fn form_label_keys(presentations: &[PresentationDef]) -> Vec<&str> {
     fn collect<'a>(elements: &'a [Element], keys: &mut Vec<&'a str>) {
         for element in elements {
@@ -649,12 +739,13 @@ pub(crate) fn form_label_keys(presentations: &[PresentationDef]) -> Vec<&str> {
                         keys.extend(MenuEntryDef::label_keys(&table.toolbar));
                     }
                 }
-                Element::Group(group) => {
-                    keys.extend(group.label.as_deref());
-                    collect(&group.elements, keys);
-                }
+                Element::Group(group) => keys.extend(group.label.as_deref()),
                 Element::Text(text) => keys.push(&text.label),
+                Element::Tabs(tabs) => keys.extend(tabs.tabs.iter().map(|tab| tab.label.as_str())),
                 Element::Separator(_) => {}
+            }
+            for (_, elements) in element.nested() {
+                collect(elements, keys);
             }
         }
     }
@@ -736,7 +827,7 @@ impl FormChecker<'_, '_> {
         columns: usize,
         location: &str,
     ) -> Option<CheckedElement> {
-        // A group and a separator take the whole row by default, a field and a text a column.
+        // A group, tabs and a separator take the whole row by default, a field and a text a column.
         match element {
             Element::Field(field) => self.field(field, columns, location),
             Element::Group(group) => {
@@ -764,6 +855,32 @@ impl FormChecker<'_, '_> {
                     label: text.label.clone(),
                     cell,
                     visible: self.visible(text.visible.as_ref(), location)?,
+                })
+            }
+            Element::Tabs(def) => {
+                let cell = self.cell(def.cell.as_ref(), columns, columns, location, "cell");
+                let visible = self.visible(def.visible.as_ref(), location);
+                if def.tabs.is_empty() {
+                    let error = ConfigError::NoTab {
+                        class: self.class_name(),
+                        location: location.to_owned(),
+                    };
+                    self.report(location, "tabs", error);
+                }
+                let tabs = (def.tabs.iter().enumerate())
+                    .map(|(index, tab)| CheckedTab {
+                        label: tab.label.clone(),
+                        grid: self.grid(
+                            &tab.columns,
+                            &tab.elements,
+                            &format!("{location}.tabs[{index}]"),
+                        ),
+                    })
+                    .collect();
+                Some(CheckedElement::Tabs {
+                    tabs,
+                    cell,
+                    visible: visible?,
                 })
             }
         }
@@ -872,7 +989,10 @@ impl FormChecker<'_, '_> {
             },
             Some(def) => {
                 // The widgets of a content are those of no value.
-                if let FieldWidget::ContentTable(_) | FieldWidget::ContentColumns(_) = def {
+                if let FieldWidget::ContentTable(_)
+                | FieldWidget::ContentColumns(_)
+                | FieldWidget::ContentForm(_) = def
+                {
                     self.report_mismatch(shown, def, &field.path, location);
                     return None;
                 }
@@ -922,6 +1042,13 @@ impl FormChecker<'_, '_> {
                 if !target.is_many() =>
             {
                 ContentRefusal::NotAList
+            }
+            Some(FieldWidget::ContentForm(_)) if target.is_many() => ContentRefusal::List,
+            Some(FieldWidget::ContentForm(_)) => {
+                if !classes.is_empty() {
+                    return Some(CheckedContentWidget::Form);
+                }
+                ContentRefusal::NoClass
             }
             Some(FieldWidget::ContentTable(table)) => {
                 if !classes.is_empty() {
@@ -1084,9 +1211,9 @@ impl FormChecker<'_, '_> {
             FieldWidget::DateTimeField(date) => {
                 CheckedWidget::DateTime(pattern(self, &date.format, true)?)
             }
-            FieldWidget::ContentTable(_) | FieldWidget::ContentColumns(_) => {
-                unreachable!("refused by its caller")
-            }
+            FieldWidget::ContentTable(_)
+            | FieldWidget::ContentColumns(_)
+            | FieldWidget::ContentForm(_) => unreachable!("refused by its caller"),
         })
     }
 }

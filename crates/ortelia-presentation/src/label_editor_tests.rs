@@ -946,13 +946,8 @@ fn buttons_of_an_ordered_list() {
     assert_eq!(shown(&state), with(true, true, false));
     // Not sorted by its header (scenario "Liste ordonnée").
     assert!(form(&state, FORM).sort_intent(&cell, 0).is_none());
-    form_intent(
-        &mut state,
-        FormIntent::ContentSort {
-            field: cell.reference(),
-            column: 0,
-        },
-    );
+    let path = form(&state, FORM).content_path(&cell);
+    form_intent(&mut state, FormIntent::ContentSort { path, column: 0 });
     let column = &form(&state, FORM).content_columns(&cell).expect("a table")[0];
     assert_eq!(form(&state, FORM).sort_indicator(&cell, column), None);
 }

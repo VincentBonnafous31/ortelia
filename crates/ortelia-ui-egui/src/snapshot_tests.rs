@@ -115,6 +115,34 @@ fn form() {
     harness.snapshot("form");
 }
 
+/// Scenario "Onglets conformes": Dupont shown in a form of two tabs, his name erased in the
+/// first one, which has the mark of an error, the fields of the second one.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn form_tabs() {
+    use crate::form::tests::tabs::{directory_with_tabs, name_erased};
+    let _lock = lock_app_tests();
+    let tabs: [(&str, &[&str]); 2] = [
+        ("Identité", &["nom", "prenom", "situation"]),
+        (
+            "Informations",
+            &["date_naissance", "taille", "contact_autorise", "notes"],
+        ),
+    ];
+    let mut state = directory_with_tabs(&tabs);
+    state.dispatch(Intent::SplitResized {
+        split: "principal".into(),
+        shares: vec![0.4, 0.6],
+    });
+    let state = name_erased(show(state, "Dupont"));
+    let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.snapshot("form_tabs");
+}
+
 /// The state of the snapshot `form`: the split moved, Dupont shown.
 fn form_state() -> AppState {
     let mut state = directory();

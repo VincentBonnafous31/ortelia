@@ -28,7 +28,7 @@ fn model() -> Arc<Model> {
 
 /// An application with the given default presentations and sets, and a table of the persons.
 fn app(presentations: Value, sets: Value) -> Value {
-    json!({ "formatVersion": "0.37", "id": "a", "name": "A", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    json!({ "formatVersion": "0.38", "id": "a", "name": "A", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Racine" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
                        "target": "/" } ],

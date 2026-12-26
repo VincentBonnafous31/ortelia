@@ -63,7 +63,7 @@ fn app_json(model: &str, root: &str, sources: &[(&str, &str, &str)]) -> String {
         _ => "/annuaire/personnes",
     };
     format!(
-        r#"{{ "formatVersion": "0.37", "id": "test", "name": "Test", "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.38", "id": "test", "name": "Test", "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "model": {{ "file": "{model}", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",

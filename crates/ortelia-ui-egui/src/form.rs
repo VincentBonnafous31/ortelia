@@ -18,9 +18,10 @@ use egui::{
 use ortelia_presentation::{
     Banner, CellProblems, ChooserButton, CreatorButton, CreatorRef, FieldCell, FieldKind,
     FieldValue, FormCell, FormGrid, FormIntent, FormLayout, FormProblemSet, FormProblems, FormRef,
-    Intent, LinkCell, LinkEntry, LinkTarget, Severity, UiTexts,
+    Intent, LinkCell, LinkEntry, LinkTarget, Severity, TabsCell, TabsLayout, UiTexts,
 };
 
+use crate::tabs::{self, Title};
 use crate::{calendar, icon};
 
 mod content;
@@ -180,7 +181,7 @@ pub(crate) fn draw_creation_fields(
                     ui.add(egui::Label::new(field.label).extend())
                 });
                 let label = [Some(label.inner.id)];
-                ui.vertical(|ui| drawer.draw_cell(ui, field.cell.cell, None, &label));
+                ui.vertical(|ui| drawer.draw_cell(ui, field.cell.cell, &label));
             });
         });
         focus = drawer.awaits_focus;
@@ -365,7 +366,7 @@ impl Drawer<'_> {
         available: f32,
     ) {
         let spacing = ui.spacing().item_spacing;
-        let mins = min_widths(ui, grid, layout);
+        let mins = min_widths(ui, self.form, grid, layout);
         let widths = layout.widths(&mins, available, spacing.x);
         let origin = ui.cursor().min;
         // The identifier of the label of each cell drawn, for the widget of its field.
@@ -396,20 +397,79 @@ impl Drawer<'_> {
                     .id_salt(index)
                     .layout(Layout::top_down(Align::Min)),
             );
-            labels[index] = self.draw_cell(&mut child, cell, layout.group(index), &labels);
+            match cell {
+                // What holds a grid of its own.
+                FormCell::Group { title, grid } => {
+                    if let Some(layout) = layout.group(index) {
+                        self.draw_group(&mut child, title.as_deref(), grid, layout);
+                    }
+                }
+                FormCell::Tabs(tabs) => {
+                    if let Some(layouts) = layout.tabs(index) {
+                        self.draw_tabs(&mut child, tabs, layouts);
+                    }
+                }
+                FormCell::Content(cell) if cell.is_form() => {
+                    self.draw_content_form(&mut child, cell, layout.object(index));
+                }
+                cell => labels[index] = self.draw_cell(&mut child, cell, &labels),
+            }
             bottom = bottom.max(child.min_rect().bottom());
         }
         let size = egui::vec2(widths.total, bottom - origin.y);
         ui.allocate_rect(Rect::from_min_size(origin, size), Sense::hover());
     }
 
-    /// Draws a cell in its own `ui`; gives the identifier of a label, for its widget. `group`:
-    /// the layout of a group; `labels`: those of the cells already drawn.
+    /// Draws a group: its title, if any, then its grid, in a frame.
+    fn draw_group(
+        &mut self,
+        ui: &mut egui::Ui,
+        title: Option<&str>,
+        grid: &FormGrid,
+        layout: &FormLayout,
+    ) {
+        group_frame(ui).show(ui, |ui| {
+            if let Some(title) = title {
+                ui.strong(title);
+            }
+            let width = ui.available_width();
+            self.draw_grid(ui, grid, layout, width);
+        });
+    }
+
+    /// Draws tabs: their titles, with the marks of their problems, a line, then the grid of the
+    /// current one.
+    fn draw_tabs(&mut self, ui: &mut egui::Ui, cell: &TabsCell, layouts: &TabsLayout) {
+        let (form, problems) = (self.form, self.problems);
+        let titles = (cell.tabs.iter().enumerate()).map(|(rank, tab)| Title {
+            text: &tab.title,
+            problems: (form.tab_problems(problems, cell, layouts, rank))
+                .map(|problems| (problems.severity, problems.lines.join("\n"))),
+        });
+        let current = layouts.current();
+        if let Some(rank) = tabs::draw_titles(ui, titles, current) {
+            self.intents.push(form.tab_intent(cell, rank));
+        }
+        ui.separator();
+        let width = ui.available_width();
+        // The rank in the identifiers: the fields of two tabs would share theirs otherwise, and
+        // what Ctrl+Z gives back with them.
+        ui.push_id(current, |ui| {
+            self.draw_grid(
+                ui,
+                &cell.tabs[current].grid,
+                layouts.current_layout(),
+                width,
+            );
+        });
+    }
+
+    /// Draws a cell in its own `ui`, but one that holds a grid; gives the identifier of a label,
+    /// for its widget. `labels`: those of the cells already drawn.
     fn draw_cell(
         &mut self,
         ui: &mut egui::Ui,
         cell: &FormCell,
-        group: Option<&FormLayout>,
         labels: &[Option<Id>],
     ) -> Option<Id> {
         match cell {
@@ -461,17 +521,8 @@ impl Drawer<'_> {
                 self.end_widget(response, labels[cell.label_cell()]);
             }
             FormCell::Content(cell) => self.draw_content(ui, cell),
-            FormCell::Group { title, grid } => {
-                // A group drawn is shown: it has its layout.
-                let layout = group?;
-                group_frame(ui).show(ui, |ui| {
-                    if let Some(title) = title {
-                        ui.strong(title.as_str());
-                    }
-                    let width = ui.available_width();
-                    self.draw_grid(ui, grid, layout, width);
-                });
-            }
+            // Drawn by `draw_grid`, which knows their layouts.
+            FormCell::Group { .. } | FormCell::Tabs(_) => {}
             FormCell::Separator => {
                 ui.separator();
             }
@@ -692,7 +743,7 @@ impl Drawer<'_> {
 }
 
 /// The width of `text` on one line, in the body font.
-fn text_width(ui: &egui::Ui, text: impl Into<WidgetText>) -> f32 {
+pub(crate) fn text_width(ui: &egui::Ui, text: impl Into<WidgetText>) -> f32 {
     text.into()
         .into_galley(
             ui,
@@ -718,20 +769,49 @@ fn entry_atoms(ctx: &egui::Context, entry: LinkEntry) -> egui::Atoms<'static> {
     }
 }
 
-/// The minimum width of each cell shown of `grid`, in the order of the cells.
-fn min_widths(ui: &egui::Ui, grid: &FormGrid, layout: &FormLayout) -> Vec<f32> {
+/// The minimum width of each cell shown of `grid`, a grid of `form`, in the order of the cells.
+fn min_widths(ui: &egui::Ui, form: FormRef<'_>, grid: &FormGrid, layout: &FormLayout) -> Vec<f32> {
+    // Without width available, a grid keeps its minimums: its total is its minimum.
+    let inner = |form: FormRef<'_>, grid: &FormGrid, layout: &FormLayout| {
+        let mins = min_widths(ui, form, grid, layout);
+        layout.widths(&mins, 0.0, ui.spacing().item_spacing.x).total
+    };
+    let strong = |text: &str| text_width(ui, RichText::new(text).strong());
+    let frame = group_frame(ui).total_margin().sum().x;
     grid.cells
         .iter()
         .enumerate()
         .filter(|(index, _)| layout.placement(*index).is_some())
-        .map(|(index, cell)| min_width(ui, cell, layout.group(index)))
+        .map(|(index, cell)| match cell {
+            FormCell::Group { title, grid } => {
+                let inner = (layout.group(index)).map_or(0.0, |layout| inner(form, grid, layout));
+                inner.max(title.as_deref().map_or(0.0, strong)) + frame
+            }
+            // The titles go to the next line, but none is cut.
+            FormCell::Tabs(cell) => (cell.tabs.iter())
+                .map(|tab| tabs::title_width(ui, &tab.title))
+                .chain(layout.tabs(index).map(|layouts| {
+                    let current = &cell.tabs[layouts.current()];
+                    inner(form, &current.grid, layouts.current_layout())
+                }))
+                .fold(0.0, f32::max),
+            FormCell::Content(cell) if cell.is_form() => {
+                let object = form.content_form(cell).object;
+                let inner = object
+                    .zip(layout.object(index))
+                    .map_or(0.0, |(object, layout)| {
+                        (object.form()).map_or(0.0, |grid| inner(object, grid, layout))
+                    });
+                inner.max(content::head_min_width(ui, cell)) + frame
+            }
+            cell => min_width(ui, cell),
+        })
         .collect()
 }
 
-/// The minimum width of a cell shown, the buttons on its right included; `group`: the layout
-/// of a group.
-fn min_width(ui: &egui::Ui, cell: &FormCell, group: Option<&FormLayout>) -> f32 {
-    widget_min_width(ui, cell, group) + buttons_extra(ui, cell)
+/// The minimum width of a cell shown that holds no grid, the buttons on its right included.
+fn min_width(ui: &egui::Ui, cell: &FormCell) -> f32 {
+    widget_min_width(ui, cell) + buttons_extra(ui, cell)
 }
 
 /// The room a button takes on the right of a widget (that of a chooser, of a creator, or of
@@ -775,27 +855,15 @@ pub(super) fn field_min_width(ui: &egui::Ui, field: &FieldCell) -> f32 {
     }
 }
 
-/// The minimum width of a cell shown, without the buttons on its right.
-fn widget_min_width(ui: &egui::Ui, cell: &FormCell, group: Option<&FormLayout>) -> f32 {
+/// The minimum width of a cell shown that holds no grid, without the buttons on its right.
+fn widget_min_width(ui: &egui::Ui, cell: &FormCell) -> f32 {
     match cell {
         FormCell::Label(text) | FormCell::Text(text) => text_width(ui, text.as_str()),
         FormCell::Link(cell) if cell.list() => COMBO_MIN,
         FormCell::Link(_) => TEXT_MIN,
         FormCell::Widget(field) => field_min_width(ui, field),
-        FormCell::Group { title, grid } => {
-            let spacing = ui.spacing().item_spacing.x;
-            // Without width available, the grid keeps its minimums: its total is its minimum.
-            let inner = group.map_or(0.0, |layout| {
-                layout
-                    .widths(&min_widths(ui, grid, layout), 0.0, spacing)
-                    .total
-            });
-            let title = title
-                .as_deref()
-                .map_or(0.0, |t| text_width(ui, RichText::new(t).strong()));
-            inner.max(title) + group_frame(ui).total_margin().sum().x
-        }
-        FormCell::Separator => 0.0,
+        // The cells that hold a grid are measured by `min_widths`.
+        FormCell::Group { .. } | FormCell::Tabs(_) | FormCell::Separator => 0.0,
         // The rows wrap in the width they have, and the columns of a table share theirs.
         FormCell::Content(cell) if cell.is_table() => table::TABLE_MIN,
         FormCell::Content(_) => COMBO_MIN,

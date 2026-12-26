@@ -101,7 +101,10 @@ impl Drawer<'_> {
     ) {
         self.draw_table_bar(ui, cell);
         let form = self.form;
-        let id = scope::id(ui.ctx(), ("content_table", form.id(), cell.reference()));
+        let id = scope::id(
+            ui.ctx(),
+            ("content_table", form.id(), form.content_path(cell)),
+        );
         let rows = form.table_rows(cell);
         let table = Table {
             id,
@@ -434,7 +437,7 @@ impl Drawer<'_> {
         });
         // Named by the header of its column, for the accessibility.
         let label = [Some(table.header_id(place))];
-        drawer.draw_cell(&mut child, shown.cell, None, &label);
+        drawer.draw_cell(&mut child, shown.cell, &label);
         let focus = drawer.cell.unwrap_or_default();
         self.intents.append(&mut drawer.intents);
         if state.awaited == Some(row.key) && !focus.wanted {
@@ -520,7 +523,7 @@ impl Table<'_> {
         (columns.iter())
             .map(|column| {
                 let least = (form.column_widgets(column).into_iter())
-                    .map(|widget| min_width(ui, widget, None))
+                    .map(|widget| min_width(ui, widget))
                     .fold(0.0, f32::max)
                     + 2.0 * CELL_MARGIN;
                 let header = text_width(ui, column.label.as_str()) + margins + INDICATOR_ROOM;

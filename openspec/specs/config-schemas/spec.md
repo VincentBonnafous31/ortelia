@@ -56,7 +56,7 @@ La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et
 
 #### Scenario: Éléments polymorphes d'un formulaire
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** la présentation d'une classe y a une clé `form`, dont les éléments sont décrits comme des objets dont `_type_` vaut `Field`, `Group`, `Separator` ou `Text`, les éléments d'un groupe comme des éléments de ce même type, et le widget d'un champ comme un objet dont `_type_` vaut `TextField`, `TextArea`, `NumberField`, `CheckBox`, `ComboBox`, `RadioGroup`, `DateField` ou `DateTimeField`
+- **THEN** la présentation d'une classe y a une clé `form`, dont les éléments sont décrits comme des objets dont `_type_` vaut `Field`, `Group`, `Separator`, `Text` ou `Tabs`, les éléments d'un groupe comme des éléments de ce même type, et le widget d'un champ comme un objet dont `_type_` vaut `TextField`, `TextArea`, `NumberField`, `CheckBox`, `ComboBox`, `RadioGroup`, `DateField` ou `DateTimeField`
 
 #### Scenario: Libellé et arbre d'une présentation
 - **WHEN** on lit `schemas/app.schema.json`
@@ -256,3 +256,17 @@ Le schéma de `app.json` SHALL décrire les clés facultatives `icon` et `hideVa
 #### Scenario: Colonne dans le schéma
 - **WHEN** on lit `schemas/app.schema.json`
 - **THEN** la définition d'une colonne a pour seule clé obligatoire `path`, et son `icon` accepte `{ "_type_": "ObjectIcon" }` et `{ "_type_": "ConditionalIcon", "default": "personne" }`, et refuse `{ "default": "personne" }`
+
+### Requirement: Onglets dans le schéma
+Le schéma de `app.json` SHALL décrire un élément `Tabs`, de clé obligatoire `tabs` et de clés facultatives `cell` et `visible`, et un onglet, de clé obligatoire `label`, un texte, et de clés facultatives `columns` et `elements`, comme un groupe. Le modèle `ortelia:app` SHALL avoir les classes `Tabs`, sous-classe de `Element`, et `Tab`.
+
+#### Scenario: Élément `Tabs`
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** un élément de formulaire accepte `{ "_type_": "Tabs", "tabs": [ { "label": "onglet-adresse" } ] }`, et refuse le même objet sans `tabs`, ou dont l'onglet n'a pas de `label`
+
+### Requirement: Formulaire d'un contenu dans le schéma
+Le schéma de `app.json` SHALL décrire parmi les widgets d'un champ celui dont `_type_` vaut `ContentForm`, sans autre clé. Le modèle `ortelia:app` SHALL avoir une classe de ce nom, sous-classe de `FieldWidget`.
+
+#### Scenario: Widget `ContentForm`
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** le widget d'un champ accepte `{ "_type_": "ContentForm" }`, et refuse une autre clé

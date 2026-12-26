@@ -9,17 +9,17 @@ use tempfile::TempDir;
 
 use crate::chooser::tests::model;
 use crate::config_paths_tests::{
-    At, add, apply, choose_row, content, design, directory_with, entries, field, follow,
+    At, add, apply, choose_row, content, design, directory_with, entries, field, follow, holder,
     no_problem, open, text, texts,
 };
 use crate::configuration::tests::reopened;
 use crate::content_tests::run;
-use crate::design_config_tests::{PERSON, select_under};
+use crate::design_config_tests::{PERSON, TABLE, show_presentation};
 use crate::form::{ContentLine, FormCell, FormRef, Slot, TableDetail};
 use crate::image_chooser_tests as images;
 use crate::label_editor_tests::edit_json;
-use crate::model_editor_tests::{FORM, rename, unfold};
-use crate::test_support::{column_of, form, icon_name, presentation_of, table};
+use crate::model_editor_tests::{rename, unfold};
+use crate::test_support::{column_of, icon_name, presentation_of, table};
 use crate::{AppState, Intent};
 
 const COLUMNS: &str = "columns";
@@ -28,14 +28,16 @@ const COLUMNS: &str = "columns";
 /// form.
 fn columns(edit: impl FnOnce(&Path)) -> (TempDir, AppState) {
     let (dir, mut state) = directory_with(edit);
-    select_under(design(&mut state), PERSON, "Table");
+    show_presentation(design(&mut state), PERSON, TABLE);
     (dir, state)
 }
 
 /// The place of the column of path `path` in the table of the columns.
 fn place(state: &AppState, path: &str) -> usize {
     let at = |n| At::Row(COLUMNS, "Column", n);
-    let rows = form(state, FORM).table_rows(&content(state, COLUMNS)).len();
+    let rows = holder(state, COLUMNS)
+        .table_rows(&content(state, COLUMNS))
+        .len();
     let found = (0..rows).find(|&n| text(state, at(n), "Chemin") == path);
     found.unwrap_or_else(|| panic!("no column {path}"))
 }
@@ -44,7 +46,7 @@ fn place(state: &AppState, path: &str) -> usize {
 fn select_column(state: &mut AppState, path: &str) {
     let place = place(state, path);
     let cell = content(state, COLUMNS);
-    let shown = form(state, FORM);
+    let shown = holder(state, COLUMNS);
     let intent = shown.select_intent(&cell, shown.table_rows(&cell)[place]);
     run(state, intent);
 }
@@ -53,7 +55,7 @@ fn select_column(state: &mut AppState, path: &str) {
 fn fill_detail(state: &mut AppState, class: &str) {
     let cell = content(state, COLUMNS);
     let class = model(state).class_id(class).expect("class");
-    let form = form(state, FORM);
+    let form = holder(state, COLUMNS);
     let Some(TableDetail::Contents(contents)) = form.table_detail(&cell) else {
         panic!("no column selected")
     };
@@ -84,7 +86,7 @@ fn change(
 
 /// The contents of the detail: their labels, and the texts of the buttons that add.
 fn detail(state: &AppState) -> Vec<(String, Vec<String>)> {
-    match form(state, FORM).table_detail(&content(state, COLUMNS)) {
+    match holder(state, COLUMNS).table_detail(&content(state, COLUMNS)) {
         Some(TableDetail::Contents(contents)) => (contents.iter())
             .map(|content| {
                 let buttons = content.lines.iter().filter_map(|line| match line {
@@ -133,7 +135,7 @@ fn icon_of_the_object_chosen() {
     let (_dir, mut state) = columns(|_| {});
     let editor = design(&mut state);
     let invite = "Sélectionnez une ligne pour voir : Icône".to_owned();
-    let shown = form(editor, FORM).table_detail(&content(editor, COLUMNS));
+    let shown = holder(editor, COLUMNS).table_detail(&content(editor, COLUMNS));
     assert_eq!(shown, Some(TableDetail::Invite(invite)));
     select_column(editor, "nom");
     assert_eq!(detail(editor), [("Icône".to_owned(), vec![])]);

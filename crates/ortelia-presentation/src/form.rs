@@ -8,12 +8,14 @@
 //! by [`FormRef`].
 //!
 //! A field gives two cells, its label then its widget; a group gives one cell, which holds a
-//! grid of its own.
+//! grid of its own, and so do tabs, which hold one per tab, and a content shown in the form of
+//! its object, whose grid is that of its class.
 //!
 //! An element may be shown under a condition (`visible`). The grid of the form keeps every cell,
 //! so that their indices never change; the cells shown for the object shown, placed among
-//! themselves, form a [`FormLayout`], computed again after each intent (`refresh_visibility`):
-//! the object, its working copy or the document may have changed.
+//! themselves, form a [`FormLayout`], computed again after each intent
+//! ([`FormView::refresh_if_stale`]): the object, its working copy or the document may have
+//! changed.
 //!
 //! The working copy keeps only the values the user changed (`edits`): a field not changed
 //! shows the value of the document, at its current revision. The text of a number or of a date
@@ -22,7 +24,8 @@
 //! document changes only at [`FormIntent::Apply`], in one transaction.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use jiff::civil::Date;
@@ -32,7 +35,7 @@ use ortelia_config::{
     CheckedApp, CheckedCell, CheckedElement, CheckedField, CheckedGrid, CheckedWidget,
     ChooserSource, CitedChooser, CreatorId, ImageChooserId, Labels, SetId, Shown, deduced_form,
 };
-use ortelia_model::condition::{CheckedCondition, Evaluator, resolve_attribute};
+use ortelia_model::condition::{CheckedCondition, resolve_attribute};
 use ortelia_model::document::{Document, OwnedValue, same_value};
 use ortelia_model::draft::Draft;
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
@@ -47,7 +50,7 @@ use crate::chooser::{
 };
 use crate::creator::list_holders;
 use crate::format::{Conventions, Read, ValueFormat, default_align, is_reversible};
-use crate::grid::{CellSpec, ColumnWidths, Grid, Placement};
+use crate::grid::CellSpec;
 use crate::image_chooser;
 use crate::images::Images;
 use crate::label_sync::Followed;
@@ -62,14 +65,18 @@ use crate::validation::{self, ValidationState};
 
 mod content;
 mod creation;
+mod layout;
 mod table;
 mod typing;
-use content::owned_intent;
 pub use content::{
-    AddLine, ContentCell, ContentId, ContentLine, Owner, RowField, RowForm, RowLine, Slot,
+    AddLine, ContentCell, ContentForm, ContentId, ContentLine, ContentPath, Owner, RowField,
+    RowForm, RowLine, Slot,
 };
+use content::{ContentShown, owned_intent};
 pub(crate) use creation::CreatorEntry;
 pub use creation::{CreationField, CreatorButton};
+use layout::Placer;
+pub use layout::{FormLayout, FormTab, TabsCell, TabsKey, TabsLayout};
 pub(crate) use table::next_number;
 pub use table::{
     AddButton, DetailContent, RevealedRow, RowIcons, TableButtons, TableCell, TableColumn,
@@ -115,12 +122,15 @@ pub struct FormView {
     names: Option<ObjectNames>,
     /// The cells shown of the form of the object shown, placed; `None` without form.
     layout: Option<FormLayout>,
+    /// The current tab of the tabs in which one was chosen: not in the session state.
+    tabs: Vec<(TabsKey, usize)>,
     /// The number of the intents that may have changed the working copy: all those of the
     /// form, except the typing in a field (`Type`), which counts when the field is left.
     copy_changes: u64,
-    /// The object shown, the revision of the document and `copy_changes` when `layout` was
-    /// computed: a change of any of them computes it again. `None` before the first time.
-    layout_key: Option<(Option<ObjectId>, u64, u64)>,
+    /// The object shown, the revision of the document, the number of its validations and
+    /// `copy_changes` when `layout` was computed: a change of any of them computes it again.
+    /// `None` before the first time.
+    layout_key: Option<(Option<ObjectId>, u64, u64, u64)>,
     /// The draft of each content field whose content changed, by its reference (design D121).
     drafts: Vec<(RefId, Draft)>,
     /// The revision of the document up to which the drafts are known to copy the content of
@@ -129,14 +139,23 @@ pub struct FormView {
     drafts_revision: u64,
     /// `true` once a draft was given up, until the application reads it to open its dialog.
     content_reset: bool,
+    /// The form of each class whose objects a content shows in their form, built with the forms:
+    /// one per class, even for a class that contains itself.
+    object_grids: Vec<(ClassId, FormGrid)>,
     /// The row form of each class that can appear in a content, built with the forms.
     rows: Vec<(ClassId, RowForm)>,
     /// The classes each reference of a content accepts, with their labels.
     classes: content::ClassChoices,
+    /// The object of each content shown in its form, those of the tabs that are not current
+    /// included, computed with `layout`.
+    contained: Vec<(ContentPath, ContentId)>,
     /// The lines of each content field shown for the object shown, computed with `layout`.
-    lines: Vec<(RefId, Vec<ContentLine>)>,
+    lines: Vec<(ContentPath, Vec<ContentLine>)>,
+    /// Those of the contents that have a problem in the tabs that are not current: the title of
+    /// these tabs and the banner tell it.
+    hidden_lines: Vec<(ContentPath, Vec<ContentLine>)>,
     /// The columns of each content field shown in a table, computed with `layout`.
-    columns: Vec<(RefId, Vec<TableColumn>)>,
+    columns: Vec<(ContentPath, Vec<TableColumn>)>,
     /// The filter, the sort and the row selected of each table that has one of them.
     tables: Vec<table::TableState>,
     /// `true` if a filter or a sort changed since the last refresh: out of the copy, it changes
@@ -236,15 +255,19 @@ pub struct FormProblemSet<'a> {
     // Owned for the object shown (computed for the working copy), borrowed for a row.
     problems: Cow<'a, [Problem]>,
     store: &'a Store,
-    /// The problems of the objects of the rows of the contents that have some.
-    rows: Vec<RowProblems<'a>>,
+    /// The problems of the objects of the contents that have some, those of the tabs that are not
+    /// current included. Shared, like a `std::shared_ptr`, with the sets of these objects.
+    rows: Rc<[RowProblems<'a>]>,
+    /// For an object of a content, the reference of the object shown that holds it.
+    root: Option<RefId>,
     texts: Option<(&'a Catalog, TextLanguage)>,
     validation: Option<FormValidation<'a>>,
 }
 
 /// The problems of an object of a content: in the store of the document, or of its draft.
 struct RowProblems<'a> {
-    field: RefId,
+    /// The content that shows it.
+    path: &'a ContentPath,
     object: ContentId,
     /// For an object that a row of a table holds, in a cell or in its detail: this row, and the
     /// attribute that its cell shows, if it has one. The row gives its other problems.
@@ -257,32 +280,64 @@ impl<'a> FormProblemSet<'a> {
     /// The problems for the banner: those of the object shown and of the objects of its
     /// contents; `None` without problem, or for a form read without its texts.
     pub fn banner(&self) -> Option<FormProblems> {
-        let ((catalog, language), validation) = (self.texts?, self.validation?);
-        let all: Vec<(&Store, &Problem)> = self
-            .problems
-            .iter()
-            .map(|p| (self.store, p))
-            .chain(
-                self.rows
-                    .iter()
-                    .flat_map(|row| row.problems.iter().map(move |p| (row.store, p))),
-            )
-            .collect();
-        if all.is_empty() {
-            return None;
-        }
-        let model = self.store.model();
-        let mut lookup = LabelLookup::quiet(validation.labels, model, validation.lang);
-        let lines = all
-            .iter()
-            .map(|(store, p)| validation::banner_line(catalog, language, &mut lookup, store, p))
-            .collect();
+        let (catalog, language) = self.texts?;
+        let all = self.listed(|_| true, |_| true);
         let counts = validation::Counts::of(all.iter().map(|(_, p)| p.severity));
         Some(FormProblems {
             count: counts.total(),
             severity: counts.most_severe()?,
             summary: validation::count_text(catalog, language, counts)?,
-            lines,
+            lines: self.lines(&all)?,
+        })
+    }
+
+    /// The problems of the object that `own` accepts, then those of the objects of the contents
+    /// that `content` accepts, each with the store of its object.
+    fn listed(
+        &self,
+        own: impl Fn(&Problem) -> bool,
+        content: impl Fn(&ContentPath) -> bool,
+    ) -> Vec<(&Store, &Problem)> {
+        let own = self.problems.iter().filter(|p| own(p));
+        // An object is listed once, even if two contents show it.
+        let mut listed = HashSet::new();
+        let held = (self.rows.iter().filter(|row| content(row.path)))
+            .filter(move |row| listed.insert((row.path.root(), row.object)));
+        own.map(|p| (self.store, p))
+            .chain(held.flat_map(|row| row.problems.iter().map(|p| (row.store, p))))
+            .collect()
+    }
+
+    /// The lines of `problems` in the banner: the label of their property, and their message.
+    fn lines(&self, problems: &[(&Store, &Problem)]) -> Option<Vec<String>> {
+        let ((catalog, language), validation) = (self.texts?, self.validation?);
+        let model = self.store.model();
+        let mut lookup = LabelLookup::quiet(validation.labels, model, validation.lang);
+        let lines = (problems.iter())
+            .map(|(store, p)| validation::banner_line(catalog, language, &mut lookup, store, p))
+            .collect();
+        Some(lines)
+    }
+
+    /// `true` if neither the object nor those of its contents have any problem.
+    fn is_empty(&self) -> bool {
+        self.problems.is_empty() && self.rows.is_empty()
+    }
+
+    /// The problems of the object about one of `features`, and those of the objects of
+    /// `contents`, as the banner writes them; `None` without problem.
+    fn about(&self, features: &[Feature], contents: &[ContentPath]) -> Option<CellProblems> {
+        let problems = self.listed(
+            |p| {
+                p.features()
+                    .iter()
+                    .any(|feature| features.contains(feature))
+            },
+            |path| contents.contains(path),
+        );
+        Some(CellProblems {
+            severity: validation::most_severe(problems.iter().map(|(_, p)| p.severity))?,
+            lines: self.lines(&problems)?,
         })
     }
 
@@ -318,7 +373,7 @@ impl<'a> FormProblemSet<'a> {
     /// the value of their cell, and those of the objects of its detail.
     pub fn table_row(&self, cell: &ContentCell, row: &RowLine) -> Option<CellProblems> {
         let mut problems: Vec<&Problem> = Vec::new();
-        for held in self.rows.iter().filter(|r| r.field == cell.reference()) {
+        for held in self.held(cell) {
             problems.extend(held.problems.iter().filter(|p| match held.row {
                 None => held.object == row.object && self.about_object(p),
                 Some((holder, shown)) => {
@@ -336,20 +391,58 @@ impl<'a> FormProblemSet<'a> {
         self.object(cell, Some(row.object))
     }
 
+    /// The problems that go on the box of `cell`, a content shown in its form as `shown`, or on the
+    /// list of its classes: those of its empty reference, or of its object, as a whole or about
+    /// one of its contents that has no box of its own.
+    pub fn content(&self, cell: &ContentCell, shown: &ContentForm<'_>) -> Option<CellProblems> {
+        let grid = shown.object.as_ref().and_then(FormRef::form);
+        let boxed = |problem: &Problem| {
+            (grid.into_iter().flat_map(FormGrid::every_cell)).any(|(_, inner)| match inner {
+                FormCell::Content(inner) if inner.is_form() => {
+                    problem.is_about(Feature::Reference(inner.reference()))
+                }
+                _ => false,
+            })
+        };
+        let empty = Feature::Reference(cell.reference());
+        let object = self.content_object(cell, shown.slot);
+        let own = self.problems.iter().filter(|p| p.is_about(empty));
+        let held = (object.problems.iter()).filter(|p| self.about_object(p) && !boxed(p));
+        self.described(&own.chain(held).collect::<Vec<_>>())
+    }
+
     /// The problems of the object of the cell `shown` of a table of `cell`, for its field.
     pub fn table_cell(&self, cell: &ContentCell, shown: &TableCell<'_>) -> FormProblemSet<'a> {
         self.object(cell, shown.object)
     }
 
+    /// The reference of the object shown whose content holds that of `cell`.
+    fn root(&self, cell: &ContentCell) -> RefId {
+        self.root.unwrap_or_else(|| cell.reference())
+    }
+
+    /// The objects that have a problem in the content of the object shown that holds `cell`.
+    fn held(&self, cell: &ContentCell) -> impl Iterator<Item = &RowProblems<'a>> {
+        let root = self.root(cell);
+        self.rows.iter().filter(move |r| r.path.root() == root)
+    }
+
+    /// The problems of the object that `cell`, a content shown in its form, shows: for the fields
+    /// of this form.
+    pub fn content_object(&self, cell: &ContentCell, slot: Slot) -> FormProblemSet<'a> {
+        match slot {
+            Slot::Object(object) => self.object(cell, Some(object)),
+            Slot::Empty { .. } => self.object(cell, None),
+        }
+    }
+
     fn object(&self, cell: &ContentCell, object: Option<ContentId>) -> FormProblemSet<'a> {
-        let found = self
-            .rows
-            .iter()
-            .find(|r| r.field == cell.reference() && Some(r.object) == object);
+        let found = self.held(cell).find(|r| Some(r.object) == object);
         FormProblemSet {
             problems: Cow::Borrowed(found.map_or(&[], |r| r.problems)),
             store: found.map_or(self.store, |r| r.store),
-            rows: Vec::new(),
+            rows: self.rows.clone(),
+            root: Some(self.root(cell)),
             texts: self.texts,
             validation: self.validation,
         }
@@ -439,20 +532,25 @@ pub enum FormIntent {
         owner: Owner,
         intent: Box<FormIntent>,
     },
-    /// The text typed in the filter of the content field of `field`.
+    /// The text typed in the filter of the content of `path`.
     ContentFilter {
-        field: RefId,
+        path: ContentPath,
         text: String,
     },
-    /// A click on the header of the column `column` of the table of `field`: sorts by it,
+    /// A click on the header of the column `column` of the table of `path`: sorts by it,
     /// ascending, then descending, then not at all. Only for a list without order.
     ContentSort {
-        field: RefId,
+        path: ContentPath,
         column: usize,
     },
-    /// Selects the row of key `row` ([`RowLine::key`]) of the table of `field`.
+    /// Makes current the tab of rank `tab` of the tabs `key`.
+    ShowTab {
+        key: TabsKey,
+        tab: usize,
+    },
+    /// Selects the row of key `row` ([`RowLine::key`]) of the table of `path`.
     ContentSelect {
-        field: RefId,
+        path: ContentPath,
         row: ContentId,
     },
     /// Chooses the class of the object of a row, or of an empty single reference; `None`: the
@@ -547,94 +645,6 @@ pub struct FormGrid {
     conditions: Vec<Option<Arc<CheckedCondition>>>,
 }
 
-/// The cells of a grid of a form shown for the object shown, placed among themselves as if the
-/// others did not exist, and the layouts of the groups shown: what the interface draws. Indexed
-/// like the cells of the [`FormGrid`].
-#[derive(Debug, Clone, PartialEq)]
-pub struct FormLayout {
-    /// The cells shown only, placed in a flow.
-    grid: Grid,
-    /// For each cell of the form grid, its index in `grid`; `None` if it is hidden.
-    shown: Vec<Option<usize>>,
-    /// For each cell, the layout of its grid if it is a group shown.
-    groups: Vec<Option<FormLayout>>,
-}
-
-impl FormLayout {
-    /// The layout of `grid`: a cell is shown if it has no condition, or if `shows` holds for
-    /// it. The cells of a hidden group are not looked at.
-    fn of(grid: &FormGrid, shows: &mut dyn FnMut(&CheckedCondition) -> bool) -> FormLayout {
-        let mut specs = Vec::new();
-        let mut shown = Vec::with_capacity(grid.cells.len());
-        let mut groups = Vec::with_capacity(grid.cells.len());
-        // The last condition evaluated and its result: the widget of a field shares the
-        // condition of its label.
-        let mut last: Option<(&Arc<CheckedCondition>, bool)> = None;
-        for (index, cell) in grid.cells.iter().enumerate() {
-            let visible = match &grid.conditions[index] {
-                None => true,
-                Some(condition) => match last {
-                    Some((previous, result)) if Arc::ptr_eq(previous, condition) => result,
-                    _ => {
-                        let result = shows(condition);
-                        last = Some((condition, result));
-                        result
-                    }
-                },
-            };
-            shown.push(visible.then(|| {
-                specs.push(grid.specs[index]);
-                specs.len() - 1
-            }));
-            groups.push(match cell {
-                FormCell::Group { grid: inner, .. } if visible => {
-                    Some(FormLayout::of(inner, shows))
-                }
-                _ => None,
-            });
-        }
-        FormLayout {
-            grid: Grid::new(grid.grow.clone(), &specs),
-            shown,
-            groups,
-        }
-    }
-
-    /// The place of the cell `cell`; `None` if it is hidden (or beyond the grid).
-    pub fn placement(&self, cell: usize) -> Option<Placement> {
-        self.shown
-            .get(cell)
-            .copied()
-            .flatten()
-            .map(|index| self.grid.cells()[index])
-    }
-
-    /// The layout of the grid of the cell `cell`, a group shown; `None` for another cell.
-    pub fn group(&self, cell: usize) -> Option<&FormLayout> {
-        self.groups.get(cell)?.as_ref()
-    }
-
-    /// `true` if the widget of the field of `attr` is shown in `grid`, groups included.
-    fn shows_field(&self, grid: &FormGrid, attr: AttrId) -> bool {
-        grid.cells
-            .iter()
-            .enumerate()
-            .any(|(index, cell)| match cell {
-                FormCell::Widget(field) => field.attr == attr && self.placement(index).is_some(),
-                FormCell::Group { grid: inner, .. } => self
-                    .group(index)
-                    .is_some_and(|layout| layout.shows_field(inner, attr)),
-                _ => false,
-            })
-    }
-
-    /// The widths of the columns (see [`Grid::widths`]), from `cell_min`, the minimum width of
-    /// each cell shown, in the order of the cells.
-    pub fn widths(&self, cell_min: &[f32], available: f32, spacing: f32) -> ColumnWidths {
-        self.grid.widths(cell_min, available, spacing)
-    }
-}
-
 /// What a cell of a form holds.
 #[derive(Debug)]
 pub enum FormCell {
@@ -653,6 +663,8 @@ pub enum FormCell {
         title: Option<String>,
         grid: Box<FormGrid>,
     },
+    /// Tabs, of which one is shown at a time.
+    Tabs(TabsCell),
     Separator,
     /// A fixed text.
     Text(String),
@@ -797,6 +809,15 @@ pub enum FieldValue {
     },
 }
 
+impl Forms {
+    fn grids(&self) -> Vec<&FormGrid> {
+        match self {
+            Forms::Declared(_, grid) => vec![grid],
+            Forms::PerClass(forms) => forms.iter().map(|(_, grid)| grid).collect(),
+        }
+    }
+}
+
 impl FormView {
     /// The form view `id` of the class `class`; without `class`, of the class of the object
     /// shown. The forms are built by [`FormView::build_forms`], and their labels looked up: a
@@ -841,14 +862,18 @@ impl FormView {
             banner,
             names: None,
             layout: None,
+            tabs: Vec::new(),
             copy_changes: 0,
             layout_key: None,
             drafts: Vec::new(),
             drafts_revision: 0,
             content_reset: false,
+            object_grids: Vec::new(),
             rows: Vec::new(),
             classes: Vec::new(),
+            contained: Vec::new(),
             lines: Vec::new(),
+            hidden_lines: Vec::new(),
             columns: Vec::new(),
             tables: Vec::new(),
             tables_changed: false,
@@ -893,13 +918,8 @@ impl FormView {
     /// tables with icons. Empty without any of them: the directory prepares nothing more.
     fn named_classes(&self, model: &Model) -> Vec<ClassId> {
         let mut targets = Vec::new();
-        match &self.forms {
-            Forms::Declared(_, grid) => list_targets(grid, model, &mut targets),
-            Forms::PerClass(forms) => {
-                for (_, grid) in forms {
-                    list_targets(grid, model, &mut targets);
-                }
-            }
+        for grid in self.grids() {
+            list_targets(grid, model, &mut targets);
         }
         for (_, row) in &self.rows {
             for field in &row.fields {
@@ -970,6 +990,19 @@ impl FormView {
         }
     }
 
+    /// Its forms, then those of the objects that its contents show in their form.
+    fn grids(&self) -> Vec<&FormGrid> {
+        let mut grids = self.forms.grids();
+        grids.extend(self.object_grids.iter().map(|(_, grid)| grid));
+        grids
+    }
+
+    /// The form of the objects of class `class` that a content shows in their form.
+    fn object_grid(&self, class: ClassId) -> Option<&FormGrid> {
+        let found = self.object_grids.iter().find(|(c, _)| *c == class);
+        found.map(|(_, grid)| grid)
+    }
+
     /// `true` if the view can show an object of the class `class`: of the class declared or of
     /// a subclass, or of any class.
     fn shows_class(&self, model: &Model, class: ClassId) -> bool {
@@ -983,7 +1016,9 @@ impl FormView {
             Some(class) if let Some(created) = self.created => {
                 Forms::Declared(class, FormView::creation_grid(created))
             }
-            Some(class) => Forms::Declared(class, form_of(app, model, self.set, class, lookup)),
+            Some(class) => {
+                Forms::Declared(class, form_of(app, model, self.set, class, false, lookup))
+            }
             // A form per concrete class: an object always has a concrete class. A few dozens
             // in a real model.
             None => Forms::PerClass(
@@ -991,16 +1026,17 @@ impl FormView {
                     .classes()
                     .iter()
                     .filter(|c| !c.is_abstract())
-                    .map(|c| (c.id(), form_of(app, model, self.set, c.id(), lookup)))
+                    .map(|c| {
+                        let form = form_of(app, model, self.set, c.id(), false, lookup);
+                        (c.id(), form)
+                    })
                     .collect(),
             ),
         };
-        let grids: Vec<&FormGrid> = match &self.forms {
-            Forms::Declared(_, grid) => vec![grid],
-            Forms::PerClass(forms) => forms.iter().map(|(_, grid)| grid).collect(),
-        };
+        self.object_grids =
+            content::object_grids(app, model, self.set, &self.forms.grids(), lookup);
         (self.rows, self.classes) =
-            content::row_forms(app, model, self.set, &grids, self.created, lookup);
+            content::row_forms(app, model, self.set, &self.grids(), self.created, lookup);
         if self.created.is_some() {
             self.remove_dialog_buttons();
         }
@@ -1065,6 +1101,8 @@ impl FormView {
     ) {
         let shows = |obj: &ObjectId| self.shows_class(store.model(), store.class_of(*obj));
         self.object = old.object.and_then(image).filter(shows);
+        // Named by classes and ranks: a tab that no longer exists gives way to the first one.
+        self.tabs.clone_from(&old.tabs);
     }
 
     /// Gives up the changes of the copy and the text being typed.
@@ -1110,19 +1148,24 @@ impl FormView {
                 (self.translate_owner(owner), *intent)
             }
             // Not changes of the copy: possible in a source in read-only mode.
-            FormIntent::ContentFilter { field, text } => {
-                self.set_filter(field, text);
+            FormIntent::ContentFilter { path, text } => {
+                self.set_filter(&path, text);
                 return;
             }
-            FormIntent::ContentSort { field, column } => {
+            FormIntent::ContentSort { path, column } => {
                 // The value being typed counts: its field gives it only after this click.
                 self.leave_field(store);
-                self.sort_by(store, field, column);
+                self.sort_by(store, &path, column);
                 return;
             }
-            FormIntent::ContentSelect { field, row } => {
+            FormIntent::ShowTab { key, tab } => {
+                self.leave_field(store);
+                self.show_tab(key, tab);
+                return;
+            }
+            FormIntent::ContentSelect { path, row } => {
                 // The detail of the row left goes away, maybe with the field being typed in.
-                if self.table_state_mut(field).select(row) {
+                if self.table_state_mut(&path).select(row) {
                     self.leave_field(store);
                 }
                 return;
@@ -1277,6 +1320,7 @@ impl FormView {
             | FormIntent::ContentFilter { .. }
             | FormIntent::ContentSort { .. }
             | FormIntent::ContentSelect { .. }
+            | FormIntent::ShowTab { .. }
             | FormIntent::ContentClass { .. }
             | FormIntent::ContentAdd { .. }
             | FormIntent::ContentRemove { .. }
@@ -1554,7 +1598,7 @@ impl FormView {
         self.commit(document.store());
         let object = self.read(document.store()).object();
         self.drop_columns(document.store());
-        let places = self.table_places();
+        let places = self.table_places(document.store());
         let edits = std::mem::take(&mut self.edits);
         let link_edits = std::mem::take(&mut self.link_edits);
         let drafts = std::mem::take(&mut self.drafts);
@@ -1624,14 +1668,21 @@ impl FormView {
     /// last time: after each intent and at the beginning of each frame, a comparison only.
     pub(crate) fn refresh_if_stale(&mut self, document: &Document, context: &TypingContext<'_>) {
         self.drop_stale_drafts(document);
-        let key = Some((self.object, document.revision(), self.copy_changes));
-        let changed = self.layout_key != key;
+        let validations = context.validation.validations;
+        let key = Some((
+            self.object,
+            document.revision(),
+            validations,
+            self.copy_changes,
+        ));
+        // An object received may be in a tab that is not current.
+        let changed = self.layout_key != key || self.received.is_some();
         if changed {
             self.compute_layout(document.store(), context.validation);
             self.compute_typed(document.store(), context);
             self.layout_key = key;
         }
-        if changed || self.tables_changed || self.received.is_some() {
+        if changed || self.tables_changed {
             self.arrange_lines(document);
             self.tables_changed = false;
         }
@@ -1653,14 +1704,19 @@ impl FormView {
             return;
         };
         let read = self.read(store);
-        let rows = self.lines.iter().flat_map(|&(field, ref lines)| {
-            content::every_row(lines).map(move |row| Owner::Row {
-                field,
+        let rows = self.lines.iter().flat_map(|(path, lines)| {
+            content::every_row(lines).map(|row| Owner::Row {
+                field: path.root(),
                 object: row.object,
             })
         });
+        let contained = self.contained.iter().map(|&(ref path, object)| Owner::Row {
+            field: path.root(),
+            object,
+        });
         // The class of context of each condition, that of the object shown or of a row.
         let classes: OwnerClasses = std::iter::once(Owner::Shown)
+            .chain(contained)
             .chain(rows)
             .filter_map(|owner| {
                 let class = read.owned(owner).condition_class(conditions, context)?;
@@ -1673,36 +1729,48 @@ impl FormView {
         }
         let class_of = |owner: Owner| class_of_owner(&classes, owner);
         // Computed apart, then stored: `form` and `conditions` borrow `self`.
-        let new_lines: Vec<(RefId, Vec<ContentLine>)> = self
+        let new_lines: Vec<(ContentPath, Vec<ContentLine>)> = self
             .lines
             .iter()
-            .map(|(reference, lines)| {
-                let lines = self.with_literals(
-                    store, shown, *reference, lines, conditions, analysis, &classes,
-                );
-                (*reference, lines)
+            .map(|(path, lines)| {
+                let field = path.root();
+                let lines =
+                    self.with_literals(store, shown, field, lines, conditions, analysis, &classes);
+                (path.clone(), lines)
             })
             .collect();
         let mut typed = Vec::new();
-        if let Some(class) = class_of(Owner::Shown) {
-            let fields = form_fields(form);
-            for field in typing::typed_fields(
+        // The object shown, then those shown in their form.
+        let mut forms = vec![(Owner::Shown, store, shown, self.edits.as_slice(), form)];
+        for &(ref path, object) in &self.contained {
+            let field = path.root();
+            if let Some((held, obj)) = self.row_object(store, Some(shown), field, object)
+                && let Some(grid) = self.object_grid(held.class_of(obj))
+            {
+                forms.push((Owner::Row { field, object }, held, obj, &[], grid));
+            }
+        }
+        for (owner, held, obj, edits, grid) in forms {
+            let Some(class) = class_of(owner) else {
+                continue;
+            };
+            let fields = typing::typed_fields(
                 conditions,
                 (analysis, class),
                 context.texts,
-                store,
-                shown,
-                &self.edits,
-                fields.iter().copied(),
-            ) {
-                typed.push((Owner::Shown, field));
-            }
+                held,
+                obj,
+                edits,
+                form_fields(grid),
+            );
+            typed.extend(fields.into_iter().map(|field| (owner, field)));
         }
         let mut new_lines = new_lines;
-        for (reference, lines) in &mut new_lines {
+        for (path, lines) in &mut new_lines {
+            let field = path.root();
             content::change_rows(lines, &mut |row| {
                 let (Some((row_store, obj)), Some(row_form)) = (
-                    self.row_object(store, Some(shown), *reference, row.object),
+                    self.row_object(store, Some(shown), field, row.object),
                     content::row_form(&self.rows, row.class),
                 ) else {
                     return;
@@ -1712,7 +1780,7 @@ impl FormView {
                     _ => None,
                 });
                 let owner = Owner::Row {
-                    field: *reference,
+                    field,
                     object: row.object,
                 };
                 let Some(class) = class_of(owner) else {
@@ -1760,7 +1828,7 @@ impl FormView {
         found.map(|&(_, class)| (analysis, class))
     }
 
-    /// The lines of the content field `reference` with the values among of an enum shown as
+    /// The lines of a content in that of `reference` with the values among of an enum shown as
     /// boxes (design D7): the row of such an `In` gets one box per literal, checked if one of
     /// its values is that literal; the rows of those values, and its button that adds, are
     /// removed. A value that is no literal keeps its row.
@@ -1836,42 +1904,45 @@ impl FormView {
     /// Computes which cells of the form of the object shown are shown, with the working copy,
     /// and the lines of its contents. Without object, a cell with a condition is hidden.
     fn compute_layout(&mut self, store: &Store, validation: &ValidationState) {
-        let (object, form) = self.current(store);
-        let layout = form.map(|form| match object {
-            Some(obj) => {
-                let edits = self.working_copy();
-                // One evaluator for the whole form: the neighbours of a `Unique` are counted
-                // once.
-                let mut evaluator = Evaluator::new(store);
-                FormLayout::of(form, &mut |condition| {
-                    evaluator.holds(condition, obj, &edits)
-                })
-            }
-            None => FormLayout::of(form, &mut |_| false),
-        });
-        let mut contents = Vec::new();
-        // The calendar of a field hidden is closed: the interface no longer draws its button,
-        // so nothing else would close it.
-        let mut calendar_shown = true;
-        if let (Some(form), Some(layout)) = (form, &layout) {
-            content::shown_contents(form, layout, &mut contents);
-            if let Some(CalendarState {
-                owner: Owner::Shown,
-                attr,
-                ..
-            }) = self.calendar
-            {
-                calendar_shown = layout.shows_field(form, attr);
+        self.place_cells(store);
+        // The tabs that hold the object received are shown.
+        if let Some(obj) = self.received
+            && self.show_tabs_of(store, obj)
+        {
+            self.place_cells(store);
+        }
+        let form = self.read(store);
+        let mut contents: Vec<ContentShown> = Vec::new();
+        let mut contained = Vec::new();
+        // The calendar of a field hidden is closed: the interface no longer draws its button, so
+        // nothing else would close it.
+        let mut calendar_shown = false;
+        if let (Some(grid), Some(layout)) = (form.form, form.layout) {
+            for shown in form.cells_shown(grid, layout) {
+                if let Some((path, cell)) = shown.content() {
+                    if !cell.is_form() {
+                        content::add_shown(&mut contents, path, cell, shown.around.hidden);
+                    } else if let Some(object) =
+                        (shown.around.place).and_then(|place| form.step(place, cell.reference()))
+                        && contained.iter().all(|(other, _)| *other != path)
+                    {
+                        contained.push((path, object.content_id()));
+                    }
+                }
+                calendar_shown |= self
+                    .calendar
+                    .is_some_and(|calendar| shown.is_drawn_field(calendar.owner, calendar.attr));
             }
         }
-        self.layout = layout;
+        let object = form.object;
+        self.contained = contained;
         self.compute_contents(store, object, contents, validation);
         match self.calendar {
             Some(CalendarState {
                 owner: Owner::Row { field, object },
                 attr,
                 ..
-            }) => calendar_shown = self.shows_row_field(field, object, attr),
+            }) => calendar_shown |= self.shows_row_field(field, object, attr),
             Some(CalendarState {
                 owner: Owner::Cell { field, row, .. },
                 ..
@@ -1881,6 +1952,13 @@ impl FormView {
         if !calendar_shown {
             self.calendar = None;
         }
+    }
+
+    /// Places the cells of the form of the object shown, those of every tab.
+    fn place_cells(&mut self, store: &Store) {
+        let form = self.read(store);
+        let layout = (form.form).map(|grid| Placer::new(form).place(grid, form.place(), None));
+        self.layout = layout;
     }
 
     /// The values and the links changed by the working copy, as conditions and validation read
@@ -1983,29 +2061,52 @@ fn designable(
         .collect()
 }
 
-/// Adds to `targets` the target class of each list of a reference in `grid`, groups included.
-fn list_targets(grid: &FormGrid, model: &Model, targets: &mut Vec<ClassId>) {
-    for cell in &grid.cells {
-        match cell {
-            FormCell::Link(link) if link.list => {
-                targets.push(model.reference(link.reference).target());
+impl FormGrid {
+    /// Its cells, each with the grid that holds it: those of a group or of tabs are in its place,
+    /// those of the tabs that are not current included.
+    fn every_cell(&self) -> impl Iterator<Item = (&FormGrid, &FormCell)> {
+        // A stack of the grids being walked, not a recursion: an iterator has a single type.
+        let mut walked = vec![(self, self.cells.iter())];
+        std::iter::from_fn(move || {
+            loop {
+                let (grid, cells) = walked.last_mut()?;
+                let grid: &FormGrid = grid;
+                match cells.next() {
+                    None => {
+                        walked.pop();
+                    }
+                    Some(FormCell::Group { grid, .. }) => walked.push((&**grid, grid.cells.iter())),
+                    Some(FormCell::Tabs(tabs)) => {
+                        // The last one pushed is the first one walked.
+                        walked.extend(
+                            tabs.tabs
+                                .iter()
+                                .rev()
+                                .map(|t| (&t.grid, t.grid.cells.iter())),
+                        );
+                    }
+                    Some(cell) => return Some((grid, cell)),
+                }
             }
-            FormCell::Content(content) if content.has_row_icons() => {
-                targets.push(model.reference(content.reference()).target());
-            }
-            FormCell::Group { grid, .. } => list_targets(grid, model, targets),
-            _ => {}
-        }
+        })
     }
 }
 
-/// `true` if a field of `grid`, or of one of its groups, has a button that opens the tree chooser
-/// of index `chooser`.
+/// Adds to `targets` the target class of each list of a reference in `grid`.
+fn list_targets(grid: &FormGrid, model: &Model, targets: &mut Vec<ClassId>) {
+    targets.extend(grid.every_cell().filter_map(|(_, cell)| {
+        let reference = match cell {
+            FormCell::Link(link) if link.list => link.reference,
+            FormCell::Content(content) if content.has_row_icons() => content.reference(),
+            _ => return None,
+        };
+        Some(model.reference(reference).target())
+    }));
+}
+
+/// `true` if a field of `grid` has a button that opens the tree chooser of index `chooser`.
 fn grid_cites(grid: &FormGrid, chooser: usize) -> bool {
-    grid.cells.iter().any(|cell| match cell {
-        FormCell::Group { grid, .. } => grid_cites(grid, chooser),
-        cell => cell_cites(cell, chooser),
-    })
+    (grid.every_cell()).any(|(_, cell)| cell_cites(cell, chooser))
 }
 
 /// `true` if the field of `cell` has a button that opens the tree chooser of index `chooser`.
@@ -2019,19 +2120,20 @@ fn cell_cites(cell: &FormCell, chooser: usize) -> bool {
 }
 
 /// The form of `class`: that of its presentation, or of its nearest super class that declares
-/// one, or else the form deduced from the model.
+/// one, or else the form deduced from the model, with its containments if `contents`.
 fn form_of(
     app: &CheckedApp,
     model: &Model,
     set: SetId,
     class: ClassId,
+    contents: bool,
     lookup: &mut LabelLookup<'_>,
 ) -> FormGrid {
     let deduced;
     let checked = match app.form_of(model, set, class) {
         Some(form) => form,
         None => {
-            deduced = deduced_form(model, class, false);
+            deduced = deduced_form(model, class, contents);
             &deduced
         }
     };
@@ -2042,6 +2144,7 @@ fn form_of(
         class,
         conventions: Conventions::of(lookup.lang()),
         lookup,
+        tabs_count: 0,
     };
     builder.grid(checked)
 }
@@ -2055,6 +2158,8 @@ struct Builder<'a, 'b> {
     class: ClassId,
     conventions: Conventions,
     lookup: &'a mut LabelLookup<'b>,
+    /// The number of elements `Tabs` built so far.
+    tabs_count: usize,
 }
 
 impl Builder<'_, '_> {
@@ -2100,6 +2205,15 @@ impl Builder<'_, '_> {
                         title,
                         grid: Box::new(self.grid(grid)),
                     });
+                    specs.push(spec(cell));
+                    conditions.push(visible.clone().map(Arc::new));
+                }
+                CheckedElement::Tabs {
+                    tabs,
+                    cell,
+                    visible,
+                } => {
+                    cells.push(FormCell::Tabs(self.tabs(tabs)));
                     specs.push(spec(cell));
                     conditions.push(visible.clone().map(Arc::new));
                 }
@@ -2233,6 +2347,16 @@ enum Place {
     Draft(RefId, ObjectId),
 }
 
+impl Place {
+    /// The name of the object, in the content that holds it.
+    fn content_id(self) -> ContentId {
+        match self {
+            Place::Document(obj) => ContentId::Document(obj),
+            Place::Draft(_, obj) => ContentId::Draft(obj),
+        }
+    }
+}
+
 /// A form, as the user interface reads it: the form and the store of the values.
 #[derive(Clone, Copy)]
 pub struct FormRef<'a> {
@@ -2240,9 +2364,11 @@ pub struct FormRef<'a> {
     store: &'a Store,
     /// The object shown, checked once by `FormView::read`.
     object: Option<ObjectId>,
-    /// The form of the object shown, or of the class of the view.
+    /// The form of the object shown, or of the class of the view; for the object of a content
+    /// shown in its form, that of its class.
     form: Option<&'a FormGrid>,
-    /// Its cells shown, placed; `Some` with `form`.
+    /// Its cells shown, placed; `Some` with `form`, but for the object of a content, whose layout
+    /// is in that of the object shown.
     layout: Option<&'a FormLayout>,
     /// The object shown is in the branch of a source in read-only mode: no field can be edited.
     read_only: bool,
@@ -2324,7 +2450,7 @@ impl<'a> FormRef<'a> {
     }
 
     /// The cells of the form shown for the object shown, placed: what the interface draws.
-    /// `Some` with [`FormRef::form`].
+    /// `Some` with [`FormRef::form`]; for the object of a content, see [`FormLayout::object`].
     pub fn layout(&self) -> Option<&'a FormLayout> {
         self.layout
     }
@@ -2418,7 +2544,8 @@ impl<'a> FormRef<'a> {
         FormProblemSet {
             problems: Cow::Owned(self.object_problems()),
             store: self.store,
-            rows: self.row_problems(),
+            rows: self.row_problems().into(),
+            root: None,
             texts: self.texts,
             validation: self.validation,
         }
@@ -2429,43 +2556,48 @@ impl<'a> FormRef<'a> {
         FormProblemSet {
             problems: Cow::Borrowed(&[]),
             store: self.store,
-            rows: Vec::new(),
+            rows: Rc::new([]),
+            root: None,
             texts: self.texts,
             validation: self.validation,
         }
     }
 
-    /// The problems of the objects of the rows of the contents: those of the validation of the
-    /// document for a content not copied, those of the draft otherwise.
+    /// The problems of the objects of the contents, shown in their form or in rows: those of the
+    /// validation of the document for a content not copied, those of the draft otherwise.
     fn row_problems(&self) -> Vec<RowProblems<'a>> {
         let mut found = Vec::new();
         if self.object.is_none() {
             return found;
         }
-        for &(field, ref lines) in &self.view.lines {
+        for &(ref path, object) in &self.view.contained {
+            found.extend(self.problems_in(path, object, None));
+        }
+        for (path, lines) in self.view.lines.iter().chain(&self.view.hidden_lines) {
             for row in lines.iter().filter_map(ContentLine::row) {
-                found.extend(self.problems_of_row(field, row, None));
-                self.cell_problems(field, row, &mut found);
+                found.extend(self.problems_in(path, row.object, None));
+                self.cell_problems(path, row, &mut found);
                 let holder = Some((row.object, None));
                 for inner in row.detail_rows() {
-                    found.extend(self.problems_of_row(field, inner, holder));
+                    found.extend(self.problems_in(path, inner.object, holder));
                 }
             }
         }
         found
     }
 
-    /// The problems of the object of `row`; `holder`: see [`RowProblems::row`].
-    fn problems_of_row(
+    /// The problems of `object`, shown by the content `path`; `holder`: see
+    /// [`RowProblems::row`].
+    fn problems_in(
         &self,
-        field: RefId,
-        row: &RowLine,
+        path: &'a ContentPath,
+        object: ContentId,
         holder: Option<(ContentId, Option<AttrId>)>,
     ) -> Option<RowProblems<'a>> {
-        let (store, problems) = self.problems_of(field, row.object)?;
+        let (store, problems) = self.problems_of(path.root(), object)?;
         Some(RowProblems {
-            field,
-            object: row.object,
+            path,
+            object,
             row: holder,
             store,
             problems,
@@ -2954,7 +3086,7 @@ impl<'a> FormRef<'a> {
     /// The object that the single reference `reference` of `place` reaches in the working copy.
     fn step(&self, place: Place, reference: RefId) -> Option<Place> {
         let (store, obj) = self.at(place);
-        let shown = matches!(place, Place::Document(obj) if self.object == Some(obj));
+        let shown = self.is_shown(place);
         if store.model().reference(reference).is_containment() {
             if shown && let Some(draft) = self.view.draft(reference) {
                 let head = draft.heads().first()?;
@@ -3184,7 +3316,7 @@ impl<'a> FormRef<'a> {
     /// intents made, as those of the object shown.
     pub fn row(&self, cell: &ContentCell, row: &RowLine) -> FormRef<'a> {
         self.owned(Owner::Row {
-            field: cell.reference(),
+            field: self.content_field(cell),
             object: row.object,
         })
     }
@@ -3196,7 +3328,7 @@ impl<'a> FormRef<'a> {
         if self.object.is_none() {
             return Cow::Borrowed(&[]);
         }
-        self.readable(self.view.lines_of(cell.reference()).unwrap_or(&[]))
+        self.readable(self.view.lines_of(&self.content_path(cell)).unwrap_or(&[]))
     }
 
     /// `lines`, without their buttons in a source in read-only mode.
@@ -3243,7 +3375,7 @@ impl<'a> FormRef<'a> {
     /// The intent of the choice of `class` (`None`: the empty entry) at `slot` of `cell`.
     pub fn class_intent(&self, cell: &ContentCell, slot: Slot, class: Option<ClassId>) -> Intent {
         self.intent(FormIntent::ContentClass {
-            field: cell.reference(),
+            field: self.content_field(cell),
             slot,
             class,
         })
@@ -3252,7 +3384,7 @@ impl<'a> FormRef<'a> {
     /// The intent of the button `add` of `cell`, for an object of class `class`.
     pub fn add_intent(&self, cell: &ContentCell, add: &AddLine, class: ClassId) -> Intent {
         self.intent(FormIntent::ContentAdd {
-            field: cell.reference(),
+            field: self.content_field(cell),
             parent: add.parent,
             reference: add.reference,
             class,
@@ -3262,7 +3394,7 @@ impl<'a> FormRef<'a> {
     /// The intent of the button that removes the object of `row`.
     pub fn remove_intent(&self, cell: &ContentCell, row: &RowLine) -> Intent {
         self.intent(FormIntent::ContentRemove {
-            field: cell.reference(),
+            field: self.content_field(cell),
             object: row.object,
         })
     }
@@ -3270,7 +3402,7 @@ impl<'a> FormRef<'a> {
     /// The intent of the button that moves the object of `row` up (`up`) or down.
     pub fn move_intent(&self, cell: &ContentCell, row: &RowLine, up: bool) -> Intent {
         self.intent(FormIntent::ContentMove {
-            field: cell.reference(),
+            field: self.content_field(cell),
             object: row.object,
             up,
         })
@@ -3286,7 +3418,7 @@ impl<'a> FormRef<'a> {
         on: bool,
     ) -> Intent {
         self.intent(FormIntent::ContentLiteral {
-            field: cell.reference(),
+            field: self.content_field(cell),
             object: row.object,
             literal: literal.to_owned(),
             on,
@@ -3479,11 +3611,10 @@ impl CalendarViewModel {
     }
 }
 
-/// The first list of `reference` in `grid`, groups included.
+/// The first list of `reference` in `grid`.
 fn find_link_list(grid: &FormGrid, reference: RefId) -> Option<&LinkCell> {
-    grid.cells.iter().find_map(|cell| match cell {
+    grid.every_cell().find_map(|(_, cell)| match cell {
         FormCell::Link(link) if link.list && link.reference == reference => Some(link),
-        FormCell::Group { grid, .. } => find_link_list(grid, reference),
         _ => None,
     })
 }
@@ -3497,11 +3628,10 @@ fn shows(cell: &FormCell, feature: Feature) -> bool {
     }
 }
 
-/// The first field of `feature` in `grid`, groups included, with the text of its label.
+/// The first field of `feature` in `grid`, with the text of its label.
 fn find_labelled(grid: &FormGrid, feature: Feature) -> Option<(&str, &FormCell)> {
-    grid.cells.iter().find_map(|cell| {
+    grid.every_cell().find_map(|(grid, cell)| {
         let label_cell = match cell {
-            FormCell::Group { grid, .. } => return find_labelled(grid, feature),
             FormCell::Widget(field) if shows(cell, feature) => field.label_cell,
             FormCell::Link(link) if shows(cell, feature) => link.label_cell,
             _ => return None,
@@ -3513,26 +3643,17 @@ fn find_labelled(grid: &FormGrid, feature: Feature) -> Option<(&str, &FormCell)>
     })
 }
 
-/// The first field of `attr` in `grid`, groups included.
-/// The fields of a grid, groups included, in its order.
-fn form_fields(grid: &FormGrid) -> Vec<&FieldCell> {
-    let mut fields = Vec::new();
-    for cell in &grid.cells {
-        match cell {
-            FormCell::Widget(field) => fields.push(field),
-            FormCell::Group { grid, .. } => fields.extend(form_fields(grid)),
-            _ => {}
-        }
-    }
-    fields
-}
-
-fn find_field(grid: &FormGrid, attr: AttrId) -> Option<&FieldCell> {
-    grid.cells.iter().find_map(|cell| match cell {
-        FormCell::Widget(field) if field.attr == attr => Some(field),
-        FormCell::Group { grid, .. } => find_field(grid, attr),
+/// The fields of a grid, in its order.
+fn form_fields(grid: &FormGrid) -> impl Iterator<Item = &FieldCell> {
+    grid.every_cell().filter_map(|(_, cell)| match cell {
+        FormCell::Widget(field) => Some(field),
         _ => None,
     })
+}
+
+/// The first field of `attr` in `grid`.
+fn find_field(grid: &FormGrid, attr: AttrId) -> Option<&FieldCell> {
+    form_fields(grid).find(|field| field.attr == attr)
 }
 
 #[cfg(test)]

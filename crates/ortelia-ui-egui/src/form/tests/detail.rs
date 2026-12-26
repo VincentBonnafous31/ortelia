@@ -12,7 +12,13 @@ use super::form;
 use crate::tests::Recorder;
 
 const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
-    { "name": "Root", "references": [ { "name": "items", "type": "Item", "upperBound": -1 } ] },
+    { "name": "Root", "references": [ { "name": "items", "type": "Item", "upperBound": -1 },
+        { "name": "main", "type": "Item" }, { "name": "shape", "type": "Shape" } ] },
+    { "name": "Shape", "abstract": true },
+    { "name": "Circle", "superClass": "Shape",
+      "attributes": [ { "name": "radius", "type": "Int" } ] },
+    { "name": "Square", "superClass": "Shape",
+      "attributes": [ { "name": "side", "type": "Int" } ] },
     { "name": "Item", "attributes": [ { "name": "name", "type": "String" } ], "references": [
         { "name": "parts", "type": "Part", "upperBound": -1 } ] },
     { "name": "Part", "attributes": [ { "name": "code", "type": "String" } ], "references": [
@@ -29,6 +35,9 @@ fn items(count: usize) -> Harness<'static, Recorder> {
 pub(super) fn items_with(count: usize, edit: impl FnOnce(&mut Json)) -> Harness<'static, Recorder> {
     let elements = [
         "Root",
+        "Root.items",
+        "Root.main",
+        "Root.shape",
         "Item.name",
         "Item.parts",
         "Part.code",
@@ -41,7 +50,7 @@ pub(super) fn items_with(count: usize, edit: impl FnOnce(&mut Json)) -> Harness<
         json!({ "_type_": "ElementLabel", "element": element,
             "texts": [ { "lang": "fr", "text": text } ] })
     });
-    let mut app = json!({ "formatVersion": "0.37", "id": "t", "name": "T", "icons": {},
+    let mut app = json!({ "formatVersion": "0.38", "id": "t", "name": "T", "icons": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",

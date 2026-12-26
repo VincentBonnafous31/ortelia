@@ -1,0 +1,409 @@
+//! Tests of the form of a presentation in the window of design (specification
+//! `presentation-editor`, and the nodes of a form of `configuration-editor`): its tabs, the boxes
+//! of its sections, and what the main window shows once applied, on a copy of the directory.
+
+use std::fs;
+
+use ortelia_model::validation::{Problem, Severity};
+use serde_json::json;
+use tempfile::TempDir;
+
+use crate::config_paths_tests::{
+    At, add, apply, choose_row, content, design, directory, directory_with, field, follow, holder,
+    no_problem, open, text,
+};
+use crate::content_tests::run;
+use crate::creator_tests::create_text;
+use crate::design_config_tests::{
+    APPLICATION, BEHAVIOR, LABEL_ICON_TREE, PERSON, TABLE, children, show_presentation,
+};
+use crate::form::{FormCell, FormIntent, TableDetail};
+use crate::label_editor_tests::edit_json;
+use crate::links_tests::confirm;
+use crate::model_editor_tests::{
+    FORM, ask_deletion, choose, create_in, form_intent, menu, problems, select, unfold,
+};
+use crate::test_support::{
+    cells_of, click as click_person, click_box, form, presentation_of, show_tab, shown_labels,
+    table,
+};
+use crate::tree::tests::{labels, row as tree_row, select_row, tree};
+use crate::{AppState, Intent, LinkFate};
+
+const ROOT: &str = "Présentation : Racine";
+const DIRECTORY: &str = "Présentation : Annuaire";
+/// The view of the main window that shows a person.
+const PERSON_FORM: &str = "proprietes";
+
+/// What the form of the window of design shows.
+fn shown(state: &AppState) -> Vec<String> {
+    shown_labels(&form(state, FORM))
+}
+
+/// The headers of the table of the main window.
+fn headers(state: &AppState) -> Vec<String> {
+    let columns = table(state).columns().iter();
+    columns.map(|column| column.header().to_owned()).collect()
+}
+
+/// The headers of the table of the content `name`.
+fn columns_of(state: &AppState, name: &str) -> Vec<String> {
+    let columns = holder(state, name).content_columns(&content(state, name));
+    let columns = columns.expect("a table").iter();
+    columns.map(|column| column.label.clone()).collect()
+}
+
+/// Applies in the window of design: no problem, and the main window follows.
+fn applied(state: &mut AppState) {
+    apply(design(state));
+    no_problem(design(state));
+    follow(state);
+    assert_eq!(state.preview_stale(), None);
+}
+
+/// The messages that frame the box of label `label`.
+fn framed(state: &AppState, label: &str) -> Vec<String> {
+    let shown = form(state, FORM);
+    let problems = shown.problem_set();
+    (cells_of(shown).into_iter())
+        .find_map(|(form, cell)| match cell {
+            FormCell::Content(content) if content.is_form() && content.label() == Some(label) => {
+                Some(problems.content(content, &form.content_form(content)))
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no box {label}"))
+        .map_or(Vec::new(), |problems| problems.lines)
+}
+
+/// Scenarios "Présentation de l'annuaire", "Onglet de la table" and "Section de table"
+/// (`form-contents`).
+#[test]
+fn presentation_of_a_class() {
+    let (_dir, mut state) = directory();
+    let editor = design(&mut state);
+    select(editor, PERSON);
+    assert_eq!(text(editor, At::Shown, "Classe"), "Classe : Personne");
+    // The class is chosen in the list, or in the dialog of the classes.
+    open(editor, At::Shown, "Classe");
+    choose_row(editor, &["[Model]", "annuaire", "Annuaire"]);
+    assert_eq!(text(editor, At::Shown, "Classe"), "Classe : Annuaire");
+    form_intent(editor, FormIntent::Cancel);
+    assert_eq!(
+        shown(editor),
+        [
+            "Classe",
+            "|Libellé / Icône / Arbre*|Table|Comportement des champs|",
+            "[x] Libellé",
+            "Chemin",
+            "Texte",
+            "[x] Icône",
+            "Attribut de l'image",
+            "Icône par défaut",
+            "Règles",
+            "Décorations",
+            "[ ] Arbre",
+        ]
+    );
+    show_tab(editor, FORM, TABLE);
+    assert_eq!(
+        shown(editor),
+        [
+            "Classe",
+            "|Libellé / Icône / Arbre|Table*|Comportement des champs|",
+            "[x] Table",
+        ]
+    );
+    assert_eq!(
+        columns_of(editor, "columns").first().map(String::as_str),
+        Some("Chemin")
+    );
+    assert_eq!(content(editor, "sort").label(), Some("Tri"));
+}
+
+/// Scenario "Présentation d'un jeu".
+#[test]
+fn presentation_of_a_set() {
+    let (_dir, mut state) = directory_with(|dir| {
+        edit_json(&dir.join("app.json"), |app| {
+            app["presentationSets"] = json!([ { "name": "compact", "presentations": [
+                { "class": "Personne", "table": { "columns": [ { "path": "nom" } ] } } ] } ]);
+        });
+    });
+    let editor = design(&mut state);
+    let set = (labels(editor).iter())
+        .find(|label| label.contains("compact"))
+        .expect("the set")
+        .clone();
+    if !tree(editor).expanded(tree_row(editor, &set)) {
+        unfold(editor, &set);
+    }
+    let node = tree_row(editor, &set) + 1;
+    assert_eq!(labels(editor)[node], PERSON);
+    select_row(editor, node);
+    let tabs = "|Libellé / Icône / Arbre*|Table|Comportement des champs|";
+    assert_eq!(
+        shown(editor),
+        ["Classe", tabs, "[ ] Libellé", "[ ] Icône", "[ ] Arbre"]
+    );
+}
+
+/// Scenario "Onglets en anglais".
+#[test]
+fn tabs_in_english() {
+    let (_dir, mut state) = directory();
+    let editor = design(&mut state);
+    editor.dispatch(Intent::SetLanguage("en".into()));
+    select(editor, "Presentation: Personne");
+    assert_eq!(
+        shown(editor)[1],
+        "|Label / Icon / Tree*|Table|Field behavior|"
+    );
+}
+
+/// Scenario "Table retirée": the table deduced from the model takes its place.
+#[test]
+fn table_removed() {
+    let (dir, mut state) = directory();
+    assert_eq!(headers(&state).len(), 8);
+    let editor = design(&mut state);
+    show_presentation(editor, PERSON, TABLE);
+    click_box(editor, FORM, "Table");
+    assert_eq!(shown(editor)[2..], ["[ ] Table"]);
+    applied(&mut state);
+    let expected = [
+        "Nom",
+        "Prénom",
+        "Né le",
+        "Enfants",
+        "Taille (m)",
+        "Contact",
+        "Situation",
+        "Inscription",
+        "Notes",
+    ];
+    assert_eq!(headers(&state), expected);
+    state.dispatch(Intent::Design(Box::new(Intent::Save)));
+    let app = fs::read_to_string(dir.path().join("annuaire/app.json")).expect("read");
+    let mut app = serde_json::from_str(&app).expect("JSON");
+    assert!(presentation_of(&mut app, "Personne").get("table").is_none());
+}
+
+/// Scenario "Case décochée par erreur".
+#[test]
+fn table_unchecked_by_mistake() {
+    let (_dir, mut state) = directory();
+    let editor = design(&mut state);
+    show_presentation(editor, PERSON, TABLE);
+    let paths = |state: &AppState| -> Vec<String> {
+        let rows = holder(state, "columns").table_rows(&content(state, "columns"));
+        let rows = 0..rows.len();
+        rows.map(|n| text(state, At::Row("columns", "Column", n), "Chemin"))
+            .collect()
+    };
+    let before = paths(editor);
+    assert_eq!(before.len(), 8);
+    click_box(editor, FORM, "Table");
+    form_intent(editor, FormIntent::Cancel);
+    assert_eq!(shown(editor)[2..], ["[x] Table"]);
+    assert_eq!(paths(editor), before);
+}
+
+/// Scenario "Arbre rendu au modèle".
+#[test]
+fn tree_deduced_again() {
+    let (_dir, mut state) = directory();
+    let before = labels(&state);
+    let editor = design(&mut state);
+    select(editor, ROOT);
+    let boxes = |state: &AppState| shown(state)[2..].to_vec();
+    assert_eq!(
+        boxes(editor),
+        ["[ ] Libellé", "[ ] Icône", "[x] Arbre", "Enfants"]
+    );
+    click_box(editor, FORM, "Arbre");
+    applied(&mut state);
+    let editor = design(&mut state);
+    assert_eq!(boxes(editor), ["[ ] Libellé", "[ ] Icône", "[ ] Arbre"]);
+    assert_eq!(labels(&state), before);
+}
+
+/// Scenario "Section encore vide"; so is a table without column, whose list has no frame.
+#[test]
+fn empty_section_framed() {
+    let (_dir, mut state) = directory();
+    let editor = design(&mut state);
+    select(editor, ROOT);
+    click_box(editor, FORM, "Libellé");
+    assert_eq!(framed(editor, "Libellé"), Vec::<String>::new());
+    apply(editor);
+    assert_eq!(framed(editor, "Libellé").len(), 1);
+    assert_eq!(framed(editor, "Arbre"), Vec::<String>::new());
+    choose(editor, "Texte", "Texte : annuaire-titre");
+    applied(&mut state);
+    let editor = design(&mut state);
+    assert_eq!(framed(editor, "Libellé"), Vec::<String>::new());
+    show_tab(editor, FORM, TABLE);
+    click_box(editor, FORM, "Table");
+    apply(editor);
+    assert_eq!(framed(editor, "Table").len(), 1);
+}
+
+/// Scenario "Présentation refaite": applied once only.
+#[test]
+fn presentation_made_again() {
+    let (_dir, mut state) = directory_with(|dir| {
+        edit_json(&dir.join("app.json"), |app| {
+            let presentations = app["presentations"].as_array_mut().expect("list");
+            presentations.retain(|p| p["class"] != "Personne");
+        });
+    });
+    let editor = design(&mut state);
+    create_in(editor, APPLICATION, "nouvelle-presentation");
+    choose(editor, "Classe", "Classe : Personne");
+    click_box(editor, FORM, "Libellé");
+    open(editor, At::Shown, "Chemin");
+    choose_row(editor, &["nom"]);
+    show_tab(editor, FORM, TABLE);
+    click_box(editor, FORM, "Table");
+    add(editor, "columns", 0, "Column");
+    open(editor, At::Row("columns", "Column", 0), "Chemin");
+    choose_row(editor, &["prenom"]);
+    assert!(!labels(editor).contains(&PERSON.to_owned()));
+    apply(editor);
+    // The titles of the groups of the form removed are used no more.
+    let errors = |p: &Problem| p.severity == Severity::Error;
+    assert!(
+        !problems(editor).iter().any(errors),
+        "{:?}",
+        problems(editor)
+    );
+    follow(&mut state);
+    assert_eq!(state.preview_stale(), None);
+    assert_eq!(headers(&state), ["Prénom"]);
+    let shown = labels(&state);
+    assert!(shown.contains(&"Dupont".to_owned()), "{shown:?}");
+}
+
+/// Scenario "Champ rendu non modifiable", and the table of the descriptors with its detail.
+#[test]
+fn field_made_read_only() {
+    let (_dir, mut state) = directory();
+    let editor = design(&mut state);
+    show_presentation(editor, PERSON, BEHAVIOR);
+    assert_eq!(
+        columns_of(editor, "features"),
+        ["Chemin", "Modifiable", "Sélecteur", "Créateur"]
+    );
+    add(editor, "features", 0, "PropertyDescriptor");
+    let at = At::Row("features", "PropertyDescriptor", 0);
+    open(editor, at, "Chemin");
+    choose_row(editor, &["inscription"]);
+    // Without value, the property can be edited: the first click says so, the second one not.
+    for _ in 0..2 {
+        let intent = field(editor, at, "Modifiable", |form, cell| match cell {
+            FormCell::Widget(widget) => form.toggle_intent(widget),
+            other => panic!("{other:?}"),
+        });
+        run(editor, intent);
+    }
+    // The row added is selected: its detail shows the texts of its values.
+    let shown = holder(editor, "features");
+    let detail = shown.table_detail(&content(editor, "features"));
+    let Some(TableDetail::Contents(contents)) = detail else {
+        panic!("{detail:?}")
+    };
+    let labels: Vec<&str> = contents.iter().map(|content| content.label).collect();
+    assert_eq!(labels, ["Valeurs"]);
+    applied(&mut state);
+    click_person(&mut state, "personnes", "Dupont");
+    let editable = |label: &str| {
+        let (form, cell) = crate::test_support::cell_labelled(&state, PERSON_FORM, label);
+        match cell {
+            FormCell::Widget(widget) => form.field_editable(widget),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert!(!editable("Inscription"));
+    assert!(editable("Nom"));
+}
+
+/// Scenario "Tables comparées".
+#[test]
+fn tab_kept_for_another_presentation() {
+    let (_dir, mut state) = directory();
+    let editor = design(&mut state);
+    show_presentation(editor, PERSON, TABLE);
+    select(editor, DIRECTORY);
+    let tabs = "|Libellé / Icône / Arbre|Table*|Comportement des champs|";
+    assert_eq!(shown(editor), ["Classe", tabs, "[ ] Table"]);
+    show_tab(editor, FORM, LABEL_ICON_TREE);
+    select(editor, PERSON);
+    assert_eq!(shown(editor)[2], "[x] Libellé");
+}
+
+/// Scenarios "Onglets ajoutés au formulaire de l'annuaire" and "Éléments d'un onglet"
+/// (`configuration-editor`).
+#[test]
+fn tabs_made_without_json() {
+    let (_dir, mut state): (TempDir, AppState) = directory();
+    let editor = design(&mut state);
+    if !tree(editor).expanded(tree_row(editor, PERSON)) {
+        unfold(editor, PERSON);
+    }
+    unfold(editor, "Formulaire");
+    ask_deletion(editor, "Champ : notes");
+    confirm(editor, LinkFate::Clear);
+    create_in(editor, "Formulaire", "nouveaux-onglets");
+    assert!(shown(editor).iter().any(|label| label == "Cellule"));
+    let choose_title = |state: &mut AppState, key: &str| {
+        create_text(state, At::Shown, "Titre", key);
+        apply(state);
+    };
+    for key in ["onglet-notes", "onglet-aide"] {
+        create_in(editor, "Onglets", "nouvel-onglet");
+        choose_title(editor, key);
+    }
+    let tabs = ["Onglet : onglet-notes", "Onglet : onglet-aide"];
+    assert_eq!(children(editor, "Onglets"), tabs);
+
+    create_in(editor, tabs[0], "nouveau-champ-de-l-onglet");
+    open(editor, At::Shown, "Chemin");
+    choose_row(editor, &["notes"]);
+    apply(editor);
+    create_in(editor, tabs[1], "nouveau-texte-fixe-de-l-onglet");
+    choose(editor, "Libellé", "Texte : annuaire-titre");
+    assert_eq!(children(editor, tabs[0]), ["Champ : notes"]);
+    // A tab holds the same elements as a group, tabs included, and the first one can go.
+    let entries = menu(editor, tabs[0]);
+    for entry in [
+        "Nouveau champ",
+        "Nouveau groupe",
+        "Nouveaux onglets",
+        "Supprimer",
+    ] {
+        assert!(entries.iter().any(|e| e.trim() == entry), "{entries:?}");
+    }
+    apply(editor);
+    // The texts created have no English text yet.
+    let missing = problems(editor);
+    assert!(
+        missing.iter().all(|p| p.severity == Severity::Info),
+        "{missing:?}"
+    );
+    follow(&mut state);
+    assert_eq!(state.preview_stale(), None);
+    let shown = shown_labels(&form(&state, PERSON_FORM));
+    let place = (shown.iter().position(|label| label.starts_with('|'))).expect("tabs");
+    assert_eq!(shown[place + 1..], ["Notes"]);
+    let title = &shown[place];
+    assert!(
+        title.contains('*') && title.matches('|').count() == 3,
+        "{title}"
+    );
+    show_tab(
+        &mut state,
+        PERSON_FORM,
+        title.trim_matches('|').rsplit('|').next().expect("two"),
+    );
+}

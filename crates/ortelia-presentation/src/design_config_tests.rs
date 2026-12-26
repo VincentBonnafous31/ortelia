@@ -9,11 +9,16 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::model_editor_tests::{FORM, link_value, list_entries, menu, problems, select, unfold};
-use crate::test_support::form;
-use crate::tree::tests::{labels, row, select_row, tree};
+use crate::test_support::{cells_of, form, show_tab};
+use crate::tree::tests::{labels, row, tree};
 
 pub(crate) const APPLICATION: &str = "Application : Annuaire des personnes";
 pub(crate) const PERSON: &str = "Présentation : Personne";
+
+// The tabs of the form of a presentation.
+pub(crate) const LABEL_ICON_TREE: &str = "Libellé / Icône / Arbre";
+pub(crate) const TABLE: &str = "Table";
+pub(crate) const BEHAVIOR: &str = "Comportement des champs";
 
 /// The window of design of the application `app`.
 fn design_of(app: &std::path::Path) -> AppState {
@@ -44,7 +49,7 @@ fn editor_of_the_design() -> (TempDir, AppState) {
 }
 
 /// The labels of the children shown of the node `label`, in their order.
-fn children(state: &AppState, label: &str) -> Vec<String> {
+pub(crate) fn children(state: &AppState, label: &str) -> Vec<String> {
     let shown = labels(state);
     let tree = tree(state);
     let node = (shown.iter().position(|l| l == label)).unwrap_or_else(|| panic!("no {label}"));
@@ -55,15 +60,10 @@ fn children(state: &AppState, label: &str) -> Vec<String> {
         .collect()
 }
 
-/// Selects the node `label` shown under the node `parent`.
-pub(crate) fn select_under(state: &mut AppState, parent: &str, label: &str) {
-    let from = row(state, parent);
-    let shown = labels(state);
-    let found = (from..shown.len()).find(|&row| shown[row] == label);
-    select_row(
-        state,
-        found.unwrap_or_else(|| panic!("no {label} under {parent}")),
-    );
+/// Selects the presentation of label `label`, then shows the tab `tab` of its form.
+pub(crate) fn show_presentation(state: &mut AppState, label: &str, tab: &str) {
+    select(state, label);
+    show_tab(state, FORM, tab);
 }
 
 /// Scenario "Annuaire en mode design": and the application of design on itself.
@@ -106,15 +106,16 @@ fn application_in_the_tree() {
     assert!(labels(&state).contains(&"Presentation: Personne".to_owned()));
 }
 
-/// Scenarios "Table sans enfant" and "Éléments d'un formulaire".
+/// Scenarios "Présentation dépliée", "Présentation sans formulaire" and "Éléments d'un
+/// formulaire".
 #[test]
-fn sections_in_the_tree() {
+fn form_in_the_tree() {
     let (_dir, mut state) = editor();
-    assert_eq!(
-        children(&state, PERSON),
-        ["Libellé d'objet", "Table", "Formulaire", "Icône d'objet"]
-    );
-    assert!(!tree(&state).expandable(row(&state, "Table")));
+    assert!(!tree(&state).expandable(row(&state, "Présentation : Racine")));
+    if !tree(&state).expanded(row(&state, PERSON)) {
+        unfold(&mut state, PERSON);
+    }
+    assert_eq!(children(&state, PERSON), ["Formulaire"]);
     unfold(&mut state, "Formulaire");
     let shown = children(&state, "Formulaire");
     assert_eq!(
@@ -127,9 +128,8 @@ fn sections_in_the_tree() {
 
 /// The headers and the number of rows of each table of a content of the form shown.
 fn tables(state: &AppState) -> Vec<(Vec<String>, usize)> {
-    let form = form(state, FORM);
-    (form.form().expect("a form").cells.iter())
-        .filter_map(|cell| match cell {
+    (cells_of(form(state, FORM)).into_iter())
+        .filter_map(|(form, cell)| match cell {
             FormCell::Content(content) => {
                 let columns = form.content_columns(content)?;
                 let headers = columns.iter().map(|c| c.label.clone()).collect();
@@ -147,7 +147,7 @@ fn tables(state: &AppState) -> Vec<(Vec<String>, usize)> {
 #[test]
 fn form_of_a_table() {
     let (dir, mut state) = editor();
-    select(&mut state, "Table");
+    show_presentation(&mut state, PERSON, TABLE);
     let app = std::fs::read_to_string(dir.path().join("annuaire/app.json")).expect("read");
     let file = ortelia_config::AppFile::parse(&app).expect("parse");
     let person = file.presentations.iter().find(|p| p.class == "Personne");
@@ -198,7 +198,7 @@ fn widget_of_a_view() {
     assert_eq!(rows[1], (1, "Item"), "{rows:?}");
 }
 
-/// Scenarios "Création dans l'application" and "Section déjà déclarée".
+/// Scenarios "Création dans l'application", "Section créée" and "Section déjà déclarée".
 #[test]
 fn creations_in_the_configuration() {
     let (_dir, mut state) = editor();
@@ -225,11 +225,16 @@ fn creations_in_the_configuration() {
     }
     select(&mut state, PERSON);
     let entries = menu(&state, PERSON);
-    assert!(
-        has(&entries, "Nouvel arbre") && has(&entries, "Supprimer"),
-        "{entries:#?}"
-    );
-    assert!(!has(&entries, "Nouvelle table"), "{entries:#?}");
+    assert!(has(&entries, "Supprimer"), "{entries:#?}");
+    assert!(!has(&entries, "Nouveau formulaire"), "{entries:#?}");
+    let root = "Présentation : Racine";
+    select(&mut state, root);
+    let entries = menu(&state, root);
+    let created = entries
+        .iter()
+        .filter(|entry| entry.trim().starts_with("Nouve"));
+    let created: Vec<&str> = created.map(|entry| entry.trim()).collect();
+    assert_eq!(created, ["Nouveau", "Nouveau formulaire"]);
 }
 
 /// Each concrete class of a containment shown in the tree has its action `Create`.
@@ -317,7 +322,7 @@ fn labels_of_the_configuration() {
 #[test]
 fn icon_chosen_in_a_list() {
     let (_dir, mut state) = editor();
-    select_under(&mut state, PERSON, "Icône d'objet");
+    select(&mut state, PERSON);
     assert_eq!(link_value(&state, "Icône par défaut"), "personne");
     assert_eq!(
         list_entries(&state, "Icône par défaut"),

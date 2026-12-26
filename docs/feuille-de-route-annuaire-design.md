@@ -182,9 +182,11 @@ En quatre changements (découpage du 2026-12-23) :
 
 ## Incrément 21 — Présentations par classe
 
-- **Pour chaque classe des modèles**, ses sections (libellé, icône, arbre, table, formulaire), déclarées ou héritées, montrées dans la fenêtre de design. Déclarer une section héritée pour une classe la copie, pour la retoucher.
-- **Génération d'une présentation par défaut** (commande intégrée) : gabarit du libellé sur l'identifiant, colonnes de tous les attributs, formulaire matérialisé à partir du formulaire déduit, enfants d'arbre à partir des références de contenance.
-- **Règles d'icône et conditions `visible`** construites par les champs de contenu et les boîtes de choix, typées par l'incrément 15.
+*2026-12-26 : vision du porteur du projet, puis découpage en trois changements OpenSpec. Un seul nœud « Présentations », comme pour les libellés et les icônes : une table des classes du modèle, avec une case par section, et les sections de la classe sélectionnée en onglets. Cocher une section l'écrit telle qu'elle s'applique déjà, héritée ou déduite du modèle : c'est la génération d'une présentation par défaut. Le formulaire d'une sélection multiple et la liste d'attributs d'un requêteur attendent les fonctions qu'ils régleraient.*
+
+- `onglets` (terminé et archivé) : les deux briques qui manquaient, des onglets dans un formulaire et un objet contenu montré par son formulaire complet, sous une case qui le crée ou le retire. `Présentation : Personne` montre ses sections dans les onglets « Libellé / Icône / Arbre », « Table » et « Comportement des champs » ; seul son formulaire garde un nœud. `app.json` au format 0.38 (élément `Tabs`, widget `ContentForm` : génériques, un formulaire d'application peut avoir des onglets).
+- `elements-formulaire` : les éléments du formulaire en arbre dans un onglet « Formulaire », avec les réglages de celui qui est sélectionné, et un bouton qui ajoute les champs manquants.
+- `table-presentations` : le nœud unique, la table des classes et leurs cases.
 
 **Fini quand** : les trois présentations de l'annuaire (`Racine`, `Annuaire`, `Personne`) se refont sans JSON, en partant de présentations générées.
 

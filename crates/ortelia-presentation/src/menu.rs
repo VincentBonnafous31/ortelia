@@ -107,17 +107,17 @@ fn widget_menus(app: &CheckedApp) -> Vec<&[CheckedMenuEntry]> {
     lists
 }
 
-/// Adds to `lists` the toolbars of the contents that `form` shows in a table.
+/// Adds to `lists` the toolbars of the contents that `form` shows in a table, groups and tabs
+/// included.
 fn add_toolbars<'a>(form: &'a CheckedGrid, lists: &mut Vec<&'a [CheckedMenuEntry]>) {
     for element in &form.elements {
-        match element {
-            CheckedElement::Content(content) => {
-                if let CheckedContentWidget::Table { toolbar, .. } = &content.widget {
-                    lists.push(toolbar);
-                }
-            }
-            CheckedElement::Group { grid, .. } => add_toolbars(grid, lists),
-            _ => {}
+        if let CheckedElement::Content(content) = element
+            && let CheckedContentWidget::Table { toolbar, .. } = &content.widget
+        {
+            lists.push(toolbar);
+        }
+        for grid in element.grids() {
+            add_toolbars(grid, lists);
         }
     }
 }

@@ -11,7 +11,7 @@ use tempfile::TempDir;
 use crate::chooser::tests::{apply_intent, click, model, row_at, rows, selected, store, toggle};
 use crate::chooser::{ChooserIntent, PathChoosers};
 use crate::content_tests::run;
-use crate::design_config_tests::{APPLICATION, PERSON};
+use crate::design_config_tests::{APPLICATION, PERSON, TABLE, show_presentation};
 use crate::form::{
     ContentCell, ContentLine, FieldValue, FormCell, FormIntent, FormRef, LinkTarget, RowLine, Slot,
 };
@@ -20,7 +20,9 @@ use crate::model_editor_tests::{
     FORM, choose, create_in, form_intent, metamodel_in_the_editor, problems, rename, select, shown,
     unfold,
 };
-use crate::test_support::{click as click_person, folder, form, open_dir, shown_labels, table};
+use crate::test_support::{
+    cell_labelled, cells_of, click as click_person, folder, form, open_dir, shown_labels, table,
+};
 use crate::{AppState, Intent};
 use ortelia_model::value::Value;
 
@@ -67,27 +69,36 @@ pub(crate) fn follow(state: &mut AppState) {
     state.prepare();
 }
 
-pub(crate) fn content(state: &AppState, name: &str) -> ContentCell {
-    let form = form(state, FORM);
-    let cells = &form.form().expect("a form").cells;
-    (cells.iter())
-        .find_map(|cell| match cell {
+/// The content of the reference `name`, with the form that shows it: that of the view, or of an
+/// object that it contains.
+fn content_in<'a>(state: &'a AppState, name: &str) -> (FormRef<'a>, &'a ContentCell) {
+    (cells_of(form(state, FORM)).into_iter())
+        .find_map(|(form, cell)| match cell {
             FormCell::Content(content)
                 if model(state).reference(content.reference()).name() == name =>
             {
-                Some(content.clone())
+                Some((form, content))
             }
             _ => None,
         })
         .unwrap_or_else(|| panic!("no content {name}"))
 }
 
+pub(crate) fn content(state: &AppState, name: &str) -> ContentCell {
+    content_in(state, name).1.clone()
+}
+
+/// The form that shows the content `name`.
+pub(crate) fn holder<'a>(state: &'a AppState, name: &str) -> FormRef<'a> {
+    content_in(state, name).0
+}
+
 /// The lines of the content `name`; in a table, each row is followed by those of its detail,
 /// selected or not.
 fn all_lines(state: &AppState, name: &str) -> Vec<ContentLine> {
-    let cell = content(state, name);
+    let (form, cell) = content_in(state, name);
     let mut all = Vec::new();
-    for line in form(state, FORM).content_lines(&cell).iter() {
+    for line in form.content_lines(cell).iter() {
         all.push(line.clone());
         if let ContentLine::Row(row) = line {
             all.extend(row.detail.iter().flat_map(|(_, lines)| lines.clone()));
@@ -117,17 +128,13 @@ pub(crate) fn field<R>(
     label: &str,
     f: impl Fn(&FormRef, &FormCell) -> R,
 ) -> R {
-    let form = form(state, FORM);
-    let missing = || panic!("no field {label}");
     match at {
         At::Shown => {
-            let cells = &form.form().expect("a form").cells;
-            let pair = cells
-                .windows(2)
-                .find(|pair| matches!(&pair[0], FormCell::Label(l) if l == label));
-            f(&form, &pair.unwrap_or_else(missing)[1])
+            let (form, cell) = cell_labelled(state, FORM, label);
+            f(&form, cell)
         }
         At::Row(name, class, n) => {
+            let form = holder(state, name);
             let (cell, row) = row(state, (name, class, n));
             let fields = &form.row_form(row.class).expect("a row form").fields;
             let field = fields.iter().find(|f| f.label == label);
@@ -202,9 +209,8 @@ fn link(state: &mut AppState, at: At<'_>, label: &str, entry: &str) {
 
 /// Adds an object of the class `class` by the `n`-th button `+` of a content.
 pub(crate) fn add(state: &mut AppState, name: &str, n: usize, class: &str) {
-    let cell = content(state, name);
     let class = model(state).class_id(class).expect("class");
-    let form = form(state, FORM);
+    let (form, cell) = content_in(state, name);
     let line = (all_lines(state, name).into_iter())
         .filter_map(|line| match line {
             ContentLine::Add(add) => Some(add),
@@ -212,15 +218,14 @@ pub(crate) fn add(state: &mut AppState, name: &str, n: usize, class: &str) {
         })
         .nth(n)
         .expect("a button that adds");
-    let intent = form.add_intent(&cell, &line, class);
+    let intent = form.add_intent(cell, &line, class);
     run(state, intent);
 }
 
 /// Gives the class `class` to the `n`-th empty single reference of a content.
 pub(crate) fn fill(state: &mut AppState, name: &str, n: usize, class: &str) {
-    let cell = content(state, name);
     let class = model(state).class_id(class).expect("class");
-    let form = form(state, FORM);
+    let (form, cell) = content_in(state, name);
     let slot = (all_lines(state, name).into_iter())
         .filter_map(|line| match line {
             ContentLine::Empty {
@@ -230,7 +235,7 @@ pub(crate) fn fill(state: &mut AppState, name: &str, n: usize, class: &str) {
         })
         .nth(n)
         .expect("an empty reference");
-    let intent = form.class_intent(&cell, slot, Some(class));
+    let intent = form.class_intent(cell, slot, Some(class));
     run(state, intent);
 }
 
@@ -283,7 +288,7 @@ fn every_path_has_a_chooser() {
 fn column_added() {
     let (_dir, mut state) = directory();
     let editor = design(&mut state);
-    select(editor, "Table");
+    show_presentation(editor, PERSON, TABLE);
     add(editor, "columns", 0, "Column");
     let at = At::Row("columns", "Column", 8);
     open(editor, at, "Chemin");
@@ -304,7 +309,7 @@ fn column_added() {
 fn path_typed() {
     let (_dir, mut state) = directory();
     let editor = design(&mut state);
-    select(editor, "Table");
+    show_presentation(editor, PERSON, TABLE);
     add(editor, "columns", 0, "Column");
     let (_, row) = row(editor, ("columns", "Column", 8));
     crate::content_tests::type_in_row(editor, &row, "Chemin", "notes");
@@ -323,17 +328,7 @@ fn presentation_without_class() {
     let editor = design(&mut state);
     select(editor, PERSON);
     empty_link(editor, At::Shown, "Classe");
-    apply(editor);
-    let presentation = shown(editor);
-    let table = {
-        let store = store(editor);
-        let class = store.model().class(store.class_of(presentation));
-        store.children(presentation, class.reference("table").expect("table"))[0]
-    };
-    let node = (0..)
-        .find(|&row| crate::tree::tests::tree(editor).object(row) == Some(table))
-        .expect("the table");
-    crate::tree::tests::select_row(editor, node);
+    crate::test_support::show_tab(editor, FORM, TABLE);
     assert_eq!(
         button(editor, At::Row("columns", "Column", 0), "Chemin"),
         None
@@ -626,7 +621,7 @@ fn same_name_and_inherited_name() {
 fn paths_not_followed() {
     let (_dir, mut state) = directory();
     let editor = design(&mut state);
-    select(editor, "Table");
+    show_presentation(editor, PERSON, TABLE);
     let (_, row) = row(editor, ("columns", "Column", 2));
     crate::content_tests::type_in_row(editor, &row, "Chemin", "inconnu");
     apply(editor);
@@ -709,7 +704,7 @@ fn items(set: &str, result: &str, data: &str) -> (TempDir, AppState) {
             format!(r#""presentations": "{set}","#),
         )
     };
-    let app = r#"{ "formatVersion": "0.37", "id": "m", "name": "M", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.38", "id": "m", "name": "M", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Box" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/items" } ],

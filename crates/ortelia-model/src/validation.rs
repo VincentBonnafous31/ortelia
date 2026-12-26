@@ -361,15 +361,26 @@ pub fn validate_with(store: &Store, compiled: &HashMap<ObjectId, Vec<Problem>>) 
 /// after the copy is applied. The problems that only the whole document tells
 /// ([`Problem::is_global`]) are not given.
 pub fn validate_object(store: &Store, obj: ObjectId, edits: &Edits<'_>) -> Vec<Problem> {
-    validate_proper(store, obj, edits, |_| true)
+    let holds = |constraint: &Constraint| holds(constraint.condition(), store, obj, edits);
+    validate_proper(store, obj, edits, holds)
 }
 
-/// [`validate_object`], with the constraints that `evaluated` accepts only.
+/// [`validate_object`] for `obj`, an object of the draft `draft`, copied from `document`: a
+/// constraint that goes through a reference, kept by its name in the draft, reads its target in
+/// the document.
+pub fn validate_in_draft(document: &Store, draft: &Store, obj: ObjectId) -> Vec<Problem> {
+    let edits = Edits::default();
+    validate_proper(draft, obj, &edits, |constraint| {
+        Evaluator::in_draft(draft, document).holds(constraint.condition(), obj, &edits)
+    })
+}
+
+/// [`validate_object`], each constraint evaluated by `holds`.
 fn validate_proper(
     store: &Store,
     obj: ObjectId,
     edits: &Edits<'_>,
-    evaluated: impl Fn(&Constraint) -> bool,
+    holds: impl Fn(&Constraint) -> bool,
 ) -> Vec<Problem> {
     let mut problems = Vec::new();
     let class = store.model().class(store.class_of(obj));
@@ -395,10 +406,7 @@ fn validate_proper(
     }
     // The constraints that read the neighbours are global: the document tells them.
     for constraint in store.model().constraints_of(class.id()) {
-        if !constraint.is_global()
-            && evaluated(constraint)
-            && !holds(constraint.condition(), store, obj, edits)
-        {
+        if !constraint.is_global() && !holds(constraint) {
             problems.push(constraint_problem(obj, constraint));
         }
     }
@@ -424,11 +432,14 @@ pub fn validate_new(document: &Store, parent: ObjectId, draft: &Draft) -> Vec<Pr
             problems.push(problem(head, feature, 0, ProblemKind::DuplicateIdentifier));
         }
         for obj in store.descendants(head) {
-            let evaluated = |constraint: &Constraint| {
-                store.unresolved_count() == 0
-                    || !constraint.condition().follows_links(store.model())
+            let edits = Edits::default();
+            // A constraint that cannot be told yet gives no problem.
+            let holds = |constraint: &Constraint| {
+                let condition = constraint.condition();
+                (store.unresolved_count() > 0 && condition.follows_links(store.model()))
+                    || holds(condition, store, obj, &edits)
             };
-            problems.extend(validate_proper(store, obj, &Edits::default(), evaluated));
+            problems.extend(validate_proper(store, obj, &edits, holds));
         }
     }
     problems

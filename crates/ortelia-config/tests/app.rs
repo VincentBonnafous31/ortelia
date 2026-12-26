@@ -71,7 +71,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.37", "id": "test", "name": "Test", "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.38", "id": "test", "name": "Test", "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "model": {{ "file": "m.model.json", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -101,7 +101,7 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.37",
+  "formatVersion": "0.38",
   "id": "a",
   "name": "A",
   "icons": {},
@@ -1337,7 +1337,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.37", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.38", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1409,16 +1409,16 @@ fn icons_not_declared() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.37\"", "\"0.36\"")).expect_err("0.36");
+    let error = AppFile::parse(&VALID.replace("\"0.38\"", "\"0.37\"")).expect_err("0.37");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.36".into()
+            found: "0.37".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.36`") && message.contains("`0.37`"),
+        message.contains("`0.37`") && message.contains("`0.38`"),
         "{message}"
     );
 }
@@ -1427,7 +1427,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.37\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.38\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,
@@ -1767,6 +1767,7 @@ fn form_of_the_directory() {
             Element::Group(_) => "Group",
             Element::Separator(_) => "Separator",
             Element::Text(_) => "Text",
+            Element::Tabs(_) => "Tabs",
         })
         .collect();
     assert_eq!(

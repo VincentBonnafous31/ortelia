@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- Tabs: the titles over the frame of the current one. Drawn for Ortelia. -->
+  <path d="M7.5 2.7h3v3h-3zM11.5 2.7h3v3h-3z" fill="#b59ce0"/>
+  <path d="M1.7 5.7v-3.5h4.8v3.5h7.8v8h-12.6z" fill="#f3f0fa" stroke="#7d62b0" stroke-width="1.3" stroke-linejoin="round"/>
+</svg>

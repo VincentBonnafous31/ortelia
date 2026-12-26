@@ -283,11 +283,12 @@ pub fn describe_children(app: &mut serde_json::Value, french: bool) {
     add_label(app, "en", "enfants-aucun", "None");
 }
 
-/// The form of the view `id` of an open application.
 /// The labels of the cells shown of `form`, in their order: the label of a field, the title of
-/// a group in brackets, then the labels of its cells.
+/// a group in brackets, then the labels of its cells; the titles of tabs between bars, that of
+/// the current one marked by a star, then the labels of this one; the box of a content shown in
+/// its form, then the labels of this form.
 pub fn shown_labels(form: &FormRef<'_>) -> Vec<String> {
-    fn collect(grid: &FormGrid, layout: &FormLayout, labels: &mut Vec<String>) {
+    fn collect(form: &FormRef<'_>, grid: &FormGrid, layout: &FormLayout, labels: &mut Vec<String>) {
         for (index, cell) in grid.cells.iter().enumerate() {
             if layout.placement(index).is_none() {
                 continue;
@@ -296,7 +297,33 @@ pub fn shown_labels(form: &FormRef<'_>) -> Vec<String> {
                 FormCell::Label(text) => labels.push(text.clone()),
                 FormCell::Group { title, grid } => {
                     labels.push(format!("[{}]", title.as_deref().unwrap_or("")));
-                    collect(grid, layout.group(index).expect("group layout"), labels);
+                    collect(
+                        form,
+                        grid,
+                        layout.group(index).expect("group layout"),
+                        labels,
+                    );
+                }
+                FormCell::Tabs(tabs) => {
+                    let layouts = layout.tabs(index).expect("tabs layout");
+                    let titles: Vec<String> = (tabs.tabs.iter().enumerate())
+                        .map(|(rank, tab)| {
+                            let star = if rank == layouts.current() { "*" } else { "" };
+                            format!("{}{star}", tab.title)
+                        })
+                        .collect();
+                    labels.push(format!("|{}|", titles.join("|")));
+                    let current = &tabs.tabs[layouts.current()];
+                    collect(form, &current.grid, layouts.current_layout(), labels);
+                }
+                FormCell::Content(content) if content.is_form() => {
+                    let object = form.content_form(content).object;
+                    let checked = if object.is_some() { "x" } else { " " };
+                    labels.push(format!("[{checked}] {}", content.label().unwrap_or("")));
+                    if let (Some(object), Some(layout)) = (object, layout.object(index)) {
+                        let grid = object.form().expect("the form of the class");
+                        collect(&object, grid, layout, labels);
+                    }
                 }
                 _ => {}
             }
@@ -304,6 +331,7 @@ pub fn shown_labels(form: &FormRef<'_>) -> Vec<String> {
     }
     let mut labels = Vec::new();
     collect(
+        form,
         form.form().expect("a form"),
         form.layout().expect("a layout"),
         &mut labels,
@@ -311,6 +339,92 @@ pub fn shown_labels(form: &FormRef<'_>) -> Vec<String> {
     labels
 }
 
+/// The cells that `form` shows, in their order, each with the form that reads it: a group and tabs
+/// are followed by the cells they hold, those of the current tab only, and a content shown in the
+/// form of its object by those of this form.
+pub(crate) fn cells_of(form: FormRef<'_>) -> Vec<(FormRef<'_>, &FormCell)> {
+    fn collect<'a>(
+        form: FormRef<'a>,
+        grid: &'a FormGrid,
+        layout: &'a FormLayout,
+        found: &mut Vec<(FormRef<'a>, &'a FormCell)>,
+    ) {
+        for (index, cell) in grid.cells.iter().enumerate() {
+            if layout.placement(index).is_none() {
+                continue;
+            }
+            found.push((form, cell));
+            match cell {
+                FormCell::Group { grid, .. } => {
+                    collect(form, grid, layout.group(index).expect("layout"), found);
+                }
+                FormCell::Tabs(tabs) => {
+                    let layouts = layout.tabs(index).expect("layouts");
+                    let current = &tabs.tabs[layouts.current()].grid;
+                    collect(form, current, layouts.current_layout(), found);
+                }
+                FormCell::Content(content) if content.is_form() => {
+                    let object = form.content_form(content).object;
+                    if let (Some(object), Some(layout)) = (object, layout.object(index)) {
+                        collect(object, object.form().expect("a form"), layout, found);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut found = Vec::new();
+    let (grid, layout) = (
+        form.form().expect("a form"),
+        form.layout().expect("a layout"),
+    );
+    collect(form, grid, layout, &mut found);
+    found
+}
+
+/// The first cell of the view `id` that follows the label `label`, with the form that reads it.
+pub(crate) fn cell_labelled<'a>(
+    state: &'a AppState,
+    id: &str,
+    label: &str,
+) -> (FormRef<'a>, &'a FormCell) {
+    let cells = cells_of(form(state, id));
+    let place =
+        (cells.iter()).position(|(_, cell)| matches!(cell, FormCell::Label(l) if l == label));
+    cells[place.unwrap_or_else(|| panic!("no field {label}")) + 1]
+}
+
+/// Shows the tab of title `title` in the form of the view `id`.
+pub(crate) fn show_tab(state: &mut AppState, id: &str, title: &str) {
+    let intent = (cells_of(form(state, id)).into_iter())
+        .find_map(|(form, cell)| {
+            let FormCell::Tabs(tabs) = cell else {
+                return None;
+            };
+            let rank = tabs.tabs.iter().position(|tab| tab.title == title)?;
+            Some(form.tab_intent(tabs, rank))
+        })
+        .unwrap_or_else(|| panic!("no tab {title}"));
+    state.dispatch(intent);
+    state.prepare();
+}
+
+/// Clicks on the box of label `label` of the form of the view `id`: the content it names is
+/// created, or removed.
+pub(crate) fn click_box(state: &mut AppState, id: &str, label: &str) {
+    let intent = (cells_of(form(state, id)).into_iter())
+        .find_map(|(form, cell)| match cell {
+            FormCell::Content(content) if content.is_form() && content.label() == Some(label) => {
+                form.content_form(content).toggle
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no box {label}"));
+    state.dispatch(intent);
+    state.prepare();
+}
+
+/// The form of the view `id` of an open application.
 pub fn form<'a>(state: &'a AppState, id: &str) -> FormRef<'a> {
     match state.view(id) {
         Some(ViewRef::Form(form)) => form,

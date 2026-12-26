@@ -422,7 +422,7 @@ Le champ d'une propriété dont le descripteur cite un sélecteur (voir `class-p
 - **THEN** le champ `Super-classe` a sa liste et, après elle, un bouton de choix actif
 
 #### Scenario: Icône par défaut
-- **WHEN** l'annuaire est en mode design, et que l'on sélectionne la section icône de `Personne`
+- **WHEN** l'annuaire est en mode design, et que l'on montre la section icône de la présentation de `Personne`
 - **THEN** le champ `Icône par défaut` a sa liste et, après elle, un bouton de choix actif
 
 #### Scenario: Images sans emplacement
@@ -452,7 +452,7 @@ L'interface SHALL dessiner le bouton de choix après le widget du champ, sur la 
 - **THEN** l'interface émet l'intention qui ouvre la boîte de choix de ce champ et de cette ligne
 
 ### Requirement: Objet reçu montré en ligne d'un contenu
-Un objet reçu par un formulaire, montré comme ligne d'un champ de contenu dans le formulaire de l'un de ses ancêtres (voir `form-contents`), SHALL être remplacé par le plus proche de ces ancêtres, puis la même règle s'applique à cet ancêtre. Le formulaire de l'ancêtre est celui que la vue montrerait pour lui. Un objet qui n'est montré en ligne par aucun ancêtre est montré lui-même.
+Un objet reçu par un formulaire, montré comme ligne d'un champ de contenu, ou par le formulaire d'un contenu, dans le formulaire de l'un de ses ancêtres (voir `form-contents`), quel que soit l'onglet courant, SHALL être remplacé par le plus proche de ces ancêtres, puis la même règle s'applique à cet ancêtre. Le formulaire de l'ancêtre est celui que la vue montrerait pour lui. Un objet qui n'est montré en ligne par aucun ancêtre est montré lui-même.
 
 #### Scenario: Condition montrée par sa contrainte
 - **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `metamodel.model.json`, et que la vue `proprietes` reçoit un événement `Select` d'une `Comparaison` de la condition de la contrainte `bornes`, à la profondeur 1
@@ -461,6 +461,10 @@ Un objet reçu par un formulaire, montré comme ligne d'un champ de contenu dans
 #### Scenario: Objet qui n'est pas montré en ligne
 - **WHEN** dans l'éditeur, la vue `proprietes` reçoit un événement `Select` de l'attribut `nom` de `Personne`
 - **THEN** le formulaire montre l'attribut `nom`
+
+#### Scenario: Colonne montrée par sa présentation
+- **WHEN** l'annuaire est en mode design, et que la vue `proprietes` reçoit un événement `Select` de la troisième colonne de la table de `Personne`
+- **THEN** le formulaire montre la présentation de `Personne`, et la troisième ligne de ses colonnes est sélectionnée
 
 ### Requirement: Bouton de création d'un champ
 Le champ d'une propriété dont le descripteur cite un créateur (voir `class-presentations`) SHALL avoir, après son widget et son éventuel bouton de choix, un bouton `+` qui ouvre la boîte de création (voir `object-creator`), dans le formulaire de l'objet montré comme dans une ligne de contenu. Le bouton SHALL être désactivé sans objet montré, pour un objet d'une source en lecture seule, ou quand la liste du créateur n'existe pas dans le document, est pleine ou est en lecture seule. Il SHALL l'être aussi tant que le formulaire a des changements non appliqués dans un contenu qui comprend cette liste : l'ajout les ferait abandonner.

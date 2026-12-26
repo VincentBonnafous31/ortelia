@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.37" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.38" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -363,6 +363,21 @@
               ]
             },
             {
+              "name": "Tabs",
+              "superClass": "Element",
+              "references": [
+                { "name": "tabs", "type": "Tab", "lowerBound": 1, "upperBound": -1 }
+              ]
+            },
+            {
+              "name": "Tab",
+              "references": [
+                { "name": "label", "type": "TextLabel", "lowerBound": 1, "containment": false },
+                { "name": "columns", "type": "GridColumn", "upperBound": -1 },
+                { "name": "elements", "type": "Element", "upperBound": -1 }
+              ]
+            },
+            {
               "name": "FieldWidget",
               "abstract": true
             },
@@ -425,6 +440,10 @@
                 { "name": "by", "type": "String", "lowerBound": 1 },
                 { "name": "value", "type": "String", "lowerBound": 1 }
               ]
+            },
+            {
+              "name": "ContentForm",
+              "superClass": "FieldWidget"
             },
             {
               "name": "TreeSection",

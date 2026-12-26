@@ -30,6 +30,7 @@ const PAIRS: Pairs = Pairs {
         ("ColumnDef", "Column"),
         ("SortDef", "SortCriterion"),
         ("FormDef", "FormSection"),
+        ("TabDef", "Tab"),
         ("GridColumnDef", "GridColumn"),
         ("CellDef", "Cell"),
         ("TreeDef", "TreeSection"),

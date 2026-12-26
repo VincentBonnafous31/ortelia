@@ -5,8 +5,8 @@ use egui::{Key, Role};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use ortelia_presentation::{
-    AppState, ContentCell, ContentLine, FormCell, FormIntent, FormRef, Intent, LinkFate, MenuNode,
-    Slot, TableDetail, TreeIntent, ViewRef,
+    AppState, ContentCell, ContentLine, FormCell, FormGrid, FormIntent, FormRef, Intent, LinkFate,
+    MenuNode, Slot, TableDetail, TreeIntent, ViewRef,
 };
 
 use crate::OrteliaApp;
@@ -365,16 +365,10 @@ fn focus_and_tiles_kept_after_a_rebuild() {
 
 /// Selects the node `label` of the tree of the window of design.
 pub(crate) fn select_in_design(state: &mut AppState, label: &str) {
-    select_in_design_after(state, label, label);
-}
-
-/// The same, for the first row `label` from the row `after`.
-fn select_in_design_after(state: &mut AppState, after: &str, label: &str) {
     let Some(ViewRef::Tree(tree)) = state.design().and_then(|d| d.view("arbre")) else {
         panic!("no tree")
     };
-    let mut rows = (0..tree.row_count()).skip_while(|&row| tree.label(row) != after);
-    let row = rows.find(|&row| tree.label(row) == label);
+    let row = (0..tree.row_count()).find(|&row| tree.label(row) == label);
     let click = TreeIntent::ClickRow {
         row: row.unwrap_or_else(|| panic!("no {label}")),
         toggle: false,
@@ -439,14 +433,10 @@ pub(crate) fn show_new_text(harness: &mut Harness<'static, OrteliaApp>) {
     harness.run();
 }
 
-/// Selects the section of the icon of `Personne` in the window of design of the directory: its
-/// form shows the field « Icône par défaut ».
+/// Selects the presentation of `Personne` in the window of design of the directory: the first tab
+/// of its form shows the field « Icône par défaut ».
 pub(crate) fn show_default_icon(harness: &mut Harness<'static, OrteliaApp>) {
-    select_in_design_after(
-        &mut harness.state_mut().state,
-        "Présentation : Personne",
-        "Icône d'objet",
-    );
+    select_in_design(&mut harness.state_mut().state, "Présentation : Personne");
     harness.run();
 }
 
@@ -566,8 +556,8 @@ fn text_typed_in_an_empty_cell() {
 }
 
 /// Shows the table of the presentation of `Personne` in the form of the window of design of
-/// the directory. By the arrows, which scroll the tree, down to the last section of the
-/// presentation then back: all its sections are in sight.
+/// the directory: its tab « Table ». By the arrows, which scroll the tree, down to the node after
+/// the presentation then back: the presentation is in sight.
 pub(crate) fn show_table_form(harness: &mut Harness<'static, OrteliaApp>) {
     select_in_design(&mut harness.state_mut().state, "Formulaire");
     for arrow in [
@@ -580,6 +570,12 @@ pub(crate) fn show_table_form(harness: &mut Harness<'static, OrteliaApp>) {
         // The scrolling is animated.
         harness.run_steps(10);
     }
+    design_window(harness)
+        .get_by_role_and_label(Role::Tab, "Table")
+        .click();
+    harness.run();
+    harness.event(egui::Event::PointerGone);
+    harness.run();
 }
 
 /// Shows the form of the table of `Personne`, then gives to its second column an icon by
@@ -612,22 +608,30 @@ pub(crate) fn show_column_icon(harness: &mut Harness<'static, OrteliaApp>) {
     harness.run();
 }
 
-/// Applies the intent that `act` makes for the table of the columns, the first content of the form
-/// shown in the window of design.
+/// Applies the intent that `act` makes for the table of the columns, in the tab « Table » of the
+/// presentation shown in the window of design.
 fn act_on_columns(
     harness: &mut Harness<'static, OrteliaApp>,
     act: impl Fn(FormRef<'_>, &ContentCell) -> Intent,
 ) {
     let state = &mut harness.state_mut().state;
     let Some(ViewRef::Form(form)) = state.design().and_then(|d| d.view("proprietes")) else {
-        panic!("the form of the table");
+        panic!("the form of the presentation");
     };
-    let mut cells = form.form().expect("a form").cells.iter();
-    let columns = cells.find_map(|cell| match cell {
-        FormCell::Content(cell) => Some(cell),
+    fn content(grid: &FormGrid) -> &ContentCell {
+        let content = grid.cells.iter().find_map(|cell| match cell {
+            FormCell::Content(cell) => Some(cell),
+            _ => None,
+        });
+        content.expect("a content")
+    }
+    let tabs = (form.form().expect("a form").cells.iter()).find_map(|cell| match cell {
+        FormCell::Tabs(tabs) => Some(tabs),
         _ => None,
     });
-    let intent = act(form, columns.expect("the columns"));
+    let section = form.content_form(content(&tabs.expect("the tabs").tabs[1].grid));
+    let section = section.object.expect("the table");
+    let intent = act(section, content(section.form().expect("its form")));
     state.dispatch(Intent::Design(Box::new(intent)));
     harness.run();
 }
@@ -846,7 +850,8 @@ fn path_of_a_column_chosen() {
             .and_then(|field| field.value())
     };
     assert_eq!(first(&harness).as_deref(), Some("nom"));
-    choice_buttons(&harness)[0].click();
+    // The first button is that of the class of the presentation.
+    choice_buttons(&harness)[1].click();
     harness.run();
     assert_eq!(choice_rows(&harness)[0], "Classe : Personne");
     let dialog = harness.get_by_role(Role::Dialog);
