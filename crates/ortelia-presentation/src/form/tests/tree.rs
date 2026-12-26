@@ -82,7 +82,7 @@ fn pages_app(elements: &Json, page: &Json, read_only: bool) -> TempDir {
         { "_type_": "Field", "path": "title" },
         { "_type_": "Field", "path": "blocks" },
         { "_type_": "Field", "path": "columns", "widget": { "_type_": "ContentTable" } } ] });
-    let app = json!({ "formatVersion": "0.39", "id": "t", "name": "T", "icons": {},
+    let app = json!({ "formatVersion": "0.40", "id": "t", "name": "T", "icons": {},
         "labels": { "languages": [{ "code": "fr" }], "items": texts },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "pages", "format": "json", "file": "pages.json",
@@ -93,10 +93,10 @@ fn pages_app(elements: &Json, page: &Json, read_only: bool) -> TempDir {
             "selectable": [ { "class": "Name", "when": { "_type_": "Not", "condition":
                 { "_type_": "Compare", "path": "hidden", "op": "EQ", "value": "true" } } } ],
             "result": "Path" } ],
-        "presentations": [
+        "presentations": { "items": [
             { "class": "Page", "form": { "elements": elements } },
             label("Text"), boxes, label("Tab"),
-            label("Card") ],
+            label("Card") ] },
         "window": { "content": { "_type_": "View", "id": VIEW,
             "widget": { "_type_": "Form", "class": "Page", "receive": ["sel"] } } } });
     folder(&[
@@ -788,7 +788,7 @@ fn tree_in_a_row() {
     let file = dir.path().join("app.json");
     let app = std::fs::read_to_string(&file).expect("read");
     let mut app: Json = serde_json::from_str(&app).expect("json");
-    app["presentations"][4]["form"] = json!({ "elements": [ tree_json("blocks") ] });
+    app["presentations"]["items"][4]["form"] = json!({ "elements": [ tree_json("blocks") ] });
     std::fs::write(&file, app.to_string()).expect("write");
     let mut state = open_dir(&dir);
     show_page(&mut state, 0);

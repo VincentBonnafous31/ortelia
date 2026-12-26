@@ -45,7 +45,7 @@ fn photo_directory() -> TempDir {
     edited(&dir, "app.json", |app| {
         app["choosers"] = json!([ { "_type_": "ImageChooser", "id": "photo", "file": "photo",
             "target": "/annuaire/personnes", "class": "Personne", "folder": "icons" } ]);
-        let person = named(&mut app["presentations"], "class", "Personne");
+        let person = named(&mut app["presentations"]["items"], "class", "Personne");
         person["features"] = json!([ { "path": "photo", "chooser": "photo" } ]);
         person["form"] = json!({ "elements": [ { "_type_": "Field", "path": "photo" } ] });
     });

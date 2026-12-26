@@ -156,10 +156,10 @@ view problemes
       label Maximum
       Text("") []
   row 1 Application : Essai
-    menu ["Nouveau", "  Nouvelle source", "    Fichier", "    Modèles importés", "  Nouveau canal", "  Nouvelle action", "    Créer un objet", "    Supprimer des objets", "    Nouvelle source", "    Ouvrir une source", "    Recharger une source", "    Enregistrer une source", "    Enregistrer une source sous", "    Tout enregistrer", "    Quitter", "    Mode design", "    Synchroniser les libellés", "  Nouvelle présentation", "  Nouveau jeu de présentations", "  Nouveau sélecteur", "  Nouveau sélecteur d'images", "  Nouveau créateur"]
+    menu ["Nouveau", "  Nouvelle source", "    Fichier", "    Modèles importés", "  Nouveau canal", "  Nouvelle action", "    Créer un objet", "    Supprimer des objets", "    Nouvelle source", "    Ouvrir une source", "    Recharger une source", "    Enregistrer une source", "    Enregistrer une source sous", "    Tout enregistrer", "    Quitter", "    Mode design", "    Synchroniser les libellés", "  Nouveau jeu de présentations", "  Nouveau sélecteur", "  Nouveau sélecteur d'images", "  Nouveau créateur"]
     banner Some("Application : Essai")
       label Version du format
-      Text("0.39") []
+      Text("0.40") []
       label Identifiant
       Text("essai") []
       label Nom
@@ -200,6 +200,13 @@ view problemes
       Text("Ctrl+S") []
       label Libellé
       link 
+  row 2 Présentations
+    menu ["Supprimer"]
+    banner Some("Présentations")
+      label Classes
+      content ["Présentation"]
+        Classe: p.Article
+        literals None
   row 2 Fenêtre
     menu ["Supprimer"]
     banner Some("Fenêtre")
@@ -415,10 +422,10 @@ view problemes
       label Maximum
       Text("") []
   row 1 Application: Essai
-    menu ["New", "  New source", "    File", "    Imported models", "  New channel", "  New action", "    Create an object", "    Delete objects", "    New source", "    Open a source", "    Reload a source", "    Save a source", "    Save a source as", "    Save all", "    Quit", "    Design mode", "    Synchronize labels", "  New presentation", "  New presentation set", "  New chooser", "  New image chooser", "  New creator"]
+    menu ["New", "  New source", "    File", "    Imported models", "  New channel", "  New action", "    Create an object", "    Delete objects", "    New source", "    Open a source", "    Reload a source", "    Save a source", "    Save a source as", "    Save all", "    Quit", "    Design mode", "    Synchronize labels", "  New presentation set", "  New chooser", "  New image chooser", "  New creator"]
     banner Some("Application: Essai")
       label Format version
-      Text("0.39") []
+      Text("0.40") []
       label Identifier
       Text("essai") []
       label Name
@@ -459,6 +466,13 @@ view problemes
       Text("Ctrl+S") []
       label Label
       link 
+  row 2 Presentations
+    menu ["Delete"]
+    banner Some("Presentations")
+      label Classes
+      content ["Presentation"]
+        Class: p.Article
+        literals None
   row 2 Window
     menu ["Delete"]
     banner Some("Window")

@@ -272,7 +272,7 @@ fn model_to_create_named_as_a_file() {
 #[test]
 fn application_without_model() {
     let (_dir, folder) = stock();
-    let app = r#"{ "formatVersion": "0.39", "id": "essai", "name": "Essai", "icons": {},
+    let app = r#"{ "formatVersion": "0.40", "id": "essai", "name": "Essai", "presentations": {}, "icons": {},
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {} }"#;
     fs::write(folder.join("app.json"), app).expect("written");
     let mut state = AppState::open(&folder.join("app.json"));
@@ -350,7 +350,7 @@ fn data_file_moved_away() {
     state.dispatch(Intent::CloseDialog);
     state.dispatch(Intent::ToggleDesign);
     configure(&mut state, |json| {
-        json["presentations"][2]["table"]["columns"][0]["width"] = json!(321);
+        json["presentations"]["items"][2]["table"]["columns"][0]["width"] = json!(321);
     });
     save_design(&mut state);
     assert!(read(&dir, "app.json").contains("321"));
@@ -460,7 +460,7 @@ fn repair(dir: &TempDir) -> AppState {
 /// `Base` in the place of `Racine`, in the root and in the presentations.
 fn corrected(json: &mut Json) {
     json["model"]["root"] = json!("Base");
-    json["presentations"][0]["class"] = json!("Base");
+    json["presentations"]["items"][0]["class"] = json!("Base");
     for label in json["labels"]["items"].as_array_mut().expect("labels") {
         if label["element"] == "Racine" {
             label["element"] = json!("Base");

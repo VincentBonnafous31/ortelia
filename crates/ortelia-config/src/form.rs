@@ -7,7 +7,7 @@
 //! format left to know.
 
 use ortelia_model::condition::{CheckedCondition, ConditionDef};
-use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId, Reference};
+use ortelia_model::metamodel::{AttrId, AttrType, BuiltinModel, ClassId, Model, RefId, Reference};
 use serde::Deserialize;
 
 use crate::app::{ConfigError, MenuEntryDef, PresentationDef};
@@ -235,7 +235,8 @@ pub enum FieldWidget {
     /// A table of the objects of a list of contained objects, one row per object. Its columns are
     /// the fields of the forms of their classes: two fields of the same property, or of the
     /// same declared label, share a column. The contents of these forms, except those with the
-    /// widget `ContentColumns`, are shown under the table, for the row selected.
+    /// widget `ContentColumns`, are shown under the table, for the row selected. With `rowPer`, a
+    /// row per object to designate, and the whole form of the row selected.
     ContentTable(ContentTableDef),
     /// In the row of a table, a list of contained objects shown in columns: one per object that
     /// they can designate, for example the texts of a label, one per language. Out of a table,
@@ -245,7 +246,7 @@ pub enum FieldWidget {
     /// class, with its groups, its tabs and its tables. A check box, in the title of the frame,
     /// creates the object or removes it; a list of the classes if there are several. In a row, the
     /// object is shown in rows.
-    ContentForm(NoOptions),
+    ContentForm(ContentFormDef),
     /// The objects of a list of contained objects, and what they contain, in a tree: under each
     /// one, the children that the section `tree` of its class declares, as in a tree of the
     /// window. Under the tree, the form of the object selected. In a row, the objects are shown
@@ -274,7 +275,33 @@ pub struct ContentTableDef {
     /// the window: actions of the window only, for the rows are not the selection of a view.
     #[serde(default)]
     pub toolbar: Vec<MenuEntryDef>,
+    /// The name of a single non-containment reference of the class of the objects: the table has
+    /// one row per object that it can designate, even without object in the list. The first
+    /// change of a row adds its object; an object left with this reference only is removed. The
+    /// contents with the widget `ContentForm` are check boxes in the cells, and the whole form
+    /// of the row selected is shown under the table. The list has no order, and a single
+    /// concrete class.
+    #[serde(default, rename = "rowPer")]
+    pub row_per: Option<String>,
 }
+
+/// The options of the form of a content.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct ContentFormDef {
+    /// How Ortelia fills the object that the check box creates: `ortelia:presentation`, for a
+    /// section of a presentation, as it applies already to the class. Without it, the object
+    /// has the default values of its class.
+    #[serde(default)]
+    pub prefill: Option<String>,
+}
+
+/// The reserved name, in `prefill`, of the content of a section of a presentation.
+pub const PREFILL: &str = "ortelia:presentation";
+
+/// The sections of a presentation that `prefill` can fill.
+const PREFILLED: [&str; 5] = ["label", "icon", "tree", "form", "table"];
 
 /// The options of a content shown in a tree.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -575,6 +602,9 @@ pub enum CheckedContentWidget {
         object_icon: bool,
         /// The entries shown after its buttons: actions of the window, by index.
         toolbar: Vec<CheckedMenuEntry>,
+        /// The single non-containment reference that gives one row per object it can designate;
+        /// `None`: one row per object of the list.
+        row_per: Option<RefId>,
     },
     /// In columns of the table of the object that holds them, for a list of a single concrete
     /// class: one column per object that `by`, a single non-containment reference of this
@@ -586,7 +616,10 @@ pub enum CheckedContentWidget {
         value: AttrId,
     },
     /// The whole form of the object, for a single reference of at least one concrete class.
-    Form,
+    Form {
+        /// `true`: the object, a section of a presentation, is created as it applies already.
+        prefill: bool,
+    },
     /// In a tree, for a list of at least one concrete class. The children that the classes
     /// reached declare are single containment references.
     Tree { fill: Option<CheckedFill> },
@@ -618,6 +651,19 @@ pub enum FillFault {
     UnknownChooser { chooser: String },
     /// `chooser` is not a tree chooser that answers by a path.
     ChooserResult { chooser: String },
+}
+
+/// What is wrong with the key `rowPer` of a widget `ContentTable`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RowPerFault {
+    /// It names no single non-containment reference of the class (`Personne.ville`).
+    Reference { reference: String },
+    /// The list is ordered: the rows follow the objects designated.
+    Ordered,
+    /// The list has an upper bound: some of the objects designated could have no row.
+    Bounded,
+    /// The list accepts several concrete classes: that of a new row is not known.
+    NotOneClass,
 }
 
 /// Why a containment reference cannot have the widget `ContentTable`, `ContentColumns`,
@@ -734,7 +780,7 @@ pub(crate) fn content_in_rows(grid: &CheckedGrid) -> Option<RefId> {
             CheckedContentWidget::Rows
             | CheckedContentWidget::Table { .. }
             | CheckedContentWidget::Tree { .. }
-            | CheckedContentWidget::Form => Some(content.reference),
+            | CheckedContentWidget::Form { .. } => Some(content.reference),
         },
         element => element.grids().into_iter().find_map(content_in_rows),
     })
@@ -1130,15 +1176,21 @@ impl FormChecker<'_, '_> {
                 | FieldWidget::ContentTree(_),
             ) if !target.is_many() => ContentRefusal::NotAList,
             Some(FieldWidget::ContentForm(_)) if target.is_many() => ContentRefusal::List,
-            Some(FieldWidget::ContentForm(_)) => {
+            Some(FieldWidget::ContentForm(form)) => {
                 if !classes.is_empty() {
-                    return Some(CheckedContentWidget::Form);
+                    let prefill = self.prefill(field, form, reference, location)?;
+                    return Some(CheckedContentWidget::Form { prefill });
                 }
                 ContentRefusal::NoClass
             }
             Some(FieldWidget::ContentTable(table)) => {
                 if !classes.is_empty() {
+                    let row_per = match &table.row_per {
+                        Some(name) => Some(self.row_per(field, reference, name, location)?),
+                        None => None,
+                    };
                     return Some(CheckedContentWidget::Table {
+                        row_per,
                         filter: table.filter,
                         object_icon: table.object_icon,
                         // Later, once the actions are checked.
@@ -1183,6 +1235,78 @@ impl FormChecker<'_, '_> {
             reason: refusal,
         };
         self.report(location, "widget", error);
+        None
+    }
+
+    /// Checks the key `rowPer` of a widget `ContentTable` of `list`.
+    fn row_per(
+        &mut self,
+        field: &FieldDef,
+        list: RefId,
+        name: &str,
+        location: &str,
+    ) -> Option<RefId> {
+        let model = self.model;
+        let classes: Vec<_> = (model.concrete_classes_of(model.reference(list).target())).collect();
+        let fault = if let [class] = classes[..] {
+            let single = class.reference(name).filter(|&reference| {
+                let reference = model.reference(reference);
+                !reference.is_containment() && !reference.is_many()
+            });
+            match single {
+                None => RowPerFault::Reference {
+                    reference: format!("{}.{name}", class.name()),
+                },
+                Some(_) if model.reference(list).is_ordered() => RowPerFault::Ordered,
+                Some(_) if model.reference(list).upper_bound().is_some() => RowPerFault::Bounded,
+                Some(reference) => return Some(reference),
+            }
+        } else {
+            RowPerFault::NotOneClass
+        };
+        let error = ConfigError::ContentRowPer {
+            class: self.class_name(),
+            location: location.to_owned(),
+            path: field.path.clone(),
+            fault,
+        };
+        self.report(&format!("{location}.widget"), "rowPer", error);
+        None
+    }
+
+    /// Checks the key `prefill` of a widget `ContentForm` of `reference`: `true` if declared.
+    fn prefill(
+        &mut self,
+        field: &FieldDef,
+        form: &ContentFormDef,
+        reference: RefId,
+        location: &str,
+    ) -> Option<bool> {
+        let Some(prefill) = &form.prefill else {
+            return Some(false);
+        };
+        let (class, path) = (self.class_name(), field.path.clone());
+        let place = location.to_owned();
+        let error = if prefill != PREFILL {
+            ConfigError::UnknownPrefill {
+                class,
+                location: place,
+                path,
+                prefill: prefill.clone(),
+            }
+        } else {
+            let presentation = (self.model).builtin_class(BuiltinModel::App, "Presentation");
+            let name = self.model.reference(reference).name();
+            if presentation == Some(reference.owner()) && PREFILLED.contains(&name) {
+                return Some(true);
+            }
+            ConfigError::PrefillTarget {
+                class,
+                location: place,
+                path,
+            }
+        };
+        self.report(&format!("{location}.widget"), "prefill", error);
         None
     }
 

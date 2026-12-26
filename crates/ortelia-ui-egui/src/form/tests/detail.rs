@@ -50,14 +50,14 @@ pub(super) fn items_with(count: usize, edit: impl FnOnce(&mut Json)) -> Harness<
         json!({ "_type_": "ElementLabel", "element": element,
             "texts": [ { "lang": "fr", "text": text } ] })
     });
-    let mut app = json!({ "formatVersion": "0.39", "id": "t", "name": "T", "icons": {},
+    let mut app = json!({ "formatVersion": "0.40", "id": "t", "name": "T", "icons": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/" } ],
-        "presentations": [ { "class": "Root", "form": { "elements": [
+        "presentations": { "items": [ { "class": "Root", "form": { "elements": [
             { "_type_": "Field", "path": "items",
-              "widget": { "_type_": "ContentTable" } } ] } } ],
+              "widget": { "_type_": "ContentTable" } } ] } } ] },
         "channels": [ { "id": "sel" } ],
         "window": { "content": { "_type_": "Split", "id": "sp", "direction": "horizontal",
             "children": [

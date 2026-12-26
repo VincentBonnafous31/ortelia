@@ -22,6 +22,7 @@ const PAIRS: Pairs = Pairs {
         ("LabelText", "LabelText"),
         ("IconsDef", "Icons"),
         ("IconDef", "Icon"),
+        ("PresentationsDef", "Presentations"),
         ("ModelSection", "ModelSection"),
         ("ChannelDef", "Channel"),
         ("PresentationDef", "Presentation"),

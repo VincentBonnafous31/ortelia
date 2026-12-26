@@ -286,7 +286,9 @@ fn template_that_follows_a_renaming() {
 fn template_shared_by_two_classes() {
     let (_dir, mut state) = editor_of(
         |app| {
-            let presentations = app["presentations"].as_array_mut().expect("presentations");
+            let presentations = app["presentations"]["items"]
+                .as_array_mut()
+                .expect("presentations");
             presentations.push(json!({ "class": "Societe" }));
             with_template(app, &["Personne", "Societe"], "{nom}", "{nom}");
         },
@@ -307,7 +309,9 @@ fn template_shared_by_two_classes() {
 fn template_of_a_subclass() {
     let (_dir, mut state) = editor_of(
         |app| {
-            let presentations = app["presentations"].as_array_mut().expect("presentations");
+            let presentations = app["presentations"]["items"]
+                .as_array_mut()
+                .expect("presentations");
             presentations.push(json!({ "class": "Employe" }));
             with_template(app, &["Employe"], "{prenom}", "{prenom}");
         },

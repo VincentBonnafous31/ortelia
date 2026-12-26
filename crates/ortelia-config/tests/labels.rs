@@ -35,7 +35,7 @@ fn inherited_model() -> Arc<Model> {
 /// An application of languages `fr` and `en` with the labels `labels`, whose window shows the
 /// table of `/annuaire/personnes`.
 fn app(labels: Value) -> Value {
-    json!({ "formatVersion": "0.39", "id": "a", "name": "A", "icons": {},
+    json!({ "formatVersion": "0.40", "id": "a", "name": "A", "presentations": {}, "icons": {},
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": labels },
         "model": { "file": "m.model.json", "root": "Racine" },
         "window": { "content": { "_type_": "View", "id": "v",
@@ -467,7 +467,7 @@ fn texts_cited_by_a_form_and_the_window() {
         text("nom-usage", &texts),
         text("titre", &texts),
     ]));
-    app["presentations"] = json!([ { "class": "Personne", "form": { "elements": [
+    app["presentations"]["items"] = json!([ { "class": "Personne", "form": { "elements": [
         { "_type_": "Group", "label": "identite", "elements": [
             { "_type_": "Field", "path": "nom", "label": "nom-usage" } ] },
         { "_type_": "Text", "label": "aide" } ] } } ]);

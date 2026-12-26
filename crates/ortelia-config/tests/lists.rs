@@ -21,10 +21,12 @@ fn check(app: &Value) -> Result<CheckedApp, Vec<ConfigError>> {
 
 /// The presentation of `class` in the directory.
 fn presentation<'a>(app: &'a mut Value, class: &str) -> &'a mut Value {
-    (app["presentations"].as_array_mut().expect("presentations"))
-        .iter_mut()
-        .find(|p| p["class"] == class)
-        .unwrap_or_else(|| panic!("no presentation of {class}"))
+    (app["presentations"]["items"]
+        .as_array_mut()
+        .expect("presentations"))
+    .iter_mut()
+    .find(|p| p["class"] == class)
+    .unwrap_or_else(|| panic!("no presentation of {class}"))
 }
 
 /// Scenario "Arbre sans clé `children`".

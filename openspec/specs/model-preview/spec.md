@@ -48,8 +48,8 @@ Quand un modèle de la fenêtre de design a un problème de sévérité erreur, 
 - **THEN** l'aperçu n'est figé après aucun des deux renommages, et les prénoms sont inchangés
 
 #### Scenario: Configuration éditée en erreur
-- **WHEN** dans l'annuaire en mode design, une présentation sans classe est créée dans la configuration, puis qu'un attribut est ajouté à `Personne`, nommé et typé
-- **THEN** l'aperçu est figé, modèle compris, et les deux modifications se voient quand la présentation a reçu une classe
+- **WHEN** dans l'annuaire en mode design, un jeu de présentations sans nom est créé dans la configuration, puis qu'un attribut est ajouté à `Personne`, nommé et typé
+- **THEN** l'aperçu est figé, modèle compris, et les deux modifications se voient quand le jeu a reçu un nom
 
 #### Scenario: Libellé d'un élément supprimé
 - **WHEN** l'attribut `notes`, retiré d'abord du formulaire de `Personne`, est supprimé en gardant les identifiants, ce qui laisse son libellé sans élément

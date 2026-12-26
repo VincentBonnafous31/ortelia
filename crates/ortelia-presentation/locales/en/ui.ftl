@@ -32,6 +32,8 @@ content-enter = Move in
 content-leave = Move out
 # Under a tree of a form, without item selected.
 content-select-node = Select an item to see its settings
+# Under a table of a form whose row selected is shown in a form.
+content-select-row-form = Select a row to see its settings
 # Under a table of a form without row selected: what is shown there for a row.
 content-select-row = Select a row to see: { $fields }
 chooser-choose = Choose

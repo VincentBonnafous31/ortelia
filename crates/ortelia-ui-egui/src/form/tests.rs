@@ -339,7 +339,7 @@ fn widgets_disabled_without_object() {
 fn read_only_field_disabled() {
     let mut app: serde_json::Value =
         serde_json::from_str(&example("annuaire/app.json")).expect("JSON");
-    let personne = app["presentations"]
+    let personne = app["presentations"]["items"]
         .as_array_mut()
         .expect("presentations")
         .iter_mut()
@@ -956,7 +956,7 @@ fn compile_error_shown() {
 fn hidden_field_not_drawn() {
     let mut app: serde_json::Value =
         serde_json::from_str(&example("annuaire/app.json")).expect("app.json");
-    let person = app["presentations"]
+    let person = app["presentations"]["items"]
         .as_array_mut()
         .expect("presentations")
         .iter_mut()

@@ -274,8 +274,13 @@ struct Filling {
     /// The height of the form without these rows, in the previous frame; `None` without them.
     rest: Option<f32>,
     /// Their height in this frame: only the first content drawn, for two of them would take the
-    /// same room twice.
+    /// same room twice. A table with a row per object lets a content of the form under it be this
+    /// one.
     rows: Option<f32>,
+    /// `true` if a content other than a table with a row per object asked for the room in this
+    /// frame, and in the previous one.
+    under: bool,
+    under_before: bool,
     /// Their height in the previous frame, and the visible height of the form then.
     before: Option<(f32, f32)>,
     /// The visible height of the form.
@@ -293,6 +298,7 @@ impl Filling {
         ui.data_mut(|d| {
             let filling: &mut Filling = d.get_temp_mut_or_default(id);
             filling.before = filling.rows.take().map(|rows| (rows, filling.page));
+            filling.under_before = std::mem::take(&mut filling.under);
             *filling
         })
     }
@@ -300,12 +306,20 @@ impl Filling {
     /// The height of rows that need `wanted`, in a form of visible height `page`: at most
     /// `room`, or more if the rest of the form leaves it free; `true` if they
     /// shrink. Not while a button of the mouse is down: the widget pressed stays under it.
-    fn height(ui: &egui::Ui, form: &FormRef<'_>, page: f32, wanted: f32, room: f32) -> (f32, bool) {
+    /// `above`: the rows of a table with a row per object, above the form of one of them.
+    fn height(
+        ui: &egui::Ui,
+        form: &FormRef<'_>,
+        page: f32,
+        (wanted, room): (f32, f32),
+        above: bool,
+    ) -> (f32, bool) {
         let id = Filling::id(ui, form);
         let pressed = ui.input(|i| i.pointer.any_down());
         ui.data_mut(|d| {
             let filling: &mut Filling = d.get_temp_mut_or_default(id);
-            if filling.rows.is_some() {
+            filling.under |= !above;
+            if filling.rows.is_some() || (above && filling.under_before) {
                 return (wanted.min(room), false);
             }
             let free = filling.rest.map_or(0.0, |rest| (page - rest).floor());
@@ -492,6 +506,9 @@ impl Drawer<'_> {
                 FormCell::Content(cell) if cell.is_tree() => {
                     self.draw_tree(&mut child, cell, layout.object(index));
                 }
+                FormCell::Content(cell) if self.form.has_row_form(cell) => {
+                    self.draw_row_table(&mut child, cell, layout.object(index));
+                }
                 cell => labels[index] = self.draw_cell(&mut child, cell, &labels),
             }
             bottom = bottom.max(child.min_rect().bottom());
@@ -600,6 +617,11 @@ impl Drawer<'_> {
                 let response = mark_problems(ui, response, self.problems.link(cell));
                 self.end_widget(response, labels[cell.label_cell()]);
             }
+            // The box of a content, in a cell of a table.
+            FormCell::Content(cell) if self.cell.is_some() => {
+                let response = self.draw_check(ui, cell);
+                self.end_widget(response, labels.first().copied().flatten());
+            }
             FormCell::Content(cell) => self.draw_content(ui, cell),
             // Drawn by `draw_grid`, which knows their layouts.
             FormCell::Group { .. } | FormCell::Tabs(_) => {}
@@ -673,6 +695,24 @@ impl Drawer<'_> {
             .on_hover_text(name);
         self.follow_focus(&response);
         response.clicked()
+    }
+
+    /// Draws the icon and the label of the target of `cell`, not to be changed.
+    fn draw_link_name(&mut self, ui: &mut egui::Ui, cell: &LinkCell) {
+        let entry = self.form.link_choice(cell);
+        let layout = Layout::left_to_right(Align::Center);
+        let response = ui.with_layout(layout, |ui| {
+            ui.add_space(ui.spacing().button_padding.x);
+            if let Some(image) = entry.icon.as_ref().and_then(|i| icon::image(ui.ctx(), i)) {
+                ui.add(image);
+            }
+            ui.add(
+                egui::Label::new(entry.text.as_str())
+                    .selectable(false)
+                    .truncate(),
+            )
+        });
+        mark_problems(ui, response.inner, self.problems.link(cell));
     }
 
     /// Draws the list of the targets of a reference: closed, the target of the copy; open, the
@@ -884,8 +924,9 @@ fn min_widths(ui: &egui::Ui, form: FormRef<'_>, grid: &FormGrid, layout: &FormLa
                     });
                 inner.max(content::head_min_width(ui, cell)) + frame
             }
-            FormCell::Content(cell) if cell.is_tree() => {
-                let inner = match (form.tree_detail(cell), layout.object(index)) {
+            FormCell::Content(cell) if cell.is_tree() || form.has_row_form(cell) => {
+                let detail = form.tree_detail(cell).or_else(|| form.row_detail(cell));
+                let inner = match (detail, layout.object(index)) {
                     (Some(TreeDetail::Object { form, .. }), Some(layout)) => {
                         (form.form()).map_or(0.0, |grid| inner(*form, grid, layout)) + frame
                     }
@@ -954,6 +995,7 @@ fn widget_min_width(ui: &egui::Ui, cell: &FormCell) -> f32 {
         // The cells that hold a grid are measured by `min_widths`.
         FormCell::Group { .. } | FormCell::Tabs(_) | FormCell::Separator => 0.0,
         // The rows wrap in the width they have, and the columns of a table share theirs.
+        FormCell::Content(cell) if cell.is_form() => ui.spacing().icon_width,
         FormCell::Content(cell) if cell.is_table() => table::TABLE_MIN,
         FormCell::Content(_) => COMBO_MIN,
     }

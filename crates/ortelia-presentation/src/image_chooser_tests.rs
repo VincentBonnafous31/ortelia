@@ -349,7 +349,10 @@ fn without_icons(dir: &Path, person: Option<Json>) {
     fs::rename(dir.join("icons"), dir.join("autres")).expect("renamed");
     edit_json(&dir.join("app.json"), |app| {
         app["icons"] = json!({});
-        for presentation in app["presentations"].as_array_mut().expect("presentations") {
+        for presentation in app["presentations"]["items"]
+            .as_array_mut()
+            .expect("presentations")
+        {
             presentation.as_object_mut().expect("object").remove("icon");
         }
         if let Some(section) = person {

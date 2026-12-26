@@ -7,13 +7,15 @@ use ortelia_model::json_error::{JsonError, declared_format_version};
 use ortelia_model::naming::quoted_list;
 use serde::{Deserialize, Serialize};
 
-use crate::form::{ContentRefusal, FillFault, FormDef, TEXT_AREA_ROWS, ToolbarFault};
+use crate::form::{
+    ContentRefusal, FillFault, FormDef, PREFILL, RowPerFault, TEXT_AREA_ROWS, ToolbarFault,
+};
 use crate::icon::{ColumnIconDef, IconDef, IconSectionDef};
 use crate::image_chooser::ImageLibrary;
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.39";
+pub const APP_FORMAT_VERSION: &str = "0.40";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -58,10 +60,8 @@ pub struct AppFile {
     /// menu: create an object, delete the selected objects, save, quit.
     #[serde(default)]
     pub actions: Vec<ActionDef>,
-    /// How the objects of a class are presented: their label, their table, their form, their
-    /// children in a tree.
-    #[serde(default)]
-    pub presentations: Vec<PresentationDef>,
+    /// How the objects of each class are presented.
+    pub presentations: PresentationsDef,
     /// Named sets of presentations, which a view or a chooser can use instead of the
     /// presentations above (the default set). A set holds only the presentations that change:
     /// a section it does not declare is taken from its parent, then from the default set.
@@ -103,6 +103,17 @@ pub struct IconsDef {
     /// no meaning.
     #[serde(default)]
     pub items: Vec<IconDef>,
+}
+
+/// The presentations of the classes: the default set.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct PresentationsDef {
+    /// How the objects of a class are presented: their label, their table, their form, their
+    /// children in a tree. One per class at most; their order has no meaning.
+    #[serde(default)]
+    pub items: Vec<PresentationDef>,
 }
 
 /// A chooser, chosen by `_type_`: a choice dialog, opened by the button of a field whose property
@@ -1691,6 +1702,26 @@ pub enum ConfigError {
         path: String,
         value: String,
     },
+    /// The key `rowPer` of a widget `ContentTable` is not accepted.
+    ContentRowPer {
+        class: String,
+        location: String,
+        path: String,
+        fault: RowPerFault,
+    },
+    /// The key `prefill` of a widget `ContentForm` is not the name of what Ortelia fills.
+    UnknownPrefill {
+        class: String,
+        location: String,
+        path: String,
+        prefill: String,
+    },
+    /// A widget `ContentForm` with `prefill` does not show a section of a presentation.
+    PrefillTarget {
+        class: String,
+        location: String,
+        path: String,
+    },
     /// The widget of a field does not suit the type of its attribute.
     WidgetMismatch {
         class: String,
@@ -2514,6 +2545,46 @@ impl fmt::Display for ConfigError {
                 f,
                 "presentation of `{class}`: {location}: field `{path}`: `by`: `{by}` is not a \
                  single non-containment reference"
+            ),
+            ConfigError::ContentRowPer {
+                class,
+                location,
+                path,
+                fault,
+            } => {
+                write!(
+                    f,
+                    "presentation of `{class}`: {location}: field `{path}`: `rowPer`: "
+                )?;
+                match fault {
+                    RowPerFault::Reference { reference } => {
+                        write!(f, "`{reference}` is not a single non-containment reference")
+                    }
+                    RowPerFault::Ordered => f.write_str("the list is ordered"),
+                    RowPerFault::Bounded => f.write_str("the list has an upper bound"),
+                    RowPerFault::NotOneClass => {
+                        f.write_str("its objects are not all of one concrete class")
+                    }
+                }
+            }
+            ConfigError::UnknownPrefill {
+                class,
+                location,
+                path,
+                prefill,
+            } => write!(
+                f,
+                "presentation of `{class}`: {location}: field `{path}`: `prefill`: `{prefill}` \
+                 does not exist, expected `{PREFILL}`"
+            ),
+            ConfigError::PrefillTarget {
+                class,
+                location,
+                path,
+            } => write!(
+                f,
+                "presentation of `{class}`: {location}: field `{path}`: `{PREFILL}` fills the \
+                 sections of a presentation only"
             ),
             ConfigError::ContentColumnsValue {
                 class,

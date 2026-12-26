@@ -18,7 +18,7 @@ use crate::tests::Recorder;
 /// `count` items of one part each, in a tree; the root is shown.
 fn items(count: usize) -> Harness<'static, Recorder> {
     items_with(count, |app| {
-        app["presentations"][0]["form"]["elements"][0]["widget"] =
+        app["presentations"]["items"][0]["form"]["elements"][0]["widget"] =
             json!({ "_type_": "ContentTree" });
         let texts = |text: &str| json!([ { "lang": "fr", "text": text } ]);
         let labels = app["labels"]["items"].as_array_mut().expect("labels");
@@ -30,7 +30,7 @@ fn items(count: usize) -> Harness<'static, Recorder> {
         labels.extend(["Item", "Part", "Bolt"].map(
             |class| json!({ "_type_": "ElementLabel", "element": class, "texts": texts(class) }),
         ));
-        let presentations = app["presentations"].as_array_mut().expect("list");
+        let presentations = app["presentations"]["items"].as_array_mut().expect("list");
         presentations.extend(
             [("Item", "i"), ("Part", "p")]
                 .map(|(class, key)| json!({ "class": class, "label": { "text": key } })),

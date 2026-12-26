@@ -26,11 +26,11 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "c
 
 /// An application whose only presentation is the form of `class`, of elements `elements`.
 fn app(class: &str, elements: Value) -> Value {
-    json!({ "formatVersion": "0.39", "id": "a", "name": "A", "icons": {},
+    json!({ "formatVersion": "0.40", "id": "a", "name": "A", "icons": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "TextLabel", "key": "un", "texts": [ { "lang": "fr", "text": "Un" } ] } ] },
         "model": { "file": "m.model.json", "root": "Racine" },
-        "presentations": [ { "class": class, "form": { "elements": elements } } ],
+        "presentations": { "items": [ { "class": class, "form": { "elements": elements } } ] },
         "window": {} })
 }
 
@@ -140,7 +140,7 @@ fn error_in_a_tab() {
     let located = file.check_located(&Arc::new(model)).expect_err("refused");
     assert_eq!(
         located[0].at.to_string(),
-        format!("presentations[0].{location}.path")
+        format!("presentations.items[0].{location}.path")
     );
 }
 
@@ -181,7 +181,7 @@ fn form_of_a_single_content() {
         let elements = elements(class, json!([content_form(path)]));
         assert!(
             matches!(elements.as_slice(), [CheckedElement::Content(content)]
-                if content.widget == CheckedContentWidget::Form),
+                if content.widget == (CheckedContentWidget::Form { prefill: false })),
             "{elements:?}"
         );
     }

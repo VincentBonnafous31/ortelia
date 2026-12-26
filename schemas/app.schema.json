@@ -63,11 +63,12 @@
       }
     },
     "presentations": {
-      "description": "How the objects of a class are presented: their label, their table, their form, their\nchildren in a tree.",
-      "type": "array",
-      "items": {
-        "$ref": "#/definitions/PresentationDef"
-      }
+      "description": "How the objects of each class are presented.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/PresentationsDef"
+        }
+      ]
     },
     "presentationSets": {
       "description": "Named sets of presentations, which a view or a chooser can use instead of the\npresentations above (the default set). A set holds only the presentations that change:\na section it does not declare is taken from its parent, then from the default set.",
@@ -106,6 +107,7 @@
     "name",
     "labels",
     "icons",
+    "presentations",
     "window"
   ],
   "definitions": {
@@ -844,6 +846,20 @@
           ]
         }
       ]
+    },
+    "PresentationsDef": {
+      "description": "The presentations of the classes: the default set.",
+      "type": "object",
+      "properties": {
+        "items": {
+          "description": "How the objects of a class are presented: their label, their table, their form, their\nchildren in a tree. One per class at most; their order has no meaning.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PresentationDef"
+          }
+        }
+      },
+      "additionalProperties": false
     },
     "PresentationDef": {
       "description": "The presentation of a class: how its objects are shown. Each section (`label`, `table`,\n`form`, `tree`) is taken from the nearest class that declares it: the class itself, then its\nsuper classes, the nearest first.",
@@ -1959,7 +1975,7 @@
           ]
         },
         {
-          "description": "A table of the objects of a list of contained objects, one row per object. Its columns are\nthe fields of the forms of their classes: two fields of the same property, or of the\nsame declared label, share a column. The contents of these forms, except those with the\nwidget `ContentColumns`, are shown under the table, for the row selected.",
+          "description": "A table of the objects of a list of contained objects, one row per object. Its columns are\nthe fields of the forms of their classes: two fields of the same property, or of the\nsame declared label, share a column. The contents of these forms, except those with the\nwidget `ContentColumns`, are shown under the table, for the row selected. With `rowPer`, a\nrow per object to designate, and the whole form of the row selected.",
           "type": "object",
           "properties": {
             "_type_": {
@@ -1982,6 +1998,14 @@
               "items": {
                 "$ref": "#/definitions/MenuEntryDef"
               }
+            },
+            "rowPer": {
+              "description": "The name of a single non-containment reference of the class of the objects: the table has\none row per object that it can designate, even without object in the list. The first\nchange of a row adds its object; an object left with this reference only is removed. The\ncontents with the widget `ContentForm` are check boxes in the cells, and the whole form\nof the row selected is shown under the table. The list has no order, and a single\nconcrete class.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
             }
           },
           "additionalProperties": false,
@@ -2020,6 +2044,14 @@
             "_type_": {
               "type": "string",
               "const": "ContentForm"
+            },
+            "prefill": {
+              "description": "How Ortelia fills the object that the check box creates: `ortelia:presentation`, for a\nsection of a presentation, as it applies already to the class. Without it, the object\nhas the default values of its class.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
             }
           },
           "additionalProperties": false,

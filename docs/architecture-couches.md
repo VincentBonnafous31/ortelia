@@ -1236,3 +1236,16 @@ Format : `app.json` 0.29.
 - **D364.** Près d'un bord, l'arbre défile d'autant plus vite que le pointeur en est proche, et s'arrête à la dernière ligne.
 - **D365.** Prendre un nœud ne le sélectionne pas ; le dépôt lit la saisie en cours, déplace le nœud, le sélectionne et le montre.
 - Le même geste dans un arbre de la fenêtre est écarté : il changerait le document sans Appliquer, et demande un déplacement dans le journal du Document.
+
+## 54. Une ligne par classe pour les présentations
+
+*2026-12-26, changement `table-presentations` (incrément 21, dernier de quatre).*
+
+- **D366.** `presentations` devient un objet obligatoire, `{ "items": [ … ] }`, comme les libellés et les icônes : un seul nœud dans la fenêtre de design. La liste, et celle d'un jeu, sont sans ordre. Format 0.40.
+- **D367.** `rowPer` d'un `ContentTable` : une ligne par objet que cette référence peut désigner, dans l'ordre du document, qu'un objet de la liste le désigne ou non. Pas de bouton d'ajout ; « Supprimer » vide la ligne. La liste n'a ni ordre ni borne supérieure. Plus bas que l'objet montré, la table est ordinaire.
+- **D368.** Les lignes sans objet sont de vrais objets, dans une copie préparée dès que la table est montrée. Elle ne rend pas le formulaire modifié et n'est jamais écrite ; la première modification en fait une copie ordinaire, sans changer un identifiant. Appliquer retire les objets qui n'ont que leur cible, et la ligne sélectionnée est gardée par sa cible.
+- **D369.** Sous la table, le formulaire complet de l'objet de la ligne sélectionnée, comme sous un arbre, sans la référence de `rowPer` ; l'onglet courant reste d'une ligne à l'autre.
+- **D370.** Un contenu au widget `ContentForm` y est une colonne de cases, qui créent et retirent son objet.
+- **D371.** `prefill` d'un `ContentForm` (`ortelia:presentation`) : la section que coche l'utilisateur est écrite d'avance, copie de celle qui s'applique à la classe (jeu, jeux parents, classes mères), sinon déduite du modèle (module `prefill`).
+- **D372.** La place libre va au contenu montré sous la table avant la table elle-même.
+- **D373.** La fenêtre de design : le nœud « Présentations », sa table des classes, et la même dans le formulaire d'un jeu ; plus d'action qui crée une présentation.

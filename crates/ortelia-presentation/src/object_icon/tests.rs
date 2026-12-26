@@ -87,7 +87,9 @@ fn editor_app(model: &Model, ids: &[&str], class: &str, section: Json) -> Checke
         .iter()
         .map(|id| json!({ "id": id, "file": format!("icons/{id}.svg") }))
         .collect();
-    let presentations = app["presentations"].as_array_mut().expect("presentations");
+    let presentations = app["presentations"]["items"]
+        .as_array_mut()
+        .expect("presentations");
     for presentation in presentations.iter_mut() {
         presentation.as_object_mut().expect("object").remove("icon");
     }

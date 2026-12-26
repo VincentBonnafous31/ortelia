@@ -637,7 +637,7 @@ impl AppFile {
     /// The presentations of each set, the default set first, then the named sets in the order
     /// of `presentationSets`: indexed like the [`SetId`]s.
     fn set_presentations(&self) -> Vec<&[PresentationDef]> {
-        std::iter::once(&self.presentations[..])
+        std::iter::once(&self.presentations.items[..])
             .chain(self.presentation_sets.iter().map(|s| &s.presentations[..]))
             .collect()
     }
@@ -1321,7 +1321,7 @@ fn collect_views<'a>(at: String, content: &'a Content, views: &mut Vec<(String, 
 /// The place of the presentation `index` of the set `set` (0: the default set).
 fn presentation_place(set: usize, index: usize) -> String {
     match set {
-        0 => format!("presentations[{index}]"),
+        0 => format!("presentations.items[{index}]"),
         set => format!("presentationSets[{}].presentations[{index}]", set - 1),
     }
 }

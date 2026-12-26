@@ -20,7 +20,7 @@ use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::{Feature, Severity};
 use ortelia_model::value::Value;
 
-use super::content::{ContentCell, ContentId, ContentPath, Owner, in_draft};
+use super::content::{ContentCell, ContentId, ContentPath, GridFor, Owner, in_draft};
 use super::table::{AddButton, Reveal, RevealedRow, RowIcons};
 use super::{CellProblems, FormIntent, FormProblemSet, FormRef, FormView, Place, TypingContext};
 use crate::Intent;
@@ -318,23 +318,30 @@ impl FormView {
         self.node_at(store, path, self.tree_state(path)?.selected?)
     }
 
-    /// The node selected whose form holds the content of `path`, the deepest one if a tree is in
+    /// The node, or the row, selected whose form holds the content of `path`, the deepest one if a tree is in
     /// the form of a node of another one: the references do not tell two sibling nodes apart.
     pub(super) fn node_above(
         &self,
         store: &Store,
         path: &ContentPath,
     ) -> Option<(ObjectId, usize)> {
+        // The rows of a table with a row per object are nodes of a single level.
+        let row = ContentPath::under(None, path.root());
+        let row = (path.is_under(&row))
+            .then(|| self.selected_row_object(store, &row))
+            .flatten()
+            .map(|(_, obj, _)| (obj, 1));
         (self.trees.iter())
             .filter(|tree| path.is_under(&tree.path))
             .filter_map(|tree| self.selected_node(store, &tree.path))
             .filter(|node| path.is_under(&node.path))
             .map(|node| (node.obj, node.path.references().len()))
+            .chain(row)
             .max_by_key(|&(_, length)| length)
     }
 
     /// The key of the node `object` of the content `root` (see [`super::RowLine::key`]).
-    fn node_key(&self, root: RefId, object: ContentId) -> ContentId {
+    pub(super) fn node_key(&self, root: RefId, object: ContentId) -> ContentId {
         match (object, self.draft(root)) {
             (ContentId::Draft(obj), Some(draft)) => {
                 draft.original_of(obj).map_or(object, ContentId::Document)
@@ -344,8 +351,9 @@ impl FormView {
     }
 
     /// Forgets the states of the tables and of the trees in the form of the node selected of the
-    /// tree of `path`: another node may have its contents under the same paths.
-    fn forget_under(&mut self, path: &ContentPath) {
+    /// tree of `path`, or of its row selected: another one may have its contents under the same
+    /// paths.
+    pub(super) fn forget_under(&mut self, path: &ContentPath) {
         self.tables.retain(|table| !table.path().is_under(path));
         self.trees.retain(|tree| !tree.path.is_under(path));
     }
@@ -839,8 +847,9 @@ impl FormView {
         }
     }
 
-    /// Selects, in each tree of the form placed, the node that shows `obj`, an object of the
-    /// document received, or that holds it: `true` if one of them was not selected.
+    /// Selects, in each table with a row per object and in each tree of the form placed, the row or
+    /// the node that shows `obj`, an object of the document received, or that holds it: `true` if
+    /// one of them was not selected.
     pub(super) fn select_received(&mut self, store: &Store, obj: ObjectId) -> bool {
         let form = self.read(store);
         let (Some(grid), Some(layout)) = (form.form, form.layout) else {
@@ -851,6 +860,9 @@ impl FormView {
             .filter(|(_, cell)| cell.is_tree())
             .map(|(path, _)| path)
             .collect();
+        if self.select_row_received(store, obj) {
+            return true;
+        }
         for path in trees {
             let object = self.translate(path.root(), ContentId::Document(obj));
             let node = self
@@ -1245,23 +1257,37 @@ impl<'a> FormRef<'a> {
                 catalog.text(language, &Message::SelectNode),
             ));
         };
+        let class = node.store.class_of(node.obj);
+        Some(self.object_under(path.root(), node.object, class, GridFor::Node))
+    }
+
+    /// The form `place` of the object `object` of the content `root`, of class `class`: under the
+    /// tree or the table where it is selected.
+    pub(super) fn object_under(
+        &self,
+        root: RefId,
+        object: ContentId,
+        class: ClassId,
+        place: GridFor,
+    ) -> TreeDetail<'a> {
         let form = FormRef {
-            form: self.view.object_grid(node.store.class_of(node.obj), true),
+            form: self.view.object_grid(class, place),
             layout: None,
             ..self.owned(Owner::Row {
-                field: path.root(),
-                object: node.object,
+                field: root,
+                object,
             })
         };
-        Some(TreeDetail::Object {
-            object: node.object,
-            key: self.view.node_key(path.root(), node.object),
+        TreeDetail::Object {
+            object,
+            key: self.view.node_key(root, object),
             form: Box::new(form),
-        })
+        }
     }
 
     /// The object whose form the cell `cell`, of path `path`, shows, for the object at `place`:
-    /// that of the single reference, or the node selected of a tree; with the content that holds
+    /// that of the single reference, the row selected of a table with a row per object, or the node
+    /// selected of a tree; with the content that holds
     /// it.
     pub(super) fn object_in(
         &self,
@@ -1272,6 +1298,14 @@ impl<'a> FormRef<'a> {
         let place = place?;
         if cell.is_form() {
             return Some((self.step(place, cell.reference())?, path.clone()));
+        }
+        if cell.has_row_form() {
+            // Only in the form of the object shown: elsewhere the table is an ordinary one.
+            if !self.is_shown(place) {
+                return None;
+            }
+            let (_, obj, _) = self.view.selected_row_object(self.store, path)?;
+            return Some((Place::Draft(path.root(), obj), path.clone()));
         }
         if !cell.is_tree() {
             return None;

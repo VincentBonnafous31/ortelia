@@ -62,7 +62,7 @@ impl Drawer<'_> {
         // The room of a row in an empty tree: it does not pass for a line.
         let wanted = tree.len().max(1) as f32 * pitch;
         let room = self.room_for_rows(ui, 0.5, MIN_ROWS_WITH_DETAIL * pitch);
-        let (height, shrinks) = Filling::height(ui, &form, self.page.height, wanted, room);
+        let (height, shrinks) = Filling::height(ui, &form, self.page.height, (wanted, room), false);
         let size = egui::vec2(ui.available_width(), height);
         let (response, mut child) = rows_area(ui, id, size, Role::Tree, cell);
         let area = response.rect;
@@ -74,25 +74,42 @@ impl Drawer<'_> {
             .rect_stroke(area, 2.0, line, egui::StrokeKind::Outside);
         mark_problems(ui, response, self.problems.tree(cell));
 
-        match form.tree_detail(cell) {
-            Some(TreeDetail::Invite(text)) => draw_invitation(ui, &text),
-            Some(TreeDetail::Object { object, key, form }) => {
-                let (Some(grid), Some(layout)) = (form.form(), layout) else {
-                    return;
-                };
-                let problems = self.problems.content_object(cell, Slot::Object(object));
-                let mut drawer = self.of_object(*form, &problems);
-                // The widgets of a node never pass for those of another one.
-                ui.push_id(key, |ui| {
-                    group_frame(ui).show(ui, |ui| {
-                        let width = ui.available_width();
-                        drawer.draw_grid(ui, grid, layout, width);
-                    });
-                });
-                self.intents.append(&mut drawer.intents);
-            }
-            None => {}
+        if let Some(detail) = form.tree_detail(cell) {
+            self.draw_object_detail(ui, cell, detail, layout);
         }
+    }
+
+    /// Draws under a tree the form of its node selected, or under a table that of its row, placed by
+    /// `layout`, or the text that invites to select one.
+    pub(super) fn draw_object_detail(
+        &mut self,
+        ui: &mut egui::Ui,
+        cell: &ContentCell,
+        detail: TreeDetail<'_>,
+        layout: Option<&FormLayout>,
+    ) {
+        let (object, key, form) = match detail {
+            TreeDetail::Invite(text) => return draw_invitation(ui, &text),
+            TreeDetail::Object { object, key, form } => (object, key, form),
+        };
+        let (Some(grid), Some(layout)) = (form.form(), layout) else {
+            return;
+        };
+        let problems = self.problems.content_object(cell, Slot::Object(object));
+        let mut drawer = self.of_object(*form, &problems);
+        if cell.has_row_form() {
+            // The table above has its own half: the contents of this form share another page, that
+            // the form scrolls to.
+            drawer.page.top = ui.cursor().top();
+        }
+        // The widgets of a node never pass for those of another one.
+        ui.push_id(key, |ui| {
+            group_frame(ui).show(ui, |ui| {
+                let width = ui.available_width();
+                drawer.draw_grid(ui, grid, layout, width);
+            });
+        });
+        self.intents.append(&mut drawer.intents);
     }
 
     fn draw_tree_buttons(&mut self, ui: &mut egui::Ui, buttons: TreeButtons<'_>) {

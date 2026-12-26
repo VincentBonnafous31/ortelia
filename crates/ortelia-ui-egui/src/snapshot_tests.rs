@@ -828,8 +828,8 @@ fn design_window() {
 )]
 fn design_table_form() {
     let _lock = lock_app_tests();
-    let builder = snapshot_harness().with_size([1120.0, 640.0]);
-    let (_dir, mut harness) = crate::design_tests::in_design(builder);
+    let builder = snapshot_harness().with_size([1120.0, 900.0]);
+    let (_dir, mut harness) = crate::design_tests::in_high_design(builder);
     harness.run();
     crate::design_tests::show_column_icon(&mut harness);
     harness.snapshot("design_table_form");
@@ -844,10 +844,29 @@ fn design_table_form() {
 )]
 fn design_form_elements() {
     let _lock = lock_app_tests();
-    let builder = snapshot_harness().with_size([1120.0, 640.0]);
-    let (_dir, mut harness) = crate::design_tests::in_design(builder);
+    let builder = snapshot_harness().with_size([1120.0, 900.0]);
+    let (_dir, mut harness) = crate::design_tests::in_high_design(builder);
     crate::design_tests::show_form_elements(&mut harness);
     harness.snapshot("design_form_elements");
+}
+
+/// Scenario "Table des présentations inchangée" (`ui-snapshots`): the boxes of the classes, and the
+/// form of the row selected.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn design_presentations() {
+    let _lock = lock_app_tests();
+    let builder = snapshot_harness().with_size([1120.0, 640.0]);
+    let (_dir, mut harness) = crate::design_tests::in_design(builder);
+    crate::design_tests::select_in_design(
+        &mut harness.state_mut().state,
+        "Présentation : Personne",
+    );
+    harness.run();
+    harness.snapshot("design_presentations");
 }
 
 /// Scenario "Trait dans un groupe": the element held is dimmed, and the line of its place starts at
@@ -859,8 +878,8 @@ fn design_form_elements() {
 )]
 fn design_form_drag() {
     let _lock = lock_app_tests();
-    let builder = snapshot_harness().with_size([1120.0, 640.0]);
-    let (_dir, mut harness) = crate::design_tests::in_design(builder);
+    let builder = snapshot_harness().with_size([1120.0, 900.0]);
+    let (_dir, mut harness) = crate::design_tests::in_high_design(builder);
     crate::design_tests::hold_form_element(&mut harness);
     harness.snapshot("design_form_drag");
 }

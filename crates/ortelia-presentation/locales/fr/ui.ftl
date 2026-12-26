@@ -35,6 +35,8 @@ content-enter = Entrer
 content-leave = Sortir
 # Sous un arbre du formulaire, sans élément sélectionné.
 content-select-node = Sélectionnez un élément pour voir ses réglages
+# Sous une table du formulaire dont la ligne sélectionnée est montrée par un formulaire.
+content-select-row-form = Sélectionnez une ligne pour voir ses réglages
 # Under a table of a form without row selected: what is shown there for a row.
 content-select-row = Sélectionnez une ligne pour voir : { $fields }
 chooser-choose = Choisir

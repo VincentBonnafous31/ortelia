@@ -76,13 +76,13 @@ fn tabs_json(tabs: &[(&str, Json)]) -> Json {
 /// `read_only`.
 fn boards_app(elements: &Json, read_only: bool) -> TempDir {
     let table = json!({ "_type_": "ContentTable", "filter": true });
-    let app = json!({ "formatVersion": "0.39", "id": "t", "name": "T", "icons": {},
+    let app = json!({ "formatVersion": "0.40", "id": "t", "name": "T", "icons": {},
         "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "boards", "format": "json", "file": "boards.json",
             "target": "/boards", "readOnly": read_only } ],
         "channels": [ { "id": "sel" } ],
-        "presentations": [
+        "presentations": { "items": [
             { "class": "Board", "form": { "elements": elements } },
             { "class": "Panel", "form": { "elements": [
                 field_json("title"),
@@ -93,7 +93,7 @@ fn boards_app(elements: &Json, read_only: bool) -> TempDir {
                     { "_type_": "Compare", "path": "about.name", "op": "EQ", "value": "b" } } ] } },
             { "class": "Node", "form": { "elements": [
                 tabs_json(&[("nom", json!([field_json("name")])),
-                    ("suite", json!([contained("next")]))]) ] } } ],
+                    ("suite", json!([contained("next")]))]) ] } } ] },
         "window": { "content": { "_type_": "View", "id": VIEW,
             "widget": { "_type_": "Form", "receive": ["sel"] } } } });
     folder(&[
@@ -479,7 +479,7 @@ fn content_form_in_a_row() {
     let app = dir.path().join("app.json");
     let mut json: Json =
         serde_json::from_str(&std::fs::read_to_string(&app).expect("read")).expect("JSON");
-    let presentations = json["presentations"].as_array_mut().expect("list");
+    let presentations = json["presentations"]["items"].as_array_mut().expect("list");
     presentations.push(json!({ "class": "Root", "form": { "elements": [field_json("boards")] } }));
     std::fs::write(&app, json.to_string()).expect("write");
     state = {
@@ -556,7 +556,7 @@ fn problem_of_a_hidden_table() {
     let app = dir.path().join("app.json");
     let mut json: Json =
         serde_json::from_str(&std::fs::read_to_string(&app).expect("read")).expect("JSON");
-    json["presentations"][0]["form"]["elements"] = json!([tabs_json(&[
+    json["presentations"]["items"][0]["form"]["elements"] = json!([tabs_json(&[
         ("un", json!([field_json("name")])),
         ("deux", json!([contained("panel")])),
     ])]);

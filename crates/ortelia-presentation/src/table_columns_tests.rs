@@ -34,14 +34,14 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "c
 fn application(elements: Json) -> (TempDir, AppState) {
     let mut fields = vec![json!({ "_type_": "Field", "path": "name" })];
     fields.extend(elements.as_array().expect("elements").iter().cloned());
-    let app = json!({ "formatVersion": "0.39", "id": "t", "name": "T", "icons": {},
+    let app = json!({ "formatVersion": "0.40", "id": "t", "name": "T", "icons": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/" } ],
         "choosers": [ { "_type_": "TreeChooser", "id": "code", "origins": [ { "class": "Root" } ],
             "selectable": [ { "class": "Lang" } ], "result": "Path" } ],
-        "presentations": [
+        "presentations": { "items": [
             { "class": "Root", "tree": { "children": [ { "path": "langs" } ] },
               "form": { "elements": fields } },
             { "class": "Lang", "label": { "path": "name" },
@@ -53,7 +53,7 @@ fn application(elements: Json) -> (TempDir, AppState) {
             { "class": "Group", "tree": { "children": [] },
               "form": { "elements": [ table_of("items") ] } },
             { "class": "Text",
-              "features": [ { "path": "text", "chooser": "code", "editable": false } ] } ],
+              "features": [ { "path": "text", "chooser": "code", "editable": false } ] } ] },
         "channels": [ { "id": "sel" } ],
         "window": { "content": { "_type_": "Split", "id": "sp", "direction": "horizontal",
             "children": [

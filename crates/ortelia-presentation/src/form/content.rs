@@ -22,12 +22,12 @@ use ortelia_model::condition::{CheckedCondition, Evaluator};
 use ortelia_model::document::{Change, Document, OwnedValue, Target};
 use ortelia_model::draft::Draft;
 use ortelia_model::metamodel::{AttrId, ClassId, Model, RefId};
-use ortelia_model::store::{LinkRef, ObjectId, Store};
+use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::{Edits, Feature, Severity, validate_in_draft};
 
 use super::creation::Created;
 use super::layout::{Around, Placer};
-use super::table::ColumnsContent;
+use super::table::{ColumnsContent, designated};
 use super::tree::{TreeFill, TreeHead};
 use super::{
     Builder, CalendarState, FormCell, FormGrid, FormIntent, FormRef, FormView, Place, deduced_form,
@@ -37,6 +37,7 @@ use crate::Intent;
 use crate::format::Conventions;
 use crate::grid::CellSpec;
 use crate::labels::LabelLookup;
+use crate::prefill::{self, Prefilled};
 use crate::validation::ValidationState;
 
 /// An object of a content: in the document while its content has not changed, in the draft of
@@ -177,8 +178,12 @@ enum Display {
     Rows,
     /// In a table, with what it has above its rows (widget `ContentTable`).
     Table(TableHead),
-    /// Its only object in the form of its class (widget `ContentForm`), under this label.
-    Form(String),
+    /// Its only object in the form of its class (widget `ContentForm`), under this label;
+    /// `prefill`: Ortelia fills the object that its box creates.
+    Form {
+        label: String,
+        prefill: bool,
+    },
     /// In a tree, over the form of the node selected (widget `ContentTree`).
     Tree(TreeHead),
 }
@@ -194,6 +199,8 @@ pub(super) struct TableHead {
     pub(super) object_icon: bool,
     /// The entries after its buttons, as declared.
     pub(super) toolbar: Vec<CheckedMenuEntry>,
+    /// For a table with a row per object, the reference of its rows that designates them.
+    pub(super) row_per: Option<RefId>,
 }
 
 impl ContentCell {
@@ -216,7 +223,7 @@ impl ContentCell {
         match &self.display {
             Display::Rows => None,
             Display::Table(head) => Some(&head.label),
-            Display::Form(label) => Some(label),
+            Display::Form { label, .. } => Some(label),
             Display::Tree(head) => Some(&head.label),
         }
     }
@@ -236,7 +243,33 @@ impl ContentCell {
 
     /// `true` for a content whose object is shown in its form (see [`FormRef::content_form`]).
     pub fn is_form(&self) -> bool {
-        matches!(self.display, Display::Form(_))
+        matches!(self.display, Display::Form { .. })
+    }
+
+    /// `true` if Ortelia fills the object that its box creates (see `prefill`).
+    pub(super) fn is_prefilled(&self) -> bool {
+        matches!(self.display, Display::Form { prefill: true, .. })
+    }
+
+    /// For a table with a row per object, the reference of its rows that designates them.
+    pub(super) fn row_per(&self) -> Option<RefId> {
+        self.head()?.row_per
+    }
+
+    /// `true` for a table that shows under its rows the form of the one selected (see
+    /// [`FormRef::row_detail`]).
+    pub fn has_row_form(&self) -> bool {
+        self.row_per().is_some()
+    }
+
+    /// Which form of their class its objects are shown in, if they are.
+    pub(super) fn grid_for(&self) -> Option<GridFor> {
+        match &self.display {
+            Display::Form { .. } => Some(GridFor::Content),
+            Display::Tree(_) => Some(GridFor::Node),
+            Display::Table(head) => head.row_per.map(GridFor::Row),
+            Display::Rows => None,
+        }
     }
 
     /// `true` for a content shown in a tree (see [`FormRef::content_tree`]).
@@ -291,6 +324,9 @@ pub(super) struct RowContent {
     visible: Vec<Arc<CheckedCondition>>,
     /// For the widget `ContentColumns`: its objects are cells of the row in a table.
     pub(super) columns: Option<ColumnsContent>,
+    /// For the widget `ContentForm`: the cell of its box, a column of a table with a row per
+    /// object.
+    pub(super) check: Option<FormCell>,
 }
 
 impl RowContent {
@@ -508,7 +544,7 @@ impl<'a> FormRef<'a> {
             _ => None,
         };
         let form = object.zip(class).map(|(object, class)| FormRef {
-            form: self.view.object_grid(class, false),
+            form: self.view.object_grid(class, GridFor::Content),
             layout: None,
             ..self.owned(Owner::Row {
                 field,
@@ -533,9 +569,19 @@ pub(super) fn content_references(grid: &FormGrid, refs: &mut Vec<RefId>) {
     }
 }
 
-/// The class of an object shown in its form, and whether it is a node of a tree: the form of a node
-/// has not the contents that the tree shows.
-pub(super) type GridKey = (ClassId, bool);
+/// Where the form of an object is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum GridFor {
+    /// Under the box of its content.
+    Content,
+    /// Under the tree whose node it is: without the contents that the tree shows.
+    Node,
+    /// Under the table whose row it is: without the reference that names the row.
+    Row(RefId),
+}
+
+/// The class of an object shown in its form, and where.
+pub(super) type GridKey = (ClassId, GridFor);
 
 /// The concrete classes of the nodes of a tree of the reference `reference`, in the order of the
 /// model; `children`: the references that a node shows, by the index of its class.
@@ -569,15 +615,17 @@ pub(super) fn object_grids(
     let mut classes: Vec<GridKey> = Vec::new();
     let reached = |grid: &FormGrid, classes: &mut Vec<GridKey>| {
         for content in contents_of(grid) {
-            let shown = if content.is_tree() {
-                node_classes(model, children, content.reference)
-            } else if content.is_form() {
-                let target = model.reference(content.reference).target();
-                model.concrete_classes_of(target).map(|c| c.id()).collect()
-            } else {
+            let Some(place) = content.grid_for() else {
                 continue;
             };
-            for key in shown.into_iter().map(|class| (class, content.is_tree())) {
+            let shown = match place {
+                GridFor::Node => node_classes(model, children, content.reference),
+                GridFor::Content | GridFor::Row(_) => {
+                    let target = model.reference(content.reference).target();
+                    model.concrete_classes_of(target).map(|c| c.id()).collect()
+                }
+            };
+            for key in shown.into_iter().map(|class| (class, place)) {
                 if !classes.contains(&key) {
                     classes.push(key);
                 }
@@ -589,15 +637,15 @@ pub(super) fn object_grids(
     }
     // A worklist: a class that contains itself is met once.
     let mut built: Vec<(GridKey, FormGrid)> = Vec::new();
-    while let Some(&(class, node)) = classes.get(built.len()) {
-        let left_out = if node {
-            &children[class.index()][..]
-        } else {
-            &[]
+    while let Some(&(class, place)) = classes.get(built.len()) {
+        let left_out = match &place {
+            GridFor::Node => &children[class.index()][..],
+            GridFor::Row(by) => std::slice::from_ref(by),
+            GridFor::Content => &[],
         };
         let grid = form_of(app, model, set, class, true, left_out, lookup);
         reached(&grid, &mut classes);
-        built.push(((class, node), grid));
+        built.push(((class, place), grid));
     }
     built
 }
@@ -734,6 +782,18 @@ impl Builder<'_, '_> {
                         key: content.label.clone(),
                         visible: with(&content.visible),
                         columns: self.columns_content(content),
+                        check: match content.widget {
+                            CheckedContentWidget::Form { prefill } => {
+                                Some(FormCell::Content(ContentCell {
+                                    reference: content.reference,
+                                    display: Display::Form {
+                                        label: String::new(),
+                                        prefill,
+                                    },
+                                }))
+                            }
+                            _ => None,
+                        },
                     });
                 }
                 CheckedElement::Group { visible, .. } | CheckedElement::Tabs { visible, .. } => {
@@ -816,13 +876,18 @@ impl Builder<'_, '_> {
                 filter,
                 object_icon,
                 toolbar,
+                row_per,
             } => Display::Table(TableHead {
                 label,
                 filter: *filter,
                 object_icon: *object_icon,
                 toolbar: toolbar.clone(),
+                row_per: *row_per,
             }),
-            CheckedContentWidget::Form => Display::Form(label),
+            CheckedContentWidget::Form { prefill } => Display::Form {
+                label,
+                prefill: *prefill,
+            },
             CheckedContentWidget::Tree { fill } => Display::Tree(TreeHead {
                 label,
                 fill: fill.as_ref().map(|fill| TreeFill {
@@ -862,6 +927,9 @@ struct Walker<'a> {
     top: ObjectId,
     /// For a draft, the object of the document that each of its objects stands for.
     originals: Option<HashMap<ObjectId, ObjectId>>,
+    /// `true` for a table with a row per object: every content of a row is a cell of it, or
+    /// nothing, the form of the row selected showing them all.
+    per_object: bool,
     evaluator: Evaluator<'a>,
 }
 
@@ -924,7 +992,7 @@ impl Walker<'_> {
                     if !shown(&content.visible) {
                         continue;
                     }
-                    if table && content.columns.is_some() {
+                    if table && (content.columns.is_some() || self.per_object) {
                         cells.push(index);
                     } else {
                         inner.push((index, content));
@@ -1050,6 +1118,9 @@ impl FormView {
             return;
         }
         let since = std::mem::replace(&mut self.drafts_revision, revision);
+        // A draft prepared is kept too while its content is the same: a dialog open on one of its
+        // rows declares an object, then answers this row.
+        self.strip_lost_rows(document.store());
         let Some(holder) = self.object.filter(|_| !self.drafts.is_empty()) else {
             return;
         };
@@ -1075,18 +1146,26 @@ impl FormView {
         if given_up.is_empty() {
             return;
         }
-        let gone = |owner: Owner| (owner.content_field()).is_some_and(|f| given_up.contains(&f));
+        self.forget_owners(&given_up);
+        // The table of a draft kept keeps its rows, even changed.
+        self.reset_tables(|field| given_up.contains(&field));
+        self.reset_trees(|field| given_up.contains(&field));
+        let changed = given_up.iter().any(|&field| !self.is_prepared(field));
+        self.prepared.retain(|field| !given_up.contains(field));
+        self.copy_changes += 1;
+        // No change is lost with a draft prepared.
+        self.content_reset |= changed;
+    }
+
+    /// Forgets the text being typed in a row of the contents `fields`, whose drafts are given up.
+    pub(super) fn forget_owners(&mut self, fields: &[RefId]) {
+        let gone = |owner: Owner| (owner.content_field()).is_some_and(|f| fields.contains(&f));
         if (self.typing.as_ref()).is_some_and(|&(owner, ..)| gone(owner)) {
             self.typing = None;
         }
         if self.emptied.is_some_and(gone) {
             self.emptied = None;
         }
-        // The table of a draft kept keeps its rows, even changed.
-        self.reset_tables(|field| given_up.contains(&field));
-        self.reset_trees(|field| given_up.contains(&field));
-        self.copy_changes += 1;
-        self.content_reset = true;
     }
 
     /// `true` once, after a draft was given up: the application then opens its dialog.
@@ -1128,6 +1207,14 @@ impl FormView {
         let draft = &mut self.drafts[index].1;
         let obj = in_draft(draft, object);
         let done = obj.is_some_and(|obj| op(draft, obj));
+        if done {
+            // A draft prepared is a change from now on; its objects keep their identifiers.
+            if self.is_prepared(field) {
+                self.prepared.retain(|&prepared| prepared != field);
+                // They are those of the document: the draft has its own at the next refresh.
+                self.draft_problems.retain(|&(of, _), _| of != field);
+            }
+        }
         match (done, existed) {
             (false, None) => {
                 self.drafts.remove(index);
@@ -1167,10 +1254,9 @@ impl FormView {
         value: OwnedValue,
         store: &Store,
     ) {
-        if let ContentId::Document(obj) = object
-            && self.draft(field).is_none()
-            && store.is_alive(obj)
-            && ortelia_model::document::same_value(&store.get(obj, attr), &value.as_value())
+        if self.changed_draft(field).is_none()
+            && let Some((held, obj)) = self.row_object(store, self.object, field, object)
+            && ortelia_model::document::same_value(&held.get(obj, attr), &value.as_value())
         {
             return;
         }
@@ -1197,10 +1283,13 @@ impl FormView {
         target: Option<ObjectId>,
         store: &Store,
     ) {
-        if let ContentId::Document(obj) = object
-            && self.draft(field).is_none()
-            && store.is_alive(obj)
-            && store.link(obj, reference) == target.map(LinkRef::Object)
+        let same = |held: &Store, obj| match held.link(obj, reference) {
+            None => target.is_none(),
+            Some(_) => target.is_some() && designated(store, held, obj, reference) == target,
+        };
+        if self.changed_draft(field).is_none()
+            && let Some((held, obj)) = self.row_object(store, self.object, field, object)
+            && same(held, obj)
         {
             return;
         }
@@ -1307,6 +1396,22 @@ impl FormView {
         }
     }
 
+    /// `true` if Ortelia fills the object that the box of the content `reference` creates.
+    fn prefills(&self, reference: RefId) -> bool {
+        let grids = self.object_grids.iter().map(|(_, grid)| grid);
+        (grids.chain(self.forms.grids()))
+            .flat_map(contents_of)
+            .any(|cell| cell.is_prefilled() && cell.reference == reference)
+    }
+
+    /// The target of the reference of name `name` of the object shown, if it was changed in the
+    /// working copy.
+    fn link_chosen(&self, store: &Store, name: &str) -> Option<Option<ObjectId>> {
+        (self.link_edits.iter())
+            .find(|(reference, _)| store.model().reference(*reference).name() == name)
+            .map(|&(_, target)| target)
+    }
+
     /// Creates an object of class `class` in the containment reference `reference` of `parent`
     /// (`None`: the object shown), a list (`many`) or an empty single reference; the draft
     /// checks that the reference belongs to the class of `parent` and has room.
@@ -1326,8 +1431,30 @@ impl FormView {
         }
         let parent = parent.map(|p| self.translate(field, p));
         let mut created = None;
+        // Read before: the draft is borrowed by `edit_content`.
+        let prefilled = self.prefills(reference);
+        let edited = self.edited_classes.clone();
+        let (shown, extends) = (self.object, self.link_chosen(store, "extends"));
         self.edit_content(field, parent, store, |draft, parent| {
-            created = draft.create(parent, reference, class);
+            let start = shown.filter(|_| prefilled).map(|shown| {
+                let copy = prefill::Copy {
+                    document: store,
+                    draft,
+                    shown,
+                    field,
+                    extends,
+                };
+                prefill::section(&copy, edited.as_ref(), parent, reference)
+            });
+            if let Some(Prefilled::Inherited(cutting)) = &start {
+                created = draft.graft(parent, reference, cutting);
+            }
+            if created.is_none() {
+                created = draft.create(parent, reference, class);
+                if let (Some(created), Some(Prefilled::Deduced(paths))) = (created, &start) {
+                    paths.write(store.model(), draft, created);
+                }
+            }
             created.is_some()
         });
         if let Some(created) = created {
@@ -1349,12 +1476,12 @@ impl FormView {
         self.columns = (contents.iter())
             .filter(|content| content.table && !content.hidden)
             .map(|content| {
-                let reference = content.path.reference();
-                let columns = self.table_columns(store, object, reference, validation);
+                let columns = self.table_columns(store, object, &content.path, validation);
                 (content.path.clone(), columns)
             })
             .collect();
         self.hidden_lines.clear();
+        self.faulty_rows.clear();
         let Some(object) = object else {
             self.lines.clear();
             return HashMap::new();
@@ -1366,6 +1493,7 @@ impl FormView {
             ContentId::Draft(obj) => faulty.contains_key(&(field, obj)),
         };
         let (mut shown, mut hidden) = (Vec::with_capacity(contents.len()), Vec::new());
+        let mut faulty_rows = Vec::new();
         for content in contents {
             let path = content.path;
             let Some((held, holder, id)) = self.content_holder(store, &path) else {
@@ -1381,12 +1509,17 @@ impl FormView {
                 forms: &self.rows,
                 top: draft.map_or(object, Draft::holder),
                 originals: draft.map(Draft::originals),
+                per_object: self.per_object(&path).is_some(),
                 evaluator: match draft {
                     Some(_) => Evaluator::in_draft(held, store),
                     None => Evaluator::new(held),
                 },
             };
             let mut lines = walker.walk(holder, path.reference(), None, 0, content.table);
+            if let Some(table) = self.per_object(&path) {
+                self.arrange_per_object(store, table, &mut lines);
+                faulty_rows.push((path.clone(), self.faulty_in_rows(table)));
+            }
             if content.hidden {
                 // Read for their problems only.
                 lines.retain(|line| {
@@ -1398,25 +1531,36 @@ impl FormView {
             }
         }
         (self.lines, self.hidden_lines) = (shown, hidden);
+        self.faulty_rows = faulty_rows;
         faulty
     }
 
-    /// Validates the objects of the drafts.
-    pub(super) fn validate_drafts(&mut self, document: &Store) {
+    /// Validates the objects of the drafts. Those of a draft prepared have the problems of the
+    /// document: its rules know more, the check of the configuration edited for one.
+    pub(super) fn validate_drafts(&mut self, document: &Store, validation: &ValidationState) {
+        let prepared = (self.drafts.iter())
+            .filter(|(field, _)| self.is_prepared(*field))
+            .flat_map(|(field, draft)| {
+                let copies = draft.originals().into_iter();
+                copies.map(|(copy, obj)| ((*field, copy), validation.of(obj).to_vec()))
+            });
         self.draft_problems = self
-            .drafts
-            .iter()
+            .changed_drafts()
             .flat_map(|(field, draft)| {
                 let store = draft.store();
+                // A row without object is not written: it lacks nothing.
+                let blank = self.blank_rows(*field, draft);
                 store
                     .descendants(draft.holder())
                     .into_iter()
                     .skip(1)
+                    .filter(move |obj| !blank.contains(obj))
                     .map(move |obj| {
                         let problems = validate_in_draft(document, store, obj);
                         ((*field, obj), problems)
                     })
             })
+            .chain(prepared)
             .filter(|(_, problems)| !problems.is_empty())
             .collect();
     }
@@ -1544,9 +1688,20 @@ impl FormView {
                 // A node, or an object in the form of the nearest one.
                 let nodes = self.nodes_to(store, parent, cell.reference, obj);
                 return nodes.last().is_some_and(|&node| {
-                    let grid = self.object_grid(store.class_of(node), true);
+                    let grid = self.object_grid(store.class_of(node), GridFor::Node);
                     node == obj
                         || grid.is_some_and(|grid| self.grid_shows(store, grid, holder, node, obj))
+                });
+            }
+            if let Some(place @ GridFor::Row(_)) = cell.grid_for()
+                && parent == holder
+            {
+                // A row, or an object in its form.
+                let row = head_above(store, (parent, cell.reference), obj);
+                return row.is_some_and(|row| {
+                    let grid = self.object_grid(store.class_of(row), place);
+                    row == obj
+                        || grid.is_some_and(|grid| self.grid_shows(store, grid, holder, row, obj))
                 });
             }
             let mut walker = Walker {
@@ -1554,6 +1709,7 @@ impl FormView {
                 forms: &self.rows,
                 top: holder,
                 originals: None,
+                per_object: false,
                 evaluator: Evaluator::new(store),
             };
             // As in rows, even for a table: the object of a cell is shown too, by its row.
@@ -1562,6 +1718,15 @@ impl FormView {
                 .any(|row| row.object == ContentId::Document(obj))
         })
     }
+}
+
+/// The object of the list `list` of `holder` that holds `obj`, or `obj` itself.
+pub(super) fn head_above(
+    store: &Store,
+    (holder, list): (ObjectId, RefId),
+    obj: ObjectId,
+) -> Option<ObjectId> {
+    crate::tree::ancestors(store, obj).find(|&a| store.container(a) == Some((holder, list)))
 }
 
 /// `true` if `obj` is in the content of the reference `field` of `shown`: one of its ancestors,

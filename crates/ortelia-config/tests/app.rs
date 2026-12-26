@@ -71,7 +71,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.39", "id": "test", "name": "Test", "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.40", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "model": {{ "file": "m.model.json", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -101,7 +101,7 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.39",
+  "formatVersion": "0.40",
   "id": "a",
   "name": "A",
   "icons": {},
@@ -109,7 +109,7 @@ const VALID: &str = r#"{
   "sources": [
     { "_type_": "File", "id": "s", "format": "json", "file": "s.json", "target": "/" }
   ],
-  "labels": { "languages": [{ "code": "fr" }] },
+  "presentations": {}, "labels": { "languages": [{ "code": "fr" }] },
   "window": { "content": { "_type_": "View", "id": "v", "widget": { "_type_": "Table",
                                                       "data": "/annuaire/personnes" } } }
 }"#;
@@ -182,15 +182,20 @@ fn application_of_the_directory() {
     assert_eq!(languages, ["fr", "en"]);
     // `Racine` and `Annuaire` declare their children in a tree, `Personne` its label, its table
     // and its form.
-    let classes: Vec<&str> = app.presentations.iter().map(|p| p.class.as_str()).collect();
+    let classes: Vec<&str> = app
+        .presentations
+        .items
+        .iter()
+        .map(|p| p.class.as_str())
+        .collect();
     assert_eq!(classes, ["Racine", "Annuaire", "Personne"]);
     let children = |index: usize| -> Vec<&str> {
-        let tree = app.presentations[index].tree.as_ref().expect("tree");
+        let tree = app.presentations.items[index].tree.as_ref().expect("tree");
         tree.children.iter().map(|c| c.path.as_str()).collect()
     };
     assert_eq!(children(0), ["annuaire"]);
     assert_eq!(children(1), ["personnes"]);
-    let person = &app.presentations[2];
+    let person = &app.presentations.items[2];
     assert_eq!(
         person.label.as_ref().and_then(|l| l.path.as_deref()),
         Some("nom")
@@ -978,8 +983,8 @@ fn table_view_in_a_nested_split() {
 /// `VALID` with the given presentations.
 fn with_presentations(presentations: &str) -> AppFile {
     let text = VALID.replace(
-        r#""labels""#,
-        &format!(r#""presentations": {presentations}, "labels""#),
+        r#""presentations": {}, "labels""#,
+        &format!(r#""presentations": {{ "items": {presentations} }}, "labels""#),
     );
     AppFile::parse(&text).unwrap_or_else(|e| panic!("{e}\n{text}"))
 }
@@ -1107,9 +1112,9 @@ fn column_of_an_inherited_attribute() {
 #[test]
 fn unknown_alignment() {
     let text = VALID.replace(
-        r#""labels""#,
+        r#""presentations": {}, "labels""#,
         &format!(
-            r#""presentations": {}, "labels""#,
+            r#""presentations": {{ "items": {} }}, "labels""#,
             person_table(r#"[ { "path": "nom", "align": "middle" } ]"#, "[]")
         ),
     );
@@ -1264,8 +1269,8 @@ fn with_text(key: &str, texts: &[(&str, &str)]) -> AppFile {
 #[test]
 fn errors_of_several_sections() {
     let text = with_languages("[]").replace(
-        r#""labels""#,
-        r#""presentations": [ { "class": "Persone" } ], "labels""#,
+        r#""presentations": {}, "labels""#,
+        r#""presentations": { "items": [ { "class": "Persone" } ] }, "labels""#,
     );
     let errors = check_errors(&AppFile::parse(&text).expect("parse"), &directory_model());
     assert_eq!(
@@ -1337,7 +1342,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.39", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.40", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1409,16 +1414,16 @@ fn icons_not_declared() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.39\"", "\"0.38\"")).expect_err("0.38");
+    let error = AppFile::parse(&VALID.replace("\"0.40\"", "\"0.39\"")).expect_err("0.39");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.38".into()
+            found: "0.39".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.38`") && message.contains("`0.39`"),
+        message.contains("`0.39`") && message.contains("`0.40`"),
         "{message}"
     );
 }
@@ -1427,7 +1432,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.39\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.40\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,
@@ -1729,9 +1734,9 @@ fn form_errors(columns: &str, elements: &str) -> Vec<ConfigError> {
 /// The error of reading the application `VALID` with the given form, as displayed.
 fn form_parse_error(elements: &str) -> String {
     let text = VALID.replace(
-        r#""labels""#,
+        r#""presentations": {}, "labels""#,
         &format!(
-            r#""presentations": {}, "labels""#,
+            r#""presentations": {{ "items": {} }}, "labels""#,
             person_form("", elements)
         ),
     );
@@ -1757,7 +1762,11 @@ fn presentation_with_a_form_only() {
 #[test]
 fn form_of_the_directory() {
     let app = AppFile::parse(&example("annuaire/app.json")).expect("parse");
-    let person = app.presentations.iter().find(|p| p.class == "Personne");
+    let person = app
+        .presentations
+        .items
+        .iter()
+        .find(|p| p.class == "Personne");
     let form = person.and_then(|p| p.form.as_ref()).expect("form");
     let kinds: Vec<&str> = form
         .elements
@@ -1840,7 +1849,7 @@ fn keys_of_a_field() {
     let message = form_parse_error(r#"{ "_type_": "Field" }"#);
     assert!(message.contains("`path`"), "{message}");
     let app = with_presentations(&person_form("", FIELD_NOM));
-    let form = app.presentations[0].form.as_ref().expect("form");
+    let form = app.presentations.items[0].form.as_ref().expect("form");
     let Element::Field(field) = &form.elements[0] else {
         panic!("a field")
     };
@@ -2768,9 +2777,9 @@ fn path_of_a_tree_child() {
 #[test]
 fn old_key_of_a_tree_child() {
     let message = AppFile::parse(&VALID.replace(
-        r#""labels""#,
-        r#""presentations": [ { "class": "Annuaire",
-               "tree": { "children": [ { "reference": "personnes" } ] } } ], "labels""#,
+        r#""presentations": {}, "labels""#,
+        r#""presentations": { "items": [ { "class": "Annuaire",
+               "tree": { "children": [ { "reference": "personnes" } ] } } ] }, "labels""#,
     ))
     .expect_err("reference")
     .to_string();
@@ -3268,7 +3277,7 @@ fn table_field(path: &str) -> String {
 fn content_in_a_table() {
     let grid = directory_form(&table_field("personnes")).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(
-        matches!(grid.elements.as_slice(), [CheckedElement::Content(content)] if content.widget == (CheckedContentWidget::Table { filter: false, object_icon: false, toolbar: Vec::new() })),
+        matches!(grid.elements.as_slice(), [CheckedElement::Content(content)] if content.widget == (CheckedContentWidget::Table { filter: false, object_icon: false, toolbar: Vec::new(), row_per: None })),
         "{:?}",
         grid.elements
     );
@@ -3559,9 +3568,9 @@ fn content_in_columns() {
     );
     // A missing key: the file is not read.
     let text = VALID.replace(
-        r#""labels""#,
+        r#""presentations": {}, "labels""#,
         &format!(
-            r#""presentations": [ {} ], "labels""#,
+            r#""presentations": {{ "items": [ {} ] }}, "labels""#,
             employee_form(r#", "widget": { "_type_": "ContentColumns", "value": "numero" }"#)
         ),
     );

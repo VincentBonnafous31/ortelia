@@ -18,8 +18,8 @@ use egui::{
 };
 use egui_extras::{Column, TableBuilder};
 use ortelia_presentation::{
-    AddButton, ContentCell, ContentId, FieldKind, FieldValue, FormCell, FormRef, MAX_COLUMN_WIDTH,
-    MIN_COLUMN_WIDTH, RowLine, TableButtons, TableColumn, TableDetail,
+    AddButton, ContentCell, ContentId, FieldKind, FieldValue, FormCell, FormLayout, FormRef,
+    MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, RowLine, TableButtons, TableColumn, TableDetail,
 };
 
 use super::content::row_field_width;
@@ -93,13 +93,46 @@ struct RowsState {
 }
 
 impl Drawer<'_> {
-    /// Draws the content of `cell` in a table.
+    /// Draws the content of `cell` in a table, with what its row selected holds besides its cells.
     pub(super) fn draw_table(
         &mut self,
         ui: &mut egui::Ui,
         cell: &ContentCell,
         columns: &[TableColumn],
     ) {
+        let detail = self.form.table_detail(cell);
+        let selected = self.draw_table_rows(ui, cell, columns, detail.is_some());
+        if let Some(detail) = detail {
+            self.draw_detail(ui, cell, selected, &detail);
+        }
+    }
+
+    /// Draws the content of `cell`, with a row per object, in a table, and under it the form of its
+    /// row selected, placed by `layout`.
+    pub(super) fn draw_row_table(
+        &mut self,
+        ui: &mut egui::Ui,
+        cell: &ContentCell,
+        layout: Option<&FormLayout>,
+    ) {
+        let form = self.form;
+        let detail = form.row_detail(cell);
+        let columns = form.content_columns(cell).unwrap_or_default();
+        self.draw_table_rows(ui, cell, columns, detail.is_some());
+        if let Some(detail) = detail {
+            self.draw_object_detail(ui, cell, detail, layout);
+        }
+    }
+
+    /// Draws the line above the table of `cell`, then its rows, which leave room for a detail if
+    /// `detailed`. Gives the key of the row selected.
+    fn draw_table_rows(
+        &mut self,
+        ui: &mut egui::Ui,
+        cell: &ContentCell,
+        columns: &[TableColumn],
+        detailed: bool,
+    ) -> Option<ContentId> {
         self.draw_table_bar(ui, cell);
         let form = self.form;
         let id = scope::id(
@@ -122,18 +155,20 @@ impl Drawer<'_> {
         let head = HEADER_HEIGHT + spacing.y;
         // All the rows if they fit in what remains of the visible part, or, when there is a detail
         // to see below, of its first half or what the rest leaves free; else this room.
-        let detail = form.table_detail(cell);
-        let (share, least) = match detail {
-            Some(_) => (0.5, MIN_ROWS_WITH_DETAIL),
-            None => (1.0, MIN_ROWS),
+        let (share, least) = if detailed {
+            (0.5, MIN_ROWS_WITH_DETAIL)
+        } else {
+            (1.0, MIN_ROWS)
         };
         let room = self.room_for_rows(ui, share, head + least * pitch);
         let drawn = widths.iter().map(|width| width + spacing.x).sum::<f32>();
         // The room of a row in an empty table: it does not pass for a line.
         let wanted = head + rows.len().max(1) as f32 * pitch;
-        let (height, shrinks) = match detail {
-            Some(_) => Filling::height(ui, &form, self.page.height, wanted, room),
-            None => (wanted.min(room), false),
+        let (height, shrinks) = if detailed {
+            let above = form.has_row_form(cell);
+            Filling::height(ui, &form, self.page.height, (wanted, room), above)
+        } else {
+            (wanted.min(room), false)
         };
         let width = (table.icon_room(ui) + drawn).min(ui.available_width());
         let size = egui::vec2(width, height);
@@ -263,10 +298,7 @@ impl Drawer<'_> {
         } else if revealed.is_some() {
             ui.scroll_to_rect(area, None);
         }
-        if let Some(detail) = detail {
-            let selected = state.selected.map(|row| rows[row].key);
-            self.draw_detail(ui, cell, selected, &detail);
-        }
+        state.selected.map(|row| rows[row].key)
     }
 
     /// The height that rows drawn at the cursor may take: what remains of the part `share` of the
@@ -451,7 +483,15 @@ impl Drawer<'_> {
         });
         // Named by the header of its column, for the accessibility.
         let label = [Some(table.header_id(place))];
-        drawer.draw_cell(&mut child, shown.cell, &label);
+        match shown.cell {
+            // The name of the row, not a field.
+            FormCell::Link(link) if shown.fixed => {
+                drawer.draw_link_name(&mut child, link);
+            }
+            cell => {
+                drawer.draw_cell(&mut child, cell, &label);
+            }
+        }
         let focus = drawer.cell.unwrap_or_default();
         self.intents.append(&mut drawer.intents);
         if state.awaited == Some(row.key) && !focus.wanted {

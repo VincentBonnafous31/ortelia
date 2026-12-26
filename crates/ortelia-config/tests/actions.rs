@@ -349,7 +349,7 @@ fn network_errors(keys: Value) -> Vec<ConfigError> {
     for (key, value) in keys.as_object().expect("object") {
         action[key] = value.clone();
     }
-    let app = json!({ "formatVersion": "0.39", "id": "r", "name": "R", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.40", "id": "r", "name": "R", "presentations": {}, "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -382,7 +382,7 @@ fn abstract_class_created() {
                              "owner": "Station", "reference": "equipements",
                              "class": "Thermometre" });
     action["shortcut"] = json!("Insert");
-    let app = json!({ "formatVersion": "0.39", "id": "r", "name": "R", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.40", "id": "r", "name": "R", "presentations": {}, "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": [action],
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -633,7 +633,7 @@ fn deletion_of_another_class() {
 #[test]
 fn reference_not_shown_by_the_tree() {
     let mut app = directory();
-    app["presentations"][1]["tree"] = json!({ "children": [] });
+    app["presentations"]["items"][1]["tree"] = json!({ "children": [] });
     assert_single(
         &errors(&app),
         ConfigError::TreeActionHidden {
@@ -663,9 +663,9 @@ fn tree_declared_by_the_super_class() {
     let model = compile(&model.to_string());
 
     let mut app = directory();
-    app["presentations"][1] = json!({ "class": "Annuaire",
+    app["presentations"]["items"][1] = json!({ "class": "Annuaire",
         "table": { "columns": [ { "path": "titre" } ] } });
-    app["presentations"]
+    app["presentations"]["items"]
         .as_array_mut()
         .expect("presentations")
         .push(json!({ "class": "Conteneur", "tree": { "children": [] } }));
@@ -683,7 +683,7 @@ fn tree_declared_by_the_super_class() {
 #[test]
 fn reference_shown_without_declared_tree() {
     let mut app = directory();
-    app["presentations"]
+    app["presentations"]["items"]
         .as_array_mut()
         .expect("presentations")
         .remove(1);
@@ -813,7 +813,9 @@ fn with_content_toolbar(entries: Value) -> Value {
     let mut app = directory();
     let actions = app["actions"].as_array_mut().expect("actions");
     actions.push(json!({ "_type_": "SyncLabels", "id": "synchroniser" }));
-    let presentations = app["presentations"].as_array_mut().expect("presentations");
+    let presentations = app["presentations"]["items"]
+        .as_array_mut()
+        .expect("presentations");
     let annuaire = presentations.iter_mut().find(|p| p["class"] == "Annuaire");
     annuaire.expect("presentation")["form"] = json!({ "elements": [
         { "_type_": "Field", "path": "personnes",
@@ -1223,7 +1225,7 @@ fn menu_bar_of_the_editor() {
     else {
         panic!("{:?}", tree.context_menu)
     };
-    assert_eq!((label.as_str(), entries.len()), ("menu-nouveau", 26));
+    assert_eq!((label.as_str(), entries.len()), ("menu-nouveau", 25));
     assert_eq!(checked.actions[*delete].id, "supprimer");
 }
 

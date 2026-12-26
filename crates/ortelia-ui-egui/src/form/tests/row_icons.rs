@@ -17,7 +17,9 @@ use crate::tests::Recorder;
 fn two_items(icons: bool) -> Harness<'static, Recorder> {
     items_with(2, |app| {
         app["icons"] = json!({ "items": [ { "id": "x", "file": "x.svg" } ] });
-        let presentations = app["presentations"].as_array_mut().expect("presentations");
+        let presentations = app["presentations"]["items"]
+            .as_array_mut()
+            .expect("presentations");
         presentations[0]["form"]["elements"][0]["widget"]["objectIcon"] = json!(icons);
         presentations.push(json!({ "class": "Item", "icon": { "rules": [ {
             "when": { "_type_": "Compare", "path": "name", "op": "EQ", "value": "I001" },

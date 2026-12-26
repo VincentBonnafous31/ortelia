@@ -215,7 +215,7 @@ fn unknown_set_of_a_tree() {
 #[test]
 fn children_deduced() {
     let (_dir, state) = open_tree(tree_widget(), |app| {
-        app["presentations"]
+        app["presentations"]["items"]
             .as_array_mut()
             .expect("presentations")
             .retain(|p| p["class"] == "Personne");
@@ -251,12 +251,12 @@ fn tree_inherited_despite_a_presentation_without_tree() {
             { "name": "badges", "type": "Badge", "upperBound": -1 } ] },
         { "name": "Badge", "attributes": [ { "name": "code", "type": "String" } ] } ] } ] }"#;
     let data = r#"{ "employes": [ { "nom": "Leroy", "badges": [ { "code": "B1" } ] } ] }"#;
-    let app = json!({ "formatVersion": "0.39", "id": "e", "name": "E", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.40", "id": "e", "name": "E", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Racine" },
         "sources": [ { "_type_": "File", "id": "e", "format": "json", "file": "e.json", "target": "/" } ],
-        "presentations": [
+        "presentations": { "items": [
             { "class": "Personne", "tree": { "children": [] } },
-            { "class": "Employe", "label": { "path": "nom" } } ],
+            { "class": "Employe", "label": { "path": "nom" } } ] },
         "window": { "content": { "_type_": "View", "id": "arbre",
             "widget": { "_type_": "Tree", "data": "/", "expandLevels": 3 } } } });
     let dir = folder(&[
@@ -273,10 +273,10 @@ fn tree_inherited_despite_a_presentation_without_tree() {
 /// An application of the network model, from its example file, whose window is the tree view
 /// `arbre` from the root, three levels unfolded; with the given presentations.
 fn network(presentations: Json) -> (TempDir, AppState) {
-    let app = json!({ "formatVersion": "0.39", "id": "r", "name": "R", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.40", "id": "r", "name": "R", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "sources": [ { "_type_": "File", "id": "r", "format": "json", "file": "reseau.json", "target": "/" } ],
-        "presentations": presentations,
+        "presentations": { "items": presentations },
         "window": { "content": { "_type_": "View", "id": "arbre",
             "widget": { "_type_": "Tree", "data": "/", "expandLevels": 3 } } } });
     let dir = folder(&[

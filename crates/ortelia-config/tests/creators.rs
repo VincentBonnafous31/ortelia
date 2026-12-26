@@ -46,12 +46,12 @@ fn model() -> Arc<Model> {
 /// An application of root `Root` with the creators `creators` and the descriptions `features`
 /// of the properties of a button.
 fn app(creators: Value, features: Value) -> Value {
-    json!({ "formatVersion": "0.39", "id": "m", "name": "M", "icons": {},
+    json!({ "formatVersion": "0.40", "id": "m", "name": "M", "icons": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "TextLabel", "key": "nouveau-texte",
               "texts": [ { "lang": "fr", "text": "Nouveau texte" } ] } ] },
         "model": { "file": "m.model.json", "root": "Root" },
-        "presentations": [ { "class": "Button", "features": features } ],
+        "presentations": { "items": [ { "class": "Button", "features": features } ] },
         "presentationSets": [ { "name": "creation" } ],
         "creators": creators,
         "window": {} })

@@ -246,17 +246,17 @@ fn icons_when(condition: Json, typed: &str) -> [Vec<String>; 2] {
           "attributes": [ { "name": "name", "type": "String", "identifier": true } ],
           "references": [ { "name": "next", "type": "Item", "containment": false } ] } ] } ] }"#;
     let icon = |id: &str| json!({ "id": id, "file": format!("{id}.svg") });
-    let app = json!({ "formatVersion": "0.39", "id": "t", "name": "T",
+    let app = json!({ "formatVersion": "0.40", "id": "t", "name": "T",
         "icons": { "items": [ icon("x"), icon("y") ] },
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/" } ],
-        "presentations": [
+        "presentations": { "items": [
             { "class": "Root", "form": { "elements": [ { "_type_": "Field", "path": "items",
                 "widget": { "_type_": "ContentTable", "objectIcon": true } } ] } },
             { "class": "Item", "icon": { "default": "x", "rules": [ { "icon": "y",
-                "when": condition } ] } } ],
+                "when": condition } ] } } ] },
         "channels": [ { "id": "sel" } ],
         "window": { "content": { "_type_": "Split", "id": "sp", "direction": "horizontal",
             "children": [
@@ -429,7 +429,9 @@ fn icon_renamed() {
     assert_eq!((renamed.id.as_str(), &renamed.bytes), ("individu", &former));
     state.dispatch(Intent::Design(Box::new(Intent::Save)));
     let app = saved(&dir);
-    let presentations = app["presentations"].as_array().expect("presentations");
+    let presentations = app["presentations"]["items"]
+        .as_array()
+        .expect("presentations");
     let person = presentations.iter().find(|p| p["class"] == "Personne");
     assert_eq!(person.expect("Personne")["icon"]["default"], "individu");
 }

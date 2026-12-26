@@ -42,7 +42,7 @@ const ITEMS: &str = r#"[
 /// The application: the tree `arbre` from the root, the table `items` and the form `proprietes`
 /// without class, which share the channel `sel`. `edit` changes `app.json` before it is written.
 fn links_app(edit: impl FnOnce(&mut Value)) -> TempDir {
-    let mut app = json!({ "formatVersion": "0.39", "id": "t", "name": "T", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let mut app = json!({ "formatVersion": "0.40", "id": "t", "name": "T", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [
             { "_type_": "File", "id": "types", "format": "json", "file": "types.json", "target": "/types",
@@ -56,11 +56,11 @@ fn links_app(edit: impl FnOnce(&mut Value)) -> TempDir {
             { "_type_": "Create", "id": "add-item", "label": "a", "owner": "Root",
               "reference": "items" },
             { "_type_": "Delete", "id": "delete", "label": "a" } ],
-        "presentations": [
+        "presentations": { "items": [
             { "class": "Type", "label": { "path": "name" } },
             { "class": "Item", "label": { "path": "code" },
               "table": { "columns": [ { "path": "code" }, { "path": "type" }, { "path": "uses" } ] } },
-            { "class": "Config", "label": { "path": "title" } } ],
+            { "class": "Config", "label": { "path": "title" } } ] },
         "window": { "content": { "_type_": "Split", "id": "s", "direction": "horizontal",
             "children": [
                 { "_type_": "View", "id": "arbre", "widget": { "_type_": "Tree", "data": "/",
@@ -196,7 +196,7 @@ fn sort_and_filter_of_a_column_of_references() {
 #[test]
 fn label_of_a_reference() {
     let dir = links_app(|app| {
-        app["presentations"][1]["label"] = json!({ "path": "type" });
+        app["presentations"]["items"][1]["label"] = json!({ "path": "type" });
     });
     let state = open_dir(&dir);
     let labels = tree_labels(&state);

@@ -358,7 +358,15 @@ mod tests {
         assert_eq!(model["required"], serde_json::json!(["file"]));
         assert_eq!(
             app["required"],
-            serde_json::json!(["formatVersion", "id", "name", "labels", "icons", "window"])
+            serde_json::json!([
+                "formatVersion",
+                "id",
+                "name",
+                "labels",
+                "icons",
+                "presentations",
+                "window"
+            ])
         );
         let variants = |name: &str| definitions[name]["oneOf"].as_array().expect(name).clone();
         let [view, split] = &variants("Content")[..] else {
@@ -593,7 +601,7 @@ mod tests {
         let [.., table, columns, form, tree] = &widgets.expect("oneOf")[..] else {
             panic!("four widgets of a content")
         };
-        assert_eq!(keys(form), ["_type_"]);
+        assert_eq!(keys(form), ["_type_", "prefill"]);
         // Scenario "Widget `ContentTree`": `fill` is optional, its four keys are not.
         assert_eq!(keys(tree), ["_type_", "fill"]);
         assert_eq!(tree["required"], serde_json::json!(["_type_"]));
@@ -605,7 +613,10 @@ mod tests {
         );
         assert_eq!(fill["additionalProperties"], false);
         assert_eq!(form["additionalProperties"], false);
-        assert_eq!(keys(table), ["_type_", "filter", "objectIcon", "toolbar"]);
+        assert_eq!(
+            keys(table),
+            ["_type_", "filter", "objectIcon", "toolbar", "rowPer"]
+        );
         assert_eq!(table["required"], serde_json::json!(["_type_"]));
         assert_eq!(keys(columns), ["_type_", "by", "value"]);
         assert_eq!(
