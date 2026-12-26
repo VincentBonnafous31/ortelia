@@ -384,6 +384,9 @@ fn labels_of_the_directory() {
     assert_eq!(form(&state, FORM).content_filter(&cell), None);
     assert_eq!(label_rows(&state).1.len(), 21);
     assert_eq!(headers(&state), [NAME, "fr", "en", "Classe"]);
+    // Scenario "Table sans contenu" (`form-contents`): the texts are cells.
+    let detail = form(&state, FORM).table_detail(&content(&state, "items"));
+    assert_eq!(detail, None);
     let name = row_of(&state, "Personne.nom");
     assert_eq!(text(&state, &name, "fr").as_deref(), Some("Nom"));
     assert_eq!(text(&state, &name, "en").as_deref(), Some("Last name"));

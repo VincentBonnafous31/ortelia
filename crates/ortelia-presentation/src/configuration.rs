@@ -263,4 +263,4 @@ fn is_model_edited(context: &AppContext, file: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

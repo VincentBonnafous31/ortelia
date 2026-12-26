@@ -173,7 +173,7 @@ fn cell_of(state: &AppState, name: &str, header: &str) -> Cell {
         .iter()
         .position(|c| c.header() == header)
         .unwrap_or_else(|| panic!("no column {header}"));
-    table.cell(row_of(state, "personnes", name), column)
+    table.cell(row_of(state, "personnes", name), column).value
 }
 
 fn text(text: &str) -> Cell {
@@ -283,7 +283,9 @@ fn layout_kept() {
         split: "principal".into(),
         shares: vec![0.4, 0.6],
     });
-    let order: Vec<Cell> = (0..10).map(|row| table(&state).cell(row, 0)).collect();
+    let order: Vec<Cell> = (0..10)
+        .map(|row| table(&state).cell(row, 0).value)
+        .collect();
 
     state.dispatch(Intent::SetLanguage("en".into()));
     state.prepare();
@@ -291,7 +293,7 @@ fn layout_kept() {
     assert_eq!(table.columns()[prenom].header(), "First name");
     assert_eq!(table.sort_indicator(prenom), indicator);
     assert_eq!(table.columns()[0].width(), 200.0);
-    let after: Vec<Cell> = (0..10).map(|row| table.cell(row, 0)).collect();
+    let after: Vec<Cell> = (0..10).map(|row| table.cell(row, 0).value).collect();
     assert_eq!(after, order);
     assert_eq!(selected_names(&state, "personnes"), ["Dupont"]);
     assert_parts(split(&state, "principal").parts(), &[0.4, 0.6]);

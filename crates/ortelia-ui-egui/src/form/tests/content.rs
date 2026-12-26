@@ -356,7 +356,7 @@ fn persons_in_a_table(second: &str) -> Harness<'static, Recorder> {
 }
 
 /// Clicks on the row `row` of the tree of the directory.
-fn click_node(state: &mut AppState, row: usize) {
+pub(super) fn click_node(state: &mut AppState, row: usize) {
     state.dispatch(Intent::Tree {
         view: "arbre".into(),
         intent: ortelia_presentation::TreeIntent::ClickRow {
@@ -415,27 +415,34 @@ fn many_persons() -> serde_json::Value {
 
 /// The names in the cells drawn of the first column, from top to bottom, with their rectangles.
 fn names_drawn(harness: &Harness<'_, Recorder>) -> Vec<(String, egui::Rect)> {
-    let mut names: Vec<(String, egui::Rect)> = form(harness)
-        .query_all_by_label("Nom")
+    fields(harness, "Nom")
+}
+
+/// The text fields of name `label` drawn in the form, from top to bottom: their texts and their
+/// rectangles.
+pub(super) fn fields(harness: &Harness<'_, Recorder>, label: &str) -> Vec<(String, egui::Rect)> {
+    let mut fields: Vec<(String, egui::Rect)> = form(harness)
+        .query_all_by_label(label)
         .filter(|node| node.accesskit_node().role() == Role::TextInput)
         .map(|node| (node.value().unwrap_or_default(), node.rect()))
         .collect();
-    names.sort_by(|a, b| a.1.top().total_cmp(&b.1.top()));
-    names
+    fields.sort_by(|a, b| a.1.top().total_cmp(&b.1.top()));
+    fields
 }
 
 /// As [`driver`], in a window large enough for the form to show the whole width of the table.
-fn wide_driver(state: AppState) -> Harness<'static, Recorder> {
+pub(super) fn wide_driver(state: AppState) -> Harness<'static, Recorder> {
     let builder = egui_kittest::HarnessBuilder::default().with_size([1600.0, 700.0]);
     let mut harness = crate::tests::dispatcher_of(builder, state);
     harness.run();
     harness
 }
 
-/// The part of the window where the form scrolls: between its banner and its buttons.
-fn view(harness: &Harness<'_, Recorder>) -> egui::Rect {
+/// The part of the window where the form scrolls: between its banner, whose first element has the
+/// role `first`, and its buttons.
+pub(super) fn view(harness: &Harness<'_, Recorder>, first: Role) -> egui::Rect {
     let banner = harness.get_by_role(Role::Banner);
-    let banner = banner.get_by_role(Role::Image).rect();
+    let banner = banner.get_by_role(first).rect();
     let apply = harness
         .get_by_role_and_label(Role::Button, "Appliquer")
         .rect();
@@ -450,7 +457,7 @@ fn long_table_scrolled() {
     let mut state = persons_table(&many_persons(), false);
     click_node(&mut state, 1);
     let mut harness = wide_driver(state);
-    let view = view(&harness);
+    let view = view(&harness, Role::Image);
     let top = column(&harness, "Nom").0;
     let shown = names_drawn(&harness);
     assert_eq!(shown[0].0, "P000");
@@ -488,7 +495,7 @@ fn scrolled_to_the_object_received() {
     let mut harness = wide_driver(state);
     click_node(&mut harness.state_mut().state, 401);
     harness.run_steps(30);
-    let view = view(&harness);
+    let view = view(&harness, Role::Image);
     let shown = names_drawn(&harness);
     let last = shown.last().expect("a row");
     assert_eq!(last.0, "P399");
@@ -507,7 +514,7 @@ fn filter_place(harness: &Harness<'_, Recorder>) -> egui::Rect {
 }
 
 /// Clicks in the text field at `place`, then types `text`, one character per frame.
-fn type_at(harness: &mut Harness<'_, Recorder>, place: egui::Rect, text: &str) {
+pub(super) fn type_at(harness: &mut Harness<'_, Recorder>, place: egui::Rect, text: &str) {
     let left = egui::pos2(place.left() + 10.0, place.center().y);
     harness.hover_at(left);
     harness.run();
@@ -787,7 +794,7 @@ fn table_without_column() {
 #[test]
 fn columns_within_the_width_of_the_form() {
     let harness = persons_in_a_table(&"Un nom interminable ".repeat(30));
-    let view = view(&harness);
+    let view = view(&harness, Role::Image);
     for label in ["Nom", "Prénom", "Taille (m)"] {
         let (header, _) = column(&harness, label);
         assert!(
@@ -833,13 +840,11 @@ fn column_resized() {
 /// The header `label` of the table of the form, then its cells from top to bottom.
 fn column(harness: &Harness<'_, Recorder>, label: &str) -> (egui::Rect, Vec<egui::Rect>) {
     let header = form(harness).get_by_role_and_label(Role::ColumnHeader, label);
-    let mut cells: Vec<egui::Rect> = form(harness)
-        .query_all_by_label(label)
-        .filter(|node| node.accesskit_node().role() == Role::TextInput)
-        .map(|node| node.rect())
-        .collect();
-    cells.sort_by(|a, b| a.top().total_cmp(&b.top()));
-    (header.rect(), cells)
+    let cells = fields(harness, label);
+    (
+        header.rect(),
+        cells.into_iter().map(|(_, rect)| rect).collect(),
+    )
 }
 
 /// Scenario "Cellules alignées".

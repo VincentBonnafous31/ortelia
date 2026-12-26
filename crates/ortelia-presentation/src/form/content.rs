@@ -171,11 +171,22 @@ pub(super) enum RowPart {
 #[derive(Debug)]
 pub(super) struct RowContent {
     pub(super) reference: RefId,
+    /// Its label, empty if it is never shown (see [`Builder::label_contents`]), and the key of
+    /// the one declared by the field.
+    pub(super) label: String,
+    pub(super) key: Option<String>,
     /// The conditions under which it is shown: that of the field and those of its groups, all
     /// of which must hold.
     visible: Vec<Arc<CheckedCondition>>,
     /// For the widget `ContentColumns`: its objects are cells of the row in a table.
     pub(super) columns: Option<ColumnsContent>,
+}
+
+impl RowContent {
+    /// `true` for a list: a button adds to it.
+    fn is_list(&self, model: &Model) -> bool {
+        model.reference(self.reference).is_many()
+    }
 }
 
 impl RowForm {
@@ -205,6 +216,14 @@ impl RowForm {
     /// The references that its content fields show.
     pub(super) fn content_references(&self) -> impl Iterator<Item = RefId> + '_ {
         self.contents.iter().map(|content| content.reference)
+    }
+
+    /// The contents that a table shows under its rows, for the one selected: those that are not
+    /// cells.
+    pub(super) fn detail(&self) -> impl Iterator<Item = &RowContent> {
+        self.contents
+            .iter()
+            .filter(|content| content.columns.is_none())
     }
 }
 
@@ -282,6 +301,9 @@ pub struct RowLine {
     pub fields: Vec<usize>,
     /// In a table, the indices of its contents in columns shown for the object.
     pub(super) contents: Vec<usize>,
+    /// In a table, its other contents shown for the object, under the table once it is selected:
+    /// the index of each one in the row form, and its lines.
+    pub(crate) detail: Vec<(usize, Vec<ContentLine>)>,
     /// `true` for the object of a single reference: its list of the classes has the empty
     /// entry, which removes it.
     pub single: bool,
@@ -295,12 +317,41 @@ pub struct RowLine {
     pub literals: Option<Vec<(String, bool)>>,
 }
 
+impl RowLine {
+    /// The rows of its detail, in a table.
+    pub(super) fn detail_rows(&self) -> impl Iterator<Item = &RowLine> {
+        let lines = self.detail.iter().flat_map(|(_, lines)| lines);
+        lines.filter_map(ContentLine::row)
+    }
+}
+
+/// The rows among `lines`, each followed by those of its detail.
+pub(super) fn every_row(lines: &[ContentLine]) -> impl Iterator<Item = &RowLine> {
+    let rows = lines.iter().filter_map(ContentLine::row);
+    rows.flat_map(|row| std::iter::once(row).chain(row.detail_rows()))
+}
+
+/// Calls `act` with each row of `lines`, then with those of its detail.
+pub(super) fn change_rows(lines: &mut [ContentLine], act: &mut impl FnMut(&mut RowLine)) {
+    for line in lines {
+        if let ContentLine::Row(row) = line {
+            act(row);
+            for (_, lines) in &mut row.detail {
+                change_rows(lines, act);
+            }
+        }
+    }
+}
+
 /// The button that adds an object at the end of a list.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AddLine {
     /// The object that holds the list; `None`: the object shown.
     pub parent: Option<ContentId>,
     pub reference: RefId,
+    /// The label of the list, if the object that holds it shows several of them in its row: one
+    /// button under the other.
+    pub label: Option<String>,
     pub depth: usize,
     /// `true` if the list holds as many objects as its upper bound: the button is disabled.
     pub full: bool,
@@ -331,19 +382,29 @@ pub(super) fn references_of(grid: &FormGrid, tables: bool, refs: &mut Vec<RefId>
     }
 }
 
-/// The row forms of the classes that can appear in the contents of `refs`, nested contents
+/// The row forms of the classes that can appear in the contents of `grids`, nested contents
 /// included, and the classes each of these references accepts; for that of `created`, the class
 /// created only.
 pub(super) fn row_forms(
     app: &CheckedApp,
     model: &Model,
     set: SetId,
-    mut refs: Vec<RefId>,
+    grids: &[&FormGrid],
     created: Option<Created>,
     lookup: &mut LabelLookup<'_>,
 ) -> (Vec<(ClassId, RowForm)>, ClassChoices) {
     let mut forms: Vec<(ClassId, RowForm)> = Vec::new();
     let mut choices = Vec::new();
+    let (mut refs, mut tables) = (Vec::new(), Vec::new());
+    for grid in grids {
+        content_references(grid, &mut refs);
+        references_of(grid, true, &mut tables);
+    }
+    // The classes of the rows of the tables.
+    let in_table: Vec<ClassId> = (tables.into_iter())
+        .flat_map(|table| model.concrete_classes_of(model.reference(table).target()))
+        .map(|class| class.id())
+        .collect();
     // A worklist: the references of the nested contents are added as their classes are met.
     let mut next = 0;
     while let Some(&reference) = refs.get(next) {
@@ -361,7 +422,7 @@ pub(super) fn row_forms(
             if forms.iter().any(|(c, _)| *c == class) {
                 continue;
             }
-            let form = row_form_of(app, model, set, class, lookup);
+            let form = row_form_of(app, model, set, class, in_table.contains(&class), lookup);
             for inner in form.content_references() {
                 if !refs.contains(&inner) {
                     refs.push(inner);
@@ -375,11 +436,13 @@ pub(super) fn row_forms(
 
 /// The row form of `class`: from the form of its presentation, or of its nearest super class
 /// that declares one, or else from the form deduced from the model, with its containments.
+/// `in_table`: its objects can be rows of a table.
 fn row_form_of(
     app: &CheckedApp,
     model: &Model,
     set: SetId,
     class: ClassId,
+    in_table: bool,
     lookup: &mut LabelLookup<'_>,
 ) -> RowForm {
     let deduced;
@@ -400,6 +463,7 @@ fn row_form_of(
     };
     let mut form = RowForm::default();
     builder.flatten(checked, &[], &mut form);
+    builder.label_contents(&mut form, in_table);
     form
 }
 
@@ -434,6 +498,8 @@ impl Builder<'_, '_> {
                 CheckedElement::Content(content) => {
                     form.push_content(RowContent {
                         reference: content.reference,
+                        label: String::new(),
+                        key: content.label.clone(),
                         visible: with(&content.visible),
                         columns: self.columns_content(content),
                     });
@@ -446,11 +512,25 @@ impl Builder<'_, '_> {
         }
     }
 
+    /// Gives their label to the contents of `form` that show it: each one for a row of a table, in
+    /// a header or in its detail; elsewhere the lists that follow one another, on their button
+    /// that adds. The label of another content is not looked up: it would be reported missing
+    /// without being shown anywhere.
+    fn label_contents(&mut self, form: &mut RowForm, in_table: bool) {
+        let model = self.model;
+        let several = form.contents.iter().filter(|c| c.is_list(model)).count() > 1;
+        for content in &mut form.contents {
+            if in_table || (several && content.is_list(model)) {
+                content.label = self.content_label(content.key.as_deref(), content.reference);
+            }
+        }
+    }
+
     /// The label of a content field: the text of its key, or the label of its reference.
-    fn content_label(&mut self, content: &CheckedContentField) -> String {
-        match &content.label {
+    fn content_label(&mut self, key: Option<&str>, reference: RefId) -> String {
+        match key {
             Some(key) => self.lookup.key(key),
-            None => self.lookup.reference(self.class, content.reference),
+            None => self.lookup.reference(self.class, reference),
         }
     }
 
@@ -461,7 +541,6 @@ impl Builder<'_, '_> {
         let CheckedContentWidget::Columns { class, by, value } = content.widget else {
             return None;
         };
-        let label = self.content_label(content);
         let widget = default_widget(self.model.attribute(value).attr_type());
         let field = CheckedField::with_defaults(Shown::Attribute(value), widget);
         let row = std::mem::replace(&mut self.class, class);
@@ -476,8 +555,6 @@ impl Builder<'_, '_> {
         form.push_field(field);
         Some(ColumnsContent {
             reference: content.reference,
-            label,
-            key: content.label.clone(),
             class,
             by,
             value,
@@ -492,7 +569,7 @@ impl Builder<'_, '_> {
         content: &CheckedContentField,
         columns: usize,
     ) -> Vec<(FormCell, CellSpec)> {
-        let label = self.content_label(content);
+        let label = self.content_label(content.label.as_deref(), content.reference);
         let cell = |table| {
             FormCell::Content(ContentCell {
                 reference: content.reference,
@@ -532,10 +609,7 @@ struct Walker<'a> {
     top: ObjectId,
     /// For a draft, the object of the document that each of its objects stands for.
     originals: Option<HashMap<ObjectId, ObjectId>>,
-    /// `true` for a table: the objects of the contents in columns have no line.
-    table: bool,
     evaluator: Evaluator<'a>,
-    lines: Vec<ContentLine>,
 }
 
 impl Walker<'_> {
@@ -557,16 +631,25 @@ impl Walker<'_> {
         (obj != self.top).then(|| self.id(obj))
     }
 
-    /// Adds the lines of the reference `reference` of `parent`, at `depth`, then those of the
-    /// contents of each of its objects, under its row.
-    fn walk(&mut self, parent: ObjectId, reference: RefId, depth: usize) {
+    /// The lines of the reference `reference` of `parent`, at `depth`, each row followed by those
+    /// of the contents of its object. `label`: that of the button that adds. With `table`, the
+    /// contents are in the row itself: those in columns are its cells, the others its detail.
+    fn walk(
+        &mut self,
+        parent: ObjectId,
+        reference: RefId,
+        label: Option<&str>,
+        depth: usize,
+        table: bool,
+    ) -> Vec<ContentLine> {
         // Copied out of `self`, which `holds` borrows mutably.
         let (store, forms) = (self.store, self.forms);
         let model = store.model();
         let shape = model.reference(reference);
         let children = store.children(parent, reference);
+        let mut lines = Vec::new();
         if !shape.is_many() && children.is_empty() {
-            self.lines.push(ContentLine::Empty {
+            lines.push(ContentLine::Empty {
                 parent: self.parent(parent),
                 reference,
                 depth,
@@ -577,7 +660,7 @@ impl Walker<'_> {
         for (index, &child) in children.iter().enumerate() {
             let class = store.class_of(child);
             // The indices of the fields and of the contents that are cells of the row, then the
-            // contents whose objects have lines.
+            // contents whose objects have lines, with their indices.
             let (mut fields, mut cells, mut inner) = (Vec::new(), Vec::new(), Vec::new());
             if let Some(form) = row_form(forms, class) {
                 let mut shown = |conditions: &[Arc<CheckedCondition>]| {
@@ -588,14 +671,25 @@ impl Walker<'_> {
                     if !shown(&content.visible) {
                         continue;
                     }
-                    if self.table && content.columns.is_some() {
+                    if table && content.columns.is_some() {
                         cells.push(index);
                     } else {
-                        inner.push(content.reference);
+                        inner.push((index, content));
                     }
                 }
             }
-            self.lines.push(ContentLine::Row(RowLine {
+            let several = inner.iter().filter(|(_, c)| c.is_list(model)).count() > 1;
+            let (mut detail, mut under) = (Vec::new(), Vec::new());
+            for (index, content) in inner {
+                let label = several.then_some(content.label.as_str());
+                if table {
+                    let lines = self.walk(child, content.reference, label, 0, false);
+                    detail.push((index, lines));
+                } else {
+                    under.extend(self.walk(child, content.reference, label, depth + 1, false));
+                }
+            }
+            lines.push(ContentLine::Row(RowLine {
                 object: self.id(child),
                 key: self.key(child),
                 depth,
@@ -603,23 +697,24 @@ impl Walker<'_> {
                 reference,
                 fields,
                 contents: cells,
+                detail,
                 single: !shape.is_many(),
                 moves: (shape.is_many() && shape.is_ordered()).then_some((index > 0, index < last)),
                 removable: shape.is_many(),
                 literals: None,
             }));
-            for reference in inner {
-                self.walk(child, reference, depth + 1);
-            }
+            lines.append(&mut under);
         }
         if shape.is_many() {
-            self.lines.push(ContentLine::Add(AddLine {
+            lines.push(ContentLine::Add(AddLine {
                 parent: self.parent(parent),
                 reference,
+                label: label.map(str::to_owned),
                 depth,
-                full: self.store.is_full(parent, reference),
+                full: store.is_full(parent, reference),
             }));
         }
+        lines
     }
 }
 
@@ -1026,12 +1121,9 @@ impl FormView {
                 forms: &self.rows,
                 top,
                 originals: draft.map(Draft::originals),
-                table,
                 evaluator: Evaluator::new(store),
-                lines: Vec::new(),
             };
-            walker.walk(top, reference, 0);
-            lines.push((reference, walker.lines));
+            lines.push((reference, walker.walk(top, reference, None, 0, table)));
         }
         self.lines = lines;
         self.draft_problems = self
@@ -1064,11 +1156,9 @@ impl FormView {
         })
     }
 
-    /// The row of `object` among the lines of the content field `field`.
+    /// The row of `object` among the lines of the content field `field`, details included.
     pub(super) fn row_line(&self, field: RefId, object: ContentId) -> Option<&RowLine> {
-        (self.lines_of(field)?.iter())
-            .filter_map(ContentLine::row)
-            .find(|row| row.object == object)
+        every_row(self.lines_of(field)?).find(|row| row.object == object)
     }
 }
 
@@ -1112,13 +1202,11 @@ impl FormView {
                     forms: &self.rows,
                     top: holder,
                     originals: None,
-                    // The object of a cell is shown too, by its row.
-                    table: false,
                     evaluator: Evaluator::new(store),
-                    lines: Vec::new(),
                 };
-                walker.walk(holder, field, 0);
-                (walker.lines.iter().filter_map(ContentLine::row))
+                // As in rows, even for a table: the object of a cell is shown too, by its row.
+                let lines = walker.walk(holder, field, None, 0, false);
+                (lines.iter().filter_map(ContentLine::row))
                     .any(|row| row.object == ContentId::Document(obj))
             })
     }

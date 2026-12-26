@@ -175,7 +175,7 @@ En quatre changements (découpage du 2026-12-23) :
 
 - `selecteur-icones` (terminé et archivé) : le bouton `…` d'un champ qui choisit une icône ouvre une grille des images du dossier `icons/`, avec leur nom et un filtre ; choisir une image non déclarée la déclare. « Importer un fichier… » copie un SVG dans ce dossier, « Modifier… » l'ouvre dans un autre programme, et l'image changée est relue au retour. Dans l'arbre et les listes, une icône est montrée par sa propre image. `app.json` au format 0.34 (sélecteurs polymorphes `TreeChooser` et `ImageChooser`, clé `image` d'une section `icon` : génériques, un annuaire peut montrer une image par personne).
 - `bibliotheque-icones` (terminé et archivé) : 354 icônes fournies avec Ortelia (Fluent, Material Design Icons, et des dessins faits pour Ortelia), en 15 thèmes, dont « Espace et observation de la Terre » et « Modélisation (UML) », utilisables hors ligne dans un onglet « Bibliothèque » de la boîte ; couleur et fond choisis. `app.json` au format 0.35 (clé `library` d'un `ImageChooser`).
-- `icones-table` : icônes selon des conditions dans les colonnes d'une table.
+- `icones-table` (terminé et archivé) : icône de l'objet ou icônes selon des conditions dans les colonnes d'une table, avec ou sans la valeur ; réglées en mode design dans le détail de la colonne sélectionnée, sous la table des colonnes. `app.json` au format 0.36 (clés `icon` et `hideValue` d'une colonne).
 
 **Fini quand** : les icônes de l'annuaire se refont sans JSON.
 

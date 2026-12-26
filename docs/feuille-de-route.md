@@ -11,7 +11,7 @@ Le développement avance par **applications jalons** : chacune est construite av
 | Métamodèle décrit avec lui-même | 7 | ci-dessous | terminé |
 | Application 1, suite : ajouter et supprimer | 8 | [`feuille-de-route-annuaire.md`](feuille-de-route-annuaire.md) | terminé |
 | Application 2 « Éditeur de modèles » | 9 à 14 | [`feuille-de-route-editeur-modeles.md`](feuille-de-route-editeur-modeles.md) | terminée : incréments 9 (lisibilité de l'arbre et du formulaire), 10 (références non contenantes), 11 (validation et contraintes), 12 (sources, menus et fichiers), 13 (cardinalités, champs selon le type de base et édition des contraintes) et 14 (boîte de choix dans le modèle) |
-| Application 3 « Annuaire des personnes » en mode design | 15 à 23 | [`feuille-de-route-annuaire-design.md`](feuille-de-route-annuaire-design.md) | en cours : incréments 15 (le modèle compris pendant l'édition), 16 (plusieurs modèles), 17 (mode design et fenêtre de design), 18 (format de `app.json` décrit par un modèle), 19 (éditeur de la configuration et aperçu) et 20 (libellés) terminés ; incrément des icônes en cours |
+| Application 3 « Annuaire des personnes » en mode design | 15 à 23 | [`feuille-de-route-annuaire-design.md`](feuille-de-route-annuaire-design.md) | en cours : incréments 15 (le modèle compris pendant l'édition), 16 (plusieurs modèles), 17 (mode design et fenêtre de design), 18 (format de `app.json` décrit par un modèle), 19 (éditeur de la configuration et aperçu) et 20 (libellés) terminés, ainsi que l'incrément des icônes |
 
 L'application 3 refait l'annuaire en mode design. Les autres pistes connues sont en fin de document.
 

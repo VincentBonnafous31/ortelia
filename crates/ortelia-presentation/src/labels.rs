@@ -207,7 +207,7 @@ mod tests {
             .collect();
         let labels = labels.join(", ");
         let text = format!(
-            r#"{{ "formatVersion": "0.35", "id": "a", "name": "A",
+            r#"{{ "formatVersion": "0.36", "id": "a", "name": "A",
                  "labels": {{ "languages": [{{ "code": "fr" }}, {{ "code": "en" }}],
                      "items": [ {labels} ] }},
                  "model": {{ "file": "m.model.json", "root": "Racine" }},

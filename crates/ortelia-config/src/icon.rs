@@ -4,7 +4,8 @@
 //!
 //! This layer checks the identifiers, and has the conditions checked by ortelia-model against
 //! the class of the presentation; the files are read by ortelia-service, and the icon of an
-//! object is computed by ortelia-presentation.
+//! object is computed by ortelia-presentation. A column of a table has an icon too: that of the
+//! object of the row, or one of its own, declared and checked as a section `icon`.
 
 use std::collections::{HashMap, HashSet};
 
@@ -16,6 +17,7 @@ use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use serde::Deserialize;
 
 use crate::app::{ConfigError, ConfigWarning};
+use crate::form::NoOptions;
 use crate::location::{Errors, Warnings};
 
 /// Checks the condition `def` of `app.json`, at `location`, against `class`: its errors are
@@ -160,6 +162,18 @@ pub struct IconSectionDef {
     pub decorations: Vec<DecorationDef>,
 }
 
+/// The icon of the cells of a column, whose kind is given by `_type_`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(tag = "_type_", deny_unknown_fields)]
+pub enum ColumnIconDef {
+    /// The icon of the object of the row, given by the presentation of its class, as in a tree.
+    ObjectIcon(NoOptions),
+    /// An icon of the column, with at least one of its keys. Its conditions are on the object of
+    /// the row, whether the table shows their attributes or not.
+    ConditionalIcon(IconSectionDef),
+}
+
 /// A rule of an icon.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
@@ -201,7 +215,7 @@ pub enum Corner {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct IconId(pub usize);
 
-/// The section `icon` of a presentation, checked.
+/// The section `icon` of a presentation, or an icon of a column, checked.
 // `PartialEq` without `Eq`: a condition may compare an `f64`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckedIconSection {
@@ -211,6 +225,15 @@ pub struct CheckedIconSection {
     pub default_icon: Option<IconId>,
     pub rules: Vec<(CheckedCondition, IconId)>,
     pub decorations: Vec<CheckedDecoration>,
+}
+
+/// The icon of the cells of a column, checked.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CheckedColumnIcon {
+    /// The icon of the object of the row.
+    Object,
+    /// An icon of the column.
+    Conditional(CheckedIconSection),
 }
 
 /// A decoration, checked.
@@ -289,14 +312,17 @@ impl IconTable {
         Some(icon)
     }
 
-    /// Checks the section `icon` of the presentation of `class`: not empty, each icon declared,
-    /// each condition checked against the class. Every error is reported; `None` if there is
-    /// one.
+    /// Checks a section `icon` for the objects of `class`: each icon declared, each condition
+    /// checked against the class. `location` is its place from that of `errors`, the
+    /// presentation: `icon`, or that of the icon of a column. `empty`: the error of a section
+    /// without any key. Every error is reported; `None` if there is one.
     pub(crate) fn check_section(
         &mut self,
         model: &Model,
         class: ClassId,
         def: &IconSectionDef,
+        location: &str,
+        empty: ConfigError,
         errors: &mut Errors<'_>,
     ) -> Option<CheckedIconSection> {
         if def.image.is_none()
@@ -304,9 +330,7 @@ impl IconTable {
             && def.rules.is_empty()
             && def.decorations.is_empty()
         {
-            errors.at("icon").push_here(ConfigError::EmptyIconSection {
-                class: model.class(class).name().to_owned(),
-            });
+            errors.at(location).push_here(empty);
             return None;
         }
         let error_count = errors.len();
@@ -317,10 +341,11 @@ impl IconTable {
                     Some((found.references, found.attribute))
                 }
                 _ => {
-                    errors.at("icon").push(
+                    errors.at(location).push(
                         "image",
                         ConfigError::IconImage {
                             class: model.class(class).name().to_owned(),
+                            location: format!("{location}.image"),
                             path: path.to_owned(),
                         },
                     );
@@ -329,17 +354,18 @@ impl IconTable {
             }
         });
         let default_icon = def.default_icon.as_deref().and_then(|id| {
-            let errors = &mut errors.at("icon");
-            self.cite(model, class, "icon.default", "default", id, errors)
+            let errors = &mut errors.at(location);
+            let place = format!("{location}.default");
+            self.cite(model, class, &place, "default", id, errors)
         });
         let mut rules = Vec::new();
         for (i, rule) in def.rules.iter().enumerate() {
-            let location = format!("icon.rules[{i}]");
+            let location = format!("{location}.rules[{i}]");
             rules.extend(self.check_rule(model, class, &location, &rule.when, &rule.icon, errors));
         }
         let mut decorations = Vec::new();
         for (i, decoration) in def.decorations.iter().enumerate() {
-            let location = format!("icon.decorations[{i}]");
+            let location = format!("{location}.decorations[{i}]");
             let checked = self.check_rule(
                 model,
                 class,

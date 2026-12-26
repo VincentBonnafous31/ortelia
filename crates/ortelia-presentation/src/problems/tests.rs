@@ -56,7 +56,7 @@ fn rows(state: &AppState) -> Vec<Vec<String>> {
     (0..table.row_count())
         .map(|row| {
             (0..table.columns().len())
-                .map(|column| match table.cell(row, column) {
+                .map(|column| match table.cell(row, column).value {
                     Cell::Text(text) => text,
                     _ => String::new(),
                 })
@@ -140,7 +140,7 @@ fn deliver(state: &mut AppState, objects: Vec<ObjectId>) {
 }
 
 /// The editor whose attribute `prenom` of `Personne` is renamed `pré nom`, its class unfolded.
-fn editor_with_an_invalid_name() -> AppState {
+pub(crate) fn editor_with_an_invalid_name() -> AppState {
     let mut state = open_editor();
     unfold(&mut state, "Classe : Personne");
     rename(&mut state, "Attribut prenom : String", "Feature", "pré nom");

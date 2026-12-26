@@ -1158,3 +1158,22 @@ Format : `app.json` 0.29.
 - **D321.** Une case montre le SVG qui serait écrit : une `FileImage` dont la version augmente avec la couleur et le fond. Seules les rangées visibles sont construites.
 - **D322.** L'interface oublie les images que la boîte a dessinées quand elle se ferme ou quand la fenêtre de design se ferme avec elle (`release_closed`, au début de chaque image) ; celle que l'arbre montre aussi est enregistrée de nouveau quand il se dessine.
 - **D323.** La provenance est dite : un commentaire dans chaque SVG écrit, une ligne sous les cases, les notices en infobulle et le texte des licences au clic (egui ferme une infobulle dès que l'on tourne la molette). `NOTICE.txt`, `LICENSE-FLUENT` et `LICENSE-APACHE` sont inclus dans l'exécutable.
+
+## 49. Icônes des colonnes d'une table
+
+*2026-12-26, changement `icones-table` (incrément des icônes, troisième de trois).*
+
+**Pourquoi.** L'arbre et le bandeau montraient une icône selon des conditions, pas les tables, où l'œil compare pourtant le plus de lignes. Et ces icônes devaient se régler en mode design, dans le formulaire de la table.
+
+**Décisions**
+
+- **D324.** Une colonne a deux clés facultatives : `icon`, de deux genres (`ObjectIcon`, l'icône de l'objet de la ligne ; `ConditionalIcon`, les clés d'une section `icon`), et `hideValue`. Format 0.36. Une colonne qui ne déclare rien n'a pas d'icône.
+- **D325.** La vérification est celle d'une section `icon` (`IconTable::check_section`), avec des erreurs situées sous `columns[i].icon`. Deux erreurs nouvelles : une icône qui ne montre rien (`EmptyColumnIcon`), et une valeur masquée sans icône (`HiddenColumn`).
+- **D326.** Un évaluateur commun (`object_icon`, `CellIcons`) : l'image, la première règle vraie, le défaut, les décorations. `TableRef::cell` donne une `CellView` (icône, valeur, texte d'une valeur masquée) ; l'interface n'a rien à choisir.
+- **D327.** Une icône est calculée quand l'interface demande la cellule, donc pour les lignes visibles. Une condition `Unique`, qui compare un objet à ses voisins, est calculée pour toutes les lignes, une fois par révision (58 ms pour 100 000 personnes, validation et tri compris).
+- **D328.** `hideValue` ne change que l'affichage : le tri, le filtre et l'état de session portent toujours sur la valeur, qui devient l'infobulle de la cellule et le nom de l'icône.
+- **D329.** L'icône a une place fixe au bord gauche de la cellule, gardée sur une ligne sans icône : les textes restent alignés, et un nombre reste à droite.
+- **D330.** Un contenu en table montre sous lui le détail de sa ligne sélectionnée (`FormRef::table_detail`) : ses contenus qui ne sont pas des colonnes, en lignes ordinaires, dans la même copie de travail. Le détail est rangé dans sa ligne (`RowLine::detail`) : une ligne du détail n'est pas une ligne de la table ; ses problèmes sont signalés aussi par la ligne qui la porte. La boîte de création garde son refus.
+- **D331.** Une table qui a un détail s'arrête à la moitié de la partie visible du formulaire, trois lignes au moins : le détail se voit changer quand on sélectionne une autre ligne.
+- **D332.** Quand un objet montre plusieurs listes, le bouton d'ajout de chacune porte son libellé (`+ Règles`, `+ Décorations`). Un libellé qui ne s'affiche nulle part n'est pas cherché, donc pas signalé manquant.
+- **D333.** L'application de design décrit les deux genres par des libellés et des descripteurs : aucun code propre aux colonnes.

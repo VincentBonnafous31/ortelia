@@ -987,6 +987,22 @@
             "null"
           ],
           "default": null
+        },
+        "icon": {
+          "description": "The icon of its cells, at their left edge. By default, none.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ColumnIconDef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hideValue": {
+          "description": "`true`: its cells show their icon only, and their value in a tooltip. The sort and the\nfilter still use the value. The column must have an icon.",
+          "type": "boolean",
+          "default": false
         }
       },
       "additionalProperties": false,
@@ -1001,6 +1017,460 @@
         "left",
         "center",
         "right"
+      ]
+    },
+    "ColumnIconDef": {
+      "description": "The icon of the cells of a column, whose kind is given by `_type_`.",
+      "oneOf": [
+        {
+          "description": "The icon of the object of the row, given by the presentation of its class, as in a tree.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "ObjectIcon"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_"
+          ]
+        },
+        {
+          "description": "An icon of the column, with at least one of its keys. Its conditions are on the object of\nthe row, whether the table shows their attributes or not.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "ConditionalIcon"
+            },
+            "image": {
+              "description": "The attribute of type text that holds the path of the SVG file of each object, relative to\nthe folder of the file of its source: its image is the icon of the object. An attribute of\nthe class, or reached through single references joined by points. The rules, then the\ndefault, hold for an object without a readable file.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "default": {
+              "description": "The identifier of the icon shown when no rule holds. Absent: no icon then.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "rules": {
+              "description": "Rules, in order: the icon of the first one whose condition holds replaces the default.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/IconRuleDef"
+              }
+            },
+            "decorations": {
+              "description": "Decorations: for each one whose condition holds, a small icon drawn in its corner, over\nthe icon, in this order.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/DecorationDef"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_"
+          ]
+        }
+      ]
+    },
+    "IconRuleDef": {
+      "description": "A rule of an icon.",
+      "type": "object",
+      "properties": {
+        "when": {
+          "description": "The condition, on the objects of the class.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/ConditionDef"
+            }
+          ]
+        },
+        "icon": {
+          "description": "The identifier of the icon shown when it holds.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "when",
+        "icon"
+      ]
+    },
+    "ConditionDef": {
+      "description": "A condition on an object, chosen by `_type_`.",
+      "oneOf": [
+        {
+          "description": "True if the attribute has a value, and its comparison to `value` holds. An attribute\nwithout a value makes every comparison false, `NE` included.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Compare"
+            },
+            "path": {
+              "description": "An attribute of the class, inherited ones included, or a path through single references\nup to an attribute (`superClass.abstract`).",
+              "type": "string"
+            },
+            "op": {
+              "description": "The comparison, allowed by the type of the attribute: `EQ` for any type; `NE` for any\ntype but a boolean; `LT`, `LE`, `GT` and `GE` for an integer, a decimal, a date or a\ndate-time; `CONTAINS` and `STARTS_WITH` for a text.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/CompareOp"
+                }
+              ]
+            },
+            "value": {
+              "description": "The value, in the form of the data files: a number written with a point (`-1`, `1.5`),\n`true` or `false`, a date `yyyy-MM-dd`, a date-time RFC 3339 with its offset, the name of\nan enum literal, or the text itself.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "path",
+            "op",
+            "value"
+          ]
+        },
+        {
+          "description": "True if the attribute has a value equal to one of `values`.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "In"
+            },
+            "path": {
+              "description": "An attribute of the class, or a path through single references up to an attribute: a\ntext, an integer, a date or an enum.",
+              "type": "string"
+            },
+            "values": {
+              "description": "At least one value.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/InValueDef"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "path",
+            "values"
+          ]
+        },
+        {
+          "description": "True if the attribute has a value, or if the non-containment reference designates at\nleast one object or keeps an identifier.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "IsSet"
+            },
+            "path": {
+              "description": "An attribute or a non-containment reference of the class, inherited ones included, or a\npath through single references up to one of them (`superClass.name`).",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "path"
+          ]
+        },
+        {
+          "description": "True if both attributes have a value, and the comparison of the first to the second\nholds.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "CompareAttributes"
+            },
+            "path": {
+              "description": "The first attribute, or a path up to it.",
+              "type": "string"
+            },
+            "op": {
+              "description": "The comparison of the first attribute to the second, allowed by their type as for a\n`Compare`.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/CompareOp"
+                }
+              ]
+            },
+            "other": {
+              "description": "The second attribute, of the same type as the first, or a path up to it.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "path",
+            "op",
+            "other"
+          ]
+        },
+        {
+          "description": "True if the object, or the object designated by `path`, is of the class `class` or of one\nof its subclasses.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "InstanceOf"
+            },
+            "path": {
+              "description": "A single reference of the class, or a path through single references: the object it\ndesignates is tested. Absent: the object itself is tested.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "class": {
+              "description": "The name of a class of the model.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "class"
+          ]
+        },
+        {
+          "description": "True if no neighbour of the object has the same value of the attribute `path`.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Unique"
+            },
+            "path": {
+              "description": "An attribute of the class. A neighbour compares the attribute of the same name of its\nclass; a neighbour without one, or a value absent, does not count.",
+              "type": "string"
+            },
+            "among": {
+              "description": "The containment references of the container of the object whose objects are its\nneighbours. Absent: the reference that contains the object.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/AmongDef"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "path"
+          ]
+        },
+        {
+          "description": "True if following the reference `path` from the object, then from the object reached,\nand so on, comes back to the object.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Cycle"
+            },
+            "path": {
+              "description": "A single reference of the class, or a path through single references, whose target class\nis the class of the condition, one of its super classes or one of its subclasses.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "path"
+          ]
+        },
+        {
+          "description": "True if all its conditions hold.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "And"
+            },
+            "conditions": {
+              "description": "At least one condition.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/ConditionDef"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "conditions"
+          ]
+        },
+        {
+          "description": "True if at least one of its conditions holds.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Or"
+            },
+            "conditions": {
+              "description": "At least one condition.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/ConditionDef"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "conditions"
+          ]
+        },
+        {
+          "description": "True if its condition does not hold.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Not"
+            },
+            "condition": {
+              "$ref": "#/definitions/ConditionDef"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "condition"
+          ]
+        }
+      ]
+    },
+    "CompareOp": {
+      "description": "The operator of a comparison.",
+      "oneOf": [
+        {
+          "description": "Equal.",
+          "type": "string",
+          "const": "EQ"
+        },
+        {
+          "description": "Not equal.",
+          "type": "string",
+          "const": "NE"
+        },
+        {
+          "description": "Less than.",
+          "type": "string",
+          "const": "LT"
+        },
+        {
+          "description": "Less than or equal.",
+          "type": "string",
+          "const": "LE"
+        },
+        {
+          "description": "Greater than.",
+          "type": "string",
+          "const": "GT"
+        },
+        {
+          "description": "Greater than or equal.",
+          "type": "string",
+          "const": "GE"
+        },
+        {
+          "description": "The text contains the value (case-sensitive).",
+          "type": "string",
+          "const": "CONTAINS"
+        },
+        {
+          "description": "The text starts with the value (case-sensitive).",
+          "type": "string",
+          "const": "STARTS_WITH"
+        }
+      ]
+    },
+    "InValueDef": {
+      "description": "A value of an `In`.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "description": "The value, written as that of a `Compare`.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "AmongDef": {
+      "description": "A containment reference whose objects are neighbours for a `Unique`.",
+      "type": "object",
+      "properties": {
+        "reference": {
+          "description": "The name of a containment reference of the container of the object.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "reference"
+      ]
+    },
+    "DecorationDef": {
+      "description": "A decoration of an icon.",
+      "type": "object",
+      "properties": {
+        "when": {
+          "description": "The condition, on the objects of the class.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/ConditionDef"
+            }
+          ]
+        },
+        "icon": {
+          "description": "The identifier of the small icon drawn when it holds.",
+          "type": "string"
+        },
+        "corner": {
+          "description": "The corner of the icon where it is drawn; `bottomRight` by default.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Corner"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "when",
+        "icon"
+      ]
+    },
+    "Corner": {
+      "description": "A corner of an icon.",
+      "type": "string",
+      "enum": [
+        "topLeft",
+        "topRight",
+        "bottomLeft",
+        "bottomRight"
       ]
     },
     "SortDef": {
@@ -1429,7 +1899,7 @@
           ]
         },
         {
-          "description": "A table of the objects of a list of contained objects, one row per object. Its columns are\nthe fields of the forms of their classes: two fields of the same property, or of the\nsame declared label, share a column. These forms show no content of their own, except\nwith the widget `ContentColumns`.",
+          "description": "A table of the objects of a list of contained objects, one row per object. Its columns are\nthe fields of the forms of their classes: two fields of the same property, or of the\nsame declared label, share a column. The contents of these forms, except those with the\nwidget `ContentColumns`, are shown under the table, for the row selected.",
           "type": "object",
           "properties": {
             "_type_": {
@@ -1581,330 +2051,6 @@
       },
       "additionalProperties": false
     },
-    "ConditionDef": {
-      "description": "A condition on an object, chosen by `_type_`.",
-      "oneOf": [
-        {
-          "description": "True if the attribute has a value, and its comparison to `value` holds. An attribute\nwithout a value makes every comparison false, `NE` included.",
-          "type": "object",
-          "properties": {
-            "_type_": {
-              "type": "string",
-              "const": "Compare"
-            },
-            "path": {
-              "description": "An attribute of the class, inherited ones included, or a path through single references\nup to an attribute (`superClass.abstract`).",
-              "type": "string"
-            },
-            "op": {
-              "description": "The comparison, allowed by the type of the attribute: `EQ` for any type; `NE` for any\ntype but a boolean; `LT`, `LE`, `GT` and `GE` for an integer, a decimal, a date or a\ndate-time; `CONTAINS` and `STARTS_WITH` for a text.",
-              "allOf": [
-                {
-                  "$ref": "#/definitions/CompareOp"
-                }
-              ]
-            },
-            "value": {
-              "description": "The value, in the form of the data files: a number written with a point (`-1`, `1.5`),\n`true` or `false`, a date `yyyy-MM-dd`, a date-time RFC 3339 with its offset, the name of\nan enum literal, or the text itself.",
-              "type": "string"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "_type_",
-            "path",
-            "op",
-            "value"
-          ]
-        },
-        {
-          "description": "True if the attribute has a value equal to one of `values`.",
-          "type": "object",
-          "properties": {
-            "_type_": {
-              "type": "string",
-              "const": "In"
-            },
-            "path": {
-              "description": "An attribute of the class, or a path through single references up to an attribute: a\ntext, an integer, a date or an enum.",
-              "type": "string"
-            },
-            "values": {
-              "description": "At least one value.",
-              "type": "array",
-              "items": {
-                "$ref": "#/definitions/InValueDef"
-              }
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "_type_",
-            "path",
-            "values"
-          ]
-        },
-        {
-          "description": "True if the attribute has a value, or if the non-containment reference designates at\nleast one object or keeps an identifier.",
-          "type": "object",
-          "properties": {
-            "_type_": {
-              "type": "string",
-              "const": "IsSet"
-            },
-            "path": {
-              "description": "An attribute or a non-containment reference of the class, inherited ones included, or a\npath through single references up to one of them (`superClass.name`).",
-              "type": "string"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "_type_",
-            "path"
-          ]
-        },
-        {
-          "description": "True if both attributes have a value, and the comparison of the first to the second\nholds.",
-          "type": "object",
-          "properties": {
-            "_type_": {
-              "type": "string",
-              "const": "CompareAttributes"
-            },
-            "path": {
-              "description": "The first attribute, or a path up to it.",
-              "type": "string"
-            },
-            "op": {
-              "description": "The comparison of the first attribute to the second, allowed by their type as for a\n`Compare`.",
-              "allOf": [
-                {
-                  "$ref": "#/definitions/CompareOp"
-                }
-              ]
-            },
-            "other": {
-              "description": "The second attribute, of the same type as the first, or a path up to it.",
-              "type": "string"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "_type_",
-            "path",
-            "op",
-            "other"
-          ]
-        },
-        {
-          "description": "True if the object, or the object designated by `path`, is of the class `class` or of one\nof its subclasses.",
-          "type": "object",
-          "properties": {
-            "_type_": {
-              "type": "string",
-              "const": "InstanceOf"
-            },
-            "path": {
-              "description": "A single reference of the class, or a path through single references: the object it\ndesignates is tested. Absent: the object itself is tested.",
-              "type": [
-                "string",
-                "null"
-              ],
-              "default": null
-            },
-            "class": {
-              "description": "The name of a class of the model.",
-              "type": "string"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "_type_",
-            "class"
-          ]
-        },
-        {
-          "description": "True if no neighbour of the object has the same value of the attribute `path`.",
-          "type": "object",
-          "properties": {
-            "_type_": {
-              "type": "string",
-              "const": "Unique"
-            },
-            "path": {
-              "description": "An attribute of the class. A neighbour compares the attribute of the same name of its\nclass; a neighbour without one, or a value absent, does not count.",
-              "type": "string"
-            },
-            "among": {
-              "description": "The containment references of the container of the object whose objects are its\nneighbours. Absent: the reference that contains the object.",
-              "type": "array",
-              "items": {
-                "$ref": "#/definitions/AmongDef"
-              }
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "_type_",
-            "path"
-          ]
-        },
-        {
-          "description": "True if following the reference `path` from the object, then from the object reached,\nand so on, comes back to the object.",
-          "type": "object",
-          "properties": {
-            "_type_": {
-              "type": "string",
-              "const": "Cycle"
-            },
-            "path": {
-              "description": "A single reference of the class, or a path through single references, whose target class\nis the class of the condition, one of its super classes or one of its subclasses.",
-              "type": "string"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "_type_",
-            "path"
-          ]
-        },
-        {
-          "description": "True if all its conditions hold.",
-          "type": "object",
-          "properties": {
-            "_type_": {
-              "type": "string",
-              "const": "And"
-            },
-            "conditions": {
-              "description": "At least one condition.",
-              "type": "array",
-              "items": {
-                "$ref": "#/definitions/ConditionDef"
-              }
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "_type_",
-            "conditions"
-          ]
-        },
-        {
-          "description": "True if at least one of its conditions holds.",
-          "type": "object",
-          "properties": {
-            "_type_": {
-              "type": "string",
-              "const": "Or"
-            },
-            "conditions": {
-              "description": "At least one condition.",
-              "type": "array",
-              "items": {
-                "$ref": "#/definitions/ConditionDef"
-              }
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "_type_",
-            "conditions"
-          ]
-        },
-        {
-          "description": "True if its condition does not hold.",
-          "type": "object",
-          "properties": {
-            "_type_": {
-              "type": "string",
-              "const": "Not"
-            },
-            "condition": {
-              "$ref": "#/definitions/ConditionDef"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "_type_",
-            "condition"
-          ]
-        }
-      ]
-    },
-    "CompareOp": {
-      "description": "The operator of a comparison.",
-      "oneOf": [
-        {
-          "description": "Equal.",
-          "type": "string",
-          "const": "EQ"
-        },
-        {
-          "description": "Not equal.",
-          "type": "string",
-          "const": "NE"
-        },
-        {
-          "description": "Less than.",
-          "type": "string",
-          "const": "LT"
-        },
-        {
-          "description": "Less than or equal.",
-          "type": "string",
-          "const": "LE"
-        },
-        {
-          "description": "Greater than.",
-          "type": "string",
-          "const": "GT"
-        },
-        {
-          "description": "Greater than or equal.",
-          "type": "string",
-          "const": "GE"
-        },
-        {
-          "description": "The text contains the value (case-sensitive).",
-          "type": "string",
-          "const": "CONTAINS"
-        },
-        {
-          "description": "The text starts with the value (case-sensitive).",
-          "type": "string",
-          "const": "STARTS_WITH"
-        }
-      ]
-    },
-    "InValueDef": {
-      "description": "A value of an `In`.",
-      "type": "object",
-      "properties": {
-        "value": {
-          "description": "The value, written as that of a `Compare`.",
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "value"
-      ]
-    },
-    "AmongDef": {
-      "description": "A containment reference whose objects are neighbours for a `Unique`.",
-      "type": "object",
-      "properties": {
-        "reference": {
-          "description": "The name of a containment reference of the container of the object.",
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "reference"
-      ]
-    },
     "TreeDef": {
       "description": "The children of an object of a class in a tree.",
       "type": "object",
@@ -1985,73 +2131,6 @@
         }
       },
       "additionalProperties": false
-    },
-    "IconRuleDef": {
-      "description": "A rule of an icon.",
-      "type": "object",
-      "properties": {
-        "when": {
-          "description": "The condition, on the objects of the class.",
-          "allOf": [
-            {
-              "$ref": "#/definitions/ConditionDef"
-            }
-          ]
-        },
-        "icon": {
-          "description": "The identifier of the icon shown when it holds.",
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "when",
-        "icon"
-      ]
-    },
-    "DecorationDef": {
-      "description": "A decoration of an icon.",
-      "type": "object",
-      "properties": {
-        "when": {
-          "description": "The condition, on the objects of the class.",
-          "allOf": [
-            {
-              "$ref": "#/definitions/ConditionDef"
-            }
-          ]
-        },
-        "icon": {
-          "description": "The identifier of the small icon drawn when it holds.",
-          "type": "string"
-        },
-        "corner": {
-          "description": "The corner of the icon where it is drawn; `bottomRight` by default.",
-          "anyOf": [
-            {
-              "$ref": "#/definitions/Corner"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "when",
-        "icon"
-      ]
-    },
-    "Corner": {
-      "description": "A corner of an icon.",
-      "type": "string",
-      "enum": [
-        "topLeft",
-        "topRight",
-        "bottomLeft",
-        "bottomRight"
-      ]
     },
     "FeatureDef": {
       "description": "The description of a property of a class: whether the field of an attribute can be edited,\nthe stored values shown by a text, and the chooser of its field.",

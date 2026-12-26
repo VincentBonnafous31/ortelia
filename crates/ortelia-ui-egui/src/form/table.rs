@@ -6,7 +6,8 @@
 //! buttons come from the presentation. The table takes the whole width of the form and, when
 //! its rows need more, the height that remains in the visible part of the form: it then scrolls
 //! alone, under its headers. A cell always holds its widget, without frame at rest: a click in a
-//! text starts the typing where the click is.
+//! text starts the typing where the click is. What the row selected holds besides its cells is
+//! drawn under the table, as a content in lines; the table then stops at half of the visible part.
 
 use egui::{
     Align, Button, Color32, Layout, Rect, Role, ScrollArea, Sense, TextStyle, TextWrapMode,
@@ -15,7 +16,7 @@ use egui::{
 use egui_extras::{Column, TableBuilder};
 use ortelia_presentation::{
     ContentCell, ContentId, FieldKind, FieldValue, FormCell, FormRef, MAX_COLUMN_WIDTH,
-    MIN_COLUMN_WIDTH, RowLine, TableButtons, TableColumn,
+    MIN_COLUMN_WIDTH, RowLine, TableButtons, TableColumn, TableDetail,
 };
 
 use super::content::row_field_width;
@@ -30,6 +31,8 @@ pub(super) const TABLE_MIN: f32 = 240.0;
 const CELL_MARGIN: f32 = 2.0;
 /// The smallest height of a table that scrolls, in rows: in a very low view, the form scrolls.
 const MIN_ROWS: f32 = 10.0;
+/// The same for a table that has a detail under it.
+const MIN_ROWS_WITH_DETAIL: f32 = 3.0;
 /// The width that a column takes at most by itself; the user may widen it.
 const WIDE: f32 = 320.0;
 /// The rows measured to give their widths to the columns.
@@ -108,9 +111,15 @@ impl Drawer<'_> {
         let row_height = table.row_height(ui, &widths);
         let pitch = row_height + spacing.y;
         let head = HEADER_HEIGHT + spacing.y;
-        // All the rows if they fit in what remains of the visible part, else this room.
-        let room = self.page.height - (ui.cursor().top() - self.page.top);
-        let room = room.max(head + MIN_ROWS * pitch).floor();
+        // All the rows if they fit in what remains of the visible part, or of its first half when
+        // there is a detail to see below; else this room.
+        let detail = form.table_detail(cell);
+        let (share, least) = match detail {
+            Some(_) => (0.5, MIN_ROWS_WITH_DETAIL),
+            None => (1.0, MIN_ROWS),
+        };
+        let room = share * self.page.height - (ui.cursor().top() - self.page.top);
+        let room = room.max(head + least * pitch).floor();
         let size = egui::vec2(
             (widths.iter().map(|width| width + spacing.x).sum::<f32>()).min(ui.available_width()),
             // The room of a row in an empty table: it does not pass for a line.
@@ -227,6 +236,42 @@ impl Drawer<'_> {
             ui.scroll_to_rect(focused.intersect(area), None);
         } else if revealed.is_some() {
             ui.scroll_to_rect(area, None);
+        }
+        if let Some(detail) = detail {
+            let selected = state.selected.map(|row| rows[row].key);
+            self.draw_detail(ui, cell, selected, &detail);
+        }
+    }
+
+    /// Draws under the table of `cell` what the row `selected` holds besides its cells.
+    fn draw_detail(
+        &mut self,
+        ui: &mut egui::Ui,
+        cell: &ContentCell,
+        selected: Option<ContentId>,
+        detail: &TableDetail<'_>,
+    ) {
+        let contents = match detail {
+            TableDetail::Invite(text) => {
+                ui.add(egui::Label::new(egui::RichText::new(text).weak()).wrap());
+                return;
+            }
+            TableDetail::Contents(contents) => contents,
+        };
+        for (index, content) in contents.iter().enumerate() {
+            // The widgets of a row never pass for those of another one at the same place.
+            ui.push_id((selected, index), |ui| {
+                ui.horizontal_top(|ui| {
+                    // The label at the height of the first line.
+                    let size =
+                        egui::vec2(text_width(ui, content.label), ui.spacing().interact_size.y);
+                    let layout = Layout::left_to_right(Align::Center);
+                    ui.allocate_ui_with_layout(size, layout, |ui| {
+                        ui.add(egui::Label::new(content.label).extend());
+                    });
+                    self.draw_lines(ui, cell, &content.lines);
+                });
+            });
         }
     }
 

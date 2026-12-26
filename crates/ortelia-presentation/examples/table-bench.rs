@@ -3,7 +3,8 @@
 //! unfolding of the directory in the tree (under 200 ms), of the validation of the document
 //! (under 200 ms), of the writing of its first source (aim: under a second for 100 000
 //! persons), of the rebuild of the document of the problems after the name of each person
-//! was emptied (under 200 ms for 100 000 problems), and of the rebuild of the application after
+//! was emptied (under 200 ms for 100 000 problems), of the icons of a column whose condition
+//! compares each person to its neighbours (under 200 ms per revision), and of the rebuild of the application after
 //! a change of its model in design mode (under 500 ms).
 //!
 //! ```text
@@ -19,6 +20,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use ortelia_model::document::Document;
+use ortelia_model::metamodel::ClassId;
+use ortelia_model::store::ObjectId;
 use ortelia_model::validation::validate;
 use ortelia_presentation::{
     AppState, FormCell, FormIntent, Intent, MainContent, TableIntent, TreeIntent, ViewRef,
@@ -115,6 +119,7 @@ fn measure(path: &Path) -> Result<Vec<Step>, Vec<String>> {
     steps.push(timed_validation(&context));
     steps.push(timed_writing(&context)?);
     steps.push(timed_problems(path)?);
+    steps.push(timed_icons(path, &view)?);
     steps.push(timed_preview(path, &view)?);
     steps.push(timed_configuration(path, &view)?);
     Ok(steps)
@@ -193,12 +198,12 @@ fn timed_writing(context: &AppContext) -> Result<Step, Vec<String>> {
     })
 }
 
-/// Times the rebuild of the document of the problems: the application opened again from a
-/// temporary `app.json` whose window is a table of the problems alone (its files cited by
-/// their absolute paths), the attribute `nom` of each person emptied by one transaction, then
-/// the `prepare` that follows, timed: the validation of the document, the rebuild of the
-/// document of the problems and the preparation of its table. The rows are those of the table.
-fn timed_problems(path: &Path) -> Result<Step, Vec<String>> {
+/// Opens the application of `path` from a temporary `app.json`, changed by `edit`, whose files are
+/// cited by their absolute paths.
+fn opened_with(
+    path: &Path,
+    edit: impl FnOnce(&mut serde_json::Value),
+) -> Result<AppState, Vec<String>> {
     let error = |e: &dyn std::fmt::Display| vec![e.to_string()];
     let folder = path.parent().unwrap_or(Path::new("."));
     let text = std::fs::read_to_string(path).map_err(|e| error(&e))?;
@@ -214,15 +219,7 @@ fn timed_problems(path: &Path) -> Result<Step, Vec<String>> {
             absolute(&mut entry["file"]);
         }
     }
-    app["window"]["menu"] = serde_json::Value::Null;
-    app["window"]["content"] = serde_json::json!({
-        "_type_": "View",
-        "id": "problemes",
-        "widget": { "_type_": "Table", "document": "ortelia:problems", "data": "/problems" }
-    });
-    if let Some(object) = app["window"].as_object_mut() {
-        object.retain(|_, value| !value.is_null());
-    }
+    edit(&mut app);
     let dir = tempfile::tempdir().map_err(|e| error(&e))?;
     let file = dir.path().join("app.json");
     std::fs::write(&file, app.to_string()).map_err(|e| error(&e))?;
@@ -231,21 +228,75 @@ fn timed_problems(path: &Path) -> Result<Step, Vec<String>> {
         return Err(state.open_errors());
     }
     state.prepare();
+    Ok(state)
+}
+
+/// The persons of the document, with their class.
+fn persons(document: &Document) -> Option<(ClassId, Vec<ObjectId>)> {
+    let store = document.store();
+    let person = store.model().class_id("Personne")?;
+    let persons = (store.descendants(document.root()).into_iter())
+        .filter(|&obj| store.class_of(obj) == person)
+        .collect();
+    Some((person, persons))
+}
+
+/// Times a revision of a table whose column `nom` has an icon for the names that appear twice:
+/// the names of all the persons are compared. The first name changes, then the `prepare` that
+/// follows is timed: the validation of the document, the sort and the icons of all the rows.
+fn timed_icons(path: &Path, view: &str) -> Result<Step, Vec<String>> {
+    let mut state = opened_with(path, |app| {
+        let presentations = app["presentations"].as_array_mut().into_iter().flatten();
+        for presentation in presentations.filter(|p| p["class"] == "Personne") {
+            presentation["table"]["columns"][0]["icon"] = serde_json::json!({
+                "_type_": "ConditionalIcon",
+                "rules": [ { "icon": "personne", "when": { "_type_": "Not",
+                    "condition": { "_type_": "Unique", "path": "nom" } } } ]
+            });
+        }
+    })?;
+    state.change_document(|document| {
+        let Some((person, persons)) = persons(document) else {
+            return;
+        };
+        let name = document.store().model().class(person).attribute("nom");
+        if let (Some(name), Some(&first)) = (name, persons.first()) {
+            let name_given = ortelia_model::value::Value::Str("Zz");
+            (document.edit().set(first, name, name_given)).expect("a text");
+        }
+    });
+    let start = Instant::now();
+    state.prepare();
+    Ok(Step {
+        name: "icons by a condition `Unique` (validation and sort included)",
+        time: start.elapsed(),
+        rows: Some(rows(&state, view)),
+    })
+}
+
+/// Times the rebuild of the document of the problems: the application opened again with a table
+/// of the problems alone in its window, the attribute `nom` of each person emptied by one transaction, then
+/// the `prepare` that follows, timed: the validation of the document, the rebuild of the
+/// document of the problems and the preparation of its table. The rows are those of the table.
+fn timed_problems(path: &Path) -> Result<Step, Vec<String>> {
+    let mut state = opened_with(path, |app| {
+        app["window"]["content"] = serde_json::json!({
+            "_type_": "View",
+            "id": "problemes",
+            "widget": { "_type_": "Table", "document": "ortelia:problems", "data": "/problems" }
+        });
+        if let Some(object) = app["window"].as_object_mut() {
+            object.remove("menu");
+        }
+    })?;
     // One transaction: the name of each person removed.
     state.change_document(|document| {
-        let store = document.store();
-        let model = store.model();
-        let Some(person) = model.class_id("Personne") else {
+        let Some((person, persons)) = persons(document) else {
             return;
         };
-        let Some(name) = model.class(person).attribute("nom") else {
+        let Some(name) = document.store().model().class(person).attribute("nom") else {
             return;
         };
-        let persons: Vec<_> = store
-            .descendants(document.root())
-            .into_iter()
-            .filter(|&obj| store.class_of(obj) == person)
-            .collect();
         let mut edit = document.edit();
         for obj in persons {
             edit.set(obj, name, ortelia_model::value::Value::Unset)
@@ -406,9 +457,9 @@ mod tests {
         let rows: Vec<usize> = steps.iter().filter_map(|step| step.rows).collect();
         // 10 persons; `d` is in `Dupont`, `Durand`, `Richard`… and `dup` only in `Dupont`.
         // Then the tree unfolded (the root, the directory and its 10 persons), no validation
-        // problem, the 10 persons written, one problem per person once their names emptied, and
-        // the 10 persons after each of the two changes followed by the preview.
-        assert_eq!(rows, [10, 10, rows[2], 1, 12, 0, 10, 10, 10, 10]);
+        // problem, the 10 persons written, one problem per person once their names emptied, the
+        // 10 persons with their icons, and after each of the two changes followed by the preview.
+        assert_eq!(rows, [10, 10, rows[2], 1, 12, 0, 10, 10, 10, 10, 10]);
         assert!(rows[2] < 10, "{rows:?}");
         let report = report(&steps);
         assert_eq!(report.lines().count(), 2 + steps.len(), "{report}");

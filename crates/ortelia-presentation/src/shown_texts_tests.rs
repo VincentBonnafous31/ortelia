@@ -123,7 +123,7 @@ fn shown_texts(state: &mut AppState, out: &mut String) {
                 }
                 for row in 0..table.row_count() {
                     let cells: Vec<_> = (0..table.columns().len())
-                        .map(|column| table.cell(row, column))
+                        .map(|column| table.cell(row, column).value)
                         .collect();
                     writeln!(out, "  {cells:?}").expect("write");
                 }
@@ -204,7 +204,7 @@ fn texts_of_the_directory() {
 }
 
 /// The configuration edited with `MODEL`: an object of most kinds.
-const CONFIGURATION: &str = r#"{ "formatVersion": "0.35", "id": "essai", "name": "Essai",
+const CONFIGURATION: &str = r#"{ "formatVersion": "0.36", "id": "essai", "name": "Essai",
     "labels": { "languages": [ { "code": "fr" } ], "items": [
         { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "Essai" } ] } ] },
     "model": { "file": "essai.model.json" },

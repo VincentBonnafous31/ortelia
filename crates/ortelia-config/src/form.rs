@@ -198,8 +198,8 @@ pub enum FieldWidget {
     DateTimeField(DateFieldDef),
     /// A table of the objects of a list of contained objects, one row per object. Its columns are
     /// the fields of the forms of their classes: two fields of the same property, or of the
-    /// same declared label, share a column. These forms show no content of their own, except
-    /// with the widget `ContentColumns`.
+    /// same declared label, share a column. The contents of these forms, except those with the
+    /// widget `ContentColumns`, are shown under the table, for the row selected.
     ContentTable(ContentTableDef),
     /// In the row of a table, a list of contained objects shown in columns: one per object that
     /// they can designate, for example the texts of a label, one per language. Out of a table,
@@ -468,9 +468,10 @@ pub enum ContentRefusal {
     NoClass,
     /// It accepts several concrete classes, or none (`ContentColumns`).
     NotOneClass,
-    /// The form of its rows shows the content `content` (`Employe.badges`) in rows or in a table:
-    /// a cell has no room for it (`ContentTable`).
-    RowContent { content: String },
+    /// The forms of its rows give no column, but one of them shows the content `content`
+    /// (`Employe.badges`) under the table: without cell, no row can be selected
+    /// (`ContentTable`).
+    NoColumn { content: String },
 }
 
 /// What is wrong with an entry of the toolbar of a widget `ContentTable`.
@@ -540,8 +541,21 @@ pub(crate) fn set_table_toolbars(
     }
 }
 
+/// `true` if the form `grid` of a row gives columns to a table: a field, or a content in columns,
+/// groups included.
+pub(crate) fn has_column(grid: &CheckedGrid) -> bool {
+    grid.elements.iter().any(|element| match element {
+        CheckedElement::Field(_) => true,
+        CheckedElement::Content(content) => {
+            matches!(content.widget, CheckedContentWidget::Columns { .. })
+        }
+        CheckedElement::Group { grid, .. } => has_column(grid),
+        CheckedElement::Separator { .. } | CheckedElement::Text { .. } => false,
+    })
+}
+
 /// The first content that the form `grid` of a row shows in rows or in a table, groups
-/// included: what a table refuses.
+/// included: a table has it under its rows, and the dialog of a creator refuses it.
 pub(crate) fn content_in_rows(grid: &CheckedGrid) -> Option<RefId> {
     grid.elements.iter().find_map(|element| match element {
         CheckedElement::Content(content) => match content.widget {
@@ -884,9 +898,8 @@ impl FormChecker<'_, '_> {
         }))
     }
 
-    /// Checks the widget of `field`, the field of the containment reference `reference`. The
-    /// forms of the rows of a table are checked apart, once every presentation is
-    /// ([`content_in_rows`]). `None` after an error.
+    /// Checks the widget of `field`, the field of the containment reference `reference`. `None`
+    /// after an error.
     fn content_widget(
         &mut self,
         field: &FieldDef,

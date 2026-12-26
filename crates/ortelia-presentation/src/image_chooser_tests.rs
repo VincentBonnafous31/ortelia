@@ -67,7 +67,7 @@ fn section(files: &[&str]) -> (Folder, AppState) {
 }
 
 /// Writes an SVG of its own content under each name of `files` in `folder`.
-fn images(dir: &Path, folder: &str, files: &[&str]) {
+pub(crate) fn images(dir: &Path, folder: &str, files: &[&str]) {
     fs::create_dir_all(dir.join(folder)).expect("a folder");
     for file in files {
         fs::write(
@@ -84,7 +84,7 @@ fn enabled(state: &mut AppState, at: At<'_>, label: &str) -> bool {
 }
 
 /// Opens the dialog of the field `label` of the form of the window of design.
-fn open(state: &mut AppState, at: At<'_>, label: &str) {
+pub(crate) fn open(state: &mut AppState, at: At<'_>, label: &str) {
     let intent = button(design(state), at, label).expect("an active button");
     state.dispatch(Intent::Design(Box::new(intent)));
     assert!(design(state).image_chooser().is_some(), "no dialog open");
@@ -128,7 +128,7 @@ fn click(state: &mut AppState, name: &str) {
 }
 
 /// Selects the cell `name`, then « Choisir ».
-fn choose(state: &mut AppState, name: &str) {
+pub(crate) fn choose(state: &mut AppState, name: &str) {
     click(state, name);
     assert!(can_choose(state));
     act(state, Act::Choose);
@@ -735,7 +735,7 @@ fn every_icon_can_be_chosen() {
         }
     }
     assert!(missing.is_empty(), "{missing:?}");
-    assert_eq!(count, 4);
+    assert_eq!(count, 5);
 }
 
 /// Scenario « Icônes de l'annuaire refaites sans JSON » (`configuration-editor`): saved, then

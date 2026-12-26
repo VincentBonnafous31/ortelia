@@ -138,16 +138,26 @@ pub(crate) fn image(ctx: &egui::Context, icon: &ObjectIcon) -> Option<Image<'sta
 /// Draws the icon `icon` and its decorations in a square of [`ICON_SIZE`] points, at the current
 /// place of `ui`, then the mark of the severity `marked`, if any, in its bottom left corner,
 /// over the decorations. The icon is an image of AccessKit without a name: it is decorative, and
-/// the label that follows already names the object.
-pub(crate) fn draw(ui: &mut egui::Ui, icon: &ObjectIcon, marked: Option<Severity>) {
-    let rect = match image(ui.ctx(), icon) {
-        Some(image) => ui.add(image).rect,
+/// the label that follows already names the object; the caller names it otherwise.
+pub(crate) fn draw(
+    ui: &mut egui::Ui,
+    icon: &ObjectIcon,
+    marked: Option<Severity>,
+) -> egui::Response {
+    let response = match image(ui.ctx(), icon) {
+        Some(image) => ui.add(image),
         // Decorations alone: the room of the icon is kept, so that they stay in their corner.
         None => {
-            ui.allocate_exact_size(Vec2::splat(ICON_SIZE), egui::Sense::hover())
-                .0
+            let size = Vec2::splat(ICON_SIZE);
+            let response = ui.allocate_response(size, egui::Sense::hover());
+            response.widget_info(|| egui::WidgetInfo::new(egui::Role::Image));
+            response
         }
     };
+    // In a justified layout, the response covers the whole place: the icon is drawn at its size.
+    let rect = ui
+        .layout()
+        .align_size_within_rect(Vec2::splat(ICON_SIZE), response.rect);
     for &(decoration, corner) in &icon.decorations {
         Image::new(uri(scope::current(ui.ctx()), decoration))
             .paint_at(ui, corner_rect(rect, corner));
@@ -155,6 +165,7 @@ pub(crate) fn draw(ui: &mut egui::Ui, icon: &ObjectIcon, marked: Option<Severity
     if let Some(severity) = marked {
         Image::new(mark_uri(severity)).paint_at(ui, corner_rect(rect, Corner::BottomLeft));
     }
+    response
 }
 
 /// The square of a decoration, in the corner `corner` of the square `rect` of an icon.

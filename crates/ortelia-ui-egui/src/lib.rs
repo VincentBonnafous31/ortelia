@@ -395,6 +395,8 @@ fn action_shortcuts(ctx: &egui::Context, state: &AppState) -> Vec<Intent> {
 mod snapshot_tests;
 
 #[cfg(test)]
+mod table_icon_tests;
+#[cfg(test)]
 mod tests;
 
 #[cfg(test)]

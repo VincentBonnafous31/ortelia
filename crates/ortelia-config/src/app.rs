@@ -8,12 +8,12 @@ use ortelia_model::naming::quoted_list;
 use serde::{Deserialize, Serialize};
 
 use crate::form::{ContentRefusal, FormDef, TEXT_AREA_ROWS, ToolbarFault};
-use crate::icon::{IconDef, IconSectionDef};
+use crate::icon::{ColumnIconDef, IconDef, IconSectionDef};
 use crate::image_chooser::ImageLibrary;
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.35";
+pub const APP_FORMAT_VERSION: &str = "0.36";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -860,6 +860,13 @@ pub struct ColumnDef {
     /// For a date or a date-time, an LDML pattern: `dd/MM/yyyy`, `d MMMM yyyy HH:mm`…
     #[serde(default)]
     pub format: Option<String>,
+    /// The icon of its cells, at their left edge. By default, none.
+    #[serde(default)]
+    pub icon: Option<ColumnIconDef>,
+    /// `true`: its cells show their icon only, and their value in a tooltip. The sort and the
+    /// filter still use the value. The column must have an icon.
+    #[serde(default)]
+    pub hide_value: bool,
 }
 
 /// The alignment of the values of a column.
@@ -1567,8 +1574,17 @@ pub enum ConfigError {
     },
     /// The section `icon` of a presentation has no image, no default, no rule and no decoration.
     EmptyIconSection { class: String },
-    /// The key `image` of a section `icon` leads to no attribute of type text.
-    IconImage { class: String, path: String },
+    /// The key `image` of a section `icon`, or of the icon of a column, at `location`, leads to
+    /// no attribute of type text.
+    IconImage {
+        class: String,
+        location: String,
+        path: String,
+    },
+    /// The icon of the column `path` has no image, no default, no rule and no decoration.
+    EmptyColumnIcon { class: String, path: String },
+    /// The column `path` hides its value and has no icon: its cells would be empty.
+    HiddenColumn { class: String, path: String },
     /// A link of the path of a child of the tree of a presentation names no reference of the
     /// class reached (`owner`).
     UnknownTreeChild {
@@ -2279,9 +2295,22 @@ impl fmt::Display for ConfigError {
                 "presentation of `{class}`: the section `icon` has no image, no default, no rule and \
                  no decoration"
             ),
-            ConfigError::IconImage { class, path } => write!(
+            ConfigError::EmptyColumnIcon { class, path } => write!(
                 f,
-                "presentation of `{class}`: `icon.image`: `{path}` does not lead to an \
+                "presentation of `{class}`: column `{path}`: `icon` has no image, no default, no \
+                 rule and no decoration"
+            ),
+            ConfigError::HiddenColumn { class, path } => write!(
+                f,
+                "presentation of `{class}`: column `{path}`: `hideValue` needs an icon"
+            ),
+            ConfigError::IconImage {
+                class,
+                location,
+                path,
+            } => write!(
+                f,
+                "presentation of `{class}`: `{location}`: `{path}` does not lead to an \
                  attribute of type text"
             ),
             ConfigError::UnknownTreeChild {
@@ -2369,13 +2398,14 @@ impl fmt::Display for ConfigError {
                 match reason {
                     ContentRefusal::NotAList => f.write_str("it is not a list"),
                     ContentRefusal::NoClass => f.write_str("no concrete class suits it"),
+                    ContentRefusal::NoColumn { content } => write!(
+                        f,
+                        "the forms of its rows give no column, and the content `{content}` is \
+                         shown for the row selected only"
+                    ),
                     ContentRefusal::NotOneClass => {
                         f.write_str("its objects are not all of one concrete class")
                     }
-                    ContentRefusal::RowContent { content } => write!(
-                        f,
-                        "the form of its rows shows the content `{content}` otherwise than in columns"
-                    ),
                 }
             }
             ConfigError::ContentToolbar {

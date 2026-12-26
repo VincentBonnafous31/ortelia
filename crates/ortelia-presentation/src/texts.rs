@@ -232,6 +232,11 @@ pub enum Message<'a> {
     ContentRemove,
     ContentMoveUp,
     ContentMoveDown,
+    /// Under a table without row selected, what the detail of a row shows: `fields`, the labels
+    /// of its contents.
+    SelectRow {
+        fields: &'a str,
+    },
     /// The buttons « Choisir » and « Annuler » of the choice dialog, and the name of the button
     /// of a field that opens it.
     ChooserChoose,
@@ -451,6 +456,7 @@ impl Message<'_> {
             Message::ContentRemove => "content-remove",
             Message::ContentMoveUp => "content-move-up",
             Message::ContentMoveDown => "content-move-down",
+            Message::SelectRow { .. } => "content-select-row",
             Message::ChooserChoose => "chooser-choose",
             Message::ChooserCancel => "chooser-cancel",
             Message::ChooserOpen => "chooser-open",
@@ -544,6 +550,7 @@ impl Message<'_> {
             | Message::DeleteManyWithContent { count } => {
                 args.set("count", count);
             }
+            Message::SelectRow { fields } => args.set("fields", fields),
             Message::DeleteOne { label } | Message::DeleteOneWithContent { label } => {
                 args.set("label", label);
             }

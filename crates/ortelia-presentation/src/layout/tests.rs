@@ -201,6 +201,7 @@ fn intents_of_a_view_go_to_that_view() {
             .map(|row| {
                 table
                     .cell(row, prenom)
+                    .value
                     .text()
                     .unwrap_or_default()
                     .to_owned()

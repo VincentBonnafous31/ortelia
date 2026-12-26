@@ -10,8 +10,8 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::test_support::{
-    capture_log, describe_children, directory_edited, lock_log_tests, open_dir, presentation_of,
-    row_of, table,
+    capture_log, column_of, describe_children, directory_edited, lock_log_tests, open_dir,
+    presentation_of, row_of, table,
 };
 
 const TABLE: &str = "personnes";
@@ -23,26 +23,19 @@ fn open_described() -> (TempDir, AppState) {
     (dir, state)
 }
 
-/// The index of the column of header `header` in the table.
-fn column(state: &AppState, header: &str) -> usize {
-    table(state)
-        .columns()
-        .iter()
-        .position(|c| c.header() == header)
-        .unwrap_or_else(|| panic!("no column {header}"))
-}
-
 /// The cell of the column `header` of the person `name` in the table.
 fn cell_of(state: &AppState, name: &str, header: &str) -> Cell {
-    table(state).cell(row_of(state, TABLE, name), column(state, header))
+    table(state)
+        .cell(row_of(state, TABLE, name), column_of(state, header))
+        .value
 }
 
 /// The cells of the column `header`, in the order shown.
 fn cells(state: &AppState, header: &str) -> Vec<Cell> {
     let table = table(state);
-    let column = column(state, header);
+    let column = column_of(state, header);
     (0..table.row_count())
-        .map(|row| table.cell(row, column))
+        .map(|row| table.cell(row, column).value)
         .collect()
 }
 
@@ -71,7 +64,7 @@ fn table_cell() {
 #[test]
 fn sort_on_the_stored_value() {
     let (_dir, mut state) = open_described();
-    let column = column(&state, "Enfants");
+    let column = column_of(&state, "Enfants");
     table_intent(&mut state, TableIntent::SortBy { column, add: false });
     let shown = cells(&state, "Enfants");
     // Persons without children come first: `Aucun`, then `1`, `2`… (Moreau has no value, and

@@ -31,6 +31,8 @@ content-add = Ajouter
 content-remove = Retirer
 content-move-up = Monter
 content-move-down = Descendre
+# Under a table of a form without row selected: what is shown there for a row.
+content-select-row = Sélectionnez une ligne pour voir : { $fields }
 chooser-choose = Choisir
 chooser-cancel = Annuler
 chooser-open = Choisir…

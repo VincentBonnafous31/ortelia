@@ -96,6 +96,7 @@ impl Message<'static> {
             Message::ContentRemove,
             Message::ContentMoveUp,
             Message::ContentMoveDown,
+            Message::SelectRow { fields: "Icône" },
             Message::ChooserChoose,
             Message::ChooserCancel,
             Message::ChooserOpen,

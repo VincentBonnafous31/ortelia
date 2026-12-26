@@ -157,7 +157,13 @@ fn form_of_a_table() {
         tables(&state),
         [
             (
-                headers(&["Chemin", "Largeur", "Alignement", "Format"]),
+                headers(&[
+                    "Chemin",
+                    "Largeur",
+                    "Alignement",
+                    "Format",
+                    "Valeur masquée"
+                ]),
                 section.columns.len()
             ),
             (headers(&["Chemin", "Ordre"]), section.sort.len())

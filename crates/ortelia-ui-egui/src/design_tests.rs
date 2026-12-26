@@ -5,7 +5,8 @@ use egui::{Key, Role};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use ortelia_presentation::{
-    AppState, FormCell, FormIntent, FormRef, Intent, LinkFate, MenuNode, TreeIntent, ViewRef,
+    AppState, ContentCell, ContentLine, FormCell, FormIntent, FormRef, Intent, LinkFate, MenuNode,
+    Slot, TableDetail, TreeIntent, ViewRef,
 };
 
 use crate::OrteliaApp;
@@ -537,6 +538,56 @@ pub(crate) fn show_table_form(harness: &mut Harness<'static, OrteliaApp>) {
         // The scrolling is animated.
         harness.run_steps(10);
     }
+}
+
+/// Shows the form of the table of `Personne`, then gives to its second column an icon by
+/// conditions, with a rule: the detail of the column is under the table.
+pub(crate) fn show_column_icon(harness: &mut Harness<'static, OrteliaApp>) {
+    show_table_form(harness);
+    act_on_columns(harness, |form, cell| {
+        form.select_intent(cell, form.table_rows(cell)[1])
+    });
+    act_on_columns(harness, |form, cell| {
+        let Some(TableDetail::Contents(contents)) = form.table_detail(cell) else {
+            panic!("the detail of a column");
+        };
+        let ContentLine::Empty {
+            parent, reference, ..
+        } = contents[0].lines[0]
+        else {
+            panic!("a column without icon");
+        };
+        let mut classes = form.content_classes(reference).iter();
+        let class = classes.find(|(_, text)| text == "Selon des conditions");
+        let class = class.map(|(class, _)| *class);
+        form.class_intent(cell, Slot::Empty { parent, reference }, class)
+    });
+    design_window(harness)
+        .get_by_role_and_label(Role::Button, "+ Règles")
+        .click();
+    harness.run();
+    harness.event(egui::Event::PointerGone);
+    harness.run();
+}
+
+/// Applies the intent that `act` makes for the table of the columns, the first content of the form
+/// shown in the window of design.
+fn act_on_columns(
+    harness: &mut Harness<'static, OrteliaApp>,
+    act: impl Fn(FormRef<'_>, &ContentCell) -> Intent,
+) {
+    let state = &mut harness.state_mut().state;
+    let Some(ViewRef::Form(form)) = state.design().and_then(|d| d.view("proprietes")) else {
+        panic!("the form of the table");
+    };
+    let mut cells = form.form().expect("a form").cells.iter();
+    let columns = cells.find_map(|cell| match cell {
+        FormCell::Content(cell) => Some(cell),
+        _ => None,
+    });
+    let intent = act(form, columns.expect("the columns"));
+    state.dispatch(Intent::Design(Box::new(intent)));
+    harness.run();
 }
 
 /// The dialog of a configuration that would prevent the opening (`configuration-editor`), in the

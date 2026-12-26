@@ -497,7 +497,7 @@ fn reload_from_the_menu_of_the_table() {
     let row = crate::test_support::row_of(&state, "personnes", "Dupont");
     // The first name, in the second column.
     assert_ne!(
-        crate::test_support::table(&state).cell(row, 1),
+        crate::test_support::table(&state).cell(row, 1).value,
         crate::Cell::Text("Anne".to_owned())
     );
     assert!(!state.is_modified());
@@ -507,7 +507,7 @@ fn reload_from_the_menu_of_the_table() {
 /// `data/stations.json`, and `zones`, without file.
 fn network() -> TempDir {
     let model = crate::test_support::example("reseau-meteo/reseau.model.json");
-    let app = r#"{ "formatVersion": "0.35", "id": "test", "name": "Test", "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.36", "id": "test", "name": "Test", "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "sources": [
             { "_type_": "File", "id": "stations", "format": "json", "file": "data/stations.json",

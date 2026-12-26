@@ -13,7 +13,7 @@ use crate::config_paths_tests::{design, follow};
 use crate::design_config_tests::{PERSON, editor, select_under};
 use crate::model_editor_tests::{FORM, link_cell, rename, select, unfold};
 use crate::test_support::{
-    declared, directory_copy, directory_edited, example, form, open_dir, presentation_of, svg,
+    directory_copy, directory_edited, example, form, icon_name, open_dir, presentation_of, svg,
 };
 use crate::tree::tests::{row, tree};
 
@@ -31,11 +31,6 @@ fn content(image: IconImage) -> String {
         panic!("an icon declared: {image:?}")
     };
     String::from_utf8(image.bytes.to_vec()).expect("text")
-}
-
-/// The identifier of the icon declared `image`, in the application `state`.
-fn name(state: &AppState, image: IconImage) -> String {
-    state.icons()[declared(image).0].id.clone()
 }
 
 fn read(dir: &Path, file: &str) -> String {
@@ -91,7 +86,7 @@ fn image_changed_on_the_disk() {
     write(&dir, "icons/personne.svg", "pas du svg");
     state.dispatch(Intent::RefreshImages);
     let shown = icon_of(&state, PERSON_ICON);
-    assert_eq!(name(&state, shown), "icone");
+    assert_eq!(icon_name(&state, shown), "icone");
 }
 
 /// A directory in design mode.
@@ -151,7 +146,8 @@ fn unreadable_icon_stops_the_preview() {
     let cited = |row| {
         (0..problems.columns().len()).any(|column| {
             let cell = problems.cell(row, column);
-            cell.text()
+            cell.value
+                .text()
                 .is_some_and(|text| text.contains("personne.svg"))
         })
     };
@@ -232,12 +228,12 @@ fn photo_of_a_person() {
     assert!(
         icons
             .into_iter()
-            .all(|icon| name(&state, icon) == "personne")
+            .all(|icon| icon_name(&state, icon) == "personne")
     );
 
     let missing = with_photos("photos/absent.svg");
     let mut state = open_dir(&missing);
     state.prepare();
     let icon = crate::tree::tests::tree(&state).icon(2).expect("icon");
-    assert_eq!(name(&state, icon.icon.expect("an image")), "personne");
+    assert_eq!(icon_name(&state, icon.icon.expect("an image")), "personne");
 }
