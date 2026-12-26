@@ -837,9 +837,31 @@ fn design_labels() {
     let builder = snapshot_harness().with_size([1120.0, 640.0]);
     let (_dir, mut harness) = crate::design_tests::in_design(builder);
     crate::design_tests::show_labels(&mut harness);
-    crate::design_tests::select_label(&mut harness, 2);
+    crate::design_tests::select_line(&mut harness, 2);
     harness.run();
     harness.snapshot("design_labels");
+}
+
+/// Scenario "Table des icônes conforme": one node for the icons, and their table, with the image
+/// of each before its identifier and its file; the one selected is not that which has the focus.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn design_icons() {
+    let _lock = lock_app_tests();
+    let builder = snapshot_harness().with_size([1120.0, 640.0]);
+    let ids = [
+        ("building-factory", "#d9822b"),
+        ("satellite", "#b07fd0"),
+        ("warning", "#e0b020"),
+        ("checkmark-circle", "#3a9d5d"),
+    ];
+    let (_dir, mut harness) = crate::design_tests::icons_shown(builder, &ids);
+    crate::design_tests::select_line(&mut harness, 3);
+    harness.run();
+    harness.snapshot("design_icons");
 }
 
 /// Scenario "Boîte de synchronisation conforme" (`ui-snapshots`): the three groups of gaps.

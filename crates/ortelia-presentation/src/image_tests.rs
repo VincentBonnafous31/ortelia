@@ -11,22 +11,15 @@ use tempfile::TempDir;
 use super::*;
 use crate::config_paths_tests::{design, follow};
 use crate::design_config_tests::{PERSON, editor, select_under};
+use crate::icon_editor_tests::{ICONS, image_of};
 use crate::model_editor_tests::{FORM, link_cell, rename, select, unfold};
 use crate::test_support::{
     directory_copy, directory_edited, example, form, icon_name, open_dir, presentation_of, svg,
 };
-use crate::tree::tests::{row, tree};
-
-const PERSON_ICON: &str = "Icône : personne";
-
-/// The icon of the row `label` of the tree.
-fn icon_of(state: &AppState, label: &str) -> IconImage {
-    let icon = tree(state).icon(row(state, label)).expect("icon");
-    icon.icon.expect("an image")
-}
+use crate::tree::tests::tree;
 
 /// The content of the file that the image `image` shows.
-fn content(image: IconImage) -> String {
+pub(crate) fn content(image: IconImage) -> String {
     let IconImage::File(image) = image else {
         panic!("an icon declared: {image:?}")
     };
@@ -47,7 +40,8 @@ fn icon_of_the_configuration() {
     let (dir, mut state) = editor();
     let dir = dir.path().join("annuaire");
     let person = read(&dir, "icons/personne.svg");
-    assert_eq!(content(icon_of(&state, PERSON_ICON)), person);
+    select(&mut state, ICONS);
+    assert_eq!(content(image_of(&state, "personne")), person);
 
     select_under(&mut state, PERSON, "Icône d'objet");
     let entries = form(&state, FORM).link_candidates(link_cell(&state, "Icône par défaut"));
@@ -61,14 +55,9 @@ fn icon_of_the_configuration() {
     let directory = read(&dir, "icons/annuaire.svg");
     let expected = [
         ("Icône : annuaire".to_owned(), directory),
-        (PERSON_ICON.to_owned(), person.clone()),
+        ("Icône : personne".to_owned(), person),
     ];
     assert_eq!(images, expected);
-
-    select(&mut state, PERSON_ICON);
-    let banner = form(&state, FORM).banner().expect("banner");
-    let icon = banner.icon.expect("icon").icon.expect("an image");
-    assert_eq!(content(icon), person);
 }
 
 /// Scenarios « Image modifiée par un autre programme » and « Image devenue illisible »; the file
@@ -77,15 +66,16 @@ fn icon_of_the_configuration() {
 fn image_changed_on_the_disk() {
     let (dir, mut state) = editor();
     let dir = dir.path().join("annuaire");
-    let before = icon_of(&state, PERSON_ICON);
+    select(&mut state, ICONS);
+    let before = image_of(&state, "personne");
     write(&dir, "icons/personne.svg", &svg("red"));
-    assert_eq!(icon_of(&state, PERSON_ICON), before);
+    assert_eq!(image_of(&state, "personne"), before);
     state.dispatch(Intent::RefreshImages);
-    assert_eq!(content(icon_of(&state, PERSON_ICON)), svg("red"));
+    assert_eq!(content(image_of(&state, "personne")), svg("red"));
 
     write(&dir, "icons/personne.svg", "pas du svg");
     state.dispatch(Intent::RefreshImages);
-    let shown = icon_of(&state, PERSON_ICON);
+    let shown = image_of(&state, "personne");
     assert_eq!(icon_name(&state, shown), "icone");
 }
 

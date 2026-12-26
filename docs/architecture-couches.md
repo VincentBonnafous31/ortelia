@@ -1142,7 +1142,7 @@ Format : `app.json` 0.29.
 
 ## 48. Bibliothèque d'icônes
 
-*2026-12-25, changement `bibliotheque-icones` (incrément des icônes, deuxième de trois).*
+*2026-12-25, changement `bibliotheque-icones` (incrément des icônes, deuxième de quatre).*
 
 **Pourquoi.** Le sélecteur d'images ne montre que les fichiers de l'application : donner une icône à une classe demandait encore de la trouver ailleurs, hors d'Ortelia, dans un style et une couleur qui aillent avec les autres.
 
@@ -1161,7 +1161,7 @@ Format : `app.json` 0.29.
 
 ## 49. Icônes des colonnes d'une table
 
-*2026-12-26, changement `icones-table` (incrément des icônes, troisième de trois).*
+*2026-12-26, changement `icones-table` (incrément des icônes, troisième de quatre).*
 
 **Pourquoi.** L'arbre et le bandeau montraient une icône selon des conditions, pas les tables, où l'œil compare pourtant le plus de lignes. Et ces icônes devaient se régler en mode design, dans le formulaire de la table.
 
@@ -1177,3 +1177,19 @@ Format : `app.json` 0.29.
 - **D331.** Une table qui a un détail s'arrête à la moitié de la partie visible du formulaire, trois lignes au moins : le détail se voit changer quand on sélectionne une autre ligne.
 - **D332.** Quand un objet montre plusieurs listes, le bouton d'ajout de chacune porte son libellé (`+ Règles`, `+ Décorations`). Un libellé qui ne s'affiche nulle part n'est pas cherché, donc pas signalé manquant.
 - **D333.** L'application de design décrit les deux genres par des libellés et des descripteurs : aucun code propre aux colonnes.
+
+## 50. Un seul nœud pour les icônes
+
+*2026-12-26, changement `noeud-icones` (incrément des icônes, quatrième de quatre).*
+
+**Pourquoi.** Chaque icône déclarée avait son nœud dans l'arbre de la fenêtre de design : une bibliothèque de quelques dizaines d'icônes noyait le reste de l'application, et rien ne les montrait ensemble. Les libellés avaient déjà quitté l'arbre pour une table.
+
+**Décisions**
+
+- **D334.** `icons` devient un objet obligatoire, `{ "items": [ … ] }`, comme `labels` : une application sans icône écrit `"icons": {}`. Format 0.37. Le nœud existe donc toujours, et la boîte d'images trouve toujours la liste où déclarer une icône. Un nœud de regroupement calculé par l'arbre est écarté : sans objet, ni la sélection, ni le formulaire, ni les problèmes ne sauraient le désigner.
+- **D335.** La liste est sans ordre (`ordered: false`) : ni « Monter » ni « Descendre », les en-têtes trient.
+- **D336.** L'icône d'une ligne est une option du widget `ContentTable` (`objectIcon`, faux par défaut), et non un effet de la présentation de la classe : les tables des colonnes, des langues et des libellés ne changent pas.
+- **D337.** `FormRef::row_icons` calcule l'icône d'une ligne dans son Store, document ou brouillon : l'image suit le fichier avant Appliquer. Une même valeur (`RowIcons`) sert à tout un dessin : une condition `Unique` n'y compte les voisins qu'une fois. Un objet d'un brouillon n'est dans aucune source ; ses chemins partent du dossier de la source qui tient la liste (`Images::from`, `AppContext::folder_in`). Une icône qui dépend d'un objet désigné reste celle du document jusqu'à Appliquer, un brouillon ne gardant que le nom de ses cibles ; un chemin en cours de frappe n'est lu sur le disque qu'au départ du champ.
+- **D338.** Une colonne à part, la première, de largeur fixe : ni en-tête, ni tri, ni redimensionnement, ni arrêt de Tab ; un clic y sélectionne la ligne, et une ligne sans icône y laisse la place vide.
+- **D339.** Quand la boîte d'images donne un fichier à un objet sans identifiant, elle lui donne aussi celui d'une icône déclarée par son choix (D305), dans la même intention (`FormIntent::Chosen`). Les noms pris suivent la règle du document (`Store::is_name_taken`), appliquée aussi aux autres lignes de la copie de travail (`Draft::is_name_taken`), sauf le sien ; un identifiant déjà saisi ne change jamais.
+- **D340.** L'application de design : présentation d'`Icons` d'un seul `ContentTable` (filtre, icône des objets), action `nouvelles-icones` à la place de `nouvelle-icone`. La présentation d'`Icon` reste, pour les listes et les boîtes.

@@ -221,6 +221,9 @@ pub struct ContentTableDef {
     /// `true`: a text above the table filters its rows.
     #[serde(default)]
     pub filter: bool,
+    /// `true`: each row begins with the icon of its object, as in a tree.
+    #[serde(default, rename = "objectIcon")]
+    pub object_icon: bool,
     /// The entries shown after the buttons of the table, as those of the toolbar of a table of
     /// the window: actions of the window only, for the rows are not the selection of a view.
     #[serde(default)]
@@ -445,6 +448,8 @@ pub enum CheckedContentWidget {
     Table {
         /// `true`: a text filters its rows.
         filter: bool,
+        /// `true`: each row begins with the icon of its object.
+        object_icon: bool,
         /// The entries shown after its buttons: actions of the window, by index.
         toolbar: Vec<CheckedMenuEntry>,
     },
@@ -920,10 +925,12 @@ impl FormChecker<'_, '_> {
             }
             Some(FieldWidget::ContentTable(table)) => {
                 if !classes.is_empty() {
-                    let filter = table.filter;
-                    // The toolbar comes later, once the actions are checked.
-                    let toolbar = Vec::new();
-                    return Some(CheckedContentWidget::Table { filter, toolbar });
+                    return Some(CheckedContentWidget::Table {
+                        filter: table.filter,
+                        object_icon: table.object_icon,
+                        // Later, once the actions are checked.
+                        toolbar: Vec::new(),
+                    });
                 }
                 ContentRefusal::NoClass
             }

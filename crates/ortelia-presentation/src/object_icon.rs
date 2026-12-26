@@ -13,7 +13,7 @@ use ortelia_config::{
     CheckedApp, CheckedColumnIcon, CheckedCondition, CheckedIconSection, Corner, IconId, SetId,
 };
 use ortelia_model::condition::{Evaluator, holds, reach};
-use ortelia_model::metamodel::{ClassId, Model};
+use ortelia_model::metamodel::{ClassId, Model, RefId};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::Edits;
 use ortelia_model::value::Value;
@@ -62,9 +62,10 @@ impl ObjectIcons {
         ObjectIcons { sections }
     }
 
-    /// The icon of `obj`, computed now from its current values in the document (not those of the
-    /// working copy of a form); `None` without an icon nor a decoration, so that the interface
-    /// keeps no room for it. An attribute `image` comes first, if `images` has its file.
+    /// The icon of `obj`, computed now from its values in `store` (not those of the working copy
+    /// of a form, unless they are in `store`); `None` without an icon nor a decoration, so that
+    /// the interface keeps no room for it. An attribute `image` comes first, if `images` has its
+    /// file.
     pub(crate) fn icon(
         &self,
         store: &Store,
@@ -73,6 +74,30 @@ impl ObjectIcons {
     ) -> Option<ObjectIcon> {
         let section = self.section(store, obj)?;
         section_icon(section, store, obj, images)
+    }
+
+    /// The same, for one of many objects of `store`, whose conditions `evaluator` reads.
+    pub(crate) fn icon_among(
+        &self,
+        store: &Store,
+        evaluator: &mut Evaluator<'_>,
+        obj: ObjectId,
+        images: Option<Images<'_>>,
+    ) -> Option<ObjectIcon> {
+        let section = self.section(store, obj)?;
+        let chosen = Chosen::of(section, |c| evaluator.holds(c, obj, &Edits::default()));
+        chosen.icon(section, store, obj, images)
+    }
+
+    /// `true` if the icon of `obj` depends on an object that it designates by a non-containment
+    /// reference.
+    pub(crate) fn follows_links(&self, store: &Store, obj: ObjectId) -> bool {
+        let model = store.model();
+        let links = |via: &[RefId]| via.iter().any(|&r| !model.reference(r).is_containment());
+        self.section(store, obj).is_some_and(|section| {
+            section.image.as_ref().is_some_and(|(via, _)| links(via))
+                || conditions(section).any(|condition| condition.follows_links(model))
+        })
     }
 
     /// The section that gives the icon of `obj`.

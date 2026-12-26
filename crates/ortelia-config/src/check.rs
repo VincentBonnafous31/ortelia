@@ -47,7 +47,7 @@ pub struct CheckedApp {
     /// The languages, the current one first.
     pub languages: Vec<String>,
     pub labels: Labels,
-    /// The icons, in the order of `icons`; an [`IconId`](crate::IconId) is an index here.
+    /// The icons, in the order of `icons.items`; an [`IconId`](crate::IconId) is an index here.
     pub icons: Vec<IconDef>,
     /// The class of the root object; `None` without model, or for a model without root: the
     /// application has no data, no source, and no view that shows data.
@@ -785,7 +785,7 @@ impl AppFile {
         });
 
         let (sources, model_imports) = check_sources(&self.sources, model, root, errors);
-        let mut icons = IconTable::new(&self.icons, errors);
+        let mut icons = IconTable::new(&self.icons.items, errors);
         // The names and the parents first, then the presentations of each set (design D132).
         let set_names = SetNames::check(&self.presentation_sets, errors);
         // Before the presentations, whose descriptions cite them.

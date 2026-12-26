@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.36",
+  "formatVersion": "0.37",
   "id": "annuaire",
   "name": "Annuaire des personnes",
   "labels": {
@@ -71,10 +71,12 @@
     ]
   },
 
-  "icons": [
-    { "id": "annuaire", "file": "icons/annuaire.svg" },
-    { "id": "personne", "file": "icons/personne.svg" }
-  ],
+  "icons": {
+    "items": [
+      { "id": "annuaire", "file": "icons/annuaire.svg" },
+      { "id": "personne", "file": "icons/personne.svg" }
+    ]
+  },
 
   "model": {
     "file": "annuaire.model.json",

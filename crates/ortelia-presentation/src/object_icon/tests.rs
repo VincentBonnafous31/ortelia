@@ -83,7 +83,7 @@ fn class_not_shown() {
 fn editor_app(model: &Model, ids: &[&str], class: &str, section: Json) -> CheckedApp {
     let mut app: Json =
         serde_json::from_str(&ortelia_service::test_apps::design_text("app.json")).expect("JSON");
-    app["icons"] = ids
+    app["icons"]["items"] = ids
         .iter()
         .map(|id| json!({ "id": id, "file": format!("icons/{id}.svg") }))
         .collect();

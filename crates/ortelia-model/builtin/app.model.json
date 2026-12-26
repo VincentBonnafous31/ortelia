@@ -11,13 +11,13 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.36" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.37" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
               "references": [
                 { "name": "labels", "type": "Labels", "lowerBound": 1 },
-                { "name": "icons", "type": "Icon", "upperBound": -1 },
+                { "name": "icons", "type": "Icons", "lowerBound": 1 },
                 { "name": "model", "type": "ModelSection" },
                 { "name": "sources", "type": "Source", "upperBound": -1 },
                 { "name": "channels", "type": "Channel", "upperBound": -1 },
@@ -71,6 +71,12 @@
               ],
               "references": [
                 { "name": "lang", "type": "Language", "lowerBound": 1, "containment": false }
+              ]
+            },
+            {
+              "name": "Icons",
+              "references": [
+                { "name": "items", "type": "Icon", "upperBound": -1, "ordered": false }
               ]
             },
             {
@@ -405,7 +411,8 @@
               "name": "ContentTable",
               "superClass": "FieldWidget",
               "attributes": [
-                { "name": "filter", "type": "Boolean", "defaultValue": "false" }
+                { "name": "filter", "type": "Boolean", "defaultValue": "false" },
+                { "name": "objectIcon", "type": "Boolean", "defaultValue": "false" }
               ],
               "references": [
                 { "name": "toolbar", "type": "MenuEntry", "upperBound": -1 }

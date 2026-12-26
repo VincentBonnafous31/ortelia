@@ -206,15 +206,16 @@ fn creations_in_the_configuration() {
     let entries = menu(&state, APPLICATION);
     let has = |entries: &[String], label: &str| entries.iter().any(|l| l.trim() == label);
     for entry in [
-        "Nouvelle icône",
         "Nouvelle présentation",
         "Créer un objet",
         "Supprimer des objets",
     ] {
         assert!(has(&entries, entry), "{entry}: {entries:#?}");
     }
-    // The labels are there, and what they hold is added in their form.
+    // The labels and the icons are there, and what they hold is added in their form.
     for entry in [
+        "Nouvelle icône",
+        "Icônes de l'application",
         "Supprimer",
         "Nouvelle classe",
         "Nouvelle fenêtre",

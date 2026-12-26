@@ -24,11 +24,12 @@
       ]
     },
     "icons": {
-      "description": "The icons of the application, as SVG files: the presentations cite them by their\nidentifier.",
-      "type": "array",
-      "items": {
-        "$ref": "#/definitions/IconDef"
-      }
+      "description": "The icons of the application.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/IconsDef"
+        }
+      ]
     },
     "model": {
       "description": "The model; without it, the application has no data.",
@@ -104,6 +105,7 @@
     "id",
     "name",
     "labels",
+    "icons",
     "window"
   ],
   "definitions": {
@@ -227,6 +229,20 @@
         "lang",
         "text"
       ]
+    },
+    "IconsDef": {
+      "description": "The icons of the application.",
+      "type": "object",
+      "properties": {
+        "items": {
+          "description": "The icons, as SVG files: the presentations cite them by their identifier. Their order has\nno meaning.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/IconDef"
+          }
+        }
+      },
+      "additionalProperties": false
     },
     "IconDef": {
       "description": "An icon of the application.",
@@ -1908,6 +1924,11 @@
             },
             "filter": {
               "description": "`true`: a text above the table filters its rows.",
+              "type": "boolean",
+              "default": false
+            },
+            "objectIcon": {
+              "description": "`true`: each row begins with the icon of its object, as in a tree.",
               "type": "boolean",
               "default": false
             },

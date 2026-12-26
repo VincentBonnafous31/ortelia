@@ -20,7 +20,12 @@ fn library() -> (Folder, AppState) {
 }
 
 fn open_library(state: &mut AppState, label: &str) {
-    open(state, At::Shown, label);
+    open_library_at(state, At::Shown, label);
+}
+
+/// Opens the dialog of the field `label` at `at`, on the tab of the library.
+pub(crate) fn open_library_at(state: &mut AppState, at: At<'_>, label: &str) {
+    open(state, at, label);
     act(state, Act::ShowTab(ImageTab::Library));
 }
 
@@ -330,8 +335,8 @@ fn settings_kept() {
     act(&mut state, Act::Library(LibraryIntent::Theme(3)));
     filter(&mut state, "usine");
     act(&mut state, Act::Cancel);
-    select(design(&mut state), PERSON_ICON);
-    open_library(&mut state, FILE);
+    select(design(&mut state), ICONS);
+    open_library_at(&mut state, PERSON_ICON, FILE);
     assert_eq!(style(&state), (Some("orange"), "Disque"));
     assert_eq!(settings(&state).theme(), 3);
     assert_eq!(dialog_of(&state).filter(), "");
@@ -395,10 +400,13 @@ fn name_of_an_icon_taken() {
 #[test]
 fn icon_chosen_for_a_text() {
     let (_dir, mut state) = section(&[]);
-    select(design(&mut state), PERSON_ICON);
-    open_library(&mut state, FILE);
+    select(design(&mut state), ICONS);
+    open_library_at(&mut state, PERSON_ICON, FILE);
     choose(&mut state, "usine");
-    assert_eq!(text(design(&mut state), At::Shown, FILE), "icons/usine.svg");
+    assert_eq!(
+        text(design(&mut state), PERSON_ICON, FILE),
+        "icons/usine.svg"
+    );
     assert_eq!(icons(&mut state).len(), 2);
 
     let (dir, mut state) = section_with(|dir| {

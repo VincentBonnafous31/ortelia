@@ -71,7 +71,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.36", "id": "test", "name": "Test", "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.37", "id": "test", "name": "Test", "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "model": {{ "file": "m.model.json", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -101,9 +101,10 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.36",
+  "formatVersion": "0.37",
   "id": "a",
   "name": "A",
+  "icons": {},
   "model": { "file": "m.model.json", "root": "Racine" },
   "sources": [
     { "_type_": "File", "id": "s", "format": "json", "file": "s.json", "target": "/" }
@@ -122,6 +123,7 @@ fn application_of_the_directory() {
     assert_eq!(app.id, "annuaire");
     let icons: Vec<(&str, &str)> = app
         .icons
+        .items
         .iter()
         .map(|i| (i.id.as_str(), i.file.as_str()))
         .collect();
@@ -361,7 +363,7 @@ fn no_language() {
 #[test]
 fn language_as_a_text() {
     let error = json_error(&with_languages(r#"["fr", "en"]"#));
-    assert!(error.to_string().contains("line 9"), "{error}");
+    assert!(error.to_string().contains("line 10"), "{error}");
 }
 
 /// Scenario "Langue en double".
@@ -1283,7 +1285,7 @@ fn unknown_key() {
     let text = VALID.replace(r#""sources""#, r#""sourcse""#);
     let message = parse_error(&text);
     assert!(message.contains("sourcse"), "{message}");
-    assert!(message.starts_with("line 6, column "), "{message}");
+    assert!(message.starts_with("line 7, column "), "{message}");
     let JsonErrorKind::UnknownKey { key, expected } = json_error(&text).kind else {
         panic!("{message}")
     };
@@ -1335,7 +1337,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.36", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.37", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1394,22 +1396,29 @@ fn read_only_must_be_a_boolean() {
     // read whole before its `_type_` chooses the variant.
     let message = AppFile::parse(&text).expect_err("readOnly").to_string();
     assert!(message.contains("expected a boolean"), "{message}");
-    assert!(message.starts_with("line 8, column "), "{message}");
+    assert!(message.starts_with("line 9, column "), "{message}");
+}
+
+/// Scenario "Icônes non déclarées": the object is there even without icon.
+#[test]
+fn icons_not_declared() {
+    let message = parse_error(&VALID.replace("  \"icons\": {},\n", ""));
+    assert!(message.contains("icons"), "{message}");
 }
 
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.36\"", "\"0.35\"")).expect_err("0.35");
+    let error = AppFile::parse(&VALID.replace("\"0.37\"", "\"0.36\"")).expect_err("0.36");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.35".into()
+            found: "0.36".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.35`") && message.contains("`0.36`"),
+        message.contains("`0.36`") && message.contains("`0.37`"),
         "{message}"
     );
 }
@@ -1418,7 +1427,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.36\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.37\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,
@@ -3258,9 +3267,32 @@ fn table_field(path: &str) -> String {
 fn content_in_a_table() {
     let grid = directory_form(&table_field("personnes")).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(
-        matches!(grid.elements.as_slice(), [CheckedElement::Content(content)] if content.widget == (CheckedContentWidget::Table { filter: false, toolbar: Vec::new() })),
+        matches!(grid.elements.as_slice(), [CheckedElement::Content(content)] if content.widget == (CheckedContentWidget::Table { filter: false, object_icon: false, toolbar: Vec::new() })),
         "{:?}",
         grid.elements
+    );
+}
+
+/// Scenario "Table des icônes de l'application de design" (its table of icons is checked with the
+/// whole file): the icon of the objects, asked for by a boolean.
+#[test]
+fn icons_of_the_rows_of_a_table() {
+    let field = table_field("personnes").replace("\" }", "\", \"objectIcon\": true }");
+    let grid = directory_form(&field).unwrap_or_else(|e| panic!("{e:?}"));
+    let [CheckedElement::Content(content)] = grid.elements.as_slice() else {
+        panic!("{:?}", grid.elements)
+    };
+    assert!(
+        matches!(
+            content.widget,
+            CheckedContentWidget::Table {
+                object_icon: true,
+                filter: false,
+                ..
+            }
+        ),
+        "{:?}",
+        content.widget
     );
 }
 

@@ -107,12 +107,14 @@ pub struct ContentCell {
 }
 
 /// What a table has above its rows.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct TableHead {
     /// Its label: it has no cell of its own, the table being as wide as the form.
     label: String,
     /// `true` for a table with a filter.
     pub(super) filter: bool,
+    /// `true` for a table whose rows begin with the icon of their object.
+    pub(super) object_icon: bool,
     /// The entries after its buttons, as declared.
     pub(super) toolbar: Vec<CheckedMenuEntry>,
 }
@@ -120,14 +122,9 @@ pub(super) struct TableHead {
 impl ContentCell {
     /// The table of `reference` alone, for the form of a creation dialog.
     pub(super) fn table(reference: RefId) -> ContentCell {
-        let head = TableHead {
-            label: String::new(),
-            filter: false,
-            toolbar: Vec::new(),
-        };
         ContentCell {
             reference,
-            table: Some(head),
+            table: Some(TableHead::default()),
         }
     }
 
@@ -145,6 +142,12 @@ impl ContentCell {
     /// `true` for a content shown in a table, `false` for one shown in rows.
     pub fn is_table(&self) -> bool {
         self.table.is_some()
+    }
+
+    /// `true` for a table whose rows begin with the icon of their object: it has a column for
+    /// them, before the others (see [`FormRef::row_icons`]).
+    pub fn has_row_icons(&self) -> bool {
+        self.table.as_ref().is_some_and(|table| table.object_icon)
     }
 }
 
@@ -576,7 +579,12 @@ impl Builder<'_, '_> {
                 table,
             })
         };
-        if let CheckedContentWidget::Table { filter, toolbar } = &content.widget {
+        if let CheckedContentWidget::Table {
+            filter,
+            object_icon,
+            toolbar,
+        } = &content.widget
+        {
             let whole_row = CellSpec {
                 span: columns,
                 new_row: true,
@@ -584,6 +592,7 @@ impl Builder<'_, '_> {
             let head = TableHead {
                 label,
                 filter: *filter,
+                object_icon: *object_icon,
                 toolbar: toolbar.clone(),
             };
             return vec![(cell(Some(head)), whole_row)];

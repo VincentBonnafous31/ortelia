@@ -15,26 +15,18 @@ use ortelia_presentation::{AppState, ImageChooserIntent, Intent};
 use serde_json::{Value as Json, json};
 use tempfile::TempDir;
 
-use crate::design_tests::{design_window, select_in_design};
+use crate::design_tests::{column_texts, design_window, show_icons};
 use crate::file_dialog::{FileChooser, ScriptedChooser};
 use crate::file_opener::{FileOpener, ScriptedOpener};
 use crate::tests::{
-    Recorder, WINDOW, directory_copy, lock_app_tests, recorder_of, scroll, show, take_intents,
+    Recorder, WINDOW, directory_copy, edited, lock_app_tests, recorder_of, scroll, show,
+    take_intents,
 };
 use crate::{OrteliaApp, default_chooser, default_opener};
 
 const OPEN: &str = "Choisir…";
 const IMPORT: &str = "Importer un fichier…";
 const EDIT: &str = "Modifier…";
-
-/// Changes the JSON file `name` of `dir`.
-fn edited(dir: &TempDir, name: &str, edit: impl FnOnce(&mut Json)) {
-    let path = dir.path().join(name);
-    let text = std::fs::read_to_string(&path).expect("read");
-    let mut json = serde_json::from_str(&text).expect("JSON");
-    edit(&mut json);
-    std::fs::write(&path, json.to_string()).expect("written");
-}
 
 fn named<'j>(list: &'j mut Json, key: &str, name: &str) -> &'j mut Json {
     let mut items = list.as_array_mut().expect("a list").iter_mut();
@@ -421,18 +413,20 @@ fn file_of_an_icon() {
     let _lock = lock_app_tests();
     let (_dir, mut harness) = icon_dialog(&ScriptedChooser::default(), None);
     button(&mut harness, "Annuler");
-    select_in_design(&mut harness.state_mut().state, "Icône : annuaire");
-    harness.run();
+    show_icons(&mut harness);
+    // Of the first icon, `annuaire`.
+    let file = |harness: &Harness<'static, OrteliaApp>| {
+        column_texts(harness, "Icônes", "Fichier").swap_remove(0)
+    };
+    assert_eq!(file(&harness), "icons/annuaire.svg");
     let form = design_window(&harness).get_by_role(Role::Form);
-    form.get_by_label(OPEN).click();
+    let first =
+        (form.query_all_by_label(OPEN)).min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
+    first.expect("a button").click();
     harness.run();
     dialog(&harness).get_by_label("Fichier");
     cell(&harness, "personne").click();
     harness.run();
     button(&mut harness, "Choisir");
-    let form = design_window(&harness).get_by_role(Role::Form);
-    let file = form
-        .get_by_role_and_label(Role::TextInput, "Fichier")
-        .value();
-    assert_eq!(file.as_deref(), Some("icons/personne.svg"));
+    assert_eq!(file(&harness), "icons/personne.svg");
 }

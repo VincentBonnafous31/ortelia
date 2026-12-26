@@ -37,7 +37,7 @@ fn model() -> Arc<Model> {
 /// An application of root `Package`, with a source of the classes, a table of the classes, and
 /// the labels of the template `libelle-attribut`.
 fn app() -> Value {
-    json!({ "formatVersion": "0.36", "id": "m", "name": "M",
+    json!({ "formatVersion": "0.37", "id": "m", "name": "M", "icons": {},
         "labels": { "languages": [{ "code": "fr" }], "items": [
             { "_type_": "TextLabel", "key": "libelle-attribut", "texts": [
                 { "lang": "fr", "text": "Attribut {name} : {type}" } ] } ] },
@@ -97,7 +97,7 @@ fn reference_shown_by_a_presentation() {
     *presentation(&mut app, "Attribute") = json!({ "class": "Attribute",
         "label": { "text": "libelle-attribut" },
         "form": { "elements": [ { "_type_": "Field", "path": "uses" } ] } });
-    app["icons"] = json!([ { "id": "classe", "file": "classe.svg" } ]);
+    app["icons"]["items"] = json!([ { "id": "classe", "file": "classe.svg" } ]);
     let checked = check(&app).unwrap_or_else(|e| panic!("{e:?}"));
 
     let model = model();
@@ -345,7 +345,7 @@ fn creation_in_a_non_containment_reference() {
 #[test]
 fn comparison_of_a_reference() {
     let mut app = app();
-    app["icons"] = json!([ { "id": "classe", "file": "classe.svg" } ]);
+    app["icons"]["items"] = json!([ { "id": "classe", "file": "classe.svg" } ]);
     presentation(&mut app, "Class")["icon"] = json!({ "rules": [
         { "when": { "_type_": "Compare", "path": "superClass", "op": "EQ", "value": "Feature" },
           "icon": "classe" } ] });

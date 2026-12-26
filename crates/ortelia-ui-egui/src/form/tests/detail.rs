@@ -22,6 +22,11 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "c
 
 /// `count` items of one part each, in a table; the root is shown.
 fn items(count: usize) -> Harness<'static, Recorder> {
+    items_with(count, |_| {})
+}
+
+/// The same, the application changed by `edit` before; the file `x.svg` is an image.
+pub(super) fn items_with(count: usize, edit: impl FnOnce(&mut Json)) -> Harness<'static, Recorder> {
     let elements = [
         "Root",
         "Item.name",
@@ -36,7 +41,7 @@ fn items(count: usize) -> Harness<'static, Recorder> {
         json!({ "_type_": "ElementLabel", "element": element,
             "texts": [ { "lang": "fr", "text": text } ] })
     });
-    let app = json!({ "formatVersion": "0.36", "id": "t", "name": "T",
+    let mut app = json!({ "formatVersion": "0.37", "id": "t", "name": "T", "icons": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
@@ -51,6 +56,7 @@ fn items(count: usize) -> Harness<'static, Recorder> {
                     "send": "sel" } },
                 { "_type_": "View", "id": "proprietes",
                   "widget": { "_type_": "Form", "receive": ["sel"] } } ] } } });
+    edit(&mut app);
     let item = |i: usize| json!({ "name": format!("I{i:03}"), "parts": [ { "code": format!("P{i:03}") } ] });
     let data = json!({ "items": (0..count).map(item).collect::<Json>() });
     let dir = tempfile::tempdir().expect("temporary folder");
@@ -58,6 +64,7 @@ fn items(count: usize) -> Harness<'static, Recorder> {
         ("app.json", app.to_string()),
         ("t.model.json", MODEL.to_owned()),
         ("s.json", data.to_string()),
+        ("x.svg", ortelia_service::test_apps::svg("red")),
     ] {
         std::fs::write(dir.path().join(name), content).expect("write");
     }

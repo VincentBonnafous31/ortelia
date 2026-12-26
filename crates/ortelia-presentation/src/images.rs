@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use ortelia_model::document::Target;
 use ortelia_model::store::ObjectId;
 use ortelia_service::app::AppContext;
 use ortelia_service::images::{ImageError, ImageStamp, image_stamp, read_image};
@@ -49,6 +50,15 @@ impl ImageFile {
         }
     }
 
+    fn image(&self) -> Result<FileImage, ImageError> {
+        let bytes = self.content.clone()?;
+        Ok(FileImage {
+            number: self.number,
+            version: self.version,
+            bytes,
+        })
+    }
+
     /// Reads the file again. `true` if its image, or the reason why it has none, is another.
     fn read_again(&mut self, path: &Path) -> bool {
         self.stamp = image_stamp(path);
@@ -79,14 +89,12 @@ impl ImageFiles {
 
     /// The image of the file `path`, read now if it never was.
     pub(crate) fn get(&self, path: &Path) -> Result<FileImage, ImageError> {
-        self.with_file(path, |file| {
-            let bytes = file.content.clone()?;
-            Ok(FileImage {
-                number: file.number,
-                version: file.version,
-                bytes,
-            })
-        })
+        self.with_file(path, ImageFile::image)
+    }
+
+    /// The image of the file `path`, if it was already read: never reads it.
+    fn known(&self, path: &Path) -> Option<FileImage> {
+        self.files.borrow().get(path)?.image().ok()
     }
 
     /// `true` if there was a file `path` when it was read, even one without image.
@@ -134,17 +142,54 @@ impl ImageFiles {
 pub(crate) struct Images<'a> {
     pub files: &'a ImageFiles,
     pub context: &'a AppContext,
+    /// The folder of every path, for objects that are not in the document; `None`: that of the
+    /// source of each object.
+    folder: Option<&'a Path>,
+    /// `false`: no file is read, only the images already read are given.
+    reads: bool,
 }
 
-impl Images<'_> {
+impl<'a> Images<'a> {
+    pub(crate) fn new(files: &'a ImageFiles, context: &'a AppContext) -> Images<'a> {
+        Images {
+            files,
+            context,
+            folder: None,
+            reads: true,
+        }
+    }
+
+    /// The same images, without reading any other file: for a path being typed, whose every
+    /// beginning would be looked for on the disk, and kept.
+    pub(crate) fn already_read(self) -> Images<'a> {
+        Images {
+            reads: false,
+            ..self
+        }
+    }
+
+    /// The same images, for the objects of a copy of the branch `target`: their paths start
+    /// from the folder of its source. `None` without such a folder.
+    pub(crate) fn from(self, target: Target) -> Option<Images<'a>> {
+        let folder = self.context.folder_in(target)?;
+        Some(Images {
+            folder: Some(folder),
+            ..self
+        })
+    }
+
     /// The image of the file `file`, as `obj` designates it: from the folder of the file of its
     /// source. `None` without such a folder, or if the file has no image.
     pub(crate) fn of(self, obj: ObjectId, file: &str) -> Option<FileImage> {
         if file.is_empty() {
             return None;
         }
-        let folder = self.context.folder_of(obj)?;
-        self.files.get(&folder.join(file)).ok()
+        let folder = (self.folder).or_else(|| self.context.folder_of(obj))?;
+        let path = folder.join(file);
+        match self.reads {
+            true => self.files.get(&path).ok(),
+            false => self.files.known(&path),
+        }
     }
 }
 

@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.36",
+  "formatVersion": "0.37",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -581,6 +581,12 @@
       { "_type_": "ElementLabel", "element": "LabelText.lang", "texts": [
           { "lang": "fr", "text": "Langue" },
           { "lang": "en", "text": "Language" } ] },
+      { "_type_": "ElementLabel", "element": "Icons", "texts": [
+          { "lang": "fr", "text": "Icônes" },
+          { "lang": "en", "text": "Icons" } ] },
+      { "_type_": "ElementLabel", "element": "Icons.items", "texts": [
+          { "lang": "fr", "text": "Icônes" },
+          { "lang": "en", "text": "Icons" } ] },
       { "_type_": "ElementLabel", "element": "Icon", "texts": [
           { "lang": "fr", "text": "Icône" },
           { "lang": "en", "text": "Icon" } ] },
@@ -953,6 +959,9 @@
       { "_type_": "ElementLabel", "element": "ContentTable.filter", "texts": [
           { "lang": "fr", "text": "Filtre" },
           { "lang": "en", "text": "Filter" } ] },
+      { "_type_": "ElementLabel", "element": "ContentTable.objectIcon", "texts": [
+          { "lang": "fr", "text": "Icône de l'objet" },
+          { "lang": "en", "text": "Icon of the object" } ] },
       { "_type_": "ElementLabel", "element": "ContentTable.toolbar", "texts": [
           { "lang": "fr", "text": "Bandeau" },
           { "lang": "en", "text": "Toolbar" } ] },
@@ -1316,9 +1325,6 @@
       { "_type_": "TextLabel", "key": "menu-nouvelle-action", "texts": [
           { "lang": "fr", "text": "Nouvelle action" },
           { "lang": "en", "text": "New action" } ] },
-      { "_type_": "TextLabel", "key": "action-nouvelle-icone", "texts": [
-          { "lang": "fr", "text": "Nouvelle icône" },
-          { "lang": "en", "text": "New icon" } ] },
       { "_type_": "TextLabel", "key": "action-nouvelle-source-fichier", "texts": [
           { "lang": "fr", "text": "Fichier" },
           { "lang": "en", "text": "File" } ] },
@@ -1388,6 +1394,9 @@
       { "_type_": "TextLabel", "key": "action-nouveaux-libelles", "texts": [
           { "lang": "fr", "text": "Libellés de l'application" },
           { "lang": "en", "text": "Labels of the application" } ] },
+      { "_type_": "TextLabel", "key": "action-nouvelles-icones", "texts": [
+          { "lang": "fr", "text": "Icônes de l'application" },
+          { "lang": "en", "text": "Icons of the application" } ] },
       { "_type_": "TextLabel", "key": "action-nouvelle-section-libelle", "texts": [
           { "lang": "fr", "text": "Nouveau libellé d'objet" },
           { "lang": "en", "text": "New object label" } ] },
@@ -1424,47 +1433,49 @@
     ]
   },
 
-  "icons": [
-    { "id": "espace",           "file": "icons/espace.svg" },
-    { "id": "modele",           "file": "icons/modele.svg" },
-    { "id": "import",           "file": "icons/import.svg" },
-    { "id": "package",          "file": "icons/package.svg" },
-    { "id": "classe",           "file": "icons/classe.svg" },
-    { "id": "classe-abstraite", "file": "icons/classe-abstraite.svg" },
-    { "id": "enumere",          "file": "icons/enumere.svg" },
-    { "id": "type-de-donnee",   "file": "icons/type-de-donnee.svg" },
-    { "id": "attribut",         "file": "icons/attribut.svg" },
-    { "id": "reference",        "file": "icons/reference.svg" },
-    { "id": "contrainte",       "file": "icons/contrainte.svg" },
-    { "id": "litteral",         "file": "icons/litteral.svg" },
-    { "id": "condition",        "file": "icons/condition.svg" },
-    { "id": "types-de-base",    "file": "icons/types-de-base.svg" },
-    { "id": "type-de-base",     "file": "icons/type-de-base.svg" },
-    { "id": "un",               "file": "icons/un.svg" },
-    { "id": "multiple",         "file": "icons/multiple.svg" },
-    { "id": "un-ou-plus",       "file": "icons/un-ou-plus.svg" },
-    { "id": "intervalle",       "file": "icons/intervalle.svg" },
-    { "id": "application", "file": "icons/application.svg" },
-    { "id": "langue", "file": "icons/langue.svg" },
-    { "id": "icone", "file": "icons/icone.svg" },
-    { "id": "source", "file": "icons/source.svg" },
-    { "id": "canal", "file": "icons/canal.svg" },
-    { "id": "action", "file": "icons/action.svg" },
-    { "id": "presentation", "file": "icons/presentation.svg" },
-    { "id": "jeu", "file": "icons/jeu.svg" },
-    { "id": "table", "file": "icons/table.svg" },
-    { "id": "formulaire", "file": "icons/formulaire.svg" },
-    { "id": "arbre", "file": "icons/arbre.svg" },
-    { "id": "selecteur", "file": "icons/selecteur.svg" },
-    { "id": "createur", "file": "icons/createur.svg" },
-    { "id": "fenetre", "file": "icons/fenetre.svg" },
-    { "id": "vue", "file": "icons/vue.svg" },
-    { "id": "split", "file": "icons/split.svg" },
-    { "id": "libelle", "file": "icons/libelle.svg" },
-    { "id": "champ", "file": "icons/champ.svg" },
-    { "id": "groupe", "file": "icons/groupe.svg" },
-    { "id": "separateur", "file": "icons/separateur.svg" }
-  ],
+  "icons": {
+    "items": [
+      { "id": "espace",           "file": "icons/espace.svg" },
+      { "id": "modele",           "file": "icons/modele.svg" },
+      { "id": "import",           "file": "icons/import.svg" },
+      { "id": "package",          "file": "icons/package.svg" },
+      { "id": "classe",           "file": "icons/classe.svg" },
+      { "id": "classe-abstraite", "file": "icons/classe-abstraite.svg" },
+      { "id": "enumere",          "file": "icons/enumere.svg" },
+      { "id": "type-de-donnee",   "file": "icons/type-de-donnee.svg" },
+      { "id": "attribut",         "file": "icons/attribut.svg" },
+      { "id": "reference",        "file": "icons/reference.svg" },
+      { "id": "contrainte",       "file": "icons/contrainte.svg" },
+      { "id": "litteral",         "file": "icons/litteral.svg" },
+      { "id": "condition",        "file": "icons/condition.svg" },
+      { "id": "types-de-base",    "file": "icons/types-de-base.svg" },
+      { "id": "type-de-base",     "file": "icons/type-de-base.svg" },
+      { "id": "un",               "file": "icons/un.svg" },
+      { "id": "multiple",         "file": "icons/multiple.svg" },
+      { "id": "un-ou-plus",       "file": "icons/un-ou-plus.svg" },
+      { "id": "intervalle",       "file": "icons/intervalle.svg" },
+      { "id": "application", "file": "icons/application.svg" },
+      { "id": "langue", "file": "icons/langue.svg" },
+      { "id": "icone", "file": "icons/icone.svg" },
+      { "id": "source", "file": "icons/source.svg" },
+      { "id": "canal", "file": "icons/canal.svg" },
+      { "id": "action", "file": "icons/action.svg" },
+      { "id": "presentation", "file": "icons/presentation.svg" },
+      { "id": "jeu", "file": "icons/jeu.svg" },
+      { "id": "table", "file": "icons/table.svg" },
+      { "id": "formulaire", "file": "icons/formulaire.svg" },
+      { "id": "arbre", "file": "icons/arbre.svg" },
+      { "id": "selecteur", "file": "icons/selecteur.svg" },
+      { "id": "createur", "file": "icons/createur.svg" },
+      { "id": "fenetre", "file": "icons/fenetre.svg" },
+      { "id": "vue", "file": "icons/vue.svg" },
+      { "id": "split", "file": "icons/split.svg" },
+      { "id": "libelle", "file": "icons/libelle.svg" },
+      { "id": "champ", "file": "icons/champ.svg" },
+      { "id": "groupe", "file": "icons/groupe.svg" },
+      { "id": "separateur", "file": "icons/separateur.svg" }
+    ]
+  },
 
   "model": {
     "file": "editor.model.json",
@@ -1578,7 +1589,7 @@
     },
     { "_type_": "Create", "id": "nouveaux-libelles", "label": "action-nouveaux-libelles",
       "owner": "Application", "reference": "labels" },
-    { "_type_": "Create", "id": "nouvelle-icone", "label": "action-nouvelle-icone",
+    { "_type_": "Create", "id": "nouvelles-icones", "label": "action-nouvelles-icones",
       "owner": "Application", "reference": "icons" },
     { "_type_": "Create", "id": "nouvelle-source-fichier", "label": "action-nouvelle-source-fichier",
       "owner": "Application", "reference": "sources", "class": "File" },
@@ -2022,6 +2033,17 @@
         "elements": [
           { "_type_": "Field", "path": "lang" },
           { "_type_": "Field", "path": "text" }
+        ]
+      }
+    },
+    {
+      "class": "Icons",
+      "icon": { "default": "icone" },
+      "tree": { "children": [] },
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "items",
+            "widget": { "_type_": "ContentTable", "filter": true, "objectIcon": true } }
         ]
       }
     },
@@ -2581,7 +2603,7 @@
           "when": { "_type_": "Not", "condition": { "_type_": "Compare", "path": "containment", "op": "EQ", "value": "false" } } }
       ],
       "result": "DataPath" },
-    { "_type_": "ImageChooser", "id": "icone", "target": "/application/icons", "class": "Icon",
+    { "_type_": "ImageChooser", "id": "icone", "target": "/application/icons/items", "class": "Icon",
       "file": "file", "folder": "icons", "library": "ortelia:icons" }
   ],
 
@@ -2658,7 +2680,7 @@
                       { "_type_": "Item", "action": "nouvelle-contrainte" },
                       { "_type_": "Item", "action": "nouveau-litteral" },
                       { "_type_": "Item", "action": "nouveaux-libelles" },
-                      { "_type_": "Item", "action": "nouvelle-icone" },
+                      { "_type_": "Item", "action": "nouvelles-icones" },
                       { "_type_": "Menu", "label": "menu-nouvelle-source", "entries": [
                         { "_type_": "Item", "action": "nouvelle-source-fichier" },
                         { "_type_": "Item", "action": "nouvelle-source-imports" }

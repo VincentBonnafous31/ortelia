@@ -830,6 +830,34 @@ fn name_taken_by_another_object() {
     assert!(!taken(a, "Item", "a"));
 }
 
+/// The same, for an object of a draft: the names of the draft, those of the document for the
+/// objects of its list, but not the name that the object had itself.
+#[test]
+fn name_taken_in_a_draft() {
+    let l = linked();
+    let store = l.document.store();
+    let (class, code) = (l.n.class("Item"), l.n.attr("Item", "code"));
+    let mut draft = l.draft("items");
+    let [a, b] = [l.items[0], l.items[1]].map(|obj| draft.copy_of(obj).expect("copied"));
+    let items = l.n.reference("Root", "items");
+    let new = draft.create(draft.holder(), items, class).expect("created");
+    let children = l.n.reference("Item", "children");
+    let inner = draft.create(a, children, class).expect("created");
+    let taken = |draft: &Draft, obj, name: &str| draft.is_name_taken(store, l.root, obj, name);
+    assert!(taken(&draft, new, "a"));
+    assert!(!taken(&draft, new, "z"));
+    assert!(taken(&draft, inner, "c"));
+    assert!(!taken(&draft, inner, "b"));
+
+    draft.set(b, code, Value::Str("z")).expect("renamed");
+    assert!(taken(&draft, new, "z"));
+    assert!(taken(&draft, new, "b"), "the document still has it");
+    draft.set(b, code, Value::Unset).expect("emptied");
+    assert!(!taken(&draft, b, "b"), "its own name");
+    draft.set(new, code, Value::Str("b")).expect("named");
+    assert!(taken(&draft, b, "b"), "given to another object");
+}
+
 /// A class with qualified names: the full names are compared too, the same name in another
 /// container being free.
 #[test]

@@ -13,7 +13,7 @@ use crate::image_chooser::ImageLibrary;
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.36";
+pub const APP_FORMAT_VERSION: &str = "0.37";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -43,10 +43,8 @@ pub struct AppFile {
     pub name: String,
     /// The languages of the application, and its texts in each of them.
     pub labels: LabelsDef,
-    /// The icons of the application, as SVG files: the presentations cite them by their
-    /// identifier.
-    #[serde(default)]
-    pub icons: Vec<IconDef>,
+    /// The icons of the application.
+    pub icons: IconsDef,
     /// The model; without it, the application has no data.
     #[serde(default)]
     pub model: Option<ModelSection>,
@@ -94,6 +92,17 @@ pub struct LabelsDef {
     /// has no meaning.
     #[serde(default)]
     pub items: Vec<LabelItem>,
+}
+
+/// The icons of the application.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct IconsDef {
+    /// The icons, as SVG files: the presentations cite them by their identifier. Their order has
+    /// no meaning.
+    #[serde(default)]
+    pub items: Vec<IconDef>,
 }
 
 /// A chooser, chosen by `_type_`: a choice dialog, opened by the button of a field whose property

@@ -7,7 +7,7 @@ Lire la définition d'une application, `app.json`, et la vérifier contre son mo
 ## Requirements
 
 ### Requirement: Contenu de `app.json`
-Le système SHALL lire un fichier `app.json` au format courant (voir « Version du format »), qui contient : `formatVersion`, `id` (identifiant de l'application), `name` (son nom), `labels` (les langues et les libellés, voir `labels`), `icons` (optionnel, voir `icons`), `model` (optionnel : fichier du modèle racine, `file`, et classe de la racine, `root`, optionnelle), `sources` (optionnel), `channels` (optionnel), `actions` (optionnel), `presentations` (optionnel), `window`. Une source est polymorphe par `_type_` (voir « Genre d'une source ») ; une source `File` a un identifiant (`id`), un format (`json`), un fichier facultatif (`file`), une cible (`target`), une clé de libellé facultative (`label`) et, en option, la lecture seule (`readOnly`, voir « Source en lecture seule déclarée »). Les chemins de fichiers sont relatifs au dossier de `app.json` ; les autres fichiers de modèle sont atteints par les imports du modèle racine (voir `model-imports`).
+Le système SHALL lire un fichier `app.json` au format courant (voir « Version du format »), qui contient : `formatVersion`, `id` (identifiant de l'application), `name` (son nom), `labels` (les langues et les libellés, voir `labels`), `icons` (les icônes, voir `icons`), `model` (optionnel : fichier du modèle racine, `file`, et classe de la racine, `root`, optionnelle), `sources` (optionnel), `channels` (optionnel), `actions` (optionnel), `presentations` (optionnel), `window`. Une source est polymorphe par `_type_` (voir « Genre d'une source ») ; une source `File` a un identifiant (`id`), un format (`json`), un fichier facultatif (`file`), une cible (`target`), une clé de libellé facultative (`label`) et, en option, la lecture seule (`readOnly`, voir « Source en lecture seule déclarée »). Les chemins de fichiers sont relatifs au dossier de `app.json` ; les autres fichiers de modèle sont atteints par les imports du modèle racine (voir `model-imports`).
 
 #### Scenario: Application de l'annuaire
 - **WHEN** le système lit `examples/annuaire/app.json`
@@ -55,11 +55,11 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.36`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.37`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.35"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.35` et `0.36`
+- **WHEN** `app.json` déclare `"formatVersion": "0.36"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.36` et `0.37`
 
 ### Requirement: Racine vérifiée contre le modèle
 La classe désignée par `model.root`, si elle est déclarée, MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
@@ -1528,7 +1528,7 @@ Sinon, la vérification échoue avec une erreur qui cite le sélecteur et la val
 
 #### Scenario: Sélecteur de l'application de design
 - **WHEN** le système lit `ortelia:design/app.json`
-- **THEN** il obtient le sélecteur d'images `icone`, de liste `/application/icons`, de classe `Icon`, d'attribut `file`, de dossier `icons` et de bibliothèque `ortelia:icons`
+- **THEN** il obtient le sélecteur d'images `icone`, de liste `/application/icons/items`, de classe `Icon`, d'attribut `file`, de dossier `icons` et de bibliothèque `ortelia:icons`
 
 #### Scenario: Attribut inconnu
 - **WHEN** un sélecteur d'images de classe `Icon` déclare `"file": "fichier"`
@@ -1587,3 +1587,14 @@ Une colonne SHALL pouvoir déclarer une icône (`icon`), polymorphe par `_type_`
 #### Scenario: Colonne vide
 - **WHEN** la colonne `nom` de `Personne` déclare `"hideValue": true` sans `icon`
 - **THEN** la vérification échoue avec une erreur qui cite `Personne` et `nom`, clé `hideValue`
+
+### Requirement: Icône des lignes d'un contenu en table déclarée
+Un widget `ContentTable` SHALL accepter une clé facultative `objectIcon`, un booléen, faux par défaut : à vrai, chaque ligne montre l'icône de son objet (voir `form-contents`). Une classe sans icône MUST NOT être une erreur.
+
+#### Scenario: Table des icônes de l'application de design
+- **WHEN** le système lit `ortelia:design/app.json`
+- **THEN** le formulaire de la classe `Icons` montre `items` par un `ContentTable` à filtre, avec l'icône des objets
+
+#### Scenario: Sans la clé
+- **WHEN** un champ `ContentTable` ne déclare pas `objectIcon`
+- **THEN** la vérification réussit, et ses lignes n'ont pas d'icône

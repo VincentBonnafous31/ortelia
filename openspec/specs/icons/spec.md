@@ -7,11 +7,19 @@ Montrer le genre et l'état d'un objet par une icône : icônes SVG déclarées 
 ## Requirements
 
 ### Requirement: Icônes de l'application
-`app.json` SHALL déclarer les icônes de l'application dans une liste `icons` optionnelle : chaque icône a un identifiant (`id`) et un fichier SVG (`file`), relatif au dossier de `app.json`. Deux icônes MUST NOT avoir le même identifiant. Une icône est citée par son identifiant dans la section `icon` d'une présentation (voir `class-presentations`), ou dans l'icône d'une colonne de table (voir `table-view`).
+`app.json` SHALL déclarer les icônes de l'application dans l'objet `icons`, obligatoire, dont la liste `items` est facultative et sans ordre : chaque icône a un identifiant (`id`) et un fichier SVG (`file`), relatif au dossier de `app.json`. Deux icônes MUST NOT avoir le même identifiant. Une icône est citée par son identifiant dans la section `icon` d'une présentation (voir `class-presentations`), ou dans l'icône d'une colonne de table (voir `table-view`).
 
 #### Scenario: Icônes de l'annuaire
 - **WHEN** le système lit `examples/annuaire/app.json`
 - **THEN** il obtient les icônes `annuaire`, de fichier `icons/annuaire.svg`, et `personne`, de fichier `icons/personne.svg`
+
+#### Scenario: Application sans icône
+- **WHEN** `app.json` déclare `"icons": {}`
+- **THEN** la vérification réussit, et l'application n'a pas d'icône
+
+#### Scenario: Icônes non déclarées
+- **WHEN** `app.json` n'a pas de clé `icons`
+- **THEN** la lecture échoue avec une erreur qui cite `icons`
 
 #### Scenario: Identifiant en double
 - **WHEN** `icons` contient deux icônes d'identifiant `personne`
@@ -105,7 +113,7 @@ L'interface SHALL dessiner une icône à la taille d'une ligne de texte (16 poin
 Quand la section `icon` d'une présentation déclare `image`, l'icône d'un objet SHALL être l'image du fichier que donne cet attribut, relatif au dossier du fichier de la source qui tient l'objet dont c'est l'attribut (au bout du chemin, si `image` traverse des références). Si l'attribut n'a pas de valeur, si la source n'a pas d'emplacement, ou si le fichier est absent, illisible ou n'est pas un SVG valide, les règles puis l'icône par défaut SHALL valoir, sans erreur. Les décorations SHALL se poser par-dessus l'image. Un fichier SHALL n'être lu que quand un objet qui le désigne est montré.
 
 #### Scenario: Icône de la configuration
-- **WHEN** l'annuaire est en mode design, et que l'arbre montre l'icône `personne`
+- **WHEN** l'annuaire est en mode design, et que la table des icônes montre `personne`
 - **THEN** l'image de sa ligne est celle de `icons/personne.svg`, non l'icône générique
 
 #### Scenario: Fichier absent

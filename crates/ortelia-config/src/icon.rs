@@ -267,7 +267,7 @@ impl IconTable {
         for (index, def) in defs.iter().enumerate() {
             if table.by_id.contains_key(&def.id) {
                 if reported.insert(def.id.as_str()) {
-                    let errors = &mut errors.at(&format!("icons[{index}]"));
+                    let errors = &mut errors.at(&format!("icons.items[{index}]"));
                     errors.push(
                         "id",
                         ConfigError::DuplicateIcon {
@@ -413,12 +413,12 @@ impl IconTable {
         Some((condition?, icon?))
     }
 
-    /// The warnings of the icons that no presentation cites, in the order of `icons`.
+    /// The warnings of the icons that no presentation cites, in the order of the file.
     pub(crate) fn warnings(&self, warnings: &mut Warnings<'_>) {
         // Without error, the icons are those of the file, in the same order.
         for (index, (icon, &cited)) in self.icons.iter().zip(&self.cited).enumerate() {
             if !cited {
-                let warnings = &mut warnings.at(&format!("icons[{index}]"));
+                let warnings = &mut warnings.at(&format!("icons.items[{index}]"));
                 warnings.push(
                     "id",
                     ConfigWarning::UnusedIcon {

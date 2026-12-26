@@ -102,7 +102,8 @@ fn content_rows(state: &AppState, name: &str) -> (ContentCell, Vec<RowLine>) {
     (cell, rows)
 }
 
-/// The cell of the labels, and the rows shown.
+/// The cell of the labels, and the rows shown; those of the icons, whose list has the same name,
+/// when their node is selected. So do the helpers that read or type in a cell.
 pub(crate) fn label_rows(state: &AppState) -> (ContentCell, Vec<RowLine>) {
     content_rows(state, "items")
 }
@@ -113,13 +114,13 @@ pub(crate) fn label_columns(state: &AppState) -> Vec<TableColumn> {
     columns.expect("a table").to_vec()
 }
 
-fn headers(state: &AppState) -> Vec<String> {
+pub(crate) fn headers(state: &AppState) -> Vec<String> {
     let columns = label_columns(state).into_iter();
     columns.map(|column| column.label).collect()
 }
 
 /// Reads the cell of `row` in the column `header`.
-fn cell<R>(
+pub(crate) fn cell<R>(
     state: &AppState,
     row: &RowLine,
     header: &str,
@@ -134,7 +135,7 @@ fn cell<R>(
 }
 
 /// The text of a cell; `None` for a cell without field.
-fn text(state: &AppState, row: &RowLine, header: &str) -> Option<String> {
+pub(crate) fn text(state: &AppState, row: &RowLine, header: &str) -> Option<String> {
     cell(state, row, header, |_, shown| {
         let shown = shown?;
         Some(match shown.cell {
@@ -150,18 +151,20 @@ fn text(state: &AppState, row: &RowLine, header: &str) -> Option<String> {
 
 /// The names of the labels shown, from top to bottom.
 fn names(state: &AppState) -> Vec<String> {
-    let (_, rows) = label_rows(state);
-    (rows.iter())
-        .map(|row| text(state, row, NAME).expect("a name"))
-        .collect()
+    column_texts(state, NAME)
 }
 
 /// The row of the label `name`, among those shown.
 pub(crate) fn row_of(state: &AppState, name: &str) -> RowLine {
+    row_with(state, NAME, name)
+}
+
+/// The row whose cell in the column `header` has the text `name`, among those shown.
+pub(crate) fn row_with(state: &AppState, header: &str, name: &str) -> RowLine {
     let (_, rows) = label_rows(state);
     (rows.into_iter())
-        .find(|row| text(state, row, NAME).as_deref() == Some(name))
-        .unwrap_or_else(|| panic!("no row {name} in {:?}", names(state)))
+        .find(|row| text(state, row, header).as_deref() == Some(name))
+        .unwrap_or_else(|| panic!("no row {name} in {:?}", column_texts(state, header)))
 }
 
 /// Types `value` in the cell of `row` in the column `header`, without leaving it.
@@ -231,12 +234,15 @@ fn remove_language(state: &mut AppState, index: usize) {
 }
 
 pub(crate) fn remove_label(state: &mut AppState, name: &str) {
-    let row = row_of(state, name);
-    let intent = form(state, FORM).remove_intent(&content(state, "items"), &row);
+    remove_row(state, &row_of(state, name));
+}
+
+pub(crate) fn remove_row(state: &mut AppState, row: &RowLine) {
+    let intent = form(state, FORM).remove_intent(&content(state, "items"), row);
     run(state, intent);
 }
 
-fn filter(state: &mut AppState, text: &str) {
+pub(crate) fn filter(state: &mut AppState, text: &str) {
     let intent = form(state, FORM).filter_intent(&content(state, "items"), text.to_owned());
     run(state, intent);
 }
@@ -248,9 +254,14 @@ fn filter_text(state: &AppState) -> String {
 
 /// The name of the label whose row is selected.
 fn selected(state: &AppState) -> Option<String> {
+    selected_text(state, NAME)
+}
+
+/// The text, in the column `header`, of the row selected.
+pub(crate) fn selected_text(state: &AppState, header: &str) -> Option<String> {
     let line = form(state, FORM).selected_row(&content(state, "items"))?;
     let (_, rows) = label_rows(state);
-    text(state, &rows[line], NAME)
+    text(state, &rows[line], header)
 }
 
 /// A click on the row of the label `name`.
@@ -267,8 +278,8 @@ fn sort(state: &mut AppState, header: &str) {
     run(state, intent.expect("a list without order"));
 }
 
-/// The texts of the column `header` of the labels, from top to bottom.
-fn column_texts(state: &AppState, header: &str) -> Vec<String> {
+/// The texts of the column `header`, from top to bottom.
+pub(crate) fn column_texts(state: &AppState, header: &str) -> Vec<String> {
     let (_, rows) = label_rows(state);
     (rows.iter())
         .map(|row| text(state, row, header).unwrap_or_default())
@@ -305,10 +316,15 @@ fn remove_selected(state: &mut AppState) {
 
 /// The name of the label whose row is to show.
 fn revealed(state: &AppState) -> Option<String> {
+    revealed_text(state, NAME)
+}
+
+/// The text, in the column `header`, of the row to show.
+pub(crate) fn revealed_text(state: &AppState, header: &str) -> Option<String> {
     let cell = content(state, "items");
     let line = form(state, FORM).revealed_row(&cell)?.row;
     let (_, rows) = label_rows(state);
-    text(state, &rows[line?], NAME)
+    text(state, &rows[line?], header)
 }
 
 fn revision(state: &AppState) -> u64 {
@@ -1096,7 +1112,7 @@ fn sort_with_a_filter_and_without_its_column() {
 // --- Object received ---
 
 /// Clicks on the first row of the table of the problems.
-fn click_problem(state: &mut AppState) {
+pub(crate) fn click_problem(state: &mut AppState) {
     let click = TableIntent::ClickRow {
         row: 0,
         toggle: false,

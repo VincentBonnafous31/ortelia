@@ -190,7 +190,7 @@ fn file_of_an_icon_changed() {
     };
     let (other, generation) = (bytes(&state, "annuaire"), state.icons_generation());
     configure(&mut state, |json| {
-        let icons = json["icons"].as_array_mut().expect("icons");
+        let icons = json["icons"]["items"].as_array_mut().expect("icons");
         let icon = icons.iter_mut().find(|icon| icon["id"] == "personne");
         icon.expect("personne")["file"] = json!("icons/annuaire.svg");
     });
@@ -576,7 +576,10 @@ fn file_of_an_icon_wrong_then_right() {
     let (dir, mut state) = directory();
     let add = |json: &mut Json, file: &str| {
         let icon = json!({ "id": "essai", "file": file });
-        json["icons"].as_array_mut().expect("icons").push(icon);
+        json["icons"]["items"]
+            .as_array_mut()
+            .expect("icons")
+            .push(icon);
     };
     configure(&mut state, |json| add(json, "icons/essai.svg"));
     assert_eq!(errors(&state), 1);
@@ -617,7 +620,10 @@ fn file_of_an_icon_wrong_then_right() {
 
 fn add_wrong(json: &mut Json) {
     let icon = json!({ "id": "faux", "file": PERSONS });
-    json["icons"].as_array_mut().expect("icons").push(icon);
+    json["icons"]["items"]
+        .as_array_mut()
+        .expect("icons")
+        .push(icon);
 }
 
 // --- Sources held back, closing and exit ---
