@@ -1,22 +1,38 @@
-//! The drawing of a content in a tree (widget `ContentTree`, design D358): its label with its
-//! buttons on a line, its nodes, then the form of the node selected.
+//! The drawing of a content in a tree (widget `ContentTree`, designs D358 and D362 to
+//! D364): its label with its buttons on a line, its nodes, then the form of the node selected.
 //!
 //! Drawing only: the nodes, the one selected, the state of the buttons and the effect of an arrow
 //! come from the presentation. The nodes are those of a tree of the window (module `crate::tree`),
 //! in a zone that scrolls alone: at most half of the visible part of the form, so that the
 //! settings of the node selected are seen under it, or more if the rest leaves room free.
+//!
+//! A node is moved with the mouse: this module measures where the pointer is among the rows, and
+//! the presentation tells the place, its mark and its intent.
 
-use egui::{Role, ScrollArea};
+use egui::scroll_area::ScrollAreaOutput;
+use egui::{CursorIcon, DragAndDrop, Rect, Role, ScrollArea, Sense, Stroke, StrokeKind};
 use egui_extras::TableBuilder;
 use ortelia_presentation::{
-    ContentCell, ContentTree, FormLayout, Slot, TreeArrow, TreeButtons, TreeDetail,
+    ContentCell, ContentId, ContentTree, DropMark, FormLayout, Slot, TreeArrow, TreeButtons,
+    TreeDetail, TreePointer,
 };
 
 use super::table::{MIN_ROWS_WITH_DETAIL, draw_invitation, rows_area};
 use super::{Drawer, Filling, group_frame, mark_problems};
 use crate::rows::{self, Arrows, counter_changed};
 use crate::scope;
-use crate::tree::{ROW_HEIGHT, draw_node_rows};
+use crate::tree::{INDENT, ROW_HEIGHT, draw_node_rows};
+
+/// The speed of the rows with a node held at the very edge of the tree, in points per second.
+const EDGE_SPEED: f32 = 12.0 * ROW_HEIGHT;
+
+/// A node held by the pointer, kept by egui until the button is released or Escape pressed.
+struct Held {
+    /// The tree, of one view of one application: a node is dropped in its own only.
+    tree: egui::Id,
+    /// The key of the node.
+    node: ContentId,
+}
 
 impl Drawer<'_> {
     /// Draws the content of `cell` in a tree; `layout` is that of the form of the node selected.
@@ -124,33 +140,180 @@ impl Drawer<'_> {
             .filter(|reveal| counter_changed(ui, id, reveal.count, true))
             .and_then(|reveal| reveal.row);
         let height = ui.available_height();
+        // The part of the tree in sight: the form may have scrolled a part of it away.
+        let seen = ui.clip_rect();
+        // On a touch screen, a finger on the rows scrolls them: the buttons move the nodes.
+        let sense = if tree.movable() && !ui.input(|i| i.has_touch_screen()) {
+            Sense::click_and_drag()
+        } else {
+            Sense::click()
+        };
+        let mut rows: Vec<(usize, Rect)> = Vec::new();
+        let mut taken = None;
         // Given to the tree once its rows are drawn: a node drawn borrows it.
         let (mut clicked, mut toggled) = (Vec::new(), Vec::new());
         let texts = self.texts;
-        ScrollArea::horizontal().auto_shrink(false).show(ui, |ui| {
-            let builder = TableBuilder::new(ui)
+        let scrolled = ScrollArea::horizontal().auto_shrink(false).show(ui, |ui| {
+            let offset = ui.data_mut(|data| data.remove_temp::<f32>(edge_offset(id)));
+            let mut builder = TableBuilder::new(ui)
+                .sense(sense)
                 .auto_shrink([false, true])
                 .min_scrolled_height(0.0)
                 .max_scroll_height(height);
+            if let Some(offset) = offset {
+                builder = builder.vertical_scroll_offset(offset);
+            }
             let count = tree.len();
             let kept = shrinks.then(|| tree.selected_row()).flatten();
             let scroll_to = revealed.or(kept);
             let node = |row| tree.node(row);
             draw_node_rows(builder, count, scroll_to, texts, node, |click| {
+                rows.push((click.row, click.response.rect));
+                if click.response.drag_started_by(egui::PointerButton::Primary) {
+                    taken = Some(click.row);
+                }
                 if click.response.clicked() {
                     clicked.push(click.row);
                 }
                 if click.toggled || click.response.double_clicked() {
                     toggled.push(click.row);
                 }
-            });
+            })
         });
         let selected = clicked.iter().filter_map(|&row| tree.select_intent(row));
         self.intents.extend(selected);
         let folded = toggled.iter().filter_map(|&row| tree.toggle_intent(row));
         self.intents.extend(folded);
-        rows::register_focus(ui, focus_id, !clicked.is_empty());
+        if let Some(node) = taken.and_then(|row| tree.key(row)) {
+            DragAndDrop::set_payload(ui.ctx(), Held { tree: id, node });
+        }
+        let dropped = held_node(ui, id).and_then(|held| {
+            scroll_at_edge(ui, id, seen, &scrolled.inner);
+            drag_over(ui, held, &tree, &rows, seen)
+        });
+        rows::register_focus(ui, focus_id, !clicked.is_empty() || dropped.is_some());
+        self.intents.extend(dropped);
         self.intents.extend(key_intent);
         revealed.is_some()
+    }
+}
+
+/// The key of the node of the tree `id` that the pointer holds.
+fn held_node(ui: &egui::Ui, id: egui::Id) -> Option<ContentId> {
+    let held = DragAndDrop::payload::<Held>(ui.ctx())?;
+    (held.tree == id).then_some(held.node)
+}
+
+/// Where the offset that [`scroll_at_edge`] gives to the rows of the tree `id` waits for the next
+/// frame.
+fn edge_offset(id: egui::Id) -> egui::Id {
+    id.with("edge_offset")
+}
+
+/// Scrolls the rows, whose state is `rows`, in the next frame, if the node is held near the top
+/// or the bottom of `area`: within a row, the nearer, the faster.
+fn scroll_at_edge(ui: &egui::Ui, id: egui::Id, area: Rect, rows: &ScrollAreaOutput<()>) {
+    let Some(pointer) = ui.input(|i| i.pointer.latest_pos()) else {
+        return;
+    };
+    if !area.expand2(egui::vec2(0.0, ROW_HEIGHT)).contains(pointer) {
+        return;
+    }
+    let near = |distance: f32| (1.0 - distance / ROW_HEIGHT).clamp(0.0, 1.0);
+    let direction = near(area.bottom() - pointer.y) - near(pointer.y - area.top());
+    let step = direction * EDGE_SPEED * ui.input(|i| i.stable_dt).min(0.1);
+    let last = (rows.content_size.y - rows.inner_rect.height()).max(0.0);
+    let current = rows.state.clamped_offset().y;
+    let offset = (current + step).clamp(0.0, last);
+    // Nothing at the end of the rows: the frames would follow one another for nothing.
+    if offset != current {
+        ui.data_mut(|data| data.insert_temp(edge_offset(id), offset));
+        ui.request_repaint();
+    }
+}
+
+/// Shows where the node of key `held`, held over `area`, would go, among its rows drawn `rows`;
+/// its intent once the button is released there.
+fn drag_over(
+    ui: &egui::Ui,
+    held: ContentId,
+    tree: &ContentTree<'_>,
+    rows: &[(usize, Rect)],
+    area: Rect,
+) -> Option<ortelia_presentation::Intent> {
+    let (pointer, down, released) = ui.input(|i| {
+        let pointer = &i.pointer;
+        let released = pointer.primary_released();
+        // The pointer may leave the window in the frame of the release.
+        let at = if released {
+            pointer.interact_pos()
+        } else {
+            pointer.latest_pos()
+        };
+        (at, pointer.primary_down(), released)
+    });
+    if !down && !released {
+        // The release was lost: a later one must not drop the node.
+        DragAndDrop::clear_payload(ui.ctx());
+        return None;
+    }
+    let spacing = ui.spacing().item_spacing.y;
+    let place = pointer
+        .filter(|&pointer| area.contains(pointer))
+        .and_then(|pointer| {
+            // The space between two rows belongs to the first one; that under the last, to it.
+            let (row, rect) = (rows.iter())
+                .find(|(_, rect)| pointer.y < rect.bottom() + spacing)
+                .or(rows.last())?;
+            let at = TreePointer {
+                row: *row,
+                height: ((pointer.y - rect.top()) / rect.height()).clamp(0.0, 1.0),
+                // `as` gives 0 for a pointer before the first indent.
+                depth: ((pointer.x - rect.left()) / INDENT) as u32,
+            };
+            Some((*rect, tree.drop_place(held, at)?))
+        });
+    if released {
+        DragAndDrop::clear_payload(ui.ctx());
+        return place.map(|(_, (_, intent))| intent);
+    }
+    ui.ctx().set_cursor_icon(if place.is_some() {
+        CursorIcon::Grabbing
+    } else {
+        CursorIcon::NotAllowed
+    });
+    // The row held is dimmed: it stays there until the drop.
+    let dim = ui.visuals().panel_fill.gamma_multiply(0.6);
+    let row = tree.row_of(held);
+    if let Some((_, rect)) = rows.iter().find(|(drawn, _)| Some(*drawn) == row) {
+        // Its background goes to the middle of the space between two rows.
+        let rect = rect.expand2(egui::vec2(0.0, spacing / 2.0));
+        ui.painter().rect_filled(rect.intersect(area), 0.0, dim);
+    }
+    if let Some((rect, (mark, _))) = place {
+        draw_mark(ui, mark, rect, area);
+    }
+    None
+}
+
+fn draw_mark(ui: &egui::Ui, mark: DropMark, rect: Rect, area: Rect) {
+    let stroke = Stroke::new(2.0, ui.visuals().selection.stroke.color);
+    match mark {
+        DropMark::Line { below, depth } => {
+            let half = ui.spacing().item_spacing.y / 2.0;
+            let y = if below {
+                rect.bottom() + half
+            } else {
+                rect.top() - half
+            };
+            // Whole, even above the first row.
+            let y = y.clamp(area.top() + 1.0, area.bottom() - 1.0);
+            let left = rect.left() + depth as f32 * INDENT;
+            ui.painter().hline(left..=area.right(), y, stroke);
+        }
+        DropMark::Frame => {
+            let rect = rect.intersect(area);
+            (ui.painter()).rect_stroke(rect, 2.0, stroke, StrokeKind::Inside);
+        }
     }
 }

@@ -1223,3 +1223,16 @@ Format : `app.json` 0.29.
 - **D356.** Les objets manquants sont déclarés par le widget (`fill` : libellé du bouton, classe, attribut et sélecteur) : un objet par réponse directe du sélecteur que rien ne montre encore, copie de travail comprise.
 - **D357.** La fenêtre de design : un onglet « Formulaire » dans le formulaire d'une présentation, ses éléments en arbre et le bouton « Champs manquants ». Une présentation n'a plus rien sous son nœud, et les actions qui créaient ces éléments disparaissent.
 - **D358.** L'arbre est dessiné dans une zone qui défile seule, au plus la moitié de la partie visible du formulaire, ou davantage si le reste laisse de la place libre (mesuré à l'image précédente), pour que les réglages restent en vue ; clavier et focus du module `rows`.
+
+## 53. Contenu en arbre rangé à la souris
+
+*2026-12-26, changement `glisser-deposer` (incrément 21, troisième de quatre).*
+
+- **D359.** La présentation donne la place d'un nœud tenu, sa marque et son intention (`ContentTree::drop_place`), d'après les mesures de l'interface : ligne, hauteur dans la ligne, niveau du retrait sous le pointeur. Aucune place : rien n'est montré, et un dépôt ne fait rien.
+- **D360.** `TreeAction::Drop` nomme la place par la clé d'un autre nœud (avant, après, dans), non par un rang : la clé survit à la copie du contenu, et la destination est recalculée au dépôt par la fonction qui a donné la marque.
+- **D361.** Un nœud qui reçoit le nœud tenu a trois zones (quart haut : avant ; quart bas : après ; milieu : dedans), un autre deux moitiés. Sous un nœud déplié, la place est avant son premier enfant. Sous la dernière ligne de plusieurs niveaux, celui du pointeur est choisi, sinon le plus proche qui accepte le nœud ; la place actuelle du nœud arrête la recherche, pour qu'un petit mouvement ne le déplace pas.
+- **D362.** Le nœud tenu est gardé par egui (`DragAndDrop`), avec l'identifiant de son arbre : ni l'autre fenêtre, ni un autre arbre ne le reçoit. Seules les lignes de cet arbre sentent le glissement, et pas une fois qu'un écran tactile a servi : le doigt y fait défiler les lignes.
+- **D363.** Un trait au retrait du niveau, ou un cadre autour du nœud qui reçoit ; la ligne tenue est atténuée et ne bouge pas avant le dépôt.
+- **D364.** Près d'un bord, l'arbre défile d'autant plus vite que le pointeur en est proche, et s'arrête à la dernière ligne.
+- **D365.** Prendre un nœud ne le sélectionne pas ; le dépôt lit la saisie en cours, déplace le nœud, le sélectionne et le montre.
+- Le même geste dans un arbre de la fenêtre est écarté : il changerait le document sans Appliquer, et demande un déplacement dans le journal du Document.

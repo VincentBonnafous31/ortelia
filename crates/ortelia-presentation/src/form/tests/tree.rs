@@ -803,3 +803,181 @@ fn tree_in_a_row() {
     assert_eq!(depths.len(), 2);
     assert!(depths[0] < depths[1]);
 }
+
+/// The place of the node `held` with the pointer at the height `height` of the row of `over`, at
+/// the level `depth`: the mark, and the intent of the drop.
+fn place(
+    state: &AppState,
+    held: &str,
+    over: &str,
+    height: f32,
+    depth: u32,
+) -> Option<(DropMark, Intent)> {
+    let (form, cell) = tree_of(state);
+    let tree = form.content_tree(cell);
+    let held = tree.key(row(state, held)).expect("a node");
+    let row = row(state, over);
+    tree.drop_place(held, TreePointer { row, height, depth })
+}
+
+fn line(below: bool, depth: u32) -> Option<DropMark> {
+    Some(DropMark::Line { below, depth })
+}
+
+fn mark(state: &AppState, held: &str, over: &str, height: f32, depth: u32) -> Option<DropMark> {
+    place(state, held, over, height, depth).map(|(mark, _)| mark)
+}
+
+fn drop_on(state: &mut AppState, held: &str, over: &str, height: f32, depth: u32) {
+    let place = place(state, held, over, height, depth);
+    run(state, place.expect("a place").1);
+}
+
+/// Scenarios "Champ déposé dans un groupe" and "Annuler après un dépôt".
+#[test]
+fn node_dropped_into_another() {
+    let (_dir, mut state) = page();
+    let before = revision(&state);
+    select(&mut state, "a");
+    // Folded: unfolded to show the node.
+    fold(&mut state, "Box B");
+    assert_eq!(mark(&state, "c", "Box B", 0.5, 9), Some(DropMark::Frame));
+    drop_on(&mut state, "c", "Box B", 0.5, 0);
+    assert_eq!(
+        lines(&state)[..6],
+        ["a", "Box B", "  b1", "  b2", "  c*", "Tabs"]
+    );
+    assert_eq!(revision(&state), before);
+    cancel(&mut state);
+    assert_eq!(lines(&state)[..5], ["a", "Box B", "  b1", "  b2", "c*"]);
+}
+
+/// Scenario "Groupe déplacé avec son contenu".
+#[test]
+fn node_dropped_with_its_content() {
+    let (_dir, mut state) = page();
+    drop_on(&mut state, "Box B", "Tab T2", 0.5, 0);
+    apply(&mut state);
+    assert_eq!(
+        lines(&state)[5..],
+        ["  Tab T2", "    Box B*", "      b1", "      b2"]
+    );
+    let kept = found(&state, "B");
+    let store = store(&state);
+    let columns = store
+        .model()
+        .class(store.class_of(kept))
+        .reference("columns");
+    assert_eq!(store.children(kept, columns.expect("columns")).len(), 2);
+}
+
+/// Scenario "Saisie en cours" of a drop: the text typed is read, then the node dropped selected.
+#[test]
+fn input_read_before_a_drop() {
+    let (_dir, mut state) = page();
+    select(&mut state, "a");
+    type_in(&mut state, "path", "typed", false);
+    drop_on(&mut state, "c", "b1", 0.1, 1);
+    assert_eq!(
+        lines(&state)[..5],
+        ["typed", "Box B", "  c*", "  b1", "  b2"]
+    );
+}
+
+/// Scenario "Lecture seule" of a drop.
+#[test]
+fn no_place_in_a_read_only_source() {
+    let page = subjects(&json!({ "blocks": blocks() }));
+    let dir = pages_app(&json!([tree_json("blocks")]), &page, true);
+    let mut state = open_dir(&dir);
+    show_page(&mut state, 0);
+    let (form, cell) = tree_of(&state);
+    assert!(!form.content_tree(cell).movable());
+    assert_eq!(mark(&state, "c", "Box B", 0.5, 0), None);
+}
+
+/// Requirement "Place désignée par le pointeur": between two rows, and the places refused.
+#[test]
+fn places_between_two_nodes() {
+    let (_dir, mut state) = page();
+    // Scenario "Entre deux champs": the two halves of a node that receives nothing.
+    assert_eq!(mark(&state, "a", "b2", 0.4, 0), line(false, 1));
+    assert_eq!(mark(&state, "a", "b1", 0.6, 0), line(true, 1));
+    // Scenario "Avant le premier enfant".
+    assert_eq!(mark(&state, "a", "Box B", 0.8, 0), line(true, 1));
+    // Scenario "Place actuelle": seen from the next one, the previous one and itself.
+    assert_eq!(mark(&state, "a", "Box B", 0.2, 0), None);
+    assert_eq!(mark(&state, "c", "Tabs", 0.2, 0), None);
+    assert_eq!(mark(&state, "b2", "b1", 0.9, 1), None);
+    assert_eq!(mark(&state, "b1", "b1", 0.1, 1), None);
+    assert_eq!(mark(&state, "b2", "Box B", 0.5, 1), None);
+    // Scenario "Champ sur un élément `Tabs`": before it, never among its tabs.
+    assert_eq!(mark(&state, "a", "Tabs", 0.4, 0), line(false, 0));
+    assert_eq!(mark(&state, "a", "Tabs", 0.6, 0), None);
+    assert_eq!(mark(&state, "a", "Tab T2", 0.1, 1), None);
+    // A tab goes among the tabs only.
+    assert_eq!(mark(&state, "Tab T2", "Tabs", 0.9, 0), line(true, 1));
+    assert_eq!(mark(&state, "Tab T2", "a", 0.1, 0), None);
+    // Scenario "Groupe dans lui-même".
+    for (over, height) in [("Box B", 0.5), ("b1", 0.2), ("b1", 0.8), ("b2", 0.9)] {
+        assert_eq!(mark(&state, "Box B", over, height, 1), None, "{over}");
+    }
+    fold(&mut state, "Tabs");
+    assert_eq!(mark(&state, "a", "Tabs", 0.6, 0), line(true, 0));
+    drop_on(&mut state, "a", "Tabs", 0.6, 0);
+    assert_eq!(lines(&state)[3..], ["c", "+Tabs", "a*"]);
+    // Up in its own list.
+    drop_on(&mut state, "a", "Box B", 0.1, 0);
+    assert_eq!(lines(&state)[..2], ["a*", "Box B"]);
+}
+
+/// Scenarios "Après un groupe déplié" and "Au niveau du dernier champ": the level of the pointer
+/// chooses among the places under the last row of a node.
+#[test]
+fn level_under_the_last_node() {
+    let blocks = json!({ "blocks": [ text_json("a"),
+        { "_type_": "Box", "title": "1", "blocks": [ text_json("x"),
+            { "_type_": "Box", "title": "2", "blocks": [ text_json("y") ] } ] } ] });
+    let (_dir, mut state) = opened(&json!([tree_json("blocks")]), &blocks);
+    for (depth, level) in [(9, 2), (2, 2), (1, 1), (0, 0)] {
+        assert_eq!(mark(&state, "a", "y", 0.9, depth), line(true, level));
+    }
+    // Out of the group by its own bottom, but not by a small move.
+    assert_eq!(mark(&state, "y", "y", 0.9, 2), None);
+    assert_eq!(mark(&state, "y", "y", 0.9, 1), line(true, 1));
+    // Inside itself: its own place is the next one.
+    assert_eq!(mark(&state, "Box 2", "y", 0.9, 2), None);
+    drop_on(&mut state, "y", "y", 0.9, 0);
+    assert_eq!(lines(&state), ["a", "Box 1", "  x", "  Box 2", "y*"]);
+}
+
+/// The nearest level that accepts the node: a tab under the last text of a tab.
+#[test]
+fn level_that_suits_the_node() {
+    let (_dir, mut state) = page();
+    assert_eq!(mark(&state, "Tab T2", "t", 0.9, 2), None);
+    drop_on(&mut state, "a", "Tab T2", 0.5, 0);
+    assert_eq!(mark(&state, "Tab T1", "a", 0.9, 2), line(true, 1));
+    // Towards the root, then towards the node.
+    assert_eq!(mark(&state, "Tab T1", "a", 0.9, 0), line(true, 1));
+    drop_on(&mut state, "Tab T1", "a", 0.9, 0);
+    assert_eq!(
+        lines(&state)[5..],
+        ["  Tab T2", "    a", "  Tab T1*", "    t"]
+    );
+}
+
+/// A full list receives none, but its own nodes move in it; a drop too late does nothing.
+#[test]
+fn full_list_and_late_drop() {
+    let content = json!({ "few": [ text_json("a"), text_json("b") ] });
+    let (_dir, mut state) = opened(&json!([tree_json("few")]), &content);
+    let (_, late) = place(&state, "a", "b", 0.9, 0).expect("a place");
+    drop_on(&mut state, "b", "a", 0.1, 0);
+    assert_eq!(lines(&state), ["b*", "a"]);
+    select(&mut state, "a");
+    let remove = buttons(&state).remove.clone();
+    click(&mut state, remove);
+    run(&mut state, late);
+    assert_eq!(lines(&state), ["b*"]);
+}

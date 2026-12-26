@@ -86,15 +86,29 @@ pub(crate) fn elements(state: &AppState) -> Vec<String> {
         .collect()
 }
 
-/// Selects the element of label `label` in the tree of the form shown.
-pub(crate) fn select_element(state: &mut AppState, label: &str) {
+fn element_row(state: &AppState, label: &str) -> usize {
     let shown = elements(state);
     let named = |line: &String| line.trim().trim_end_matches('*') == label;
     let row = shown.iter().position(named);
-    let row = row.unwrap_or_else(|| panic!("no {label} in {shown:?}"));
+    row.unwrap_or_else(|| panic!("no {label} in {shown:?}"))
+}
+
+/// Selects the element of label `label` in the tree of the form shown.
+pub(crate) fn select_element(state: &mut AppState, label: &str) {
+    let row = element_row(state, label);
     let (form, cell) = elements_tree(state);
     let intent = form.content_tree(cell).select_intent(row).expect("a row");
     crate::content_tests::run(state, intent);
+}
+
+/// Drops the element `held` at the height `height` of the row of `over`, at the level `depth`.
+pub(crate) fn drop_element(state: &mut AppState, held: &str, over: &str, height: f32, depth: u32) {
+    let (form, cell) = elements_tree(state);
+    let tree = form.content_tree(cell);
+    let held = tree.key(element_row(state, held)).expect("a row");
+    let row = element_row(state, over);
+    let place = tree.drop_place(held, crate::TreePointer { row, height, depth });
+    crate::content_tests::run(state, place.expect("a place").1);
 }
 
 /// Shows the tab of the form of the presentation `presentation`, and selects its element

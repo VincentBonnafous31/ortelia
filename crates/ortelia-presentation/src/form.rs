@@ -83,7 +83,9 @@ pub use table::{
     AddButton, DetailContent, RevealedRow, RowIcons, TableButtons, TableCell, TableColumn,
     TableDetail,
 };
-pub use tree::{ContentTree, TreeAction, TreeArrow, TreeButtons, TreeDetail};
+pub use tree::{
+    ContentTree, DropMark, DropPlace, TreeAction, TreeArrow, TreeButtons, TreeDetail, TreePointer,
+};
 pub(crate) use typing::{TypingContext, TypingTexts};
 
 /// The state of a form view: its forms, built at the opening, the object it shows, and the

@@ -5,7 +5,7 @@
 //! Drawing only: the rows, their texts and the state of « Choisir » come from the presentation
 //! (`ChooserRef`), and every interaction becomes an intent of the dialog.
 
-use egui::{Layout, Role, UiBuilder};
+use egui::{Layout, Role, Sense, UiBuilder};
 use egui_extras::TableBuilder;
 use ortelia_presentation::{ChooserIntent, ChooserRef, Intent, UiTexts};
 
@@ -71,6 +71,7 @@ fn draw_rows(ui: &mut egui::Ui, chooser: ChooserRef<'_>, texts: &UiTexts) -> Vec
         .flatten();
     let builder = TableBuilder::new(ui)
         .id_salt(id)
+        .sense(Sense::click())
         .min_scrolled_height(ROWS_HEIGHT)
         .max_scroll_height(ROWS_HEIGHT);
     let node = |row| chooser.node(row);

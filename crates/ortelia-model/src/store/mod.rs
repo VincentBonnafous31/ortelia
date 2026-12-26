@@ -367,6 +367,21 @@ impl Store {
         max.is_some_and(|max| self.children(obj, reference).len() >= max)
     }
 
+    /// `true` if `obj`, with its content, suits the reference `reference` of `parent`: a containment
+    /// reference of its class, which accepts the class of `obj` and has room for it (or holds it
+    /// already), of an object that is neither `obj` nor in its content.
+    pub fn can_move_to(&self, obj: ObjectId, parent: ObjectId, reference: RefId) -> bool {
+        let shape = self.model.reference(reference);
+        let suits = shape.is_containment()
+            && (self.model).is_subclass_of(self.class_of(parent), reference.owner())
+            && (self.model).is_subclass_of(self.class_of(obj), shape.target());
+        let inside =
+            std::iter::successors(Some(parent), |&up| self.container(up).map(|(up, _)| up))
+                .any(|up| up == obj);
+        let same_list = self.container(obj) == Some((parent, reference));
+        suits && !inside && (same_list || !self.is_full(parent, reference))
+    }
+
     /// The children of a containment reference, in order. A single reference gives zero or one.
     pub fn children(&self, obj: ObjectId, reference: RefId) -> &[ObjectId] {
         let entry = self.entry(obj);

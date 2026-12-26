@@ -398,17 +398,7 @@ impl Draft {
         if parent == self.holder && reference != self.reference {
             return false;
         }
-        let model = self.store.model();
-        let shape = model.reference(reference);
-        let suits = shape.is_containment()
-            && model.is_subclass_of(self.store.class_of(parent), reference.owner())
-            && model.is_subclass_of(self.store.class_of(obj), shape.target());
-        let same_list = self.store.container(obj) == Some((parent, reference));
-        let inside = std::iter::successors(Some(parent), |&up| {
-            self.store.container(up).map(|(up, _)| up)
-        })
-        .any(|up| up == obj);
-        suits && !inside && (same_list || !self.store.is_full(parent, reference))
+        self.store.can_move_to(obj, parent, reference)
     }
 
     /// Gives a value to an attribute of `obj`, or removes it with [`Value::Unset`].

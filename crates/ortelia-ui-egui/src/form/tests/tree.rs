@@ -6,7 +6,7 @@ use egui::{Key, Role};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, Node};
 use ortelia_presentation::{
-    ContentCell, FormCell, FormIntent, FormRef, Intent, TreeAction, ViewRef,
+    ContentCell, DropPlace, FormCell, FormIntent, FormRef, Intent, TreeAction, ViewRef,
 };
 use serde_json::json;
 
@@ -237,4 +237,161 @@ fn typing_in_the_settings() {
             .get_by_role_and_label(Role::TextInput, "name")
             .is_focused()
     );
+}
+
+/// Presses the button on the node `label`, then moves the pointer to `to`, the button held.
+fn hold(harness: &mut Harness<'_, Recorder>, label: &str, to: egui::Pos2) {
+    let from = tree(harness).get_by_label(label).rect().center();
+    crate::tests::hold(harness, from, to);
+}
+
+fn center(harness: &Harness<'_, Recorder>, label: &str) -> egui::Pos2 {
+    tree(harness).get_by_label(label).rect().center()
+}
+
+fn cursor(harness: &Harness<'_, Recorder>) -> egui::CursorIcon {
+    harness.output().platform_output.cursor_icon
+}
+
+/// Scenario "Dépôt dans un test sans écran": one intent, and no selection before it.
+#[test]
+fn node_dropped_with_the_mouse() {
+    let mut harness = items(2);
+    take_intents(&mut harness);
+    let to = center(&harness, "I001");
+    hold(&mut harness, "P000", to);
+    assert_eq!(cursor(&harness), egui::CursorIcon::Grabbing);
+    assert_eq!(actions(&mut harness), []);
+    assert_eq!(selected(&harness), None);
+    harness.drop_at(to);
+    harness.run();
+    let found = actions(&mut harness);
+    assert!(
+        matches!(
+            found[..],
+            [TreeAction::Drop {
+                to: DropPlace::Into(_),
+                ..
+            }]
+        ),
+        "{found:?}"
+    );
+    // I000, I001, P001, P000.
+    assert_eq!(selected(&harness), Some(3));
+    let tops = ["I001", "P001", "P000"].map(|label| center(&harness, label).y);
+    assert!(tops.is_sorted(), "{tops:?}");
+    // The tree has the focus: the arrows go on from there.
+    harness.key_press(Key::ArrowUp);
+    harness.run();
+    assert_eq!(selected(&harness), Some(2));
+}
+
+/// Scenario "Échap", and a release out of any place.
+#[test]
+fn gesture_given_up() {
+    let mut harness = items(2);
+    take_intents(&mut harness);
+    let to = center(&harness, "I001");
+    hold(&mut harness, "P000", to);
+    harness.key_press(Key::Escape);
+    harness.run();
+    assert_ne!(cursor(&harness), egui::CursorIcon::Grabbing);
+    harness.drop_at(to);
+    harness.run();
+    assert_eq!(actions(&mut harness), []);
+
+    // On itself: a refusal, then nothing.
+    let to = center(&harness, "P000");
+    hold(&mut harness, "P000", to);
+    assert_eq!(cursor(&harness), egui::CursorIcon::NotAllowed);
+    harness.drop_at(to);
+    harness.run();
+    assert_eq!(actions(&mut harness), []);
+    let outside = tree(&harness).rect().right_bottom() + egui::vec2(-20.0, 30.0);
+    hold(&mut harness, "P000", outside);
+    assert_eq!(cursor(&harness), egui::CursorIcon::NotAllowed);
+    harness.drop_at(outside);
+    harness.run();
+    assert_eq!(actions(&mut harness), []);
+    // A click after all that selects.
+    click(&mut harness, "P000");
+    let found = actions(&mut harness);
+    assert!(
+        matches!(found[..], [TreeAction::Select { .. }]),
+        "{found:?}"
+    );
+}
+
+/// Scenario "Long arbre": it scrolls near its edges, keeps its height, and stops at its ends.
+#[test]
+fn long_tree_scrolls_under_a_node_held() {
+    let mut harness = items(50);
+    take_intents(&mut harness);
+    let area = tree(&harness).rect();
+    assert!(tree(&harness).query_by_label("I049").is_none());
+    let bottom = egui::pos2(center(&harness, "P000").x, area.bottom() - 3.0);
+    hold(&mut harness, "P000", bottom);
+    // The row held is no longer drawn: it is still held.
+    let mut steps = 0;
+    while tree(&harness).query_by_label("P049").is_none() {
+        harness.step();
+        steps += 1;
+        assert!(steps < 1000, "it does not scroll");
+    }
+    assert!(tree(&harness).query_by_label("P000").is_none());
+    // Fails if the frames never stop at the end of the rows.
+    harness.run();
+    assert_eq!(tree(&harness).rect(), area);
+    let to = center(&harness, "I049");
+    harness.hover_at(to);
+    harness.run_steps(2);
+    let to = center(&harness, "I049");
+    harness.drop_at(to);
+    harness.run_steps(12);
+    let found = actions(&mut harness);
+    assert!(matches!(found[..], [TreeAction::Drop { .. }]), "{found:?}");
+    assert_eq!(selected(&harness), Some(99));
+}
+
+/// Another button does not drop the node held: egui gives the gesture up.
+#[test]
+fn other_button_during_a_gesture() {
+    let mut harness = items(2);
+    take_intents(&mut harness);
+    let to = center(&harness, "I001");
+    hold(&mut harness, "P000", to);
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos: to,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.run();
+    }
+    harness.drop_at(to);
+    harness.run();
+    assert_eq!(actions(&mut harness), []);
+}
+
+/// On a touch screen, the rows leave the drags to the scrolling.
+#[test]
+fn no_gesture_on_a_touch_screen() {
+    let mut harness = items(2);
+    for phase in [egui::TouchPhase::Start, egui::TouchPhase::End] {
+        harness.event(egui::Event::Touch {
+            device_id: egui::TouchDeviceId(1),
+            id: egui::TouchId(1),
+            phase,
+            pos: egui::Pos2::ZERO,
+            force: None,
+        });
+        harness.run();
+    }
+    take_intents(&mut harness);
+    let to = center(&harness, "I001");
+    hold(&mut harness, "P000", to);
+    harness.drop_at(to);
+    harness.run();
+    assert_eq!(actions(&mut harness), []);
 }

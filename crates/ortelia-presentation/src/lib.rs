@@ -60,11 +60,11 @@ pub use broker::{Event, EventKind};
 pub use form::{
     AddButton, AddLine, Banner, CalendarDay, CalendarViewModel, CellProblems, ContentCell,
     ContentForm, ContentId, ContentLine, ContentPath, ContentTree, CreationField, CreatorButton,
-    DetailContent, FieldCell, FieldKind, FieldValue, FormCell, FormGrid, FormIntent, FormLayout,
-    FormProblemSet, FormProblems, FormRef, FormTab, LinkCell, LinkEntry, LinkTarget, Owner,
-    Resolution, RevealedRow, RowField, RowForm, RowIcons, RowLine, Slot, TableButtons, TableCell,
-    TableColumn, TableDetail, TabsCell, TabsKey, TabsLayout, TreeAction, TreeArrow, TreeButtons,
-    TreeDetail,
+    DetailContent, DropMark, DropPlace, FieldCell, FieldKind, FieldValue, FormCell, FormGrid,
+    FormIntent, FormLayout, FormProblemSet, FormProblems, FormRef, FormTab, LinkCell, LinkEntry,
+    LinkTarget, Owner, Resolution, RevealedRow, RowField, RowForm, RowIcons, RowLine, Slot,
+    TableButtons, TableCell, TableColumn, TableDetail, TabsCell, TabsKey, TabsLayout, TreeAction,
+    TreeArrow, TreeButtons, TreeDetail, TreePointer,
 };
 pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};
