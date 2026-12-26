@@ -131,9 +131,9 @@ fn first_name_saved() {
     let mut differences = Vec::new();
     for row in 0..written.row_count() {
         for column in 0..written.columns().len() {
-            let cell = written.cell(row, column);
-            if cell != read.cell(row, column) {
-                differences.push((written.cell(row, 0), cell));
+            let cell = written.cell(row, column).value;
+            if cell != read.cell(row, column).value {
+                differences.push((written.cell(row, 0).value, cell));
             }
         }
     }

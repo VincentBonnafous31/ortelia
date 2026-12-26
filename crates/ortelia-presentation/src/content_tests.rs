@@ -22,7 +22,7 @@ use ortelia_model::value::Value;
 // --- Reading ---
 
 /// The content field of the form `view`: its first.
-fn content_cell_of(state: &AppState, view: &str) -> ContentCell {
+pub(crate) fn content_cell_of(state: &AppState, view: &str) -> ContentCell {
     form(state, view)
         .form()
         .expect("a form")
@@ -50,7 +50,7 @@ fn lines(state: &AppState) -> Vec<ContentLine> {
 }
 
 /// The rows of the content of the form of `view`, as its table shows them if it is one.
-fn rows_of(state: &AppState, view: &str) -> Vec<RowLine> {
+pub(crate) fn rows_of(state: &AppState, view: &str) -> Vec<RowLine> {
     let cell = content_cell_of(state, view);
     if cell.is_table() {
         let rows = form(state, view).table_rows(&cell);
@@ -95,7 +95,7 @@ pub(crate) fn nth_row(state: &AppState, class: &str, n: usize) -> RowLine {
 }
 
 /// The fields shown by `row`, as `(label, value)`.
-fn row_values_of(state: &AppState, view: &str, row: &RowLine) -> Vec<(String, String)> {
+pub(crate) fn row_values_of(state: &AppState, view: &str, row: &RowLine) -> Vec<(String, String)> {
     let shown = form(state, view);
     let cell = content_cell_of(state, view);
     let scoped = shown.row(&cell, row);
@@ -400,7 +400,7 @@ const FIXED: &str = r#"[ { "name": "f", "members": [ { "name": "a" }, { "name": 
 /// The application: the tree `arbre` from the root, and the form `proprietes` of `Group`, whose
 /// declared form shows the content field `field`.
 fn groups_app(field: &str) -> TempDir {
-    let app = json!({ "formatVersion": "0.35", "id": "t", "name": "T", "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.36", "id": "t", "name": "T", "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [
             { "_type_": "File", "id": "groups", "format": "json", "file": "groups.json",
@@ -840,7 +840,7 @@ fn rows_not_moved_under_a_filter() {
 /// fields `code` and `title` have the same label key.
 #[test]
 fn columns_of_two_classes() {
-    let app = json!({ "formatVersion": "0.35", "id": "t", "name": "T",
+    let app = json!({ "formatVersion": "0.36", "id": "t", "name": "T",
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "TextLabel", "key": "nom",
               "texts": [ { "lang": "fr", "text": "Nom" } ] } ] },

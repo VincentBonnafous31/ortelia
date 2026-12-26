@@ -2,6 +2,7 @@
 //! of each source and the conflicts between sources, the presentations, the splits and views of
 //! the window, and the labels. Every error is reported, not only the first one.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use ortelia_model::builder::{DataPath, PathSegment};
@@ -15,8 +16,8 @@ use crate::app::{
     ActionDef, Align, AppFile, ChannelDef, ChooserDef, ColumnDef, ConfigError, ConfigWarning,
     Content, DEFAULT_EXPAND_LEVELS, DeclarationKind, Direction, LabelDef, MAX_COLUMN_WIDTH,
     MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, MenuEntryDef,
-    ModelImportsSourceDef, Need, PresentationDef, SortDef, SortOrder, SourceActionDef, SourceDef,
-    SourceFormat, SplitDef, TableWidget, TreeChildDef, ViewDef, Widget, WindowDef,
+    ModelImportsSourceDef, Need, PresentationDef, SortOrder, SourceActionDef, SourceDef,
+    SourceFormat, SplitDef, TableDef, TableWidget, TreeChildDef, ViewDef, Widget, WindowDef,
 };
 use crate::chooser::{CheckedChooser, ChooserId, Choosers, check_choosers};
 use crate::creator::{CheckedCreator, CreatorId, check_creators};
@@ -24,9 +25,11 @@ use crate::declared::Declared;
 use crate::features::{CheckedFeature, check_features};
 use crate::form::{
     CheckedGrid, ContentRefusal, TableField, ToolbarFault, check_form, content_in_rows,
-    deduced_form, form_label_keys, set_table_toolbars, table_fields,
+    deduced_form, form_label_keys, has_column, set_table_toolbars, table_fields,
 };
-use crate::icon::{CheckedIconSection, IconDef, IconTable, check_condition_at};
+use crate::icon::{
+    CheckedColumnIcon, CheckedIconSection, ColumnIconDef, IconDef, IconTable, check_condition_at,
+};
 use crate::image_chooser::{CheckedImageChooser, ImageChooserId};
 use crate::labels::{Labels, check_labels};
 use crate::location::{Errors, Located, Warnings};
@@ -292,7 +295,7 @@ pub enum CheckedLabel {
 }
 
 /// The table of a presentation, checked.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CheckedTable {
     /// At least one column, each attribute once.
     pub columns: Vec<CheckedColumn>,
@@ -301,7 +304,7 @@ pub struct CheckedTable {
 }
 
 /// A column of a table, checked.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CheckedColumn {
     pub shown: Shown,
     /// In points; `None`: the width of its type.
@@ -310,6 +313,9 @@ pub struct CheckedColumn {
     pub align: Option<Align>,
     /// Only for a date or a date-time.
     pub format: Option<DatePattern>,
+    pub icon: Option<CheckedColumnIcon>,
+    /// `true`: its cells show their icon only. It has one.
+    pub hide_value: bool,
 }
 
 /// The main window, checked.
@@ -1651,10 +1657,10 @@ fn in_set(set: Option<&str>, error: ConfigError) -> ConfigError {
     }
 }
 
-/// Checks the forms of the rows of each table of a content (`ContentTable`): they show no content
-/// otherwise than in columns. A form is the same in the set that declares it and in those that
-/// take it from this one, but the forms of its rows may change: it is checked in each of them,
-/// and reported once.
+/// Checks the forms of the rows of each table of a content (`ContentTable`): they give a column, at
+/// least if one of them has something to show under the table for the row selected. A form is the
+/// same in the set that declares it and in those that take it from this one, but the forms of
+/// its rows may change: it is checked in each of them, and reported once.
 fn check_table_rows(
     set_defs: &[&[PresentationDef]],
     sets: &[CheckedSet],
@@ -1668,14 +1674,13 @@ fn check_table_rows(
                 continue;
             };
             let declared = (sets[index].presentations.get(&class)).and_then(|p| p.form.as_ref());
-            let form_in = |set: SetId, class: ClassId| {
-                nearest_section(sets, model, set, class, |p| p.form.as_ref())
-            };
+            let form_in =
+                |set: SetId| nearest_section(sets, model, set, class, |p| p.form.as_ref());
             // The sets where the form of the class is this one: the same object, compared by
             // address, as `==` in Java.
             let users: Vec<SetId> = (0..sets.len())
                 .map(SetId::of_index)
-                .filter(|&set| match (form_in(set, class), declared) {
+                .filter(|&set| match (form_in(set), declared) {
                     (Some(found), Some(declared)) => std::ptr::eq(found, declared),
                     _ => false,
                 })
@@ -1686,12 +1691,16 @@ fn check_table_rows(
                 };
                 let target = model.reference(reference).target();
                 let refused = users.iter().find_map(|&set| {
-                    model.concrete_classes_of(target).find_map(|row| {
-                        let content = row_content(sets, model, set, row.id());
-                        content.map(|content| (row, content))
-                    })
+                    let forms: Vec<_> = (model.concrete_classes_of(target))
+                        .map(|row| (row, row_form(sets, model, set, row.id())))
+                        .collect();
+                    if forms.iter().any(|(_, form)| has_column(form)) {
+                        return None;
+                    }
+                    (forms.iter()).find_map(|(row, form)| Some((*row, content_in_rows(form)?)))
                 });
                 if let Some((row, content)) = refused {
+                    let content = format!("{}.{}", row.name(), model.reference(content).name());
                     let place = format!("{}.{location}", presentation_place(index, i));
                     errors.at(&place).push(
                         "widget",
@@ -1700,13 +1709,7 @@ fn check_table_rows(
                             location,
                             path: path.to_owned(),
                             widget: "ContentTable",
-                            reason: ContentRefusal::RowContent {
-                                content: format!(
-                                    "{}.{}",
-                                    row.name(),
-                                    model.reference(content).name()
-                                ),
-                            },
+                            reason: ContentRefusal::NoColumn { content },
                         },
                     );
                 }
@@ -1759,12 +1762,16 @@ fn check_content_toolbars(
     found
 }
 
-/// The content that the form of a row of the class `class`, declared for the set `set` or deduced,
-/// shows in rows or in a table (see [`content_in_rows`]).
-fn row_content(sets: &[CheckedSet], model: &Model, set: SetId, class: ClassId) -> Option<RefId> {
+/// The form of a row of the class `class`: declared for the set `set`, or else deduced.
+fn row_form<'a>(
+    sets: &'a [CheckedSet],
+    model: &Model,
+    set: SetId,
+    class: ClassId,
+) -> Cow<'a, CheckedGrid> {
     match nearest_section(sets, model, set, class, |p| p.form.as_ref()) {
-        Some(grid) => content_in_rows(grid),
-        None => content_in_rows(&deduced_form(model, class, true)),
+        Some(grid) => Cow::Borrowed(grid),
+        None => Cow::Owned(deduced_form(model, class, true)),
     }
 }
 
@@ -1781,7 +1788,8 @@ fn check_creator_forms(
         let Some(creator) = creators.iter().find(|creator| creator.id == def.id) else {
             continue;
         };
-        if let Some(content) = row_content(sets, model, creator.set, creator.class) {
+        let form = row_form(sets, model, creator.set, creator.class);
+        if let Some(content) = content_in_rows(&form) {
             let (class, reference) = (model.class(creator.class), model.reference(content));
             errors.at(&format!("creators[{index}]")).push(
                 "class",
@@ -1818,10 +1826,10 @@ fn check_presentations(
         let Some(class) = find_class(model, &def.class, "class", errors, unknown) else {
             continue;
         };
-        let table = def.table.as_ref().and_then(|table| {
-            let errors = &mut errors.at("table");
-            check_table(model, class, &table.columns, &table.sort, errors)
-        });
+        let table = def
+            .table
+            .as_ref()
+            .and_then(|table| check_table(model, class, table, icons, errors));
         let form = def
             .form
             .as_ref()
@@ -1835,10 +1843,12 @@ fn check_presentations(
             .as_ref()
             .and_then(|tree| check_tree_children(model, class, &tree.children, errors));
         let features = check_features(scope, class, &def.features, errors);
-        let icon = def
-            .icon
-            .as_ref()
-            .and_then(|icon| icons.check_section(model, class, icon, errors));
+        let icon = def.icon.as_ref().and_then(|icon| {
+            let empty = ConfigError::EmptyIconSection {
+                class: model.class(class).name().to_owned(),
+            };
+            icons.check_section(model, class, icon, "icon", empty, errors)
+        });
         let presentation = CheckedPresentation {
             label,
             tree,
@@ -2045,14 +2055,14 @@ fn tree_child_links(
 fn check_table(
     model: &Model,
     class: ClassId,
-    columns: &[ColumnDef],
-    sort: &[SortDef],
+    def: &TableDef,
+    icons: &mut IconTable,
     errors: &mut Errors<'_>,
 ) -> Option<CheckedTable> {
     let class_name = model.class(class).name();
     let error_count = errors.len();
-    if columns.is_empty() {
-        errors.push(
+    if def.columns.is_empty() {
+        errors.at("table").push(
             "columns",
             ConfigError::NoColumn {
                 class: class_name.to_owned(),
@@ -2060,8 +2070,11 @@ fn check_table(
         );
     }
     let mut checked: Vec<CheckedColumn> = Vec::new();
-    for (index, column) in columns.iter().enumerate() {
-        let errors = &mut errors.at(&format!("columns[{index}]"));
+    for (index, column) in def.columns.iter().enumerate() {
+        let place = format!("table.columns[{index}]");
+        let icon = (column.icon.as_ref())
+            .and_then(|icon| check_column_icon(model, class, column, icon, &place, icons, errors));
+        let errors = &mut errors.at(&place);
         let named = |path: &str| (class_name.to_owned(), path.to_owned());
         let Some(shown) = resolve_shown(model, class, &column.path) else {
             let (class, path) = named(&column.path);
@@ -2107,17 +2120,23 @@ fn check_table(
                 })
                 .ok()
         });
+        if column.hide_value && column.icon.is_none() {
+            let (class, path) = named(&column.path);
+            errors.push("hideValue", ConfigError::HiddenColumn { class, path });
+        }
         checked.push(CheckedColumn {
             shown,
             width: column.width,
             align: column.align,
             format,
+            icon,
+            hide_value: column.hide_value,
         });
     }
 
     let mut criteria: Vec<(Shown, SortOrder)> = Vec::new();
-    for (index, criterion) in sort.iter().enumerate() {
-        let errors = &mut errors.at(&format!("sort[{index}]"));
+    for (index, criterion) in def.sort.iter().enumerate() {
+        let errors = &mut errors.at(&format!("table.sort[{index}]"));
         let column = resolve_shown(model, class, &criterion.path)
             .filter(|&shown| checked.iter().any(|c| c.shown == shown));
         let Some(shown) = column else {
@@ -2146,6 +2165,30 @@ fn check_table(
         columns: checked,
         sort: criteria,
     })
+}
+
+/// Checks the icon `icon` of `column`, a column of a table of `class` at `place` in its
+/// presentation, where `errors` is. `None` after an error.
+fn check_column_icon(
+    model: &Model,
+    class: ClassId,
+    column: &ColumnDef,
+    icon: &ColumnIconDef,
+    place: &str,
+    icons: &mut IconTable,
+    errors: &mut Errors<'_>,
+) -> Option<CheckedColumnIcon> {
+    let section = match icon {
+        ColumnIconDef::ObjectIcon(_) => return Some(CheckedColumnIcon::Object),
+        ColumnIconDef::ConditionalIcon(section) => section,
+    };
+    let location = format!("{place}.icon");
+    let empty = ConfigError::EmptyColumnIcon {
+        class: model.class(class).name().to_owned(),
+        path: column.path.clone(),
+    };
+    (icons.check_section(model, class, section, &location, empty, errors))
+        .map(CheckedColumnIcon::Conditional)
 }
 
 /// The actions and the sets of presentations, as the check of the widgets sees them.

@@ -53,6 +53,7 @@ const PAIRS: Pairs = Pairs {
         ("ChooserDef", "Chooser"),
         ("Element", "Element"),
         ("FieldWidget", "FieldWidget"),
+        ("ColumnIconDef", "ColumnIcon"),
         ("MenuEntryDef", "MenuEntry"),
         ("Content", "Content"),
         ("Widget", "Widget"),

@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.35",
+  "formatVersion": "0.36",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -806,6 +806,33 @@
       { "_type_": "ElementLabel", "element": "Column.format", "texts": [
           { "lang": "fr", "text": "Format" },
           { "lang": "en", "text": "Format" } ] },
+      { "_type_": "ElementLabel", "element": "Column.hideValue", "texts": [
+          { "lang": "fr", "text": "Valeur masquée" },
+          { "lang": "en", "text": "Value hidden" } ] },
+      { "_type_": "ElementLabel", "element": "Column.icon", "texts": [
+          { "lang": "fr", "text": "Icône" },
+          { "lang": "en", "text": "Icon" } ] },
+      { "_type_": "ElementLabel", "element": "ColumnIcon", "texts": [
+          { "lang": "fr", "text": "Icône de colonne" },
+          { "lang": "en", "text": "Column icon" } ] },
+      { "_type_": "ElementLabel", "element": "ObjectIcon", "texts": [
+          { "lang": "fr", "text": "Icône de l'objet" },
+          { "lang": "en", "text": "Icon of the object" } ] },
+      { "_type_": "ElementLabel", "element": "ConditionalIcon", "texts": [
+          { "lang": "fr", "text": "Selon des conditions" },
+          { "lang": "en", "text": "By conditions" } ] },
+      { "_type_": "ElementLabel", "element": "ConditionalIcon.image", "texts": [
+          { "lang": "fr", "text": "Attribut de l'image" },
+          { "lang": "en", "text": "Image attribute" } ] },
+      { "_type_": "ElementLabel", "element": "ConditionalIcon.default", "texts": [
+          { "lang": "fr", "text": "Icône par défaut" },
+          { "lang": "en", "text": "Default icon" } ] },
+      { "_type_": "ElementLabel", "element": "ConditionalIcon.rules", "texts": [
+          { "lang": "fr", "text": "Règles" },
+          { "lang": "en", "text": "Rules" } ] },
+      { "_type_": "ElementLabel", "element": "ConditionalIcon.decorations", "texts": [
+          { "lang": "fr", "text": "Décorations" },
+          { "lang": "en", "text": "Decorations" } ] },
       { "_type_": "ElementLabel", "element": "SortCriterion", "texts": [
           { "lang": "fr", "text": "Critère de tri" },
           { "lang": "en", "text": "Sort criterion" } ] },
@@ -2106,6 +2133,13 @@
       "class": "Column",
       "label": { "text": "libelle-config-column" },
       "features": [ { "path": "path", "chooser": "propriete-montree" } ]
+    },
+    {
+      "class": "ConditionalIcon",
+      "features": [
+        { "path": "image", "chooser": "chemin-attribut" },
+        { "path": "default", "chooser": "icone" }
+      ]
     },
     {
       "class": "SortCriterion",

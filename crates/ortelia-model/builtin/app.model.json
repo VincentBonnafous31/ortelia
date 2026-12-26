@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.35" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.36" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -262,7 +262,31 @@
                 { "name": "path", "type": "String", "lowerBound": 1 },
                 { "name": "width", "type": "Int" },
                 { "name": "align", "type": "Align" },
-                { "name": "format", "type": "String" }
+                { "name": "format", "type": "String" },
+                { "name": "hideValue", "type": "Boolean", "defaultValue": "false" }
+              ],
+              "references": [
+                { "name": "icon", "type": "ColumnIcon" }
+              ]
+            },
+            {
+              "name": "ColumnIcon",
+              "abstract": true
+            },
+            {
+              "name": "ObjectIcon",
+              "superClass": "ColumnIcon"
+            },
+            {
+              "name": "ConditionalIcon",
+              "superClass": "ColumnIcon",
+              "attributes": [
+                { "name": "image", "type": "String" }
+              ],
+              "references": [
+                { "name": "default", "type": "Icon", "containment": false },
+                { "name": "rules", "type": "IconRule", "upperBound": -1 },
+                { "name": "decorations", "type": "Decoration", "upperBound": -1 }
               ]
             },
             {

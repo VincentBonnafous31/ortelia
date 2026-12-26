@@ -11,6 +11,10 @@
 //! 2. `sorted`: positions in `base`, sorted (revision, sort);
 //! 3. `rows`: `sorted`, filtered (revision, sort, filter).
 //!
+//! The icons of the cells are computed for the rows asked only, but those whose conditions
+//! compare an object to its neighbours: these conditions are evaluated for every row, once per
+//! revision ([`CellIcons::prepare`]).
+//!
 //! The selection (module `selection`) is a set of objects, not of rows: it follows the sort
 //! without computation, and an object hidden by the filter stays selected. Each change of the
 //! selection gives an [`Event`], which the broker delivers.
@@ -31,8 +35,10 @@ use ortelia_model::value::Value;
 use crate::broker::Event;
 use crate::fold::{FilterWords, fold, push_cell};
 use crate::format::{Cell, Conventions, ValueFormat, default_align, default_width};
+use crate::images::Images;
 use crate::labels::{LabelLookup, with_unit};
 use crate::object_at_path;
+use crate::object_icon::{CellIcons, ObjectIcon};
 use crate::selection::{RowSelection, Selected, VisibleRows};
 use crate::session::{ColumnSession, SortSession, TableSession};
 use crate::shown::link_text;
@@ -40,6 +46,9 @@ use ortelia_config::CheckedMenuEntry;
 
 /// The criteria of a sort: attributes and directions, the first one first.
 type SortCriteria = Vec<(Shown, SortOrder)>;
+
+/// The room of the icon of a cell, in points, the space before the value included.
+pub const CELL_ICON_ROOM: f32 = 20.0;
 
 /// What the user interface asks of a table.
 #[derive(Debug, Clone, PartialEq)]
@@ -80,6 +89,10 @@ pub struct Column {
     align: Align,
     width: f32,
     format: ValueFormat,
+    /// The icons of its cells, if it declares one.
+    icons: Option<CellIcons>,
+    /// `true`: its cells show their icon only.
+    hide_value: bool,
 }
 
 impl Column {
@@ -97,6 +110,17 @@ impl Column {
         self.width
     }
 
+    /// `true` if its cells keep room for an icon at their left edge, [`CELL_ICON_ROOM`], whether
+    /// their row has one or not: their values stay aligned.
+    pub fn has_icon_room(&self) -> bool {
+        self.icons.is_some() && !self.hide_value
+    }
+
+    /// `true` if its cells show their icon only, placed by [`Column::align`].
+    pub fn hides_value(&self) -> bool {
+        self.hide_value
+    }
+
     /// `true` if the column can hold text for the filter: not a column of check boxes.
     fn filterable(&self) -> bool {
         self.attr_type != Some(AttrType::Boolean)
@@ -111,6 +135,18 @@ impl Column {
             }
         }
     }
+}
+
+/// A cell of a table, as the interface draws it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CellView {
+    /// The icon of the row in this column.
+    pub icon: Option<ObjectIcon>,
+    /// The value shown; `Empty` in a column that hides its values.
+    pub value: Cell,
+    /// The text of the value that the column hides: the tooltip of the cell, and the name of its
+    /// icon. `None` for a value shown or absent.
+    pub hidden: Option<String>,
 }
 
 /// The state and the indexes of a table view.
@@ -170,6 +206,9 @@ pub struct TableView {
     /// like a `mutable` member in C++): `cell` only gets `&self`.
     #[cfg(test)]
     formatted_cells: std::cell::Cell<usize>,
+    /// The number of icons prepared for every row, for the tests.
+    #[cfg(test)]
+    icon_computations: usize,
 }
 
 impl TableView {
@@ -197,6 +236,8 @@ impl TableView {
                     .attributes()
                     .iter()
                     .map(|a| CheckedColumn {
+                        icon: None,
+                        hide_value: false,
                         shown: Shown::Attribute(a.id()),
                         width: None,
                         align: None,
@@ -206,7 +247,13 @@ impl TableView {
                 Vec::new(),
             ),
         };
-        let columns = defs.into_iter().map(|spec| column(model, spec)).collect();
+        let columns = (defs.into_iter())
+            .map(|mut spec| {
+                let icons = (spec.icon.take())
+                    .map(|icon| CellIcons::new(app, model, view.set, class, icon));
+                column(model, spec, icons)
+            })
+            .collect();
         let mut table = TableView {
             id: view.id.clone(),
             document: view.document,
@@ -234,6 +281,8 @@ impl TableView {
             row_computations: 0,
             #[cfg(test)]
             formatted_cells: std::cell::Cell::new(0),
+            #[cfg(test)]
+            icon_computations: 0,
         };
         table.relabel(app, model, lookup);
         table
@@ -282,6 +331,7 @@ impl TableView {
             self.text_keys.clear();
             self.filter_texts = None;
             self.sorted_for = None;
+            self.choose_icons(store);
             event = self.forget_removed(store);
         }
         // Each stage compares its key in place, and clears the key of the next one when it
@@ -300,6 +350,17 @@ impl TableView {
             }
         }
         event
+    }
+
+    /// Evaluates for every row the icons whose conditions compare an object to its neighbours.
+    fn choose_icons(&mut self, store: &Store) {
+        for icons in (self.columns.iter_mut()).filter_map(|column| column.icons.as_mut()) {
+            icons.prepare(store, &self.base);
+            #[cfg(test)]
+            {
+                self.icon_computations += usize::from(icons.is_prepared());
+            }
+        }
     }
 
     /// Keeps in the selection, the anchor and the cursor only the objects still in the list:
@@ -521,6 +582,8 @@ impl TableView {
         TableRef {
             table: self,
             store: document.store(),
+            images: None,
+            booleans: None,
         }
     }
 
@@ -713,23 +776,33 @@ fn bounded_width(width: f32) -> f32 {
     width.clamp(MIN_COLUMN_WIDTH as f32, MAX_COLUMN_WIDTH as f32)
 }
 
-/// The name of a value shown: that of its attribute or of its reference, as the session state
-/// names the columns.
-/// A column, without its texts: [`TableView::relabel`] gives them.
-fn column(model: &Model, spec: CheckedColumn) -> Column {
+/// A column whose cells have the icons `icons`, without its texts: [`TableView::relabel`] gives
+/// them.
+fn column(model: &Model, spec: CheckedColumn, icons: Option<CellIcons>) -> Column {
     let attr_type = spec
         .shown
         .attribute()
         .map(|attr| model.attribute(attr).attr_type());
     // A reference has the alignment and the width of a text.
     let like = attr_type.unwrap_or(AttrType::String);
+    let align = match spec.hide_value {
+        // An icon alone.
+        true => Align::Center,
+        false => default_align(like),
+    };
+    let icon_room = match &icons {
+        Some(_) if !spec.hide_value => CELL_ICON_ROOM,
+        _ => 0.0,
+    };
     Column {
         shown: spec.shown,
         attr_type,
         header: String::new(),
-        align: spec.align.unwrap_or(default_align(like)),
+        align: spec.align.unwrap_or(align),
         // At most 2 000 points (checked): exact as a float.
-        width: spec.width.map_or(default_width(like), |w| w as f32),
+        width: (spec.width).map_or(default_width(like) + icon_room, |w| w as f32),
+        icons,
+        hide_value: spec.hide_value,
         format: ValueFormat {
             conventions: Conventions::English,
             // `None`: the default pattern of the language, chosen by the format.
@@ -829,9 +902,30 @@ pub(crate) fn absent_last(a_absent: bool, b_absent: bool) -> Ordering {
 pub struct TableRef<'a> {
     table: &'a TableView,
     store: &'a Store,
+    /// The images of the files that its objects designate; `None` for the document of the
+    /// problems, whose objects designate none.
+    images: Option<Images<'a>>,
+    /// The texts of `true` and of `false`, for a boolean that a column hides.
+    booleans: Option<[&'a str; 2]>,
 }
 
 impl<'a> TableRef<'a> {
+    /// The same table, with the images of the objects that it shows.
+    pub(crate) fn images(self, images: Images<'a>) -> TableRef<'a> {
+        TableRef {
+            images: Some(images),
+            ..self
+        }
+    }
+
+    /// The same table, with the texts of `true` and of `false`.
+    pub(crate) fn booleans(self, booleans: [&'a str; 2]) -> TableRef<'a> {
+        TableRef {
+            booleans: Some(booleans),
+            ..self
+        }
+    }
+
     /// The identifier of the view: a key for the state the interface keeps.
     pub fn id(&self) -> &'a str {
         &self.table.id
@@ -871,19 +965,48 @@ impl<'a> TableRef<'a> {
         format!("{} / {}", self.row_count(), self.total_count())
     }
 
-    /// The cell at the row `row` (shown) and the column `column`, formatted now.
-    pub fn cell(&self, row: usize, column: usize) -> Cell {
+    /// The cell at the row `row` (shown) and the column `column`, formatted now, with its icon.
+    pub fn cell(&self, row: usize, column: usize) -> CellView {
         let (Some(&position), Some(column)) =
             (self.table.rows.get(row), self.table.columns.get(column))
         else {
-            return Cell::Empty;
+            return CellView {
+                icon: None,
+                value: Cell::Empty,
+                hidden: None,
+            };
         };
         #[cfg(test)]
         self.table
             .formatted_cells
             .set(self.table.formatted_cells.get() + 1);
-        let obj = self.table.base[position as usize];
-        column.cell(self.store, obj)
+        let position = position as usize;
+        let obj = self.table.base[position];
+        let icon = (column.icons.as_ref())
+            .and_then(|icons| icons.icon(self.store, obj, position, self.images));
+        let value = column.cell(self.store, obj);
+        let (value, hidden) = if column.hide_value {
+            (Cell::Empty, self.text(value))
+        } else {
+            (value, None)
+        };
+        CellView {
+            icon,
+            value,
+            hidden,
+        }
+    }
+
+    /// The text of the value `cell`; `None` without value.
+    fn text(&self, cell: Cell) -> Option<String> {
+        match cell {
+            Cell::Empty => None,
+            Cell::Text(text) => Some(text),
+            Cell::Check(checked) => {
+                let [yes, no] = self.booleans?;
+                Some(if checked { yes } else { no }.to_owned())
+            }
+        }
     }
 
     /// The object of the row `row` (shown); `None` past the last row.
@@ -921,6 +1044,8 @@ impl<'a> TableRef<'a> {
     }
 }
 
+#[cfg(test)]
+mod icon_tests;
 #[cfg(test)]
 mod selection_tests;
 #[cfg(test)]

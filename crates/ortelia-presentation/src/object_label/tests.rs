@@ -15,7 +15,7 @@ use super::ObjectLabels;
 use crate::labels::LabelLookup;
 use crate::test_support::{
     add_label, describe_children, directory, directory_edited, directory_with, example,
-    lock_log_tests, name_of, presentation_of, remove_labels, without_labels,
+    lock_log_tests, name_of, presentation_of, remove_labels, set_person, without_labels,
 };
 
 /// The labels of all the classes of an open application, in `lang`; and the keys missing.
@@ -93,7 +93,7 @@ fn employee_label(presentations: &str) -> String {
         Model::compile(&[ModelFile::parse(INHERITED_MODEL).expect("parse")]).expect("compile"),
     );
     let text = format!(
-        r#"{{ "formatVersion": "0.35", "id": "a", "name": "A",
+        r#"{{ "formatVersion": "0.36", "id": "a", "name": "A",
              "labels": {{ "languages": [{{ "code": "fr" }}], "items": [
                  {{ "_type_": "ElementLabel", "element": "Personne", "texts": [
                      {{ "lang": "fr", "text": "Personne" }} ] }},
@@ -270,20 +270,6 @@ fn templated(class: &str, key: &str, fr: Option<&str>) -> (TempDir, AppContext) 
     });
     let context = AppContext::open(&dir.path().join("app.json")).expect("open");
     (dir, context)
-}
-
-/// Sets the attribute `name` of the person `person` to `value`, in one transaction.
-fn set_person(context: &mut AppContext, person: ObjectId, name: &str, value: Value<'_>) {
-    let attr = {
-        let store = context.document().store();
-        let class = store.model().class(store.class_of(person));
-        class.attribute(name).expect("attribute")
-    };
-    context
-        .document_mut()
-        .edit()
-        .set(person, attr, value)
-        .expect("set");
 }
 
 /// Scenario "Prénom et nom", and scenario "Clé libre d'un gabarit" of `labels`.

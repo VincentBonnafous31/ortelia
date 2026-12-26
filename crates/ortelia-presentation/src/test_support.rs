@@ -138,6 +138,29 @@ pub fn app_errors(count: usize) -> OpenError {
     }
 }
 
+/// The position of the column of header `header` in the first table of the window.
+pub fn column_of(state: &AppState, header: &str) -> usize {
+    (table(state).columns().iter())
+        .position(|c| c.header() == header)
+        .unwrap_or_else(|| panic!("no column {header}"))
+}
+
+/// The identifier of the icon declared whose image is `image`.
+pub fn icon_name(state: &AppState, image: IconImage) -> String {
+    state.icons()[declared(image).0].id.clone()
+}
+
+/// Sets the attribute `name` of the person `person` to `value`, in one transaction.
+pub fn set_person(context: &mut AppContext, person: ObjectId, name: &str, value: Value<'_>) {
+    let attr = {
+        let store = context.document().store();
+        let class = store.model().class(store.class_of(person));
+        class.attribute(name).expect("attribute")
+    };
+    let mut edit = context.document_mut().edit();
+    edit.set(person, attr, value).expect("set");
+}
+
 /// The icon declared whose image is `image`.
 pub fn declared(image: IconImage) -> IconId {
     match image {
@@ -300,7 +323,7 @@ pub fn person(state: &AppState, name: &str) -> ObjectId {
     // In the first table: the views of the tests are not always named `personnes`.
     let table = table(state);
     (0..table.row_count())
-        .find(|&row| table.cell(row, 0) == Cell::Text(name.to_owned()))
+        .find(|&row| table.cell(row, 0).value == Cell::Text(name.to_owned()))
         .and_then(|row| table.object(row))
         .unwrap_or_else(|| panic!("no person {name}"))
 }
@@ -327,7 +350,7 @@ pub fn row_of(state: &AppState, view: &str, name: &str) -> usize {
         panic!("no table view {view}")
     };
     (0..table.row_count())
-        .find(|&row| table.cell(row, 0) == Cell::Text(name.to_owned()))
+        .find(|&row| table.cell(row, 0).value == Cell::Text(name.to_owned()))
         .unwrap_or_else(|| panic!("no person {name} in {view}"))
 }
 
@@ -353,7 +376,7 @@ pub fn selected_names(state: &AppState, view: &str) -> Vec<String> {
     };
     (0..table.row_count())
         .filter(|&row| table.is_selected(row))
-        .map(|row| match table.cell(row, 0) {
+        .map(|row| match table.cell(row, 0).value {
             Cell::Text(name) => name,
             other => panic!("{other:?}"),
         })

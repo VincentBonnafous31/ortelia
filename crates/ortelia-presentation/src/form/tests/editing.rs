@@ -350,7 +350,7 @@ fn name_changed_in_the_directory() {
     form_intent(&mut state, FormIntent::Apply);
     let table = table(&state);
     let last = table.row_count() - 1;
-    assert_eq!(table.cell(last, 0), crate::Cell::Text("Zola".into()));
+    assert_eq!(table.cell(last, 0).value, crate::Cell::Text("Zola".into()));
     assert_eq!(table.object(last), Some(bernard));
     assert_eq!(selected_names(&state, "personnes"), ["Zola"]);
     assert_eq!(row_of(&state, "personnes", "Zola"), last);

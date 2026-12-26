@@ -6,8 +6,8 @@
 use std::sync::Arc;
 
 use ortelia_config::{
-    AppFile, CheckedApp, CheckedCondition, CompareOp, ConditionError, ConditionErrorKind,
-    ConfigError, ConfigWarning, Corner, IconId, SetId, Target,
+    AppFile, CheckedApp, CheckedColumnIcon, CheckedCondition, CompareOp, ConditionError,
+    ConditionErrorKind, ConfigError, ConfigWarning, Corner, IconId, SetId, Target,
 };
 use ortelia_model::document::OwnedValue;
 use ortelia_model::metamodel::{Model, ModelFile};
@@ -305,6 +305,7 @@ fn image_of_the_object() {
         presentation(&mut app, "Personne")["icon"] = json!({ "image": path });
         let expected = ConfigError::IconImage {
             class: "Personne".into(),
+            location: "icon.image".into(),
             path: path.into(),
         };
         let errors = errors(&app);
@@ -415,4 +416,131 @@ fn icon_declared_again_as_a_whole() {
         .expect("icon");
     assert_eq!(section.default_icon, Some(IconId(0)));
     assert!(section.decorations.is_empty());
+}
+
+/// The `app.json` of the directory whose column `path` of `Personne` has also the keys `keys`.
+fn with_column(path: &str, keys: &Value) -> Value {
+    let mut app = directory();
+    let columns = presentation(&mut app, "Personne")["table"]["columns"].as_array_mut();
+    let column = (columns.expect("columns").iter_mut())
+        .find(|column| column["path"] == path)
+        .expect("column");
+    (column.as_object_mut().expect("object")).extend(keys.as_object().expect("keys").clone());
+    app
+}
+
+/// A condition on the status of a person.
+fn married(path: &str) -> Value {
+    json!({ "_type_": "Compare", "path": path, "op": "EQ", "value": "MARIE" })
+}
+
+/// Scenarios « Icônes selon des conditions » (`app-config`) and « Icône citée par une colonne »
+/// (`icons`): a rule without default; an icon that only a column cites is used.
+#[test]
+fn icons_of_a_column() {
+    let model = directory_model();
+    let icon = json!({ "_type_": "ConditionalIcon",
+        "rules": [{ "when": married("situation"), "icon": "mariage" }] });
+    let mut app = with_column("situation", &json!({ "icon": icon, "hideValue": true }));
+    (app["icons"].as_array_mut().expect("icons"))
+        .push(json!({ "id": "mariage", "file": "icons/mariage.svg" }));
+    let checked = check_with(&app, &model).expect("check");
+    assert_eq!(warnings(&checked), []);
+    let class = model.class_id("Personne").expect("Personne");
+    let table = (checked.table_of(&model, SetId::DEFAULT, class)).expect("table");
+    let shown = |column: &&ortelia_config::CheckedColumn| column.icon.is_some();
+    let columns: Vec<_> = table.columns.iter().filter(shown).collect();
+    let [column] = columns[..] else {
+        panic!("{columns:?}");
+    };
+    assert!(column.hide_value);
+    let Some(CheckedColumnIcon::Conditional(section)) = &column.icon else {
+        panic!("{:?}", column.icon);
+    };
+    assert_eq!((section.rules.len(), section.default_icon), (1, None));
+
+    // The icon of the object, without another key.
+    let app = with_column("nom", &json!({ "icon": { "_type_": "ObjectIcon" } }));
+    let checked = check_with(&app, &model).expect("check");
+    let table = (checked.table_of(&model, SetId::DEFAULT, class)).expect("table");
+    assert_eq!(table.columns[0].icon, Some(CheckedColumnIcon::Object));
+    assert!(!table.columns[0].hide_value);
+}
+
+/// Scenarios « Icône inconnue », « Condition fausse de forme », « Aucune icône déclarée » and
+/// « Colonne vide », with the place of each error.
+#[test]
+fn errors_of_the_icon_of_a_column() {
+    let check = |keys: Value| {
+        // The third presentation, and its first column.
+        let app = with_column("nom", &keys);
+        assert_eq!(app["presentations"][2]["class"], "Personne");
+        let found = (AppFile::parse(&app.to_string()).expect("parse"))
+            .check_located(&directory_model())
+            .expect_err("errors");
+        let [error] = &found[..] else {
+            panic!("{found:?}");
+        };
+        (error.what.clone(), error.at.to_string())
+    };
+    let class = || "Personne".to_owned();
+    let conditional = |mut keys: Value| {
+        keys["_type_"] = json!("ConditionalIcon");
+        json!({ "icon": keys })
+    };
+
+    let (error, at) = check(conditional(json!({ "default": "persone" })));
+    let location = "table.columns[0].icon.default".to_owned();
+    let icon = "persone".to_owned();
+    assert_eq!(
+        error,
+        ConfigError::UnknownIcon {
+            class: class(),
+            location,
+            icon
+        }
+    );
+    assert_eq!(at, "presentations[2].table.columns[0].icon.default");
+
+    let rule = json!({ "when": married("prenon"), "icon": "personne" });
+    let (error, at) = check(conditional(json!({ "rules": [rule] })));
+    assert!(error.to_string().contains("`prenon`"), "{error}");
+    let place = "presentations[2].table.columns[0].icon.rules[0].when.path";
+    assert_eq!(at, place);
+
+    let (error, at) = check(conditional(json!({ "image": "date_naissance" })));
+    assert!(matches!(error, ConfigError::IconImage { .. }), "{error}");
+    assert_eq!(at, "presentations[2].table.columns[0].icon.image");
+
+    let (class, path) = (class(), "nom".to_owned());
+    let (error, at) = check(conditional(json!({})));
+    assert!(
+        error.to_string().contains("`Personne`: column `nom`"),
+        "{error}"
+    );
+    assert_eq!(
+        error,
+        ConfigError::EmptyColumnIcon {
+            class: class.clone(),
+            path: path.clone()
+        }
+    );
+    assert_eq!(at, "presentations[2].table.columns[0].icon");
+
+    let (error, at) = check(json!({ "hideValue": true }));
+    assert_eq!(error, ConfigError::HiddenColumn { class, path });
+    assert_eq!(at, "presentations[2].table.columns[0].hideValue");
+}
+
+/// Scenario « Genre inconnu », and a key of an icon of the object.
+#[test]
+fn unknown_kind_of_icon_of_a_column() {
+    let error = |icon: Value| {
+        let app = with_column("nom", &json!({ "icon": icon }));
+        (AppFile::parse(&app.to_string()).expect_err("refused")).to_string()
+    };
+    let unknown = error(json!({ "_type_": "Image" }));
+    assert!(unknown.contains("Image"), "{unknown}");
+    let key = error(json!({ "_type_": "ObjectIcon", "default": "personne" }));
+    assert!(key.contains("default"), "{key}");
 }

@@ -76,7 +76,7 @@ fn files(dir: &TempDir) -> [String; 3] {
 }
 
 /// The application of the copy, opened again.
-fn reopened(dir: &TempDir) -> AppState {
+pub(crate) fn reopened(dir: &TempDir) -> AppState {
     let mut state = AppState::open(&dir.path().join("annuaire/app.json"));
     assert!(state.open_errors().is_empty(), "{:?}", state.open_errors());
     assert!(state.dialog().is_none(), "{:?}", state.dialog());

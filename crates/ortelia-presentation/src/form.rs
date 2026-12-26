@@ -71,7 +71,9 @@ pub use content::{
 pub(crate) use creation::CreatorEntry;
 pub use creation::{CreationField, CreatorButton};
 pub(crate) use table::next_number;
-pub use table::{AddButton, RevealedRow, TableButtons, TableCell, TableColumn};
+pub use table::{
+    AddButton, DetailContent, RevealedRow, TableButtons, TableCell, TableColumn, TableDetail,
+};
 pub(crate) use typing::{TypingContext, TypingTexts};
 
 /// The state of a form view: its forms, built at the opening, the object it shows, and the
@@ -243,8 +245,8 @@ pub struct FormProblemSet<'a> {
 struct RowProblems<'a> {
     field: RefId,
     object: ContentId,
-    /// For an object of a content in columns, the row that holds it, and the attribute that its
-    /// cell shows, if it has one: the row gives its other problems.
+    /// For an object that a row of a table holds, in a cell or in its detail: this row, and the
+    /// attribute that its cell shows, if it has one. The row gives its other problems.
     row: Option<(ContentId, Option<AttrId>)>,
     store: &'a Store,
     problems: &'a [Problem],
@@ -311,8 +313,8 @@ impl<'a> FormProblemSet<'a> {
     }
 
     /// The problems that go on the row `row` of a table: those of its object that no cell
-    /// shows, and those of the objects of its contents in columns that have no cell, or are not
-    /// about the value of their cell.
+    /// shows, those of the objects of its contents in columns that have no cell, or are not about
+    /// the value of their cell, and those of the objects of its detail.
     pub fn table_row(&self, cell: &ContentCell, row: &RowLine) -> Option<CellProblems> {
         let mut problems: Vec<&Problem> = Vec::new();
         for held in self.rows.iter().filter(|r| r.field == cell.reference()) {
@@ -990,17 +992,12 @@ impl FormView {
                     .collect(),
             ),
         };
-        let mut refs = Vec::new();
-        match &self.forms {
-            Forms::Declared(_, grid) => content::content_references(grid, &mut refs),
-            Forms::PerClass(forms) => {
-                for (_, grid) in forms {
-                    content::content_references(grid, &mut refs);
-                }
-            }
-        }
+        let grids: Vec<&FormGrid> = match &self.forms {
+            Forms::Declared(_, grid) => vec![grid],
+            Forms::PerClass(forms) => forms.iter().map(|(_, grid)| grid).collect(),
+        };
         (self.rows, self.classes) =
-            content::row_forms(app, model, self.set, refs, self.created, lookup);
+            content::row_forms(app, model, self.set, &grids, self.created, lookup);
         if self.created.is_some() {
             self.remove_dialog_buttons();
         }
@@ -1032,6 +1029,10 @@ impl FormView {
         if form.modified() && !same_object {
             self.pending = Some(received);
             return;
+        }
+        if same_object && received.line.is_some() {
+            // Its row is about to be selected.
+            self.leave_field(store);
         }
         self.show(&received);
     }
@@ -1112,15 +1113,15 @@ impl FormView {
             }
             FormIntent::ContentSort { field, column } => {
                 // The value being typed counts: its field gives it only after this click.
-                if self.typing.is_some() {
-                    self.commit(store);
-                    self.copy_changes += 1;
-                }
+                self.leave_field(store);
                 self.sort_by(store, field, column);
                 return;
             }
             FormIntent::ContentSelect { field, row } => {
-                self.table_state_mut(field).select(row);
+                // The detail of the row left goes away, maybe with the field being typed in.
+                if self.table_state_mut(field).select(row) {
+                    self.leave_field(store);
+                }
                 return;
             }
             intent @ (FormIntent::ContentClass { .. }
@@ -1132,8 +1133,7 @@ impl FormView {
                     return;
                 }
                 self.copy_changes += 1;
-                self.commit(store);
-                self.calendar = None;
+                self.leave_field(store);
                 self.apply_structure(intent, store);
                 return;
             }
@@ -1318,6 +1318,18 @@ impl FormView {
     fn commit(&mut self, store: &Store) {
         self.read_typing(store);
         self.leave_cell(store);
+    }
+
+    /// Leaves the field being typed in, if any, before a change that may remove it from the
+    /// window: it would never tell that it is left. What was typed counts, and the calendar open
+    /// is closed.
+    fn leave_field(&mut self, store: &Store) {
+        let typed = std::mem::take(&mut self.text_typed);
+        if typed || self.typing.is_some() || self.emptied.is_some() {
+            self.copy_changes += 1;
+        }
+        self.commit(store);
+        self.calendar = None;
     }
 
     fn read_typing(&mut self, store: &Store) {
@@ -1633,7 +1645,7 @@ impl FormView {
         };
         let read = self.read(store);
         let rows = self.lines.iter().flat_map(|&(field, ref lines)| {
-            (lines.iter().filter_map(ContentLine::row)).map(move |row| Owner::Row {
+            content::every_row(lines).map(move |row| Owner::Row {
                 field,
                 object: row.object,
             })
@@ -1679,15 +1691,12 @@ impl FormView {
         }
         let mut new_lines = new_lines;
         for (reference, lines) in &mut new_lines {
-            for line in lines {
-                let ContentLine::Row(row) = line else {
-                    continue;
-                };
+            content::change_rows(lines, &mut |row| {
                 let (Some((row_store, obj)), Some(row_form)) = (
                     self.row_object(store, Some(shown), *reference, row.object),
                     content::row_form(&self.rows, row.class),
                 ) else {
-                    continue;
+                    return;
                 };
                 let fields = row_form.fields.iter().filter_map(|f| match &f.cell {
                     FormCell::Widget(field) => Some(field),
@@ -1698,7 +1707,7 @@ impl FormView {
                     object: row.object,
                 };
                 let Some(class) = class_of(owner) else {
-                    continue;
+                    return;
                 };
                 for field in typing::typed_fields(
                     conditions,
@@ -1723,7 +1732,7 @@ impl FormView {
                     }
                     typed.push((owner, field));
                 }
-            }
+            });
         }
         let analysis = analysis.clone();
         self.lines = new_lines;
@@ -1801,6 +1810,11 @@ impl FormView {
                                 .collect(),
                         );
                         current = Some((names, row.depth + 1));
+                    }
+                    for (_, lines) in &mut row.detail {
+                        *lines = self.with_literals(
+                            store, shown, reference, lines, conditions, analysis, classes,
+                        );
                     }
                     out.push(ContentLine::Row(row));
                 }
@@ -2416,21 +2430,34 @@ impl<'a> FormRef<'a> {
         if self.object.is_none() {
             return found;
         }
-        for (field, lines) in &self.view.lines {
+        for &(field, ref lines) in &self.view.lines {
             for row in lines.iter().filter_map(ContentLine::row) {
-                if let Some((store, problems)) = self.problems_of(*field, row.object) {
-                    found.push(RowProblems {
-                        field: *field,
-                        object: row.object,
-                        row: None,
-                        store,
-                        problems,
-                    });
+                found.extend(self.problems_of_row(field, row, None));
+                self.cell_problems(field, row, &mut found);
+                let holder = Some((row.object, None));
+                for inner in row.detail_rows() {
+                    found.extend(self.problems_of_row(field, inner, holder));
                 }
-                self.cell_problems(*field, row, &mut found);
             }
         }
         found
+    }
+
+    /// The problems of the object of `row`; `holder`: see [`RowProblems::row`].
+    fn problems_of_row(
+        &self,
+        field: RefId,
+        row: &RowLine,
+        holder: Option<(ContentId, Option<AttrId>)>,
+    ) -> Option<RowProblems<'a>> {
+        let (store, problems) = self.problems_of(field, row.object)?;
+        Some(RowProblems {
+            field,
+            object: row.object,
+            row: holder,
+            store,
+            problems,
+        })
     }
 
     /// The problems of the object `object` of the content `field`, in the document or in the
@@ -3119,7 +3146,11 @@ impl<'a> FormRef<'a> {
         if self.object.is_none() {
             return Cow::Borrowed(&[]);
         }
-        let lines = self.view.lines_of(cell.reference()).unwrap_or(&[]);
+        self.readable(self.view.lines_of(cell.reference()).unwrap_or(&[]))
+    }
+
+    /// `lines`, without their buttons in a source in read-only mode.
+    fn readable(&self, lines: &'a [ContentLine]) -> Cow<'a, [ContentLine]> {
         // Read every frame: borrowed, copied only for the read-only mode.
         if !self.read_only {
             return Cow::Borrowed(lines);

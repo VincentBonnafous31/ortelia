@@ -80,7 +80,7 @@ pub(crate) fn test_editor() -> (tempfile::TempDir, AppState) {
 
 /// The directory application with another `app.json` and `personnes.json`, written in a
 /// temporary folder.
-fn folder_with(app: &str, persons: &str) -> tempfile::TempDir {
+pub(crate) fn folder_with(app: &str, persons: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("temporary folder");
     for (name, content) in [
         ("app.json", app.to_owned()),
@@ -184,7 +184,7 @@ pub(crate) fn show(mut state: AppState, name: &str) -> AppState {
         panic!("the table of the persons")
     };
     let row = (0..table.row_count())
-        .find(|&row| table.cell(row, 0) == Cell::Text(name.to_owned()))
+        .find(|&row| table.cell(row, 0).value == Cell::Text(name.to_owned()))
         .unwrap_or_else(|| panic!("no person {name}"));
     state.dispatch(Intent::table(
         "personnes",
@@ -1024,7 +1024,7 @@ fn empty_window() {
     let _lock = lock_app_tests();
     let dir = tempfile::tempdir().expect("temporary folder");
     let path = dir.path().join("app.json");
-    let app = r#"{ "formatVersion": "0.35", "id": "essai", "name": "Essai",
+    let app = r#"{ "formatVersion": "0.36", "id": "essai", "name": "Essai",
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {} }"#;
     std::fs::write(&path, app).expect("write");
     let state = AppState::open(&path);

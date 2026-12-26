@@ -255,7 +255,7 @@ fn table_selection(harness: &Harness<'_, Recorder>) -> Vec<String> {
     };
     (0..table.row_count())
         .filter(|&row| table.is_selected(row))
-        .map(|row| match table.cell(row, 0) {
+        .map(|row| match table.cell(row, 0).value {
             ortelia_presentation::Cell::Text(text) => text,
             cell => panic!("{cell:?}"),
         })

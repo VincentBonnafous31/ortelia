@@ -1,0 +1,145 @@
+//! Tests of the drawing of the detail of a content in a table (specification `form-contents`,
+//! requirement « Affichage du détail »): what the row selected holds, under the table.
+
+use egui::Role;
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use ortelia_presentation::AppState;
+use serde_json::{Value as Json, json};
+
+use super::content::{fields, type_at, view, wide_driver};
+use super::form;
+use crate::tests::Recorder;
+
+const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
+    { "name": "Root", "references": [ { "name": "items", "type": "Item", "upperBound": -1 } ] },
+    { "name": "Item", "attributes": [ { "name": "name", "type": "String" } ], "references": [
+        { "name": "parts", "type": "Part", "upperBound": -1 } ] },
+    { "name": "Part", "attributes": [ { "name": "code", "type": "String" } ], "references": [
+        { "name": "bolts", "type": "Bolt", "upperBound": -1 },
+        { "name": "nuts", "type": "Bolt", "upperBound": -1 } ] },
+    { "name": "Bolt", "attributes": [ { "name": "size", "type": "String" } ] } ] } ] }"#;
+
+/// `count` items of one part each, in a table; the root is shown.
+fn items(count: usize) -> Harness<'static, Recorder> {
+    let elements = [
+        "Root",
+        "Item.name",
+        "Item.parts",
+        "Part.code",
+        "Part.bolts",
+        "Part.nuts",
+        "Bolt.size",
+    ];
+    let labels = elements.map(|element| {
+        let text = element.rsplit('.').next();
+        json!({ "_type_": "ElementLabel", "element": element,
+            "texts": [ { "lang": "fr", "text": text } ] })
+    });
+    let app = json!({ "formatVersion": "0.36", "id": "t", "name": "T",
+        "labels": { "languages": [ { "code": "fr" } ], "items": labels },
+        "model": { "file": "t.model.json", "root": "Root" },
+        "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
+            "target": "/" } ],
+        "presentations": [ { "class": "Root", "form": { "elements": [
+            { "_type_": "Field", "path": "items",
+              "widget": { "_type_": "ContentTable" } } ] } } ],
+        "channels": [ { "id": "sel" } ],
+        "window": { "content": { "_type_": "Split", "id": "sp", "direction": "horizontal",
+            "children": [
+                { "_type_": "View", "id": "arbre", "widget": { "_type_": "Tree", "data": "/",
+                    "send": "sel" } },
+                { "_type_": "View", "id": "proprietes",
+                  "widget": { "_type_": "Form", "receive": ["sel"] } } ] } } });
+    let item = |i: usize| json!({ "name": format!("I{i:03}"), "parts": [ { "code": format!("P{i:03}") } ] });
+    let data = json!({ "items": (0..count).map(item).collect::<Json>() });
+    let dir = tempfile::tempdir().expect("temporary folder");
+    for (name, content) in [
+        ("app.json", app.to_string()),
+        ("t.model.json", MODEL.to_owned()),
+        ("s.json", data.to_string()),
+    ] {
+        std::fs::write(dir.path().join(name), content).expect("write");
+    }
+    // Everything is read at the opening: the folder can go.
+    let mut state = AppState::open(&dir.path().join("app.json"));
+    assert!(state.open_errors().is_empty(), "{:?}", state.open_errors());
+    state.prepare();
+    super::content::click_node(&mut state, 0);
+    wide_driver(state)
+}
+
+/// Scenario "Longue table avec un détail": the table stops at half of the view and scrolls alone;
+/// the detail of the row selected is in sight.
+#[test]
+fn detail_of_a_long_table_in_sight() {
+    let mut harness = items(100);
+    let view = view(&harness, Role::Label);
+    let table = form(&harness).get_by_role(Role::Table).rect();
+    assert!(
+        table.bottom() <= view.center().y + 12.0,
+        "{table:?} {view:?}"
+    );
+    let invite = "Sélectionnez une ligne pour voir : parts";
+    assert!(form(&harness).get_by_label(invite).rect().top() >= table.bottom());
+    assert!(fields(&harness, "code").is_empty());
+
+    let first = fields(&harness, "name")[0].1;
+    type_at(&mut harness, first, "");
+    let parts = fields(&harness, "code");
+    let texts: Vec<&str> = parts.iter().map(|(text, _)| text.as_str()).collect();
+    assert_eq!(texts, ["P000"]);
+    assert!(parts[0].1.top() >= table.bottom() && view.contains_rect(parts[0].1));
+    // The table did not move, and the form did not scroll.
+    assert_eq!(form(&harness).get_by_role(Role::Table).rect(), table);
+    assert!(form(&harness).query_by_label(invite).is_none());
+
+    let second = fields(&harness, "name")[1].1;
+    type_at(&mut harness, second, "");
+    assert_eq!(fields(&harness, "code")[0].0, "P001");
+}
+
+/// A short table keeps the height of its rows, its detail right under it.
+#[test]
+fn detail_right_under_a_short_table() {
+    let mut harness = items(2);
+    let last = fields(&harness, "name")[1].1;
+    type_at(&mut harness, last, "");
+    let table = form(&harness).get_by_role(Role::Table).rect();
+    let part = fields(&harness, "code")[0].1;
+    assert!(
+        part.top() - table.bottom() < part.height(),
+        "{table:?} {part:?}"
+    );
+}
+
+/// The two lists of a part have each their name on their button that adds, which is also its
+/// accessible name; the list of the parts, alone, has its label before it and a plain button.
+#[test]
+fn buttons_named_by_their_list() {
+    let mut harness = items(1);
+    let place = fields(&harness, "name")[0].1;
+    type_at(&mut harness, place, "");
+    let button = |label| {
+        form(&harness)
+            .get_by_role_and_label(Role::Button, label)
+            .rect()
+    };
+    let (bolts, nuts) = (button("+ bolts"), button("+ nuts"));
+    assert!(bolts.bottom() <= nuts.top() && bolts.left() == nuts.left());
+    assert!(button("Ajouter").top() >= nuts.bottom());
+
+    form(&harness)
+        .get_by_role_and_label(Role::Button, "+ nuts")
+        .click();
+    harness.run();
+    let size = fields(&harness, "size");
+    assert_eq!(size.len(), 1);
+    let button = |label| {
+        form(&harness)
+            .get_by_role_and_label(Role::Button, label)
+            .rect()
+    };
+    assert!(size[0].1.top() >= button("+ bolts").bottom() - 1.0);
+    assert!(size[0].1.bottom() <= button("+ nuts").top() + 1.0);
+}

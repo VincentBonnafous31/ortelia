@@ -59,10 +59,10 @@ pub use actions::ActionShortcut;
 pub use broker::{Event, EventKind};
 pub use form::{
     AddButton, AddLine, Banner, CalendarDay, CalendarViewModel, CellProblems, ContentCell,
-    ContentId, ContentLine, CreationField, CreatorButton, FieldCell, FieldKind, FieldValue,
-    FormCell, FormGrid, FormIntent, FormLayout, FormProblemSet, FormProblems, FormRef, LinkCell,
-    LinkEntry, LinkTarget, Owner, Resolution, RevealedRow, RowField, RowForm, RowLine, Slot,
-    TableButtons, TableCell, TableColumn,
+    ContentId, ContentLine, CreationField, CreatorButton, DetailContent, FieldCell, FieldKind,
+    FieldValue, FormCell, FormGrid, FormIntent, FormLayout, FormProblemSet, FormProblems, FormRef,
+    LinkCell, LinkEntry, LinkTarget, Owner, Resolution, RevealedRow, RowField, RowForm, RowLine,
+    Slot, TableButtons, TableCell, TableColumn, TableDetail,
 };
 pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};
@@ -92,7 +92,7 @@ use ortelia_model::validation::Feature;
 pub use ortelia_model::validation::Severity;
 pub use ortelia_service::icons::LoadedIcon;
 pub use ortelia_service::images::ImageError;
-pub use table::{Column, TableIntent, TableRef, TableView};
+pub use table::{CELL_ICON_ROOM, CellView, Column, TableIntent, TableRef, TableView};
 pub use tree::{NodeView, TreeIntent, TreeRef, TreeView};
 
 use broker::Broker;
@@ -1331,7 +1331,14 @@ impl AppState {
     pub fn view(&self, id: &str) -> Option<ViewRef<'_>> {
         let app = self.app.as_ref()?;
         Some(match &app.layout.view(id)?.content {
-            ViewContent::Table(table) => ViewRef::Table(table.read(app.table_document(table)?)),
+            ViewContent::Table(table) => {
+                let read = (table.read(app.table_document(table)?))
+                    .booleans([&self.texts.value_true, &self.texts.value_false]);
+                ViewRef::Table(match table.document() {
+                    TableDocument::App => read.images(app.images()),
+                    TableDocument::Problems => read,
+                })
+            }
             ViewContent::Form(form) => {
                 let read_only = shows_read_only(&app.context, form);
                 ViewRef::Form(
@@ -2571,6 +2578,8 @@ fn window_title(app: &ortelia_config::CheckedApp, lookup: &mut LabelLookup<'_>) 
 #[cfg(test)]
 mod analysis_tests;
 #[cfg(test)]
+mod column_icon_tests;
+#[cfg(test)]
 mod condition_tests;
 #[cfg(test)]
 mod config_paths_tests;
@@ -2608,6 +2617,8 @@ mod session_tests;
 mod shown_texts_tests;
 #[cfg(test)]
 mod table_columns_tests;
+#[cfg(test)]
+mod table_detail_tests;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]

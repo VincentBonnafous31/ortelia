@@ -91,7 +91,7 @@ fn table_names(state: &AppState) -> Vec<String> {
         panic!("the table of the persons")
     };
     (0..table.row_count())
-        .map(|row| match table.cell(row, 0) {
+        .map(|row| match table.cell(row, 0).value {
             Cell::Text(name) => name,
             _ => String::new(),
         })
@@ -105,7 +105,7 @@ fn selected(state: &AppState) -> Vec<String> {
     };
     (0..table.row_count())
         .filter(|&row| table.is_selected(row))
-        .map(|row| match table.cell(row, 0) {
+        .map(|row| match table.cell(row, 0).value {
             Cell::Text(name) => name,
             _ => String::new(),
         })

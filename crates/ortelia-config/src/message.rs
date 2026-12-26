@@ -406,7 +406,18 @@ impl ToUserMessage for ConfigError {
             ConfigError::EmptyIconSection { class } => {
                 m("config-empty-icon-section").text("class", class)
             }
-            ConfigError::IconImage { class, path } => m("config-icon-image")
+            ConfigError::IconImage {
+                class,
+                location,
+                path,
+            } => m("config-icon-image")
+                .text("class", class)
+                .text("location", location)
+                .text("path", path),
+            ConfigError::EmptyColumnIcon { class, path } => m("config-empty-column-icon")
+                .text("class", class)
+                .text("path", path),
+            ConfigError::HiddenColumn { class, path } => m("config-hidden-column")
                 .text("class", class)
                 .text("path", path),
             ConfigError::UnknownTreeChild {
@@ -474,8 +485,8 @@ impl ToUserMessage for ConfigError {
                     ContentRefusal::NotAList => m("config-content-not-a-list"),
                     ContentRefusal::NoClass => m("config-content-no-class"),
                     ContentRefusal::NotOneClass => m("config-content-not-one-class"),
-                    ContentRefusal::RowContent { content } => {
-                        m("config-content-of-a-row").text("content", content)
+                    ContentRefusal::NoColumn { content } => {
+                        m("config-content-no-column").text("content", content)
                     }
                 };
                 (message.text("class", class))
@@ -1106,7 +1117,16 @@ pub fn samples() -> Vec<UserMessage> {
         },
         ConfigError::IconImage {
             class: class.clone(),
+            location: s("icon.image"),
             path: s("photo"),
+        },
+        ConfigError::EmptyColumnIcon {
+            class: class.clone(),
+            path: path.clone(),
+        },
+        ConfigError::HiddenColumn {
+            class: class.clone(),
+            path: path.clone(),
         },
         ConfigError::UnknownTreeChild {
             class: s("Racine"),
@@ -1180,7 +1200,7 @@ pub fn samples() -> Vec<UserMessage> {
             location: location.clone(),
             path: s("personnes"),
             widget: "ContentTable",
-            reason: ContentRefusal::RowContent {
+            reason: ContentRefusal::NoColumn {
                 content: s("Personne.adresses"),
             },
         },

@@ -8,6 +8,7 @@
 //! that its reference `by` can designate: its cell shows the object of the content that
 //! designates it, and may have none yet.
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{self, AtomicU64};
@@ -27,7 +28,9 @@ use super::{
 use crate::Intent;
 use crate::fold::{FilterWords, fold, push_cell};
 use crate::menu::MenuNode;
+use crate::shown::LINK_SEPARATOR;
 use crate::table::{absent_last, next_order, sort_arrow, value_order};
+use crate::texts::Message;
 use crate::validation::ValidationState;
 
 /// How a content is shown in columns: one per object that `by` can designate.
@@ -35,9 +38,6 @@ use crate::validation::ValidationState;
 pub(super) struct ColumnsContent {
     /// The containment reference that holds its objects in a row.
     pub(super) reference: RefId,
-    /// Its label, and the key of the one declared by the field.
-    pub(super) label: String,
-    pub(super) key: Option<String>,
     /// The class of its objects.
     pub(super) class: ClassId,
     /// The reference of its objects that designates the object of the column.
@@ -128,8 +128,9 @@ impl TableState {
         !self.filter.trim().is_empty()
     }
 
-    pub(super) fn select(&mut self, row: ContentId) {
-        self.selected = Some(row);
+    /// Gives `true` if another row, or none, was selected.
+    pub(super) fn select(&mut self, row: ContentId) -> bool {
+        self.selected.replace(row) != Some(row)
     }
 }
 
@@ -206,6 +207,23 @@ pub struct RevealedRow {
     pub added: bool,
 }
 
+/// What a table shows under its rows: see [`FormRef::table_detail`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum TableDetail<'a> {
+    /// No row is selected: a text that invites to select one.
+    Invite(String),
+    /// The contents of the row selected.
+    Contents(Vec<DetailContent<'a>>),
+}
+
+/// A content of the row selected of a table, under it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DetailContent<'a> {
+    pub label: &'a str,
+    /// Its lines, as those of a content shown in rows.
+    pub lines: Cow<'a, [ContentLine]>,
+}
+
 /// The buttons above a table: see [`FormRef::table_buttons`]. An intent `None`: the button is
 /// disabled.
 #[derive(Debug)]
@@ -270,17 +288,12 @@ fn row_place(rows: &[&RowLine], key: ContentId) -> Option<usize> {
     rows.iter().position(|row| row.key == key)
 }
 
-/// The place of each row among `lines`, by its key.
-fn places_by_key(lines: &[ContentLine]) -> HashMap<ContentId, usize> {
-    (lines.iter().enumerate())
-        .filter_map(|(place, line)| Some((line.row()?.key, place)))
-        .collect()
-}
-
 /// The places among `lines` of the rows `keys`, in this order. A row unknown to them was added
 /// since: it comes last, unless a filter chose them.
 fn arranged_places(lines: &[ContentLine], keys: &[ContentId], filtered: bool) -> Vec<usize> {
-    let mut rest = places_by_key(lines);
+    let mut rest: HashMap<ContentId, usize> = (lines.iter().enumerate())
+        .filter_map(|(place, line)| Some((line.row()?.key, place)))
+        .collect();
     let mut places: Vec<usize> = keys.iter().filter_map(|key| rest.remove(key)).collect();
     if !filtered {
         let mut added: Vec<usize> = rest.into_values().collect();
@@ -525,7 +538,7 @@ impl FormView {
     /// Shows and selects the row of the object `object` just added to the content `field`, if
     /// this is a table: its filter would hide it.
     pub(super) fn show_added(&mut self, field: RefId, object: ObjectId) {
-        if self.columns_shown(field).is_some() {
+        if self.is_table(field) {
             self.reveal(field, ContentId::Draft(object), true);
         }
     }
@@ -533,7 +546,7 @@ impl FormView {
     /// Shows the row of the object `object` of the content `field`, about to move, if this is a
     /// table.
     pub(super) fn show_moved(&mut self, field: RefId, object: ContentId) {
-        if self.columns_shown(field).is_some()
+        if self.is_table(field)
             && let Some(row) = self.row_key(field, object)
         {
             self.reveal(field, row, false);
@@ -570,11 +583,11 @@ impl FormView {
         self.table_state_mut(field).selected = neighbour.map(|row| row.key);
     }
 
-    /// The key of the row that shows the object `object` of the content `field`.
+    /// The key of the row that shows the object `object` of the content `field`; `None` for an
+    /// object of the detail of a row.
     fn row_key(&self, field: RefId, object: ContentId) -> Option<ContentId> {
         let object = self.translate(field, object);
-        (self.lines_of(field)?.iter())
-            .filter_map(ContentLine::row)
+        self.all_rows(field)
             .find(|row| self.translate(field, row.object) == object)
             .map(|row| row.key)
     }
@@ -584,9 +597,10 @@ impl FormView {
     pub(super) fn table_places(&self) -> Vec<TablePlaces> {
         (self.tables.iter())
             .map(|table| {
-                // The rows of a table come before its button that adds: their places are those
-                // of their objects.
-                let places = places_by_key(self.lines_of(table.field).unwrap_or(&[]));
+                // The places of the rows are those of their objects in the content.
+                let places: HashMap<ContentId, usize> = (self.all_rows(table.field).enumerate())
+                    .map(|(place, row)| (row.key, place))
+                    .collect();
                 let place = |key: &ContentId| places.get(key).copied();
                 TablePlaces {
                     field: table.field,
@@ -682,16 +696,15 @@ impl FormView {
         }
     }
 
-    /// The content field and the row that show `obj`, an object of the document received: the row
-    /// of the object, or of the nearest ancestor that has one, for the object of a cell.
+    /// The table and the row that show `obj`, an object of the document received: the row of the
+    /// object, or of its ancestor that has one, for the object of a cell or of the detail.
     fn row_of(&self, store: &Store, obj: ObjectId) -> Option<(RefId, ContentId)> {
         crate::tree::ancestors(store, obj).find_map(|obj| {
             let key = ContentId::Document(obj);
-            (self.lines.iter())
-                .find(|(_, lines)| {
-                    (lines.iter().filter_map(ContentLine::row)).any(|row| row.key == key)
-                })
-                .map(|&(field, _)| (field, key))
+            (self.columns.iter())
+                .map(|&(field, _)| field)
+                .find(|&field| self.all_rows(field).any(|row| row.key == key))
+                .map(|field| (field, key))
         })
     }
 
@@ -767,6 +780,11 @@ impl FormView {
             .map(|(_, lines)| lines.as_slice())
     }
 
+    /// `true` if the content `field` is shown in a table.
+    pub(super) fn is_table(&self, field: RefId) -> bool {
+        self.columns_shown(field).is_some()
+    }
+
     /// The columns of the content `field`, if it is shown in a table.
     fn columns_shown(&self, field: RefId) -> Option<&[TableColumn]> {
         (self.columns.iter())
@@ -815,14 +833,15 @@ fn plan_columns<'a>(
                 add(plan, index);
             }
             RowPart::Content(index) => {
-                // A content shown in rows has no cell in a table.
-                let Some(columns) = &form.contents[index].columns else {
+                // A content shown in rows has no cell in a table: it is in its detail.
+                let content = &form.contents[index];
+                let Some(columns) = &content.columns else {
                     continue;
                 };
                 let target = store.model().reference(columns.by).target();
                 let plan = ColumnPlan {
-                    label: &columns.label,
-                    key: columns.key.as_deref(),
+                    label: &content.label,
+                    key: content.key.as_deref(),
                     feature: Feature::Reference(columns.reference),
                     by: Some((target, columns.by)),
                     members: Vec::new(),
@@ -906,10 +925,10 @@ impl<'a> FormRef<'a> {
         row: &RowLine,
         found: &mut Vec<RowProblems<'a>>,
     ) {
-        let Some(form) = self
-            .row_form(row.class)
-            .filter(|_| !row.contents.is_empty())
-        else {
+        if row.contents.is_empty() {
+            return;
+        }
+        let Some(form) = self.row_form(row.class) else {
             return;
         };
         let held = (self.view).row_object(self.store, self.object, field, row.object);
@@ -993,6 +1012,51 @@ impl<'a> FormRef<'a> {
         row_place(&self.table_rows(cell), selected)
     }
 
+    fn selected_line(&self, cell: &ContentCell) -> Option<&'a RowLine> {
+        let selected = self.view.table_state(cell.reference())?.selected?;
+        (self.table_rows(cell).into_iter()).find(|row| row.key == selected)
+    }
+
+    /// What the table of `cell` shows under its rows: the contents of the row selected that are
+    /// not cells. `None` for a table none of whose rows can have such a content, or without object.
+    pub fn table_detail(&self, cell: &ContentCell) -> Option<TableDetail<'a>> {
+        if !cell.is_table() || self.object.is_none() {
+            return None;
+        }
+        let field = cell.reference();
+        let mut labels: Vec<&str> = Vec::new();
+        for &(class, _) in self.content_classes(field) {
+            for content in self.row_form(class).into_iter().flat_map(RowForm::detail) {
+                if !labels.contains(&content.label.as_str()) {
+                    labels.push(&content.label);
+                }
+            }
+        }
+        if labels.is_empty() {
+            return None;
+        }
+        let Some(row) = self.selected_line(cell) else {
+            let (catalog, language) = self.texts?;
+            let fields = labels.join(LINK_SEPARATOR);
+            let invite = catalog.text(language, &Message::SelectRow { fields: &fields });
+            return Some(TableDetail::Invite(invite));
+        };
+        Some(TableDetail::Contents(self.detail_of(row)))
+    }
+
+    /// The contents of `row`, a row of a table, that are not cells and that no condition hides.
+    fn detail_of(&self, row: &'a RowLine) -> Vec<DetailContent<'a>> {
+        let Some(form) = self.row_form(row.class) else {
+            return Vec::new();
+        };
+        (row.detail.iter())
+            .map(|(index, lines)| DetailContent {
+                label: &form.contents[*index].label,
+                lines: self.readable(lines),
+            })
+            .collect()
+    }
+
     /// The intent that selects `row` in the table of `cell`.
     pub fn select_intent(&self, cell: &ContentCell, row: &RowLine) -> Intent {
         self.intent(FormIntent::ContentSelect {
@@ -1012,7 +1076,7 @@ impl<'a> FormRef<'a> {
             return None;
         }
         let classes = self.content_classes(field);
-        let selected = (self.selected_row(cell)).map(|place| self.table_rows(cell)[place]);
+        let selected = self.selected_line(cell);
         let ordered = self.store.model().reference(field).is_ordered();
         // The neighbours of a row may be hidden: it does not move under a filter.
         let filtered = (self.view.table_state(field)).is_some_and(TableState::is_filtered);

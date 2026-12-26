@@ -41,7 +41,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.35", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.36", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -270,6 +270,14 @@ fn cases() -> Vec<Case> {
          &["presentations[1].table.sort[0].path config-unknown-sort-column"]),
         (vec![("/presentations/1/table/sort/-", json!({ "path": "nom" }))],
          &["presentations[1].table.sort[1].path config-duplicate-sort"]),
+        (vec![("/presentations/1/table/columns/1/hideValue", json!(true))],
+         &["presentations[1].table.columns[1].hideValue config-hidden-column"]),
+        (vec![("/presentations/1/table/columns/1/icon", json!({ "_type_": "ConditionalIcon" }))],
+         &["presentations[1].table.columns[1].icon config-empty-column-icon"]),
+        (vec![("/presentations/1/table/columns/1/icon", json!({ "_type_": "ConditionalIcon", "default": "x",
+                  "rules": [ { "icon": "i", "when": condition("x") } ] }))],
+         &["presentations[1].table.columns[1].icon.default config-unknown-icon",
+           "presentations[1].table.columns[1].icon.rules[0].when.path config-condition"]),
         // The tree of a class.
         (vec![("/presentations/0/tree/children/-", json!({ "path": "x" }))],
          &["presentations[0].tree.children[1].path config-unknown-tree-child"]),
@@ -324,15 +332,20 @@ fn cases() -> Vec<Case> {
          &["presentations[1].form.elements[2].widget config-content-widget"]),
         (vec![("/presentations/1/form/elements/-", widget("adresse", json!({ "_type_": "ContentTable" })))],
          &["presentations[1].form.elements[2].widget config-content-not-a-list"]),
-        // The form of the rows shows a content, which the creator of a `Personne` cannot show either; in a group of the form of the table.
+        // A content that a table shows under it, but not the dialog of a creator.
         (vec![("/presentations/1/form/elements/-", field("adresse")),
+              ("/presentations/0/form", json!({ "elements": [
+                  widget("personnes", json!({ "_type_": "ContentTable" })) ] }))],
+         &["creators[0].class config-creator-row-content"]),
+        // The forms of the rows show this content only; in a group of the form of the table, then in a set.
+        (vec![("/presentations/1/form/elements", json!([ field("adresse") ])),
               ("/presentations/0/form", json!({ "elements": [ { "_type_": "Group", "elements": [
                   widget("personnes", json!({ "_type_": "ContentTable" })) ] } ] }))],
-         &["presentations[0].form.elements[0].elements[0].widget config-content-of-a-row",
+         &["presentations[0].form.elements[0].elements[0].widget config-content-no-column",
            "creators[0].class config-creator-row-content"]),
         (vec![("/presentationSets/0/presentations/0", json!({ "class": "Annuaire", "form": { "elements": [
                   widget("personnes", json!({ "_type_": "ContentTable" })) ] } })),
-              ("/presentations/1/form/elements/-", field("adresse"))],
+              ("/presentations/1/form/elements", json!([ field("adresse") ]))],
          &["presentationSets[0].presentations[0].form.elements[0].widget config-in-set",
            "creators[0].class config-creator-row-content"]),
         (vec![("/presentations/0/form", json!({ "elements": [ widget("formes",

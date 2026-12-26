@@ -86,16 +86,28 @@ pub(crate) fn content(state: &AppState, name: &str) -> ContentCell {
         .unwrap_or_else(|| panic!("no content {name}"))
 }
 
+/// The lines of the content `name`; in a table, each row is followed by those of its detail,
+/// selected or not.
+fn all_lines(state: &AppState, name: &str) -> Vec<ContentLine> {
+    let cell = content(state, name);
+    let mut all = Vec::new();
+    for line in form(state, FORM).content_lines(&cell).iter() {
+        all.push(line.clone());
+        if let ContentLine::Row(row) = line {
+            all.extend(row.detail.iter().flat_map(|(_, lines)| lines.clone()));
+        }
+    }
+    all
+}
+
 pub(crate) fn row(
     state: &AppState,
     (name, class, n): (&str, &str, usize),
 ) -> (ContentCell, RowLine) {
     let cell = content(state, name);
-    let found = (form(state, FORM).content_lines(&cell).iter())
+    let found = (all_lines(state, name).into_iter())
         .filter_map(|line| match line {
-            ContentLine::Row(row) if model(state).class(row.class).name() == class => {
-                Some(row.clone())
-            }
+            ContentLine::Row(row) if model(state).class(row.class).name() == class => Some(row),
             _ => None,
         })
         .nth(n);
@@ -143,14 +155,14 @@ pub(crate) fn button(state: &AppState, at: At<'_>, label: &str) -> Option<Intent
 }
 
 /// Opens the dialog of a field.
-fn open(state: &mut AppState, at: At<'_>, label: &str) {
+pub(crate) fn open(state: &mut AppState, at: At<'_>, label: &str) {
     let intent = button(state, at, label).expect("an active button");
     run(state, intent);
     assert!(state.chooser().is_some(), "no dialog open");
 }
 
 /// Chooses the row `path` in the dialog open.
-fn choose_row(state: &mut AppState, path: &[&str]) {
+pub(crate) fn choose_row(state: &mut AppState, path: &[&str]) {
     click(state, path);
     assert!(state.chooser().expect("a dialog").can_choose(), "{path:?}");
     apply_intent(state, ChooserIntent::Choose);
@@ -169,7 +181,7 @@ pub(crate) fn text(state: &AppState, at: At<'_>, label: &str) -> String {
 }
 
 /// The entries of the list of a typed field; none for a text field.
-fn entries(state: &AppState, at: At<'_>, label: &str) -> Vec<String> {
+pub(crate) fn entries(state: &AppState, at: At<'_>, label: &str) -> Vec<String> {
     field(state, at, label, |form, cell| match cell {
         FormCell::Widget(widget) => form.shown_field(widget).choices().to_vec(),
         other => panic!("{other:?}"),
@@ -197,9 +209,9 @@ pub(crate) fn add(state: &mut AppState, name: &str, n: usize, class: &str) {
     let cell = content(state, name);
     let class = model(state).class_id(class).expect("class");
     let form = form(state, FORM);
-    let line = (form.content_lines(&cell).iter())
+    let line = (all_lines(state, name).into_iter())
         .filter_map(|line| match line {
-            ContentLine::Add(add) => Some(add.clone()),
+            ContentLine::Add(add) => Some(add),
             _ => None,
         })
         .nth(n)
@@ -209,13 +221,13 @@ pub(crate) fn add(state: &mut AppState, name: &str, n: usize, class: &str) {
 }
 
 /// Gives the class `class` to the `n`-th empty single reference of a content.
-fn fill(state: &mut AppState, name: &str, n: usize, class: &str) {
+pub(crate) fn fill(state: &mut AppState, name: &str, n: usize, class: &str) {
     let cell = content(state, name);
     let class = model(state).class_id(class).expect("class");
     let form = form(state, FORM);
-    let slot = (form.content_lines(&cell).iter())
+    let slot = (all_lines(state, name).into_iter())
         .filter_map(|line| match line {
-            &ContentLine::Empty {
+            ContentLine::Empty {
                 parent, reference, ..
             } => Some(Slot::Empty { parent, reference }),
             _ => None,
@@ -524,7 +536,7 @@ fn attribute_renamed() {
     );
     follow(&mut state);
     assert_eq!(state.preview_stale(), None);
-    assert_eq!(table(&state).cell(0, 1), Cell::Text("Camille".into()));
+    assert_eq!(table(&state).cell(0, 1).value, Cell::Text("Camille".into()));
 
     // Scenario "Modèle et configuration enregistrés".
     for intent in [Intent::Save, Intent::SaveModelAndData] {
@@ -535,7 +547,7 @@ fn attribute_renamed() {
     let mut state = AppState::open(&dir.path().join("annuaire/app.json"));
     state.prepare();
     assert!(state.open_errors().is_empty(), "{:?}", state.open_errors());
-    assert_eq!(table(&state).cell(0, 1), Cell::Text("Camille".into()));
+    assert_eq!(table(&state).cell(0, 1).value, Cell::Text("Camille".into()));
 }
 
 /// Scenario "Renommage défait" (`model-preview`).
@@ -550,7 +562,7 @@ fn renaming_undone() {
         rename(design(&mut state), label, "Feature", name);
         follow(&mut state);
         assert_eq!(state.preview_stale(), None);
-        assert_eq!(table(&state).cell(0, 1), Cell::Text("Camille".into()));
+        assert_eq!(table(&state).cell(0, 1).value, Cell::Text("Camille".into()));
     }
 }
 
@@ -701,7 +713,7 @@ fn items(set: &str, result: &str, data: &str) -> (TempDir, AppState) {
             format!(r#""presentations": "{set}","#),
         )
     };
-    let app = r#"{ "formatVersion": "0.35", "id": "m", "name": "M", "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.36", "id": "m", "name": "M", "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Box" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/items" } ],

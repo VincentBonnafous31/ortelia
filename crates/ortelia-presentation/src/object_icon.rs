@@ -5,9 +5,14 @@
 //! [`ObjectIcons`] looks up the section of each class once, at the creation of the widget, like
 //! [`ObjectLabels`](crate::object_label::ObjectLabels): the icon of a visible row is then an
 //! evaluation of a few conditions. Unlike a label, an icon does not depend on the language.
+//!
+//! [`CellIcons`] gives those of the cells of a column of a table, on the object of the row: the
+//! icon of this object, or that of a section of the column.
 
-use ortelia_config::{CheckedApp, CheckedIconSection, Corner, IconId, SetId};
-use ortelia_model::condition::{holds, reach};
+use ortelia_config::{
+    CheckedApp, CheckedColumnIcon, CheckedCondition, CheckedIconSection, Corner, IconId, SetId,
+};
+use ortelia_model::condition::{Evaluator, holds, reach};
 use ortelia_model::metamodel::{ClassId, Model};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::Edits;
@@ -66,23 +71,193 @@ impl ObjectIcons {
         obj: ObjectId,
         images: Option<Images<'_>>,
     ) -> Option<ObjectIcon> {
-        let section = self.sections[store.class_of(obj).index()].as_ref()?;
-        let declared = || {
-            (section.rules.iter())
-                .find(|(condition, _)| holds(condition, store, obj, &Edits::default()))
-                .map(|&(_, icon)| icon)
-                .or(section.default_icon)
+        let section = self.section(store, obj)?;
+        section_icon(section, store, obj, images)
+    }
+
+    /// The section that gives the icon of `obj`.
+    fn section(&self, store: &Store, obj: ObjectId) -> Option<&CheckedIconSection> {
+        self.sections[store.class_of(obj).index()].as_ref()
+    }
+}
+
+/// The icons of the cells of a column of a table.
+#[derive(Debug, Clone)]
+pub(crate) struct CellIcons {
+    source: IconSource,
+    /// See [`CellIcons::prepare`].
+    chosen: Option<ChosenRows>,
+}
+
+/// Where the icons of a column come from.
+#[derive(Debug, Clone)]
+enum IconSource {
+    /// Those of the objects of the rows.
+    Object(ObjectIcons),
+    /// A section of the column.
+    Column(CheckedIconSection),
+}
+
+impl CellIcons {
+    /// The icons declared by `icon`, for a column whose rows are objects of `class` or of its
+    /// sub classes, in the set `set`.
+    pub(crate) fn new(
+        app: &CheckedApp,
+        model: &Model,
+        set: SetId,
+        class: ClassId,
+        icon: CheckedColumnIcon,
+    ) -> CellIcons {
+        let source = match icon {
+            CheckedColumnIcon::Object => {
+                let classes: Vec<ClassId> =
+                    (model.concrete_classes_of(class).map(|c| c.id())).collect();
+                IconSource::Object(ObjectIcons::new(app, model, set, &classes))
+            }
+            CheckedColumnIcon::Conditional(section) => IconSource::Column(section),
         };
-        let icon = (image_of(section, store, obj, images).map(IconImage::File))
-            .or_else(|| declared().map(IconImage::Declared));
-        let decorations: Vec<(IconId, Corner)> = section
-            .decorations
-            .iter()
-            .filter(|d| holds(&d.condition, store, obj, &Edits::default()))
+        CellIcons {
+            source,
+            chosen: None,
+        }
+    }
+
+    /// For the objects `objects` of the list, at a new revision: if a condition compares an
+    /// object to its neighbours, keeps what the conditions choose for each of them. Evaluated one
+    /// by one, each would read the whole list again. The other icons are computed when they are
+    /// asked, for the rows shown only.
+    pub(crate) fn prepare(&mut self, store: &Store, objects: &[ObjectId]) {
+        self.chosen = self.choose_all(store, objects);
+    }
+
+    fn choose_all(&self, store: &Store, objects: &[ObjectId]) -> Option<ChosenRows> {
+        let sections: Vec<&CheckedIconSection> = match &self.source {
+            IconSource::Object(icons) => icons.sections.iter().flatten().collect(),
+            IconSource::Column(section) => vec![section],
+        };
+        let mut conditions = (sections.iter()).flat_map(|section| conditions(section));
+        if !conditions.any(CheckedCondition::reads_neighbours) {
+            return None;
+        }
+        let mut evaluator = Evaluator::new(store);
+        let mut chosen = ChosenRows::default();
+        for &obj in objects {
+            chosen.push(match self.section(store, obj) {
+                Some(section) => {
+                    Chosen::of(section, |c| evaluator.holds(c, obj, &Edits::default()))
+                }
+                None => Chosen::default(),
+            });
+        }
+        Some(chosen)
+    }
+
+    /// `true` if [`CellIcons::prepare`] kept something.
+    #[cfg(test)]
+    pub(crate) fn is_prepared(&self) -> bool {
+        self.chosen.is_some()
+    }
+
+    /// The icon of the row of `obj`, the object at `position` of the list.
+    pub(crate) fn icon(
+        &self,
+        store: &Store,
+        obj: ObjectId,
+        position: usize,
+        images: Option<Images<'_>>,
+    ) -> Option<ObjectIcon> {
+        let section = self.section(store, obj)?;
+        match &self.chosen {
+            Some(chosen) => (chosen.at(position).clone()).icon(section, store, obj, images),
+            None => section_icon(section, store, obj, images),
+        }
+    }
+
+    fn section(&self, store: &Store, obj: ObjectId) -> Option<&CheckedIconSection> {
+        match &self.source {
+            IconSource::Object(icons) => icons.section(store, obj),
+            IconSource::Column(section) => Some(section),
+        }
+    }
+}
+
+/// What the conditions choose for each object of a list. The rows share a few different choices.
+#[derive(Debug, Clone, Default)]
+struct ChosenRows {
+    choices: Vec<Chosen>,
+    /// For each object, the index of its choice in `choices`.
+    rows: Vec<u32>,
+}
+
+impl ChosenRows {
+    fn push(&mut self, chosen: Chosen) {
+        let known = self.choices.iter().position(|c| *c == chosen);
+        let index = known.unwrap_or_else(|| {
+            self.choices.push(chosen);
+            self.choices.len() - 1
+        });
+        self.rows.push(index as u32);
+    }
+
+    fn at(&self, position: usize) -> &Chosen {
+        &self.choices[self.rows[position] as usize]
+    }
+}
+
+/// What the conditions of a section choose for an object: the icon of its first rule that holds,
+/// or its default, and its decorations that hold.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Chosen {
+    icon: Option<IconId>,
+    decorations: Vec<(IconId, Corner)>,
+}
+
+impl Chosen {
+    /// What `section` chooses; `holds` evaluates a condition for the object.
+    fn of(
+        section: &CheckedIconSection,
+        mut holds: impl FnMut(&CheckedCondition) -> bool,
+    ) -> Chosen {
+        let rule = section.rules.iter().find(|(condition, _)| holds(condition));
+        let icon = rule.map(|&(_, icon)| icon).or(section.default_icon);
+        let decorations = (section.decorations.iter())
+            .filter(|d| holds(&d.condition))
             .map(|d| (d.icon, d.corner))
             .collect();
+        Chosen { icon, decorations }
+    }
+
+    /// The icon of `obj`: the image of its file, if `section` has one for it, comes before the
+    /// icon chosen. `None` without an icon nor a decoration.
+    fn icon(
+        self,
+        section: &CheckedIconSection,
+        store: &Store,
+        obj: ObjectId,
+        images: Option<Images<'_>>,
+    ) -> Option<ObjectIcon> {
+        let image = image_of(section, store, obj, images).map(IconImage::File);
+        let icon = image.or(self.icon.map(IconImage::Declared));
+        let decorations = self.decorations;
         (icon.is_some() || !decorations.is_empty()).then_some(ObjectIcon { icon, decorations })
     }
+}
+
+/// The icon that `section` gives to `obj`, computed now.
+fn section_icon(
+    section: &CheckedIconSection,
+    store: &Store,
+    obj: ObjectId,
+    images: Option<Images<'_>>,
+) -> Option<ObjectIcon> {
+    let chosen = Chosen::of(section, |c| holds(c, store, obj, &Edits::default()));
+    chosen.icon(section, store, obj, images)
+}
+
+/// The conditions of `section`.
+fn conditions(section: &CheckedIconSection) -> impl Iterator<Item = &CheckedCondition> {
+    let rules = section.rules.iter().map(|(condition, _)| condition);
+    rules.chain(section.decorations.iter().map(|d| &d.condition))
 }
 
 /// The image of the file that the attribute `image` of `section` gives for `obj`.

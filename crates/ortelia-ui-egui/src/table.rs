@@ -5,12 +5,14 @@
 //! the view of the table.
 
 use crate::actions::ViewActions;
+use crate::icon::{self, ICON_SIZE};
 use crate::rows::{self, Arrows, HEADER_HEIGHT, WIDTH_TOLERANCE};
 use crate::scope;
-use egui::{Id, Layout, Role, Sense, WidgetInfo};
+use egui::{Id, Layout, Role, Sense, Vec2, WidgetInfo};
 use egui_extras::{Column, TableBuilder};
 use ortelia_presentation::{
-    Align, Cell, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, TableIntent, TableRef, UiTexts,
+    Align, CELL_ICON_ROOM, Cell, CellView, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, TableIntent,
+    TableRef, UiTexts,
 };
 
 /// The height of a row, in points.
@@ -149,7 +151,11 @@ fn draw_table(
                 // Before the cells: the highlighting applies to the cells added after it.
                 row.set_selected(table.is_selected(index));
                 for (column, def) in columns.iter().enumerate() {
-                    row.col(|ui| draw_cell(ui, table.cell(index, column), def));
+                    let cell = table.cell(index, column);
+                    let (_, response) = row.col(|ui| draw_cell(ui, &cell, def));
+                    if let Some(text) = cell.hidden {
+                        response.on_hover_text(text);
+                    }
                 }
                 let response = row.response();
                 if response.clicked() {
@@ -219,9 +225,17 @@ fn draw_header(ui: &mut egui::Ui, table: TableRef<'_>, id: Id, column: usize) ->
     intents
 }
 
-/// A cell: a text aligned as its column says, or a check box that cannot be changed, named by
-/// its column for the accessibility tree.
-fn draw_cell(ui: &mut egui::Ui, cell: Cell, column: &ortelia_presentation::Column) {
+/// A cell: its icon, if its column declares one, then its value, a text aligned as its column
+/// says, or a check box that cannot be changed, named by its column for the accessibility tree.
+fn draw_cell(ui: &mut egui::Ui, cell: &CellView, column: &ortelia_presentation::Column) {
+    if column.has_icon_room() {
+        // The room of the icon is the same on every row: the values stay aligned.
+        ui.spacing_mut().item_spacing.x = CELL_ICON_ROOM - ICON_SIZE;
+        match &cell.icon {
+            Some(object_icon) => icon::draw(ui, object_icon, None),
+            None => ui.allocate_response(Vec2::splat(ICON_SIZE), Sense::hover()),
+        };
+    }
     let layout = match column.align() {
         // The layout of the cells of the table: no child `Ui` needed.
         Align::Left => {
@@ -236,15 +250,25 @@ fn draw_cell(ui: &mut egui::Ui, cell: Cell, column: &ortelia_presentation::Colum
     ui.with_layout(layout, |ui| draw_cell_content(ui, cell, column));
 }
 
-fn draw_cell_content(ui: &mut egui::Ui, cell: Cell, column: &ortelia_presentation::Column) {
-    match cell {
+/// The value of a cell, or its icon alone, named by the value that the column hides.
+fn draw_cell_content(ui: &mut egui::Ui, cell: &CellView, column: &ortelia_presentation::Column) {
+    if column.hides_value() {
+        if let Some(object_icon) = &cell.icon {
+            let response = icon::draw(ui, object_icon, None);
+            if let Some(text) = &cell.hidden {
+                response.accessible_name(text);
+            }
+        }
+        return;
+    }
+    match &cell.value {
         Cell::Empty => {}
         Cell::Text(text) => {
             // Not selectable: a selectable label senses the clicks and drags, to select its
             // text, and would take the click from the row.
             ui.add(egui::Label::new(text).truncate().selectable(false));
         }
-        Cell::Check(mut checked) => {
+        &Cell::Check(mut checked) => {
             let response = ui.add_enabled(false, egui::Checkbox::without_text(&mut checked));
             response.widget_info(|| {
                 WidgetInfo::selected(Role::CheckBox, false, checked, column.header())

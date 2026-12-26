@@ -112,7 +112,7 @@ fn persons_of_the_directory() {
     assert_eq!(names[0], "Dupont");
     assert_eq!(names[9], "Garcia");
     let read = table.read(context.document());
-    assert_eq!(read.cell(0, 1), Cell::Text("Marie".into()));
+    assert_eq!(read.cell(0, 1).value, Cell::Text("Marie".into()));
     assert_eq!((read.row_count(), read.total_count()), (10, 10));
 }
 
@@ -183,7 +183,7 @@ fn columns_deduced_from_the_model() {
         .iter()
         .position(|n| n == "Martin")
         .expect("Martin");
-    assert_eq!(read.cell(martin, notes), Cell::Empty);
+    assert_eq!(read.cell(martin, notes).value, Cell::Empty);
 }
 
 /// A model where `Employe` inherits from `Personne`, and `app.json` texts of it.
@@ -201,7 +201,7 @@ fn inherited_app(presentations: &str, labels: &str) -> (Model, CheckedApp) {
     let model =
         Model::compile(&[ModelFile::parse(INHERITED_MODEL).expect("parse")]).expect("compile");
     let text = format!(
-        r#"{{ "formatVersion": "0.35", "id": "a", "name": "A",
+        r#"{{ "formatVersion": "0.36", "id": "a", "name": "A",
              "labels": {{ "languages": [{{ "code": "fr" }}], "items": {labels} }},
              "model": {{ "file": "m.model.json", "root": "Racine" }},
              "presentations": {presentations},

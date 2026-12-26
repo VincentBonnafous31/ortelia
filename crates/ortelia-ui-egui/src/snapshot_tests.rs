@@ -54,6 +54,21 @@ fn main_window() {
     harness.snapshot("main_window");
 }
 
+/// Scenario "Capture des icônes d'une table": icons beside the values, aligned, and icons instead
+/// of the check boxes, a row selected.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn table_icons() {
+    let _lock = lock_app_tests();
+    let state = show(crate::table_icon_tests::table_with_icons(false), "Dupont");
+    let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.snapshot("table_icons");
+}
+
 /// The annuaire passed to English by the intent of the menu, as the snapshot `form` (Dupont
 /// shown, the form at 60 % of the width): the columns of the table beyond the third do not fit
 /// at the size of the snapshots, the form shows the values. The menu `View`, the English
@@ -776,7 +791,8 @@ fn design_window() {
 }
 
 /// Scenario "Formulaire de table conforme" (`ui-snapshots`): the window of design with the table
-/// of `Personne` selected, its columns under their headers in the form.
+/// of `Personne` selected, its columns under their headers in the form, then the detail of the
+/// second one. Larger than the others, for the detail to be seen.
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
@@ -784,10 +800,10 @@ fn design_window() {
 )]
 fn design_table_form() {
     let _lock = lock_app_tests();
-    let (_dir, mut harness) = crate::design_tests::in_design(snapshot_harness());
+    let builder = snapshot_harness().with_size([1120.0, 640.0]);
+    let (_dir, mut harness) = crate::design_tests::in_design(builder);
     harness.run();
-    crate::design_tests::show_table_form(&mut harness);
-    harness.run();
+    crate::design_tests::show_column_icon(&mut harness);
     harness.snapshot("design_table_form");
 }
 

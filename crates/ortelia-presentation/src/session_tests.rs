@@ -10,8 +10,8 @@ use tempfile::TempDir;
 use super::*;
 use crate::session::{FORMAT_VERSION, SortSession};
 use crate::test_support::{
-    assert_parts, capture_log, directory_copy, directory_with_content, empty_json, folder,
-    lock_log_tests, open_example, split, split_json, table, table_json, weighted_json,
+    assert_parts, capture_log, column_of, directory_copy, directory_with_content, empty_json,
+    folder, lock_log_tests, open_example, split, split_json, table, table_json, weighted_json,
 };
 
 fn app_file(dir: &TempDir) -> PathBuf {
@@ -56,18 +56,9 @@ fn headers(state: &AppState, count: usize) -> Vec<String> {
         .collect()
 }
 
-/// The column of the header `header`.
-fn column(state: &AppState, header: &str) -> usize {
-    table(state)
-        .columns()
-        .iter()
-        .position(|c| c.header() == header)
-        .expect("column")
-}
-
 /// The width of the column of the header `header`.
 fn width(state: &AppState, header: &str) -> f32 {
-    table(state).columns()[column(state, header)].width()
+    table(state).columns()[column_of(state, header)].width()
 }
 
 /// The table of the state has the layout of `app.json`.
@@ -127,21 +118,21 @@ fn modified_layout() {
     state.dispatch(Intent::table(
         "personnes",
         TableIntent::MoveColumn {
-            from: column(&state, "Né le"),
+            from: column_of(&state, "Né le"),
             to: 0,
         },
     ));
     state.dispatch(Intent::table(
         "personnes",
         TableIntent::ResizeColumn {
-            column: column(&state, "Nom"),
+            column: column_of(&state, "Nom"),
             width: 200.0,
         },
     ));
     state.dispatch(Intent::table(
         "personnes",
         TableIntent::SortBy {
-            column: column(&state, "Situation"),
+            column: column_of(&state, "Situation"),
             add: false,
         },
     ));
@@ -149,7 +140,7 @@ fn modified_layout() {
         state.dispatch(Intent::table(
             "personnes",
             TableIntent::SortBy {
-                column: column(&state, "Nom"),
+                column: column_of(&state, "Nom"),
                 add: true,
             },
         ));
@@ -287,7 +278,7 @@ fn layout_restored() {
     assert_eq!(width(&state, "Nom"), 180.0);
     let table = table(&state);
     assert_eq!(table.counter(), "1 / 10");
-    assert_eq!(table.cell(0, 1), Cell::Text("Dupont".into()));
+    assert_eq!(table.cell(0, 1).value, Cell::Text("Dupont".into()));
     assert_eq!(table.filter(), "dup");
     assert_eq!(table.sort_indicator(1).as_deref(), Some("⏷"));
     assert_eq!(
@@ -390,7 +381,7 @@ fn unknown_view() {
         { "id": "personnes", "table": { "sort": [ { "path": "nom", "order": "desc" } ] } } ] }"#;
     std::fs::write(state_file(&dir), saved).expect("write");
     let (state, log) = capture_log(|| open_with_session(&app_file(&dir)));
-    assert_eq!(table(&state).cell(0, 0), Cell::Text("Robert".into()));
+    assert_eq!(table(&state).cell(0, 0).value, Cell::Text("Robert".into()));
     assert_eq!(state.status_bar(), None);
     assert!(!log.contains(" WARN "), "{log}");
     // Only the views of the application are saved again.
@@ -476,7 +467,7 @@ fn view_without_table_first() {
         { "id": "personnes", "table": { "sort": [ { "path": "nom", "order": "desc" } ] } } ] }"#;
     std::fs::write(state_file(&dir), saved).expect("write");
     let state = open_with_session(&app_file(&dir));
-    assert_eq!(table(&state).cell(0, 0), Cell::Text("Robert".into()));
+    assert_eq!(table(&state).cell(0, 0).value, Cell::Text("Robert".into()));
 }
 
 /// Scenario "Clé inconnue".

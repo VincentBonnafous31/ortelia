@@ -71,7 +71,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.35", "id": "test", "name": "Test", "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.36", "id": "test", "name": "Test", "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "model": {{ "file": "m.model.json", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -101,7 +101,7 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.35",
+  "formatVersion": "0.36",
   "id": "a",
   "name": "A",
   "model": { "file": "m.model.json", "root": "Racine" },
@@ -1335,7 +1335,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.35", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.36", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1400,16 +1400,16 @@ fn read_only_must_be_a_boolean() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.35\"", "\"0.34\"")).expect_err("0.34");
+    let error = AppFile::parse(&VALID.replace("\"0.36\"", "\"0.35\"")).expect_err("0.35");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.34".into()
+            found: "0.35".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.34`") && message.contains("`0.35`"),
+        message.contains("`0.35`") && message.contains("`0.36`"),
         "{message}"
     );
 }
@@ -1418,7 +1418,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.35\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.36\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,
@@ -3372,29 +3372,14 @@ fn rows_of_several_classes() {
         r#"{{ "class": "Annuaire", "form": {{ "elements": [ {} ] }} }}"#,
         table_field("personnes")
     );
-    let row_content = |content: &str| {
-        [ConfigError::ContentTarget {
-            class: "Annuaire".into(),
-            location: "form.elements[0]".into(),
-            path: "personnes".into(),
-            widget: "ContentTable",
-            reason: ContentRefusal::RowContent {
-                content: format!("Employe.{content}"),
-            },
-        }]
-    };
-    let errors = |presentations: &str| {
-        with_presentations(presentations)
-            .check(&model)
-            .expect_err("refused")
-    };
-    // The form of `Employe` deduced from the model, then declared with its content in rows.
-    assert_eq!(errors(&format!("[ {table} ]")), row_content("badges"));
+    // The form of `Employe` deduced from the model, then declared with its content in rows: shown
+    // under the table, for the row selected.
     let rows = employee_form("");
-    assert_eq!(
-        errors(&format!("[ {table}, {rows} ]")),
-        row_content("badges")
-    );
+    for presentations in [format!("[ {table} ]"), format!("[ {table}, {rows} ]")] {
+        with_presentations(&presentations)
+            .check(&model)
+            .unwrap_or_else(|e| panic!("{e:?}"));
+    }
     // In columns, declared after the table, then before it.
     let columns = employee_form(BADGES_BY_SITE);
     for presentations in [
@@ -3413,33 +3398,48 @@ fn rows_of_several_classes() {
         .unwrap_or_else(|e| panic!("{e:?}"));
 }
 
-/// A set that takes the form of the table from the default set, but not that of the rows: the
-/// table is refused for this set, once.
+/// Scenario "Contenu en lignes sans colonne": without a cell, no row could be selected to show its
+/// content. The rows are those of a set: the error is reported there, once.
 #[test]
-fn rows_of_a_table_in_another_set() {
+fn table_of_contents_alone() {
     let model = directory_with_badges();
     let table = format!(
         r#"{{ "class": "Annuaire", "form": {{ "elements": [ {} ] }} }}"#,
         table_field("personnes")
     );
-    let columns = employee_form(BADGES_BY_SITE);
-    let rows = employee_form("");
-    let text = VALID.replace(
-        r#""labels""#,
-        &format!(
-            r#""presentations": [ {table}, {columns} ],
-               "presentationSets": [ {{ "name": "a", "presentations": [ {rows} ] }},
-                                     {{ "name": "b", "extends": "a" }} ], "labels""#
-        ),
+    let nothing = r#"{ "class": "Personne", "form": { "elements": [
+        { "_type_": "Separator" } ] } }"#;
+    let badges = |widget: &str| {
+        format!(
+            r#"{{ "class": "Employe", "form": {{ "elements": [
+                {{ "_type_": "Field", "path": "badges"{widget} }} ] }} }}"#
+        )
+    };
+    let refused = with_presentations(&format!("[ {table}, {nothing}, {} ]", badges("")))
+        .check(&model)
+        .expect_err("refused");
+    let place = |errors: &[ConfigError]| match errors {
+        [
+            ConfigError::ContentTarget {
+                path,
+                widget: "ContentTable",
+                reason: ContentRefusal::NoColumn { content },
+                ..
+            },
+        ] => (path.clone(), content.clone()),
+        errors => panic!("{errors:?}"),
+    };
+    assert_eq!(
+        place(&refused),
+        ("personnes".to_owned(), "Employe.badges".to_owned())
     );
-    let file = AppFile::parse(&text).unwrap_or_else(|e| panic!("{e}\n{text}"));
-    let errors = file.check(&model).expect_err("refused");
-    assert!(
-        matches!(errors.as_slice(), [ConfigError::ContentTarget { class, reason:
-            ContentRefusal::RowContent { content }, .. }]
-            if class == "Annuaire" && content.starts_with("Employe.")),
-        "{errors:?}"
-    );
+    // A content in columns gives cells.
+    with_presentations(&format!(
+        "[ {table}, {nothing}, {} ]",
+        badges(BADGES_BY_SITE)
+    ))
+    .check(&model)
+    .unwrap_or_else(|e| panic!("{e:?}"));
 }
 
 /// Specification "Contenu montré en colonnes": the reference and the attribute checked, both
