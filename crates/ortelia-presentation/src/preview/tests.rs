@@ -937,6 +937,7 @@ mod configuration;
 mod start;
 mod tab_stacks;
 mod view_config;
+mod view_moves;
 
 /// The configuration that cannot be written does not hold the data back: the model they follow
 /// is written.

@@ -1,6 +1,6 @@
 //! The layout of the window, drawn by egui_tiles: a `Linear` container per split, a `Tabs`
-//! container per tab stack, a pane per view. The structure stays that of `app.json`: no drag and
-//! drop, no simplification of the tree; only the separators move and the current tabs change, and
+//! container per tab stack, a pane per view. The structure stays that of `app.json`: no
+//! simplification of the tree; only the separators move and the current tabs change, and
 //! each goes back to the presentation as an intent.
 //!
 //! The tree of egui_tiles is to the layout of the presentation what a tree of SWT widgets is to
@@ -11,12 +11,16 @@
 
 use std::collections::HashMap;
 
+use crate::drag;
 use crate::scope::{self, Scope};
+use egui::{CursorIcon, DragAndDrop, PointerButton, Rect, Sense};
 use egui_tiles::{
     Behavior, Container, EditAction, Linear, LinearDir, SimplificationOptions, TabState, Tabs,
     Tile, TileId, Tiles, Tree, UiResponse,
 };
-use ortelia_presentation::{AppState, Direction, Intent, LayoutNode, MainContent, ViewRef};
+use ortelia_presentation::{
+    AppState, Area, Direction, DropTarget, Intent, LayoutNode, MainContent, ViewRef,
+};
 
 use crate::actions::{self, ViewActions};
 use crate::{form, table, tabs, tree, view_config};
@@ -38,6 +42,14 @@ const SHARE_TOLERANCE: f32 = 1e-5;
 struct Pane {
     view: String,
 }
+
+/// A content of the window held by the pointer, by its identifier, kept by egui until the button
+/// is released or Escape pressed. Never dropped by egui_tiles, which would change its own tree
+/// (design D410).
+struct HeldContent(String);
+
+/// A click or a drag, without the focus of the keyboard: a drag starts beyond a small distance.
+const GRAB: Sense = Sense::CLICK.union(Sense::DRAG);
 
 /// The tree of egui_tiles of the layout of an application, and the tiles of its containers.
 pub(crate) struct LayoutTiles {
@@ -105,9 +117,13 @@ impl LayoutTiles {
     /// signals the moves of a separator, never the end of the gesture.
     pub(crate) fn draw(&mut self, ui: &mut egui::Ui, state: &AppState) -> Vec<Intent> {
         let titles = self.show_tabs(state);
+        let window = ui.available_rect_before_wrap();
         let mut behavior = LayoutBehavior {
             state,
             titles,
+            containers: &self.containers,
+            movable: state.moves_contents(),
+            title_rects: Vec::new(),
             intents: Vec::new(),
             resized: false,
             outlined: None,
@@ -117,8 +133,13 @@ impl LayoutTiles {
             mut intents,
             resized,
             outlined,
+            movable,
+            title_rects,
             ..
         } = behavior;
+        if movable {
+            intents.extend(self.drag_over(ui, state, window, &title_rects));
+        }
         if let Some(rect) = outlined.and_then(|id| self.rect_of(&id)) {
             // Over the views, under the menu, which is in a layer above.
             let stroke = egui::Stroke::new(2.0, ui.visuals().selection.bg_fill);
@@ -176,6 +197,68 @@ impl LayoutTiles {
         }
     }
 
+    /// While a content is held: tints the place, given by the presentation, where it would go;
+    /// its intent once the button is released there.
+    fn drag_over(
+        &self,
+        ui: &egui::Ui,
+        state: &AppState,
+        window: Rect,
+        titles: &[(TileId, Rect)],
+    ) -> Option<Intent> {
+        let HeldContent(held) = &*DragAndDrop::payload::<HeldContent>(ui.ctx())?;
+        let (pointer, released) = drag::held_pointer(ui)?;
+        let place = (pointer.filter(|&at| window.contains(at))).and_then(|at| {
+            let title = titles.iter().find(|(_, rect)| rect.contains(at));
+            let target = if let Some(&(tile, rect)) = title {
+                DropTarget::Title {
+                    tab: content_of(&self.tree.tiles, &self.containers, tile)?,
+                    area: area_of(rect),
+                }
+            } else {
+                let (view, rect) = self.view_at(at)?;
+                DropTarget::View {
+                    id: view,
+                    area: area_of(rect),
+                }
+            };
+            state.drop_content(held, target, (at.x, at.y), area_of(window))
+        });
+        if released {
+            return place.map(|(_, intent)| intent);
+        }
+        drag::show_cursor(ui, place.is_some());
+        // What is held is dimmed: it stays there until the drop.
+        if let Some(rect) = self.rect_of(held) {
+            let dim = drag::dim_color(ui);
+            ui.painter().rect_filled(rect, 0.0, dim);
+        }
+        if let Some((mark, _)) = place {
+            let rect = Rect::from_min_max(
+                egui::pos2(mark.left, mark.top),
+                egui::pos2(mark.right, mark.bottom),
+            );
+            let color = ui.visuals().selection.bg_fill;
+            (ui.painter()).rect_filled(rect, 0.0, color.gamma_multiply(0.5));
+            let stroke = egui::Stroke::new(2.0, color);
+            (ui.painter()).rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
+        }
+        None
+    }
+
+    /// The view drawn at the point `at`, and its place.
+    fn view_at(&self, at: egui::Pos2) -> Option<(&str, Rect)> {
+        let tiles = &self.tree.tiles;
+        tiles.iter().find_map(|(&tile, content)| {
+            let Tile::Pane(pane) = content else {
+                return None;
+            };
+            // A hidden tab has no place.
+            let rect = tiles.rect(tile).filter(|rect| rect.contains(at))?;
+            Some((pane.view.as_str(), rect))
+        })
+    }
+
     /// The place of the content `id`, as drawn in this frame.
     fn rect_of(&self, id: &str) -> Option<egui::Rect> {
         let tiles = &self.tree.tiles;
@@ -220,12 +303,48 @@ impl LayoutTiles {
     }
 }
 
+/// The identifier of the content drawn in the tile `tile`.
+fn content_of<'a>(
+    tiles: &'a Tiles<Pane>,
+    containers: &'a [(String, TileId)],
+    tile: TileId,
+) -> Option<&'a str> {
+    match tiles.get(tile)? {
+        Tile::Pane(pane) => Some(&pane.view),
+        Tile::Container(_) => {
+            (containers.iter()).find_map(|(id, found)| (*found == tile).then_some(id.as_str()))
+        }
+    }
+}
+
+fn area_of(rect: Rect) -> Area {
+    Area {
+        left: rect.left(),
+        top: rect.top(),
+        right: rect.right(),
+        bottom: rect.bottom(),
+    }
+}
+
+/// Holds the content `id` from the start of a drag of `grip`, its band or its title.
+fn hold_from(grip: &egui::Response, id: &str) {
+    if grip.drag_started_by(PointerButton::Primary) {
+        DragAndDrop::set_payload(&grip.ctx, HeldContent(id.to_owned()));
+    }
+}
+
 /// How egui_tiles draws our tiles, for one frame: it borrows the state, to draw the views, and
 /// gathers their intents.
 struct LayoutBehavior<'a> {
     state: &'a AppState,
     /// The title of each tab.
     titles: HashMap<TileId, String>,
+    /// The splits and the tab stacks, with their tile.
+    containers: &'a [(String, TileId)],
+    /// The contents can be dragged elsewhere, in design mode.
+    movable: bool,
+    /// The place of the title of each tab, its part in sight.
+    title_rects: Vec<(TileId, Rect)>,
     intents: Vec<Intent>,
     /// Set when a separator moved, by a drag or a double-click.
     resized: bool,
@@ -255,7 +374,12 @@ impl Behavior<Pane> for LayoutBehavior<'_> {
             let texts = state.texts();
             let mut actions = ViewActions::of(state, view);
             if let Some(band) = state.view_band(view) {
-                view_config::draw_band(ui, view, &band, &mut self.intents);
+                let sense = if self.movable { GRAB } else { Sense::hover() };
+                let grip = view_config::draw_band(ui, view, &band, sense, &mut self.intents);
+                hold_from(&grip, view);
+                if self.movable {
+                    grip.on_hover_cursor(CursorIcon::Grab);
+                }
             }
             if let Some(config) = state.view_config(view) {
                 view_config::draw_config(ui, view, config, texts, &mut self.intents);
@@ -282,25 +406,35 @@ impl Behavior<Pane> for LayoutBehavior<'_> {
             }
             self.end_view(actions, &container);
         });
-        // Never `DragStarted`: a view is not moved.
+        // Never `DragStarted`: egui_tiles moves nothing.
         UiResponse::None
     }
 
     /// The title of a tab, as those of a form.
     fn tab_ui(
         &mut self,
-        _tiles: &mut Tiles<Pane>,
+        tiles: &mut Tiles<Pane>,
         ui: &mut egui::Ui,
         id: egui::Id,
         tile_id: TileId,
         tab: &TabState,
     ) -> egui::Response {
         let title = self.titles.get(&tile_id).map_or("", String::as_str);
-        ui.push_id(id, |ui| {
+        let response = (ui.push_id(id, |ui| {
             ui.add_space(TAB_SPACING);
             tabs::draw_title(ui, title, None, tab.active)
-        })
-        .inner
+        }))
+        .inner;
+        if !self.movable {
+            return response;
+        }
+        let seen = response.rect.intersect(ui.clip_rect());
+        self.title_rects.push((tile_id, seen));
+        let response = response.interact(Sense::DRAG);
+        if let Some(content) = content_of(tiles, self.containers, tile_id) {
+            hold_from(&response, content);
+        }
+        response
     }
 
     /// Required by the trait; not shown, `tab_ui` drawing the titles.
@@ -308,7 +442,7 @@ impl Behavior<Pane> for LayoutBehavior<'_> {
         pane.view.clone().into()
     }
 
-    /// No tile can be dragged: the structure is that of `app.json`.
+    /// No tile is dragged by egui_tiles: the structure is that of `app.json`.
     fn is_tile_draggable(&self, _tiles: &Tiles<Pane>, _tile_id: TileId) -> bool {
         false
     }

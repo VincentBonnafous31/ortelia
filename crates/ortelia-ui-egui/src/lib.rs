@@ -10,6 +10,7 @@ mod chooser;
 mod creator;
 mod design;
 mod dialogs;
+mod drag;
 mod file_dialog;
 mod file_opener;
 mod form;

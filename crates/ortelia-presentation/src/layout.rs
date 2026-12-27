@@ -388,11 +388,19 @@ impl LayoutNode {
 
     /// The node `id`, if the tree has one. Looked up by the interface for each view at each
     /// frame: a walk of the tree, without allocation.
-    fn find(&self, id: &str) -> Option<&LayoutNode> {
+    pub(crate) fn find(&self, id: &str) -> Option<&LayoutNode> {
         if self.id() == id {
             return Some(self);
         }
         self.children().iter().find_map(|child| child.find(id))
+    }
+
+    /// The split or the tab stack that holds the content `id`, and the rank of `id` there.
+    pub(crate) fn holder(&self, id: &str) -> Option<(&LayoutNode, usize)> {
+        let children = self.children();
+        (children.iter().position(|child| child.id() == id))
+            .map(|rank| (self, rank))
+            .or_else(|| children.iter().find_map(|child| child.holder(id)))
     }
 
     /// The view `id`, if the tree has one.

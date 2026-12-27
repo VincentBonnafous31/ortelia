@@ -198,7 +198,7 @@ En quatre changements (découpage du 2026-12-23) :
 - `menu-disposition` (terminé et archivé) : le menu (ajouter une vue à droite, à gauche, au-dessus ou au-dessous, en coupant sa place en deux ; supprimer une vue ; direction, ordre et tailles d'un split ; « Configurer… », qui montre l'objet dans la fenêtre de design), les séparations, et le bouton « Ajouter une vue » d'une fenêtre vide. Les vues ajoutées sont vides. Format inchangé.
 - `nouvelle-vue` (terminé et archivé) : en mode design, le bandeau de chaque vue passe de la vue réelle à sa configuration, dessinée à sa place : son genre (table, arbre, formulaire, vide), ses données, le fichier qui les remplit si aucune source ne le fait (nouveau ou existant), sa sélection, à part ou partagée avec d'autres vues, et son identifiant, appliqués ensemble. Une vue ajoutée montre aussitôt sa configuration. La configuration reste valide, et l'aperçu ne se fige pas. Le critère « Fini quand » est alors atteint.
 - `pile-onglets` (terminé) : des vues empilées en onglets, dans l'application comme en mode design : nouveau conteneur du format, un titre par onglet, onglet courant gardé dans l'état de session. En mode design, le menu de la disposition ajoute une vue dans un onglet, met un split en onglets et l'inverse, et déplace un onglet. `app.json` au format 0.41.
-- `deplacer-vues` : prendre une vue par son bandeau, à la souris, en mode design, et la déposer à côté d'une autre, ou dans une pile d'onglets.
+- `deplacer-vues` (terminé) : en mode design, prendre une vue par son bandeau, ou un onglet par son titre, à la souris, et la déposer à côté d'une autre, dans une pile d'onglets ou le long de la fenêtre. Format inchangé.
 
 Décisions du 2026-12-26 :
 

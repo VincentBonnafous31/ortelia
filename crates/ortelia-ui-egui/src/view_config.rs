@@ -4,7 +4,9 @@
 //! Drawing only: the settings, their choices, what is refused and why come from the
 //! presentation, and each interaction gives one intent.
 
-use egui::{Align, Button, ComboBox, Frame, Layout, Margin, RichText, Role, UiBuilder};
+use egui::{
+    Align, Button, ComboBox, Frame, Layout, Margin, Response, RichText, Role, Sense, UiBuilder,
+};
 use ortelia_presentation::{
     Choices, DataFile, FileSetting, Intent, UiTexts, ViewBand, ViewConfigIntent, ViewConfigRef,
 };
@@ -17,13 +19,15 @@ const MAX_WIDTH: f32 = 360.0;
 const MARGIN: i8 = 4;
 
 /// Draws the band of the view `view` at the top of `ui`: its name and the button that turns it
-/// over, in a node of role `TitleBar`, where the tests find them.
+/// over, in a node of role `TitleBar`, where the tests find them. Gives the response of the band,
+/// which senses `sense` around the button.
 pub(crate) fn draw_band(
     ui: &mut egui::Ui,
     view: &str,
     band: &ViewBand<'_>,
+    sense: Sense,
     intents: &mut Vec<Intent>,
-) {
+) -> Response {
     egui::Panel::top(("view_band", view))
         .resizable(false)
         .frame(Frame::new().inner_margin(Margin {
@@ -31,8 +35,10 @@ pub(crate) fn draw_band(
             ..Margin::ZERO
         }))
         .show(ui, |ui| {
-            let builder = UiBuilder::new().accessibility_role(Role::TitleBar);
-            ui.scope_builder(builder, |ui| {
+            let builder = UiBuilder::new()
+                .accessibility_role(Role::TitleBar)
+                .sense(sense);
+            let band = ui.scope_builder(builder, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let image = egui::Image::new(icon::CONFIGURE_URI)
                         .fit_to_exact_size(egui::vec2(icon::ICON_SIZE, icon::ICON_SIZE));
@@ -49,7 +55,9 @@ pub(crate) fn draw_band(
                     });
                 });
             });
-        });
+            band.response
+        })
+        .inner
 }
 
 /// Draws the configuration of the view `view` in what is left of `ui`.

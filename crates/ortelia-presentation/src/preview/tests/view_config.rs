@@ -51,7 +51,7 @@ fn settings<'a>(state: &'a AppState, view: &str) -> &'a ViewSettings {
         .settings
 }
 
-fn title(state: &AppState, view: &str) -> String {
+pub(super) fn title(state: &AppState, view: &str) -> String {
     state.view_band(view).expect("a band").title
 }
 
