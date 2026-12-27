@@ -66,16 +66,27 @@ impl<'a> LabelLookup<'a> {
 
     /// The label of `element`, an attribute or a reference of `class`, inherited or not.
     fn feature(&mut self, class: ClassId, element: Element) -> String {
-        // The class shown, then its ancestors, the nearest first, among them the class that
-        // declares the element; those above it have no label for it.
-        let mut tried = std::iter::once(class).chain(self.model.class(class).ancestors());
-        match tried.find_map(|class| self.labels.element(self.lang, element, Some(class))) {
+        match self.feature_text(class, element) {
             Some(text) => text.to_owned(),
             None => {
                 let name = element.name(self.model);
                 self.missing_label(format!("{}.{name}", self.model.class_name(class)))
             }
         }
+    }
+
+    /// The label of a reference shown with `class`, or else its name.
+    pub fn reference_or_name(&self, class: ClassId, reference: RefId) -> String {
+        self.feature_text(class, Element::Reference(reference))
+            .unwrap_or_else(|| self.model.reference(reference).name())
+            .to_owned()
+    }
+
+    fn feature_text(&self, class: ClassId, element: Element) -> Option<&'a str> {
+        // The class shown, then its ancestors, the nearest first, among them the class that
+        // declares the element; those above it have no label for it.
+        let mut tried = std::iter::once(class).chain(self.model.class(class).ancestors());
+        tried.find_map(|class| self.labels.element(self.lang, element, Some(class)))
     }
 
     /// The label of the literal `index` of an enum, or `#Enum.LITERAL#`.

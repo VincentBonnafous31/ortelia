@@ -14,16 +14,16 @@ use crate::{
 };
 use ortelia_model::store::Position;
 
-fn send(state: &mut AppState, view: &str, intent: ViewConfigIntent) {
+pub(super) fn send(state: &mut AppState, view: &str, intent: ViewConfigIntent) {
     editor(state).prepare();
     state.dispatch(Intent::view_config(view, intent));
 }
 
-fn flip(state: &mut AppState, view: &str) {
+pub(super) fn flip(state: &mut AppState, view: &str) {
     send(state, view, ViewConfigIntent::Flip);
 }
 
-fn choose(state: &mut AppState, view: &str, kind: ViewKind) {
+pub(super) fn choose(state: &mut AppState, view: &str, kind: ViewKind) {
     send(state, view, ViewConfigIntent::Kind(kind));
 }
 
@@ -36,7 +36,7 @@ fn share(state: &mut AppState, view: &str, with: SharedWith) {
 }
 
 /// Applies the settings, which must be accepted: the configuration stays without error.
-fn apply(state: &mut AppState, view: &str) {
+pub(super) fn apply(state: &mut AppState, view: &str) {
     let config = state.view_config(view).expect("the configuration");
     assert_eq!(config.refusal, None);
     assert!(config.can_apply);
@@ -44,7 +44,7 @@ fn apply(state: &mut AppState, view: &str) {
     assert_eq!(reasons(state), [""; 0]);
 }
 
-fn settings<'a>(state: &'a AppState, view: &str) -> &'a ViewSettings {
+pub(super) fn settings<'a>(state: &'a AppState, view: &str) -> &'a ViewSettings {
     let config = state.view_config(view);
     config
         .unwrap_or_else(|| panic!("{view} not turned over"))
@@ -56,7 +56,7 @@ pub(super) fn title(state: &AppState, view: &str) -> String {
 }
 
 /// The reason why Apply is refused.
-fn refusal(state: &AppState, view: &str) -> String {
+pub(super) fn refusal(state: &AppState, view: &str) -> String {
     let config = state.view_config(view).expect("the configuration");
     assert!(!config.can_apply);
     config.refusal.unwrap_or_default().to_owned()
@@ -115,12 +115,12 @@ fn declared(state: &AppState, id: &str) -> Json {
     find(&content(state), id).unwrap_or_else(|| panic!("no view {id}"))
 }
 
-fn widget(state: &AppState, id: &str) -> Json {
+pub(super) fn widget(state: &AppState, id: &str) -> Json {
     declared(state, id)["widget"].clone()
 }
 
 /// Gives the class `Annuaire` a second list, `services`.
-fn add_services(state: &mut AppState) {
+pub(super) fn add_services(state: &mut AppState) {
     remodel(state, |json| {
         let classes = json["packages"][0]["classes"]
             .as_array_mut()

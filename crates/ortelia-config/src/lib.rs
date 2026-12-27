@@ -76,7 +76,7 @@ pub use sets::{CheckedSet, SetId};
 pub use shortcut::{DESIGN_SHORTCUT, SAVE_SHORTCUT, Shortcut, ShortcutKey};
 pub use shown::Shown;
 pub use template::{CheckedPiece, CheckedTemplate};
-pub use view_data::{FilledBy, ViewData};
+pub use view_data::{FilledBy, ProposedAction, ViewData};
 
 /// One example of each error, warning and diagnostic of this crate that can be shown, for the
 /// tests of the catalogs in ortelia-presentation (feature `test-support`).

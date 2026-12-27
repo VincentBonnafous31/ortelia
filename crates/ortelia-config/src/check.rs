@@ -2673,50 +2673,37 @@ fn check_widget_actions(
                 .or_else(|| entry_place("contextMenu", view.widget.context_menu(), &action.id))
                 .unwrap_or_default();
             let errors = &mut errors.at(&place);
-            match (checked, action.kind) {
-                (CheckedView::Table(table), kind)
-                    if !table_accepts(table, kind, model, scope.root) =>
-                {
-                    let (view, action) = error();
-                    errors.push("action", ConfigError::TableActionMismatch { view, action });
+            let accepts = |shown| widget_accepts(scope.sets, scope.root, model, shown, action.kind);
+            match checked {
+                CheckedView::Table(table) => {
+                    let (data, class) = (&table.data, table.class);
+                    if !accepts(ShownData::List { data, class }) {
+                        let (view, action) = error();
+                        errors.push("action", ConfigError::TableActionMismatch { view, action });
+                    }
                 }
-                (
-                    CheckedView::Tree(tree),
-                    CheckedActionKind::Create {
-                        owner, reference, ..
-                    },
-                ) if !tree_children(scope.sets, model, tree.set, owner).contains(&reference) => {
-                    let (view, action) = error();
-                    errors.push("action", ConfigError::TreeActionHidden { view, action });
+                CheckedView::Tree(tree) => {
+                    if !accepts(ShownData::Tree(tree.set)) {
+                        let (view, action) = error();
+                        errors.push("action", ConfigError::TreeActionHidden { view, action });
+                    }
                 }
-                _ => {}
+                CheckedView::Empty { .. } | CheckedView::Form { .. } => {}
             }
         }
     }
 
     // A shortcut once among the actions of the widget, reported once. Those of the actions of
     // the window are unique among all the actions: see `check_window_shortcuts`.
-    let mut shortcuts: Vec<Shortcut> = Vec::new();
-    let mut reported: Vec<Shortcut> = Vec::new();
-    let widget_shortcuts = proposed
-        .iter()
-        .map(|&i| &scope.actions[i])
-        .filter(|action| action.kind.needs_widget())
-        .filter_map(|action| Some((action, action.shortcut?)));
-    for (action, shortcut) in widget_shortcuts {
-        if !shortcuts.contains(&shortcut) {
-            shortcuts.push(shortcut);
-        } else if !reported.contains(&shortcut) {
-            reported.push(shortcut);
-            let errors = &mut errors.at_root(&action_place(scope.defs, &action.id));
-            errors.push(
-                "shortcut",
-                ConfigError::DuplicateShortcut {
-                    view: id.to_owned(),
-                    shortcut: shortcut.to_string(),
-                },
-            );
-        }
+    for (index, shortcut) in repeated_shortcuts(scope.actions, &proposed) {
+        let place = action_place(scope.defs, &scope.actions[index].id);
+        errors.at_root(&place).push(
+            "shortcut",
+            ConfigError::DuplicateShortcut {
+                view: id.to_owned(),
+                shortcut: shortcut.to_string(),
+            },
+        );
     }
 
     match checked {
@@ -2968,11 +2955,63 @@ fn check_window_shortcuts(
     }
 }
 
-/// `true` if an action of kind `kind` can apply to the list of a table: a creation in its list,
-/// held by an object of the owner of the action; a deletion of a class related to the class of
-/// the list. An action of the window applies anywhere.
-pub(crate) fn table_accepts(
-    table: &CheckedTableView,
+/// The shortcuts that several actions of a widget have, among those of the indexes `cited`: each
+/// once, with the second action that has it.
+pub(crate) fn repeated_shortcuts(
+    actions: &[CheckedAction],
+    cited: &[usize],
+) -> Vec<(usize, Shortcut)> {
+    let mut known: Vec<Shortcut> = Vec::new();
+    let mut repeated: Vec<(usize, Shortcut)> = Vec::new();
+    for &index in cited.iter().filter(|&&i| actions[i].kind.needs_widget()) {
+        let Some(shortcut) = actions[index].shortcut else {
+            continue;
+        };
+        if !known.contains(&shortcut) {
+            known.push(shortcut);
+        } else if !repeated.iter().any(|&(_, s)| s == shortcut) {
+            repeated.push((index, shortcut));
+        }
+    }
+    repeated
+}
+
+/// What a widget that proposes actions shows.
+#[derive(Clone, Copy)]
+pub(crate) enum ShownData<'a> {
+    /// A table: its list, and the class of its objects.
+    List { data: &'a [RefId], class: ClassId },
+    /// A tree, by its set of presentations.
+    Tree(SetId),
+}
+
+/// `true` if a widget can propose an action of kind `kind`: a table one that applies to its list,
+/// a tree any one, unless it hides the object created.
+pub(crate) fn widget_accepts(
+    sets: &[CheckedSet],
+    root: Option<ClassId>,
+    model: &Model,
+    shown: ShownData<'_>,
+    kind: CheckedActionKind,
+) -> bool {
+    match (shown, kind) {
+        (ShownData::List { data, class }, kind) => table_accepts(data, class, kind, model, root),
+        (
+            ShownData::Tree(set),
+            CheckedActionKind::Create {
+                owner, reference, ..
+            },
+        ) => tree_children(sets, model, set, owner).contains(&reference),
+        (ShownData::Tree(_), _) => true,
+    }
+}
+
+/// `true` if an action of kind `kind` can apply to the list `data` of a table, of objects of the
+/// class `shown`: a creation in its list, held by an object of the owner of the action; a
+/// deletion of a class related to the class of the list. An action of the window applies anywhere.
+fn table_accepts(
+    data: &[RefId],
+    shown: ClassId,
     kind: CheckedActionKind,
     model: &Model,
     root: Option<ClassId>,
@@ -2981,13 +3020,8 @@ pub(crate) fn table_accepts(
         CheckedActionKind::Create {
             owner, reference, ..
         } => {
-            let list = *table.data.last().expect("at least one segment");
-            // The declared class of the object that holds the list: the type of the reference
-            // before the last one, or the class of the root.
-            let holder = match table.data.len() {
-                1 => root,
-                n => Some(model.reference(table.data[n - 2]).target()),
-            };
+            let list = *data.last().expect("at least one segment");
+            let holder = holder_of(data, model, root);
             list == reference && holder.is_some_and(|holder| model.is_subclass_of(holder, owner))
         }
         CheckedActionKind::Delete { class: None }
@@ -2997,8 +3031,17 @@ pub(crate) fn table_accepts(
         | CheckedActionKind::ToggleDesign
         | CheckedActionKind::SyncLabels => true,
         CheckedActionKind::Delete { class: Some(class) } => {
-            model.is_subclass_of(class, table.class) || model.is_subclass_of(table.class, class)
+            model.is_subclass_of(class, shown) || model.is_subclass_of(shown, class)
         }
+    }
+}
+
+/// The declared class of the object that holds the list `data`: the type of the reference before
+/// the last one, or the class of the root.
+pub(crate) fn holder_of(data: &[RefId], model: &Model, root: Option<ClassId>) -> Option<ClassId> {
+    match data {
+        [.., holder, _] => Some(model.reference(*holder).target()),
+        _ => root,
     }
 }
 

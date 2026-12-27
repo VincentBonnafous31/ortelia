@@ -35,6 +35,34 @@ pub enum ViewText<'a> {
     TreePrefix,
     FormPrefix,
     All,
+    /// The actions of a view: the columns of their boxes, then the name of a box.
+    Actions,
+    Toolbar,
+    Menu,
+    ActionBox {
+        action: &'a str,
+        place: &'a str,
+    },
+    /// The label of an action proposed, or created: `owner` and `list` tell apart two creations.
+    Add {
+        name: &'a str,
+    },
+    AddIn {
+        name: &'a str,
+        owner: &'a str,
+        list: &'a str,
+    },
+    Delete,
+    /// The beginning of the identifier of an action created.
+    AddPrefix,
+    DeletePrefix,
+    ExistingAction {
+        action: &'a str,
+    },
+    NewAction,
+    SameShortcut {
+        shortcut: &'a str,
+    },
     /// Why a setting is refused.
     NoRoot,
     NoList,
@@ -96,6 +124,18 @@ impl ViewText<'_> {
             ViewText::TreePrefix => "view-config-tree-prefix",
             ViewText::FormPrefix => "view-config-form-prefix",
             ViewText::All => "view-config-all",
+            ViewText::Actions => "view-config-actions",
+            ViewText::Toolbar => "view-config-toolbar",
+            ViewText::Menu => "view-config-menu",
+            ViewText::ActionBox { .. } => "view-config-action-box",
+            ViewText::Add { .. } => "view-config-add",
+            ViewText::AddIn { .. } => "view-config-add-in",
+            ViewText::Delete => "view-config-delete",
+            ViewText::AddPrefix => "view-config-add-prefix",
+            ViewText::DeletePrefix => "view-config-delete-prefix",
+            ViewText::ExistingAction { .. } => "view-config-existing-action",
+            ViewText::NewAction => "view-config-new-action",
+            ViewText::SameShortcut { .. } => "view-config-same-shortcut",
             ViewText::NoRoot => "view-config-no-root",
             ViewText::NoList => "view-config-no-list",
             ViewText::DataGone => "view-config-data-gone",
@@ -121,9 +161,21 @@ impl ViewText<'_> {
         }
     }
 
-    /// Adds the parameter of the text, if it has one.
+    /// Adds the parameters of the text, if it has some.
     pub(super) fn add_args<'s>(&'s self, args: &mut FluentArgs<'s>) {
         let (name, value) = match self {
+            ViewText::ActionBox { action, place } => {
+                args.set("place", *place);
+                ("action", *action)
+            }
+            ViewText::Add { name } => ("name", *name),
+            ViewText::AddIn { name, owner, list } => {
+                args.set("owner", *owner);
+                args.set("list", *list);
+                ("name", *name)
+            }
+            ViewText::ExistingAction { action } => ("action", *action),
+            ViewText::SameShortcut { shortcut } => ("shortcut", *shortcut),
             ViewText::Source { source } => ("source", *source),
             ViewText::Shared { views } => ("views", *views),
             ViewText::FileExists { file } => ("file", *file),
@@ -166,6 +218,27 @@ impl ViewText<'_> {
             ViewText::TreePrefix,
             ViewText::FormPrefix,
             ViewText::All,
+            ViewText::Actions,
+            ViewText::Toolbar,
+            ViewText::Menu,
+            ViewText::ActionBox {
+                action: "Supprimer",
+                place: "Bandeau",
+            },
+            ViewText::Add { name: "Personne" },
+            ViewText::AddIn {
+                name: "Personne",
+                owner: "Annuaire",
+                list: "Personnes",
+            },
+            ViewText::Delete,
+            ViewText::AddPrefix,
+            ViewText::DeletePrefix,
+            ViewText::ExistingAction {
+                action: "ajouter-personne",
+            },
+            ViewText::NewAction,
+            ViewText::SameShortcut { shortcut: "Ctrl+N" },
             ViewText::NoRoot,
             ViewText::NoList,
             ViewText::DataGone,

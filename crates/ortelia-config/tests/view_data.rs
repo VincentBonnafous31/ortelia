@@ -4,7 +4,9 @@
 mod common;
 
 use common::{check_with, compile, directory_model, example};
-use ortelia_config::{CheckedApp, CheckedContent, CheckedView, FilledBy, ViewData};
+use ortelia_config::{
+    CheckedActionKind, CheckedApp, CheckedContent, CheckedView, FilledBy, SetId, ViewData,
+};
 use ortelia_model::metamodel::Model;
 use serde_json::{Value, json};
 
@@ -194,5 +196,146 @@ fn actions_lost_with_other_data() {
     assert_eq!(
         lost("/annuaire/services"),
         ["ajouter-personne", "supprimer-personne"]
+    );
+}
+
+/// What is proposed in an application without action.
+fn proposed_kinds(app: &CheckedApp, model: &Model, data: &ViewData) -> Vec<CheckedActionKind> {
+    let proposed = app.proposed_actions(model, data, SetId::DEFAULT, &[]);
+    assert!(proposed.iter().all(|proposed| proposed.action.is_none()));
+    proposed.iter().map(|proposed| proposed.kind).collect()
+}
+
+fn written(model: &Model, kinds: &[CheckedActionKind]) -> Vec<String> {
+    let name = |class| model.class(class).name();
+    (kinds.iter())
+        .map(|kind| match *kind {
+            CheckedActionKind::Create {
+                owner,
+                reference,
+                class,
+            } => {
+                let list = model.reference(reference).name();
+                format!("{}.{list} + {}", name(owner), name(class))
+            }
+            CheckedActionKind::Delete { class } => format!("- {}", class.map_or("*", name)),
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
+/// Lists inherited, of several classes, and a class that contains itself.
+const LISTS: &str = r#"{
+  "formatVersion": "0.9",
+  "packages": [ { "name": "p", "classes": [
+    { "name": "Racine", "references": [
+      { "name": "groupes", "type": "Groupe", "upperBound": -1 },
+      { "name": "chef", "type": "Personne" } ] },
+    { "name": "Groupe", "abstract": true, "references": [
+      { "name": "membres", "type": "Personne", "upperBound": -1 } ] },
+    { "name": "Service", "superClass": "Groupe", "references": [
+      { "name": "services", "type": "Service", "upperBound": -1 } ] },
+    { "name": "Club", "superClass": "Groupe" },
+    { "name": "Personne" } ] } ]
+}"#;
+
+/// Scenarios "Actions de l'annuaire" and "Plusieurs classes et plusieurs listes"
+/// (`view-configuration`, "Actions proposées"); each action proposed is accepted by the check.
+#[test]
+fn actions_proposed() {
+    let proposed = |model: &Model, root: &str, path: &str| {
+        let content = view(json!({ "_type_": "Empty" }));
+        let checked = check_with(&app(root, json!([]), content), model).expect("valid");
+        let shown = data(model, &checked, path);
+        let kinds = proposed_kinds(&checked, model, &shown);
+
+        // Declared, then cited by a view of these data.
+        let name = |class| model.class(class).name();
+        let actions: Vec<Value> = (kinds.iter().enumerate())
+            .map(|(i, kind)| match *kind {
+                CheckedActionKind::Create {
+                    owner,
+                    reference,
+                    class,
+                } => json!({
+                    "_type_": "Create", "id": format!("a{i}"), "label": "l", "owner": name(owner),
+                    "reference": model.reference(reference).name(), "class": name(class) }),
+                CheckedActionKind::Delete { class } => match class {
+                    Some(class) => json!({ "_type_": "Delete", "id": format!("a{i}"),
+                        "label": "l", "class": name(class) }),
+                    None => json!({ "_type_": "Delete", "id": format!("a{i}"), "label": "l" }),
+                },
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        let entries: Vec<Value> = (0..actions.len())
+            .map(|i| json!({ "_type_": "Item", "action": format!("a{i}") }))
+            .collect();
+        let kind = if shown.is_list { "Table" } else { "Tree" };
+        let widget = json!({ "_type_": kind, "data": path, "contextMenu": entries });
+        let mut declared = app(root, json!([]), view(widget));
+        declared["actions"] = json!({ "items": actions });
+        check_with(&declared, model).expect("accepted");
+        written(model, &kinds)
+    };
+    let model = directory_model();
+    for path in ["/", "/annuaire", "/annuaire/personnes"] {
+        assert_eq!(
+            proposed(&model, "Racine", path),
+            ["Annuaire.personnes + Personne", "- Personne"]
+        );
+    }
+    let model = compile(LISTS);
+    assert_eq!(
+        proposed(&model, "Racine", "/groupes"),
+        [
+            "Racine.groupes + Service",
+            "Racine.groupes + Club",
+            "- Groupe"
+        ]
+    );
+    assert_eq!(
+        proposed(&model, "Racine", "/"),
+        [
+            "Racine.groupes + Service",
+            "Racine.groupes + Club",
+            "Groupe.membres + Personne",
+            "Service.services + Service",
+            "- *"
+        ]
+    );
+    assert_eq!(proposed(&model, "Racine", "/chef"), [""; 0]);
+}
+
+/// A list hidden by the class that declares it is held by the highest class that shows it, which
+/// its subclasses share.
+#[test]
+fn owner_of_a_list_shared() {
+    let model = compile(
+        r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
+            { "name": "Racine", "references": [
+              { "name": "bases", "type": "Base", "upperBound": -1 } ] },
+            { "name": "Base", "abstract": true, "references": [
+              { "name": "membres", "type": "Membre", "upperBound": -1 } ] },
+            { "name": "Mid", "superClass": "Base", "abstract": true },
+            { "name": "A", "superClass": "Mid" },
+            { "name": "B", "superClass": "Mid" },
+            { "name": "Membre" } ] } ] }"#,
+    );
+    let mut declared = app("Racine", json!([]), view(json!({ "_type_": "Empty" })));
+    declared["presentations"] = json!({ "items": [
+        { "class": "Base", "tree": {} },
+        { "class": "Mid", "tree": { "children": [{ "path": "membres" }] } } ] });
+    let checked = check_with(&declared, &model).expect("valid");
+    let shown = data(&model, &checked, "/");
+    let kinds = proposed_kinds(&checked, &model, &shown);
+    assert_eq!(
+        written(&model, &kinds),
+        [
+            "Racine.bases + A",
+            "Racine.bases + B",
+            "Mid.membres + Membre",
+            "- *"
+        ]
     );
 }

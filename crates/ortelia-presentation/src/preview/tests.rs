@@ -936,6 +936,7 @@ mod arrange;
 mod configuration;
 mod start;
 mod tab_stacks;
+mod view_actions;
 mod view_config;
 mod view_moves;
 
