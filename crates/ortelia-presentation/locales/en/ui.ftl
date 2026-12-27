@@ -192,21 +192,27 @@ warning-source-file-missing = The file { $file } kept for the source { $source }
 
 arrange-view = View: { $id }
 arrange-split = Split: { $id }
+arrange-tabs = Tabs: { $id }
 arrange-window = Window
 arrange-add = Add a view
 arrange-right = to the right
 arrange-left = to the left
 arrange-above = above
 arrange-below = below
+arrange-in-tab = in a tab
 arrange-configure = Configure…
 arrange-side-by-side = Put side by side
 arrange-stacked = Put one below the other
+arrange-in-tabs = Put in tabs
+arrange-tab-left = Move the current tab to the left
+arrange-tab-right = Move the current tab to the right
 arrange-reverse = Reverse the order
 arrange-equalize = Make the sizes equal
 arrange-keep-size = Keep this size
 arrange-busy = First finish the input or the open dialog
 new-view-prefix = view
 new-split-prefix = split
+new-tabs-prefix = tabs
 remove-view = Delete the view “{ $view }” from the window?
 
 ## Preview of the model

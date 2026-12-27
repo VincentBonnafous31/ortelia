@@ -1,13 +1,16 @@
-//! The layout of the main window: a tree of splits whose leaves are views, built from the
-//! content of `window` in `app.json`. The presentation alone knows the shares of the splits: the
-//! user interface draws the tree, and reports the separators that the user moved.
+//! The layout of the main window: a tree of splits and tab stacks whose leaves are views, built
+//! from the content of `window` in `app.json`. The presentation alone knows the shares of the
+//! splits and the current tab of each stack: the user interface draws the tree, and reports the
+//! separators that the user moved and the tabs that the user chose.
 //!
 //! A Rust `enum` with data plays the part of a sealed hierarchy in Java (`sealed interface
-//! LayoutNode permits SplitNode, ViewNode`) or of a `std::variant` in C++: a `match` must handle
-//! every case, and the compiler points at the cases forgotten when a variant is added (tab
-//! stacks, later).
+//! LayoutNode permits SplitNode, TabStackNode, ViewNode`) or of a `std::variant` in C++: a
+//! `match` must handle every case, and the compiler points at the cases forgotten when a variant
+//! is added.
 
-use ortelia_config::{CheckedApp, CheckedContent, CheckedView, Direction, Labels, TableDocument};
+use ortelia_config::{
+    CheckedApp, CheckedContent, CheckedTitle, CheckedView, Direction, Labels, TableDocument,
+};
 use ortelia_model::document::Document;
 use ortelia_model::metamodel::Model;
 use ortelia_model::metamodel::builtin::problems_model;
@@ -20,8 +23,8 @@ use crate::table::TableView;
 use crate::tree::TreeView;
 
 /// The layout of the window: its tree, or nothing for an application that declares no content.
-/// Its methods read the tree as those of [`LayoutNode`] do; without tree, there is no view and
-/// no split.
+/// Its methods read the tree as those of [`LayoutNode`] do; without tree, there is no view, no
+/// split and no tab stack.
 #[derive(Debug)]
 pub(crate) struct WindowLayout {
     pub(crate) root: Option<LayoutNode>,
@@ -48,10 +51,7 @@ impl WindowLayout {
 
     /// The forms of the views.
     pub(crate) fn forms(&self) -> impl Iterator<Item = &FormView> {
-        (self.views().into_iter()).filter_map(|view| match &view.content {
-            ViewContent::Form(form) => Some(&**form),
-            _ => None,
-        })
+        self.root.iter().flat_map(LayoutNode::forms)
     }
 
     pub(crate) fn views_mut(&mut self) -> Vec<&mut ViewNode> {
@@ -62,26 +62,74 @@ impl WindowLayout {
         (self.root.as_ref()).map_or_else(Vec::new, LayoutNode::splits)
     }
 
+    pub(crate) fn tab_stacks(&self) -> Vec<&TabStackNode> {
+        (self.root.as_ref()).map_or_else(Vec::new, LayoutNode::tab_stacks)
+    }
+
     pub(crate) fn view(&self, id: &str) -> Option<&ViewNode> {
         self.root.as_ref()?.view(id)
     }
 
     pub(crate) fn view_mut(&mut self, id: &str) -> Option<&mut ViewNode> {
-        self.root.as_mut()?.view_mut(id)
-    }
-
-    pub(crate) fn split_mut(&mut self, id: &str) -> Option<&mut SplitNode> {
-        self.root.as_mut()?.split_mut(id)
-    }
-
-    pub(crate) fn for_each_split_mut(&mut self, f: &mut impl FnMut(&mut SplitNode)) {
-        if let Some(root) = &mut self.root {
-            root.for_each_split_mut(f);
+        match self.root.as_mut()?.find_mut(id)? {
+            LayoutNode::View(view) => Some(view),
+            _ => None,
         }
     }
 
-    /// Computes the texts of every view in the language of `lookup`, in the order of
-    /// `app.json`, as `build` does: the state of the views and the shares of the splits stay.
+    pub(crate) fn split_mut(&mut self, id: &str) -> Option<&mut SplitNode> {
+        match self.root.as_mut()?.find_mut(id)? {
+            LayoutNode::Split(split) => Some(split),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn tab_stack_mut(&mut self, id: &str) -> Option<&mut TabStackNode> {
+        match self.root.as_mut()?.find_mut(id)? {
+            LayoutNode::TabStack(stack) => Some(stack),
+            _ => None,
+        }
+    }
+
+    /// Shows the tabs that hold the content `id`, at any depth.
+    pub(crate) fn reveal(&mut self, id: &str) {
+        self.for_each_container_mut(&mut |container| {
+            if let LayoutNode::TabStack(stack) = container
+                && let Some(rank) = stack.children.iter().position(|c| c.find(id).is_some())
+            {
+                stack.current = rank;
+            }
+        });
+    }
+
+    /// Gives each tab stack that `old` did not have, a stack renamed, the current tab of the one
+    /// that it replaces: the one that is not here any more, whose current tab it has.
+    pub(crate) fn follow_renamed_stacks(&mut self, old: &WindowLayout) {
+        let ids: Vec<String> = (self.tab_stacks().iter())
+            .map(|stack| stack.id.clone())
+            .collect();
+        let gone: Vec<&TabStackNode> = (old.tab_stacks().into_iter())
+            .filter(|stack| !ids.contains(&stack.id))
+            .collect();
+        for id in &ids {
+            if !old.tab_stacks().iter().any(|stack| stack.id == *id)
+                && let Some(stack) = self.tab_stack_mut(id)
+            {
+                (gone.iter()).any(|gone| stack.show(gone.children[gone.current].id()));
+            }
+        }
+    }
+
+    /// Calls `f` on each split and each tab stack, depth first, each before its children.
+    pub(crate) fn for_each_container_mut(&mut self, f: &mut impl FnMut(&mut LayoutNode)) {
+        if let Some(root) = &mut self.root {
+            root.for_each_container_mut(f);
+        }
+    }
+
+    /// Computes the texts of every view, and the titles of the tabs, in the language of `lookup`,
+    /// in the order of `app.json`, as `build` does: the state of the views, the shares of the
+    /// splits and the current tabs stay.
     pub(crate) fn relabel(
         &mut self,
         app: &CheckedApp,
@@ -90,6 +138,11 @@ impl WindowLayout {
         lookup: &mut LabelLookup<'_>,
         problem_labels: &Labels,
     ) {
+        self.for_each_container_mut(&mut |container| {
+            if let LayoutNode::TabStack(stack) = container {
+                stack.titles = tab_titles(&stack.declared, lookup);
+            }
+        });
         for view in self.views_mut() {
             match &mut view.content {
                 ViewContent::Table(table) => match table.document() {
@@ -112,6 +165,7 @@ impl WindowLayout {
 #[derive(Debug)]
 pub enum LayoutNode {
     Split(SplitNode),
+    TabStack(TabStackNode),
     View(ViewNode),
 }
 
@@ -123,6 +177,19 @@ pub struct SplitNode {
     children: Vec<LayoutNode>,
     /// One per child, adding up to 1.
     parts: Vec<f32>,
+}
+
+/// A tab stack: its children at the same place, the current one shown under the titles of all.
+/// The views of the other tabs stay alive: they follow the document and receive the events.
+#[derive(Debug)]
+pub struct TabStackNode {
+    id: String,
+    children: Vec<LayoutNode>,
+    /// One per child, as declared, then in the current language.
+    declared: Vec<CheckedTitle>,
+    titles: Vec<String>,
+    /// The rank of the current tab.
+    current: usize,
 }
 
 /// A view: a widget, named by the identifier of the view.
@@ -210,25 +277,60 @@ impl LayoutNode {
                 parts: normalize_parts(&split.weights, split.children.len())
                     .expect("weights checked by ortelia-config"),
             }),
+            CheckedContent::TabStack(stack) => LayoutNode::TabStack(TabStackNode {
+                id: stack.id.clone(),
+                children: (stack.children.iter())
+                    .map(|child| LayoutNode::build(app, child, model, lookup, problem_labels))
+                    .collect(),
+                titles: tab_titles(&stack.titles, lookup),
+                declared: stack.titles.clone(),
+                current: 0,
+            }),
+        }
+    }
+
+    /// The identifier of the view, of the split or of the tab stack.
+    pub fn id(&self) -> &str {
+        match self {
+            LayoutNode::Split(split) => &split.id,
+            LayoutNode::TabStack(stack) => &stack.id,
+            LayoutNode::View(view) => &view.id,
+        }
+    }
+
+    /// The nodes that it holds, in the order of `app.json`: none for a view.
+    pub fn children(&self) -> &[LayoutNode] {
+        match self {
+            LayoutNode::Split(split) => &split.children,
+            LayoutNode::TabStack(stack) => &stack.children,
+            LayoutNode::View(_) => &[],
+        }
+    }
+
+    fn children_mut(&mut self) -> &mut [LayoutNode] {
+        match self {
+            LayoutNode::Split(split) => &mut split.children,
+            LayoutNode::TabStack(stack) => &mut stack.children,
+            LayoutNode::View(_) => &mut [],
         }
     }
 
     /// The views of the tree, depth first, in the order of `app.json`.
     pub fn views(&self) -> Vec<&ViewNode> {
-        let mut views = Vec::new();
-        self.collect_views(&mut views);
-        views
+        (self.nodes().into_iter())
+            .filter_map(|node| match node {
+                LayoutNode::View(view) => Some(view),
+                _ => None,
+            })
+            .collect()
     }
 
-    fn collect_views<'a>(&'a self, views: &mut Vec<&'a ViewNode>) {
-        match self {
-            LayoutNode::View(view) => views.push(view),
-            LayoutNode::Split(split) => {
-                for child in &split.children {
-                    child.collect_views(views);
-                }
-            }
-        }
+    /// The forms of its views.
+    fn forms(&self) -> impl Iterator<Item = &FormView> {
+        (self.views().into_iter()).filter_map(|view| match &view.content {
+            ViewContent::Form(form) => Some(&**form),
+            _ => None,
+        })
     }
 
     /// The views of the tree, to change them. A mutable reference to each leaf: they do not
@@ -242,82 +344,98 @@ impl LayoutNode {
     fn collect_views_mut<'a>(&'a mut self, views: &mut Vec<&'a mut ViewNode>) {
         match self {
             LayoutNode::View(view) => views.push(view),
-            LayoutNode::Split(split) => {
-                for child in &mut split.children {
+            container => {
+                for child in container.children_mut() {
                     child.collect_views_mut(views);
                 }
             }
         }
     }
 
+    /// The nodes of the tree, depth first, each before its children.
+    fn nodes(&self) -> Vec<&LayoutNode> {
+        let mut nodes = Vec::new();
+        self.collect_nodes(&mut nodes);
+        nodes
+    }
+
+    fn collect_nodes<'a>(&'a self, nodes: &mut Vec<&'a LayoutNode>) {
+        nodes.push(self);
+        for child in self.children() {
+            child.collect_nodes(nodes);
+        }
+    }
+
     /// The splits of the tree, depth first, each before its children.
     pub fn splits(&self) -> Vec<&SplitNode> {
-        let mut splits = Vec::new();
-        self.collect_splits(&mut splits);
-        splits
+        (self.nodes().into_iter())
+            .filter_map(|node| match node {
+                LayoutNode::Split(split) => Some(split),
+                _ => None,
+            })
+            .collect()
     }
 
-    fn collect_splits<'a>(&'a self, splits: &mut Vec<&'a SplitNode>) {
-        if let LayoutNode::Split(split) = self {
-            splits.push(split);
-            for child in &split.children {
-                child.collect_splits(splits);
-            }
-        }
+    /// The tab stacks of the tree, depth first, each before its children.
+    pub fn tab_stacks(&self) -> Vec<&TabStackNode> {
+        (self.nodes().into_iter())
+            .filter_map(|node| match node {
+                LayoutNode::TabStack(stack) => Some(stack),
+                _ => None,
+            })
+            .collect()
     }
 
-    /// The view `id`, if the tree has one. Looked up by the interface for each view at each
+    /// The node `id`, if the tree has one. Looked up by the interface for each view at each
     /// frame: a walk of the tree, without allocation.
-    pub fn view(&self, id: &str) -> Option<&ViewNode> {
-        match self {
-            LayoutNode::View(view) => (view.id == id).then_some(view),
-            LayoutNode::Split(split) => split.children.iter().find_map(|child| child.view(id)),
+    fn find(&self, id: &str) -> Option<&LayoutNode> {
+        if self.id() == id {
+            return Some(self);
         }
+        self.children().iter().find_map(|child| child.find(id))
     }
 
-    pub(crate) fn view_mut(&mut self, id: &str) -> Option<&mut ViewNode> {
-        match self {
-            LayoutNode::View(view) => (view.id == id).then_some(view),
-            LayoutNode::Split(split) => split
-                .children
-                .iter_mut()
-                .find_map(|child| child.view_mut(id)),
+    /// The view `id`, if the tree has one.
+    pub fn view(&self, id: &str) -> Option<&ViewNode> {
+        match self.find(id)? {
+            LayoutNode::View(view) => Some(view),
+            _ => None,
         }
     }
 
     /// The split `id`, if the tree has one.
     pub fn split(&self, id: &str) -> Option<&SplitNode> {
-        let LayoutNode::Split(split) = self else {
-            return None;
-        };
-        if split.id == id {
-            return Some(split);
+        match self.find(id)? {
+            LayoutNode::Split(split) => Some(split),
+            _ => None,
         }
-        split.children.iter().find_map(|child| child.split(id))
     }
 
-    pub(crate) fn split_mut(&mut self, id: &str) -> Option<&mut SplitNode> {
-        let LayoutNode::Split(split) = self else {
-            return None;
-        };
-        if split.id == id {
-            return Some(split);
+    /// The tab stack `id`, if the tree has one.
+    pub fn tab_stack(&self, id: &str) -> Option<&TabStackNode> {
+        match self.find(id)? {
+            LayoutNode::TabStack(stack) => Some(stack),
+            _ => None,
         }
-        split
-            .children
-            .iter_mut()
-            .find_map(|child| child.split_mut(id))
     }
 
-    /// Calls `f` on each split of the tree, depth first, each before its children. A list of
-    /// mutable references, as for the views, is not possible: a split contains its children,
-    /// so their references would overlap.
-    pub(crate) fn for_each_split_mut(&mut self, f: &mut impl FnMut(&mut SplitNode)) {
-        if let LayoutNode::Split(split) = self {
-            f(split);
-            for child in &mut split.children {
-                child.for_each_split_mut(f);
-            }
+    fn find_mut(&mut self, id: &str) -> Option<&mut LayoutNode> {
+        if self.id() == id {
+            return Some(self);
+        }
+        (self.children_mut().iter_mut()).find_map(|child| child.find_mut(id))
+    }
+
+    /// Calls `f` on each split and each tab stack of the tree, depth first, each before its
+    /// children. A list of mutable references, as for the views, is not possible: a container
+    /// contains its children, so their references would overlap.
+    fn for_each_container_mut(&mut self, f: &mut impl FnMut(&mut LayoutNode)) {
+        if let LayoutNode::View(_) = self {
+            return;
+        }
+        f(self);
+        for child in self.children_mut() {
+            child.for_each_container_mut(f);
         }
     }
 }
@@ -354,6 +472,71 @@ impl SplitNode {
             None => false,
         }
     }
+}
+
+impl TabStackNode {
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// One per tab, in the order of `app.json`.
+    pub fn children(&self) -> &[LayoutNode] {
+        &self.children
+    }
+
+    /// The rank of the current tab.
+    pub fn current(&self) -> usize {
+        self.current
+    }
+
+    /// The titles of the tabs, in order; that of a tab with a form that has changes to apply
+    /// follows a `* `.
+    pub(crate) fn titles(&self, store: &Store) -> Vec<String> {
+        (self.titles.iter().zip(&self.children))
+            .map(|(title, child)| {
+                if child.forms().any(|form| form.read(store).modified()) {
+                    format!("* {title}")
+                } else {
+                    title.clone()
+                }
+            })
+            .collect()
+    }
+
+    /// Makes current the tab of the child `id`; `false`, and nothing changed, if there is none.
+    pub(crate) fn show(&mut self, id: &str) -> bool {
+        let rank = self.children.iter().position(|child| child.id() == id);
+        self.current = rank.unwrap_or(self.current);
+        rank.is_some()
+    }
+
+    /// Shows the tab of the child `id`, chosen by the user, if there is one. The forms that it
+    /// hides are not drawn any more: they would never tell that a field is left.
+    pub(crate) fn choose(&mut self, id: &str, store: &Store) {
+        let before = self.current;
+        if self.show(id) && self.current != before {
+            for view in self.children[before].views_mut() {
+                if let ViewContent::Form(form) = &mut view.content {
+                    form.leave_field(store);
+                }
+            }
+        }
+    }
+
+    /// Makes current the tab of rank `rank`, or the last one.
+    pub(crate) fn show_rank(&mut self, rank: usize) {
+        self.current = rank.min(self.children.len() - 1);
+    }
+}
+
+/// The titles of tabs in the language of `lookup`.
+fn tab_titles(declared: &[CheckedTitle], lookup: &mut LabelLookup<'_>) -> Vec<String> {
+    (declared.iter())
+        .map(|title| match title {
+            CheckedTitle::Label(key) => lookup.key(key),
+            CheckedTitle::View(id) => id.clone(),
+        })
+        .collect()
 }
 
 impl ViewNode {

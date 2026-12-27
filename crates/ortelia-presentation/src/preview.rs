@@ -822,6 +822,7 @@ impl AppState {
         if let Some(app) = &mut self.app {
             let store = app.context.document().store();
             carry_views(&mut app.layout, &former.layout, store, image);
+            app.layout.follow_renamed_stacks(&former.layout);
             for view in app.layout.views_mut() {
                 if let ViewContent::Table(table) = &mut view.content {
                     table.set_generation(self.generation);

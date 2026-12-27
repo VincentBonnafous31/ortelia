@@ -1,26 +1,33 @@
-//! The layout of the window, drawn by egui_tiles: a `Linear` container per split, a pane per
-//! view. The structure stays that of `app.json`: no tab, no drag and drop, no simplification of
-//! the tree; only the separators move, and each move goes back to the presentation as an intent.
+//! The layout of the window, drawn by egui_tiles: a `Linear` container per split, a `Tabs`
+//! container per tab stack, a pane per view. The structure stays that of `app.json`: no drag and
+//! drop, no simplification of the tree; only the separators move and the current tabs change, and
+//! each goes back to the presentation as an intent.
 //!
 //! The tree of egui_tiles is to the layout of the presentation what a tree of SWT widgets is to
 //! the EMF model it shows: the truth is in the model (the presentation), the widgets report the
 //! gestures of the user. It is built once, at the opening, after the session state was restored;
 //! from then on, only the user changes the shares, and the presentation follows by the intents.
+//! The current tab of a stack is given again by the presentation at each frame.
+
+use std::collections::HashMap;
 
 use crate::scope::{self, Scope};
 use egui_tiles::{
-    Behavior, Container, EditAction, Linear, LinearDir, SimplificationOptions, Tile, TileId, Tiles,
-    Tree, UiResponse,
+    Behavior, Container, EditAction, Linear, LinearDir, SimplificationOptions, TabState, Tabs,
+    Tile, TileId, Tiles, Tree, UiResponse,
 };
 use ortelia_presentation::{AppState, Direction, Intent, LayoutNode, MainContent, ViewRef};
 
 use crate::actions::{self, ViewActions};
-use crate::{form, table, tree, view_config};
+use crate::{form, table, tabs, tree, view_config};
 
 /// The margin of a view, on each side, in points: that of the central panel of egui, which has
 /// none around the tiles, so that they reach the edges of the window. The widgets of a view do
 /// not touch the separators.
 pub(crate) const VIEW_MARGIN: i8 = 8;
+
+/// The space before the title of a tab, in points.
+const TAB_SPACING: f32 = 4.0;
 
 /// A difference of share below this is a rounding, not a move of a separator: a point in a
 /// window of 4000 points is 0.00025.
@@ -32,11 +39,11 @@ struct Pane {
     view: String,
 }
 
-/// The tree of egui_tiles of the layout of an application, and the tile of each split.
+/// The tree of egui_tiles of the layout of an application, and the tiles of its containers.
 pub(crate) struct LayoutTiles {
     tree: Tree<Pane>,
     /// The splits, by identifier, with their tile, in the order of the layout.
-    splits: Vec<(String, TileId)>,
+    containers: Vec<(String, TileId)>,
     /// The split whose separator the user is moving: its shares were given, not yet its release.
     moving: Option<String>,
 }
@@ -48,22 +55,59 @@ impl LayoutTiles {
         let MainContent::Layout(layout) = state.content() else {
             return None;
         };
-        let mut tiles = Tiles::default();
-        let mut splits = Vec::new();
-        let root = insert(&mut tiles, layout, &mut splits);
-        Some(LayoutTiles {
-            tree: Tree::new(egui::Id::unique((scope, "ortelia-layout")), root, tiles),
-            splits,
+        let id = egui::Id::unique((scope, "ortelia-layout"));
+        let mut layout_tiles = LayoutTiles {
+            tree: Tree::empty(id),
+            containers: Vec::new(),
             moving: None,
-        })
+        };
+        let root = layout_tiles.insert(layout);
+        layout_tiles.tree.root = Some(root);
+        Some(layout_tiles)
     }
 
-    /// Draws the layout in `ui`, the views from `state`. Gives the intents of the views, then
-    /// the shares of each split whose separator moved, then its release: egui_tiles signals the
-    /// moves of a separator, never the end of the gesture.
+    /// Inserts the tiles of `node` and of its children; gives the tile of `node`.
+    fn insert(&mut self, node: &LayoutNode) -> TileId {
+        let children: Vec<TileId> = (node.children().iter())
+            .map(|child| self.insert(child))
+            .collect();
+        let tiles = &mut self.tree.tiles;
+        let id = node.id().to_owned();
+        match node {
+            LayoutNode::View(_) => tiles.insert_pane(Pane { view: id }),
+            LayoutNode::Split(split) => {
+                let dir = match split.direction() {
+                    Direction::Horizontal => LinearDir::Horizontal,
+                    Direction::Vertical => LinearDir::Vertical,
+                };
+                let mut linear = Linear::new(dir, children);
+                // Only the ratios count. egui_tiles gives 1 to each child by default: the same
+                // total, the number of children, keeps its double-click (which averages two
+                // neighbours) consistent.
+                let count = linear.children.len() as f32;
+                for (&child, &part) in linear.children.iter().zip(split.parts()) {
+                    linear.shares.set_share(child, part * count);
+                }
+                let tile = tiles.insert_container(linear);
+                self.containers.push((id, tile));
+                tile
+            }
+            LayoutNode::TabStack(_) => {
+                let tile = tiles.insert_container(Tabs::new(children));
+                self.containers.push((id, tile));
+                tile
+            }
+        }
+    }
+
+    /// Draws the layout in `ui`, the views from `state`. Gives the intents of the views, then the
+    /// tabs chosen, the shares of each split whose separator moved, then its release: egui_tiles
+    /// signals the moves of a separator, never the end of the gesture.
     pub(crate) fn draw(&mut self, ui: &mut egui::Ui, state: &AppState) -> Vec<Intent> {
+        let titles = self.show_tabs(state);
         let mut behavior = LayoutBehavior {
             state,
+            titles,
             intents: Vec::new(),
             resized: false,
             outlined: None,
@@ -80,6 +124,7 @@ impl LayoutTiles {
             let stroke = egui::Stroke::new(2.0, ui.visuals().selection.bg_fill);
             (ui.painter()).rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
         }
+        self.add_chosen_tabs(state, &mut intents);
         // Only after a move by the user: a change of the parts by the presentation is never
         // sent back to it.
         if resized {
@@ -94,11 +139,49 @@ impl LayoutTiles {
         intents
     }
 
-    /// The place of the view or the split `id`, as drawn in this frame.
+    /// Makes current the tab that the presentation gives in each stack, and gives the title of
+    /// each tab.
+    fn show_tabs(&mut self, state: &AppState) -> HashMap<TileId, String> {
+        let mut titles = HashMap::new();
+        let MainContent::Layout(layout) = state.content() else {
+            return titles;
+        };
+        for (id, tile) in &self.containers {
+            if let Some(Tile::Container(Container::Tabs(tabs))) = self.tree.tiles.get_mut(*tile)
+                && let Some(stack) = layout.tab_stack(id)
+            {
+                tabs.active = tabs.children.get(stack.current()).copied();
+                titles.extend(tabs.children.iter().copied().zip(state.tab_titles(id)));
+            }
+        }
+        titles
+    }
+
+    /// Adds to `intents` the tabs clicked: egui_tiles made them active.
+    fn add_chosen_tabs(&self, state: &AppState, intents: &mut Vec<Intent>) {
+        let MainContent::Layout(layout) = state.content() else {
+            return;
+        };
+        for (id, tile) in &self.containers {
+            if let Some(Tile::Container(Container::Tabs(tabs))) = self.tree.tiles.get(*tile)
+                && let Some(stack) = layout.tab_stack(id)
+                && let Some(rank) = (tabs.children.iter()).position(|&tab| tabs.is_active(tab))
+                && rank != stack.current()
+            {
+                intents.push(Intent::ShowTab {
+                    stack: id.clone(),
+                    tab: stack.children()[rank].id().to_owned(),
+                });
+            }
+        }
+    }
+
+    /// The place of the content `id`, as drawn in this frame.
     fn rect_of(&self, id: &str) -> Option<egui::Rect> {
         let tiles = &self.tree.tiles;
-        let split = (self.splits.iter()).find_map(|(split, tile)| (split == id).then_some(*tile));
-        let tile = split.or_else(|| {
+        let container =
+            (self.containers.iter()).find_map(|(found, tile)| (found == id).then_some(*tile));
+        let tile = container.or_else(|| {
             tiles.iter().find_map(|(tile, content)| match content {
                 Tile::Pane(pane) if pane.view == id => Some(*tile),
                 _ => None,
@@ -112,7 +195,7 @@ impl LayoutTiles {
         let MainContent::Layout(layout) = state.content() else {
             return;
         };
-        for (id, tile) in &self.splits {
+        for (id, tile) in &self.containers {
             if let Some(Tile::Container(Container::Linear(linear))) = self.tree.tiles.get(*tile)
                 && let Some(split) = layout.split(id)
             {
@@ -137,49 +220,16 @@ impl LayoutTiles {
     }
 }
 
-/// Inserts the tiles of `node` and of its children; gives the tile of `node`.
-fn insert(
-    tiles: &mut Tiles<Pane>,
-    node: &LayoutNode,
-    splits: &mut Vec<(String, TileId)>,
-) -> TileId {
-    match node {
-        LayoutNode::View(view) => tiles.insert_pane(Pane {
-            view: view.id().to_owned(),
-        }),
-        LayoutNode::Split(split) => {
-            let children: Vec<TileId> = split
-                .children()
-                .iter()
-                .map(|child| insert(tiles, child, splits))
-                .collect();
-            let dir = match split.direction() {
-                Direction::Horizontal => LinearDir::Horizontal,
-                Direction::Vertical => LinearDir::Vertical,
-            };
-            let mut linear = Linear::new(dir, children);
-            // Only the ratios count. egui_tiles gives 1 to each child by default: the same
-            // total, the number of children, keeps its double-click (which averages two
-            // neighbours) consistent.
-            let count = linear.children.len() as f32;
-            for (&child, &part) in linear.children.iter().zip(split.parts()) {
-                linear.shares.set_share(child, part * count);
-            }
-            let tile = tiles.insert_container(linear);
-            splits.push((split.id().to_owned(), tile));
-            tile
-        }
-    }
-}
-
 /// How egui_tiles draws our tiles, for one frame: it borrows the state, to draw the views, and
 /// gathers their intents.
 struct LayoutBehavior<'a> {
     state: &'a AppState,
+    /// The title of each tab.
+    titles: HashMap<TileId, String>,
     intents: Vec<Intent>,
     /// Set when a separator moved, by a drag or a double-click.
     resized: bool,
-    /// The view or the split whose entries are shown, in design mode.
+    /// The content whose entries are shown, in design mode.
     outlined: Option<String>,
 }
 
@@ -236,12 +286,29 @@ impl Behavior<Pane> for LayoutBehavior<'_> {
         UiResponse::None
     }
 
-    /// Required by the trait; never shown, there being no tab.
+    /// The title of a tab, as those of a form.
+    fn tab_ui(
+        &mut self,
+        _tiles: &mut Tiles<Pane>,
+        ui: &mut egui::Ui,
+        id: egui::Id,
+        tile_id: TileId,
+        tab: &TabState,
+    ) -> egui::Response {
+        let title = self.titles.get(&tile_id).map_or("", String::as_str);
+        ui.push_id(id, |ui| {
+            ui.add_space(TAB_SPACING);
+            tabs::draw_title(ui, title, None, tab.active)
+        })
+        .inner
+    }
+
+    /// Required by the trait; not shown, `tab_ui` drawing the titles.
     fn tab_title_for_pane(&mut self, pane: &Pane) -> egui::WidgetText {
         pane.view.clone().into()
     }
 
-    /// Neither a view nor a split can be dragged: the structure is that of `app.json`.
+    /// No tile can be dragged: the structure is that of `app.json`.
     fn is_tile_draggable(&self, _tiles: &Tiles<Pane>, _tile_id: TileId) -> bool {
         false
     }
@@ -261,4 +328,4 @@ impl Behavior<Pane> for LayoutBehavior<'_> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -142,6 +142,14 @@ fn required_lists_are_not_empty() {
             "annuaire-titre",
         ),
         (
+            "TabStack.children",
+            Box::new(|app| {
+                app["window"]["content"] =
+                    json!({ "_type_": "TabStack", "id": "pile", "children": [] });
+            }),
+            "pile",
+        ),
+        (
             "Split.children",
             Box::new(|app| app["window"]["content"]["children"][1]["children"] = json!([])),
             "principal",

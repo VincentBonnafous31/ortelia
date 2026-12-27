@@ -52,7 +52,8 @@ pub(crate) fn scroll_target(
     cursor_moves: u64,
     cursor_row: impl FnOnce() -> Option<usize>,
 ) -> Option<usize> {
-    counter_changed(ui, id, cursor_moves, false)
+    // The first time, a row moved to while the widget was not drawn, in a hidden tab.
+    counter_changed(ui, id, cursor_moves, cursor_moves != 0)
         .then(cursor_row)
         .flatten()
 }

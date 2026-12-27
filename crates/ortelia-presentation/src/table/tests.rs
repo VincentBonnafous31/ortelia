@@ -201,7 +201,7 @@ fn inherited_app(presentations: &str, labels: &str) -> (Model, CheckedApp) {
     let model =
         Model::compile(&[ModelFile::parse(INHERITED_MODEL).expect("parse")]).expect("compile");
     let text = format!(
-        r#"{{ "formatVersion": "0.40", "id": "a", "name": "A", "icons": {{}},
+        r#"{{ "formatVersion": "0.41", "id": "a", "name": "A", "icons": {{}},
              "labels": {{ "languages": [{{ "code": "fr" }}], "items": {labels} }},
              "model": {{ "file": "m.model.json", "root": "Racine" }},
              "presentations": {{ "items": {presentations} }},

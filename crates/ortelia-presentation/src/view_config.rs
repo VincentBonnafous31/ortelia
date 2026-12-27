@@ -367,31 +367,24 @@ impl<'a> Declared<'a> {
     }
 
     fn add(&mut self, content: &'a Content) {
-        match content {
-            Content::View(view) => {
-                self.ids.push(&view.id);
-                self.views.push(view);
-            }
-            Content::Split(split) => {
-                self.ids.push(&split.id);
-                split.children.iter().for_each(|child| self.add(child));
-            }
+        self.ids.push(content.id());
+        if let Content::View(view) = content {
+            self.views.push(view);
         }
+        content.children().iter().for_each(|child| self.add(child));
     }
 }
 
-/// The views declared around `view`: those of its split, then those of the split around it…
+/// The views declared around `view`: those of its container, then those of the container around it…
 fn around<'a>(content: &'a Content, view: &str) -> Option<Vec<Vec<&'a str>>> {
-    match content {
-        Content::View(found) => (found.id == view).then(Vec::new),
-        Content::Split(split) => {
-            let mut levels = (split.children.iter()).find_map(|child| around(child, view))?;
-            let mut declared = Declared::default();
-            declared.add(content);
-            levels.push(declared.views.iter().map(|v| v.id.as_str()).collect());
-            Some(levels)
-        }
+    if let Content::View(found) = content {
+        return (found.id == view).then(Vec::new);
     }
+    let mut levels = (content.children().iter()).find_map(|child| around(child, view))?;
+    let mut declared = Declared::default();
+    declared.add(content);
+    levels.push(declared.views.iter().map(|v| v.id.as_str()).collect());
+    Some(levels)
 }
 
 fn is_problems(widget: &Widget) -> bool {

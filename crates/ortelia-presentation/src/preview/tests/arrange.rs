@@ -9,7 +9,7 @@ use crate::model_editor_tests::attr;
 use crate::test_support::{entry_intent, outline};
 use crate::{ArrangeIntent, Direction, LayoutNode, MainContent, Side};
 
-fn arrange(state: &mut AppState, intent: ArrangeIntent) {
+pub(super) fn arrange(state: &mut AppState, intent: ArrangeIntent) {
     // As before each frame of its window.
     editor(state).prepare();
     state.dispatch(Intent::Arrange(intent));
@@ -30,11 +30,20 @@ pub(super) fn remove(state: &mut AppState, view: &str) {
 }
 
 /// The layout shown, a split by its direction (`h`, `v`) and its children, each with its share
-/// in thousandths.
+/// in thousandths; a tab stack by `t` and its children, the current one with a `!`.
 pub(super) fn shown(state: &AppState) -> String {
     fn text(node: &LayoutNode) -> String {
         let split = match node {
             LayoutNode::View(view) => return view.id().to_owned(),
+            LayoutNode::TabStack(stack) => {
+                let tabs: Vec<String> = (stack.children().iter().enumerate())
+                    .map(|(rank, child)| {
+                        let mark = if rank == stack.current() { "!" } else { "" };
+                        text(child) + mark
+                    })
+                    .collect();
+                return format!("{} t({})", stack.id(), tabs.join(", "));
+            }
             LayoutNode::Split(split) => split,
         };
         let direction = match split.direction() {
@@ -89,6 +98,7 @@ fn levels_of_a_view() {
             "    à gauche",
             "    au-dessus",
             "    au-dessous",
+            "    dans un onglet",
             "  Configurer…",
             "  ---",
             "  Supprimer",
@@ -98,7 +108,9 @@ fn levels_of_a_view() {
             "    à gauche",
             "    au-dessus",
             "    au-dessous",
+            "    dans un onglet",
             "  Mettre l'un sous l'autre",
+            "  Mettre en onglets",
             "  Inverser l'ordre",
             "  Égaliser les tailles",
             "  Configurer…",
@@ -108,7 +120,9 @@ fn levels_of_a_view() {
             "    à gauche",
             "    au-dessus",
             "    au-dessous",
+            "    dans un onglet",
             "  Mettre l'un sous l'autre",
+            "  Mettre en onglets",
             "  Inverser l'ordre",
             "  Égaliser les tailles",
             "  Configurer…",

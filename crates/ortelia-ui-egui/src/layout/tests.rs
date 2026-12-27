@@ -415,6 +415,81 @@ fn separator_found_again() {
     assert_near(table_tile(&harness).span(), 440.0);
 }
 
+// --- The tab stacks (specification `tab-stacks`) ---
+
+/// Puts the table and the form of the directory in the tabs of the stack `fiches`.
+fn stack_views(window: &mut serde_json::Map<String, serde_json::Value>) {
+    let second = &mut window["content"]["children"][1];
+    let children = second["children"].take();
+    *second = serde_json::json!({ "_type_": "TabStack", "id": "fiches", "weight": 80,
+        "children": children });
+}
+
+/// The directory with these tabs.
+pub(crate) fn stacked() -> AppState {
+    let dir = directory_copy();
+    edited(&dir, "app.json", |app| {
+        stack_views(app["window"].as_object_mut().expect("window"));
+    });
+    AppState::open(&dir.path().join("app.json"))
+}
+
+/// The tab `title`, and whether it is selected.
+fn tab<'h>(harness: &'h Harness<'_, Recorder>, title: &'h str) -> (Node<'h>, bool) {
+    let node = harness.get_by_role_and_label(Role::Tab, title);
+    let selected = node.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True);
+    (node, selected)
+}
+
+fn form_drawn(harness: &Harness<'_, Recorder>) -> bool {
+    harness.query_by_role(Role::Form).is_some()
+}
+
+/// Scenarios "Pile à l'ouverture", "Pile dans un split", "Clic sur un titre" and "Onglet déjà
+/// courant".
+#[test]
+fn tabs_of_a_stack() {
+    let _lock = lock_app_tests();
+    let mut harness = recorder_dispatching(stacked());
+    harness.run();
+    assert_eq!(harness.query_all_by_role(Role::Tab).count(), 2);
+    assert!(tab(&harness, "personnes").1 && !tab(&harness, "proprietes").1);
+    assert!(!form_drawn(&harness));
+    let tile = table_tile(&harness);
+    assert_near(tile.min, 200.0);
+    assert_near(tile.span(), 800.0);
+    assert!(tab(&harness, "personnes").0.rect().bottom() < filter_field(&harness).rect().top());
+    assert!(harness.state().intents.is_empty());
+
+    tab(&harness, "personnes").0.click();
+    harness.run();
+    assert!(harness.state().intents.is_empty());
+    tab(&harness, "proprietes").0.click();
+    harness.run();
+    let shown = |tab: &str| Intent::ShowTab {
+        stack: "fiches".into(),
+        tab: tab.into(),
+    };
+    assert_eq!(harness.state().intents, [shown("proprietes")]);
+    assert!(form_drawn(&harness));
+    assert!(tab(&harness, "proprietes").1 && !tab(&harness, "personnes").1);
+}
+
+/// The submenu of a stack outlines it, its tabs included.
+#[test]
+fn stack_outlined() {
+    let _lock = lock_app_tests();
+    let (_dir, state) = designed_copy(stack_views);
+    let mut harness = layout_recorder(state);
+    harness.run();
+    let pos = filter_field(&harness).rect().center() + egui::vec2(0.0, 200.0);
+    right_click_at(&mut harness, pos);
+    choose(&mut harness, "Onglets : fiches");
+    let outlines = outlines(&harness);
+    assert_eq!(outlines.len(), 1);
+    assert!(outlines[0].contains_rect(tab(&harness, "personnes").0.rect()));
+}
+
 // --- The layout arranged in design mode (specification `layout-editor`) ---
 
 /// `state` in design mode; the recorder draws only its main window.

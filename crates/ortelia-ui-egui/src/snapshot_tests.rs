@@ -1053,3 +1053,18 @@ fn preview_stale() {
     harness.run();
     harness.snapshot("preview_stale");
 }
+
+/// Scenario "Pile capturée" (`ui-snapshots`): the table and the form of the directory in the tabs
+/// of a stack, the table shown.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn tab_stack() {
+    let _lock = lock_app_tests();
+    let state = crate::layout::tests::stacked();
+    let mut harness = crate::tests::recorder_of(snapshot_harness(), state);
+    harness.run();
+    harness.snapshot("tab_stack");
+}

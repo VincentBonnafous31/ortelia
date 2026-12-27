@@ -2686,7 +2686,7 @@
       "additionalProperties": false
     },
     "Content": {
-      "description": "The content of a window, or a child of a split, chosen by `_type_`.",
+      "description": "The content of a window, or a child of a split or of a tab stack, chosen by `_type_`.",
       "oneOf": [
         {
           "description": "A view: a place in the window that holds a widget.",
@@ -2697,7 +2697,7 @@
               "const": "View"
             },
             "id": {
-              "description": "The identifier of the view, unique among the views and splits of the window.",
+              "description": "The identifier of the view, unique among the views, splits and tab stacks of the window.",
               "type": "string"
             },
             "weight": {
@@ -2707,6 +2707,14 @@
                 "null"
               ],
               "format": "double",
+              "default": null
+            },
+            "title": {
+              "description": "The key of the label of its title (in `labels`) in the tab stack that holds it. By\ndefault, its identifier. Without effect out of a tab stack.",
+              "type": [
+                "string",
+                "null"
+              ],
               "default": null
             },
             "widget": {
@@ -2729,7 +2737,7 @@
               "const": "Split"
             },
             "id": {
-              "description": "The identifier of the split, unique among the views and splits of the window.",
+              "description": "The identifier of the split, unique among the views, splits and tab stacks of the window.",
               "type": "string"
             },
             "weight": {
@@ -2741,11 +2749,19 @@
               "format": "double",
               "default": null
             },
+            "title": {
+              "description": "The key of the label of its title in the tab stack that holds it, as for a view. By\ndefault, the title of its first child.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
             "direction": {
               "$ref": "#/definitions/Direction"
             },
             "children": {
-              "description": "At least two children: views or splits.",
+              "description": "At least two children: views, splits or tab stacks.",
               "type": "array",
               "items": {
                 "$ref": "#/definitions/Content"
@@ -2757,6 +2773,50 @@
             "_type_",
             "id",
             "direction",
+            "children"
+          ]
+        },
+        {
+          "description": "A tab stack: children at the same place, one shown at a time, chosen by its title.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "TabStack"
+            },
+            "id": {
+              "description": "The identifier of the tab stack, unique among the views, splits and tab stacks of the\nwindow.",
+              "type": "string"
+            },
+            "weight": {
+              "description": "Its own weight in the split that holds it, as for a view.",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "default": null
+            },
+            "title": {
+              "description": "The key of the label of its title in the tab stack that holds it, as for a view. By\ndefault, the title of its first child.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "children": {
+              "description": "At least two children, one per tab: views, splits or tab stacks.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Content"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "id",
             "children"
           ]
         }

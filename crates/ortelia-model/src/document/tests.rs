@@ -1236,6 +1236,46 @@ fn unresolved_link_replaced() {
     );
 }
 
+/// Scenario "Lien non résolu déplacé", then a resolved one, and none.
+#[test]
+fn link_moved() {
+    let (mut document, n, types, items) = typed_items();
+    let r#type = n.reference("Item", "type");
+    let unresolved = document.store().unresolved_count();
+    let revision = document.revision();
+    let linked = |obj, old, new| Change::Linked {
+        obj,
+        reference: r#type,
+        old,
+        new,
+    };
+    let (first, unknown) = (
+        Some(OwnedLink::Object(types[0])),
+        Some(OwnedLink::Unresolved("Inconnu".into())),
+    );
+    let mut edit = document.edit();
+    edit.move_link(items[1], items[0], r#type).expect("moved");
+    drop(edit);
+    assert_eq!(
+        document.changes_since(revision)[0].changes,
+        [
+            linked(items[0], first, unknown.clone()),
+            linked(items[1], unknown, None)
+        ]
+    );
+    assert_eq!(document.store().unresolved_count(), unresolved);
+
+    let mut edit = document.edit();
+    edit.set_link(items[0], r#type, Some(types[1]))
+        .expect("link");
+    edit.move_link(items[0], items[1], r#type).expect("moved");
+    edit.move_link(items[0], items[1], r#type).expect("nothing");
+    drop(edit);
+    let link = |item| document.store().link(item, r#type);
+    assert_eq!(link(items[0]), None);
+    assert_eq!(link(items[1]), Some(LinkRef::Object(types[1])));
+}
+
 /// Scenario "Lien vidé".
 #[test]
 fn link_emptied() {

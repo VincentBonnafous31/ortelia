@@ -369,11 +369,11 @@ mod tests {
             ])
         );
         let variants = |name: &str| definitions[name]["oneOf"].as_array().expect(name).clone();
-        let [view, split] = &variants("Content")[..] else {
-            panic!("two variants of Content")
+        let [view, split, stack] = &variants("Content")[..] else {
+            panic!("three variants of Content")
         };
         assert_eq!(view["properties"]["_type_"]["const"], "View");
-        assert_eq!(keys(view), ["_type_", "id", "weight", "widget"]);
+        assert_eq!(keys(view), ["_type_", "id", "weight", "title", "widget"]);
         assert_eq!(view["additionalProperties"], false);
         assert_eq!(
             view["required"],
@@ -384,7 +384,7 @@ mod tests {
         assert_eq!(split["properties"]["_type_"]["const"], "Split");
         assert_eq!(
             keys(split),
-            ["_type_", "id", "weight", "direction", "children"]
+            ["_type_", "id", "weight", "title", "direction", "children"]
         );
         assert_eq!(split["additionalProperties"], false);
         assert_eq!(
@@ -395,7 +395,9 @@ mod tests {
             split["properties"]["children"]["items"]["$ref"],
             "#/definitions/Content"
         );
-        for content in [view, split] {
+        assert_eq!(stack["properties"]["_type_"]["const"], "TabStack");
+        assert_eq!(keys(stack), ["_type_", "id", "weight", "title", "children"]);
+        for content in [view, split, stack] {
             let weight = &content["properties"]["weight"]["type"];
             assert_eq!(*weight, serde_json::json!(["number", "null"]));
         }
@@ -418,7 +420,7 @@ mod tests {
         let app = schema("app.schema.json");
         let definitions = &app["definitions"];
         let view = &definitions["Content"]["oneOf"][0];
-        assert_eq!(keys(view), ["_type_", "id", "weight", "widget"]);
+        assert_eq!(keys(view), ["_type_", "id", "weight", "title", "widget"]);
         let widgets = definitions["Widget"]["oneOf"].as_array().expect("Widget");
         let [table, empty, form, tree] = &widgets[..] else {
             panic!("four variants of Widget")

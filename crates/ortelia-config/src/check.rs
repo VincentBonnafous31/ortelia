@@ -17,7 +17,8 @@ use crate::app::{
     Content, DEFAULT_EXPAND_LEVELS, DeclarationKind, Direction, LabelDef, MAX_COLUMN_WIDTH,
     MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, MenuEntryDef,
     ModelImportsSourceDef, Need, PresentationDef, SortOrder, SourceActionDef, SourceDef,
-    SourceFormat, SplitDef, TableDef, TableWidget, TreeChildDef, ViewDef, Widget, WindowDef,
+    SourceFormat, SplitDef, TabStackDef, TableDef, TableWidget, TreeChildDef, ViewDef, Widget,
+    WindowDef,
 };
 use crate::chooser::{CheckedChooser, ChooserId, Choosers, check_choosers};
 use crate::creator::{CheckedCreator, CreatorId, check_creators};
@@ -343,10 +344,11 @@ pub struct CheckedWindow {
     pub content: Option<CheckedContent>,
 }
 
-/// The content of the window, checked: a tree of splits whose leaves are views.
+/// The content of the window, checked: a tree of splits and tab stacks whose leaves are views.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CheckedContent {
     Split(CheckedSplit),
+    TabStack(CheckedTabStack),
     View(CheckedView),
 }
 
@@ -359,6 +361,37 @@ pub struct CheckedSplit {
     pub weights: Vec<f64>,
     /// At least two.
     pub children: Vec<CheckedContent>,
+}
+
+/// A tab stack, checked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckedTabStack {
+    pub id: String,
+    /// One per child.
+    pub titles: Vec<CheckedTitle>,
+    /// At least two.
+    pub children: Vec<CheckedContent>,
+}
+
+/// The title of a tab.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CheckedTitle {
+    /// The key of its label.
+    Label(String),
+    /// The identifier of a view, shown as it is.
+    View(String),
+}
+
+impl CheckedTitle {
+    /// The title that `content` declares; else the identifier of a view, or the title of the
+    /// first child of a container.
+    fn of(content: &Content) -> CheckedTitle {
+        match (content.title(), content.children().first()) {
+            (Some(key), _) => CheckedTitle::Label(key.to_owned()),
+            (None, Some(first)) => CheckedTitle::of(first),
+            (None, None) => CheckedTitle::View(content.id().to_owned()),
+        }
+    }
 }
 
 /// A view, checked.
@@ -467,13 +500,13 @@ impl CheckedWindow {
 
 impl CheckedContent {
     fn collect_views<'a>(&'a self, views: &mut Vec<&'a CheckedView>) {
-        match self {
-            CheckedContent::View(view) => views.push(view),
-            CheckedContent::Split(split) => {
-                for child in &split.children {
-                    child.collect_views(views);
-                }
-            }
+        let children = match self {
+            CheckedContent::View(view) => return views.push(view),
+            CheckedContent::Split(split) => &split.children,
+            CheckedContent::TabStack(stack) => &stack.children,
+        };
+        for child in children {
+            child.collect_views(views);
         }
     }
 }
@@ -746,14 +779,17 @@ impl AppFile {
             .collect();
         check_languages(&languages, errors);
         let set_defs = self.set_presentations();
-        // The keys of the texts cited: by the forms of every set, by the title of the window, by
-        // the actions, the sources, the creators and the menus, by the templates, by the values described, and
+        // The keys of the texts cited: by the forms of every set, by the titles of the window and
+        // of its tabs, by the actions, the sources, the creators and the menus, by the templates, by the values described, and
         // by the messages of the constraints of the model.
         let mut cited: HashSet<&str> = set_defs
             .iter()
             .flat_map(|defs| form_label_keys(defs))
             .collect();
         cited.extend(self.window.title.as_deref());
+        if let Some(content) = &self.window.content {
+            tab_titles(content, &mut cited);
+        }
         cited.extend(self.actions.iter().filter_map(ActionDef::label));
         cited.extend(self.sources.iter().filter_map(SourceDef::label));
         cited.extend(self.creators.iter().map(|c| c.label.as_str()));
@@ -1308,13 +1344,20 @@ fn check_window(
 
 /// Adds to `views` the views of `content`, at the place `at`, depth first.
 fn collect_views<'a>(at: String, content: &'a Content, views: &mut Vec<(String, &'a ViewDef)>) {
-    match content {
-        Content::View(view) => views.push((at, view)),
-        Content::Split(split) => {
-            for (i, child) in split.children.iter().enumerate() {
-                collect_views(format!("{at}.children[{i}]"), child, views);
-            }
-        }
+    for (i, child) in content.children().iter().enumerate() {
+        collect_views(format!("{at}.children[{i}]"), child, views);
+    }
+    if let Content::View(view) = content {
+        views.push((at, view));
+    }
+}
+
+/// Adds to `cited` the keys of the titles of `content` and of its children, whether a tab shows
+/// them or not.
+fn tab_titles<'a>(content: &'a Content, cited: &mut HashSet<&'a str>) {
+    cited.extend(content.title());
+    for child in content.children() {
+        tab_titles(child, cited);
     }
 }
 
@@ -1328,7 +1371,7 @@ fn presentation_place(set: usize, index: usize) -> String {
 
 /// What the check of the window gathers while it goes through the tree.
 struct Seen<'a> {
-    /// The identifiers of the views and splits met so far.
+    /// The identifiers of the contents met so far.
     ids: Vec<String>,
     /// The declared channels, whose senders and receivers are added view by view.
     channels: &'a mut [CheckedChannel],
@@ -1336,8 +1379,8 @@ struct Seen<'a> {
     scope: &'a ActionScope<'a>,
 }
 
-/// Checks a content of the window and, for a split, its children, at any depth: the
-/// identifiers are unique among the views and the splits. Every error is reported; `None` if
+/// Checks a content of the window and its children, at any depth: the identifiers are unique
+/// among the views, the splits and the tab stacks. Every error is reported; `None` if
 /// one was found in this content.
 fn check_content(
     content: &Content,
@@ -1367,6 +1410,9 @@ fn check_content(
         }
         Content::Split(split) => {
             check_split(split, model, root, seen, errors).map(CheckedContent::Split)
+        }
+        Content::TabStack(stack) => {
+            check_tab_stack(stack, model, root, seen, errors).map(CheckedContent::TabStack)
         }
     }
 }
@@ -1413,17 +1459,8 @@ fn check_split(
         );
     }
     // The children are checked even if the split itself is wrong, so that all the errors are
-    // reported. `collect` into an `Option<Vec<_>>` gives `None` if one child is `None`.
-    let children: Vec<Option<CheckedContent>> = split
-        .children
-        .iter()
-        .enumerate()
-        .map(|(i, child)| {
-            let errors = &mut errors.at(&format!("children[{i}]"));
-            check_content(child, model, root, seen, errors)
-        })
-        .collect();
-    let children: Option<Vec<CheckedContent>> = children.into_iter().collect();
+    // reported.
+    let children = check_children(&split.children, model, root, seen, errors);
     if count < 2 {
         return None;
     }
@@ -1431,6 +1468,49 @@ fn check_split(
         id: split.id.clone(),
         direction: split.direction,
         weights: child_weights(&split.children),
+        children: children?,
+    })
+}
+
+/// Checks the children of a split or of a tab stack: all of them, then `None` if an error was
+/// found in one.
+fn check_children(
+    children: &[Content],
+    model: &Model,
+    root: Option<ClassId>,
+    seen: &mut Seen,
+    errors: &mut Errors<'_>,
+) -> Option<Vec<CheckedContent>> {
+    let checked: Vec<Option<CheckedContent>> = (children.iter().enumerate())
+        .map(|(i, child)| {
+            let errors = &mut errors.at(&format!("children[{i}]"));
+            check_content(child, model, root, seen, errors)
+        })
+        .collect();
+    // `collect` into an `Option<Vec<_>>` gives `None` if one child is `None`.
+    checked.into_iter().collect()
+}
+
+/// Checks a tab stack, as [`check_split`] does a split.
+fn check_tab_stack(
+    stack: &TabStackDef,
+    model: &Model,
+    root: Option<ClassId>,
+    seen: &mut Seen,
+    errors: &mut Errors<'_>,
+) -> Option<CheckedTabStack> {
+    let count = stack.children.len();
+    if count < 2 {
+        let stack = stack.id.clone();
+        errors.push("children", ConfigError::TabStackChildren { stack, count });
+    }
+    let children = check_children(&stack.children, model, root, seen, errors);
+    if count < 2 {
+        return None;
+    }
+    Some(CheckedTabStack {
+        id: stack.id.clone(),
+        titles: stack.children.iter().map(CheckedTitle::of).collect(),
         children: children?,
     })
 }

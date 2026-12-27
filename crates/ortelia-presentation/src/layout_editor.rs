@@ -1,11 +1,11 @@
 //! The layout of the window arranged where it is seen, in design mode (specification
-//! `layout-editor`, design D374 to D386): the entries that a right click in the main window
-//! shows, and their gestures.
+//! `layout-editor`, design D374 to D386 and D405 to D408): the entries that a right click in the
+//! main window shows, and their gestures.
 //!
 //! A gesture never changes the layout shown: it is one transaction on the configuration edited,
 //! in the document of the application of design, and the main window follows it by the preview,
-//! as any other change. The views and the splits are named by their identifiers, which the
-//! configuration shown and the one edited share as long as the preview follows.
+//! as any other change. The views, the splits and the tab stacks are named by their identifiers,
+//! which the configuration shown and the one edited share as long as the preview follows.
 
 use std::borrow::Cow;
 
@@ -25,7 +25,26 @@ use crate::{AppState, DialogKind, Intent, OpenedApp, bounded_window_size, config
 /// A difference of share below this is a rounding.
 const SHARE_TOLERANCE: f32 = 1e-5;
 
-/// The side of a view or a split where a view is added.
+/// How a container of the window lays out its children: a split, or a tab stack.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChildrenLayout {
+    SideBySide,
+    Stacked,
+    Tabs,
+}
+
+impl ChildrenLayout {
+    /// The direction of the split; `None` for a tab stack.
+    fn direction(self) -> Option<Direction> {
+        match self {
+            ChildrenLayout::SideBySide => Some(Direction::Horizontal),
+            ChildrenLayout::Stacked => Some(Direction::Vertical),
+            ChildrenLayout::Tabs => None,
+        }
+    }
+}
+
+/// The side of a content where a view is added.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Side {
     Right,
@@ -51,39 +70,33 @@ impl Side {
 /// A gesture on the layout of the main window, in design mode.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ArrangeIntent {
-    /// Adds an empty view beside the view or the split `beside`, whose place is cut in two.
-    AddView {
-        beside: String,
-        side: Side,
-    },
+    /// Adds an empty view beside the content `beside`, whose place is cut in two.
+    AddView { beside: String, side: Side },
+    /// Adds an empty view in a tab: after `beside` in the tab stack that holds it, at the end of
+    /// `beside` if it is a tab stack, else in a new stack put in its place.
+    AddTab { beside: String },
     /// Puts an empty view in a window without content.
     AddFirstView,
     /// Asks, by a dialog, whether to delete the view.
-    AskRemoveView {
-        view: String,
-    },
+    AskRemoveView { view: String },
     /// The answer of that dialog that deletes the view.
-    RemoveView {
-        view: String,
+    RemoveView { view: String },
+    /// Lays out the children of a split or of a tab stack in another way: one becomes the other
+    /// if needed.
+    SetLayout {
+        container: String,
+        layout: ChildrenLayout,
     },
-    SetDirection {
-        split: String,
-        direction: Direction,
-    },
+    /// Exchanges a child of a tab stack with the next one, or with the previous one.
+    MoveTab { tab: String, forward: bool },
     /// Reverses the order of the children of a split.
-    Reverse {
-        split: String,
-    },
+    Reverse { split: String },
     /// Gives the same share to each child of a split.
-    Equalize {
-        split: String,
-    },
+    Equalize { split: String },
     /// Declares the current size of the window.
     KeepSize,
-    /// Shows a view, a split, or the window (`None`), in the window of design.
-    Configure {
-        content: Option<String>,
-    },
+    /// Shows a content, or the window (`None`), in the window of design.
+    Configure { content: Option<String> },
 }
 
 /// The texts of the entries and of the button, in the current language.
@@ -95,9 +108,13 @@ pub struct ArrangeTexts {
     left: String,
     above: String,
     below: String,
+    in_tab: String,
     configure: String,
     side_by_side: String,
     stacked: String,
+    in_tabs: String,
+    tab_left: String,
+    tab_right: String,
     reverse: String,
     equalize: String,
     keep_size: String,
@@ -105,6 +122,7 @@ pub struct ArrangeTexts {
     /// The first words of the identifiers given.
     view_prefix: String,
     split_prefix: String,
+    tabs_prefix: String,
 }
 
 impl ArrangeTexts {
@@ -117,15 +135,20 @@ impl ArrangeTexts {
             left: text(Message::ArrangeLeft),
             above: text(Message::ArrangeAbove),
             below: text(Message::ArrangeBelow),
+            in_tab: text(Message::ArrangeInTab),
             configure: text(Message::ArrangeConfigure),
             side_by_side: text(Message::ArrangeSideBySide),
             stacked: text(Message::ArrangeStacked),
+            in_tabs: text(Message::ArrangeInTabs),
+            tab_left: text(Message::ArrangeTabLeft),
+            tab_right: text(Message::ArrangeTabRight),
             reverse: text(Message::ArrangeReverse),
             equalize: text(Message::ArrangeEqualize),
             keep_size: text(Message::ArrangeKeepSize),
             busy: text(Message::ArrangeBusy),
             view_prefix: text(Message::NewViewPrefix),
             split_prefix: text(Message::NewSplitPrefix),
+            tabs_prefix: text(Message::NewTabsPrefix),
         }
     }
 
@@ -165,17 +188,23 @@ pub(crate) struct EditedWindow {
     view: ClassId,
     pub(crate) widget: RefId,
     empty: ClassId,
+    container: ClassId,
     split: ClassId,
     children: RefId,
     direction: AttrId,
+    stack: ClassId,
     pub(crate) id: AttrId,
     weight: AttrId,
+    title: RefId,
 }
 
-/// A view added, and the split created for it, if any.
-struct Added {
-    split: Option<ObjectId>,
-    view: ObjectId,
+/// What a gesture creates.
+#[derive(Default)]
+struct Created {
+    /// A split or a tab stack.
+    container: Option<ObjectId>,
+    /// The view added, and its identifier.
+    view: Option<(ObjectId, String)>,
 }
 
 impl EditedWindow {
@@ -189,7 +218,8 @@ impl EditedWindow {
             .reference("window")?;
         let window = *store.children(application, held).first()?;
         let window_class = model.class(store.class_of(window));
-        let (view, split) = (class("View")?, class("Split")?);
+        let (view, container) = (class("View")?, class("Container")?);
+        let (split, stack) = (class("Split")?, class("TabStack")?);
         Some(EditedWindow {
             window,
             width: window_class.attribute("width")?,
@@ -198,21 +228,29 @@ impl EditedWindow {
             view,
             widget: model.class(view).reference("widget")?,
             empty: class("Empty")?,
+            container,
             split,
-            children: model.class(split).reference("children")?,
+            children: model.class(container).reference("children")?,
             direction: model.class(split).attribute("direction")?,
+            stack,
             id: model.class(split).attribute("id")?,
             weight: model.class(split).attribute("weight")?,
+            title: model.class(split).reference("title")?,
         })
     }
 
-    /// The views and the splits, each split before its children.
+    /// `true` for a split or a tab stack.
+    fn is_container(self, store: &Store, obj: ObjectId) -> bool {
+        (store.model()).is_subclass_of(store.class_of(obj), self.container)
+    }
+
+    /// The contents of the window, each before its children.
     pub(crate) fn contents(self, store: &Store) -> Vec<ObjectId> {
         let mut found = Vec::new();
         let mut left = store.children(self.window, self.content).to_vec();
         while let Some(obj) = left.pop() {
             found.push(obj);
-            if store.class_of(obj) == self.split {
+            if self.is_container(store, obj) {
                 left.extend(store.children(obj, self.children).iter().rev());
             }
         }
@@ -226,7 +264,7 @@ impl EditedWindow {
         }
     }
 
-    /// The view or the split `id`.
+    /// The content `id`.
     pub(crate) fn find(self, store: &Store, id: &str) -> Option<ObjectId> {
         (self.contents(store).into_iter()).find(|&obj| self.id_of(store, obj) == id)
     }
@@ -252,7 +290,20 @@ impl EditedWindow {
         edit.set(obj, self.weight, weight.map_or(Value::Unset, Value::Float))
     }
 
-    /// An identifier that no view and no split has: `prefix`, then the first free number.
+    /// Gives `to` the weight and the title of `from`, whose place it takes: they are those of the
+    /// place, not of what it holds. A place without title leaves its own to `to`.
+    fn take_place(
+        self,
+        edit: &mut Edit<'_>,
+        from: ObjectId,
+        to: ObjectId,
+    ) -> Result<(), StoreError> {
+        let weight = self.weight_of(edit.store(), from);
+        self.set_weight(edit, to, weight)?;
+        edit.move_link(from, to, self.title)
+    }
+
+    /// An identifier that no content has: `prefix`, then the first free number.
     fn new_id(self, store: &Store, prefix: &str) -> String {
         let contents = self.contents(store);
         (1..)
@@ -283,25 +334,23 @@ impl EditedWindow {
         Ok(view)
     }
 
-    /// Puts a new split in the place of `obj`, which holds it and an empty view. Gives the
-    /// split and the view.
+    /// Puts a new split in the place of `obj`, which holds it and an empty view.
     fn add_view(
         self,
         edit: &mut Edit<'_>,
         obj: ObjectId,
         side: Side,
         texts: &ArrangeTexts,
-    ) -> Result<Option<Added>, StoreError> {
+    ) -> Result<Created, StoreError> {
         let view_id = self.new_id(edit.store(), &texts.view_prefix);
         let split_id = self.new_id(edit.store(), &texts.split_prefix);
-        let weight = self.weight_of(edit.store(), obj);
         let direction = self.direction_value(edit.store().model(), side.direction());
         let Some(split) = edit.enclose(obj, self.split, self.children) else {
-            return Ok(None);
+            return Ok(Created::default());
         };
         edit.set(split, self.id, Value::Str(&split_id))?;
         edit.set(split, self.direction, direction)?;
-        self.set_weight(edit, split, weight)?;
+        self.take_place(edit, obj, split)?;
         let position = if side.is_before() {
             Position::At(0)
         } else {
@@ -311,27 +360,89 @@ impl EditedWindow {
         for child in [obj, view] {
             self.set_weight(edit, child, Some(50.0))?;
         }
-        Ok(Some(Added {
-            split: Some(split),
-            view,
-        }))
+        Ok(Created {
+            container: Some(split),
+            view: Some((view, view_id)),
+        })
     }
 
-    /// Deletes `view`; a split left with one child gives it its place and its weight.
+    /// Adds an empty view in a tab: see [`ArrangeIntent::AddTab`].
+    fn add_tab(
+        self,
+        edit: &mut Edit<'_>,
+        obj: ObjectId,
+        texts: &ArrangeTexts,
+    ) -> Result<Created, StoreError> {
+        let store = edit.store();
+        let view_id = self.new_id(store, &texts.view_prefix);
+        let mut container = None;
+        let (stack, position) = if store.class_of(obj) == self.stack {
+            (obj, Position::End)
+        } else if let Some((stack, rank)) = self.tab_place(store, obj) {
+            (stack, Position::At(rank + 1))
+        } else {
+            let stack_id = self.new_id(store, &texts.tabs_prefix);
+            let weight = self.weight_of(store, obj);
+            let Some(stack) = edit.enclose(obj, self.stack, self.children) else {
+                return Ok(Created::default());
+            };
+            edit.set(stack, self.id, Value::Str(&stack_id))?;
+            // The title stays on its content, which is now a tab.
+            self.set_weight(edit, stack, weight)?;
+            self.set_weight(edit, obj, None)?;
+            container = Some(stack);
+            (stack, Position::End)
+        };
+        let view = self.create_view(edit, (stack, self.children, position), &view_id)?;
+        Ok(Created {
+            container,
+            view: Some((view, view_id)),
+        })
+    }
+
+    /// The tab stack that holds `obj`, and the rank of its tab.
+    fn tab_place(self, store: &Store, obj: ObjectId) -> Option<(ObjectId, usize)> {
+        let (parent, _, rank) = store.rank_of(obj)?;
+        (store.class_of(parent) == self.stack).then_some((parent, rank))
+    }
+
+    /// Puts in the place of `container`, a split or a tab stack, one of class `class` with the
+    /// same identifier and the same children, which stay the same objects.
+    fn convert(
+        self,
+        edit: &mut Edit<'_>,
+        container: ObjectId,
+        class: ClassId,
+    ) -> Result<Option<ObjectId>, StoreError> {
+        let store = edit.store();
+        let id = self.id_of(store, container).to_owned();
+        let children = store.children(container, self.children).to_vec();
+        let Some(new) = edit.enclose(container, class, self.children) else {
+            return Ok(None);
+        };
+        for (index, child) in children.into_iter().enumerate() {
+            edit.move_to(child, new, self.children, index);
+        }
+        self.take_place(edit, container, new)?;
+        edit.delete(container)?;
+        edit.set(new, self.id, Value::Str(&id))?;
+        Ok(Some(new))
+    }
+
+    /// Deletes `view`; a split or a tab stack left with one child gives it its place.
     fn remove(self, edit: &mut Edit<'_>, view: ObjectId) -> Result<(), StoreError> {
         let store = edit.store();
-        let Some((parent, _)) =
-            (store.container(view)).filter(|&(parent, _)| store.class_of(parent) == self.split)
-        else {
+        let holder = store.container(view).map(|(parent, _)| parent);
+        let Some(parent) = holder.filter(|&parent| self.is_container(store, parent)) else {
             return edit.delete(view);
         };
-        // Two at least: the check of the configuration refuses a split of one child.
+        // Two at least: the check of the configuration refuses a container of one child.
         let children = store.children(parent, self.children);
         let others: Vec<ObjectId> = children.iter().copied().filter(|&c| c != view).collect();
         if let [other] = others[..] {
-            let weight = self.weight_of(store, parent);
+            self.take_place(edit, parent, other)?;
             edit.replace_by_child(other);
-            return self.set_weight(edit, other, weight);
+            return Ok(());
         }
         // Without weight, a child has the mean of the others, which would change.
         let weights: Vec<f64> = (children.iter())
@@ -348,19 +459,24 @@ impl EditedWindow {
         edit.delete(view)
     }
 
-    /// Applies `intent`, one that changes the document, in the transaction `edit`. Gives the
-    /// view added, if any.
+    /// Applies `intent`, one that changes the document, in the transaction `edit`. Gives what it
+    /// creates.
     fn apply(
         self,
         edit: &mut Edit<'_>,
         intent: &ArrangeIntent,
         texts: &ArrangeTexts,
         size: (u32, u32),
-    ) -> Result<Option<Added>, StoreError> {
+    ) -> Result<Created, StoreError> {
         match intent {
             ArrangeIntent::AddView { beside, side } => {
                 if let Some(obj) = self.find(edit.store(), beside) {
                     return self.add_view(edit, obj, *side, texts);
+                }
+            }
+            ArrangeIntent::AddTab { beside } => {
+                if let Some(obj) = self.find(edit.store(), beside) {
+                    return self.add_tab(edit, obj, texts);
                 }
             }
             ArrangeIntent::AddFirstView => {
@@ -368,7 +484,10 @@ impl EditedWindow {
                     let id = self.new_id(edit.store(), &texts.view_prefix);
                     let place = (self.window, self.content, Position::End);
                     let view = self.create_view(edit, place, &id)?;
-                    return Ok(Some(Added { split: None, view }));
+                    return Ok(Created {
+                        container: None,
+                        view: Some((view, id)),
+                    });
                 }
             }
             ArrangeIntent::RemoveView { view } => {
@@ -377,10 +496,38 @@ impl EditedWindow {
                     self.remove(edit, obj)?;
                 }
             }
-            ArrangeIntent::SetDirection { split, direction } => {
-                if let Some(obj) = self.find_split(edit.store(), split) {
-                    let value = self.direction_value(edit.store().model(), *direction);
-                    edit.set(obj, self.direction, value)?;
+            ArrangeIntent::SetLayout { container, layout } => {
+                let found = self.find(edit.store(), container);
+                let found = found.filter(|&obj| self.is_container(edit.store(), obj));
+                let direction = layout.direction();
+                let class = direction.map_or(self.stack, |_| self.split);
+                let mut created = Created::default();
+                let laid_out = match found {
+                    Some(obj) if edit.store().class_of(obj) != class => {
+                        created.container = self.convert(edit, obj, class)?;
+                        created.container
+                    }
+                    found => found,
+                };
+                if let (Some(split), Some(direction)) = (laid_out, direction) {
+                    let value = self.direction_value(edit.store().model(), direction);
+                    edit.set(split, self.direction, value)?;
+                }
+                return Ok(created);
+            }
+            ArrangeIntent::MoveTab { tab, forward } => {
+                let store = edit.store();
+                let found = self.find(store, tab);
+                if let Some((obj, (stack, rank))) =
+                    found.and_then(|obj| Some((obj, self.tab_place(store, obj)?)))
+                    && let Some(to) = if *forward {
+                        Some(rank + 1)
+                    } else {
+                        rank.checked_sub(1)
+                    }
+                {
+                    // Nothing past the end.
+                    edit.move_to(obj, stack, self.children, to);
                 }
             }
             ArrangeIntent::Reverse { split } => {
@@ -404,7 +551,7 @@ impl EditedWindow {
             // Change nothing in the document.
             ArrangeIntent::AskRemoveView { .. } | ArrangeIntent::Configure { .. } => {}
         }
-        Ok(None)
+        Ok(Created::default())
     }
 }
 
@@ -441,21 +588,12 @@ fn percentages(parts: &[f32]) -> Option<Vec<u32>> {
 
 /// The contents from the view `view` up to `node`, the nearest first.
 fn path_to<'a>(node: &'a LayoutNode, view: &str) -> Option<Vec<&'a LayoutNode>> {
-    match node {
-        LayoutNode::View(found) => (found.id() == view).then(|| vec![node]),
-        LayoutNode::Split(split) => {
-            let mut path = (split.children().iter()).find_map(|child| path_to(child, view))?;
-            path.push(node);
-            Some(path)
-        }
+    if let LayoutNode::View(found) = node {
+        return (found.id() == view).then(|| vec![node]);
     }
-}
-
-fn id_of(node: &LayoutNode) -> &str {
-    match node {
-        LayoutNode::View(view) => view.id(),
-        LayoutNode::Split(split) => split.id(),
-    }
+    let mut path = (node.children().iter()).find_map(|child| path_to(child, view))?;
+    path.push(node);
+    Some(path)
 }
 
 /// The shares of the children of a split, by their identifiers.
@@ -466,7 +604,7 @@ struct Shares {
 
 impl Shares {
     fn of(split: &SplitNode) -> Shares {
-        let ids = split.children().iter().map(|child| id_of(child).to_owned());
+        let ids = split.children().iter().map(|child| child.id().to_owned());
         Shares {
             split: split.id().to_owned(),
             children: ids.zip(split.parts().iter().copied()).collect(),
@@ -488,7 +626,7 @@ fn gesture(label: &str, intent: ArrangeIntent) -> MenuNode<'_> {
     item(label, true, Intent::Arrange(intent))
 }
 
-/// A submenu; `outline`: the view or the split to outline while it is open.
+/// A submenu; `outline`: the content to outline while it is open.
 fn submenu<'a>(
     label: Cow<'a, str>,
     entries: Vec<MenuNode<'a>>,
@@ -561,10 +699,10 @@ impl AppState {
         nodes
     }
 
-    /// The submenu of a view or of a split.
+    /// The submenu of a content.
     fn level_nodes<'a>(&'a self, node: &'a LayoutNode) -> MenuNode<'a> {
         let texts = &self.texts.arrange;
-        let id = id_of(node);
+        let id = node.id();
         let add = |label, side| {
             let beside = id.to_owned();
             gesture(label, ArrangeIntent::AddView { beside, side })
@@ -574,23 +712,55 @@ impl AppState {
             add(&texts.left, Side::Left),
             add(&texts.above, Side::Above),
             add(&texts.below, Side::Below),
+            gesture(
+                &texts.in_tab,
+                ArrangeIntent::AddTab {
+                    beside: id.to_owned(),
+                },
+            ),
         ];
         let mut entries = vec![submenu(Cow::Borrowed(&texts.add), sides, None)];
-        if let LayoutNode::Split(split) = node {
-            let (label, direction) = match split.direction() {
-                Direction::Horizontal => (&texts.stacked, Direction::Vertical),
-                Direction::Vertical => (&texts.side_by_side, Direction::Horizontal),
-            };
-            let split = || id.to_owned();
-            let turn = ArrangeIntent::SetDirection {
-                split: split(),
-                direction,
-            };
-            entries.extend([
-                gesture(label, turn),
-                gesture(&texts.reverse, ArrangeIntent::Reverse { split: split() }),
-                gesture(&texts.equalize, ArrangeIntent::Equalize { split: split() }),
-            ]);
+        let current = match node {
+            LayoutNode::View(_) => None,
+            LayoutNode::Split(split) => Some(match split.direction() {
+                Direction::Horizontal => ChildrenLayout::SideBySide,
+                Direction::Vertical => ChildrenLayout::Stacked,
+            }),
+            LayoutNode::TabStack(_) => Some(ChildrenLayout::Tabs),
+        };
+        if current.is_some() {
+            let layouts = [
+                (&texts.side_by_side, ChildrenLayout::SideBySide),
+                (&texts.stacked, ChildrenLayout::Stacked),
+                (&texts.in_tabs, ChildrenLayout::Tabs),
+            ];
+            let others = (layouts.into_iter()).filter(|&(_, layout)| Some(layout) != current);
+            entries.extend(others.map(|(label, layout)| {
+                let container = id.to_owned();
+                gesture(label, ArrangeIntent::SetLayout { container, layout })
+            }));
+        }
+        match node {
+            LayoutNode::View(_) => {}
+            LayoutNode::Split(_) => {
+                let split = || id.to_owned();
+                entries.extend([
+                    gesture(&texts.reverse, ArrangeIntent::Reverse { split: split() }),
+                    gesture(&texts.equalize, ArrangeIntent::Equalize { split: split() }),
+                ]);
+            }
+            LayoutNode::TabStack(stack) => {
+                let (current, count) = (stack.current(), stack.children().len());
+                let shift = |label, forward, enabled| {
+                    let tab = stack.children()[current].id().to_owned();
+                    let intent = ArrangeIntent::MoveTab { tab, forward };
+                    item(label, enabled, Intent::Arrange(intent))
+                };
+                entries.extend([
+                    shift(&texts.tab_left, false, current > 0),
+                    shift(&texts.tab_right, true, current + 1 < count),
+                ]);
+            }
         }
         let content = Some(id.to_owned());
         entries.push(gesture(
@@ -608,6 +778,7 @@ impl AppState {
                 Message::ArrangeView { id }
             }
             LayoutNode::Split(_) => Message::ArrangeSplit { id },
+            LayoutNode::TabStack(_) => Message::ArrangeTabs { id },
         };
         let label = self.catalog.text(self.text_language, &message);
         submenu(Cow::Owned(label), entries, Some(id))
@@ -669,22 +840,26 @@ impl AppState {
         let shares = self.shares_after(intent);
         let size = self.size_to_keep();
         let texts = self.texts.arrange.clone();
-        let added = self.with_design(|design| {
+        let created = self.with_design(|design| {
             let change = |window: EditedWindow, edit: &mut Edit<'_>| {
                 window.apply(edit, intent, &texts, size)
             };
-            let added = design.edit_window(change).flatten()?;
-            if let Some(split) = added.split {
-                design.unfold_in_trees(split);
+            let created = design.edit_window(change)?;
+            if let Some(container) = created.container {
+                design.unfold_in_trees(container);
             }
-            Some(added)
+            Some(created)
         });
+        let added = created.flatten().and_then(|created| created.view);
         // A view added shows at once its configuration.
-        if let (Some(added), Some(session)) = (added.flatten(), &mut self.design) {
-            session.views.insert(added.view, ViewState::flipped());
+        if let (Some((view, _)), Some(session)) = (&added, &mut self.design) {
+            session.views.insert(*view, ViewState::flipped());
         }
         tracing::info!(gesture = ?intent, "layout arranged");
         self.refresh_preview();
+        if let (Some((_, view)), Some(app)) = (&added, &mut self.app) {
+            app.layout.reveal(view);
+        }
         if let Some(shares) = shares {
             self.show_shares(&shares);
         }
@@ -725,7 +900,7 @@ impl AppState {
             return;
         };
         let ids = shares.children.iter().map(|(id, _)| id.as_str());
-        if !split.children().iter().map(id_of).eq(ids) {
+        if !split.children().iter().map(LayoutNode::id).eq(ids) {
             return;
         }
         let before = split.parts().to_vec();
@@ -798,7 +973,7 @@ impl AppState {
         }
     }
 
-    /// Selects a view, a split or the window (`None`) in the window of design, as a click on its
+    /// Selects a content or the window (`None`) in the window of design, as a click on its
     /// node would, and brings that window to the front.
     fn show_in_design(&mut self, content: Option<&str>) {
         if let Some(session) = &mut self.design {
