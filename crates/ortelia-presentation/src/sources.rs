@@ -268,7 +268,7 @@ impl AppState {
         match op {
             SourceOp::New | SourceOp::Open | SourceOp::Reload if app.modified[source] => {
                 self.dialog = Some(DialogKind::SaveSourceFirst { source, op });
-                self.dialog_lines = self.source_dialog_text();
+                self.dialog_lines = self.dialog_text();
             }
             SourceOp::New | SourceOp::Open | SourceOp::Reload => self.replace_source(op, source),
             SourceOp::Save if has_location => self.write_then(source, None, None),
@@ -395,7 +395,7 @@ impl AppState {
                     error,
                 });
                 self.dialog = Some(DialogKind::SourceOpenFailed);
-                self.dialog_lines = self.source_dialog_text();
+                self.dialog_lines = self.dialog_text();
             }
         }
     }
@@ -675,10 +675,10 @@ impl AppState {
         }
     }
 
-    /// The lines of the dialog « Enregistrer les modifications ? » or « Ouverture du fichier
-    /// impossible » if one is shown, in the language of the texts: at its opening and at each
+    /// The lines of the dialog « Enregistrer les modifications ? », « Ouverture du fichier
+    /// impossible » or of the deletion of a view, if one is shown, in the language of the texts: at its opening and at each
     /// change of language.
-    pub(crate) fn source_dialog_text(&self) -> Vec<String> {
+    pub(crate) fn dialog_text(&self) -> Vec<String> {
         let (catalog, language) = (&self.catalog, self.text_language);
         match self.dialog {
             Some(DialogKind::SaveSourceFirst { source, .. }) => {
@@ -692,6 +692,7 @@ impl AppState {
                 let id = &app.context.sources()[failure.source].id;
                 error_lines(catalog, language, id, &failure.error, &failure.file)
             }
+            Some(DialogKind::RemoveView) => self.removal_text(),
             _ => Vec::new(),
         }
     }

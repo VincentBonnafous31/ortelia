@@ -344,7 +344,7 @@ fn draw_main_window(
                 .show(ui, |ui| intents.extend(layout.draw(ui, state)));
         }
         None => {
-            egui::CentralPanel::default().show(ui, |_ui| {});
+            egui::CentralPanel::default().show(ui, |ui| draw_no_content(ui, state, &mut intents));
         }
     }
     if let Some(dialog) = state.dialog() {
@@ -367,6 +367,23 @@ fn draw_main_window(
         intents.extend(label_sync::draw_label_sync(ui.ctx(), sync));
     }
     intents
+}
+
+/// Draws a window without content: nothing, but in design mode the button that adds the first
+/// view, and the context menu of the window.
+fn draw_no_content(ui: &mut egui::Ui, state: &AppState, intents: &mut Vec<Intent>) {
+    let container = actions::container(ui, scope::id(ui.ctx(), "no content"));
+    if let Some(button) = state.first_view_button() {
+        // Placed by hand: a centered layout would stretch the button.
+        let size = egui::vec2(200.0, 32.0);
+        let place = egui::Rect::from_center_size(ui.max_rect().center(), size);
+        ui.add_enabled_ui(button.enabled, |ui| {
+            if ui.put(place, egui::Button::new(button.text)).clicked() {
+                intents.push(button.intent);
+            }
+        });
+    }
+    actions::container_menu(&container, || state.window_menu(), intents);
 }
 
 /// The actions whose shortcut was pressed, for the table or the tree that has the focus. None

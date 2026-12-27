@@ -504,3 +504,52 @@ fn references_resolved_again_after_a_reload() {
     assert_eq!(store.unresolved_count(), 0);
     assert!(context.modified_sources().is_empty());
 }
+
+/// Scenario "Déplacement dans une source": this source is modified, and no other.
+#[test]
+fn object_moved_in_a_source() {
+    let _lock = lock();
+    let dir = links_app(TYPES, r#"[ { "code": "a" } ]"#, false);
+    let mut context = open(&dir);
+    assert_eq!(context.modified_sources(), [0usize; 0]);
+    let store = context.document().store();
+    let root = context.document().root();
+    let last = children(store, root, "types")[2];
+    let reference = (store.model().class(store.class_of(root)))
+        .reference("types")
+        .expect("types");
+    let mut edit = context.document_mut().edit();
+    assert!(edit.move_to(last, root, reference, 0));
+    drop(edit);
+    assert_eq!(context.modified_sources(), [0]);
+}
+
+/// A member designated by its qualified name `p.x`, moved to the group `r`: the source that
+/// designates it now writes `r.x`, and is modified too.
+#[test]
+fn designated_object_moved() {
+    let _lock = lock();
+    let dir = groups_app();
+    let write = |file: &str, text: &str| {
+        std::fs::write(dir.path().join(file), text).expect("written");
+    };
+    write(
+        "groups.json",
+        r#"[ { "name": "p", "members": [ { "name": "x" } ] },
+             { "name": "q", "members": [ { "name": "x" } ] }, { "name": "r" } ]"#,
+    );
+    write("items.json", r#"[ { "code": "a", "member": "p.x" } ]"#);
+    let mut context = open(&dir);
+    assert_eq!(context.modified_sources(), [0usize; 0]);
+    let store = context.document().store();
+    let groups = children(store, context.document().root(), "groups");
+    let target = groups[2];
+    let x = children(store, groups[0], "members")[0];
+    let members = (store.model().class(store.class_of(groups[0])))
+        .reference("members")
+        .expect("members");
+    let mut edit = context.document_mut().edit();
+    assert!(edit.move_to(x, target, members, 0));
+    drop(edit);
+    assert_eq!(context.modified_sources(), [0, 1]);
+}

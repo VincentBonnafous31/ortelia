@@ -193,10 +193,19 @@ En quatre changements (découpage du 2026-12-23) :
 
 ## Incrément 22 — Disposition à la souris
 
-- **Menu contextuel de design** sur chaque conteneur et chaque vue de la fenêtre de l'application, en mode design : scinder horizontalement ou verticalement, ajouter une vue, ajouter une pile d'onglets, supprimer, configurer. Chaque geste est une transaction sur la configuration (principes).
-- **Ajouter une vue** : son widget (arbre, table, formulaire), ses données choisies dans l'arbre des classes depuis la racine (`data`), et sa source, proposée si la branche n'en a pas (nouveau fichier ou fichier existant) ou reprise.
-- **« Suit la sélection de… »** : le canal, ses `send` et ses `receive` sont créés pour l'utilisateur.
-- À trancher : les parts des splits et la taille de la fenêtre réglées à la souris en mode design vont-elles dans `app.json` plutôt que dans l'état de session ? le titre de la fenêtre.
+*2026-12-26 : exploration, puis découpage en quatre changements OpenSpec, le dernier (déplacer une vue à la souris) ajouté à la demande du porteur du projet. Tout se fait par un clic droit dans la fenêtre de l'application, en mode design : un sous-menu par niveau, de la vue jusqu'à la fenêtre. Chaque geste est une transaction sur la configuration (principes).*
+
+- `menu-disposition` (terminé et archivé) : le menu (ajouter une vue à droite, à gauche, au-dessus ou au-dessous, en coupant sa place en deux ; supprimer une vue ; direction, ordre et tailles d'un split ; « Configurer… », qui montre l'objet dans la fenêtre de design), les séparations, et le bouton « Ajouter une vue » d'une fenêtre vide. Les vues ajoutées sont vides. Format inchangé.
+- `nouvelle-vue` : une boîte demande tout d'un coup le genre d'une vue (table, arbre, formulaire, vide), ses données, le fichier qui les remplit si aucune source ne le fait (nouveau ou existant), et sa sélection, à part ou partagée avec d'autres vues. La configuration reste valide, et l'aperçu ne se fige pas. Le critère « Fini quand » est alors atteint.
+- `pile-onglets` : des vues empilées en onglets, dans l'application comme en mode design : nouveau conteneur du format, un titre par onglet, onglet courant gardé dans l'état de session.
+- `deplacer-vues` : prendre une vue à la souris, en mode design, et la déposer à côté d'une autre, ou dans une pile d'onglets.
+
+Décisions du 2026-12-26 :
+
+- **Séparations** : en mode design, une séparation déplacée écrit les poids dans `app.json` ; hors du mode design, c'est un réglage de l'utilisateur, dans l'état de session.
+- **Taille de la fenêtre** : écrite seulement à la demande (« Garder cette taille »), car on la change souvent pour voir les deux fenêtres côte à côte.
+- **Titre de la fenêtre** : dans la fenêtre de design, où « Configurer… » mène.
+- **Sélection partagée**, plutôt que « suit la sélection de… » : les vues d'un groupe se suivent toutes, par un seul canal. Un lien à sens unique se règle dans la fenêtre de design.
 
 **Fini quand** : en partant de la fenêtre par défaut, la fenêtre de l'annuaire (arbre à gauche, table et formulaire à droite, sélection partagée entre les trois) se refait à la souris.
 

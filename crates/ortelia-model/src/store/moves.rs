@@ -8,6 +8,30 @@ use super::{ObjectId, Slot, Store, StoreError, check_class};
 use crate::metamodel::RefId;
 
 impl Store {
+    /// Moves `obj`, with its content, to the rank `rank` of the reference `reference` of
+    /// `parent`, counted without `obj` itself. `false`, and nothing changes, if that place does
+    /// not suit it ([`Store::can_move_to`]) or is past the end of the list.
+    pub(crate) fn move_to(
+        &mut self,
+        obj: ObjectId,
+        parent: ObjectId,
+        reference: RefId,
+        rank: usize,
+    ) -> bool {
+        if !self.can_move_to(obj, parent, reference) {
+            return false;
+        }
+        let same_list = self.container(obj) == Some((parent, reference));
+        let others = self.children(parent, reference).len() - usize::from(same_list);
+        if rank > others {
+            return false;
+        }
+        self.detach(obj);
+        self.attach_at(parent, reference, rank, obj)
+            .expect("a place that suits it");
+        true
+    }
+
     /// Takes `obj` out of its container without deleting it: it keeps its values and its
     /// descendants, and has no container any more. Returns the container, the reference and
     /// the position the object had (0 in a single reference).

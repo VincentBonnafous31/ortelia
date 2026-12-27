@@ -7,14 +7,14 @@
 //! gestures of the user. It is built once, at the opening, after the session state was restored;
 //! from then on, only the user changes the shares, and the presentation follows by the intents.
 
-use crate::scope::Scope;
+use crate::scope::{self, Scope};
 use egui_tiles::{
     Behavior, Container, EditAction, Linear, LinearDir, SimplificationOptions, Tile, TileId, Tiles,
     Tree, UiResponse,
 };
 use ortelia_presentation::{AppState, Direction, Intent, LayoutNode, MainContent, ViewRef};
 
-use crate::actions::ViewActions;
+use crate::actions::{self, ViewActions};
 use crate::{form, table, tree};
 
 /// The margin of a view, on each side, in points: that of the central panel of egui, which has
@@ -37,6 +37,8 @@ pub(crate) struct LayoutTiles {
     tree: Tree<Pane>,
     /// The splits, by identifier, with their tile, in the order of the layout.
     splits: Vec<(String, TileId)>,
+    /// The split whose separator the user is moving: its shares were given, not yet its release.
+    moving: Option<String>,
 }
 
 impl LayoutTiles {
@@ -52,26 +54,63 @@ impl LayoutTiles {
         Some(LayoutTiles {
             tree: Tree::new(egui::Id::unique((scope, "ortelia-layout")), root, tiles),
             splits,
+            moving: None,
         })
     }
 
     /// Draws the layout in `ui`, the views from `state`. Gives the intents of the views, then
-    /// the shares of each split whose separator moved.
+    /// the shares of each split whose separator moved, then its release: egui_tiles signals the
+    /// moves of a separator, never the end of the gesture.
     pub(crate) fn draw(&mut self, ui: &mut egui::Ui, state: &AppState) -> Vec<Intent> {
         let mut behavior = LayoutBehavior {
             state,
             intents: Vec::new(),
             resized: false,
+            outlined: None,
         };
         self.tree.ui(&mut behavior, ui);
-        let mut intents = behavior.intents;
+        let LayoutBehavior {
+            mut intents,
+            resized,
+            outlined,
+            ..
+        } = behavior;
+        if let Some(rect) = outlined.and_then(|id| self.rect_of(&id)) {
+            // Over the views, under the menu, which is in a layer above.
+            let stroke = egui::Stroke::new(2.0, ui.visuals().selection.bg_fill);
+            (ui.painter()).rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
+        }
         // Only after a move by the user: a change of the parts by the presentation is never
         // sent back to it.
-        if !behavior.resized {
-            return intents;
+        if resized {
+            self.add_moves(state, &mut intents);
         }
+        // A double-click on a separator moves it with the button already released: both intents
+        // are then of the same frame.
+        if self.moving.is_some() && !ui.input(|input| input.pointer.any_down()) {
+            let split = self.moving.take();
+            intents.extend(split.map(|split| Intent::SplitReleased { split }));
+        }
+        intents
+    }
+
+    /// The place of the view or the split `id`, as drawn in this frame.
+    fn rect_of(&self, id: &str) -> Option<egui::Rect> {
+        let tiles = &self.tree.tiles;
+        let split = (self.splits.iter()).find_map(|(split, tile)| (split == id).then_some(*tile));
+        let tile = split.or_else(|| {
+            tiles.iter().find_map(|(tile, content)| match content {
+                Tile::Pane(pane) if pane.view == id => Some(*tile),
+                _ => None,
+            })
+        })?;
+        tiles.rect(tile)
+    }
+
+    /// Adds to `intents` the shares of each split whose separator moved.
+    fn add_moves(&mut self, state: &AppState, intents: &mut Vec<Intent>) {
         let MainContent::Layout(layout) = state.content() else {
-            return intents;
+            return;
         };
         for (id, tile) in &self.splits {
             if let Some(Tile::Container(Container::Linear(linear))) = self.tree.tiles.get(*tile)
@@ -87,6 +126,7 @@ impl LayoutTiles {
                     .zip(split.parts())
                     .any(|(share, part)| (share / total - part).abs() > SHARE_TOLERANCE);
                 if moved {
+                    self.moving = Some(id.clone());
                     intents.push(Intent::SplitResized {
                         split: id.clone(),
                         shares,
@@ -94,7 +134,6 @@ impl LayoutTiles {
                 }
             }
         }
-        intents
     }
 }
 
@@ -140,47 +179,57 @@ struct LayoutBehavior<'a> {
     intents: Vec<Intent>,
     /// Set when a separator moved, by a drag or a double-click.
     resized: bool,
+    /// The view or the split whose entries are shown, in design mode.
+    outlined: Option<String>,
+}
+
+impl LayoutBehavior<'_> {
+    /// After the widgets of the view: its menu in design mode, then the intents of the actions
+    /// chosen, after those of the widget: a right click selects a row before the action of its
+    /// menu runs.
+    fn end_view(&mut self, mut actions: ViewActions<'_>, container: &egui::Response) {
+        if let Some(outlined) = actions.view_menu(container) {
+            self.outlined = Some(outlined.to_owned());
+        }
+        self.intents.extend(actions.chosen);
+    }
 }
 
 impl Behavior<Pane> for LayoutBehavior<'_> {
     fn pane_ui(&mut self, ui: &mut egui::Ui, _tile_id: TileId, pane: &mut Pane) -> UiResponse {
+        let state = self.state;
+        let view = &pane.view;
+        // The whole place of the view, margin included, under its widgets.
+        let container = actions::container(ui, scope::id(ui.ctx(), ("view", view)));
         egui::Frame::new().inner_margin(VIEW_MARGIN).show(ui, |ui| {
-            match self.state.view(&pane.view) {
-                // The intents of the table, addressed to its view, then its actions.
+            let texts = state.texts();
+            let mut actions = ViewActions::of(state, view);
+            match state.view(view) {
+                // The intents of the table and of the tree, addressed to their view.
                 Some(ViewRef::Table(table)) => {
-                    let mut actions = ViewActions::of(self.state, &pane.view);
-                    let intents =
-                        table::draw_table_view(ui, table, self.state.texts(), &mut actions);
-                    self.intents.extend(
-                        intents
-                            .into_iter()
-                            .map(|intent| Intent::table(&pane.view, intent)),
-                    );
-                    // After the intents of the widget: a right click selects a row before the
-                    // action of its menu runs.
-                    self.intents.extend(actions.chosen);
+                    let intents = table::draw_table_view(ui, table, texts, &mut actions);
+                    let addressed = intents.into_iter().map(|i| Intent::table(view, i));
+                    self.intents.extend(addressed);
+                }
+                Some(ViewRef::Tree(tree)) => {
+                    let intents = tree::draw_tree_view(ui, tree, texts, &mut actions);
+                    let addressed = intents.into_iter().map(|i| Intent::tree(view, i));
+                    self.intents.extend(addressed);
                 }
                 // The intents of the form are addressed to its view already.
-                Some(ViewRef::Form(view)) => {
-                    self.intents
-                        .extend(form::draw_form_view(ui, view, self.state.texts()))
+                Some(ViewRef::Form(form)) => {
+                    self.intents.extend(form::draw_form_view(ui, form, texts));
                 }
-                // The intents of the tree, addressed to its view, then its actions.
-                Some(ViewRef::Tree(tree)) => {
-                    let mut actions = ViewActions::of(self.state, &pane.view);
-                    let intents = tree::draw_tree_view(ui, tree, self.state.texts(), &mut actions);
-                    self.intents.extend(
-                        intents
-                            .into_iter()
-                            .map(|intent| Intent::tree(&pane.view, intent)),
-                    );
-                    // After the intents of the widget: a right click selects a row before the
-                    // action of its menu runs.
-                    self.intents.extend(actions.chosen);
+                // An empty view shows only its name, in design mode.
+                Some(ViewRef::Empty(Some(name))) => {
+                    let name = egui::RichText::new(name).weak();
+                    ui.centered_and_justified(|ui| {
+                        ui.add(egui::Label::new(name).selectable(false));
+                    });
                 }
-                // An empty view draws nothing.
-                Some(ViewRef::Empty) | None => {}
+                Some(ViewRef::Empty(None)) | None => {}
             }
+            self.end_view(actions, &container);
         });
         // Never `DragStarted`: a view is not moved.
         UiResponse::None

@@ -1086,6 +1086,10 @@ fn touches(
         | Change::Appended {
             parent, reference, ..
         } => holds(store, parent, reference, target),
+        // The branch that the object left, and the one where it is.
+        Change::Moved { from, to, .. } => [from, to]
+            .iter()
+            .any(|place| holds(store, place.parent, place.reference, target)),
         Change::Replaced {
             target: replaced, ..
         } => match replaced {
@@ -1105,7 +1109,8 @@ fn touches_names(store: &Store, change: &Change) -> bool {
         Change::Created { .. }
         | Change::Deleted { .. }
         | Change::Replaced { .. }
-        | Change::Appended { .. } => true,
+        | Change::Appended { .. }
+        | Change::Moved { .. } => true,
         Change::Linked { .. } | Change::Unlinked { .. } => false,
     }
 }

@@ -26,6 +26,7 @@ mod label_sync;
 pub mod labels;
 mod language;
 pub mod layout;
+mod layout_editor;
 mod menu;
 mod object_icon;
 mod object_label;
@@ -97,6 +98,8 @@ pub use ortelia_service::icons::LoadedIcon;
 pub use ortelia_service::images::ImageError;
 pub use table::{CELL_ICON_ROOM, CellView, Column, TableIntent, TableRef, TableView};
 pub use tree::{NodeView, TreeIntent, TreeRef, TreeView};
+
+pub use layout_editor::{ArrangeIntent, ArrangeTexts, FirstViewButton, Side};
 
 use broker::Broker;
 use images::{ImageFiles, Images};
@@ -254,6 +257,8 @@ pub struct UiTexts {
     pub button_save_anyway: String,
     pub text_model_to_fix: String,
     pub text_form_first: String,
+    /// The entries of the layout of the window, in design mode.
+    pub arrange: ArrangeTexts,
 }
 
 impl UiTexts {
@@ -334,6 +339,7 @@ impl UiTexts {
             title_source_open_failed: text(Message::SourceOpenFailed),
             filter_json: text(Message::JsonFiles),
             filter_svg: text(Message::SvgFiles),
+            arrange: ArrangeTexts::new(catalog, language),
             preview_stale: text(Message::PreviewStale),
             title_save_model: text(Message::SaveModel),
             text_save_model: text(Message::SaveModelText),
@@ -456,6 +462,11 @@ pub enum Intent {
     /// A window of Ortelia has the focus again: the images that another program changed are read
     /// again, for both windows.
     RefreshImages,
+    /// A gesture on the layout of the main window, in design mode.
+    Arrange(ArrangeIntent),
+    /// The user released a separator of the split, after having moved it: the last
+    /// `SplitResized` gave its shares, which the design mode writes in `app.json`.
+    SplitReleased { split: String },
     /// An intent of the window of design, for the application of design: the interface wraps in
     /// it every intent of that window.
     Design(Box<Intent>),
@@ -523,8 +534,8 @@ pub enum ViewRef<'a> {
     Table(TableRef<'a>),
     Form(FormRef<'a>),
     Tree(TreeRef<'a>),
-    /// Nothing to draw.
-    Empty,
+    /// Nothing to draw, but the name of the view in design mode.
+    Empty(Option<&'a str>),
 }
 
 /// A modal dialog: a title, lines, and its buttons. It borrows its texts from the state, like
@@ -569,6 +580,8 @@ enum DialogKind {
     InvalidConfiguration,
     /// An action asks to delete objects: the deletion waits for the answer.
     ConfirmDelete,
+    /// The deletion of a view of the window, in design mode, waits for the answer.
+    RemoveView,
     /// The list of the validation problems of the document.
     Validation,
     /// An operation that replaces the branch of a modified source asks first whether to save it.
@@ -636,6 +649,8 @@ pub struct AppState {
     /// The deletion that waits for the answer of its dialog, and the text of the dialog, in the
     /// language of the texts.
     pending_deletion: Option<actions::PendingDeletion>,
+    /// The view whose deletion waits for the answer of its dialog, in design mode.
+    pending_removal: Option<String>,
     deletion_lines: Vec<String>,
     /// The lines of the dialogs of the sources (`SaveSourceFirst`, `SourceOpenFailed`), in
     /// the language of the texts.
@@ -1116,6 +1131,7 @@ impl AppState {
             reported_size: None,
             session_file: None,
             pending_deletion: None,
+            pending_removal: None,
             deletion_lines: Vec::new(),
             dialog_lines: Vec::new(),
             open_failure: None,
@@ -1152,7 +1168,7 @@ impl AppState {
             actions::Action::retext(&mut app.actions, &self.catalog, language);
         }
         self.deletion_lines = self.deletion_text();
-        self.dialog_lines = self.source_dialog_text();
+        self.dialog_lines = self.dialog_text();
         self.render_validation();
         self.render_stale();
         self.render_lost();
@@ -1336,7 +1352,8 @@ impl AppState {
     /// view.
     pub fn view(&self, id: &str) -> Option<ViewRef<'_>> {
         let app = self.app.as_ref()?;
-        Some(match &app.layout.view(id)?.content {
+        let view = app.layout.view(id)?;
+        Some(match &view.content {
             ViewContent::Table(table) => {
                 let read = (table.read(app.table_document(table)?))
                     .booleans([&self.texts.value_true, &self.texts.value_false]);
@@ -1363,7 +1380,7 @@ impl AppState {
                     .modified(&app.modified_holders)
                     .images(app.images()),
             ),
-            ViewContent::Empty => ViewRef::Empty,
+            ViewContent::Empty => ViewRef::Empty(self.arranges().then(|| view.id())),
         })
     }
 
@@ -1499,6 +1516,14 @@ impl AppState {
                 &self.dialog_lines,
                 vec![DialogButton::new(&texts.button_close, Intent::CloseDialog)],
             ),
+            DialogKind::RemoveView => (&texts.title_delete, &self.dialog_lines, {
+                let view = self.pending_removal.clone().unwrap_or_default();
+                let remove = Intent::Arrange(ArrangeIntent::RemoveView { view });
+                vec![
+                    DialogButton::new(&texts.button_delete, remove),
+                    DialogButton::new(&texts.button_cancel, Intent::CloseDialog),
+                ]
+            }),
             DialogKind::ConfirmDelete => (&texts.title_delete, &self.deletion_lines, {
                 let clearable = self
                     .pending_deletion
@@ -1693,6 +1718,11 @@ impl AppState {
     /// modified: only an intent changes the document.
     pub fn dispatch(&mut self, intent: Intent) {
         self.dispatch_one(intent);
+        self.after_intent();
+    }
+
+    /// What follows each intent, whatever it changed.
+    pub(crate) fn after_intent(&mut self) {
         self.settle_design_closing();
         // An import changed, added or removed by the intent loads or unloads its models, in a
         // transaction of its own; at the cost of a signature otherwise.
@@ -1905,6 +1935,8 @@ impl AppState {
                     split.set_parts(&shares);
                 }
             }
+            Intent::SplitReleased { split } => self.split_released(&split),
+            Intent::Arrange(intent) => self.arrange(intent),
             Intent::ShowWarnings => {
                 if !self.dialog_shown() && self.status_bar.is_some() {
                     self.dialog = Some(DialogKind::Warnings);
@@ -1930,6 +1962,7 @@ impl AppState {
                 if self.dialog != Some(DialogKind::OpenFailed) {
                     self.dialog = None;
                     self.pending_deletion = None;
+                    self.pending_removal = None;
                     self.deletion_lines.clear();
                     self.validation_lines.clear();
                     self.dialog_lines.clear();

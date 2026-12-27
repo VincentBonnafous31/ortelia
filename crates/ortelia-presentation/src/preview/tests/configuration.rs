@@ -23,6 +23,23 @@ pub(super) fn configure(state: &mut AppState, change: impl FnOnce(&mut Json)) {
 /// Changes the only object of the source `id` of the window of design, as it would be written, in
 /// one transaction.
 pub(super) fn edit_source(state: &mut AppState, id: &str, change: impl FnOnce(&mut Json)) {
+    let (target, mut json) = edited_source(state, id);
+    change(&mut json);
+    let context = &editor(state).app.as_ref().expect("opened").context;
+    let shape = context.document().shape_of(target);
+    let model = context.model().clone();
+    edit_model(state, |document| {
+        let text = json.to_string();
+        let loaded = read_json(text.as_bytes(), model, shape, Default::default()).expect("read");
+        (document.edit())
+            .replace(target, loaded.fragment)
+            .expect("replaced");
+    });
+}
+
+/// The only object of the source `id` of the window of design, as it would be written, and its
+/// place.
+fn edited_source(state: &AppState, id: &str) -> (Target, Json) {
     let editor = state.design().expect("design mode").app.as_ref();
     let context = &editor.expect("opened").context;
     let mut sources = context.sources().iter();
@@ -35,16 +52,12 @@ pub(super) fn edit_source(state: &mut AppState, id: &str, change: impl FnOnce(&m
     let heads = document.store().children(parent, reference);
     let mut text = Vec::new();
     write_json(&mut text, document.store(), shape, heads).expect("written");
-    let mut json = serde_json::from_slice(&text).expect("JSON");
-    change(&mut json);
-    let model = context.model().clone();
-    edit_model(state, |document| {
-        let text = json.to_string();
-        let loaded = read_json(text.as_bytes(), model, shape, Default::default()).expect("read");
-        (document.edit())
-            .replace(target, loaded.fragment)
-            .expect("replaced");
-    });
+    (target, serde_json::from_slice(&text).expect("JSON"))
+}
+
+/// The configuration edited, as it would be written.
+pub(super) fn configured(state: &AppState) -> Json {
+    edited_source(state, DESIGN_APP_SOURCE).1
 }
 
 /// The reasons why the preview does not follow; none if it does.
@@ -93,7 +106,7 @@ fn first_columns(state: &AppState) -> Vec<(String, f32)> {
 }
 
 /// The labels of the rows selected in the tree.
-fn selected_in_the_tree(state: &AppState) -> Vec<String> {
+pub(super) fn selected_in_the_tree(state: &AppState) -> Vec<String> {
     let Some(ViewRef::Tree(tree)) = state.view("arbre") else {
         panic!("no tree")
     };
@@ -112,7 +125,7 @@ fn resize(state: &mut AppState, column: usize, width: f32) {
     ));
 }
 
-fn revision(state: &AppState) -> u64 {
+pub(super) fn revision(state: &AppState) -> u64 {
     let app = state.app.as_ref().expect("opened");
     app.context.document().revision()
 }

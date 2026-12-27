@@ -527,6 +527,11 @@ impl TreeView {
         self.selection_event(store).objects
     }
 
+    /// Unfolds the node of `obj`, just created: the rows follow at the next revision.
+    pub(crate) fn unfold(&mut self, obj: ObjectId) {
+        self.expanded.insert(obj);
+    }
+
     /// An object was created under `parent` by an action of the tree: `parent` and its ancestors
     /// unfold (`parent` may be a selected object under a folded node), and the object becomes the
     /// selection, which scrolls to it. The event of the selection.

@@ -121,12 +121,17 @@ pub(crate) struct DesignSession {
     /// The application of design, opened on the model of the application.
     pub(crate) state: AppState,
     closing: Closing,
-    /// How many times its dialog of the unsaved changes was asked for: the interface brings the
-    /// window to the front when it changes.
+    /// How many times it had to be seen, for a question or for an object to show: the interface
+    /// brings the window to the front when it changes.
     questions: u64,
 }
 
 impl DesignSession {
+    /// Asks the interface to bring the window to the front.
+    pub(crate) fn bring_to_front(&mut self) {
+        self.questions += 1;
+    }
+
     /// Asks the application of design to close, as its own window would.
     fn request_close(&mut self) {
         self.state.dispatch(Intent::RequestClose);
@@ -168,8 +173,9 @@ impl AppState {
             .is_some_and(|session| session.closing == Closing::Data)
     }
 
-    /// A number that changes each time the window of design has a question to ask: the question
-    /// may come from the main window, and the window of design be behind it or minimized.
+    /// A number that changes each time the window of design has a question to ask, or an object
+    /// to show: the main window may be the cause, and the window of design be behind it or
+    /// minimized.
     pub fn design_questions(&self) -> u64 {
         self.design
             .as_deref()
@@ -387,6 +393,20 @@ impl AppState {
         self.after_design();
     }
 
+    /// Changes the application of design by `change`, for a gesture of the main window, and does
+    /// what follows any intent of its window. `None` without it, or while it waits for the
+    /// application.
+    pub(crate) fn with_design<R>(&mut self, change: impl FnOnce(&mut AppState) -> R) -> Option<R> {
+        if self.design_waits() {
+            return None;
+        }
+        let design = &mut self.design.as_mut()?.state;
+        let result = change(design);
+        design.after_intent();
+        self.after_design();
+        Some(result)
+    }
+
     /// An intent of the window of design: the toggle and its close button end the design mode,
     /// the others go to the application of design. None while it waits for the application.
     pub(crate) fn dispatch_design(&mut self, intent: Intent) {
@@ -455,7 +475,7 @@ impl AppState {
     /// Ends the design mode once the application of design asked to close; or, when the main
     /// window is closing, goes on with the question of the application. That closing is given up
     /// when the dialog of the application of design is answered Annuler, or its saving failed.
-    fn after_design(&mut self) {
+    pub(crate) fn after_design(&mut self) {
         // The model may have just been written: noted before its window goes.
         self.sync_preview();
         // Those of the sources just declared: the window of design may be about to go.

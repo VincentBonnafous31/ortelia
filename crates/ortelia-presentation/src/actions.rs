@@ -430,9 +430,16 @@ impl AppState {
     /// The entries of the context menu of the view `view`, for the selection that a right click
     /// on the row `row` (shown) will give, or the current selection for `None`, a click outside
     /// the rows: the entries whose action applies, in their order, the submenus left empty and
-    /// the separators in excess left out. Empty: no menu opens. Changes nothing.
+    /// the separators in excess left out. Empty: no menu opens. Changes nothing. In design mode,
+    /// those of the layout follow, for any view (see [`AppState::arranges`]).
     pub fn context_menu(&self, view: &str, row: Option<usize>) -> Vec<MenuNode<'_>> {
-        self.view_nodes(view, Some(row))
+        let mut nodes = self.view_nodes(view, Some(row));
+        let levels = self.arrange_nodes(Some(view));
+        if !nodes.is_empty() && !levels.is_empty() {
+            nodes.push(MenuNode::Separator);
+        }
+        nodes.extend(levels);
+        nodes
     }
 
     /// The application and the actions of the view `view`, if it is a table or a tree.

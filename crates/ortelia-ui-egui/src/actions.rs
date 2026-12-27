@@ -19,6 +19,8 @@ pub(crate) struct ViewActions<'a> {
     /// or while a menu is open, not for each row at each frame.
     state: &'a AppState,
     view: &'a str,
+    /// The row right-clicked in this frame, when the whole view has the menu (design mode).
+    clicked_row: Option<usize>,
     /// The intents of the entries chosen in this frame.
     pub(crate) chosen: Vec<Intent>,
 }
@@ -30,6 +32,7 @@ impl<'a> ViewActions<'a> {
             toolbar: state.toolbar(view),
             state,
             view,
+            clicked_row: None,
             chosen: Vec::new(),
         }
     }
@@ -59,9 +62,16 @@ impl<'a> ViewActions<'a> {
     /// Attaches the context menu of `row` (`None`: outside the rows) to `response`, if it is
     /// not empty: no empty menu opens. `true` if `response` was right-clicked (secondary click),
     /// whether a menu opens or not. The menu is computed only for a right click, or while it is
-    /// open.
+    /// open. In design mode, the whole view has the menu ([`ViewActions::view_menu`]): only the
+    /// row is noted.
     pub(crate) fn context_menu(&mut self, response: &egui::Response, row: Option<usize>) -> bool {
         let right_clicked = response.secondary_clicked();
+        if self.state.arranges() {
+            if right_clicked {
+                self.clicked_row = row;
+            }
+            return right_clicked;
+        }
         if !right_clicked && !response.context_menu_opened() {
             return false;
         }
@@ -74,6 +84,49 @@ impl<'a> ViewActions<'a> {
         });
         right_clicked
     }
+
+    /// In design mode, the context menu of the whole view, `container`, whichever widget was
+    /// right-clicked; to call after the widgets of the view. Gives the view or the split to
+    /// outline.
+    pub(crate) fn view_menu(&mut self, container: &egui::Response) -> Option<&'a str> {
+        if !self.state.arranges() {
+            return None;
+        }
+        // After the frame of the click, the row clicked is selected: no row is needed.
+        let (state, view, row) = (self.state, self.view, self.clicked_row);
+        container_menu(
+            container,
+            || state.context_menu(view, row),
+            &mut self.chosen,
+        )
+    }
+}
+
+/// The area of `ui`, to interact with before its widgets, whose menu [`container_menu`] opens.
+pub(crate) fn container(ui: &egui::Ui, id: egui::Id) -> egui::Response {
+    ui.interact(ui.max_rect(), id, egui::Sense::hover())
+}
+
+/// The context menu of `container`, opened by a right click on it or on any widget in it. Its
+/// entries are asked only for a right click, or while it is open; no empty menu opens. Gives the
+/// view or the split to outline.
+pub(crate) fn container_menu<'a>(
+    container: &egui::Response,
+    entries: impl FnOnce() -> Vec<MenuNode<'a>>,
+    chosen: &mut Vec<Intent>,
+) -> Option<&'a str> {
+    if !container.container_secondary_clicked() && !container.context_menu_opened() {
+        return None;
+    }
+    let entries = entries();
+    if entries.is_empty() {
+        return None;
+    }
+    let mut outlined = None;
+    container.container_context_menu(|ui| {
+        outlined = menu::draw_entries(ui, &entries, Place::Menu, chosen);
+    });
+    outlined
 }
 
 /// The actions whose shortcut was pressed in this frame, for the view `view`, whose widget has

@@ -710,6 +710,7 @@ fn add_outline(nodes: &[MenuNode<'_>], indent: &str, lines: &mut Vec<String>) {
                 label,
                 enabled,
                 entries,
+                ..
             } => {
                 lines.push(format!("{indent}{label}{}", off(*enabled)));
                 add_outline(entries, &format!("{indent}  "), lines);

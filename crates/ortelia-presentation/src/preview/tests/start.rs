@@ -14,7 +14,7 @@ use crate::DialogKind;
 use crate::test_support::{entry, file_names, outline};
 
 /// An empty folder named `stock`.
-fn stock() -> (TempDir, PathBuf) {
+pub(super) fn stock() -> (TempDir, PathBuf) {
     let dir = tempfile::tempdir().expect("temporary folder");
     let folder = dir.path().join("stock");
     fs::create_dir(&folder).expect("created");
@@ -22,7 +22,7 @@ fn stock() -> (TempDir, PathBuf) {
 }
 
 /// The new application of `folder`, in design mode, on a French system.
-fn begin(folder: &Path) -> AppState {
+pub(super) fn begin(folder: &Path) -> AppState {
     let mut state = AppState::new_application(folder, &["fr-FR".into()]);
     state.prepare();
     state.dispatch(Intent::ToggleDesign);
@@ -36,7 +36,7 @@ fn remodel(state: &mut AppState, change: impl FnOnce(&mut Json)) {
     edit_source(state, DESIGN_MODEL_SOURCE, change);
 }
 
-fn save_design(state: &mut AppState) {
+pub(super) fn save_design(state: &mut AppState) {
     state.dispatch(in_design(Intent::Save));
     let dialog = editor(state).dialog().map(|d| d.lines.to_vec());
     assert_eq!(dialog, None);

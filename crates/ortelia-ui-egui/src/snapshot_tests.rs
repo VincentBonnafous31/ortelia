@@ -803,6 +803,31 @@ fn model_editor_imports() {
     harness.snapshot("model_editor_imports");
 }
 
+/// The menu of the layout in design mode, a right click on a row of the table: the actions of
+/// the application, then the levels; the submenu of the split `principal` is open, and a frame
+/// surrounds the table and the form.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn design_layout_menu() {
+    use egui_kittest::kittest::Queryable as _;
+    let _lock = lock_app_tests();
+    let mut state = directory();
+    state.dispatch(ortelia_presentation::Intent::ToggleDesign);
+    // The main window alone.
+    let mut harness = crate::tests::dispatcher_of(snapshot_harness(), state);
+    harness.run();
+    crate::tests::cell(&harness, "Dupont").click_secondary();
+    harness.run();
+    harness.run();
+    harness.get_by_label("Split : principal").click();
+    harness.run();
+    harness.run();
+    harness.snapshot("design_layout_menu");
+}
+
 /// Scenario "Fenêtre de design capturée" (`ui-snapshots`): the directory in design mode, the
 /// window of design drawn inside the main one, with its title, its menu bar and the tree of the
 /// model editor on `annuaire.model.json`.

@@ -21,13 +21,15 @@ pub(crate) enum Place {
 }
 
 /// Draws `nodes` in `ui`, at any depth, and adds to `chosen` the intent of the entry clicked.
-/// A click in a menu closes the whole menu, its submenus with it.
-pub(crate) fn draw_entries(
+/// A click in a menu closes the whole menu, its submenus with it. Gives the view or the split to
+/// outline, that of the submenu open, if any.
+pub(crate) fn draw_entries<'a>(
     ui: &mut egui::Ui,
-    nodes: &[MenuNode<'_>],
+    nodes: &[MenuNode<'a>],
     place: Place,
     chosen: &mut Vec<Intent>,
-) {
+) -> Option<&'a str> {
+    let mut outlined = None;
     for node in nodes {
         match node {
             MenuNode::Item {
@@ -84,14 +86,19 @@ pub(crate) fn draw_entries(
                 label,
                 enabled,
                 entries,
+                outline,
             } => {
                 // Within a menu, `menu_button` gives a submenu; elsewhere (the menu bar, the
                 // toolbar), a button that opens a menu. The entries of either are in a menu.
-                ui.add_enabled_ui(*enabled, |ui| {
-                    ui.menu_button(*label, |ui| {
+                let open = ui.add_enabled_ui(*enabled, |ui| {
+                    ui.menu_button(&**label, |ui| {
                         draw_entries(ui, entries, Place::Menu, chosen);
-                    });
+                    })
                 });
+                // The content was drawn: the menu is open.
+                if open.inner.inner.is_some() {
+                    outlined = outlined.or(*outline);
+                }
             }
             // Vertical in the horizontal layout of the toolbar.
             MenuNode::Separator => {
@@ -113,6 +120,7 @@ pub(crate) fn draw_entries(
             }
         }
     }
+    outlined
 }
 
 /// Draws the menu bar in a top panel. To call before the other panels: egui gives each panel

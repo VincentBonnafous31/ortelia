@@ -7,13 +7,15 @@
 use egui::Role;
 use egui_kittest::kittest::{By, NodeT as _, Queryable};
 use egui_kittest::{Harness, HarnessBuilder, Node};
-use ortelia_presentation::{AppState, Intent, MainContent, TableIntent};
+use ortelia_presentation::{
+    AppState, ArrangeIntent, Intent, MainContent, Side, TableIntent, ViewRef,
+};
 
 use super::VIEW_MARGIN;
 use crate::OrteliaApp;
 use crate::tests::{
-    Recorder, WINDOW, assert_near, directory, directory_copy, directory_with, drag, example,
-    filter_field, lock_app_tests, recorder_of,
+    Recorder, WINDOW, assert_near, cell, directory, directory_copy, directory_with, dispatcher_of,
+    drag, edited, example, filter_field, hold, lock_app_tests, recorder_of, show, take_intents,
 };
 
 /// A harness with the window of the annuaire that draws `state` and records its intents. A
@@ -411,4 +413,287 @@ fn separator_found_again() {
     let parts = principal_parts(&harness.state().state);
     assert!((parts[0] - 0.55).abs() < 0.005, "{parts:?}");
     assert_near(table_tile(&harness).span(), 440.0);
+}
+
+// --- The layout arranged in design mode (specification `layout-editor`) ---
+
+/// `state` in design mode; the recorder draws only its main window.
+fn designed(mut state: AppState) -> AppState {
+    state.dispatch(Intent::ToggleDesign);
+    assert!(state.design().is_some(), "design mode");
+    assert_eq!(state.preview_stale(), None);
+    state
+}
+
+/// A copy of the directory whose window has the content that `change` makes, in design mode: the
+/// copy must stay while the state lives, for the icons are read again.
+fn designed_copy(
+    change: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
+) -> (tempfile::TempDir, AppState) {
+    let dir = directory_copy();
+    edited(&dir, "app.json", |app| {
+        change(app["window"].as_object_mut().expect("window"));
+    });
+    let state = AppState::open(&dir.path().join("app.json"));
+    (dir, designed(state))
+}
+
+/// The entries of a menu open whose label starts with `start`.
+fn entries(harness: &Harness<'_, Recorder>, start: &str) -> usize {
+    let starts = |node: &Node<'_>| {
+        node.accesskit_node()
+            .label()
+            .is_some_and(|label| label.starts_with(start))
+    };
+    harness
+        .query_all_by_role(Role::Button)
+        .filter(|node| starts(node))
+        .count()
+}
+
+/// Opens the submenu or chooses the entry `label`, the last one drawn of this name.
+fn choose(harness: &mut Harness<'_, Recorder>, label: &str) {
+    let node = harness.get_all_by_label(label).last().expect("an entry");
+    node.click();
+    harness.run();
+    harness.run();
+}
+
+fn right_click_at(harness: &mut Harness<'_, Recorder>, pos: egui::Pos2) {
+    harness.hover_at(pos);
+    harness.run();
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+    }
+    harness.run();
+    harness.run();
+}
+
+/// The place of the field `Prénom` of the form.
+fn first_name(harness: &Harness<'_, Recorder>) -> egui::Pos2 {
+    harness
+        .get_by_role(Role::Form)
+        .get_by_role_and_label(Role::TextInput, "Prénom")
+        .rect()
+        .center()
+}
+
+/// Scenarios "Clic droit sur un champ", "Hors du mode design" and "Entrée choisie": the menu
+/// opens on a widget, enabled or not, and gives the intent of its entry alone.
+#[test]
+fn menu_on_a_field() {
+    let mut harness = layout_recorder(directory());
+    harness.run();
+    let field = first_name(&harness);
+    right_click_at(&mut harness, field);
+    assert_eq!(entries(&harness, "Vue :"), 0);
+
+    for selected in [false, true] {
+        let state = if selected {
+            show(directory(), "Dupont")
+        } else {
+            directory()
+        };
+        let mut harness = layout_recorder(designed(state));
+        harness.run();
+        let field = first_name(&harness);
+        right_click_at(&mut harness, field);
+        for level in ["Vue : proprietes", "Split : principal", "Split : general"] {
+            assert_eq!(entries(&harness, level), 1, "{level}");
+        }
+        take_intents(&mut harness);
+        choose(&mut harness, "Vue : proprietes");
+        choose(&mut harness, "Ajouter une vue");
+        choose(&mut harness, "à droite");
+        let beside = "proprietes".to_owned();
+        let side = Side::Right;
+        // The field that had the focus gives it up, as for any click elsewhere.
+        let mut intents = harness.state().intents.clone();
+        intents.retain(|intent| !matches!(intent, Intent::Form { .. }));
+        assert_eq!(
+            intents,
+            [Intent::Arrange(ArrangeIntent::AddView { beside, side })]
+        );
+        // The menu is closed.
+        assert_eq!(entries(&harness, "Vue :"), 0);
+    }
+}
+
+/// Scenario "Après les actions de l'application": one menu, and the row clicked is selected.
+#[test]
+fn menu_on_a_row() {
+    let mut harness = recorder_dispatching(designed(directory()));
+    harness.run();
+    let row = cell(&harness, "Martin").rect().center();
+    right_click_at(&mut harness, row);
+    for entry in ["Supprimer Suppr", "Vue : personnes", "Split : principal"] {
+        assert_eq!(entries(&harness, entry), 1, "{entry}");
+    }
+    let Some(ViewRef::Table(table)) = harness.state().state.view("personnes") else {
+        panic!("no table")
+    };
+    let selected: Vec<usize> = (0..table.row_count())
+        .filter(|&row| table.is_selected(row))
+        .collect();
+    assert_eq!(selected.len(), 1);
+    assert_eq!(
+        table.cell(selected[0], 0).value,
+        ortelia_presentation::Cell::Text("Martin".into())
+    );
+}
+
+/// A harness that dispatches the intents after each frame.
+fn recorder_dispatching(state: AppState) -> Harness<'static, Recorder> {
+    dispatcher_of(
+        HarnessBuilder::default()
+            .with_size(WINDOW)
+            .with_step_dt(1.0 / 60.0),
+        state,
+    )
+}
+
+/// The frames drawn around a view or a split.
+fn outlines(harness: &Harness<'_, Recorder>) -> Vec<egui::Rect> {
+    let color = harness.ctx.global_style().visuals.selection.bg_fill;
+    let mut found = Vec::new();
+    for clipped in &harness.output().shapes {
+        if let egui::Shape::Rect(rect) = &clipped.shape
+            && rect.stroke == egui::Stroke::new(2.0, color)
+        {
+            found.push(rect.rect);
+        }
+    }
+    found
+}
+
+/// Scenario "Split entouré".
+#[test]
+fn open_level_outlined() {
+    let mut harness = layout_recorder(designed(directory()));
+    harness.run();
+    let field = first_name(&harness);
+    let tile = table_tile(&harness);
+    right_click_at(&mut harness, field);
+    assert_eq!(outlines(&harness), []);
+    choose(&mut harness, "Split : principal");
+    let [outline] = outlines(&harness)[..] else {
+        panic!("one frame")
+    };
+    // The table and the form, not the tree.
+    assert_near(outline.left(), tile.min);
+    assert_near(outline.right(), WINDOW.x);
+    choose(&mut harness, "Vue : proprietes");
+    let [outline] = outlines(&harness)[..] else {
+        panic!("one frame")
+    };
+    assert_near(outline.left(), tile.max + 1.0);
+}
+
+/// An empty view shows its name in design mode, and has the menu everywhere.
+#[test]
+fn empty_view_in_design_mode() {
+    let (_dir, state) = designed_copy(|window| {
+        window["content"]["children"][1]["children"][1]["widget"] =
+            serde_json::json!({ "_type_": "Empty" });
+    });
+    let mut harness = layout_recorder(state);
+    harness.run();
+    let name = harness.get_by_label("proprietes").rect().center();
+    let corner = egui::pos2(WINDOW.x - 3.0, WINDOW.y - 40.0);
+    for pos in [name, corner] {
+        right_click_at(&mut harness, pos);
+        assert_eq!(entries(&harness, "Vue : proprietes"), 1);
+        harness.key_press(egui::Key::Escape);
+        harness.run();
+        harness.run();
+        assert_eq!(entries(&harness, "Vue : proprietes"), 0);
+    }
+}
+
+/// Scenario "Première vue" and the menu of the window alone.
+#[test]
+fn window_without_content() {
+    let without_content = || {
+        designed_copy(|window| {
+            window.remove("content");
+        })
+    };
+    let (_dir, mut state) = without_content();
+    state.dispatch(Intent::ToggleDesign);
+    let mut harness = layout_recorder(state);
+    harness.run();
+    assert!(harness.query_by_label("Ajouter une vue").is_none());
+
+    let (_dir, state) = without_content();
+    let mut harness = layout_recorder(state);
+    harness.run();
+    let button = harness.get_by_label("Ajouter une vue").rect();
+    assert_near(button.center().x, WINDOW.x / 2.0);
+    right_click_at(&mut harness, egui::pos2(100.0, 300.0));
+    assert_eq!(entries(&harness, "Fenêtre"), 1);
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    take_intents(&mut harness);
+    choose(&mut harness, "Ajouter une vue");
+    assert_eq!(
+        harness.state().intents,
+        [Intent::Arrange(ArrangeIntent::AddFirstView)]
+    );
+}
+
+/// The splits released in the intents recorded.
+fn releases(harness: &Harness<'_, Recorder>) -> Vec<String> {
+    let released = |intent: &Intent| match intent {
+        Intent::SplitReleased { split } => Some(split.clone()),
+        _ => None,
+    };
+    let intents = &harness.state().intents;
+    intents.iter().filter_map(released).collect()
+}
+
+/// The end of the gesture: one release, after the moves, once the button is up; none for a press
+/// without move.
+#[test]
+fn separator_released() {
+    let mut harness = recorder_dispatching(directory());
+    harness.run();
+    let from = separator(&harness);
+    drag(&mut harness, from, from);
+    assert_eq!(releases(&harness), [""; 0]);
+    let to = from - egui::vec2(80.0, 0.0);
+    hold(&mut harness, from, to);
+    assert!(!split_intents(&harness).is_empty());
+    assert_eq!(releases(&harness), [""; 0]);
+    harness.drop_at(to);
+    harness.run();
+    assert_eq!(releases(&harness), ["principal"]);
+    assert!(matches!(
+        harness.state().intents.last(),
+        Some(Intent::SplitReleased { .. })
+    ));
+}
+
+/// The same by a double-click.
+#[test]
+fn separator_released_by_a_double_click() {
+    let mut harness = recorder_dispatching(directory());
+    harness.run();
+    let pos = separator(&harness);
+    harness.hover_at(pos);
+    harness.run();
+    for pressed in [true, false, true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+    }
+    harness.run();
+    assert_eq!(releases(&harness), ["principal"]);
 }
