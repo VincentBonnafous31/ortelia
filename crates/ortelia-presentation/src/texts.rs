@@ -11,6 +11,8 @@
 //!
 //! The log never goes through the catalogs: it stays in English.
 
+mod view;
+
 use std::borrow::Cow;
 
 use fluent_bundle::{FluentArgs, FluentBundle, FluentResource};
@@ -18,6 +20,7 @@ use ortelia_model::message::{MessageArg, UserMessage};
 use unic_langid::LanguageIdentifier;
 
 use crate::language::is_french;
+pub use view::ViewText;
 
 /// One file of a catalog: its path, for the messages of the tests and of the panics, and its
 /// text, included in the program at compile time.
@@ -419,6 +422,8 @@ pub enum Message<'a> {
     KeyAlt,
     KeyDelete,
     KeyInsert,
+    /// The configuration of a view in its place.
+    View(ViewText<'a>),
 }
 
 impl Message<'_> {
@@ -585,6 +590,7 @@ impl Message<'_> {
             Message::KeyAlt => "key-alt",
             Message::KeyDelete => "key-delete",
             Message::KeyInsert => "key-insert",
+            Message::View(text) => text.id(),
         }
     }
 
@@ -592,6 +598,7 @@ impl Message<'_> {
     fn args(&self) -> FluentArgs<'_> {
         let mut args = FluentArgs::new();
         match *self {
+            Message::View(ref text) => text.add_args(&mut args),
             Message::MoreLines { count }
             | Message::WarningCount { count }
             | Message::PreviewModelErrors { count }

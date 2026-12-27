@@ -23,6 +23,7 @@ mod scope;
 mod table;
 mod tabs;
 mod tree;
+mod view_config;
 
 use file_dialog::{Dialogs, FileChooser};
 use file_opener::{FileOpener, Openings};

@@ -58,6 +58,8 @@ pub struct FileRequest {
 pub(crate) enum Pending {
     /// « Importer un fichier… » of the dialog of images open.
     Image,
+    /// « Choisir… » of the configuration of a view: the file of its data.
+    ViewFile { view: ObjectId },
     /// Ouvrir: the file read into the source.
     Open { source: usize },
     /// Enregistrer sous, or Enregistrer for a source without location: the file where the source
@@ -471,6 +473,23 @@ impl AppState {
         self.waiting = Some((request, Pending::Image));
     }
 
+    /// Asks the interface for the file of the data of a view, from `folder`, else from that of
+    /// the application.
+    pub(crate) fn request_view_file(&mut self, view: ObjectId, folder: Option<PathBuf>) {
+        let Some(app) = &self.app else {
+            return;
+        };
+        let request = FileRequest {
+            id: next_number(),
+            mode: FileMode::Open,
+            filter_name: self.texts.filter_json.clone(),
+            extensions: vec!["json".to_owned()],
+            folder: folder.unwrap_or_else(|| app.context.folder().to_owned()),
+            file_name: None,
+        };
+        self.waiting = Some((request, Pending::ViewFile { view }));
+    }
+
     /// Copies the image `path` into the folder of the dialog of images open, and selects it.
     fn import(&mut self, path: &Path) {
         let Some(app) = &mut self.app else {
@@ -517,6 +536,7 @@ impl AppState {
         };
         match pending {
             Pending::Image => self.import(&path),
+            Pending::ViewFile { view } => self.view_file_chosen(view, path),
             Pending::Open { source } => {
                 let result = app.context.load_source_from(source, &path);
                 self.source_read(source, Some(path), result);

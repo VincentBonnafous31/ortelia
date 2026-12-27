@@ -1,0 +1,1442 @@
+//! The configuration of a view in its place, in design mode (specification `view-configuration`,
+//! design D387 to D396): the band of each view, whose button turns the view over, and the
+//! settings shown instead of it.
+//!
+//! A setting that the user did not touch is `None` in the [`Draft`]: what is shown is then the
+//! setting of the configuration, else a proposal. Everything shown is computed again after each
+//! intent ([`AppState::refresh_view_configs`]), so it follows what changes elsewhere, and Apply
+//! writes only what differs from the configuration ([`Plan`]), in one transaction.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use ortelia_config::{
+    AppFile, CheckedApp, Content, FilledBy, FormWidget, TableWidget, TreeWidget, ViewData, ViewDef,
+    Widget,
+};
+use ortelia_model::document::Edit;
+use ortelia_model::metamodel::{AttrId, BuiltinModel, ClassId, RefId};
+use ortelia_model::store::{LinkRef, ObjectId, Position, Store, StoreError};
+use ortelia_model::value::{Value, parse_canonical};
+use ortelia_service::fs::same_file;
+
+use crate::layout_editor::{Arrangement, EditedWindow};
+use crate::session;
+use crate::sources::same_name;
+use crate::texts::{Catalog, Message, TextLanguage, ViewText};
+use crate::{AppState, ArrangeIntent, OpenedApp, configuration, object_at_path};
+
+/// What a view shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ViewKind {
+    Table,
+    Tree,
+    Form,
+    Empty,
+}
+
+impl ViewKind {
+    fn of(widget: &Widget) -> ViewKind {
+        match widget {
+            Widget::Table(_) => ViewKind::Table,
+            Widget::Tree(_) => ViewKind::Tree,
+            Widget::Form(_) => ViewKind::Form,
+            Widget::Empty(_) => ViewKind::Empty,
+        }
+    }
+
+    /// The class of the widget in the model of `app.json`.
+    fn class_name(self) -> &'static str {
+        match self {
+            ViewKind::Table => "Table",
+            ViewKind::Tree => "Tree",
+            ViewKind::Form => "Form",
+            ViewKind::Empty => "Empty",
+        }
+    }
+
+    fn has_data(self) -> bool {
+        matches!(self, ViewKind::Table | ViewKind::Tree)
+    }
+
+    /// `true` if the widget sends its selection.
+    fn sends(self) -> bool {
+        self.has_data()
+    }
+}
+
+/// The file of data that no source fills.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DataFile {
+    New,
+    Existing,
+    None,
+}
+
+/// With whom a view shares its selection.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SharedWith {
+    Nobody,
+    /// The channels declared, which none of the other choices describes.
+    Unchanged,
+    /// The views that use this channel.
+    Channel(String),
+    /// A view without channel.
+    View(String),
+}
+
+/// A gesture on the band or on the configuration of a view.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ViewConfigIntent {
+    /// Shows the configuration instead of the view, or the view again.
+    Flip,
+    Kind(ViewKind),
+    /// The path of the data.
+    Data(String),
+    File(DataFile),
+    /// The name typed for a new file.
+    FileName(String),
+    /// Asks for an existing file.
+    ChooseFile,
+    Selection(SharedWith),
+    /// The identifier typed.
+    Id(String),
+    Apply,
+    Cancel,
+    /// Shows the view in the window of design.
+    ConfigureAll,
+}
+
+/// The texts that never change, in the current language.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ViewConfigTexts {
+    pub kind: String,
+    pub data: String,
+    pub file: String,
+    pub selection: String,
+    pub id: String,
+    pub configure_all: String,
+    show: String,
+    hide: String,
+}
+
+impl ViewConfigTexts {
+    pub(crate) fn new(catalog: &Catalog, language: TextLanguage) -> ViewConfigTexts {
+        let text = |text| catalog.text(language, &Message::View(text));
+        ViewConfigTexts {
+            kind: text(ViewText::Kind),
+            data: text(ViewText::Data),
+            file: text(ViewText::File),
+            selection: text(ViewText::Selection),
+            id: text(ViewText::Id),
+            configure_all: text(ViewText::All),
+            show: text(ViewText::Show),
+            hide: text(ViewText::Hide),
+        }
+    }
+}
+
+/// One of the answers of a setting.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Choice<T> {
+    pub value: T,
+    pub label: String,
+    /// Why it cannot be chosen: greyed out.
+    pub refused: Option<String>,
+}
+
+impl<T> Choice<T> {
+    fn new(value: T, label: String) -> Choice<T> {
+        Choice {
+            value,
+            label,
+            refused: None,
+        }
+    }
+}
+
+/// A list of answers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Choices<T> {
+    pub choices: Vec<Choice<T>>,
+    /// The answer chosen: one of `choices`, or one that is no longer possible.
+    pub selected: T,
+    pub selected_label: String,
+}
+
+impl<T: PartialEq> Choices<T> {
+    /// `gone` names `selected` if it is not one of `choices`.
+    fn new(choices: Vec<Choice<T>>, selected: T, gone: &str) -> Choices<T> {
+        let label = (choices.iter()).find_map(|c| (c.value == selected).then(|| c.label.clone()));
+        Choices {
+            choices,
+            selected,
+            selected_label: label.unwrap_or_else(|| gone.to_owned()),
+        }
+    }
+
+    fn has(&self, value: &T) -> bool {
+        self.choices.iter().any(|choice| choice.value == *value)
+    }
+}
+
+/// The file of the data, asked or named.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileSetting {
+    /// A source fills them already.
+    Filled(String),
+    Asked {
+        kind: Choices<DataFile>,
+        /// The name of the new file.
+        name: String,
+        /// The name of the existing file, or that none is chosen.
+        chosen: String,
+    },
+}
+
+/// The settings of a view, as they are shown.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ViewSettings {
+    pub kind: Choices<ViewKind>,
+    /// `None` for a view without data, or whose data do not change.
+    pub data: Option<Choices<String>>,
+    /// The data of a table of the problems.
+    pub fixed_data: Option<String>,
+    pub file: Option<FileSetting>,
+    pub selection: Option<Choices<SharedWith>>,
+    pub id: String,
+    /// What applying takes away from the view.
+    pub lost: Vec<String>,
+    /// Why a setting is refused.
+    refused: Option<String>,
+    plan: Plan,
+}
+
+/// The band of a view.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ViewBand<'a> {
+    /// The identifier of the view, followed by `*` if it has settings in progress.
+    pub title: String,
+    /// The view shows its configuration.
+    pub is_flipped: bool,
+    /// What its button does.
+    pub button: &'a str,
+}
+
+/// The configuration of a view that shows it.
+#[derive(Debug, Clone, Copy)]
+pub struct ViewConfigRef<'a> {
+    pub settings: &'a ViewSettings,
+    /// Why Apply is greyed out; `None` too when nothing changes.
+    pub refusal: Option<&'a str>,
+    pub can_apply: bool,
+    pub can_configure_all: bool,
+}
+
+/// The settings that the user changed.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Draft {
+    kind: Option<ViewKind>,
+    data: Option<String>,
+    file: Option<DataFile>,
+    file_name: Option<String>,
+    existing: Option<PathBuf>,
+    selection: Option<SharedWith>,
+    id: Option<String>,
+}
+
+impl Draft {
+    /// The data changed: their file is another question.
+    fn forget_file(&mut self) {
+        self.file = None;
+        self.file_name = None;
+        self.existing = None;
+    }
+}
+
+/// The views turned over, or that have settings in progress, by their object in the document of
+/// the configuration edited: a view renamed or moved keeps its settings.
+pub(crate) type ViewStates = HashMap<ObjectId, ViewState>;
+
+#[derive(Debug, Default)]
+pub(crate) struct ViewState {
+    /// The identifier of the view in the main window.
+    id: String,
+    is_flipped: bool,
+    draft: Draft,
+    /// `None` until the main window shows the view.
+    settings: Option<ViewSettings>,
+}
+
+impl ViewState {
+    /// That of a view just added.
+    pub(crate) fn flipped() -> ViewState {
+        ViewState {
+            is_flipped: true,
+            ..ViewState::default()
+        }
+    }
+}
+
+/// The channels of a widget.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Links {
+    send: Option<String>,
+    receive: Vec<String>,
+}
+
+impl Links {
+    fn of(widget: &Widget) -> Links {
+        Links {
+            send: widget.send().map(str::to_owned),
+            receive: widget.receive().to_vec(),
+        }
+    }
+
+    /// Those of a widget that shares its selection on `channel`.
+    fn shared(channel: &str, kind: ViewKind, is_problems: bool) -> Links {
+        let receives = !is_problems && kind != ViewKind::Empty;
+        Links {
+            send: kind.sends().then(|| channel.to_owned()),
+            receive: receives.then(|| channel.to_owned()).into_iter().collect(),
+        }
+    }
+
+    fn uses(&self, channel: &str) -> bool {
+        self.channels().any(|used| used == channel)
+    }
+
+    fn channels(&self) -> impl Iterator<Item = &str> {
+        (self.send.iter()).chain(&self.receive).map(String::as_str)
+    }
+
+    fn is_empty(&self) -> bool {
+        self.channels().next().is_none()
+    }
+}
+
+/// What Apply writes: only what differs from the configuration.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Plan {
+    /// Another kind: a new widget.
+    kind: Option<ViewKind>,
+    data: Option<String>,
+    id: Option<String>,
+    source: Option<NewSource>,
+    links: Option<Links>,
+    /// The channel to declare, and the view without channel that uses it too.
+    partner: Option<(String, String)>,
+    /// The channels that no view uses any more.
+    unused: Vec<String>,
+    forget_follow: bool,
+    /// The actions to take away from the toolbar and from the menu.
+    actions: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct NewSource {
+    id: String,
+    file: String,
+    target: String,
+}
+
+/// The file of the data of a view, as it is asked.
+struct FileAnswer {
+    setting: FileSetting,
+    source: Option<NewSource>,
+    /// Why this file cannot be that of the data.
+    refused: Option<String>,
+}
+
+// --- What is shown ---
+
+/// The views and the identifiers of the window declared.
+#[derive(Default)]
+struct Declared<'a> {
+    views: Vec<&'a ViewDef>,
+    ids: Vec<&'a str>,
+}
+
+impl<'a> Declared<'a> {
+    fn of(file: &'a AppFile) -> Declared<'a> {
+        let mut declared = Declared::default();
+        if let Some(content) = &file.window.content {
+            declared.add(content);
+        }
+        declared
+    }
+
+    fn add(&mut self, content: &'a Content) {
+        match content {
+            Content::View(view) => {
+                self.ids.push(&view.id);
+                self.views.push(view);
+            }
+            Content::Split(split) => {
+                self.ids.push(&split.id);
+                split.children.iter().for_each(|child| self.add(child));
+            }
+        }
+    }
+}
+
+/// The views declared around `view`: those of its split, then those of the split around it…
+fn around<'a>(content: &'a Content, view: &str) -> Option<Vec<Vec<&'a str>>> {
+    match content {
+        Content::View(found) => (found.id == view).then(Vec::new),
+        Content::Split(split) => {
+            let mut levels = (split.children.iter()).find_map(|child| around(child, view))?;
+            let mut declared = Declared::default();
+            declared.add(content);
+            levels.push(declared.views.iter().map(|v| v.id.as_str()).collect());
+            Some(levels)
+        }
+    }
+}
+
+fn is_problems(widget: &Widget) -> bool {
+    matches!(widget, Widget::Table(table) if table.document.is_some())
+}
+
+/// The data that the widget declares.
+fn data_of(widget: &Widget) -> Option<&str> {
+    match widget {
+        Widget::Table(table) if table.document.is_none() => Some(&table.data),
+        Widget::Tree(tree) => Some(&tree.data),
+        _ => None,
+    }
+}
+
+/// `stem`, else `stem-2`, `stem-3`…: the first that is not taken.
+pub(crate) fn free_name(stem: &str, is_taken: impl Fn(&str) -> bool) -> String {
+    if !is_taken(stem) {
+        return stem.to_owned();
+    }
+    (2..)
+        .map(|number| format!("{stem}-{number}"))
+        .find(|name| !is_taken(name))
+        .expect("a free number")
+}
+
+/// The name of a new file: `.json` added if it is missing. An error if it is not a plain name.
+fn json_name(typed: &str) -> Result<String, ViewText<'static>> {
+    let typed = typed.trim();
+    if typed.is_empty() {
+        return Err(ViewText::FileNameEmpty);
+    }
+    // Refused by Windows, or a path: refused everywhere, since an application is copied from a
+    // system to another.
+    if typed.contains(|c: char| c.is_control() || r#"/\:*?"<>|"#.contains(c)) {
+        return Err(ViewText::FileNameInvalid);
+    }
+    if typed.to_lowercase().ends_with(".json") {
+        Ok(typed.to_owned())
+    } else {
+        Ok(format!("{typed}.json"))
+    }
+}
+
+/// The path of `file` as `app.json` writes it: from `folder` if it is in it, else absolute.
+pub(crate) fn written_path(file: &Path, folder: &Path) -> String {
+    let real = |path: &Path| path.canonicalize().ok();
+    // The folder of `app.json` given alone: nothing is written before it, and any path would
+    // begin with it.
+    let folder = if folder.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        folder
+    };
+    let inside = (file.strip_prefix(folder).map(Path::to_owned).ok())
+        .or_else(|| Some(real(file)?.strip_prefix(real(folder)?).ok()?.to_owned()));
+    match inside {
+        Some(path) => {
+            let parts: Vec<_> = path.iter().map(|part| part.to_string_lossy()).collect();
+            parts.join("/")
+        }
+        None => file.to_string_lossy().into_owned(),
+    }
+}
+
+/// What the settings of a view are computed from.
+struct Scope<'a> {
+    app: &'a OpenedApp,
+    checked: &'a CheckedApp,
+    file: &'a AppFile,
+    declared: Declared<'a>,
+    /// The view, as declared.
+    view: &'a ViewDef,
+    draft: &'a Draft,
+    catalog: &'a Catalog,
+    language: TextLanguage,
+}
+
+impl Scope<'_> {
+    fn text(&self, text: ViewText<'_>) -> String {
+        self.catalog.text(self.language, &Message::View(text))
+    }
+
+    fn base_kind(&self) -> ViewKind {
+        ViewKind::of(&self.view.widget)
+    }
+
+    fn others(&self) -> impl Iterator<Item = &ViewDef> {
+        (self.declared.views.iter().copied()).filter(|view| view.id != self.view.id)
+    }
+
+    fn settings(&self) -> ViewSettings {
+        let model = self.app.context.model();
+        let all = (self.checked.root)
+            .map(|root| ViewData::all(model, root))
+            .unwrap_or_default();
+        let mut refused = None;
+        let mut refuse = |text: String| {
+            refused.get_or_insert(text);
+        };
+
+        let kind = self.kinds(&all);
+        let chosen = kind.choices.iter().find(|c| c.value == kind.selected);
+        if let Some(reason) = chosen.and_then(|choice| choice.refused.clone()) {
+            refuse(reason);
+        }
+        let base_kind = self.base_kind();
+        let new_kind = (kind.selected != base_kind).then_some(kind.selected);
+        let keeps_problems = new_kind.is_none() && is_problems(&self.view.widget);
+
+        let has_data = kind.selected.has_data() && !keeps_problems;
+        let data = has_data.then(|| self.data(&all, kind.selected));
+        let base_data = data_of(&self.view.widget).filter(|_| new_kind.is_none());
+        let new_data = (data.as_ref())
+            .map(|data| data.selected.clone())
+            .filter(|path| Some(path.as_str()) != base_data);
+        if data.as_ref().is_some_and(|data| !data.has(&data.selected)) {
+            refuse(self.text(ViewText::DataGone));
+        }
+        let shown = data
+            .as_ref()
+            .and_then(|data| all.iter().find(|d| d.path == data.selected));
+
+        let mut source = None;
+        let file = shown.and_then(|data| {
+            let answer = self.file(data, kind.selected, new_data.is_some())?;
+            source = answer.source;
+            if let Some(reason) = answer.refused {
+                refuse(reason);
+            }
+            Some(answer.setting)
+        });
+
+        let base_links = Links::of(&self.view.widget);
+        let selection = (kind.selected != ViewKind::Empty).then(|| self.selection(kind.selected));
+        let mut partner = None;
+        let links = match selection.as_ref().map(|selection| &selection.selected) {
+            None | Some(SharedWith::Nobody) => Links::default(),
+            Some(SharedWith::Unchanged) => Links {
+                send: (base_links.send.clone()).filter(|_| kind.selected.sends()),
+                receive: base_links.receive.clone(),
+            },
+            Some(SharedWith::Channel(channel)) => {
+                Links::shared(channel, kind.selected, keeps_problems)
+            }
+            Some(SharedWith::View(view)) => {
+                let is_taken = |id: &str| self.file.channels.iter().any(|c| c.id == id);
+                let channel = free_name("selection", is_taken);
+                let links = Links::shared(&channel, kind.selected, keeps_problems);
+                partner = Some((channel, view.clone()));
+                links
+            }
+        };
+        if selection.as_ref().is_some_and(|s| !s.has(&s.selected)) {
+            refuse(self.text(ViewText::SelectionGone));
+        }
+        let is_unused = |channel: &str| {
+            !links.uses(channel) && !self.others().any(|v| Links::of(&v.widget).uses(channel))
+        };
+        let mut unused: Vec<String> = Vec::new();
+        for channel in base_links.channels().filter(|c| is_unused(c)) {
+            if !unused.iter().any(|known| known == channel) {
+                unused.push(channel.to_owned());
+            }
+        }
+        let forget_follow = new_kind.is_none()
+            && links.receive.is_empty()
+            && matches!(&self.view.widget, Widget::Tree(tree) if tree.follow_selection.is_some());
+
+        let id = self.id(
+            kind.selected,
+            data.as_ref().map(|data| data.selected.as_str()),
+        );
+        let written_id = id.trim();
+        if written_id.is_empty() {
+            refuse(self.text(ViewText::IdEmpty));
+        } else if self.is_id_taken(written_id) {
+            refuse(self.text(ViewText::IdTaken { id: written_id }));
+        }
+
+        let actions = match (shown, &new_data, new_kind) {
+            (Some(data), Some(_), None) if data.is_list => self.actions_lost(data),
+            _ => Vec::new(),
+        };
+        let mut lost = self.lost(new_kind.is_some(), forget_follow, &actions);
+        // The source added begins its branch again.
+        if source.is_some() && shown.is_some_and(|data| self.holds_objects(data)) {
+            lost.push(self.text(ViewText::LostObjects));
+        }
+        let plan = Plan {
+            kind: new_kind,
+            data: new_data,
+            id: (written_id != self.view.id).then(|| written_id.to_owned()),
+            source,
+            links: (new_kind.is_some() || links != base_links).then_some(links),
+            partner,
+            unused,
+            forget_follow,
+            actions: (actions.iter())
+                .map(|&index| self.checked.actions[index].id.clone())
+                .collect(),
+        };
+        ViewSettings {
+            kind,
+            data,
+            fixed_data: keeps_problems
+                .then(|| (self.catalog).text(self.language, &Message::ValidationTitle)),
+            file,
+            selection,
+            id,
+            lost,
+            refused,
+            plan,
+        }
+    }
+
+    fn kinds(&self, all: &[ViewData]) -> Choices<ViewKind> {
+        let base = self.base_kind();
+        let refusal = |kind: ViewKind| {
+            if kind == base || !kind.has_data() {
+                None
+            } else if self.checked.root.is_none() {
+                Some(self.text(ViewText::NoRoot))
+            } else if kind == ViewKind::Table && !all.iter().any(|data| data.is_list) {
+                Some(self.text(ViewText::NoList))
+            } else {
+                None
+            }
+        };
+        let choices: Vec<Choice<ViewKind>> = [
+            (ViewKind::Table, ViewText::Table),
+            (ViewKind::Tree, ViewText::Tree),
+            (ViewKind::Form, ViewText::Form),
+            (ViewKind::Empty, ViewText::Empty),
+        ]
+        .into_iter()
+        .map(|(kind, text)| Choice {
+            refused: refusal(kind),
+            ..Choice::new(kind, self.text(text))
+        })
+        .collect();
+        let proposed = if base == ViewKind::Empty && choices[0].refused.is_none() {
+            ViewKind::Table
+        } else {
+            base
+        };
+        Choices::new(choices, self.draft.kind.unwrap_or(proposed), "")
+    }
+
+    /// The data of a table or of a tree.
+    fn data(&self, all: &[ViewData], kind: ViewKind) -> Choices<String> {
+        let model = self.app.context.model();
+        let mut choices: Vec<Choice<String>> = (all.iter())
+            .filter(|data| data.is_list == (kind == ViewKind::Table))
+            .map(|data| {
+                let label = format!("{} ({})", data.path, model.class_name(data.class));
+                Choice::new(data.path.clone(), label)
+            })
+            .collect();
+        let base = data_of(&self.view.widget).filter(|_| self.base_kind() == kind);
+        let proposed = match base {
+            Some(path) => {
+                // Beyond the paths listed.
+                if !choices.iter().any(|choice| choice.value == path) {
+                    choices.push(Choice::new(path.to_owned(), path.to_owned()));
+                }
+                path.to_owned()
+            }
+            None => {
+                let is_shown = |path: &str| {
+                    (self.others()).any(|view| {
+                        ViewKind::of(&view.widget) == kind && data_of(&view.widget) == Some(path)
+                    })
+                };
+                let first = choices.iter().find(|choice| !is_shown(&choice.value));
+                (first.or(choices.first())).map_or_else(String::new, |c| c.value.clone())
+            }
+        };
+        let selected = self.draft.data.clone().unwrap_or(proposed);
+        let gone = selected.clone();
+        Choices::new(choices, selected, &gone)
+    }
+
+    /// The last segment of the path of `data`, or the class of the root.
+    fn name_of(&self, data: &ViewData) -> String {
+        let model = self.app.context.model();
+        match data.refs.last() {
+            Some(&reference) => model.reference(reference).name().to_owned(),
+            None => model.class(data.class).name().to_owned(),
+        }
+    }
+
+    /// The file of `data`, and the source to add, or why it cannot be. `None` if there is
+    /// nothing to ask nor to say.
+    fn file(&self, data: &ViewData, kind: ViewKind, is_new: bool) -> Option<FileAnswer> {
+        match (self.checked).filled_by(self.app.context.model(), data) {
+            FilledBy::Source(source) => {
+                let text = self.text(ViewText::Source { source });
+                return Some(FileAnswer {
+                    setting: FileSetting::Filled(text),
+                    source: None,
+                    refused: None,
+                });
+            }
+            FilledBy::Nothing => return None,
+            FilledBy::Addable => {}
+        }
+        let folder = self.app.context.folder();
+        let existing =
+            (self.draft.existing.as_ref()).map(|path| (path, written_path(path, folder)));
+        let stem = self.name_of(data);
+        let proposed = if is_new && kind == ViewKind::Table {
+            DataFile::New
+        } else {
+            DataFile::None
+        };
+        let choices = [
+            (DataFile::New, ViewText::NewFile),
+            (DataFile::Existing, ViewText::ExistingFile),
+            (DataFile::None, ViewText::NoFile),
+        ]
+        .map(|(value, text)| Choice::new(value, self.text(text)));
+        let selected = self.draft.file.unwrap_or(proposed);
+        let name = self.draft.file_name.clone().unwrap_or_else(|| {
+            let is_taken = |stem: &str| self.file_refusal(&format!("{stem}.json")).is_some();
+            format!("{}.json", free_name(&stem, is_taken))
+        });
+        let file = match selected {
+            DataFile::None => Ok(None),
+            DataFile::New => match json_name(&name) {
+                Err(reason) => Err(self.text(reason)),
+                Ok(name) => match self.file_refusal(&name) {
+                    Some(reason) => Err(reason),
+                    None => Ok(Some(name)),
+                },
+            },
+            DataFile::Existing => match &existing {
+                None => Err(self.text(ViewText::FileMissing)),
+                Some((path, file)) if self.is_cited(path) => {
+                    Err(self.text(ViewText::FileCited { file }))
+                }
+                Some((_, file)) => Ok(Some(file.clone())),
+            },
+        };
+        let is_id_taken = |id: &str| self.file.sources.iter().any(|source| source.id() == id);
+        let (file, refused) = match file {
+            Ok(file) => (file, None),
+            Err(reason) => (None, Some(reason)),
+        };
+        let source = file.map(|file| NewSource {
+            id: free_name(&stem, is_id_taken),
+            file,
+            target: data.path.clone(),
+        });
+        let chosen = existing.map(|(_, file)| file);
+        let chosen = chosen.unwrap_or_else(|| self.text(ViewText::NoFileChosen));
+        let setting = FileSetting::Asked {
+            kind: Choices::new(choices.into(), selected, ""),
+            name,
+            chosen,
+        };
+        Some(FileAnswer {
+            setting,
+            source,
+            refused,
+        })
+    }
+
+    /// Why the file `name` of the folder of the application cannot be a new one.
+    fn file_refusal(&self, name: &str) -> Option<String> {
+        let path = self.app.context.folder().join(name);
+        if self.is_cited(&path) {
+            Some(self.text(ViewText::FileCited { file: name }))
+        } else if path.symlink_metadata().is_ok() {
+            Some(self.text(ViewText::FileExists { file: name }))
+        } else {
+            None
+        }
+    }
+
+    /// `true` if the application reads or writes the file `path`, which may not exist yet.
+    fn is_cited(&self, path: &Path) -> bool {
+        let context = &self.app.context;
+        let app_file = context.app_file();
+        let sources = (context.sources().iter())
+            .flat_map(|source| [source.location.clone(), source.default_file.clone()])
+            .flatten();
+        let cited: Vec<PathBuf> = [app_file.to_owned(), session::file_for(app_file)]
+            .into_iter()
+            .chain(context.model_file())
+            .chain(sources)
+            .collect();
+        // Resolving the paths is slow: only for a file that exists, which may have two names.
+        cited.iter().any(|cited| same_name(cited, path))
+            || (path.symlink_metadata().is_ok() && cited.iter().any(|cited| same_file(cited, path)))
+    }
+
+    /// With whom a view of the kind `kind` can share its selection.
+    fn selection(&self, kind: ViewKind) -> Choices<SharedWith> {
+        let shared = |views: &[&str]| {
+            let views = &views.join(", ");
+            self.text(ViewText::Shared { views })
+        };
+        let mut choices = vec![Choice::new(SharedWith::Nobody, self.text(ViewText::Apart))];
+        // The views of each choice, in the same order.
+        let mut members: Vec<Vec<&str>> = vec![Vec::new()];
+        for channel in &self.file.channels {
+            let users: Vec<&str> = (self.others())
+                .filter(|view| Links::of(&view.widget).uses(&channel.id))
+                .map(|view| view.id.as_str())
+                .collect();
+            if !users.is_empty() {
+                let value = SharedWith::Channel(channel.id.clone());
+                choices.push(Choice::new(value, shared(&users)));
+                members.push(users);
+            }
+        }
+        for view in self.others() {
+            let other = ViewKind::of(&view.widget);
+            let can_share = other != ViewKind::Empty
+                && !is_problems(&view.widget)
+                && (kind.sends() || other.sends());
+            if can_share && Links::of(&view.widget).is_empty() {
+                let value = SharedWith::View(view.id.clone());
+                choices.push(Choice::new(value, shared(&[&view.id])));
+                members.push(vec![&view.id]);
+            }
+        }
+
+        let base = Links::of(&self.view.widget);
+        let base_kind = self.base_kind();
+        let proposed = if base_kind == ViewKind::Empty {
+            let levels = (self.file.window.content.as_ref())
+                .and_then(|content| around(content, &self.view.id))
+                .unwrap_or_default();
+            (levels.iter())
+                .find_map(|level| {
+                    let near = |views: &Vec<&str>| views.iter().any(|view| level.contains(view));
+                    members.iter().position(near)
+                })
+                .map_or(SharedWith::Nobody, |index| choices[index].value.clone())
+        } else if base.is_empty() {
+            SharedWith::Nobody
+        } else {
+            // A group, joined in both ways.
+            let problems = is_problems(&self.view.widget);
+            let group = choices.iter().find(|choice| {
+                matches!(&choice.value, SharedWith::Channel(channel)
+                    if base == Links::shared(channel, base_kind, problems))
+            });
+            match group {
+                Some(choice) => choice.value.clone(),
+                None => {
+                    let text = self.text(ViewText::Unchanged);
+                    choices.push(Choice::new(SharedWith::Unchanged, text));
+                    SharedWith::Unchanged
+                }
+            }
+        };
+        let selected = self.draft.selection.clone().unwrap_or(proposed);
+        let gone = match &selected {
+            SharedWith::View(view) => shared(&[view]),
+            _ => self.text(ViewText::SelectionGone),
+        };
+        Choices::new(choices, selected, &gone)
+    }
+
+    fn is_id_taken(&self, id: &str) -> bool {
+        let mut ids = self.declared.ids.iter();
+        id != self.view.id && ids.any(|taken| *taken == id)
+    }
+
+    /// The identifier typed, else that of the view; for an empty view whose name was given by
+    /// Ortelia, one that says what it will show.
+    fn id(&self, kind: ViewKind, data: Option<&str>) -> String {
+        if let Some(id) = &self.draft.id {
+            return id.clone();
+        }
+        let base = &self.view.id;
+        let is_given = [TextLanguage::French, TextLanguage::English]
+            .into_iter()
+            .any(|language| {
+                let prefix = self.catalog.text(language, &Message::NewViewPrefix);
+                (base.strip_prefix(&prefix))
+                    .and_then(|rest| rest.strip_prefix('-'))
+                    .is_some_and(|number| number.parse::<u32>().is_ok())
+            });
+        if self.base_kind() != ViewKind::Empty || !is_given {
+            return base.clone();
+        }
+        let stem = match kind {
+            ViewKind::Table => {
+                let last = data.and_then(|path| path.rsplit('/').next());
+                last.unwrap_or_default().to_owned()
+            }
+            ViewKind::Tree => self.text(ViewText::TreePrefix),
+            ViewKind::Form => self.text(ViewText::FormPrefix),
+            ViewKind::Empty => String::new(),
+        };
+        if stem.is_empty() {
+            return base.clone();
+        }
+        free_name(&stem, |id| self.is_id_taken(id))
+    }
+
+    /// `true` if something was entered in `data`: an empty object may only be on the way of a
+    /// source.
+    fn holds_objects(&self, data: &ViewData) -> bool {
+        fn is_filled(store: &Store, obj: ObjectId) -> bool {
+            let class = store.model().class(store.class_of(obj));
+            (class.attributes().iter()).any(|attr| store.get(obj, attr.id()) != Value::Unset)
+                || (class.references().iter())
+                    .filter(|r| r.is_containment())
+                    .any(|r| holds(store, obj, r.id()))
+        }
+        fn holds(store: &Store, obj: ObjectId, reference: RefId) -> bool {
+            let children = store.children(obj, reference);
+            let is_list = store.model().reference(reference).is_many();
+            children.iter().any(|&c| is_list || is_filled(store, c))
+        }
+        let document = self.app.context.document();
+        let store = document.store();
+        match data.refs.split_last() {
+            Some((&last, way)) => {
+                object_at_path(store, way).is_some_and(|holder| holds(store, holder, last))
+            }
+            None => is_filled(store, document.root()),
+        }
+    }
+
+    /// The actions, by their indexes, that the table cannot propose any more with `data`.
+    fn actions_lost(&self, data: &ViewData) -> Vec<usize> {
+        let mut tables = self.checked.window.table_views().into_iter();
+        let table = tables.find(|table| table.id == self.view.id);
+        table.map_or_else(Vec::new, |table| {
+            (self.checked).actions_lost(self.app.context.model(), table, data)
+        })
+    }
+
+    fn lost(&self, is_new_kind: bool, forgets_follow: bool, actions: &[usize]) -> Vec<String> {
+        let mut items: Vec<ViewText<'_>> = Vec::new();
+        let mut add = |is_lost: bool, item: ViewText<'static>| {
+            if is_lost {
+                items.push(item);
+            }
+        };
+        if is_new_kind {
+            // Every key, so that a new one is announced too: the data are chosen again, and the
+            // channels are those of the selection.
+            match &self.view.widget {
+                Widget::Empty(_) => {}
+                Widget::Table(TableWidget {
+                    document,
+                    data: _,
+                    send: _,
+                    receive: _,
+                    toolbar,
+                    context_menu,
+                    presentations,
+                }) => {
+                    add(document.is_some(), ViewText::LostProblems);
+                    add(!toolbar.is_empty(), ViewText::LostToolbar);
+                    add(!context_menu.is_empty(), ViewText::LostMenu);
+                    add(presentations.is_some(), ViewText::LostPresentations);
+                }
+                Widget::Tree(TreeWidget {
+                    data: _,
+                    expand_levels,
+                    send: _,
+                    receive: _,
+                    follow_selection,
+                    context_menu,
+                    presentations,
+                }) => {
+                    add(!context_menu.is_empty(), ViewText::LostMenu);
+                    add(presentations.is_some(), ViewText::LostPresentations);
+                    add(expand_levels.is_some(), ViewText::LostLevels);
+                    add(follow_selection.is_some(), ViewText::LostFollow);
+                }
+                Widget::Form(FormWidget {
+                    class,
+                    receive: _,
+                    banner,
+                    presentations,
+                }) => {
+                    add(presentations.is_some(), ViewText::LostPresentations);
+                    add(class.is_some(), ViewText::LostClass);
+                    add(*banner == Some(false), ViewText::LostBanner);
+                }
+            }
+        }
+        add(forgets_follow, ViewText::LostFollow);
+        let mut lost = Vec::new();
+        if !items.is_empty() {
+            let items: Vec<String> = items.into_iter().map(|item| self.text(item)).collect();
+            let items = &items.join(", ");
+            lost.push(self.text(ViewText::Lost { items }));
+        }
+        if !actions.is_empty() {
+            let labels: Vec<&str> = (actions.iter())
+                .map(|&index| self.app.actions[index].label.as_str())
+                .collect();
+            let actions = &labels.join(", ");
+            lost.push(self.text(ViewText::LostActions { actions }));
+        }
+        lost
+    }
+}
+
+// --- What Apply writes ---
+
+/// The feature `name` of the class of `obj`, one of the model of `app.json`.
+fn attribute(store: &Store, obj: ObjectId, name: &str) -> AttrId {
+    let class = store.model().class(store.class_of(obj));
+    class.attribute(name).expect("an attribute of ortelia:app")
+}
+
+fn reference(store: &Store, obj: ObjectId, name: &str) -> RefId {
+    let class = store.model().class(store.class_of(obj));
+    class.reference(name).expect("a reference of ortelia:app")
+}
+
+fn has_id(store: &Store, obj: ObjectId, id: &str) -> bool {
+    store.get(obj, attribute(store, obj, "id")) == Value::Str(id)
+}
+
+fn set_text(edit: &mut Edit<'_>, obj: ObjectId, name: &str, text: &str) -> Result<(), StoreError> {
+    let attr = attribute(edit.store(), obj, name);
+    edit.set(obj, attr, Value::Str(text))
+}
+
+/// The channel `id` declared by `application`.
+fn channel(store: &Store, application: ObjectId, id: &str) -> Option<ObjectId> {
+    let channels = store.children(application, reference(store, application, "channels"));
+    channels.iter().copied().find(|&c| has_id(store, c, id))
+}
+
+/// Gives the widget `widget` the channels of `links`, declared.
+fn link(
+    edit: &mut Edit<'_>,
+    application: ObjectId,
+    widget: ObjectId,
+    links: &Links,
+) -> Result<(), StoreError> {
+    let class = edit.store().model().class(edit.store().class_of(widget));
+    // A form does not send, an empty view does neither.
+    let (send, receive) = (class.reference("send"), class.reference("receive"));
+    if let Some(send) = send {
+        let to = (links.send.as_ref()).and_then(|id| channel(edit.store(), application, id));
+        edit.set_link(widget, send, to)?;
+    }
+    if let Some(receive) = receive {
+        for index in (0..edit.store().links(widget, receive).len()).rev() {
+            edit.remove_link(widget, receive, index)?;
+        }
+        for id in &links.receive {
+            if let Some(from) = channel(edit.store(), application, id) {
+                edit.add_link(widget, receive, from)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Takes away from the entries `list` of `holder` those of the actions `actions`, then the menus
+/// left empty, then the separators left alone. `true` if nothing is left.
+fn remove_entries(
+    edit: &mut Edit<'_>,
+    holder: ObjectId,
+    list: &str,
+    actions: &[String],
+) -> Result<bool, StoreError> {
+    let list = reference(edit.store(), holder, list);
+    let mut separators_only = true;
+    let mut removed = false;
+    for entry in edit.store().children(holder, list).to_vec() {
+        let store = edit.store();
+        let class: ClassId = store.class_of(entry);
+        let is_lost = match store.model().class(class).name() {
+            "Item" => match store.link(entry, reference(store, entry, "action")) {
+                Some(LinkRef::Object(action)) => actions.iter().any(|id| has_id(store, action, id)),
+                _ => false,
+            },
+            "Menu" => remove_entries(edit, entry, "entries", actions)?,
+            "MenuSeparator" => continue,
+            _ => false,
+        };
+        if is_lost {
+            edit.delete(entry)?;
+            removed = true;
+        } else {
+            separators_only = false;
+        }
+    }
+    if removed && separators_only {
+        let left = edit.store().children(holder, list).to_vec();
+        edit.delete_many(&left)?;
+    }
+    Ok(removed && separators_only)
+}
+
+impl Plan {
+    fn changes_something(&self) -> bool {
+        *self != Plan::default()
+    }
+
+    /// Writes the plan for the view `view`.
+    fn write(
+        &self,
+        window: EditedWindow,
+        edit: &mut Edit<'_>,
+        view: ObjectId,
+    ) -> Result<(), StoreError> {
+        let Some(application) = configuration::application(edit.store()) else {
+            return Ok(());
+        };
+        let widget_of = |store: &Store, view| store.children(view, window.widget).first().copied();
+        let mut widget = widget_of(edit.store(), view);
+        if let Some(kind) = self.kind {
+            if let Some(old) = widget {
+                edit.delete(old)?;
+            }
+            let model = edit.store().model();
+            let class = (model.builtin_class(BuiltinModel::App, kind.class_name()))
+                .expect("a widget of ortelia:app");
+            widget = Some(edit.create_child(view, window.widget, Position::End, class)?);
+        }
+        let Some(widget) = widget else {
+            return Ok(());
+        };
+        if let Some(data) = &self.data {
+            set_text(edit, widget, "data", data)?;
+        }
+        if !self.actions.is_empty() {
+            for list in ["toolbar", "contextMenu"] {
+                remove_entries(edit, widget, list, &self.actions)?;
+            }
+        }
+        if self.forget_follow {
+            let follow = attribute(edit.store(), widget, "followSelection");
+            edit.set(widget, follow, Value::Unset)?;
+        }
+        if let Some(source) = &self.source {
+            source.write(edit, application)?;
+        }
+        if let Some((id, partner)) = &self.partner {
+            let channels = reference(edit.store(), application, "channels");
+            let class = edit.store().model().reference(channels).target();
+            let created = edit.create_child(application, channels, Position::End, class)?;
+            set_text(edit, created, "id", id)?;
+            let store = edit.store();
+            let partner = (window.find(store, partner)).and_then(|view| widget_of(store, view));
+            if let Some(partner) = partner {
+                let shared = Links {
+                    send: Some(id.clone()),
+                    receive: vec![id.clone()],
+                };
+                link(edit, application, partner, &shared)?;
+            }
+        }
+        if let Some(links) = &self.links {
+            link(edit, application, widget, links)?;
+        }
+        for id in &self.unused {
+            if let Some(unused) = channel(edit.store(), application, id) {
+                edit.delete(unused)?;
+            }
+        }
+        if let Some(id) = &self.id {
+            edit.set(view, window.id, Value::Str(id))?;
+        }
+        Ok(())
+    }
+}
+
+impl NewSource {
+    fn write(&self, edit: &mut Edit<'_>, application: ObjectId) -> Result<(), StoreError> {
+        let store = edit.store();
+        let sources = reference(store, application, "sources");
+        let class = (store.model())
+            .builtin_class(BuiltinModel::App, "File")
+            .expect("a source of ortelia:app");
+        let source = edit.create_child(application, sources, Position::End, class)?;
+        set_text(edit, source, "id", &self.id)?;
+        set_text(edit, source, "file", &self.file)?;
+        set_text(edit, source, "target", &self.target)?;
+        let format = attribute(edit.store(), source, "format");
+        let model = edit.store().model();
+        let json = parse_canonical(model, model.attribute(format).attr_type(), "json");
+        edit.set(source, format, json.unwrap_or(Value::Unset))
+    }
+}
+
+// --- The state of the application ---
+
+impl AppState {
+    fn view_state(&self, view: &str) -> Option<&ViewState> {
+        let states = &self.design.as_ref()?.views;
+        states.values().find(|state| state.id == view)
+    }
+
+    /// The band of the view `view`; `None` out of the design mode.
+    pub fn view_band(&self, view: &str) -> Option<ViewBand<'_>> {
+        self.design.as_ref()?;
+        let state = self.view_state(view);
+        let mark = match state {
+            Some(state) if state.draft != Draft::default() => " *",
+            _ => "",
+        };
+        let texts = &self.texts.view_config;
+        let is_flipped = self.is_view_flipped(view);
+        Some(ViewBand {
+            title: format!("{view}{mark}"),
+            is_flipped,
+            button: if is_flipped { &texts.hide } else { &texts.show },
+        })
+    }
+
+    /// `true` if the view `view` shows its configuration instead of its widget, whose actions
+    /// and shortcuts then do nothing.
+    pub(crate) fn is_view_flipped(&self, view: &str) -> bool {
+        self.view_state(view)
+            .is_some_and(|state| state.is_flipped && state.settings.is_some())
+    }
+
+    /// The configuration of the view `view`, if it shows it.
+    pub fn view_config(&self, view: &str) -> Option<ViewConfigRef<'_>> {
+        let state = self.view_state(view).filter(|state| state.is_flipped)?;
+        let settings = state.settings.as_ref()?;
+        let arrangement = self.arrangement()?;
+        let changes = settings.plan.changes_something();
+        let refusal = match arrangement {
+            Arrangement::Stale => Some(self.texts.preview_stale.as_str()),
+            Arrangement::Busy if settings.refused.is_none() && changes => {
+                Some(self.texts.arrange.busy())
+            }
+            _ => settings.refused.as_deref(),
+        };
+        let is_free = arrangement == Arrangement::Free;
+        Some(ViewConfigRef {
+            settings,
+            refusal,
+            can_apply: is_free && changes && refusal.is_none(),
+            can_configure_all: is_free,
+        })
+    }
+
+    /// The settings of the view `id` of the main window, with those that the user changed.
+    fn view_settings(&self, id: &str, draft: &Draft) -> Option<ViewSettings> {
+        let app = self.app.as_ref()?;
+        let configuration = app.context.configuration();
+        let file: &AppFile = &configuration.file;
+        let declared = Declared::of(file);
+        let view = declared.views.iter().copied().find(|view| view.id == id)?;
+        let scope = Scope {
+            app,
+            checked: app.context.app(),
+            file,
+            declared,
+            view,
+            draft,
+            catalog: &self.catalog,
+            language: self.text_language,
+        };
+        Some(scope.settings())
+    }
+
+    /// Computes again the configurations shown, after each intent: a view that no longer exists
+    /// in the configuration edited loses its settings.
+    pub(crate) fn refresh_view_configs(&mut self) {
+        // While the main window does not follow, it knows the views by their former identifiers.
+        let follows = self.stale.is_none() && !self.preview_waits();
+        let Some(session) = self.design.as_deref_mut().filter(|s| !s.views.is_empty()) else {
+            return;
+        };
+        let store = (session.state.app.as_ref()).map(|app| app.context.document().store());
+        let window = store.and_then(|store| Some((store, EditedWindow::of(store)?)));
+        let Some((store, window)) = window else {
+            session.views.clear();
+            return;
+        };
+        let contents = window.contents(store);
+        session.views.retain(|obj, _| contents.contains(obj));
+        if follows {
+            for (&obj, state) in &mut session.views {
+                window.id_of(store, obj).clone_into(&mut state.id);
+            }
+        }
+        let shown: Vec<(ObjectId, String, Draft)> = (session.views.iter())
+            .filter(|(_, state)| state.is_flipped)
+            .map(|(&obj, state)| (obj, state.id.clone(), state.draft.clone()))
+            .collect();
+        for (obj, id, draft) in shown {
+            // Kept as they were while the main window does not show the view.
+            let settings = self.view_settings(&id, &draft);
+            let state = (self.design.as_mut()).and_then(|session| session.views.get_mut(&obj));
+            if let (Some(state), Some(settings)) = (state, settings) {
+                state.settings = Some(settings);
+            }
+        }
+    }
+
+    /// The object of the view `view` of the main window, in the configuration edited.
+    fn edited_view(&self, view: &str) -> Option<ObjectId> {
+        let session = self.design.as_ref()?;
+        let known = session.views.iter().find(|(_, state)| state.id == view);
+        if let Some((&obj, _)) = known {
+            return Some(obj);
+        }
+        let store = session.state.app.as_ref()?.context.document().store();
+        EditedWindow::of(store)?.find(store, view)
+    }
+
+    /// Applies a gesture on the band or the configuration of the view `view`.
+    pub(crate) fn configure_view(&mut self, view: &str, intent: ViewConfigIntent) {
+        // The dialog of the system does not always hold the window: the file that it asks for
+        // answers the settings shown when it opened.
+        if self.dialog_shown() {
+            return;
+        }
+        let Some(obj) = self.edited_view(view) else {
+            return;
+        };
+        match intent {
+            ViewConfigIntent::Flip => {
+                let Some(session) = &mut self.design else {
+                    return;
+                };
+                let state = session.views.entry(obj).or_default();
+                view.clone_into(&mut state.id);
+                state.is_flipped = !state.is_flipped;
+                if !state.is_flipped && state.draft == Draft::default() {
+                    session.views.remove(&obj);
+                }
+            }
+            ViewConfigIntent::Cancel => self.forget_view(obj),
+            ViewConfigIntent::ConfigureAll => {
+                let content = Some(view.to_owned());
+                self.arrange(ArrangeIntent::Configure { content });
+            }
+            ViewConfigIntent::ChooseFile => {
+                let existing = self
+                    .view_state(view)
+                    .and_then(|s| s.draft.existing.as_ref());
+                let folder = existing.and_then(|path| path.parent()).map(Path::to_owned);
+                self.request_view_file(obj, folder);
+            }
+            ViewConfigIntent::Apply => self.apply_view(view, obj),
+            setting => self.change_setting(view, obj, setting),
+        }
+    }
+
+    fn forget_view(&mut self, view: ObjectId) {
+        if let Some(session) = &mut self.design {
+            session.views.remove(&view);
+        }
+    }
+
+    /// Changes one setting of the view; one put back to what is shown without it is no longer
+    /// changed.
+    fn change_setting(&mut self, view: &str, obj: ObjectId, setting: ViewConfigIntent) {
+        let Some(state) = self.view_state(view).filter(|state| state.is_flipped) else {
+            return;
+        };
+        let mut draft = state.draft.clone();
+        match &setting {
+            ViewConfigIntent::Kind(_) => {
+                draft.kind = None;
+                draft.data = None;
+                draft.forget_file();
+            }
+            ViewConfigIntent::Data(_) => {
+                draft.data = None;
+                draft.forget_file();
+            }
+            ViewConfigIntent::File(_) => draft.file = None,
+            ViewConfigIntent::FileName(_) => draft.file_name = None,
+            ViewConfigIntent::Selection(_) => draft.selection = None,
+            ViewConfigIntent::Id(_) => draft.id = None,
+            _ => return,
+        }
+        let Some(without) = self.view_settings(view, &draft) else {
+            return;
+        };
+        match setting {
+            ViewConfigIntent::Kind(kind) => {
+                draft.kind = (without.kind.selected != kind).then_some(kind);
+                // A selection that the new kind does not propose is chosen again.
+                let selection = (self.view_settings(view, &draft)).and_then(|s| s.selection);
+                if selection.is_none_or(|s| !s.has(&s.selected)) {
+                    draft.selection = None;
+                }
+            }
+            ViewConfigIntent::Data(path) => {
+                let shown = without.data.map(|data| data.selected);
+                draft.data = (shown.as_ref() != Some(&path)).then_some(path);
+            }
+            ViewConfigIntent::File(file) => {
+                let shown = match without.file {
+                    Some(FileSetting::Asked { kind, .. }) => Some(kind.selected),
+                    _ => None,
+                };
+                draft.file = (shown != Some(file)).then_some(file);
+            }
+            ViewConfigIntent::FileName(name) => {
+                let is_proposed = matches!(&without.file,
+                    Some(FileSetting::Asked { name: shown, .. }) if *shown == name);
+                draft.file_name = (!is_proposed).then_some(name);
+            }
+            ViewConfigIntent::Selection(with) => {
+                let shown = without.selection.map(|selection| selection.selected);
+                draft.selection = (shown.as_ref() != Some(&with)).then_some(with);
+            }
+            ViewConfigIntent::Id(id) => draft.id = (without.id != id).then_some(id),
+            _ => {}
+        }
+        if let Some(state) = (self.design.as_mut()).and_then(|s| s.views.get_mut(&obj)) {
+            state.draft = draft;
+        }
+    }
+
+    /// The file chosen for the view `view`: read only once applied.
+    pub(crate) fn view_file_chosen(&mut self, view: ObjectId, path: PathBuf) {
+        if let Some(state) = (self.design.as_mut()).and_then(|s| s.views.get_mut(&view)) {
+            state.draft.file = Some(DataFile::Existing);
+            state.draft.existing = Some(path);
+        }
+    }
+
+    /// Writes the settings of the view in the configuration edited, makes the main window
+    /// follow, and shows the view.
+    fn apply_view(&mut self, view: &str, obj: ObjectId) {
+        // A file may have appeared since.
+        self.refresh_view_configs();
+        let Some(config) = self.view_config(view).filter(|config| config.can_apply) else {
+            return;
+        };
+        let plan = config.settings.plan.clone();
+        let written = self
+            .with_design(|design| design.edit_window(|window, edit| plan.write(window, edit, obj)));
+        if written.flatten().is_none() {
+            return;
+        }
+        tracing::info!(view, kind = ?plan.kind, "view configured");
+        self.forget_view(obj);
+        self.refresh_preview();
+    }
+}

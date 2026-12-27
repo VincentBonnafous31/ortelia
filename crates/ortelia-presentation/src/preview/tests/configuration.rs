@@ -39,7 +39,7 @@ pub(super) fn edit_source(state: &mut AppState, id: &str, change: impl FnOnce(&m
 
 /// The only object of the source `id` of the window of design, as it would be written, and its
 /// place.
-fn edited_source(state: &AppState, id: &str) -> (Target, Json) {
+pub(super) fn edited_source(state: &AppState, id: &str) -> (Target, Json) {
     let editor = state.design().expect("design mode").app.as_ref();
     let context = &editor.expect("opened").context;
     let mut sources = context.sources().iter();

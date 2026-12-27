@@ -30,6 +30,7 @@ use crate::fold::fold;
 use crate::form::{FormRef, next_number};
 use crate::images::{FileImage, ImageFiles};
 use crate::texts::{Catalog, Message, TextLanguage};
+use crate::view_config::free_name;
 use crate::{Intent, UiTexts, object_at_path};
 
 pub(crate) use library::LibrarySettings;
@@ -538,7 +539,7 @@ pub(crate) fn declaration(
     let (holder, list) = chooser.list();
     let parent = object_at_path(store, holder).filter(|&obj| !store.is_full(obj, list))?;
     let identifier = store.model().class(chooser.class).identifier()?;
-    let name = free_name(file, |name| {
+    let name = identifier_of(file, |name| {
         store.is_name_taken(parent, chooser.class, name)
     });
     let mut draft = Draft::empty(store, parent, list);
@@ -550,16 +551,9 @@ pub(crate) fn declaration(
 
 /// The identifier that the file `file` gives to the object that designates it: its name, then
 /// followed by a number as long as it is taken.
-fn free_name(file: &str, is_taken: impl Fn(&str) -> bool) -> String {
+fn identifier_of(file: &str, is_taken: impl Fn(&str) -> bool) -> String {
     // The point separates the names of a qualified name: refused in an identifier.
-    let stem = stem(file).replace('.', "-");
-    let mut name = stem.clone();
-    let mut number = 2;
-    while is_taken(&name) {
-        name = format!("{stem}-{number}");
-        number += 1;
-    }
-    name
+    free_name(&stem(file).replace('.', "-"), is_taken)
 }
 
 /// The identifier that `file` gives to the object of `form`, with its attribute, when `attr`,
@@ -576,7 +570,10 @@ pub(crate) fn identifier_given(
         return None;
     }
     let identifier = form.missing_identifier(chooser.class)?;
-    Some((identifier, free_name(file, |name| form.is_name_taken(name))))
+    Some((
+        identifier,
+        identifier_of(file, |name| form.is_name_taken(name)),
+    ))
 }
 
 /// The dialog of images, as the interface reads it.

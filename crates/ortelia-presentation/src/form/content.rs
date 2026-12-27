@@ -1800,9 +1800,10 @@ fn changes_content(store: &Store, change: &Change, holder: ObjectId, reference: 
         (parent == holder && held_in == reference) || inside(parent)
     };
     match change {
-        Change::Set { obj, .. } | Change::Linked { obj, .. } | Change::Unlinked { obj, .. } => {
-            inside(*obj)
-        }
+        Change::Set { obj, .. }
+        | Change::Linked { obj, .. }
+        | Change::Unlinked { obj, .. }
+        | Change::LinkAdded { obj, .. } => inside(*obj),
         Change::Created {
             parent,
             reference: held_in,

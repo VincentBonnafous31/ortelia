@@ -448,6 +448,9 @@ impl AppState {
         view: &str,
         context: Option<Option<usize>>,
     ) -> Option<(&OpenedApp, ViewActions<'_>)> {
+        if self.is_view_flipped(view) {
+            return None;
+        }
         let app = self.app.as_ref()?;
         let node = app.layout.view(view)?;
         Some((app, view_actions(&node.content, context)?))
@@ -514,7 +517,7 @@ impl AppState {
     /// for an action the view does not propose, or one that does not apply. A creation is done at
     /// once; a deletion opens its dialog.
     pub(crate) fn run_action(&mut self, view: &str, action: &str) {
-        if self.dialog_shown() {
+        if self.dialog_shown() || self.is_view_flipped(view) {
             return;
         }
         let Some(OpenedApp {

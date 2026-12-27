@@ -16,12 +16,12 @@ fn arrange(state: &mut AppState, intent: ArrangeIntent) {
     assert_eq!(state.preview_stale(), None);
 }
 
-fn add(state: &mut AppState, beside: &str, side: Side) {
+pub(super) fn add(state: &mut AppState, beside: &str, side: Side) {
     let beside = beside.to_owned();
     arrange(state, ArrangeIntent::AddView { beside, side });
 }
 
-fn remove(state: &mut AppState, view: &str) {
+pub(super) fn remove(state: &mut AppState, view: &str) {
     let view = view.to_owned();
     arrange(state, ArrangeIntent::AskRemoveView { view });
     let answer = state.dialog().expect("asked").buttons[0].intent.clone();
@@ -31,7 +31,7 @@ fn remove(state: &mut AppState, view: &str) {
 
 /// The layout shown, a split by its direction (`h`, `v`) and its children, each with its share
 /// in thousandths.
-fn shown(state: &AppState) -> String {
+pub(super) fn shown(state: &AppState) -> String {
     fn text(node: &LayoutNode) -> String {
         let split = match node {
             LayoutNode::View(view) => return view.id().to_owned(),
@@ -54,11 +54,11 @@ fn shown(state: &AppState) -> String {
 
 const DIRECTORY: &str = "general h(arbre 200, principal h(personnes 650, proprietes 350) 800)";
 
-fn content(state: &AppState) -> Json {
+pub(super) fn content(state: &AppState) -> Json {
     configured(state)["window"]["content"].clone()
 }
 
-fn menu(state: &AppState, view: &str) -> Vec<String> {
+pub(super) fn menu(state: &AppState, view: &str) -> Vec<String> {
     outline(&state.context_menu(view, None))
 }
 
@@ -69,7 +69,7 @@ fn levels(state: &AppState, view: &str) -> Vec<String> {
     lines
 }
 
-fn set_language(state: &mut AppState, code: &str) {
+pub(super) fn set_language(state: &mut AppState, code: &str) {
     state.dispatch(Intent::SetLanguage(code.into()));
 }
 
@@ -219,10 +219,7 @@ fn view_added() {
     let shown_table = table(&state);
     assert_eq!(shown_table.filter(), "dup");
     assert_eq!(selected_names(&state, "personnes"), ["Dupont"]);
-    assert!(matches!(
-        state.view("vue-1"),
-        Some(ViewRef::Empty(Some("vue-1")))
-    ));
+    assert!(matches!(state.view("vue-1"), Some(ViewRef::Empty)));
     assert!(title(&state).starts_with('*'));
     assert_eq!(read(&dir, "app.json"), file);
     state.dispatch(Intent::ToggleDesign);
@@ -441,14 +438,14 @@ fn split_arranged() {
     );
 }
 
-fn resize(state: &mut AppState, split: &str, shares: &[f32]) {
+pub(super) fn resize(state: &mut AppState, split: &str, shares: &[f32]) {
     state.dispatch(Intent::SplitResized {
         split: split.into(),
         shares: shares.to_vec(),
     });
 }
 
-fn release(state: &mut AppState, split: &str) {
+pub(super) fn release(state: &mut AppState, split: &str) {
     state.dispatch(Intent::SplitReleased {
         split: split.into(),
     });

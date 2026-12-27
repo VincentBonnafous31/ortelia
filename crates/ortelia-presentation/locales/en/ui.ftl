@@ -273,3 +273,59 @@ source-more-errors = { $count ->
     [one] source `{ $source }`: { $count } more error
    *[other] source `{ $source }`: { $count } more errors
 }
+
+## The configuration of a view in its place, in design mode
+
+# The button of the band of a view, by the side it shows.
+view-config-show = Configure the view
+view-config-hide = Show the view
+view-config-kind = Kind
+view-config-table = Table
+view-config-tree = Tree
+view-config-form = Form
+view-config-empty = Empty
+view-config-data = Data
+view-config-file = File
+
+# The source that fills the data of the view.
+view-config-source = Source “{ $source }”
+view-config-new-file = New file
+view-config-existing-file = Existing file
+view-config-no-file = None
+view-config-no-file-chosen = no file chosen
+view-config-selection = Selection
+view-config-apart = On its own
+view-config-unchanged = Current setting
+view-config-shared = Shared with { $views }
+view-config-id = Identifier
+
+# The identifiers proposed for a tree and for a form.
+view-config-tree-prefix = tree
+view-config-form-prefix = form
+view-config-all = Configure all…
+
+# Why a setting is refused.
+view-config-no-root = First choose the root class in the design window
+view-config-no-list = No list can be reached from the root class
+view-config-data-gone = These data no longer exist
+view-config-file-name-empty = Give the file a name
+view-config-file-name-invalid = This file name is not valid
+view-config-file-exists = The file { $file } already exists
+view-config-file-cited = The application already uses the file { $file }
+view-config-file-missing = Choose a file
+view-config-selection-gone = This selection can no longer be shared
+view-config-id-empty = Give the view an identifier
+view-config-id-taken = The identifier { $id } is already taken
+
+# What applying takes away from the view: some of the names below, then the labels of actions.
+view-config-lost = Applying will remove from this view: { $items }
+view-config-lost-toolbar = toolbar
+view-config-lost-menu = context menu
+view-config-lost-presentations = set of presentations
+view-config-lost-problems = table of the problems
+view-config-lost-levels = unfolded levels
+view-config-lost-follow = following of the selection
+view-config-lost-class = class of the form
+view-config-lost-banner = hidden banner
+view-config-lost-actions = Applying will remove these actions, which no longer suit: { $actions }
+view-config-lost-objects = Applying will erase the objects already entered in these data, which are in no file

@@ -15,7 +15,7 @@ use egui_tiles::{
 use ortelia_presentation::{AppState, Direction, Intent, LayoutNode, MainContent, ViewRef};
 
 use crate::actions::{self, ViewActions};
-use crate::{form, table, tree};
+use crate::{form, table, tree, view_config};
 
 /// The margin of a view, on each side, in points: that of the central panel of egui, which has
 /// none around the tiles, so that they reach the edges of the window. The widgets of a view do
@@ -204,6 +204,14 @@ impl Behavior<Pane> for LayoutBehavior<'_> {
         egui::Frame::new().inner_margin(VIEW_MARGIN).show(ui, |ui| {
             let texts = state.texts();
             let mut actions = ViewActions::of(state, view);
+            if let Some(band) = state.view_band(view) {
+                view_config::draw_band(ui, view, &band, &mut self.intents);
+            }
+            if let Some(config) = state.view_config(view) {
+                view_config::draw_config(ui, view, config, texts, &mut self.intents);
+                self.end_view(actions, &container);
+                return;
+            }
             match state.view(view) {
                 // The intents of the table and of the tree, addressed to their view.
                 Some(ViewRef::Table(table)) => {
@@ -220,14 +228,7 @@ impl Behavior<Pane> for LayoutBehavior<'_> {
                 Some(ViewRef::Form(form)) => {
                     self.intents.extend(form::draw_form_view(ui, form, texts));
                 }
-                // An empty view shows only its name, in design mode.
-                Some(ViewRef::Empty(Some(name))) => {
-                    let name = egui::RichText::new(name).weak();
-                    ui.centered_and_justified(|ui| {
-                        ui.add(egui::Label::new(name).selectable(false));
-                    });
-                }
-                Some(ViewRef::Empty(None)) | None => {}
+                Some(ViewRef::Empty) | None => {}
             }
             self.end_view(actions, &container);
         });

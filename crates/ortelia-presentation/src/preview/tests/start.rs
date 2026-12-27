@@ -32,7 +32,7 @@ pub(super) fn begin(folder: &Path) -> AppState {
 }
 
 /// Changes the model edited, as it would be written, in one transaction.
-fn remodel(state: &mut AppState, change: impl FnOnce(&mut Json)) {
+pub(super) fn remodel(state: &mut AppState, change: impl FnOnce(&mut Json)) {
     edit_source(state, DESIGN_MODEL_SOURCE, change);
 }
 
@@ -68,7 +68,7 @@ fn stock_configuration(json: &mut Json) {
         "toolbar": [{ "_type_": "Item", "action": "ajouter" }] } });
 }
 
-fn rows(state: &AppState, view: &str) -> usize {
+pub(super) fn rows(state: &AppState, view: &str) -> usize {
     match state.view(view) {
         Some(ViewRef::Table(table)) => table.row_count(),
         _ => panic!("no table {view}"),

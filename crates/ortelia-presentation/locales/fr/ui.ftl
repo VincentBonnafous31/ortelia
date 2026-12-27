@@ -277,3 +277,59 @@ source-more-errors = { $count ->
     [one] source `{ $source }` : { $count } autre erreur
    *[other] source `{ $source }` : { $count } autres erreurs
 }
+
+## Configuration d'une vue à sa place, en mode design
+
+# The button of the band of a view, by the side it shows.
+view-config-show = Configurer la vue
+view-config-hide = Montrer la vue
+view-config-kind = Genre
+view-config-table = Table
+view-config-tree = Arbre
+view-config-form = Formulaire
+view-config-empty = Vide
+view-config-data = Données
+view-config-file = Fichier
+
+# The source that fills the data of the view.
+view-config-source = Source « { $source } »
+view-config-new-file = Nouveau fichier
+view-config-existing-file = Fichier existant
+view-config-no-file = Aucun
+view-config-no-file-chosen = aucun fichier choisi
+view-config-selection = Sélection
+view-config-apart = À part
+view-config-unchanged = Réglage actuel
+view-config-shared = Partagée avec { $views }
+view-config-id = Identifiant
+
+# The identifiers proposed for a tree and for a form.
+view-config-tree-prefix = arbre
+view-config-form-prefix = formulaire
+view-config-all = Tout configurer…
+
+# Why a setting is refused.
+view-config-no-root = Choisissez d'abord la classe racine dans la fenêtre de design
+view-config-no-list = Aucune liste n'est accessible depuis la classe racine
+view-config-data-gone = Ces données n'existent plus
+view-config-file-name-empty = Donnez un nom au fichier
+view-config-file-name-invalid = Ce nom de fichier n'est pas valide
+view-config-file-exists = Le fichier { $file } existe déjà
+view-config-file-cited = L'application utilise déjà le fichier { $file }
+view-config-file-missing = Choisissez un fichier
+view-config-selection-gone = Cette sélection ne peut plus être partagée
+view-config-id-empty = Donnez un identifiant à la vue
+view-config-id-taken = L'identifiant { $id } est déjà pris
+
+# What applying takes away from the view: some of the names below, then the labels of actions.
+view-config-lost = Appliquer supprimera de cette vue : { $items }
+view-config-lost-toolbar = bandeau d'actions
+view-config-lost-menu = menu contextuel
+view-config-lost-presentations = jeu de présentations
+view-config-lost-problems = table des problèmes
+view-config-lost-levels = niveaux dépliés
+view-config-lost-follow = suivi de la sélection
+view-config-lost-class = classe du formulaire
+view-config-lost-banner = bandeau masqué
+view-config-lost-actions = Appliquer retirera ces actions, qui ne conviennent plus : { $actions }
+view-config-lost-objects = Appliquer effacera les objets déjà saisis dans ces données, qui ne sont dans aucun fichier

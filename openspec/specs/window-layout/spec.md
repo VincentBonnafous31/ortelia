@@ -63,7 +63,7 @@ La structure de la disposition SHALL être celle de `app.json` : l'interface SHA
 - **THEN** l'arbre reste à gauche, la table des personnes garde sa place et sa largeur, et l'interface n'émet aucune intention de déplacement de séparation
 
 ### Requirement: Vue vide
-Une vue dont le widget est `Empty` SHALL occuper sa place dans la disposition sans rien dessiner : ni texte, ni widget. En mode design, elle SHALL montrer son identifiant en son centre, en texte atténué, pour qu'on la reconnaisse.
+Une vue dont le widget est `Empty` SHALL occuper sa place dans la disposition sans rien dessiner : ni texte, ni widget. En mode design, son bandeau SHALL montrer son identifiant, comme celui de toute vue (voir `view-configuration`), pour qu'on la reconnaisse.
 
 #### Scenario: Vue de droite de l'annuaire
 - **WHEN** dans un test sans écran, une copie de l'annuaire dont la vue de droite `proprietes` est une vue vide, et non une vue formulaire, dessine une image
@@ -71,7 +71,7 @@ Une vue dont le widget est `Empty` SHALL occuper sa place dans la disposition sa
 
 #### Scenario: Vue vide en mode design
 - **WHEN** dans un test sans écran, cette copie de l'annuaire est en mode design
-- **THEN** le texte `proprietes` est au centre de la partie droite de la fenêtre, et disparaît à la sortie du mode design
+- **THEN** le texte `proprietes` est dans le bandeau de la partie droite de la fenêtre, rien n'est dessiné dessous, et le bandeau disparaît à la sortie du mode design
 
 ### Requirement: Séparation déplacée traduite en intention
 Quand l'utilisateur déplace une séparation, l'interface SHALL émettre une intention qui désigne le split par son identifiant et donne les nouvelles parts de ses enfants ; elle SHALL NOT en émettre tant qu'aucune séparation n'a été déplacée. Un double-clic sur une séparation SHALL partager également l'espace entre ses deux voisins, et émettre aussi cette intention. À la fin du geste (bouton relâché, ou double-clic), l'interface SHALL émettre une seule intention de fin, qui désigne le split.

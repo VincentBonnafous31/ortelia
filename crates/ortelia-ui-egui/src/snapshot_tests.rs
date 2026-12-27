@@ -828,6 +828,23 @@ fn design_layout_menu() {
     harness.snapshot("design_layout_menu");
 }
 
+/// Scenario "Configuration d'une vue inchangée": in design mode, the directory without source, whose
+/// window has only the table, and a view added on its right, which shows what is proposed.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn design_view_configuration() {
+    let _lock = lock_app_tests();
+    let (_dir, state) = crate::view_config::tests::view_added();
+    // The main window alone.
+    let mut harness = crate::tests::dispatcher_of(snapshot_harness(), state);
+    harness.run();
+    harness.run();
+    harness.snapshot("view_configuration");
+}
+
 /// Scenario "Fenêtre de design capturée" (`ui-snapshots`): the directory in design mode, the
 /// window of design drawn inside the main one, with its title, its menu bar and the tree of the
 /// model editor on `annuaire.model.json`.

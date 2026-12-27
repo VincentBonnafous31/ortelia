@@ -1,0 +1,198 @@
+//! What a view can show (specification `view-configuration`, "Données proposées", "Fichier des
+//! données" and "Contenu remplacé annoncé"): the data proposed are those that the check accepts.
+
+mod common;
+
+use common::{check_with, compile, directory_model, example};
+use ortelia_config::{CheckedApp, CheckedContent, CheckedView, FilledBy, ViewData};
+use ortelia_model::metamodel::Model;
+use serde_json::{Value, json};
+
+fn paths(model: &Model, root: &str, list: bool) -> Vec<String> {
+    ViewData::all(model, model.class_id(root).expect("the root"))
+        .into_iter()
+        .filter(|data| data.is_list == list)
+        .map(|data| format!("{} ({})", data.path, model.class(data.class).name()))
+        .collect()
+}
+
+fn data(model: &Model, app: &CheckedApp, path: &str) -> ViewData {
+    let all = ViewData::all(model, app.root.expect("a root"));
+    (all.into_iter().find(|data| data.path == path)).unwrap_or_else(|| panic!("no data {path}"))
+}
+
+/// An application of the model `model`, of root `root`, with the sources and the content given.
+fn app(root: &str, sources: Value, content: Value) -> Value {
+    json!({
+        "formatVersion": "0.40", "id": "a", "name": "A",
+        "presentations": {}, "icons": {},
+        "model": { "file": "a.model.json", "root": root },
+        "sources": sources,
+        "labels": { "languages": [{ "code": "fr" }] },
+        "window": { "content": content }
+    })
+}
+
+fn view(widget: Value) -> Value {
+    json!({ "_type_": "View", "id": "v", "widget": widget })
+}
+
+fn source(id: &str, target: &str) -> Value {
+    let file = format!("{id}.json");
+    json!({ "_type_": "File", "id": id, "format": "json", "file": file, "target": target })
+}
+
+/// Contains itself by a list and by two single references, one of an abstract class.
+const RECURSIVE: &str = r#"{
+  "formatVersion": "0.9",
+  "packages": [ { "name": "p", "classes": [
+    { "name": "Dossier", "references": [
+      { "name": "enfants", "type": "Dossier", "upperBound": -1 },
+      { "name": "parent", "type": "Dossier" },
+      { "name": "lien", "containment": false, "type": "Point" },
+      { "name": "forme", "type": "Forme" } ] },
+    { "name": "Forme", "abstract": true, "references": [
+      { "name": "points", "type": "Point", "upperBound": -1 } ] },
+    { "name": "Point", "attributes": [ { "name": "x", "type": "String", "identifier": true } ] }
+  ] } ]
+}"#;
+
+/// Scenarios "Données de l'annuaire" and "Classe qui se contient".
+#[test]
+fn data_proposed() {
+    let model = directory_model();
+    assert_eq!(
+        paths(&model, "Racine", true),
+        ["/annuaire/personnes (Personne)"]
+    );
+    assert_eq!(
+        paths(&model, "Racine", false),
+        ["/ (Racine)", "/annuaire (Annuaire)"]
+    );
+    let model = compile(RECURSIVE);
+    assert_eq!(
+        paths(&model, "Dossier", true),
+        [
+            "/enfants (Dossier)",
+            "/parent/enfants (Dossier)",
+            "/parent/forme/points (Point)",
+            "/forme/points (Point)",
+        ]
+    );
+}
+
+/// Every path proposed is accepted by the check, for the models of the examples too.
+#[test]
+fn data_accepted() {
+    let models = [
+        (directory_model(), "Racine"),
+        (compile(RECURSIVE), "Dossier"),
+        (
+            compile(&example("reseau-meteo/reseau.model.json")),
+            "Reseau",
+        ),
+    ];
+    for (model, root) in models {
+        let all = ViewData::all(&model, model.class_id(root).expect("the root"));
+        assert!(all.len() > 1);
+        for data in all {
+            let kind = if data.is_list { "Table" } else { "Tree" };
+            let content = view(json!({ "_type_": kind, "data": data.path }));
+            let checked = check_with(&app(root, json!([]), content), &model).expect("accepted");
+            let (refs, class) = match checked.window.content {
+                Some(CheckedContent::View(CheckedView::Table(table))) => (table.data, table.class),
+                Some(CheckedContent::View(CheckedView::Tree(tree))) => (tree.data, tree.class),
+                other => panic!("{other:?}"),
+            };
+            assert_eq!((refs, class), (data.refs, data.class));
+        }
+    }
+}
+
+/// A model with too many paths to count: the longest are left out, and quickly.
+#[test]
+fn data_without_end() {
+    let mut references: Vec<Value> = (0..30)
+        .map(|i| json!({ "name": format!("r{i}"), "type": "A" }))
+        .collect();
+    references.push(json!({ "name": "items", "type": "A", "upperBound": -1 }));
+    let model = compile(
+        &json!({ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
+            { "name": "A", "references": references } ] } ] })
+        .to_string(),
+    );
+    let (objects, lists) = (paths(&model, "A", false), paths(&model, "A", true));
+    assert_eq!(objects.len() + lists.len(), 500);
+    assert!(lists.iter().any(|path| path == "/items (A)"), "{lists:?}");
+    assert!(objects.iter().any(|path| path == "/r29 (A)"));
+}
+
+/// Scenarios "Données déjà remplies", "Données remplies en partie" and "Données sans source"; a
+/// path through an abstract class cannot be filled.
+#[test]
+fn data_filled() {
+    let model = compile(RECURSIVE);
+    let checked = |sources| {
+        let content = view(json!({ "_type_": "Empty" }));
+        check_with(&app("Dossier", sources, content), &model).expect("valid")
+    };
+    let filled =
+        |app: &CheckedApp, path: &str| match app.filled_by(&model, &data(&model, app, path)) {
+            FilledBy::Source(id) => id.to_owned(),
+            other => format!("{other:?}"),
+        };
+    let none = checked(json!([]));
+    assert_eq!(filled(&none, "/"), "Addable");
+    assert_eq!(filled(&none, "/enfants"), "Addable");
+    assert_eq!(filled(&none, "/forme"), "Addable");
+    assert_eq!(filled(&none, "/forme/points"), "Nothing");
+    let parent = checked(json!([source("s", "/parent")]));
+    assert_eq!(filled(&parent, "/"), "Nothing");
+    assert_eq!(filled(&parent, "/parent"), "s");
+    assert_eq!(filled(&parent, "/parent/enfants"), "s");
+    assert_eq!(filled(&parent, "/enfants"), "Addable");
+    let root = checked(json!([source("tout", "/")]));
+    assert_eq!(filled(&root, "/forme/points"), "tout");
+}
+
+/// Scenario "Action qui ne convient plus": a creation in the former list, a deletion of its class;
+/// not the actions of the window.
+#[test]
+fn actions_lost_with_other_data() {
+    let mut text: Value =
+        serde_json::from_str(&example("annuaire/annuaire.model.json")).expect("JSON");
+    let classes = text["packages"][0]["classes"]
+        .as_array_mut()
+        .expect("classes");
+    classes.push(json!({ "name": "Service" }));
+    let directory = classes.iter_mut().find(|c| c["name"] == "Annuaire");
+    let references = directory.expect("Annuaire")["references"].as_array_mut();
+    let services = json!({ "name": "services", "type": "Service", "upperBound": -1 });
+    references.expect("references").push(services);
+    let model = compile(&text.to_string());
+    let mut app: Value = serde_json::from_str(&example("annuaire/app.json")).expect("JSON");
+    let actions = app["actions"].as_array_mut().expect("actions");
+    actions.push(json!({ "_type_": "SaveAll", "id": "tout" }));
+    let widget = &mut app["window"]["content"]["children"][1]["children"][0]["widget"];
+    let toolbar = widget["toolbar"].as_array_mut().expect("a toolbar");
+    toolbar.push(json!({ "_type_": "Item", "action": "tout" }));
+    let app = check_with(&app, &model).expect("valid");
+    let Some(CheckedContent::Split(general)) = &app.window.content else {
+        panic!("a split");
+    };
+    let CheckedContent::Split(main) = &general.children[1] else {
+        panic!("a split");
+    };
+    let CheckedContent::View(CheckedView::Table(table)) = &main.children[0] else {
+        panic!("a table");
+    };
+    let lost = |path: &str| -> Vec<&str> {
+        let lost = app.actions_lost(&model, table, &data(&model, &app, path));
+        lost.iter().map(|&i| app.actions[i].id.as_str()).collect()
+    };
+    assert_eq!(lost("/annuaire/personnes"), [""; 0]);
+    assert_eq!(
+        lost("/annuaire/services"),
+        ["ajouter-personne", "supprimer-personne"]
+    );
+}

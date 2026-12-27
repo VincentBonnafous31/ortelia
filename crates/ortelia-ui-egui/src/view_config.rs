@@ -1,0 +1,233 @@
+//! The band of a view in design mode, and its configuration, drawn in the place of the view
+//! (specification `view-configuration`, design D397).
+//!
+//! Drawing only: the settings, their choices, what is refused and why come from the
+//! presentation, and each interaction gives one intent.
+
+use egui::{Align, Button, ComboBox, Frame, Layout, Margin, RichText, Role, UiBuilder};
+use ortelia_presentation::{
+    Choices, DataFile, FileSetting, Intent, UiTexts, ViewBand, ViewConfigIntent, ViewConfigRef,
+};
+
+use crate::icon;
+
+/// The widest a list or a field: beyond, a wide view would stretch them for nothing.
+const MAX_WIDTH: f32 = 360.0;
+/// The room of the frame of a field that has the focus, which the scroll area would cut.
+const MARGIN: i8 = 4;
+
+/// Draws the band of the view `view` at the top of `ui`: its name and the button that turns it
+/// over, in a node of role `TitleBar`, where the tests find them.
+pub(crate) fn draw_band(
+    ui: &mut egui::Ui,
+    view: &str,
+    band: &ViewBand<'_>,
+    intents: &mut Vec<Intent>,
+) {
+    egui::Panel::top(("view_band", view))
+        .resizable(false)
+        .frame(Frame::new().inner_margin(Margin {
+            bottom: 4,
+            ..Margin::ZERO
+        }))
+        .show(ui, |ui| {
+            let builder = UiBuilder::new().accessibility_role(Role::TitleBar);
+            ui.scope_builder(builder, |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let image = egui::Image::new(icon::CONFIGURE_URI)
+                        .fit_to_exact_size(egui::vec2(icon::ICON_SIZE, icon::ICON_SIZE));
+                    let button = ui
+                        .add(Button::selectable(band.is_flipped, image))
+                        .on_hover_text(band.button)
+                        .accessible_name(band.button);
+                    if button.clicked() {
+                        intents.push(Intent::view_config(view, ViewConfigIntent::Flip));
+                    }
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        let title = RichText::new(&band.title).strong();
+                        ui.add(egui::Label::new(title).selectable(false).truncate());
+                    });
+                });
+            });
+        });
+}
+
+/// Draws the configuration of the view `view` in what is left of `ui`.
+pub(crate) fn draw_config(
+    ui: &mut egui::Ui,
+    view: &str,
+    config: ViewConfigRef<'_>,
+    texts: &UiTexts,
+    intents: &mut Vec<Intent>,
+) {
+    let mut chosen = Vec::new();
+    egui::Panel::bottom(("view_config_buttons", view))
+        .resizable(false)
+        .frame(Frame::new().inner_margin(Margin {
+            top: 4,
+            ..Margin::ZERO
+        }))
+        .show(ui, |ui| draw_end(ui, config, texts, &mut chosen));
+    let builder = UiBuilder::new().accessibility_role(Role::Form);
+    ui.scope_builder(builder, |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt(("view_config", view))
+            .auto_shrink(false)
+            .show(ui, |ui| {
+                Frame::new()
+                    .inner_margin(Margin::same(MARGIN))
+                    .show(ui, |ui| draw_settings(ui, config, texts, &mut chosen));
+            });
+    });
+    intents.extend((chosen.into_iter()).map(|intent| Intent::view_config(view, intent)));
+}
+
+/// What applying takes away, why it cannot be done, and the buttons.
+fn draw_end(
+    ui: &mut egui::Ui,
+    config: ViewConfigRef<'_>,
+    texts: &UiTexts,
+    chosen: &mut Vec<ViewConfigIntent>,
+) {
+    for lost in &config.settings.lost {
+        ui.label(RichText::new(lost).color(ui.visuals().warn_fg_color));
+    }
+    if let Some(refusal) = config.refusal {
+        ui.label(RichText::new(refusal).color(ui.visuals().error_fg_color));
+    }
+    ui.horizontal_wrapped(|ui| {
+        let apply = Button::new(&texts.button_apply);
+        if ui.add_enabled(config.can_apply, apply).clicked() {
+            chosen.push(ViewConfigIntent::Apply);
+        }
+        if ui.button(&texts.button_cancel).clicked() {
+            chosen.push(ViewConfigIntent::Cancel);
+        }
+        let all = Button::new(&texts.view_config.configure_all);
+        if ui.add_enabled(config.can_configure_all, all).clicked() {
+            chosen.push(ViewConfigIntent::ConfigureAll);
+        }
+    });
+}
+
+fn draw_settings(
+    ui: &mut egui::Ui,
+    config: ViewConfigRef<'_>,
+    texts: &UiTexts,
+    chosen: &mut Vec<ViewConfigIntent>,
+) {
+    let settings = config.settings;
+    let names = &texts.view_config;
+    ui.label(&names.kind);
+    let kind = draw_radios(ui, &settings.kind);
+    chosen.extend(kind.map(ViewConfigIntent::Kind));
+
+    if let Some(data) = &settings.data {
+        let path = draw_list(ui, &names.data, "data", data);
+        chosen.extend(path.map(ViewConfigIntent::Data));
+    }
+    if let Some(text) = &settings.fixed_data {
+        ui.label(&names.data);
+        ui.weak(text);
+    }
+    match &settings.file {
+        None => {}
+        Some(FileSetting::Filled(source)) => {
+            ui.weak(source);
+        }
+        Some(FileSetting::Asked {
+            kind,
+            name,
+            chosen: file,
+        }) => {
+            ui.label(&names.file);
+            let answer = draw_radios(ui, kind);
+            chosen.extend(answer.map(ViewConfigIntent::File));
+            match kind.selected {
+                DataFile::New => {
+                    let typed = draw_field(ui, &names.file, "file", name);
+                    chosen.extend(typed.map(ViewConfigIntent::FileName));
+                }
+                DataFile::Existing => {
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button(&texts.chooser_open).clicked() {
+                            chosen.push(ViewConfigIntent::ChooseFile);
+                        }
+                        ui.weak(file);
+                    });
+                }
+                DataFile::None => {}
+            }
+        }
+    }
+    if let Some(selection) = &settings.selection {
+        let with = draw_list(ui, &names.selection, "selection", selection);
+        chosen.extend(with.map(ViewConfigIntent::Selection));
+    }
+    ui.label(&names.id);
+    let typed = draw_field(ui, &names.id, "id", &settings.id);
+    chosen.extend(typed.map(ViewConfigIntent::Id));
+}
+
+/// The answers side by side; gives the one clicked. The reason of an answer greyed out is in its
+/// tooltip.
+fn draw_radios<T: PartialEq + Clone>(ui: &mut egui::Ui, choices: &Choices<T>) -> Option<T> {
+    let mut clicked = None;
+    ui.horizontal_wrapped(|ui| {
+        for choice in &choices.choices {
+            let selected = choice.value == choices.selected;
+            let radio = egui::RadioButton::new(selected, &choice.label);
+            let mut response = ui.add_enabled(choice.refused.is_none(), radio);
+            if let Some(reason) = &choice.refused {
+                response = response.on_disabled_hover_text(reason);
+            }
+            if response.clicked() {
+                clicked = Some(choice.value.clone());
+            }
+        }
+    });
+    clicked
+}
+
+/// A list under its name; gives the answer clicked.
+fn draw_list<T: PartialEq + Clone>(
+    ui: &mut egui::Ui,
+    name: &str,
+    salt: &str,
+    choices: &Choices<T>,
+) -> Option<T> {
+    ui.label(name);
+    let mut clicked = None;
+    let width = ui.available_width().min(MAX_WIDTH);
+    let list = ComboBox::from_id_salt(salt)
+        .width(width)
+        .truncate()
+        .selected_text(&choices.selected_label)
+        .show_ui(ui, |ui| {
+            for choice in &choices.choices {
+                let selected = choice.value == choices.selected;
+                if ui.selectable_label(selected, &choice.label).clicked() {
+                    clicked = Some(choice.value.clone());
+                }
+            }
+        });
+    // Cut in a narrow view.
+    list.response
+        .on_hover_text(&choices.selected_label)
+        .accessible_name(name);
+    clicked
+}
+
+/// A field of text named `name`; gives the text typed.
+fn draw_field(ui: &mut egui::Ui, name: &str, salt: &str, value: &str) -> Option<String> {
+    let mut text = value.to_owned();
+    let width = ui.available_width().min(MAX_WIDTH);
+    let field = egui::TextEdit::singleline(&mut text)
+        .id_salt(salt)
+        .desired_width(width);
+    let response = ui.add(field).accessible_name(name);
+    response.changed().then_some(text)
+}
+
+#[cfg(test)]
+pub(crate) mod tests;

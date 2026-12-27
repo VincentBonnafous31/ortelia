@@ -1335,6 +1335,30 @@ fn entry_removed() {
     );
 }
 
+/// A link added at the end of a list, by the document edited; a target of another class refused.
+#[test]
+fn entry_added() {
+    let (mut document, n, types, a) = item_using_three_types();
+    let uses = n.reference("Item", "uses");
+    let revision = document.revision();
+    document.edit().add_link(a, uses, types[1]).expect("added");
+    let links = document.store().links(a, uses);
+    assert_eq!(links.last(), Some(&LinkRef::Object(types[1])));
+    assert_eq!(links.len(), 5);
+    assert_eq!(
+        document.changes_since(revision)[0].changes,
+        [Change::LinkAdded {
+            obj: a,
+            reference: uses,
+            target: types[1],
+        }]
+    );
+    let revision = document.revision();
+    assert!(document.edit().add_link(a, uses, a).is_err());
+    assert_eq!(document.store().links(a, uses).len(), 5);
+    assert_eq!(document.revision(), revision);
+}
+
 /// Scenario "Référence non résolue retirée".
 #[test]
 fn unresolved_entry_removed() {
