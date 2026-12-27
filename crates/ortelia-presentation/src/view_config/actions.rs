@@ -9,10 +9,13 @@ use std::collections::HashMap;
 
 use ortelia_config::{CheckedActionKind, CheckedMenuEntry, SetId, Shortcut, ShortcutKey, ViewData};
 use ortelia_model::document::Edit;
-use ortelia_model::metamodel::{BuiltinModel, ClassId, RefId};
-use ortelia_model::store::{ObjectId, Position, Store, StoreError};
+use ortelia_model::metamodel::ClassId;
+use ortelia_model::store::{ObjectId, StoreError};
 
-use super::{Scope, ViewKind, child_with_id, free_name, has_id, reference, set_text};
+use super::{
+    Scope, ViewKind, action_list, child_with_id, create_action, create_item, free_name, has_id,
+    reference, set_text,
+};
 use crate::AppState;
 use crate::actions::shortcut_text;
 use crate::label_sync::create_text;
@@ -525,24 +528,12 @@ impl ActionsPlan {
                 continue;
             }
             let store = edit.store();
-            let action = holder(store, application)
+            let action = action_list(store, application)
                 .and_then(|(holder, items)| child_with_id(store, holder, items, &entry.action));
-            let class = (store.model())
-                .builtin_class(BuiltinModel::App, "Item")
-                .expect("an entry of ortelia:app");
-            let item = edit.create_child(widget, list, Position::End, class)?;
-            let cites = reference(edit.store(), item, "action");
-            edit.set_link(item, cites, action)?;
+            create_item(edit, (widget, list), action)?;
         }
         Ok(())
     }
-}
-
-/// The object that holds the actions of `application`, and its list.
-fn holder(store: &Store, application: ObjectId) -> Option<(ObjectId, RefId)> {
-    let actions = reference(store, application, "actions");
-    let holder = *store.children(application, actions).first()?;
-    Some((holder, reference(store, holder, "items")))
 }
 
 impl NewAction {
@@ -553,21 +544,14 @@ impl NewAction {
         classes: &ClassObjects,
     ) -> Result<(), StoreError> {
         // The object `actions` is mandatory: without it, the configuration has an error.
-        let Some((holder, items)) = holder(edit.store(), application) else {
+        let Some(actions) = action_list(edit.store(), application) else {
             return Ok(());
         };
         let name = match self.kind {
             NewKind::Create { .. } => "Create",
             NewKind::Delete { .. } => "Delete",
         };
-        let class = (edit.store().model())
-            .builtin_class(BuiltinModel::App, name)
-            .expect("an action of ortelia:app");
-        let action = edit.create_child(holder, items, Position::End, class)?;
-        set_text(edit, action, "id", &self.id)?;
-        if let Some(shortcut) = self.shortcut {
-            set_text(edit, action, "shortcut", &shortcut.to_string())?;
-        }
+        let action = create_action(edit, actions, name, &self.id, self.shortcut)?;
         let text = create_text(edit, &format!("action-{}", self.id), &self.texts)?;
         let label = reference(edit.store(), action, "label");
         edit.set_link(action, label, text)?;

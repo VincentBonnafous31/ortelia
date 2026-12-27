@@ -149,6 +149,7 @@ config-content-columns-row-per = presentation of `{ $class }`: { $location }: fi
 config-content-columns-list-twice = presentation of `{ $class }`: { $location }: field `{ $path }`: `columns`: the form shows this list in another field too
 config-unknown-prefill = presentation of `{ $class }`: { $location }: field `{ $path }`: `prefill`: `{ $prefill }` does not exist, expected `{ $expected }`
 config-prefill-target = presentation of `{ $class }`: { $location }: field `{ $path }`: `{ $prefill }` fills the sections of a presentation only
+config-prefill-target-menu-bar = presentation of `{ $class }`: { $location }: field `{ $path }`: `{ $prefill }` fills the menu bar of a window only
 config-content-columns-by = presentation of `{ $class }`: { $location }: field `{ $path }`: `by`: `{ $by }` is not a single non-containment reference
 config-content-columns-value = presentation of `{ $class }`: { $location }: field `{ $path }`: `value`: `{ $value }` is not an attribute
 config-widget-mismatch = presentation of `{ $class }`: { $location }: field `{ $path }`: widget `{ $widget }` cannot show a value of type `{ $attr_type }`

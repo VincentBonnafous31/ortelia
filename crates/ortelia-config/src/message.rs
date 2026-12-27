@@ -9,7 +9,7 @@ use crate::app::{
     MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE,
 };
 use crate::form::{
-    ContentRefusal, FillFault, PREFILL, RowPerFault, ShownColumnFault, TEXT_AREA_ROWS, ToolbarFault,
+    ContentRefusal, FillFault, Prefill, RowPerFault, ShownColumnFault, TEXT_AREA_ROWS, ToolbarFault,
 };
 use crate::image_chooser::ImageLibrary;
 use crate::pattern::PatternError;
@@ -618,21 +618,26 @@ impl ToUserMessage for ConfigError {
                 location,
                 path,
                 prefill,
+                expected,
             } => m("config-unknown-prefill")
                 .text("class", class)
                 .text("location", location)
                 .text("path", path)
                 .text("prefill", prefill)
-                .text("expected", PREFILL),
+                .text("expected", expected.name()),
             ConfigError::PrefillTarget {
                 class,
                 location,
                 path,
-            } => m("config-prefill-target")
-                .text("class", class)
-                .text("location", location)
-                .text("path", path)
-                .text("prefill", PREFILL),
+                prefill,
+            } => m(match prefill {
+                Prefill::Presentation => "config-prefill-target",
+                Prefill::MenuBar => "config-prefill-target-menu-bar",
+            })
+            .text("class", class)
+            .text("location", location)
+            .text("path", path)
+            .text("prefill", prefill.name()),
             ConfigError::ContentColumnsValue {
                 class,
                 location,
@@ -866,6 +871,12 @@ pub fn samples() -> Vec<UserMessage> {
         location: s("form.elements[0]"),
         path: s("personnes"),
         fault,
+    };
+    let prefill_target = |prefill: Prefill| ConfigError::PrefillTarget {
+        class: s("Personne"),
+        location: s("form.elements[0]"),
+        path: s("adresse"),
+        prefill,
     };
     let errors = [
         ConfigError::Version { found: s("0.7") },
@@ -1441,12 +1452,10 @@ pub fn samples() -> Vec<UserMessage> {
             location: location.clone(),
             path: s("adresse"),
             prefill: s("ortelia:autre"),
+            expected: Prefill::Presentation,
         },
-        ConfigError::PrefillTarget {
-            class: class.clone(),
-            location: location.clone(),
-            path: s("adresse"),
-        },
+        prefill_target(Prefill::Presentation),
+        prefill_target(Prefill::MenuBar),
         ConfigError::ContentColumnsValue {
             class: class.clone(),
             location: location.clone(),

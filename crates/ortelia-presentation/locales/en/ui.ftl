@@ -30,6 +30,9 @@ content-move-up = Move up
 content-move-down = Move down
 content-enter = Move in
 content-leave = Move out
+# Above the menu bar, in design mode.
+menu-bar-default = Default bar
+menu-bar-default-tip = Writes in the configuration the menus that Ortelia shows without a declared bar, with their actions and their texts
 # Under a tree of a form, without item selected.
 content-select-node = Select an item to see its settings
 # Under a table of a form whose row selected is shown in a form.

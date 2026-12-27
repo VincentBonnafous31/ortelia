@@ -2100,6 +2100,14 @@
                   "type": "null"
                 }
               ]
+            },
+            "prefill": {
+              "description": "`ortelia:menu-bar`: for the menu bar of a window only, a button writes the default menu\nbar. Without it, no such button.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
             }
           },
           "additionalProperties": false,

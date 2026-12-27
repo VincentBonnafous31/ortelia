@@ -15,7 +15,7 @@ use crate::config_paths_tests::{
     model_edited, text,
 };
 use crate::content_tests::{revision, run};
-use crate::design_config_tests::APPLICATION;
+use crate::design_config_tests::{APPLICATION, show_presentation};
 use crate::form::{FieldValue, FormCell, FormIntent, FormRef};
 use crate::label_editor_tests::{row_with, type_code, type_label};
 use crate::model_editor_tests::{
@@ -409,9 +409,14 @@ fn attribute(state: &AppState, name: &str) -> ortelia_model::metamodel::AttrId {
 #[test]
 fn row_of_a_content() {
     let (_dir, mut state) = editor();
-    select(&mut state, "Fenêtre");
-    add(&mut state, "menu", 0, "Menu");
-    let at = At::Row("menu", "Menu", 0);
+    show_presentation(
+        &mut state,
+        "Présentation : Personne",
+        "Comportement des champs",
+    );
+    add(&mut state, "features", 0, "PropertyDescriptor");
+    add(&mut state, "features", 0, "ValueText");
+    let at = At::Row("features", "ValueText", 0);
     create_text(&mut state, at, LABEL, "menu-essai");
     assert_eq!(text(&state, at, LABEL), "Texte : menu-essai");
     assert!(form(&state, FORM).modified());

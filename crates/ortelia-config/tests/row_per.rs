@@ -1,10 +1,10 @@
-//! Tests of the key `rowPer` of a widget `ContentTable` and of the key `prefill` of a widget
-//! `ContentForm` (specification `app-config`).
+//! Tests of the key `rowPer` of a widget `ContentTable` and of the key `prefill` of the
+//! widgets `ContentForm` and `ContentTree` (specification `app-config`).
 
 use std::sync::Arc;
 
 use ortelia_config::{
-    AppFile, CheckedApp, CheckedContentWidget, CheckedElement, ConfigError, RowPerFault,
+    AppFile, CheckedApp, CheckedContentWidget, CheckedElement, ConfigError, Prefill, RowPerFault,
 };
 use ortelia_model::metamodel::{Model, ModelFile};
 use serde_json::{Value, json};
@@ -33,7 +33,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "c
 
 /// Checks an application whose class `class` has a form of one field, `path`, of widget `widget`.
 fn check(class: &str, path: &str, widget: Value) -> Result<CheckedApp, Vec<ConfigError>> {
-    let app = json!({ "formatVersion": "0.42", "id": "a", "name": "A", "icons": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.43", "id": "a", "name": "A", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "m.model.json", "root": "Racine" },
         "presentations": { "items": [ { "class": class, "form": { "elements": [
@@ -94,28 +94,48 @@ fn row_per_refused() {
     }
 }
 
-/// Scenarios "Valeur inconnue" and "Autre contenu". The sections of a presentation are accepted:
-/// the application of design declares them (scenario "Section d'une présentation").
+/// Scenarios "Valeur inconnue", "Valeur d'un autre widget" and "Autre contenu". The sections of a
+/// presentation and the menu bar are accepted: the application of design declares them (scenarios
+/// "Section d'une présentation" and "Barre de menus").
 #[test]
 fn prefill_refused() {
-    let form = |prefill: &str| json!({ "_type_": "ContentForm", "prefill": prefill });
-    assert_eq!(
-        check("Racine", "page", form("ortelia:autre")).expect_err("refused"),
-        [ConfigError::UnknownPrefill {
-            class: "Racine".into(),
-            location: "form.elements[0]".into(),
-            path: "page".into(),
-            prefill: "ortelia:autre".into(),
-        }]
-    );
-    let errors = check("Racine", "page", form("ortelia:presentation")).expect_err("refused");
-    assert_eq!(
-        errors,
-        [ConfigError::PrefillTarget {
-            class: "Racine".into(),
-            location: "form.elements[0]".into(),
-            path: "page".into(),
-        }]
-    );
-    assert!(errors[0].to_string().contains("`page`"), "{}", errors[0]);
+    let (presentation, menu_bar) = (Prefill::Presentation, Prefill::MenuBar);
+    for (path, widget, expected, other) in [
+        ("page", "ContentForm", presentation, menu_bar),
+        ("themes", "ContentTree", menu_bar, presentation),
+    ] {
+        let refused = |prefill: &str| {
+            let widget = json!({ "_type_": widget, "prefill": prefill });
+            check("Racine", path, widget).expect_err("refused")
+        };
+        for name in ["ortelia:autre", other.name()] {
+            let errors = refused(name);
+            assert_eq!(
+                errors,
+                [ConfigError::UnknownPrefill {
+                    class: "Racine".into(),
+                    location: "form.elements[0]".into(),
+                    path: path.into(),
+                    prefill: name.into(),
+                    expected,
+                }]
+            );
+            let message = errors[0].to_string();
+            assert!(
+                message.contains(name) && message.contains(expected.name()),
+                "{message}"
+            );
+        }
+        let errors = refused(expected.name());
+        assert_eq!(
+            errors,
+            [ConfigError::PrefillTarget {
+                class: "Racine".into(),
+                location: "form.elements[0]".into(),
+                path: path.into(),
+                prefill: expected,
+            }]
+        );
+        assert!(errors[0].to_string().contains(path), "{}", errors[0]);
+    }
 }

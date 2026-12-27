@@ -274,6 +274,9 @@ pub enum Message<'a> {
     /// that holds it.
     ContentEnter,
     ContentLeave,
+    /// The button that writes the default menu bar, and its tooltip.
+    MenuBarDefault,
+    MenuBarDefaultTip,
     /// Under a tree without node selected.
     SelectNode,
     /// Under a table without row selected, whose row selected is shown in its form.
@@ -532,6 +535,8 @@ impl Message<'_> {
             Message::ContentMoveDown => "content-move-down",
             Message::ContentEnter => "content-enter",
             Message::ContentLeave => "content-leave",
+            Message::MenuBarDefault => "menu-bar-default",
+            Message::MenuBarDefaultTip => "menu-bar-default-tip",
             Message::SelectNode => "content-select-node",
             Message::SelectRowForm => "content-select-row-form",
             Message::NoOtherSetting => "content-no-other-setting",
@@ -775,6 +780,8 @@ impl Message<'_> {
             | Message::ContentMoveDown
             | Message::ContentEnter
             | Message::ContentLeave
+            | Message::MenuBarDefault
+            | Message::MenuBarDefaultTip
             | Message::SelectNode
             | Message::SelectRowForm
             | Message::NoOtherSetting

@@ -907,8 +907,9 @@ impl Builder<'_, '_> {
                 label,
                 prefill: *prefill,
             },
-            CheckedContentWidget::Tree { fill } => Display::Tree(TreeHead {
+            CheckedContentWidget::Tree { fill, menu_bar } => Display::Tree(TreeHead {
                 label,
+                menu_bar: *menu_bar,
                 fill: fill.as_ref().map(|fill| TreeFill {
                     label: self.lookup.key(&fill.label),
                     class: fill.class,

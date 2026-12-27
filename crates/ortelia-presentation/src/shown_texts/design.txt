@@ -159,7 +159,7 @@ view problemes
     menu ["Nouveau", "  Nouvelle source", "    Fichier", "    Modèles importés", "  Nouveau canal", "  Nouveau jeu de présentations", "  Nouveau sélecteur", "  Nouveau sélecteur d'images", "  Nouveau créateur"]
     banner Some("Application : Essai")
       label Version du format
-      Text("0.42") []
+      Text("0.43") []
       label Identifiant
       Text("essai") []
       label Nom
@@ -229,7 +229,6 @@ view problemes
       link 
       label Widget
       content ["Widget table", "Widget vide", "Widget formulaire", "Widget arbre"]
-        literals None
   row 1 Types de base
     menu []
     banner Some("Types de base")
@@ -427,7 +426,7 @@ view problemes
     menu ["New", "  New source", "    File", "    Imported models", "  New channel", "  New presentation set", "  New chooser", "  New image chooser", "  New creator"]
     banner Some("Application: Essai")
       label Format version
-      Text("0.42") []
+      Text("0.43") []
       label Identifier
       Text("essai") []
       label Name
@@ -497,7 +496,6 @@ view problemes
       link 
       label Widget
       content ["Table widget", "Empty widget", "Form widget", "Tree widget"]
-        literals None
   row 1 Base types
     menu []
     banner Some("Base types")

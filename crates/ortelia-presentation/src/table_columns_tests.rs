@@ -34,7 +34,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "c
 fn application(elements: Json) -> (TempDir, AppState) {
     let mut fields = vec![json!({ "_type_": "Field", "path": "name" })];
     fields.extend(elements.as_array().expect("elements").iter().cloned());
-    let app = json!({ "formatVersion": "0.42", "id": "t", "name": "T", "icons": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.43", "id": "t", "name": "T", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",

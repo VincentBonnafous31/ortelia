@@ -927,6 +927,31 @@ fn design_actions() {
     harness.snapshot("design_actions");
 }
 
+/// Scenario "Barre éditée inchangée": the default bar written, and its first menu selected.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn design_menu_bar() {
+    let _lock = lock_app_tests();
+    let builder = snapshot_harness().with_size([1120.0, 900.0]);
+    let (_dir, mut harness) = crate::design_tests::in_high_design(builder);
+    let state = &mut harness.state_mut().state;
+    use egui_kittest::kittest::Queryable as _;
+    crate::design_tests::select_in_design(state, "Fenêtre");
+    state.dispatch(Intent::Design(Box::new(Intent::WriteMenuBar)));
+    harness.run();
+    crate::design_tests::design_window(&harness)
+        .get_by_role(egui::accesskit::Role::Form)
+        .get_by_label("Menu : menu-fichier")
+        .click();
+    harness.run();
+    harness.event(egui::Event::PointerGone);
+    harness.run();
+    harness.snapshot("design_menu_bar");
+}
+
 /// Scenario "Table des présentations inchangée" (`ui-snapshots`): the boxes of the classes, and the
 /// form of the row selected.
 #[test]

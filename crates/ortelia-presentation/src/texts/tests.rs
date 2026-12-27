@@ -122,6 +122,8 @@ impl Message<'static> {
             Message::ContentMoveDown,
             Message::ContentEnter,
             Message::ContentLeave,
+            Message::MenuBarDefault,
+            Message::MenuBarDefaultTip,
             Message::SelectNode,
             Message::SelectRowForm,
             Message::NoOtherSetting,

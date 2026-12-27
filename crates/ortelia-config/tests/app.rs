@@ -71,7 +71,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.42", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}}, "actions": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.43", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}}, "actions": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "model": {{ "file": "m.model.json", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -101,7 +101,7 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.42",
+  "formatVersion": "0.43",
   "id": "a",
   "name": "A",
   "icons": {},
@@ -1429,7 +1429,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.42", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.43", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1511,16 +1511,16 @@ fn actions_absent_or_in_a_list() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.42\"", "\"0.41\"")).expect_err("0.41");
+    let error = AppFile::parse(&VALID.replace("\"0.43\"", "\"0.42\"")).expect_err("0.42");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.41".into()
+            found: "0.42".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.41`") && message.contains("`0.42`"),
+        message.contains("`0.42`") && message.contains("`0.43`"),
         "{message}"
     );
 }
@@ -1529,7 +1529,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.42\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.43\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,

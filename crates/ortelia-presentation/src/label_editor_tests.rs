@@ -46,7 +46,7 @@ fn editor() -> (TempDir, AppState) {
 }
 
 /// The directory of a copy in design mode, its `app.json` changed by `edit` before.
-fn both_windows(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
+pub(crate) fn both_windows(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
     directory_with(|dir| edit_json(&dir.join("app.json"), edit))
 }
 

@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.42",
+  "formatVersion": "0.43",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -1031,6 +1031,9 @@
       { "_type_": "ElementLabel", "element": "ContentTree", "texts": [
           { "lang": "fr", "text": "Arbre du contenu" },
           { "lang": "en", "text": "Tree of the content" } ] },
+      { "_type_": "ElementLabel", "element": "ContentTree.prefill", "texts": [
+          { "lang": "fr", "text": "Préremplissage" },
+          { "lang": "en", "text": "Prefill" } ] },
       { "_type_": "ElementLabel", "element": "ContentTree.fill", "texts": [
           { "lang": "fr", "text": "Objets manquants" },
           { "lang": "en", "text": "Missing objects" } ] },
@@ -1466,6 +1469,15 @@
       { "_type_": "TextLabel", "key": "onglet-comportement", "texts": [
           { "lang": "fr", "text": "Comportement des champs" },
           { "lang": "en", "text": "Field behavior" } ] },
+      { "_type_": "TextLabel", "key": "onglet-donnees", "texts": [
+          { "lang": "fr", "text": "Données" },
+          { "lang": "en", "text": "Data" } ] },
+      { "_type_": "TextLabel", "key": "onglet-bandeau", "texts": [
+          { "lang": "fr", "text": "Bandeau" },
+          { "lang": "en", "text": "Toolbar" } ] },
+      { "_type_": "TextLabel", "key": "onglet-menu-contextuel", "texts": [
+          { "lang": "fr", "text": "Menu contextuel" },
+          { "lang": "en", "text": "Context menu" } ] },
       { "_type_": "TextLabel", "key": "action-nouvelle-vue", "texts": [
           { "lang": "fr", "text": "Nouvelle vue" },
           { "lang": "en", "text": "New view" } ] },
@@ -1529,7 +1541,8 @@
       { "id": "groupe", "file": "icons/groupe.svg" },
       { "id": "onglets", "file": "icons/onglets.svg" },
       { "id": "onglet", "file": "icons/onglet.svg" },
-      { "id": "separateur", "file": "icons/separateur.svg" }
+      { "id": "separateur", "file": "icons/separateur.svg" },
+      { "id": "menu", "file": "icons/menu.svg" }
     ]
   },
 
@@ -2172,11 +2185,47 @@
     },
     {
       "class": "Table",
-      "features": [ { "path": "data", "chooser": "donnees-table" } ]
+      "features": [ { "path": "data", "chooser": "donnees-table" } ],
+      "form": {
+        "elements": [
+          { "_type_": "Tabs", "tabs": [
+              { "label": "onglet-donnees", "elements": [
+                  { "_type_": "Field", "path": "document" },
+                  { "_type_": "Field", "path": "data" },
+                  { "_type_": "Field", "path": "send" },
+                  { "_type_": "Field", "path": "receive" },
+                  { "_type_": "Field", "path": "presentations" }
+                ] },
+              { "label": "onglet-bandeau", "elements": [
+                  { "_type_": "Field", "path": "toolbar", "widget": { "_type_": "ContentTree" } }
+                ] },
+              { "label": "onglet-menu-contextuel", "elements": [
+                  { "_type_": "Field", "path": "contextMenu", "widget": { "_type_": "ContentTree" } }
+                ] }
+            ] }
+        ]
+      }
     },
     {
       "class": "Tree",
-      "features": [ { "path": "data", "chooser": "donnees-arbre" } ]
+      "features": [ { "path": "data", "chooser": "donnees-arbre" } ],
+      "form": {
+        "elements": [
+          { "_type_": "Tabs", "tabs": [
+              { "label": "onglet-donnees", "elements": [
+                  { "_type_": "Field", "path": "data" },
+                  { "_type_": "Field", "path": "expandLevels" },
+                  { "_type_": "Field", "path": "followSelection" },
+                  { "_type_": "Field", "path": "send" },
+                  { "_type_": "Field", "path": "receive" },
+                  { "_type_": "Field", "path": "presentations" }
+                ] },
+              { "label": "onglet-menu-contextuel", "elements": [
+                  { "_type_": "Field", "path": "contextMenu", "widget": { "_type_": "ContentTree" } }
+                ] }
+            ] }
+        ]
+      }
     },
     {
       "class": "Presentations",
@@ -2415,11 +2464,22 @@
     {
       "class": "Menu",
       "label": { "text": "libelle-config-menu" },
-      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ],
+      "icon": { "default": "menu" },
+      "tree": { "children": [ { "path": "entries" } ] }
     },
     {
       "class": "Item",
-      "label": { "text": "libelle-config-item" }
+      "label": { "text": "libelle-config-item" },
+      "icon": { "default": "action" }
+    },
+    {
+      "class": "MenuSeparator",
+      "icon": { "default": "separateur" }
+    },
+    {
+      "class": "Languages",
+      "icon": { "default": "langue" }
     },
     {
       "class": "Content",
@@ -2435,7 +2495,7 @@
           { "_type_": "Field", "path": "id" },
           { "_type_": "Field", "path": "weight" },
           { "_type_": "Field", "path": "title" },
-          { "_type_": "Field", "path": "widget" }
+          { "_type_": "Field", "path": "widget", "widget": { "_type_": "ContentForm" } }
         ]
       }
     },
@@ -2522,7 +2582,8 @@
           { "_type_": "Field", "path": "title" },
           { "_type_": "Field", "path": "width" },
           { "_type_": "Field", "path": "height" },
-          { "_type_": "Field", "path": "menu" }
+          { "_type_": "Field", "path": "menu",
+            "widget": { "_type_": "ContentTree", "prefill": "ortelia:menu-bar" } }
         ]
       }
     },

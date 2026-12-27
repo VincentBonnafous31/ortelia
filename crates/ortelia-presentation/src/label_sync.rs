@@ -162,6 +162,16 @@ impl LabelMaker {
     }
 }
 
+/// The codes of the languages of the configuration edited, in their order.
+pub(crate) fn language_codes(store: &Store) -> Vec<String> {
+    let Some(tree) = LabelTree::of(store) else {
+        return Vec::new();
+    };
+    tree.languages(store)
+        .map(|(_, code)| code.to_owned())
+        .collect()
+}
+
 /// The text of the key `stem`, else of the first free one after it, with `texts`: a language and
 /// its text. A text of this key that nothing cites is taken as it is. `None` without
 /// configuration.

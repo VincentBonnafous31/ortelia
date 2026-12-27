@@ -609,8 +609,8 @@ mod tests {
             panic!("four widgets of a content")
         };
         assert_eq!(keys(form), ["_type_", "prefill"]);
-        // Scenario "Widget `ContentTree`": `fill` is optional, its four keys are not.
-        assert_eq!(keys(tree), ["_type_", "fill"]);
+        // Scenario "Widget `ContentTree`": its keys are optional, the four ones of `fill` are not.
+        assert_eq!(keys(tree), ["_type_", "fill", "prefill"]);
         assert_eq!(tree["required"], serde_json::json!(["_type_"]));
         assert_eq!(tree["additionalProperties"], false);
         let fill = &definitions["FillDef"];

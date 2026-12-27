@@ -215,7 +215,7 @@ En quatre changements :
 
 - `table-actions` (terminé) : un seul nœud « Actions » dans l'arbre de la fenêtre de design, avec leur table (icône du genre, identifiant, libellé, raccourci) et, sous elle, les réglages de l'action sélectionnée ; une action retirée emporte les entrées de menu qui la citent.
 - `actions-vue` (terminé) : les actions se cochent dans la configuration d'une vue, à sa place, une ligne par action proposée d'après ses données (`Ajouter : Personne`, `Supprimer`), pour le bandeau et pour le menu. Cocher réutilise l'action si elle existe ; sinon, Appliquer la crée avec son texte et un raccourci encore libre. Rien n'est coché d'avance pour une vue ajoutée.
-- `menus-arbre` : bandeaux, menus contextuels et barre de la fenêtre édités en arbre, avec glisser-déposer, comme les éléments d'un formulaire ; la barre part d'une copie de la barre par défaut, écrite dans `app.json`.
+- `menus-arbre` (terminé) : bandeaux, menus contextuels et barre de la fenêtre édités en arbre, avec glisser-déposer, comme les éléments d'un formulaire ; la barre part d'une copie de la barre par défaut, écrite dans `app.json`.
 - `jalon-annuaire` : le test manuel écrit pas à pas, le test qui refait l'annuaire depuis un dossier vide et le compare à `examples/annuaire`, et ce qui bloque en chemin.
 
 **Fini quand** : le jalon de l'application 3 est atteint.

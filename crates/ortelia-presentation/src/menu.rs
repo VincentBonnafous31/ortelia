@@ -23,6 +23,7 @@ use ortelia_config::{
 
 use crate::actions::Action;
 use crate::labels::LabelLookup;
+use crate::texts::Message;
 use crate::{AppState, Intent, OpenedApp, UiTexts, label_sync, language, sources};
 
 // The keys of the labels of the menus of the default menu bar, texts of Ortelia. `app.json`
@@ -38,9 +39,14 @@ pub(crate) fn menu_bar(
     app: &CheckedApp,
     actions: &mut Vec<CheckedAction>,
 ) -> Vec<CheckedMenuEntry> {
-    if let Some(menu) = &app.window.menu {
-        return menu.clone();
+    match &app.window.menu {
+        Some(menu) => menu.clone(),
+        None => default_bar(actions),
     }
+}
+
+/// The default menu bar; its actions are added at the end of `actions`.
+pub(crate) fn default_bar(actions: &mut Vec<CheckedAction>) -> Vec<CheckedMenuEntry> {
     let save = actions.len();
     // Identifiers that `app.json` cannot hold (they start with `#`), never looked up: their
     // entries give `Intent::Save` and `Intent::RequestClose`.
@@ -82,6 +88,17 @@ pub(crate) fn menu_bar(
             ],
         ),
     ]
+}
+
+/// The text of the menu `label` of the default bar, in any language; [`NodeBuilder::label`] gives
+/// it in the current one, for the same menus.
+pub(crate) fn default_menu_text(label: &str) -> Message<'static> {
+    match label {
+        FILE => Message::MenuFile,
+        VIEW => Message::MenuView,
+        LANGUAGE => Message::MenuLanguage,
+        _ => unreachable!("a menu that the default bar does not have"),
+    }
 }
 
 /// The lists of entries of the widgets of `app`: the toolbar and the context menu of each table,

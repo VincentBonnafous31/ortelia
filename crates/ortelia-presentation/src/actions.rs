@@ -104,25 +104,31 @@ impl Action {
                 .shortcut
                 .map(|shortcut| shortcut_text(shortcut, catalog, language));
             if action.def.label.is_none() {
-                let message = match action.def.kind {
-                    CheckedActionKind::SaveAll => Message::Save,
-                    CheckedActionKind::Quit => Message::Quit,
-                    CheckedActionKind::ToggleDesign => Message::ToggleDesignAction,
-                    CheckedActionKind::SyncLabels => Message::SyncLabelsAction,
-                    CheckedActionKind::Source { op, .. } => match op {
-                        SourceOp::New => Message::NewSourceAction,
-                        SourceOp::Open => Message::OpenSourceAction,
-                        SourceOp::Reload => Message::ReloadSourceAction,
-                        SourceOp::Save => Message::Save,
-                        SourceOp::SaveAs => Message::SaveSourceAsAction,
-                    },
-                    // A creation or a deletion always declares its label.
-                    CheckedActionKind::Create { .. } | CheckedActionKind::Delete { .. } => continue,
-                };
-                action.label = catalog.text(language, &message);
+                // A creation or a deletion always declares its label.
+                if let Some(message) = default_text(action.def.kind) {
+                    action.label = catalog.text(language, &message);
+                }
             }
         }
     }
+}
+
+/// The text that Ortelia gives to an action without label; `None` for a creation or a deletion.
+pub(crate) fn default_text(kind: CheckedActionKind) -> Option<Message<'static>> {
+    Some(match kind {
+        CheckedActionKind::SaveAll => Message::Save,
+        CheckedActionKind::Quit => Message::Quit,
+        CheckedActionKind::ToggleDesign => Message::ToggleDesignAction,
+        CheckedActionKind::SyncLabels => Message::SyncLabelsAction,
+        CheckedActionKind::Source { op, .. } => match op {
+            SourceOp::New => Message::NewSourceAction,
+            SourceOp::Open => Message::OpenSourceAction,
+            SourceOp::Reload => Message::ReloadSourceAction,
+            SourceOp::Save => Message::Save,
+            SourceOp::SaveAs => Message::SaveSourceAsAction,
+        },
+        CheckedActionKind::Create { .. } | CheckedActionKind::Delete { .. } => return None,
+    })
 }
 
 /// The text of a shortcut in `language`: the names of the modifiers and of the named keys of the

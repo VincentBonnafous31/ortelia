@@ -71,11 +71,14 @@ fn design_entries<'a>(harness: &'a Harness<'static, OrteliaApp>) -> Vec<egui_kit
         .collect()
 }
 
-/// The node of the window of design: the window of egui of its title.
+/// The node of the window of design: the window of egui of its title, a star before it or not.
 pub(crate) fn design_window<'a>(
     harness: &'a Harness<'static, OrteliaApp>,
 ) -> egui_kittest::Node<'a> {
-    harness.get_by_role_and_label(Role::Window, "Annuaire — Design")
+    let mut windows = harness.query_all_by_role(Role::Window);
+    let titled = |label: String| label.ends_with("Annuaire — Design");
+    (windows.find(|node| node.accesskit_node().label().is_some_and(titled)))
+        .expect("the window of design")
 }
 
 /// Scenario "Entrée par la bascule" in the interface: the entry « Mode design » of the menu
@@ -1244,4 +1247,35 @@ fn image_changed_by_another_program() {
     assert_eq!(after.len(), 2, "{after:?}");
     assert_eq!(after.iter().filter(|name| before.contains(name)).count(), 1);
     assert_ne!(harness.state().state.icons_generation(), generation);
+}
+
+/// Scenario "Clic sur le bouton" (`menu-editor`): the button of the default bar, with its tooltip,
+/// then disabled over the bar that it wrote.
+#[test]
+fn default_menu_bar_written() {
+    let _lock = lock_app_tests();
+    let (_dir, mut harness) = in_design(Harness::builder().with_size([1200.0, 800.0]));
+    select_in_design(&mut harness.state_mut().state, "Fenêtre");
+    harness.run();
+    let tree_of = |harness: &Harness<'static, OrteliaApp>, entry: &str| {
+        design_window(harness)
+            .get_by_role(Role::Form)
+            .query_by_role_and_label(Role::Tree, "Barre de menus")
+            .is_some_and(|tree| tree.query_by_label(entry).is_some())
+    };
+    let entry = "Entrée : enregistrer";
+    assert!(!tree_of(&harness, entry));
+    let button = design_window(&harness).get_by_label("Barre par défaut");
+    assert!(!button.accesskit_node().is_disabled());
+    button.click();
+    harness.run();
+    harness.run();
+    assert!(tree_of(&harness, entry));
+    let button = design_window(&harness).get_by_label("Barre par défaut");
+    assert!(button.accesskit_node().is_disabled());
+    button.hover();
+    harness.run();
+    let window = harness.root();
+    let tip = window.query_by_label_contains("Écrit dans la configuration");
+    assert!(tip.is_some(), "the tooltip of a disabled button");
 }

@@ -411,11 +411,12 @@ impl Drawer<'_> {
         ui: &mut egui::Ui,
         text: &str,
         intent: Option<ortelia_presentation::Intent>,
-    ) {
+    ) -> egui::Response {
         let response = ui.add_enabled(intent.is_some(), Button::new(text));
         if response.clicked() {
             self.intents.extend(intent);
         }
+        response
     }
 
     /// Draws the header of the column at `index`: a click sorts, if the content has no order.

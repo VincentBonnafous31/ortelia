@@ -25,6 +25,7 @@ use super::table::{AddButton, Reveal, RevealedRow, RowIcons};
 use super::{CellProblems, FormIntent, FormProblemSet, FormRef, FormView, Place, TypingContext};
 use crate::Intent;
 use crate::chooser::Walker;
+use crate::menu_bar_copy;
 use crate::texts::Message;
 use crate::tree::{NodeView, is_below};
 use crate::validation::most_severe;
@@ -33,6 +34,8 @@ use crate::validation::most_severe;
 #[derive(Debug, Clone)]
 pub(super) struct TreeHead {
     pub(super) label: String,
+    /// With the button that writes the default menu bar.
+    pub(super) menu_bar: bool,
     pub(super) fill: Option<TreeFill>,
 }
 
@@ -990,6 +993,14 @@ pub struct TreeButtons<'a> {
     pub nest: [Option<Intent>; 2],
     /// The button that adds the missing objects, if the tree has one: its text and its intent.
     pub fill: Option<(&'a str, Option<Intent>)>,
+    /// The button that writes the default menu bar, above that of the window only.
+    pub menu_bar: Option<MenuBarButton>,
+}
+
+/// The button that writes the default menu bar; disabled without intent.
+#[derive(Debug)]
+pub struct MenuBarButton {
+    pub intent: Option<Intent>,
 }
 
 /// What a tree of a content shows under its nodes.
@@ -1214,7 +1225,15 @@ impl<'a> FormRef<'a> {
         let placed: Vec<&(ClassId, String)> = (classes.iter())
             .filter(|(class, _)| view.place_for(store, &path, *class).is_some())
             .collect();
-        let fill = cell.tree_head()?.fill.as_ref().map(|fill| {
+        let head = cell.tree_head()?;
+        let menu_bar = head.menu_bar.then(|| {
+            // A bar of the working copy counts among its changes.
+            let active = editable && !self.modified() && menu_bar_copy::applies(store);
+            MenuBarButton {
+                intent: active.then_some(Intent::WriteMenuBar),
+            }
+        });
+        let fill = head.fill.as_ref().map(|fill| {
             let lines = view.tree_lines(&path).and_then(|lines| lines.fill.as_ref());
             let lacks = lines.is_some_and(|(_, missing)| !missing.is_empty())
                 && view.place_for(store, &path, fill.class).is_some();
@@ -1238,6 +1257,7 @@ impl<'a> FormRef<'a> {
                 intent(TreeAction::Leave, view.left(store, &path).is_some()),
             ],
             fill,
+            menu_bar,
         })
     }
 

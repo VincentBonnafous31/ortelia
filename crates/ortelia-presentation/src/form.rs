@@ -88,7 +88,8 @@ pub use table::{
     TableDetail,
 };
 pub use tree::{
-    ContentTree, DropMark, DropPlace, TreeAction, TreeArrow, TreeButtons, TreeDetail, TreePointer,
+    ContentTree, DropMark, DropPlace, MenuBarButton, TreeAction, TreeArrow, TreeButtons,
+    TreeDetail, TreePointer,
 };
 pub(crate) use typing::{TypingContext, TypingTexts};
 
