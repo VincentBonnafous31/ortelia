@@ -43,6 +43,7 @@ mod texts;
 pub mod tree;
 mod validation;
 mod view_config;
+mod view_moves;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -105,6 +106,7 @@ pub use view_config::{
     Choice, Choices, DataFile, FileSetting, SharedWith, ViewBand, ViewConfigIntent, ViewConfigRef,
     ViewConfigTexts, ViewKind, ViewSettings,
 };
+pub use view_moves::{Area, ContentPlace, DropTarget};
 
 use broker::Broker;
 use images::{ImageFiles, Images};

@@ -23,7 +23,7 @@ fn tabs(app: &mut Json) -> &mut Vec<Json> {
 }
 
 /// The directory with the stack, in design mode.
-fn designed() -> (TempDir, AppState) {
+pub(super) fn designed() -> (TempDir, AppState) {
     let dir = directory_edited(stacked);
     let state = enter(&dir);
     (dir, state)
@@ -37,7 +37,7 @@ fn opened(change: impl FnOnce(&mut Json)) -> AppState {
     }))
 }
 
-fn show(state: &mut AppState, stack: &str, tab: &str) {
+pub(super) fn show(state: &mut AppState, stack: &str, tab: &str) {
     let (stack, tab) = (stack.into(), tab.into());
     state.dispatch(Intent::ShowTab { stack, tab });
 }
@@ -49,12 +49,12 @@ fn stack(state: &AppState) -> String {
     text[start..=text.find(')').expect("the end")].to_owned()
 }
 
-fn filter(state: &mut AppState, text: &str) {
+pub(super) fn filter(state: &mut AppState, text: &str) {
     let intent = TableIntent::SetFilter(text.into());
     state.dispatch(Intent::table("personnes", intent));
 }
 
-fn filter_text(state: &AppState) -> String {
+pub(super) fn filter_text(state: &AppState) -> String {
     table(state).filter().to_owned()
 }
 

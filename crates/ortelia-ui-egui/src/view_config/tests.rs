@@ -9,6 +9,7 @@ use ortelia_presentation::{
 };
 use serde_json::Value as Json;
 
+use crate::layout::tests::{band_node, band_of};
 use crate::tests::{
     Recorder, WINDOW, directory_copy, dispatcher_of, edited, lock_app_tests, recorder_of, scroll,
     take_intents,
@@ -93,11 +94,8 @@ fn band_drawn() {
     }
     drop(bands);
     let intents = given(&mut harness, |harness| {
-        let mut bands = harness.get_all_by_role(Role::TitleBar);
-        let band = bands.find(|band| band.query_by_label("personnes").is_some());
-        band.expect("the band")
-            .get_by_label("Configurer la vue")
-            .click();
+        let band = band_node(harness, "personnes");
+        band.get_by_label("Configurer la vue").click();
     });
     assert_eq!(intents, one("personnes", ViewConfigIntent::Flip));
 }
@@ -241,12 +239,7 @@ fn layout_menu_over_the_configuration() {
         let (_dir, state) = table_turned_over();
         let mut harness = drawn(state);
         let place = if on_the_band {
-            let mut bands = harness.get_all_by_role(Role::TitleBar);
-            let band = bands.find(|band| band.query_by_label("personnes").is_some());
-            band.expect("the band")
-                .get_by_label("personnes")
-                .rect()
-                .center()
+            band_of(&harness, "personnes")
         } else {
             harness
                 .get_by_role_and_label(Role::ComboBox, "Données")

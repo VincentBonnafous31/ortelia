@@ -10,7 +10,7 @@
 //! the presentation tells the place, its mark and its intent.
 
 use egui::scroll_area::ScrollAreaOutput;
-use egui::{CursorIcon, DragAndDrop, Rect, Role, ScrollArea, Sense, Stroke, StrokeKind};
+use egui::{DragAndDrop, Rect, Role, ScrollArea, Sense, Stroke, StrokeKind};
 use egui_extras::TableBuilder;
 use ortelia_presentation::{
     ContentCell, ContentId, ContentTree, DropMark, FormLayout, Slot, TreeArrow, TreeButtons,
@@ -19,6 +19,7 @@ use ortelia_presentation::{
 
 use super::table::{MIN_ROWS_WITH_DETAIL, draw_invitation, rows_area};
 use super::{Drawer, Filling, group_frame, mark_problems};
+use crate::drag;
 use crate::rows::{self, Arrows, counter_changed};
 use crate::scope;
 use crate::tree::{INDENT, ROW_HEIGHT, draw_node_rows};
@@ -258,22 +259,7 @@ fn drag_over(
     rows: &[(usize, Rect)],
     area: Rect,
 ) -> Option<ortelia_presentation::Intent> {
-    let (pointer, down, released) = ui.input(|i| {
-        let pointer = &i.pointer;
-        let released = pointer.primary_released();
-        // The pointer may leave the window in the frame of the release.
-        let at = if released {
-            pointer.interact_pos()
-        } else {
-            pointer.latest_pos()
-        };
-        (at, pointer.primary_down(), released)
-    });
-    if !down && !released {
-        // The release was lost: a later one must not drop the node.
-        DragAndDrop::clear_payload(ui.ctx());
-        return None;
-    }
+    let (pointer, released) = drag::held_pointer(ui)?;
     let spacing = ui.spacing().item_spacing.y;
     let place = pointer
         .filter(|&pointer| area.contains(pointer))
@@ -291,16 +277,11 @@ fn drag_over(
             Some((*rect, tree.drop_place(held, at)?))
         });
     if released {
-        DragAndDrop::clear_payload(ui.ctx());
         return place.map(|(_, (_, intent))| intent);
     }
-    ui.ctx().set_cursor_icon(if place.is_some() {
-        CursorIcon::Grabbing
-    } else {
-        CursorIcon::NotAllowed
-    });
+    drag::show_cursor(ui, place.is_some());
     // The row held is dimmed: it stays there until the drop.
-    let dim = ui.visuals().panel_fill.gamma_multiply(0.6);
+    let dim = drag::dim_color(ui);
     let row = tree.row_of(held);
     if let Some((_, rect)) = rows.iter().find(|(drawn, _)| Some(*drawn) == row) {
         // Its background goes to the middle of the space between two rows.

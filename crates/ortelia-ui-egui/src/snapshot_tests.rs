@@ -828,6 +828,25 @@ fn design_layout_menu() {
     harness.snapshot("design_layout_menu");
 }
 
+/// Scenario "Marque capturée": in design mode, the form held by its band near the bottom of the
+/// tree: the half of the tree where it would go is tinted.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn design_view_moved() {
+    let _lock = lock_app_tests();
+    let mut state = directory();
+    state.dispatch(ortelia_presentation::Intent::ToggleDesign);
+    // The main window alone.
+    let mut harness = crate::tests::dispatcher_of(snapshot_harness(), state);
+    harness.run();
+    let from = crate::layout::tests::band_of(&harness, "proprietes");
+    crate::tests::hold(&mut harness, from, egui::pos2(64.0, 360.0));
+    harness.snapshot("design_view_moved");
+}
+
 /// Scenario "Configuration d'une vue inchangée": in design mode, the directory without source, whose
 /// window has only the table, and a view added on its right, which shows what is proposed.
 #[test]

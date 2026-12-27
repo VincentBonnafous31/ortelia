@@ -8,7 +8,8 @@ use egui::Role;
 use egui_kittest::kittest::{By, NodeT as _, Queryable};
 use egui_kittest::{Harness, HarnessBuilder, Node};
 use ortelia_presentation::{
-    AppState, ArrangeIntent, Intent, MainContent, Side, TableIntent, ViewRef,
+    AppState, ArrangeIntent, ContentPlace, Intent, MainContent, Side, TableIntent,
+    ViewConfigIntent, ViewRef,
 };
 
 use super::VIEW_MARGIN;
@@ -771,4 +772,117 @@ fn separator_released_by_a_double_click() {
     }
     harness.run();
     assert_eq!(releases(&harness), ["principal"]);
+}
+
+// --- The contents dragged in design mode (specification `layout-editor`) ---
+
+/// The band of the view `view`.
+pub(crate) fn band_node<'h, State>(harness: &'h Harness<'_, State>, view: &str) -> Node<'h> {
+    let mut bands = harness.get_all_by_role(Role::TitleBar);
+    let band = bands.find(|band| band.query_by_label(view).is_some());
+    band.expect("the band")
+}
+
+/// The middle of the name in the band of the view `view`.
+pub(crate) fn band_of<State>(harness: &Harness<'_, State>, view: &str) -> egui::Pos2 {
+    let band = band_node(harness, view);
+    band.get_by_label(view).rect().center()
+}
+
+fn moved(content: &str, to: ContentPlace) -> Vec<Intent> {
+    let content = content.to_owned();
+    vec![Intent::Arrange(ArrangeIntent::MoveContent { content, to })]
+}
+
+fn into(container: &str, index: usize) -> ContentPlace {
+    let container = container.to_owned();
+    ContentPlace::Into { container, index }
+}
+
+/// Scenarios "Geste de l'interface" and "Geste abandonné", then a drop out of the window and a
+/// drag of the band of no effect.
+#[test]
+fn view_dragged_by_its_band() {
+    let _lock = lock_app_tests();
+    let (_dir, state) = designed_copy(|_| {});
+    let mut harness = layout_recorder(state);
+    harness.run();
+    take_intents(&mut harness);
+    let from = band_of(&harness, "proprietes");
+    // The tree takes the 200 first points; beyond the band of the window.
+    let to = egui::pos2(30.0, WINDOW.y / 2.0);
+    drag(&mut harness, from, to);
+    assert_eq!(
+        take_intents(&mut harness),
+        moved("proprietes", into("general", 0))
+    );
+
+    hold(&mut harness, from, to);
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(2);
+    harness.drop_at(to);
+    harness.run();
+    assert!(take_intents(&mut harness).is_empty());
+
+    for nowhere in [egui::pos2(from.x, from.y + 60.0), egui::pos2(-20.0, 200.0)] {
+        drag(&mut harness, from, nowhere);
+        assert!(take_intents(&mut harness).is_empty());
+    }
+}
+
+/// A click on the button of a band still turns the view over, the band being draggable.
+#[test]
+fn button_of_a_draggable_band() {
+    let _lock = lock_app_tests();
+    let (_dir, state) = designed_copy(|_| {});
+    let mut harness = layout_recorder(state);
+    harness.run();
+    take_intents(&mut harness);
+    let band = band_node(&harness, "personnes");
+    let at = band.get_by_label("Configurer la vue").rect().center();
+    drag(&mut harness, at, at);
+    let flip = Intent::view_config("personnes", ViewConfigIntent::Flip);
+    assert_eq!(take_intents(&mut harness), [flip]);
+}
+
+/// Scenarios "Onglets rangés" and "Vue ajoutée entre deux onglets" in the interface; a click on
+/// a title still shows its tab.
+#[test]
+fn tab_dragged_by_its_title() {
+    let _lock = lock_app_tests();
+    let (_dir, state) = designed_copy(stack_views);
+    let mut harness = layout_recorder(state);
+    harness.run();
+    take_intents(&mut harness);
+    let title = |harness: &Harness<'_, Recorder>, name| tab(harness, name).0.rect();
+    let (first, second) = (title(&harness, "personnes"), title(&harness, "proprietes"));
+    let near = |x: f32| egui::pos2(x, second.center().y);
+    drag(&mut harness, first.center(), near(second.right() - 4.0));
+    assert_eq!(
+        take_intents(&mut harness),
+        moved("personnes", into("fiches", 1))
+    );
+    let from = band_of(&harness, "arbre");
+    drag(&mut harness, from, near(second.left() + 4.0));
+    assert_eq!(
+        take_intents(&mut harness),
+        moved("arbre", into("fiches", 1))
+    );
+
+    tab(&harness, "proprietes").0.click();
+    harness.run();
+    let (stack, tab) = ("fiches".into(), "proprietes".into());
+    assert_eq!(take_intents(&mut harness), [Intent::ShowTab { stack, tab }]);
+}
+
+/// Scenario "Titre glissé hors du mode design" (`window-layout`).
+#[test]
+fn title_not_dragged_out_of_the_design_mode() {
+    let _lock = lock_app_tests();
+    let mut harness = layout_recorder(stacked());
+    harness.run();
+    take_intents(&mut harness);
+    let from = tab(&harness, "personnes").0.rect().center();
+    drag(&mut harness, from, egui::pos2(100.0, WINDOW.y / 2.0));
+    assert!(take_intents(&mut harness).is_empty());
 }

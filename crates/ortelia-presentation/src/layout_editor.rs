@@ -1,5 +1,5 @@
 //! The layout of the window arranged where it is seen, in design mode (specification
-//! `layout-editor`, design D374 to D386 and D405 to D408): the entries that a right click in the
+//! `layout-editor`, design D374 to D386, D405 to D408 and D412 to D416): the entries that a right click in the
 //! main window shows, and their gestures.
 //!
 //! A gesture never changes the layout shown: it is one transaction on the configuration edited,
@@ -20,6 +20,7 @@ use crate::layout::{LayoutNode, SplitNode, ViewContent};
 use crate::menu::MenuNode;
 use crate::texts::{Catalog, Message, TextLanguage};
 use crate::view_config::ViewState;
+use crate::view_moves::ContentPlace;
 use crate::{AppState, DialogKind, Intent, OpenedApp, bounded_window_size, configuration};
 
 /// A difference of share below this is a rounding.
@@ -54,7 +55,7 @@ pub enum Side {
 }
 
 impl Side {
-    fn direction(self) -> Direction {
+    pub(crate) fn direction(self) -> Direction {
         match self {
             Side::Right | Side::Left => Direction::Horizontal,
             Side::Above | Side::Below => Direction::Vertical,
@@ -62,7 +63,7 @@ impl Side {
     }
 
     /// `true` if the view added comes before the one it is added to.
-    fn is_before(self) -> bool {
+    pub(crate) fn is_before(self) -> bool {
         matches!(self, Side::Left | Side::Above)
     }
 }
@@ -87,6 +88,8 @@ pub enum ArrangeIntent {
         container: String,
         layout: ChildrenLayout,
     },
+    /// Moves a content, dragged by the user, to another place.
+    MoveContent { content: String, to: ContentPlace },
     /// Exchanges a child of a tab stack with the next one, or with the previous one.
     MoveTab { tab: String, forward: bool },
     /// Reverses the order of the children of a split.
@@ -205,6 +208,8 @@ struct Created {
     container: Option<ObjectId>,
     /// The view added, and its identifier.
     view: Option<(ObjectId, String)>,
+    /// The shares written in the splits whose children changed.
+    shares: Vec<Shares>,
 }
 
 impl EditedWindow {
@@ -334,6 +339,38 @@ impl EditedWindow {
         Ok(view)
     }
 
+    /// Puts in the place of `obj` a new split, on whose side `side` another content is to come, or
+    /// a new tab stack without side. Gives it, with `obj` in it.
+    fn surround(
+        self,
+        edit: &mut Edit<'_>,
+        obj: ObjectId,
+        side: Option<Side>,
+        texts: &ArrangeTexts,
+    ) -> Result<Option<ObjectId>, StoreError> {
+        let (class, prefix) = match side {
+            Some(_) => (self.split, &texts.split_prefix),
+            None => (self.stack, &texts.tabs_prefix),
+        };
+        let id = self.new_id(edit.store(), prefix);
+        let Some(container) = edit.enclose(obj, class, self.children) else {
+            return Ok(None);
+        };
+        edit.set(container, self.id, Value::Str(&id))?;
+        if let Some(side) = side {
+            let direction = self.direction_value(edit.store().model(), side.direction());
+            edit.set(container, self.direction, direction)?;
+            self.take_place(edit, obj, container)?;
+            self.set_weight(edit, obj, Some(50.0))?;
+        } else {
+            // The title stays on its content, which is now a tab.
+            let weight = self.weight_of(edit.store(), obj);
+            self.set_weight(edit, container, weight)?;
+            self.set_weight(edit, obj, None)?;
+        }
+        Ok(Some(container))
+    }
+
     /// Puts a new split in the place of `obj`, which holds it and an empty view.
     fn add_view(
         self,
@@ -343,26 +380,20 @@ impl EditedWindow {
         texts: &ArrangeTexts,
     ) -> Result<Created, StoreError> {
         let view_id = self.new_id(edit.store(), &texts.view_prefix);
-        let split_id = self.new_id(edit.store(), &texts.split_prefix);
-        let direction = self.direction_value(edit.store().model(), side.direction());
-        let Some(split) = edit.enclose(obj, self.split, self.children) else {
+        let Some(split) = self.surround(edit, obj, Some(side), texts)? else {
             return Ok(Created::default());
         };
-        edit.set(split, self.id, Value::Str(&split_id))?;
-        edit.set(split, self.direction, direction)?;
-        self.take_place(edit, obj, split)?;
         let position = if side.is_before() {
             Position::At(0)
         } else {
             Position::End
         };
         let view = self.create_view(edit, (split, self.children, position), &view_id)?;
-        for child in [obj, view] {
-            self.set_weight(edit, child, Some(50.0))?;
-        }
+        self.set_weight(edit, view, Some(50.0))?;
         Ok(Created {
             container: Some(split),
             view: Some((view, view_id)),
+            shares: Vec::new(),
         })
     }
 
@@ -381,15 +412,9 @@ impl EditedWindow {
         } else if let Some((stack, rank)) = self.tab_place(store, obj) {
             (stack, Position::At(rank + 1))
         } else {
-            let stack_id = self.new_id(store, &texts.tabs_prefix);
-            let weight = self.weight_of(store, obj);
-            let Some(stack) = edit.enclose(obj, self.stack, self.children) else {
+            let Some(stack) = self.surround(edit, obj, None, texts)? else {
                 return Ok(Created::default());
             };
-            edit.set(stack, self.id, Value::Str(&stack_id))?;
-            // The title stays on its content, which is now a tab.
-            self.set_weight(edit, stack, weight)?;
-            self.set_weight(edit, obj, None)?;
             container = Some(stack);
             (stack, Position::End)
         };
@@ -397,6 +422,7 @@ impl EditedWindow {
         Ok(Created {
             container,
             view: Some((view, view_id)),
+            shares: Vec::new(),
         })
     }
 
@@ -436,27 +462,183 @@ impl EditedWindow {
         let Some(parent) = holder.filter(|&parent| self.is_container(store, parent)) else {
             return edit.delete(view);
         };
-        // Two at least: the check of the configuration refuses a container of one child.
-        let children = store.children(parent, self.children);
-        let others: Vec<ObjectId> = children.iter().copied().filter(|&c| c != view).collect();
-        if let [other] = others[..] {
-            self.take_place(edit, parent, other)?;
-            edit.replace_by_child(other);
-            return Ok(());
-        }
-        // Without weight, a child has the mean of the others, which would change.
+        self.keep_weights(edit, parent, view)?;
+        edit.delete(view)?;
+        self.dissolve(edit, parent)?;
+        Ok(())
+    }
+
+    /// Before `leaving` leaves `parent`: the others keep their proportions. Without weight, a
+    /// child has the mean of the others, which would change.
+    fn keep_weights(
+        self,
+        edit: &mut Edit<'_>,
+        parent: ObjectId,
+        leaving: ObjectId,
+    ) -> Result<(), StoreError> {
+        let store = edit.store();
+        let children = store.children(parent, self.children).to_vec();
         let weights: Vec<f64> = (children.iter())
             .filter_map(|&child| self.weight_of(store, child))
             .collect();
-        if !weights.is_empty() {
-            let mean = ortelia_config::default_weight(&weights);
-            for other in others {
-                if self.weight_of(edit.store(), other).is_none() {
-                    self.set_weight(edit, other, Some(mean))?;
-                }
+        if weights.is_empty() {
+            return Ok(());
+        }
+        let mean = ortelia_config::default_weight(&weights);
+        for other in children.into_iter().filter(|&child| child != leaving) {
+            if self.weight_of(edit.store(), other).is_none() {
+                self.set_weight(edit, other, Some(mean))?;
             }
         }
-        edit.delete(view)
+        Ok(())
+    }
+
+    /// Gives its place to the child of `container`, a split or a tab stack, if only one is left:
+    /// the check of the configuration refuses a container of one child. Gives this child.
+    fn dissolve(
+        self,
+        edit: &mut Edit<'_>,
+        container: ObjectId,
+    ) -> Result<Option<ObjectId>, StoreError> {
+        let [only] = *edit.store().children(container, self.children) else {
+            return Ok(None);
+        };
+        self.take_place(edit, container, only)?;
+        edit.replace_by_child(only);
+        Ok(Some(only))
+    }
+
+    /// Moves `obj` to the place `to`; the container that it leaves disappears if it holds only
+    /// one child. The object stays the same, with its title.
+    fn move_content(
+        self,
+        edit: &mut Edit<'_>,
+        obj: ObjectId,
+        to: &ContentPlace,
+        texts: &ArrangeTexts,
+    ) -> Result<Created, StoreError> {
+        let store = edit.store();
+        let from = store.container(obj).map(|(parent, _)| parent);
+        let (ContentPlace::Into { container: id, .. } | ContentPlace::Around { content: id, .. }) =
+            to;
+        let (Some(from), Some(target)) = (
+            from.filter(|&parent| self.is_container(store, parent)),
+            self.find(store, id),
+        ) else {
+            return Ok(Created::default());
+        };
+        let mut created = Created::default();
+        let (container, index) = match *to {
+            ContentPlace::Into { index, .. } => {
+                if target != from {
+                    // In a split, it gets the mean share.
+                    self.set_weight(edit, obj, None)?;
+                }
+                (target, index)
+            }
+            ContentPlace::Around { side, .. } => {
+                self.set_weight(edit, obj, side.map(|_| 50.0))?;
+                created.container = self.surround(edit, target, side, texts)?;
+                let Some(container) = created.container else {
+                    return Ok(created);
+                };
+                let is_before = side.is_some_and(Side::is_before);
+                (container, usize::from(!is_before))
+            }
+        };
+        edit.move_to(obj, container, self.children, index);
+        if let Some(only) = self.dissolve(edit, from)? {
+            self.merge(edit, only)?;
+        }
+        Ok(created)
+    }
+
+    /// Puts the children of `inner`, which has just taken the place of its container, in the
+    /// container that now holds it, if both are tab stacks, or splits of the same direction.
+    fn merge(self, edit: &mut Edit<'_>, inner: ObjectId) -> Result<(), StoreError> {
+        let store = edit.store();
+        let Some((outer, _)) = store.container(inner) else {
+            return Ok(());
+        };
+        let class = store.class_of(inner);
+        let is_split = class == self.split;
+        if !self.is_container(store, inner)
+            || store.class_of(outer) != class
+            || (is_split && store.get(inner, self.direction) != store.get(outer, self.direction))
+        {
+            return Ok(());
+        }
+        let siblings = store.children(outer, self.children);
+        let Some(rank) = siblings.iter().position(|&child| child == inner) else {
+            return Ok(());
+        };
+        let children = store.children(inner, self.children).to_vec();
+        // Each has its part of the weight of `inner`, which the user sees as a share.
+        let whole = self.weights_of(store, outer)[rank];
+        let shares = self.shares_of(store, inner);
+        for (i, (child, share)) in children.into_iter().zip(shares).enumerate() {
+            edit.move_to(child, outer, self.children, rank + i);
+            self.set_weight(edit, child, is_split.then_some(whole * share / 100.0))?;
+        }
+        edit.delete(inner)
+    }
+
+    /// The weight of each child of `container`: without its own, the mean of the others.
+    fn weights_of(self, store: &Store, container: ObjectId) -> Vec<f64> {
+        let children = store.children(container, self.children).iter();
+        let weights: Vec<_> = children
+            .map(|&child| self.weight_of(store, child))
+            .collect();
+        let declared: Vec<f64> = weights.iter().copied().flatten().collect();
+        let mean = ortelia_config::default_weight(&declared);
+        weights.into_iter().map(|w| w.unwrap_or(mean)).collect()
+    }
+
+    /// The share of each child of `container`, of sum 100.
+    fn shares_of(self, store: &Store, container: ObjectId) -> Vec<f64> {
+        let weights = self.weights_of(store, container);
+        let total: f64 = weights.iter().sum();
+        weights.into_iter().map(|w| w * 100.0 / total).collect()
+    }
+
+    /// Rounds the weights of the split `id` to whole percentages, and gives them; `None` if it
+    /// is no longer there, or has more than a hundred children.
+    fn round_shares(self, edit: &mut Edit<'_>, id: &str) -> Result<Option<Shares>, StoreError> {
+        let store = edit.store();
+        let Some(split) = self.find_split(store, id) else {
+            return Ok(None);
+        };
+        let shares = self.shares_of(store, split).into_iter();
+        let ids = store.children(split, self.children).iter();
+        let shares = Shares {
+            split: id.to_owned(),
+            children: (ids.map(|&child| self.id_of(store, child).to_owned()))
+                .zip(shares.map(|share| share as f32))
+                .collect(),
+        };
+        let Some(shares) = shares.in_percentages() else {
+            return Ok(None);
+        };
+        self.write_shares(edit, &shares)?;
+        Ok(Some(shares))
+    }
+
+    /// Writes `shares` as the weights of the split; `false`, and nothing changes, if it has other
+    /// children.
+    fn write_shares(self, edit: &mut Edit<'_>, shares: &Shares) -> Result<bool, StoreError> {
+        let store = edit.store();
+        let Some(split) = self.find_split(store, &shares.split) else {
+            return Ok(false);
+        };
+        let children = store.children(split, self.children).to_vec();
+        let ids = shares.children.iter().map(|(id, _)| id.as_str());
+        if !(children.iter().map(|&c| self.id_of(store, c))).eq(ids) {
+            return Ok(false);
+        }
+        for (&child, &(_, share)) in children.iter().zip(&shares.children) {
+            self.set_weight(edit, child, Some(share.into()))?;
+        }
+        Ok(true)
     }
 
     /// Applies `intent`, one that changes the document, in the transaction `edit`. Gives what it
@@ -485,8 +667,8 @@ impl EditedWindow {
                     let place = (self.window, self.content, Position::End);
                     let view = self.create_view(edit, place, &id)?;
                     return Ok(Created {
-                        container: None,
                         view: Some((view, id)),
+                        ..Created::default()
                     });
                 }
             }
@@ -514,6 +696,11 @@ impl EditedWindow {
                     edit.set(split, self.direction, value)?;
                 }
                 return Ok(created);
+            }
+            ArrangeIntent::MoveContent { content, to } => {
+                if let Some(obj) = self.find(edit.store(), content) {
+                    return self.move_content(edit, obj, to, texts);
+                }
             }
             ArrangeIntent::MoveTab { tab, forward } => {
                 let store = edit.store();
@@ -609,6 +796,18 @@ impl Shares {
             split: split.id().to_owned(),
             children: ids.zip(split.parts().iter().copied()).collect(),
         }
+    }
+
+    /// The same shares as whole percentages; `None` for more than a hundred.
+    fn in_percentages(mut self) -> Option<Shares> {
+        let total: f32 = self.children.iter().map(|(_, share)| share).sum();
+        let parts: Vec<f32> = (self.children.iter())
+            .map(|(_, share)| share / total)
+            .collect();
+        for (child, weight) in self.children.iter_mut().zip(percentages(&parts)?) {
+            child.1 = weight as f32;
+        }
+        Some(self)
     }
 }
 
@@ -838,11 +1037,19 @@ impl AppState {
     /// Changes the configuration edited, then makes the main window follow it.
     fn change_window(&mut self, intent: &ArrangeIntent) {
         let shares = self.shares_after(intent);
+        let touched = self.splits_touched(intent);
         let size = self.size_to_keep();
         let texts = self.texts.arrange.clone();
         let created = self.with_design(|design| {
             let change = |window: EditedWindow, edit: &mut Edit<'_>| {
-                window.apply(edit, intent, &texts, size)
+                for shares in &touched {
+                    window.write_shares(edit, shares)?;
+                }
+                let mut created = window.apply(edit, intent, &texts, size)?;
+                for shares in &touched {
+                    (created.shares).extend(window.round_shares(edit, &shares.split)?);
+                }
+                Ok(created)
             };
             let created = design.edit_window(change)?;
             if let Some(container) = created.container {
@@ -850,7 +1057,8 @@ impl AppState {
             }
             Some(created)
         });
-        let added = created.flatten().and_then(|created| created.view);
+        let created = created.flatten().unwrap_or_default();
+        let added = created.view;
         // A view added shows at once its configuration.
         if let (Some((view, _)), Some(session)) = (&added, &mut self.design) {
             session.views.insert(*view, ViewState::flipped());
@@ -860,9 +1068,52 @@ impl AppState {
         if let (Some((_, view)), Some(app)) = (&added, &mut self.app) {
             app.layout.reveal(view);
         }
-        if let Some(shares) = shares {
-            self.show_shares(&shares);
+        if let (ArrangeIntent::MoveContent { content, .. }, Some(app)) = (intent, &mut self.app) {
+            app.layout.reveal(content);
         }
+        for shares in shares.iter().chain(&created.shares) {
+            self.show_shares(shares);
+        }
+    }
+
+    /// The splits whose children change when a content is moved, with their shares as shown: the
+    /// user may have set others than those declared.
+    fn splits_touched(&self, intent: &ArrangeIntent) -> Vec<Shares> {
+        let ArrangeIntent::MoveContent { content, to } = intent else {
+            return Vec::new();
+        };
+        let root = (self.app.as_ref()).and_then(|app| app.layout.root.as_ref());
+        let Some((root, (from, _))) = root.and_then(|root| Some((root, root.holder(content)?)))
+        else {
+            return Vec::new();
+        };
+        let holder = |id: &str| root.holder(id).map(|(holder, _)| holder);
+        let target = match to {
+            ContentPlace::Into { container, .. } => root.find(container),
+            ContentPlace::Around { content, .. } => holder(content),
+        };
+        let above = holder(from.id());
+        let mut touched: Vec<&SplitNode> = Vec::new();
+        let mut add = |node: Option<&'_ LayoutNode>| {
+            if let Some(split) = node.and_then(|node| root.split(node.id()))
+                && touched.iter().all(|found| found.id() != split.id())
+            {
+                touched.push(split);
+            }
+        };
+        add(Some(from));
+        add(above);
+        add(target);
+        // The split left alone in `from` is merged in that above, of the same direction.
+        if let ([a, b], Some(LayoutNode::Split(above))) = (from.children(), above) {
+            let left = if a.id() == content { b } else { a };
+            if let LayoutNode::Split(split) = left
+                && split.direction() == above.direction()
+            {
+                add(Some(left));
+            }
+        }
+        touched.into_iter().map(Shares::of).collect()
     }
 
     /// The shares that a split must show after `intent`, when those of the configuration may
@@ -881,12 +1132,11 @@ impl AppState {
                 Some(shares)
             }
             ArrangeIntent::RemoveView { view } => {
-                let path = path_to(root, view)?;
-                let LayoutNode::Split(split) = path.get(1)? else {
+                let (LayoutNode::Split(split), rank) = root.holder(view)? else {
                     return None;
                 };
                 let mut shares = Shares::of(split);
-                shares.children.retain(|(id, _)| id != view);
+                shares.children.remove(rank);
                 Some(shares)
             }
             _ => None,
@@ -919,28 +1169,10 @@ impl AppState {
         let Some(split) = root.and_then(|root| root.split(id)) else {
             return;
         };
-        let Some(weights) = percentages(split.parts()) else {
+        let Some(shares) = Shares::of(split).in_percentages() else {
             return;
         };
-        let mut shares = Shares::of(split);
-        for (child, weight) in shares.children.iter_mut().zip(weights) {
-            child.1 = weight as f32;
-        }
-        let write = |window: EditedWindow, edit: &mut Edit<'_>| {
-            let store = edit.store();
-            let Some(split) = window.find_split(store, id) else {
-                return Ok(false);
-            };
-            let children = store.children(split, window.children).to_vec();
-            let ids = shares.children.iter().map(|(id, _)| id.as_str());
-            if !(children.iter().map(|&c| window.id_of(store, c))).eq(ids) {
-                return Ok(false);
-            }
-            for (&child, &(_, share)) in children.iter().zip(&shares.children) {
-                window.set_weight(edit, child, Some(share.into()))?;
-            }
-            Ok(true)
-        };
+        let write = |window: EditedWindow, edit: &mut Edit<'_>| window.write_shares(edit, &shares);
         let written = self.with_design(|design| design.edit_window(write));
         if written.flatten() == Some(true) {
             self.refresh_preview();
