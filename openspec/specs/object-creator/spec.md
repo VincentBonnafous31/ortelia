@@ -74,8 +74,8 @@ Après la création, le champ qui a ouvert la boîte SHALL désigner l'objet cr�
 - **THEN** le champ de l'identifiant montre toujours `ajout`
 
 #### Scenario: Ligne d'un contenu
-- **WHEN** dans le formulaire de la fenêtre de l'annuaire, on ajoute un menu à la barre de menus, sans appliquer, puis que l'on crée un texte depuis le champ `Libellé` de sa ligne
-- **THEN** la ligne du menu est toujours là, et son champ `Libellé` montre le texte créé
+- **WHEN** dans l'onglet « Comportement des champs » de la présentation de `Personne`, on ajoute un descripteur et, dans son détail, le texte d'une valeur, sans appliquer, puis que l'on crée un texte depuis le champ `Libellé` de cette ligne
+- **THEN** la ligne est toujours là, et son champ `Libellé` montre le texte créé
 
 #### Scenario: Attribut texte
 - **WHEN** l'on crée le texte `contrainte-essai` depuis le champ `Message` d'une contrainte

@@ -1349,3 +1349,15 @@ Format : `app.json` 0.29.
 - **D429.** Une création cherche un raccourci libre dans toute l'application, une suppression dans la vue seulement : chaque table a la sienne, avec Suppr. Deux actions existantes de même raccourci sont refusées, avec la raison.
 - **D430.** Tout s'écrit dans la transaction des réglages (D395). Une entrée cochée va à la fin ; une entrée décochée laisse son action, qu'une autre vue peut reprendre.
 - **D431.** Une grille sous l'identifiant, car sa hauteur dépend du modèle ; dans une vue étroite, les noms sont coupés, pas les cases.
+
+## 61. Menus édités en arbre
+
+*2026-12-27, changement `menus-arbre` (incrément 23, troisième de quatre).*
+
+**Pourquoi.** Les menus se réglaient en lignes, où un sous-menu se lit mal et où une entrée ne quitte pas sa liste ; et changer la barre par défaut demandait de la reconstruire entière.
+
+- **D432.** Le widget d'une vue se montre par un `ContentForm` : dans une ligne, un `ContentTree` se montre en lignes. Une table a trois onglets (« Données », « Bandeau », « Menu contextuel »), un arbre deux, pour que chaque menu ait la hauteur du formulaire. *Écarté* : les menus sous des nœuds de l'arbre de design ; ils ne sont qu'une partie de leur vue.
+- **D433.** Le bouton « Barre par défaut » est déclaré par l'application de design, par la clé `prefill` d'un `ContentTree`, de valeur réservée `ortelia:menu-bar`, comme les sections d'une présentation (D371). *Écarté* : un genre d'action de plus, que toute application pourrait citer sans qu'il y fasse rien.
+- **D434.** La barre cite des actions et des textes, hors du contenu de la fenêtre : un brouillon ne peut pas les créer. Le bouton écrit donc le document tout de suite, en une transaction, comme la synchronisation des libellés (D297), et attend que le formulaire n'ait pas de modification, que l'écriture ferait abandonner. *Écarté* : créer actions et textes, et laisser les menus au brouillon ; Annuler laisserait des actions sans usage.
+- **D435.** La copie est faite d'après la description de la barre par défaut elle-même (`menu::default_bar`), pour qu'elles ne divergent pas. Une action déjà déclarée est citée ; sans raccourci, elle reçoit celui de la barre par défaut, qui sinon se perdrait, et un autre raccourci est un choix de l'utilisateur, gardé. Une action créée n'a pas de libellé : celui d'Ortelia vaut dans chaque langue. Un menu n'a pas ce repli : son texte est créé, dans chaque langue de l'application.
+- **D436.** « Ajouter » propose les quatre genres d'entrée partout. La vérification signale déjà, sur le nœud fautif, une entrée au premier niveau de la barre ou une action de vue dans la barre.

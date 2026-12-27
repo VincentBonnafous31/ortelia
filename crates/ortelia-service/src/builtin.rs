@@ -93,6 +93,7 @@ const DESIGN_FILES: &[(&str, &[u8])] = &[
     file!("icons/onglets.svg"),
     file!("icons/onglet.svg"),
     file!("icons/separateur.svg"),
+    file!("icons/menu.svg"),
 ];
 
 /// The files of the application of design: their name in `ortelia:design/` and their bytes.

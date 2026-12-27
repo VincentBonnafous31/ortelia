@@ -13,8 +13,8 @@ use egui::scroll_area::ScrollAreaOutput;
 use egui::{DragAndDrop, Rect, Role, ScrollArea, Sense, Stroke, StrokeKind};
 use egui_extras::TableBuilder;
 use ortelia_presentation::{
-    ContentCell, ContentId, ContentTree, DropMark, FormLayout, Slot, TreeArrow, TreeButtons,
-    TreeDetail, TreePointer,
+    ContentCell, ContentId, ContentTree, DropMark, FormLayout, MenuBarButton, Slot, TreeArrow,
+    TreeButtons, TreeDetail, TreePointer,
 };
 
 use super::table::{MIN_ROWS_WITH_DETAIL, draw_invitation, rows_area};
@@ -146,6 +146,12 @@ impl Drawer<'_> {
         self.draw_table_button(ui, &texts.content_leave, leave);
         if let Some((text, intent)) = buttons.fill {
             self.draw_table_button(ui, text, intent);
+        }
+        if let Some(MenuBarButton { intent }) = buttons.menu_bar {
+            let tip = &texts.menu_bar_default_tip;
+            self.draw_table_button(ui, &texts.menu_bar_default, intent)
+                .on_hover_text(tip)
+                .on_disabled_hover_text(tip);
         }
     }
 

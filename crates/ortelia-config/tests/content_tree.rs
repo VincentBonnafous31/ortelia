@@ -27,7 +27,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "c
 
 /// An application whose form view reads the presentations `presentations`.
 fn app(presentations: Value) -> Value {
-    json!({ "formatVersion": "0.42", "id": "a", "name": "A", "icons": {}, "actions": {},
+    json!({ "formatVersion": "0.43", "id": "a", "name": "A", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "TextLabel", "key": "manquants",
               "texts": [ { "lang": "fr", "text": "Manquants" } ] } ] },
@@ -73,7 +73,7 @@ fn tree_of_a_list() {
     let elements = &form.form.as_ref().expect("form").elements;
     assert!(
         matches!(&elements[..], [CheckedElement::Content(content)]
-            if content.widget == CheckedContentWidget::Tree { fill: None }),
+            if content.widget == (CheckedContentWidget::Tree { fill: None, menu_bar: false })),
         "{elements:?}"
     );
 }
@@ -140,7 +140,10 @@ fn missing_objects() {
     let [CheckedElement::Content(content)] = &elements[..] else {
         panic!("{elements:?}")
     };
-    let CheckedContentWidget::Tree { fill: Some(fill) } = &content.widget else {
+    let CheckedContentWidget::Tree {
+        fill: Some(fill), ..
+    } = &content.widget
+    else {
         panic!("{content:?}")
     };
     assert_eq!(fill.label, "manquants");

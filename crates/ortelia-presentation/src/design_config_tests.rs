@@ -9,7 +9,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::model_editor_tests::{FORM, link_value, list_entries, menu, problems, select, unfold};
-use crate::test_support::{cells_of, entry_intent, form, show_tab};
+use crate::test_support::{cell_labelled, cells_of, entry_intent, form, show_tab};
 use crate::tree::tests::{labels, row, tree};
 
 pub(crate) const APPLICATION: &str = "Application : Annuaire des personnes";
@@ -286,24 +286,19 @@ fn widget_of_a_view() {
     unfold(&mut state, "Split : general");
     unfold(&mut state, "Split : principal");
     select(&mut state, "Vue : personnes");
-    let form = form(&state, FORM);
-    let model = state.app.as_ref().expect("app").context.document().model();
-    let cells = &form.form().expect("a form").cells;
-    let content = (cells.iter())
-        .find_map(|cell| match cell {
-            FormCell::Content(content) => Some(content),
-            _ => None,
-        })
-        .expect("the widget");
-    let lines = form.content_lines(content);
-    let rows: Vec<(usize, &str)> = (lines.iter())
-        .filter_map(|line| match line {
-            ContentLine::Row(row) => Some((row.depth, model.class(row.class).name())),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(rows[0], (0, "Table"));
-    assert_eq!(rows[1], (1, "Item"), "{rows:?}");
+    let (form, cell) = cell_labelled(&state, FORM, "Données");
+    let FormCell::Widget(data) = cell else {
+        panic!("{cell:?}")
+    };
+    assert_eq!(
+        form.value(data),
+        FieldValue::Text("/annuaire/personnes".into())
+    );
+    let store = crate::chooser::tests::store(&state);
+    let widget = crate::config_paths_tests::content(&state, "widget");
+    let shown = crate::config_paths_tests::holder(&state, "widget").content_form(&widget);
+    let class = shown.class.expect("the widget");
+    assert_eq!(store.model().class(class).name(), "Table");
 }
 
 /// Scenarios "Création dans l'application", "Section créée" and "Section déjà déclarée".
@@ -360,7 +355,7 @@ fn tab_stack_created() {
 }
 
 /// Each concrete class of a containment shown in the tree has its action `Create`, except the
-/// elements of a form, which are created in its tab.
+/// elements of a form and the entries of a menu, which are created above their tree.
 #[test]
 fn every_node_can_be_created() {
     let (_dir, state) = editor();
@@ -372,7 +367,7 @@ fn every_node_can_be_created() {
     for presentation in &file.presentations.items {
         let owner = model.class_id(&presentation.class).expect("class");
         if !model.full_name(owner).starts_with("ortelia.app.")
-            || ["Group", "Tabs", "Tab"].contains(&presentation.class.as_str())
+            || ["Group", "Tabs", "Tab", "Menu"].contains(&presentation.class.as_str())
         {
             continue;
         }

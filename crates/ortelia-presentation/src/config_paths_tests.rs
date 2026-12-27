@@ -350,7 +350,7 @@ fn empty_link(state: &mut AppState, at: At<'_>, label: &str) {
     run(state, intent);
 }
 
-fn select_view(state: &mut AppState, view: &str) {
+pub(crate) fn select_view(state: &mut AppState, view: &str) {
     unfold(state, "Split : general");
     if view != "arbre" {
         unfold(state, "Split : principal");
@@ -364,7 +364,7 @@ fn data_of_a_table() {
     let (_dir, mut state) = directory();
     let editor = design(&mut state);
     select_view(editor, "personnes");
-    let at = At::Row("widget", "Table", 0);
+    let at = At::Shown;
     open(editor, at, "Données");
     assert_eq!(rows(editor), ["Racine", "  annuaire", "    personnes"]);
     assert_eq!(
@@ -387,7 +387,7 @@ fn data_of_a_tree() {
     let (_dir, mut state) = directory();
     let editor = design(&mut state);
     select_view(editor, "arbre");
-    let at = At::Row("widget", "Tree", 0);
+    let at = At::Shown;
     open(editor, at, "Données");
     assert_eq!(selected(editor), Some(Vec::new()));
     toggle(editor, &["annuaire"]);
@@ -410,10 +410,7 @@ fn without_root() {
     empty_link(editor, At::Row("model", "ModelSection", 0), "Racine");
     apply(editor);
     select_view(editor, "personnes");
-    assert_eq!(
-        button(editor, At::Row("widget", "Table", 0), "Données"),
-        None
-    );
+    assert_eq!(button(editor, At::Shown, "Données"), None);
 }
 
 /// Scenario "Classe choisie sans appliquer".
@@ -710,7 +707,7 @@ fn items(set: &str, result: &str, data: &str) -> (TempDir, AppState) {
             format!(r#""presentations": "{set}","#),
         )
     };
-    let app = r#"{ "formatVersion": "0.42", "id": "m", "name": "M", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.43", "id": "m", "name": "M", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Box" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/items" } ],

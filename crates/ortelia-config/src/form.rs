@@ -314,8 +314,33 @@ pub struct ContentFormDef {
     pub prefill: Option<String>,
 }
 
-/// The reserved name, in `prefill`, of the content of a section of a presentation.
-pub const PREFILL: &str = "ortelia:presentation";
+/// What Ortelia writes for the user, by the key `prefill` of a widget.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Prefill {
+    /// Of a `ContentForm`: a section of a presentation.
+    Presentation,
+    /// Of a `ContentTree`: the default menu bar.
+    MenuBar,
+}
+
+impl Prefill {
+    /// The reserved name, the value of the key.
+    pub fn name(self) -> &'static str {
+        match self {
+            Prefill::Presentation => "ortelia:presentation",
+            Prefill::MenuBar => "ortelia:menu-bar",
+        }
+    }
+
+    /// The contents that it can fill: a class of the model of `app.json`, and the names of its
+    /// references.
+    fn target(self) -> (&'static str, &'static [&'static str]) {
+        match self {
+            Prefill::Presentation => ("Presentation", &PREFILLED),
+            Prefill::MenuBar => ("Window", &["menu"]),
+        }
+    }
+}
 
 /// The sections of a presentation that `prefill` can fill.
 const PREFILLED: [&str; 5] = ["label", "icon", "tree", "form", "table"];
@@ -328,6 +353,10 @@ pub struct ContentTreeDef {
     /// A button that adds the objects that the tree lacks. Without it, no such button.
     #[serde(default)]
     pub fill: Option<FillDef>,
+    /// `ortelia:menu-bar`: for the menu bar of a window only, a button writes the default menu
+    /// bar. Without it, no such button.
+    #[serde(default)]
+    pub prefill: Option<String>,
 }
 
 /// The objects that a tree of a content can lack: one per answer of a chooser. Its button adds an
@@ -642,7 +671,11 @@ pub enum CheckedContentWidget {
     },
     /// In a tree, for a list of at least one concrete class. The children that the classes
     /// reached declare are single containment references.
-    Tree { fill: Option<CheckedFill> },
+    /// `menu_bar`: with the button that writes the default menu bar.
+    Tree {
+        fill: Option<CheckedFill>,
+        menu_bar: bool,
+    },
 }
 
 /// The objects that a tree of a content can lack, checked (see [`FillDef`]).
@@ -1238,7 +1271,13 @@ impl FormChecker<'_, '_> {
             Some(FieldWidget::ContentForm(_)) if target.is_many() => ContentRefusal::List,
             Some(FieldWidget::ContentForm(form)) => {
                 if !classes.is_empty() {
-                    let prefill = self.prefill(field, form, reference, location)?;
+                    let prefill = self.prefill(
+                        field,
+                        form.prefill.as_deref(),
+                        Prefill::Presentation,
+                        reference,
+                        location,
+                    )?;
                     return Some(CheckedContentWidget::Form { prefill });
                 }
                 ContentRefusal::NoClass
@@ -1267,7 +1306,14 @@ impl FormChecker<'_, '_> {
                         Some(fill) => Some(self.fill(field, fill, location)?),
                         None => None,
                     };
-                    return Some(CheckedContentWidget::Tree { fill });
+                    let menu_bar = self.prefill(
+                        field,
+                        tree.prefill.as_deref(),
+                        Prefill::MenuBar,
+                        reference,
+                        location,
+                    )?;
+                    return Some(CheckedContentWidget::Tree { fill, menu_bar });
                 }
                 ContentRefusal::NoClass
             }
@@ -1375,36 +1421,41 @@ impl FormChecker<'_, '_> {
         (columns.len() == table.columns.len()).then_some(columns)
     }
 
-    /// Checks the key `prefill` of a widget `ContentForm` of `reference`: `true` if declared.
+    /// Checks the key `prefill` of a widget of `reference`, `declared`, which can only be the name
+    /// of `expected`: `true` if declared.
     fn prefill(
         &mut self,
         field: &FieldDef,
-        form: &ContentFormDef,
+        declared: Option<&str>,
+        expected: Prefill,
         reference: RefId,
         location: &str,
     ) -> Option<bool> {
-        let Some(prefill) = &form.prefill else {
+        let Some(prefill) = declared else {
             return Some(false);
         };
         let (class, path) = (self.class_name(), field.path.clone());
         let place = location.to_owned();
-        let error = if prefill != PREFILL {
+        let error = if prefill != expected.name() {
             ConfigError::UnknownPrefill {
                 class,
                 location: place,
                 path,
-                prefill: prefill.clone(),
+                prefill: prefill.to_owned(),
+                expected,
             }
         } else {
-            let presentation = (self.model).builtin_class(BuiltinModel::App, "Presentation");
+            let (owner, names) = expected.target();
+            let owner = self.model.builtin_class(BuiltinModel::App, owner);
             let name = self.model.reference(reference).name();
-            if presentation == Some(reference.owner()) && PREFILLED.contains(&name) {
+            if owner == Some(reference.owner()) && names.contains(&name) {
                 return Some(true);
             }
             ConfigError::PrefillTarget {
                 class,
                 location: place,
                 path,
+                prefill: expected,
             }
         };
         self.report(&format!("{location}.widget"), "prefill", error);

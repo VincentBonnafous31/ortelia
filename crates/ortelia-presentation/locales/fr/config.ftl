@@ -149,6 +149,7 @@ config-content-columns-row-per = présentation de `{ $class }` : { $location } :
 config-content-columns-list-twice = présentation de `{ $class }` : { $location } : champ `{ $path }` : `columns` : le formulaire montre aussi cette liste dans un autre champ
 config-unknown-prefill = présentation de `{ $class }` : { $location } : champ `{ $path }` : `prefill` : `{ $prefill }` n'existe pas ; attendu : `{ $expected }`
 config-prefill-target = présentation de `{ $class }` : { $location } : champ `{ $path }` : `{ $prefill }` ne remplit que les sections d'une présentation
+config-prefill-target-menu-bar = présentation de `{ $class }` : { $location } : champ `{ $path }` : `{ $prefill }` ne remplit que la barre de menus d'une fenêtre
 config-content-columns-by = présentation de `{ $class }` : { $location } : champ `{ $path }` : `by` : `{ $by }` n'est pas une référence simple non contenante
 config-content-columns-value = présentation de `{ $class }` : { $location } : champ `{ $path }` : `value` : `{ $value }` n'est pas un attribut
 config-widget-mismatch = présentation de `{ $class }` : { $location } : champ `{ $path }` : le widget `{ $widget }` ne peut pas montrer une valeur de type `{ $attr_type }`

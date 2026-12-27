@@ -8,7 +8,7 @@ use ortelia_model::naming::quoted_list;
 use serde::{Deserialize, Serialize};
 
 use crate::form::{
-    ContentRefusal, FillFault, FormDef, PREFILL, RowPerFault, ShownColumnFault, TEXT_AREA_ROWS,
+    ContentRefusal, FillFault, FormDef, Prefill, RowPerFault, ShownColumnFault, TEXT_AREA_ROWS,
     ToolbarFault,
 };
 use crate::icon::{ColumnIconDef, IconDef, IconSectionDef};
@@ -16,7 +16,7 @@ use crate::image_chooser::ImageLibrary;
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.42";
+pub const APP_FORMAT_VERSION: &str = "0.43";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -1778,18 +1778,20 @@ pub enum ConfigError {
         path: String,
         fault: ShownColumnFault,
     },
-    /// The key `prefill` of a widget `ContentForm` is not the name of what Ortelia fills.
+    /// The key `prefill` of a widget is not the name of what Ortelia fills.
     UnknownPrefill {
         class: String,
         location: String,
         path: String,
         prefill: String,
+        expected: Prefill,
     },
-    /// A widget `ContentForm` with `prefill` does not show a section of a presentation.
+    /// A widget with `prefill` does not show what this name fills.
     PrefillTarget {
         class: String,
         location: String,
         path: String,
+        prefill: Prefill,
     },
     /// The widget of a field does not suit the type of its attribute.
     WidgetMismatch {
@@ -2673,20 +2675,30 @@ impl fmt::Display for ConfigError {
                 location,
                 path,
                 prefill,
+                expected,
             } => write!(
                 f,
                 "presentation of `{class}`: {location}: field `{path}`: `prefill`: `{prefill}` \
-                 does not exist, expected `{PREFILL}`"
+                 does not exist, expected `{}`",
+                expected.name()
             ),
             ConfigError::PrefillTarget {
                 class,
                 location,
                 path,
-            } => write!(
-                f,
-                "presentation of `{class}`: {location}: field `{path}`: `{PREFILL}` fills the \
-                 sections of a presentation only"
-            ),
+                prefill,
+            } => {
+                let filled = match prefill {
+                    Prefill::Presentation => "the sections of a presentation",
+                    Prefill::MenuBar => "the menu bar of a window",
+                };
+                write!(
+                    f,
+                    "presentation of `{class}`: {location}: field `{path}`: `{}` fills {filled} \
+                     only",
+                    prefill.name()
+                )
+            }
             ConfigError::ContentColumnsValue {
                 class,
                 location,

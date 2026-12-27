@@ -28,6 +28,7 @@ mod language;
 pub mod layout;
 mod layout_editor;
 mod menu;
+mod menu_bar_copy;
 mod menu_entries;
 mod object_icon;
 mod object_label;
@@ -67,9 +68,9 @@ pub use form::{
     ContentForm, ContentId, ContentLine, ContentPath, ContentTree, CreationField, CreatorButton,
     DetailContent, DropMark, DropPlace, FieldCell, FieldKind, FieldValue, FormCell, FormGrid,
     FormIntent, FormLayout, FormProblemSet, FormProblems, FormRef, FormTab, LinkCell, LinkEntry,
-    LinkTarget, Owner, Resolution, RevealedRow, RowField, RowForm, RowIcons, RowLine, Slot,
-    TableButtons, TableCell, TableColumn, TableDetail, TabsCell, TabsKey, TabsLayout, TreeAction,
-    TreeArrow, TreeButtons, TreeDetail, TreePointer,
+    LinkTarget, MenuBarButton, Owner, Resolution, RevealedRow, RowField, RowForm, RowIcons,
+    RowLine, Slot, TableButtons, TableCell, TableColumn, TableDetail, TabsCell, TabsKey,
+    TabsLayout, TreeAction, TreeArrow, TreeButtons, TreeDetail, TreePointer,
 };
 pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};
@@ -180,6 +181,9 @@ pub struct UiTexts {
     /// that holds it.
     pub content_enter: String,
     pub content_leave: String,
+    /// The button that writes the default menu bar, and its tooltip.
+    pub menu_bar_default: String,
+    pub menu_bar_default_tip: String,
     /// The buttons of the choice dialog, and the name of the button of a field that opens it.
     pub chooser_choose: String,
     pub chooser_cancel: String,
@@ -296,6 +300,8 @@ impl UiTexts {
             content_move_down: text(Message::ContentMoveDown),
             content_enter: text(Message::ContentEnter),
             content_leave: text(Message::ContentLeave),
+            menu_bar_default: text(Message::MenuBarDefault),
+            menu_bar_default_tip: text(Message::MenuBarDefaultTip),
             chooser_choose: text(Message::ChooserChoose),
             chooser_cancel: text(Message::ChooserCancel),
             chooser_open: text(Message::ChooserOpen),
@@ -464,6 +470,8 @@ pub enum Intent {
     Creator(CreatorIntent),
     /// The action `SyncLabels`: opens the dialog of the synchronization of the labels.
     SyncLabels,
+    /// Writes the default menu bar in the configuration edited.
+    WriteMenuBar,
     /// An intent of this dialog.
     LabelSync(LabelSyncIntent),
     /// The action `ToggleDesign`: enters the design mode, or leaves it.
@@ -1872,6 +1880,7 @@ impl AppState {
             } => self.open_creator(view, owner, feature),
             Intent::Creator(intent) => self.apply_creator(intent),
             Intent::SyncLabels => self.open_label_sync(),
+            Intent::WriteMenuBar => self.write_menu_bar(),
             Intent::LabelSync(intent) => self.apply_label_sync(intent),
             Intent::Form { view, intent } => {
                 let Some(OpenedApp {
@@ -2710,6 +2719,8 @@ mod label_editor_tests;
 mod language_tests;
 #[cfg(test)]
 mod links_tests;
+#[cfg(test)]
+mod menu_editor_tests;
 #[cfg(test)]
 mod model_editor_tests;
 #[cfg(test)]

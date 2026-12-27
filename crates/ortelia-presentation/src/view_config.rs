@@ -12,11 +12,11 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use ortelia_config::{
-    AppFile, CheckedApp, Content, FilledBy, FormWidget, TableWidget, TreeWidget, ViewData, ViewDef,
-    Widget,
+    AppFile, CheckedApp, Content, FilledBy, FormWidget, Shortcut, TableWidget, TreeWidget,
+    ViewData, ViewDef, Widget,
 };
 use ortelia_model::document::Edit;
-use ortelia_model::metamodel::{AttrId, BuiltinModel, RefId};
+use ortelia_model::metamodel::{AttrId, BuiltinModel, ClassId, RefId};
 use ortelia_model::store::{ObjectId, Position, Store, StoreError};
 use ortelia_model::value::{Value, parse_canonical};
 use ortelia_service::fs::same_file;
@@ -1035,18 +1035,23 @@ impl Scope<'_> {
 
 // --- What Apply writes ---
 
+/// The class `name` of the model of `app.json`.
+pub(crate) fn class_named(store: &Store, name: &str) -> ClassId {
+    (store.model().builtin_class(BuiltinModel::App, name)).expect("a class of ortelia:app")
+}
+
 /// The feature `name` of the class of `obj`, one of the model of `app.json`.
-fn attribute(store: &Store, obj: ObjectId, name: &str) -> AttrId {
+pub(crate) fn attribute(store: &Store, obj: ObjectId, name: &str) -> AttrId {
     let class = store.model().class(store.class_of(obj));
     class.attribute(name).expect("an attribute of ortelia:app")
 }
 
-fn reference(store: &Store, obj: ObjectId, name: &str) -> RefId {
+pub(crate) fn reference(store: &Store, obj: ObjectId, name: &str) -> RefId {
     let class = store.model().class(store.class_of(obj));
     class.reference(name).expect("a reference of ortelia:app")
 }
 
-fn has_id(store: &Store, obj: ObjectId, id: &str) -> bool {
+pub(crate) fn has_id(store: &Store, obj: ObjectId, id: &str) -> bool {
     store.get(obj, attribute(store, obj, "id")) == Value::Str(id)
 }
 
@@ -1056,9 +1061,51 @@ fn child_with_id(store: &Store, holder: ObjectId, list: RefId, id: &str) -> Opti
     children.find(|&child| has_id(store, child, id))
 }
 
-fn set_text(edit: &mut Edit<'_>, obj: ObjectId, name: &str, text: &str) -> Result<(), StoreError> {
+pub(crate) fn set_text(
+    edit: &mut Edit<'_>,
+    obj: ObjectId,
+    name: &str,
+    text: &str,
+) -> Result<(), StoreError> {
     let attr = attribute(edit.store(), obj, name);
     edit.set(obj, attr, Value::Str(text))
+}
+
+/// The object that holds the actions of `application`, and its list.
+pub(crate) fn action_list(store: &Store, application: ObjectId) -> Option<(ObjectId, RefId)> {
+    let actions = reference(store, application, "actions");
+    let holder = *store.children(application, actions).first()?;
+    Some((holder, reference(store, holder, "items")))
+}
+
+/// Creates an action of the class `class` at the end of the list `actions` (see
+/// [`action_list`]).
+pub(crate) fn create_action(
+    edit: &mut Edit<'_>,
+    (holder, list): (ObjectId, RefId),
+    class: &str,
+    id: &str,
+    shortcut: Option<Shortcut>,
+) -> Result<ObjectId, StoreError> {
+    let class = class_named(edit.store(), class);
+    let action = edit.create_child(holder, list, Position::End, class)?;
+    set_text(edit, action, "id", id)?;
+    if let Some(shortcut) = shortcut {
+        set_text(edit, action, "shortcut", &shortcut.to_string())?;
+    }
+    Ok(action)
+}
+
+/// Creates, at the end of the list `list` of `holder`, the entry that cites `action`.
+pub(crate) fn create_item(
+    edit: &mut Edit<'_>,
+    (holder, list): (ObjectId, RefId),
+    action: Option<ObjectId>,
+) -> Result<(), StoreError> {
+    let class = class_named(edit.store(), "Item");
+    let item = edit.create_child(holder, list, Position::End, class)?;
+    let cites = reference(edit.store(), item, "action");
+    edit.set_link(item, cites, action)
 }
 
 /// The channel `id` declared by `application`.
@@ -1116,9 +1163,7 @@ impl Plan {
             if let Some(old) = widget {
                 edit.delete(old)?;
             }
-            let model = edit.store().model();
-            let class = (model.builtin_class(BuiltinModel::App, kind.class_name()))
-                .expect("a widget of ortelia:app");
+            let class = class_named(edit.store(), kind.class_name());
             widget = Some(edit.create_child(view, window.widget, Position::End, class)?);
         }
         let Some(widget) = widget else {
@@ -1177,9 +1222,7 @@ impl NewSource {
     fn write(&self, edit: &mut Edit<'_>, application: ObjectId) -> Result<(), StoreError> {
         let store = edit.store();
         let sources = reference(store, application, "sources");
-        let class = (store.model())
-            .builtin_class(BuiltinModel::App, "File")
-            .expect("a source of ortelia:app");
+        let class = class_named(store, "File");
         let source = edit.create_child(application, sources, Position::End, class)?;
         set_text(edit, source, "id", &self.id)?;
         set_text(edit, source, "file", &self.file)?;

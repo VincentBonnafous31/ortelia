@@ -68,7 +68,7 @@ Un objet de la configuration SHALL se montrer dans le formulaire de son conteneu
 
 #### Scenario: Widget d'une vue
 - **WHEN** l'on sélectionne la vue `personnes`
-- **THEN** son formulaire montre une ligne `Table`, avec `data` de valeur `/annuaire/personnes`, et sous elle les entrées de son bandeau
+- **THEN** son formulaire montre le genre `Table` et, sous lui, le formulaire de ce widget, avec `data` de valeur `/annuaire/personnes` ; ses menus sont dans ses autres onglets (voir `menu-editor`)
 
 #### Scenario: Présentation sans nœud sous elle
 - **WHEN** l'annuaire est en mode design

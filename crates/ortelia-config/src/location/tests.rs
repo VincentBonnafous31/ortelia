@@ -47,7 +47,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.42", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.43", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -421,6 +421,9 @@ fn cases() -> Vec<Case> {
          &["presentations.items[0].form.elements[0].widget.prefill config-unknown-prefill"]),
         (vec![("/presentations/items/0/form", prefilled("ortelia:presentation"))],
          &["presentations.items[0].form.elements[0].widget.prefill config-prefill-target"]),
+        (vec![("/presentations/items/0/form", json!({ "elements": [ widget("personnes",
+                  json!({ "_type_": "ContentTree", "prefill": "ortelia:menu-bar" })) ] }))],
+         &["presentations.items[0].form.elements[0].widget.prefill config-prefill-target-menu-bar"]),
         // A content in a tree: a child that the trees of the window refuse too, then `fill`.
         (vec![("/presentations/items/0/form", json!({ "elements": [
                   widget("personnes", json!({ "_type_": "ContentTree" })) ] })),
