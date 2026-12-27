@@ -196,9 +196,9 @@ En quatre changements (découpage du 2026-12-23) :
 *2026-12-26 : exploration, puis découpage en quatre changements OpenSpec, le dernier (déplacer une vue à la souris) ajouté à la demande du porteur du projet. Tout se fait par un clic droit dans la fenêtre de l'application, en mode design : un sous-menu par niveau, de la vue jusqu'à la fenêtre. Chaque geste est une transaction sur la configuration (principes).*
 
 - `menu-disposition` (terminé et archivé) : le menu (ajouter une vue à droite, à gauche, au-dessus ou au-dessous, en coupant sa place en deux ; supprimer une vue ; direction, ordre et tailles d'un split ; « Configurer… », qui montre l'objet dans la fenêtre de design), les séparations, et le bouton « Ajouter une vue » d'une fenêtre vide. Les vues ajoutées sont vides. Format inchangé.
-- `nouvelle-vue` : une boîte demande tout d'un coup le genre d'une vue (table, arbre, formulaire, vide), ses données, le fichier qui les remplit si aucune source ne le fait (nouveau ou existant), et sa sélection, à part ou partagée avec d'autres vues. La configuration reste valide, et l'aperçu ne se fige pas. Le critère « Fini quand » est alors atteint.
+- `nouvelle-vue` (terminé et archivé) : en mode design, le bandeau de chaque vue passe de la vue réelle à sa configuration, dessinée à sa place : son genre (table, arbre, formulaire, vide), ses données, le fichier qui les remplit si aucune source ne le fait (nouveau ou existant), sa sélection, à part ou partagée avec d'autres vues, et son identifiant, appliqués ensemble. Une vue ajoutée montre aussitôt sa configuration. La configuration reste valide, et l'aperçu ne se fige pas. Le critère « Fini quand » est alors atteint.
 - `pile-onglets` : des vues empilées en onglets, dans l'application comme en mode design : nouveau conteneur du format, un titre par onglet, onglet courant gardé dans l'état de session.
-- `deplacer-vues` : prendre une vue à la souris, en mode design, et la déposer à côté d'une autre, ou dans une pile d'onglets.
+- `deplacer-vues` : prendre une vue par son bandeau, à la souris, en mode design, et la déposer à côté d'une autre, ou dans une pile d'onglets.
 
 Décisions du 2026-12-26 :
 

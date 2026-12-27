@@ -588,6 +588,27 @@ impl Store {
         check_class(&self.model, self.entry(target).class, Some(expected))
     }
 
+    /// Adds a link to `target` at the end of a list of non-containment references of `obj`.
+    /// Refuses the same targets as [`Store::set_link`], leaving the store unchanged.
+    ///
+    /// # Panics
+    /// If the reference is not a list of non-containment references: a programming error.
+    pub(crate) fn push_link(
+        &mut self,
+        obj: ObjectId,
+        reference: RefId,
+        target: ObjectId,
+    ) -> Result<(), StoreError> {
+        let slot_index = self.ref_slot(self.entry(obj).class, reference);
+        assert!(
+            matches!(self.entry(obj).slots[slot_index], Slot::Links(_)),
+            "not a list of non-containment references"
+        );
+        self.check_link_target(reference, target)?;
+        self.add_link_to(obj, reference, target);
+        Ok(())
+    }
+
     /// Gives a single non-containment reference of `obj` the target `target`, or empties it
     /// with `None`. An unresolved reference loses its identifier.
     ///

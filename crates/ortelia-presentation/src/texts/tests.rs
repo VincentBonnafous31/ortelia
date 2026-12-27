@@ -13,7 +13,7 @@ impl Message<'static> {
     /// An example of each variant. A variant missing here and in the files would escape the
     /// tests: `Message::id`, exhaustive, makes it visible at the review.
     fn samples() -> Vec<Message<'static>> {
-        vec![
+        let mut samples = vec![
             Message::OpenFailed,
             Message::SourcesFailed,
             Message::Warnings,
@@ -216,7 +216,9 @@ impl Message<'static> {
             Message::KeyAlt,
             Message::KeyDelete,
             Message::KeyInsert,
-        ]
+        ];
+        samples.extend(ViewText::samples().into_iter().map(Message::View));
+        samples
     }
 }
 

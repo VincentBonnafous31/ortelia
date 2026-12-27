@@ -105,6 +105,12 @@ pub enum Change {
         index: usize,
         old: OwnedLink,
     },
+    /// A link to `target` was added at the end of a list of non-containment references.
+    LinkAdded {
+        obj: ObjectId,
+        reference: RefId,
+        target: ObjectId,
+    },
     /// The content of a branch was replaced. `objects` are its new objects, in order; the old
     /// ones are dead ([`Store::is_alive`]).
     Replaced {
@@ -450,6 +456,27 @@ impl Edit<'_> {
             reference,
             old,
             new,
+        });
+        Ok(())
+    }
+
+    /// Adds a link to `target` at the end of a list of non-containment references of `obj`, and
+    /// records [`Change::LinkAdded`]. A deleted target, or one that does not conform to the target
+    /// class, is refused.
+    ///
+    /// # Panics
+    /// If the reference is not a list of non-containment references: a programming error.
+    pub fn add_link(
+        &mut self,
+        obj: ObjectId,
+        reference: RefId,
+        target: ObjectId,
+    ) -> Result<(), StoreError> {
+        (self.document.store).push_link(obj, reference, target)?;
+        self.changes.push(Change::LinkAdded {
+            obj,
+            reference,
+            target,
         });
         Ok(())
     }

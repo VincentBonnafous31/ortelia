@@ -19,6 +19,7 @@ use crate::broker::{self, Event};
 use crate::layout::{LayoutNode, SplitNode, ViewContent};
 use crate::menu::MenuNode;
 use crate::texts::{Catalog, Message, TextLanguage};
+use crate::view_config::ViewState;
 use crate::{AppState, DialogKind, Intent, OpenedApp, bounded_window_size, configuration};
 
 /// A difference of share below this is a rounding.
@@ -127,6 +128,11 @@ impl ArrangeTexts {
             split_prefix: text(Message::NewSplitPrefix),
         }
     }
+
+    /// Why nothing can be arranged for now.
+    pub(crate) fn busy(&self) -> &str {
+        &self.busy
+    }
 }
 
 /// The button of a window without content, in design mode.
@@ -139,7 +145,7 @@ pub struct FirstViewButton<'a> {
 
 /// Whether the layout can be arranged, in design mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Arrangement {
+pub(crate) enum Arrangement {
     Free,
     /// The main window does not show the configuration edited.
     Stale,
@@ -151,24 +157,30 @@ enum Arrangement {
 
 /// The object `Window` of the configuration edited, and the features of its contents.
 #[derive(Debug, Clone, Copy)]
-struct EditedWindow {
+pub(crate) struct EditedWindow {
     window: ObjectId,
     width: AttrId,
     height: AttrId,
     content: RefId,
     view: ClassId,
-    widget: RefId,
+    pub(crate) widget: RefId,
     empty: ClassId,
     split: ClassId,
     children: RefId,
     direction: AttrId,
-    id: AttrId,
+    pub(crate) id: AttrId,
     weight: AttrId,
+}
+
+/// A view added, and the split created for it, if any.
+struct Added {
+    split: Option<ObjectId>,
+    view: ObjectId,
 }
 
 impl EditedWindow {
     /// `None` without configuration, or if it has no window.
-    fn of(store: &Store) -> Option<EditedWindow> {
+    pub(crate) fn of(store: &Store) -> Option<EditedWindow> {
         let application = configuration::application(store)?;
         let model = store.model();
         let class = |name| model.builtin_class(BuiltinModel::App, name);
@@ -195,7 +207,7 @@ impl EditedWindow {
     }
 
     /// The views and the splits, each split before its children.
-    fn contents(self, store: &Store) -> Vec<ObjectId> {
+    pub(crate) fn contents(self, store: &Store) -> Vec<ObjectId> {
         let mut found = Vec::new();
         let mut left = store.children(self.window, self.content).to_vec();
         while let Some(obj) = left.pop() {
@@ -207,7 +219,7 @@ impl EditedWindow {
         found
     }
 
-    fn id_of(self, store: &Store, obj: ObjectId) -> &str {
+    pub(crate) fn id_of(self, store: &Store, obj: ObjectId) -> &str {
         match store.get(obj, self.id) {
             Value::Str(id) => id,
             _ => "",
@@ -215,7 +227,7 @@ impl EditedWindow {
     }
 
     /// The view or the split `id`.
-    fn find(self, store: &Store, id: &str) -> Option<ObjectId> {
+    pub(crate) fn find(self, store: &Store, id: &str) -> Option<ObjectId> {
         (self.contents(store).into_iter()).find(|&obj| self.id_of(store, obj) == id)
     }
 
@@ -272,14 +284,14 @@ impl EditedWindow {
     }
 
     /// Puts a new split in the place of `obj`, which holds it and an empty view. Gives the
-    /// split.
+    /// split and the view.
     fn add_view(
         self,
         edit: &mut Edit<'_>,
         obj: ObjectId,
         side: Side,
         texts: &ArrangeTexts,
-    ) -> Result<Option<ObjectId>, StoreError> {
+    ) -> Result<Option<Added>, StoreError> {
         let view_id = self.new_id(edit.store(), &texts.view_prefix);
         let split_id = self.new_id(edit.store(), &texts.split_prefix);
         let weight = self.weight_of(edit.store(), obj);
@@ -299,7 +311,10 @@ impl EditedWindow {
         for child in [obj, view] {
             self.set_weight(edit, child, Some(50.0))?;
         }
-        Ok(Some(split))
+        Ok(Some(Added {
+            split: Some(split),
+            view,
+        }))
     }
 
     /// Deletes `view`; a split left with one child gives it its place and its weight.
@@ -334,14 +349,14 @@ impl EditedWindow {
     }
 
     /// Applies `intent`, one that changes the document, in the transaction `edit`. Gives the
-    /// split created, if any.
+    /// view added, if any.
     fn apply(
         self,
         edit: &mut Edit<'_>,
         intent: &ArrangeIntent,
         texts: &ArrangeTexts,
         size: (u32, u32),
-    ) -> Result<Option<ObjectId>, StoreError> {
+    ) -> Result<Option<Added>, StoreError> {
         match intent {
             ArrangeIntent::AddView { beside, side } => {
                 if let Some(obj) = self.find(edit.store(), beside) {
@@ -351,7 +366,9 @@ impl EditedWindow {
             ArrangeIntent::AddFirstView => {
                 if edit.store().children(self.window, self.content).is_empty() {
                     let id = self.new_id(edit.store(), &texts.view_prefix);
-                    self.create_view(edit, (self.window, self.content, Position::End), &id)?;
+                    let place = (self.window, self.content, Position::End);
+                    let view = self.create_view(edit, place, &id)?;
+                    return Ok(Some(Added { split: None, view }));
                 }
             }
             ArrangeIntent::RemoveView { view } => {
@@ -492,7 +509,7 @@ impl AppState {
         self.design.is_some()
     }
 
-    fn arrangement(&self) -> Option<Arrangement> {
+    pub(crate) fn arrangement(&self) -> Option<Arrangement> {
         let design = self.design()?;
         Some(if self.stale.is_some() {
             Arrangement::Stale
@@ -652,14 +669,20 @@ impl AppState {
         let shares = self.shares_after(intent);
         let size = self.size_to_keep();
         let texts = self.texts.arrange.clone();
-        self.with_design(|design| {
+        let added = self.with_design(|design| {
             let change = |window: EditedWindow, edit: &mut Edit<'_>| {
                 window.apply(edit, intent, &texts, size)
             };
-            if let Some(split) = design.edit_window(change).flatten() {
+            let added = design.edit_window(change).flatten()?;
+            if let Some(split) = added.split {
                 design.unfold_in_trees(split);
             }
+            Some(added)
         });
+        // A view added shows at once its configuration.
+        if let (Some(added), Some(session)) = (added.flatten(), &mut self.design) {
+            session.views.insert(added.view, ViewState::flipped());
+        }
         tracing::info!(gesture = ?intent, "layout arranged");
         self.refresh_preview();
         if let Some(shares) = shares {
@@ -752,7 +775,7 @@ impl AppState {
 
     /// In the application of design: changes the window of the configuration edited in one
     /// transaction. Gives what `change` gives.
-    fn edit_window<R>(
+    pub(crate) fn edit_window<R>(
         &mut self,
         change: impl FnOnce(EditedWindow, &mut Edit<'_>) -> Result<R, StoreError>,
     ) -> Option<R> {

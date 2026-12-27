@@ -22,6 +22,7 @@ use tracing::{info, warn};
 use crate::language::Initial;
 use crate::session::{self, DesignWindowSession, SessionFile};
 use crate::texts::Message;
+use crate::view_config::ViewStates;
 use crate::{AppState, DialogKind, Intent, bounded_window_size, language};
 
 /// The size of the window of design, in points, and its position on the screen when known: kept
@@ -124,6 +125,8 @@ pub(crate) struct DesignSession {
     /// How many times it had to be seen, for a question or for an object to show: the interface
     /// brings the window to the front when it changes.
     questions: u64,
+    /// The views of the main window that show their configuration, or have settings in progress.
+    pub(crate) views: ViewStates,
 }
 
 impl DesignSession {
@@ -270,6 +273,7 @@ impl AppState {
             state,
             closing: Closing::No,
             questions: 0,
+            views: ViewStates::new(),
         }));
         self.start_preview();
     }

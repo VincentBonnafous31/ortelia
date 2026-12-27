@@ -1269,3 +1269,21 @@ Format : `app.json` 0.29.
 - **D384.** Tant que le sous-menu d'un niveau est ouvert, un cadre entoure sa place dans la fenêtre.
 - **D385.** egui_tiles ne signale pas la fin d'un déplacement : l'interface retient le split déplacé et émet `SplitReleased` à la première image sans bouton enfoncé.
 - **D386.** Un identifiant donné vient du catalogue (`vue-1`, `view-1`). Une vue vide montre le sien, et une fenêtre sans contenu un bouton, en mode design seulement.
+
+## 56. Configuration d'une vue à sa place
+
+*2026-12-27, changement `nouvelle-vue` (incrément 22, deuxième de quatre).*
+
+**Pourquoi.** Une vue ajoutée était vide, et son widget, sa source et ses canaux se réglaient un par un dans la fenêtre de design. En mode design, une vue se retourne maintenant sur ses réglages essentiels, appliqués ensemble.
+
+- **D387.** La configuration est dessinée à la place de la vue, et non dans une boîte : le même écran sert à une vue ajoutée et à une vue existante, et rien ne bloque l'autre fenêtre.
+- **D388.** Un bandeau par vue, en mode design seulement, porte son identifiant et le bouton qui la retourne : un bouton posé sur la vue cacherait un en-tête ou une action.
+- **D389.** L'état d'une vue (côté montré, réglages en cours) est tenu par le module `view_config` de la présentation, dans la session de design, sous l'objet `View` du document édité : un renommage ou une reconstruction de l'aperçu ne perd rien.
+- **D390.** Seuls les réglages changés sont gardés ; le reste vient de la configuration, ou d'une proposition pour une vue vide. Un réglage devenu impossible est gardé et refusé, avec sa raison. Les choix sont recalculés après chaque intention, pour les seules vues retournées.
+- **D391.** `ViewData::all` (`ortelia-config`) donne les chemins de données d'un modèle, ceux que la vérification accepte ; jamais deux fois la même référence, 500 au plus.
+- **D392.** `CheckedApp::filled_by` dit si une source remplit des données, par la règle qui signale deux sources en conflit ; un fichier n'est demandé que si une source peut être ajoutée.
+- **D393.** Un fichier nouveau est une source dont le fichier manque, créé à l'enregistrement ; un fichier existant est demandé par la boîte du système (`Pending::ViewFile`) et lu après Appliquer. Deux sources sur un même fichier sont refusées.
+- **D394.** Une sélection se partage avec des vues, qui la nomment, jamais avec un canal. Des canaux qui ne se décrivent pas ainsi restent sous « Réglage actuel ». Un canal que le geste laisse sans vue est retiré.
+- **D395.** Appliquer est une transaction : un widget neuf si le genre change, sinon ses seules clés changées, puis la source et le canal. `Edit::add_link` et `Change::LinkAdded` ajoutent un lien à une liste.
+- **D396.** Ce qu'Appliquer retirera (clés du widget remplacé, actions qui ne conviennent plus à d'autres données) est annoncé au-dessus des boutons, sans boîte de confirmation.
+- **D397.** Une vue retournée ne donne ni action ni raccourci, et suit toujours la sélection qu'elle reçoit.

@@ -1208,7 +1208,7 @@ pub(crate) fn follow_segments(
 }
 
 /// Resolves the target of a source, from the class of the root.
-fn resolve_target(
+pub(crate) fn resolve_target(
     model: &Model,
     root: ClassId,
     id: &str,
@@ -2561,7 +2561,9 @@ fn check_widget_actions(
                 .unwrap_or_default();
             let errors = &mut errors.at(&place);
             match (checked, action.kind) {
-                (CheckedView::Table(table), kind) if !table_accepts(table, kind, model, scope) => {
+                (CheckedView::Table(table), kind)
+                    if !table_accepts(table, kind, model, scope.root) =>
+                {
                     let (view, action) = error();
                     errors.push("action", ConfigError::TableActionMismatch { view, action });
                 }
@@ -2856,11 +2858,11 @@ fn check_window_shortcuts(
 /// `true` if an action of kind `kind` can apply to the list of a table: a creation in its list,
 /// held by an object of the owner of the action; a deletion of a class related to the class of
 /// the list. An action of the window applies anywhere.
-fn table_accepts(
+pub(crate) fn table_accepts(
     table: &CheckedTableView,
     kind: CheckedActionKind,
     model: &Model,
-    scope: &ActionScope,
+    root: Option<ClassId>,
 ) -> bool {
     match kind {
         CheckedActionKind::Create {
@@ -2870,7 +2872,7 @@ fn table_accepts(
             // The declared class of the object that holds the list: the type of the reference
             // before the last one, or the class of the root.
             let holder = match table.data.len() {
-                1 => scope.root,
+                1 => root,
                 n => Some(model.reference(table.data[n - 2]).target()),
             };
             list == reference && holder.is_some_and(|holder| model.is_subclass_of(holder, owner))

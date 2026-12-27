@@ -42,6 +42,7 @@ pub mod table;
 mod texts;
 pub mod tree;
 mod validation;
+mod view_config;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -100,6 +101,10 @@ pub use table::{CELL_ICON_ROOM, CellView, Column, TableIntent, TableRef, TableVi
 pub use tree::{NodeView, TreeIntent, TreeRef, TreeView};
 
 pub use layout_editor::{ArrangeIntent, ArrangeTexts, FirstViewButton, Side};
+pub use view_config::{
+    Choice, Choices, DataFile, FileSetting, SharedWith, ViewBand, ViewConfigIntent, ViewConfigRef,
+    ViewConfigTexts, ViewKind, ViewSettings,
+};
 
 use broker::Broker;
 use images::{ImageFiles, Images};
@@ -259,6 +264,7 @@ pub struct UiTexts {
     pub text_form_first: String,
     /// The entries of the layout of the window, in design mode.
     pub arrange: ArrangeTexts,
+    pub view_config: ViewConfigTexts,
 }
 
 impl UiTexts {
@@ -340,6 +346,7 @@ impl UiTexts {
             filter_json: text(Message::JsonFiles),
             filter_svg: text(Message::SvgFiles),
             arrange: ArrangeTexts::new(catalog, language),
+            view_config: ViewConfigTexts::new(catalog, language),
             preview_stale: text(Message::PreviewStale),
             title_save_model: text(Message::SaveModel),
             text_save_model: text(Message::SaveModelText),
@@ -464,6 +471,11 @@ pub enum Intent {
     RefreshImages,
     /// A gesture on the layout of the main window, in design mode.
     Arrange(ArrangeIntent),
+    /// A gesture on the band or the configuration of the view, in design mode.
+    ViewConfig {
+        view: String,
+        intent: ViewConfigIntent,
+    },
     /// The user released a separator of the split, after having moved it: the last
     /// `SplitResized` gave its shares, which the design mode writes in `app.json`.
     SplitReleased { split: String },
@@ -494,6 +506,14 @@ impl Intent {
     /// An intent of the form of the view `view`.
     pub fn form(view: &str, intent: FormIntent) -> Intent {
         Intent::Form {
+            view: view.to_owned(),
+            intent,
+        }
+    }
+
+    /// An intent of the band or of the configuration of the view `view`.
+    pub fn view_config(view: &str, intent: ViewConfigIntent) -> Intent {
+        Intent::ViewConfig {
             view: view.to_owned(),
             intent,
         }
@@ -534,8 +554,8 @@ pub enum ViewRef<'a> {
     Table(TableRef<'a>),
     Form(FormRef<'a>),
     Tree(TreeRef<'a>),
-    /// Nothing to draw, but the name of the view in design mode.
-    Empty(Option<&'a str>),
+    /// Nothing to draw.
+    Empty,
 }
 
 /// A modal dialog: a title, lines, and its buttons. It borrows its texts from the state, like
@@ -1380,7 +1400,7 @@ impl AppState {
                     .modified(&app.modified_holders)
                     .images(app.images()),
             ),
-            ViewContent::Empty => ViewRef::Empty(self.arranges().then(|| view.id())),
+            ViewContent::Empty => ViewRef::Empty,
         })
     }
 
@@ -1736,6 +1756,7 @@ impl AppState {
         self.refresh_forms();
         self.refresh_modified();
         self.refresh_preview();
+        self.refresh_view_configs();
     }
 
     /// In the window of design, the model whose file does not exist yet takes the name that the
@@ -1937,6 +1958,7 @@ impl AppState {
             }
             Intent::SplitReleased { split } => self.split_released(&split),
             Intent::Arrange(intent) => self.arrange(intent),
+            Intent::ViewConfig { view, intent } => self.configure_view(&view, intent),
             Intent::ShowWarnings => {
                 if !self.dialog_shown() && self.status_bar.is_some() {
                     self.dialog = Some(DialogKind::Warnings);

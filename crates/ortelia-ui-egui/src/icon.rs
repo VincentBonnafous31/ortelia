@@ -35,12 +35,15 @@ pub(crate) const WARNING_MARK_URI: &str = "bytes://ortelia/builtin/warning.svg";
 pub(crate) const INFO_MARK_URI: &str = "bytes://ortelia/builtin/info.svg";
 /// The URI of the icon of the button "Follow selection" of a tree.
 pub(crate) const FOLLOW_URI: &str = "bytes://ortelia/builtin/follow.svg";
-/// The icons of Ortelia itself: the marks, and the button of a tree.
-const BUILTIN: [(&str, &[u8]); 4] = [
+/// The URI of the icon of the button that turns a view over, in design mode.
+pub(crate) const CONFIGURE_URI: &str = "bytes://ortelia/builtin/configure.svg";
+/// The icons of Ortelia itself: the marks, and the buttons of a tree and of a view.
+const BUILTIN: [(&str, &[u8]); 5] = [
     (ERROR_MARK_URI, include_bytes!("../icons/error.svg")),
     (WARNING_MARK_URI, include_bytes!("../icons/warning.svg")),
     (INFO_MARK_URI, include_bytes!("../icons/info.svg")),
     (FOLLOW_URI, include_bytes!("../icons/follow.svg")),
+    (CONFIGURE_URI, include_bytes!("../icons/configure.svg")),
 ];
 
 /// The URI of the mark of `severity`.
