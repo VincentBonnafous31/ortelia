@@ -63,17 +63,19 @@ pub(crate) fn unfold(state: &mut AppState, label: &str) {
 /// Clicks on the node `label` of the tree: the form shows its object.
 ///
 /// A presentation, `Présentation : Personne`, has no node: the row of its class is selected in the
-/// table of the node of the presentations.
+/// table of the node of the presentations. The same for an action, `Action : ajouter-personne`.
 pub(crate) fn select(state: &mut AppState, label: &str) {
     let node = [
         ("Présentation : ", "Présentations"),
         ("Presentation: ", "Presentations"),
+        ("Action : ", "Actions"),
+        ("Action: ", "Actions"),
     ];
     let class = (node.iter()).find_map(|(prefix, node)| Some((label.strip_prefix(prefix)?, node)));
     if let Some((class, node)) = class {
         let node = row(state, node);
         select_row(state, node);
-        crate::test_support::select_class(state, class);
+        crate::test_support::select_named_row(state, class);
         return;
     }
     let row = row(state, label);
@@ -2095,7 +2097,7 @@ fn menu_of_a_literal() {
 fn shortcut_of_an_action_of_a_submenu() {
     let dir = examples_copy();
     let path = edit_editor(&dir, |app| {
-        let actions = app["actions"].as_array_mut().expect("actions");
+        let actions = app["actions"]["items"].as_array_mut().expect("actions");
         let action = actions
             .iter_mut()
             .find(|a| a["id"] == "nouvel-attribut")

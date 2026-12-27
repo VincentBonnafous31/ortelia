@@ -28,6 +28,7 @@ mod language;
 pub mod layout;
 mod layout_editor;
 mod menu;
+mod menu_entries;
 mod object_icon;
 mod object_label;
 mod prefill;
@@ -2674,6 +2675,8 @@ fn window_title(app: &ortelia_config::CheckedApp, lookup: &mut LabelLookup<'_>) 
 }
 
 #[cfg(test)]
+mod action_editor_tests;
+#[cfg(test)]
 mod analysis_tests;
 #[cfg(test)]
 mod column_icon_tests;
@@ -2717,6 +2720,8 @@ mod row_per_tests;
 mod saving_tests;
 #[cfg(test)]
 mod session_tests;
+#[cfg(test)]
+mod shown_columns_tests;
 #[cfg(test)]
 mod shown_texts_tests;
 #[cfg(test)]

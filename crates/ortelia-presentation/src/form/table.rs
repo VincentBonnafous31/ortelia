@@ -212,6 +212,35 @@ pub(super) struct TablePlaces {
     selected: Option<usize>,
 }
 
+impl TablePlaces {
+    pub(super) fn path(&self) -> &ContentPath {
+        &self.path
+    }
+}
+
+/// A table of the object shown with the form of its row selected under it.
+#[derive(Debug)]
+pub(super) struct RowTable {
+    /// The containment reference of its objects.
+    pub(super) list: RefId,
+    /// The reference that gives a row per object, if it has one.
+    pub(super) by: Option<RefId>,
+    /// The properties of each column chosen; empty for a table with a row per object.
+    columns: Vec<Vec<Feature>>,
+}
+
+impl RowTable {
+    /// The table of `cell`, if it shows the form of its row selected.
+    pub(super) fn of(cell: &ContentCell) -> Option<RowTable> {
+        let head = cell.head().filter(|_| cell.has_row_form())?;
+        Some(RowTable {
+            list: cell.reference(),
+            by: cell.row_per(),
+            columns: head.columns.clone(),
+        })
+    }
+}
+
 /// What a cell gives to compare its row with the others.
 enum SortKey<'a> {
     /// An empty cell, or none.
@@ -402,6 +431,9 @@ impl FormView {
         path: &ContentPath,
         validation: &ValidationState,
     ) -> Vec<TableColumn> {
+        if let Some(table) = self.row_table(path).filter(|t| !t.columns.is_empty()) {
+            return self.chosen_columns(store, path, &table.columns);
+        }
         let row_per = self.per_object(path).map(|table| table.by);
         let mut plans: Vec<ColumnPlan<'_>> = Vec::new();
         for &(class, _) in self.read(store).content_classes(path.reference()) {
@@ -443,6 +475,48 @@ impl FormView {
             }
         }
         columns
+    }
+
+    /// The columns chosen by the table of `path`: `columns`, the properties of each one, under the
+    /// label of the first class that shows one of them.
+    fn chosen_columns(
+        &self,
+        store: &Store,
+        path: &ContentPath,
+        columns: &[Vec<Feature>],
+    ) -> Vec<TableColumn> {
+        let classes = self.read(store).content_classes(path.reference());
+        let forms: Vec<(ClassId, &RowForm)> = (classes.iter())
+            .filter_map(|&(class, _)| Some((class, row_form(&self.rows, class)?)))
+            .collect();
+        let column = |features: &Vec<Feature>| {
+            let mut members = Vec::new();
+            let mut label = None;
+            for &(class, form) in &forms {
+                let shown = (form.fields.iter())
+                    .position(|field| field.feature().is_some_and(|f| features.contains(&f)));
+                if let Some(index) = shown {
+                    label.get_or_insert(&form.fields[index].label);
+                    members.push((class, index));
+                }
+            }
+            Some(TableColumn {
+                label: label?.clone(),
+                members,
+                check: false,
+                fixed: false,
+                key: None,
+            })
+        };
+        columns.iter().filter_map(column).collect()
+    }
+
+    /// The table of the content of `path`, if it shows the form of its row selected.
+    pub(super) fn row_table(&self, path: &ContentPath) -> Option<&RowTable> {
+        let [list] = path.references() else {
+            return None;
+        };
+        self.row_tables.iter().find(|table| table.list == *list)
     }
 
     /// The content in columns of the reference `content` in the rows of the class `class`.
@@ -606,7 +680,7 @@ impl FormView {
             GridFor::Content | GridFor::Row(_) => objects.to_vec(),
         };
         for obj in nodes {
-            let grid = self.object_grid(store.class_of(obj), kind);
+            let grid = self.object_grid(store.class_of(obj), &kind);
             for inner in grid.into_iter().flat_map(contents_of) {
                 self.add_tables(store, obj, inner, tables);
             }
@@ -648,19 +722,25 @@ impl FormView {
         }
         // The detail of the row left goes away, maybe with the field being typed in.
         self.leave_field(store);
-        if self.per_object(path).is_some() {
+        self.forget_row_form(path);
+    }
+
+    /// Another row of the table of `path` is selected: the form under it, if it shows one, is
+    /// that of another object.
+    fn forget_row_form(&mut self, path: &ContentPath) {
+        if self.row_table(path).is_some() {
             self.forget_under(path);
             self.layout_key = None;
         }
     }
 
-    /// Selects, in a table with a row per object, the row of the object that holds `obj`, an object
-    /// of the document received, or of `obj` itself: `false` if it was, or without such a row.
+    /// Selects, in a table that shows the form of its row, the row of the object that holds `obj`,
+    /// an object of the document received, or of `obj` itself: `false` if it was, or without such a row.
     pub(super) fn select_row_received(&mut self, store: &Store, obj: ObjectId) -> bool {
         let Some(path) = (self.object)
             .and_then(|shown| ContentPath::of(store, shown, obj))
             .map(|path| ContentPath::under(None, path.root()))
-            .filter(|path| self.per_object(path).is_some())
+            .filter(|path| self.row_table(path).is_some())
         else {
             return false;
         };
@@ -727,10 +807,13 @@ impl FormView {
 
     fn reveal(&mut self, path: &ContentPath, row: ContentId, added: bool) {
         let table = self.table_state_mut(path);
-        table.select(row);
+        let other = table.select(row);
         if !table.filter.is_empty() {
             table.filter.clear();
             table.rows = None;
+        }
+        if other {
+            self.forget_row_form(path);
         }
         self.revealed = Some(Reveal::new(path.clone(), row, added));
     }
@@ -755,6 +838,7 @@ impl FormView {
         });
         let neighbour = neighbour.map(|row| row.key);
         self.table_state_mut(&path).selected = neighbour;
+        self.forget_row_form(&path);
     }
 
     /// The table that shows the object `object` of the content `field`, and the key of its row;
@@ -1322,15 +1406,15 @@ impl<'a> FormRef<'a> {
         Some(TableDetail::Contents(self.detail_of(row)))
     }
 
-    /// `true` if the table of `cell` has a row per object, with the form of the one selected under
-    /// it (see [`FormRef::row_detail`]): in the form of the object shown only. Elsewhere, a table
-    /// that declares `rowPer` is an ordinary one.
+    /// `true` if the table of `cell` shows the form of its row selected under it (see
+    /// [`FormRef::row_detail`]), because it has a row per object or chooses its columns: in the
+    /// form of the object shown only. Elsewhere, such a table is an ordinary one.
     pub fn has_row_form(&self, cell: &ContentCell) -> bool {
         cell.has_row_form() && self.owner == Owner::Shown
     }
 
-    /// What a table with a row per object shows under its rows: the form of the one selected, or a
-    /// text that invites to select one; `None` for another table, or without object.
+    /// What a table that [`FormRef::has_row_form`] shows under its rows: the form of the one
+    /// selected, or a text that invites to select one; `None` for another table, or without object.
     pub fn row_detail(&self, cell: &ContentCell) -> Option<TreeDetail<'a>> {
         let place = cell.grid_for().filter(|_| self.has_row_form(cell))?;
         self.object?;
@@ -1342,7 +1426,25 @@ impl<'a> FormRef<'a> {
             let invite = catalog.text(language, &Message::SelectRowForm);
             return Some(TreeDetail::Invite(invite));
         };
-        Some(self.object_under(path.root(), object, store.class_of(obj), place))
+        let class = store.class_of(obj);
+        let title = self.row_class(cell, class);
+        Some(self.object_under(path.root(), object, class, &place, title))
+    }
+
+    /// The label of `class`, that of a row of the table of `cell`; `None` if every row has the
+    /// same one.
+    pub fn row_class(&self, cell: &ContentCell, class: ClassId) -> Option<&'a str> {
+        let classes = self.content_classes(cell.reference());
+        (classes.iter())
+            .find(|(c, _)| *c == class && classes.len() > 1)
+            .map(|(_, label)| label.as_str())
+    }
+
+    /// The text of a form without anything to set, under a table that shows every property of the
+    /// row selected.
+    pub fn no_setting_text(&self) -> Option<String> {
+        let (catalog, language) = self.texts?;
+        Some(catalog.text(language, &Message::NoOtherSetting))
     }
 
     /// The contents of `row`, a row of a table, that are not cells and that no condition hides.

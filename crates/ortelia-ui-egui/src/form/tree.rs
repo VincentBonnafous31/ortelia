@@ -89,15 +89,21 @@ impl Drawer<'_> {
         detail: TreeDetail<'_>,
         layout: Option<&FormLayout>,
     ) {
-        let (object, key, form) = match detail {
+        let (object, key, title, form) = match detail {
             TreeDetail::Invite(text) => return draw_invitation(ui, &text),
-            TreeDetail::Object { object, key, form } => (object, key, form),
+            TreeDetail::Object {
+                object,
+                key,
+                title,
+                form,
+            } => (object, key, title, form),
         };
+        let form = *form;
         let (Some(grid), Some(layout)) = (form.form(), layout) else {
             return;
         };
         let problems = self.problems.content_object(cell, Slot::Object(object));
-        let mut drawer = self.of_object(*form, &problems);
+        let mut drawer = self.of_object(form, &problems);
         if cell.has_row_form() {
             // The table above has its own half: the contents of this form share another page, that
             // the form scrolls to.
@@ -106,7 +112,18 @@ impl Drawer<'_> {
         // The widgets of a node never pass for those of another one.
         ui.push_id(key, |ui| {
             group_frame(ui).show(ui, |ui| {
+                if let Some(title) = title {
+                    ui.strong(title);
+                }
                 let width = ui.available_width();
+                if grid.cells.is_empty()
+                    && let Some(text) = form.no_setting_text()
+                {
+                    // Without it, the frame would pass for a form not drawn.
+                    ui.set_min_width(width);
+                    ui.weak(text);
+                    return;
+                }
                 drawer.draw_grid(ui, grid, layout, width);
             });
         });

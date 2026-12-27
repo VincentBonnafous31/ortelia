@@ -37,7 +37,7 @@ fn model() -> Arc<Model> {
 /// An application of root `Package`, with a source of the classes, a table of the classes, and
 /// the labels of the template `libelle-attribut`.
 fn app() -> Value {
-    json!({ "formatVersion": "0.41", "id": "m", "name": "M", "icons": {},
+    json!({ "formatVersion": "0.42", "id": "m", "name": "M", "icons": {}, "actions": {},
         "labels": { "languages": [{ "code": "fr" }], "items": [
             { "_type_": "TextLabel", "key": "libelle-attribut", "texts": [
                 { "lang": "fr", "text": "Attribut {name} : {type}" } ] } ] },
@@ -332,7 +332,7 @@ fn condition_of_a_tree_child_on_an_absent_property() {
 #[test]
 fn creation_in_a_non_containment_reference() {
     let mut app = app();
-    app["actions"] = json!([ { "_type_": "Create", "id": "a", "label": "action-a",
+    app["actions"]["items"] = json!([ { "_type_": "Create", "id": "a", "label": "action-a",
                                "owner": "Class", "reference": "superClass" } ]);
     assert_eq!(
         single_error(&app, &["Class", "superClass"]),

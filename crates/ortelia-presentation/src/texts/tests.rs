@@ -124,6 +124,7 @@ impl Message<'static> {
             Message::ContentLeave,
             Message::SelectNode,
             Message::SelectRowForm,
+            Message::NoOtherSetting,
             Message::SelectRow { fields: "Icône" },
             Message::ChooserChoose,
             Message::ChooserCancel,

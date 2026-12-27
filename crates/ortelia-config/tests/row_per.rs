@@ -33,7 +33,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "c
 
 /// Checks an application whose class `class` has a form of one field, `path`, of widget `widget`.
 fn check(class: &str, path: &str, widget: Value) -> Result<CheckedApp, Vec<ConfigError>> {
-    let app = json!({ "formatVersion": "0.41", "id": "a", "name": "A", "icons": {},
+    let app = json!({ "formatVersion": "0.42", "id": "a", "name": "A", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "m.model.json", "root": "Racine" },
         "presentations": { "items": [ { "class": class, "form": { "elements": [

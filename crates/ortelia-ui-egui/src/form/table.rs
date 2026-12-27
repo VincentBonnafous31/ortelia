@@ -260,7 +260,11 @@ impl Drawer<'_> {
                                     let object_icon = row_icons.as_mut().and_then(|i| i.icon(line));
                                     if let Some(object_icon) = object_icon {
                                         ui.add_space(CELL_MARGIN);
-                                        icon::draw(ui, &object_icon, None);
+                                        let drawn = icon::draw(ui, &object_icon, None);
+                                        // Several classes: the icon tells which one.
+                                        if let Some(class) = form.row_class(cell, line.class) {
+                                            drawn.on_hover_text(class);
+                                        }
                                     }
                                 });
                             }

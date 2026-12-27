@@ -8,7 +8,9 @@ use crate::app::{
     APP_FORMAT_VERSION, ConfigError, ConfigWarning, DeclarationKind, MAX_COLUMN_WIDTH,
     MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE,
 };
-use crate::form::{ContentRefusal, FillFault, PREFILL, RowPerFault, TEXT_AREA_ROWS, ToolbarFault};
+use crate::form::{
+    ContentRefusal, FillFault, PREFILL, RowPerFault, ShownColumnFault, TEXT_AREA_ROWS, ToolbarFault,
+};
 use crate::image_chooser::ImageLibrary;
 use crate::pattern::PatternError;
 
@@ -588,6 +590,29 @@ impl ToUserMessage for ConfigError {
                     .text("location", location)
                     .text("path", path)
             }
+            ConfigError::ContentShownColumn {
+                class,
+                location,
+                path,
+                fault,
+            } => {
+                let message = match fault {
+                    ShownColumnFault::Unknown { column } => {
+                        m("config-content-column-unknown").text("column", column)
+                    }
+                    ShownColumnFault::Duplicate { column } => {
+                        m("config-content-column-duplicate").text("column", column)
+                    }
+                    ShownColumnFault::NotShown { column } => {
+                        m("config-content-column-not-shown").text("column", column)
+                    }
+                    ShownColumnFault::WithRowPer => m("config-content-columns-row-per"),
+                    ShownColumnFault::ListShownTwice => m("config-content-columns-list-twice"),
+                };
+                (message.text("class", class))
+                    .text("location", location)
+                    .text("path", path)
+            }
             ConfigError::UnknownPrefill {
                 class,
                 location,
@@ -836,6 +861,12 @@ impl ToUserMessage for PatternError {
 pub fn samples() -> Vec<UserMessage> {
     let s = |text: &str| text.to_owned();
     let (class, path, location) = (s("Personne"), s("nom"), s("form.elements[0]"));
+    let shown_column = |fault: ShownColumnFault| ConfigError::ContentShownColumn {
+        class: s("Annuaire"),
+        location: s("form.elements[0]"),
+        path: s("personnes"),
+        fault,
+    };
     let errors = [
         ConfigError::Version { found: s("0.7") },
         ConfigError::OtherModelFile {
@@ -1400,6 +1431,11 @@ pub fn samples() -> Vec<UserMessage> {
             path: s("personnes"),
             fault: RowPerFault::NotOneClass,
         },
+        shown_column(ShownColumnFault::Unknown { column: s("noms") }),
+        shown_column(ShownColumnFault::Duplicate { column: s("nom") }),
+        shown_column(ShownColumnFault::NotShown { column: s("nom") }),
+        shown_column(ShownColumnFault::WithRowPer),
+        shown_column(ShownColumnFault::ListShownTwice),
         ConfigError::UnknownPrefill {
             class: class.clone(),
             location: location.clone(),

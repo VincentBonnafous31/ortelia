@@ -595,10 +595,13 @@ fn text_in_use_removed() {
     assert!(lines[0].contains("action-ajouter-personne"), "{lines:?}");
 }
 
-/// The lines of the problems of the list labelled `label` of the form.
+/// The lines of the problems of the list of the column `label` in the row selected.
 fn field_link_problems(state: &AppState, label: &str) -> Vec<String> {
     let cell = crate::model_editor_tests::link_cell(state, label);
-    (form(state, FORM).link_problems(cell))
+    let form = form(state, FORM);
+    let table = content(state, "items");
+    let row = form.table_rows(&table)[form.selected_row(&table).expect("a row")];
+    (form.problem_set().row(&table, row).link(cell))
         .map(|p| p.lines)
         .unwrap_or_default()
 }
@@ -817,7 +820,7 @@ fn key_renamed() {
     run(&mut state, Intent::Save);
     assert!(state.dialog().is_none(), "{:?}", state.dialog());
     let json = saved(&dir);
-    let actions = json["actions"].as_array().expect("actions");
+    let actions = json["actions"]["items"].as_array().expect("actions");
     let action = actions.iter().find(|a| a["id"] == "ajouter-personne");
     assert_eq!(action.expect("the action")["label"], "action-ajouter");
 }

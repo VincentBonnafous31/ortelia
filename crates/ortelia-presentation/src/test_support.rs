@@ -420,26 +420,26 @@ pub(crate) fn problems_shown(form: FormRef<'_>) -> FormProblemSet<'_> {
     }
 }
 
-/// Selects the row of the class `class` in the table of the presentations that the window of design
-/// shows.
-pub(crate) fn select_class(state: &mut AppState, class: &str) {
+/// Selects the row named `name` in the table that the window of design shows: a class in that of the
+/// presentations, an action in its own.
+pub(crate) fn select_named_row(state: &mut AppState, name: &str) {
     let form = form(state, "proprietes");
     let (shown, cell) = (cells_of(form).into_iter())
         .find_map(|(form, cell)| match cell {
             FormCell::Content(content) if content.has_row_form() => Some((form, content)),
             _ => None,
         })
-        .expect("the table of the classes");
+        .expect("a table with the form of its row");
     let rows = shown.table_rows(cell);
     let names: Vec<String> = rows.iter().map(|row| row_name(shown, cell, row)).collect();
-    let row = (names.iter().position(|name| name == class))
-        .unwrap_or_else(|| panic!("no row {class}: {names:?}"));
+    let row = (names.iter().position(|found| found == name))
+        .unwrap_or_else(|| panic!("no row {name}: {names:?}"));
     let intent = shown.select_intent(cell, rows[row]);
     state.dispatch(intent);
     state.prepare();
 }
 
-/// What names the row `row` of the table `cell`: the target of its first column.
+/// What names the row `row` of the table `cell`: the target, or the text, of its first column.
 pub(crate) fn row_name(form: FormRef<'_>, cell: &ContentCell, row: &RowLine) -> String {
     let columns = form.content_columns(cell).expect("a table");
     let shown = form.table_cell(cell, row, &columns[0]).expect("a cell");
@@ -450,11 +450,16 @@ pub(crate) fn row_name(form: FormRef<'_>, cell: &ContentCell, row: &RowLine) -> 
             let name = text.rsplit(": ").next().unwrap_or_default();
             name.to_owned()
         }
-        _ => panic!("a reference"),
+        FormCell::Widget(widget) => match shown.form.value(widget) {
+            crate::form::FieldValue::Text(text) => text.to_string(),
+            _ => panic!("not a text"),
+        },
+        _ => panic!("a field"),
     }
 }
 
-/// The first cell of the view `id` that follows the label `label`, with the form that reads it.
+/// The first cell of the view `id` that follows the label `label`, with the form that reads it; else
+/// that of the column `label` in the row selected of a table that shows the form of this row.
 pub(crate) fn cell_labelled<'a>(
     state: &'a AppState,
     id: &str,
@@ -463,7 +468,20 @@ pub(crate) fn cell_labelled<'a>(
     let cells = cells_of(form(state, id));
     let place =
         (cells.iter()).position(|(_, cell)| matches!(cell, FormCell::Label(l) if l == label));
-    cells[place.unwrap_or_else(|| panic!("no field {label}")) + 1]
+    if let Some(place) = place {
+        return cells[place + 1];
+    }
+    let in_row = cells.iter().find_map(|&(form, cell)| {
+        let FormCell::Content(table) = cell else {
+            return None;
+        };
+        let columns = (form.content_columns(table)).filter(|_| form.has_row_form(table))?;
+        let column = columns.iter().find(|column| column.label == label)?;
+        let row = form.table_rows(table)[form.selected_row(table)?];
+        let shown = form.table_cell(table, row, column)?;
+        Some((shown.form, shown.cell))
+    });
+    in_row.unwrap_or_else(|| panic!("no field {label}"))
 }
 
 /// Shows the tab of title `title` in the form of the view `id`.

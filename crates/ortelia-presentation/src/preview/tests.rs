@@ -29,12 +29,12 @@ fn plain() -> (TempDir, AppState) {
     };
     let channel = r#""send": "personne", "receive": ["personne"]"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.41", "id": "plain", "name": "Plain", "presentations": {{}}, "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.42", "id": "plain", "name": "Plain", "presentations": {{}}, "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
             "model": {{ "file": "{MODEL}", "root": "Racine" }},
             "sources": [ {{ "_type_": "File", "id": "personnes", "format": "json",
                 "file": "{PERSONS}", "target": "/annuaire/personnes" }} ],
             "channels": [ {{ "id": "personne" }} ],
-            "actions": [ {{ "_type_": "ReloadSource", "id": "recharger", "source": "personnes" }} ],
+            "actions": {{ "items": [ {{ "_type_": "ReloadSource", "id": "recharger", "source": "personnes" }} ] }},
             "window": {{
                 "menu": [ {{ "_type_": "Menu", "label": "menu-fichier", "entries": [
                     {{ "_type_": "Item", "action": "recharger" }} ] }} ],

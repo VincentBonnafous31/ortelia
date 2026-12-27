@@ -24,8 +24,8 @@ fn data(model: &Model, app: &CheckedApp, path: &str) -> ViewData {
 /// An application of the model `model`, of root `root`, with the sources and the content given.
 fn app(root: &str, sources: Value, content: Value) -> Value {
     json!({
-        "formatVersion": "0.41", "id": "a", "name": "A",
-        "presentations": {}, "icons": {},
+        "formatVersion": "0.42", "id": "a", "name": "A",
+        "presentations": {}, "icons": {}, "actions": {},
         "model": { "file": "a.model.json", "root": root },
         "sources": sources,
         "labels": { "languages": [{ "code": "fr" }] },
@@ -171,7 +171,7 @@ fn actions_lost_with_other_data() {
     references.expect("references").push(services);
     let model = compile(&text.to_string());
     let mut app: Value = serde_json::from_str(&example("annuaire/app.json")).expect("JSON");
-    let actions = app["actions"].as_array_mut().expect("actions");
+    let actions = app["actions"]["items"].as_array_mut().expect("actions");
     actions.push(json!({ "_type_": "SaveAll", "id": "tout" }));
     let widget = &mut app["window"]["content"]["children"][1]["children"][0]["widget"];
     let toolbar = widget["toolbar"].as_array_mut().expect("a toolbar");

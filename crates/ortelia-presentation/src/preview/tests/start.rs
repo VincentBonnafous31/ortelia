@@ -56,7 +56,7 @@ fn stock_configuration(json: &mut Json) {
     json["model"]["root"] = json!("Stock");
     json["sources"] = json!([{ "_type_": "File", "id": "articles", "format": "json",
         "file": "articles.json", "target": "/articles" }]);
-    json["actions"] = json!([{ "_type_": "Create", "id": "ajouter", "owner": "Stock",
+    json["actions"]["items"] = json!([{ "_type_": "Create", "id": "ajouter", "owner": "Stock",
         "reference": "articles", "label": "ajouter" }]);
     json["labels"]["items"] = json!([
         { "_type_": "TextLabel", "key": "ajouter",
@@ -272,7 +272,7 @@ fn model_to_create_named_as_a_file() {
 #[test]
 fn application_without_model() {
     let (_dir, folder) = stock();
-    let app = r#"{ "formatVersion": "0.41", "id": "essai", "name": "Essai", "presentations": {}, "icons": {},
+    let app = r#"{ "formatVersion": "0.42", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {} }"#;
     fs::write(folder.join("app.json"), app).expect("written");
     let mut state = AppState::open(&folder.join("app.json"));

@@ -44,7 +44,7 @@ fn form_widget(app: &mut Value) -> &mut Value {
 
 /// The action of identifier `id` of the directory.
 fn action<'a>(app: &'a mut Value, id: &str) -> &'a mut Value {
-    app["actions"]
+    app["actions"]["items"]
         .as_array_mut()
         .expect("actions")
         .iter_mut()
@@ -117,7 +117,7 @@ fn assert_single(errors: &[ConfigError], expected: ConfigError, cited: &[&str]) 
 fn actions_of_the_directory() {
     let app = parse(&directory()).expect("parse");
     assert_eq!(
-        app.actions,
+        app.actions.items,
         [
             ActionDef::Create(CreateActionDef {
                 id: "ajouter-personne".into(),
@@ -274,7 +274,10 @@ fn actions_of_the_directory_checked() {
 fn duplicate_action_identifier() {
     let mut app = directory();
     let copy = action(&mut app, "supprimer-personne").clone();
-    app["actions"].as_array_mut().expect("actions").push(copy);
+    app["actions"]["items"]
+        .as_array_mut()
+        .expect("actions")
+        .push(copy);
     assert_single(
         &errors(&app),
         ConfigError::DuplicateAction {
@@ -306,7 +309,10 @@ fn with_create(keys: Value) -> Value {
     for (key, value) in keys.as_object().expect("object") {
         action[key] = value.clone();
     }
-    app["actions"].as_array_mut().expect("actions").push(action);
+    app["actions"]["items"]
+        .as_array_mut()
+        .expect("actions")
+        .push(action);
     app
 }
 
@@ -349,9 +355,9 @@ fn network_errors(keys: Value) -> Vec<ConfigError> {
     for (key, value) in keys.as_object().expect("object") {
         action[key] = value.clone();
     }
-    let app = json!({ "formatVersion": "0.41", "id": "r", "name": "R", "presentations": {}, "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.42", "id": "r", "name": "R", "presentations": {}, "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
-        "actions": [action],
+        "actions": { "items": [action] },
         "window": { "content": { "_type_": "View", "id": "stations",
             "widget": { "_type_": "Table", "data": "/stations" } } } });
     let model = compile(&example("reseau-meteo/reseau.model.json"));
@@ -382,9 +388,9 @@ fn abstract_class_created() {
                              "owner": "Station", "reference": "equipements",
                              "class": "Thermometre" });
     action["shortcut"] = json!("Insert");
-    let app = json!({ "formatVersion": "0.41", "id": "r", "name": "R", "presentations": {}, "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.42", "id": "r", "name": "R", "presentations": {}, "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
-        "actions": [action],
+        "actions": { "items": [action] },
         "window": { "content": { "_type_": "View", "id": "stations",
             "widget": { "_type_": "Table", "data": "/stations" } } } });
     let model = compile(&example("reseau-meteo/reseau.model.json"));
@@ -608,7 +614,7 @@ fn creation_in_another_reference() {
 #[test]
 fn deletion_of_another_class() {
     let mut app = directory();
-    app["actions"]
+    app["actions"]["items"]
         .as_array_mut()
         .expect("actions")
         .push(json!({ "_type_": "Delete", "id": "d", "label": "action-d", "class": "Annuaire" }));
@@ -780,7 +786,7 @@ fn save_all_with_the_shortcut_of_the_default_bar() {
 #[test]
 fn toggle_design_declared() {
     let mut app = directory();
-    app["actions"]
+    app["actions"]["items"]
         .as_array_mut()
         .expect("actions")
         .push(json!({ "_type_": "ToggleDesign", "id": "design", "shortcut": "Ctrl+Shift+D" }));
@@ -799,7 +805,7 @@ fn toggle_design_declared() {
 #[test]
 fn toggle_design_with_a_source() {
     let mut app = directory();
-    app["actions"]
+    app["actions"]["items"]
         .as_array_mut()
         .expect("actions")
         .push(json!({ "_type_": "ToggleDesign", "id": "design", "source": "modele" }));
@@ -811,7 +817,7 @@ fn toggle_design_with_a_source() {
 /// shows its persons in a table, whose toolbar has `entries`.
 fn with_content_toolbar(entries: Value) -> Value {
     let mut app = directory();
-    let actions = app["actions"].as_array_mut().expect("actions");
+    let actions = app["actions"]["items"].as_array_mut().expect("actions");
     actions.push(json!({ "_type_": "SyncLabels", "id": "synchroniser" }));
     let presentations = app["presentations"]["items"]
         .as_array_mut()
@@ -947,7 +953,7 @@ fn texts_of_the_actions() {
 /// (`Quit`), without label nor shortcut, cited nowhere.
 fn with_window_actions() -> Value {
     let mut app = directory();
-    let actions = app["actions"].as_array_mut().expect("actions");
+    let actions = app["actions"]["items"].as_array_mut().expect("actions");
     actions.push(json!({ "_type_": "SaveAll", "id": "enregistrer" }));
     actions.push(json!({ "_type_": "Quit", "id": "quitter" }));
     app
@@ -970,7 +976,7 @@ fn save_without_label() {
     table_widget(&mut app)["contextMenu"] = items(&["enregistrer", "quitter"]);
     let parsed = parse(&app).expect("parse");
     assert_eq!(
-        parsed.actions[2],
+        parsed.actions.items[2],
         ActionDef::SaveAll(WindowActionDef {
             id: "enregistrer".into(),
             label: None,
@@ -1142,7 +1148,7 @@ fn actions_of_the_window_of_the_editor() {
         shortcut: None,
         source: Some(source.into()),
     };
-    let last: Vec<&ActionDef> = app.actions.iter().rev().take(6).rev().collect();
+    let last: Vec<&ActionDef> = app.actions.items.iter().rev().take(6).rev().collect();
     assert_eq!(
         last,
         [
@@ -1179,7 +1185,7 @@ fn actions_of_the_window_of_the_editor() {
         ]
     );
     // The `Create` and `Delete` come before them.
-    let before = &app.actions[..app.actions.len() - 6];
+    let before = &app.actions.items[..app.actions.items.len() - 6];
     assert!(
         before
             .iter()
@@ -1235,7 +1241,7 @@ fn menu_bar_of_the_editor() {
 /// does not.
 fn with_source_actions() -> Value {
     let mut app = directory();
-    let actions = app["actions"].as_array_mut().expect("actions");
+    let actions = app["actions"]["items"].as_array_mut().expect("actions");
     actions.push(json!({ "_type_": "OpenSource", "id": "ouvrir", "source": "personnes" }));
     actions.push(json!({ "_type_": "ReloadSource", "id": "recharger" }));
     app
@@ -1289,7 +1295,7 @@ fn kinds_of_actions_on_a_source() {
         "SaveSource",
         "SaveSourceAs",
     ];
-    let actions = app["actions"].as_array_mut().expect("actions");
+    let actions = app["actions"]["items"].as_array_mut().expect("actions");
     for kind in kinds {
         actions.push(json!({ "_type_": kind, "id": kind, "source": "personnes" }));
     }
@@ -1360,10 +1366,13 @@ fn action_on_a_source_in_the_menu_bar() {
 #[test]
 fn shortcut_of_an_action_on_a_named_source_taken() {
     let mut app = directory();
-    app["actions"].as_array_mut().expect("actions").push(
-        json!({ "_type_": "NewSource", "id": "nouveau", "source": "personnes",
+    app["actions"]["items"]
+        .as_array_mut()
+        .expect("actions")
+        .push(
+            json!({ "_type_": "NewSource", "id": "nouveau", "source": "personnes",
                       "shortcut": "Ctrl+N" }),
-    );
+        );
     table_widget(&mut app)["contextMenu"] = items(&["nouveau"]);
     assert_single(
         &errors(&app),

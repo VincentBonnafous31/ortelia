@@ -3,6 +3,7 @@
 //! field). The conditions resolve theirs in ortelia-model (`condition::Target`).
 
 use ortelia_model::metamodel::{AttrId, ClassId, Model, RefId};
+use ortelia_model::validation::Feature;
 
 /// A value shown by a presentation, resolved against a class: a sum type, like a `std::variant`
 /// in C++, which a `match` must handle entirely.
@@ -21,6 +22,14 @@ impl Shown {
         match self {
             Shown::Attribute(attr) => Some(attr),
             Shown::Link(_) => None,
+        }
+    }
+
+    /// The property, among all those of a class.
+    pub fn feature(self) -> Feature {
+        match self {
+            Shown::Attribute(attr) => Feature::Attribute(attr),
+            Shown::Link(reference) => Feature::Reference(reference),
         }
     }
 

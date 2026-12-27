@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 /// The smallest `app.json`, with the keys of `keys` too.
 fn app(keys: Value) -> Value {
-    let mut app = json!({ "formatVersion": "0.41", "id": "essai", "name": "Essai", "presentations": {}, "icons": {},
+    let mut app = json!({ "formatVersion": "0.42", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {} });
     for (key, value) in keys.as_object().expect("an object") {
         app[key] = value.clone();
@@ -65,7 +65,7 @@ fn application_without_model() {
                     { "lang": "fr", "text": "Essai" } ] },
                 { "_type_": "TextLabel", "key": "menu-fichier", "texts": [
                     { "lang": "fr", "text": "Fichier" } ] } ] },
-            "actions": [ { "_type_": "Quit", "id": "quitter" } ],
+            "actions": { "items": [ { "_type_": "Quit", "id": "quitter" } ] },
             "window": { "title": "titre",
                 "menu": [ { "_type_": "Menu", "label": "menu-fichier", "entries": [
                     { "_type_": "Item", "action": "quitter" } ] } ],
@@ -104,10 +104,10 @@ fn declarations_that_need_a_model() {
         "choosers": [ { "_type_": "TreeChooser", "id": "classe", "source": "..", "result": "Objects",
             "selectable": [ { "class": "Class" } ] } ],
         "creators": [ { "id": "texte", "label": "l", "target": "/textes", "class": "Texte" } ],
-        "actions": [
+        "actions": { "items": [
             { "_type_": "Create", "id": "creer", "label": "l", "owner": "A", "reference": "r" },
             { "_type_": "Delete", "id": "supprimer", "label": "l", "class": "A" },
-            { "_type_": "Delete", "id": "supprimer-tout", "label": "l" } ],
+            { "_type_": "Delete", "id": "supprimer-tout", "label": "l" } ] },
         "window": { "content": { "_type_": "Split", "id": "s", "direction": "vertical",
             "children": [
                 view("table", json!({ "_type_": "Table", "data": "/a" })),

@@ -246,8 +246,8 @@ fn icons_when(condition: Json, typed: &str) -> [Vec<String>; 2] {
           "attributes": [ { "name": "name", "type": "String", "identifier": true } ],
           "references": [ { "name": "next", "type": "Item", "containment": false } ] } ] } ] }"#;
     let icon = |id: &str| json!({ "id": id, "file": format!("{id}.svg") });
-    let app = json!({ "formatVersion": "0.41", "id": "t", "name": "T",
-        "icons": { "items": [ icon("x"), icon("y") ] },
+    let app = json!({ "formatVersion": "0.42", "id": "t", "name": "T",
+        "actions": {}, "icons": { "items": [ icon("x"), icon("y") ] },
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",

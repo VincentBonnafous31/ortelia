@@ -29,6 +29,15 @@ fn opened() -> (tempfile::TempDir, Harness<'static, OrteliaApp>) {
     (dir, harness)
 }
 
+/// The widget `label` of the first row of the table of the actions, that of `ajouter-personne`.
+fn first<'h>(harness: &'h Harness<'static, OrteliaApp>, role: Role, label: &str) -> Node<'h> {
+    let table = harness.get_by_role(Role::Window).get_by_role(Role::Table);
+    (table.query_all_by_role(role))
+        .filter(|node| node.accesskit_node().label().as_deref() == Some(label))
+        .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .unwrap_or_else(|| panic!("no {label}"))
+}
+
 fn dialog<'h>(harness: &'h Harness<'static, OrteliaApp>) -> Node<'h> {
     harness.get_by_role(Role::Dialog)
 }
@@ -56,9 +65,8 @@ fn click_on_the_button() {
     let _lock = lock_app_tests();
     let (_dir, mut harness) = action();
     {
-        let form = design_window(&harness).get_by_role(Role::Form);
-        let list = form.get_by_role_and_label(Role::ComboBox, "Libellé").rect();
-        let button = form.get_by_role_and_label(Role::Button, BUTTON);
+        let list = first(&harness, Role::ComboBox, "Libellé").rect();
+        let button = first(&harness, Role::Button, BUTTON);
         let place = button.rect();
         assert!(place.left() >= list.right(), "{list:?} {place:?}");
         assert!((place.center().y - list.center().y).abs() < 1.0);
@@ -92,9 +100,7 @@ fn typed_then_created() {
     harness.run();
     assert!(harness.query_by_role(Role::Dialog).is_none());
     // The window of design has now something to save.
-    let window = harness.get_by_role(Role::Window);
-    let form = window.get_by_role(Role::Form);
-    let list = form.get_by_role_and_label(Role::ComboBox, "Libellé");
+    let list = first(&harness, Role::ComboBox, "Libellé");
     assert_eq!(list.value().as_deref(), Some("Texte : essai"));
 }
 
@@ -124,10 +130,7 @@ fn cancelled() {
     harness.run();
     assert!(harness.query_by_role(Role::Dialog).is_none());
 
-    design_window(&harness)
-        .get_by_role(Role::Form)
-        .get_by_role_and_label(Role::Button, BUTTON)
-        .click();
+    first(&harness, Role::Button, BUTTON).click();
     harness.run();
     assert_eq!(text(&harness, "Clé"), "");
     type_text(&mut harness, "autre");
@@ -254,8 +257,5 @@ fn button_in_english() {
     state.dispatch(Intent::SetLanguage("en".into()));
     state.prepare();
     harness.run();
-    let window = harness.get_by_role(Role::Window);
-    window
-        .get_by_role(Role::Form)
-        .get_by_role_and_label(Role::Button, "New text");
+    first(&harness, Role::Button, "New text");
 }

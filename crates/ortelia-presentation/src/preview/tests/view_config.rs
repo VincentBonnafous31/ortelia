@@ -945,7 +945,8 @@ fn window_of_the_directory_from_nothing() {
         fs::copy(icon.path(), icons.join(icon.file_name())).expect("copied");
     }
     let parts = app.as_object_mut().expect("an object");
-    parts.retain(|key, _| !["sources", "channels", "actions"].contains(&key.as_str()));
+    parts.retain(|key, _| !["sources", "channels"].contains(&key.as_str()));
+    parts.insert("actions".into(), json!({}));
     parts.insert("window".into(), json!({}));
     fs::write(folder.join("app.json"), app.to_string()).expect("written");
 

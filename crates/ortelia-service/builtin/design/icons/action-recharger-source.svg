@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- The action that reads a source again: an arrow that turns. Drawn for Ortelia. -->
+  <path d="M13 8a5 5 0 1 1-1.6-3.7" fill="none" stroke="#2b8a9e" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M14.5 1.5v5h-5z" fill="#2b8a9e" stroke="#2b8a9e" stroke-linejoin="round"/>
+</svg>

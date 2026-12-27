@@ -201,6 +201,12 @@ pub(super) struct TableHead {
     pub(super) toolbar: Vec<CheckedMenuEntry>,
     /// For a table with a row per object, the reference of its rows that designates them.
     pub(super) row_per: Option<RefId>,
+    /// The properties of each column chosen, one or more per column; empty if the forms of the
+    /// rows give the columns.
+    pub(super) columns: Vec<Vec<Feature>>,
+    /// For a table with the form of its row selected under it, the properties that the table
+    /// shows already, which this form leaves out.
+    row_form: Option<Arc<[Feature]>>,
 }
 
 impl ContentCell {
@@ -259,7 +265,7 @@ impl ContentCell {
     /// `true` for a table that shows under its rows the form of the one selected (see
     /// [`FormRef::row_detail`]).
     pub fn has_row_form(&self) -> bool {
-        self.row_per().is_some()
+        self.head().is_some_and(|head| head.row_form.is_some())
     }
 
     /// Which form of their class its objects are shown in, if they are.
@@ -267,7 +273,7 @@ impl ContentCell {
         match &self.display {
             Display::Form { .. } => Some(GridFor::Content),
             Display::Tree(_) => Some(GridFor::Node),
-            Display::Table(head) => head.row_per.map(GridFor::Row),
+            Display::Table(head) => head.row_form.clone().map(GridFor::Row),
             Display::Rows => None,
         }
     }
@@ -544,7 +550,7 @@ impl<'a> FormRef<'a> {
             _ => None,
         };
         let form = object.zip(class).map(|(object, class)| FormRef {
-            form: self.view.object_grid(class, GridFor::Content),
+            form: self.view.object_grid(class, &GridFor::Content),
             layout: None,
             ..self.owned(Owner::Row {
                 field,
@@ -570,14 +576,14 @@ pub(super) fn content_references(grid: &FormGrid, refs: &mut Vec<RefId>) {
 }
 
 /// Where the form of an object is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum GridFor {
     /// Under the box of its content.
     Content,
     /// Under the tree whose node it is: without the contents that the tree shows.
     Node,
-    /// Under the table whose row it is: without the reference that names the row.
-    Row(RefId),
+    /// Under the table whose row it is: without the properties that the table shows.
+    Row(Arc<[Feature]>),
 }
 
 /// The class of an object shown in its form, and where.
@@ -625,7 +631,7 @@ pub(super) fn object_grids(
                     model.concrete_classes_of(target).map(|c| c.id()).collect()
                 }
             };
-            for key in shown.into_iter().map(|class| (class, place)) {
+            for key in shown.into_iter().map(|class| (class, place.clone())) {
                 if !classes.contains(&key) {
                     classes.push(key);
                 }
@@ -637,10 +643,16 @@ pub(super) fn object_grids(
     }
     // A worklist: a class that contains itself is met once.
     let mut built: Vec<(GridKey, FormGrid)> = Vec::new();
-    while let Some(&(class, place)) = classes.get(built.len()) {
+    while let Some((class, place)) = classes.get(built.len()).cloned() {
+        let nested: Vec<Feature>;
         let left_out = match &place {
-            GridFor::Node => &children[class.index()][..],
-            GridFor::Row(by) => std::slice::from_ref(by),
+            GridFor::Node => {
+                nested = (children[class.index()].iter())
+                    .map(|&reference| Feature::Reference(reference))
+                    .collect();
+                &nested[..]
+            }
+            GridFor::Row(shown) => &shown[..],
             GridFor::Content => &[],
         };
         let grid = form_of(app, model, set, class, true, left_out, lookup);
@@ -877,7 +889,14 @@ impl Builder<'_, '_> {
                 object_icon,
                 toolbar,
                 row_per,
+                columns,
             } => Display::Table(TableHead {
+                row_form: match row_per {
+                    Some(by) => Some([Feature::Reference(*by)].into()),
+                    None if columns.is_empty() => None,
+                    None => Some(columns.iter().flatten().copied().collect()),
+                },
+                columns: columns.clone(),
                 label,
                 filter: *filter,
                 object_icon: *object_icon,
@@ -927,9 +946,9 @@ struct Walker<'a> {
     top: ObjectId,
     /// For a draft, the object of the document that each of its objects stands for.
     originals: Option<HashMap<ObjectId, ObjectId>>,
-    /// `true` for a table with a row per object: every content of a row is a cell of it, or
-    /// nothing, the form of the row selected showing them all.
-    per_object: bool,
+    /// `true` for a table with the form of its row selected under it: every content of a row is
+    /// a cell of it, or nothing, this form showing them all.
+    row_form: bool,
     evaluator: Evaluator<'a>,
 }
 
@@ -992,7 +1011,7 @@ impl Walker<'_> {
                     if !shown(&content.visible) {
                         continue;
                     }
-                    if table && (content.columns.is_some() || self.per_object) {
+                    if table && (content.columns.is_some() || self.row_form) {
                         cells.push(index);
                     } else {
                         inner.push((index, content));
@@ -1509,7 +1528,7 @@ impl FormView {
                 forms: &self.rows,
                 top: draft.map_or(object, Draft::holder),
                 originals: draft.map(Draft::originals),
-                per_object: self.per_object(&path).is_some(),
+                row_form: self.row_table(&path).is_some(),
                 evaluator: match draft {
                     Some(_) => Evaluator::in_draft(held, store),
                     None => Evaluator::new(held),
@@ -1518,7 +1537,12 @@ impl FormView {
             let mut lines = walker.walk(holder, path.reference(), None, 0, content.table);
             if let Some(table) = self.per_object(&path) {
                 self.arrange_per_object(store, table, &mut lines);
-                faulty_rows.push((path.clone(), self.faulty_in_rows(table)));
+            }
+            if self.row_table(&path).is_some() {
+                let faulty = self.faulty_in_rows(store, &path, validation, is_faulty);
+                if !faulty.is_empty() {
+                    faulty_rows.push((path.clone(), faulty));
+                }
             }
             if content.hidden {
                 // Read for their problems only.
@@ -1688,7 +1712,7 @@ impl FormView {
                 // A node, or an object in the form of the nearest one.
                 let nodes = self.nodes_to(store, parent, cell.reference, obj);
                 return nodes.last().is_some_and(|&node| {
-                    let grid = self.object_grid(store.class_of(node), GridFor::Node);
+                    let grid = self.object_grid(store.class_of(node), &GridFor::Node);
                     node == obj
                         || grid.is_some_and(|grid| self.grid_shows(store, grid, holder, node, obj))
                 });
@@ -1699,7 +1723,7 @@ impl FormView {
                 // A row, or an object in its form.
                 let row = head_above(store, (parent, cell.reference), obj);
                 return row.is_some_and(|row| {
-                    let grid = self.object_grid(store.class_of(row), place);
+                    let grid = self.object_grid(store.class_of(row), &place);
                     row == obj
                         || grid.is_some_and(|grid| self.grid_shows(store, grid, holder, row, obj))
                 });
@@ -1709,7 +1733,7 @@ impl FormView {
                 forms: &self.rows,
                 top: holder,
                 originals: None,
-                per_object: false,
+                row_form: false,
                 evaluator: Evaluator::new(store),
             };
             // As in rows, even for a table: the object of a cell is shown too, by its row.

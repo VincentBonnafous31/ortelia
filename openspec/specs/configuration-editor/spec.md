@@ -22,7 +22,7 @@ En mode design, l'application de design SHALL éditer aussi la configuration de 
 - **THEN** elle s'ouvre sans problème de validation, et l'arbre n'a pas de nœud « Application »
 
 ### Requirement: Arbre de la configuration
-Sous l'espace de travail, l'arbre SHALL montrer « Application » après le modèle. Sous « Application », il SHALL montrer dans l'ordre les libellés, un seul nœud (voir `label-editor`), les icônes, un seul nœud aussi (voir `icon-editor`), les sources, les canaux, les actions, les présentations, un seul nœud encore (voir `presentation-editor`), les jeux de présentations, les sélecteurs, les créateurs, puis la fenêtre. Chaque nœud SHALL avoir un libellé qui dit son genre et ce qui le nomme, en français et en anglais, et une icône.
+Sous l'espace de travail, l'arbre SHALL montrer « Application » après le modèle. Sous « Application », il SHALL montrer dans l'ordre les libellés, un seul nœud (voir `label-editor`), les icônes, un seul nœud aussi (voir `icon-editor`), les sources, les canaux, les actions, un seul nœud (voir `action-editor`), les présentations, un seul nœud encore (voir `presentation-editor`), les jeux de présentations, les sélecteurs, les créateurs, puis la fenêtre. Chaque nœud SHALL avoir un libellé qui dit son genre et ce qui le nomme, en français et en anglais, et une icône.
 
 #### Scenario: Enfants de l'application
 - **WHEN** l'annuaire est en mode design, et que l'on déplie `Application : Annuaire des personnes`
@@ -75,11 +75,11 @@ Un objet de la configuration SHALL se montrer dans le formulaire de son conteneu
 - **THEN** le nœud `Présentation : Personne` n'a pas de triangle : son formulaire et ses éléments se montrent dans l'onglet « Formulaire »
 
 ### Requirement: Créer et supprimer dans la configuration
-Le menu contextuel de l'arbre SHALL proposer dans « Nouveau », pour un objet de la configuration seul sélectionné, une création par référence de contenance montrée dans l'arbre et par classe qu'elle accepte ; les actions et les sources SHALL être rangées dans un sous-menu chacune. Il SHALL proposer « Supprimer », sauf pour l'application.
+Le menu contextuel de l'arbre SHALL proposer dans « Nouveau », pour un objet de la configuration seul sélectionné, une création par référence de contenance montrée dans l'arbre et par classe qu'elle accepte ; les sources SHALL être rangées dans un sous-menu. Il SHALL proposer « Supprimer », sauf pour l'application.
 
 #### Scenario: Création dans l'application
 - **WHEN** l'on ouvre le menu contextuel de `Application : Annuaire des personnes`
-- **THEN** « Nouveau » propose entre autres un canal, un jeu de présentations, et un sous-menu des actions dont `Create` et `Delete` ; « Supprimer » n'y est pas
+- **THEN** « Nouveau » propose entre autres un canal, un jeu de présentations, et un sous-menu des sources ; « Supprimer » n'y est pas
 
 #### Scenario: Section créée
 - **WHEN** l'on ouvre le menu contextuel de `Présentations`
@@ -96,6 +96,10 @@ Le menu contextuel de l'arbre SHALL proposer dans « Nouveau », pour un objet d
 #### Scenario: Icône créée
 - **WHEN** l'on ouvre le même menu
 - **THEN** « Nouveau » ne propose ni icône, ni l'objet qui les regroupe : elles se créent dans sa table (voir `icon-editor`)
+
+#### Scenario: Action créée
+- **WHEN** l'on ouvre le même menu
+- **THEN** « Nouveau » ne propose ni action, ni l'objet qui les regroupe : elles se créent dans sa table (voir `action-editor`)
 
 ### Requirement: Suppression d'une classe citée par la configuration
 Supprimer un élément du modèle que la configuration désigne SHALL ouvrir la boîte à trois choix (voir `actions`), qui nomme aussi les références de la configuration, sauf celles des libellés, supprimés avec l'élément (voir `label-sync`). Les garder laisse des références non résolues ; les vider laisse des valeurs absentes. Dans les deux cas, la validation SHALL signaler les objets concernés, et Ortelia SHALL NOT les supprimer.

@@ -332,3 +332,10 @@ Une capture d'image SHALL montrer la fenêtre principale de l'annuaire en mode d
 #### Scenario: Marque capturée
 - **WHEN** la capture `design_view_moved` est comparée à sa référence sous Linux
 - **THEN** elle montre la moitié basse de l'arbre teintée, et la vue tenue atténuée
+
+### Requirement: Capture de la table des actions
+La fenêtre de design SHALL avoir un test de capture, rendu par l'application egui complète ouverte sur une copie de l'annuaire, le nœud `Actions` et la ligne de `ajouter-personne` étant sélectionnés.
+
+#### Scenario: Table des actions inchangée
+- **WHEN** on exécute les tests de capture sous Linux
+- **THEN** l'image est identique à la référence, aux tolérances près

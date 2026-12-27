@@ -246,8 +246,12 @@ mod tests {
     fn polymorphic_actions() {
         let app = schema("app.schema.json");
         let definitions = &app["definitions"];
+        let holder = &definitions["ActionsDef"];
+        assert_eq!(keys(holder), ["items"]);
+        assert_eq!(holder["type"], "object");
+        assert!(holder.get("required").is_none(), "{holder}");
         assert_eq!(
-            app["properties"]["actions"]["items"]["$ref"],
+            holder["properties"]["items"]["items"]["$ref"],
             "#/definitions/ActionDef"
         );
         let variants = definitions["ActionDef"]["oneOf"]
@@ -364,6 +368,7 @@ mod tests {
                 "name",
                 "labels",
                 "icons",
+                "actions",
                 "presentations",
                 "window"
             ])
@@ -617,7 +622,14 @@ mod tests {
         assert_eq!(form["additionalProperties"], false);
         assert_eq!(
             keys(table),
-            ["_type_", "filter", "objectIcon", "toolbar", "rowPer"]
+            [
+                "_type_",
+                "filter",
+                "objectIcon",
+                "toolbar",
+                "rowPer",
+                "columns"
+            ]
         );
         assert_eq!(table["required"], serde_json::json!(["_type_"]));
         assert_eq!(keys(columns), ["_type_", "by", "value"]);

@@ -42,7 +42,7 @@ const ITEMS: &str = r#"[
 /// The application: the tree `arbre` from the root, the table `items` and the form `proprietes`
 /// without class, which share the channel `sel`. `edit` changes `app.json` before it is written.
 fn links_app(edit: impl FnOnce(&mut Value)) -> TempDir {
-    let mut app = json!({ "formatVersion": "0.41", "id": "t", "name": "T", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let mut app = json!({ "formatVersion": "0.42", "id": "t", "name": "T", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [
             { "_type_": "File", "id": "types", "format": "json", "file": "types.json", "target": "/types",
@@ -50,12 +50,12 @@ fn links_app(edit: impl FnOnce(&mut Value)) -> TempDir {
             { "_type_": "File", "id": "items", "format": "json", "file": "items.json", "target": "/items" },
             { "_type_": "File", "id": "config", "format": "json", "file": "config.json", "target": "/config" } ],
         "channels": [ { "id": "sel" } ],
-        "actions": [
+        "actions": { "items": [
             { "_type_": "Create", "id": "add-type", "label": "a", "owner": "Root",
               "reference": "types" },
             { "_type_": "Create", "id": "add-item", "label": "a", "owner": "Root",
               "reference": "items" },
-            { "_type_": "Delete", "id": "delete", "label": "a" } ],
+            { "_type_": "Delete", "id": "delete", "label": "a" } ] },
         "presentations": { "items": [
             { "class": "Type", "label": { "path": "name" } },
             { "class": "Item", "label": { "path": "code" },

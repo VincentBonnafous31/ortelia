@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- The action that saves a source: a floppy disk. Drawn for Ortelia. -->
+  <path d="M2 2h9.5L14 4.5V14H2z" fill="#5a8fd6" stroke="#1f3f73" stroke-linejoin="round"/>
+  <path d="M5 2h5.5v3.5H5z" fill="#dbe7f7" stroke="#1f3f73" stroke-width=".8"/>
+  <path d="M4.5 8.5h7V14h-7z" fill="#ffffff" stroke="#1f3f73" stroke-width=".8"/>
+</svg>

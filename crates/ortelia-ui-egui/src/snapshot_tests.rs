@@ -911,6 +911,22 @@ fn design_form_elements() {
     harness.snapshot("design_form_elements");
 }
 
+/// The table of the actions, and the settings of the one selected.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+)]
+fn design_actions() {
+    let _lock = lock_app_tests();
+    let builder = snapshot_harness().with_size([1120.0, 900.0]);
+    let (_dir, mut harness) = crate::design_tests::in_high_design(builder);
+    let state = &mut harness.state_mut().state;
+    crate::design_tests::select_in_design(state, "Action : ajouter-personne");
+    harness.run();
+    harness.snapshot("design_actions");
+}
+
 /// Scenario "Table des présentations inchangée" (`ui-snapshots`): the boxes of the classes, and the
 /// form of the row selected.
 #[test]

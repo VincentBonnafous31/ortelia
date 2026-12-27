@@ -650,7 +650,7 @@ fn not_during_a_typing() {
 fn greyed_out_in_an_application() {
     let (_dir, mut state) = directory_with(|dir| {
         edit_json(&dir.join("app.json"), |app| {
-            let actions = app["actions"].as_array_mut().expect("actions");
+            let actions = app["actions"]["items"].as_array_mut().expect("actions");
             actions.push(json!({ "_type_": "SyncLabels", "id": "synchroniser" }));
             app["window"]["menu"] = json!([ { "_type_": "Menu", "label": "annuaire-titre",
                 "entries": [ { "_type_": "Languages" },

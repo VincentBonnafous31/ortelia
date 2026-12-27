@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- The action that opens the design mode: a set square. Drawn for Ortelia. -->
+  <path d="M2 1.5v13h13z" fill="#9f7aea" stroke="#44337a" stroke-linejoin="round"/>
+  <path d="M5 8.5V11.5h3z" fill="#ffffff" stroke="#44337a" stroke-linejoin="round"/>
+</svg>

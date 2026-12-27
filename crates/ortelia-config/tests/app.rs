@@ -71,7 +71,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.41", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.42", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}}, "actions": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "model": {{ "file": "m.model.json", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -101,10 +101,11 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.41",
+  "formatVersion": "0.42",
   "id": "a",
   "name": "A",
   "icons": {},
+  "actions": {},
   "model": { "file": "m.model.json", "root": "Racine" },
   "sources": [
     { "_type_": "File", "id": "s", "format": "json", "file": "s.json", "target": "/" }
@@ -371,7 +372,7 @@ fn no_language() {
 #[test]
 fn language_as_a_text() {
     let error = json_error(&with_languages(r#"["fr", "en"]"#));
-    assert!(error.to_string().contains("line 10"), "{error}");
+    assert!(error.to_string().contains("line 11"), "{error}");
 }
 
 /// Scenario "Langue en double".
@@ -1376,7 +1377,7 @@ fn unknown_key() {
     let text = VALID.replace(r#""sources""#, r#""sourcse""#);
     let message = parse_error(&text);
     assert!(message.contains("sourcse"), "{message}");
-    assert!(message.starts_with("line 7, column "), "{message}");
+    assert!(message.starts_with("line 8, column "), "{message}");
     let JsonErrorKind::UnknownKey { key, expected } = json_error(&text).kind else {
         panic!("{message}")
     };
@@ -1428,7 +1429,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.41", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.42", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1487,7 +1488,7 @@ fn read_only_must_be_a_boolean() {
     // read whole before its `_type_` chooses the variant.
     let message = AppFile::parse(&text).expect_err("readOnly").to_string();
     assert!(message.contains("expected a boolean"), "{message}");
-    assert!(message.starts_with("line 9, column "), "{message}");
+    assert!(message.starts_with("line 10, column "), "{message}");
 }
 
 /// Scenario "Icônes non déclarées": the object is there even without icon.
@@ -1497,19 +1498,29 @@ fn icons_not_declared() {
     assert!(message.contains("icons"), "{message}");
 }
 
+/// Scenario "Clé absente ou liste".
+#[test]
+fn actions_absent_or_in_a_list() {
+    let message = parse_error(&VALID.replace("  \"actions\": {},\n", ""));
+    assert!(message.contains("actions"), "{message}");
+    let list = r#""actions": [ { "_type_": "Quit", "id": "quitter" } ]"#;
+    let message = parse_error(&VALID.replace(r#""actions": {}"#, list));
+    assert!(message.contains("expected a sequence"), "{message}");
+}
+
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.41\"", "\"0.40\"")).expect_err("0.40");
+    let error = AppFile::parse(&VALID.replace("\"0.42\"", "\"0.41\"")).expect_err("0.41");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.40".into()
+            found: "0.41".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.40`") && message.contains("`0.41`"),
+        message.contains("`0.41`") && message.contains("`0.42`"),
         "{message}"
     );
 }
@@ -1518,7 +1529,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.41\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.42\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,
@@ -3363,7 +3374,7 @@ fn table_field(path: &str) -> String {
 fn content_in_a_table() {
     let grid = directory_form(&table_field("personnes")).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(
-        matches!(grid.elements.as_slice(), [CheckedElement::Content(content)] if content.widget == (CheckedContentWidget::Table { filter: false, object_icon: false, toolbar: Vec::new(), row_per: None })),
+        matches!(grid.elements.as_slice(), [CheckedElement::Content(content)] if content.widget == (CheckedContentWidget::Table { filter: false, object_icon: false, columns: Vec::new(), toolbar: Vec::new(), row_per: None })),
         "{:?}",
         grid.elements
     );

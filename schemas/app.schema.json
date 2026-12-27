@@ -57,10 +57,11 @@
     },
     "actions": {
       "description": "The actions that the menus propose, in the menu bar, the toolbar of a table or a context\nmenu: create an object, delete the selected objects, save, quit.",
-      "type": "array",
-      "items": {
-        "$ref": "#/definitions/ActionDef"
-      }
+      "allOf": [
+        {
+          "$ref": "#/definitions/ActionsDef"
+        }
+      ]
     },
     "presentations": {
       "description": "How the objects of each class are presented.",
@@ -107,6 +108,7 @@
     "name",
     "labels",
     "icons",
+    "actions",
     "presentations",
     "window"
   ],
@@ -396,6 +398,20 @@
       "required": [
         "id"
       ]
+    },
+    "ActionsDef": {
+      "description": "The actions of the application.",
+      "type": "object",
+      "properties": {
+        "items": {
+          "description": "The actions: the menus and the toolbars cite them by their identifier. Their order has no\nmeaning.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ActionDef"
+          }
+        }
+      },
+      "additionalProperties": false
     },
     "ActionDef": {
       "description": "An action, chosen by `_type_`: defined once, cited by the entries of the menus that propose\nit.",
@@ -2006,6 +2022,13 @@
                 "null"
               ],
               "default": null
+            },
+            "columns": {
+              "description": "The columns of the table, in order; the other properties of the row selected, with its\ncontents, are then in its form, under the table. Without it, a column per property that\nthe forms of the classes of the objects show. Not with `rowPer`.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/ShownColumnDef"
+              }
             }
           },
           "additionalProperties": false,
@@ -2163,6 +2186,20 @@
             "_type_"
           ]
         }
+      ]
+    },
+    "ShownColumnDef": {
+      "description": "A column of the table of a content.",
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "The name of an attribute or of a non-containment reference of the objects of the list: the\nproperties of the same name of several classes share the column. The form of one of these\nclasses shows it.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path"
       ]
     },
     "FillDef": {

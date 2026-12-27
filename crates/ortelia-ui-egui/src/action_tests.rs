@@ -396,7 +396,7 @@ fn drop_down_button() {
 #[test]
 fn shortcut_of_an_action_of_a_submenu() {
     let (_dir, state) = crate::tests::model_editor_edited(|app| {
-        let actions = app["actions"].as_array_mut().expect("actions");
+        let actions = app["actions"]["items"].as_array_mut().expect("actions");
         let action = actions
             .iter_mut()
             .find(|a| a["id"] == "nouvel-attribut")
@@ -416,7 +416,7 @@ fn shortcut_of_an_action_of_a_submenu() {
 fn with_quit(shortcut: &str) -> AppState {
     let mut app: serde_json::Value =
         serde_json::from_str(&crate::tests::example("annuaire/app.json")).expect("JSON");
-    app["actions"]
+    app["actions"]["items"]
         .as_array_mut()
         .expect("actions")
         .push(serde_json::json!({ "_type_": "Quit", "id": "quitter", "shortcut": shortcut }));

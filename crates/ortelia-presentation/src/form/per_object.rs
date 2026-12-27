@@ -14,7 +14,7 @@ use ortelia_model::metamodel::RefId;
 use ortelia_model::store::{ObjectId, Store};
 
 use super::content::contents_of;
-use super::table::designated;
+use super::table::{RowTable, designated};
 use super::{ContentId, ContentLine, ContentPath, FormView, designable};
 use crate::validation::ValidationState;
 
@@ -70,21 +70,29 @@ impl FormView {
         self.reset_tables(|field| prepared.contains(&field));
     }
 
-    /// Finds the tables with a row per object of the object shown, copies their contents not copied
-    /// yet, and gives a blank object to each target without any.
+    /// Finds the tables that show the form of their row. For those with a row per object, also
+    /// copies the contents not copied yet and gives a blank object to each target without any.
     pub(super) fn prepare_rows(&mut self, store: &Store, validation: &ValidationState) {
         self.per_object.clear();
-        let (Some(shown), Some(grid)) = self.current(store) else {
+        self.row_tables.clear();
+        let (shown, Some(grid)) = self.current(store) else {
             return;
         };
-        let mut tables: Vec<(RefId, RefId)> = Vec::new();
+        let mut row_tables: Vec<RowTable> = Vec::new();
         for cell in contents_of(grid) {
-            if let Some(by) = cell.row_per()
-                && tables.iter().all(|&(list, _)| list != cell.reference())
+            if let Some(table) = RowTable::of(cell)
+                && row_tables.iter().all(|other| other.list != table.list)
             {
-                tables.push((cell.reference(), by));
+                row_tables.push(table);
             }
         }
+        let tables: Vec<(RefId, RefId)> = (row_tables.iter())
+            .filter_map(|table| Some((table.list, table.by?)))
+            .collect();
+        self.row_tables = row_tables;
+        let Some(shown) = shown else {
+            return;
+        };
         for (list, by) in tables {
             let model = store.model();
             let target_class = model.reference(by).target();
@@ -185,14 +193,14 @@ impl FormView {
         }
     }
 
-    /// The object of the row selected of the table of `path`, with a row per object: its store, its
+    /// The object of the row selected of the table of `path`, which shows its form: its store, its
     /// identifier there, and its name.
     pub(super) fn selected_row_object<'a>(
         &'a self,
         store: &'a Store,
         path: &ContentPath,
     ) -> Option<(&'a Store, ObjectId, ContentId)> {
-        self.per_object(path)?;
+        self.row_table(path)?;
         let object = self.translate(path.root(), self.selected_key(path)?);
         let (held, obj) = self.row_object(store, self.object, path.root(), object)?;
         Some((held, obj, object))
@@ -282,22 +290,31 @@ impl FormView {
         });
     }
 
-    /// The objects of the table `table`, at any depth, that have a problem, each with the object of
-    /// its row: the rows show only their own cells, and one of them its form.
-    pub(super) fn faulty_in_rows(&self, table: &PerObject) -> Vec<(ContentId, ContentId)> {
-        let Some(draft) = self.draft(table.list) else {
+    /// The objects held by the rows of the table of `path`, at any depth, that have a problem, each
+    /// with the object of its row: the rows show only their own cells, and one of them its form.
+    /// `in_branch` tells whether an object of a content, or what it holds, has one.
+    pub(super) fn faulty_in_rows(
+        &self,
+        store: &Store,
+        path: &ContentPath,
+        validation: &ValidationState,
+        in_branch: impl Fn(RefId, ContentId) -> bool,
+    ) -> Vec<(ContentId, ContentId)> {
+        let Some((store, rows, id)) = self.content_rows(store, path) else {
             return Vec::new();
         };
-        let store = draft.store();
-        (draft.heads().iter())
-            .flat_map(|&row| {
-                store
-                    .descendants(row)
-                    .into_iter()
-                    .map(move |obj| (obj, row))
-            })
-            .filter(|&(obj, _)| self.draft_problems.contains_key(&(table.list, obj)))
-            .map(|(obj, row)| (ContentId::Draft(obj), ContentId::Draft(row)))
-            .collect()
+        let is_faulty = |obj: ObjectId| match id(obj) {
+            ContentId::Document(obj) => !validation.of(obj).is_empty(),
+            ContentId::Draft(obj) => self.draft_problems.contains_key(&(path.root(), obj)),
+        };
+        let mut faulty = Vec::new();
+        for &row in rows {
+            if !in_branch(path.root(), id(row)) {
+                continue;
+            }
+            let held = (store.descendants(row).into_iter()).filter(|&obj| obj != row);
+            faulty.extend((held.filter(|&obj| is_faulty(obj))).map(|obj| (id(obj), id(row))));
+        }
+        faulty
     }
 }

@@ -186,10 +186,11 @@ fn directory_as_data() {
     let root = target(store, child(store, app, "model"), "root");
     assert_eq!(class_name(store, root), "Class");
     assert_eq!(text(store, root, "name"), "Racine");
-    let add = named(store, app, "actions", "id", "ajouter-personne");
+    let actions = child(store, app, "actions");
+    let add = named(store, actions, "items", "id", "ajouter-personne");
     let owner = target(store, add, "owner");
     assert_eq!(text(store, owner, "name"), "Annuaire");
-    let delete = named(store, app, "actions", "id", "supprimer-personne");
+    let delete = named(store, actions, "items", "id", "supprimer-personne");
     let class = target(store, delete, "class");
     assert_eq!(text(store, class, "name"), "Personne");
     let designated = |element: &str| {
