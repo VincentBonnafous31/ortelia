@@ -5,7 +5,8 @@ use egui::Role;
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use egui_kittest::{Harness, Node};
 use ortelia_presentation::{
-    AppState, ArrangeIntent, DataFile, Intent, SharedWith, Side, ViewConfigIntent, ViewKind,
+    ActionKey, ActionPlace, AppState, ArrangeIntent, DataFile, Intent, SharedWith, Side,
+    ViewConfigIntent, ViewKind,
 };
 use serde_json::Value as Json;
 
@@ -275,4 +276,30 @@ fn configuration_in_english() {
     for name in ["Apply", "Cancel", "Configure all…"] {
         button(&harness, name);
     }
+}
+
+/// Scenario "Case cliquée": one box for each place, and one intent.
+#[test]
+fn action_boxes() {
+    let _lock = lock_app_tests();
+    let (_dir, state) = table_turned_over();
+    let mut harness = drawn(state);
+    let name = "Supprimer : Menu";
+    for name in ["Ajouter : Personne : Bandeau", "Supprimer : Bandeau", name] {
+        let shown = harness.get_by_role_and_label(Role::CheckBox, name);
+        assert_eq!(
+            shown.accesskit_node().toggled(),
+            Some(egui::accesskit::Toggled::True)
+        );
+    }
+    let intents = given(&mut harness, |h| {
+        h.get_by_role_and_label(Role::CheckBox, name)
+            .click_accesskit();
+    });
+    let unchecked = ViewConfigIntent::Action {
+        action: ActionKey::Delete,
+        place: ActionPlace::Menu,
+        is_checked: false,
+    };
+    assert_eq!(intents, one("personnes", unchecked));
 }

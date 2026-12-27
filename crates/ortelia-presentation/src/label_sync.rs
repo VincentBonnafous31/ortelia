@@ -30,6 +30,7 @@ use crate::form::next_number;
 use crate::renames::{FollowedPath, Renaming};
 use crate::texts::{Catalog, Message, TextLanguage};
 use crate::tree::ancestors;
+use crate::view_config::free_name;
 use crate::{AppState, Intent, OpenedApp, UiTexts};
 
 // --- The labels in the document ---
@@ -93,6 +94,19 @@ impl LabelTree {
             .filter(|(_, code)| !code.is_empty())
     }
 
+    /// Gives `label` the text `text` in `language`.
+    fn add_text(
+        self,
+        edit: &mut Edit<'_>,
+        label: ObjectId,
+        language: ObjectId,
+        text: &str,
+    ) -> Result<(), StoreError> {
+        let obj = edit.create_child(label, self.texts, Position::End, self.label_text)?;
+        edit.set_link(obj, self.lang, Some(language))?;
+        edit.set(obj, self.text, Value::Str(text))
+    }
+
     fn items(self, store: &Store) -> &[ObjectId] {
         store.children(self.labels, self.items)
     }
@@ -144,10 +158,48 @@ impl LabelMaker {
         let label =
             edit.create_child(tree.labels, tree.items, Position::End, tree.element_label)?;
         edit.set_link(label, tree.element, Some(element))?;
-        let text = edit.create_child(label, tree.texts, Position::End, tree.label_text)?;
-        edit.set_link(text, tree.lang, Some(language))?;
-        edit.set(text, tree.text, Value::Str(name))
+        tree.add_text(edit, label, language, name)
     }
+}
+
+/// The text of the key `stem`, else of the first free one after it, with `texts`: a language and
+/// its text. A text of this key that nothing cites is taken as it is. `None` without
+/// configuration.
+pub(crate) fn create_text(
+    edit: &mut Edit<'_>,
+    stem: &str,
+    texts: &[(String, String)],
+) -> Result<Option<ObjectId>, StoreError> {
+    let store = edit.store();
+    let Some(tree) = LabelTree::of(store) else {
+        return Ok(None);
+    };
+    let find = |key: &str| {
+        let mut items = tree.items(store).iter().copied();
+        items.find(|&item| {
+            store.class_of(item) == tree.text_label && store.identifier_of(item) == Some(key)
+        })
+    };
+    if let Some(found) = find(stem)
+        && store.referrers(&[found]).found.is_empty()
+    {
+        return Ok(Some(found));
+    }
+    let key = free_name(stem, |key| find(key).is_some());
+    let languages: Vec<(ObjectId, &String)> = (tree.languages(store))
+        .filter_map(|(obj, code)| {
+            let (_, text) = texts.iter().find(|(language, _)| language == code)?;
+            Some((obj, text))
+        })
+        .collect();
+    let key_attr = (store.model().class(tree.text_label).attribute("key"))
+        .expect("the key of a text of ortelia:app");
+    let label = edit.create_child(tree.labels, tree.items, Position::End, tree.text_label)?;
+    edit.set(label, key_attr, Value::Str(&key))?;
+    for (language, text) in languages {
+        tree.add_text(edit, label, language, text)?;
+    }
+    Ok(Some(label))
 }
 
 // --- With the edition of the model ---

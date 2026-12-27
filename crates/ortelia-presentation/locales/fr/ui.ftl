@@ -316,6 +316,25 @@ view-config-tree-prefix = arbre
 view-config-form-prefix = formulaire
 view-config-all = Tout configurer…
 
+# The actions of a view: the columns of their boxes, then the name of a box.
+view-config-actions = Actions
+view-config-toolbar = Bandeau
+view-config-menu = Menu
+view-config-action-box = { $action } : { $place }
+
+# The label of an action proposed, also given to the one that is created; the second tells apart
+# two creations of the same class, by the class that holds the list and by the list.
+view-config-add = Ajouter : { $name }
+view-config-add-in = Ajouter : { $name } ({ $owner }, { $list })
+view-config-delete = Supprimer
+
+# The beginning of the identifier of an action created.
+view-config-add-prefix = ajouter
+view-config-delete-prefix = supprimer
+view-config-existing-action = Action existante : { $action }
+view-config-new-action = Appliquer créera cette action
+view-config-same-shortcut = Deux actions de cette vue auraient le même raccourci, { $shortcut }
+
 # Why a setting is refused.
 view-config-no-root = Choisissez d'abord la classe racine dans la fenêtre de design
 view-config-no-list = Aucune liste n'est accessible depuis la classe racine

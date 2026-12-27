@@ -1334,3 +1334,18 @@ Format : `app.json` 0.29.
 - **D421.** Quand la liste accepte plusieurs classes, le formulaire de la ligne a pour titre le libellé de la sienne, qui est aussi l'infobulle de son icône. Sans autre propriété à régler, un texte le dit : un vide passerait pour un oubli.
 - **D422.** À Appliquer, les entrées de menu d'une action que le brouillon ne garde plus, et dont aucune action ajoutée ne reprend l'identifiant, sont retirées dans la transaction, avant la branche des actions ; puis les menus vidés, puis les séparateurs restés seuls. C'est le retrait de la configuration d'une vue (D397), partagé (module `menu_entries`). *Écarté* : laisser une erreur par entrée, comme pour une icône citée ; une entrée sans action ne se répare qu'en la supprimant.
 - **D423.** Chaque genre d'action a son icône. Seul `Create` a un formulaire déclaré, pour que la classe du contenant vienne avant la référence, qui en dépend.
+
+## 60. Actions d'une vue cochées à sa place
+
+*2026-12-27, changement `actions-vue` (incrément 23, deuxième de quatre).*
+
+**Pourquoi.** Une vue ajoutée à la souris n'avait aucun bouton : il fallait créer une action, son texte, son raccourci et ses entrées dans la fenêtre de design, alors que les actions utiles se déduisent de ses données.
+
+- **D424.** `ortelia-config` donne les actions proposées (`CheckedApp::proposed_actions`), par les règles de la vérification (`widget_accepts`) : une création par classe concrète de chaque liste montrée, puis une suppression. Le contenant d'une création est la plus haute classe dont l'arbre montre la liste, pour que ses sous-classes partagent l'action. Une liste remplie par une source en lecture seule n'en a pas, même loin sous le départ de l'arbre.
+- **D425.** Une seule suppression par vue, limitée à la classe de ses listes si elles ont la même. Celle que la vue cite déjà prend cette ligne.
+- **D426.** Une case est désignée par ce que fait l'action, en noms complets : les identifiants du modèle changent à chaque aperçu. Une ligne disparue emporte sa case changée, qu'on ne pourrait plus corriger.
+- **D427.** Une action qui fait déjà la même chose est citée, jamais copiée ; l'infobulle la nomme.
+- **D428.** Le texte créé est `Ajouter : Personne`, sans article à accorder, dans chaque langue de l'application (`label_sync::create_text`). Un texte de même clé que rien ne cite est repris.
+- **D429.** Une création cherche un raccourci libre dans toute l'application, une suppression dans la vue seulement : chaque table a la sienne, avec Suppr. Deux actions existantes de même raccourci sont refusées, avec la raison.
+- **D430.** Tout s'écrit dans la transaction des réglages (D395). Une entrée cochée va à la fin ; une entrée décochée laisse son action, qu'une autre vue peut reprendre.
+- **D431.** Une grille sous l'identifiant, car sa hauteur dépend du modèle ; dans une vue étroite, les noms sont coupés, pas les cases.

@@ -1,10 +1,17 @@
 //! What a view can show, by the rules of the check of `app.json`: the data that a table or a tree
-//! accepts, the source that fills them, and the actions that a table keeps with other data. For
-//! the configuration of a view in its place, which must only propose what the check accepts.
+//! accepts, the source that fills them, the actions that it can propose, and those that a table
+//! keeps with other data. For the configuration of a view in its place, which must only propose what the check accepts.
+
+use std::collections::HashSet;
 
 use ortelia_model::metamodel::{ClassId, Model, RefId};
 
-use crate::check::{CheckedApp, CheckedMenuEntry, CheckedTableView, resolve_target, table_accepts};
+use crate::check::{
+    CheckedActionKind, CheckedApp, CheckedMenuEntry, CheckedTableView, ShownData, holder_of,
+    repeated_shortcuts, resolve_target, widget_accepts,
+};
+use crate::sets::SetId;
+use crate::shortcut::Shortcut;
 
 /// More paths than anyone reads in a list, the shortest kept: a model whose classes contain each other by many single
 /// references would have more of them than can be counted.
@@ -81,6 +88,15 @@ pub enum FilledBy<'a> {
     Addable,
 }
 
+/// An action useful to a view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProposedAction {
+    /// What it does: `Create` or `Delete`.
+    pub kind: CheckedActionKind,
+    /// The action of the application that does it, by its index.
+    pub action: Option<usize>,
+}
+
 impl CheckedApp {
     /// What fills `data`, data of this application.
     pub fn filled_by(&self, model: &Model, data: &ViewData) -> FilledBy<'_> {
@@ -110,10 +126,9 @@ impl CheckedApp {
         table: &CheckedTableView,
         data: &ViewData,
     ) -> Vec<usize> {
-        let moved = CheckedTableView {
-            data: data.refs.clone(),
+        let shown = ShownData::List {
+            data: &data.refs,
             class: data.class,
-            ..table.clone()
         };
         let mut lost = Vec::new();
         let menu = CheckedMenuEntry::actions(&table.context_menu);
@@ -122,10 +137,190 @@ impl CheckedApp {
             .chain(menu)
         {
             let kind = self.actions[index].kind;
-            if !lost.contains(&index) && !table_accepts(&moved, kind, model, self.root) {
+            if !lost.contains(&index) && !widget_accepts(&self.sets, self.root, model, shown, kind)
+            {
                 lost.push(index);
             }
         }
         lost
+    }
+
+    /// The shortcut that two actions of the indexes `cited` would share in a widget.
+    pub fn repeated_shortcut(&self, cited: &[usize]) -> Option<Shortcut> {
+        let repeated = repeated_shortcuts(&self.actions, cited);
+        repeated.first().map(|&(_, shortcut)| shortcut)
+    }
+
+    /// The actions useful to a view of `data`, a table for a list, else a tree of the set `set`,
+    /// which it accepts: a creation for each concrete class of each list shown, then one deletion,
+    /// of the class of these lists if they have the same. None for a tree without list, nor for
+    /// data that a read-only source fills. `cited`: the actions of the view, taken first.
+    pub fn proposed_actions(
+        &self,
+        model: &Model,
+        data: &ViewData,
+        set: SetId,
+        cited: &[usize],
+    ) -> Vec<ProposedAction> {
+        if (self.read_only_targets()).any(|target| data.refs.starts_with(target)) {
+            return Vec::new();
+        }
+        let lists = if data.is_list {
+            let holder = holder_of(&data.refs, model, self.root);
+            holder.zip(data.refs.last().copied()).into_iter().collect()
+        } else {
+            self.lists_of_tree(model, data, set)
+        };
+        let mut kinds = Vec::new();
+        for &(owner, reference) in &lists {
+            let classes = model.concrete_classes_of(model.reference(reference).target());
+            kinds.extend(classes.map(|class| CheckedActionKind::Create {
+                owner,
+                reference,
+                class: class.id(),
+            }));
+        }
+        let mut targets = lists.iter().map(|&(_, r)| model.reference(r).target());
+        if let Some(first) = targets.next() {
+            let class = targets.all(|target| target == first).then_some(first);
+            kinds.push(CheckedActionKind::Delete { class });
+        }
+
+        let shown = if data.is_list {
+            ShownData::List {
+                data: &data.refs,
+                class: data.class,
+            }
+        } else {
+            ShownData::Tree(set)
+        };
+        let mut proposed: Vec<ProposedAction> = Vec::new();
+        // An action does what one line says.
+        let mut taken: HashSet<usize> = HashSet::new();
+        for kind in kinds {
+            let action = self.action_for(model, kind, cited, |index| {
+                let found = self.actions[index].kind;
+                !taken.contains(&index)
+                    && widget_accepts(&self.sets, self.root, model, shown, found)
+            });
+            taken.extend(action);
+            proposed.push(ProposedAction { kind, action });
+        }
+        proposed
+    }
+
+    /// The first action that does `wanted` and that `is_usable` accepts: those of `cited`, then
+    /// the others.
+    fn action_for(
+        &self,
+        model: &Model,
+        wanted: CheckedActionKind,
+        cited: &[usize],
+        is_usable: impl Fn(usize) -> bool,
+    ) -> Option<usize> {
+        let first = |suits: &dyn Fn(CheckedActionKind) -> bool| {
+            (cited.iter().copied().chain(0..self.actions.len()))
+                .find(|&index| suits(self.actions[index].kind) && is_usable(index))
+        };
+        match wanted {
+            CheckedActionKind::Create {
+                owner,
+                reference,
+                class,
+            } => first(&|kind| match kind {
+                CheckedActionKind::Create {
+                    owner: declared,
+                    reference: list,
+                    class: created,
+                } => list == reference && created == class && model.is_subclass_of(owner, declared),
+                _ => false,
+            }),
+            CheckedActionKind::Delete { class } => {
+                let is_deletion = |index: usize| {
+                    matches!(self.actions[index].kind, CheckedActionKind::Delete { .. })
+                };
+                // One that accepts all the objects of `class`.
+                let suits = |kind| match (kind, class) {
+                    (CheckedActionKind::Delete { class: None }, _) => true,
+                    (CheckedActionKind::Delete { class: Some(any) }, Some(class)) => {
+                        model.is_subclass_of(class, any)
+                    }
+                    _ => false,
+                };
+                // One cited is taken whatever its class, rather than two of them proposed.
+                (cited
+                    .iter()
+                    .copied()
+                    .find(|&index| is_deletion(index) && is_usable(index)))
+                .or_else(|| first(&|kind| kind == wanted))
+                .or_else(|| first(&suits))
+            }
+            _ => None,
+        }
+    }
+
+    /// The lists that a tree of the set `set` shows from `data`, each with the class that holds it:
+    /// the highest whose own tree shows it, so that its subclasses share it. Those that a
+    /// read-only source fills are left out, with all they hold. The nearest first.
+    fn lists_of_tree(&self, model: &Model, data: &ViewData, set: SetId) -> Vec<(ClassId, RefId)> {
+        let read_only: Vec<&[RefId]> = self.read_only_targets().collect();
+        // The path is kept as long as it leads to a read-only branch: out of these ways, each
+        // class is visited once, even in a model that contains itself.
+        let leads_there = |path: &Vec<RefId>| read_only.iter().any(|t| t.starts_with(path));
+        let start = Some(data.refs.clone()).filter(leads_there);
+        let mut places: Vec<(ClassId, Option<Vec<RefId>>)> = Vec::new();
+        for class in model.concrete_classes_of(data.class) {
+            places.push((class.id(), start.clone()));
+        }
+        let mut seen: HashSet<(ClassId, Option<Vec<RefId>>)> = places.iter().cloned().collect();
+        // The references followed out of these ways: their classes are all in `places`.
+        let mut followed: HashSet<RefId> = HashSet::new();
+        let mut lists = Vec::new();
+        let mut next = 0;
+        while let Some((class, path)) = places.get(next).cloned() {
+            next += 1;
+            for child in self.tree_children(model, set, class) {
+                let path = (path.as_ref())
+                    .map(|path| [path.as_slice(), &[child]].concat())
+                    .filter(leads_there);
+                if let Some(path) = &path
+                    && read_only.contains(&path.as_slice())
+                {
+                    continue;
+                }
+                if model.reference(child).is_many() {
+                    let list = (self.highest_holder(model, set, class, child), child);
+                    if !lists.contains(&list) {
+                        lists.push(list);
+                    }
+                }
+                if path.is_none() && !followed.insert(child) {
+                    continue;
+                }
+                for inner in model.concrete_classes_of(model.reference(child).target()) {
+                    let place = (inner.id(), path.clone());
+                    if seen.insert(place.clone()) {
+                        places.push(place);
+                    }
+                }
+            }
+        }
+        lists
+    }
+
+    /// The highest class, `class` or one of its ancestors, whose tree shows `list`.
+    fn highest_holder(&self, model: &Model, set: SetId, class: ClassId, list: RefId) -> ClassId {
+        let ancestors = model.class(class).ancestors();
+        ancestors
+            .filter(|&ancestor| self.tree_children(model, set, ancestor).contains(&list))
+            .last()
+            .unwrap_or(class)
+    }
+
+    /// The branches of the sources that are never written.
+    fn read_only_targets(&self) -> impl Iterator<Item = &[RefId]> {
+        let files = self.sources.iter().filter(|source| source.read_only);
+        (files.map(|source| source.target.refs.as_slice()))
+            .chain((self.model_imports.iter()).map(|source| source.target.refs.as_slice()))
     }
 }

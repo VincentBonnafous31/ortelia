@@ -1,5 +1,6 @@
 //! The configuration of a view in its place, in design mode (specification `view-configuration`,
-//! design D387 to D396): the band of each view, whose button turns the view over, and the
+//! design D387 to D396 and D424 to D431): the band of each view, whose button turns the view
+//! over, and the
 //! settings shown instead of it.
 //!
 //! A setting that the user did not touch is `None` in the [`Draft`]: what is shown is then the
@@ -26,6 +27,11 @@ use crate::session;
 use crate::sources::same_name;
 use crate::texts::{Catalog, Message, TextLanguage, ViewText};
 use crate::{AppState, ArrangeIntent, OpenedApp, configuration, object_at_path};
+
+mod actions;
+
+pub use actions::{ActionBox, ActionKey, ActionLine, ActionPlace};
+use actions::{ActionsPlan, BoxChange, ClassObjects};
 
 /// What a view shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,6 +108,12 @@ pub enum ViewConfigIntent {
     Selection(SharedWith),
     /// The identifier typed.
     Id(String),
+    /// Checks or unchecks the box of an action at a place.
+    Action {
+        action: ActionKey,
+        place: ActionPlace,
+        is_checked: bool,
+    },
     Apply,
     Cancel,
     /// Shows the view in the window of design.
@@ -116,6 +128,9 @@ pub struct ViewConfigTexts {
     pub file: String,
     pub selection: String,
     pub id: String,
+    pub actions: String,
+    pub toolbar: String,
+    pub menu: String,
     pub configure_all: String,
     show: String,
     hide: String,
@@ -130,6 +145,9 @@ impl ViewConfigTexts {
             file: text(ViewText::File),
             selection: text(ViewText::Selection),
             id: text(ViewText::Id),
+            actions: text(ViewText::Actions),
+            toolbar: text(ViewText::Toolbar),
+            menu: text(ViewText::Menu),
             configure_all: text(ViewText::All),
             show: text(ViewText::Show),
             hide: text(ViewText::Hide),
@@ -206,6 +224,10 @@ pub struct ViewSettings {
     pub file: Option<FileSetting>,
     pub selection: Option<Choices<SharedWith>>,
     pub id: String,
+    /// The actions that the view may propose.
+    pub actions: Vec<ActionLine>,
+    /// The boxes of `actions` that differ from the configuration.
+    changed_boxes: Vec<BoxChange>,
     /// What applying takes away from the view.
     pub lost: Vec<String>,
     /// Why a setting is refused.
@@ -244,11 +266,14 @@ struct Draft {
     existing: Option<PathBuf>,
     selection: Option<SharedWith>,
     id: Option<String>,
+    actions: Vec<BoxChange>,
 }
 
 impl Draft {
-    /// The data changed: their file is another question.
-    fn forget_file(&mut self) {
+    /// The data changed: their file and their actions are other questions.
+    fn forget_data(&mut self) {
+        self.data = None;
+        self.actions.clear();
         self.file = None;
         self.file_name = None;
         self.existing = None;
@@ -330,8 +355,10 @@ struct Plan {
     /// The channels that no view uses any more.
     unused: Vec<String>,
     forget_follow: bool,
-    /// The actions to take away from the toolbar and from the menu.
-    actions: Vec<String>,
+    /// The actions to take away from the toolbar and from the menu, which the new data refuse.
+    lost_actions: Vec<String>,
+    /// The actions to create and to cite.
+    actions: ActionsPlan,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -566,14 +593,22 @@ impl Scope<'_> {
             refuse(self.text(ViewText::IdTaken { id: written_id }));
         }
 
-        let actions = match (shown, &new_data, new_kind) {
+        let lost_actions = match (shown, &new_data, new_kind) {
             (Some(data), Some(_), None) if data.is_list => self.actions_lost(data),
             _ => Vec::new(),
         };
-        let mut lost = self.lost(new_kind.is_some(), forget_follow, &actions);
+        let mut lost = self.lost(new_kind.is_some(), forget_follow, &lost_actions);
         // The source added begins its branch again.
         if source.is_some() && shown.is_some_and(|data| self.holds_objects(data)) {
             lost.push(self.text(ViewText::LostObjects));
+        }
+        let answer = if keeps_problems {
+            actions::ActionsAnswer::default()
+        } else {
+            self.actions(kind.selected, new_kind.is_some(), shown, &lost_actions)
+        };
+        if let Some(reason) = answer.refused {
+            refuse(reason);
         }
         let plan = Plan {
             kind: new_kind,
@@ -584,9 +619,10 @@ impl Scope<'_> {
             partner,
             unused,
             forget_follow,
-            actions: (actions.iter())
+            lost_actions: (lost_actions.iter())
                 .map(|&index| self.checked.actions[index].id.clone())
                 .collect(),
+            actions: answer.plan,
         };
         ViewSettings {
             kind,
@@ -596,6 +632,8 @@ impl Scope<'_> {
             file,
             selection,
             id,
+            actions: answer.lines,
+            changed_boxes: answer.changes,
             lost,
             refused,
             plan,
@@ -1012,6 +1050,12 @@ fn has_id(store: &Store, obj: ObjectId, id: &str) -> bool {
     store.get(obj, attribute(store, obj, "id")) == Value::Str(id)
 }
 
+/// The object of identifier `id` in the list `list` of `holder`.
+fn child_with_id(store: &Store, holder: ObjectId, list: RefId, id: &str) -> Option<ObjectId> {
+    let mut children = store.children(holder, list).iter().copied();
+    children.find(|&child| has_id(store, child, id))
+}
+
 fn set_text(edit: &mut Edit<'_>, obj: ObjectId, name: &str, text: &str) -> Result<(), StoreError> {
     let attr = attribute(edit.store(), obj, name);
     edit.set(obj, attr, Value::Str(text))
@@ -1019,8 +1063,8 @@ fn set_text(edit: &mut Edit<'_>, obj: ObjectId, name: &str, text: &str) -> Resul
 
 /// The channel `id` declared by `application`.
 fn channel(store: &Store, application: ObjectId, id: &str) -> Option<ObjectId> {
-    let channels = store.children(application, reference(store, application, "channels"));
-    channels.iter().copied().find(|&c| has_id(store, c, id))
+    let channels = reference(store, application, "channels");
+    child_with_id(store, application, channels, id)
 }
 
 /// Gives the widget `widget` the channels of `links`, declared.
@@ -1061,6 +1105,7 @@ impl Plan {
         window: EditedWindow,
         edit: &mut Edit<'_>,
         view: ObjectId,
+        classes: &ClassObjects,
     ) -> Result<(), StoreError> {
         let Some(application) = configuration::application(edit.store()) else {
             return Ok(());
@@ -1082,14 +1127,15 @@ impl Plan {
         if let Some(data) = &self.data {
             set_text(edit, widget, "data", data)?;
         }
-        if !self.actions.is_empty() {
+        if !self.lost_actions.is_empty() {
             for list in ["toolbar", "contextMenu"] {
                 let list = reference(edit.store(), widget, list);
                 remove_entries(edit, widget, list, &|store, action| {
-                    self.actions.iter().any(|id| has_id(store, action, id))
+                    self.lost_actions.iter().any(|id| has_id(store, action, id))
                 })?;
             }
         }
+        self.actions.write(edit, application, widget, classes)?;
         if self.forget_follow {
             let follow = attribute(edit.store(), widget, "followSelection");
             edit.set(widget, follow, Value::Unset)?;
@@ -1249,6 +1295,8 @@ impl AppState {
             let settings = self.view_settings(&id, &draft);
             let state = (self.design.as_mut()).and_then(|session| session.views.get_mut(&obj));
             if let (Some(state), Some(settings)) = (state, settings) {
+                // A box whose line is gone could not be put back.
+                state.draft.actions.clone_from(&settings.changed_boxes);
                 state.settings = Some(settings);
             }
         }
@@ -1300,7 +1348,29 @@ impl AppState {
                 self.request_view_file(obj, folder);
             }
             ViewConfigIntent::Apply => self.apply_view(view, obj),
+            ViewConfigIntent::Action {
+                action,
+                place,
+                is_checked,
+            } => self.check_action(
+                obj,
+                BoxChange {
+                    key: action,
+                    place,
+                    is_checked,
+                },
+            ),
             setting => self.change_setting(view, obj, setting),
+        }
+    }
+
+    /// Changes the box of an action; one put back is forgotten with the settings computed next.
+    fn check_action(&mut self, view: ObjectId, change: BoxChange) {
+        let state = (self.design.as_mut()).and_then(|session| session.views.get_mut(&view));
+        if let Some(state) = state.filter(|state| state.is_flipped) {
+            let actions = &mut state.draft.actions;
+            actions.retain(|c| c.key != change.key || c.place != change.place);
+            actions.push(change);
         }
     }
 
@@ -1316,16 +1386,25 @@ impl AppState {
         let Some(state) = self.view_state(view).filter(|state| state.is_flipped) else {
             return;
         };
+        // The answer shown, chosen again: the settings that depend on it stay.
+        let is_shown = state.settings.as_ref().is_some_and(|shown| match &setting {
+            ViewConfigIntent::Kind(kind) => shown.kind.selected == *kind,
+            ViewConfigIntent::Data(path) => {
+                (shown.data.as_ref()).is_some_and(|data| data.selected == *path)
+            }
+            _ => false,
+        });
+        if is_shown {
+            return;
+        }
         let mut draft = state.draft.clone();
         match &setting {
             ViewConfigIntent::Kind(_) => {
                 draft.kind = None;
-                draft.data = None;
-                draft.forget_file();
+                draft.forget_data();
             }
             ViewConfigIntent::Data(_) => {
-                draft.data = None;
-                draft.forget_file();
+                draft.forget_data();
             }
             ViewConfigIntent::File(_) => draft.file = None,
             ViewConfigIntent::FileName(_) => draft.file_name = None,
@@ -1390,8 +1469,10 @@ impl AppState {
             return;
         };
         let plan = config.settings.plan.clone();
-        let written = self
-            .with_design(|design| design.edit_window(|window, edit| plan.write(window, edit, obj)));
+        let written = self.with_design(|design| {
+            let classes = design.class_objects(&plan.actions)?;
+            design.edit_window(|window, edit| plan.write(window, edit, obj, &classes))
+        });
         if written.flatten().is_none() {
             return;
         }

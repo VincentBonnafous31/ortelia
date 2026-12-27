@@ -104,8 +104,8 @@ pub use tree::{NodeView, TreeIntent, TreeRef, TreeView};
 
 pub use layout_editor::{ArrangeIntent, ArrangeTexts, ChildrenLayout, FirstViewButton, Side};
 pub use view_config::{
-    Choice, Choices, DataFile, FileSetting, SharedWith, ViewBand, ViewConfigIntent, ViewConfigRef,
-    ViewConfigTexts, ViewKind, ViewSettings,
+    ActionBox, ActionKey, ActionLine, ActionPlace, Choice, Choices, DataFile, FileSetting,
+    SharedWith, ViewBand, ViewConfigIntent, ViewConfigRef, ViewConfigTexts, ViewKind, ViewSettings,
 };
 pub use view_moves::{Area, ContentPlace, DropTarget};
 
