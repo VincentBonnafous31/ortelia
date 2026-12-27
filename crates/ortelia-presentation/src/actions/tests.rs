@@ -210,7 +210,10 @@ fn first_name(state: &AppState, obj: ObjectId) -> String {
 fn with_tree_action(action: serde_json::Value) -> AppState {
     let dir = directory_edited(|app| {
         let id = action["id"].clone();
-        app["actions"].as_array_mut().expect("actions").push(action);
+        app["actions"]["items"]
+            .as_array_mut()
+            .expect("actions")
+            .push(action);
         app["window"]["content"]["children"][0]["widget"]["contextMenu"] =
             json!([{ "_type_": "Item", "action": id }]);
     });
@@ -348,7 +351,7 @@ fn missing_label_of_an_action() {
 #[test]
 fn label_of_an_action_not_proposed() {
     let dir = directory_edited(|app| {
-        app["actions"]
+        app["actions"]["items"]
             .as_array_mut()
             .expect("actions")
             .push(json!({ "_type_": "Delete", "id": "d", "label": "action-d" }));
@@ -878,7 +881,7 @@ fn person_created_with_a_default_value() {
 #[test]
 fn inherited_default_value() {
     let dir = directory_with_default(|app| {
-        let action = app["actions"]
+        let action = app["actions"]["items"]
             .as_array_mut()
             .expect("actions")
             .iter_mut()

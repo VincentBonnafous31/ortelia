@@ -25,9 +25,9 @@ use crate::creator::{CheckedCreator, CreatorId, check_creators};
 use crate::declared::Declared;
 use crate::features::{CheckedFeature, check_features};
 use crate::form::{
-    CheckedGrid, ContentRefusal, FieldWidget, FillFault, TableField, ToolbarFault, check_form,
-    content_in_rows, deduced_form, fields, form_label_keys, has_column, set_table_toolbars,
-    table_fields,
+    CheckedGrid, ContentRefusal, FieldWidget, FillFault, ShownColumnFault, TableField,
+    ToolbarFault, check_form, content_in_rows, deduced_form, fields, form_label_keys, has_column,
+    set_table_toolbars, shows, table_fields,
 };
 use crate::icon::{
     CheckedColumnIcon, CheckedIconSection, ColumnIconDef, IconDef, IconTable, check_condition_at,
@@ -724,8 +724,8 @@ impl AppFile {
                 );
             }
         }
-        for (i, action) in self.actions.iter().enumerate() {
-            let at = format!("actions[{i}]");
+        for (i, action) in self.actions.items.iter().enumerate() {
+            let at = format!("actions.items[{i}]");
             add(
                 &at,
                 action.need(),
@@ -790,7 +790,7 @@ impl AppFile {
         if let Some(content) = &self.window.content {
             tab_titles(content, &mut cited);
         }
-        cited.extend(self.actions.iter().filter_map(ActionDef::label));
+        cited.extend(self.actions.items.iter().filter_map(ActionDef::label));
         cited.extend(self.sources.iter().filter_map(SourceDef::label));
         cited.extend(self.creators.iter().map(|c| c.label.as_str()));
         // The labels of the menus: of the menu bar, and of the toolbars and context menus.
@@ -868,9 +868,9 @@ impl AppFile {
         }
         icons.warnings(warnings);
         let mut channels = check_channels(&self.channels, errors);
-        let (actions, by_id) = check_actions(&self.actions, &self.sources, model, errors);
+        let (actions, by_id) = check_actions(&self.actions.items, &self.sources, model, errors);
         let scope = ActionScope {
-            defs: &self.actions,
+            defs: &self.actions.items,
             actions: &actions,
             by_id,
             sets: &sets,
@@ -884,7 +884,7 @@ impl AppFile {
             check_content_trees(window, &set_defs, &sets, model, errors);
         }
         let default_bar = self.window.menu.is_empty();
-        check_window_shortcuts(&self.actions, &actions, default_bar, errors);
+        check_window_shortcuts(&self.actions.items, &actions, default_bar, errors);
         channel_warnings(&channels, warnings);
 
         // What has no value because of an error was reported: the errors are not empty then.
@@ -1753,10 +1753,11 @@ fn in_set(set: Option<&str>, error: ConfigError) -> ConfigError {
     }
 }
 
-/// Checks the forms of the rows of each table of a content (`ContentTable`): they give a column, at
-/// least if one of them has something to show under the table for the row selected. A form is the
-/// same in the set that declares it and in those that take it from this one, but the forms of
-/// its rows may change: it is checked in each of them, and reported once.
+/// Checks the forms of the rows of each table of a content (`ContentTable`): one of them shows each
+/// column that the table chooses, and they give a column, at least if one of them has something to
+/// show under the table for the row selected. A form is the same in the set that declares it and
+/// in those that take it from this one, but the forms of its rows may change: it is checked in
+/// each of them, and reported once.
 fn check_table_rows(
     set_defs: &[&[PresentationDef]],
     sets: &[CheckedSet],
@@ -1770,28 +1771,60 @@ fn check_table_rows(
                 continue;
             };
             let users = form_users(sets, model, index, class);
-            for TableField { location, path, .. } in table_fields(form) {
+            for table in table_fields(form) {
+                let TableField { location, path, .. } = table;
                 let Some(reference) = model.class(class).reference(path) else {
                     continue;
                 };
                 let target = model.reference(reference).target();
-                let refused = users.iter().find_map(|&set| {
-                    let forms: Vec<_> = (model.concrete_classes_of(target))
-                        .map(|row| (row, row_form(sets, model, set, row.id())))
-                        .collect();
-                    if forms.iter().any(|(_, form)| has_column(form)) {
+                let place = format!("{}.{location}", presentation_place(index, i));
+                let wrong_column = |fault: ShownColumnFault| ConfigError::ContentShownColumn {
+                    class: model.class(class).name().to_owned(),
+                    location: location.clone(),
+                    path: path.to_owned(),
+                    fault,
+                };
+                if !table.columns.is_empty()
+                    && fields(form).iter().filter(|(_, f)| f.path == path).count() > 1
+                {
+                    errors
+                        .at(&format!("{place}.widget"))
+                        .push("columns", wrong_column(ShownColumnFault::ListShownTwice));
+                }
+                // The forms of the rows, by set. Without form checked, no set: an unknown column
+                // is reported once.
+                let forms: Vec<Vec<_>> = (users.iter())
+                    .map(|&set| {
+                        (model.concrete_classes_of(target))
+                            .map(|row| (row, row_form(sets, model, set, row.id())))
+                            .collect()
+                    })
+                    .collect();
+                for (column, shown) in table.columns.iter().enumerate() {
+                    let shows = |rows: &Vec<(_, Cow<'_, CheckedGrid>)>| {
+                        (rows.iter()).any(|(_, form)| shows(model, form, &shown.path))
+                    };
+                    if !forms.iter().all(shows) {
+                        let column = format!("{place}.widget.columns[{column}]");
+                        let fault = ShownColumnFault::NotShown {
+                            column: shown.path.clone(),
+                        };
+                        errors.at(&column).push("path", wrong_column(fault));
+                    }
+                }
+                let refused = forms.iter().find_map(|rows| {
+                    if rows.iter().any(|(_, form)| has_column(form)) {
                         return None;
                     }
-                    (forms.iter()).find_map(|(row, form)| Some((*row, content_in_rows(form)?)))
+                    (rows.iter()).find_map(|(row, form)| Some((*row, content_in_rows(form)?)))
                 });
                 if let Some((row, content)) = refused {
                     let content = format!("{}.{}", row.name(), model.reference(content).name());
-                    let place = format!("{}.{location}", presentation_place(index, i));
                     errors.at(&place).push(
                         "widget",
                         ConfigError::ContentTarget {
                             class: model.class(class).name().to_owned(),
-                            location,
+                            location: location.clone(),
                             path: path.to_owned(),
                             widget: "ContentTable",
                             reason: ContentRefusal::NoColumn { content },
@@ -2428,7 +2461,7 @@ fn check_actions<'a>(
     let mut by_id: HashMap<&str, Option<usize>> = HashMap::new();
     for (index, def) in defs.iter().enumerate() {
         let earlier = defs[..index].iter().filter(|d| d.id() == def.id()).count();
-        let errors = &mut errors.at(&format!("actions[{index}]"));
+        let errors = &mut errors.at(&format!("actions.items[{index}]"));
         // Reported once, at the second declaration.
         if earlier == 1 {
             errors.push(
@@ -2714,7 +2747,7 @@ fn entry_place(key: &str, entries: &[MenuEntryDef], action: &str) -> Option<Stri
 /// The place of the action `id`: that of its first declaration, which is the one checked.
 fn action_place(defs: &[ActionDef], id: &str) -> String {
     let index = defs.iter().position(|def| def.id() == id);
-    format!("actions[{}]", index.expect("an action declared"))
+    format!("actions.items[{}]", index.expect("an action declared"))
 }
 
 /// Where a list of entries is: the widget of a view, the menu bar, or a content shown in a table

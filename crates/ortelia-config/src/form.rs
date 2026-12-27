@@ -8,6 +8,7 @@
 
 use ortelia_model::condition::{CheckedCondition, ConditionDef};
 use ortelia_model::metamodel::{AttrId, AttrType, BuiltinModel, ClassId, Model, RefId, Reference};
+use ortelia_model::validation::Feature;
 use serde::Deserialize;
 
 use crate::app::{ConfigError, MenuEntryDef, PresentationDef};
@@ -283,6 +284,22 @@ pub struct ContentTableDef {
     /// concrete class.
     #[serde(default, rename = "rowPer")]
     pub row_per: Option<String>,
+    /// The columns of the table, in order; the other properties of the row selected, with its
+    /// contents, are then in its form, under the table. Without it, a column per property that
+    /// the forms of the classes of the objects show. Not with `rowPer`.
+    #[serde(default)]
+    pub columns: Vec<ShownColumnDef>,
+}
+
+/// A column of the table of a content.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct ShownColumnDef {
+    /// The name of an attribute or of a non-containment reference of the objects of the list: the
+    /// properties of the same name of several classes share the column. The form of one of these
+    /// classes shows it.
+    pub path: String,
 }
 
 /// The options of the form of a content.
@@ -605,6 +622,9 @@ pub enum CheckedContentWidget {
         /// The single non-containment reference that gives one row per object it can designate;
         /// `None`: one row per object of the list.
         row_per: Option<RefId>,
+        /// The columns chosen, in order: the property of each class that has one of this name,
+        /// each one once. Empty: every field of the rows.
+        columns: Vec<Vec<Feature>>,
     },
     /// In columns of the table of the object that holds them, for a list of a single concrete
     /// class: one column per object that `by`, a single non-containment reference of this
@@ -666,6 +686,21 @@ pub enum RowPerFault {
     NotOneClass,
 }
 
+/// What is wrong with the key `columns` of a widget `ContentTable`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ShownColumnFault {
+    /// `column` names no attribute nor non-containment reference of a class of the objects.
+    Unknown { column: String },
+    /// `column` is there twice.
+    Duplicate { column: String },
+    /// No form of the classes of the objects shows `column`.
+    NotShown { column: String },
+    /// The table has a row per object to designate (`rowPer`).
+    WithRowPer,
+    /// The form shows the same list in another field: both would have the same columns.
+    ListShownTwice,
+}
+
 /// Why a containment reference cannot have the widget `ContentTable`, `ContentColumns`,
 /// `ContentForm` or `ContentTree`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -705,6 +740,22 @@ pub(crate) struct TableField<'a> {
     pub(crate) location: String,
     pub(crate) path: &'a str,
     pub(crate) toolbar: &'a [MenuEntryDef],
+    pub(crate) columns: &'a [ShownColumnDef],
+}
+
+/// The attributes and the non-containment references of name `name` of the concrete classes of
+/// `target`, each one once: a class and its subclasses have the same one.
+pub(crate) fn column_features(model: &Model, target: ClassId, name: &str) -> Vec<Feature> {
+    let mut features = Vec::new();
+    for class in model.concrete_classes_of(target) {
+        let shown = resolve_shown(model, class.id(), name);
+        if let Some(feature) = shown.map(Shown::feature)
+            && !features.contains(&feature)
+        {
+            features.push(feature);
+        }
+    }
+    features
 }
 
 /// The fields of `form` with the widget `ContentTable`, groups and tabs included.
@@ -717,6 +768,7 @@ pub(crate) fn table_fields(form: &FormDef) -> Vec<TableField<'_>> {
             location,
             path: &field.path,
             toolbar: &table.toolbar,
+            columns: &table.columns,
         })
     });
     tables.collect()
@@ -768,6 +820,14 @@ pub(crate) fn has_column(grid: &CheckedGrid) -> bool {
             matches!(content.widget, CheckedContentWidget::Columns { .. })
         }
         element => element.grids().into_iter().any(has_column),
+    })
+}
+
+/// `true` if a field of the form `grid` shows the property `name`, groups and tabs included.
+pub(crate) fn shows(model: &Model, grid: &CheckedGrid, name: &str) -> bool {
+    grid.elements.iter().any(|element| match element {
+        CheckedElement::Field(field) => field.shown.name(model) == name,
+        element => (element.grids().into_iter()).any(|grid| shows(model, grid, name)),
     })
 }
 
@@ -1189,8 +1249,10 @@ impl FormChecker<'_, '_> {
                         Some(name) => Some(self.row_per(field, reference, name, location)?),
                         None => None,
                     };
+                    let columns = self.shown_columns(field, table, reference, location)?;
                     return Some(CheckedContentWidget::Table {
                         row_per,
+                        columns,
                         filter: table.filter,
                         object_icon: table.object_icon,
                         // Later, once the actions are checked.
@@ -1272,6 +1334,45 @@ impl FormChecker<'_, '_> {
         };
         self.report(&format!("{location}.widget"), "rowPer", error);
         None
+    }
+
+    /// Checks the key `columns` of a widget `ContentTable` of `list`. Every error is reported. That
+    /// a form shows each column depends on the presentations: it is checked once they are all known.
+    fn shown_columns(
+        &mut self,
+        field: &FieldDef,
+        table: &ContentTableDef,
+        list: RefId,
+        location: &str,
+    ) -> Option<Vec<Vec<Feature>>> {
+        let model = self.model;
+        let class = self.class_name();
+        let error = |fault: ShownColumnFault| ConfigError::ContentShownColumn {
+            class: class.clone(),
+            location: location.to_owned(),
+            path: field.path.clone(),
+            fault,
+        };
+        let place = format!("{location}.widget");
+        if table.row_per.is_some() && !table.columns.is_empty() {
+            self.report(&place, "columns", error(ShownColumnFault::WithRowPer));
+            return None;
+        }
+        let mut columns: Vec<Vec<Feature>> = Vec::new();
+        for (index, shown) in table.columns.iter().enumerate() {
+            let column = shown.path.clone();
+            let features = column_features(model, model.reference(list).target(), &column);
+            let fault = if features.is_empty() {
+                ShownColumnFault::Unknown { column }
+            } else if table.columns[..index].contains(shown) {
+                ShownColumnFault::Duplicate { column }
+            } else {
+                columns.push(features);
+                continue;
+            };
+            self.report(&format!("{place}.columns[{index}]"), "path", error(fault));
+        }
+        (columns.len() == table.columns.len()).then_some(columns)
     }
 
     /// Checks the key `prefill` of a widget `ContentForm` of `reference`: `true` if declared.

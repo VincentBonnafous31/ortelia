@@ -181,7 +181,7 @@ L'interface SHALL dessiner les lignes que donne la présentation, chacune décal
 - **THEN** l'interface émet l'intention d'ajouter une `Compare` aux conditions du `Ou`, et à l'image suivante une ligne `Comparaison` est dessinée
 
 ### Requirement: Contenu en table
-Un champ de contenu au widget `ContentTable` SHALL montrer son contenu en table : une ligne d'en-têtes, puis une ligne par objet, dans l'ordre du document. Les colonnes SHALL être les champs des formulaires des classes concrètes acceptées, dans l'ordre du modèle puis des champs, chacune sous le libellé de son champ. Deux champs de classes différentes qui montrent la même propriété, ou qui déclarent la même clé de libellé, SHALL partager une colonne. Un champ de contenu n'a de colonnes que par le widget `ContentColumns` ; un autre se montre dans le détail de la ligne sélectionnée. Une cellule dont la classe de la ligne n'a pas le champ SHALL rester vide. Une ligne n'a ni liste des classes ni libellé de champ. Une liste vide montre ses en-têtes et ses boutons d'ajout.
+Un champ de contenu au widget `ContentTable` SHALL montrer son contenu en table : une ligne d'en-têtes, puis une ligne par objet, dans l'ordre du document. Les colonnes SHALL être les champs des formulaires des classes concrètes acceptées, dans l'ordre du modèle puis des champs, chacune sous le libellé de son champ, sauf si le widget choisit ses colonnes (voir « Colonnes choisies d'un contenu en table »). Deux champs de classes différentes qui montrent la même propriété, ou qui déclarent la même clé de libellé, SHALL partager une colonne. Un champ de contenu n'a de colonnes que par le widget `ContentColumns` ; un autre se montre dans le détail de la ligne sélectionnée. Une cellule dont la classe de la ligne n'a pas le champ SHALL rester vide. Une ligne n'a ni liste des classes ni libellé de champ. Une liste vide montre ses en-têtes et ses boutons d'ajout.
 
 #### Scenario: Colonnes d'une table
 - **WHEN** dans une application d'essai, le formulaire de `Annuaire` a le champ `personnes` au widget `ContentTable`, et que l'annuaire est sélectionné
@@ -414,7 +414,7 @@ Les entrées `toolbar` d'un widget `ContentTable` SHALL être montrées après l
 - **THEN** la table n'a que ses propres boutons
 
 ### Requirement: Détail de la ligne sélectionnée
-Quand le formulaire de la classe d'une ligne d'un contenu en table a des champs de contenu qui ne sont pas des colonnes, la table SHALL avoir un détail sous elle : pour la ligne sélectionnée, chacun de ces champs, sous son libellé, son contenu en lignes (voir « Champ d'un contenu »), selon sa condition `visible`. Ces lignes SHALL se modifier comme celles d'un contenu, dans la même copie de travail que la table, et être écrites par le même Appliquer. Sans ligne sélectionnée, le détail SHALL être un texte qui invite à en sélectionner une et nomme ces champs. Une table dont aucune ligne ne peut avoir de tels champs n'a pas de détail.
+Quand le formulaire de la classe d'une ligne d'un contenu en table a des champs de contenu qui ne sont pas des colonnes, la table SHALL avoir un détail sous elle : pour la ligne sélectionnée, chacun de ces champs, sous son libellé, son contenu en lignes (voir « Champ d'un contenu »), selon sa condition `visible`. Ces lignes SHALL se modifier comme celles d'un contenu, dans la même copie de travail que la table, et être écrites par le même Appliquer. Sans ligne sélectionnée, le détail SHALL être un texte qui invite à en sélectionner une et nomme ces champs. Une table dont aucune ligne ne peut avoir de tels champs n'a pas de détail. Une table à une ligne par objet désigné, ou aux colonnes choisies, SHALL montrer à la place le formulaire de l'objet de la ligne sélectionnée.
 
 #### Scenario: Ligne sélectionnée
 - **WHEN** dans une application d'essai, une table de contenu montre des objets dont la classe a une référence de contenance montrée en lignes, et que l'on sélectionne la deuxième ligne
@@ -613,3 +613,44 @@ Sous une telle table SHALL se montrer le formulaire complet de l'objet de la lig
 #### Scenario: Ligne gardée après Appliquer
 - **WHEN** l'on modifie une valeur dans le formulaire de la ligne sélectionnée, puis que l'on applique
 - **THEN** la même ligne est sélectionnée, et son formulaire montre la nouvelle valeur
+
+### Requirement: Colonnes choisies d'un contenu en table
+Dans le formulaire de l'objet montré, une table de contenu qui déclare `columns` SHALL avoir une colonne par nom cité, dans l'ordre de cette liste. Les propriétés de même nom de classes différentes SHALL partager la colonne, sous le libellé qu'elles ont dans la première de ces classes, dans l'ordre du modèle. Une cellule dont la classe de la ligne n'a pas cette propriété reste vide. Ailleurs, dans le formulaire d'un objet contenu ou d'un nœud, la table est une table ordinaire : `columns` n'y a pas d'effet.
+
+#### Scenario: Ordre des colonnes
+- **WHEN** dans une application d'essai, une liste de deux classes, aux propriétés `nom`, `note` et `rang`, déclare les colonnes `rang` puis `nom`
+- **THEN** la table a ces deux colonnes, dans cet ordre
+
+#### Scenario: Colonne partagée par le nom
+- **WHEN** les deux classes déclarent chacune leur propre propriété `rang`
+- **THEN** la table a une seule colonne `Rang`, où chaque ligne montre la propriété de sa classe
+
+### Requirement: Autres propriétés sous la table
+Sous une table aux colonnes choisies SHALL se montrer le formulaire de l'objet de la ligne sélectionnée, sans les propriétés des colonnes, contenus compris. Quand la liste accepte plusieurs classes, il SHALL avoir pour titre le libellé de la classe de l'objet. S'il ne reste rien à montrer, un texte SHALL dire qu'il n'y a pas d'autre réglage. Ses valeurs se modifient dans la même copie de travail que les cellules, et sont écrites par le même Appliquer.
+
+#### Scenario: Ligne sélectionnée
+- **WHEN** l'on sélectionne une ligne de la table précédente
+- **THEN** sous la table, le formulaire a pour titre la classe de l'objet, montre `note`, et ni `nom` ni `rang`
+
+#### Scenario: Cellule et formulaire modifiés
+- **WHEN** l'on change `rang` dans la cellule, puis `note` sous la table, et applique
+- **THEN** la révision a augmenté de un, l'objet a les deux valeurs, et sa ligne est toujours sélectionnée
+
+#### Scenario: Rien d'autre à régler
+- **WHEN** toutes les propriétés de la classe de la ligne sont des colonnes
+- **THEN** le titre est montré, avec un texte qui dit qu'il n'y a pas d'autre réglage
+
+#### Scenario: Ligne retirée
+- **WHEN** l'on supprime la ligne sélectionnée
+- **THEN** la ligne voisine est sélectionnée, et le formulaire est celui de son objet
+
+### Requirement: Problèmes hors des colonnes
+Un problème d'une propriété qui n'est pas une colonne, ou d'un objet contenu dans celui d'une ligne, SHALL être signalé sur cette ligne, sélectionnée ou non, compter dans le bandeau, et encadrer son champ dans le formulaire sous la table.
+
+#### Scenario: Ligne non sélectionnée
+- **WHEN** la `note` obligatoire de la deuxième ligne est absente, et que la première est sélectionnée
+- **THEN** la deuxième ligne est encadrée, et le bandeau compte une erreur
+
+#### Scenario: Objet reçu
+- **WHEN** le formulaire reçoit l'objet de la deuxième ligne
+- **THEN** cette ligne est sélectionnée et montrée, et son formulaire est sous la table

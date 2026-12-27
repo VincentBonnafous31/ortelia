@@ -56,6 +56,7 @@ use crate::images::Images;
 use crate::label_sync::Followed;
 use crate::labels::{LabelLookup, with_unit};
 use crate::menu::NodeBuilder;
+use crate::menu_entries::LostEntries;
 use crate::object_icon::ObjectIcon;
 use crate::object_label::ObjectNames;
 use crate::prefill::EditedClasses;
@@ -154,6 +155,8 @@ pub struct FormView {
     prepared: Vec<RefId>,
     /// The tables of the object shown that have a row per object, found with the layout.
     per_object: Vec<per_object::PerObject>,
+    /// Its tables that show the form of their row selected, those of `per_object` included.
+    row_tables: Vec<table::RowTable>,
     /// The model edited, from which Ortelia fills the objects of some contents (see `prefill`).
     edited_classes: Option<EditedClasses>,
     /// The objects of these tables, at any depth, that have a problem, each with that of its row.
@@ -292,6 +295,8 @@ pub struct FormProblemSet<'a> {
     root: Option<RefId>,
     texts: Option<(&'a Catalog, TextLanguage)>,
     validation: Option<FormValidation<'a>>,
+    /// The forms of the rows of the contents, by class.
+    forms: &'a [(ClassId, RowForm)],
 }
 
 /// The problems of an object of a content: in the store of the document, or of its draft.
@@ -402,10 +407,22 @@ impl<'a> FormProblemSet<'a> {
     /// shows, those of the objects of its contents in columns that have no cell, or are not about
     /// the value of their cell, and those of the objects of its detail.
     pub fn table_row(&self, cell: &ContentCell, row: &RowLine) -> Option<CellProblems> {
+        // In the form of the object shown, a table may have columns chosen: the other properties
+        // have no cell, nor has a column that the form of this row does not show.
+        let columns = (cell.head()).map_or(&[][..], |head| &head.columns);
+        let chosen = self.root.is_none() && !columns.is_empty();
+        let form = content::row_form(self.forms, row.class);
+        let has_cell = |feature: &Feature| {
+            columns.iter().flatten().any(|c| c == feature)
+                && form.is_some_and(|form| {
+                    (row.fields.iter()).any(|&i| form.fields[i].feature() == Some(*feature))
+                })
+        };
+        let without_cell = |p: &Problem| chosen && !p.features().iter().any(has_cell);
         let mut problems: Vec<&Problem> = Vec::new();
         for held in self.held(cell) {
             problems.extend(held.problems.iter().filter(|p| match held.row {
-                None => held.object == row.object && self.about_object(p),
+                None => held.object == row.object && (self.about_object(p) || without_cell(p)),
                 Some((holder, shown)) => {
                     let in_cell = shown.is_some_and(|attr| p.is_about(Feature::Attribute(attr)));
                     holder == row.object && !in_cell
@@ -475,6 +492,7 @@ impl<'a> FormProblemSet<'a> {
             root: Some(self.root(cell)),
             texts: self.texts,
             validation: self.validation,
+            forms: self.forms,
         }
     }
 
@@ -906,6 +924,7 @@ impl FormView {
             object_grids: Vec::new(),
             prepared: Vec::new(),
             per_object: Vec::new(),
+            row_tables: Vec::new(),
             edited_classes: None,
             faulty_rows: Vec::new(),
             tree_children: Vec::new(),
@@ -1049,8 +1068,8 @@ impl FormView {
     }
 
     /// The form of the objects of class `class` where `place` says.
-    fn object_grid(&self, class: ClassId, place: GridFor) -> Option<&FormGrid> {
-        let found = (self.object_grids.iter()).find(|(key, _)| *key == (class, place));
+    fn object_grid(&self, class: ClassId, place: &GridFor) -> Option<&FormGrid> {
+        let found = (self.object_grids.iter()).find(|((c, kind), _)| *c == class && kind == place);
         found.map(|(_, grid)| grid)
     }
 
@@ -1696,6 +1715,7 @@ impl FormView {
         let Some(object) = object else {
             return;
         };
+        let entries = LostEntries::of(document.store(), object, &drafts);
         // The transaction is recorded when `edit` is dropped (a guard, like a
         // `std::lock_guard`).
         let mut edit = document.edit();
@@ -1704,6 +1724,10 @@ impl FormView {
             if let Err(error) = edit.set(path.object, path.attr, Value::Str(&path.text)) {
                 tracing::warn!(view = %self.id, %error, "a path did not follow a renaming");
             }
+        }
+        // While they still designate their actions, which the drafts are about to replace.
+        if let Err(error) = entries.remove(&mut edit) {
+            tracing::warn!(view = %self.id, %error, "the entries of an action were not removed");
         }
         for &(reference, target) in &link_edits {
             // A target chosen may have been deleted since: refused, and logged without data.
@@ -1728,10 +1752,14 @@ impl FormView {
         }
         followed.create_label(&mut edit);
         drop(edit);
-        // The contents of the form of a row or of a node are found by it.
+        // The contents of the form of a row or of a node are found by it: the tables that show one
+        // come first, then the trees, then what these forms may hold.
         self.reselect_rows(document.store());
+        let (rows, others) =
+            (places.into_iter()).partition(|places| self.row_table(places.path()).is_some());
+        self.restore_tables(document, rows);
         self.restore_trees(document.store(), trees);
-        self.restore_tables(document, places);
+        self.restore_tables(document, others);
     }
 
     /// Opens the calendar of `attr` of `owner` on the month of the date of the copy, or of
@@ -1848,7 +1876,7 @@ impl FormView {
         let mut typed = Vec::new();
         // The object shown, then those shown in their form.
         let mut forms = vec![(Owner::Shown, store, shown, self.edits.as_slice(), form)];
-        for &(ref path, object, place) in &self.contained {
+        for &(ref path, object, ref place) in &self.contained {
             let field = path.root();
             if let Some((held, obj)) = self.row_object(store, Some(shown), field, object)
                 && let Some(grid) = self.object_grid(held.class_of(obj), place)
@@ -2244,15 +2272,15 @@ fn cell_cites(cell: &FormCell, chooser: usize) -> bool {
 }
 
 /// The form of `class`: that of its presentation, or of its nearest super class that declares
-/// one, or else the form deduced from the model, with its containments if `contents`. The contents
-/// of the references `left_out` are not in it.
+/// one, or else the form deduced from the model, with its containments if `contents`. The properties
+/// `left_out` are not in it.
 fn form_of(
     app: &CheckedApp,
     model: &Model,
     set: SetId,
     class: ClassId,
     contents: bool,
-    left_out: &[RefId],
+    left_out: &[Feature],
     lookup: &mut LabelLookup<'_>,
 ) -> FormGrid {
     let deduced;
@@ -2287,9 +2315,8 @@ struct Builder<'a, 'b> {
     lookup: &'a mut LabelLookup<'b>,
     /// The number of elements `Tabs` built so far.
     tabs_count: usize,
-    /// The references left out of the grid: a tree shows their contents, or a table names its row
-    /// by them.
-    left_out: &'a [RefId],
+    /// The properties left out of the grid: a tree shows their contents, or a table shows them.
+    left_out: &'a [Feature],
 }
 
 impl Builder<'_, '_> {
@@ -2300,10 +2327,7 @@ impl Builder<'_, '_> {
         let mut conditions = Vec::new();
         for element in &checked.elements {
             match element {
-                CheckedElement::Field(CheckedField {
-                    shown: Shown::Link(reference),
-                    ..
-                }) if self.left_out.contains(reference) => {}
+                CheckedElement::Field(field) if self.left_out.contains(&field.shown.feature()) => {}
                 CheckedElement::Field(field) => {
                     let label_cell = cells.len();
                     cells.push(FormCell::Label(self.label(field)));
@@ -2320,7 +2344,8 @@ impl Builder<'_, '_> {
                     let visible = field.visible.clone().map(Arc::new);
                     conditions.extend([visible.clone(), visible]);
                 }
-                CheckedElement::Content(content) if self.left_out.contains(&content.reference) => {}
+                CheckedElement::Content(content)
+                    if (self.left_out).contains(&Feature::Reference(content.reference)) => {}
                 CheckedElement::Content(content) => {
                     let visible = content.visible.clone().map(Arc::new);
                     for (cell, spec) in self.content(content, checked.grow.len()) {
@@ -2335,10 +2360,15 @@ impl Builder<'_, '_> {
                     cell,
                     visible,
                 } => {
+                    let inner = self.grid(grid);
+                    // Everything it holds is left out: no empty frame.
+                    if inner.cells.is_empty() && !grid.elements.is_empty() {
+                        continue;
+                    }
                     let title = label.as_deref().map(|key| self.lookup.key(key));
                     cells.push(FormCell::Group {
                         title,
-                        grid: Box::new(self.grid(grid)),
+                        grid: Box::new(inner),
                     });
                     specs.push(spec(cell));
                     conditions.push(visible.clone().map(Arc::new));
@@ -2686,6 +2716,7 @@ impl<'a> FormRef<'a> {
             root: None,
             texts: self.texts,
             validation: self.validation,
+            forms: &self.view.rows,
         }
     }
 
@@ -2698,6 +2729,7 @@ impl<'a> FormRef<'a> {
             root: None,
             texts: self.texts,
             validation: self.validation,
+            forms: &self.view.rows,
         }
     }
 
@@ -2741,9 +2773,9 @@ impl<'a> FormRef<'a> {
             for (path, faulty) in &self.view.faulty_rows {
                 let others =
                     (faulty.iter()).filter(|(obj, _)| !known.contains(&(path.root(), *obj)));
-                found.extend(others.filter_map(|&(obj, row)| {
-                    self.problems_in(path, obj, (obj != row).then_some((row, None)))
-                }));
+                found.extend(
+                    others.filter_map(|&(obj, row)| self.problems_in(path, obj, Some((row, None)))),
+                );
             }
         }
         found

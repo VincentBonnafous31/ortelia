@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- The action that creates an object: a plus sign. Drawn for Ortelia. -->
+  <path d="M6 2h4v4h4v4h-4v4H6v-4H2V6h4z" fill="#5cb85c" stroke="#256029" stroke-linejoin="round"/>
+</svg>

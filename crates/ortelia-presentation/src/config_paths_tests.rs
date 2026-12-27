@@ -192,7 +192,7 @@ pub(crate) fn entries(state: &AppState, at: At<'_>, label: &str) -> Vec<String> 
 }
 
 /// Gives the target of text `entry` to the list of a row.
-fn link(state: &mut AppState, at: At<'_>, label: &str, entry: &str) {
+pub(crate) fn link(state: &mut AppState, at: At<'_>, label: &str, entry: &str) {
     let intent = field(state, at, label, |form, cell| {
         let FormCell::Link(link) = cell else {
             panic!("{cell:?}")
@@ -263,7 +263,8 @@ pub(crate) fn no_problem(state: &AppState) {
 
 // --- Chosen in the dialogs ---
 
-/// Every path of the configuration has a chooser, but the key of an origin.
+/// Every path of the configuration has a chooser, but the key of an origin and the column of a
+/// content, a property of the classes of another field.
 #[test]
 fn every_path_has_a_chooser() {
     let (_dir, mut state) = directory();
@@ -280,7 +281,7 @@ fn every_path_has_a_chooser() {
             }
         }
     }
-    assert_eq!(missing, ["Origin.path"]);
+    assert_eq!(missing, ["ShownColumn.path", "Origin.path"]);
 }
 
 /// Scenarios "Colonne d'une présentation" and "Colonne ajoutée sans saisie".
@@ -420,7 +421,8 @@ fn without_root() {
 fn owner_chosen_without_applying() {
     let (_dir, mut state) = directory();
     let editor = design(&mut state);
-    create_in(editor, APPLICATION, "nouvelle-action-creer");
+    select(editor, "Actions");
+    add(editor, "items", 0, "Create");
     assert_eq!(button(editor, At::Shown, "Référence"), None);
     choose(editor, "Classe du contenant", "Classe : Annuaire");
     open(editor, At::Shown, "Référence");
@@ -708,7 +710,7 @@ fn items(set: &str, result: &str, data: &str) -> (TempDir, AppState) {
             format!(r#""presentations": "{set}","#),
         )
     };
-    let app = r#"{ "formatVersion": "0.41", "id": "m", "name": "M", "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.42", "id": "m", "name": "M", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Box" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/items" } ],

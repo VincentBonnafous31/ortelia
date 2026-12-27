@@ -17,7 +17,7 @@ use crate::config_paths_tests::{
 use crate::content_tests::{revision, run};
 use crate::design_config_tests::APPLICATION;
 use crate::form::{FieldValue, FormCell, FormIntent, FormRef};
-use crate::label_editor_tests::type_code;
+use crate::label_editor_tests::{row_with, type_code, type_label};
 use crate::model_editor_tests::{
     FORM, create_in, form_intent, open_editor, problems, select, shown, type_and_leave, unfold,
 };
@@ -182,10 +182,16 @@ fn last_text(state: &AppState) -> (String, Vec<(String, String)>) {
     (key, texts.collect())
 }
 
-/// The identifier of the target of the reference `name` of the object shown, in the document.
+/// The identifier of the target of the reference `name` of the action `ajouter-personne`, in the
+/// document.
 fn target(state: &AppState, name: &str) -> Option<String> {
     let store = store(state);
-    let obj = shown(state);
+    let obj = (store.descendants(store.root().expect("root")).into_iter())
+        .find(|&obj| {
+            let class = store.model().class(store.class_of(obj)).name();
+            class == "Create" && store.identifier_of(obj) == Some("ajouter-personne")
+        })
+        .expect("the action");
     let reference = store.model().class(store.class_of(obj)).reference(name);
     match store.link(obj, reference.expect(name))? {
         LinkRef::Object(target) => store.identifier_of(target).map(str::to_owned),
@@ -386,8 +392,8 @@ fn text_in_one_language() {
 #[test]
 fn typing_of_the_form_kept() {
     let (_dir, mut state) = action();
-    let id = attribute(&state, "id");
-    type_and_leave(&mut state, id, "ajout");
+    let row = row_with(&state, "Identifiant", "ajouter-personne");
+    type_label(&mut state, row, "Identifiant", "ajout");
     create_text(&mut state, At::Shown, LABEL, "action-essai");
     assert_eq!(text(&state, At::Shown, "Identifiant"), "ajout");
     assert_eq!(text(&state, At::Shown, LABEL), "Texte : action-essai");
@@ -424,10 +430,10 @@ fn message_of_a_constraint() {
 #[test]
 fn form_cancelled_after_the_creation() {
     let (_dir, mut state) = action();
-    let former = target(&state, "label").expect("a label");
+    let former = text(&state, At::Shown, LABEL);
     create_text(&mut state, At::Shown, LABEL, "action-essai");
     form_intent(&mut state, FormIntent::Cancel);
-    assert_eq!(text(&state, At::Shown, LABEL), format!("Texte : {former}"));
+    assert_eq!(text(&state, At::Shown, LABEL), former);
     assert_eq!(last_text(&state).0, "action-essai");
     let created = *items(store(&state)).last().expect("a label");
     assert!(problems(&state).iter().any(|p| p.object == created));
@@ -564,9 +570,10 @@ fn created_saved_and_opened_again() {
         );
     });
     let editor = design(&mut state);
-    create_in(editor, APPLICATION, "nouvelle-action-quitter");
-    let id = attribute(editor, "id");
-    type_and_leave(editor, id, "partir");
+    select(editor, "Actions");
+    add(editor, "items", 0, "Quit");
+    let row = row_with(editor, "Identifiant", "");
+    type_label(editor, row, "Identifiant", "partir");
     create_text(editor, At::Shown, LABEL, "action-partir");
     apply(editor);
     unfold(editor, "Classe : Personne");

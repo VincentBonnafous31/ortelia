@@ -390,7 +390,11 @@ pub(crate) fn select_in_design(state: &mut AppState, label: &str) {
     // A presentation has no node: its class has a row in the table of their node.
     if let Some(class) = label.strip_prefix("Présentation : ") {
         select_in_design(state, "Présentations");
-        return select_class_in_design(state, class);
+        return select_row_in_design(state, class);
+    }
+    if let Some(action) = label.strip_prefix("Action : ") {
+        select_in_design(state, "Actions");
+        return select_row_in_design(state, action);
     }
     let Some(ViewRef::Tree(tree)) = state.design().and_then(|d| d.view("arbre")) else {
         panic!("no tree")
@@ -405,8 +409,9 @@ pub(crate) fn select_in_design(state: &mut AppState, label: &str) {
     state.prepare();
 }
 
-/// Selects the row of the class `class` in the table of the presentations.
-fn select_class_in_design(state: &mut AppState, class: &str) {
+/// Selects the row `name` in the table that shows the form of its row: a class in that of the
+/// presentations, an action in its own.
+fn select_row_in_design(state: &mut AppState, name: &str) {
     let Some(ViewRef::Form(form)) = state.design().and_then(|d| d.view("proprietes")) else {
         panic!("no form")
     };
@@ -414,17 +419,23 @@ fn select_class_in_design(state: &mut AppState, class: &str) {
         FormCell::Content(content) if content.has_row_form() => Some(content),
         _ => None,
     });
-    let table = table.expect("the table of the classes");
+    let table = table.expect("a table with the form of its row");
     let column = &form.content_columns(table).expect("columns")[0];
     let named = |row: &&&ortelia_presentation::RowLine| {
         let shown = form.table_cell(table, row, column).expect("a cell");
-        matches!(shown.cell, FormCell::Link(link) if shown.form.link_choice(link).text == format!("Classe : {class}"))
+        match shown.cell {
+            FormCell::Link(link) => shown.form.link_choice(link).text == format!("Classe : {name}"),
+            FormCell::Widget(widget) => {
+                matches!(shown.form.value(widget), ortelia_presentation::FieldValue::Text(text) if text == name)
+            }
+            _ => false,
+        }
     };
     let rows = form.table_rows(table);
     let row = rows
         .iter()
         .find(named)
-        .unwrap_or_else(|| panic!("no {class}"));
+        .unwrap_or_else(|| panic!("no {name}"));
     let intent = form.select_intent(table, row);
     state.dispatch(Intent::Design(Box::new(intent)));
     state.prepare();
@@ -474,11 +485,20 @@ pub(crate) fn show_new_text(harness: &mut Harness<'static, OrteliaApp>) {
             panic!("the form of the action");
         };
         let cells = &form.form().expect("a form").cells;
-        let button = cells.iter().find_map(|cell| match cell {
-            FormCell::Link(link) => form.link_creator(link),
+        let table = cells.iter().find_map(|cell| match cell {
+            FormCell::Content(content) => Some(content),
             _ => None,
         });
-        form.creator_intent(&button.expect("the button that creates a text"))
+        let table = table.expect("the table of the actions");
+        let row = form.table_rows(table)[form.selected_row(table).expect("a row")];
+        // Its label.
+        let column = &form.content_columns(table).expect("columns")[1];
+        let shown = form.table_cell(table, row, column).expect("a cell");
+        let FormCell::Link(link) = shown.cell else {
+            panic!("a reference")
+        };
+        let button = shown.form.link_creator(link);
+        (shown.form).creator_intent(&button.expect("the button that creates a text"))
     };
     state.dispatch(Intent::Design(Box::new(intent)));
     state.prepare();
@@ -618,7 +638,7 @@ pub(crate) fn show_table_form(harness: &mut Harness<'static, OrteliaApp>) {
         // The scrolling is animated.
         harness.run_steps(10);
     }
-    select_class_in_design(&mut harness.state_mut().state, "Personne");
+    select_row_in_design(&mut harness.state_mut().state, "Personne");
     harness.run();
     design_window(harness)
         .get_by_role_and_label(Role::Tab, "Table")
@@ -726,6 +746,59 @@ fn act_on_columns(
     let intent = act(section, content(section.form().expect("its form")));
     state.dispatch(Intent::Design(Box::new(intent)));
     harness.run();
+}
+
+/// The table of the actions (`form-contents`, `action-editor`): the kind of a row in the tooltip of
+/// its icon, the settings of the row selected under the table, and what is typed in a cell, then in
+/// these settings.
+#[test]
+fn table_of_the_actions() {
+    let _lock = lock_app_tests();
+    let (_dir, mut harness) = in_design(Harness::builder().with_size([1200.0, 800.0]));
+    select_in_design(&mut harness.state_mut().state, "Actions");
+    harness.run();
+    harness.get_by_label("Sélectionnez une ligne pour voir ses réglages");
+    let kinds = |harness: &Harness<'static, OrteliaApp>| -> Vec<String> {
+        let table = harness.get_by_role_and_label(Role::Table, "Actions");
+        let mut icons: Vec<(f32, String)> = (table.query_all_by_role(Role::Image))
+            .filter_map(|node| Some((node.rect().top(), node.accesskit_node().description()?)))
+            .collect();
+        icons.sort_by(|a, b| a.0.total_cmp(&b.0));
+        icons.into_iter().map(|(_, kind)| kind).collect()
+    };
+    assert_eq!(kinds(&harness), ["Créer", "Supprimer"]);
+    // The cells of the shortcuts, from top to bottom.
+    let shortcut = |harness: &Harness<'static, OrteliaApp>, row: usize| {
+        let table = harness.get_by_role_and_label(Role::Table, "Actions");
+        let mut cells: Vec<_> = table
+            .query_all_by_role_and_label(Role::TextInput, "Raccourci")
+            .map(|node| (node.rect(), node.value().unwrap_or_default()))
+            .collect();
+        cells.sort_by(|a, b| a.0.top().total_cmp(&b.0.top()));
+        cells.swap_remove(row)
+    };
+    let (cell, before) = shortcut(&harness, 0);
+    assert_eq!(before, "Ctrl+N");
+    click_at(&mut harness, cell.left_center() + egui::vec2(4.0, 0.0));
+    let form = design_window(&harness).get_by_role(Role::Form);
+    let setting = form.get_by_role_and_label(Role::TextInput, "Référence");
+    assert!(setting.rect().top() > shortcut(&harness, 1).0.bottom());
+    assert_eq!(setting.value().as_deref(), Some("personnes"));
+    let setting = setting.rect();
+    harness.key_press(egui::Key::End);
+    harness.run();
+    harness.event(egui::Event::Text("1".to_owned()));
+    harness.run();
+    assert_eq!(shortcut(&harness, 0).1, "Ctrl+N1");
+    click_at(&mut harness, setting.left_center() + egui::vec2(4.0, 0.0));
+    harness.key_press(egui::Key::End);
+    harness.run();
+    harness.event(egui::Event::Text("2".to_owned()));
+    harness.run();
+    let form = design_window(&harness).get_by_role(Role::Form);
+    let setting = form.get_by_role_and_label(Role::TextInput, "Référence");
+    assert_eq!(setting.value().as_deref(), Some("personnes2"));
+    assert_eq!(shortcut(&harness, 0).1, "Ctrl+N1");
 }
 
 /// The table of the presentations (`form-contents`, `presentation-editor`): the invitation, the

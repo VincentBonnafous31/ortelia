@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.41",
+  "formatVersion": "0.42",
   "id": "annuaire",
   "name": "Annuaire des personnes",
   "labels": {
@@ -95,23 +95,25 @@
 
   "channels": [ { "id": "personne" } ],
 
-  "actions": [
-    {
-      "_type_": "Create",
-      "id": "ajouter-personne",
-      "label": "action-ajouter-personne",
-      "owner": "Annuaire",
-      "reference": "personnes",
-      "shortcut": "Ctrl+N"
-    },
-    {
-      "_type_": "Delete",
-      "id": "supprimer-personne",
-      "label": "action-supprimer-personne",
-      "class": "Personne",
-      "shortcut": "Delete"
-    }
-  ],
+  "actions": {
+    "items": [
+      {
+        "_type_": "Create",
+        "id": "ajouter-personne",
+        "label": "action-ajouter-personne",
+        "owner": "Annuaire",
+        "reference": "personnes",
+        "shortcut": "Ctrl+N"
+      },
+      {
+        "_type_": "Delete",
+        "id": "supprimer-personne",
+        "label": "action-supprimer-personne",
+        "class": "Personne",
+        "shortcut": "Delete"
+      }
+    ]
+  },
 
   "presentations": { "items": [
     {

@@ -15,7 +15,7 @@ use crate::{AppState, Intent};
 /// labels `keys` of its menus added in both languages, each key as its text.
 fn with_menu(actions: serde_json::Value, menu: serde_json::Value, keys: &[&str]) -> AppState {
     let dir = directory_edited(|app| {
-        let list = app["actions"].as_array_mut().expect("actions");
+        let list = app["actions"]["items"].as_array_mut().expect("actions");
         list.extend(actions.as_array().expect("actions").iter().cloned());
         if !menu.is_null() {
             app["window"]["menu"] = menu;

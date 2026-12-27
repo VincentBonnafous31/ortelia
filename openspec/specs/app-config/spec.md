@@ -7,7 +7,7 @@ Lire la définition d'une application, `app.json`, et la vérifier contre son mo
 ## Requirements
 
 ### Requirement: Contenu de `app.json`
-Le système SHALL lire un fichier `app.json` au format courant (voir « Version du format »), qui contient : `formatVersion`, `id` (identifiant de l'application), `name` (son nom), `labels` (les langues et les libellés, voir `labels`), `icons` (les icônes, voir `icons`), `model` (optionnel : fichier du modèle racine, `file`, et classe de la racine, `root`, optionnelle), `sources` (optionnel), `channels` (optionnel), `actions` (optionnel), `presentations` (les présentations, une liste facultative `items`), `window`. Une source est polymorphe par `_type_` (voir « Genre d'une source ») ; une source `File` a un identifiant (`id`), un format (`json`), un fichier facultatif (`file`), une cible (`target`), une clé de libellé facultative (`label`) et, en option, la lecture seule (`readOnly`, voir « Source en lecture seule déclarée »). Les chemins de fichiers sont relatifs au dossier de `app.json` ; les autres fichiers de modèle sont atteints par les imports du modèle racine (voir `model-imports`).
+Le système SHALL lire un fichier `app.json` au format courant (voir « Version du format »), qui contient : `formatVersion`, `id` (identifiant de l'application), `name` (son nom), `labels` (les langues et les libellés, voir `labels`), `icons` (les icônes, voir `icons`), `model` (optionnel : fichier du modèle racine, `file`, et classe de la racine, `root`, optionnelle), `sources` (optionnel), `channels` (optionnel), `actions` (les actions, une liste facultative `items`), `presentations` (les présentations, une liste facultative `items`), `window`. Une source est polymorphe par `_type_` (voir « Genre d'une source ») ; une source `File` a un identifiant (`id`), un format (`json`), un fichier facultatif (`file`), une cible (`target`), une clé de libellé facultative (`label`) et, en option, la lecture seule (`readOnly`, voir « Source en lecture seule déclarée »). Les chemins de fichiers sont relatifs au dossier de `app.json` ; les autres fichiers de modèle sont atteints par les imports du modèle racine (voir `model-imports`).
 
 #### Scenario: Application de l'annuaire
 - **WHEN** le système lit `examples/annuaire/app.json`
@@ -55,11 +55,11 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.41`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.42`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.40"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.40` et `0.41`
+- **WHEN** `app.json` déclare `"formatVersion": "0.41"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.41` et `0.42`
 
 ### Requirement: Racine vérifiée contre le modèle
 La classe désignée par `model.root`, si elle est déclarée, MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
@@ -563,15 +563,23 @@ Le nombre de niveaux dépliés à l'ouverture (`expandLevels`) du widget `Tree` 
 - **THEN** la lecture réussit, et l'arbre a un niveau déplié à l'ouverture
 
 ### Requirement: Actions déclarées
-`app.json` SHALL pouvoir déclarer dans `actions` une liste d'actions, chacune polymorphe par `_type_` (`Create`, `Delete`, `NewSource`, `OpenSource`, `ReloadSource`, `SaveSource`, `SaveSourceAs`, `SaveAll`, `Quit` ou `ToggleDesign`), avec un identifiant (`id`), une clé de libellé (`label`) et un raccourci facultatif (`shortcut`). Deux actions MUST NOT avoir le même identifiant : sinon, la vérification échoue avec une erreur qui cite l'identifiant.
+`app.json` SHALL avoir une clé obligatoire `actions`, un objet dont la liste facultative `items` déclare les actions, chacune polymorphe par `_type_` (`Create`, `Delete`, `NewSource`, `OpenSource`, `ReloadSource`, `SaveSource`, `SaveSourceAs`, `SaveAll`, `Quit`, `ToggleDesign` ou `SyncLabels`), avec un identifiant (`id`), une clé de libellé (`label`) et un raccourci facultatif (`shortcut`). Deux actions MUST NOT avoir le même identifiant : sinon, la vérification échoue avec une erreur qui cite l'identifiant.
 
 #### Scenario: Actions de l'annuaire
 - **WHEN** le système lit `examples/annuaire/app.json`
 - **THEN** il obtient deux actions, `ajouter-personne` puis `supprimer-personne`
 
 #### Scenario: Identifiant en double
-- **WHEN** `actions` contient deux actions d'identifiant `supprimer-personne`
+- **WHEN** `actions.items` contient deux actions d'identifiant `supprimer-personne`
 - **THEN** la vérification échoue avec une erreur qui cite `supprimer-personne`
+
+#### Scenario: Application sans action
+- **WHEN** `app.json` déclare `"actions": {}`
+- **THEN** la vérification réussit, et l'application n'a pas d'action
+
+#### Scenario: Clé absente ou liste
+- **WHEN** `app.json` n'a pas de clé `actions`, ou lui donne une liste d'actions
+- **THEN** la lecture échoue avec une erreur qui cite `actions`, ou qui dit qu'un objet est attendu
 
 #### Scenario: Genre inconnu
 - **WHEN** une action déclare `"_type_": "Move"`
@@ -1398,7 +1406,7 @@ La vérification SHALL donner, avec chaque erreur et chaque avertissement, sa po
 
 #### Scenario: Identifiant en double
 - **WHEN** la première et la troisième action ont le même identifiant
-- **THEN** la position de l'erreur est `actions[2]`, clé `id`
+- **THEN** la position de l'erreur est `actions.items[2]`, clé `id`
 
 #### Scenario: Avertissement
 - **WHEN** le quatrième libellé est un texte que rien ne cite
@@ -1738,3 +1746,34 @@ Une vue, un split et une pile SHALL pouvoir déclarer un titre (`title`), une cl
 #### Scenario: Titre sans libellé
 - **WHEN** l'enfant d'une pile déclare le titre `absent`, que `labels` n'a pas
 - **THEN** l'application s'ouvre, l'onglet montre `#absent#`, et `absent` est parmi les libellés manquants
+
+### Requirement: Colonnes choisies d'un contenu en table vérifiées
+La clé facultative `columns` d'un widget `ContentTable` SHALL être une liste d'objets de clé `path`, le nom d'un attribut ou d'une référence non contenante d'au moins une des classes concrètes de la liste, que le formulaire d'une de ces classes montre. Un même nom MUST NOT y être deux fois, et `columns` MUST NOT accompagner `rowPer`, ni être déclaré pour une liste que le même formulaire montre dans un autre champ, onglets et groupes compris. Sinon, la vérification échoue avec une erreur située dans le formulaire, qui cite le champ et la raison. Une liste vide vaut une liste absente.
+
+#### Scenario: Colonnes connues
+- **WHEN** dans une application d'essai, le champ d'une liste de deux classes déclare `"columns": [ { "path": "nom" }, { "path": "rang" } ]`, dont la seconde propriété n'est que dans une des deux classes
+- **THEN** la vérification réussit
+
+#### Scenario: Nom inconnu
+- **WHEN** ce champ cite `noms`, qu'aucune des classes n'a
+- **THEN** la vérification échoue avec une erreur qui cite le champ et `noms`, à la position `….widget.columns[0]`, clé `path`
+
+#### Scenario: Référence de contenance
+- **WHEN** ce champ cite une référence de contenance
+- **THEN** la vérification échoue avec une erreur qui cite cette référence
+
+#### Scenario: Colonne en double
+- **WHEN** ce champ cite deux fois `nom`
+- **THEN** la vérification échoue avec une erreur qui cite `nom`
+
+#### Scenario: Propriété sans champ
+- **WHEN** ce champ cite un attribut que les formulaires déclarés de ces classes ne montrent pas
+- **THEN** la vérification échoue avec une erreur qui cite cet attribut
+
+#### Scenario: Avec une ligne par objet désigné
+- **WHEN** un champ déclare `rowPer` et `columns`
+- **THEN** la vérification échoue avec une erreur qui cite le champ
+
+#### Scenario: Liste montrée deux fois
+- **WHEN** un formulaire montre la même liste dans deux champs, dont l'un déclare `columns`
+- **THEN** la vérification échoue avec une erreur qui cite ce champ, à la position `….widget`, clé `columns`

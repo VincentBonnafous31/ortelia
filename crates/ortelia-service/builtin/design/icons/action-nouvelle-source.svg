@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- The action that empties a source: a blank page. Drawn for Ortelia. -->
+  <path d="M3 1.5h6.5L13 5v9.5H3z" fill="#ffffff" stroke="#4a5568" stroke-linejoin="round"/>
+  <path d="M9.5 1.5V5H13" fill="#cbd5e0" stroke="#4a5568" stroke-linejoin="round"/>
+</svg>

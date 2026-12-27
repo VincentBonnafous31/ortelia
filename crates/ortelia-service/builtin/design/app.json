@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.41",
+  "formatVersion": "0.42",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -647,6 +647,12 @@
       { "_type_": "ElementLabel", "element": "Channel.id", "texts": [
           { "lang": "fr", "text": "Identifiant" },
           { "lang": "en", "text": "Identifier" } ] },
+      { "_type_": "ElementLabel", "element": "Actions", "texts": [
+          { "lang": "fr", "text": "Actions" },
+          { "lang": "en", "text": "Actions" } ] },
+      { "_type_": "ElementLabel", "element": "Actions.items", "texts": [
+          { "lang": "fr", "text": "Actions" },
+          { "lang": "en", "text": "Actions" } ] },
       { "_type_": "ElementLabel", "element": "Action", "texts": [
           { "lang": "fr", "text": "Action" },
           { "lang": "en", "text": "Action" } ] },
@@ -989,6 +995,15 @@
       { "_type_": "ElementLabel", "element": "ContentTable.filter", "texts": [
           { "lang": "fr", "text": "Filtre" },
           { "lang": "en", "text": "Filter" } ] },
+      { "_type_": "ElementLabel", "element": "ContentTable.columns", "texts": [
+          { "lang": "fr", "text": "Colonnes choisies" },
+          { "lang": "en", "text": "Chosen columns" } ] },
+      { "_type_": "ElementLabel", "element": "ShownColumn", "texts": [
+          { "lang": "fr", "text": "Colonne choisie" },
+          { "lang": "en", "text": "Chosen column" } ] },
+      { "_type_": "ElementLabel", "element": "ShownColumn.path", "texts": [
+          { "lang": "fr", "text": "Propriété" },
+          { "lang": "en", "text": "Property" } ] },
       { "_type_": "ElementLabel", "element": "ContentTable.objectIcon", "texts": [
           { "lang": "fr", "text": "Icône de l'objet" },
           { "lang": "en", "text": "Icon of the object" } ] },
@@ -1394,9 +1409,6 @@
       { "_type_": "TextLabel", "key": "menu-nouvelle-source", "texts": [
           { "lang": "fr", "text": "Nouvelle source" },
           { "lang": "en", "text": "New source" } ] },
-      { "_type_": "TextLabel", "key": "menu-nouvelle-action", "texts": [
-          { "lang": "fr", "text": "Nouvelle action" },
-          { "lang": "en", "text": "New action" } ] },
       { "_type_": "TextLabel", "key": "action-nouvelle-source-fichier", "texts": [
           { "lang": "fr", "text": "Fichier" },
           { "lang": "en", "text": "File" } ] },
@@ -1406,39 +1418,9 @@
       { "_type_": "TextLabel", "key": "action-nouveau-canal", "texts": [
           { "lang": "fr", "text": "Nouveau canal" },
           { "lang": "en", "text": "New channel" } ] },
-      { "_type_": "TextLabel", "key": "action-nouvelle-action-creer", "texts": [
-          { "lang": "fr", "text": "Créer un objet" },
-          { "lang": "en", "text": "Create an object" } ] },
-      { "_type_": "TextLabel", "key": "action-nouvelle-action-supprimer", "texts": [
-          { "lang": "fr", "text": "Supprimer des objets" },
-          { "lang": "en", "text": "Delete objects" } ] },
-      { "_type_": "TextLabel", "key": "action-nouvelle-action-nouvelle-source", "texts": [
-          { "lang": "fr", "text": "Nouvelle source" },
-          { "lang": "en", "text": "New source" } ] },
-      { "_type_": "TextLabel", "key": "action-nouvelle-action-ouvrir-source", "texts": [
-          { "lang": "fr", "text": "Ouvrir une source" },
-          { "lang": "en", "text": "Open a source" } ] },
-      { "_type_": "TextLabel", "key": "action-nouvelle-action-recharger-source", "texts": [
-          { "lang": "fr", "text": "Recharger une source" },
-          { "lang": "en", "text": "Reload a source" } ] },
-      { "_type_": "TextLabel", "key": "action-nouvelle-action-enregistrer-source", "texts": [
-          { "lang": "fr", "text": "Enregistrer une source" },
-          { "lang": "en", "text": "Save a source" } ] },
-      { "_type_": "TextLabel", "key": "action-nouvelle-action-enregistrer-source-sous", "texts": [
-          { "lang": "fr", "text": "Enregistrer une source sous" },
-          { "lang": "en", "text": "Save a source as" } ] },
-      { "_type_": "TextLabel", "key": "action-nouvelle-action-tout-enregistrer", "texts": [
-          { "lang": "fr", "text": "Tout enregistrer" },
-          { "lang": "en", "text": "Save all" } ] },
-      { "_type_": "TextLabel", "key": "action-nouvelle-action-quitter", "texts": [
-          { "lang": "fr", "text": "Quitter" },
-          { "lang": "en", "text": "Quit" } ] },
-      { "_type_": "TextLabel", "key": "action-nouvelle-action-mode-design", "texts": [
-          { "lang": "fr", "text": "Mode design" },
-          { "lang": "en", "text": "Design mode" } ] },
-      { "_type_": "TextLabel", "key": "action-nouvelle-action-synchroniser", "texts": [
-          { "lang": "fr", "text": "Synchroniser les libellés" },
-          { "lang": "en", "text": "Synchronize labels" } ] },
+      { "_type_": "TextLabel", "key": "action-nouvelles-actions", "texts": [
+          { "lang": "fr", "text": "Actions de l'application" },
+          { "lang": "en", "text": "Actions of the application" } ] },
       { "_type_": "TextLabel", "key": "action-synchroniser", "texts": [
           { "lang": "fr", "text": "Synchroniser…" },
           { "lang": "en", "text": "Synchronize…" } ] },
@@ -1523,6 +1505,17 @@
       { "id": "source", "file": "icons/source.svg" },
       { "id": "canal", "file": "icons/canal.svg" },
       { "id": "action", "file": "icons/action.svg" },
+      { "id": "action-creer", "file": "icons/action-creer.svg" },
+      { "id": "action-supprimer", "file": "icons/action-supprimer.svg" },
+      { "id": "action-nouvelle-source", "file": "icons/action-nouvelle-source.svg" },
+      { "id": "action-ouvrir-source", "file": "icons/action-ouvrir-source.svg" },
+      { "id": "action-recharger-source", "file": "icons/action-recharger-source.svg" },
+      { "id": "action-enregistrer-source", "file": "icons/action-enregistrer-source.svg" },
+      { "id": "action-enregistrer-source-sous", "file": "icons/action-enregistrer-source-sous.svg" },
+      { "id": "action-tout-enregistrer", "file": "icons/action-tout-enregistrer.svg" },
+      { "id": "action-quitter", "file": "icons/action-quitter.svg" },
+      { "id": "action-mode-design", "file": "icons/action-mode-design.svg" },
+      { "id": "action-synchroniser", "file": "icons/action-synchroniser.svg" },
       { "id": "presentation", "file": "icons/presentation.svg" },
       { "id": "jeu", "file": "icons/jeu.svg" },
       { "id": "selecteur", "file": "icons/selecteur.svg" },
@@ -1579,147 +1572,129 @@
 
   "channels": [ { "id": "selection" } ],
 
-  "actions": [
-    {
-      "_type_": "Create",
-      "id": "nouvel-import",
-      "label": "action-nouvel-import",
-      "owner": "Model",
-      "reference": "imports"
-    },
-    {
-      "_type_": "Create",
-      "id": "nouveau-package-du-modele",
-      "label": "action-nouveau-package",
-      "owner": "Model",
-      "reference": "packages"
-    },
-    {
-      "_type_": "Create",
-      "id": "nouveau-sous-package",
-      "label": "action-nouveau-package",
-      "owner": "Package",
-      "reference": "packages"
-    },
-    {
-      "_type_": "Create",
-      "id": "nouvelle-classe",
-      "label": "action-nouvelle-classe",
-      "owner": "Package",
-      "reference": "classes"
-    },
-    {
-      "_type_": "Create",
-      "id": "nouvel-enumere",
-      "label": "action-nouvel-enumere",
-      "owner": "Package",
-      "reference": "enums"
-    },
-    {
-      "_type_": "Create",
-      "id": "nouveau-type-de-donnee",
-      "label": "action-nouveau-type-de-donnee",
-      "owner": "Package",
-      "reference": "dataTypes"
-    },
-    {
-      "_type_": "Create",
-      "id": "nouvel-attribut",
-      "label": "action-nouvel-attribut",
-      "owner": "Class",
-      "reference": "attributes"
-    },
-    {
-      "_type_": "Create",
-      "id": "nouvelle-reference",
-      "label": "action-nouvelle-reference",
-      "owner": "Class",
-      "reference": "references"
-    },
-    {
-      "_type_": "Create",
-      "id": "nouvelle-contrainte",
-      "label": "action-nouvelle-contrainte",
-      "owner": "Class",
-      "reference": "constraints"
-    },
-    {
-      "_type_": "Create",
-      "id": "nouveau-litteral",
-      "label": "action-nouveau-litteral",
-      "owner": "Enum",
-      "reference": "literals"
-    },
-    { "_type_": "Create", "id": "nouveaux-libelles", "label": "action-nouveaux-libelles",
-      "owner": "Application", "reference": "labels" },
-    { "_type_": "Create", "id": "nouvelles-icones", "label": "action-nouvelles-icones",
-      "owner": "Application", "reference": "icons" },
-    { "_type_": "Create", "id": "nouvelle-source-fichier", "label": "action-nouvelle-source-fichier",
-      "owner": "Application", "reference": "sources", "class": "File" },
-    { "_type_": "Create", "id": "nouvelle-source-imports", "label": "action-nouvelle-source-imports",
-      "owner": "Application", "reference": "sources", "class": "ModelImports" },
-    { "_type_": "Create", "id": "nouveau-canal", "label": "action-nouveau-canal",
-      "owner": "Application", "reference": "channels" },
-    { "_type_": "Create", "id": "nouvelle-action-creer", "label": "action-nouvelle-action-creer",
-      "owner": "Application", "reference": "actions", "class": "Create" },
-    { "_type_": "Create", "id": "nouvelle-action-supprimer", "label": "action-nouvelle-action-supprimer",
-      "owner": "Application", "reference": "actions", "class": "Delete" },
-    { "_type_": "Create", "id": "nouvelle-action-nouvelle-source", "label": "action-nouvelle-action-nouvelle-source",
-      "owner": "Application", "reference": "actions", "class": "NewSource" },
-    { "_type_": "Create", "id": "nouvelle-action-ouvrir-source", "label": "action-nouvelle-action-ouvrir-source",
-      "owner": "Application", "reference": "actions", "class": "OpenSource" },
-    { "_type_": "Create", "id": "nouvelle-action-recharger-source", "label": "action-nouvelle-action-recharger-source",
-      "owner": "Application", "reference": "actions", "class": "ReloadSource" },
-    { "_type_": "Create", "id": "nouvelle-action-enregistrer-source", "label": "action-nouvelle-action-enregistrer-source",
-      "owner": "Application", "reference": "actions", "class": "SaveSource" },
-    { "_type_": "Create", "id": "nouvelle-action-enregistrer-source-sous", "label": "action-nouvelle-action-enregistrer-source-sous",
-      "owner": "Application", "reference": "actions", "class": "SaveSourceAs" },
-    { "_type_": "Create", "id": "nouvelle-action-tout-enregistrer", "label": "action-nouvelle-action-tout-enregistrer",
-      "owner": "Application", "reference": "actions", "class": "SaveAll" },
-    { "_type_": "Create", "id": "nouvelle-action-quitter", "label": "action-nouvelle-action-quitter",
-      "owner": "Application", "reference": "actions", "class": "Quit" },
-    { "_type_": "Create", "id": "nouvelle-action-mode-design", "label": "action-nouvelle-action-mode-design",
-      "owner": "Application", "reference": "actions", "class": "ToggleDesign" },
-    { "_type_": "Create", "id": "nouvelle-action-synchroniser", "label": "action-nouvelle-action-synchroniser",
-      "owner": "Application", "reference": "actions", "class": "SyncLabels" },
-    { "_type_": "Create", "id": "nouvelles-presentations", "label": "action-nouvelles-presentations",
-      "owner": "Application", "reference": "presentations" },
-    { "_type_": "Create", "id": "nouveau-jeu", "label": "action-nouveau-jeu",
-      "owner": "Application", "reference": "presentationSets" },
-    { "_type_": "Create", "id": "nouveau-selecteur", "label": "action-nouveau-selecteur",
-      "owner": "Application", "reference": "choosers", "class": "TreeChooser" },
-    { "_type_": "Create", "id": "nouveau-selecteur-images", "label": "action-nouveau-selecteur-images",
-      "owner": "Application", "reference": "choosers", "class": "ImageChooser" },
-    { "_type_": "Create", "id": "nouveau-createur", "label": "action-nouveau-createur",
-      "owner": "Application", "reference": "creators" },
-    { "_type_": "Create", "id": "nouvelle-fenetre", "label": "action-nouvelle-fenetre",
-      "owner": "Application", "reference": "window" },
-    { "_type_": "Create", "id": "nouvelle-vue", "label": "action-nouvelle-vue",
-      "owner": "Window", "reference": "content", "class": "View" },
-    { "_type_": "Create", "id": "nouvelle-vue-du-conteneur", "label": "action-nouvelle-vue",
-      "owner": "Container", "reference": "children", "class": "View" },
-    { "_type_": "Create", "id": "nouveau-split", "label": "action-nouveau-split",
-      "owner": "Window", "reference": "content", "class": "Split" },
-    { "_type_": "Create", "id": "nouveau-split-du-conteneur", "label": "action-nouveau-split",
-      "owner": "Container", "reference": "children", "class": "Split" },
-    { "_type_": "Create", "id": "nouvelle-pile", "label": "action-nouvelle-pile",
-      "owner": "Window", "reference": "content", "class": "TabStack" },
-    { "_type_": "Create", "id": "nouvelle-pile-du-conteneur", "label": "action-nouvelle-pile",
-      "owner": "Container", "reference": "children", "class": "TabStack" },
-    {
-      "_type_": "Delete",
-      "id": "supprimer",
-      "label": "action-supprimer"
-    },
-    { "_type_": "ReloadSource", "id": "recharger-modele", "label": "action-recharger-modele",
-      "source": "modele" },
-    { "_type_": "ReloadSource", "id": "recharger-configuration", "label": "action-recharger-configuration",
-      "source": "application" },
-    { "_type_": "SaveAll", "id": "enregistrer", "shortcut": "Ctrl+S" },
-    { "_type_": "Quit", "id": "quitter" },
-    { "_type_": "ToggleDesign", "id": "mode-design", "shortcut": "Ctrl+Shift+D" },
-    { "_type_": "SyncLabels", "id": "synchroniser", "label": "action-synchroniser" }
-  ],
+  "actions": {
+    "items": [
+      {
+        "_type_": "Create",
+        "id": "nouvel-import",
+        "label": "action-nouvel-import",
+        "owner": "Model",
+        "reference": "imports"
+      },
+      {
+        "_type_": "Create",
+        "id": "nouveau-package-du-modele",
+        "label": "action-nouveau-package",
+        "owner": "Model",
+        "reference": "packages"
+      },
+      {
+        "_type_": "Create",
+        "id": "nouveau-sous-package",
+        "label": "action-nouveau-package",
+        "owner": "Package",
+        "reference": "packages"
+      },
+      {
+        "_type_": "Create",
+        "id": "nouvelle-classe",
+        "label": "action-nouvelle-classe",
+        "owner": "Package",
+        "reference": "classes"
+      },
+      {
+        "_type_": "Create",
+        "id": "nouvel-enumere",
+        "label": "action-nouvel-enumere",
+        "owner": "Package",
+        "reference": "enums"
+      },
+      {
+        "_type_": "Create",
+        "id": "nouveau-type-de-donnee",
+        "label": "action-nouveau-type-de-donnee",
+        "owner": "Package",
+        "reference": "dataTypes"
+      },
+      {
+        "_type_": "Create",
+        "id": "nouvel-attribut",
+        "label": "action-nouvel-attribut",
+        "owner": "Class",
+        "reference": "attributes"
+      },
+      {
+        "_type_": "Create",
+        "id": "nouvelle-reference",
+        "label": "action-nouvelle-reference",
+        "owner": "Class",
+        "reference": "references"
+      },
+      {
+        "_type_": "Create",
+        "id": "nouvelle-contrainte",
+        "label": "action-nouvelle-contrainte",
+        "owner": "Class",
+        "reference": "constraints"
+      },
+      {
+        "_type_": "Create",
+        "id": "nouveau-litteral",
+        "label": "action-nouveau-litteral",
+        "owner": "Enum",
+        "reference": "literals"
+      },
+      { "_type_": "Create", "id": "nouveaux-libelles", "label": "action-nouveaux-libelles",
+        "owner": "Application", "reference": "labels" },
+      { "_type_": "Create", "id": "nouvelles-icones", "label": "action-nouvelles-icones",
+        "owner": "Application", "reference": "icons" },
+      { "_type_": "Create", "id": "nouvelle-source-fichier", "label": "action-nouvelle-source-fichier",
+        "owner": "Application", "reference": "sources", "class": "File" },
+      { "_type_": "Create", "id": "nouvelle-source-imports", "label": "action-nouvelle-source-imports",
+        "owner": "Application", "reference": "sources", "class": "ModelImports" },
+      { "_type_": "Create", "id": "nouveau-canal", "label": "action-nouveau-canal",
+        "owner": "Application", "reference": "channels" },
+      { "_type_": "Create", "id": "nouvelles-actions", "label": "action-nouvelles-actions",
+        "owner": "Application", "reference": "actions" },
+      { "_type_": "Create", "id": "nouvelles-presentations", "label": "action-nouvelles-presentations",
+        "owner": "Application", "reference": "presentations" },
+      { "_type_": "Create", "id": "nouveau-jeu", "label": "action-nouveau-jeu",
+        "owner": "Application", "reference": "presentationSets" },
+      { "_type_": "Create", "id": "nouveau-selecteur", "label": "action-nouveau-selecteur",
+        "owner": "Application", "reference": "choosers", "class": "TreeChooser" },
+      { "_type_": "Create", "id": "nouveau-selecteur-images", "label": "action-nouveau-selecteur-images",
+        "owner": "Application", "reference": "choosers", "class": "ImageChooser" },
+      { "_type_": "Create", "id": "nouveau-createur", "label": "action-nouveau-createur",
+        "owner": "Application", "reference": "creators" },
+      { "_type_": "Create", "id": "nouvelle-fenetre", "label": "action-nouvelle-fenetre",
+        "owner": "Application", "reference": "window" },
+      { "_type_": "Create", "id": "nouvelle-vue", "label": "action-nouvelle-vue",
+        "owner": "Window", "reference": "content", "class": "View" },
+      { "_type_": "Create", "id": "nouvelle-vue-du-conteneur", "label": "action-nouvelle-vue",
+        "owner": "Container", "reference": "children", "class": "View" },
+      { "_type_": "Create", "id": "nouveau-split", "label": "action-nouveau-split",
+        "owner": "Window", "reference": "content", "class": "Split" },
+      { "_type_": "Create", "id": "nouveau-split-du-conteneur", "label": "action-nouveau-split",
+        "owner": "Container", "reference": "children", "class": "Split" },
+      { "_type_": "Create", "id": "nouvelle-pile", "label": "action-nouvelle-pile",
+        "owner": "Window", "reference": "content", "class": "TabStack" },
+      { "_type_": "Create", "id": "nouvelle-pile-du-conteneur", "label": "action-nouvelle-pile",
+        "owner": "Container", "reference": "children", "class": "TabStack" },
+      {
+        "_type_": "Delete",
+        "id": "supprimer",
+        "label": "action-supprimer"
+      },
+      { "_type_": "ReloadSource", "id": "recharger-modele", "label": "action-recharger-modele",
+        "source": "modele" },
+      { "_type_": "ReloadSource", "id": "recharger-configuration", "label": "action-recharger-configuration",
+        "source": "application" },
+      { "_type_": "SaveAll", "id": "enregistrer", "shortcut": "Ctrl+S" },
+      { "_type_": "Quit", "id": "quitter" },
+      { "_type_": "ToggleDesign", "id": "mode-design", "shortcut": "Ctrl+Shift+D" },
+      { "_type_": "SyncLabels", "id": "synchroniser", "label": "action-synchroniser" }
+    ]
+  },
 
   "presentations": { "items": [
     {
@@ -2111,55 +2086,88 @@
       "icon": { "default": "canal" }
     },
     {
+      "class": "Actions",
+      "icon": { "default": "action" },
+      "tree": { "children": [] },
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "items",
+            "widget": { "_type_": "ContentTable", "filter": true, "objectIcon": true,
+              "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] } }
+        ]
+      }
+    },
+    {
       "class": "Action",
       "label": { "text": "libelle-config-action" },
       "icon": { "default": "action" }
     },
     {
       "class": "Create",
+      "icon": { "default": "action-creer" },
       "features": [
         { "path": "reference", "chooser": "contenance" },
         { "path": "label", "creator": "nouveau-texte" }
-      ]
+      ],
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "id" },
+          { "_type_": "Field", "path": "label" },
+          { "_type_": "Field", "path": "shortcut" },
+          { "_type_": "Field", "path": "owner" },
+          { "_type_": "Field", "path": "reference" },
+          { "_type_": "Field", "path": "class" }
+        ]
+      }
     },
     {
       "class": "Delete",
+      "icon": { "default": "action-supprimer" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
       "class": "NewSource",
+      "icon": { "default": "action-nouvelle-source" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
       "class": "OpenSource",
+      "icon": { "default": "action-ouvrir-source" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
       "class": "ReloadSource",
+      "icon": { "default": "action-recharger-source" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
       "class": "SaveSource",
+      "icon": { "default": "action-enregistrer-source" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
       "class": "SaveSourceAs",
+      "icon": { "default": "action-enregistrer-source-sous" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
       "class": "SaveAll",
+      "icon": { "default": "action-tout-enregistrer" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
       "class": "Quit",
+      "icon": { "default": "action-quitter" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
       "class": "ToggleDesign",
+      "icon": { "default": "action-mode-design" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
       "class": "SyncLabels",
+      "icon": { "default": "action-synchroniser" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
@@ -2794,19 +2802,7 @@
                         { "_type_": "Item", "action": "nouvelle-source-imports" }
                       ] },
                       { "_type_": "Item", "action": "nouveau-canal" },
-                      { "_type_": "Menu", "label": "menu-nouvelle-action", "entries": [
-                        { "_type_": "Item", "action": "nouvelle-action-creer" },
-                        { "_type_": "Item", "action": "nouvelle-action-supprimer" },
-                        { "_type_": "Item", "action": "nouvelle-action-nouvelle-source" },
-                        { "_type_": "Item", "action": "nouvelle-action-ouvrir-source" },
-                        { "_type_": "Item", "action": "nouvelle-action-recharger-source" },
-                        { "_type_": "Item", "action": "nouvelle-action-enregistrer-source" },
-                        { "_type_": "Item", "action": "nouvelle-action-enregistrer-source-sous" },
-                        { "_type_": "Item", "action": "nouvelle-action-tout-enregistrer" },
-                        { "_type_": "Item", "action": "nouvelle-action-quitter" },
-                        { "_type_": "Item", "action": "nouvelle-action-mode-design" },
-                        { "_type_": "Item", "action": "nouvelle-action-synchroniser" }
-                      ] },
+                      { "_type_": "Item", "action": "nouvelles-actions" },
                       { "_type_": "Item", "action": "nouvelles-presentations" },
                       { "_type_": "Item", "action": "nouveau-jeu" },
                       { "_type_": "Item", "action": "nouveau-selecteur" },

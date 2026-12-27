@@ -8,14 +8,15 @@ use ortelia_model::naming::quoted_list;
 use serde::{Deserialize, Serialize};
 
 use crate::form::{
-    ContentRefusal, FillFault, FormDef, PREFILL, RowPerFault, TEXT_AREA_ROWS, ToolbarFault,
+    ContentRefusal, FillFault, FormDef, PREFILL, RowPerFault, ShownColumnFault, TEXT_AREA_ROWS,
+    ToolbarFault,
 };
 use crate::icon::{ColumnIconDef, IconDef, IconSectionDef};
 use crate::image_chooser::ImageLibrary;
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.41";
+pub const APP_FORMAT_VERSION: &str = "0.42";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -58,8 +59,7 @@ pub struct AppFile {
     pub channels: Vec<ChannelDef>,
     /// The actions that the menus propose, in the menu bar, the toolbar of a table or a context
     /// menu: create an object, delete the selected objects, save, quit.
-    #[serde(default)]
-    pub actions: Vec<ActionDef>,
+    pub actions: ActionsDef,
     /// How the objects of each class are presented.
     pub presentations: PresentationsDef,
     /// Named sets of presentations, which a view or a chooser can use instead of the
@@ -92,6 +92,17 @@ pub struct LabelsDef {
     /// has no meaning.
     #[serde(default)]
     pub items: Vec<LabelItem>,
+}
+
+/// The actions of the application.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ActionsDef {
+    /// The actions: the menus and the toolbars cite them by their identifier. Their order has no
+    /// meaning.
+    #[serde(default)]
+    pub items: Vec<ActionDef>,
 }
 
 /// The icons of the application.
@@ -1760,6 +1771,13 @@ pub enum ConfigError {
         path: String,
         fault: RowPerFault,
     },
+    /// The key `columns` of a widget `ContentTable` is not accepted.
+    ContentShownColumn {
+        class: String,
+        location: String,
+        path: String,
+        fault: ShownColumnFault,
+    },
     /// The key `prefill` of a widget `ContentForm` is not the name of what Ortelia fills.
     UnknownPrefill {
         class: String,
@@ -2619,6 +2637,34 @@ impl fmt::Display for ConfigError {
                     RowPerFault::Bounded => f.write_str("the list has an upper bound"),
                     RowPerFault::NotOneClass => {
                         f.write_str("its objects are not all of one concrete class")
+                    }
+                }
+            }
+            ConfigError::ContentShownColumn {
+                class,
+                location,
+                path,
+                fault,
+            } => {
+                write!(
+                    f,
+                    "presentation of `{class}`: {location}: field `{path}`: `columns`: "
+                )?;
+                match fault {
+                    ShownColumnFault::Unknown { column } => write!(
+                        f,
+                        "`{column}` is not an attribute or a non-containment reference of its \
+                         objects"
+                    ),
+                    ShownColumnFault::Duplicate { column } => {
+                        write!(f, "`{column}` is there twice")
+                    }
+                    ShownColumnFault::NotShown { column } => {
+                        write!(f, "no form of its objects shows `{column}`")
+                    }
+                    ShownColumnFault::WithRowPer => f.write_str("not with `rowPer`"),
+                    ShownColumnFault::ListShownTwice => {
+                        f.write_str("the form shows this list in another field too")
                     }
                 }
             }

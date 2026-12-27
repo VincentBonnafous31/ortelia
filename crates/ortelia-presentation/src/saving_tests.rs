@@ -472,7 +472,7 @@ fn shortcut_of_the_default_menu_bar() {
 /// deletion.
 fn with_save_in_the_context_menu() -> TempDir {
     directory_edited(|app| {
-        app["actions"]
+        app["actions"]["items"]
             .as_array_mut()
             .expect("actions")
             .push(serde_json::json!({ "_type_": "SaveAll", "id": "enregistrer" }));

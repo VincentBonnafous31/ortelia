@@ -278,6 +278,8 @@ pub enum Message<'a> {
     SelectNode,
     /// Under a table without row selected, whose row selected is shown in its form.
     SelectRowForm,
+    /// Under a table all of whose cells show the row selected: nothing remains for its form.
+    NoOtherSetting,
     /// Under a table without row selected, what the detail of a row shows: `fields`, the labels
     /// of its contents.
     SelectRow {
@@ -532,6 +534,7 @@ impl Message<'_> {
             Message::ContentLeave => "content-leave",
             Message::SelectNode => "content-select-node",
             Message::SelectRowForm => "content-select-row-form",
+            Message::NoOtherSetting => "content-no-other-setting",
             Message::SelectRow { .. } => "content-select-row",
             Message::ChooserChoose => "chooser-choose",
             Message::ChooserCancel => "chooser-cancel",
@@ -774,6 +777,7 @@ impl Message<'_> {
             | Message::ContentLeave
             | Message::SelectNode
             | Message::SelectRowForm
+            | Message::NoOtherSetting
             | Message::ChooserChoose
             | Message::ChooserCancel
             | Message::ChooserOpen

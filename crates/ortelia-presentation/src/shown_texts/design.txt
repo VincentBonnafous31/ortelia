@@ -156,10 +156,10 @@ view problemes
       label Maximum
       Text("") []
   row 1 Application : Essai
-    menu ["Nouveau", "  Nouvelle source", "    Fichier", "    Modèles importés", "  Nouveau canal", "  Nouvelle action", "    Créer un objet", "    Supprimer des objets", "    Nouvelle source", "    Ouvrir une source", "    Recharger une source", "    Enregistrer une source", "    Enregistrer une source sous", "    Tout enregistrer", "    Quitter", "    Mode design", "    Synchroniser les libellés", "  Nouveau jeu de présentations", "  Nouveau sélecteur", "  Nouveau sélecteur d'images", "  Nouveau créateur"]
+    menu ["Nouveau", "  Nouvelle source", "    Fichier", "    Modèles importés", "  Nouveau canal", "  Nouveau jeu de présentations", "  Nouveau sélecteur", "  Nouveau sélecteur d'images", "  Nouveau créateur"]
     banner Some("Application : Essai")
       label Version du format
-      Text("0.41") []
+      Text("0.42") []
       label Identifiant
       Text("essai") []
       label Nom
@@ -191,15 +191,15 @@ view problemes
     banner Some("Canal : objet")
       label Identifiant
       Text("objet") []
-  row 2 Action : enregistrer
+  row 2 Actions
     menu ["Supprimer"]
-    banner Some("Action : enregistrer")
-      label Identifiant
-      Text("enregistrer") []
-      label Raccourci
-      Text("Ctrl+S") []
-      label Libellé
-      link 
+    banner Some("Actions")
+      label Actions
+      content ["Créer", "Supprimer", "Nouvelle source", "Ouvrir une source", "Recharger une source", "Enregistrer une source", "Enregistrer une source sous", "Tout enregistrer", "Quitter", "Mode design", "Synchroniser les libellés"]
+        Identifiant: Text("enregistrer") []
+        Libellé: 
+        Raccourci: Text("Ctrl+S") []
+        literals None
   row 2 Présentations
     menu ["Supprimer"]
     banner Some("Présentations")
@@ -424,10 +424,10 @@ view problemes
       label Maximum
       Text("") []
   row 1 Application: Essai
-    menu ["New", "  New source", "    File", "    Imported models", "  New channel", "  New action", "    Create an object", "    Delete objects", "    New source", "    Open a source", "    Reload a source", "    Save a source", "    Save a source as", "    Save all", "    Quit", "    Design mode", "    Synchronize labels", "  New presentation set", "  New chooser", "  New image chooser", "  New creator"]
+    menu ["New", "  New source", "    File", "    Imported models", "  New channel", "  New presentation set", "  New chooser", "  New image chooser", "  New creator"]
     banner Some("Application: Essai")
       label Format version
-      Text("0.41") []
+      Text("0.42") []
       label Identifier
       Text("essai") []
       label Name
@@ -459,15 +459,15 @@ view problemes
     banner Some("Channel: objet")
       label Identifier
       Text("objet") []
-  row 2 Action: enregistrer
+  row 2 Actions
     menu ["Delete"]
-    banner Some("Action: enregistrer")
-      label Identifier
-      Text("enregistrer") []
-      label Shortcut
-      Text("Ctrl+S") []
-      label Label
-      link 
+    banner Some("Actions")
+      label Actions
+      content ["Create", "Delete", "New source", "Open a source", "Reload a source", "Save a source", "Save a source as", "Save all", "Quit", "Design mode", "Synchronize labels"]
+        Identifier: Text("enregistrer") []
+        Label: 
+        Shortcut: Text("Ctrl+S") []
+        literals None
   row 2 Presentations
     menu ["Delete"]
     banner Some("Presentations")

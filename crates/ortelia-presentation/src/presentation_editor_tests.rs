@@ -25,7 +25,7 @@ use crate::model_editor_tests::{
 };
 use crate::test_support::{
     cells_of, click as click_person, click_box, form, presentation_of, problems_shown, row_name,
-    select_class, show_tab, shown_labels, table,
+    select_named_row, show_tab, shown_labels, table,
 };
 use crate::tree::tests::{labels, row as tree_row, tree};
 use crate::{AppState, ContentCell, FormRef, Intent, TreeButtons, TreeDetail};
@@ -136,7 +136,7 @@ fn presentation_of_a_set() {
         .clone();
     assert!(!tree(editor).expandable(tree_row(editor, &set)));
     select(editor, &set);
-    select_class(editor, "Personne");
+    select_named_row(editor, "Personne");
     let tabs = "|Libellé / Icône / Arbre*|Formulaire|Table|Comportement des champs|";
     assert_eq!(
         shown(editor),
@@ -760,7 +760,7 @@ fn presentation_removed_and_made() {
 
     // The button empties the row, which stays.
     let (shown, cell) = {
-        select_class(editor, "Racine");
+        select_named_row(editor, "Racine");
         classes_cell(editor)
     };
     let remove = shown.table_buttons(cell).expect("buttons").remove;
@@ -833,7 +833,7 @@ fn box_unchecked_then_cancelled() {
     form_intent(editor, FormIntent::Cancel);
     assert_eq!(classes(editor), DIRECTORY_CLASSES);
     assert!(!form(editor, FORM).modified());
-    select_class(editor, "Personne");
+    select_named_row(editor, "Personne");
     show_tab(editor, FORM, TABLE);
     assert_eq!(
         holder(editor, "columns")
@@ -883,7 +883,7 @@ fn section_of_the_super_class() {
     add(editor, "columns", 0, "Column");
     open(editor, At::Row("columns", "Column", 0), "Chemin");
     choose_row(editor, &["prenom"]);
-    select_class(editor, "Employe");
+    select_named_row(editor, "Employe");
     check(editor, "Employe", "Table");
     assert_eq!(
         text(editor, At::Row("columns", "Column", 0), "Chemin"),
@@ -911,7 +911,7 @@ fn section_of_the_parent_set() {
     let set = (labels(editor).into_iter()).find(|label| label.contains("compact"));
     select(editor, &set.expect("the set"));
     check(editor, "Personne", "Formulaire");
-    select_class(editor, "Personne");
+    select_named_row(editor, "Personne");
     show_tab(editor, FORM, FORM_TAB);
     assert_eq!(elements(editor), expected);
     apply(editor);
@@ -948,7 +948,7 @@ fn directory_made_again() {
     let editor = design(&mut state);
     select(editor, NODE);
     for class in ["Racine", "Annuaire", "Personne"] {
-        select_class(editor, class);
+        select_named_row(editor, class);
         let (shown, cell) = classes_cell(editor);
         let remove = shown.table_buttons(cell).expect("buttons").remove;
         run(editor, remove.expect("a presentation"));
@@ -965,7 +965,7 @@ fn directory_made_again() {
         }
     }
     for (class, icon) in [("Annuaire", "annuaire"), ("Personne", "personne")] {
-        select_class(editor, class);
+        select_named_row(editor, class);
         choose(editor, "Icône par défaut", &format!("Icône : {icon}"));
     }
     apply(editor);

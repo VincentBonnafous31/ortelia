@@ -15,12 +15,13 @@ use ortelia_config::{
     Widget,
 };
 use ortelia_model::document::Edit;
-use ortelia_model::metamodel::{AttrId, BuiltinModel, ClassId, RefId};
-use ortelia_model::store::{LinkRef, ObjectId, Position, Store, StoreError};
+use ortelia_model::metamodel::{AttrId, BuiltinModel, RefId};
+use ortelia_model::store::{ObjectId, Position, Store, StoreError};
 use ortelia_model::value::{Value, parse_canonical};
 use ortelia_service::fs::same_file;
 
 use crate::layout_editor::{Arrangement, EditedWindow};
+use crate::menu_entries::remove_entries;
 use crate::session;
 use crate::sources::same_name;
 use crate::texts::{Catalog, Message, TextLanguage, ViewText};
@@ -1049,43 +1050,6 @@ fn link(
     Ok(())
 }
 
-/// Takes away from the entries `list` of `holder` those of the actions `actions`, then the menus
-/// left empty, then the separators left alone. `true` if nothing is left.
-fn remove_entries(
-    edit: &mut Edit<'_>,
-    holder: ObjectId,
-    list: &str,
-    actions: &[String],
-) -> Result<bool, StoreError> {
-    let list = reference(edit.store(), holder, list);
-    let mut separators_only = true;
-    let mut removed = false;
-    for entry in edit.store().children(holder, list).to_vec() {
-        let store = edit.store();
-        let class: ClassId = store.class_of(entry);
-        let is_lost = match store.model().class(class).name() {
-            "Item" => match store.link(entry, reference(store, entry, "action")) {
-                Some(LinkRef::Object(action)) => actions.iter().any(|id| has_id(store, action, id)),
-                _ => false,
-            },
-            "Menu" => remove_entries(edit, entry, "entries", actions)?,
-            "MenuSeparator" => continue,
-            _ => false,
-        };
-        if is_lost {
-            edit.delete(entry)?;
-            removed = true;
-        } else {
-            separators_only = false;
-        }
-    }
-    if removed && separators_only {
-        let left = edit.store().children(holder, list).to_vec();
-        edit.delete_many(&left)?;
-    }
-    Ok(removed && separators_only)
-}
-
 impl Plan {
     fn changes_something(&self) -> bool {
         *self != Plan::default()
@@ -1120,7 +1084,10 @@ impl Plan {
         }
         if !self.actions.is_empty() {
             for list in ["toolbar", "contextMenu"] {
-                remove_entries(edit, widget, list, &self.actions)?;
+                let list = reference(edit.store(), widget, list);
+                remove_entries(edit, widget, list, &|store, action| {
+                    self.actions.iter().any(|id| has_id(store, action, id))
+                })?;
             }
         }
         if self.forget_follow {

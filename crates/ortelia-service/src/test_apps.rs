@@ -62,8 +62,8 @@ pub fn model_editor_app() -> String {
         "    {\n      \"_type_\": \"File\",\n      \"id\": \"application\",\n      \
          \"format\": \"json\",\n      \"label\": \"source-application\",\n      \
          \"target\": \"/application\"\n    },\n",
-        ",\n    { \"_type_\": \"ReloadSource\", \"id\": \"recharger-configuration\", \
-         \"label\": \"action-recharger-configuration\",\n      \"source\": \"application\" }",
+        ",\n      { \"_type_\": \"ReloadSource\", \"id\": \"recharger-configuration\", \
+         \"label\": \"action-recharger-configuration\",\n        \"source\": \"application\" }",
         "          { \"_type_\": \"Item\", \"action\": \"recharger-configuration\" },\n",
         ",\n      { \"_type_\": \"TextLabel\", \"key\": \"source-application\", \"texts\": [\n          \
          { \"lang\": \"fr\", \"text\": \"Configuration\" },\n          \
@@ -105,18 +105,18 @@ pub fn test_editor_app() -> String {
     text = replaced(&text, reload, &format!("{added}{reload}"));
     text = replaced(
         &text,
-        "    { \"_type_\": \"ReloadSource\", \"id\": \"recharger-modele\",",
-        "    { \"_type_\": \"NewSource\", \"id\": \"nouveau-modele\", \"label\": \"action-nouveau-modele\",\n      \
-         \"shortcut\": \"Ctrl+N\", \"source\": \"modele\" },\n    \
-         { \"_type_\": \"OpenSource\", \"id\": \"ouvrir-modele\", \"label\": \"action-ouvrir-modele\",\n      \
-         \"shortcut\": \"Ctrl+O\", \"source\": \"modele\" },\n    \
+        "      { \"_type_\": \"ReloadSource\", \"id\": \"recharger-modele\",",
+        "      { \"_type_\": \"NewSource\", \"id\": \"nouveau-modele\", \"label\": \"action-nouveau-modele\",\n        \
+         \"shortcut\": \"Ctrl+N\", \"source\": \"modele\" },\n      \
+         { \"_type_\": \"OpenSource\", \"id\": \"ouvrir-modele\", \"label\": \"action-ouvrir-modele\",\n        \
+         \"shortcut\": \"Ctrl+O\", \"source\": \"modele\" },\n      \
          { \"_type_\": \"ReloadSource\", \"id\": \"recharger-modele\",",
     );
     text = replaced(
         &text,
-        "    { \"_type_\": \"SaveAll\", \"id\": \"enregistrer\", \"shortcut\": \"Ctrl+S\" },",
-        "    { \"_type_\": \"SaveAll\", \"id\": \"enregistrer\", \"shortcut\": \"Ctrl+S\" },\n    \
-         { \"_type_\": \"SaveSourceAs\", \"id\": \"enregistrer-sous\", \"label\": \"action-enregistrer-sous\",\n      \
+        "      { \"_type_\": \"SaveAll\", \"id\": \"enregistrer\", \"shortcut\": \"Ctrl+S\" },",
+        "      { \"_type_\": \"SaveAll\", \"id\": \"enregistrer\", \"shortcut\": \"Ctrl+S\" },\n      \
+         { \"_type_\": \"SaveSourceAs\", \"id\": \"enregistrer-sous\", \"label\": \"action-enregistrer-sous\",\n        \
          \"shortcut\": \"Ctrl+Shift+S\", \"source\": \"modele\" },",
     );
     text = replaced(

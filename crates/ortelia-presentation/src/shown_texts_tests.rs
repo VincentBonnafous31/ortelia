@@ -214,12 +214,12 @@ fn texts_of_the_directory() {
 }
 
 /// The configuration edited with `MODEL`: an object of most kinds.
-const CONFIGURATION: &str = r#"{ "formatVersion": "0.41", "id": "essai", "name": "Essai", "presentations": {}, "icons": {},
+const CONFIGURATION: &str = r#"{ "formatVersion": "0.42", "id": "essai", "name": "Essai", "presentations": {}, "icons": {},
     "labels": { "languages": [ { "code": "fr" } ], "items": [
         { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "Essai" } ] } ] },
     "model": { "file": "essai.model.json" },
     "channels": [ { "id": "objet" } ],
-    "actions": [ { "_type_": "SaveAll", "id": "enregistrer", "shortcut": "Ctrl+S" } ],
+    "actions": { "items": [ { "_type_": "SaveAll", "id": "enregistrer", "shortcut": "Ctrl+S" } ] },
     "window": { "title": "titre", "content": { "_type_": "View", "id": "vide",
         "widget": { "_type_": "Empty" } } } }"#;
 

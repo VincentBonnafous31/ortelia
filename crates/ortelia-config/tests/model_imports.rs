@@ -30,10 +30,10 @@ fn workspace_model() -> Model {
 /// view.
 fn app(sources: Value) -> Value {
     json!({
-        "formatVersion": "0.41",
+        "formatVersion": "0.42",
         "id": "ws",
         "name": "WS",
-        "presentations": {}, "icons": {},
+        "presentations": {}, "icons": {}, "actions": {},
         "model": { "file": "ws.model.json", "root": "Workspace" },
         "sources": sources,
         "labels": { "languages": [{ "code": "fr" }] },
@@ -172,7 +172,7 @@ fn branch_of_the_imported_models_in_conflict() {
 #[test]
 fn action_on_the_source_of_the_imported_models() {
     let mut app = app(sources("modele", "/imported/models"));
-    app["actions"] = json!([
+    app["actions"]["items"] = json!([
         { "_type_": "ReloadSource", "id": "recharger-modele", "source": "importes" }
     ]);
     let error = single_error(&app, &["recharger-modele", "importes"]);
@@ -191,7 +191,7 @@ fn action_source_index_among_the_files() {
           "target": "/imported/models" },
         { "_type_": "File", "id": "modele", "format": "json", "target": "/model" }
     ]));
-    app["actions"] = json!([
+    app["actions"]["items"] = json!([
         { "_type_": "ReloadSource", "id": "recharger-modele", "source": "modele" }
     ]);
     let checked = check(&app).expect("check");

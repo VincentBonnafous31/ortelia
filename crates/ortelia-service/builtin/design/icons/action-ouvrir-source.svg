@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- The action that opens a file: an open folder. Drawn for Ortelia. -->
+  <path d="M1.5 13V3h4.5l1.5 2h6v2.5" fill="#d69e2e" stroke="#7b5211" stroke-linejoin="round"/>
+  <path d="M1.5 13.5 4 7.5h11l-2.5 6z" fill="#f6c945" stroke="#7b5211" stroke-linejoin="round"/>
+</svg>

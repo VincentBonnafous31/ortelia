@@ -313,14 +313,9 @@ fn creations_in_the_configuration() {
     select(&mut state, APPLICATION);
     let entries = menu(&state, APPLICATION);
     let has = |entries: &[String], label: &str| entries.iter().any(|l| l.trim() == label);
-    for entry in [
-        "Nouveau jeu de présentations",
-        "Créer un objet",
-        "Supprimer des objets",
-    ] {
-        assert!(has(&entries, entry), "{entry}: {entries:#?}");
-    }
-    // The labels and the icons are there, and what they hold is added in their form.
+    let entry = "Nouveau jeu de présentations";
+    assert!(has(&entries, entry), "{entry}: {entries:#?}");
+    // The labels, the icons and the actions are there, and what they hold is added in their form.
     for entry in [
         "Nouvelle icône",
         "Icônes de l'application",
@@ -328,6 +323,8 @@ fn creations_in_the_configuration() {
         "Nouvelle classe",
         "Nouvelle fenêtre",
         "Libellés de l'application",
+        "Actions de l'application",
+        "Nouvelle action",
     ] {
         assert!(!has(&entries, entry), "{entry}: {entries:#?}");
     }
@@ -389,7 +386,7 @@ fn every_node_can_be_created() {
                 if class.is_abstract() || !model.is_subclass_of(class.id(), target) {
                     continue;
                 }
-                let found = file.actions.iter().any(|action| match action {
+                let found = file.actions.items.iter().any(|action| match action {
                     ortelia_config::ActionDef::Create(create) => {
                         create.owner == presentation.class
                             && create.reference == child.path

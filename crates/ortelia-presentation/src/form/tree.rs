@@ -168,13 +168,11 @@ pub(super) struct NodeAt<'a> {
     pub(super) path: ContentPath,
 }
 
-impl NodeAt<'_> {
-    /// Its place, in the content of `root`.
-    fn place(&self, root: RefId) -> Place {
-        match self.object {
-            ContentId::Document(obj) => Place::Document(obj),
-            ContentId::Draft(obj) => Place::Draft(root, obj),
-        }
+/// The place of `object`, an object of the content of `root`.
+fn place_of(root: RefId, object: ContentId) -> Place {
+    match object {
+        ContentId::Document(obj) => Place::Document(obj),
+        ContentId::Draft(obj) => Place::Draft(root, obj),
     }
 }
 
@@ -318,7 +316,7 @@ impl FormView {
         store: &Store,
         path: &ContentPath,
     ) -> Option<(ObjectId, usize)> {
-        // The rows of a table with a row per object are nodes of a single level.
+        // The rows of a table that shows their form are nodes of a single level.
         let row = ContentPath::under(None, path.root());
         let row = (path.is_under(&row))
             .then(|| self.selected_row_object(store, &row))
@@ -844,9 +842,9 @@ impl FormView {
         }
     }
 
-    /// Selects, in each table with a row per object and in each tree of the form placed, the row or
-    /// the node that shows `obj`, an object of the document received, or that holds it: `true` if
-    /// one of them was not selected.
+    /// Selects, in each table that shows the form of its row and in each tree of the form placed,
+    /// the row or the node that shows `obj`, an object of the document received, or that holds it:
+    /// `true` if one of them was not selected.
     pub(super) fn select_received(&mut self, store: &Store, obj: ObjectId) -> bool {
         let form = self.read(store);
         let (Some(grid), Some(layout)) = (form.form, form.layout) else {
@@ -998,11 +996,13 @@ pub struct TreeButtons<'a> {
 pub enum TreeDetail<'a> {
     /// No node is selected: a text that invites to select one.
     Invite(String),
-    /// The node selected.
+    /// The node, or the row, selected.
     Object {
         object: ContentId,
         /// Stable when the content is copied (see [`super::RowLine::key`]).
         key: ContentId,
+        /// The label of its class, under a table that accepts several.
+        title: Option<&'a str>,
         /// Its form, whose cells are placed by [`super::FormLayout::object`].
         form: Box<FormRef<'a>>,
     },
@@ -1255,17 +1255,18 @@ impl<'a> FormRef<'a> {
             ));
         };
         let class = node.store.class_of(node.obj);
-        Some(self.object_under(path.root(), node.object, class, GridFor::Node))
+        Some(self.object_under(path.root(), node.object, class, &GridFor::Node, None))
     }
 
-    /// The form `place` of the object `object` of the content `root`, of class `class`: under the
-    /// tree or the table where it is selected.
+    /// The form `place` of the object `object` of the content `root`, of class `class`, and its
+    /// title: under the tree or the table where it is selected.
     pub(super) fn object_under(
         &self,
         root: RefId,
         object: ContentId,
         class: ClassId,
-        place: GridFor,
+        place: &GridFor,
+        title: Option<&'a str>,
     ) -> TreeDetail<'a> {
         let form = FormRef {
             form: self.view.object_grid(class, place),
@@ -1278,14 +1279,14 @@ impl<'a> FormRef<'a> {
         TreeDetail::Object {
             object,
             key: self.view.node_key(root, object),
+            title,
             form: Box::new(form),
         }
     }
 
     /// The object whose form the cell `cell`, of path `path`, shows, for the object at `place`:
-    /// that of the single reference, the row selected of a table with a row per object, or the node
-    /// selected of a tree; with the content that holds
-    /// it.
+    /// that of the single reference, the row selected of a table that shows its form, or the node
+    /// selected of a tree; with the content that holds it.
     pub(super) fn object_in(
         &self,
         cell: &ContentCell,
@@ -1301,8 +1302,8 @@ impl<'a> FormRef<'a> {
             if !self.is_shown(place) {
                 return None;
             }
-            let (_, obj, _) = self.view.selected_row_object(self.store, path)?;
-            return Some((Place::Draft(path.root(), obj), path.clone()));
+            let (_, _, row) = self.view.selected_row_object(self.store, path)?;
+            return Some((place_of(path.root(), row), path.clone()));
         }
         if !cell.is_tree() {
             return None;
@@ -1314,7 +1315,7 @@ impl<'a> FormRef<'a> {
             [_] => self.is_shown(place),
             _ => place.content_id() == node.object.beside(node.holder),
         };
-        holds.then(|| (node.place(path.root()), node.path))
+        holds.then(|| (place_of(path.root(), node.object), node.path))
     }
 }
 

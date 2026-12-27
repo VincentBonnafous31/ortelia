@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.41" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.42" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -21,7 +21,7 @@
                 { "name": "model", "type": "ModelSection" },
                 { "name": "sources", "type": "Source", "upperBound": -1 },
                 { "name": "channels", "type": "Channel", "upperBound": -1 },
-                { "name": "actions", "type": "Action", "upperBound": -1 },
+                { "name": "actions", "type": "Actions", "lowerBound": 1 },
                 { "name": "presentations", "type": "Presentations", "lowerBound": 1 },
                 { "name": "presentationSets", "type": "PresentationSet", "upperBound": -1 },
                 { "name": "choosers", "type": "Chooser", "upperBound": -1 },
@@ -77,6 +77,12 @@
               "name": "Icons",
               "references": [
                 { "name": "items", "type": "Icon", "upperBound": -1, "ordered": false }
+              ]
+            },
+            {
+              "name": "Actions",
+              "references": [
+                { "name": "items", "type": "Action", "upperBound": -1, "ordered": false }
               ]
             },
             {
@@ -437,7 +443,14 @@
                 { "name": "rowPer", "type": "String" }
               ],
               "references": [
-                { "name": "toolbar", "type": "MenuEntry", "upperBound": -1 }
+                { "name": "toolbar", "type": "MenuEntry", "upperBound": -1 },
+                { "name": "columns", "type": "ShownColumn", "upperBound": -1 }
+              ]
+            },
+            {
+              "name": "ShownColumn",
+              "attributes": [
+                { "name": "path", "type": "String", "lowerBound": 1 }
               ]
             },
             {

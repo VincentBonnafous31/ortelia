@@ -109,7 +109,10 @@ fn dialog(state: &AppState) -> (String, Vec<String>, Vec<String>) {
 /// declared, or in a new menu bar.
 fn add_to_menu_bar(app: &mut Json, action: Json) {
     let id = action["id"].clone();
-    app["actions"].as_array_mut().expect("actions").push(action);
+    app["actions"]["items"]
+        .as_array_mut()
+        .expect("actions")
+        .push(action);
     let item = json!({ "_type_": "Item", "action": id });
     match app["window"]["menu"].as_array_mut() {
         Some(menus) => menus[0]["entries"]
@@ -127,7 +130,7 @@ fn add_to_menu_bar(app: &mut Json, action: Json) {
 /// menus of its table and of its tree.
 fn directory_with_reload() -> TempDir {
     directory_edited(|app| {
-        app["actions"]
+        app["actions"]["items"]
             .as_array_mut()
             .expect("actions")
             .push(json!({ "_type_": "ReloadSource", "id": "recharger" }));
@@ -507,14 +510,14 @@ fn reload_from_the_menu_of_the_table() {
 /// `data/stations.json`, and `zones`, without file.
 fn network() -> TempDir {
     let model = crate::test_support::example("reseau-meteo/reseau.model.json");
-    let app = r#"{ "formatVersion": "0.41", "id": "test", "name": "Test", "presentations": {}, "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.42", "id": "test", "name": "Test", "presentations": {}, "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "sources": [
             { "_type_": "File", "id": "stations", "format": "json", "file": "data/stations.json",
               "target": "/stations" },
             { "_type_": "File", "id": "zones", "format": "json", "target": "/zones" } ],
-        "actions": [
-            { "_type_": "SaveSource", "id": "sauver-stations", "source": "stations" } ],
+        "actions": { "items": [
+            { "_type_": "SaveSource", "id": "sauver-stations", "source": "stations" } ] },
         "window": { "content": { "_type_": "View", "id": "v",
             "widget": { "_type_": "Table", "data": "/stations" } } } }"#;
     let dir = folder(&[("app.json", app), ("reseau.model.json", &model)]);

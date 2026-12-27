@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- The action that deletes objects: a bin. Drawn for Ortelia. -->
+  <path d="M3.5 5h9l-.8 9.5H4.3z" fill="#e57373" stroke="#8e1b1b" stroke-linejoin="round"/>
+  <path d="M2 4.5h12M6 4V2h4v2M6.5 7.5v4.5M9.5 7.5v4.5" fill="none" stroke="#8e1b1b" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

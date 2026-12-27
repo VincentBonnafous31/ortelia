@@ -47,7 +47,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.41", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.42", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -56,11 +56,11 @@ fn app() -> Value {
         "model": { "file": "m.model.json", "root": "Racine" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "target": "/annuaire" } ],
         "channels": [ { "id": "c" } ],
-        "actions": [
+        "actions": { "items": [
             { "_type_": "Create", "id": "creer", "label": "titre", "owner": "Annuaire",
               "reference": "personnes", "shortcut": "Ctrl+N" },
             { "_type_": "Delete", "id": "supprimer", "label": "titre" },
-            { "_type_": "Quit", "id": "quitter" } ],
+            { "_type_": "Quit", "id": "quitter" } ] },
         "presentations": { "items": [
             { "class": "Annuaire", "tree": { "children": [ { "path": "personnes" } ] } },
             { "class": "Personne", "label": { "path": "nom" }, "icon": { "default": "i" },
@@ -132,6 +132,10 @@ fn cases() -> Vec<Case> {
     let toolbar = |entries: Value| json!({ "elements": [ widget("personnes", json!({ "_type_": "ContentTable", "toolbar": entries })) ] });
     let row_per = |path: &str, by: &str| json!({ "elements": [ widget(path,
         json!({ "_type_": "ContentTable", "rowPer": by })) ] });
+    let shown = |path: &str, names: &[&str]| {
+        let columns: Vec<Value> = names.iter().map(|name| json!({ "path": name })).collect();
+        json!({ "elements": [ widget(path, json!({ "_type_": "ContentTable", "columns": columns })) ] })
+    };
     let prefilled = |prefill: &str| json!({ "elements": [ widget("chef",
         json!({ "_type_": "ContentForm", "prefill": prefill })) ] });
     let images = |changes: Value| {
@@ -172,27 +176,27 @@ fn cases() -> Vec<Case> {
          &["sources[1].of config-model-imports-of", "sources[1].target config-model-imports-target"]),
         (vec![("/channels/-", json!({ "id": "c" }))], &["channels[1].id config-duplicate-channel"]),
         // The actions.
-        (vec![("/actions/-", json!({ "_type_": "Quit", "id": "creer" }))],
-         &["actions[3].id config-duplicate-action"]),
-        (vec![("/actions/1/class", json!("X"))], &["actions[1].class config-unknown-action-class"]),
-        (vec![("/actions/0/owner", json!("X"))], &["actions[0].owner config-unknown-action-class"]),
-        (vec![("/actions/0/reference", json!("x"))],
-         &["actions[0].reference config-unknown-action-reference"]),
-        (vec![("/actions/0/class", json!("Point"))], &["actions[0].class config-action-class-mismatch"]),
-        (vec![("/actions/-", json!({ "_type_": "Create", "id": "f", "label": "titre",
+        (vec![("/actions/items/-", json!({ "_type_": "Quit", "id": "creer" }))],
+         &["actions.items[3].id config-duplicate-action"]),
+        (vec![("/actions/items/1/class", json!("X"))], &["actions.items[1].class config-unknown-action-class"]),
+        (vec![("/actions/items/0/owner", json!("X"))], &["actions.items[0].owner config-unknown-action-class"]),
+        (vec![("/actions/items/0/reference", json!("x"))],
+         &["actions.items[0].reference config-unknown-action-reference"]),
+        (vec![("/actions/items/0/class", json!("Point"))], &["actions.items[0].class config-action-class-mismatch"]),
+        (vec![("/actions/items/-", json!({ "_type_": "Create", "id": "f", "label": "titre",
             "owner": "Racine", "reference": "forme" }))],
-         &["actions[3].class config-abstract-action-class"]),
-        (vec![("/actions/0/shortcut", json!("Ctrl+"))], &["actions[0].shortcut config-invalid-shortcut"]),
-        (vec![("/actions/2/shortcut", json!("Ctrl+N"))],
-         &["actions[2].shortcut config-window-shortcut-taken"]),
-        (vec![("/actions/1/shortcut", json!("Ctrl+N"))],
-         &["actions[1].shortcut config-duplicate-shortcut"]),
-        (vec![("/actions/-", json!({ "_type_": "SaveSource", "id": "x", "label": "titre", "source": "x" }))],
-         &["actions[3].source config-unknown-action-source"]),
-        (vec![("/actions/-", json!({ "_type_": "SaveSource", "id": "x", "label": "titre", "source": "m" })),
+         &["actions.items[3].class config-abstract-action-class"]),
+        (vec![("/actions/items/0/shortcut", json!("Ctrl+"))], &["actions.items[0].shortcut config-invalid-shortcut"]),
+        (vec![("/actions/items/2/shortcut", json!("Ctrl+N"))],
+         &["actions.items[2].shortcut config-window-shortcut-taken"]),
+        (vec![("/actions/items/1/shortcut", json!("Ctrl+N"))],
+         &["actions.items[1].shortcut config-duplicate-shortcut"]),
+        (vec![("/actions/items/-", json!({ "_type_": "SaveSource", "id": "x", "label": "titre", "source": "x" }))],
+         &["actions.items[3].source config-unknown-action-source"]),
+        (vec![("/actions/items/-", json!({ "_type_": "SaveSource", "id": "x", "label": "titre", "source": "m" })),
               ("/sources/-", json!({ "_type_": "ModelImports", "id": "m", "of": "s", "target": "/forme" }))],
          &["sources[1].of config-model-imports-of", "sources[1].target config-model-imports-target",
-           "actions[3].source config-action-source-not-file"]),
+           "actions.items[3].source config-action-source-not-file"]),
         // The window and its menus.
         (vec![("/window/width", json!(1))], &["window.width config-window-size"]),
         (vec![("/window/menu/-", item("quitter"))], &["window.menu[1] config-menu-bar-not-menu"]),
@@ -243,12 +247,12 @@ fn cases() -> Vec<Case> {
          &["window.content.children[0].widget.toolbar[1].entries config-empty-menu"]),
         (vec![("/window/content/children/0/widget/toolbar/-", json!({ "_type_": "Languages" }))],
          &["window.content.children[0].widget.toolbar[1] config-languages-outside-menu"]),
-        (vec![("/actions/-", json!({ "_type_": "Create", "id": "chef", "label": "titre",
+        (vec![("/actions/items/-", json!({ "_type_": "Create", "id": "chef", "label": "titre",
                   "owner": "Annuaire", "reference": "chef" })),
               ("/window/content/children/0/widget/toolbar/-", json!({ "_type_": "Menu",
                   "label": "titre", "entries": [ { "_type_": "Item", "action": "chef" } ] }))],
          &["window.content.children[0].widget.toolbar[1].entries[0].action config-table-action-mismatch"]),
-        (vec![("/actions/-", json!({ "_type_": "Create", "id": "chef", "label": "titre",
+        (vec![("/actions/items/-", json!({ "_type_": "Create", "id": "chef", "label": "titre",
                   "owner": "Annuaire", "reference": "chef" })),
               ("/window/content/children/1/widget/contextMenu", json!([ item("chef") ]))],
          &["window.content.children[1].widget.contextMenu[0].action config-tree-action-hidden"]),
@@ -399,6 +403,20 @@ fn cases() -> Vec<Case> {
          &["presentations.items[0].form.elements[0].widget.rowPer config-content-row-per-bounded"]),
         // A list without order, whose rows are per relative.
         (vec![("/presentations/items/0/form", row_per("amis", "parent"))], &[]),
+        // The columns chosen: the fourth one is a content, and the form declared has no `parent`.
+        (vec![("/presentations/items/0/form", shown("personnes", &["nom", "x", "nom", "adresse"]))],
+         &["presentations.items[0].form.elements[0].widget.columns[1].path config-content-column-unknown",
+           "presentations.items[0].form.elements[0].widget.columns[2].path config-content-column-duplicate",
+           "presentations.items[0].form.elements[0].widget.columns[3].path config-content-column-unknown"]),
+        (vec![("/presentations/items/0/form", shown("personnes", &["age", "parent"]))],
+         &["presentations.items[0].form.elements[0].widget.columns[1].path config-content-column-not-shown"]),
+        (vec![("/presentations/items/0/form", json!({ "elements": [ widget("amis",
+                  json!({ "_type_": "ContentTable", "rowPer": "parent", "columns": [ { "path": "nom" } ] })) ] }))],
+         &["presentations.items[0].form.elements[0].widget.columns config-content-columns-row-per"]),
+        (vec![("/presentations/items/0/form", json!({ "elements": [ widget("personnes",
+                  json!({ "_type_": "ContentTable", "columns": [ { "path": "nom" } ] })), field("personnes") ] }))],
+         &["presentations.items[0].form.elements[0].widget.columns config-content-columns-list-twice"]),
+        (vec![("/presentations/items/0/form", shown("personnes", &["age", "nom"]))], &[]),
         (vec![("/presentations/items/0/form", prefilled("x"))],
          &["presentations.items[0].form.elements[0].widget.prefill config-unknown-prefill"]),
         (vec![("/presentations/items/0/form", prefilled("ortelia:presentation"))],
@@ -588,8 +606,8 @@ fn places_of_the_errors_and_of_the_warnings() {
 fn place_of_the_first_and_third_actions() {
     let first = json!({ "_type_": "Quit", "id": "creer" });
     assert_eq!(
-        found(&[("/actions/2", first), ("/window/menu", Value::Null)]),
-        ["actions[2].id config-duplicate-action"]
+        found(&[("/actions/items/2", first), ("/window/menu", Value::Null)]),
+        ["actions.items[2].id config-duplicate-action"]
     );
 }
 
@@ -602,7 +620,7 @@ fn places_without_model() {
         "choosers[0]",
         "creators[0]",
         "presentations.items[1]",
-        "actions[0]",
+        "actions.items[0]",
         "window.content.children[0]",
     ] {
         assert!(
@@ -643,7 +661,7 @@ fn places() {
         let mut table = report.at("presentations.items[2].table");
         table.push_here(1);
         table.at("columns[1]").push("path", 2);
-        table.at_root("actions[0]").push("id", 3);
+        table.at_root("actions.items[0]").push("id", 3);
     }
     report.push_here(4);
     report.wrap(3, |n| n * 10);
@@ -654,7 +672,7 @@ fn places() {
             ("languages".to_owned(), 0),
             ("presentations.items[2].table".to_owned(), 1),
             ("presentations.items[2].table.columns[1].path".to_owned(), 2),
-            ("actions[0].id".to_owned(), 30),
+            ("actions.items[0].id".to_owned(), 30),
             (String::new(), 40),
         ]
     );
