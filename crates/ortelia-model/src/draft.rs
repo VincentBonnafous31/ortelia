@@ -466,19 +466,7 @@ impl Draft {
         reference: RefId,
         rank: usize,
     ) -> bool {
-        if !self.can_move_to(obj, parent, reference) {
-            return false;
-        }
-        let same_list = self.store.container(obj) == Some((parent, reference));
-        let others = self.store.children(parent, reference).len() - usize::from(same_list);
-        if rank > others {
-            return false;
-        }
-        self.store.detach(obj);
-        self.store
-            .attach_at(parent, reference, rank, obj)
-            .expect("a place that suits it");
-        true
+        self.can_move_to(obj, parent, reference) && self.store.move_to(obj, parent, reference, rank)
     }
 
     /// `true` if [`Draft::move_to`] accepts `obj` in the reference `reference` of `parent`, at a

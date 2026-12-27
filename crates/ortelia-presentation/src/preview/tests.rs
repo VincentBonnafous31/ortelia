@@ -932,6 +932,7 @@ fn configuration_in_error() {
     assert!(has_attribute(&state, "surnom"));
 }
 
+mod arrange;
 mod configuration;
 mod start;
 

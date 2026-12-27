@@ -51,6 +51,14 @@ pub enum Target {
     Reference { parent: ObjectId, reference: RefId },
 }
 
+/// Where an object is: at the position `index` of a containment reference (0 in a single one).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Place {
+    pub parent: ObjectId,
+    pub reference: RefId,
+    pub index: usize,
+}
+
 /// One change of a transaction.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Change {
@@ -109,6 +117,17 @@ pub enum Change {
         parent: ObjectId,
         reference: RefId,
         objects: Vec<ObjectId>,
+    },
+    /// An object went, with its content, from a place to another: it is the same object. `from`
+    /// is its position before the move, `to` its position after it.
+    ///
+    /// [`Edit::enclose`] and [`Edit::replace_by_child`] put an object in the place of another:
+    /// between their two changes, a single reference holds both, each at the position 0. The
+    /// one case where the changes cannot be made again one by one.
+    Moved {
+        obj: ObjectId,
+        from: Place,
+        to: Place,
     },
 }
 
@@ -509,6 +528,137 @@ impl Edit<'_> {
             self.unlink_targets(obj, reference, targets);
         }
         self.delete_many(objs)
+    }
+
+    /// The place of `obj`; `None` for the root.
+    fn place_of(&self, obj: ObjectId) -> Option<Place> {
+        let (parent, reference, index) = self.store().rank_of(obj)?;
+        Some(Place {
+            parent,
+            reference,
+            index,
+        })
+    }
+
+    /// Moves `obj`, with its content, to the position `index` of the containment reference
+    /// `reference` of `parent`, counted without `obj` itself, and records [`Change::Moved`],
+    /// unless it is there already. The object stays the same: its identifier, its values and the
+    /// references that designate it.
+    ///
+    /// `false`, and nothing changes, if that place does not suit it (see
+    /// [`Store::can_move_to`]) or is past the end of the list.
+    ///
+    /// # Panics
+    /// If `obj` or `parent` is deleted: a programming error.
+    pub fn move_to(
+        &mut self,
+        obj: ObjectId,
+        parent: ObjectId,
+        reference: RefId,
+        index: usize,
+    ) -> bool {
+        let Some(from) = self.place_of(obj) else {
+            return false;
+        };
+        let to = Place {
+            parent,
+            reference,
+            index,
+        };
+        if from == to {
+            return true;
+        }
+        let moved = (self.document.store).move_to(obj, parent, reference, index);
+        if moved {
+            self.changes.push(Change::Moved { obj, from, to });
+        }
+        moved
+    }
+
+    /// Puts in the place of `obj` a new, empty object of class `class`, which holds it in its
+    /// containment reference `reference`. Records [`Change::Created`], then [`Change::Moved`].
+    /// Returns the new object; `None`, and nothing changes, for the root, or if one of the two
+    /// does not suit its place.
+    pub fn enclose(&mut self, obj: ObjectId, class: ClassId, reference: RefId) -> Option<ObjectId> {
+        let at = self.place_of(obj)?;
+        let store = self.store();
+        let suits = !store.model().class(class).is_abstract()
+            && store.suits(class, store.class_of(at.parent), at.reference)
+            && store.suits(store.class_of(obj), class, reference);
+        if !suits {
+            return None;
+        }
+        let single = !store.model().reference(at.reference).is_many();
+        let store = &mut self.document.store;
+        store.detach(obj);
+        let new = store
+            .create_child(at.parent, at.reference, Position::At(at.index), class)
+            .expect("the place just left");
+        store
+            .attach_at(new, reference, 0, obj)
+            .expect("an empty reference that suits it");
+        self.changes.push(Change::Created {
+            obj: new,
+            class,
+            parent: at.parent,
+            reference: at.reference,
+            index: at.index,
+        });
+        self.changes.push(Change::Moved {
+            obj,
+            from: Place {
+                index: if single { 0 } else { at.index + 1 },
+                ..at
+            },
+            to: Place {
+                parent: new,
+                reference,
+                index: 0,
+            },
+        });
+        Some(new)
+    }
+
+    /// Puts `child` in the place of the object that holds it, which is deleted with the rest of
+    /// its content: the reverse of [`Edit::enclose`]. Records [`Change::Moved`], then
+    /// [`Change::Deleted`]. `false`, and nothing changes, if `child` does not suit that place,
+    /// or if its container is the root.
+    pub fn replace_by_child(&mut self, child: ObjectId) -> bool {
+        let Some(from) = self.place_of(child) else {
+            return false;
+        };
+        let holder = from.parent;
+        let Some(at) = self.place_of(holder) else {
+            return false;
+        };
+        let store = self.store();
+        if !store.suits(
+            store.class_of(child),
+            store.class_of(at.parent),
+            at.reference,
+        ) {
+            return false;
+        }
+        let single = !store.model().reference(at.reference).is_many();
+        let store = &mut self.document.store;
+        store.detach(child);
+        store.detach(holder);
+        store
+            .attach_at(at.parent, at.reference, at.index, child)
+            .expect("the place just left");
+        store.delete_detached(holder);
+        self.changes.push(Change::Moved {
+            obj: child,
+            from,
+            to: at,
+        });
+        self.changes.push(Change::Deleted {
+            obj: holder,
+            parent: at.parent,
+            reference: at.reference,
+            index: if single { 0 } else { at.index + 1 },
+        });
+        true
     }
 
     /// Deletes an object and its descendants, and records [`Change::Deleted`]. The root cannot

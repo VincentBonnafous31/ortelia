@@ -1249,3 +1249,23 @@ Format : `app.json` 0.29.
 - **D371.** `prefill` d'un `ContentForm` (`ortelia:presentation`) : la section que coche l'utilisateur est écrite d'avance, copie de celle qui s'applique à la classe (jeu, jeux parents, classes mères), sinon déduite du modèle (module `prefill`).
 - **D372.** La place libre va au contenu montré sous la table avant la table elle-même.
 - **D373.** La fenêtre de design : le nœud « Présentations », sa table des classes, et la même dans le formulaire d'un jeu ; plus d'action qui crée une présentation.
+
+## 55. Disposition de la fenêtre par un clic droit
+
+*2026-12-26, changement `menu-disposition` (incrément 22, premier de quatre).*
+
+**Pourquoi.** La disposition ne se changeait que dans l'arbre de la fenêtre de design, loin de ce qu'elle décrit. En mode design, un clic droit dans la fenêtre de l'application la change là où on la voit.
+
+- **D374.** `Edit::move_to` et `Change::Moved` : un déplacement dans le journal du Document, qui garde l'identifiant de l'objet, donc la sélection et la saisie de la fenêtre de design.
+- **D375.** `Edit::enclose` met à la place d'un objet un objet neuf qui le contient, et `Edit::replace_by_child` fait l'inverse : des opérations entières, une référence simple étant occupée.
+- **D376.** Un geste est une intention (`Intent::Arrange`), qui nomme vues et splits par leur identifiant. Le module `layout_editor` de la présentation en fait une transaction du document de configuration ; la fenêtre principale suit par l'aperçu, comme pour tout autre changement.
+- **D377.** Le menu montre les niveaux, ou une seule entrée : « Aperçu non à jour » quand l'aperçu est figé, un texte grisé quand une saisie ou une boîte est à terminer.
+- **D378.** Ajouter une vue coupe toujours en deux la place du niveau choisi, par un nouveau split, même dans un split de même direction : un seul effet, qui se voit d'avance.
+- **D379.** Un split créé prend le poids du niveau qu'il enveloppe, l'enfant qui remplace son split en prend le poids, et « Égaliser » retire les poids. Une séparation relâchée écrit des pourcentages entiers (`Intent::SplitReleased`), même pendant une saisie.
+- **D380.** Supprimer une vue demande confirmation ; un split à un seul enfant disparaît ; sources, canaux et actions restent.
+- **D381.** « Configurer… » donne un événement de sélection aux vues de l'application de design qui reçoivent un canal, et met sa fenêtre devant.
+- **D382.** Les entrées sont des `MenuNode` : texte emprunté ou possédé (`Cow`), et niveau à entourer.
+- **D383.** En mode design, la vue entière porte le menu (`Response::container_context_menu`) ; une ligne dit seulement laquelle a été cliquée.
+- **D384.** Tant que le sous-menu d'un niveau est ouvert, un cadre entoure sa place dans la fenêtre.
+- **D385.** egui_tiles ne signale pas la fin d'un déplacement : l'interface retient le split déplacé et émet `SplitReleased` à la première image sans bouton enfoncé.
+- **D386.** Un identifiant donné vient du catalogue (`vue-1`, `view-1`). Une vue vide montre le sien, et une fenêtre sans contenu un bouton, en mode design seulement.

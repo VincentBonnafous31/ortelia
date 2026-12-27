@@ -41,7 +41,7 @@ pub use check::{
     CheckedAction, CheckedActionKind, CheckedApp, CheckedChannel, CheckedColumn, CheckedContent,
     CheckedLabel, CheckedMenuEntry, CheckedModelImports, CheckedPresentation, CheckedSource,
     CheckedSplit, CheckedTable, CheckedTableView, CheckedTreeChild, CheckedTreeView, CheckedView,
-    CheckedWindow, SourceOp, TableDocument, TargetPath,
+    CheckedWindow, SourceOp, TableDocument, TargetPath, default_weight,
 };
 pub use chooser::{CheckedChooser, ChooserId, ChooserSource, CitedChooser, Origin};
 pub use creator::{CheckedCreator, CreatorId};

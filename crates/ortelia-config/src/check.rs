@@ -1371,17 +1371,22 @@ fn check_content(
     }
 }
 
-/// The weight of each of `children`: the one it declares, or else the mean of those that the
-/// others declare; 1 if none does. Meaningless if a weight declared is wrong, an error reported
+/// The weight of the children of a split that declare none: the mean of those that the others
+/// declare, `declared`; 1 if none does.
+pub fn default_weight(declared: &[f64]) -> f64 {
+    let count = declared.len() as f64;
+    // Each weight divided first: the sum of two huge weights would be infinite.
+    match declared.is_empty() {
+        true => 1.0,
+        false => declared.iter().map(|weight| weight / count).sum(),
+    }
+}
+
+/// The weight of each of `children`: the one it declares, or else [`default_weight`]. Meaningless if a weight declared is wrong, an error reported
 /// with the child.
 fn child_weights(children: &[Content]) -> Vec<f64> {
     let declared: Vec<f64> = children.iter().filter_map(Content::weight).collect();
-    let count = declared.len() as f64;
-    // Each weight divided first: the sum of two huge weights would be infinite.
-    let mean = match declared.is_empty() {
-        true => 1.0,
-        false => declared.iter().map(|weight| weight / count).sum(),
-    };
+    let mean = default_weight(&declared);
     children
         .iter()
         .map(|c| c.weight().unwrap_or(mean))

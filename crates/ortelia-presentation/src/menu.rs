@@ -13,6 +13,7 @@
 //! after those of `app.json`.
 //! The default menu bar and a declared one go through the same code.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use ortelia_config::{
@@ -171,9 +172,13 @@ pub enum MenuNode<'a> {
     /// A menu: a submenu in a menu, a drop-down button in a toolbar. Greyed out (`enabled`
     /// false) when none of its entries can be chosen; never at the first level of the menu bar.
     Menu {
-        label: &'a str,
+        /// A text of the state, or one made for this node: a `Cow` holds either, without copy
+        /// for the first.
+        label: Cow<'a, str>,
         enabled: bool,
         entries: Vec<MenuNode<'a>>,
+        /// The view or the split of the window to outline while the menu is open.
+        outline: Option<&'a str>,
     },
     /// The entry of an action: its label, the text of its shortcut in the current language,
     /// whether it can be chosen, the intent of a click, and, for an action that is on or off
@@ -267,9 +272,10 @@ impl<'a> NodeBuilder<'a> {
                         continue;
                     }
                     nodes.push(MenuNode::Menu {
-                        label: self.label(label),
+                        label: Cow::Borrowed(self.label(label)),
                         enabled: entries.iter().any(MenuNode::can_be_chosen),
                         entries,
+                        outline: None,
                     });
                 }
                 CheckedMenuEntry::Separator => nodes.push(MenuNode::Separator),

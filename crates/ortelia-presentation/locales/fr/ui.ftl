@@ -192,6 +192,27 @@ filter-json-files = Fichiers JSON
 filter-svg-files = Images SVG
 warning-source-file-missing = Le fichier { $file } retenu pour la source { $source } n'existe plus.
 
+## Disposition de la fenêtre, en mode design
+
+arrange-view = Vue : { $id }
+arrange-split = Split : { $id }
+arrange-window = Fenêtre
+arrange-add = Ajouter une vue
+arrange-right = à droite
+arrange-left = à gauche
+arrange-above = au-dessus
+arrange-below = au-dessous
+arrange-configure = Configurer…
+arrange-side-by-side = Mettre côte à côte
+arrange-stacked = Mettre l'un sous l'autre
+arrange-reverse = Inverser l'ordre
+arrange-equalize = Égaliser les tailles
+arrange-keep-size = Garder cette taille
+arrange-busy = Terminez d'abord la saisie ou la boîte ouverte
+new-view-prefix = vue
+new-split-prefix = split
+remove-view = Supprimer la vue « { $view } » de la fenêtre ?
+
 ## Aperçu
 
 # The status bar of both windows, and the title of the dialog of the reasons.

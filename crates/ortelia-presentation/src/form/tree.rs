@@ -197,13 +197,6 @@ fn accepts(store: &Store, parent: ObjectId, reference: RefId, class: ClassId) ->
         && !store.is_full(parent, reference)
 }
 
-/// The container of `obj`, the reference that holds it, and its rank there.
-fn rank_of(store: &Store, obj: ObjectId) -> Option<Destination> {
-    let (parent, reference) = store.container(obj)?;
-    let rank = (store.children(parent, reference).iter()).position(|&child| child == obj)?;
-    Some((parent, reference, rank))
-}
-
 impl FormView {
     /// The objects under the node `obj`, in order.
     fn node_children<'a>(
@@ -462,7 +455,7 @@ impl FormView {
     fn entered(&self, store: &Store, path: &ContentPath) -> Option<Destination> {
         let node = self.selected_node(store, path)?;
         let (held, class) = (node.store, node.store.class_of(node.obj));
-        let (parent, reference, rank) = rank_of(held, node.obj)?;
+        let (parent, reference, rank) = held.rank_of(node.obj)?;
         let mut into = held.children(parent, reference)[rank.checked_sub(1)?];
         loop {
             let references = &self.tree_children[held.class_of(into).index()];
@@ -511,11 +504,11 @@ impl FormView {
             DropPlace::Into(_) => self
                 .receiver(held, target, obj)
                 .map(|reference| (target, reference, held.children(target, reference).len())),
-            DropPlace::Before(_) => rank_of(held, target),
-            DropPlace::After(_) => rank_of(held, target).map(|(p, r, rank)| (p, r, rank + 1)),
+            DropPlace::Before(_) => held.rank_of(target),
+            DropPlace::After(_) => held.rank_of(target).map(|(p, r, rank)| (p, r, rank + 1)),
         };
         let (Some((parent, reference, rank)), Some((from, held_in, current))) =
-            (destination, rank_of(held, obj))
+            (destination, held.rank_of(obj))
         else {
             return Landing::Refused;
         };
@@ -541,11 +534,15 @@ impl FormView {
         let Some(node) = self.selected_node(store, path) else {
             return false;
         };
-        rank_of(node.store, node.obj).is_some_and(|(parent, reference, rank)| {
-            let shape = store.model().reference(reference);
-            let count = node.store.children(parent, reference).len();
-            shape.is_many() && shape.is_ordered() && if up { rank > 0 } else { rank + 1 < count }
-        })
+        node.store
+            .rank_of(node.obj)
+            .is_some_and(|(parent, reference, rank)| {
+                let shape = store.model().reference(reference);
+                let count = node.store.children(parent, reference).len();
+                shape.is_many()
+                    && shape.is_ordered()
+                    && if up { rank > 0 } else { rank + 1 < count }
+            })
     }
 
     /// Moves the node `object` of the tree of `path` to the rank `rank` of the reference
@@ -594,7 +591,7 @@ impl FormView {
                 let Some(node) = self.selected_node(store, path) else {
                     return;
                 };
-                let Some((parent, reference, rank)) = rank_of(held, node.obj) else {
+                let Some((parent, reference, rank)) = held.rank_of(node.obj) else {
                     return;
                 };
                 let siblings = held.children(parent, reference);
@@ -945,7 +942,7 @@ impl FormView {
 
 /// The place just after `obj` in its list, if this list accepts an object of the class `class`.
 fn after(store: &Store, obj: ObjectId, class: ClassId) -> Option<Destination> {
-    let (parent, reference, rank) = rank_of(store, obj)?;
+    let (parent, reference, rank) = store.rank_of(obj)?;
     accepts(store, parent, reference, class).then_some((parent, reference, rank + 1))
 }
 

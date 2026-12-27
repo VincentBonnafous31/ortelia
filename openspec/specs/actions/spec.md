@@ -18,7 +18,7 @@ Une table dont le widget déclare `toolbar` SHALL montrer, sur la ligne de son f
 - **THEN** le bouton `Supprimer` est actif
 
 ### Requirement: Menu contextuel
-Un clic droit dans une table ou un arbre dont le widget déclare `contextMenu` SHALL ouvrir un menu qui montre, dans l'ordre de `contextMenu`, les seules entrées dont l'action s'applique à la sélection, avec leur libellé dans la langue courante, ses sous-menus et ses séparateurs élagués (voir `menus`). Si aucune ne s'applique, ou si le widget ne déclare pas `contextMenu`, aucun menu ne s'ouvre.
+Un clic droit dans une table ou un arbre dont le widget déclare `contextMenu` SHALL ouvrir un menu qui montre, dans l'ordre de `contextMenu`, les seules entrées dont l'action s'applique à la sélection, avec leur libellé dans la langue courante, ses sous-menus et ses séparateurs élagués (voir `menus`). Si aucune ne s'applique, ou si le widget ne déclare pas `contextMenu`, aucun menu ne s'ouvre. En mode design, celles de la disposition SHALL suivre (voir `layout-editor`).
 
 #### Scenario: Menu de l'annuaire dans l'arbre
 - **WHEN** on fait un clic droit sur la ligne `Annuaire` de l'arbre
@@ -31,6 +31,10 @@ Un clic droit dans une table ou un arbre dont le widget déclare `contextMenu` S
 #### Scenario: Pas de menu sur la racine
 - **WHEN** on fait un clic droit sur la ligne `Racine` de l'arbre
 - **THEN** aucun menu ne s'ouvre
+
+#### Scenario: Racine en mode design
+- **WHEN** l'annuaire est en mode design, et qu'on fait un clic droit sur la ligne `Racine` de l'arbre
+- **THEN** un menu s'ouvre avec les seuls niveaux de la disposition, sans séparateur
 
 ### Requirement: Clic droit sur une ligne
 Un clic droit sur une ligne non sélectionnée SHALL d'abord la sélectionner seule, comme un clic, puis ouvrir le menu contextuel. Un clic droit sur une ligne déjà sélectionnée SHALL garder la sélection. Un clic droit hors des lignes SHALL ouvrir le menu sur la sélection actuelle.

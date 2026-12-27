@@ -111,5 +111,26 @@ pub(crate) fn deliver(
     }
 }
 
+/// Delivers `event`, which no widget sent, once to each widget that receives a channel.
+pub(crate) fn deliver_to_all(
+    layout: &mut WindowLayout,
+    broker: &Broker,
+    store: &Store,
+    event: &Event,
+) {
+    tracing::debug!(
+        kind = ?event.kind,
+        objects = event.objects.len(),
+        "event sent to every receiver"
+    );
+    for view in layout.views_mut() {
+        let id = view.id();
+        let receives = |channel: &CheckedChannel| channel.receivers.iter().any(|r| r == id);
+        if broker.channels.iter().any(receives) {
+            view.receive(event, store);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;

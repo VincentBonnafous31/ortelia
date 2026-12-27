@@ -188,6 +188,27 @@ filter-json-files = JSON files
 filter-svg-files = SVG images
 warning-source-file-missing = The file { $file } kept for the source { $source } no longer exists.
 
+## Layout of the window, in design mode
+
+arrange-view = View: { $id }
+arrange-split = Split: { $id }
+arrange-window = Window
+arrange-add = Add a view
+arrange-right = to the right
+arrange-left = to the left
+arrange-above = above
+arrange-below = below
+arrange-configure = Configure…
+arrange-side-by-side = Put side by side
+arrange-stacked = Put one below the other
+arrange-reverse = Reverse the order
+arrange-equalize = Make the sizes equal
+arrange-keep-size = Keep this size
+arrange-busy = First finish the input or the open dialog
+new-view-prefix = view
+new-split-prefix = split
+remove-view = Delete the view “{ $view }” from the window?
+
 ## Preview of the model
 
 # The status bar of both windows, and the title of the dialog of the reasons.

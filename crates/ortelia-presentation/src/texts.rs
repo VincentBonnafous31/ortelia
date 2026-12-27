@@ -186,6 +186,33 @@ pub enum Message<'a> {
     },
     /// The warning of an application that cannot follow the files saved.
     PreviewLeftBehind,
+    /// The menu of the layout of the window, in design mode: its levels, then their entries.
+    ArrangeView {
+        id: &'a str,
+    },
+    ArrangeSplit {
+        id: &'a str,
+    },
+    ArrangeWindow,
+    ArrangeAdd,
+    ArrangeRight,
+    ArrangeLeft,
+    ArrangeAbove,
+    ArrangeBelow,
+    ArrangeConfigure,
+    ArrangeSideBySide,
+    ArrangeStacked,
+    ArrangeReverse,
+    ArrangeEqualize,
+    ArrangeKeepSize,
+    ArrangeBusy,
+    /// The dialog that asks whether to delete a view of the window.
+    RemoveViewText {
+        view: &'a str,
+    },
+    /// The first word of the identifier given to a view or a split added.
+    NewViewPrefix,
+    NewSplitPrefix,
     /// The dialog of a model about to be written whose data would not follow.
     SaveModel,
     SaveModelText,
@@ -434,6 +461,24 @@ impl Message<'_> {
             Message::PreviewLost { .. } => "preview-lost",
             Message::PreviewStale => "preview-stale",
             Message::PreviewLeftBehind => "warning-preview-left-behind",
+            Message::ArrangeView { .. } => "arrange-view",
+            Message::ArrangeSplit { .. } => "arrange-split",
+            Message::RemoveViewText { .. } => "remove-view",
+            Message::ArrangeWindow => "arrange-window",
+            Message::ArrangeAdd => "arrange-add",
+            Message::ArrangeRight => "arrange-right",
+            Message::ArrangeLeft => "arrange-left",
+            Message::ArrangeAbove => "arrange-above",
+            Message::ArrangeBelow => "arrange-below",
+            Message::ArrangeConfigure => "arrange-configure",
+            Message::ArrangeSideBySide => "arrange-side-by-side",
+            Message::ArrangeStacked => "arrange-stacked",
+            Message::ArrangeReverse => "arrange-reverse",
+            Message::ArrangeEqualize => "arrange-equalize",
+            Message::ArrangeKeepSize => "arrange-keep-size",
+            Message::ArrangeBusy => "arrange-busy",
+            Message::NewViewPrefix => "new-view-prefix",
+            Message::NewSplitPrefix => "new-split-prefix",
             Message::SaveModel => "dialog-save-model",
             Message::SaveModelText => "dialog-save-model-text",
             Message::SaveBoth => "button-save-model-and-data",
@@ -617,6 +662,12 @@ impl Message<'_> {
                 args.set("file", file);
                 args.set("source", source);
             }
+            Message::ArrangeView { id } | Message::ArrangeSplit { id } => {
+                args.set("id", id);
+            }
+            Message::RemoveViewText { view } => {
+                args.set("view", view);
+            }
             Message::DesignTitle { title } => {
                 args.set("title", title);
             }
@@ -647,6 +698,21 @@ impl Message<'_> {
             | Message::SourceOpenFailed
             | Message::PreviewStale
             | Message::PreviewLeftBehind
+            | Message::ArrangeWindow
+            | Message::ArrangeAdd
+            | Message::ArrangeRight
+            | Message::ArrangeLeft
+            | Message::ArrangeAbove
+            | Message::ArrangeBelow
+            | Message::ArrangeConfigure
+            | Message::ArrangeSideBySide
+            | Message::ArrangeStacked
+            | Message::ArrangeReverse
+            | Message::ArrangeEqualize
+            | Message::ArrangeKeepSize
+            | Message::ArrangeBusy
+            | Message::NewViewPrefix
+            | Message::NewSplitPrefix
             | Message::SaveModel
             | Message::SaveModelText
             | Message::SaveBoth

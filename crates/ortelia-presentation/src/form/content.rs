@@ -1826,6 +1826,9 @@ fn changes_content(store: &Store, change: &Change, holder: ObjectId, reference: 
                 },
             ..
         } => list_in(*parent, *held_in),
+        Change::Moved { from, to, .. } => [from, to]
+            .iter()
+            .any(|place| list_in(place.parent, place.reference)),
         Change::Replaced {
             target: Target::Root,
             ..

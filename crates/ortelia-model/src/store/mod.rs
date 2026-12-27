@@ -360,6 +360,14 @@ impl Store {
         self.entry(obj).container
     }
 
+    /// The container of `obj`, the reference that holds it, and its rank there; `None` for the
+    /// root.
+    pub fn rank_of(&self, obj: ObjectId) -> Option<(ObjectId, RefId, usize)> {
+        let (parent, reference) = self.container(obj)?;
+        let rank = (self.children(parent, reference).iter()).position(|&child| child == obj)?;
+        Some((parent, reference, rank))
+    }
+
     /// `true` if the containment reference `reference` of `obj` cannot hold one more object: a
     /// single reference that holds one, or a list at its upper bound.
     pub fn is_full(&self, obj: ObjectId, reference: RefId) -> bool {
@@ -371,15 +379,21 @@ impl Store {
     /// reference of its class, which accepts the class of `obj` and has room for it (or holds it
     /// already), of an object that is neither `obj` nor in its content.
     pub fn can_move_to(&self, obj: ObjectId, parent: ObjectId, reference: RefId) -> bool {
-        let shape = self.model.reference(reference);
-        let suits = shape.is_containment()
-            && (self.model).is_subclass_of(self.class_of(parent), reference.owner())
-            && (self.model).is_subclass_of(self.class_of(obj), shape.target());
+        let suits = self.suits(self.class_of(obj), self.class_of(parent), reference);
         let inside =
             std::iter::successors(Some(parent), |&up| self.container(up).map(|(up, _)| up))
                 .any(|up| up == obj);
         let same_list = self.container(obj) == Some((parent, reference));
         suits && !inside && (same_list || !self.is_full(parent, reference))
+    }
+
+    /// `true` if the objects of class `class` suit the reference `reference` of those of class
+    /// `holder`: a containment reference of that class, which accepts them.
+    pub(crate) fn suits(&self, class: ClassId, holder: ClassId, reference: RefId) -> bool {
+        let shape = self.model.reference(reference);
+        shape.is_containment()
+            && self.model.is_subclass_of(holder, reference.owner())
+            && self.model.is_subclass_of(class, shape.target())
     }
 
     /// The children of a containment reference, in order. A single reference gives zero or one.

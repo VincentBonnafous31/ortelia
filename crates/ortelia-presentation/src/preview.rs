@@ -572,7 +572,7 @@ impl AppState {
     }
 
     /// `true` while a rebuild would take something from the user in the main window.
-    fn preview_waits(&self) -> bool {
+    pub(crate) fn preview_waits(&self) -> bool {
         self.dialog_shown() || self.form_modified()
     }
 
