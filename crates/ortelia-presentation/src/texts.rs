@@ -196,6 +196,9 @@ pub enum Message<'a> {
     ArrangeSplit {
         id: &'a str,
     },
+    ArrangeTabs {
+        id: &'a str,
+    },
     ArrangeWindow,
     ArrangeAdd,
     ArrangeRight,
@@ -205,6 +208,10 @@ pub enum Message<'a> {
     ArrangeConfigure,
     ArrangeSideBySide,
     ArrangeStacked,
+    ArrangeInTab,
+    ArrangeInTabs,
+    ArrangeTabLeft,
+    ArrangeTabRight,
     ArrangeReverse,
     ArrangeEqualize,
     ArrangeKeepSize,
@@ -216,6 +223,7 @@ pub enum Message<'a> {
     /// The first word of the identifier given to a view or a split added.
     NewViewPrefix,
     NewSplitPrefix,
+    NewTabsPrefix,
     /// The dialog of a model about to be written whose data would not follow.
     SaveModel,
     SaveModelText,
@@ -468,6 +476,12 @@ impl Message<'_> {
             Message::PreviewLeftBehind => "warning-preview-left-behind",
             Message::ArrangeView { .. } => "arrange-view",
             Message::ArrangeSplit { .. } => "arrange-split",
+            Message::ArrangeTabs { .. } => "arrange-tabs",
+            Message::ArrangeInTab => "arrange-in-tab",
+            Message::ArrangeInTabs => "arrange-in-tabs",
+            Message::ArrangeTabLeft => "arrange-tab-left",
+            Message::ArrangeTabRight => "arrange-tab-right",
+            Message::NewTabsPrefix => "new-tabs-prefix",
             Message::RemoveViewText { .. } => "remove-view",
             Message::ArrangeWindow => "arrange-window",
             Message::ArrangeAdd => "arrange-add",
@@ -669,7 +683,9 @@ impl Message<'_> {
                 args.set("file", file);
                 args.set("source", source);
             }
-            Message::ArrangeView { id } | Message::ArrangeSplit { id } => {
+            Message::ArrangeView { id }
+            | Message::ArrangeSplit { id }
+            | Message::ArrangeTabs { id } => {
                 args.set("id", id);
             }
             Message::RemoveViewText { view } => {
@@ -714,6 +730,11 @@ impl Message<'_> {
             | Message::ArrangeConfigure
             | Message::ArrangeSideBySide
             | Message::ArrangeStacked
+            | Message::ArrangeInTab
+            | Message::ArrangeInTabs
+            | Message::ArrangeTabLeft
+            | Message::ArrangeTabRight
+            | Message::NewTabsPrefix
             | Message::ArrangeReverse
             | Message::ArrangeEqualize
             | Message::ArrangeKeepSize

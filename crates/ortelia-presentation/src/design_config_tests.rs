@@ -9,7 +9,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::model_editor_tests::{FORM, link_value, list_entries, menu, problems, select, unfold};
-use crate::test_support::{cells_of, form, show_tab};
+use crate::test_support::{cells_of, entry_intent, form, show_tab};
 use crate::tree::tests::{labels, row, tree};
 
 pub(crate) const APPLICATION: &str = "Application : Annuaire des personnes";
@@ -333,6 +333,33 @@ fn creations_in_the_configuration() {
     }
     let entries = menu(&state, "Présentations");
     assert!(has(&entries, "Supprimer"), "{entries:#?}");
+}
+
+/// Scenario "Pile créée" (`configuration-editor`), and the button that creates the text of a title.
+#[test]
+fn tab_stack_created() {
+    let (_dir, mut state) = editor();
+    unfold(&mut state, "Split : general");
+    select(&mut state, "Split : principal");
+    let nodes = state.context_menu("arbre", None);
+    let intent = entry_intent(&nodes, "Nouvelle pile d'onglets");
+    drop(nodes);
+    state.dispatch(intent);
+    state.prepare();
+    // Named by its class, without identifier yet.
+    let entries = menu(&state, "Pile d'onglets");
+    for entry in ["Nouvelle vue", "Nouveau split", "Nouvelle pile d'onglets"] {
+        assert!(entries.iter().any(|l| l.trim() == entry), "{entries:#?}");
+    }
+    select(&mut state, "Vue : personnes");
+    let model = state.app.as_ref().expect("app").context.document().model();
+    let creator = (cells_of(form(&state, FORM)).into_iter()).find_map(|(form, cell)| match cell {
+        FormCell::Link(link) if model.reference(link.reference()).name() == "title" => {
+            Some(form.link_creator(link).is_some())
+        }
+        _ => None,
+    });
+    assert_eq!(creator, Some(true));
 }
 
 /// Each concrete class of a containment shown in the tree has its action `Create`, except the

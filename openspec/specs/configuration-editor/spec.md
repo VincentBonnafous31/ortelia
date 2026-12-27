@@ -333,3 +333,14 @@ Dans la fenêtre de design, chaque champ de la configuration qui désigne une ic
 #### Scenario: Icônes de l'annuaire refaites avec la bibliothèque
 - **WHEN** dans une copie de l'annuaire sans dossier `icons`, sans icône ni section icône, on crée les sections icône d'`Annuaire` et de `Personne`, choisit dans la bibliothèque `livre` pour la première et `personne` pour la seconde, applique et enregistre, puis que l'on rouvre l'application
 - **THEN** elle s'ouvre sans erreur, son dossier `icons` a les fichiers `livre.svg` et `personne.svg`, et l'arbre dessine ces images
+
+### Requirement: Pile d'onglets dans la fenêtre de design
+Une pile d'onglets SHALL avoir dans l'arbre de la fenêtre de design un nœud, avec son icône, ses enfants sous lui et son libellé (`Onglets : fiches`). Une vue, un split et une pile SHALL pouvoir être créés sous la fenêtre sans contenu, sous un split et sous une pile. Le formulaire de chacun SHALL montrer le titre de l'onglet, choisi dans la liste des textes ou créé par le bouton `+`.
+
+#### Scenario: Pile créée
+- **WHEN** dans la fenêtre de design, on crée une pile d'onglets sous un split
+- **THEN** elle est sélectionnée, et le menu `Nouveau` propose sous elle une vue, un split et une pile d'onglets
+
+#### Scenario: Titre choisi
+- **WHEN** on donne à la vue `personnes`, enfant d'une pile, le titre `annuaire-titre`, puis qu'on applique
+- **THEN** l'onglet de la fenêtre principale porte le texte de ce libellé

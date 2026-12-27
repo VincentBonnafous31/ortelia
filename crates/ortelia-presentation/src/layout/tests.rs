@@ -10,14 +10,7 @@ use crate::{AppState, Intent, TableIntent, ViewRef};
 
 /// The identifiers of the children of a split.
 fn child_ids(split: &SplitNode) -> Vec<&str> {
-    split
-        .children()
-        .iter()
-        .map(|child| match child {
-            LayoutNode::Split(split) => split.id(),
-            LayoutNode::View(view) => view.id(),
-        })
-        .collect()
+    split.children().iter().map(LayoutNode::id).collect()
 }
 
 /// Scenario "Disposition de l'annuaire".

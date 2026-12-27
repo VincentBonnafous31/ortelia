@@ -460,6 +460,38 @@ impl Edit<'_> {
         Ok(())
     }
 
+    /// Moves the link of the single non-containment reference `reference`, resolved or not, from
+    /// `from` to `to`, whose own link it replaces, and records [`Change::Linked`] for both. Nothing
+    /// changes if `from` has none.
+    ///
+    /// # Panics
+    /// If the reference is a containment reference or a list: a programming error.
+    pub fn move_link(
+        &mut self,
+        from: ObjectId,
+        to: ObjectId,
+        reference: RefId,
+    ) -> Result<(), StoreError> {
+        let store = &mut self.document.store;
+        let Some(link) = store.link(from, reference).map(OwnedLink::from) else {
+            return Ok(());
+        };
+        match link {
+            OwnedLink::Object(target) => self.set_link(to, reference, Some(target))?,
+            OwnedLink::Unresolved(ref identifier) => {
+                let old = store.link(to, reference).map(OwnedLink::from);
+                store.add_unresolved(to, reference, identifier);
+                self.changes.push(Change::Linked {
+                    obj: to,
+                    reference,
+                    old,
+                    new: Some(link),
+                });
+            }
+        }
+        self.set_link(from, reference, None)
+    }
+
     /// Adds a link to `target` at the end of a list of non-containment references of `obj`, and
     /// records [`Change::LinkAdded`]. A deleted target, or one that does not conform to the target
     /// class, is refused.

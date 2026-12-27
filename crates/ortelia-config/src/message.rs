@@ -128,6 +128,9 @@ impl ToUserMessage for ConfigError {
             ConfigError::DuplicateReceive { view, channel } => m("config-duplicate-receive")
                 .text("view", view)
                 .text("channel", channel),
+            ConfigError::TabStackChildren { stack, count } => m("config-tab-stack-children")
+                .text("stack", stack)
+                .count("count", *count),
             ConfigError::SplitChildren { split, count } => m("config-split-children")
                 .text("split", split)
                 .count("count", *count),
@@ -931,6 +934,10 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigError::DuplicateReceive {
             view: s("proprietes"),
             channel: s("personne"),
+        },
+        ConfigError::TabStackChildren {
+            stack: s("fiches"),
+            count: 1,
         },
         ConfigError::SplitChildren {
             split: s("principal"),

@@ -71,7 +71,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.40", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.41", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "model": {{ "file": "m.model.json", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -101,7 +101,7 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.40",
+  "formatVersion": "0.41",
   "id": "a",
   "name": "A",
   "icons": {},
@@ -227,6 +227,7 @@ fn application_of_the_directory() {
         Content::View(ViewDef {
             id: "arbre".into(),
             weight: Some(20.0),
+            title: None,
             widget: Widget::Tree(TreeWidget {
                 data: "/".into(),
                 expand_levels: Some(2),
@@ -251,6 +252,7 @@ fn application_of_the_directory() {
             Content::View(ViewDef {
                 id: "personnes".into(),
                 weight: Some(65.0),
+                title: None,
                 widget: Widget::Table(TableWidget {
                     document: None,
                     data: "/annuaire/personnes".into(),
@@ -264,6 +266,7 @@ fn application_of_the_directory() {
             Content::View(ViewDef {
                 id: "proprietes".into(),
                 weight: Some(35.0),
+                title: None,
                 widget: Widget::Form(FormWidget {
                     class: Some("Personne".into()),
                     receive: vec!["personne".into()],
@@ -475,6 +478,7 @@ fn table_view() {
         Some(Content::View(ViewDef {
             id: "personnes".into(),
             weight: None,
+            title: None,
             widget: Widget::Table(TableWidget {
                 document: None,
                 data: "/annuaire/personnes".into(),
@@ -515,6 +519,7 @@ fn form_view() {
         Content::View(ViewDef {
             id: "proprietes".into(),
             weight: None,
+            title: None,
             widget: Widget::Form(FormWidget {
                 class: Some("Personne".into()),
                 receive: vec![],
@@ -828,6 +833,87 @@ fn split_with_one_child() {
             count: 0
         }]
     );
+}
+
+/// A tab stack, as JSON.
+fn stack(children: &[&str]) -> String {
+    let children = children.join(", ");
+    format!(r#"{{ "_type_": "TabStack", "id": "fiches", "children": [ {children} ] }}"#)
+}
+
+/// Scenarios "Pile de deux vues" and "Pile dans un split".
+#[test]
+fn tab_stack() {
+    let inner = split(&[TABLE_CONTENT, EMPTY_CONTENT]);
+    let other = EMPTY_CONTENT.replacen("proprietes", "autre", 1);
+    let checked = with_content(&stack(&[&inner, &other]))
+        .check(&directory_model())
+        .expect("check");
+    let views: Vec<&str> = checked.window.views().iter().map(|v| v.id()).collect();
+    assert_eq!(views, ["personnes", "proprietes", "autre"]);
+    let Some(CheckedContent::TabStack(fiches)) = &checked.window.content else {
+        panic!("a tab stack")
+    };
+    assert_eq!(fiches.id, "fiches");
+    // The split has the title of its first view.
+    let titles = ["personnes", "autre"].map(|id| ortelia_config::CheckedTitle::View(id.into()));
+    assert_eq!(fiches.titles, titles);
+}
+
+/// Scenario "Un seul onglet", and the errors of the children of a stack.
+#[test]
+fn tab_stack_with_one_child() {
+    let errors = content_errors(&stack(&[TABLE_CONTENT]));
+    let expected = ConfigError::TabStackChildren {
+        stack: "fiches".into(),
+        count: 1,
+    };
+    assert_eq!(errors, [expected]);
+    let message = errors[0].to_string();
+    assert!(
+        message.contains("`fiches`") && message.contains('1'),
+        "{message}"
+    );
+    assert_eq!(
+        content_errors(&stack(&[TABLE_CONTENT, TABLE_CONTENT])),
+        [ConfigError::DuplicateContentId {
+            id: "personnes".into()
+        }]
+    );
+}
+
+/// Scenario "Clé d'un split".
+#[test]
+fn tab_stack_with_a_direction() {
+    let stack = stack(&[TABLE_CONTENT, EMPTY_CONTENT]).replacen(
+        r#""children""#,
+        r#""direction": "horizontal", "children""#,
+        1,
+    );
+    let message = parse_error(&with_window(&format!(r#"{{ "content": {stack} }}"#)));
+    assert!(message.contains("direction"), "{message}");
+}
+
+/// Scenario "Titre déclaré": a text cited by a title is used, in a tab or not.
+#[test]
+fn title_of_a_tab() {
+    let mut json: serde_json::Value =
+        serde_json::from_str(&example("annuaire/app.json")).expect("JSON");
+    let unused = |json: &serde_json::Value| {
+        let app = AppFile::parse(&json.to_string()).expect("parse");
+        let app = app.check(&directory_model()).expect("check");
+        warnings(&app).len()
+    };
+    json["labels"]["items"]
+        .as_array_mut()
+        .expect("labels")
+        .push(
+            serde_json::json!({ "_type_": "TextLabel", "key": "onglet-personnes", "texts": [
+            { "lang": "fr", "text": "Personnes" }, { "lang": "en", "text": "People" } ] }),
+        );
+    assert_eq!(unused(&json), 1);
+    json["window"]["content"]["children"][0]["title"] = "onglet-personnes".into();
+    assert_eq!(unused(&json), 0);
 }
 
 /// Scenario "Direction inconnue", and a missing direction.
@@ -1342,7 +1428,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.40", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.41", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -1414,16 +1500,16 @@ fn icons_not_declared() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.40\"", "\"0.39\"")).expect_err("0.39");
+    let error = AppFile::parse(&VALID.replace("\"0.41\"", "\"0.40\"")).expect_err("0.40");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.39".into()
+            found: "0.40".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.39`") && message.contains("`0.40`"),
+        message.contains("`0.40`") && message.contains("`0.41`"),
         "{message}"
     );
 }
@@ -1432,7 +1518,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.40\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.41\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,

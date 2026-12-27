@@ -47,7 +47,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.40", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.41", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -207,6 +207,9 @@ fn cases() -> Vec<Case> {
         (vec![("/window/content/children", json!([])), ("/actions", json!([])),
               ("/window/menu", Value::Null), ("/channels", json!([]))],
          &["window.content.children config-split-children"]),
+        (vec![("/window/content", json!({ "_type_": "TabStack", "id": "pile", "children": [] })),
+              ("/actions", json!([])), ("/window/menu", Value::Null), ("/channels", json!([]))],
+         &["window.content.children config-tab-stack-children"]),
         (vec![("/window/content/children/1/weight", json!(-1.0))],
          &["window.content.children[1].weight config-weight"]),
         (vec![("/window/content/children/2/id", json!("table"))],

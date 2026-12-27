@@ -1462,7 +1462,7 @@ impl FormView {
     /// Leaves the field being typed in, if any, before a change that may remove it from the
     /// window: it would never tell that it is left. What was typed counts, and the calendar open
     /// is closed.
-    fn leave_field(&mut self, store: &Store) {
+    pub(crate) fn leave_field(&mut self, store: &Store) {
         let typed = std::mem::take(&mut self.text_typed);
         if typed || self.typing.is_some() || self.emptied.is_some() {
             self.copy_changes += 1;

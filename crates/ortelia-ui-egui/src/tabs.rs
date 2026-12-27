@@ -1,6 +1,6 @@
-//! The titles of tabs, those of a form and those of the image dialog: one after another, on as
-//! many lines as the width asks. The presentation tells which one is current, and which marks and
-//! which intents they have; what the current one holds is drawn by the caller.
+//! The titles of tabs, those of a form, of the image dialog and of the window: one after another,
+//! on as many lines as the width asks. The presentation tells which one is current, and which
+//! marks and which intents they have; what the current one holds is drawn by the caller.
 
 use egui::{Atoms, Image, IntoAtoms, Role, Vec2, WidgetInfo};
 use ortelia_presentation::Severity;
@@ -29,9 +29,7 @@ pub(crate) fn draw_titles<'a>(
         for (rank, title) in titles.into_iter().enumerate() {
             let selected = rank == current;
             let mark = title.problems.as_ref().map(|(severity, _)| *severity);
-            let response = ui.selectable_label(selected, atoms(title.text, mark));
-            let info = || WidgetInfo::selected(Role::Tab, ui.is_enabled(), selected, title.text);
-            response.widget_info(info);
+            let response = draw_title(ui, title.text, mark, selected);
             if response.clicked() && !selected {
                 clicked = Some(rank);
             }
@@ -41,6 +39,19 @@ pub(crate) fn draw_titles<'a>(
         }
     });
     clicked
+}
+
+/// Draws the title `text` of one tab, with its mark.
+pub(crate) fn draw_title(
+    ui: &mut egui::Ui,
+    text: &str,
+    mark: Option<Severity>,
+    selected: bool,
+) -> egui::Response {
+    let response = ui.selectable_label(selected, atoms(text, mark));
+    let info = || WidgetInfo::selected(Role::Tab, ui.is_enabled(), selected, text);
+    response.widget_info(info);
+    response
 }
 
 /// The width that the title `text` asks, with its mark.

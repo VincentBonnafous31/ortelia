@@ -15,7 +15,7 @@ use crate::image_chooser::ImageLibrary;
 use crate::pattern::PatternError;
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.40";
+pub const APP_FORMAT_VERSION: &str = "0.41";
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -947,11 +947,10 @@ pub struct WindowDef {
     pub content: Option<Content>,
 }
 
-/// The content of a window, or a child of a split, chosen by `_type_`.
+/// The content of a window, or a child of a split or of a tab stack, chosen by `_type_`.
 //
 // An internally tagged enum: serde reads `_type_` and gives the other keys to the variant, like
-// `@JsonTypeInfo(use = NAME, property = "_type_")` in Jackson. Tab stacks will be another
-// variant. `PartialEq` without `Eq`, like every type that holds weights: `f64` is not `Eq`
+// `@JsonTypeInfo(use = NAME, property = "_type_")` in Jackson. `PartialEq` without `Eq`, like every type that holds weights: `f64` is not `Eq`
 // (NaN is not equal to itself).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
@@ -961,22 +960,44 @@ pub enum Content {
     View(ViewDef),
     /// A split: children side by side, or one above the other, each with a share of the space.
     Split(SplitDef),
+    /// A tab stack: children at the same place, one shown at a time, chosen by its title.
+    TabStack(TabStackDef),
 }
 
 impl Content {
-    /// The weight of the view or of the split, if it declares one.
+    /// The weight of the content, if it declares one.
     pub fn weight(&self) -> Option<f64> {
         match self {
             Content::View(view) => view.weight,
             Content::Split(split) => split.weight,
+            Content::TabStack(stack) => stack.weight,
         }
     }
 
-    /// The identifier of the view or of the split.
+    /// The identifier of the content.
     pub fn id(&self) -> &str {
         match self {
             Content::View(view) => &view.id,
             Content::Split(split) => &split.id,
+            Content::TabStack(stack) => &stack.id,
+        }
+    }
+
+    /// The key of the label of its title in a tab stack, if it declares one.
+    pub fn title(&self) -> Option<&str> {
+        match self {
+            Content::View(view) => view.title.as_deref(),
+            Content::Split(split) => split.title.as_deref(),
+            Content::TabStack(stack) => stack.title.as_deref(),
+        }
+    }
+
+    /// The contents that it holds, in order: none for a view.
+    pub fn children(&self) -> &[Content] {
+        match self {
+            Content::View(_) => &[],
+            Content::Split(split) => &split.children,
+            Content::TabStack(stack) => &stack.children,
         }
     }
 }
@@ -988,13 +1009,17 @@ impl Content {
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct ViewDef {
-    /// The identifier of the view, unique among the views and splits of the window.
+    /// The identifier of the view, unique among the views, splits and tab stacks of the window.
     pub id: String,
     /// Its weight in the split that holds it, strictly positive: a child gets its weight divided
     /// by the sum of the weights (65 and 35: 65 % and 35 %). By default, the mean of the weights
     /// of the other children; equal shares if none has one. Without effect out of a split.
     #[serde(default)]
     pub weight: Option<f64>,
+    /// The key of the label of its title (in `labels`) in the tab stack that holds it. By
+    /// default, its identifier. Without effect out of a tab stack.
+    #[serde(default)]
+    pub title: Option<String>,
     pub widget: Widget,
 }
 
@@ -1008,13 +1033,37 @@ pub struct ViewDef {
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct SplitDef {
-    /// The identifier of the split, unique among the views and splits of the window.
+    /// The identifier of the split, unique among the views, splits and tab stacks of the window.
     pub id: String,
     /// Its own weight in the split that holds it, as for a view.
     #[serde(default)]
     pub weight: Option<f64>,
+    /// The key of the label of its title in the tab stack that holds it, as for a view. By
+    /// default, the title of its first child.
+    #[serde(default)]
+    pub title: Option<String>,
     pub direction: Direction,
-    /// At least two children: views or splits.
+    /// At least two children: views, splits or tab stacks.
+    pub children: Vec<Content>,
+}
+
+/// A tab stack: its children at the same place, one shown at a time, chosen by the title of its
+/// tab. The tab shown is kept in the session state.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct TabStackDef {
+    /// The identifier of the tab stack, unique among the views, splits and tab stacks of the
+    /// window.
+    pub id: String,
+    /// Its own weight in the split that holds it, as for a view.
+    #[serde(default)]
+    pub weight: Option<f64>,
+    /// The key of the label of its title in the tab stack that holds it, as for a view. By
+    /// default, the title of its first child.
+    #[serde(default)]
+    pub title: Option<String>,
+    /// At least two children, one per tab: views, splits or tab stacks.
     pub children: Vec<Content>,
 }
 
@@ -1361,6 +1410,8 @@ pub enum ConfigError {
     DuplicateReceive { view: String, channel: String },
     /// A split has fewer than two children.
     SplitChildren { split: String, count: usize },
+    /// A tab stack has fewer than two children.
+    TabStackChildren { stack: String, count: usize },
     /// The weight of the view or of the split `id` is not a finite number strictly positive.
     Weight { id: String },
     /// Two views or splits of the window have the same identifier.
@@ -2034,9 +2085,13 @@ impl fmt::Display for ConfigError {
                 f,
                 "view `{view}`: `receive` names the channel `{channel}` twice"
             ),
+            ConfigError::TabStackChildren { stack, count } => write!(
+                f,
+                "tab stack `{stack}`: `children` needs at least two contents (it has {count})"
+            ),
             ConfigError::SplitChildren { split, count } => write!(
                 f,
-                "split `{split}`: `children` needs at least two views or splits (it has {count})"
+                "split `{split}`: `children` needs at least two contents (it has {count})"
             ),
             ConfigError::Weight { id } => write!(
                 f,
@@ -2044,7 +2099,7 @@ impl fmt::Display for ConfigError {
             ),
             ConfigError::DuplicateContentId { id } => write!(
                 f,
-                "window: `{id}` names two views or splits (they share one set of identifiers)"
+                "window: `{id}` names two contents: views, splits and tab stacks share one set of identifiers"
             ),
             ConfigError::UnknownPresentationClass { class } => {
                 write!(

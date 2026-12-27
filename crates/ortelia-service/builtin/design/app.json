@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.40",
+  "formatVersion": "0.41",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -494,6 +494,9 @@
       { "_type_": "TextLabel", "key": "libelle-config-split", "texts": [
           { "lang": "fr", "text": "Split : {id}" },
           { "lang": "en", "text": "Split: {id}" } ] },
+      { "_type_": "TextLabel", "key": "libelle-config-tab-stack", "texts": [
+          { "lang": "fr", "text": "Onglets : {id}" },
+          { "lang": "en", "text": "Tabs: {id}" } ] },
       { "_type_": "ElementLabel", "element": "Application", "texts": [
           { "lang": "fr", "text": "Application" },
           { "lang": "en", "text": "Application" } ] },
@@ -1241,21 +1244,33 @@
       { "_type_": "ElementLabel", "element": "Content.weight", "texts": [
           { "lang": "fr", "text": "Poids" },
           { "lang": "en", "text": "Weight" } ] },
+      { "_type_": "ElementLabel", "element": "Content.title", "texts": [
+          { "lang": "fr", "text": "Titre de l'onglet" },
+          { "lang": "en", "text": "Tab title" } ] },
       { "_type_": "ElementLabel", "element": "View", "texts": [
           { "lang": "fr", "text": "Vue" },
           { "lang": "en", "text": "View" } ] },
       { "_type_": "ElementLabel", "element": "View.widget", "texts": [
           { "lang": "fr", "text": "Widget" },
           { "lang": "en", "text": "Widget" } ] },
+      { "_type_": "ElementLabel", "element": "Container", "texts": [
+          { "lang": "fr", "text": "Conteneur" },
+          { "lang": "en", "text": "Container" } ] },
       { "_type_": "ElementLabel", "element": "Split", "texts": [
           { "lang": "fr", "text": "Split" },
           { "lang": "en", "text": "Split" } ] },
       { "_type_": "ElementLabel", "element": "Split.direction", "texts": [
           { "lang": "fr", "text": "Direction" },
           { "lang": "en", "text": "Direction" } ] },
-      { "_type_": "ElementLabel", "element": "Split.children", "texts": [
+      { "_type_": "ElementLabel", "element": "Container.children", "texts": [
           { "lang": "fr", "text": "Enfants" },
           { "lang": "en", "text": "Children" } ] },
+      { "_type_": "ElementLabel", "element": "TabStack", "texts": [
+          { "lang": "fr", "text": "Pile d'onglets" },
+          { "lang": "en", "text": "Tab stack" } ] },
+      { "_type_": "ElementLabel", "element": "Container.children", "class": "TabStack", "texts": [
+          { "lang": "fr", "text": "Onglets" },
+          { "lang": "en", "text": "Tabs" } ] },
       { "_type_": "ElementLabel", "element": "Widget", "texts": [
           { "lang": "fr", "text": "Widget" },
           { "lang": "en", "text": "Widget" } ] },
@@ -1472,6 +1487,9 @@
       { "_type_": "TextLabel", "key": "action-nouvelle-vue", "texts": [
           { "lang": "fr", "text": "Nouvelle vue" },
           { "lang": "en", "text": "New view" } ] },
+      { "_type_": "TextLabel", "key": "action-nouvelle-pile", "texts": [
+          { "lang": "fr", "text": "Nouvelle pile d'onglets" },
+          { "lang": "en", "text": "New tab stack" } ] },
       { "_type_": "TextLabel", "key": "action-nouveau-split", "texts": [
           { "lang": "fr", "text": "Nouveau split" },
           { "lang": "en", "text": "New split" } ] }
@@ -1511,6 +1529,7 @@
       { "id": "createur", "file": "icons/createur.svg" },
       { "id": "fenetre", "file": "icons/fenetre.svg" },
       { "id": "vue", "file": "icons/vue.svg" },
+      { "id": "pile", "file": "icons/pile.svg" },
       { "id": "split", "file": "icons/split.svg" },
       { "id": "libelle", "file": "icons/libelle.svg" },
       { "id": "champ", "file": "icons/champ.svg" },
@@ -1677,12 +1696,16 @@
       "owner": "Application", "reference": "window" },
     { "_type_": "Create", "id": "nouvelle-vue", "label": "action-nouvelle-vue",
       "owner": "Window", "reference": "content", "class": "View" },
-    { "_type_": "Create", "id": "nouvelle-vue-du-split", "label": "action-nouvelle-vue",
-      "owner": "Split", "reference": "children", "class": "View" },
+    { "_type_": "Create", "id": "nouvelle-vue-du-conteneur", "label": "action-nouvelle-vue",
+      "owner": "Container", "reference": "children", "class": "View" },
     { "_type_": "Create", "id": "nouveau-split", "label": "action-nouveau-split",
       "owner": "Window", "reference": "content", "class": "Split" },
-    { "_type_": "Create", "id": "nouveau-split-du-split", "label": "action-nouveau-split",
-      "owner": "Split", "reference": "children", "class": "Split" },
+    { "_type_": "Create", "id": "nouveau-split-du-conteneur", "label": "action-nouveau-split",
+      "owner": "Container", "reference": "children", "class": "Split" },
+    { "_type_": "Create", "id": "nouvelle-pile", "label": "action-nouvelle-pile",
+      "owner": "Window", "reference": "content", "class": "TabStack" },
+    { "_type_": "Create", "id": "nouvelle-pile-du-conteneur", "label": "action-nouvelle-pile",
+      "owner": "Container", "reference": "children", "class": "TabStack" },
     {
       "_type_": "Delete",
       "id": "supprimer",
@@ -2391,6 +2414,10 @@
       "label": { "text": "libelle-config-item" }
     },
     {
+      "class": "Content",
+      "features": [ { "path": "title", "creator": "nouveau-texte" } ]
+    },
+    {
       "class": "View",
       "label": { "text": "libelle-config-view" },
       "icon": { "default": "vue" },
@@ -2399,6 +2426,7 @@
         "elements": [
           { "_type_": "Field", "path": "id" },
           { "_type_": "Field", "path": "weight" },
+          { "_type_": "Field", "path": "title" },
           { "_type_": "Field", "path": "widget" }
         ]
       }
@@ -2407,6 +2435,11 @@
       "class": "Split",
       "label": { "text": "libelle-config-split" },
       "icon": { "default": "split" }
+    },
+    {
+      "class": "TabStack",
+      "label": { "text": "libelle-config-tab-stack" },
+      "icon": { "default": "pile" }
     },
     {
       "class": "Label",
@@ -2781,9 +2814,11 @@
                       { "_type_": "Item", "action": "nouveau-createur" },
                       { "_type_": "Item", "action": "nouvelle-fenetre" },
                       { "_type_": "Item", "action": "nouvelle-vue" },
-                      { "_type_": "Item", "action": "nouvelle-vue-du-split" },
+                      { "_type_": "Item", "action": "nouvelle-vue-du-conteneur" },
                       { "_type_": "Item", "action": "nouveau-split" },
-                      { "_type_": "Item", "action": "nouveau-split-du-split" }
+                      { "_type_": "Item", "action": "nouveau-split-du-conteneur" },
+                      { "_type_": "Item", "action": "nouvelle-pile" },
+                      { "_type_": "Item", "action": "nouvelle-pile-du-conteneur" }
                     ]
                   },
                   { "_type_": "MenuSeparator" },

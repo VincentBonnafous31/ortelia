@@ -7,7 +7,7 @@ Disposer le contenu de la fenêtre principale en conteneurs et en vues : des spl
 ## Requirements
 
 ### Requirement: Arbre de disposition fourni par la présentation
-La couche de présentation SHALL fournir l'arbre de disposition de la fenêtre principale, calculé depuis `window.content` : pour chaque split, son identifiant, sa direction, ses enfants dans l'ordre de `app.json` et la part de chaque enfant ; pour chaque vue, son identifiant et son widget. L'interface ne calcule pas cet arbre. Sans `window.content`, la présentation SHALL NOT fournir d'arbre.
+La couche de présentation SHALL fournir l'arbre de disposition de la fenêtre principale, calculé depuis `window.content` : pour chaque split, son identifiant, sa direction, ses enfants dans l'ordre de `app.json` et la part de chaque enfant ; pour chaque pile d'onglets, son identifiant, ses enfants dans l'ordre, le titre de chacun et l'onglet courant ; pour chaque vue, son identifiant et son widget. L'interface ne calcule pas cet arbre. Sans `window.content`, la présentation SHALL NOT fournir d'arbre.
 
 #### Scenario: Disposition de l'annuaire
 - **WHEN** la présentation est créée, sans interface et sans état de session, pour `examples/annuaire`
@@ -52,7 +52,7 @@ L'interface SHALL dessiner chaque split en partageant son espace entre ses enfan
 - **THEN** la table des personnes occupe environ 780 points de large, et l'interface n'émet aucune intention de déplacement de séparation
 
 ### Requirement: Disposition fixe
-La structure de la disposition SHALL être celle de `app.json` : l'interface SHALL NOT afficher d'onglets ni de barre de titre de vue, et SHALL NOT permettre de déplacer une vue par glisser-déposer. Seules les séparations des splits bougent. En mode design, le menu de la disposition change `app.json` (voir `layout-editor`), et la structure suit.
+La structure de la disposition SHALL être celle de `app.json` : l'interface SHALL NOT afficher d'autres onglets que ceux des piles déclarées (voir `tab-stacks`), ni de barre de titre de vue, et SHALL NOT permettre de déplacer une vue par glisser-déposer. Seules les séparations des splits bougent, et seul l'onglet courant d'une pile change. En mode design, le menu de la disposition change `app.json` (voir `layout-editor`), et la structure suit.
 
 #### Scenario: Pas d'onglets
 - **WHEN** dans un test sans écran, l'application de `examples/annuaire` dessine une image

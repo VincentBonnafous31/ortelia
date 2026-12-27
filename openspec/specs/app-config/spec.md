@@ -55,11 +55,11 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.40`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.41`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.39"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.39` et `0.40`
+- **WHEN** `app.json` déclare `"formatVersion": "0.40"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.40` et `0.41`
 
 ### Requirement: Racine vérifiée contre le modèle
 La classe désignée par `model.root`, si elle est déclarée, MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
@@ -152,7 +152,7 @@ La clé obligatoire `languages` de `labels` MUST être une liste non vide d'obje
 - **THEN** la lecture échoue avec une erreur qui cite `width` et 50
 
 ### Requirement: Contenu de la fenêtre
-Le contenu de la fenêtre SHALL être un objet polymorphe dont `_type_` vaut `View` ou `Split`. Une vue a un identifiant (`id`), un poids optionnel (`weight`) et un widget (`widget`, objet polymorphe dont `_type_` vaut `Table`, `Empty`, `Form` ou `Tree`), qui porte ses données et ses canaux. Un split a un identifiant (`id`), une direction (`direction`), un poids optionnel (`weight`) et des enfants (`children`), chacun une vue ou un split. Un `_type_` inconnu MUST être refusé, avec une erreur qui le cite.
+Le contenu de la fenêtre SHALL être un objet polymorphe dont `_type_` vaut `View`, `Split` ou `TabStack` (voir « Pile d'onglets »). Une vue a un identifiant (`id`), un poids optionnel (`weight`) et un widget (`widget`, objet polymorphe dont `_type_` vaut `Table`, `Empty`, `Form` ou `Tree`), qui porte ses données et ses canaux. Un split a un identifiant (`id`), une direction (`direction`), un poids optionnel (`weight`) et des enfants (`children`), chacun une vue, un split ou une pile d'onglets. Un `_type_` inconnu MUST être refusé, avec une erreur qui le cite.
 
 #### Scenario: Vue table
 - **WHEN** `window.content` vaut `{ "_type_": "View", "id": "personnes", "widget": { "_type_": "Table", "data": "/annuaire/personnes" } }`
@@ -278,7 +278,7 @@ Les widgets `Table` et `Tree` MUST avoir un chemin de données (`data`), et les 
 - **THEN** la lecture échoue avec une erreur qui cite `data`
 
 ### Requirement: Identifiants uniques dans la fenêtre
-Les identifiants des vues et des splits de la fenêtre, à toute profondeur, SHALL former un seul espace de noms : deux d'entre eux MUST NOT être égaux, même si l'un est une vue et l'autre un split. Sinon, la lecture échoue avec une erreur qui cite l'identifiant.
+Les identifiants des vues, des splits et des piles d'onglets de la fenêtre, à toute profondeur, SHALL former un seul espace de noms : deux d'entre eux MUST NOT être égaux, même s'ils sont de genres différents. Sinon, la lecture échoue avec une erreur qui cite l'identifiant.
 
 #### Scenario: Deux vues de même identifiant
 - **WHEN** deux vues de la fenêtre ont l'identifiant `personnes`
@@ -1708,3 +1708,33 @@ La clé facultative `prefill` d'un widget `ContentForm` MUST valoir `ortelia:pre
 #### Scenario: Autre contenu
 - **WHEN** un champ d'une application d'essai, qui montre un autre objet contenu, déclare `"prefill": "ortelia:presentation"`
 - **THEN** la vérification échoue avec une erreur qui cite ce champ
+
+### Requirement: Pile d'onglets
+Un contenu de la fenêtre dont `_type_` vaut `TabStack` SHALL être une pile d'onglets : un identifiant (`id`), un poids optionnel (`weight`), un titre optionnel (`title`) et des enfants (`children`), au moins deux, chacun une vue, un split ou une pile. Avec moins de deux enfants, la lecture échoue avec une erreur qui cite la pile et leur nombre.
+
+#### Scenario: Pile de deux vues
+- **WHEN** `window.content` vaut une pile `fiches` de la vue table `personnes` et de la vue formulaire `proprietes`
+- **THEN** la lecture réussit, et le contenu est la pile `fiches`, avec ses deux vues dans cet ordre
+
+#### Scenario: Pile dans un split
+- **WHEN** le second enfant d'un split est une pile dont un enfant est un split de deux vues
+- **THEN** la lecture réussit, et les vues de la fenêtre sont toutes trouvées, dans l'ordre de `app.json`
+
+#### Scenario: Un seul onglet
+- **WHEN** la pile `fiches` n'a qu'un enfant
+- **THEN** la lecture échoue avec une erreur qui cite `fiches` et `1`
+
+#### Scenario: Clé d'un split
+- **WHEN** la pile `fiches` déclare la clé `direction`
+- **THEN** la lecture échoue avec une erreur qui cite `direction`
+
+### Requirement: Titre d'un onglet
+Une vue, un split et une pile SHALL pouvoir déclarer un titre (`title`), une clé de libellé, montré quand ils sont l'enfant d'une pile, et sans effet ailleurs. Une clé citée par un titre SHALL compter comme utilisée. Une clé sans libellé SHALL être traitée comme celle du titre de la fenêtre : l'ouverture réussit, et la clé est signalée parmi les libellés manquants.
+
+#### Scenario: Titre déclaré
+- **WHEN** la vue `personnes` déclare le titre `onglet-personnes`, une clé qui a ses textes dans `labels`
+- **THEN** la lecture réussit, sans avertissement de texte inutilisé
+
+#### Scenario: Titre sans libellé
+- **WHEN** l'enfant d'une pile déclare le titre `absent`, que `labels` n'a pas
+- **THEN** l'application s'ouvre, l'onglet montre `#absent#`, et `absent` est parmi les libellés manquants

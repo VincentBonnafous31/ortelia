@@ -462,3 +462,44 @@ fn person_revealed_outside_the_visible_area() {
     let label = row(&harness, "Nom 49").rect();
     assert!(label.bottom() <= bottom + 0.5, "{label:?}, bottom {bottom}");
 }
+
+/// Scenario "Personne révélée dans un onglet caché" (`tab-stacks`): the person was chosen before
+/// the tree was ever drawn; the first time its tab is shown, the tree scrolls to this person.
+#[test]
+fn person_revealed_in_a_hidden_tab() {
+    let _lock = lock_app_tests();
+    let mut app: serde_json::Value =
+        serde_json::from_str(&example("annuaire/app.json")).expect("JSON");
+    let split = &mut app["window"]["content"];
+    split["children"][0]["widget"]["followSelection"] = serde_json::json!(true);
+    // The tree is the second tab: the first is current.
+    let mut children = split["children"].take();
+    children.as_array_mut().expect("children").reverse();
+    *split = serde_json::json!({ "_type_": "TabStack", "id": "general", "children": children });
+    let mut state = directory_with(&app.to_string(), &numbered_persons(50));
+    state.prepare();
+    state.dispatch(Intent::table(
+        "personnes",
+        ortelia_presentation::TableIntent::ClickRow {
+            row: 49,
+            toggle: false,
+            range: false,
+        },
+    ));
+    state.prepare();
+    let mut harness = dispatcher_of(
+        Harness::builder().with_size(egui::vec2(800.0, 450.0)),
+        state,
+    );
+    harness.run();
+    harness.state_mut().state.dispatch(Intent::ShowTab {
+        stack: "general".to_owned(),
+        tab: "arbre".to_owned(),
+    });
+    for _ in 0..6 {
+        harness.run();
+    }
+    let bottom = harness.ctx.content_rect().bottom();
+    let label = row(&harness, "Nom 49").rect();
+    assert!(label.bottom() <= bottom + 0.5, "{label:?}, bottom {bottom}");
+}

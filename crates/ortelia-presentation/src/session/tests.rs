@@ -37,6 +37,7 @@ fn state(order: SortOrder) -> SessionFile {
             split: Some(SplitSession {
                 weights: vec![0.7, 0.3],
             }),
+            tabs: None,
         }],
     }
 }
@@ -231,7 +232,7 @@ fn unknown_keys() {
                                                            "visible": true } ],
                                             "sort": [ { "path": "nom", "order": "desc" } ],
                                             "filter": "dup" } } ],
-                    "containers": [ { "id": "principal", "tabs": { "active": 0 },
+                    "containers": [ { "id": "principal", "grid": { "active": 0 },
                                       "split": { "weights": [0.7, 0.3], "collapsed": 1 } } ] }"#;
     let (file, log, _dir) = load_text(text);
     assert_eq!(file, Some(state(SortOrder::Desc)));

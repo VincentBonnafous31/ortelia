@@ -72,7 +72,7 @@ pub use form::{
 pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};
 pub use label_sync::{LabelGroup, LabelGroupRef, LabelSyncIntent, LabelSyncRef};
-pub use layout::{LayoutNode, SplitNode, ViewNode};
+pub use layout::{LayoutNode, SplitNode, TabStackNode, ViewNode};
 pub use menu::{MenuNode, WindowShortcut};
 use sources::same_name;
 pub use sources::{FileMode, FileRequest};
@@ -100,7 +100,7 @@ pub use ortelia_service::images::ImageError;
 pub use table::{CELL_ICON_ROOM, CellView, Column, TableIntent, TableRef, TableView};
 pub use tree::{NodeView, TreeIntent, TreeRef, TreeView};
 
-pub use layout_editor::{ArrangeIntent, ArrangeTexts, FirstViewButton, Side};
+pub use layout_editor::{ArrangeIntent, ArrangeTexts, ChildrenLayout, FirstViewButton, Side};
 pub use view_config::{
     Choice, Choices, DataFile, FileSetting, SharedWith, ViewBand, ViewConfigIntent, ViewConfigRef,
     ViewConfigTexts, ViewKind, ViewSettings,
@@ -112,8 +112,8 @@ use labels::LabelLookup;
 use language::Initial;
 use layout::{ViewContent, WindowLayout};
 use session::{
-    ContainerSession, SessionFile, SourceSession, SplitSession, TreeSession, ViewSession,
-    WindowSession,
+    ContainerSession, SessionFile, SourceSession, SplitSession, TabsSession, TreeSession,
+    ViewSession, WindowSession,
 };
 pub use texts::TextLanguage;
 use texts::{Catalog, Message};
@@ -414,6 +414,8 @@ pub enum Intent {
     /// The user moved a separator of the split `split`: the shares of its children, in order,
     /// as the interface has them (they need not add up to 1).
     SplitResized { split: String, shares: Vec<f32> },
+    /// The user chose a tab of the tab stack `stack`: that of its child `tab`.
+    ShowTab { stack: String, tab: String },
     /// The user chose a language: a code of `languages`.
     SetLanguage(String),
     /// Runs the action `action` (its identifier) of the widget of the view `view`: a button of
@@ -969,7 +971,7 @@ impl AppState {
         }
     }
 
-    /// Restores the size of the window, the tables and the shares of the splits of `saved`,
+    /// Restores the size of the window, the tables, the shares of the splits and the tabs of `saved`,
     /// and logs how many views and containers were restored. The views and splits that the
     /// application does not have are ignored, as are the shares of a split that are not one
     /// per child, each finite and strictly positive.
@@ -1029,21 +1031,24 @@ impl AppState {
                     restored += 1;
                 }
             }
-            layout.for_each_split_mut(&mut |split| {
+            layout.for_each_container_mut(&mut |container| {
                 // The first split of the identifier counts, as for the tables. An entry that
-                // names a view is not reached: only the splits of the layout are looked up.
-                let saved_split = saved
-                    .containers
-                    .iter()
-                    .filter(|c| c.id == split.id())
-                    .find_map(|c| c.split.as_ref());
-                // Ignored, without warning, if they are not one per child, each finite and
-                // positive: the shares of `app.json` stay.
-                if let Some(saved_split) = saved_split
-                    && split.set_parts(&saved_split.weights)
-                {
-                    restored_containers += 1;
-                }
+                // names a view is not reached: only the containers of the layout are looked up.
+                let id = container.id().to_owned();
+                let mut entries = saved.containers.iter().filter(|c| c.id == id);
+                let restored = match container {
+                    // Ignored, without warning, if they are not one per child, each finite and
+                    // positive: the shares of `app.json` stay.
+                    LayoutNode::Split(split) => (entries.find_map(|c| c.split.as_ref()))
+                        .is_some_and(|saved| split.set_parts(&saved.weights)),
+                    LayoutNode::TabStack(stack) => (entries.find_map(|c| c.tabs.as_ref()))
+                        .is_some_and(|saved| {
+                            stack.show_rank(saved.rank);
+                            stack.show(&saved.current)
+                        }),
+                    LayoutNode::View(_) => false,
+                };
+                restored_containers += usize::from(restored);
             });
         }
         (restored, restored_containers)
@@ -1366,6 +1371,15 @@ impl AppState {
             Some(layout) => MainContent::Layout(layout),
             None => MainContent::Nothing,
         }
+    }
+
+    /// The titles of the tabs of the tab stack `stack`, in order; empty if there is none.
+    pub fn tab_titles(&self, stack: &str) -> Vec<String> {
+        let titles = |app: &OpenedApp| {
+            let stack = app.layout.root.as_ref()?.tab_stack(stack)?;
+            Some(stack.titles(app.context.document().store()))
+        };
+        self.app.as_ref().and_then(titles).unwrap_or_default()
     }
 
     /// The widget of the view `id`; `None` without application, or if the window has no such
@@ -1954,6 +1968,13 @@ impl AppState {
                 if let Some(split) = self.app.as_mut().and_then(|a| a.layout.split_mut(&split)) {
                     // Ignored if the shares are not one per child, each finite and positive.
                     split.set_parts(&shares);
+                }
+            }
+            Intent::ShowTab { stack, tab } => {
+                if let Some(app) = &mut self.app
+                    && let Some(stack) = app.layout.tab_stack_mut(&stack)
+                {
+                    stack.choose(&tab, app.context.document().store());
                 }
             }
             Intent::SplitReleased { split } => self.split_released(&split),
@@ -2565,7 +2586,9 @@ fn declared_state(
 }
 
 /// The part of the session state that `app.json` declares too: the size of the window, kept
-/// within bounds, the layout of each table, the shares of each split, the following of each tree.
+/// within bounds, the layout of each table, the shares of each split, the following of each tree;
+/// and the current tab of each tab stack, which is not declared: the first one when the
+/// application opens.
 fn layout_state(layout: &WindowLayout, model: &Model, (width, height): (f32, f32)) -> SessionFile {
     let views = layout.views();
     SessionFile {
@@ -2592,7 +2615,17 @@ fn layout_state(layout: &WindowLayout, model: &Model, (width, height): (f32, f32
                 split: Some(SplitSession {
                     weights: split.parts().to_vec(),
                 }),
+                tabs: None,
             })
+            .chain((layout.tab_stacks().into_iter()).map(|stack| {
+                let rank = stack.current();
+                let current = stack.children()[rank].id().to_owned();
+                ContainerSession {
+                    id: stack.id().to_owned(),
+                    split: None,
+                    tabs: Some(TabsSession { current, rank }),
+                }
+            }))
             .collect(),
         sources: Vec::new(),
         trees: (views.iter())

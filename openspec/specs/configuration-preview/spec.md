@@ -148,3 +148,18 @@ En mode design, quand le fichier d'une icône de la configuration suivie change 
 #### Scenario: Image corrigée avant la modification suivante
 - **WHEN** `icons/personne.svg` est illisible au retour du focus, est remplacé par un SVG valide, qu'une modification du modèle est ensuite appliquée, puis que l'on quitte le mode design sans enregistrer
 - **THEN** la fenêtre principale garde la nouvelle image
+
+### Requirement: Onglet courant gardé
+Quand la configuration change en mode design, l'onglet courant de chaque pile SHALL être gardé, même si l'ordre des onglets change. S'il n'existe plus sous son identifiant, l'onglet de même rang, ou le dernier, SHALL prendre sa place. Une pile renommée SHALL garder le sien.
+
+#### Scenario: Onglet ajouté avant
+- **WHEN** l'onglet `proprietes`, second de la pile, est courant, et qu'une vue est ajoutée en tête de la pile dans la configuration
+- **THEN** `proprietes` est toujours l'onglet courant
+
+#### Scenario: Vue renommée
+- **WHEN** l'onglet `proprietes`, second de la pile, est courant, et que sa vue est renommée `fiche`
+- **THEN** l'onglet courant est `fiche`
+
+#### Scenario: Pile renommée
+- **WHEN** l'onglet `proprietes` de la pile `fiches` est courant, et que la pile est renommée `details`
+- **THEN** l'onglet courant de `details` est `proprietes`

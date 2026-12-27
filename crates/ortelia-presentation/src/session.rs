@@ -94,13 +94,27 @@ pub struct WindowSession {
 }
 
 /// A container of the window, named by its identifier. Each kind of container has its own key
-/// (`split` today; tab stacks later), like the widgets of a view.
+/// (`split`, `tabs`), like the widgets of a view.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ContainerSession {
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub split: Option<SplitSession>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tabs: Option<TabsSession>,
+}
+
+/// The current tab of a tab stack.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TabsSession {
+    /// The identifier of its content; ignored if the stack does not have it.
+    pub current: String,
+    /// Its rank, for a tab whose identifier is lost while the configuration changes. Not
+    /// written: 0 in a file read, the first tab.
+    #[serde(skip)]
+    pub rank: usize,
 }
 
 /// The shares of the children of a split, in order. Written adding up to 1; read as weights,
@@ -186,12 +200,18 @@ pub fn merge(user: SessionFile, before: &SessionFile, after: &SessionFile) -> Se
         let container = file.containers.iter().find(|c| c.id == id)?;
         container.split.clone()
     };
+    // Not declared: that of the user, whatever changed.
+    let tabs = |id: &str| {
+        let container = user.containers.iter().find(|c| c.id == id)?;
+        container.tabs.clone()
+    };
     let containers = (after.containers.iter())
         .map(|container| {
             let id = &container.id;
             ContainerSession {
                 id: id.clone(),
                 split: merged(split(&user, id), split(before, id), container.split.clone()),
+                tabs: (container.tabs.clone()).map(|first| tabs(id).unwrap_or(first)),
             }
         })
         .collect();

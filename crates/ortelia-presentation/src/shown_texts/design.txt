@@ -159,7 +159,7 @@ view problemes
     menu ["Nouveau", "  Nouvelle source", "    Fichier", "    Modèles importés", "  Nouveau canal", "  Nouvelle action", "    Créer un objet", "    Supprimer des objets", "    Nouvelle source", "    Ouvrir une source", "    Recharger une source", "    Enregistrer une source", "    Enregistrer une source sous", "    Tout enregistrer", "    Quitter", "    Mode design", "    Synchroniser les libellés", "  Nouveau jeu de présentations", "  Nouveau sélecteur", "  Nouveau sélecteur d'images", "  Nouveau créateur"]
     banner Some("Application : Essai")
       label Version du format
-      Text("0.40") []
+      Text("0.41") []
       label Identifiant
       Text("essai") []
       label Nom
@@ -225,6 +225,8 @@ view problemes
       Text("vide") []
       label Poids
       Text("") []
+      label Titre de l'onglet
+      link 
       label Widget
       content ["Widget table", "Widget vide", "Widget formulaire", "Widget arbre"]
         literals None
@@ -425,7 +427,7 @@ view problemes
     menu ["New", "  New source", "    File", "    Imported models", "  New channel", "  New action", "    Create an object", "    Delete objects", "    New source", "    Open a source", "    Reload a source", "    Save a source", "    Save a source as", "    Save all", "    Quit", "    Design mode", "    Synchronize labels", "  New presentation set", "  New chooser", "  New image chooser", "  New creator"]
     banner Some("Application: Essai")
       label Format version
-      Text("0.40") []
+      Text("0.41") []
       label Identifier
       Text("essai") []
       label Name
@@ -491,6 +493,8 @@ view problemes
       Text("vide") []
       label Weight
       Text("") []
+      label Tab title
+      link 
       label Widget
       content ["Table widget", "Empty widget", "Form widget", "Tree widget"]
         literals None

@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.40" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.41" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -644,6 +644,9 @@
               "attributes": [
                 { "name": "id", "type": "String", "lowerBound": 1, "identifier": true },
                 { "name": "weight", "type": "Float" }
+              ],
+              "references": [
+                { "name": "title", "type": "TextLabel", "containment": false }
               ]
             },
             {
@@ -654,14 +657,23 @@
               ]
             },
             {
-              "name": "Split",
+              "name": "Container",
+              "abstract": true,
               "superClass": "Content",
-              "attributes": [
-                { "name": "direction", "type": "Direction", "lowerBound": 1 }
-              ],
               "references": [
                 { "name": "children", "type": "Content", "lowerBound": 1, "upperBound": -1 }
               ]
+            },
+            {
+              "name": "Split",
+              "superClass": "Container",
+              "attributes": [
+                { "name": "direction", "type": "Direction", "lowerBound": 1 }
+              ]
+            },
+            {
+              "name": "TabStack",
+              "superClass": "Container"
             },
             {
               "name": "Widget",

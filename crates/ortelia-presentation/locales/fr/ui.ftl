@@ -196,21 +196,27 @@ warning-source-file-missing = Le fichier { $file } retenu pour la source { $sour
 
 arrange-view = Vue : { $id }
 arrange-split = Split : { $id }
+arrange-tabs = Onglets : { $id }
 arrange-window = Fenêtre
 arrange-add = Ajouter une vue
 arrange-right = à droite
 arrange-left = à gauche
 arrange-above = au-dessus
 arrange-below = au-dessous
+arrange-in-tab = dans un onglet
 arrange-configure = Configurer…
 arrange-side-by-side = Mettre côte à côte
 arrange-stacked = Mettre l'un sous l'autre
+arrange-in-tabs = Mettre en onglets
+arrange-tab-left = Déplacer l'onglet courant à gauche
+arrange-tab-right = Déplacer l'onglet courant à droite
 arrange-reverse = Inverser l'ordre
 arrange-equalize = Égaliser les tailles
 arrange-keep-size = Garder cette taille
 arrange-busy = Terminez d'abord la saisie ou la boîte ouverte
 new-view-prefix = vue
 new-split-prefix = split
+new-tabs-prefix = onglets
 remove-view = Supprimer la vue « { $view } » de la fenêtre ?
 
 ## Aperçu
