@@ -1361,3 +1361,14 @@ Format : `app.json` 0.29.
 - **D434.** La barre cite des actions et des textes, hors du contenu de la fenêtre : un brouillon ne peut pas les créer. Le bouton écrit donc le document tout de suite, en une transaction, comme la synchronisation des libellés (D297), et attend que le formulaire n'ait pas de modification, que l'écriture ferait abandonner. *Écarté* : créer actions et textes, et laisser les menus au brouillon ; Annuler laisserait des actions sans usage.
 - **D435.** La copie est faite d'après la description de la barre par défaut elle-même (`menu::default_bar`), pour qu'elles ne divergent pas. Une action déjà déclarée est citée ; sans raccourci, elle reçoit celui de la barre par défaut, qui sinon se perdrait, et un autre raccourci est un choix de l'utilisateur, gardé. Une action créée n'a pas de libellé : celui d'Ortelia vaut dans chaque langue. Un menu n'a pas ce repli : son texte est créé, dans chaque langue de l'application.
 - **D436.** « Ajouter » propose les quatre genres d'entrée partout. La vérification signale déjà, sur le nœud fautif, une entrée au premier niveau de la barre ou une action de vue dans la barre.
+
+## 62. Le jalon du mode design
+
+*2026-12-27, changement `jalon-annuaire` (incrément 23, dernier de quatre).*
+
+**Pourquoi.** Chaque geste du mode design avait ses tests, mais rien ne prouvait que leur enchaînement refait une application complète, équivalente à `examples/annuaire`.
+
+- **D437.** Le test du jalon (`preview/tests/milestone.rs` de `ortelia-presentation`) part d'un dossier vide et n'émet que les intentions que donnent les vues, dans l'ordre du pas à pas (`docs/pas-a-pas-annuaire.md`). *Écarté* : un test egui_kittest, où chaque clic dépendrait de la place des widgets.
+- **D438.** Les fichiers sont comparés comme des données, relus par la fenêtre de design : le métamodèle dit ce qui ne compte pas, une valeur par défaut et le rang dans une liste sans ordre. *Écartés* : comparer les textes JSON ; comparer les structures compilées, qui n'ont pas d'égalité.
+- **D439.** Les écarts admis sont nommés, et le test les exige exactement.
+- **D440.** Ce que montrent les deux applications est comparé aussi, dans les deux langues, sur les mêmes personnes.

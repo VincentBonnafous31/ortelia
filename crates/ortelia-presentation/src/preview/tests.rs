@@ -934,6 +934,7 @@ fn configuration_in_error() {
 
 mod arrange;
 mod configuration;
+mod milestone;
 mod start;
 mod tab_stacks;
 mod view_actions;

@@ -27,7 +27,7 @@ pub(super) fn choose(state: &mut AppState, view: &str, kind: ViewKind) {
     send(state, view, ViewConfigIntent::Kind(kind));
 }
 
-fn type_id(state: &mut AppState, view: &str, id: &str) {
+pub(super) fn type_id(state: &mut AppState, view: &str, id: &str) {
     send(state, view, ViewConfigIntent::Id(id.into()));
 }
 

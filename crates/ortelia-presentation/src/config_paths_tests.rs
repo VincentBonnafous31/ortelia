@@ -207,6 +207,20 @@ pub(crate) fn link(state: &mut AppState, at: At<'_>, label: &str, entry: &str) {
     run(state, intent);
 }
 
+/// Types `text` in the field `label` at `at`, then leaves it.
+pub(crate) fn type_at(state: &mut AppState, at: At<'_>, label: &str, text: &str) {
+    let intents = field(state, at, label, |form, cell| match cell {
+        FormCell::Widget(cell) => [
+            form.type_intent(cell, text.to_owned()),
+            form.commit_intent(cell),
+        ],
+        other => panic!("{other:?}"),
+    });
+    for intent in intents {
+        run(state, intent);
+    }
+}
+
 /// Adds an object of the class `class` by the `n`-th button `+` of a content.
 pub(crate) fn add(state: &mut AppState, name: &str, n: usize, class: &str) {
     let class = model(state).class_id(class).expect("class");

@@ -64,7 +64,7 @@ fn enabled(state: &AppState, at: At<'_>, label: &str) -> bool {
     button(state, at, label).expect("a button of creation").0
 }
 
-fn open(state: &mut AppState, at: At<'_>, label: &str) {
+pub(crate) fn open(state: &mut AppState, at: At<'_>, label: &str) {
     let (enabled, _, intent) = button(state, at, label).expect("a button of creation");
     assert!(enabled);
     run(state, intent);
@@ -108,7 +108,7 @@ fn intent_of(
 }
 
 /// Types `text` in a field of the dialog, without leaving it.
-fn type_only(state: &mut AppState, label: &str, text: &str) {
+pub(crate) fn type_only(state: &mut AppState, label: &str, text: &str) {
     let intent = intent_of(state, label, |form, field| {
         form.type_intent(field, text.to_owned())
     });
@@ -130,7 +130,7 @@ fn can_create(state: &AppState) -> bool {
     state.creator().expect("a dialog").can_create()
 }
 
-fn create(state: &mut AppState) {
+pub(crate) fn create(state: &mut AppState) {
     assert!(can_create(state));
     run(state, Intent::Creator(CreatorIntent::Create));
     assert!(state.creator().is_none());
