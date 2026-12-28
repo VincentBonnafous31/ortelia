@@ -106,6 +106,8 @@ pub enum CheckedActionKind {
     ToggleDesign,
     /// Asks to bring the labels in line with the model edited.
     SyncLabels,
+    /// Creates a model from a data file, in the window of design.
+    ImportModel,
 }
 
 /// What an action on a source does.
@@ -135,7 +137,8 @@ impl CheckedActionKind {
             CheckedActionKind::SaveAll
             | CheckedActionKind::Quit
             | CheckedActionKind::ToggleDesign
-            | CheckedActionKind::SyncLabels => false,
+            | CheckedActionKind::SyncLabels
+            | CheckedActionKind::ImportModel => false,
         }
     }
 }

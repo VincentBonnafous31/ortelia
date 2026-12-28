@@ -86,20 +86,24 @@ where
     if let Err(error) = seed.deserialize(&mut *de).and_then(|()| de.end()) {
         // Only an error of syntax or of input-output reaches here: it ends the reading, and
         // joins the data errors found before it, at the position where the reading stopped.
-        let kind = if error.is_io() {
-            LoadErrorKind::Io {
-                kind: error.io_error_kind().unwrap_or(std::io::ErrorKind::Other),
-                message: error.to_string(),
-            }
-        } else {
-            LoadErrorKind::Syntax {
-                line: error.line(),
-                column: error.column(),
-            }
-        };
-        builder.report(kind);
+        builder.report(error_kind(&error));
     }
     builder.finish()
+}
+
+/// What stopped the reading: an error of syntax or of input-output.
+pub(crate) fn error_kind(error: &serde_json::Error) -> LoadErrorKind {
+    if error.is_io() {
+        LoadErrorKind::Io {
+            kind: error.io_error_kind().unwrap_or(std::io::ErrorKind::Other),
+            message: error.to_string(),
+        }
+    } else {
+        LoadErrorKind::Syntax {
+            line: error.line(),
+            column: error.column(),
+        }
+    }
 }
 
 fn non_conforming(model: &Model, class: ClassId, expected: ClassId) -> LoadErrorKind {
@@ -116,7 +120,7 @@ fn skip_map<'de, A: MapAccess<'de>>(mut map: A) -> Result<(), A::Error> {
 }
 
 /// Reads the rest of an array without keeping anything.
-fn skip_seq<'de, A: SeqAccess<'de>>(mut seq: A) -> Result<(), A::Error> {
+pub(crate) fn skip_seq<'de, A: SeqAccess<'de>>(mut seq: A) -> Result<(), A::Error> {
     while seq.next_element::<IgnoredAny>()?.is_some() {}
     Ok(())
 }

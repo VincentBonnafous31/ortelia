@@ -21,7 +21,7 @@ use super::{AppContext, OpenError, SourceError, SourceStatus};
 /// captures the log. The tests of the opening run one at a time.
 static OPEN_TESTS: Mutex<()> = Mutex::new(());
 
-fn lock() -> MutexGuard<'static, ()> {
+pub(crate) fn lock() -> MutexGuard<'static, ()> {
     // A test that panicked while holding the lock "poisons" it; the lock is still usable.
     OPEN_TESTS
         .lock()
@@ -63,7 +63,7 @@ fn app_json(model: &str, root: &str, sources: &[(&str, &str, &str)]) -> String {
         _ => "/annuaire/personnes",
     };
     format!(
-        r#"{{ "formatVersion": "0.43", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}}, "actions": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.44", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}}, "actions": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "model": {{ "file": "{model}", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -634,7 +634,7 @@ fn link_between_source_and_branch() {
 
 /// In-memory log output shared between the subscriber and the test.
 #[derive(Clone, Default)]
-struct SharedBuffer(std::sync::Arc<Mutex<Vec<u8>>>);
+pub(crate) struct SharedBuffer(pub(crate) std::sync::Arc<Mutex<Vec<u8>>>);
 
 impl std::io::Write for SharedBuffer {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {

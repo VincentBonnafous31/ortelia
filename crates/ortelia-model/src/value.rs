@@ -91,6 +91,29 @@ pub fn parse_canonical<'a>(model: &Model, attr_type: AttrType, text: &'a str) ->
     }
 }
 
+/// The base type whose data-file form `text` is: `Date` or `DateTime`, else `String`.
+///
+/// Stricter than [`parse_canonical`], which would lose something of the text: a date must be
+/// written as Ortelia writes it (a date with a time is not a `Date`), and an instant must fit in
+/// a store.
+pub fn base_type_of_text(text: &str) -> AttrType {
+    // A cheap test first: most texts do not begin like a year.
+    if !text.starts_with(|c: char| c.is_ascii_digit() || c == '-' || c == '+') {
+        return AttrType::String;
+    }
+    // By length first, not to read an instant twice: `2026-03-12`, or a sign and six digits for
+    // the year.
+    if matches!(text.len(), 10 | 13)
+        && (text.parse::<Date>()).is_ok_and(|date| date.to_string() == text)
+    {
+        return AttrType::Date;
+    }
+    match text.parse::<Timestamp>() {
+        Ok(instant) if is_whole_microsecond(instant) => AttrType::DateTime,
+        _ => AttrType::String,
+    }
+}
+
 /// The value of type `attr_type` written `text` in the form of the data files, if a stored
 /// value can equal it: a float that is not finite, or a date-time finer than the microsecond,
 /// cannot be held by a data file, and is refused.
@@ -174,6 +197,24 @@ pub fn decode_datetime(code: i64) -> Timestamp {
 mod tests {
     use super::*;
     use crate::test_support::{Names, directory_model};
+
+    #[test]
+    fn base_types_of_texts() {
+        for (text, expected) in [
+            ("2026-03-12", AttrType::Date),
+            ("2026-03-12T10:00:00Z", AttrType::DateTime),
+            ("2026-03-12T10:00:00+01:00", AttrType::DateTime),
+            ("2026-03-12T10:00:00", AttrType::String),
+            ("2026-03-12T10:00:00.123456789Z", AttrType::String),
+            ("-000044-03-15", AttrType::Date),
+            ("2026-02-30", AttrType::String),
+            ("20260312", AttrType::String),
+            ("12", AttrType::String),
+            ("", AttrType::String),
+        ] {
+            assert_eq!(base_type_of_text(text), expected, "{text}");
+        }
+    }
 
     fn date(text: &str) -> Date {
         text.parse().expect("date")

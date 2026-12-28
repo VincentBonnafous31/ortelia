@@ -30,7 +30,7 @@ use crate::tree::TreeRef;
 use crate::validation::ValidationState;
 use crate::{
     UiTexts, actions, broker, chooser, creator, design, form, image_chooser, label_sync, menu,
-    preview, problems, sources,
+    model_import, preview, problems, sources,
 };
 use opening::{check_constraint_messages, check_source_labels};
 
@@ -136,7 +136,7 @@ pub struct AppState {
     /// The lines of the dialogs of the sources (`SaveSourceFirst`, `SourceOpenFailed`), in
     /// the language of the texts.
     pub(crate) dialog_lines: Vec<String>,
-    /// The file that Ouvrir or Recharger could not read, for its dialog.
+    /// The file that could not be read, for its dialog.
     pub(crate) open_failure: Option<sources::OpenFailure>,
     /// The file request that waits for its answer, and what waits with it.
     pub(crate) waiting: Option<(FileRequest, sources::Pending)>,
@@ -258,6 +258,8 @@ pub(crate) struct OpenedApp {
     creator: Option<creator::CreatorState>,
     /// The dialog of the synchronization of the labels, if it is open: alone too.
     pub(crate) label_sync: Option<label_sync::LabelSyncState>,
+    /// The dialog that creates a model from a file, if it is open: alone too.
+    pub(crate) model_import: Option<model_import::ModelImportState>,
     /// Whether the action `ToggleDesign` applies: the root model has a file to edit, or this is
     /// the application of design, where it leaves the design mode.
     pub(crate) can_toggle_design: bool,
@@ -334,6 +336,7 @@ impl OpenedApp {
             creators,
             creator: None,
             label_sync: None,
+            model_import: None,
             can_toggle_design,
         }
     }

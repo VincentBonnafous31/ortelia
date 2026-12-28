@@ -45,7 +45,7 @@ fn target(store: &Store, obj: ObjectId, reference: RefId) -> Option<ObjectId> {
 
 /// The object `labels` of the configuration edited, and the features of the classes of labels.
 #[derive(Debug, Clone, Copy)]
-struct LabelTree {
+pub(crate) struct LabelTree {
     labels: ObjectId,
     languages: RefId,
     items: RefId,
@@ -137,7 +137,7 @@ impl LabelTree {
 impl LabelTree {
     /// The labels of the configuration, if one can be created: `None` without configuration or
     /// language, or in a source in read-only mode.
-    fn creatable(context: &AppContext) -> Option<LabelTree> {
+    pub(crate) fn creatable(context: &AppContext) -> Option<LabelTree> {
         let store = context.document().store();
         let tree = LabelTree::of(store)?;
         tree.languages(store).next()?;
@@ -163,6 +163,28 @@ impl LabelTree {
             self.add_text(edit, label, language, name)?;
         }
         Ok(())
+    }
+
+    /// Creates the label of each element that `top` contains, with its name for text, unless a
+    /// label waits for it: its reference is resolved with the transaction.
+    pub(crate) fn create_under(self, edit: &mut Edit<'_>, top: ObjectId) -> Result<(), StoreError> {
+        let store = edit.store();
+        let waiting: HashSet<&str> = (self.element_labels(store))
+            .filter(|&label| store.link(label, self.class).is_none())
+            .filter_map(|label| match store.link(label, self.element) {
+                Some(LinkRef::Unresolved(name)) => Some(name),
+                _ => None,
+            })
+            .collect();
+        let is_awaited = |obj| {
+            let full_name = store.full_name(obj).unwrap_or_default();
+            waiting.iter().any(|name| fits(&full_name, name))
+        };
+        let elements: Vec<(ObjectId, String)> = (store.descendants(top).into_iter())
+            .filter(|&obj| self.can_name(store, obj) && !is_awaited(obj))
+            .filter_map(|obj| Some((obj, store.identifier_of(obj)?.to_owned())))
+            .collect();
+        (elements.iter()).try_for_each(|(obj, name)| self.create_label(edit, *obj, name))
     }
 }
 

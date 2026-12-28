@@ -25,7 +25,7 @@ use crate::actions::Action;
 use crate::labels::LabelLookup;
 use crate::state::OpenedApp;
 use crate::texts::Message;
-use crate::{AppState, Intent, UiTexts, label_sync, language, sources};
+use crate::{AppState, Intent, UiTexts, label_sync, language, model_import, sources};
 
 // The keys of the labels of the menus of the default menu bar, texts of Ortelia. `app.json`
 // cannot hold them: its keys never start with `#`.
@@ -339,6 +339,7 @@ fn intent_of(action: &CheckedAction, view: Option<&str>) -> Intent {
         CheckedActionKind::Quit => Intent::RequestClose,
         CheckedActionKind::ToggleDesign => Intent::ToggleDesign,
         CheckedActionKind::SyncLabels => Intent::SyncLabels,
+        CheckedActionKind::ImportModel => Intent::ImportModel,
         // An action on a source it names acts on no widget.
         CheckedActionKind::Source {
             source: Some(_), ..
@@ -376,6 +377,7 @@ pub(crate) fn window_action_applies(kind: CheckedActionKind, app: &OpenedApp) ->
         CheckedActionKind::Quit => true,
         CheckedActionKind::ToggleDesign => app.can_toggle_design,
         CheckedActionKind::SyncLabels => label_sync::applies(app),
+        CheckedActionKind::ImportModel => model_import::applies(app),
         CheckedActionKind::Source {
             op,
             source: Some(source),

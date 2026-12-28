@@ -11,6 +11,7 @@ use crate::form::{FormIntent, Owner};
 use crate::image_chooser::ImageChooserIntent;
 use crate::label_sync::LabelSyncIntent;
 use crate::layout_editor::ArrangeIntent;
+use crate::model_import::ModelImportIntent;
 use crate::table::TableIntent;
 use crate::tree::TreeIntent;
 use crate::view_config::ViewConfigIntent;
@@ -118,6 +119,10 @@ pub enum Intent {
     WriteMenuBar,
     /// An intent of this dialog.
     LabelSync(LabelSyncIntent),
+    /// The action `ImportModel`: asks for the data file that a new model will describe.
+    ImportModel,
+    /// An intent of the dialog that then opens.
+    ModelImport(ModelImportIntent),
     /// The action `ToggleDesign`: enters the design mode, or leaves it.
     ToggleDesign,
     /// The close button of the window of design: leaves the design mode, after the dialog of

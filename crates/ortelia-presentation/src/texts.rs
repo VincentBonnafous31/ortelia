@@ -11,6 +11,7 @@
 //!
 //! The log never goes through the catalogs: it stays in English.
 
+mod model_import;
 mod view;
 
 use std::borrow::Cow;
@@ -20,6 +21,7 @@ use ortelia_model::message::{MessageArg, UserMessage};
 use unic_langid::LanguageIdentifier;
 
 use crate::language::is_french;
+pub use model_import::ImportText;
 pub use view::ViewText;
 
 /// One file of a catalog: its path, for the messages of the tests and of the panics, and its
@@ -344,6 +346,8 @@ pub enum Message<'a> {
     SyncUnused {
         count: usize,
     },
+    /// The action `ImportModel`; for its dialog, see [`ImportText`].
+    ImportModelAction,
     /// The names, for the accessibility, of the buttons of the calendar.
     Calendar,
     PreviousMonth,
@@ -439,6 +443,8 @@ pub enum Message<'a> {
     KeyInsert,
     /// The configuration of a view in its place.
     View(ViewText<'a>),
+    /// A text of the dialog that creates a model from a file.
+    Import(ImportText<'a>),
 }
 
 impl Message<'_> {
@@ -574,6 +580,7 @@ impl Message<'_> {
             Message::SyncMissing { .. } => "sync-labels-missing",
             Message::SyncStray { .. } => "sync-labels-stray",
             Message::SyncUnused { .. } => "sync-labels-unused",
+            Message::ImportModelAction => "action-import-model",
             Message::Calendar => "calendar-open",
             Message::PreviousMonth => "calendar-previous-month",
             Message::NextMonth => "calendar-next-month",
@@ -616,6 +623,7 @@ impl Message<'_> {
             Message::KeyDelete => "key-delete",
             Message::KeyInsert => "key-insert",
             Message::View(text) => text.id(),
+            Message::Import(text) => text.id(),
         }
     }
 
@@ -624,6 +632,7 @@ impl Message<'_> {
         let mut args = FluentArgs::new();
         match *self {
             Message::View(ref text) => text.add_args(&mut args),
+            Message::Import(ref text) => text.add_args(&mut args),
             Message::MoreLines { count }
             | Message::WarningCount { count }
             | Message::PreviewModelErrors { count }
@@ -813,6 +822,7 @@ impl Message<'_> {
             | Message::SyncLabels
             | Message::SyncApply
             | Message::SyncUpToDate
+            | Message::ImportModelAction
             | Message::Calendar
             | Message::PreviousMonth
             | Message::NextMonth

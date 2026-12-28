@@ -48,6 +48,9 @@ pub enum ActionDef {
     /// Asks, in the window of design, to bring the labels in line with the model edited: the
     /// labels missing, and those in excess. Never applies elsewhere.
     SyncLabels(WindowActionDef),
+    /// Asks, in the window of design, for a data file, to create the model that describes it.
+    /// Never applies elsewhere.
+    ImportModel(WindowActionDef),
 }
 
 impl ActionDef {
@@ -58,7 +61,8 @@ impl ActionDef {
             ActionDef::SaveAll(action)
             | ActionDef::Quit(action)
             | ActionDef::ToggleDesign(action)
-            | ActionDef::SyncLabels(action) => &action.id,
+            | ActionDef::SyncLabels(action)
+            | ActionDef::ImportModel(action) => &action.id,
             ActionDef::NewSource(action)
             | ActionDef::OpenSource(action)
             | ActionDef::ReloadSource(action)
@@ -77,6 +81,7 @@ impl ActionDef {
             | ActionDef::Quit(_)
             | ActionDef::ToggleDesign(_)
             | ActionDef::SyncLabels(_)
+            | ActionDef::ImportModel(_)
             // Their source, declared, needs a root.
             | ActionDef::NewSource(_)
             | ActionDef::OpenSource(_)
@@ -95,7 +100,8 @@ impl ActionDef {
             ActionDef::SaveAll(action)
             | ActionDef::Quit(action)
             | ActionDef::ToggleDesign(action)
-            | ActionDef::SyncLabels(action) => action.label.as_deref(),
+            | ActionDef::SyncLabels(action)
+            | ActionDef::ImportModel(action) => action.label.as_deref(),
             ActionDef::NewSource(action)
             | ActionDef::OpenSource(action)
             | ActionDef::ReloadSource(action)
@@ -111,7 +117,8 @@ impl ActionDef {
             ActionDef::SaveAll(action)
             | ActionDef::Quit(action)
             | ActionDef::ToggleDesign(action)
-            | ActionDef::SyncLabels(action) => action.shortcut.as_deref(),
+            | ActionDef::SyncLabels(action)
+            | ActionDef::ImportModel(action) => action.shortcut.as_deref(),
             ActionDef::NewSource(action)
             | ActionDef::OpenSource(action)
             | ActionDef::ReloadSource(action)

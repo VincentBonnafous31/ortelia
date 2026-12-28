@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.43",
+  "formatVersion": "0.44",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -752,6 +752,12 @@
       { "_type_": "ElementLabel", "element": "SyncLabels.label", "texts": [
           { "lang": "fr", "text": "Libellé" },
           { "lang": "en", "text": "Label" } ] },
+      { "_type_": "ElementLabel", "element": "ImportModel", "texts": [
+          { "lang": "fr", "text": "Créer un modèle depuis un fichier" },
+          { "lang": "en", "text": "Create a model from a file" } ] },
+      { "_type_": "ElementLabel", "element": "ImportModel.label", "texts": [
+          { "lang": "fr", "text": "Libellé" },
+          { "lang": "en", "text": "Label" } ] },
       { "_type_": "ElementLabel", "element": "Presentations", "texts": [
           { "lang": "fr", "text": "Présentations" },
           { "lang": "en", "text": "Presentations" } ] },
@@ -1421,6 +1427,9 @@
       { "_type_": "TextLabel", "key": "action-synchroniser", "texts": [
           { "lang": "fr", "text": "Synchroniser…" },
           { "lang": "en", "text": "Synchronize…" } ] },
+      { "_type_": "TextLabel", "key": "action-importer-modele", "texts": [
+          { "lang": "fr", "text": "Créer le modèle depuis un fichier JSON…" },
+          { "lang": "en", "text": "Create the model from a JSON file…" } ] },
       { "_type_": "TextLabel", "key": "action-nouvelles-presentations", "texts": [
           { "lang": "fr", "text": "Présentations de l'application" },
           { "lang": "en", "text": "Presentations of the application" } ] },
@@ -1522,6 +1531,7 @@
       { "id": "action-quitter", "file": "icons/action-quitter.svg" },
       { "id": "action-mode-design", "file": "icons/action-mode-design.svg" },
       { "id": "action-synchroniser", "file": "icons/action-synchroniser.svg" },
+      { "id": "action-importer-modele", "file": "icons/action-importer-modele.svg" },
       { "id": "presentation", "file": "icons/presentation.svg" },
       { "id": "jeu", "file": "icons/jeu.svg" },
       { "id": "selecteur", "file": "icons/selecteur.svg" },
@@ -1699,7 +1709,8 @@
       { "_type_": "SaveAll", "id": "enregistrer", "shortcut": "Ctrl+S" },
       { "_type_": "Quit", "id": "quitter" },
       { "_type_": "ToggleDesign", "id": "mode-design", "shortcut": "Ctrl+Shift+D" },
-      { "_type_": "SyncLabels", "id": "synchroniser", "label": "action-synchroniser" }
+      { "_type_": "SyncLabels", "id": "synchroniser", "label": "action-synchroniser" },
+      { "_type_": "ImportModel", "id": "importer-modele", "label": "action-importer-modele" }
     ]
   },
 
@@ -2176,6 +2187,11 @@
     {
       "class": "SyncLabels",
       "icon": { "default": "action-synchroniser" },
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+    },
+    {
+      "class": "ImportModel",
+      "icon": { "default": "action-importer-modele" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
@@ -2805,6 +2821,8 @@
         "_type_": "Menu",
         "label": "menu-fichier",
         "entries": [
+          { "_type_": "Item", "action": "importer-modele" },
+          { "_type_": "MenuSeparator" },
           { "_type_": "Item", "action": "recharger-modele" },
           { "_type_": "Item", "action": "recharger-configuration" },
           { "_type_": "MenuSeparator" },

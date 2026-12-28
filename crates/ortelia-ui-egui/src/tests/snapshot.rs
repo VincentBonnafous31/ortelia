@@ -1054,6 +1054,19 @@ fn design_sync_labels() {
     harness.snapshot("design_sync_labels");
 }
 
+/// Scenario "Boîte de création d'un modèle conforme" (`ui-snapshots`).
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe"
+)]
+fn design_import_model() {
+    let _lock = lock_app_tests();
+    let builder = snapshot_harness().with_size([1120.0, 640.0]);
+    let (_dir, mut harness) = crate::tests::design::model_import_open(builder);
+    harness.snapshot("design_import_model");
+}
+
 /// Scenario "Boîte d'images conforme" (`ui-snapshots`): the icons of the directory, one that
 /// nothing declares, and a file that is not an image; that of `Personne` selected.
 #[test]

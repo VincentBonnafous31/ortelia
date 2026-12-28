@@ -106,6 +106,8 @@ impl AppState {
             Intent::SyncLabels => self.open_label_sync(),
             Intent::WriteMenuBar => self.write_menu_bar(),
             Intent::LabelSync(intent) => self.apply_label_sync(intent),
+            Intent::ImportModel => self.import_model(),
+            Intent::ModelImport(intent) => self.apply_model_import(intent),
             Intent::Form { view, intent } => {
                 let Some(OpenedApp {
                     context,

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- The creation of a model from a file: a model that an arrow enters. Drawn for Ortelia. -->
+  <path d="M1.5 8.5 8 5.5l6.5 3v4L8 15.5l-6.5-3z" fill="#b59ce0" stroke="#4b2d82" stroke-linejoin="round"/>
+  <path d="M1.5 8.5 8 11.5l6.5-3M8 11.5v4" fill="none" stroke="#4b2d82" stroke-linejoin="round"/>
+  <path d="M8 .5v6M5.5 4 8 6.8 10.5 4" fill="none" stroke="#2f7d4f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1407,4 +1407,4 @@ mod rebuild;
 mod start;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

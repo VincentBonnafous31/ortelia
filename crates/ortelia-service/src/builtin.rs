@@ -79,6 +79,7 @@ const DESIGN_FILES: &[(&str, &[u8])] = &[
     file!("icons/action-quitter.svg"),
     file!("icons/action-mode-design.svg"),
     file!("icons/action-synchroniser.svg"),
+    file!("icons/action-importer-modele.svg"),
     file!("icons/presentation.svg"),
     file!("icons/jeu.svg"),
     file!("icons/selecteur.svg"),

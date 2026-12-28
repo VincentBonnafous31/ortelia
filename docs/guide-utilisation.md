@@ -61,6 +61,15 @@ Un clic droit sur un nœud propose ce qu'il peut contenir. Dans une classe :
 - Une **contrainte** est une condition que chaque objet doit remplir, avec sa sévérité et son message. Le bouton `…` d'un chemin le choisit dans un arbre.
 - Un **import** rend visibles les classes d'un autre fichier de modèle.
 
+**Partir d'un fichier de données.** Le menu Fichier propose **Créer le modèle depuis un fichier JSON…**. Une boîte montre les classes et les énumérés trouvés, et demande le nom du package et celui de la classe racine. Si l'application n'a encore ni classe racine ni source, le fichier devient sa source : ses données se chargent aussitôt.
+
+Le modèle obtenu est un point de départ, à relire :
+
+- aucune propriété n'est obligatoire, et aucun attribut n'est un identifiant ;
+- un attribut est un énuméré quand toutes ses valeurs sont en majuscules ; un littéral absent du fichier manque ;
+- une clé `_type_` donne une sous-classe ;
+- une liste de valeurs simples, ou une clé qui n'est pas un nom (`wind-speed`), n'est pas reprise : la boîte la cite, et le fichier ne devient pas une source, car le modèle ne saurait pas le relire.
+
 Renommer un élément met à jour ce qui le cite. Changer le modèle garde les données qui lui conviennent encore ; la barre d'état compte les valeurs perdues.
 
 ### Disposer la fenêtre

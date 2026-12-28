@@ -355,7 +355,7 @@ fn network_errors(keys: Value) -> Vec<ConfigError> {
     for (key, value) in keys.as_object().expect("object") {
         action[key] = value.clone();
     }
-    let app = json!({ "formatVersion": "0.43", "id": "r", "name": "R", "presentations": {}, "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.44", "id": "r", "name": "R", "presentations": {}, "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": { "items": [action] },
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -388,7 +388,7 @@ fn abstract_class_created() {
                              "owner": "Station", "reference": "equipements",
                              "class": "Thermometre" });
     action["shortcut"] = json!("Insert");
-    let app = json!({ "formatVersion": "0.43", "id": "r", "name": "R", "presentations": {}, "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.44", "id": "r", "name": "R", "presentations": {}, "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": { "items": [action] },
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -813,6 +813,23 @@ fn toggle_design_with_a_source() {
     assert!(message.contains("source"), "{message}");
 }
 
+/// Scenarios "Action déclarée" and "Clé en trop" of the creation of a model (`app-config`).
+#[test]
+fn import_model() {
+    let mut app = directory();
+    let actions = app["actions"]["items"].as_array_mut().expect("actions");
+    actions.push(json!({ "_type_": "ImportModel", "id": "importer-modele" }));
+    let checked = check(&app).expect("check");
+    let import = checked.actions.iter().find(|a| a.id == "importer-modele");
+    let import = import.expect("the action");
+    assert_eq!(import.kind, CheckedActionKind::ImportModel);
+    assert!(!import.kind.needs_widget());
+
+    action(&mut app, "importer-modele")["class"] = json!("Personne");
+    let message = parse_error(&app);
+    assert!(message.contains("class"), "{message}");
+}
+
 /// The directory with the action `SyncLabels` `synchroniser`, and the form of `Annuaire` that
 /// shows its persons in a table, whose toolbar has `entries`.
 fn with_content_toolbar(entries: Value) -> Value {
@@ -1148,7 +1165,7 @@ fn actions_of_the_window_of_the_editor() {
         shortcut: None,
         source: Some(source.into()),
     };
-    let last: Vec<&ActionDef> = app.actions.items.iter().rev().take(6).rev().collect();
+    let last: Vec<&ActionDef> = app.actions.items.iter().rev().take(7).rev().collect();
     assert_eq!(
         last,
         [
@@ -1182,10 +1199,15 @@ fn actions_of_the_window_of_the_editor() {
                 label: Some("action-synchroniser".into()),
                 shortcut: None,
             }),
+            &ActionDef::ImportModel(WindowActionDef {
+                id: "importer-modele".into(),
+                label: Some("action-importer-modele".into()),
+                shortcut: None,
+            }),
         ]
     );
     // The `Create` and `Delete` come before them.
-    let before = &app.actions.items[..app.actions.items.len() - 6];
+    let before = &app.actions.items[..app.actions.items.len() - 7];
     assert!(
         before
             .iter()

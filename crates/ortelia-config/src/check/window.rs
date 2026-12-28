@@ -508,7 +508,8 @@ fn table_accepts(
         | CheckedActionKind::SaveAll
         | CheckedActionKind::Quit
         | CheckedActionKind::ToggleDesign
-        | CheckedActionKind::SyncLabels => true,
+        | CheckedActionKind::SyncLabels
+        | CheckedActionKind::ImportModel => true,
         CheckedActionKind::Delete { class: Some(class) } => {
             model.is_subclass_of(class, shown) || model.is_subclass_of(shown, class)
         }

@@ -59,6 +59,14 @@ Refaire l'annuaire depuis un dossier vide, sans écrire une ligne de JSON.
 
 La documentation est réécrite par thème, sans l'histoire de chaque décision. Le code est rangé sans changer de comportement : les fichiers de plus de 2 000 lignes sont découpés par responsabilité, les tests de toute l'application ont leur dossier, et la crate vide prévue pour un langage d'expressions est retirée (`decoupage-code`). Les tests lisent leurs propres applications, dans `test-data/`, et `examples/` peut évoluer librement.
 
+## Application 4 — Le réseau de stations météo (depuis le 28 décembre)
+
+Construire une application plus riche dans le mode design, et coder ce qui manque quand une vue le demande.
+
+| Étape | Apport | Changements |
+|---|---|---|
+| 1. Créer un modèle | un modèle déduit d'un fichier JSON, qui devient la source de l'application | `import-json` |
+
 ## Les essais techniques
 
 Chaque choix de bibliothèque ou de structure risqué a été précédé d'un essai court, dont le programme a été retiré ensuite.
