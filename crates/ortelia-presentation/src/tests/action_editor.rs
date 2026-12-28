@@ -29,7 +29,7 @@ const ADD: &str = "ajouter-personne";
 const DELETE: &str = "supprimer-personne";
 
 /// The kinds of action, in the order of the button that adds.
-const KINDS: [&str; 11] = [
+const KINDS: [&str; 12] = [
     "Create",
     "Delete",
     "NewSource",
@@ -41,6 +41,7 @@ const KINDS: [&str; 11] = [
     "Quit",
     "ToggleDesign",
     "SyncLabels",
+    "ImportModel",
 ];
 
 /// The directory in design mode, its `app.json` changed by `edit` before, the node of the actions

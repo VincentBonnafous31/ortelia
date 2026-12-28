@@ -143,6 +143,7 @@ fn check_action_kind(
         ActionDef::Quit(_) => Some(CheckedActionKind::Quit),
         ActionDef::ToggleDesign(_) => Some(CheckedActionKind::ToggleDesign),
         ActionDef::SyncLabels(_) => Some(CheckedActionKind::SyncLabels),
+        ActionDef::ImportModel(_) => Some(CheckedActionKind::ImportModel),
         ActionDef::Delete(delete) => match &delete.class {
             None => Some(CheckedActionKind::Delete { class: None }),
             Some(name) => class_id(name, "class", errors)

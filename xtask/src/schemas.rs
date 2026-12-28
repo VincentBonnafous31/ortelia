@@ -265,6 +265,7 @@ mod tests {
             quit,
             toggle_design,
             sync_labels,
+            import_model,
         ] = &variants[..]
         else {
             panic!("the variants of ActionDef")
@@ -335,6 +336,7 @@ mod tests {
             (quit, "Quit"),
             (toggle_design, "ToggleDesign"),
             (sync_labels, "SyncLabels"),
+            (import_model, "ImportModel"),
         ] {
             assert_eq!(action["properties"]["_type_"]["const"], name);
             assert_eq!(keys(action), ["_type_", "id", "label", "shortcut"]);

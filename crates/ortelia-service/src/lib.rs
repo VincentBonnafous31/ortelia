@@ -9,6 +9,7 @@ pub mod icons;
 pub mod images;
 pub mod json;
 pub mod library;
+pub mod model_import;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_apps;
 
@@ -66,6 +67,12 @@ pub fn message_samples() -> Vec<ortelia_model::message::UserMessage> {
         }
         .user_message(),
     );
+    for error in [
+        model_import::ImportError::NoObject,
+        model_import::ImportError::TooManyKeys,
+    ] {
+        samples.extend(error.user_messages(&source_file));
+    }
     samples
 }
 

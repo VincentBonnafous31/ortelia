@@ -27,7 +27,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "c
 
 /// An application whose form view reads the presentations `presentations`.
 fn app(presentations: Value) -> Value {
-    json!({ "formatVersion": "0.43", "id": "a", "name": "A", "icons": {}, "actions": {},
+    json!({ "formatVersion": "0.44", "id": "a", "name": "A", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "TextLabel", "key": "manquants",
               "texts": [ { "lang": "fr", "text": "Manquants" } ] } ] },

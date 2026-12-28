@@ -55,11 +55,11 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.43`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.44`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.42"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.42` et `0.43`
+- **WHEN** `app.json` déclare `"formatVersion": "0.43"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.43` et `0.44`
 
 ### Requirement: Racine vérifiée contre le modèle
 La classe désignée par `model.root`, si elle est déclarée, MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
@@ -563,7 +563,7 @@ Le nombre de niveaux dépliés à l'ouverture (`expandLevels`) du widget `Tree` 
 - **THEN** la lecture réussit, et l'arbre a un niveau déplié à l'ouverture
 
 ### Requirement: Actions déclarées
-`app.json` SHALL avoir une clé obligatoire `actions`, un objet dont la liste facultative `items` déclare les actions, chacune polymorphe par `_type_` (`Create`, `Delete`, `NewSource`, `OpenSource`, `ReloadSource`, `SaveSource`, `SaveSourceAs`, `SaveAll`, `Quit`, `ToggleDesign` ou `SyncLabels`), avec un identifiant (`id`), une clé de libellé (`label`) et un raccourci facultatif (`shortcut`). Deux actions MUST NOT avoir le même identifiant : sinon, la vérification échoue avec une erreur qui cite l'identifiant.
+`app.json` SHALL avoir une clé obligatoire `actions`, un objet dont la liste facultative `items` déclare les actions, chacune polymorphe par `_type_` (`Create`, `Delete`, `NewSource`, `OpenSource`, `ReloadSource`, `SaveSource`, `SaveSourceAs`, `SaveAll`, `Quit`, `ToggleDesign`, `SyncLabels` ou `ImportModel`), avec un identifiant (`id`), une clé de libellé (`label`) et un raccourci facultatif (`shortcut`). Deux actions MUST NOT avoir le même identifiant : sinon, la vérification échoue avec une erreur qui cite l'identifiant.
 
 #### Scenario: Actions de l'annuaire
 - **WHEN** le système lit `test-data/annuaire/app.json`
@@ -1793,3 +1793,14 @@ La clé facultative `columns` d'un widget `ContentTable` SHALL être une liste d
 #### Scenario: Liste montrée autrement
 - **WHEN** ce champ cite `textes`, qu'aucun formulaire de ces classes ne montre par `ContentColumns`
 - **THEN** la vérification échoue avec une erreur qui cite `textes`
+
+### Requirement: Action de création d'un modèle depuis un fichier
+Une action `ImportModel` SHALL avoir pour seules clés facultatives `label` et `shortcut`, comme `SyncLabels` ; toute autre clé MUST être refusée par la lecture, avec une erreur qui la cite. Elle est une action de la fenêtre : elle ne dépend d'aucune sélection.
+
+#### Scenario: Action déclarée
+- **WHEN** `app.json` déclare `{ "_type_": "ImportModel", "id": "importer-modele" }`
+- **THEN** la vérification réussit, et l'action `importer-modele` est de genre `ImportModel`
+
+#### Scenario: Clé en trop
+- **WHEN** cette action déclare `"class": "Personne"`
+- **THEN** la lecture échoue avec une erreur qui cite `class`

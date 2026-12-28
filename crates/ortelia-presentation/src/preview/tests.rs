@@ -29,7 +29,7 @@ fn plain() -> (TempDir, AppState) {
     };
     let channel = r#""send": "personne", "receive": ["personne"]"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.43", "id": "plain", "name": "Plain", "presentations": {{}}, "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.44", "id": "plain", "name": "Plain", "presentations": {{}}, "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
             "model": {{ "file": "{MODEL}", "root": "Racine" }},
             "sources": [ {{ "_type_": "File", "id": "personnes", "format": "json",
                 "file": "{PERSONS}", "target": "/annuaire/personnes" }} ],
@@ -935,6 +935,7 @@ fn configuration_in_error() {
 mod arrange;
 mod configuration;
 mod milestone;
+mod model_import;
 mod start;
 mod tab_stacks;
 mod view_actions;

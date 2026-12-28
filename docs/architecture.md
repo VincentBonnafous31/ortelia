@@ -374,6 +374,10 @@ En mode design, la fenêtre principale se modifie là où on la voit. Chaque ges
 - Les libellés naissent avec le premier nom d'un élément, suivent ses renommages tant qu'ils sont encore ce nom, et disparaissent avec lui (`label_sync`). Le nom cité dans un gabarit suit aussi.
 - Une action supprimée emporte ses entrées de menu (`menu_entries`).
 
+### Modèle créé depuis un fichier
+
+L'action `ImportModel` part d'un fichier de données. Le service (`ortelia-service::model_import`) le lit en flux, note par classe ce que contient chaque clé, puis conclut : classes, héritage, types, énumérés. Son résultat, un `ImportedModel`, ne dépend pas du format du fichier : un autre format n'écrit que sa lecture. Le modèle déduit relit toujours son fichier ; ce qu'il ne peut pas exprimer est écarté et cité. La présentation (`model_import`) montre ce résultat dans une boîte, puis ajoute le package, les libellés et, pour une application sans données, la classe racine et la source, en une transaction.
+
 ### Application nouvelle ou en panne
 
 Un dossier sans `app.json` et une application dont la configuration est en erreur se traitent de la même façon : la fenêtre principale tient une application vide, la fenêtre de design les fichiers à créer ou à corriger, et l'aperçu fait apparaître l'application dès qu'elle est valide. Rien n'est écrit avant Enregistrer.

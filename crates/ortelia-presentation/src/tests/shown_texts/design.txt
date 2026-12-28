@@ -1,6 +1,6 @@
 == fr
 title Éditeur de modèles
-menu ["Fichier", "  Recharger le modèle", "  Recharger la configuration", "  ---", "  Enregistrer (Ctrl+S) [off]", "  ---", "  Quitter", "Affichage", "  Mode design (Ctrl+Maj+D) [x]", "  Langue", "    Français *", "    English"]
+menu ["Fichier", "  Créer le modèle depuis un fichier JSON…", "  ---", "  Recharger le modèle", "  Recharger la configuration", "  ---", "  Enregistrer (Ctrl+S) [off]", "  ---", "  Quitter", "Affichage", "  Mode design (Ctrl+Maj+D) [x]", "  Langue", "    Français *", "    English"]
 view arbre
   toolbar []
 view proprietes
@@ -159,7 +159,7 @@ view problemes
     menu ["Nouvelle source de fichier", "Nouvelle source de modèles importés", "Nouveau canal", "Nouveau jeu de présentations", "Nouveau sélecteur", "Nouveau sélecteur d'images", "Nouveau créateur"]
     banner Some("Application : Essai")
       label Version du format
-      Text("0.43") []
+      Text("0.44") []
       label Identifiant
       Text("essai") []
       label Nom
@@ -195,7 +195,7 @@ view problemes
     menu ["Supprimer"]
     banner Some("Actions")
       label Actions
-      content ["Créer", "Supprimer", "Nouvelle source", "Ouvrir une source", "Recharger une source", "Enregistrer une source", "Enregistrer une source sous", "Tout enregistrer", "Quitter", "Mode design", "Synchroniser les libellés"]
+      content ["Créer", "Supprimer", "Nouvelle source", "Ouvrir une source", "Recharger une source", "Enregistrer une source", "Enregistrer une source sous", "Tout enregistrer", "Quitter", "Mode design", "Synchroniser les libellés", "Créer un modèle depuis un fichier"]
         Identifiant: Text("enregistrer") []
         Libellé: 
         Raccourci: Text("Ctrl+S") []
@@ -267,7 +267,7 @@ view problemes
     banner Some("Modèles importés")
 == en
 title Model editor
-menu ["File", "  Reload the model", "  Reload the configuration", "  ---", "  Save (Ctrl+S) [off]", "  ---", "  Quit", "View", "  Design mode (Ctrl+Shift+D) [x]", "  Language", "    Français", "    English *"]
+menu ["File", "  Create the model from a JSON file…", "  ---", "  Reload the model", "  Reload the configuration", "  ---", "  Save (Ctrl+S) [off]", "  ---", "  Quit", "View", "  Design mode (Ctrl+Shift+D) [x]", "  Language", "    Français", "    English *"]
 view arbre
   toolbar []
 view proprietes
@@ -426,7 +426,7 @@ view problemes
     menu ["New file source", "New source of imported models", "New channel", "New presentation set", "New chooser", "New image chooser", "New creator"]
     banner Some("Application: Essai")
       label Format version
-      Text("0.43") []
+      Text("0.44") []
       label Identifier
       Text("essai") []
       label Name
@@ -462,7 +462,7 @@ view problemes
     menu ["Delete"]
     banner Some("Actions")
       label Actions
-      content ["Create", "Delete", "New source", "Open a source", "Reload a source", "Save a source", "Save a source as", "Save all", "Quit", "Design mode", "Synchronize labels"]
+      content ["Create", "Delete", "New source", "Open a source", "Reload a source", "Save a source", "Save a source as", "Save all", "Quit", "Design mode", "Synchronize labels", "Create a model from a file"]
         Identifier: Text("enregistrer") []
         Label: 
         Shortcut: Text("Ctrl+S") []

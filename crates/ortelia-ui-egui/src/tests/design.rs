@@ -1238,6 +1238,29 @@ pub(crate) fn label_sync_open(
     (dir, harness)
 }
 
+/// Opens the dialog « Créer le modèle » on the example of the network of stations, alone in the
+/// folder of a new application, in design mode.
+pub(crate) fn model_import_open(
+    builder: egui_kittest::HarnessBuilder<OrteliaApp>,
+) -> (tempfile::TempDir, Harness<'static, OrteliaApp>) {
+    let dir = tempfile::tempdir().expect("temporary folder");
+    let folder = dir.path().join("meteo");
+    std::fs::create_dir(&folder).expect("created");
+    let file = folder.join("reseau-exemple.json");
+    let source = crate::tests::test_data().join("reseau-meteo/reseau-exemple.json");
+    std::fs::copy(source, &file).expect("copied");
+    let mut state = AppState::new_application(&folder, &["fr".into()]);
+    state.dispatch(Intent::ToggleDesign);
+    state.dispatch(Intent::Design(Box::new(Intent::ImportModel)));
+    let design = state.design().expect("design mode");
+    let id = design.file_request().expect("a request").id;
+    let path = Some(file);
+    state.dispatch(Intent::FileChosen { id, path });
+    let mut harness = builder.build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    (dir, harness)
+}
+
 /// Scenarios « Image modifiée par un autre programme » (`icons`) and « Icône redessinée »
 /// (`configuration-preview`): when the focus comes back, both windows draw the new image, and
 /// the texture of the former one is forgotten.

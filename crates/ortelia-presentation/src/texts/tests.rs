@@ -168,6 +168,7 @@ impl Message<'static> {
             Message::SyncMissing { count: 2 },
             Message::SyncStray { count: 2 },
             Message::SyncUnused { count: 2 },
+            Message::ImportModelAction,
             Message::Calendar,
             Message::PreviousMonth,
             Message::NextMonth,
@@ -228,6 +229,7 @@ impl Message<'static> {
             Message::KeyInsert,
         ];
         samples.extend(ViewText::samples().into_iter().map(Message::View));
+        samples.extend(ImportText::samples().into_iter().map(Message::Import));
         samples
     }
 }

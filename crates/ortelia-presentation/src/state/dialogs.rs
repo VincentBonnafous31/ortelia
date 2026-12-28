@@ -90,14 +90,16 @@ impl AppState {
             || self.own_dialog_open()
     }
 
-    /// `true` while a dialog with its own state is open, that of a choice, of images, of a creation or of
-    /// the synchronization of the labels: the rest of the window receives nothing.
+    /// `true` while a dialog with its own state is open, that of a choice, of images, of a
+    /// creation, of the synchronization of the labels or of a model to create: the rest of the
+    /// window receives nothing.
     pub(super) fn own_dialog_open(&self) -> bool {
         (self.app.as_ref()).is_some_and(|app| {
             app.chooser.is_some()
                 || app.image_chooser.is_some()
                 || app.creator.is_some()
                 || app.label_sync.is_some()
+                || app.model_import.is_some()
         })
     }
 

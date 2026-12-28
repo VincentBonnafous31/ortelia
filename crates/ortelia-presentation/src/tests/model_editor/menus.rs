@@ -63,6 +63,8 @@ fn menu_bar_of_the_editor() {
         outline(&bar),
         [
             "Fichier",
+            "  Créer le modèle depuis un fichier JSON… [off]",
+            "  ---",
             "  Recharger le modèle",
             "  Recharger la configuration [off]",
             "  ---",
@@ -90,9 +92,11 @@ fn menu_bar_in_english() {
     let mut state = open_editor();
     state.dispatch(Intent::SetLanguage("en".to_owned()));
     assert_eq!(
-        outline(&state.menu_bar().expect("menu"))[..10],
+        outline(&state.menu_bar().expect("menu"))[..12],
         [
             "File",
+            "  Create the model from a JSON file… [off]",
+            "  ---",
             "  Reload the model",
             "  Reload the configuration [off]",
             "  ---",

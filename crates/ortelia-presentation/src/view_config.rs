@@ -17,6 +17,7 @@ use ortelia_model::document::Edit;
 use ortelia_model::metamodel::{AttrId, BuiltinModel, ClassId, RefId};
 use ortelia_model::store::{ObjectId, Position, Store, StoreError};
 use ortelia_model::value::{Value, parse_canonical};
+use ortelia_service::app::AppContext;
 use ortelia_service::fs::same_file;
 
 use crate::layout_editor::{Arrangement, EditedWindow};
@@ -360,10 +361,10 @@ struct Plan {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-struct NewSource {
-    id: String,
-    file: String,
-    target: String,
+pub(crate) struct NewSource {
+    pub(crate) id: String,
+    pub(crate) file: String,
+    pub(crate) target: String,
 }
 
 /// The file of the data of a view, as it is asked.
@@ -474,6 +475,22 @@ pub(crate) fn written_path(file: &Path, folder: &Path) -> String {
         }
         None => file.to_string_lossy().into_owned(),
     }
+}
+
+/// `true` if the application of `context` reads or writes the file `path`, which may not exist
+/// yet; `app_file` is the `app.json` whose session state is kept beside it.
+pub(crate) fn is_cited(context: &AppContext, app_file: &Path, path: &Path) -> bool {
+    let sources = (context.sources().iter())
+        .flat_map(|source| [source.location.clone(), source.default_file.clone()])
+        .flatten();
+    let cited: Vec<PathBuf> = [app_file.to_owned(), session::file_for(app_file)]
+        .into_iter()
+        .chain(context.model_file())
+        .chain(sources)
+        .collect();
+    // Resolving the paths is slow: only for a file that exists, which may have two names.
+    cited.iter().any(|cited| same_name(cited, path))
+        || (path.symlink_metadata().is_ok() && cited.iter().any(|cited| same_file(cited, path)))
 }
 
 /// What the settings of a view are computed from.
@@ -802,21 +819,9 @@ impl Scope<'_> {
         }
     }
 
-    /// `true` if the application reads or writes the file `path`, which may not exist yet.
     fn is_cited(&self, path: &Path) -> bool {
         let context = &self.app.context;
-        let app_file = context.app_file();
-        let sources = (context.sources().iter())
-            .flat_map(|source| [source.location.clone(), source.default_file.clone()])
-            .flatten();
-        let cited: Vec<PathBuf> = [app_file.to_owned(), session::file_for(app_file)]
-            .into_iter()
-            .chain(context.model_file())
-            .chain(sources)
-            .collect();
-        // Resolving the paths is slow: only for a file that exists, which may have two names.
-        cited.iter().any(|cited| same_name(cited, path))
-            || (path.symlink_metadata().is_ok() && cited.iter().any(|cited| same_file(cited, path)))
+        is_cited(context, context.app_file(), path)
     }
 
     /// With whom a view of the kind `kind` can share its selection.
@@ -1217,7 +1222,12 @@ impl Plan {
 }
 
 impl NewSource {
-    fn write(&self, edit: &mut Edit<'_>, application: ObjectId) -> Result<(), StoreError> {
+    /// Adds the source to the configuration `application`.
+    pub(crate) fn write(
+        &self,
+        edit: &mut Edit<'_>,
+        application: ObjectId,
+    ) -> Result<(), StoreError> {
         let store = edit.store();
         let sources = reference(store, application, "sources");
         let class = class_named(store, "File");

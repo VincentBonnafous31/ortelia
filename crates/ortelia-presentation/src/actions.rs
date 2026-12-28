@@ -121,6 +121,7 @@ pub(crate) fn default_text(kind: CheckedActionKind) -> Option<Message<'static>> 
         CheckedActionKind::Quit => Message::Quit,
         CheckedActionKind::ToggleDesign => Message::ToggleDesignAction,
         CheckedActionKind::SyncLabels => Message::SyncLabelsAction,
+        CheckedActionKind::ImportModel => Message::ImportModelAction,
         CheckedActionKind::Source { op, .. } => match op {
             SourceOp::New => Message::NewSourceAction,
             SourceOp::Open => Message::OpenSourceAction,
@@ -250,7 +251,8 @@ pub(crate) fn target(
         CheckedActionKind::SaveAll
         | CheckedActionKind::Quit
         | CheckedActionKind::ToggleDesign
-        | CheckedActionKind::SyncLabels => None,
+        | CheckedActionKind::SyncLabels
+        | CheckedActionKind::ImportModel => None,
         // The source named, or that of the selection.
         CheckedActionKind::Source { op, source } => {
             let source = source.or_else(|| sources::source_of(selected, context))?;
@@ -278,7 +280,8 @@ pub(crate) fn applies(
         CheckedActionKind::SaveAll
         | CheckedActionKind::Quit
         | CheckedActionKind::ToggleDesign
-        | CheckedActionKind::SyncLabels => false,
+        | CheckedActionKind::SyncLabels
+        | CheckedActionKind::ImportModel => false,
     }
 }
 

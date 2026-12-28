@@ -361,3 +361,54 @@ view-config-lost-class = class of the form
 view-config-lost-banner = hidden banner
 view-config-lost-actions = Applying will remove these actions, which no longer suit: { $actions }
 view-config-lost-objects = Applying will erase the objects already entered in these data, which are in no file
+
+# The dialog that creates a model from a data file: its names to choose, what was found in the
+# file, and whether the application will read it.
+action-import-model = Create the model from a JSON file…
+import-model-title = Create the model
+import-model-file = From the file { $file }
+import-model-package = Package
+import-model-root-class = Root class
+import-model-create = Create
+import-model-name-empty = Give a name
+import-model-name-invalid = A name only has letters without accent, digits and `_`, and does not begin with a digit
+import-model-package-taken = A package already has this name
+import-model-class-taken = A class, an enumeration or a base type already has this name
+import-model-classes =
+    { $count ->
+        [one] { $count } class
+       *[other] { $count } classes
+    }
+import-model-enums =
+    { $count ->
+        [one] { $count } enumeration
+       *[other] { $count } enumerations
+    }
+import-model-dropped = Content left out
+import-model-unsure = To check in the model
+import-model-class =
+    { $count ->
+        [one] { $name }: { $count } property
+       *[other] { $name }: { $count } properties
+    }
+import-model-subclass =
+    { $count ->
+        [one] { $name }, subclass of { $parent }: { $count } property
+       *[other] { $name }, subclass of { $parent }: { $count } properties
+    }
+import-model-enum = { $name }: { $literals }
+import-model-dropped-simple-values = { $key }: list of simple values
+import-model-dropped-mixed-kinds = { $key }: values of different kinds
+import-model-dropped-key-name = { $key }: this key cannot be a name in a model
+import-model-dropped-type-name = { $key }: `_type_` that cannot be the name of a class
+import-model-dropped-repeated = { $key }: key repeated in the same object
+import-model-dropped-inheritance-cycle = { $key }: its classes would inherit from each other
+import-model-unsure-list = { $key }: list always empty
+import-model-unsure-value = { $key }: value always absent
+import-model-link-declared = The configuration will receive the root class and a source for { $file }.
+import-model-link-no-model = The configuration declares no model: it will receive neither a root class nor a source.
+import-model-link-kept = The configuration already has a root class or a source: it does not change.
+import-model-link-incomplete = The model does not have the whole file: the configuration will receive neither a root class nor a source.
+import-model-failure = { $file }: { $detail }
+import-model-link-own-file = This file is part of the application: the configuration will receive neither a root class nor a source.
+import-model-link-same-class = The model already has a class { $name }, which `_type_` designates in the file: the configuration will receive neither a root class nor a source.

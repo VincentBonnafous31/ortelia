@@ -17,14 +17,16 @@ use ortelia_model::store::ObjectId;
 use ortelia_service::app::{AppContext, SaveError, SourceError, SourceStatus};
 use ortelia_service::builtin::{DESIGN_MODEL_SOURCE, is_builtin};
 use ortelia_service::images::import_image;
+use ortelia_service::model_import::ImportError;
 
 use crate::form::next_number;
 use crate::labels::LabelLookup;
 use crate::layout::ViewContent;
+use crate::model_import::file_name;
 use crate::preview::SaveStep;
 use crate::selection::Selected;
 use crate::state::{DialogKind, OpenedApp};
-use crate::texts::{Catalog, Message, TextLanguage};
+use crate::texts::{Catalog, ImportText, Message, TextLanguage};
 use crate::{AppState, Intent, configuration};
 
 /// Whether the dialog of the system opens a file or chooses where to write one.
@@ -60,6 +62,8 @@ pub(crate) enum Pending {
     Image,
     /// « Choisir… » of the configuration of a view: the file of its data.
     ViewFile { view: ObjectId },
+    /// The action `ImportModel`: the file that a new model will describe.
+    ImportModel,
     /// Ouvrir: the file read into the source.
     Open { source: usize },
     /// Enregistrer sous, or Enregistrer for a source without location: the file where the source
@@ -211,12 +215,17 @@ pub(crate) fn error_lines(
     lines
 }
 
-/// A file that Ouvrir or Recharger could not read: the source, the file, and why.
+/// A file that could not be read, and why.
 #[derive(Debug)]
-pub(crate) struct OpenFailure {
-    pub(crate) source: usize,
-    pub(crate) file: PathBuf,
-    pub(crate) error: SourceError,
+pub(crate) enum OpenFailure {
+    /// By Ouvrir or Recharger, into the source of index `source`.
+    Source {
+        source: usize,
+        file: PathBuf,
+        error: SourceError,
+    },
+    /// To create a model from it.
+    Model { file: PathBuf, error: ImportError },
 }
 
 /// The extension of the files of `format`, without the dot.
@@ -391,15 +400,22 @@ impl AppState {
         match result {
             Ok(_) => self.source_replaced(source),
             Err(error) => {
-                self.open_failure = file.map(|file| OpenFailure {
-                    source,
-                    file,
-                    error,
-                });
-                self.dialog = Some(DialogKind::SourceOpenFailed);
-                self.dialog_lines = self.dialog_text();
+                if let Some(file) = file {
+                    self.show_open_failure(OpenFailure::Source {
+                        source,
+                        file,
+                        error,
+                    });
+                }
             }
         }
+    }
+
+    /// Opens the dialog « Ouverture du fichier impossible ».
+    pub(crate) fn show_open_failure(&mut self, failure: OpenFailure) {
+        self.open_failure = Some(failure);
+        self.dialog = Some(DialogKind::SourceOpenFailed);
+        self.dialog_lines = self.dialog_text();
     }
 
     /// The branch of the source of index `source` was replaced: it is no longer modified, its images
@@ -479,15 +495,31 @@ impl AppState {
         let Some(app) = &self.app else {
             return;
         };
+        let folder = folder.unwrap_or_else(|| app.context.folder().to_owned());
+        self.request_json_file(folder, Pending::ViewFile { view });
+    }
+
+    /// Asks the interface for the file of a model to create, from the folder of the application
+    /// edited.
+    pub(crate) fn request_model_file(&mut self) {
+        let Some(app) = &self.app else {
+            return;
+        };
+        let folder = configuration::configuration_folder(&app.context).to_owned();
+        self.request_json_file(folder, Pending::ImportModel);
+    }
+
+    /// Asks for a JSON file to open, from `folder`; `pending` waits for the answer.
+    fn request_json_file(&mut self, folder: PathBuf, pending: Pending) {
         let request = FileRequest {
             id: next_number(),
             mode: FileMode::Open,
             filter_name: self.texts.filter_json.clone(),
             extensions: vec!["json".to_owned()],
-            folder: folder.unwrap_or_else(|| app.context.folder().to_owned()),
+            folder,
             file_name: None,
         };
-        self.waiting = Some((request, Pending::ViewFile { view }));
+        self.waiting = Some((request, pending));
     }
 
     /// Copies the image `path` into the folder of the dialog of images open, and selects it.
@@ -537,6 +569,7 @@ impl AppState {
         match pending {
             Pending::Image => self.import(&path),
             Pending::ViewFile { view } => self.view_file_chosen(view, path),
+            Pending::ImportModel => self.model_file_chosen(path),
             Pending::Open { source } => {
                 let result = app.context.load_source_from(source, &path);
                 self.source_read(source, Some(path), result);
@@ -709,8 +742,26 @@ impl AppState {
                 let (Some(failure), Some(app)) = (&self.open_failure, &self.app) else {
                     return Vec::new();
                 };
-                let id = &app.context.sources()[failure.source].id;
-                error_lines(catalog, language, id, &failure.error, &failure.file)
+                match failure {
+                    OpenFailure::Source {
+                        source,
+                        file,
+                        error,
+                    } => {
+                        let id = &app.context.sources()[*source].id;
+                        error_lines(catalog, language, id, error, file)
+                    }
+                    OpenFailure::Model { file, error } => (error.user_messages(file).iter())
+                        .map(|message| {
+                            let detail = catalog.user_text(language, message);
+                            let text = ImportText::Failure {
+                                file: &file_name(file),
+                                detail: &detail,
+                            };
+                            catalog.text(language, &Message::Import(text))
+                        })
+                        .collect(),
+                }
             }
             Some(DialogKind::RemoveView) => self.removal_text(),
             _ => Vec::new(),

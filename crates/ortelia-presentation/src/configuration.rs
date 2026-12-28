@@ -47,8 +47,9 @@ fn read_icon(images: &ImageFiles, folder: &Path, icon: &IconDef) -> Result<Loade
     })
 }
 
-/// The folder of the `app.json` edited, from which the files of its icons are looked for.
-fn configuration_folder(context: &AppContext) -> &Path {
+/// The folder of the `app.json` edited, from which its files are looked for; that of the
+/// application of `context` without configuration.
+pub(crate) fn configuration_folder(context: &AppContext) -> &Path {
     let application = application(context.document().store());
     (application.and_then(|application| context.folder_of(application))).unwrap_or(context.folder())
 }
