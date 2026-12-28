@@ -2,6 +2,7 @@
 //! shown for the object shown and its working copy, placed among themselves, the empty form,
 //! and the values of the hidden fields, kept.
 
+use ortelia_model::value::Value;
 use serde_json::json;
 
 use super::*;

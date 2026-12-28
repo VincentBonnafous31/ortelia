@@ -20,7 +20,7 @@ context: |
   Pile : Rust (workspace Cargo), egui 0.37 et eframe pour l'interface. Consulter
   Context7 avant d'utiliser l'API d'une bibliothèque : egui change à chaque version mineure.
 
-  Couches : ortelia-model <- ortelia-config / ortelia-expr <- ortelia-service <-
+  Couches : ortelia-model <- ortelia-config <- ortelia-service <-
   ortelia-presentation <- ortelia-ui-* <- ortelia. Aucune crate sous ortelia-ui-* ne
   dépend d'egui. Toute la logique d'affichage est dans ortelia-presentation et se teste
   sans interface.

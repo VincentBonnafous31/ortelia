@@ -34,8 +34,7 @@ use ortelia_model::convert::ObjectMap;
 use ortelia_model::elements::{ElementMap, ModelElements};
 use ortelia_model::message::{ToUserMessage, UserMessage};
 use ortelia_model::metamodel::file::ModelFile;
-use ortelia_model::store::ObjectId;
-use ortelia_model::store::Store;
+use ortelia_model::store::{ObjectId, Store};
 use ortelia_service::app::{
     AppContext, Configuration, RebuildError, Rebuilt, SourceLocation, SourceStatus,
     declared_on_disk,
@@ -49,11 +48,11 @@ use crate::labels::LabelLookup;
 use crate::language::{self, Initial};
 use crate::layout::{ViewContent, WindowLayout};
 use crate::session::{self, SessionFile};
-use crate::texts::{Message, TextLanguage};
-use crate::{
-    AppState, DialogKind, OpenedApp, WindowResize, bounded_window_size, chosen_locations,
-    declared_state, problems, source_sessions,
+use crate::state::{
+    DialogKind, OpenedApp, bounded_window_size, chosen_locations, declared_state, source_sessions,
 };
+use crate::texts::{Message, TextLanguage};
+use crate::{AppState, WindowResize, problems};
 
 /// The declarations of the models of an application: two states of the models that declare the
 /// same thing have equal files, whatever their revisions.

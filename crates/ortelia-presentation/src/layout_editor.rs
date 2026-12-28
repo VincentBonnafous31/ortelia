@@ -17,10 +17,11 @@ use ortelia_model::value::{Value, parse_canonical};
 use crate::broker::{self, Event};
 use crate::layout::{LayoutNode, SplitNode, ViewContent};
 use crate::menu::MenuNode;
+use crate::state::{DialogKind, OpenedApp, bounded_window_size};
 use crate::texts::{Catalog, Message, TextLanguage};
 use crate::view_config::ViewState;
 use crate::view_moves::ContentPlace;
-use crate::{AppState, DialogKind, Intent, OpenedApp, bounded_window_size, configuration};
+use crate::{AppState, Intent, configuration};
 
 /// A difference of share below this is a rounding.
 const SHARE_TOLERANCE: f32 = 1e-5;

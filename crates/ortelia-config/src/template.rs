@@ -8,7 +8,7 @@
 
 use ortelia_model::metamodel::{AttrType, ClassId, Model};
 
-use crate::app::ConfigError;
+use crate::error::ConfigError;
 use crate::labels::Labels;
 use crate::location::Errors;
 use crate::shown::{Shown, resolve_shown};

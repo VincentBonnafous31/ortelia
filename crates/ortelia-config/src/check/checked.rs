@@ -1,0 +1,458 @@
+//! What the check gives: the application resolved to the identifiers of its model.
+
+use ortelia_model::builder::{DataPath, PathSegment};
+use ortelia_model::condition::CheckedCondition;
+use ortelia_model::fragment::Shape;
+use ortelia_model::metamodel::{ClassId, Model, RefId};
+
+use crate::app::{Align, Content, Direction, SortOrder, SourceFormat};
+use crate::features::CheckedFeature;
+use crate::form::CheckedGrid;
+use crate::icon::{CheckedColumnIcon, CheckedIconSection};
+use crate::pattern::DatePattern;
+use crate::sets::SetId;
+use crate::shortcut::Shortcut;
+use crate::shown::Shown;
+use crate::template::CheckedTemplate;
+
+/// A source checked against the model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedSource {
+    pub id: String,
+    pub format: SourceFormat,
+    /// The file opened at the start, relative to the folder of `app.json`; `None` for a source
+    /// that starts empty.
+    pub file: Option<String>,
+    /// The key of its label; `None` to name it by its identifier.
+    pub label: Option<String>,
+    pub target: TargetPath,
+    /// `true` for a source that is never written, and whose objects cannot be modified.
+    pub read_only: bool,
+}
+
+/// A source of the imported models checked against the model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedModelImports {
+    pub id: String,
+    /// The index, in [`CheckedApp::sources`](super::CheckedApp::sources), of the source whose
+    /// model's imports it follows.
+    pub of: usize,
+    /// The key of its label; `None` to name it by its identifier.
+    pub label: Option<String>,
+    /// A containment list of models.
+    pub target: TargetPath,
+}
+
+/// The branch a source fills, as a static path in the model: the containment references from
+/// the root (all single but the last), and the shape of the branch. `/` has no reference, and the
+/// shape of the root.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TargetPath {
+    pub refs: Vec<RefId>,
+    pub shape: Shape,
+}
+
+impl TargetPath {
+    /// The path of the branch in the data, which starts the path of the errors of its file:
+    /// the names of its references.
+    pub fn data_path(&self, model: &Model) -> DataPath {
+        DataPath(
+            self.refs
+                .iter()
+                .map(|&r| PathSegment::Name(model.reference(r).name().to_owned()))
+                .collect(),
+        )
+    }
+
+    /// `true` if this branch is `other`, or contains it: the references of this path start
+    /// the references of the other one. A `RefId` names its declaring class, so two references
+    /// with the same name in two classes are told apart.
+    pub(super) fn contains(&self, other: &TargetPath) -> bool {
+        other.refs.starts_with(&self.refs)
+    }
+}
+
+/// An action, checked against the model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedAction {
+    pub id: String,
+    /// The key of its label; `None` for an action of the window without one, shown by a text
+    /// of Ortelia.
+    pub label: Option<String>,
+    pub kind: CheckedActionKind,
+    pub shortcut: Option<Shortcut>,
+}
+
+/// What an action does, with its names resolved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckedActionKind {
+    /// Creates an object of `class`, concrete, in the containment reference `reference` of an
+    /// object of `owner` or of a subclass.
+    Create {
+        owner: ClassId,
+        reference: RefId,
+        class: ClassId,
+    },
+    /// Deletes the selected objects, all of `class` or of a subclass if given.
+    Delete { class: Option<ClassId> },
+    /// Acts on a source: the index of the source in `sources` if the action names it, else
+    /// `None` for the source of the selection of the widget that proposes it.
+    Source { op: SourceOp, source: Option<usize> },
+    /// Saves the modified sources.
+    SaveAll,
+    /// Asks to close the window.
+    Quit,
+    /// Enters the design mode, or leaves it.
+    ToggleDesign,
+    /// Asks to bring the labels in line with the model edited.
+    SyncLabels,
+}
+
+/// What an action on a source does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceOp {
+    /// `NewSource`: empties its branch.
+    New,
+    /// `OpenSource`: reads a file chosen in a dialog.
+    Open,
+    /// `ReloadSource`: reads its location again.
+    Reload,
+    /// `SaveSource`: writes it to its location.
+    Save,
+    /// `SaveSourceAs`: writes it to a file chosen in a dialog.
+    SaveAs,
+}
+
+impl CheckedActionKind {
+    /// `true` for an action that acts on the selection of the widget that proposes it (a
+    /// creation, a deletion, an action on the source of the selection): it cannot be in the
+    /// menu bar. The actions of the window need no widget: saving all, quitting, and an action
+    /// on a source that it names.
+    pub fn needs_widget(&self) -> bool {
+        match self {
+            CheckedActionKind::Create { .. } | CheckedActionKind::Delete { .. } => true,
+            CheckedActionKind::Source { source, .. } => source.is_none(),
+            CheckedActionKind::SaveAll
+            | CheckedActionKind::Quit
+            | CheckedActionKind::ToggleDesign
+            | CheckedActionKind::SyncLabels => false,
+        }
+    }
+}
+
+/// An entry of a menu, checked: the action of an entry is its index in `CheckedApp::actions`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CheckedMenuEntry {
+    /// The entry of an action.
+    Item(usize),
+    /// A menu, with the key of its label and its entries (at least one).
+    Menu {
+        label: String,
+        entries: Vec<CheckedMenuEntry>,
+    },
+    Separator,
+    /// One entry per language; always in a menu.
+    Languages,
+}
+
+impl CheckedMenuEntry {
+    /// The actions of `entries`, submenus included, depth first, in their order: an action cited
+    /// in two lists appears twice.
+    pub fn actions(entries: &[CheckedMenuEntry]) -> Vec<usize> {
+        let mut actions = Vec::new();
+        collect_actions(entries, &mut actions);
+        actions
+    }
+}
+
+fn collect_actions(entries: &[CheckedMenuEntry], actions: &mut Vec<usize>) {
+    for entry in entries {
+        match entry {
+            CheckedMenuEntry::Item(index) => actions.push(*index),
+            CheckedMenuEntry::Menu { entries, .. } => collect_actions(entries, actions),
+            CheckedMenuEntry::Separator | CheckedMenuEntry::Languages => {}
+        }
+    }
+}
+
+/// A channel, checked: the widgets that send on it and those that receive it. A widget is named
+/// by the identifier of its view: only the widget of a view sends or receives, and a view has
+/// one widget.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedChannel {
+    pub id: String,
+    /// The views whose widget sends on the channel, in the order of the window (depth first).
+    pub senders: Vec<String>,
+    /// The views whose widget receives the channel, in the order of the window.
+    pub receivers: Vec<String>,
+}
+
+/// The presentation of a class, checked. A section it does not declare (`None`) is inherited
+/// from the nearest super class that declares it, or else deduced from the model: see
+/// [`CheckedApp::table_of`](super::CheckedApp::table_of) and the other lookups.
+// `PartialEq` without `Eq`: the weights of the columns of a form are `f32`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckedPresentation {
+    /// How an object is named; deduced: by the label of its class.
+    pub label: Option<CheckedLabel>,
+    /// The children in a tree, in their order; deduced: all the containment references of the
+    /// class, in the order of the model.
+    pub tree: Option<Vec<CheckedTreeChild>>,
+    /// Deduced: the columns are the attributes of the class.
+    pub table: Option<CheckedTable>,
+    /// The grid of the form, every default resolved; deduced: one field per attribute.
+    pub form: Option<CheckedGrid>,
+    /// The descriptions of attributes, each attribute once; an attribute described by no
+    /// class can be edited, and all its values are formatted. A few entries: a linear search.
+    pub features: Vec<CheckedFeature>,
+    /// The icon of an object; deduced: no icon.
+    pub icon: Option<CheckedIconSection>,
+}
+
+/// A child of a tree, checked: the objects reached by a path of references.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckedTreeChild {
+    /// The references of the path, from the class of the presentation: all single but the last.
+    /// A single containment reference in a tree of the window.
+    pub links: Vec<RefId>,
+    /// `true`: the objects reached are not shown, their own children take their place.
+    pub inline: bool,
+    /// The condition under which the child is followed, evaluated on the object of the node.
+    pub when: Option<CheckedCondition>,
+}
+
+impl CheckedTreeChild {
+    /// `true` for a single containment reference without option, the only child that a tree of
+    /// nodes accepts: that of the window, or that of a content.
+    pub(super) fn is_contained(&self, model: &Model) -> bool {
+        let contained = matches!(self.links[..], [link] if model.reference(link).is_containment());
+        contained && !self.inline && self.when.is_none()
+    }
+}
+
+/// The label of the objects of a class, checked: a sum type, like a sealed class with two
+/// subclasses in Java or a `std::variant` in C++, which a `match` must handle entirely.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CheckedLabel {
+    /// The value of an attribute of the class, not a boolean, or the identifiers of the targets
+    /// of a non-containment reference.
+    Value(Shown),
+    /// A template, in each language.
+    Template(CheckedTemplate),
+}
+
+/// The table of a presentation, checked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckedTable {
+    /// At least one column, each attribute once.
+    pub columns: Vec<CheckedColumn>,
+    /// The initial sort: columns of the table, each once.
+    pub sort: Vec<(Shown, SortOrder)>,
+}
+
+/// A column of a table, checked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckedColumn {
+    pub shown: Shown,
+    /// In points; `None`: the width of its type.
+    pub width: Option<u32>,
+    /// `None`: the alignment of its type.
+    pub align: Option<Align>,
+    /// Only for a date or a date-time.
+    pub format: Option<DatePattern>,
+    pub icon: Option<CheckedColumnIcon>,
+    /// `true`: its cells show their icon only. It has one.
+    pub hide_value: bool,
+}
+
+/// The main window, checked.
+// `PartialEq` without `Eq`: the weights of the splits are `f64`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckedWindow {
+    /// The key of the label of the title; `None`: the title is the name of the application.
+    pub title: Option<String>,
+    /// In points.
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    /// The menus of the menu bar; `None`: the default menu bar.
+    pub menu: Option<Vec<CheckedMenuEntry>>,
+    /// `None`: an empty window.
+    pub content: Option<CheckedContent>,
+}
+
+/// The content of the window, checked: a tree of splits and tab stacks whose leaves are views.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CheckedContent {
+    Split(CheckedSplit),
+    TabStack(CheckedTabStack),
+    View(CheckedView),
+}
+
+/// A split, checked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckedSplit {
+    pub id: String,
+    pub direction: Direction,
+    /// One per child, finite and strictly positive; 1 each when `app.json` gives none.
+    pub weights: Vec<f64>,
+    /// At least two.
+    pub children: Vec<CheckedContent>,
+}
+
+/// A tab stack, checked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckedTabStack {
+    pub id: String,
+    /// One per child.
+    pub titles: Vec<CheckedTitle>,
+    /// At least two.
+    pub children: Vec<CheckedContent>,
+}
+
+/// The title of a tab.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CheckedTitle {
+    /// The key of its label.
+    Label(String),
+    /// The identifier of a view, shown as it is.
+    View(String),
+}
+
+impl CheckedTitle {
+    /// The title that `content` declares; else the identifier of a view, or the title of the
+    /// first child of a container.
+    pub(super) fn of(content: &Content) -> CheckedTitle {
+        match (content.title(), content.children().first()) {
+            (Some(key), _) => CheckedTitle::Label(key.to_owned()),
+            (None, Some(first)) => CheckedTitle::of(first),
+            (None, None) => CheckedTitle::View(content.id().to_owned()),
+        }
+    }
+}
+
+/// A view, checked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CheckedView {
+    Table(CheckedTableView),
+    Empty {
+        id: String,
+    },
+    /// A view that shows one object of `class`, or of a subclass, in the form of the class;
+    /// without `class`, one object of any class, in the form of its class.
+    Form {
+        id: String,
+        class: Option<ClassId>,
+        /// `true` if the form has a banner: the icon and the label of the object shown.
+        banner: bool,
+        /// The set of presentations of its forms, descriptions, banner and lists.
+        set: SetId,
+    },
+    Tree(CheckedTreeView),
+}
+
+/// A view that shows the tree of the objects from a start object.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedTreeView {
+    pub id: String,
+    /// The single containment references from the root to the start object; empty for the
+    /// root.
+    pub data: Vec<RefId>,
+    /// The class of the start object: the type of the last reference, or the class of the root.
+    pub class: ClassId,
+    /// The number of levels unfolded when the application opens, 0 to 10.
+    pub expand_levels: u32,
+    /// The initial state of its button "Follow selection"; `None`: the tree has no such
+    /// button (no `followSelection`).
+    pub follow_selection: Option<bool>,
+    /// The entries of its context menu.
+    pub context_menu: Vec<CheckedMenuEntry>,
+    /// The set of presentations of its children, labels and icons.
+    pub set: SetId,
+}
+
+/// The document that a table shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TableDocument {
+    /// The document of the application.
+    App,
+    /// The document of the problems, `ortelia:problems`, computed by Ortelia: its model is
+    /// [`problems_model`](ortelia_model::metamodel::builtin::problems_model).
+    Problems,
+}
+
+/// A view that shows the objects of a list in a table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedTableView {
+    pub id: String,
+    /// The document shown, whose model `data` and `class` are read in.
+    pub document: TableDocument,
+    /// The containment references from the root of its document, all single but the last, a
+    /// list.
+    pub data: Vec<RefId>,
+    /// The class shown: the type of the list, in the model of its document.
+    pub class: ClassId,
+    /// The entries of its toolbar.
+    pub toolbar: Vec<CheckedMenuEntry>,
+    /// The entries of its context menu.
+    pub context_menu: Vec<CheckedMenuEntry>,
+    /// The set of presentations of its columns and of the texts of its values.
+    pub set: SetId,
+}
+
+impl CheckedWindow {
+    /// The views of the window, depth first, in the order of `app.json`.
+    pub fn views(&self) -> Vec<&CheckedView> {
+        let mut views = Vec::new();
+        if let Some(content) = &self.content {
+            content.collect_views(&mut views);
+        }
+        views
+    }
+
+    /// The table views of the window, depth first, in the order of `app.json`.
+    pub fn table_views(&self) -> Vec<&CheckedTableView> {
+        self.views()
+            .into_iter()
+            .filter_map(|view| match view {
+                CheckedView::Table(table) => Some(table),
+                CheckedView::Empty { .. } | CheckedView::Form { .. } | CheckedView::Tree(_) => None,
+            })
+            .collect()
+    }
+
+    /// The tree views of the window, depth first, in the order of `app.json`.
+    pub fn tree_views(&self) -> Vec<&CheckedTreeView> {
+        self.views()
+            .into_iter()
+            .filter_map(|view| match view {
+                CheckedView::Tree(tree) => Some(tree),
+                CheckedView::Table(_) | CheckedView::Empty { .. } | CheckedView::Form { .. } => {
+                    None
+                }
+            })
+            .collect()
+    }
+}
+
+impl CheckedContent {
+    fn collect_views<'a>(&'a self, views: &mut Vec<&'a CheckedView>) {
+        let children = match self {
+            CheckedContent::View(view) => return views.push(view),
+            CheckedContent::Split(split) => &split.children,
+            CheckedContent::TabStack(stack) => &stack.children,
+        };
+        for child in children {
+            child.collect_views(views);
+        }
+    }
+}
+
+impl CheckedView {
+    pub fn id(&self) -> &str {
+        match self {
+            CheckedView::Table(table) => &table.id,
+            CheckedView::Tree(tree) => &tree.id,
+            CheckedView::Empty { id } | CheckedView::Form { id, .. } => id,
+        }
+    }
+}

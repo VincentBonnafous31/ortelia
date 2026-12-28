@@ -59,11 +59,12 @@ sudo apt-get install mesa-vulkan-drivers zenity
 |---|---|---|
 | 1. Présentation | toute la logique d'affichage | tests d'`ortelia-presentation`, sans interface |
 | 2. Interface | elle montre le view-model et émet les bonnes intentions | tests d'`ortelia-ui-egui` (egui_kittest), sans fenêtre |
-| 3. Captures | le rendu, comparé à une image de référence | `src/snapshot_tests.rs` et `tests/snapshots/`, sous Linux |
+| 3. Captures | le rendu, comparé à une image de référence | `src/tests/snapshot.rs` et `tests/snapshots/`, sous Linux |
 | 4. Fumée | la vraie fenêtre s'ouvre sans erreur | `crates/ortelia/tests/smoke.rs` |
 | 5. À la main | l'impression générale | `tools/launch.sh`, et Windows |
 
 - Un comportement se teste au niveau le plus bas possible. Les tests de l'interface ne recalculent rien.
+- Les tests d'un module sont à côté de lui (`<module>/tests.rs`). Ceux qui passent par toute l'application sont dans `src/tests/`, un fichier par sujet.
 - Les tests ouvrent les applications par `AppState::open`, sans état de session ni langue du système. Ceux qui enregistrent travaillent sur une copie dans un dossier temporaire.
 - Le jalon du mode design (`preview/tests/milestone.rs`) refait l'annuaire depuis un dossier vide, dans l'ordre du [guide](guide-utilisation.md) : une étape changée se change des deux côtés.
 - Le test de fumée est marqué `#[ignore]`, car il faut un affichage : `cargo test -p ortelia --test smoke -- --ignored`. Sous WSLg, il échoue parfois au démarrage pour une raison extérieure à Ortelia (erreur de winit, « Error dispatching event loop ») : comparer à `main`, puis relancer après `wsl --shutdown`.

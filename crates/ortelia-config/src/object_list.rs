@@ -5,8 +5,8 @@
 use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
 use ortelia_model::validation::Feature;
 
-use crate::app::{ConfigError, DeclarationKind};
 use crate::check::{PathError, find_class, follow};
+use crate::error::{ConfigError, DeclarationKind};
 use crate::location::Errors;
 
 /// The references from the root to the object that holds the list `target`, and the list.

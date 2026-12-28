@@ -13,22 +13,23 @@ use super::start::{begin, rows};
 use super::view_actions::{tick, tick_all};
 use super::view_config::{apply as apply_view, choose as choose_kind, flip, type_id};
 use super::*;
-use crate::column_icon_tests::change;
-use crate::config_paths_tests::{
+use crate::form::FormCell;
+use crate::test_support::{cells_of, click_box, entry_intent, file_names, outline, show_tab};
+use crate::tests::column_icon::change;
+use crate::tests::config_paths::{
     At, add as add_row, apply, choose_row, fill, holder, link, open, row, type_at,
 };
-use crate::content_tests::run;
-use crate::creator_tests;
-use crate::design_config_tests::{
+use crate::tests::content::run;
+use crate::tests::creator;
+use crate::tests::design_config::{
     FORM_TAB, LABEL_ICON_TREE, TABLE, add_element, drop_element, select_element, show_presentation,
 };
-use crate::form::FormCell;
-use crate::image_chooser_tests::{choose as choose_image, library::open_library_at};
-use crate::label_editor_tests::{row_of, row_with, type_code, type_label};
-use crate::model_editor_tests::{
+use crate::tests::image_chooser::choose as choose_image;
+use crate::tests::image_chooser::library::open_library_at;
+use crate::tests::label_editor::{row_of, row_with, type_code, type_label};
+use crate::tests::model_editor::{
     FORM, attr, choose, create_in, problems, select, type_and_leave, unfold,
 };
-use crate::test_support::{cells_of, click_box, entry_intent, file_names, outline, show_tab};
 use crate::tree::tests::tree;
 use crate::{ActionPlace, Side, ViewKind};
 
@@ -37,7 +38,7 @@ fn in_editor(state: &mut AppState, gestures: impl FnOnce(&mut AppState)) {
     let design = editor(state);
     design.prepare();
     gestures(design);
-    crate::config_paths_tests::follow(state);
+    crate::tests::config_paths::follow(state);
 }
 
 /// Types `text` in the field `label` of the object shown.
@@ -174,11 +175,11 @@ fn build_labels(state: &mut AppState) {
 
 /// Creates the text `key` from the field `label` of the object shown.
 fn new_text(state: &mut AppState, label: &str, key: &str, fr: &str, en: &str) {
-    creator_tests::open(state, At::Shown, label);
+    creator::open(state, At::Shown, label);
     for (field, text) in [("Clé", key), ("fr", fr), ("en", en)] {
-        creator_tests::type_only(state, field, text);
+        creator::type_only(state, field, text);
     }
-    creator_tests::create(state);
+    creator::create(state);
 }
 
 /// Checks the section of icon of the class shown, whose default icon is `name` of the library.

@@ -5,9 +5,10 @@
 use ortelia_model::message::{ToUserMessage, UserMessage};
 
 use crate::app::{
-    APP_FORMAT_VERSION, ConfigError, ConfigWarning, DeclarationKind, MAX_COLUMN_WIDTH,
-    MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE,
+    APP_FORMAT_VERSION, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH,
+    MIN_WINDOW_SIZE,
 };
+use crate::error::{ConfigError, ConfigWarning, DeclarationKind};
 use crate::form::{
     ContentRefusal, FillFault, Prefill, RowPerFault, ShownColumnFault, TEXT_AREA_ROWS, ToolbarFault,
 };

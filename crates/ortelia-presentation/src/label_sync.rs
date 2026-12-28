@@ -25,13 +25,13 @@ use ortelia_model::validation::{Feature, Problem, ProblemKind, Severity};
 use ortelia_model::value::Value;
 use ortelia_service::app::AppContext;
 
-use crate::configuration;
 use crate::form::next_number;
 use crate::renames::{FollowedPath, Renaming};
+use crate::state::OpenedApp;
 use crate::texts::{Catalog, Message, TextLanguage};
 use crate::tree::ancestors;
 use crate::view_config::free_name;
-use crate::{AppState, Intent, OpenedApp, UiTexts};
+use crate::{AppState, Intent, UiTexts, configuration};
 
 // --- The labels in the document ---
 

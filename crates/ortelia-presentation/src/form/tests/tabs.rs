@@ -3,11 +3,12 @@
 
 use ortelia_model::document::OwnedValue;
 use ortelia_model::validation::Severity;
+use ortelia_model::value::Value;
 use serde_json::{Value as Json, json};
 
 use super::*;
-use crate::content_tests::revision;
 use crate::test_support::{show_tab, shown_labels};
+use crate::tests::content::revision;
 
 const VIEW: &str = "proprietes";
 

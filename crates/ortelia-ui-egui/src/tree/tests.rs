@@ -10,7 +10,7 @@ use egui_kittest::kittest::{NodeT as _, Queryable};
 use egui_kittest::{Harness, Node};
 use ortelia_presentation::{AppState, Intent, TreeIntent, ViewRef};
 
-use crate::selection_tests::{form_value, numbered_persons, press};
+use crate::tests::selection::{form_value, numbered_persons, press};
 use crate::tests::{
     Recorder, WINDOW, cell, directory, directory_with, dispatcher_of, example, lock_app_tests,
     recorder_of,

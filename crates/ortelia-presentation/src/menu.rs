@@ -23,8 +23,9 @@ use ortelia_config::{
 
 use crate::actions::Action;
 use crate::labels::LabelLookup;
+use crate::state::OpenedApp;
 use crate::texts::Message;
-use crate::{AppState, Intent, OpenedApp, UiTexts, label_sync, language, sources};
+use crate::{AppState, Intent, UiTexts, label_sync, language, sources};
 
 // The keys of the labels of the menus of the default menu bar, texts of Ortelia. `app.json`
 // cannot hold them: its keys never start with `#`.

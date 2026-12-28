@@ -7,7 +7,7 @@ use egui_kittest::kittest::{NodeT as _, Queryable};
 use egui_kittest::{Harness, Node};
 
 use crate::OrteliaApp;
-use crate::design_tests::label_sync_open;
+use crate::tests::design::label_sync_open;
 use crate::tests::lock_app_tests;
 
 const MISSING: &str = "Créer 2 libellés manquants";

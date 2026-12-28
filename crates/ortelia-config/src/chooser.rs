@@ -12,9 +12,10 @@ use ortelia_model::condition::CheckedCondition;
 use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
 use ortelia_model::validation::Feature;
 
-use crate::app::{ChooserDef, ChooserResult, ConfigError, TreeChooserDef};
+use crate::app::{ChooserDef, ChooserResult, TreeChooserDef};
 use crate::check::{PathError, follow_segments, path_segments};
 use crate::declared::Declared;
+use crate::error::ConfigError;
 use crate::form::FillFault;
 use crate::icon::condition_errors;
 use crate::image_chooser::{CheckedImageChooser, ImageChooserId, check_image_chooser};

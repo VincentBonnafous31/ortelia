@@ -10,14 +10,14 @@ use serde_json::{Value as Json, json};
 use tempfile::TempDir;
 
 use super::*;
-use crate::model_editor_tests::{
-    edit_editor, model_file, open_editor_at, rename, select, test_editor_copy,
-};
-use crate::saving_tests::{apply_first_name, buttons, modified_copy};
 use crate::test_support::{
     capture_log, click, directory_edited, entry_intent, examples, folder, lock_log_tests, open_dir,
     outline, remove_labels,
 };
+use crate::tests::model_editor::{
+    edit_editor, model_file, open_editor_at, rename, select, test_editor_copy,
+};
+use crate::tests::saving::{apply_first_name, buttons, modified_copy};
 use crate::tree::tests::{labels, row};
 use crate::{AppState, Intent, MenuNode};
 
@@ -804,9 +804,9 @@ fn model_of_the_directory_saved_again() {
 
 /// Types `name` in the field `name` of the object shown, of class `class`, and applies it.
 fn name_shown(state: &mut AppState, class: &str, name: &str) {
-    let attr = crate::model_editor_tests::attr(state, class, "name");
-    crate::model_editor_tests::type_and_leave(state, attr, name);
-    crate::model_editor_tests::form_intent(state, crate::FormIntent::Apply);
+    let attr = crate::tests::model_editor::attr(state, class, "name");
+    crate::tests::model_editor::type_and_leave(state, attr, name);
+    crate::tests::model_editor::form_intent(state, crate::FormIntent::Apply);
 }
 
 /// Scenario "Modèle neuf enregistré" (`model-editor`).

@@ -10,11 +10,11 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::format::Cell;
-use crate::model_editor_tests::{
-    FORM, attr, examples_copy, open_editor, open_editor_at, rename, select, unfold,
-};
 use crate::table::TableIntent;
 use crate::test_support::{directory_with, example, form, open_dir};
+use crate::tests::model_editor::{
+    FORM, attr, examples_copy, open_editor, open_editor_at, rename, select, unfold,
+};
 use crate::tree::TreeIntent;
 use crate::tree::tests::{labels, row, toggle, tree, tree_intent, tree_view};
 use crate::{AppState, Intent, ViewRef};
@@ -693,7 +693,7 @@ fn go_to_an_attribute_of_a_folded_class() {
     assert_eq!(highlighted(&state), ["Attribut pré nom : String"]);
     assert_eq!(form(&state, FORM).object(), Some(attribute));
     assert_eq!(
-        crate::model_editor_tests::field_problem_lines(&state, "Nom").len(),
+        crate::tests::model_editor::field_problem_lines(&state, "Nom").len(),
         1
     );
 }
@@ -748,8 +748,8 @@ fn go_to_a_problem_then_correct_it() {
     let attribute = node(&state, "Attribut pré nom : String");
     click_problem(&mut state, 0, false);
     let name = attr(&state, "Feature", "name");
-    crate::model_editor_tests::type_and_leave(&mut state, name, "prenom");
-    crate::model_editor_tests::form_intent(&mut state, crate::form::FormIntent::Apply);
+    crate::tests::model_editor::type_and_leave(&mut state, name, "prenom");
+    crate::tests::model_editor::form_intent(&mut state, crate::form::FormIntent::Apply);
     assert_eq!(rows(&state).len(), 0);
     assert_eq!(tree_selected(&state), [attribute]);
     assert_eq!(highlighted(&state), ["Attribut prenom : String"]);

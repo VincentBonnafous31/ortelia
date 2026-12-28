@@ -16,7 +16,7 @@ use ortelia_model::condition::{
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use serde::Deserialize;
 
-use crate::app::{ConfigError, ConfigWarning};
+use crate::error::{ConfigError, ConfigWarning};
 use crate::form::NoOptions;
 use crate::location::{Errors, Warnings};
 

@@ -12,6 +12,7 @@ mod check;
 mod chooser;
 mod creator;
 mod declared;
+mod error;
 mod features;
 mod form;
 mod icon;
@@ -29,14 +30,14 @@ mod view_data;
 
 pub use app::{
     APP_FORMAT_VERSION, ActionDef, Align, AppFile, ChannelDef, ChooserDef, ChooserResult,
-    ColumnDef, ConfigError, ConfigWarning, Content, CreateActionDef, CreatorDef,
-    DEFAULT_EXPAND_LEVELS, DeclarationKind, DeleteActionDef, Direction, EmptyWidget, FeatureDef,
-    FileSourceDef, FormWidget, ImageChooserDef, ItemDef, LabelDef, LabelItem, LabelText,
-    LanguageDef, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH,
-    MIN_WINDOW_SIZE, MenuDef, MenuEntryDef, ModelImportsSourceDef, ModelSection, NoKeys, OriginDef,
-    PresentationDef, PresentationSetDef, SelectableDef, SortDef, SortOrder, SourceActionDef,
-    SourceDef, SourceFormat, SplitDef, TabStackDef, TableDef, TableWidget, TreeChildDef,
-    TreeChooserDef, TreeDef, TreeWidget, ValueTextDef, ViewDef, Widget, WindowActionDef, WindowDef,
+    ColumnDef, Content, CreateActionDef, CreatorDef, DEFAULT_EXPAND_LEVELS, DeleteActionDef,
+    Direction, EmptyWidget, FeatureDef, FileSourceDef, FormWidget, ImageChooserDef, ItemDef,
+    LabelDef, LabelItem, LabelText, LanguageDef, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS,
+    MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, MenuDef, MenuEntryDef,
+    ModelImportsSourceDef, ModelSection, NoKeys, OriginDef, PresentationDef, PresentationSetDef,
+    SelectableDef, SortDef, SortOrder, SourceActionDef, SourceDef, SourceFormat, SplitDef,
+    TabStackDef, TableDef, TableWidget, TreeChildDef, TreeChooserDef, TreeDef, TreeWidget,
+    ValueTextDef, ViewDef, Widget, WindowActionDef, WindowDef,
 };
 pub use check::{
     CheckedAction, CheckedActionKind, CheckedApp, CheckedChannel, CheckedColumn, CheckedContent,
@@ -47,6 +48,7 @@ pub use check::{
 };
 pub use chooser::{CheckedChooser, ChooserId, ChooserSource, CitedChooser, Origin};
 pub use creator::{CheckedCreator, CreatorId};
+pub use error::{ConfigError, ConfigWarning, DeclarationKind};
 pub use features::{CheckedFeature, folded_value_text};
 pub use form::{
     CellDef, CheckedCell, CheckedContentField, CheckedContentWidget, CheckedElement, CheckedField,

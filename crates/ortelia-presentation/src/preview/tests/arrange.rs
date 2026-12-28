@@ -5,8 +5,8 @@ use serde_json::{Value as Json, json};
 
 use super::configuration::{configure, configured, reasons, revision, selected_in_the_tree};
 use super::*;
-use crate::model_editor_tests::attr;
 use crate::test_support::{entry_intent, outline};
+use crate::tests::model_editor::attr;
 use crate::{ArrangeIntent, Direction, LayoutNode, MainContent, Side};
 
 pub(super) fn arrange(state: &mut AppState, intent: ArrangeIntent) {

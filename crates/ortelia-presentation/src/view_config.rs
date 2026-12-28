@@ -21,15 +21,15 @@ use ortelia_service::fs::same_file;
 
 use crate::layout_editor::{Arrangement, EditedWindow};
 use crate::menu_entries::remove_entries;
-use crate::session;
 use crate::sources::same_name;
+use crate::state::OpenedApp;
 use crate::texts::{Catalog, Message, TextLanguage, ViewText};
-use crate::{AppState, ArrangeIntent, OpenedApp, configuration, object_at_path};
+use crate::{AppState, ArrangeIntent, configuration, object_at_path, session};
+use actions::{ActionsPlan, BoxChange, ClassObjects};
 
 mod actions;
 
 pub use actions::{ActionBox, ActionKey, ActionLine, ActionPlace};
-use actions::{ActionsPlan, BoxChange, ClassObjects};
 
 /// What a view shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

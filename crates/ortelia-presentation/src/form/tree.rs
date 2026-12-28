@@ -12,23 +12,22 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ortelia_config::ChooserId;
-use ortelia_config::ChooserSource;
+use ortelia_config::{ChooserId, ChooserSource};
 use ortelia_model::draft::Draft;
 use ortelia_model::metamodel::{AttrId, ClassId, RefId};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::{Feature, Severity};
 use ortelia_model::value::Value;
 
+use super::choosing::Place;
 use super::content::{ContentCell, ContentId, ContentPath, GridFor, Owner, in_draft};
 use super::table::{AddButton, Reveal, RevealedRow, RowIcons};
-use super::{CellProblems, FormIntent, FormProblemSet, FormRef, FormView, Place, TypingContext};
-use crate::Intent;
+use super::{CellProblems, FormIntent, FormProblemSet, FormRef, FormView, TypingContext};
 use crate::chooser::Walker;
-use crate::menu_bar_copy;
 use crate::texts::Message;
 use crate::tree::{NodeView, is_below};
 use crate::validation::most_severe;
+use crate::{Intent, menu_bar_copy};
 
 /// What a tree has above its nodes.
 #[derive(Debug, Clone)]

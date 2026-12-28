@@ -1,0 +1,208 @@
+//! The document of a table, and the selection followed in a tree.
+
+use super::*;
+
+/// The table `problemes` of the document of the problems, with the given extra keys.
+fn problems_table(keys: &str) -> String {
+    format!(
+        r#"{{ "_type_": "View", "id": "problemes", "widget": {{ "_type_": "Table",
+             "document": "ortelia:problems", "data": "/problems"{keys} }} }}"#
+    )
+}
+
+/// Scenario "Table des problèmes": the class shown is `Problem` of the model of the problems.
+#[test]
+fn table_of_the_problems() {
+    let checked = with_content(&split(&[TABLE_CONTENT, &problems_table("")]))
+        .check(&directory_model())
+        .expect("check");
+    let table = checked.window.table_views()[1];
+    let problems = ortelia_model::metamodel::builtin::problems_model();
+    assert_eq!(table.id, "problemes");
+    assert_eq!(table.document, TableDocument::Problems);
+    assert_eq!(problems.class(table.class).name(), "Problem");
+    // The table of the persons shows the document of the application.
+    assert_eq!(checked.window.table_views()[0].document, TableDocument::App);
+}
+
+/// Scenario "Classe de même nom dans l'application" (problems-view): a class `Problem` of the
+/// application does not hide that of the document of the problems.
+#[test]
+fn class_problem_of_the_application() {
+    let model = compile(
+        r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
+            { "name": "Racine", "references": [
+                { "name": "annuaire", "type": "Problem" } ] },
+            { "name": "Problem", "references": [
+                { "name": "personnes", "type": "Problem", "upperBound": -1 } ] } ] } ] }"#,
+    );
+    let checked = with_content(&split(&[TABLE_CONTENT, &problems_table("")]))
+        .check(&model)
+        .expect("check");
+    let views = checked.window.table_views();
+    assert_eq!(views[0].class, model.class_id("Problem").expect("Problem"));
+    let problems = ortelia_model::metamodel::builtin::problems_model();
+    assert_eq!(
+        views[1].class,
+        problems.class_id("Problem").expect("Problem")
+    );
+    assert_eq!(problems.class(views[1].class).attributes().len(), 5);
+}
+
+/// Scenario "Document inconnu".
+#[test]
+fn unknown_document() {
+    let content = problems_table("").replace("ortelia:problems", "ortelia:sources");
+    let errors = content_errors(&content);
+    assert_eq!(
+        errors,
+        [ConfigError::UnknownDocument {
+            view: "problemes".into(),
+            document: "ortelia:sources".into()
+        }]
+    );
+    let message = errors[0].to_string();
+    assert!(
+        message.contains("problemes") && message.contains("ortelia:sources"),
+        "{message}"
+    );
+}
+
+/// Scenario "Chemin hors du document des problèmes".
+#[test]
+fn data_outside_the_document_of_the_problems() {
+    let content = problems_table("").replace("\"/problems\"", "\"/annuaire/personnes\"");
+    let errors = content_errors(&content);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    let message = errors[0].to_string();
+    assert!(
+        message.contains("problemes") && message.contains("annuaire"),
+        "{message}"
+    );
+}
+
+/// Scenario "Arbre d'un autre document", and the other widgets and the view.
+#[test]
+fn document_only_on_a_table() {
+    let document = r#""document": "ortelia:problems""#;
+    for content in [
+        in_widget(&tree_content(r#", "data": "/""#), document),
+        in_widget(FORM_CONTENT, document),
+        in_widget(EMPTY_CONTENT, document),
+        on_view(TABLE_CONTENT, document),
+    ] {
+        let message = content_parse_error(&content);
+        assert!(message.contains("`document`"), "{message}");
+    }
+}
+
+/// Scenarios "Table des problèmes qui reçoit" and "Bandeau d'une table des problèmes", and the
+/// context menu and the set of presentations.
+#[test]
+fn keys_refused_on_a_table_of_the_problems() {
+    let check = |keys: &str, key: &str| {
+        let app = with_channels(&["selection"], &problems_table(keys));
+        let errors = check_errors(&app, &directory_model());
+        let expected = ConfigError::ProblemsTableKey {
+            view: "problemes".into(),
+            key: key.into(),
+        };
+        assert!(errors.contains(&expected), "{key}: {errors:?}");
+        let message = expected.to_string();
+        assert!(
+            message.contains("problemes") && message.contains(key),
+            "{message}"
+        );
+    };
+    check(r#", "receive": ["selection"]"#, "receive");
+    let item = r#"[ { "_type_": "Item", "action": "a" } ]"#;
+    check(&format!(r#", "toolbar": {item}"#), "toolbar");
+    check(&format!(r#", "contextMenu": {item}"#), "contextMenu");
+    check(r#", "presentations": "choix""#, "presentations");
+}
+
+/// Scenario "Table des problèmes qui envoie".
+#[test]
+fn table_of_the_problems_that_sends() {
+    let checked = with_channels(
+        &["selection"],
+        &split(&[
+            &problems_table(r#", "send": "selection""#),
+            &channel_form("proprietes", &["selection"]),
+        ]),
+    )
+    .check(&directory_model())
+    .expect("check");
+    assert_eq!(
+        checked.channels,
+        [CheckedChannel {
+            id: "selection".into(),
+            senders: vec!["problemes".into()],
+            receivers: vec!["proprietes".into()],
+        }]
+    );
+}
+
+/// Scenario "Arbre qui suit la sélection".
+#[test]
+fn tree_that_follows_the_selection() {
+    let tree = tree_content(r#", "data": "/", "receive": ["selection"], "followSelection": true"#);
+    let app = with_channels(
+        &["selection"],
+        &split(&[&tree, &channel_table("personnes", Some("selection"), &[])]),
+    );
+    let Some(Content::Split(split)) = &app.window.content else {
+        panic!("a split")
+    };
+    let Content::View(view) = &split.children[0] else {
+        panic!("a view")
+    };
+    let Widget::Tree(widget) = &view.widget else {
+        panic!("a tree")
+    };
+    assert_eq!(widget.follow_selection, Some(true));
+    let checked = app.check(&directory_model()).expect("check");
+    assert_eq!(checked_tree(&checked).follow_selection, Some(true));
+}
+
+/// Scenario "Suivi sans canal reçu".
+#[test]
+fn follow_without_a_channel_received() {
+    let errors = content_errors(&tree_content(r#", "data": "/", "followSelection": true"#));
+    assert_eq!(
+        errors,
+        [ConfigError::FollowWithoutReceive {
+            view: "arbre".into()
+        }]
+    );
+    let message = errors[0].to_string();
+    assert!(
+        message.contains("arbre") && message.contains("followSelection"),
+        "{message}"
+    );
+}
+
+/// Scenario "Suivi sur une table", and on a form, an empty view and the view.
+#[test]
+fn follow_only_on_a_tree() {
+    let follow = r#""followSelection": true"#;
+    for content in [
+        in_widget(TABLE_CONTENT, follow),
+        in_widget(FORM_CONTENT, follow),
+        in_widget(EMPTY_CONTENT, follow),
+        on_view(&tree_content(r#", "data": "/""#), follow),
+    ] {
+        let message = content_parse_error(&content);
+        assert!(message.contains("`followSelection`"), "{message}");
+    }
+}
+
+/// Scenario "Arbre sans la clé".
+#[test]
+fn tree_of_the_directory_without_follow() {
+    let checked = AppFile::parse(&example("annuaire/app.json"))
+        .expect("parse")
+        .check(&directory_model())
+        .expect("check");
+    assert_eq!(checked_tree(&checked).follow_selection, None);
+}

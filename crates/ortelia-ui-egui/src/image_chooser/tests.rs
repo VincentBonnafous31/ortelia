@@ -15,9 +15,9 @@ use ortelia_presentation::{AppState, ImageChooserIntent, Intent};
 use serde_json::{Value as Json, json};
 use tempfile::TempDir;
 
-use crate::design_tests::{column_texts, design_window, show_icons};
 use crate::file_dialog::{FileChooser, ScriptedChooser};
 use crate::file_opener::{FileOpener, ScriptedOpener};
+use crate::tests::design::{column_texts, design_window, show_icons};
 use crate::tests::{
     Recorder, WINDOW, directory_copy, edited, lock_app_tests, recorder_of, scroll, show,
     take_intents,
@@ -302,7 +302,7 @@ fn opened(
     state.dispatch(Intent::ToggleDesign);
     let mut harness = builder.build_eframe(|_cc| OrteliaApp::with_system(state, chooser, opener));
     harness.run();
-    crate::design_tests::show_default_icon(&mut harness);
+    crate::tests::design::show_default_icon(&mut harness);
     open_dialog(&mut harness);
     harness
 }

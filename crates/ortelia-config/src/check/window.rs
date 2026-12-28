@@ -1,0 +1,516 @@
+//! The check of the window: its splits, its stacks of tabs, its views and the data they show.
+
+use std::collections::HashSet;
+
+use ortelia_model::metamodel::builtin::problems_model;
+use ortelia_model::metamodel::{BuiltinModel, ClassId, Model, RefId};
+
+use super::actions::{ActionScope, MenuPlace, check_entries, check_widget_actions};
+use super::checked::{
+    CheckedActionKind, CheckedChannel, CheckedContent, CheckedSplit, CheckedTabStack,
+    CheckedTableView, CheckedTitle, CheckedTreeView, CheckedView, CheckedWindow, TableDocument,
+};
+use super::paths::{PathError, find_class, follow, holder_of};
+use super::sources::check_widget_channels;
+use super::tree_children;
+use crate::app::{
+    Content, DEFAULT_EXPAND_LEVELS, MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_WINDOW_SIZE, SplitDef,
+    TabStackDef, TableWidget, ViewDef, Widget, WindowDef,
+};
+use crate::error::ConfigError;
+use crate::location::Errors;
+use crate::sets::{CheckedSet, SetId, SetNames};
+
+pub(super) fn check_window(
+    window: &WindowDef,
+    model: &Model,
+    root: Option<ClassId>,
+    channels: &mut [CheckedChannel],
+    scope: &ActionScope,
+    errors: &mut Errors<'_>,
+) -> Option<CheckedWindow> {
+    let errors = &mut errors.at("window");
+    for (key, value) in [("width", window.width), ("height", window.height)] {
+        if let Some(value) = value
+            && !(MIN_WINDOW_SIZE..=MAX_WINDOW_SIZE).contains(&value)
+        {
+            errors.push(key, ConfigError::WindowSize { key, value });
+        }
+    }
+    // An empty list is an absent one: the default menu bar.
+    let menu = (!window.menu.is_empty()).then(|| {
+        check_entries(
+            MenuPlace::MenuBar,
+            "menu",
+            &window.menu,
+            true,
+            scope,
+            errors,
+        )
+    });
+    let mut seen = Seen {
+        ids: Vec::new(),
+        channels,
+        scope,
+    };
+    let content = match &window.content {
+        // `?`: an error was found in the content.
+        Some(content) => {
+            let errors = &mut errors.at("content");
+            Some(check_content(content, model, root, &mut seen, errors)?)
+        }
+        None => None,
+    };
+    Some(CheckedWindow {
+        title: window.title.clone(),
+        width: window.width,
+        height: window.height,
+        menu,
+        content,
+    })
+}
+
+/// Adds to `views` the views of `content`, at the place `at`, depth first.
+pub(super) fn collect_views<'a>(
+    at: String,
+    content: &'a Content,
+    views: &mut Vec<(String, &'a ViewDef)>,
+) {
+    for (i, child) in content.children().iter().enumerate() {
+        collect_views(format!("{at}.children[{i}]"), child, views);
+    }
+    if let Content::View(view) = content {
+        views.push((at, view));
+    }
+}
+
+/// Adds to `cited` the keys of the titles of `content` and of its children, whether a tab shows
+/// them or not.
+pub(super) fn tab_titles<'a>(content: &'a Content, cited: &mut HashSet<&'a str>) {
+    cited.extend(content.title());
+    for child in content.children() {
+        tab_titles(child, cited);
+    }
+}
+
+/// What the check of the window gathers while it goes through the tree.
+struct Seen<'a> {
+    /// The identifiers of the contents met so far.
+    ids: Vec<String>,
+    /// The declared channels, whose senders and receivers are added view by view.
+    channels: &'a mut [CheckedChannel],
+    /// The actions, which the widgets cite.
+    scope: &'a ActionScope<'a>,
+}
+
+/// Checks a content of the window and its children, at any depth: the identifiers are unique
+/// among the views, the splits and the tab stacks. Every error is reported; `None` if
+/// one was found in this content.
+fn check_content(
+    content: &Content,
+    model: &Model,
+    root: Option<ClassId>,
+    seen: &mut Seen,
+    errors: &mut Errors<'_>,
+) -> Option<CheckedContent> {
+    let id = content.id();
+    // Reported once, at the second use.
+    if seen.ids.iter().filter(|i| *i == id).count() == 1 {
+        errors.push("id", ConfigError::DuplicateContentId { id: id.to_owned() });
+    }
+    seen.ids.push(id.to_owned());
+    // The weight of the content of the window is checked too, though it has no effect.
+    let weight_ok = content.weight().is_none_or(|w| w.is_finite() && w > 0.0);
+    if !weight_ok {
+        errors.push("weight", ConfigError::Weight { id: id.to_owned() });
+    }
+    match content {
+        Content::View(view) => {
+            let errors = &mut errors.at("widget");
+            check_widget_channels(&view.id, &view.widget, seen.channels, errors);
+            let mut checked = check_view(view, model, root, seen.scope.set_names, errors);
+            check_widget_actions(view, checked.as_mut(), model, seen.scope, errors);
+            checked.map(CheckedContent::View)
+        }
+        Content::Split(split) => {
+            check_split(split, model, root, seen, errors).map(CheckedContent::Split)
+        }
+        Content::TabStack(stack) => {
+            check_tab_stack(stack, model, root, seen, errors).map(CheckedContent::TabStack)
+        }
+    }
+}
+
+/// The weight of the children of a split that declare none: the mean of those that the others
+/// declare, `declared`; 1 if none does.
+pub fn default_weight(declared: &[f64]) -> f64 {
+    let count = declared.len() as f64;
+    // Each weight divided first: the sum of two huge weights would be infinite.
+    match declared.is_empty() {
+        true => 1.0,
+        false => declared.iter().map(|weight| weight / count).sum(),
+    }
+}
+
+/// The weight of each of `children`: the one it declares, or else [`default_weight`]. Meaningless if a weight declared is wrong, an error reported
+/// with the child.
+fn child_weights(children: &[Content]) -> Vec<f64> {
+    let declared: Vec<f64> = children.iter().filter_map(Content::weight).collect();
+    let mean = default_weight(&declared);
+    children
+        .iter()
+        .map(|c| c.weight().unwrap_or(mean))
+        .collect()
+}
+
+/// Checks a split: at least two children; then its children. `None` if an error was found in the
+/// split or in one of its children.
+fn check_split(
+    split: &SplitDef,
+    model: &Model,
+    root: Option<ClassId>,
+    seen: &mut Seen,
+    errors: &mut Errors<'_>,
+) -> Option<CheckedSplit> {
+    let count = split.children.len();
+    if count < 2 {
+        errors.push(
+            "children",
+            ConfigError::SplitChildren {
+                split: split.id.clone(),
+                count,
+            },
+        );
+    }
+    // The children are checked even if the split itself is wrong, so that all the errors are
+    // reported.
+    let children = check_children(&split.children, model, root, seen, errors);
+    if count < 2 {
+        return None;
+    }
+    Some(CheckedSplit {
+        id: split.id.clone(),
+        direction: split.direction,
+        weights: child_weights(&split.children),
+        children: children?,
+    })
+}
+
+/// Checks the children of a split or of a tab stack: all of them, then `None` if an error was
+/// found in one.
+fn check_children(
+    children: &[Content],
+    model: &Model,
+    root: Option<ClassId>,
+    seen: &mut Seen,
+    errors: &mut Errors<'_>,
+) -> Option<Vec<CheckedContent>> {
+    let checked: Vec<Option<CheckedContent>> = (children.iter().enumerate())
+        .map(|(i, child)| {
+            let errors = &mut errors.at(&format!("children[{i}]"));
+            check_content(child, model, root, seen, errors)
+        })
+        .collect();
+    // `collect` into an `Option<Vec<_>>` gives `None` if one child is `None`.
+    checked.into_iter().collect()
+}
+
+/// Checks a tab stack, as [`check_split`] does a split.
+fn check_tab_stack(
+    stack: &TabStackDef,
+    model: &Model,
+    root: Option<ClassId>,
+    seen: &mut Seen,
+    errors: &mut Errors<'_>,
+) -> Option<CheckedTabStack> {
+    let count = stack.children.len();
+    if count < 2 {
+        let stack = stack.id.clone();
+        errors.push("children", ConfigError::TabStackChildren { stack, count });
+    }
+    let children = check_children(&stack.children, model, root, seen, errors);
+    if count < 2 {
+        return None;
+    }
+    Some(CheckedTabStack {
+        id: stack.id.clone(),
+        titles: stack.children.iter().map(CheckedTitle::of).collect(),
+        children: children?,
+    })
+}
+
+/// Checks a view, the place of `errors` being its widget: the data of a table, and the class of
+/// a form, if declared. Which keys each
+/// widget has was checked by serde. `None` if an error was found, or if the data of a table
+/// cannot be followed for lack of a root (an error already reported).
+fn check_view(
+    view: &ViewDef,
+    model: &Model,
+    root: Option<ClassId>,
+    sets: &SetNames,
+    errors: &mut Errors<'_>,
+) -> Option<CheckedView> {
+    let id = view.id.clone();
+    // An unknown set is reported, and the view checked further in the default set.
+    let set = sets.resolve(view.widget.presentations(), "presentations", errors, || {
+        ConfigError::UnknownWidgetSet {
+            view: id.clone(),
+            set: view.widget.presentations().unwrap_or_default().to_owned(),
+        }
+    });
+    // An error comes with the key of the widget at fault.
+    let checked = match &view.widget {
+        Widget::Empty(_) => Ok(CheckedView::Empty { id }),
+        Widget::Form(form) => {
+            // An abstract class is accepted: the objects shown will have a concrete subclass.
+            let class = match &form.class {
+                None => None,
+                Some(name) => {
+                    let unknown = || ConfigError::UnknownFormClass {
+                        view: id.clone(),
+                        class: name.clone(),
+                    };
+                    Some(find_class(model, name, "class", errors, unknown)?)
+                }
+            };
+            Ok(CheckedView::Form {
+                id,
+                class,
+                banner: form.banner.unwrap_or(true),
+                set,
+            })
+        }
+        Widget::Table(table) => match table.document.as_deref() {
+            None => check_table_data(&id, &table.data, model, root?)
+                .map(|table| CheckedView::Table(CheckedTableView { set, ..table }))
+                .map_err(|e| ("data", e)),
+            Some(name) if name == BuiltinModel::Problems.name() => {
+                return check_problems_table(id, table, errors);
+            }
+            Some(name) => Err((
+                "document",
+                ConfigError::UnknownDocument {
+                    view: id,
+                    document: name.to_owned(),
+                },
+            )),
+        },
+        Widget::Tree(tree) => {
+            let expand_levels = tree.expand_levels.unwrap_or(DEFAULT_EXPAND_LEVELS);
+            // Reported before the data, which needs the root.
+            let levels_ok = expand_levels <= MAX_EXPAND_LEVELS;
+            if !levels_ok {
+                errors.push(
+                    "expandLevels",
+                    ConfigError::ExpandLevels {
+                        view: id.clone(),
+                        value: expand_levels,
+                    },
+                );
+            }
+            // A button that would never do anything would mislead.
+            let follow_ok = tree.follow_selection.is_none() || !tree.receive.is_empty();
+            if !follow_ok {
+                errors.push(
+                    "followSelection",
+                    ConfigError::FollowWithoutReceive { view: id.clone() },
+                );
+            }
+            let (data, class) = check_tree_data(&id, &tree.data, model, root?)
+                .map_err(|e| errors.push("data", e))
+                .ok()?;
+            if !(levels_ok && follow_ok) {
+                return None;
+            }
+            Ok(CheckedView::Tree(CheckedTreeView {
+                id,
+                data,
+                class,
+                expand_levels,
+                follow_selection: tree.follow_selection,
+                context_menu: Vec::new(),
+                set,
+            }))
+        }
+    };
+    checked.map_err(|(key, e)| errors.push(key, e)).ok()
+}
+
+/// Checks a table view of the document of the problems: no key that would make it receive a
+/// selection, propose actions or take columns from a set of presentations, and its data
+/// followed in the model of that document. `None` if an error was found.
+fn check_problems_table(
+    view: String,
+    table: &TableWidget,
+    errors: &mut Errors<'_>,
+) -> Option<CheckedView> {
+    let error_count = errors.len();
+    let refused = [
+        ("receive", !table.receive.is_empty()),
+        ("toolbar", !table.toolbar.is_empty()),
+        ("contextMenu", !table.context_menu.is_empty()),
+        ("presentations", table.presentations.is_some()),
+    ];
+    for (key, _) in refused.into_iter().filter(|(_, present)| *present) {
+        errors.push(
+            key,
+            ConfigError::ProblemsTableKey {
+                view: view.clone(),
+                key: key.to_owned(),
+            },
+        );
+    }
+    let model = problems_model();
+    let root = model
+        .class_id("Problems")
+        .expect("the model of the problems has the class `Problems`");
+    let checked = check_table_data(&view, &table.data, model, root)
+        .map_err(|e| errors.push("data", e))
+        .ok()?;
+    (errors.len() == error_count).then_some(CheckedView::Table(CheckedTableView {
+        document: TableDocument::Problems,
+        ..checked
+    }))
+}
+
+/// Checks the data of a tree view: `/`, or a path of single references, like a target. Gives
+/// the references and the class of the start object.
+fn check_tree_data(
+    view: &str,
+    data_path: &str,
+    model: &Model,
+    root: ClassId,
+) -> Result<(Vec<RefId>, ClassId), ConfigError> {
+    if data_path == "/" {
+        return Ok((Vec::new(), root));
+    }
+    let data = follow_data(view, data_path, model, root)?;
+    let last = model.reference(*data.last().expect("at least one segment"));
+    if last.is_many() {
+        return Err(ConfigError::TreeDataList {
+            view: view.to_owned(),
+            segment: last.name().to_owned(),
+        });
+    }
+    Ok((data, last.target()))
+}
+
+/// Follows the data of a view from the class of the root, with the errors of a view.
+fn follow_data(
+    view: &str,
+    data_path: &str,
+    model: &Model,
+    root: ClassId,
+) -> Result<Vec<RefId>, ConfigError> {
+    let view = view.to_owned();
+    // The objects shown are not created by the view: an abstract type can be traversed, its
+    // object having a concrete class.
+    follow(model, root, data_path, true).map_err(|error| match error {
+        PathError::Invalid => ConfigError::InvalidData {
+            view,
+            data: data_path.to_owned(),
+        },
+        PathError::UnknownSegment { segment, class } => ConfigError::UnknownDataSegment {
+            view,
+            segment,
+            class,
+        },
+        PathError::ListTraversed { segment, class } => ConfigError::DataListTraversed {
+            view,
+            segment,
+            class,
+        },
+        PathError::AbstractTraversed { .. } => unreachable!("abstract types are allowed"),
+        PathError::NotContainment { segment, class } => ConfigError::NotContainment {
+            class,
+            reference: segment,
+        },
+    })
+}
+
+/// Checks the data of a table view: a path like a target, whose last reference is a list.
+fn check_table_data(
+    view: &str,
+    data_path: &str,
+    model: &Model,
+    root: ClassId,
+) -> Result<CheckedTableView, ConfigError> {
+    let id = view.to_owned();
+    let data = follow_data(view, data_path, model, root)?;
+    let last = model.reference(*data.last().expect("at least one segment"));
+    if !last.is_many() {
+        return Err(ConfigError::DataNotList {
+            view: id,
+            segment: last.name().to_owned(),
+        });
+    }
+    Ok(CheckedTableView {
+        id,
+        document: TableDocument::App,
+        class: last.target(),
+        data,
+        toolbar: Vec::new(),
+        context_menu: Vec::new(),
+        set: SetId::DEFAULT,
+    })
+}
+
+/// What a widget that proposes actions shows.
+#[derive(Clone, Copy)]
+pub(crate) enum ShownData<'a> {
+    /// A table: its list, and the class of its objects.
+    List { data: &'a [RefId], class: ClassId },
+    /// A tree, by its set of presentations.
+    Tree(SetId),
+}
+
+/// `true` if a widget can propose an action of kind `kind`: a table one that applies to its list,
+/// a tree any one, unless it hides the object created.
+pub(crate) fn widget_accepts(
+    sets: &[CheckedSet],
+    root: Option<ClassId>,
+    model: &Model,
+    shown: ShownData<'_>,
+    kind: CheckedActionKind,
+) -> bool {
+    match (shown, kind) {
+        (ShownData::List { data, class }, kind) => table_accepts(data, class, kind, model, root),
+        (
+            ShownData::Tree(set),
+            CheckedActionKind::Create {
+                owner, reference, ..
+            },
+        ) => tree_children(sets, model, set, owner).contains(&reference),
+        (ShownData::Tree(_), _) => true,
+    }
+}
+
+/// `true` if an action of kind `kind` can apply to the list `data` of a table, of objects of the
+/// class `shown`: a creation in its list, held by an object of the owner of the action; a
+/// deletion of a class related to the class of the list. An action of the window applies anywhere.
+fn table_accepts(
+    data: &[RefId],
+    shown: ClassId,
+    kind: CheckedActionKind,
+    model: &Model,
+    root: Option<ClassId>,
+) -> bool {
+    match kind {
+        CheckedActionKind::Create {
+            owner, reference, ..
+        } => {
+            let list = *data.last().expect("at least one segment");
+            let holder = holder_of(data, model, root);
+            list == reference && holder.is_some_and(|holder| model.is_subclass_of(holder, owner))
+        }
+        CheckedActionKind::Delete { class: None }
+        | CheckedActionKind::Source { .. }
+        | CheckedActionKind::SaveAll
+        | CheckedActionKind::Quit
+        | CheckedActionKind::ToggleDesign
+        | CheckedActionKind::SyncLabels => true,
+        CheckedActionKind::Delete { class: Some(class) } => {
+            model.is_subclass_of(class, shown) || model.is_subclass_of(shown, class)
+        }
+    }
+}

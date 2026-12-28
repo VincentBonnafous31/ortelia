@@ -1,0 +1,743 @@
+//! The check of the presentations: labels, tables, children of the trees, and the contents of the
+//! forms that need another presentation.
+
+use std::borrow::Cow;
+use std::collections::HashMap;
+
+use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
+
+use super::actions::{ActionScope, MenuPlace, check_entries};
+use super::checked::{
+    CheckedColumn, CheckedLabel, CheckedMenuEntry, CheckedPresentation, CheckedTable,
+    CheckedTreeChild, CheckedView, CheckedWindow,
+};
+use super::paths::find_class;
+use super::{nearest_section, tree_children};
+use crate::app::{
+    ColumnDef, LabelDef, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, PresentationDef, SortOrder, TableDef,
+    TreeChildDef,
+};
+use crate::chooser::Choosers;
+use crate::creator::CheckedCreator;
+use crate::declared::Declared;
+use crate::error::ConfigError;
+use crate::features::check_features;
+use crate::form::{
+    CheckedGrid, ContentRefusal, FieldWidget, FillFault, ShownColumnFault, TableField, check_form,
+    content_in_rows, deduced_form, fields, has_column, shows, table_fields,
+};
+use crate::icon::{CheckedColumnIcon, ColumnIconDef, IconTable, check_condition_at};
+use crate::labels::Labels;
+use crate::location::Errors;
+use crate::pattern::DatePattern;
+use crate::sets::{CheckedSet, SetId};
+use crate::shown::{Shown, resolve_shown};
+use crate::template::check_template;
+
+/// The place of the presentation `index` of the set `set` (0: the default set).
+pub(super) fn presentation_place(set: usize, index: usize) -> String {
+    match set {
+        0 => format!("presentations.items[{index}]"),
+        set => format!("presentationSets[{}].presentations[{index}]", set - 1),
+    }
+}
+
+/// What the checking of the presentations of every set reads: the model, the languages and the
+/// labels of the application, and its choosers and creators, which the descriptions cite.
+pub(crate) struct PresentationScope<'a> {
+    pub(crate) model: &'a Model,
+    pub(crate) languages: &'a [String],
+    pub(crate) labels: &'a Labels,
+    pub(crate) choosers: &'a Choosers,
+    pub(crate) creators: &'a Declared<CheckedCreator>,
+}
+
+/// `error`, found in a presentation of the set `set`, wrapped with the name of the set if it is
+/// a named set (`None`: the default set, whose errors stay as they are).
+pub(super) fn in_set(set: Option<&str>, error: ConfigError) -> ConfigError {
+    match set {
+        None => error,
+        Some(set) => ConfigError::InSet {
+            set: set.to_owned(),
+            error: Box::new(error),
+        },
+    }
+}
+
+/// Checks the forms of the rows of each table of a content (`ContentTable`): one of them shows each
+/// column that the table chooses, and they give a column, at least if one of them has something to
+/// show under the table for the row selected. A form is the same in the set that declares it and
+/// in those that take it from this one, but the forms of its rows may change: it is checked in
+/// each of them, and reported once.
+pub(super) fn check_table_rows(
+    set_defs: &[&[PresentationDef]],
+    sets: &[CheckedSet],
+    model: &Model,
+    errors: &mut Errors<'_>,
+) {
+    for (index, defs) in set_defs.iter().enumerate() {
+        let start = errors.len();
+        for (i, def) in defs.iter().enumerate() {
+            let (Some(form), Some(class)) = (&def.form, model.class_id(&def.class)) else {
+                continue;
+            };
+            let users = form_users(sets, model, index, class);
+            for table in table_fields(form) {
+                let TableField { location, path, .. } = table;
+                let Some(reference) = model.class(class).reference(path) else {
+                    continue;
+                };
+                let target = model.reference(reference).target();
+                let place = format!("{}.{location}", presentation_place(index, i));
+                let wrong_column = |fault: ShownColumnFault| ConfigError::ContentShownColumn {
+                    class: model.class(class).name().to_owned(),
+                    location: location.clone(),
+                    path: path.to_owned(),
+                    fault,
+                };
+                if !table.columns.is_empty()
+                    && fields(form).iter().filter(|(_, f)| f.path == path).count() > 1
+                {
+                    errors
+                        .at(&format!("{place}.widget"))
+                        .push("columns", wrong_column(ShownColumnFault::ListShownTwice));
+                }
+                // The forms of the rows, by set. Without form checked, no set: an unknown column
+                // is reported once.
+                let forms: Vec<Vec<_>> = (users.iter())
+                    .map(|&set| {
+                        (model.concrete_classes_of(target))
+                            .map(|row| (row, row_form(sets, model, set, row.id())))
+                            .collect()
+                    })
+                    .collect();
+                for (column, shown) in table.columns.iter().enumerate() {
+                    let shows = |rows: &Vec<(_, Cow<'_, CheckedGrid>)>| {
+                        (rows.iter()).any(|(_, form)| shows(model, form, &shown.path))
+                    };
+                    if !forms.iter().all(shows) {
+                        let column = format!("{place}.widget.columns[{column}]");
+                        let fault = ShownColumnFault::NotShown {
+                            column: shown.path.clone(),
+                        };
+                        errors.at(&column).push("path", wrong_column(fault));
+                    }
+                }
+                let refused = forms.iter().find_map(|rows| {
+                    if rows.iter().any(|(_, form)| has_column(form)) {
+                        return None;
+                    }
+                    (rows.iter()).find_map(|(row, form)| Some((*row, content_in_rows(form)?)))
+                });
+                if let Some((row, content)) = refused {
+                    let content = format!("{}.{}", row.name(), model.reference(content).name());
+                    errors.at(&place).push(
+                        "widget",
+                        ConfigError::ContentTarget {
+                            class: model.class(class).name().to_owned(),
+                            location: location.clone(),
+                            path: path.to_owned(),
+                            widget: "ContentTable",
+                            reason: ContentRefusal::NoColumn { content },
+                        },
+                    );
+                }
+            }
+        }
+        errors.wrap(start, |error| in_set(sets[index].name.as_deref(), error));
+    }
+}
+
+/// The sets where the form of `class` is the one that the set of index `declaring` declares.
+fn form_users(sets: &[CheckedSet], model: &Model, declaring: usize, class: ClassId) -> Vec<SetId> {
+    let declared = (sets[declaring].presentations.get(&class)).and_then(|p| p.form.as_ref());
+    let form_in = |set: SetId| nearest_section(sets, model, set, class, |p| p.form.as_ref());
+    (0..sets.len())
+        .map(SetId::of_index)
+        // The same object, compared by address, as `==` in Java.
+        .filter(|&set| match (form_in(set), declared) {
+            (Some(found), Some(declared)) => std::ptr::eq(found, declared),
+            _ => false,
+        })
+        .collect()
+}
+
+/// Checks the trees of a content (`ContentTree`) in the sets of presentations that the form views
+/// of the window read: under each object that such a tree can show, only single containment
+/// references, as in a tree of the window; and the class of the objects that it can lack is one
+/// that it can show. Each error is reported once per field.
+pub(super) fn check_content_trees(
+    window: &CheckedWindow,
+    set_defs: &[&[PresentationDef]],
+    sets: &[CheckedSet],
+    model: &Model,
+    errors: &mut Errors<'_>,
+) {
+    let mut read: Vec<SetId> = (window.views().into_iter())
+        .filter_map(|view| match view {
+            CheckedView::Form { set, .. } => Some(*set),
+            _ => None,
+        })
+        .collect();
+    read.sort_by_key(|set| set.index());
+    read.dedup();
+    for (index, defs) in set_defs.iter().enumerate() {
+        let start = errors.len();
+        for (i, def) in defs.iter().enumerate() {
+            let (Some(form), Some(class)) = (&def.form, model.class_id(&def.class)) else {
+                continue;
+            };
+            let mut users = form_users(sets, model, index, class);
+            users.retain(|set| read.contains(set));
+            for (location, field) in fields(form) {
+                let Some(FieldWidget::ContentTree(tree)) = &field.widget else {
+                    continue;
+                };
+                let Some(reference) = model.class(class).reference(&field.path) else {
+                    continue;
+                };
+                let target = model.reference(reference).target();
+                let place = format!("{}.{}.widget", presentation_place(index, i), location);
+                let class_name = || model.class(class).name().to_owned();
+                let trees = users
+                    .iter()
+                    .map(|&set| tree_classes(sets, model, set, target));
+                let trees: Result<Vec<_>, _> = trees.collect();
+                let trees = match trees {
+                    Ok(trees) => trees,
+                    Err((child_class, child)) => {
+                        let error = ConfigError::ContentTreeChild {
+                            class: class_name(),
+                            location: location.clone(),
+                            path: field.path.to_owned(),
+                            child: format!("{}.{child}", model.class(child_class).name()),
+                        };
+                        errors.at(&place).push_here(error);
+                        continue;
+                    }
+                };
+                let Some(fill) = &tree.fill else {
+                    continue;
+                };
+                // An unknown name was reported with the form.
+                let Ok(added) = model.find_class(&fill.class) else {
+                    continue;
+                };
+                if model.class(added).is_abstract() || trees.iter().any(|t| !t.contains(&added)) {
+                    let error = ConfigError::ContentFill {
+                        class: class_name(),
+                        location: location.clone(),
+                        path: field.path.to_owned(),
+                        fault: FillFault::ClassNotShown {
+                            class: fill.class.clone(),
+                        },
+                    };
+                    errors.at(&format!("{place}.fill")).push("class", error);
+                }
+            }
+        }
+        errors.wrap(start, |error| in_set(sets[index].name.as_deref(), error));
+    }
+}
+
+/// The concrete classes of the objects that a tree of a content can show, for a list of objects
+/// of `target` and the set `set`. `Err`: a class reached and the path of one of its children
+/// that is not a single containment reference without option.
+fn tree_classes(
+    sets: &[CheckedSet],
+    model: &Model,
+    set: SetId,
+    target: ClassId,
+) -> Result<Vec<ClassId>, (ClassId, String)> {
+    let concrete = |class| model.concrete_classes_of(class).map(|c| c.id());
+    let mut found: Vec<ClassId> = concrete(target).collect();
+    let mut next = 0;
+    // A class that contains itself is met again, and not added twice: the walk ends.
+    while let Some(&class) = found.get(next) {
+        next += 1;
+        let declared = nearest_section(sets, model, set, class, |p| p.tree.as_ref());
+        for child in declared.into_iter().flatten() {
+            if !child.is_contained(model) {
+                let names = child.links.iter().map(|&l| model.reference(l).name());
+                return Err((class, names.collect::<Vec<_>>().join(".")));
+            }
+        }
+        for reference in tree_children(sets, model, set, class) {
+            for class in concrete(model.reference(reference).target()) {
+                if !found.contains(&class) {
+                    found.push(class);
+                }
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// The toolbars of the tables of the contents that a form shows, in the order of the form.
+pub(super) struct FormToolbars {
+    /// The index of the set that declares the form.
+    pub(super) set: usize,
+    pub(super) class: ClassId,
+    pub(super) tables: Vec<Vec<CheckedMenuEntry>>,
+}
+
+/// Checks the toolbars of the contents in a table of every form: only actions of the window.
+/// After the presentations, which are checked before the actions.
+pub(super) fn check_content_toolbars(
+    set_defs: &[&[PresentationDef]],
+    model: &Model,
+    scope: &ActionScope<'_>,
+    errors: &mut Errors<'_>,
+) -> Vec<FormToolbars> {
+    let mut found = Vec::new();
+    for (set, defs) in set_defs.iter().enumerate() {
+        let start = errors.len();
+        for (i, def) in defs.iter().enumerate() {
+            let (Some(form), Some(class)) = (&def.form, model.class_id(&def.class)) else {
+                continue;
+            };
+            let tables = (table_fields(form).into_iter())
+                .map(|field| {
+                    let place = MenuPlace::Content {
+                        class: model.class(class).name(),
+                        location: &field.location,
+                    };
+                    let at = format!("{}.{}.widget", presentation_place(set, i), field.location);
+                    let errors = &mut errors.at(&at);
+                    check_entries(place, "toolbar", field.toolbar, true, scope, errors)
+                })
+                .collect();
+            found.push(FormToolbars { set, class, tables });
+        }
+        errors.wrap(start, |error| {
+            in_set(scope.sets[set].name.as_deref(), error)
+        });
+    }
+    found
+}
+
+/// The form of a row of the class `class`: declared for the set `set`, or else deduced.
+fn row_form<'a>(
+    sets: &'a [CheckedSet],
+    model: &Model,
+    set: SetId,
+    class: ClassId,
+) -> Cow<'a, CheckedGrid> {
+    match nearest_section(sets, model, set, class, |p| p.form.as_ref()) {
+        Some(grid) => Cow::Borrowed(grid),
+        None => Cow::Owned(deduced_form(model, class, true)),
+    }
+}
+
+/// Checks the forms of the dialogs of the creators, which are those of a row of a table: a
+/// content shown in rows would have no field there.
+pub(super) fn check_creator_forms(
+    defs: &[crate::CreatorDef],
+    creators: &[CheckedCreator],
+    sets: &[CheckedSet],
+    model: &Model,
+    errors: &mut Errors<'_>,
+) {
+    for (index, def) in defs.iter().enumerate() {
+        let Some(creator) = creators.iter().find(|creator| creator.id == def.id) else {
+            continue;
+        };
+        let form = row_form(sets, model, creator.set, creator.class);
+        if let Some(content) = content_in_rows(&form) {
+            let (class, reference) = (model.class(creator.class), model.reference(content));
+            errors.at(&format!("creators[{index}]")).push(
+                "class",
+                ConfigError::CreatorRowContent {
+                    creator: def.id.clone(),
+                    content: format!("{}.{}", class.name(), reference.name()),
+                },
+            );
+        }
+    }
+}
+
+/// Checks the presentations of the set of index `set`: one per class at most.
+pub(super) fn check_presentations(
+    set: usize,
+    defs: &[PresentationDef],
+    scope: &PresentationScope<'_>,
+    icons: &mut IconTable,
+    errors: &mut Errors<'_>,
+) -> HashMap<ClassId, CheckedPresentation> {
+    // References copied out of the scope: shorter names below.
+    let &PresentationScope {
+        model,
+        languages,
+        labels,
+        choosers,
+        ..
+    } = scope;
+    let mut presentations = HashMap::new();
+    for (index, def) in defs.iter().enumerate() {
+        let errors = &mut errors.at(&presentation_place(set, index));
+        let unknown = || ConfigError::UnknownPresentationClass {
+            class: def.class.clone(),
+        };
+        let Some(class) = find_class(model, &def.class, "class", errors, unknown) else {
+            continue;
+        };
+        let table = def
+            .table
+            .as_ref()
+            .and_then(|table| check_table(model, class, table, icons, errors));
+        let form = def
+            .form
+            .as_ref()
+            .and_then(|form| check_form(model, class, form, choosers, errors));
+        let label = def.label.as_ref().and_then(|label| {
+            let errors = &mut errors.at("label");
+            check_label(model, class, label, languages, labels, errors)
+        });
+        let tree = def
+            .tree
+            .as_ref()
+            .and_then(|tree| check_tree_children(model, class, &tree.children, errors));
+        let features = check_features(scope, class, &def.features, errors);
+        let icon = def.icon.as_ref().and_then(|icon| {
+            let empty = ConfigError::EmptyIconSection {
+                class: model.class(class).name().to_owned(),
+            };
+            icons.check_section(model, class, icon, "icon", empty, errors)
+        });
+        let presentation = CheckedPresentation {
+            label,
+            tree,
+            table,
+            form,
+            features,
+            icon,
+        };
+        if presentations.insert(class, presentation).is_some() {
+            errors.push(
+                "class",
+                ConfigError::DuplicatePresentation {
+                    class: def.class.clone(),
+                },
+            );
+        }
+    }
+    presentations
+}
+
+/// Checks the label of `class`: an attribute of the class, not a boolean, or a non-containment
+/// reference, or a template checked in each language. `None` if it is not.
+fn check_label(
+    model: &Model,
+    class: ClassId,
+    label: &LabelDef,
+    languages: &[String],
+    labels: &Labels,
+    errors: &mut Errors<'_>,
+) -> Option<CheckedLabel> {
+    let class_name = || model.class(class).name().to_owned();
+    let path = match (&label.path, &label.text) {
+        (Some(path), None) => path,
+        (None, Some(key)) => {
+            return check_template(model, class, key, languages, labels, errors)
+                .map(CheckedLabel::Template);
+        }
+        _ => {
+            errors.push_here(ConfigError::LabelPathOrText {
+                class: class_name(),
+            });
+            return None;
+        }
+    };
+    let Some(shown) = resolve_shown(model, class, path) else {
+        errors.push(
+            "path",
+            ConfigError::UnknownLabelAttribute {
+                class: class_name(),
+                path: path.clone(),
+            },
+        );
+        return None;
+    };
+    if let Shown::Attribute(attr) = shown
+        && model.attribute(attr).attr_type() == AttrType::Boolean
+    {
+        errors.push(
+            "path",
+            ConfigError::BooleanLabel {
+                class: class_name(),
+                path: path.clone(),
+            },
+        );
+        return None;
+    }
+    Some(CheckedLabel::Value(shown))
+}
+
+/// Checks the children of the tree of `class`: each one a path of references, each path once,
+/// and the condition `when` against `class`. `None` if an error was found.
+fn check_tree_children(
+    model: &Model,
+    class: ClassId,
+    children: &[TreeChildDef],
+    errors: &mut Errors<'_>,
+) -> Option<Vec<CheckedTreeChild>> {
+    let error_count = errors.len();
+    let mut checked: Vec<CheckedTreeChild> = Vec::new();
+    for (index, child) in children.iter().enumerate() {
+        let place = format!("tree.children[{index}]");
+        let links = tree_child_links(model, class, &child.path, &mut errors.at(&place));
+        let when = child.when.as_ref().and_then(|def| {
+            check_condition_at(model, class, def, &format!("{place}.when"), errors)
+        });
+        let Some(links) = links else {
+            continue;
+        };
+        if checked.iter().any(|c| c.links == links) {
+            let errors = &mut errors.at(&place);
+            errors.push(
+                "path",
+                ConfigError::DuplicateTreeChild {
+                    class: model.class(class).name().to_owned(),
+                    path: child.path.clone(),
+                },
+            );
+            continue;
+        }
+        checked.push(CheckedTreeChild {
+            links,
+            inline: child.inline,
+            when,
+        });
+    }
+    (errors.len() == error_count).then_some(checked)
+}
+
+/// Checks the children of the trees of the window: in the presentations a tree view of the window
+/// reads, each child is a single containment reference, without `inline` nor `when`. The other
+/// children are for the tree of a choice dialog, whose objects are not those of the window: a
+/// tree of the window shares its selection, creates and deletes.
+pub(super) fn check_window_trees(
+    window: &CheckedWindow,
+    set_defs: &[&[PresentationDef]],
+    sets: &[CheckedSet],
+    model: &Model,
+    errors: &mut Errors<'_>,
+) {
+    for view in window.views() {
+        let CheckedView::Tree(tree) = view else {
+            continue;
+        };
+        // The set of the view and its parents, each presentation in the order of `app.json`:
+        // the errors come in a stable order. A child shadowed by a nearer set is checked too.
+        let chain = std::iter::successors(Some(tree.set), |set| sets[set.index()].parent);
+        let defs = chain.flat_map(|set| {
+            let defs = set_defs[set.index()].iter().enumerate();
+            defs.map(move |(index, def)| (set, index, def))
+        });
+        for (set, index, def) in defs {
+            let (Some(tree_def), Some(class)) = (&def.tree, model.class_id(&def.class)) else {
+                continue;
+            };
+            // A tree with errors was not kept; once kept, its children follow those of the file.
+            let presentation = sets[set.index()].presentations.get(&class);
+            let Some(children) = presentation.and_then(|p| p.tree.as_ref()) else {
+                continue;
+            };
+            for (i, (child, child_def)) in children.iter().zip(&tree_def.children).enumerate() {
+                if !child.is_contained(model) {
+                    let error = ConfigError::WindowTreeChild {
+                        view: tree.id.clone(),
+                        class: def.class.clone(),
+                        path: child_def.path.clone(),
+                    };
+                    let place = presentation_place(set.index(), index);
+                    let errors = &mut errors.at_root(&format!("{place}.tree.children[{i}]"));
+                    errors.push("path", in_set(sets[set.index()].name.as_deref(), error));
+                }
+            }
+        }
+    }
+}
+
+/// The references of the path `path` of a child of the tree of `class`: each one a reference
+/// of the class reached by the previous ones, inherited ones included, all single but the last.
+/// `None` after an error.
+fn tree_child_links(
+    model: &Model,
+    class: ClassId,
+    path: &str,
+    errors: &mut Errors<'_>,
+) -> Option<Vec<RefId>> {
+    let segments: Vec<&str> = path.split('.').collect();
+    let mut owner = class;
+    let mut links = Vec::with_capacity(segments.len());
+    for (index, &segment) in segments.iter().enumerate() {
+        let Some(reference) = model.class(owner).reference(segment) else {
+            errors.push(
+                "path",
+                ConfigError::UnknownTreeChild {
+                    class: model.class(class).name().to_owned(),
+                    path: path.to_owned(),
+                    segment: segment.to_owned(),
+                    owner: model.class(owner).name().to_owned(),
+                },
+            );
+            return None;
+        };
+        let reference = model.reference(reference);
+        if index + 1 < segments.len() && reference.is_many() {
+            errors.push(
+                "path",
+                ConfigError::TreeChildList {
+                    class: model.class(class).name().to_owned(),
+                    path: path.to_owned(),
+                    segment: segment.to_owned(),
+                },
+            );
+            return None;
+        }
+        links.push(reference.id());
+        owner = reference.target();
+    }
+    Some(links)
+}
+
+/// Checks the columns and the sort of the table of `class`. `None` if an error was found.
+fn check_table(
+    model: &Model,
+    class: ClassId,
+    def: &TableDef,
+    icons: &mut IconTable,
+    errors: &mut Errors<'_>,
+) -> Option<CheckedTable> {
+    let class_name = model.class(class).name();
+    let error_count = errors.len();
+    if def.columns.is_empty() {
+        errors.at("table").push(
+            "columns",
+            ConfigError::NoColumn {
+                class: class_name.to_owned(),
+            },
+        );
+    }
+    let mut checked: Vec<CheckedColumn> = Vec::new();
+    for (index, column) in def.columns.iter().enumerate() {
+        let place = format!("table.columns[{index}]");
+        let icon = (column.icon.as_ref())
+            .and_then(|icon| check_column_icon(model, class, column, icon, &place, icons, errors));
+        let errors = &mut errors.at(&place);
+        let named = |path: &str| (class_name.to_owned(), path.to_owned());
+        let Some(shown) = resolve_shown(model, class, &column.path) else {
+            let (class, path) = named(&column.path);
+            errors.push("path", ConfigError::UnknownColumn { class, path });
+            continue;
+        };
+        if checked.iter().any(|c| c.shown == shown) {
+            let (class, path) = named(&column.path);
+            errors.push("path", ConfigError::DuplicateColumn { class, path });
+            continue;
+        }
+        if let Some(width) = column.width
+            && !(MIN_COLUMN_WIDTH..=MAX_COLUMN_WIDTH).contains(&width)
+        {
+            let (class, path) = named(&column.path);
+            errors.push("width", ConfigError::ColumnWidth { class, path, width });
+        }
+        let format = column.format.as_ref().and_then(|pattern| {
+            let attr_type = shown
+                .attribute()
+                .map(|attr| model.attribute(attr).attr_type());
+            let with_time = match attr_type {
+                Some(AttrType::Date) => false,
+                Some(AttrType::DateTime) => true,
+                _ => {
+                    let (class, path) = named(&column.path);
+                    errors.push("format", ConfigError::FormatNotDate { class, path });
+                    return None;
+                }
+            };
+            DatePattern::parse(pattern, with_time)
+                .map_err(|error| {
+                    let (class, path) = named(&column.path);
+                    errors.push(
+                        "format",
+                        ConfigError::InvalidPattern {
+                            class,
+                            path,
+                            pattern: pattern.clone(),
+                            error,
+                        },
+                    );
+                })
+                .ok()
+        });
+        if column.hide_value && column.icon.is_none() {
+            let (class, path) = named(&column.path);
+            errors.push("hideValue", ConfigError::HiddenColumn { class, path });
+        }
+        checked.push(CheckedColumn {
+            shown,
+            width: column.width,
+            align: column.align,
+            format,
+            icon,
+            hide_value: column.hide_value,
+        });
+    }
+
+    let mut criteria: Vec<(Shown, SortOrder)> = Vec::new();
+    for (index, criterion) in def.sort.iter().enumerate() {
+        let errors = &mut errors.at(&format!("table.sort[{index}]"));
+        let column = resolve_shown(model, class, &criterion.path)
+            .filter(|&shown| checked.iter().any(|c| c.shown == shown));
+        let Some(shown) = column else {
+            errors.push(
+                "path",
+                ConfigError::UnknownSortColumn {
+                    class: class_name.to_owned(),
+                    path: criterion.path.clone(),
+                },
+            );
+            continue;
+        };
+        if criteria.iter().any(|&(s, _)| s == shown) {
+            errors.push(
+                "path",
+                ConfigError::DuplicateSort {
+                    class: class_name.to_owned(),
+                    path: criterion.path.clone(),
+                },
+            );
+            continue;
+        }
+        criteria.push((shown, criterion.order));
+    }
+    (errors.len() == error_count).then_some(CheckedTable {
+        columns: checked,
+        sort: criteria,
+    })
+}
+
+/// Checks the icon `icon` of `column`, a column of a table of `class` at `place` in its
+/// presentation, where `errors` is. `None` after an error.
+fn check_column_icon(
+    model: &Model,
+    class: ClassId,
+    column: &ColumnDef,
+    icon: &ColumnIconDef,
+    place: &str,
+    icons: &mut IconTable,
+    errors: &mut Errors<'_>,
+) -> Option<CheckedColumnIcon> {
+    let section = match icon {
+        ColumnIconDef::ObjectIcon(_) => return Some(CheckedColumnIcon::Object),
+        ColumnIconDef::ConditionalIcon(section) => section,
+    };
+    let location = format!("{place}.icon");
+    let empty = ConfigError::EmptyColumnIcon {
+        class: model.class(class).name().to_owned(),
+        path: column.path.clone(),
+    };
+    (icons.check_section(model, class, section, &location, empty, errors))
+        .map(CheckedColumnIcon::Conditional)
+}

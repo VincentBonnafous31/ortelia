@@ -12,7 +12,8 @@ use ortelia_model::elements::{Element, ElementNames};
 use ortelia_model::metamodel::{ClassId, Model, NameError};
 use ortelia_model::naming::SEPARATOR;
 
-use crate::app::{ConfigError, ConfigWarning, ElementLabelDef, LabelItem, LabelText};
+use crate::app::{ElementLabelDef, LabelItem, LabelText};
+use crate::error::{ConfigError, ConfigWarning};
 use crate::location::{Errors, Warnings};
 
 /// The labels of an application, by language.

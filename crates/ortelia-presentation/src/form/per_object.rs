@@ -14,8 +14,9 @@ use ortelia_model::metamodel::RefId;
 use ortelia_model::store::{ObjectId, Store};
 
 use super::content::contents_of;
+use super::links::designable;
 use super::table::{RowTable, designated};
-use super::{ContentId, ContentLine, ContentPath, FormView, designable};
+use super::{ContentId, ContentLine, ContentPath, FormView};
 use crate::validation::ValidationState;
 
 /// A table of the object shown that has a row per object that `by` can designate.

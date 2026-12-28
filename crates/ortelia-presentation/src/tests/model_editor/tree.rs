@@ -1,0 +1,65 @@
+//! The tree of a model.
+
+use super::*;
+
+/// Scenarios "Deux premiers niveaux", "Espace de travail et types de base" and "Types de base
+/// dans l'arbre" (the icons: "Genres distingués").
+#[test]
+fn first_levels() {
+    let state = open_editor();
+    let mut expected = vec![
+        "Espace de travail",
+        "Modèle",
+        "Package : annuaire",
+        "Classe : Racine",
+        "Classe : Annuaire",
+        "Classe : Personne",
+        "Énuméré : SituationFamiliale",
+        "Type de donnée : TexteLong",
+        "Types de base",
+    ];
+    expected.extend(BASE_TYPES);
+    // The node of the imported models, empty: the model of the directory imports nothing.
+    expected.push("Modèles importés");
+    assert_eq!(labels(&state), expected);
+    let tree = tree(&state);
+    for row in 3..8 {
+        assert!(!tree.expanded(row), "{}", tree.label(row));
+        assert_eq!(tree.depth(row), 3);
+    }
+    // The base types, below their node; then the node of the imported models.
+    let last = tree.row_count() - 1;
+    for row in 9..last {
+        assert_eq!(tree.depth(row), 2);
+    }
+    assert_eq!(tree.depth(last), 1);
+    assert!(!tree.expandable(last));
+}
+
+/// Scenario "Attributs et références".
+#[test]
+fn attributes_and_references() {
+    let mut state = open_editor();
+    unfold(&mut state, "Classe : Personne");
+    unfold(&mut state, "Classe : Annuaire");
+    let shown = labels(&state);
+    let personne = row(&state, "Classe : Personne");
+    assert_eq!(shown[personne + 1], "Attribut nom : String");
+    let annuaire = row(&state, "Classe : Annuaire");
+    assert_eq!(shown[annuaire + 1], "Référence personnes : Personne");
+    assert_eq!(shown[annuaire + 2], "Classe : Personne");
+}
+
+/// Scenarios "Libellés en anglais", and "Gabarit traduit" (`object-labels`).
+#[test]
+fn labels_in_english() {
+    let mut state = open_editor();
+    assert_eq!(labels(&state)[2], "Package : annuaire");
+    state.dispatch(Intent::SetLanguage("en".into()));
+    state.prepare();
+    let shown = labels(&state);
+    assert_eq!(shown[..3], ["Workspace", "Model", "Package: annuaire"]);
+    assert!(shown.iter().any(|l| l == "Class: Personne"));
+    assert!(shown.iter().any(|l| l == "Base type: String"));
+    assert!(shown.iter().any(|l| l == "Base types"));
+}

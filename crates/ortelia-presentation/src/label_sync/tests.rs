@@ -8,23 +8,23 @@ use tempfile::TempDir;
 use super::*;
 use crate::LinkFate;
 use crate::chooser::tests::store;
-use crate::config_paths_tests::{
+use crate::form::FormIntent;
+use crate::menu::MenuNode;
+use crate::test_support::{form, presentation_of};
+use crate::tests::config_paths::{
     At, apply, content, design, directory_with, follow, model_edited, no_problem,
 };
-use crate::content_tests::revision;
-use crate::creator_tests::create_text;
-use crate::form::FormIntent;
-use crate::icon_editor_tests::remove_icon;
-use crate::label_editor_tests::{
+use crate::tests::content::revision;
+use crate::tests::creator::create_text;
+use crate::tests::icon_editor::remove_icon;
+use crate::tests::label_editor::{
     edit_json, editor_with, row_of, to_translate, type_code, type_label,
 };
-use crate::links_tests::confirm;
-use crate::menu::MenuNode;
-use crate::model_editor_tests::{
+use crate::tests::links::confirm;
+use crate::tests::model_editor::{
     FORM, ask_deletion, attr, choose, create_in, field_problem_lines, form_intent, problems,
     rename, select, type_and_leave, unfold,
 };
-use crate::test_support::{form, presentation_of};
 
 const LABELS: &str = "Libellés";
 
@@ -171,7 +171,7 @@ fn enum_added() {
 #[test]
 fn no_labels_in_the_configuration() {
     // The models alone: the document has no configuration.
-    let mut state = crate::model_editor_tests::open_editor();
+    let mut state = crate::tests::model_editor::open_editor();
     create_named(
         &mut state,
         "Package : annuaire",
@@ -338,7 +338,7 @@ fn language_added() {
     let editor = design(&mut state);
     editor.prepare();
     select(editor, LABELS);
-    crate::config_paths_tests::add(editor, "languages", 0, "Language");
+    crate::tests::config_paths::add(editor, "languages", 0, "Language");
     type_code(editor, 2, "es");
     apply(editor);
     assert_eq!(to_translate(editor), ["es"; 21]);

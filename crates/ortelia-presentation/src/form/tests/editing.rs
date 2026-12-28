@@ -4,6 +4,7 @@
 
 use jiff::civil::Date;
 use ortelia_model::document::Change;
+use ortelia_model::value::Value;
 
 use super::*;
 use crate::test_support::{describe_children, presentation_of, row_of, selected_names, table};

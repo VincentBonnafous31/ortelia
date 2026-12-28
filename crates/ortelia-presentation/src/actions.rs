@@ -15,7 +15,8 @@
 use std::collections::HashSet;
 
 use ortelia_config::{
-    CheckedAction, CheckedActionKind, CheckedApp, SetId, Shortcut, ShortcutKey, Shown, SourceOp,
+    CheckedAction, CheckedActionKind, CheckedApp, CheckedMenuEntry, SetId, Shortcut, ShortcutKey,
+    Shown, SourceOp,
 };
 use ortelia_model::metamodel::{ClassId, RefId};
 use ortelia_model::store::{ObjectId, Position, Store};
@@ -28,9 +29,9 @@ use crate::menu::{self, MenuNode};
 use crate::object_label::ObjectLabels;
 use crate::selection::Selected;
 use crate::sources::SourceFlags;
+use crate::state::{DialogKind, OpenedApp};
 use crate::texts::{Catalog, Message, TextLanguage};
-use crate::{AppState, DialogKind, Intent, LinkFate, OpenedApp, broker, object_at_path, sources};
-use ortelia_config::CheckedMenuEntry;
+use crate::{AppState, Intent, LinkFate, broker, object_at_path, sources};
 
 /// The references to the deleted objects listed in the dialog of a deletion, at most; a last
 /// line gives the number of the others.

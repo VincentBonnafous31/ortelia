@@ -7,10 +7,10 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::form::{ContentCell, ContentLine, FieldValue, FormCell, LinkTarget, RowLine};
-use crate::model_editor_tests::{
+use crate::test_support::form;
+use crate::tests::model_editor::{
     FORM, examples_copy, form_intent, open_editor_at, select, shown, unfold,
 };
-use crate::test_support::form;
 use crate::{AppState, FormIntent};
 
 // --- Opening ---

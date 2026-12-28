@@ -7,8 +7,9 @@ use std::collections::HashMap;
 
 use ortelia_model::metamodel::ClassId;
 
-use crate::app::{ConfigError, PresentationSetDef};
+use crate::app::PresentationSetDef;
 use crate::check::CheckedPresentation;
+use crate::error::ConfigError;
 use crate::location::Errors;
 
 /// A set of presentations: an index in the sets of the application, wrapped (like a `ClassId`)
