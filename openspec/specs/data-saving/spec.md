@@ -35,7 +35,7 @@ Chaque valeur SHALL être écrite dans une forme que la lecture accepte : un ent
 Quand la classe déclarée de la référence qui contient un objet a des sous-classes, l'objet SHALL être écrit avec la clé `_type_`, en première clé, qui donne la forme écrite du nom de sa classe concrète parmi les classes du modèle (voir `qualified-names`). Sinon, `_type_` SHALL être omis.
 
 #### Scenario: Liste polymorphe
-- **WHEN** le fichier `examples/reseau-meteo/reseau-exemple.json` est lu puis écrit
+- **WHEN** le fichier `test-data/reseau-meteo/reseau-exemple.json` est lu puis écrit
 - **THEN** chaque équipement a pour première clé `_type_` avec le nom de sa classe (`Thermometre`…), et les personnes de l'annuaire écrit n'ont pas de clé `_type_`
 
 #### Scenario: Classe homonyme
@@ -50,7 +50,7 @@ Un fichier écrit puis relu SHALL donner les mêmes objets, dans le même ordre,
 - **THEN** les deux documents ont les mêmes personnes, dans le même ordre, avec les mêmes valeurs, et la relecture n'a aucune erreur
 
 #### Scenario: Réseau météo relu
-- **WHEN** `examples/reseau-meteo/reseau-exemple.json` est lu, écrit, puis relu
+- **WHEN** `test-data/reseau-meteo/reseau-exemple.json` est lu, écrit, puis relu
 - **THEN** les deux documents ont les mêmes objets, à toutes les profondeurs, avec les mêmes classes et les mêmes valeurs
 
 ### Requirement: Écriture en flux

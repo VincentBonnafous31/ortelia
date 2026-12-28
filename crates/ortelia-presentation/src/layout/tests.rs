@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::test_support::{
-    assert_parts, directory_with_content, empty_json, layout, open_dir, open_example, split,
+    assert_parts, directory_with_content, empty_json, layout, open_dir, open_directory, split,
     split_json, table_json, weighted_json,
 };
 use crate::{AppState, Intent, TableIntent, ViewRef};
@@ -16,7 +16,7 @@ fn child_ids(split: &SplitNode) -> Vec<&str> {
 /// Scenario "Disposition de l'annuaire".
 #[test]
 fn layout_of_the_directory() {
-    let state = open_example();
+    let state = open_directory();
     let LayoutNode::Split(root) = layout(&state) else {
         panic!("a split at the root")
     };
@@ -89,7 +89,7 @@ fn parts_from_the_weights() {
         &[20.0 / 150.0, 80.0 / 150.0, 1.0 / 3.0],
     );
     // [65, 35] is the annuaire.
-    assert_parts(split(&open_example(), "principal").parts(), &[0.65, 0.35]);
+    assert_parts(split(&open_directory(), "principal").parts(), &[0.65, 0.35]);
 }
 
 /// `normalize_parts`: the sum is 1, and wrong values are refused.
@@ -126,7 +126,7 @@ fn normalized_parts() {
 
 /// The annuaire, after the intent of moving the separator of `split` to `shares`.
 fn resized(split_id: &str, shares: &[f32]) -> AppState {
-    let mut state = open_example();
+    let mut state = open_directory();
     state.dispatch(Intent::SplitResized {
         split: split_id.into(),
         shares: shares.to_vec(),

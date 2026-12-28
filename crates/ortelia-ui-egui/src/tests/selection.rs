@@ -9,8 +9,8 @@ use egui_kittest::{Harness, HarnessBuilder, Node};
 use ortelia_presentation::{AppState, Intent, TableIntent, ViewRef};
 
 use crate::tests::{
-    cell, directory, directory_with, example, filter_field, lock_app_tests, recorder_of,
-    table_intents,
+    cell, directory, directory_with, filter_field, lock_app_tests, recorder_of, table_intents,
+    test_file,
 };
 use crate::*;
 
@@ -160,7 +160,7 @@ const SMALL: egui::Vec2 = egui::vec2(800.0, 300.0);
 /// Scenario "Flèche bas sous la dernière ligne visible".
 #[test]
 fn arrow_down_below_the_last_visible_row() {
-    let state = directory_with(&example("annuaire/app.json"), &numbered_persons(50));
+    let state = directory_with(&test_file("annuaire/app.json"), &numbered_persons(50));
     let _lock = lock_app_tests();
     let mut harness = driver(state, SMALL);
     // The last row entirely visible.
@@ -193,7 +193,7 @@ fn arrow_down_below_the_last_visible_row() {
 fn no_scroll_on_reception() {
     let _lock = lock_app_tests();
     let mut app: serde_json::Value =
-        serde_json::from_str(&example("annuaire/app.json")).expect("app.json");
+        serde_json::from_str(&test_file("annuaire/app.json")).expect("app.json");
     app["channels"] = serde_json::json!([{ "id": "c" }]);
     let table = |id: &str, channels: serde_json::Value| {
         let mut widget = serde_json::json!({ "_type_": "Table", "data": "/annuaire/personnes" });

@@ -11,7 +11,7 @@ use crate::layout::ViewContent;
 use crate::session::{FORMAT_VERSION, SessionFile, SortSession};
 use crate::test_support::{
     assert_parts, capture_log, column_of, directory_copy, directory_with_content, empty_json,
-    folder, lock_log_tests, open_example, split, split_json, table, table_json, weighted_json,
+    folder, lock_log_tests, open_directory, split, split_json, table, table_json, weighted_json,
 };
 use crate::*;
 
@@ -64,7 +64,7 @@ fn width(state: &AppState, header: &str) -> f32 {
 
 /// The table of the state has the layout of `app.json`.
 fn assert_layout_of_app_json(state: &AppState) {
-    let fresh = open_example();
+    let fresh = open_directory();
     assert_eq!(state.window(), fresh.window());
     let saved = state.session().expect("open");
     assert_eq!(saved, fresh.session().expect("open"));
@@ -111,7 +111,7 @@ fn parts_restored_from(containers: &str) -> Vec<f32> {
 /// Scenario "Disposition modifiée".
 #[test]
 fn modified_layout() {
-    let mut state = open_example();
+    let mut state = open_directory();
     state.dispatch(Intent::WindowResized {
         width: 1200.0,
         height: 800.0,
@@ -176,7 +176,7 @@ fn modified_layout() {
 /// Scenario "Disposition inchangée".
 #[test]
 fn unchanged_layout() {
-    let state = open_example();
+    let state = open_directory();
     assert_eq!(saved_window(&state), (Some(1000.0), Some(700.0)));
     let saved = state.session().expect("open");
     let table = saved.views[0].table.as_ref().expect("table");
@@ -205,7 +205,7 @@ fn unchanged_layout() {
 /// Scenario "Vue vide": nothing for the empty view `proprietes`.
 #[test]
 fn empty_view_not_saved() {
-    let saved = open_example().session().expect("open");
+    let saved = open_directory().session().expect("open");
     let views: Vec<&str> = saved.views.iter().map(|v| v.id.as_str()).collect();
     assert_eq!(views, ["personnes"]);
     assert!(saved.containers.iter().all(|c| c.id != "proprietes"));
@@ -214,7 +214,7 @@ fn empty_view_not_saved() {
 /// Scenario "Fenêtre redimensionnée", in the presentation.
 #[test]
 fn window_resized() {
-    let mut state = open_example();
+    let mut state = open_directory();
     assert_eq!(state.reported_window_size(), (1000.0, 700.0));
     state.dispatch(Intent::WindowResized {
         width: 1200.0,
@@ -229,7 +229,7 @@ fn window_resized() {
 /// Scenario "Taille hors bornes"; a size that is not finite is ignored.
 #[test]
 fn size_out_of_bounds() {
-    let mut state = open_example();
+    let mut state = open_directory();
     state.dispatch(Intent::WindowResized {
         width: 100.0,
         height: 20_000.0,

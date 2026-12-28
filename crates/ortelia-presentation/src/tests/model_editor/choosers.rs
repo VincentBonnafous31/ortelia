@@ -46,7 +46,7 @@ fn tree_of_the_window_unchanged() {
             .collect()
     };
     let text =
-        std::fs::read_to_string(examples().join("annuaire/annuaire.model.json")).expect("read");
+        std::fs::read_to_string(test_data().join("annuaire/annuaire.model.json")).expect("read");
     let file: serde_json::Value = serde_json::from_str(&text).expect("JSON");
     let personne = file["packages"][0]["classes"]
         .as_array()
@@ -197,7 +197,7 @@ fn name_shown(state: &mut AppState, class: &str, name: &str) {
 /// (`object-references`).
 #[test]
 fn two_classes_personne() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
     // A package `rh`, a class `Personne` in it, then a reference of this class: each created
     // object is selected, and shown by the form.

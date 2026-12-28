@@ -7,7 +7,7 @@ Décrire l'application de l'éditeur de modèles (`crates/ortelia-service/builti
 ## Requirements
 
 ### Requirement: Application de l'éditeur de modèles
-L'éditeur de modèles SHALL être l'application de design incluse dans Ortelia (`ortelia:design/app.json`, voir `design-mode`), de racine `Workspace`. Dans les spécifications, l'ouvrir veut dire l'ouvrir sur `examples/annuaire/annuaire.model.json`, sans configuration, sauf quand un autre modèle est nommé. Ouverte sans état de session, elle SHALL s'ouvrir sans erreur, sans avertissement ni problème de validation, en `fr` et en `en`.
+L'éditeur de modèles SHALL être l'application de design incluse dans Ortelia (`ortelia:design/app.json`, voir `design-mode`), de racine `Workspace`. Dans les spécifications, l'ouvrir veut dire l'ouvrir sur `test-data/annuaire/annuaire.model.json`, sans configuration, sauf quand un autre modèle est nommé. Ouverte sans état de session, elle SHALL s'ouvrir sans erreur, sans avertissement ni problème de validation, en `fr` et en `en`.
 
 #### Scenario: Ouverture en français
 - **WHEN** on ouvre l'éditeur de modèles, sans état de session
@@ -77,7 +77,7 @@ Le champ de la version du format d'un modèle (`Model.formatVersion`) SHALL êtr
 Dans l'éditeur, une borne supérieure (`Feature.upperBound`) de valeur -1 SHALL être montrée `*`, et la saisie de `*` dans son champ SHALL donner -1 (voir `class-presentations`).
 
 #### Scenario: Attribut rendu multiple
-- **WHEN** sur une copie de `examples` dans un dossier temporaire, on sélectionne `Attribut prenom : String`, saisit `*` dans le champ `Borne supérieure`, quitte le champ, applique, puis enregistre
+- **WHEN** sur une copie de `test-data` dans un dossier temporaire, on sélectionne `Attribut prenom : String`, saisit `*` dans le champ `Borne supérieure`, quitte le champ, applique, puis enregistre
 - **THEN** le champ affiche `*`, et dans le fichier de modèle enregistré, l'attribut `prenom` a `"upperBound": -1`
 
 ### Requirement: Créer et supprimer dans l'arbre
@@ -103,7 +103,7 @@ Le menu contextuel de l'arbre SHALL proposer, pour l'objet sélectionné seul, d
 Un modèle modifié dans l'éditeur puis enregistré SHALL rester un fichier de modèle valide, que le système relit et compile comme un modèle.
 
 #### Scenario: Attribut renommé
-- **WHEN** sur une copie de `examples` dans un dossier temporaire, on renomme l'attribut `notes` de `Personne` en `remarques`, applique, puis enregistre
+- **WHEN** sur une copie de `test-data` dans un dossier temporaire, on renomme l'attribut `notes` de `Personne` en `remarques`, applique, puis enregistre
 - **THEN** le fichier de modèle enregistré se compile comme un modèle, et la classe `Personne` y a un attribut `remarques` et plus d'attribut `notes`
 
 ### Requirement: Icônes de l'arbre de l'éditeur
@@ -148,25 +148,25 @@ L'éditeur SHALL fournir les types de base `String`, `Int`, `Float`, `Boolean`, 
 - **THEN** elle désigne le type de base `Float`
 
 #### Scenario: Type de base d'un type de donnée écrit à la main
-- **WHEN** on ouvre une copie de `examples` où le type de donnée `TexteLong` de `annuaire.model.json` a pour type de base l'énuméré `SituationFamiliale`
+- **WHEN** on ouvre une copie de `test-data` où le type de donnée `TexteLong` de `annuaire.model.json` a pour type de base l'énuméré `SituationFamiliale`
 - **THEN** l'éditeur s'ouvre, et la validation donne un problème de référence non résolue sur la référence `baseType` de `TexteLong`
 
 ### Requirement: Renommage suivi à l'enregistrement
 Renommer dans l'éditeur un objet désigné par d'autres (une classe, un type de donnée, un énuméré) SHALL mettre à jour, dans les libellés et dans le fichier enregistré, toutes les références qui le désignent.
 
 #### Scenario: Classe `Personne` renommée
-- **WHEN** sur une copie de `examples` dans un dossier temporaire, on sélectionne `Classe : Personne`, remplace son nom par `Individu`, applique, puis enregistre
+- **WHEN** sur une copie de `test-data` dans un dossier temporaire, on sélectionne `Classe : Personne`, remplace son nom par `Individu`, applique, puis enregistre
 - **THEN** le nœud de la référence d'`Annuaire` devient `Référence personnes : Individu`, et dans le fichier de modèle enregistré, la référence `personnes` d'`Annuaire` a `"type": "Individu"` ; le fichier se compile comme un modèle
 
 #### Scenario: Énuméré renommé
-- **WHEN** sur une copie de `examples`, on renomme l'énuméré `SituationFamiliale` en `Situation`, applique, puis enregistre
+- **WHEN** sur une copie de `test-data`, on renomme l'énuméré `SituationFamiliale` en `Situation`, applique, puis enregistre
 - **THEN** dans le fichier de modèle enregistré, l'attribut `situation` de `Personne` a `"type": "Situation"`
 
 ### Requirement: Références choisies dans l'éditeur
 Dans l'éditeur, la super-classe d'une classe, le type d'un attribut, le type d'une référence et le type de base d'un type de donnée SHALL se choisir dans une liste, sans changer `ortelia:design/app.json`, et le choix appliqué SHALL être écrit dans le fichier de modèle enregistré. La liste du type de base d'un type de donnée SHALL ne proposer que les types de base.
 
 #### Scenario: Type d'un attribut enregistré
-- **WHEN** sur une copie de `examples` dans un dossier temporaire, on sélectionne l'attribut `taille` de `Personne`, choisit `Type de base : Int` dans la liste `Type`, applique, puis enregistre
+- **WHEN** sur une copie de `test-data` dans un dossier temporaire, on sélectionne l'attribut `taille` de `Personne`, choisit `Type de base : Int` dans la liste `Type`, applique, puis enregistre
 - **THEN** dans le fichier de modèle enregistré, l'attribut `taille` a `"type": "Int"`, `base-types.json` est inchangé, et le fichier se compile comme un modèle
 
 #### Scenario: Type de base d'un type de donnée
@@ -177,11 +177,11 @@ Dans l'éditeur, la super-classe d'une classe, le type d'un attribut, le type d'
 Dans l'éditeur, supprimer un objet désigné par d'autres (une classe, un énuméré, un type de donnée) SHALL ouvrir une boîte qui nomme les références qui le désignent et laisse le choix entre les vider, les garder non résolues avec leur identifiant, ou annuler, sans changer `ortelia:design/app.json`. Le choix appliqué SHALL être écrit dans le fichier de modèle enregistré.
 
 #### Scenario: Classe `Personne` supprimée en vidant les références
-- **WHEN** sur une copie de `examples` dans un dossier temporaire, on sélectionne `Classe : Personne` dans l'arbre, déclenche l'action de suppression, choisit `Supprimer et vider les références`, puis enregistre
+- **WHEN** sur une copie de `test-data` dans un dossier temporaire, on sélectionne `Classe : Personne` dans l'arbre, déclenche l'action de suppression, choisit `Supprimer et vider les références`, puis enregistre
 - **THEN** le nœud de la référence d'`Annuaire` n'a plus de type dans son libellé, et dans le fichier de modèle enregistré, la classe `Personne` est absente et la référence `personnes` d'`Annuaire` n'a pas de clé `type`
 
 #### Scenario: Énuméré supprimé en gardant les identifiants
-- **WHEN** sur une copie de `examples`, on supprime l'énuméré `SituationFamiliale` en choisissant `Supprimer et garder les identifiants`, puis enregistre
+- **WHEN** sur une copie de `test-data`, on supprime l'énuméré `SituationFamiliale` en choisissant `Supprimer et garder les identifiants`, puis enregistre
 - **THEN** dans le fichier de modèle enregistré, l'énuméré est absent et l'attribut `situation` de `Personne` a toujours `"type": "SituationFamiliale"`
 
 ### Requirement: Validation dans l'éditeur
@@ -219,7 +219,7 @@ Dans l'éditeur de modèles, un nom qui ne respecte pas le motif `Identifier`, u
 Dans l'arbre de l'éditeur, une contrainte SHALL n'avoir aucun enfant. La présentation de `Constraint` SHALL déclarer son formulaire : `Nom`, `Sévérité` et `Message`, puis `Condition`, qui montre la condition en lignes (voir `form-contents`), où elle se crée, se modifie et se retire. Chaque classe de condition SHALL garder son libellé de classe, nom de la classe dans les lignes, et le libellé par genre de ses objets, que montrent les boîtes.
 
 #### Scenario: Contrainte du métamodèle
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `metamodel.model.json`, et qu'on déplie la classe `Class`
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` dont la source `modele` lit `metamodel.model.json`, et qu'on déplie la classe `Class`
 - **THEN** la ligne `Contrainte : cycleHeritage` n'a pas de triangle, et l'arbre ne montre aucune condition
 
 #### Scenario: Formulaire d'une contrainte
@@ -302,7 +302,7 @@ Dans l'éditeur, une facette qui a une valeur alors que le type de base de son t
 Une contrainte entière, condition comprise, SHALL pouvoir se construire dans l'éditeur, par l'action de création d'une contrainte et le formulaire de la contrainte seuls, puis s'enregistrer dans un fichier de modèle qui se compile avec elle.
 
 #### Scenario: Copie de `bornes`
-- **WHEN** dans une copie de `examples` dont la source `modele` lit `metamodel.model.json`, on crée une contrainte dans la classe `Feature`, puis, dans son formulaire, on saisit le nom `bornesCopie`, construit en lignes la condition de `bornes` (un `Ou` d'un `Non` d'une `Valeur renseignée`, d'une `Comparaison`, d'une `Comparaison d'attributs` et d'un `Et` qui contient un `Non` et une `Comparaison`, avec les chemins, opérateurs et valeurs de `bornes`), applique, puis enregistre
+- **WHEN** dans une copie de `test-data` dont la source `modele` lit `metamodel.model.json`, on crée une contrainte dans la classe `Feature`, puis, dans son formulaire, on saisit le nom `bornesCopie`, construit en lignes la condition de `bornes` (un `Ou` d'un `Non` d'une `Valeur renseignée`, d'une `Comparaison`, d'une `Comparaison d'attributs` et d'un `Et` qui contient un `Non` et une `Comparaison`, avec les chemins, opérateurs et valeurs de `bornes`), applique, puis enregistre
 - **THEN** la validation du document ne donne aucun problème pour la nouvelle contrainte ni pour ses conditions, et le fichier écrit se compile comme modèle, où la contrainte `bornesCopie` de `Feature` a la même condition que `bornes`
 
 ### Requirement: Jeux de choix de l'éditeur
@@ -313,7 +313,7 @@ Une contrainte entière, condition comprise, SHALL pouvoir se construire dans l'
 - `choix-branche` : une classe montre les références de sa super-classe, déroulées en ligne, puis les siennes ; une référence simple de contenance, celles de sa classe cible, déroulées en ligne.
 
 #### Scenario: Propriétés d'un type de donnée
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `metamodel.model.json`, et qu'une boîte du jeu `choix-propriete` montre la classe `DataType`
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` dont la source `modele` lit `metamodel.model.json`, et qu'une boîte du jeu `choix-propriete` montre la classe `DataType`
 - **THEN** les enfants de sa racine sont `name`, `pattern`, `min`, `max`, `minLength`, `maxLength` et `baseType`, et la ligne `baseType` a pour seul enfant `name`
 
 #### Scenario: Arbre de la fenêtre inchangé
@@ -327,7 +327,7 @@ Dans l'éditeur, le chemin pointé d'une condition SHALL se choisir dans une bo�
 - une référence simple pour `path` d'un `InstanceOf`.
 
 #### Scenario: Chemin pointé choisi et enregistré
-- **WHEN** dans une copie de `examples` dont la source `modele` lit `metamodel.model.json`, on sélectionne la contrainte `facetteMotif` de `DataType`, ouvre la boîte du champ `Chemin` de la ligne `Comparaison`, choisit `pattern`, applique, puis enregistre
+- **WHEN** dans une copie de `test-data` dont la source `modele` lit `metamodel.model.json`, on sélectionne la contrainte `facetteMotif` de `DataType`, ouvre la boîte du champ `Chemin` de la ligne `Comparaison`, choisit `pattern`, applique, puis enregistre
 - **THEN** dans le fichier écrit, cette comparaison a `"path": "pattern"`, et le fichier se compile comme modèle
 
 ### Requirement: Chemins non saisis dans l'éditeur
@@ -360,7 +360,7 @@ Dans l'éditeur, la classe d'un `InstanceOf`, le type d'une référence et la su
 - **THEN** « Choisir » est grisé
 
 #### Scenario: Classe importée choisie dans l'arbre
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `editor.model.json`, montre la référence `model` de `Workspace`, et que l'on ouvre la boîte du champ `Type`
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` dont la source `modele` lit `editor.model.json`, montre la référence `model` de `Workspace`, et que l'on ouvre la boîte du champ `Type`
 - **THEN** la boîte montre le modèle édité puis `Modèle (ortelia:metamodel)`, et la classe `Model` du package `ortelia` y est choisissable
 
 ### Requirement: Modèles des exemples sans erreur de compilation
@@ -371,14 +371,14 @@ Ouvert sur chacun des fichiers de modèle des exemples (`annuaire.model.json`, `
 - **THEN** le modèle édité est compilé, et la barre d'état n'indique aucune erreur
 
 #### Scenario: Réseau météo et métamodèle
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `../reseau-meteo/reseau.model.json`, puis sur une autre dont elle lit `metamodel.model.json`
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` dont la source `modele` lit `../reseau-meteo/reseau.model.json`, puis sur une autre dont elle lit `metamodel.model.json`
 - **THEN** dans chacune, l'analyse ne rend aucune erreur de compilation
 
 ### Requirement: Erreurs de compilation dans l'éditeur
 Dans l'éditeur de modèles, une erreur de compilation du modèle édité SHALL être signalée sur l'objet et le champ fautifs après Appliquer (voir `model-analysis`), sauf si la validation y signale déjà une erreur sur la même propriété.
 
 #### Scenario: Attribut qui redéclare un attribut hérité
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `../reseau-meteo/reseau.model.json`, et que l'on ajoute à la classe `Thermometre` un attribut `modele` de type `String`, puis applique
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` dont la source `modele` lit `../reseau-meteo/reseau.model.json`, et que l'on ajoute à la classe `Thermometre` un attribut `modele` de type `String`, puis applique
 - **THEN** l'attribut ajouté a une erreur de compilation sur `name`, que son champ `Nom` donne, et la ligne de `Thermometre` a la marque d'erreur
 
 #### Scenario: Motif invalide
@@ -407,7 +407,7 @@ L'éditeur SHALL nommer les littéraux `CONTAINS` et `STARTS_WITH` de `CompareOp
 Les contraintes `facetteMin` et `facetteMax` du métamodèle SHALL s'écrire avec une condition `In` sur `baseType.name`, de valeurs `Int` et `Float`, et garder leur comportement (voir `metamodel`, « Facettes selon le type de base dans les données »).
 
 #### Scenario: Contrainte facetteMin dans l'éditeur
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `metamodel.model.json`, et que l'on sélectionne la contrainte `facetteMin` de `DataType`
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` dont la source `modele` lit `metamodel.model.json`, et que l'on sélectionne la contrainte `facetteMin` de `DataType`
 - **THEN** sa condition montre une ligne `Ou`, puis une ligne `Non` et sa ligne `Valeur renseignée` de chemin `min`, puis une ligne `Valeur parmi` de chemin `baseType.name` suivie de deux lignes `Valeur`, `Int` et `Float`
 
 ### Requirement: Aller à un problème dans l'éditeur
@@ -418,7 +418,7 @@ Dans l'éditeur, un clic sur une ligne de la table des problèmes SHALL montrer 
 - **THEN** la classe `Personne` est dépliée dans l'arbre, l'attribut `pré nom` y est sélectionné, et le formulaire montre cet attribut, son champ `name` donnant le problème
 
 #### Scenario: Condition d'une contrainte
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `metamodel.model.json`, qu'une `Comparaison` de la contrainte `bornes` reçoit un chemin qui ne désigne rien, qu'on applique, puis qu'on clique sur la ligne de son problème dans la table `problemes`
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` dont la source `modele` lit `metamodel.model.json`, qu'une `Comparaison` de la contrainte `bornes` reçoit un chemin qui ne désigne rien, qu'on applique, puis qu'on clique sur la ligne de son problème dans la table `problemes`
 - **THEN** l'arbre a pour sélection la contrainte `bornes`, le formulaire la montre, et le champ `Chemin` de la ligne de cette `Comparaison` donne le problème
 
 #### Scenario: Problème corrigé
@@ -437,21 +437,21 @@ Dans l'éditeur, un clic sur une ligne de la table des problèmes SHALL montrer 
 Dans l'éditeur de modèles, deux packages SHALL pouvoir déclarer chacun une classe de même nom. Les références vers chacune SHALL se choisir dans les listes et les boîtes de choix, se montrer par la forme écrite de leur nom (voir `qualified-names`) et s'enregistrer sans ambiguïté, et le modèle enregistré SHALL se compiler.
 
 #### Scenario: Deux classes Personne
-- **WHEN** sur une copie de `examples`, on crée dans le modèle un package `rh` avec une classe `Personne`, on choisit pour une référence de `rh.Personne` le type `Personne` de `rh` dans la liste, applique, puis enregistre
+- **WHEN** sur une copie de `test-data`, on crée dans le modèle un package `rh` avec une classe `Personne`, on choisit pour une référence de `rh.Personne` le type `Personne` de `rh` dans la liste, applique, puis enregistre
 - **THEN** la validation ne donne aucun problème, le libellé de la référence montre `rh.Personne`, celui de `personnes` d'`Annuaire` montre `annuaire.Personne`, et le fichier enregistré se compile comme un modèle
 
 ### Requirement: Imports dans l'éditeur
 L'éditeur SHALL montrer chaque import du modèle édité dans l'arbre, sous le modèle et avant ses packages, avec le libellé `Import : <modèle>` (`Import: <model>` en anglais) et l'icône `import`. L'entrée « Nouvel import » du menu contextuel du modèle SHALL créer un import à la fin des imports du modèle ; le formulaire d'un import a le champ `Modèle`. Un import créé, nommé puis enregistré SHALL être écrit dans la liste `imports` du fichier du modèle.
 
 #### Scenario: Import créé et enregistré
-- **WHEN** dans une copie de `examples`, l'éditeur crée un import dans le modèle, lui donne pour modèle `ortelia:metamodel`, applique puis enregistre
+- **WHEN** dans une copie de `test-data`, l'éditeur crée un import dans le modèle, lui donne pour modèle `ortelia:metamodel`, applique puis enregistre
 - **THEN** l'arbre montre `Import : ortelia:metamodel` avant `Package : annuaire`, avec l'icône `import`, et `annuaire/annuaire.model.json` a pour `imports` la liste `[{ "model": "ortelia:metamodel" }]`
 
 ### Requirement: Modèles importés dans l'éditeur
 `editor.model.json` SHALL déclarer la classe `ImportedModels`, de liste de contenance `models` de `Model`, et la référence de contenance obligatoire `imported` de `Workspace`, de type `ImportedModels`. L'arbre de l'éditeur SHALL montrer le nœud `Modèles importés` (`Imported models` en anglais), avec son icône, après les types de base, déplié à l'ouverture comme eux, et sous lui un modèle par fichier importé, déplié à l'ouverture comme le modèle édité, ses packages repliés. Ouvert sur `editor.model.json`, l'éditeur SHALL n'avoir aucune référence non résolue, aucune erreur de compilation, et proposer les classes du métamodèle dans les listes de types.
 
 #### Scenario: Éditeur ouvert sur son propre modèle
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `editor.model.json`
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` dont la source `modele` lit `editor.model.json`
 - **THEN** il n'y a aucune référence non résolue, aucune erreur de compilation, et l'arbre montre, sous `Modèles importés`, la ligne `Modèle (ortelia:metamodel)`, dépliée, la ligne repliée `Package : ortelia`, puis `Modèle (ortelia:app)` et son package
 
 #### Scenario: Nœud vide

@@ -1,5 +1,5 @@
 //! Tests of the choice dialog (specification `object-chooser`, and the button of a field of
-//! `form-view`): in the model editor, on a copy of `examples` whose source `modele` reads the
+//! `form-view`): in the model editor, on a copy of `test-data` whose source `modele` reads the
 //! metamodel, the dialogs of the paths of the conditions and of the classes.
 
 use serde_json::{Value, json};
@@ -9,16 +9,16 @@ use super::*;
 use crate::form::{ContentCell, ContentLine, FieldValue, FormCell, LinkTarget, RowLine};
 use crate::test_support::form;
 use crate::tests::model_editor::{
-    FORM, examples_copy, form_intent, open_editor_at, select, shown, unfold,
+    FORM, form_intent, open_editor_at, select, shown, test_data_copy, unfold,
 };
 use crate::{AppState, FormIntent};
 
 // --- Opening ---
 
-/// The editor on a copy of `examples` whose source `modele` reads `model` (a file of
+/// The editor on a copy of `test-data` whose source `modele` reads `model` (a file of
 /// `model-editor/`), its `app.json` changed by `edit`; it opens without warning.
 pub(crate) fn editor_on(model: &str, edit: impl FnOnce(&mut Value)) -> (TempDir, AppState) {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let path = dir.path().join("model-editor/app.json");
     let text = std::fs::read_to_string(&path).expect("read");
     let mut app: Value = serde_json::from_str(&text).expect("JSON");
@@ -429,7 +429,7 @@ fn class_reached_twice() {
 /// of each once, those inherited from `B` first.
 #[test]
 fn inheritance_cycle() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let model = json!({ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
         { "name": "A", "superClass": "B",
           "attributes": [ { "name": "a", "type": "String" } ],

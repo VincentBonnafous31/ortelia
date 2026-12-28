@@ -10,7 +10,7 @@ Ouvrir une application à partir de son `app.json` : compiler son modèle, crée
 L'ouverture d'une application SHALL lire `app.json`, lire et compiler les fichiers du modèle, vérifier `app.json` contre le modèle, puis créer le Document de l'application et l'alimenter par ses sources. Une erreur dans `app.json` ou dans le modèle MUST empêcher l'ouverture, avec une erreur qui cite le fichier en cause.
 
 #### Scenario: Annuaire ouvert
-- **WHEN** on ouvre `examples/annuaire/app.json`
+- **WHEN** on ouvre `test-data/annuaire/app.json`
 - **THEN** l'ouverture réussit, la racine est de classe `Racine`, son annuaire contient les dix personnes de `personnes.json` dans l'ordre du fichier, avec leurs valeurs, et la source `personnes` est chargée
 
 #### Scenario: Fichier de modèle introuvable
@@ -80,7 +80,7 @@ L'ouverture SHALL rapporter, avec l'application ouverte, les avertissements de l
 - **THEN** l'ouverture réussit, les sources sont chargées, et l'application ouverte porte un avertissement qui cite `Personne.nmo`
 
 #### Scenario: Annuaire sans avertissement de configuration
-- **WHEN** on ouvre `examples/annuaire/app.json`
+- **WHEN** on ouvre `test-data/annuaire/app.json`
 - **THEN** l'application ouverte ne porte aucun avertissement de configuration
 
 ### Requirement: Ouverture sans modèle ou sans racine

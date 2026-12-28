@@ -309,7 +309,7 @@ fn multi_valued_attribute() {
 /// The test model of the weather network (task 1.4).
 #[test]
 fn weather_network_model() {
-    let model = Model::compile(&[example("reseau-meteo/reseau.model.json")]).expect("compile");
+    let model = Model::compile(&[test_file("reseau-meteo/reseau.model.json")]).expect("compile");
     let class = |name| model.class(model.class_id(name).expect(name));
     let ancestors: Vec<&str> = class("Thermometre")
         .ancestors()

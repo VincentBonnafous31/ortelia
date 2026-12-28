@@ -44,11 +44,11 @@ Le système SHALL signaler, par un problème de sévérité `ERROR` sur l'objet 
 Le système SHALL signaler, par un problème de sévérité `ERROR` sur l'objet et son attribut identifiant, chaque objet dont le nom complet (voir `qualified-names`) est aussi celui d'un autre objet qu'une même référence non contenante peut désigner (objets de sa classe cible et de ses sous-classes). Les objets dont aucune référence non contenante ne peut désigner la classe ne sont pas vérifiés.
 
 #### Scenario: Type de donnée nommé comme un type de base
-- **WHEN** on ouvre une copie de `examples` où `annuaire.model.json` déclare un type de donnée nommé `String`
+- **WHEN** on ouvre une copie de `test-data` où `annuaire.model.json` déclare un type de donnée nommé `String`
 - **THEN** la validation ne donne aucun identifiant en double : le type de donnée a pour nom complet `annuaire.String`, le type de base `String`
 
 #### Scenario: Deux types de donnée de même nom dans un package
-- **WHEN** on ouvre une copie de `examples` où le package `annuaire` déclare deux types de donnée `Code`
+- **WHEN** on ouvre une copie de `test-data` où le package `annuaire` déclare deux types de donnée `Code`
 - **THEN** la validation donne un problème sur chacun, sur l'attribut `name`
 
 #### Scenario: Littéraux de même nom dans deux énumérés
@@ -59,7 +59,7 @@ Le système SHALL signaler, par un problème de sévérité `ERROR` sur l'objet 
 Le système SHALL signaler, par un problème de sévérité `ERROR` sur l'objet, la référence et la position dans la liste (0 pour une référence simple), chaque référence non contenante non résolue. Le message SHALL citer l'identifiant gardé et la classe cible. Pour un nom ambigu, le message SHALL citer aussi les noms complets des objets qui conviennent.
 
 #### Scenario: Identifiant introuvable
-- **WHEN** une copie de `examples` est ouverte, où la référence `personnes` d'`Annuaire` a le type `Personnes`
+- **WHEN** une copie de `test-data` est ouverte, où la référence `personnes` d'`Annuaire` a le type `Personnes`
 - **THEN** la validation donne un problème sur cette référence et sa propriété `type`, qui cite `Personnes` et la classe `Class`
 
 #### Scenario: Identifiants gardés à la suppression
@@ -67,7 +67,7 @@ Le système SHALL signaler, par un problème de sévérité `ERROR` sur l'objet,
 - **THEN** la validation donne un problème sur la propriété `type` de la référence `personnes`, qui cite `Personne`
 
 #### Scenario: Nom ambigu
-- **WHEN** une copie de `examples` est ouverte, où `annuaire.model.json` a un second package `rh` avec une classe `Personne`
+- **WHEN** une copie de `test-data` est ouverte, où `annuaire.model.json` a un second package `rh` avec une classe `Personne`
 - **THEN** la validation donne un problème sur la propriété `type` de la référence `personnes`, qui cite `Personne`, `annuaire.Personne` et `rh.Personne`
 
 ### Requirement: Forme d'un problème
@@ -123,7 +123,7 @@ Les règles propres à un objet (valeur obligatoire, facettes) et les contrainte
 Les problèmes de validation SHALL NOT empêcher Appliquer, la création, la suppression ni l'enregistrement, ni ouvrir de boîte de confirmation.
 
 #### Scenario: Nom invalide appliqué et enregistré
-- **WHEN** sur une copie de `examples`, dans l'éditeur, on renomme la classe `Personne` en `2Personne`, applique, puis enregistre
+- **WHEN** sur une copie de `test-data`, dans l'éditeur, on renomme la classe `Personne` en `2Personne`, applique, puis enregistre
 - **THEN** la classe s'appelle `2Personne` dans le document, le fichier de modèle enregistré la contient, et aucune boîte ne s'est ouverte
 
 ### Requirement: Performances de la validation

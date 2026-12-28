@@ -14,7 +14,7 @@ use crate::tests::{
     show, take_intents,
 };
 
-/// The directory of a copy, opened: nothing is written in `examples/`.
+/// The directory of a copy, opened: nothing is written in `test-data/`.
 fn opened(dir: &TempDir) -> AppState {
     let mut state = AppState::open(&dir.path().join("app.json"));
     state.prepare();

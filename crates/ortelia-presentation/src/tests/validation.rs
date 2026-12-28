@@ -4,7 +4,7 @@
 //! in `tests::model_editor`.
 
 use crate::test_support::{
-    add_label, click, directory_copy, directory_with, example, form, open_dir,
+    add_label, click, directory_copy, directory_with, form, open_dir, test_file,
 };
 use crate::{AppState, AttrId, FieldCell, FormIntent, Intent, Severity};
 
@@ -61,7 +61,7 @@ fn add_person(state: &mut AppState) {
 /// Scenarios "Problème corrigé" (`validation`): a name given and applied.
 #[test]
 fn problem_corrected() {
-    let dir = directory_with(&example("annuaire/app.json"), r#"[ { "prenom": "B" } ]"#);
+    let dir = directory_with(&test_file("annuaire/app.json"), r#"[ { "prenom": "B" } ]"#);
     let mut state = open_dir(&dir);
     assert_eq!(problem_count(&state), 1);
     state.dispatch(Intent::table(
@@ -174,7 +174,7 @@ fn banner_line_in_english() {
 /// label of the person.
 #[test]
 fn line_of_a_problem() {
-    let model = example("annuaire/annuaire.model.json")
+    let model = test_file("annuaire/annuaire.model.json")
         .replace(
             r#"{ "name": "nombre_enfants", "type": "Int" }"#,
             r#"{ "name": "nombre_enfants", "type": "Enfants" }"#,
@@ -185,7 +185,7 @@ fn line_of_a_problem() {
         { "name": "Enfants", "baseType": "Int", "max": 10 }"#,
         );
     let dir = directory_with(
-        &example("annuaire/app.json"),
+        &test_file("annuaire/app.json"),
         r#"[ { "nom": "Dupont", "nombre_enfants": 12 } ]"#,
     );
     std::fs::write(dir.path().join("annuaire.model.json"), model).expect("write");
@@ -258,7 +258,7 @@ fn directory_with_constraint(
     edit: impl FnOnce(&mut serde_json::Value),
 ) -> tempfile::TempDir {
     let message = message.map_or(String::new(), |key| format!(r#""message": "{key}","#));
-    let model = example("annuaire/annuaire.model.json").replacen(
+    let model = test_file("annuaire/annuaire.model.json").replacen(
         r#""name": "Personne","#,
         &format!(
             r#""name": "Personne",
@@ -268,7 +268,7 @@ fn directory_with_constraint(
         1,
     );
     let mut app: serde_json::Value =
-        serde_json::from_str(&example("annuaire/app.json")).expect("app.json");
+        serde_json::from_str(&test_file("annuaire/app.json")).expect("app.json");
     edit(&mut app);
     let app = serde_json::to_string_pretty(&app).expect("JSON");
     let dir = directory_with(

@@ -6,7 +6,7 @@ use serde_json::json;
 
 use super::*;
 use crate::test_support::{
-    annuaire, click, click_with, directory_copy, directory_edited, form, open_dir, open_example,
+    annuaire, click, click_with, directory_copy, directory_edited, form, open_dir, open_directory,
     outline, remove_labels, row_of, selected_names,
 };
 use crate::tree::tests::{labels as tree_labels, row as tree_row, tree, tree_intent};
@@ -228,7 +228,7 @@ fn with_tree_action(action: serde_json::Value) -> AppState {
 /// Scenario "Table de l'annuaire": with or without selection.
 #[test]
 fn creation_applies_in_the_table() {
-    let mut state = open_example();
+    let mut state = open_directory();
     assert!(applies(&state, TABLE, ADD));
     click(&mut state, TABLE, "Dupont");
     assert!(applies(&state, TABLE, ADD));
@@ -237,7 +237,7 @@ fn creation_applies_in_the_table() {
 /// Scenario "Annuaire absent".
 #[test]
 fn creation_without_directory() {
-    let mut state = open_example();
+    let mut state = open_directory();
     let directory = annuaire(&state);
     let app = state.app.as_mut().expect("app");
     app.context
@@ -256,7 +256,7 @@ fn creation_without_directory() {
 /// Scenarios "Annuaire sélectionné", "Autre classe" and "Plusieurs objets".
 #[test]
 fn creation_applies_in_the_tree() {
-    let mut state = open_example();
+    let mut state = open_directory();
     click_tree(&mut state, "Annuaire", false);
     assert!(applies(&state, TREE, ADD));
     click_tree(&mut state, "Racine", false);
@@ -278,7 +278,7 @@ fn single_reference_full() {
 /// Scenarios "Personnes sélectionnées", "Classe différente" and "Sélection vide".
 #[test]
 fn deletion_applies() {
-    let mut state = open_example();
+    let mut state = open_directory();
     assert!(!applies(&state, TABLE, DELETE));
     click(&mut state, TABLE, "Dupont");
     click_with(&mut state, TABLE, "Martin", true, false);
@@ -304,7 +304,7 @@ fn root_never_deleted() {
 /// toolbar has none.
 #[test]
 fn toolbar_of_the_directory() {
-    let mut state = open_example();
+    let mut state = open_directory();
     assert_eq!(
         entries(&state.toolbar(TABLE)),
         [
@@ -324,7 +324,7 @@ fn toolbar_of_the_directory() {
 /// Scenario "Libellé d'une action": the label in English.
 #[test]
 fn toolbar_in_english() {
-    let mut state = open_example();
+    let mut state = open_directory();
     dispatch(&mut state, Intent::SetLanguage("en".to_owned()));
     let labels: Vec<String> = entries(&state.toolbar(TABLE))
         .into_iter()
@@ -385,7 +385,7 @@ fn names_of_the_keys() {
 /// The shortcuts of a view, the most precise first; the texts follow the language.
 #[test]
 fn shortcuts_of_a_view() {
-    let mut state = open_example();
+    let mut state = open_directory();
     let shortcuts: Vec<(String, &str)> = state
         .shortcuts(TABLE)
         .iter()
@@ -407,7 +407,7 @@ fn shortcuts_of_a_view() {
 /// Scenario "Après la personne sélectionnée".
 #[test]
 fn created_after_the_person_selected() {
-    let mut state = open_example();
+    let mut state = open_directory();
     click(&mut state, TABLE, "Martin");
     let before = revision(&state);
     act(&mut state, TABLE, ADD);
@@ -430,11 +430,11 @@ fn created_after_the_person_selected() {
 /// Scenarios "Sans sélection" and "Depuis l'arbre".
 #[test]
 fn created_at_the_end() {
-    let mut state = open_example();
+    let mut state = open_directory();
     act(&mut state, TABLE, ADD);
     assert_eq!(names(&state)[10], "");
 
-    let mut state = open_example();
+    let mut state = open_directory();
     click_tree(&mut state, "Annuaire", false);
     act(&mut state, TREE, ADD);
     assert_eq!(names(&state)[10], "");
@@ -443,7 +443,7 @@ fn created_at_the_end() {
 /// Scenario "Personne créée dans l'annuaire": from the table.
 #[test]
 fn person_created_in_the_table() {
-    let mut state = open_example();
+    let mut state = open_directory();
     sort_by_name(&mut state);
     click(&mut state, TABLE, "Martin");
     let moves = table(&state).cursor_moves();
@@ -464,7 +464,7 @@ fn person_created_in_the_table() {
 /// Scenario "Filtre effacé".
 #[test]
 fn filter_cleared() {
-    let mut state = open_example();
+    let mut state = open_directory();
     dispatch(
         &mut state,
         Intent::table(TABLE, TableIntent::SetFilter("dup".to_owned())),
@@ -484,7 +484,7 @@ fn filter_cleared() {
 /// Scenario "Personne créée sous l'annuaire replié".
 #[test]
 fn person_created_in_the_tree() {
-    let mut state = open_example();
+    let mut state = open_directory();
     let row = tree_row(&state, "Annuaire");
     dispatch(&mut state, Intent::tree(TREE, TreeIntent::Toggle { row }));
     assert_eq!(tree_labels(&state), ["Racine", "Annuaire"]);
@@ -512,7 +512,7 @@ fn person_created_in_the_tree() {
 /// proposed by the view, or that does not apply, does nothing either.
 #[test]
 fn no_action_over_a_dialog() {
-    let mut state = open_example();
+    let mut state = open_directory();
     click(&mut state, TABLE, "Dupont");
     type_first_name(&mut state, "Anne");
     click(&mut state, TABLE, "Martin");
@@ -522,7 +522,7 @@ fn no_action_over_a_dialog() {
     act(&mut state, TABLE, ADD);
     assert_eq!(revision(&state), before);
 
-    let mut state = open_example();
+    let mut state = open_directory();
     let before = revision(&state);
     act(&mut state, FORM, ADD);
     act(&mut state, TABLE, "inconnue");
@@ -534,7 +534,7 @@ fn no_action_over_a_dialog() {
 /// Scenario "Astérisque après une création".
 #[test]
 fn asterisk_after_a_creation() {
-    let mut state = open_example();
+    let mut state = open_directory();
     assert!(!state.window().title.starts_with('*'));
     act(&mut state, TABLE, ADD);
     assert!(
@@ -547,7 +547,7 @@ fn asterisk_after_a_creation() {
 /// Scenario "Ajout pendant une modification" (form-editing).
 #[test]
 fn creation_with_a_modified_copy() {
-    let mut state = open_example();
+    let mut state = open_directory();
     click(&mut state, TABLE, "Dupont");
     let dupont = form(&state, FORM).object().expect("Dupont");
     type_first_name(&mut state, "Marie-Anne");
@@ -566,7 +566,7 @@ fn creation_with_a_modified_copy() {
 /// (ui-texts).
 #[test]
 fn deletion_confirmed() {
-    let mut state = open_example();
+    let mut state = open_directory();
     click(&mut state, TABLE, "Dupont");
     let before = revision(&state);
     act(&mut state, TABLE, DELETE);
@@ -591,7 +591,7 @@ fn deletion_confirmed() {
 /// Scenario "Suppression annulée".
 #[test]
 fn deletion_cancelled() {
-    let mut state = open_example();
+    let mut state = open_directory();
     let before = revision(&state);
     click(&mut state, TABLE, "Dupont");
     act(&mut state, TABLE, DELETE);
@@ -609,7 +609,7 @@ fn deletion_cancelled() {
 /// Scenario "Ligne suivante".
 #[test]
 fn next_row_selected_after_deletion() {
-    let mut state = open_example();
+    let mut state = open_directory();
     sort_by_name(&mut state);
     click(&mut state, TABLE, "Dupont");
     click_with(&mut state, TABLE, "Durand", true, false);
@@ -622,7 +622,7 @@ fn next_row_selected_after_deletion() {
 /// Scenario "Dernière ligne".
 #[test]
 fn previous_row_selected_after_deletion() {
-    let mut state = open_example();
+    let mut state = open_directory();
     sort_by_name(&mut state);
     click(&mut state, TABLE, "Robert");
     act(&mut state, TABLE, DELETE);
@@ -633,7 +633,7 @@ fn previous_row_selected_after_deletion() {
 /// Scenario "Toutes les lignes".
 #[test]
 fn nothing_selected_after_deleting_all() {
-    let mut state = open_example();
+    let mut state = open_directory();
     click(&mut state, TABLE, "Dupont");
     let last = table(&state).row_count() - 1;
     dispatch(
@@ -679,7 +679,7 @@ fn nothing_selected_after_deleting_all() {
 /// Scenario "Frère suivant".
 #[test]
 fn next_sibling_selected_after_deletion() {
-    let mut state = open_example();
+    let mut state = open_directory();
     click_tree(&mut state, "Martin", false);
     act(&mut state, TREE, DELETE);
     dispatch(&mut state, Intent::ConfirmDelete(LinkFate::Keep));
@@ -691,7 +691,7 @@ fn next_sibling_selected_after_deletion() {
 /// Scenario "Dernier enfant".
 #[test]
 fn previous_sibling_selected_after_deletion() {
-    let mut state = open_example();
+    let mut state = open_directory();
     click_tree(&mut state, "Garcia", false);
     act(&mut state, TREE, DELETE);
     dispatch(&mut state, Intent::ConfirmDelete(LinkFate::Keep));
@@ -701,7 +701,7 @@ fn previous_sibling_selected_after_deletion() {
 /// Scenario "Plus de frère".
 #[test]
 fn parent_selected_after_deletion() {
-    let mut state = open_example();
+    let mut state = open_directory();
     click_tree(&mut state, "Dupont", false);
     let last = tree(&state).row_count() - 1;
     dispatch(
@@ -724,7 +724,7 @@ fn parent_selected_after_deletion() {
 /// Scenario "Copie modifiée d'une personne supprimée" (form-editing).
 #[test]
 fn shown_object_deleted() {
-    let mut state = open_example();
+    let mut state = open_directory();
     sort_by_name(&mut state);
     click(&mut state, TABLE, "Dupont");
     type_first_name(&mut state, "Marie-Anne");
@@ -738,7 +738,7 @@ fn shown_object_deleted() {
 /// en français".
 #[test]
 fn texts_of_the_dialog() {
-    let mut state = open_example();
+    let mut state = open_directory();
     click(&mut state, TABLE, "Dupont");
     click_with(&mut state, TABLE, "Martin", true, false);
     act(&mut state, TABLE, DELETE);
@@ -810,7 +810,7 @@ fn deletion_saved() {
 /// value `true`, with the subclass `Employe` of `Personne`, and `app.json` changed by `edit`.
 fn directory_with_default(edit: impl FnOnce(&mut serde_json::Value)) -> tempfile::TempDir {
     let dir = directory_edited(edit);
-    let model = crate::test_support::example("annuaire/annuaire.model.json")
+    let model = crate::test_support::test_file("annuaire/annuaire.model.json")
         .replace(
             r#"{ "name": "contact_autorise", "type": "Boolean" }"#,
             r#"{ "name": "contact_autorise", "type": "Boolean", "defaultValue": "true" }"#,
@@ -945,7 +945,7 @@ fn no_default_value_when_reading() {
 /// menu sur la racine": computed for the selection the right click will give.
 #[test]
 fn context_menu_of_the_tree() {
-    let state = open_example();
+    let state = open_directory();
     let menu = |label: &str| {
         let row = tree_row(&state, label);
         entries(&state.context_menu(TREE, Some(row)))
@@ -967,7 +967,7 @@ fn context_menu_of_the_tree() {
 /// Scenario "Ligne non sélectionnée".
 #[test]
 fn context_click_on_a_row_not_selected() {
-    let mut state = open_example();
+    let mut state = open_directory();
     click(&mut state, TABLE, "Dupont");
     let row = row_of(&state, TABLE, "Martin");
     assert!(!state.context_menu(TABLE, Some(row)).is_empty());
@@ -982,7 +982,7 @@ fn context_click_on_a_row_not_selected() {
 /// Scenario "Ligne d'une sélection multiple"; the same in the tree.
 #[test]
 fn context_click_on_a_row_selected() {
-    let mut state = open_example();
+    let mut state = open_directory();
     click(&mut state, TABLE, "Dupont");
     click_with(&mut state, TABLE, "Martin", true, false);
     let row = row_of(&state, TABLE, "Martin");
@@ -1009,7 +1009,7 @@ fn context_click_on_a_row_selected() {
 /// Scenario "Menu de la table en français".
 #[test]
 fn context_menu_of_the_table() {
-    let state = open_example();
+    let state = open_directory();
     let row = row_of(&state, TABLE, "Dupont");
     assert_eq!(
         outline(&state.context_menu(TABLE, Some(row))),

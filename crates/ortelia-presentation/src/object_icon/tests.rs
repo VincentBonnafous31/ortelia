@@ -10,7 +10,7 @@ use ortelia_service::app::AppContext;
 use serde_json::{Value as Json, json};
 
 use super::{IconImage, ObjectIcon, ObjectIcons};
-use crate::test_support::{directory, examples, name_of};
+use crate::test_support::{directory, name_of, test_data};
 
 /// The identifier of the icon `id` in `app`.
 fn icon(app: &CheckedApp, id: &str) -> IconId {
@@ -110,7 +110,7 @@ fn attr(model: &Model, class: &str, name: &str) -> AttrId {
 
 /// The model editor, opened, and the class `Personne` of the model it edits.
 fn editor() -> (AppContext, ObjectId) {
-    let context = AppContext::open_design(&examples().join("annuaire/annuaire.model.json"), None)
+    let context = AppContext::open_design(&test_data().join("annuaire/annuaire.model.json"), None)
         .expect("model editor");
     let store = context.document().store();
     let model = store.model();
@@ -294,7 +294,7 @@ fn two_decorations() {
 
 /// The decoration of a reference whose type is an abstract class, in the application of the
 /// model editor: a condition through the reference `type` (`type.abstract`). No reference of the
-/// examples has an abstract type: `Personne` is made abstract here.
+/// models of `test-data` has an abstract type: `Personne` is made abstract here.
 #[test]
 fn reference_to_an_abstract_class() {
     let (mut context, personne) = editor();

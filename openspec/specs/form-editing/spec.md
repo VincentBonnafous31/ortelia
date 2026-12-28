@@ -246,7 +246,7 @@ Un objet est visible depuis l'objet montré si l'un des deux n'est dans aucun mo
 - **THEN** elle propose une entrée vide, puis `Classe : Racine`, `Classe : Annuaire` et `Classe : Personne`
 
 #### Scenario: Classes d'un modèle importé proposées
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `editor.model.json`, montre la référence `model` de `Workspace`, et que l'on ouvre la liste du champ `Type`
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` dont la source `modele` lit `editor.model.json`, montre la référence `model` de `Workspace`, et que l'on ouvre la liste du champ `Type`
 - **THEN** elle propose les classes `Workspace` et `BaseTypes` du modèle édité, puis les classes du métamodèle importé, dont `Model`
 
 #### Scenario: Classes d'un import d'un import écartées

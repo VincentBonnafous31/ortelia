@@ -13,7 +13,7 @@ use super::*;
 use crate::app::{Configuration, RebuildError, Rebuilt, branch_heads};
 use ortelia_config::AppFile;
 
-/// A directory whose `app.json` names no attribute, with the persons of `examples/`.
+/// A directory whose `app.json` names no attribute, with the persons of `test-data/`.
 fn plain_directory() -> TempDir {
     let sources = [("personnes", "personnes.json", "/annuaire/personnes")];
     folder(&[
@@ -23,9 +23,9 @@ fn plain_directory() -> TempDir {
         ),
         (
             "annuaire.model.json",
-            &example("annuaire/annuaire.model.json"),
+            &test_file("annuaire/annuaire.model.json"),
         ),
-        ("personnes.json", &example("annuaire/personnes.json")),
+        ("personnes.json", &test_file("annuaire/personnes.json")),
     ])
 }
 

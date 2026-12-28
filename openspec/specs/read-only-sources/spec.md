@@ -14,7 +14,7 @@ Une source déclarée avec `"readOnly": true` dans `app.json` SHALL être lue co
 - **THEN** la source `types-de-base` est chargée, en lecture seule, avec six objets `BaseType`, et la source `modele` ne l'est pas
 
 #### Scenario: Jamais écrite
-- **WHEN** sur une copie de `examples`, on modifie le modèle dans l'éditeur, puis enregistre
+- **WHEN** sur une copie de `test-data`, on modifie le modèle dans l'éditeur, puis enregistre
 - **THEN** seul le fichier de modèle est écrit, et `base-types.json` est inchangé (sa date de modification n'a pas changé)
 
 ### Requirement: Objets d'une source en lecture seule non modifiables

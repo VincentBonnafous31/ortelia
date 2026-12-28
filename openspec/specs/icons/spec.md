@@ -10,7 +10,7 @@ Montrer le genre et l'état d'un objet par une icône : icônes SVG déclarées 
 `app.json` SHALL déclarer les icônes de l'application dans l'objet `icons`, obligatoire, dont la liste `items` est facultative et sans ordre : chaque icône a un identifiant (`id`) et un fichier SVG (`file`), relatif au dossier de `app.json`. Deux icônes MUST NOT avoir le même identifiant. Une icône est citée par son identifiant dans la section `icon` d'une présentation (voir `class-presentations`), ou dans l'icône d'une colonne de table (voir `table-view`).
 
 #### Scenario: Icônes de l'annuaire
-- **WHEN** le système lit `examples/annuaire/app.json`
+- **WHEN** le système lit `test-data/annuaire/app.json`
 - **THEN** il obtient les icônes `annuaire`, de fichier `icons/annuaire.svg`, et `personne`, de fichier `icons/personne.svg`
 
 #### Scenario: Application sans icône
@@ -41,7 +41,7 @@ Montrer le genre et l'état d'un objet par une icône : icônes SVG déclarées 
 À l'ouverture d'une application, le système SHALL lire le fichier de chaque icône déclarée et l'analyser comme un SVG. Un fichier absent ou illisible, ou un contenu qui n'est pas un SVG valide, MUST faire échouer l'ouverture avec une erreur qui cite l'icône et le fichier. Un SVG dont une image est un autre fichier ou une adresse du réseau MUST être refusé de même, sans que ce fichier soit lu, ici et partout où Ortelia lit une image ; une image incorporée au SVG est acceptée. Les erreurs de toutes les icônes MUST être rassemblées. Les octets lus SHALL être gardés pour le dessin : aucun fichier d'icône n'est relu après l'ouverture, sauf en mode design (voir `configuration-editor`).
 
 #### Scenario: Icônes de l'annuaire lues
-- **WHEN** on ouvre `examples/annuaire`
+- **WHEN** on ouvre `test-data/annuaire`
 - **THEN** l'ouverture réussit, et l'application a les octets des icônes `annuaire` et `personne`
 
 #### Scenario: Fichier absent
@@ -60,7 +60,7 @@ Montrer le genre et l'état d'un objet par une icône : icônes SVG déclarées 
 L'icône d'un objet SHALL être calculée par la section `icon` de la présentation qui vaut pour sa classe (voir `class-presentations`), avec les valeurs courantes du document : l'image de son attribut `image` (voir « Image lue dans un attribut »), sinon l'icône de la première règle (`rules`) dont la condition est vraie, sinon l'icône par défaut (`default`), sinon aucune icône. Un objet dont la classe n'a pas de section `icon` n'a pas d'icône.
 
 #### Scenario: Icône par défaut
-- **WHEN** dans `examples/annuaire`, on demande l'icône de la personne `Dupont`
+- **WHEN** dans `test-data/annuaire`, on demande l'icône de la personne `Dupont`
 - **THEN** c'est l'icône `personne`, sans décoration
 
 #### Scenario: Première règle vraie
@@ -76,7 +76,7 @@ L'icône d'un objet SHALL être calculée par la section `icon` de la présentat
 - **THEN** l'objet n'a pas d'icône
 
 #### Scenario: Classe sans section
-- **WHEN** dans `examples/annuaire`, on demande l'icône de l'objet `Racine`
+- **WHEN** dans `test-data/annuaire`, on demande l'icône de l'objet `Racine`
 - **THEN** il n'a pas d'icône
 
 #### Scenario: Valeur modifiée
@@ -102,7 +102,7 @@ Chaque décoration (`decorations`) de la section `icon` dont la condition est vr
 L'interface SHALL dessiner une icône à la taille d'une ligne de texte (16 points), et chaque décoration plus petite, dans son coin de l'icône, par-dessus elle et dans l'ordre de la présentation. Le SVG SHALL être tramé à la résolution de l'écran, pour rester net à toute échelle. Une icône SHALL être dessinée dès la première image où elle paraît. L'interface MUST NOT calculer quelle icône montrer : elle dessine celles que donne la présentation.
 
 #### Scenario: Icône dans la première image
-- **WHEN** dans un test sans écran, l'application de `examples/annuaire` dessine sa première image
+- **WHEN** dans un test sans écran, l'application de `test-data/annuaire` dessine sa première image
 - **THEN** la ligne `Dupont` de l'arbre contient une image, à gauche de son libellé
 
 #### Scenario: Icône nette à l'échelle 2

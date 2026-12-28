@@ -39,12 +39,12 @@ pub(crate) fn lock_app_tests() -> MutexGuard<'static, ()> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-pub(crate) fn examples() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
+pub(crate) fn test_data() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-data")
 }
 
-pub(crate) fn example(path: &str) -> String {
-    let path = examples().join(path);
+pub(crate) fn test_file(path: &str) -> String {
+    let path = test_data().join(path);
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
@@ -66,15 +66,15 @@ pub(crate) fn open_failed() -> AppState {
     AppState::with_open_error(error, TextLanguage::French)
 }
 
-/// The state of `examples/annuaire`.
+/// The state of `test-data/annuaire`.
 pub(crate) fn directory() -> AppState {
-    AppState::open(&examples().join("annuaire/app.json"))
+    AppState::open(&test_data().join("annuaire/app.json"))
 }
 
 /// The model editor, the application of design opened on
-/// `examples/annuaire/annuaire.model.json`: a test never saves it.
+/// `test-data/annuaire/annuaire.model.json`: a test never saves it.
 pub(crate) fn model_editor() -> AppState {
-    AppState::open_design_on(&examples().join("annuaire/annuaire.model.json"))
+    AppState::open_design_on(&test_data().join("annuaire/annuaire.model.json"))
 }
 
 /// The test editor (the model editor with the actions New, Open and Save as), on a copy of the
@@ -94,7 +94,7 @@ pub(crate) fn folder_with(app: &str, persons: &str) -> tempfile::TempDir {
         ("app.json", app.to_owned()),
         (
             "annuaire.model.json",
-            example("annuaire/annuaire.model.json"),
+            test_file("annuaire/annuaire.model.json"),
         ),
         ("personnes.json", persons.to_owned()),
     ] {
@@ -520,7 +520,7 @@ fn quit_button_intent() {
 #[test]
 fn continue_button() {
     let _lock = lock_app_tests();
-    let state = directory_with(&example("annuaire/app.json"), "[ { \"nom\": ");
+    let state = directory_with(&test_file("annuaire/app.json"), "[ { \"nom\": ");
     let mut harness = Harness::new_eframe(|_cc| OrteliaApp::new(state));
     harness.run();
     let title = "Certaines données n'ont pas pu être chargées";
@@ -536,7 +536,7 @@ fn continue_button() {
 fn missing_labels() {
     let _lock = lock_app_tests();
     let mut app: serde_json::Value =
-        serde_json::from_str(&example("annuaire/app.json")).expect("app.json");
+        serde_json::from_str(&test_file("annuaire/app.json")).expect("app.json");
     let missing = ["Personne.prenom", "SituationFamiliale.VEUF"];
     for label in app["labels"]["items"].as_array_mut().expect("labels") {
         if missing.iter().any(|name| label["element"] == *name) {
@@ -545,7 +545,7 @@ fn missing_labels() {
         }
     }
     let app = serde_json::to_string(&app).expect("JSON");
-    let state = directory_with(&app, &example("annuaire/personnes.json"));
+    let state = directory_with(&app, &test_file("annuaire/personnes.json"));
     let mut harness = Harness::new_eframe(|_cc| OrteliaApp::new(state));
     harness.run();
     harness
@@ -781,11 +781,11 @@ fn user_actions() {
     assert!(!is_user_action(&egui::Event::PointerGone));
 }
 
-/// A copy of the application of `examples/annuaire` in a temporary folder.
+/// A copy of the application of `test-data/annuaire` in a temporary folder.
 pub(crate) fn directory_copy() -> tempfile::TempDir {
     folder_with(
-        &example("annuaire/app.json"),
-        &example("annuaire/personnes.json"),
+        &test_file("annuaire/app.json"),
+        &test_file("annuaire/personnes.json"),
     )
 }
 
@@ -916,10 +916,10 @@ pub(crate) fn field_intent(
     make(form, form_field(form, label))
 }
 
-/// Copies the icons of the directory (`examples/annuaire/icons/`) into `dir/icons`, beside an
+/// Copies the icons of the directory (`test-data/annuaire/icons/`) into `dir/icons`, beside an
 /// `app.json` of the directory written there: an icon missing prevents the opening.
 pub(crate) fn copy_icons(dir: &std::path::Path) {
-    ortelia_service::copy_files(&examples().join("annuaire/icons"), &dir.join("icons"));
+    ortelia_service::copy_files(&test_data().join("annuaire/icons"), &dir.join("icons"));
 }
 
 /// An icon missing from a copy of the directory: the dialog of the opening that failed names
@@ -929,8 +929,8 @@ pub(crate) fn copy_icons(dir: &std::path::Path) {
 fn dialog_of_a_missing_icon() {
     let _lock = lock_app_tests();
     let dir = folder_with(
-        &example("annuaire/app.json"),
-        &example("annuaire/personnes.json"),
+        &test_file("annuaire/app.json"),
+        &test_file("annuaire/personnes.json"),
     );
     std::fs::remove_file(dir.path().join("icons/personne.svg")).expect("remove");
     let state = AppState::open(&dir.path().join("app.json"));
@@ -973,7 +973,7 @@ fn icon_sharp_at_scale_2() {
 fn validation_dialog_displayed() {
     let _lock = lock_app_tests();
     let persons = r#"[ { "nom": "Dupont" }, { "prenom": "Sans nom" } ]"#;
-    let state = directory_with(&example("annuaire/app.json"), persons);
+    let state = directory_with(&test_file("annuaire/app.json"), persons);
     let mut recorder = recorder(state);
     recorder.run();
     take_intents(&mut recorder);
@@ -981,7 +981,7 @@ fn validation_dialog_displayed() {
     recorder.run();
     assert!(take_intents(&mut recorder).contains(&Intent::ShowValidation));
 
-    let state = directory_with(&example("annuaire/app.json"), persons);
+    let state = directory_with(&test_file("annuaire/app.json"), persons);
     let mut harness = Harness::new_eframe(|_cc| OrteliaApp::new(state));
     harness.run();
     // Without warning: only the number of errors.
@@ -995,7 +995,7 @@ fn validation_dialog_displayed() {
     assert!(harness.query_by_label("Problèmes de validation").is_none());
 }
 
-/// The model editor opened from a copy of `examples` in a temporary folder (the places of
+/// The model editor opened from a copy of `test-data` in a temporary folder (the places of
 /// `model-editor/` and `annuaire/annuaire.model.json` kept), its `app.json` changed by `edit`.
 pub(crate) fn model_editor_edited(
     edit: impl FnOnce(&mut serde_json::Value),
@@ -1013,7 +1013,7 @@ pub(crate) fn model_editor_edited(
 
 /// The table of the problems of the model editor, drawn by the table of a view (`problems-view`):
 /// its headers in French and the cells of its only problem, an attribute renamed `pré nom` in
-/// the model file of a copy of `examples`; a click on a row gives the click of the table
+/// the model file of a copy of `test-data`; a click on a row gives the click of the table
 /// `problemes`.
 #[test]
 fn table_of_the_problems_displayed() {

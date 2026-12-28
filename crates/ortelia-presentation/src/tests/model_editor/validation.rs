@@ -58,7 +58,7 @@ fn name_corrected_without_applying() {
 /// Scenario "Nom invalide appliqué et enregistré" (`validation`): never blocking.
 #[test]
 fn invalid_name_applied_and_saved() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
     rename(&mut state, "Classe : Personne", "Class", "2Personne");
     assert_eq!(state.dialog(), None);

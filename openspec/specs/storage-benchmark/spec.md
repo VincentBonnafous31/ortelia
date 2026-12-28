@@ -7,7 +7,7 @@ Mesurer de façon reproductible les performances du stockage dynamique (mémoire
 ## Requirements
 
 ### Requirement: Modèle d'essai représentatif
-Le dépôt SHALL contenir un modèle d'essai (`examples/reseau-meteo/reseau.model.json`) qui couvre : un arbre de contenance de profondeur 4 sous la racine ; des listes polymorphes ; un héritage sur trois niveaux ; tous les types de base ; des énumérés ; des textes longs ; une référence simple dont le type est abstrait. Un petit fichier de données conforme (`reseau-exemple.json`) l'accompagne.
+Le dépôt SHALL contenir un modèle d'essai (`test-data/reseau-meteo/reseau.model.json`) qui couvre : un arbre de contenance de profondeur 4 sous la racine ; des listes polymorphes ; un héritage sur trois niveaux ; tous les types de base ; des énumérés ; des textes longs ; une référence simple dont le type est abstrait. Un petit fichier de données conforme (`reseau-exemple.json`) l'accompagne.
 
 #### Scenario: Modèle et exemple chargés
 - **WHEN** on compile le modèle d'essai, puis qu'on charge le fichier d'exemple avec ce modèle
@@ -44,7 +44,7 @@ Un programme de mesure SHALL charger un fichier généré avec chaque implément
 - **THEN** le rapport indique « non disponible » pour les mesures de mémoire, et donne les autres mesures
 
 ### Requirement: Générateur de l'annuaire
-La commande `cargo xtask gen-data --model annuaire --count <n> --out <dossier>` SHALL écrire dans le dossier une application de l'annuaire complète : `app.json`, `annuaire.model.json` et les fichiers du dossier `icons/`, recopiés de `examples/annuaire`, et un `personnes.json` de `n` personnes conformes au modèle, avec des valeurs absentes pour les attributs facultatifs. Les mêmes paramètres MUST produire des fichiers identiques. Sans `--model`, le générateur reste celui du modèle d'essai.
+La commande `cargo xtask gen-data --model annuaire --count <n> --out <dossier>` SHALL écrire dans le dossier une application de l'annuaire complète : `app.json`, `annuaire.model.json` et les fichiers du dossier `icons/`, recopiés de `test-data/annuaire`, et un `personnes.json` de `n` personnes conformes au modèle, avec des valeurs absentes pour les attributs facultatifs. Les mêmes paramètres MUST produire des fichiers identiques. Sans `--model`, le générateur reste celui du modèle d'essai.
 
 #### Scenario: Application ouverte
 - **WHEN** on génère une application de 1 000 personnes, puis qu'on l'ouvre
@@ -52,7 +52,7 @@ La commande `cargo xtask gen-data --model annuaire --count <n> --out <dossier>` 
 
 #### Scenario: Icônes recopiées
 - **WHEN** on génère une application de 10 personnes
-- **THEN** le dossier écrit contient `icons/annuaire.svg` et `icons/personne.svg`, identiques à ceux de `examples/annuaire`
+- **THEN** le dossier écrit contient `icons/annuaire.svg` et `icons/personne.svg`, identiques à ceux de `test-data/annuaire`
 
 #### Scenario: Même graine, mêmes fichiers
 - **WHEN** on génère deux applications de 500 personnes avec la même graine

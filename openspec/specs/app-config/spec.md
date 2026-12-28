@@ -10,7 +10,7 @@ Lire la définition d'une application, `app.json`, et la vérifier contre son mo
 Le système SHALL lire un fichier `app.json` au format courant (voir « Version du format »), qui contient : `formatVersion`, `id` (identifiant de l'application), `name` (son nom), `labels` (les langues et les libellés, voir `labels`), `icons` (les icônes, voir `icons`), `model` (optionnel : fichier du modèle racine, `file`, et classe de la racine, `root`, optionnelle), `sources` (optionnel), `channels` (optionnel), `actions` (les actions, une liste facultative `items`), `presentations` (les présentations, une liste facultative `items`), `window`. Une source est polymorphe par `_type_` (voir « Genre d'une source ») ; une source `File` a un identifiant (`id`), un format (`json`), un fichier facultatif (`file`), une cible (`target`), une clé de libellé facultative (`label`) et, en option, la lecture seule (`readOnly`, voir « Source en lecture seule déclarée »). Les chemins de fichiers sont relatifs au dossier de `app.json` ; les autres fichiers de modèle sont atteints par les imports du modèle racine (voir `model-imports`).
 
 #### Scenario: Application de l'annuaire
-- **WHEN** le système lit `examples/annuaire/app.json`
+- **WHEN** le système lit `test-data/annuaire/app.json`
 - **THEN** il obtient :
   - l'identifiant `annuaire`, les langues `fr` et `en` ;
   - les icônes `annuaire` et `personne` ;
@@ -24,7 +24,7 @@ Le système SHALL lire un fichier `app.json` au format courant (voir « Version 
     - puis le split horizontal `principal`, de poids 80, qui contient la vue `personnes`, de poids 65, dont le widget est une table de données `/annuaire/personnes`, qui envoie sur le canal `personne` et le reçoit, et dont le bandeau et le menu contextuel proposent `ajouter-personne` puis `supprimer-personne`, puis la vue `proprietes`, de poids 35, dont le widget est un formulaire de la classe `Personne`, avec son bandeau, qui reçoit ce canal.
 
 #### Scenario: Source hors du dossier de l'application
-- **WHEN** dans une copie de `examples`, le système lit le `app.json` d'un dossier voisin de `annuaire`, dont la source `modele` a pour fichier `../annuaire/annuaire.model.json`
+- **WHEN** dans une copie de `test-data`, le système lit le `app.json` d'un dossier voisin de `annuaire`, dont la source `modele` a pour fichier `../annuaire/annuaire.model.json`
 - **THEN** la source lit le fichier `annuaire/annuaire.model.json` de la copie
 
 #### Scenario: Source sans fichier
@@ -303,7 +303,7 @@ La classe (`class`) d'un widget `Form` SHALL être facultative : sans elle, la v
 Les éléments d'un formulaire, d'un groupe ou d'un onglet (`elements`) SHALL être des objets polymorphes dont `_type_` vaut `Field` (un champ), `Group` (un groupe), `Separator` (un séparateur), `Text` (un texte fixe) ou `Tabs` (des onglets). Un `_type_` inconnu MUST être refusé, avec une erreur qui le cite.
 
 #### Scenario: Formulaire de l'annuaire
-- **WHEN** le système lit la présentation de `Personne` de `examples/annuaire/app.json`
+- **WHEN** le système lit la présentation de `Personne` de `test-data/annuaire/app.json`
 - **THEN** son formulaire a pour éléments un groupe de clé `personne-identite` avec trois champs, cinq champs, un séparateur et un champ `notes`
 
 #### Scenario: Élément inconnu
@@ -418,7 +418,7 @@ Une erreur d'un formulaire SHALL citer la classe de la présentation et la posit
 `app.json` SHALL pouvoir déclarer les canaux de l'application dans `channels`, une liste optionnelle d'objets qui ont chacun un identifiant (`id`). Deux canaux MUST NOT avoir le même identifiant : sinon, la lecture échoue avec une erreur qui cite l'identifiant. Les identifiants des canaux ne se confondent pas avec ceux des vues et des splits.
 
 #### Scenario: Canal de l'annuaire
-- **WHEN** le système lit `examples/annuaire/app.json`
+- **WHEN** le système lit `test-data/annuaire/app.json`
 - **THEN** il obtient un seul canal, `personne`
 
 #### Scenario: Canal en double
@@ -566,7 +566,7 @@ Le nombre de niveaux dépliés à l'ouverture (`expandLevels`) du widget `Tree` 
 `app.json` SHALL avoir une clé obligatoire `actions`, un objet dont la liste facultative `items` déclare les actions, chacune polymorphe par `_type_` (`Create`, `Delete`, `NewSource`, `OpenSource`, `ReloadSource`, `SaveSource`, `SaveSourceAs`, `SaveAll`, `Quit`, `ToggleDesign` ou `SyncLabels`), avec un identifiant (`id`), une clé de libellé (`label`) et un raccourci facultatif (`shortcut`). Deux actions MUST NOT avoir le même identifiant : sinon, la vérification échoue avec une erreur qui cite l'identifiant.
 
 #### Scenario: Actions de l'annuaire
-- **WHEN** le système lit `examples/annuaire/app.json`
+- **WHEN** le système lit `test-data/annuaire/app.json`
 - **THEN** il obtient deux actions, `ajouter-personne` puis `supprimer-personne`
 
 #### Scenario: Identifiant en double
@@ -632,7 +632,7 @@ Pour une action `Create`, `owner` MUST désigner une classe du modèle, et `refe
 - **THEN** la vérification réussit, et l'action crée une `Personne`
 
 #### Scenario: Cible abstraite sans classe
-- **WHEN** avec le modèle `examples/reseau-meteo/reseau.model.json`, une action `Create` d'identifiant `a` déclare `"owner": "Station"` et `"reference": "equipements"`, dont la cible `Equipement` est abstraite, sans déclarer `class`
+- **WHEN** avec le modèle `test-data/reseau-meteo/reseau.model.json`, une action `Create` d'identifiant `a` déclare `"owner": "Station"` et `"reference": "equipements"`, dont la cible `Equipement` est abstraite, sans déclarer `class`
 - **THEN** la vérification échoue avec une erreur qui cite `a` et `Equipement`
 
 #### Scenario: Classe abstraite
@@ -696,7 +696,7 @@ Une action `Create` citée par un arbre MUST créer dans une référence que l'a
 - **THEN** la vérification échoue avec une erreur qui cite `arbre` et `ajouter-personne`
 
 #### Scenario: Référence montrée
-- **WHEN** le système lit `examples/annuaire/app.json`, dont la présentation de `Annuaire` montre la référence `personnes` dans l'arbre
+- **WHEN** le système lit `test-data/annuaire/app.json`, dont la présentation de `Annuaire` montre la référence `personnes` dans l'arbre
 - **THEN** la vérification réussit
 
 #### Scenario: Arbre déclaré par la classe mère
@@ -707,7 +707,7 @@ Une action `Create` citée par un arbre MUST créer dans une référence que l'a
 Le raccourci d'une action SHALL s'écrire avec, dans cet ordre et facultatifs, les modificateurs `Ctrl`, `Shift` et `Alt`, puis une touche : une lettre de `A` à `Z`, un chiffre, `F1` à `F12`, `Delete` ou `Insert`, le tout séparé par `+`. Un autre texte fait échouer la vérification avec une erreur qui cite l'action et le texte. Aucun raccourci n'est réservé par Ortelia.
 
 #### Scenario: Raccourcis de l'annuaire
-- **WHEN** le système lit `examples/annuaire/app.json`
+- **WHEN** le système lit `test-data/annuaire/app.json`
 - **THEN** la vérification réussit, avec `Ctrl+N` pour `ajouter-personne` et `Delete` pour `supprimer-personne`
 
 #### Scenario: Touche inconnue

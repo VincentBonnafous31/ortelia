@@ -1,4 +1,4 @@
-//! The models of the examples, the metamodel first.
+//! The models of `test-data`, the metamodel first.
 
 use super::*;
 use crate::metamodel::Attribute;
@@ -7,7 +7,7 @@ use crate::value::OwnedValue;
 /// Scenario "Modèle de l'annuaire".
 #[test]
 fn directory_model() {
-    let model = Model::compile(&[example("annuaire/annuaire.model.json")]).expect("compile");
+    let model = Model::compile(&[test_file("annuaire/annuaire.model.json")]).expect("compile");
     let class = |name| model.class(model.class_id(name).expect(name));
     let (root, directory, person) = (class("Racine"), class("Annuaire"), class("Personne"));
 
@@ -60,7 +60,7 @@ fn directory_model() {
         ["CELIBATAIRE", "MARIE", "PACSE", "DIVORCE", "VEUF"]
     );
     // The data type `TexteLong` is the one declared for `notes`.
-    let file = example("annuaire/annuaire.model.json");
+    let file = test_file("annuaire/annuaire.model.json");
     let notes = &file.packages[0].classes[2].attributes[8];
     assert_eq!(
         (notes.name.as_str(), notes.type_name.as_str()),
@@ -74,7 +74,7 @@ fn directory_model() {
 /// metamodel follows.
 #[test]
 fn metamodel_default_format_version() {
-    let model = Model::compile(&[example(
+    let model = Model::compile(&[test_file(
         "../crates/ortelia-model/builtin/metamodel.model.json",
     )])
     .expect("compile the metamodel");
@@ -91,7 +91,7 @@ fn metamodel_default_format_version() {
 /// Scenario "Compilation du métamodèle".
 #[test]
 fn metamodel_compiles() {
-    let model = Model::compile(&[example(
+    let model = Model::compile(&[test_file(
         "../crates/ortelia-model/builtin/metamodel.model.json",
     )])
     .expect("compile the metamodel");
@@ -146,7 +146,7 @@ fn metamodel_compiles() {
 /// objects whose `model` is a required `String`.
 #[test]
 fn metamodel_describes_the_imports() {
-    let model = Model::compile(&[example(
+    let model = Model::compile(&[test_file(
         "../crates/ortelia-model/builtin/metamodel.model.json",
     )])
     .expect("compile the metamodel");
@@ -171,7 +171,7 @@ fn metamodel_describes_the_imports() {
 /// héritée": the features of the constraints of the metamodel, by name.
 #[test]
 fn features_of_the_metamodel_constraints() {
-    let model = Model::compile(&[example(
+    let model = Model::compile(&[test_file(
         "../crates/ortelia-model/builtin/metamodel.model.json",
     )])
     .expect("compile the metamodel");
@@ -209,7 +209,7 @@ fn features_of_the_metamodel_constraints() {
 /// Scenario "Contrainte et conditions".
 #[test]
 fn constraint_and_conditions() {
-    let model = Model::compile(&[example(
+    let model = Model::compile(&[test_file(
         "../crates/ortelia-model/builtin/metamodel.model.json",
     )])
     .expect("compile the metamodel");
@@ -306,7 +306,7 @@ fn constraint_and_conditions() {
 /// Scenario "Littéraux contenus par leur énuméré".
 #[test]
 fn literals_are_contained_by_their_enum() {
-    let file = example("../crates/ortelia-model/builtin/metamodel.model.json");
+    let file = test_file("../crates/ortelia-model/builtin/metamodel.model.json");
     let model = Model::compile(std::slice::from_ref(&file)).expect("compile");
     let id = |name: &str| model.class_id(name).expect(name);
     let enum_class = model.class(id("Enum"));
@@ -331,9 +331,9 @@ fn literals_are_contained_by_their_enum() {
 /// Scenarios "Valeur par défaut" and "Valeur héritée" (`metamodel`, qualified names).
 #[test]
 fn qualified_classes() {
-    let model = Model::compile(&[example("annuaire/annuaire.model.json")]).expect("compile");
+    let model = Model::compile(&[test_file("annuaire/annuaire.model.json")]).expect("compile");
     assert!(model.classes().iter().all(|class| !class.is_qualified()));
-    let model = Model::compile(&[example(
+    let model = Model::compile(&[test_file(
         "../crates/ortelia-model/builtin/metamodel.model.json",
     )])
     .expect("compile");
@@ -363,7 +363,7 @@ fn qualified_classes() {
 /// Scenario "Héritage des éléments".
 #[test]
 fn model_elements_of_the_metamodel() {
-    let model = Model::compile(&[example(
+    let model = Model::compile(&[test_file(
         "../crates/ortelia-model/builtin/metamodel.model.json",
     )])
     .expect("compile");
@@ -384,7 +384,7 @@ fn model_elements_of_the_metamodel() {
 /// Scenario "Références par nom".
 #[test]
 fn references_by_name() {
-    let model = Model::compile(&[example(
+    let model = Model::compile(&[test_file(
         "../crates/ortelia-model/builtin/metamodel.model.json",
     )])
     .expect("compile");
@@ -425,9 +425,9 @@ fn references_by_name() {
 #[test]
 fn classes_of_the_editor() {
     let model = Model::compile(&[
-        example("../crates/ortelia-model/builtin/metamodel.model.json"),
-        example("../crates/ortelia-model/builtin/app.model.json"),
-        example("../crates/ortelia-service/builtin/design/editor.model.json"),
+        test_file("../crates/ortelia-model/builtin/metamodel.model.json"),
+        test_file("../crates/ortelia-model/builtin/app.model.json"),
+        test_file("../crates/ortelia-service/builtin/design/editor.model.json"),
     ])
     .expect("compile");
     let id = |name: &str| model.class_id(name).expect(name);
@@ -450,7 +450,7 @@ fn classes_of_the_editor() {
         );
     }
     assert_eq!(model.class(id("BaseType")).super_class(), Some(id("Type")));
-    let editor = example("../crates/ortelia-service/builtin/design/editor.model.json");
+    let editor = test_file("../crates/ortelia-service/builtin/design/editor.model.json");
     assert!(
         editor.packages[0]
             .classes

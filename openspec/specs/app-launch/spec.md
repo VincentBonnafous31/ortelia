@@ -39,11 +39,11 @@ Un argument qui commence par `-` et n'est pas une option reconnue, ou un second 
 La couche de présentation SHALL fournir le titre de la fenêtre principale, sa taille initiale et son contenu, calculés depuis l'application ouverte : titre de `window` dans la langue courante (voir `app-config`), taille de l'état de session s'il en donne une (voir `session-state`), sinon taille de `window`, et arbre de disposition de son contenu (voir `window-layout`). L'interface ne calcule pas ces éléments.
 
 #### Scenario: Textes de la fenêtre principale
-- **WHEN** la présentation est créée, sans interface et sans état de session, pour l'application `examples/annuaire` ouverte
+- **WHEN** la présentation est créée, sans interface et sans état de session, pour l'application `test-data/annuaire` ouverte
 - **THEN** le titre de la fenêtre vaut `Annuaire`, sa taille initiale 1000 × 700 points, et son contenu est le split `principal`, qui contient la table des personnes et la vue formulaire `proprietes`
 
 #### Scenario: Taille de l'état de session
-- **WHEN** la présentation est créée pour `examples/annuaire`, avec un état de session qui donne une fenêtre de 1200 × 800 points
+- **WHEN** la présentation est créée pour `test-data/annuaire`, avec un état de session qui donne une fenêtre de 1200 × 800 points
 - **THEN** le titre de la fenêtre vaut `Annuaire` et sa taille initiale 1200 × 800 points
 
 #### Scenario: Application qui ne s'ouvre pas
@@ -51,18 +51,18 @@ La couche de présentation SHALL fournir le titre de la fenêtre principale, sa 
 - **THEN** le titre de la fenêtre vaut `Ortelia`, et la fenêtre ne contient que la boîte d'erreur d'ouverture
 
 #### Scenario: Titre en anglais
-- **WHEN** la présentation de `examples/annuaire` reçoit l'intention de passer à `en`
+- **WHEN** la présentation de `test-data/annuaire` reçoit l'intention de passer à `en`
 - **THEN** le titre de la fenêtre vaut `Directory`
 
 ### Requirement: Affichage de la fenêtre principale
 L'exécutable SHALL ouvrir l'application désignée par la ligne de commande, puis une fenêtre native dont le titre, la taille initiale et le contenu sont ceux fournis par la présentation.
 
 #### Scenario: Titre de la fenêtre native
-- **WHEN** l'interface prépare les options de la fenêtre native à partir de la présentation de `examples/annuaire`
+- **WHEN** l'interface prépare les options de la fenêtre native à partir de la présentation de `test-data/annuaire`
 - **THEN** le titre demandé au système est `Annuaire`, et la taille intérieure 1000 × 700
 
 #### Scenario: Texte central affiché
-- **WHEN** l'application egui complète de `examples/annuaire` dessine une image, dans un test sans écran
+- **WHEN** l'application egui complète de `test-data/annuaire` dessine une image, dans un test sans écran
 - **THEN** l'en-tête `Nom` et la cellule `Dupont` sont présents
 
 #### Scenario: Démarrage réel
@@ -156,11 +156,11 @@ S'il y a des avertissements (configuration, libellés) ou des erreurs de validat
 - **THEN** la barre d'état indique 2 avertissements, et un clic ouvre la liste des deux clés
 
 #### Scenario: Aucun avertissement
-- **WHEN** l'application `examples/annuaire` est affichée
+- **WHEN** l'application `test-data/annuaire` est affichée
 - **THEN** il n'y a pas de barre d'état
 
 #### Scenario: Erreur apparue en session
-- **WHEN** dans l'application `examples/annuaire` affichée, on exécute l'action `ajouter-personne`
+- **WHEN** dans l'application `test-data/annuaire` affichée, on exécute l'action `ajouter-personne`
 - **THEN** la barre d'état indique 1 erreur de validation, et aucun avertissement
 
 #### Scenario: Erreur corrigée
@@ -171,7 +171,7 @@ S'il y a des avertissements (configuration, libellés) ou des erreurs de validat
 Quand le titre fourni par la présentation change, par exemple après un changement de langue, l'interface SHALL demander au système le nouveau titre de la fenêtre native, une seule fois par changement.
 
 #### Scenario: Changement de langue
-- **WHEN** dans un test sans écran de l'application egui complète de `examples/annuaire`, la langue passe à `en`
+- **WHEN** dans un test sans écran de l'application egui complète de `test-data/annuaire`, la langue passe à `en`
 - **THEN** l'interface demande au système le titre `Directory`, une seule fois, et ne le redemande pas aux images suivantes
 
 ### Requirement: Boîte des erreurs de validation

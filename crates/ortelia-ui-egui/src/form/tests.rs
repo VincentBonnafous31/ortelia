@@ -11,8 +11,8 @@ use ortelia_presentation::{AppState, FormIntent, Intent};
 use super::GRID_MARGIN;
 use crate::layout::VIEW_MARGIN;
 use crate::tests::{
-    Recorder, WINDOW, assert_near, cell, directory, directory_with, dispatcher_of, example,
-    field_intent, filter_field, recorder_of, settle, show, take_intents,
+    Recorder, WINDOW, assert_near, cell, directory, directory_with, dispatcher_of, field_intent,
+    filter_field, recorder_of, settle, show, take_intents, test_file,
 };
 
 /// The annuaire, its form showing the person `name`, found in its table.
@@ -290,11 +290,11 @@ fn choice_in_the_list() {
 
 /// The annuaire showing Dupont, the situation in radio buttons.
 fn with_radio_buttons() -> AppState {
-    let app = example("annuaire/app.json").replace(
+    let app = test_file("annuaire/app.json").replace(
         r#""_type_": "Field", "path": "situation""#,
         r#""_type_": "Field", "path": "situation", "widget": { "_type_": "RadioGroup" }"#,
     );
-    let state = directory_with(&app, &example("annuaire/personnes.json"));
+    let state = directory_with(&app, &test_file("annuaire/personnes.json"));
     show(state, "Dupont")
 }
 
@@ -338,7 +338,7 @@ fn widgets_disabled_without_object() {
 #[test]
 fn read_only_field_disabled() {
     let mut app: serde_json::Value =
-        serde_json::from_str(&example("annuaire/app.json")).expect("JSON");
+        serde_json::from_str(&test_file("annuaire/app.json")).expect("JSON");
     let personne = app["presentations"]["items"]
         .as_array_mut()
         .expect("presentations")
@@ -346,7 +346,7 @@ fn read_only_field_disabled() {
         .find(|p| p["class"] == "Personne")
         .expect("Personne");
     personne["features"] = serde_json::json!([ { "path": "nom", "editable": false } ]);
-    let state = directory_with(&app.to_string(), &example("annuaire/personnes.json"));
+    let state = directory_with(&app.to_string(), &test_file("annuaire/personnes.json"));
     let mut harness = driver(show(state, "Dupont"));
     take_intents(&mut harness);
     assert!(!is_enabled(&widget(&harness, Role::TextInput, "Nom")));
@@ -555,12 +555,12 @@ fn notes_reached_by_scrolling() {
 /// text that invites to select one.
 #[test]
 fn view_without_class_nor_object() {
-    let app = example("annuaire/app.json").replace(
+    let app = test_file("annuaire/app.json").replace(
         r#""widget": { "_type_": "Form", "class": "Personne", "receive": ["personne"] }"#,
         r#""widget": { "_type_": "Form", "receive": ["personne"] }"#,
     );
     assert!(app.contains(r#"{ "_type_": "Form", "receive""#));
-    let harness = harness(directory_with(&app, &example("annuaire/personnes.json")));
+    let harness = harness(directory_with(&app, &test_file("annuaire/personnes.json")));
     assert!(harness.query_by_role(Role::Form).is_none());
     // The only text field is the filter of the table, and the title of the group is not drawn.
     assert_eq!(harness.query_all_by_role(Role::TextInput).count(), 1);
@@ -752,7 +752,7 @@ fn reference_list_disabled_in_read_only_mode() {
 }
 
 /// The model editor with another `app.json`, in a temporary folder that keeps the places of
-/// `examples`.
+/// `test-data`.
 fn editor_with(app: &str) -> AppState {
     let dir = tempfile::tempdir().expect("temporary folder");
     let path = ortelia_service::test_apps::copy_model_editor(dir.path());
@@ -957,7 +957,7 @@ fn compile_error_shown() {
 #[test]
 fn hidden_field_not_drawn() {
     let mut app: serde_json::Value =
-        serde_json::from_str(&example("annuaire/app.json")).expect("app.json");
+        serde_json::from_str(&test_file("annuaire/app.json")).expect("app.json");
     let person = app["presentations"]["items"]
         .as_array_mut()
         .expect("presentations")
@@ -972,7 +972,7 @@ fn hidden_field_not_drawn() {
     ]);
     let state = directory_with(
         &serde_json::to_string(&app).expect("JSON"),
-        &example("annuaire/personnes.json"),
+        &test_file("annuaire/personnes.json"),
     );
     let harness = harness(show(state, "Dupont"));
     assert!(form(&harness).query_by_label("Prénom").is_none());

@@ -11,8 +11,8 @@ use ortelia_config::{
 use ortelia_model::metamodel::{Model, ModelFile};
 use serde_json::{Value, json};
 
-fn example(path: &str) -> String {
-    let path = format!("{}/../../examples/{path}", env!("CARGO_MANIFEST_DIR"));
+fn test_file(path: &str) -> String {
+    let path = format!("{}/../../test-data/{path}", env!("CARGO_MANIFEST_DIR"));
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
@@ -21,12 +21,12 @@ fn compile(text: &str) -> Arc<Model> {
 }
 
 fn directory_model() -> Arc<Model> {
-    compile(&example("annuaire/annuaire.model.json"))
+    compile(&test_file("annuaire/annuaire.model.json"))
 }
 
 /// The `app.json` of the directory, as a JSON value to alter.
 fn directory() -> Value {
-    serde_json::from_str(&example("annuaire/app.json")).expect("JSON")
+    serde_json::from_str(&test_file("annuaire/app.json")).expect("JSON")
 }
 
 /// The widget of the tree, of the table and of the form of the directory.
@@ -360,7 +360,7 @@ fn network_errors(keys: Value) -> Vec<ConfigError> {
         "actions": { "items": [action] },
         "window": { "content": { "_type_": "View", "id": "stations",
             "widget": { "_type_": "Table", "data": "/stations" } } } });
-    let model = compile(&example("reseau-meteo/reseau.model.json"));
+    let model = compile(&test_file("reseau-meteo/reseau.model.json"));
     check_with(&app, &model).expect_err("errors")
 }
 
@@ -393,7 +393,7 @@ fn abstract_class_created() {
         "actions": { "items": [action] },
         "window": { "content": { "_type_": "View", "id": "stations",
             "widget": { "_type_": "Table", "data": "/stations" } } } });
-    let model = compile(&example("reseau-meteo/reseau.model.json"));
+    let model = compile(&test_file("reseau-meteo/reseau.model.json"));
     let checked = check_with(&app, &model).expect("concrete subclass");
     assert!(matches!(
         checked.actions[0].kind,
@@ -655,7 +655,7 @@ fn reference_not_shown_by_the_tree() {
 #[test]
 fn tree_declared_by_the_super_class() {
     let mut model: Value =
-        serde_json::from_str(&example("annuaire/annuaire.model.json")).expect("JSON");
+        serde_json::from_str(&test_file("annuaire/annuaire.model.json")).expect("JSON");
     let classes = model["packages"][0]["classes"]
         .as_array_mut()
         .expect("classes");
@@ -1122,7 +1122,7 @@ fn texts_of_the_menus() {
 // --- The model editor ---
 
 fn model_editor() -> Value {
-    serde_json::from_str(&example(
+    serde_json::from_str(&test_file(
         "../crates/ortelia-service/builtin/design/app.json",
     ))
     .expect("JSON")
@@ -1131,7 +1131,7 @@ fn model_editor() -> Value {
 /// The model of the editor, loaded as Ortelia loads it: `editor.model.json` and the metamodel
 /// built into Ortelia, which it imports.
 fn model_editor_model() -> Arc<Model> {
-    let text = example("../crates/ortelia-service/builtin/design/editor.model.json");
+    let text = test_file("../crates/ortelia-service/builtin/design/editor.model.json");
     Arc::new(
         Model::load_texts("editor.model.json", &[("editor.model.json", &text)]).expect("model"),
     )

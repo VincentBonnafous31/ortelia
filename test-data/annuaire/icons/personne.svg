@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- A person: a head and shoulders. Drawn for Ortelia. -->
+  <circle cx="8" cy="5" r="3" fill="#8fd18f" stroke="#2e6b2e"/>
+  <path d="M2.5 14.5c0-3.3 2.5-5.5 5.5-5.5s5.5 2.2 5.5 5.5z" fill="#57b157" stroke="#2e6b2e" stroke-linejoin="round"/>
+</svg>

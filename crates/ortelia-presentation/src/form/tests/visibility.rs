@@ -110,7 +110,7 @@ fn empty_form_with_a_condition() {
         assert!(label_shown(&state, label), "{label}");
     }
     // Without condition, every cell of the directory is shown.
-    let state = open_example();
+    let state = open_directory();
     let form = form(&state, VIEW);
     let (grid, layout) = (form.form().expect("form"), form.layout().expect("layout"));
     assert!((0..grid.cells.len()).all(|index| layout.placement(index).is_some()));

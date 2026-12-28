@@ -29,15 +29,15 @@ Une référence non contenante (voir `metamodel`) SHALL être gardée dans le St
 - **THEN** elle donne un lien vers l'objet `DataType` nommé `TexteLong`
 
 #### Scenario: Identifiant introuvable
-- **WHEN** une copie de `examples` est ouverte, où la classe `Annuaire` de `annuaire.model.json` a la référence `personnes` de type `Personnes`
+- **WHEN** une copie de `test-data` est ouverte, où la classe `Annuaire` de `annuaire.model.json` a la référence `personnes` de type `Personnes`
 - **THEN** l'ouverture réussit, et la référence `type` de `personnes` est non résolue avec l'identifiant `Personnes`
 
 #### Scenario: Nom complet exact
-- **WHEN** une copie de `examples` est ouverte, où `annuaire.model.json` déclare un type de donnée nommé `String`
+- **WHEN** une copie de `test-data` est ouverte, où `annuaire.model.json` déclare un type de donnée nommé `String`
 - **THEN** la référence `type` de l'attribut `nom` de `Personne` donne un lien vers le type de base `String`
 
 #### Scenario: Identifiant ambigu
-- **WHEN** une copie de `examples` est ouverte, où `annuaire.model.json` a un second package `rh` avec une classe `Personne`
+- **WHEN** une copie de `test-data` est ouverte, où `annuaire.model.json` a un second package `rh` avec une classe `Personne`
 - **THEN** la référence `type` de `personnes` d'`Annuaire`, qui écrit `Personne`, est non résolue avec l'identifiant `Personne`
 
 #### Scenario: Ouverture sans modification
@@ -48,7 +48,7 @@ Une référence non contenante (voir `metamodel`) SHALL être gardée dans le St
 Quand un objet désigné par des références non contenantes est supprimé, avec ou sans ses descendants, chacune de ces références SHALL devenir non résolue, avec l'identifiant de l'objet au moment de sa suppression, sauf si l'utilisateur choisit de vider les références (voir `actions` et `read-only-sources`). L'objet qui portait la référence SHALL NOT être supprimé.
 
 #### Scenario: Classe désignée supprimée
-- **WHEN** sur une copie de `examples`, on supprime la classe `Personne` dans l'éditeur en gardant les identifiants, puis lit la référence `type` de `personnes` d'`Annuaire`
+- **WHEN** sur une copie de `test-data`, on supprime la classe `Personne` dans l'éditeur en gardant les identifiants, puis lit la référence `type` de `personnes` d'`Annuaire`
 - **THEN** la référence `personnes` existe toujours, et son `type` est non résolu avec l'identifiant `Personne`
 
 #### Scenario: Enregistrée telle quelle
@@ -56,7 +56,7 @@ Quand un objet désigné par des références non contenantes est supprimé, ave
 - **THEN** dans le fichier de modèle enregistré, la référence `personnes` a toujours `"type": "Personne"`
 
 #### Scenario: Classe désignée supprimée en vidant les références
-- **WHEN** sur une copie de `examples`, on supprime la classe `Personne` dans l'éditeur en vidant les références, puis enregistre
+- **WHEN** sur une copie de `test-data`, on supprime la classe `Personne` dans l'éditeur en vidant les références, puis enregistre
 - **THEN** la référence `personnes` existe toujours, son `type` est vide, et dans le fichier de modèle enregistré, la référence `personnes` n'a pas de clé `type`
 
 #### Scenario: Branche remplacée par une source
@@ -67,7 +67,7 @@ Quand un objet désigné par des références non contenantes est supprimé, ave
 Une référence non contenante SHALL être écrite par la forme écrite actuelle du nom de sa cible (voir `qualified-names`), comme un texte ; une liste, par un tableau de ces textes, dans son ordre. Une référence non résolue SHALL être écrite par l'identifiant qu'elle garde. Une référence simple vide, une liste vide, et un lien vers un objet sans identifiant SHALL être omis.
 
 #### Scenario: Classe renommée
-- **WHEN** sur une copie de `examples`, on renomme la classe `Personne` en `Individu` dans l'éditeur, applique, puis enregistre
+- **WHEN** sur une copie de `test-data`, on renomme la classe `Personne` en `Individu` dans l'éditeur, applique, puis enregistre
 - **THEN** dans le fichier de modèle enregistré, la référence `personnes` d'`Annuaire` a `"type": "Individu"`, et le fichier se compile comme un modèle
 
 #### Scenario: Liste de liens
@@ -75,7 +75,7 @@ Une référence non contenante SHALL être écrite par la forme écrite actuelle
 - **THEN** le fichier écrit a la même liste, `["b", "a"]`, dans cet ordre
 
 #### Scenario: Cible qui reçoit un homonyme
-- **WHEN** sur une copie de `examples`, dans l'éditeur, on ajoute au modèle un package `rh` avec une classe `Personne`, applique, puis enregistre
+- **WHEN** sur une copie de `test-data`, dans l'éditeur, on ajoute au modèle un package `rh` avec une classe `Personne`, applique, puis enregistre
 - **THEN** dans le fichier de modèle enregistré, la référence `personnes` d'`Annuaire` a `"type": "annuaire.Personne"`, et le fichier se compile comme un modèle
 
 ### Requirement: Source modifiée par le renommage d'une cible
@@ -116,7 +116,7 @@ Là où la configuration montre une référence non contenante dans un libellé 
 Les messages du journal liés aux références non contenantes (résolution, écriture) SHALL NOT citer un identifiant lu dans les données : seulement la source, le chemin de la donnée, des classes du modèle et des compteurs. Le message montré à l'utilisateur, lui, cite l'identifiant.
 
 #### Scenario: Identifiant introuvable journalisé
-- **WHEN** une copie de `examples` est ouverte, où la référence `personnes` a le type `Personnes`
+- **WHEN** une copie de `test-data` est ouverte, où la référence `personnes` a le type `Personnes`
 - **THEN** le journal ne contient pas `Personnes`, et le problème de validation de cette référence, montré dans la boîte des erreurs de validation, le cite
 
 ### Requirement: Source modifiée par le changement d'un lien
@@ -130,15 +130,15 @@ Changer la cible d'une référence non contenante, ou la vider, SHALL rendre mod
 À la fin de chaque transaction qui laisse des références non contenantes non résolues, le Document SHALL les résoudre de nouveau, comme à l'ouverture. Cette résolution SHALL NOT être enregistrée dans le journal, ni rendre une source modifiée : le fichier écrit ne change pas. Sans référence non résolue, rien n'est fait. Un lien déjà résolu SHALL NOT être changé.
 
 #### Scenario: Classe recréée
-- **WHEN** sur une copie de `examples`, dans l'éditeur, on supprime la classe `Personne` en gardant les identifiants, puis on crée une classe dans le package et la nomme `Personne`
+- **WHEN** sur une copie de `test-data`, dans l'éditeur, on supprime la classe `Personne` en gardant les identifiants, puis on crée une classe dans le package et la nomme `Personne`
 - **THEN** la référence `type` de `personnes` désigne la nouvelle classe, et la validation ne donne plus de problème de référence non résolue
 
 #### Scenario: Ambiguïté levée
-- **WHEN** une copie de `examples` est ouverte, où `annuaire.model.json` déclare un type de donnée nommé `String`, puis on le renomme `Chaine` et applique
+- **WHEN** une copie de `test-data` est ouverte, où `annuaire.model.json` déclare un type de donnée nommé `String`, puis on le renomme `Chaine` et applique
 - **THEN** la référence `type` de l'attribut `nom` de `Personne` désigne le type de base `String`
 
 #### Scenario: Sans modification de source
-- **WHEN** sur une copie de `examples` ouverte avec la référence `personnes` de type `Personnes`, on renomme la classe `Personne` en `Personnes` dans l'éditeur et applique
+- **WHEN** sur une copie de `test-data` ouverte avec la référence `personnes` de type `Personnes`, on renomme la classe `Personne` en `Personnes` dans l'éditeur et applique
 - **THEN** la référence `type` de `personnes` désigne la classe renommée, la transaction ne contient que le renommage, et seule la source `modele` est modifiée, par ce renommage
 
 #### Scenario: Lien inchangé

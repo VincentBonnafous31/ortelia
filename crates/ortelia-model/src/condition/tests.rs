@@ -1,6 +1,6 @@
 //! Tests of the conditions (specification `conditions`): their reading, their check against a
 //! class, and their evaluation on documents of the metamodel and of the directory, built object
-//! by object. The evaluation on the data of the examples, read by ortelia-service, is tested by
+//! by object. The evaluation on the data of `test-data`, read by ortelia-service, is tested by
 //! ortelia-presentation.
 
 use jiff::civil::Date;
@@ -19,7 +19,7 @@ use crate::value::Value;
 /// The model of the directory and the metamodel, loaded together: their classes do not clash.
 fn model() -> Model {
     // The directory, made to import the metamodel.
-    let annuaire = include_str!("../../../../examples/annuaire/annuaire.model.json").replacen(
+    let annuaire = include_str!("../../../../test-data/annuaire/annuaire.model.json").replacen(
         r#""formatVersion": "0.9","#,
         r#""formatVersion": "0.9", "imports": [ { "model": "ortelia:metamodel" } ],"#,
         1,

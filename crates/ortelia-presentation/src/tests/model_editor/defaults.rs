@@ -52,7 +52,7 @@ fn class_created_with_defaults() {
 /// Scenario "Valeurs écrites dans le fichier du modèle".
 #[test]
 fn reference_created_saved_with_defaults() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
     create_in(&mut state, "Classe : Personne", "nouvelle-reference");
     state.dispatch(Intent::Save);

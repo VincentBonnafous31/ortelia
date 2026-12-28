@@ -10,7 +10,7 @@ Décrire le mode design : l'application de design (l'éditeur de modèles) inclu
 Ortelia SHALL inclure dans l'exécutable l'application de design : son `app.json`, `editor.model.json`, `base-types.json` et ses icônes, lus en mémoire sous les noms réservés `ortelia:design/app.json`, `ortelia:design/editor.model.json`, `ortelia:design/base-types.json` et `ortelia:design/icons/<nom>.svg`, sans fichier sur le disque. Les noms d'un fichier de l'application de design (modèle, source, icône) SHALL être résolus à partir de `ortelia:design/`, comme un chemin relatif l'est à partir du dossier de `app.json`. Un nom `ortelia:design/…` qui ne désigne aucun fichier inclus MUST donner l'erreur d'un fichier introuvable, qui cite le nom. L'application de design incluse MUST s'ouvrir sans erreur ; un test le vérifie.
 
 #### Scenario: Application de design ouverte sur l'annuaire
-- **WHEN** le système ouvre l'application de design sur le modèle de `examples/annuaire/app.json`, sans état de session
+- **WHEN** le système ouvre l'application de design sur le modèle de `test-data/annuaire/app.json`, sans état de session
 - **THEN** elle s'ouvre sans erreur, sans avertissement ni problème de validation ; sa source `modele` tient le modèle de `annuaire.model.json`, et sa source `types-de-base` les six types de base
 
 #### Scenario: Icônes incluses

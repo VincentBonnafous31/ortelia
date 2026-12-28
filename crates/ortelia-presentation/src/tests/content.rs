@@ -268,10 +268,10 @@ fn cycle() -> (TempDir, AppState) {
     (dir, state)
 }
 
-/// The editor on a copy of `examples`, with a constraint just created in `Personne`, whose
+/// The editor on a copy of `test-data`, with a constraint just created in `Personne`, whose
 /// condition is of class `class`.
 fn new_constraint(class: &str) -> (TempDir, AppState) {
-    let dir = crate::tests::model_editor::examples_copy();
+    let dir = crate::tests::model_editor::test_data_copy();
     let app = dir.path().join("model-editor/app.json");
     let mut state = crate::tests::model_editor::open_editor_at(&app);
     create_in(&mut state, "Classe : Personne", "nouvelle-contrainte");

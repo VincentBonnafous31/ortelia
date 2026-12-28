@@ -10,7 +10,7 @@ Donner à chaque objet désignable par un nom un nom complet, déduit de ses con
 Le nom complet d'un objet SHALL être la suite des identifiants de ses contenants qui en ont un, du plus lointain au plus proche, puis le sien, séparés par `.`. Un contenant sans attribut identifiant, ou dont l'identifiant est vide, n'y figure pas. Dans un fichier de modèle, les contenants identifiés d'une classe, d'un énuméré ou d'un type de donnée sont ses packages ; un type de base a son nom pour nom complet.
 
 #### Scenario: Classe dans un package
-- **WHEN** l'éditeur de modèles ouvre `examples/annuaire/annuaire.model.json`
+- **WHEN** l'éditeur de modèles ouvre `test-data/annuaire/annuaire.model.json`
 - **THEN** la classe `Personne` a pour nom complet `annuaire.Personne`, et son attribut `nom` `annuaire.Personne.nom`
 
 #### Scenario: Contenant sans identifiant
@@ -33,7 +33,7 @@ Un nom lu SHALL désigner l'objet dont c'est exactement le nom complet. Sinon, i
 - **THEN** la référence désigne la classe `Personne` du package `rh`
 
 #### Scenario: Nom complet exact prioritaire
-- **WHEN** une copie de `examples` est ouverte dans l'éditeur, où `annuaire.model.json` déclare un type de donnée nommé `String`, et que l'attribut `nom` de `Personne` a pour type `String`
+- **WHEN** une copie de `test-data` est ouverte dans l'éditeur, où `annuaire.model.json` déclare un type de donnée nommé `String`, et que l'attribut `nom` de `Personne` a pour type `String`
 - **THEN** le type de `nom` désigne le type de base `String`, dont c'est le nom complet exact, et non `annuaire.String`
 
 ### Requirement: Nom ambigu

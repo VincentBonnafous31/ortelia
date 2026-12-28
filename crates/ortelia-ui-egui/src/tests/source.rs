@@ -8,7 +8,7 @@ use egui_kittest::kittest::Queryable;
 use ortelia_presentation::{AppState, FileMode, Intent, TreeIntent, ViewRef};
 
 use crate::file_dialog::{FileChooser, RfdChooser, ScriptedChooser};
-use crate::tests::{Recorder, WINDOW, examples, recorder_of, take_intents, test_editor};
+use crate::tests::{Recorder, WINDOW, recorder_of, take_intents, test_data, test_editor};
 use crate::{OrteliaApp, default_opener};
 
 /// The whole application on `state`, its file requests answered by `chooser`.
@@ -161,7 +161,7 @@ fn dialog_source_open_failed() {
     harness.key_press_modifiers(Modifiers::COMMAND, Key::O);
     harness.run();
     let id = chooser.0.borrow().started[0].id;
-    let missing = examples().join("annuaire/absent.model.json");
+    let missing = test_data().join("annuaire/absent.model.json");
     chooser
         .0
         .borrow_mut()

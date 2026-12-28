@@ -78,8 +78,8 @@ fn what_can_be_repaired() {
     let dir = tempfile::tempdir().expect("a folder");
     let app = dir.path().join("app.json");
     let model = dir.path().join("annuaire.model.json");
-    let app_text = example("annuaire/app.json");
-    let model_text = example("annuaire/annuaire.model.json");
+    let app_text = test_file("annuaire/app.json");
+    let model_text = test_file("annuaire/annuaire.model.json");
     let repairable = |app_text: &str, model_text: &str| {
         fs::write(&app, app_text).expect("written");
         fs::write(&model, model_text).expect("written");

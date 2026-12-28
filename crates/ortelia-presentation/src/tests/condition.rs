@@ -1,4 +1,4 @@
-//! Tests of the conditions on the data of an example (specification `conditions`): the model
+//! Tests of the conditions on the data of an application (specification `conditions`): the model
 //! editor, whose data are `annuaire.model.json` and the base types, read by ortelia-service.
 //! The conditions are checked and evaluated by ortelia-model, which tests them on documents
 //! built object by object.
@@ -9,10 +9,10 @@ use ortelia_model::validation::Edits;
 use ortelia_model::value::Value;
 use ortelia_service::app::AppContext;
 
-use crate::test_support::examples;
+use crate::test_support::test_data;
 
 fn editor() -> AppContext {
-    AppContext::open_design(&examples().join("annuaire/annuaire.model.json"), None)
+    AppContext::open_design(&test_data().join("annuaire/annuaire.model.json"), None)
         .expect("model editor")
 }
 

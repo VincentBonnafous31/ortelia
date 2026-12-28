@@ -1,4 +1,4 @@
-//! Tests of the labels of the objects (specification `object-labels`), on `examples/annuaire`
+//! Tests of the labels of the objects (specification `object-labels`), on `test-data/annuaire`
 //! and on a model where `Employe` inherits from `Personne`.
 
 use std::sync::Arc;
@@ -14,8 +14,8 @@ use tempfile::TempDir;
 use super::ObjectLabels;
 use crate::labels::LabelLookup;
 use crate::test_support::{
-    add_label, describe_children, directory, directory_edited, directory_with, example,
-    lock_log_tests, name_of, presentation_of, remove_labels, set_person, without_labels,
+    add_label, describe_children, directory, directory_edited, directory_with, lock_log_tests,
+    name_of, presentation_of, remove_labels, set_person, test_file, without_labels,
 };
 
 /// The labels of all the classes of an open application, in `lang`; and the keys missing.
@@ -226,8 +226,8 @@ fn attribute_without_value() {
 fn missing_class_label() {
     let _lock = lock_log_tests();
     let dir = directory_with(
-        &without_labels(&example("annuaire/app.json"), "fr", &["Annuaire"]),
-        &example("annuaire/personnes.json"),
+        &without_labels(&test_file("annuaire/app.json"), "fr", &["Annuaire"]),
+        &test_file("annuaire/personnes.json"),
     );
     let context = AppContext::open(&dir.path().join("app.json")).expect("open");
     let (labels, missing) = labels_in(&context, "fr");

@@ -5,7 +5,7 @@
 //! cargo xtask gen-data --model annuaire --count 100000 --out ~/annuaire-100k [--seed 1]
 //! ```
 //!
-//! - `app.json`, `annuaire.model.json` and the icons (`icons/`) are those of `examples/annuaire`,
+//! - `app.json`, `annuaire.model.json` and the icons (`icons/`) are those of `test-data/annuaire`,
 //!   included in the program at compile time (`include_str!`, like a resource in a jar).
 //! - `personnes.json` is written as a stream, by the JSON writer of `gen_data`.
 //! - Reproducible: same seed and count, same file (`fastrand::Rng::with_seed`).
@@ -19,7 +19,7 @@ use crate::gen_data::{Json, date, decimal, pick};
 pub const USAGE: &str =
     "usage: cargo xtask gen-data --model annuaire --count <n> --out <folder> [--seed <n>]
 
-  --model      annuaire: the application of examples/annuaire (without --model: the network of
+  --model      annuaire: the application of test-data/annuaire (without --model: the network of
                the S1 trial, see above)
   --count      number of persons
   --out        folder to write app.json, annuaire.model.json, icons/ and personnes.json in
@@ -75,17 +75,17 @@ pub fn parse_args(args: &[String]) -> Result<Options, String> {
     })
 }
 
-const APP_JSON: &str = include_str!("../../examples/annuaire/app.json");
-const MODEL_JSON: &str = include_str!("../../examples/annuaire/annuaire.model.json");
+const APP_JSON: &str = include_str!("../../test-data/annuaire/app.json");
+const MODEL_JSON: &str = include_str!("../../test-data/annuaire/annuaire.model.json");
 /// The icons that `app.json` cites, by their path in the folder of the application.
 const ICONS: [(&str, &str); 2] = [
     (
         "icons/annuaire.svg",
-        include_str!("../../examples/annuaire/icons/annuaire.svg"),
+        include_str!("../../test-data/annuaire/icons/annuaire.svg"),
     ),
     (
         "icons/personne.svg",
-        include_str!("../../examples/annuaire/icons/personne.svg"),
+        include_str!("../../test-data/annuaire/icons/personne.svg"),
     ),
 ];
 
@@ -392,7 +392,7 @@ mod tests {
         assert!(persons.iter().all(|p| p.get("nom").is_some()));
     }
 
-    /// The application and the model are those of `examples/annuaire`.
+    /// The application and the model are those of `test-data/annuaire`.
     #[test]
     fn app_and_model_are_copied() {
         let dir = generate_folder(1, 1);
@@ -407,13 +407,13 @@ mod tests {
         );
     }
 
-    /// Scenario "Icônes recopiées": the icons are those of `examples/annuaire`, all of them.
+    /// Scenario "Icônes recopiées": the icons are those of `test-data/annuaire`, all of them.
     #[test]
     fn icons_are_copied() {
         let dir = generate_folder(10, 1);
         let folder = dir.path().join("annuaire");
-        let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/annuaire");
-        let mut names: Vec<String> = fs::read_dir(examples.join("icons"))
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../test-data/annuaire");
+        let mut names: Vec<String> = fs::read_dir(source.join("icons"))
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
@@ -423,7 +423,7 @@ mod tests {
             let path = format!("icons/{name}");
             assert_eq!(
                 fs::read(folder.join(&path)).unwrap(),
-                fs::read(examples.join(&path)).unwrap(),
+                fs::read(source.join(&path)).unwrap(),
                 "{path}"
             );
         }

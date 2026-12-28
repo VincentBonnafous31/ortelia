@@ -215,11 +215,11 @@ La présentation SHALL indiquer, pour chaque ligne affichée de l'arbre, si son 
 L'interface SHALL afficher chaque ligne fournie par la présentation : en retrait selon sa profondeur, un triangle pour un nœud dépliable, qui indique s'il est déplié (`⏷`) ou replié (`⏵`), puis l'icône de la ligne et ses décorations s'il y en a, puis son libellé. Une ligne sans icône SHALL NOT réserver de place pour elle. Elle SHALL NOT calculer les enfants, les libellés ni les icônes.
 
 #### Scenario: Arbre de l'annuaire affiché
-- **WHEN** dans un test sans écran, l'application de `examples/annuaire` dessine une image
+- **WHEN** dans un test sans écran, l'application de `test-data/annuaire` dessine une image
 - **THEN** les lignes `Racine`, `Annuaire` et `Dupont` sont présentes dans l'arbre, `Dupont` plus en retrait que `Annuaire`, lui-même plus en retrait que `Racine`, et les triangles de `Racine` et `Annuaire` indiquent qu'ils sont dépliés
 
 #### Scenario: Icônes affichées
-- **WHEN** dans un test sans écran, l'application de `examples/annuaire` dessine une image
+- **WHEN** dans un test sans écran, l'application de `test-data/annuaire` dessine une image
 - **THEN** les lignes `Annuaire` et `Dupont` de l'arbre contiennent chacune une image, à gauche de leur libellé, et la ligne `Racine` n'en contient pas
 
 ### Requirement: Interactions de l'arbre traduites en intentions
@@ -277,7 +277,7 @@ Sur une application de 100 000 personnes produite par le générateur de l'annua
 Dans l'annuaire, la sélection d'une seule personne dans l'arbre SHALL l'afficher dans le formulaire de la vue `proprietes` et la sélectionner dans la table `personnes`. La sélection de la racine ou de l'annuaire SHALL laisser le formulaire vide et vider la sélection de la table.
 
 #### Scenario: Clic sur une personne de l'arbre
-- **WHEN** dans un test sans écran, l'application de `examples/annuaire` est affichée, et l'on clique sur la ligne `Dupont` de l'arbre
+- **WHEN** dans un test sans écran, l'application de `test-data/annuaire` est affichée, et l'on clique sur la ligne `Dupont` de l'arbre
 - **THEN** à l'image suivante, le champ de texte de libellé `Nom` vaut `Dupont`, et la ligne de `Dupont` est surlignée dans la table
 
 #### Scenario: Clic sur l'annuaire
@@ -288,7 +288,7 @@ Dans l'annuaire, la sélection d'une seule personne dans l'arbre SHALL l'affiche
 Chaque ligne de l'arbre SHALL fournir l'icône de son objet et ses décorations (voir `icons`), calculées à la lecture des lignes visibles, avec les valeurs de la révision courante du document, comme le libellé. Une ligne dont l'objet n'a ni icône ni décoration n'en fournit pas.
 
 #### Scenario: Icônes de l'annuaire
-- **WHEN** la présentation est créée, sans interface et sans état de session, pour `examples/annuaire`
+- **WHEN** la présentation est créée, sans interface et sans état de session, pour `test-data/annuaire`
 - **THEN** la ligne `Racine` n'a pas d'icône, la ligne `Annuaire` a l'icône `annuaire`, et la ligne `Dupont` l'icône `personne`
 
 #### Scenario: Icône à jour
@@ -367,7 +367,7 @@ Un arbre dont le suivi est actif qui reçoit un événement `Select` SHALL rempl
 - **THEN** la classe `Personne` est dépliée, l'attribut `nom` est sélectionné, sa ligne est surlignée et c'est la ligne courante, et l'arbre n'a envoyé aucun événement
 
 #### Scenario: Condition d'une contrainte
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `metamodel.model.json`, et que l'arbre, qui suit la sélection, reçoit une `Comparaison` de la condition de la contrainte `bornes`
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` dont la source `modele` lit `metamodel.model.json`, et que l'arbre, qui suit la sélection, reçoit une `Comparaison` de la condition de la contrainte `bornes`
 - **THEN** l'arbre a pour seule sélection la contrainte `bornes`, dont la ligne est montrée et surlignée
 
 #### Scenario: Deux conditions d'une même contrainte
@@ -389,5 +389,5 @@ L'interface SHALL dessiner le bouton de suivi en haut de l'arbre, au-dessus de s
 Le libellé de la ligne de l'arbre d'un objet qui tient l'entrée d'un fichier d'une source à plusieurs fichiers (une source `ModelImports`, voir `imported-models`) SHALL être suivi d'une espace et du nom du fichier entre parenthèses, tel qu'il est écrit dans l'import qui l'a fait charger : `Modèle (ortelia:metamodel)`, `Modèle (rh.model.json)`. La même règle SHALL valoir dans l'arbre d'une boîte de choix.
 
 #### Scenario: Métamodèle importé dans l'arbre
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `editor.model.json`, et que l'on déplie le nœud `Modèles importés`
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` dont la source `modele` lit `editor.model.json`, et que l'on déplie le nœud `Modèles importés`
 - **THEN** il a pour enfant la ligne `Modèle (ortelia:metamodel)`, avec l'icône du modèle

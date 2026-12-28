@@ -70,7 +70,7 @@ pub fn message_samples() -> Vec<ortelia_model::message::UserMessage> {
 }
 
 /// Copies the files of the folder `source` into the folder `target`, created if needed: for the
-/// tests that open a copy of an example, whose `app.json` cites the files of its `icons/`
+/// tests that open a copy of an application of `test-data`, whose `app.json` cites the files of its `icons/`
 /// folder. Not recursive. Panics on an error, as a test does.
 #[cfg(any(test, feature = "test-support"))]
 pub fn copy_files(source: &std::path::Path, target: &std::path::Path) {

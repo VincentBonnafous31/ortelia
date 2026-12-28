@@ -1,6 +1,6 @@
 //! Tests of the models imported in the editor of models (specifications `imported-models`,
 //! `model-analysis`, `form-editing`, `object-chooser`, `tree-view` and `model-editor`), on a
-//! copy of `examples` in a temporary folder.
+//! copy of `test-data` in a temporary folder.
 
 use ortelia_model::validation::ProblemKind;
 use tempfile::TempDir;
@@ -8,16 +8,16 @@ use tempfile::TempDir;
 use crate::chooser::tests as chooser_tests;
 use crate::test_support::form;
 use crate::tests::model_editor::{
-    FORM, ask_deletion, attr, create_in, examples_copy, field, form_intent, link_cell, menu,
-    open_editor_at, problems, select, type_and_leave, unfold,
+    FORM, ask_deletion, attr, create_in, field, form_intent, link_cell, menu, open_editor_at,
+    problems, select, test_data_copy, type_and_leave, unfold,
 };
 use crate::tree::tests::labels;
 use crate::*;
 
-/// The editor on a copy of `examples` whose source `modele` reads `model`, a file of
+/// The editor on a copy of `test-data` whose source `modele` reads `model`, a file of
 /// `model-editor`, after `files` were written there.
 fn editor_reading(model: &str, files: &[(&str, &str)]) -> (TempDir, AppState) {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let folder = dir.path().join("model-editor");
     for (name, text) in files {
         std::fs::write(folder.join(name), text).expect("write");
@@ -131,7 +131,7 @@ fn configuration_model_in_the_editor() {
 /// "Classes d'un modèle importé proposées" (`form-editing`).
 #[test]
 fn import_added_then_removed() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
     create_in(&mut state, "Modèle", "nouvel-import");
     let import = attr(&state, "Import", "model");

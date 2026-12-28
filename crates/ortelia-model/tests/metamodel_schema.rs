@@ -7,7 +7,7 @@
 mod common;
 
 use common::schema::{self, Pairs, assert_one};
-use common::{example_file, metamodel_model, repository_file};
+use common::{metamodel_model, repository_file, test_model_file};
 use ortelia_model::metamodel::Model;
 use ortelia_model::metamodel::file::ClassDef;
 use serde_json::Value;
@@ -44,7 +44,7 @@ fn differences(schema: &Value, model: &Model) -> Vec<String> {
 
 /// The metamodel whose class `name` is altered by `change`.
 fn metamodel_with(name: &str, change: impl Fn(&mut ClassDef)) -> Model {
-    let mut file = example_file("../crates/ortelia-model/builtin/metamodel.model.json");
+    let mut file = test_model_file("../crates/ortelia-model/builtin/metamodel.model.json");
     let mut classes = file.packages[0].classes.iter_mut();
     change(classes.find(|class| class.name == name).expect(name));
     Model::compile(&[file]).expect("compile")

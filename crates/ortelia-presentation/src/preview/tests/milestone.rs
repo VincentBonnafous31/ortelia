@@ -1,5 +1,5 @@
 //! The milestone of the design mode (specification `design-milestone`): the directory of
-//! `examples/` built again from an empty folder by the gestures of the user, then compared with it.
+//! `test-data/` built again from an empty folder by the gestures of the user, then compared with it.
 
 use std::collections::BTreeSet;
 
@@ -494,8 +494,8 @@ fn directory_from_an_empty_folder() {
     let persons = fs::read_to_string(built.join(PERSONS)).expect("read");
     assert!(persons.contains("Martin"));
 
-    let example_copy = directory_copy();
-    let wanted = example_copy.path();
+    let directory_copy = directory_copy();
+    let wanted = directory_copy.path();
     let (ours, theirs) = (files(&built), files(wanted));
     let only = |a: &BTreeSet<String>, b: &BTreeSet<String>| -> Vec<String> {
         a.difference(b).cloned().collect()
@@ -521,7 +521,7 @@ fn directory_from_an_empty_folder() {
         [icon("icons/carnet.svg"), format!("{widget}: DateTimeField")]
     );
 
-    fs::write(built.join(PERSONS), example("annuaire/personnes.json")).expect("written");
+    fs::write(built.join(PERSONS), test_file("annuaire/personnes.json")).expect("written");
     for language in ["fr", "en"] {
         assert_eq!(seen(&built, language), seen(wanted, language));
     }

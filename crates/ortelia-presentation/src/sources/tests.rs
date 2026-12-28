@@ -11,8 +11,8 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::test_support::{
-    capture_log, click, directory_edited, entry_intent, examples, folder, lock_log_tests, open_dir,
-    outline, remove_labels,
+    capture_log, click, directory_edited, entry_intent, folder, lock_log_tests, open_dir, outline,
+    remove_labels, test_data,
 };
 use crate::tests::model_editor::{
     edit_editor, model_file, open_editor_at, rename, select, test_editor_copy,
@@ -87,7 +87,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
     fs::canonicalize(a).expect("a") == fs::canonicalize(b).expect("b")
 }
 
-/// The editor of a copy of `examples`, its class `Personne` renamed `Individu`.
+/// The editor of a copy of `test-data`, its class `Personne` renamed `Individu`.
 fn modified_editor() -> (TempDir, AppState) {
     let dir = test_editor_copy();
     let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
@@ -509,7 +509,7 @@ fn reload_from_the_menu_of_the_table() {
 /// A network application of two sources in a temporary folder: `stations`, read from
 /// `data/stations.json`, and `zones`, without file.
 fn network() -> TempDir {
-    let model = crate::test_support::example("reseau-meteo/reseau.model.json");
+    let model = crate::test_support::test_file("reseau-meteo/reseau.model.json");
     let app = r#"{ "formatVersion": "0.43", "id": "test", "name": "Test", "presentations": {}, "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "sources": [
@@ -781,9 +781,16 @@ fn model_of_the_directory_saved_again() {
     // The whole directory beside the model: its application, its persons and its icons.
     let directory = dir.path().join("annuaire");
     for file in ["app.json", "personnes.json"] {
-        fs::copy(examples().join("annuaire").join(file), directory.join(file)).expect("copy");
+        fs::copy(
+            test_data().join("annuaire").join(file),
+            directory.join(file),
+        )
+        .expect("copy");
     }
-    ortelia_service::copy_files(&examples().join("annuaire/icons"), &directory.join("icons"));
+    ortelia_service::copy_files(
+        &test_data().join("annuaire/icons"),
+        &directory.join("icons"),
+    );
     let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
     act(&mut state, "ouvrir-modele");
     answer(&mut state, Some(&directory.join("annuaire.model.json")));

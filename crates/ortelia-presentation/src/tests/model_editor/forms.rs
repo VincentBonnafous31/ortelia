@@ -22,7 +22,7 @@ fn class_selected() {
 /// modifiable" (`object-references`): the metamodel edited in place of the directory model.
 #[test]
 fn class_of_the_metamodel() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     std::fs::copy(
         ortelia_service::test_apps::metamodel_file(),
         model_file(&dir),
@@ -144,7 +144,7 @@ fn base_type_of_a_data_type() {
 /// is not a base type, and the reference stays unresolved.
 #[test]
 fn base_type_written_by_hand() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let path = model_file(&dir);
     let text = std::fs::read_to_string(&path).expect("read");
     let edited = text.replace(

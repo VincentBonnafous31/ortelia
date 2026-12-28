@@ -57,7 +57,7 @@ Refaire l'annuaire depuis un dossier vide, sans écrire une ligne de JSON.
 
 ## Ménage (28 décembre)
 
-La documentation est réécrite par thème, sans l'histoire de chaque décision. Le code est rangé sans changer de comportement : les fichiers de plus de 2 000 lignes sont découpés par responsabilité, les tests de toute l'application ont leur dossier, et la crate vide prévue pour un langage d'expressions est retirée (`decoupage-code`).
+La documentation est réécrite par thème, sans l'histoire de chaque décision. Le code est rangé sans changer de comportement : les fichiers de plus de 2 000 lignes sont découpés par responsabilité, les tests de toute l'application ont leur dossier, et la crate vide prévue pour un langage d'expressions est retirée (`decoupage-code`). Les tests lisent leurs propres applications, dans `test-data/`, et `examples/` peut évoluer librement.
 
 ## Les essais techniques
 

@@ -9,12 +9,12 @@ use tempfile::TempDir;
 use super::{TreeIntent, TreeRef, TreeView};
 use crate::layout::ViewContent;
 use crate::test_support::{
-    add_label, annuaire, capture_log, declared, directory_edited_with, example, folder,
-    lock_log_tests, numbered_persons, open_dir, person, presentation_of, remove_labels,
+    add_label, annuaire, capture_log, declared, directory_edited_with, folder, lock_log_tests,
+    numbered_persons, open_dir, person, presentation_of, remove_labels, test_file,
 };
 use crate::{AppState, Intent, ViewRef};
 
-/// The widget of the tree view of the example: from the root, two levels unfolded, sending and
+/// The widget of the tree view of the directory: from the root, two levels unfolded, sending and
 /// receiving `personne`.
 pub(crate) fn tree_widget() -> Json {
     json!({ "_type_": "Tree", "data": "/", "expandLevels": 2,
@@ -35,7 +35,7 @@ pub(crate) fn tree_app_with(widget: Json, persons: &str, edit: impl FnOnce(&mut 
 
 /// The directory with a tree view, opened and prepared.
 pub(crate) fn open_tree(widget: Json, edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
-    open_tree_with(widget, &example("annuaire/personnes.json"), edit)
+    open_tree_with(widget, &test_file("annuaire/personnes.json"), edit)
 }
 
 /// The directory with a tree view and the persons `persons`, opened and prepared.
@@ -199,7 +199,7 @@ fn tree_of_a_named_set() {
 fn unknown_set_of_a_tree() {
     let mut widget = tree_widget();
     widget["presentations"] = json!("plat");
-    let dir = tree_app_with(widget, &example("annuaire/personnes.json"), |_| {});
+    let dir = tree_app_with(widget, &test_file("annuaire/personnes.json"), |_| {});
     let state = AppState::open(&dir.path().join("app.json"));
     assert_eq!(state.exit_code(), 1);
     let errors = state.open_errors();
@@ -270,7 +270,7 @@ fn tree_inherited_despite_a_presentation_without_tree() {
     assert!(!tree(&state).expandable(1));
 }
 
-/// An application of the network model, from its example file, whose window is the tree view
+/// An application of the network model, from its data file, whose window is the tree view
 /// `arbre` from the root, three levels unfolded; with the given presentations.
 fn network(presentations: Json) -> (TempDir, AppState) {
     let app = json!({ "formatVersion": "0.43", "id": "r", "name": "R", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
@@ -283,9 +283,12 @@ fn network(presentations: Json) -> (TempDir, AppState) {
         ("app.json", &app.to_string()),
         (
             "reseau.model.json",
-            &example("reseau-meteo/reseau.model.json"),
+            &test_file("reseau-meteo/reseau.model.json"),
         ),
-        ("reseau.json", &example("reseau-meteo/reseau-exemple.json")),
+        (
+            "reseau.json",
+            &test_file("reseau-meteo/reseau-exemple.json"),
+        ),
     ]);
     let mut state = open_dir(&dir);
     state.prepare();
@@ -533,9 +536,11 @@ fn missing_labels(state: &AppState) -> Vec<String> {
 #[test]
 fn class_label_missing() {
     let _lock = lock_log_tests();
-    let dir = tree_app_with(tree_widget(), &example("annuaire/personnes.json"), |app| {
-        remove_labels(app, "fr", &["Annuaire"])
-    });
+    let dir = tree_app_with(
+        tree_widget(),
+        &test_file("annuaire/personnes.json"),
+        |app| remove_labels(app, "fr", &["Annuaire"]),
+    );
     let (mut state, log) = capture_log(|| open_dir(&dir));
     state.prepare();
     assert_eq!(missing_labels(&state), ["Annuaire"]);
@@ -657,10 +662,10 @@ pub(crate) fn row_icons(state: &AppState) -> Vec<Option<String>> {
         .collect()
 }
 
-/// Scenario "Icônes de l'annuaire" (`tree-view`), on the example itself.
+/// Scenario "Icônes de l'annuaire" (`tree-view`), on the directory itself.
 #[test]
 fn icons_of_the_directory() {
-    let state = crate::test_support::open_example();
+    let state = crate::test_support::open_directory();
     let tree = tree(&state);
     let icon_of = |label: &str| {
         let row = row(&state, label);

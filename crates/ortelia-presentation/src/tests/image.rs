@@ -9,7 +9,7 @@ use serde_json::json;
 use tempfile::TempDir;
 
 use crate::test_support::{
-    directory_copy, directory_edited, example, icon_name, open_dir, presentation_of, svg,
+    directory_copy, directory_edited, icon_name, open_dir, presentation_of, svg, test_file,
 };
 use crate::tests::config_paths::{design, follow};
 use crate::tests::design_config::{PERSON, editor};
@@ -180,7 +180,7 @@ fn icon_corrected_before_the_next_change() {
 /// not that of `app.json`.
 fn with_photos(photo: &str) -> TempDir {
     let mut persons: serde_json::Value =
-        serde_json::from_str(&example("annuaire/personnes.json")).expect("JSON");
+        serde_json::from_str(&test_file("annuaire/personnes.json")).expect("JSON");
     persons[0]["photo"] = json!(photo);
     let dir = directory_edited(|app| {
         app["sources"][0]["file"] = json!("donnees/personnes.json");

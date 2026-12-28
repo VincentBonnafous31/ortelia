@@ -147,7 +147,7 @@ fn referrers_deleted_with_their_targets() {
 /// références" (`model-editor`).
 #[test]
 fn designated_class_deleted_clearing() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
     let before = editor_revision(&state);
     ask_deletion(&mut state, "Classe : Personne");
@@ -175,7 +175,7 @@ fn designated_class_deleted_clearing() {
 /// Scenario "Énuméré supprimé en gardant les identifiants" (`model-editor`).
 #[test]
 fn designated_enum_deleted_keeping() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
     ask_deletion(&mut state, "Énuméré : SituationFamiliale");
     state.dispatch(Intent::ConfirmDelete(LinkFate::Keep));

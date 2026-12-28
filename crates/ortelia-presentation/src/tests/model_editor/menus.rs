@@ -109,7 +109,7 @@ fn menu_bar_in_english() {
 /// Scenario "Libellé d'un menu manquant" (`labels`).
 #[test]
 fn missing_label_of_a_menu() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let path = edit_editor(&dir, |app| {
         crate::test_support::remove_labels(app, "fr", &["menu-fichier"]);
     });
@@ -134,7 +134,7 @@ fn menu_of_a_literal() {
 /// of the context menu of the tree.
 #[test]
 fn shortcut_of_an_action_of_a_submenu() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let path = edit_editor(&dir, |app| {
         let actions = app["actions"]["items"].as_array_mut().expect("actions");
         let action = actions

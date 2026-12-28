@@ -453,10 +453,10 @@ fn report(steps: &[Step]) -> String {
 mod tests {
     use super::*;
 
-    /// The measure runs on `examples/annuaire` (the times of a debug build mean nothing).
+    /// The measure runs on `test-data/annuaire` (the times of a debug build mean nothing).
     #[test]
     fn measure_of_the_directory_example() {
-        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/annuaire");
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-data/annuaire");
         let steps = measure(&app_file(&folder)).unwrap_or_else(|errors| panic!("{errors:?}"));
         let rows: Vec<usize> = steps.iter().filter_map(|step| step.rows).collect();
         // 10 persons; `d` is in `Dupont`, `Durand`, `Richard`… and `dup` only in `Dupont`.

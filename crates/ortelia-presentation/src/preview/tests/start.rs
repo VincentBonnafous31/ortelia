@@ -139,7 +139,7 @@ fn start_content() {
 #[test]
 fn model_already_there() {
     let (_dir, folder) = stock();
-    let model = example("annuaire/annuaire.model.json");
+    let model = test_file("annuaire/annuaire.model.json");
     fs::write(folder.join("stock.model.json"), &model).expect("written");
     let mut state = begin(&folder);
     element(&state, "Class", "Personne");
@@ -257,7 +257,7 @@ fn model_to_create_renamed() {
 #[test]
 fn model_to_create_named_as_a_file() {
     let (_dir, folder) = stock();
-    let model = example("annuaire/annuaire.model.json");
+    let model = test_file("annuaire/annuaire.model.json");
     fs::write(folder.join("articles.model.json"), &model).expect("written");
     let mut state = begin(&folder);
     configure(&mut state, |json| {
@@ -523,7 +523,7 @@ fn corrected_elsewhere() {
     let mut state = repair(&dir);
     fs::write(
         dir.path().join(MODEL),
-        example("annuaire/annuaire.model.json"),
+        test_file("annuaire/annuaire.model.json"),
     )
     .expect("written");
     state.dispatch(Intent::ToggleDesign);

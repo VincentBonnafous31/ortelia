@@ -365,7 +365,7 @@ L'avertissement d'un fichier retenu par l'état de session qui n'existe plus SHA
 Les boutons et la liste des classes d'une ligne d'un contenu (voir `form-contents`), dessinés par des symboles, SHALL avoir un nom pour l'accessibilité, aussi montré en infobulle, dans la langue courante : liste `Classe` (`Class`), boutons `Ajouter` (`Add`), `Retirer` (`Remove`), `Monter` (`Move up`) et `Descendre` (`Move down`). Le bouton d'ajout qui porte le libellé de sa liste SHALL avoir pour texte et pour nom `+ {liste}`, dans les deux langues.
 
 #### Scenario: Boutons d'une ligne en français
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `metamodel.model.json`, et que l'on sélectionne la contrainte `bornes`
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` dont la source `modele` lit `metamodel.model.json`, et que l'on sélectionne la contrainte `bornes`
 - **THEN** la ligne `Comparaison` a les boutons `Monter`, `Descendre` et `Retirer`, et le contenu du `Ou` se termine par le bouton `Ajouter`
 
 #### Scenario: Boutons d'une ligne en anglais
@@ -376,7 +376,7 @@ Les boutons et la liste des classes d'une ligne d'un contenu (voir `form-content
 La boîte de choix (voir `object-chooser`) SHALL avoir, dans la langue courante, les boutons `Choisir` (`Choose`) et `Annuler` (`Cancel`), et le bouton de choix d'un champ (voir `form-view`) SHALL être nommé `Choisir…` (`Choose…`) pour l'accessibilité et en infobulle. Le titre de la boîte est le libellé du champ.
 
 #### Scenario: Boîte en français
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `metamodel.model.json`, que l'on sélectionne la contrainte `facetteMotif`, et que l'on ouvre la boîte du champ `Chemin` de la ligne `Comparaison`
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` dont la source `modele` lit `metamodel.model.json`, que l'on sélectionne la contrainte `facetteMotif`, et que l'on ouvre la boîte du champ `Chemin` de la ligne `Comparaison`
 - **THEN** la boîte a pour titre `Chemin` et pour boutons `Choisir` et `Annuler`, et le bouton qui l'a ouverte s'appelle `Choisir…`
 
 #### Scenario: Boîte en anglais

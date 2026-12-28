@@ -36,7 +36,7 @@ Les tests de capture SHALL être comparés sur une seule plateforme de rendu : L
 - **THEN** le test de capture correspondant réussit dans la CI
 
 ### Requirement: Capture de la fenêtre principale
-La fenêtre principale SHALL avoir un test de capture, rendu par l'application egui complète ouverte sur `examples/annuaire`, avec son contenu fourni par la présentation : en haut, la barre de menus et son menu `Affichage`, puis, à gauche, l'arbre, avec la racine et l'annuaire dépliés et les premières personnes, leurs icônes devant les libellés de l'annuaire et des personnes, la séparation, au milieu la table des personnes, son bandeau et son filtre vide, ses en-têtes et son tri initial, la séparation, et à droite le bandeau vide et le formulaire vide de `Personne`.
+La fenêtre principale SHALL avoir un test de capture, rendu par l'application egui complète ouverte sur `test-data/annuaire`, avec son contenu fourni par la présentation : en haut, la barre de menus et son menu `Affichage`, puis, à gauche, l'arbre, avec la racine et l'annuaire dépliés et les premières personnes, leurs icônes devant les libellés de l'annuaire et des personnes, la séparation, au milieu la table des personnes, son bandeau et son filtre vide, ses en-têtes et son tri initial, la séparation, et à droite le bandeau vide et le formulaire vide de `Personne`.
 
 #### Scenario: Fenêtre principale conforme
 - **WHEN** on rend la fenêtre principale de l'annuaire sur la plateforme de rendu retenue
@@ -50,49 +50,49 @@ La boîte d'erreur d'une application qui ne s'ouvre pas SHALL avoir un test de c
 - **THEN** l'image concorde avec sa référence `open_error`
 
 ### Requirement: Capture du formulaire
-Le formulaire SHALL avoir un test de capture, rendu par l'application egui complète ouverte sur `examples/annuaire`. La séparation du split `principal` y est placée aux parts 0,4 et 0,6, et la personne `Dupont` y est sélectionnée par un clic sur sa ligne dans la table : la vue `proprietes` la montre. L'image fait voir la ligne surlignée de `Dupont` dans la table et dans l'arbre, le bandeau avec l'icône de la personne et le libellé `Dupont`, les libellés, les valeurs, la case, la liste, le groupe dans son cadre titré et le séparateur.
+Le formulaire SHALL avoir un test de capture, rendu par l'application egui complète ouverte sur `test-data/annuaire`. La séparation du split `principal` y est placée aux parts 0,4 et 0,6, et la personne `Dupont` y est sélectionnée par un clic sur sa ligne dans la table : la vue `proprietes` la montre. L'image fait voir la ligne surlignée de `Dupont` dans la table et dans l'arbre, le bandeau avec l'icône de la personne et le libellé `Dupont`, les libellés, les valeurs, la case, la liste, le groupe dans son cadre titré et le séparateur.
 
 #### Scenario: Formulaire conforme
 - **WHEN** on rend la fenêtre de l'annuaire dont la table a `Dupont` pour sélection et dont le formulaire le montre, sur la plateforme de rendu retenue
 - **THEN** l'image concorde avec sa référence `form`
 
 ### Requirement: Capture de l'annuaire en anglais
-L'annuaire en anglais SHALL avoir un test de capture, rendu par l'application egui complète ouverte sur `examples/annuaire`, dans l'état de la capture du formulaire (Marie Dupont sélectionnée), puis après l'intention de passer à `en`. L'image fait voir le menu `View`, les nœuds `Root` et `Directory`, les en-têtes et les libellés anglais, la taille avec un point décimal, la date d'inscription au format anglais par défaut, la situation en anglais et l'indication `Filter` du filtre.
+L'annuaire en anglais SHALL avoir un test de capture, rendu par l'application egui complète ouverte sur `test-data/annuaire`, dans l'état de la capture du formulaire (Marie Dupont sélectionnée), puis après l'intention de passer à `en`. L'image fait voir le menu `View`, les nœuds `Root` et `Directory`, les en-têtes et les libellés anglais, la taille avec un point décimal, la date d'inscription au format anglais par défaut, la situation en anglais et l'indication `Filter` du filtre.
 
 #### Scenario: Annuaire en anglais conforme
 - **WHEN** on rend la fenêtre de l'annuaire passé à `en`, sur la plateforme de rendu retenue
 - **THEN** l'image concorde avec sa référence `main_window_en`
 
 ### Requirement: Capture de la boîte des modifications non appliquées
-La boîte des modifications non appliquées SHALL avoir un test de capture, rendu par l'application egui complète ouverte sur `examples/annuaire`, dans l'état de la capture du formulaire, après la saisie de `Anne` dans le champ `Prénom` et un clic sur la ligne de `Martin`.
+La boîte des modifications non appliquées SHALL avoir un test de capture, rendu par l'application egui complète ouverte sur `test-data/annuaire`, dans l'état de la capture du formulaire, après la saisie de `Anne` dans le champ `Prénom` et un clic sur la ligne de `Martin`.
 
 #### Scenario: Boîte des modifications non appliquées conforme
 - **WHEN** on rend cette fenêtre sur la plateforme de rendu retenue
 - **THEN** l'image concorde avec sa référence `unapplied_changes`
 
 ### Requirement: Capture du calendrier
-Le calendrier SHALL avoir un test de capture, rendu par l'application egui complète ouverte sur `examples/annuaire`, dans l'état de la capture du formulaire, après un clic sur le bouton du calendrier du champ `date_naissance` : l'image fait voir mars 1985, les en-têtes des jours, le 12 marqué, les boutons et les listes du mois et de l'année.
+Le calendrier SHALL avoir un test de capture, rendu par l'application egui complète ouverte sur `test-data/annuaire`, dans l'état de la capture du formulaire, après un clic sur le bouton du calendrier du champ `date_naissance` : l'image fait voir mars 1985, les en-têtes des jours, le 12 marqué, les boutons et les listes du mois et de l'année.
 
 #### Scenario: Calendrier conforme
 - **WHEN** on rend cette fenêtre sur la plateforme de rendu retenue
 - **THEN** l'image concorde avec sa référence `date_picker`
 
 ### Requirement: Capture de la boîte des modifications non enregistrées
-La boîte des modifications non enregistrées SHALL avoir un test de capture, rendu par l'application egui complète ouverte sur `examples/annuaire`, dans l'état de la capture du formulaire, après le prénom de `Dupont` changé en `Anne` et appliqué, puis une demande de fermeture : l'image fait voir le titre de la boîte, son texte et ses trois boutons.
+La boîte des modifications non enregistrées SHALL avoir un test de capture, rendu par l'application egui complète ouverte sur `test-data/annuaire`, dans l'état de la capture du formulaire, après le prénom de `Dupont` changé en `Anne` et appliqué, puis une demande de fermeture : l'image fait voir le titre de la boîte, son texte et ses trois boutons.
 
 #### Scenario: Boîte des modifications non enregistrées conforme
 - **WHEN** on rend cette fenêtre sur la plateforme de rendu retenue
 - **THEN** l'image concorde avec sa référence `unsaved_changes`
 
 ### Requirement: Capture de la boîte de confirmation d'une suppression
-La boîte de confirmation d'une suppression SHALL avoir un test de capture, rendu par l'application egui complète ouverte sur `examples/annuaire`, après un clic sur la ligne de `Dupont` dans la table puis Suppr : l'image fait voir le titre de la boîte, son texte et ses deux boutons.
+La boîte de confirmation d'une suppression SHALL avoir un test de capture, rendu par l'application egui complète ouverte sur `test-data/annuaire`, après un clic sur la ligne de `Dupont` dans la table puis Suppr : l'image fait voir le titre de la boîte, son texte et ses deux boutons.
 
 #### Scenario: Boîte de confirmation conforme
 - **WHEN** on rend cette fenêtre sur la plateforme de rendu retenue
 - **THEN** l'image concorde avec sa référence `delete_confirmation`
 
 ### Requirement: Capture du menu contextuel de l'arbre
-Le menu contextuel de l'arbre SHALL avoir un test de capture, rendu par l'application egui complète ouverte sur `examples/annuaire`, après un clic droit sur la ligne `Annuaire` de l'arbre : l'image fait voir la ligne sélectionnée et le menu, avec son entrée `Ajouter une personne` et son raccourci.
+Le menu contextuel de l'arbre SHALL avoir un test de capture, rendu par l'application egui complète ouverte sur `test-data/annuaire`, après un clic droit sur la ligne `Annuaire` de l'arbre : l'image fait voir la ligne sélectionnée et le menu, avec son entrée `Ajouter une personne` et son raccourci.
 
 #### Scenario: Menu contextuel conforme
 - **WHEN** on rend cette fenêtre sur la plateforme de rendu retenue
@@ -187,7 +187,7 @@ L'éditeur de modèles SHALL avoir un test de capture de la vue des problèmes, 
 - **THEN** l'image concorde avec sa référence `model_editor_problems`
 
 ### Requirement: Capture des modèles importés
-L'éditeur de modèles SHALL avoir un test de capture, rendu par l'application egui complète ouverte sur une copie de `examples` dont la source `modele` lit `editor.model.json`. On déplie le nœud `Modèles importés`, puis on sélectionne la référence `model` de `Workspace`. L'image fait voir le nœud et la ligne `Modèle (ortelia:metamodel)`, et le formulaire de la référence, dont la liste du champ `Type` montre `Classe : Model`.
+L'éditeur de modèles SHALL avoir un test de capture, rendu par l'application egui complète ouverte sur une copie de `test-data` dont la source `modele` lit `editor.model.json`. On déplie le nœud `Modèles importés`, puis on sélectionne la référence `model` de `Workspace`. L'image fait voir le nœud et la ligne `Modèle (ortelia:metamodel)`, et le formulaire de la référence, dont la liste du champ `Type` montre `Classe : Model`.
 
 #### Scenario: Modèles importés conformes
 - **WHEN** on rend cette fenêtre sur la plateforme de rendu retenue

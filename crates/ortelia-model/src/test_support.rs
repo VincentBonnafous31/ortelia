@@ -1,4 +1,4 @@
-//! Helpers shared by the unit tests of the crate: the example models, and names resolved once.
+//! Helpers shared by the unit tests of the crate: the models of `test-data`, and names resolved once.
 
 use std::sync::Arc;
 
@@ -11,12 +11,12 @@ use crate::value::Value;
 
 /// The compiled test model of the weather network.
 pub fn network_model() -> Arc<Model> {
-    example_model("reseau-meteo/reseau.model.json")
+    test_data_model("reseau-meteo/reseau.model.json")
 }
 
 /// The compiled model of the directory application.
 pub fn directory_model() -> Arc<Model> {
-    example_model("annuaire/annuaire.model.json")
+    test_data_model("annuaire/annuaire.model.json")
 }
 
 /// The compiled metamodel, described with itself: the one built into Ortelia, whose classes
@@ -90,8 +90,8 @@ pub fn declared(model: &Arc<Model>, elements: &[(&str, usize)]) -> ModelElements
     declared
 }
 
-fn example_model(path: &str) -> Arc<Model> {
-    let path = format!("{}/../../examples/{path}", env!("CARGO_MANIFEST_DIR"));
+fn test_data_model(path: &str) -> Arc<Model> {
+    let path = format!("{}/../../test-data/{path}", env!("CARGO_MANIFEST_DIR"));
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
     Arc::new(Model::compile(&[ModelFile::parse(&text).expect("parse")]).expect("compile"))
 }

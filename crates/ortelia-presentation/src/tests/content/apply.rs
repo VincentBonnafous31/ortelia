@@ -50,7 +50,7 @@ fn other_selection() {
 /// Scenario "Nom et condition appliqués ensemble"; the source is modified.
 #[test]
 fn name_and_condition_applied_together() {
-    let dir = crate::tests::model_editor::examples_copy();
+    let dir = crate::tests::model_editor::test_data_copy();
     let app = dir.path().join("model-editor/app.json");
     let mut state = crate::tests::model_editor::open_editor_at(&app);
     create_in(&mut state, "Classe : Personne", "nouvelle-contrainte");
@@ -260,7 +260,7 @@ fn content_not_changed() {
 /// Scenarios "`Ou` sans condition" and "Chemin vide".
 #[test]
 fn problems_of_a_content() {
-    let dir = crate::tests::model_editor::examples_copy();
+    let dir = crate::tests::model_editor::test_data_copy();
     let app = dir.path().join("model-editor/app.json");
     let mut state = crate::tests::model_editor::open_editor_at(&app);
     create_in(&mut state, "Classe : Personne", "nouvelle-contrainte");

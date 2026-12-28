@@ -3,7 +3,7 @@
 
 use tempfile::TempDir;
 
-use crate::test_support::{entry, example, folder, open_dir, outline};
+use crate::test_support::{entry, folder, open_dir, outline, test_file};
 use crate::tests::model_editor::{attr, create_in, form_intent, type_and_leave};
 use crate::{AppState, FormIntent, Intent, MainContent, WindowViewModel};
 
@@ -89,7 +89,7 @@ fn model_without_root_in_design_mode() {
         ),
         (
             "annuaire.model.json",
-            &example("annuaire/annuaire.model.json"),
+            &test_file("annuaire/annuaire.model.json"),
         ),
     ]);
     let mut state = open_dir(&dir);

@@ -204,7 +204,7 @@ fn tab_stack_with_a_direction() {
 #[test]
 fn title_of_a_tab() {
     let mut json: serde_json::Value =
-        serde_json::from_str(&example("annuaire/app.json")).expect("JSON");
+        serde_json::from_str(&test_file("annuaire/app.json")).expect("JSON");
     let unused = |json: &serde_json::Value| {
         let app = AppFile::parse(&json.to_string()).expect("parse");
         let app = app.check(&directory_model()).expect("check");

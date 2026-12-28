@@ -13,19 +13,19 @@ use ortelia_model::value::Value;
 
 use super::{read_json, read_json_slice};
 
-/// A file of `examples/`.
-fn example(path: &str) -> String {
-    let path = format!("{}/../../examples/{path}", env!("CARGO_MANIFEST_DIR"));
+/// A file of `test-data/`.
+fn test_file(path: &str) -> String {
+    let path = format!("{}/../../test-data/{path}", env!("CARGO_MANIFEST_DIR"));
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
-fn example_model(path: &str) -> Arc<Model> {
-    let file = ModelFile::parse(&example(path)).expect("parse");
+fn test_data_model(path: &str) -> Arc<Model> {
+    let file = ModelFile::parse(&test_file(path)).expect("parse");
     Arc::new(Model::compile(&[file]).expect("compile"))
 }
 
 fn network_model() -> Arc<Model> {
-    example_model("reseau-meteo/reseau.model.json")
+    test_data_model("reseau-meteo/reseau.model.json")
 }
 
 fn load(json: &str) -> Result<Fragment, LoadFailure> {
@@ -106,7 +106,7 @@ fn with_equipments(equipments: &str) -> String {
 /// `storage-benchmark`: objects at depth 4 under the root.
 #[test]
 fn example_file() {
-    let store = load(&example("reseau-meteo/reseau-exemple.json")).expect("load");
+    let store = load(&test_file("reseau-meteo/reseau-exemple.json")).expect("load");
     let lines = dump(&store);
     let expected = [
         ("Reseau", 1),
@@ -415,7 +415,7 @@ fn wrong_structure() {
 }
 
 fn directory_model() -> Arc<Model> {
-    example_model("annuaire/annuaire.model.json")
+    test_data_model("annuaire/annuaire.model.json")
 }
 
 /// Loads a file for the branch `/annuaire/personnes` of the directory.
@@ -434,7 +434,7 @@ fn load_persons(json: &str) -> Result<Loaded, LoadFailure> {
 /// Scenario "Fichier des personnes".
 #[test]
 fn persons_file() {
-    let loaded = load_persons(&example("annuaire/personnes.json")).expect("load");
+    let loaded = load_persons(&test_file("annuaire/personnes.json")).expect("load");
     let fragment = loaded.fragment;
     assert_eq!(fragment.heads().len(), 10);
     let lines = dump(&fragment);
@@ -497,7 +497,7 @@ fn null_single_reference() {
 /// Scenario "Même résultat dans les deux modes".
 #[test]
 fn stream_and_buffer_give_the_same_fragment() {
-    let json = example("reseau-meteo/reseau-exemple.json");
+    let json = test_file("reseau-meteo/reseau-exemple.json");
     let stream = load(&json).expect("stream");
     let buffer = load_slice(&json).expect("buffer");
     assert_eq!(stream.heads(), buffer.heads());
