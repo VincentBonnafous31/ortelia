@@ -9,7 +9,8 @@ use ortelia_presentation::{AppState, Cell, Intent, LinkFate, TreeIntent, ViewRef
 
 use crate::selection_tests::form_value;
 use crate::tests::{
-    Recorder, WINDOW, cell, directory, directory_copy, dispatcher_of, recorder_of, take_intents,
+    Recorder, WINDOW, cell, directory, directory_copy, dispatcher_of, lock_app_tests, recorder_of,
+    take_intents,
 };
 
 const ADD: &str = "Ajouter une personne";
@@ -340,14 +341,101 @@ fn answers_of_the_dialog_of_a_designated_object() {
 
 // --- Menus (specification `menus`) ---
 
-/// Scenario "Entrée d'un sous-menu contextuel": in the model editor, a right click on the class
-/// `Personne`, then « Nouveau », then « Nouvel attribut ».
+/// Scenario "Premier champ d'un objet créé": the name of the person added takes the focus, once.
+#[test]
+fn first_field_of_an_object_created() {
+    let _lock = lock_app_tests();
+    let mut harness = driver(directory());
+    let focused =
+        |harness: &Harness<'_, Recorder>| (name_focused(harness), form_value(harness, "Nom"));
+    // Scenario "Personne sélectionnée".
+    click(&mut harness, |h| cell(h, "Dupont"));
+    harness.run();
+    assert_eq!(focused(&harness), (false, "Dupont".to_owned()));
+    click(&mut harness, |h| button(h, ADD));
+    harness.run();
+    assert_eq!(focused(&harness), (true, String::new()));
+    harness.event(egui::Event::Text("Martin".to_owned()));
+    harness.run();
+    assert_eq!(focused(&harness), (true, "Martin".to_owned()));
+}
+
+/// `true` if the field `Nom` of the form has the focus.
+fn name_focused(harness: &Harness<'_, Recorder>) -> bool {
+    let form = harness.get_by_role(Role::Form);
+    form.get_by_role_and_label(Role::TextInput, "Nom")
+        .is_focused()
+}
+
+/// Scenario "Vue formulaire sans classe": the form is drawn for the first time with the object
+/// created.
+#[test]
+fn first_field_in_a_view_without_class() {
+    let _lock = lock_app_tests();
+    let mut app: serde_json::Value =
+        serde_json::from_str(&crate::tests::example("annuaire/app.json")).expect("JSON");
+    let form = &mut app["window"]["content"]["children"][1]["children"][1]["widget"];
+    assert!(
+        form.as_object_mut()
+            .expect("a widget")
+            .remove("class")
+            .is_some()
+    );
+    let persons = crate::tests::example("annuaire/personnes.json");
+    let mut harness = driver(crate::tests::directory_with(&app.to_string(), &persons));
+    assert!(harness.query_by_role(Role::Form).is_none());
+    click(&mut harness, |h| button(h, ADD));
+    harness.run();
+    assert!(name_focused(&harness));
+}
+
+/// Scenario "Création avec une copie modifiée": the focus comes once the dialog is answered.
+#[test]
+fn first_field_after_the_dialog() {
+    use ortelia_presentation::{FormIntent, Resolution};
+    let _lock = lock_app_tests();
+    let mut state = crate::tests::show(directory(), "Dupont");
+    let typed = crate::tests::field_intent(&state, "Prénom", |form, field| {
+        form.type_intent(field, "Anne".into())
+    });
+    state.dispatch(typed);
+    let mut harness = driver(state);
+    let intent = Intent::action("personnes", "ajouter-personne");
+    harness.state_mut().state.dispatch(intent);
+    harness.run();
+    assert!(harness.state().state.dialog().is_some());
+    let answer = Intent::form("proprietes", FormIntent::Resolve(Resolution::Discard));
+    harness.state_mut().state.dispatch(answer);
+    harness.run();
+    assert!(name_focused(&harness));
+}
+
+/// Puts the entries of the context menu of the tree of `app`, the application of design, in a
+/// submenu.
+fn put_in_submenu(app: &mut serde_json::Value) {
+    let tree = &mut app["window"]["content"]["children"][0]["children"][0]["widget"];
+    let entries = tree["contextMenu"].take();
+    tree["contextMenu"] = serde_json::json!([
+        { "_type_": "Menu", "label": "menu-affichage", "entries": entries } ]);
+}
+
+/// Scenario "Entrée d'un sous-menu contextuel": in a model editor whose context menu has a submenu,
+/// a right click on the class `Personne`, then the submenu, then « Nouvel attribut ».
 #[test]
 fn entry_of_a_context_submenu() {
-    let mut harness = recorder(crate::tests::model_editor());
+    let (_dir, state) = crate::tests::model_editor_edited(|app| {
+        put_in_submenu(app);
+    });
+    let mut harness = recorder(state);
     right_click(&mut harness, |h| tree_row(h, "Classe : Personne"));
     take_intents(&mut harness);
-    click(&mut harness, |h| h.get_by_label("Nouveau"));
+    assert!(!has_entry(&harness, "Nouvel attribut"));
+    // The menu of this name in the bar is above.
+    click(&mut harness, |h| {
+        (h.get_all_by_label("Affichage"))
+            .max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+            .expect("the submenu")
+    });
     assert!(has_entry(&harness, "Nouvel attribut"));
     click(&mut harness, |h| h.get_by_label("Nouvel attribut"));
     assert_eq!(
@@ -356,7 +444,6 @@ fn entry_of_a_context_submenu() {
     );
     harness.run();
     assert!(!has_entry(&harness, "Nouvel attribut"), "menu closed");
-    assert!(!has_entry(&harness, "Nouveau"), "menu closed");
 }
 
 /// Scenario "Bouton déroulant": the menu `Plus` of the toolbar opens its entry, whose click asks
@@ -392,7 +479,7 @@ fn drop_down_button() {
 }
 
 /// Scenario "Action d'un sous-menu", end to end: the shortcut Ctrl+Shift+A of `nouvel-attribut`,
-/// placed in the submenu « Nouveau », adds an attribute to the class selected in the tree.
+/// placed in a submenu of the tree, adds an attribute to the class selected in the tree.
 #[test]
 fn shortcut_of_an_action_of_a_submenu() {
     let (_dir, state) = crate::tests::model_editor_edited(|app| {
@@ -402,6 +489,7 @@ fn shortcut_of_an_action_of_a_submenu() {
             .find(|a| a["id"] == "nouvel-attribut")
             .expect("nouvel-attribut");
         action["shortcut"] = "Ctrl+Shift+A".into();
+        put_in_submenu(app);
     });
     assert_eq!(state.status_bar(), None);
     let mut harness = driver(state);

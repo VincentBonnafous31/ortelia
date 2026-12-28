@@ -8,7 +8,7 @@ use ortelia_service::test_apps::{copy_design, copy_directory};
 use tempfile::TempDir;
 
 use super::*;
-use crate::model_editor_tests::{FORM, link_value, list_entries, menu, problems, select, unfold};
+use crate::model_editor_tests::{FORM, link_value, list_entries, menu, select, unfold};
 use crate::test_support::{cell_labelled, cells_of, entry_intent, form, show_tab};
 use crate::tree::tests::{labels, row, tree};
 
@@ -173,12 +173,16 @@ pub(crate) fn show_presentation(state: &mut AppState, label: &str, tab: &str) {
 /// Scenario "Annuaire en mode design": and the application of design on itself.
 #[test]
 fn opening_in_both_languages() {
-    for (_dir, mut state) in [editor(), editor_of_the_design()] {
+    for (design, (_dir, mut state)) in [(false, editor()), (true, editor_of_the_design())] {
         for lang in ["fr", "en"] {
             state.dispatch(Intent::SetLanguage(lang.into()));
             state.prepare();
             assert!(state.warnings.is_empty(), "{:?}", state.warnings);
-            assert_eq!(problems(&state), []);
+            // The names of its model are English: a label that is one of them counts as to
+            // translate, an information.
+            let to_translate = crate::label_editor_tests::to_translate(&state);
+            assert_eq!(to_translate.is_empty(), !design);
+            assert!(to_translate.iter().all(|language| language == "en"));
         }
     }
 }

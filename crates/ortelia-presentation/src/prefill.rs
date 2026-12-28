@@ -146,7 +146,9 @@ pub(crate) struct Paths {
     /// The list of the section, and the class of its objects, each with a path; `None` for a
     /// section with a path of its own.
     list: Option<(&'static str, &'static str)>,
-    paths: Vec<String>,
+    /// Each path, with the class of the widget written with it: that of a date, whose format is
+    /// then the only thing left to choose.
+    paths: Vec<(String, Option<&'static str>)>,
 }
 
 /// What the section `section` written for a class starts with.
@@ -182,16 +184,26 @@ pub(crate) fn section(
 
 /// The paths that the model gives to the section of name `section` of the class `class`.
 fn paths(model: &Model, class: &Class, section: &str) -> Paths {
-    let attributes = || class.attributes().iter().map(|a| a.name().to_owned());
+    let attributes = || (class.attributes().iter()).map(|a| (a.name().to_owned(), None));
+    let fields = || {
+        class.attributes().iter().map(|a| {
+            let widget = match a.attr_type() {
+                AttrType::Date => Some("DateField"),
+                AttrType::DateTime => Some("DateTimeField"),
+                _ => None,
+            };
+            (a.name().to_owned(), widget)
+        })
+    };
     let references = |contained: bool| {
         (class.references().iter())
             .filter(move |r| r.is_containment() == contained)
-            .map(|r| r.name().to_owned())
+            .map(|r| (r.name().to_owned(), None))
     };
     let (list, paths) = match section {
         "table" => (Some(("columns", "Column")), attributes().collect()),
         "form" => {
-            let paths = attributes().chain(references(false)).collect();
+            let paths = fields().chain(references(false)).collect();
             (Some(("elements", "Field")), paths)
         }
         "tree" => (Some(("children", "TreeChild")), references(true).collect()),
@@ -202,7 +214,7 @@ fn paths(model: &Model, class: &Class, section: &str) -> Paths {
                     .map(|a| a.id())
             };
             let named = class.identifier().or_else(text);
-            let named = named.map(|attr| model.attribute(attr).name().to_owned());
+            let named = named.map(|attr| (model.attribute(attr).name().to_owned(), None));
             (None, named.into_iter().collect())
         }
         _ => return Paths::default(),
@@ -220,7 +232,7 @@ impl Paths {
                 model.builtin_class(BuiltinModel::App, item)?,
             ))
         });
-        for text in &self.paths {
+        for (text, widget) in &self.paths {
             let holder = match item {
                 Some((list, item)) => draft.create(obj, list, item),
                 None => Some(obj),
@@ -232,6 +244,16 @@ impl Paths {
             if let Some(path) = path {
                 let set = draft.set(holder, path, Value::Str(text));
                 set.expect("a path is a text");
+            }
+            let widget = widget.and_then(|widget| {
+                let holder_class = model.class(draft.store().class_of(holder));
+                Some((
+                    holder_class.reference("widget")?,
+                    model.builtin_class(BuiltinModel::App, widget)?,
+                ))
+            });
+            if let Some((reference, widget)) = widget {
+                draft.create(holder, reference, widget);
             }
         }
     }

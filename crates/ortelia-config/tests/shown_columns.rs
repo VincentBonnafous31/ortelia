@@ -22,7 +22,11 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "c
         { "name": "rang", "type": "Int" }, { "name": "note", "type": "String" } ],
       "references": [
         { "name": "cible", "type": "Titre", "containment": false },
-        { "name": "detail", "type": "Titre" } ] } ] } ] }"#;
+        { "name": "detail", "type": "Titre" },
+        { "name": "textes", "type": "Texte", "upperBound": -1 } ] },
+    { "name": "Texte", "attributes": [ { "name": "texte", "type": "String" } ],
+      "references": [
+        { "name": "titre", "type": "Titre", "containment": false } ] } ] } ] }"#;
 
 fn model() -> Arc<Model> {
     let file = ModelFile::parse(MODEL).expect("parse");
@@ -133,6 +137,23 @@ fn columns_refused() {
             column: "cible".into()
         }
     );
+}
+
+/// Scenarios "Contenu en colonnes" and "Liste montrée autrement".
+#[test]
+fn content_in_columns_chosen() {
+    let form = |widget: Value| {
+        json!({ "elements": [ { "_type_": "Field", "path": "note" },
+            { "_type_": "Field", "path": "textes", "widget": widget } ] })
+    };
+    let columns = json!({ "_type_": "ContentColumns", "by": "titre", "value": "texte" });
+    check(&["textes", "note"], Some(form(columns))).expect("accepted");
+    let not_shown = ShownColumnFault::NotShown {
+        column: "textes".into(),
+    };
+    assert_eq!(refused(&["textes"], None), not_shown);
+    let table = json!({ "_type_": "ContentTable" });
+    assert_eq!(refused(&["textes"], Some(form(table))), not_shown);
 }
 
 /// Scenario "Liste montrée deux fois": the columns of a list are the same in all its fields.

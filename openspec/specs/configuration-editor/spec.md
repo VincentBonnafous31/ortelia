@@ -75,31 +75,31 @@ Un objet de la configuration SHALL se montrer dans le formulaire de son conteneu
 - **THEN** le nœud `Présentation : Personne` n'a pas de triangle : son formulaire et ses éléments se montrent dans l'onglet « Formulaire »
 
 ### Requirement: Créer et supprimer dans la configuration
-Le menu contextuel de l'arbre SHALL proposer dans « Nouveau », pour un objet de la configuration seul sélectionné, une création par référence de contenance montrée dans l'arbre et par classe qu'elle accepte ; les sources SHALL être rangées dans un sous-menu. Il SHALL proposer « Supprimer », sauf pour l'application.
+Le menu contextuel de l'arbre SHALL proposer directement, sans sous-menu, pour un objet de la configuration seul sélectionné, une création par référence de contenance montrée dans l'arbre et par classe qu'elle accepte. Il SHALL proposer « Supprimer », sauf pour l'application.
 
 #### Scenario: Création dans l'application
 - **WHEN** l'on ouvre le menu contextuel de `Application : Annuaire des personnes`
-- **THEN** « Nouveau » propose entre autres un canal, un jeu de présentations, et un sous-menu des sources ; « Supprimer » n'y est pas
+- **THEN** le menu propose entre autres `Nouvelle source de fichier`, `Nouvelle source de modèles importés`, un canal et un jeu de présentations ; « Supprimer » n'y est pas
 
 #### Scenario: Section créée
 - **WHEN** l'on ouvre le menu contextuel de `Présentations`
-- **THEN** « Nouveau » n'y est pas : les cases de sa table créent les présentations et leurs sections (voir `presentation-editor`)
+- **THEN** aucune création n'y est : les cases de sa table créent les présentations et leurs sections (voir `presentation-editor`)
 
 #### Scenario: Section déjà déclarée
 - **WHEN** l'on ouvre le menu contextuel d'un jeu de présentations
-- **THEN** « Nouveau » n'y est pas non plus : la table de son formulaire crée ses présentations
+- **THEN** aucune création n'y est non plus : la table de son formulaire crée ses présentations
 
 #### Scenario: Libellé créé
 - **WHEN** l'on ouvre le menu contextuel de `Application : Annuaire des personnes`, qui a ses libellés
-- **THEN** « Nouveau » ne propose ni langue, ni libellé, ni l'objet qui les regroupe : ils se créent dans son formulaire
+- **THEN** le menu ne propose ni langue, ni libellé, ni l'objet qui les regroupe : ils se créent dans son formulaire
 
 #### Scenario: Icône créée
 - **WHEN** l'on ouvre le même menu
-- **THEN** « Nouveau » ne propose ni icône, ni l'objet qui les regroupe : elles se créent dans sa table (voir `icon-editor`)
+- **THEN** le menu ne propose ni icône, ni l'objet qui les regroupe : elles se créent dans sa table (voir `icon-editor`)
 
 #### Scenario: Action créée
 - **WHEN** l'on ouvre le même menu
-- **THEN** « Nouveau » ne propose ni action, ni l'objet qui les regroupe : elles se créent dans sa table (voir `action-editor`)
+- **THEN** le menu ne propose ni action, ni l'objet qui les regroupe : elles se créent dans sa table (voir `action-editor`)
 
 ### Requirement: Suppression d'une classe citée par la configuration
 Supprimer un élément du modèle que la configuration désigne SHALL ouvrir la boîte à trois choix (voir `actions`), qui nomme aussi les références de la configuration, sauf celles des libellés, supprimés avec l'élément (voir `label-sync`). Les garder laisse des références non résolues ; les vider laisse des valeurs absentes. Dans les deux cas, la validation SHALL signaler les objets concernés, et Ortelia SHALL NOT les supprimer.
@@ -348,3 +348,10 @@ Une pile d'onglets SHALL avoir dans l'arbre de la fenêtre de design un nœud, a
 #### Scenario: Titre choisi
 - **WHEN** on donne à la vue `personnes`, enfant d'une pile, le titre `annuaire-titre`, puis qu'on applique
 - **THEN** l'onglet de la fenêtre principale porte le texte de ce libellé
+
+### Requirement: Classe d'une vue formulaire
+Dans la fenêtre de design, le formulaire d'un widget `Form` SHALL montrer sa classe seulement tant qu'elle est déclarée : une vue formulaire suit l'objet sélectionné et n'en a pas besoin. La vider SHALL la retirer de la configuration à Appliquer.
+
+#### Scenario: Classe d'une vue formulaire
+- **WHEN** on choisit dans l'arbre la vue `proprietes` de l'annuaire, qui déclare `Personne`, qu'on vide `Classe`, puis Appliquer
+- **THEN** le champ `Classe` n'est plus montré, et la configuration est sans erreur

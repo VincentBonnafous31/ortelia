@@ -19,17 +19,17 @@ view problemes
     menu []
     banner Some("Espace de travail")
   row 1 Modèle
-    menu ["Nouveau", "  Nouvel import", "  Nouveau package"]
+    menu ["Nouvel import", "Nouveau package"]
     banner Some("Modèle")
       label Version du format
       Text("0.9") []
   row 2 Package : p
-    menu ["Nouveau", "  Nouveau package", "  Nouvelle classe", "  Nouvel énuméré", "  Nouveau type de donnée", "---", "Supprimer"]
+    menu ["Nouveau package", "Nouvelle classe", "Nouvel énuméré", "Nouveau type de donnée", "---", "Supprimer"]
     banner Some("Package : p")
       label Nom
       Text("p") []
   row 3 Classe : Article
-    menu ["Nouveau", "  Nouvel attribut", "  Nouvelle référence", "  Nouvelle contrainte", "---", "Supprimer"]
+    menu ["Nouvel attribut", "Nouvelle référence", "Nouvelle contrainte", "---", "Supprimer"]
     banner Some("Classe : Article")
       label Nom
       Text("Article") []
@@ -122,7 +122,7 @@ view problemes
         Autre chemin: Text("code") []
         literals None
   row 3 Énuméré : Etat
-    menu ["Nouveau", "  Nouveau littéral", "---", "Supprimer"]
+    menu ["Nouveau littéral", "---", "Supprimer"]
     banner Some("Énuméré : Etat")
       label Nom
       Text("Etat") []
@@ -156,7 +156,7 @@ view problemes
       label Maximum
       Text("") []
   row 1 Application : Essai
-    menu ["Nouveau", "  Nouvelle source", "    Fichier", "    Modèles importés", "  Nouveau canal", "  Nouveau jeu de présentations", "  Nouveau sélecteur", "  Nouveau sélecteur d'images", "  Nouveau créateur"]
+    menu ["Nouvelle source de fichier", "Nouvelle source de modèles importés", "Nouveau canal", "Nouveau jeu de présentations", "Nouveau sélecteur", "Nouveau sélecteur d'images", "Nouveau créateur"]
     banner Some("Application : Essai")
       label Version du format
       Text("0.43") []
@@ -286,17 +286,17 @@ view problemes
     menu []
     banner Some("Workspace")
   row 1 Model
-    menu ["New", "  New import", "  New package"]
+    menu ["New import", "New package"]
     banner Some("Model")
       label Format version
       Text("0.9") []
   row 2 Package: p
-    menu ["New", "  New package", "  New class", "  New enum", "  New data type", "---", "Delete"]
+    menu ["New package", "New class", "New enum", "New data type", "---", "Delete"]
     banner Some("Package: p")
       label Name
       Text("p") []
   row 3 Class: Article
-    menu ["New", "  New attribute", "  New reference", "  New constraint", "---", "Delete"]
+    menu ["New attribute", "New reference", "New constraint", "---", "Delete"]
     banner Some("Class: Article")
       label Name
       Text("Article") []
@@ -389,7 +389,7 @@ view problemes
         Other path: Text("code") []
         literals None
   row 3 Enum: Etat
-    menu ["New", "  New literal", "---", "Delete"]
+    menu ["New literal", "---", "Delete"]
     banner Some("Enum: Etat")
       label Name
       Text("Etat") []
@@ -423,7 +423,7 @@ view problemes
       label Maximum
       Text("") []
   row 1 Application: Essai
-    menu ["New", "  New source", "    File", "    Imported models", "  New channel", "  New presentation set", "  New chooser", "  New image chooser", "  New creator"]
+    menu ["New file source", "New source of imported models", "New channel", "New presentation set", "New chooser", "New image chooser", "New creator"]
     banner Some("Application: Essai")
       label Format version
       Text("0.43") []

@@ -372,6 +372,21 @@ pub(crate) fn select_view(state: &mut AppState, view: &str) {
     select(state, &format!("Vue : {view}"));
 }
 
+/// Scenario "Classe d'une vue formulaire": shown only while it is declared; emptied, it goes away.
+#[test]
+fn class_of_a_form_view() {
+    let (_dir, mut state) = directory_with(|_| {});
+    let editor = design(&mut state);
+    select_view(editor, "proprietes");
+    let shown = |state: &AppState| shown_labels(&form(state, FORM)).contains(&"Classe".to_owned());
+    assert!(shown(editor));
+    empty_link(editor, At::Shown, "Classe");
+    assert!(!shown(editor));
+    apply(editor);
+    assert!(!shown(editor));
+    assert!(problems(editor).is_empty(), "{:?}", problems(editor));
+}
+
 /// Scenarios "Données d'une table", in both specifications.
 #[test]
 fn data_of_a_table() {

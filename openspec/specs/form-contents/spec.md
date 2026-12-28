@@ -441,7 +441,7 @@ Quand le formulaire de la classe d'une ligne d'un contenu en table a des champs 
 - **THEN** elle est sélectionnée, et le détail montre son contenu, vide
 
 #### Scenario: Table sans contenu
-- **WHEN** l'on montre les libellés de l'annuaire en mode design
+- **WHEN** l'on montre la table des langues de l'annuaire en mode design
 - **THEN** la table n'a pas de détail
 
 ### Requirement: Problèmes et objets du détail
@@ -615,7 +615,7 @@ Sous une telle table SHALL se montrer le formulaire complet de l'objet de la lig
 - **THEN** la même ligne est sélectionnée, et son formulaire montre la nouvelle valeur
 
 ### Requirement: Colonnes choisies d'un contenu en table
-Dans le formulaire de l'objet montré, une table de contenu qui déclare `columns` SHALL avoir une colonne par nom cité, dans l'ordre de cette liste. Les propriétés de même nom de classes différentes SHALL partager la colonne, sous le libellé qu'elles ont dans la première de ces classes, dans l'ordre du modèle. Une cellule dont la classe de la ligne n'a pas cette propriété reste vide. Ailleurs, dans le formulaire d'un objet contenu ou d'un nœud, la table est une table ordinaire : `columns` n'y a pas d'effet.
+Dans le formulaire de l'objet montré, une table de contenu qui déclare `columns` SHALL avoir une colonne par nom cité, dans l'ordre de cette liste, et pour un contenu en colonnes toutes ses colonnes, à la place de son nom. Les propriétés citées de classes différentes qui ont le même nom, ou la même clé de libellé, SHALL partager la colonne, sous le libellé qu'elles ont dans la première de ces classes, dans l'ordre du modèle. Une cellule dont la classe de la ligne n'a pas cette propriété reste vide. Ailleurs, dans le formulaire d'un objet contenu ou d'un nœud, la table est une table ordinaire : `columns` n'y a pas d'effet.
 
 #### Scenario: Ordre des colonnes
 - **WHEN** dans une application d'essai, une liste de deux classes, aux propriétés `nom`, `note` et `rang`, déclare les colonnes `rang` puis `nom`
@@ -624,6 +624,18 @@ Dans le formulaire de l'objet montré, une table de contenu qui déclare `column
 #### Scenario: Colonne partagée par le nom
 - **WHEN** les deux classes déclarent chacune leur propre propriété `rang`
 - **THEN** la table a une seule colonne `Rang`, où chaque ligne montre la propriété de sa classe
+
+#### Scenario: Clé de libellé d'une propriété non citée
+- **WHEN** `columns` cite `rang`, et qu'une classe a aussi une propriété `note` de même clé de libellé
+- **THEN** la colonne montre `rang`, et `note` se montre dans le formulaire de la ligne, sous la table
+
+#### Scenario: Liste montrée en lignes par une classe
+- **WHEN** `columns` cite la liste `details`, montrée en colonnes par une classe et en lignes par une autre
+- **THEN** la ligne de la seconde montre ses `details` sous la table
+
+#### Scenario: Colonne partagée par la clé de libellé
+- **WHEN** la table des libellés de l'annuaire déclare les colonnes `element`, `key` et `texts`
+- **THEN** elle a une seule colonne « Libellé », pour l'élément ou la clé, puis une colonne par langue
 
 ### Requirement: Autres propriétés sous la table
 Sous une table aux colonnes choisies SHALL se montrer le formulaire de l'objet de la ligne sélectionnée, sans les propriétés des colonnes, contenus compris. Quand la liste accepte plusieurs classes, il SHALL avoir pour titre le libellé de la classe de l'objet. S'il ne reste rien à montrer, un texte SHALL dire qu'il n'y a pas d'autre réglage. Ses valeurs se modifient dans la même copie de travail que les cellules, et sont écrites par le même Appliquer.

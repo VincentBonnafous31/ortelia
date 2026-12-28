@@ -652,7 +652,18 @@ pub(super) fn object_grids(
                     .collect();
                 &nested[..]
             }
-            GridFor::Row(shown) => &shown[..],
+            GridFor::Row(shown) => {
+                // A list has cells only for the classes that show it in columns.
+                let form = app.form_of(model, set, class);
+                let in_cell = |feature: &Feature| match *feature {
+                    Feature::Reference(list) if model.reference(list).is_containment() => {
+                        form.is_some_and(|form| form.shows_in_columns(list))
+                    }
+                    _ => true,
+                };
+                nested = shown.iter().copied().filter(in_cell).collect();
+                &nested[..]
+            }
             GridFor::Content => &[],
         };
         let grid = form_of(app, model, set, class, true, left_out, lookup);
@@ -1478,6 +1489,12 @@ impl FormView {
             created.is_some()
         });
         if let Some(created) = created {
+            // A section checked in a table with the form of its row: its tab is shown there.
+            if !many && self.row_tables.iter().any(|table| table.list == field) {
+                self.section_created = self
+                    .draft(field)
+                    .and_then(|draft| ContentPath::of(draft.store(), draft.holder(), created));
+            }
             self.show_added(store, field, created);
         }
     }

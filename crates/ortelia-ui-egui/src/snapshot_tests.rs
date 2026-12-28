@@ -686,14 +686,14 @@ fn snapshot_tolerances_are_strict() {
     }
 }
 
-/// The context menu of the model editor and its submenu: a right click on the class `Personne`,
-/// then « Nouveau » opened. The submenu, its three entries, the separator and « Supprimer ».
+/// The context menu of the model editor: a right click on the class `Personne`. Its three
+/// creations, the separator and « Supprimer ».
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
     ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
 )]
-fn model_editor_submenu() {
+fn model_editor_menu() {
     use egui_kittest::kittest::Queryable as _;
     let _lock = lock_app_tests();
     let mut harness =
@@ -705,10 +705,7 @@ fn model_editor_submenu() {
         .click_secondary();
     harness.run();
     harness.run();
-    harness.get_by_label("Nouveau").click();
-    harness.run();
-    harness.run();
-    harness.snapshot("model_editor_submenu");
+    harness.snapshot("model_editor_menu");
 }
 
 /// The model editor with its class `Personne` renamed `Individu`, applied.

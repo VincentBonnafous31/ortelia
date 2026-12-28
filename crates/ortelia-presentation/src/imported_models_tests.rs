@@ -270,7 +270,7 @@ fn field_of_an_imported_model() {
     assert!(
         !entries
             .iter()
-            .any(|e| e.contains("Supprimer") || e.contains("Nouveau")),
+            .any(|e| e.contains("Supprimer") || e.contains("Nouve")),
         "{entries:?}"
     );
 }

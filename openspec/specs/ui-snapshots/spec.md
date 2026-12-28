@@ -140,13 +140,6 @@ L'éditeur de modèles SHALL avoir un test de capture, par l'application egui co
 - **WHEN** on rend cette fenêtre sur la plateforme de rendu retenue
 - **THEN** l'image concorde avec sa référence `model_editor_constraint_warning`
 
-### Requirement: Capture d'un sous-menu contextuel
-Le sous-menu « Nouveau » du menu contextuel de l'arbre de l'éditeur SHALL avoir un test de capture, rendu par l'application egui complète de l'éditeur de modèles, après un clic droit sur le nœud `Classe : Personne` puis l'ouverture du sous-menu `Nouveau` : l'image fait voir le menu, avec le sous-menu, son indicateur, le séparateur et `Supprimer`, et le sous-menu ouvert à côté, avec ses trois créations.
-
-#### Scenario: Sous-menu conforme
-- **WHEN** on rend cette fenêtre sur la plateforme de rendu retenue
-- **THEN** l'image concorde avec sa référence `model_editor_submenu`
-
 ### Requirement: Captures de l'éditeur avec un modèle modifié
 L'éditeur de modèles avec un modèle modifié SHALL avoir deux tests de capture, rendus par l'application egui complète de l'éditeur de modèles, après le renommage de la classe `Personne` en `Individu`, appliqué : l'un fait voir l'astérisque devant la ligne du modèle dans l'arbre ; l'autre, après l'ouverture du menu `Fichier`, le menu avec ses entrées actives, leurs raccourcis et ses séparateurs (le menu ouvert couvre le haut de l'arbre, d'où deux images).
 
@@ -346,3 +339,10 @@ La fenêtre de design SHALL avoir un test de capture, rendu par l'application eg
 #### Scenario: Barre éditée inchangée
 - **WHEN** on exécute les tests de capture sous Linux
 - **THEN** l'image est identique à la référence, aux tolérances près
+
+### Requirement: Capture d'un menu contextuel
+Le menu contextuel de l'arbre de l'éditeur SHALL avoir un test de capture, rendu par l'application egui complète de l'éditeur de modèles, après un clic droit sur le nœud `Classe : Personne` : l'image fait voir ses trois créations, le séparateur et `Supprimer`.
+
+#### Scenario: Menu conforme
+- **WHEN** on rend cette fenêtre sur la plateforme de rendu retenue
+- **THEN** l'image concorde avec sa référence `model_editor_menu`

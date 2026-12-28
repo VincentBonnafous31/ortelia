@@ -188,6 +188,8 @@ pub struct UiTexts {
     pub chooser_choose: String,
     pub chooser_cancel: String,
     pub chooser_open: String,
+    /// In a form view without class that shows no object.
+    pub form_select_object: String,
     /// The button of the creation dialog that creates.
     pub creator_create: String,
     /// The buttons of the dialog of images, and its text without image.
@@ -305,6 +307,7 @@ impl UiTexts {
             chooser_choose: text(Message::ChooserChoose),
             chooser_cancel: text(Message::ChooserCancel),
             chooser_open: text(Message::ChooserOpen),
+            form_select_object: text(Message::SelectObject),
             creator_create: text(Message::CreatorCreate),
             image_import: text(Message::ImageImport),
             image_edit: text(Message::ImageEdit),

@@ -1372,3 +1372,17 @@ Format : `app.json` 0.29.
 - **D438.** Les fichiers sont comparés comme des données, relus par la fenêtre de design : le métamodèle dit ce qui ne compte pas, une valeur par défaut et le rang dans une liste sans ordre. *Écartés* : comparer les textes JSON ; comparer les structures compilées, qui n'ont pas d'égalité.
 - **D439.** Les écarts admis sont nommés, et le test les exige exactement.
 - **D440.** Ce que montrent les deux applications est comparé aussi, dans les deux langues, sur les mêmes personnes.
+
+## 63. Retours sur l'annuaire refait
+
+*2026-12-28, changement `retours-annuaire`.*
+
+**Pourquoi.** Suivi à la main, le pas à pas de l'annuaire montrait sept gestes inutiles, trompeurs ou à refaire.
+
+- **D441.** Les créations sont à plat dans le menu contextuel de l'arbre de design. Le menu, élagué, n'en montre que quelques-unes pour un objet donné ; deux libellés disent alors seuls ce qu'ils créent (« Nouvelle source de fichier », « Nouvelle source de modèles importés »). C'est une affaire de configuration : les sous-menus restent permis, et sont testés sur une application d'essai.
+- **D442.** Le focus est demandé par la présentation, par une demande numérotée du formulaire (`FormRef::focus_request`), attachée à l'objet qu'une action vient de créer. L'interface donne le focus au premier champ, non à ses boutons, une fois par numéro ; la demande est oubliée quand le formulaire montre un autre objet ou que l'on y agit. *Écarté* : donner le focus à chaque changement d'objet, qui le retirerait à la table pendant qu'on la parcourt aux flèches. Conséquence : un second Ctrl+N demande de revenir dans la table ou l'arbre.
+- **D443.** `columns` d'un `ContentTable` accepte une liste d'objets contenus que la ligne montre par `ContentColumns`, et les propriétés citées de même clé de libellé partagent leur colonne, comme sans `columns`. Une propriété non citée n'a jamais de cellule. *Écarté* : une clé `details` de plus, pour nommer les propriétés sans colonne.
+- **D444.** Le libellé créé avec un élément a son nom pour texte dans chaque langue ; un renommage les suit tous. Le texte d'une autre langue que la première, égal au nom, est signalé à traduire, en information. *Limite* : un nom anglais qui est aussi le bon texte anglais (`Name`) est signalé, car rien ne le distingue d'un texte jamais relu.
+- **D445.** Cocher une section garde le chemin du contenu créé, et la mise en place suivante montre les onglets qui y mènent, comme pour un objet reçu (D343).
+- **D446.** Le widget d'une date est écrit par le préremplissage, et non changé dans le widget par défaut, qui montre déjà un calendrier : le réglage du format est alors sous les yeux.
+- **D447.** Une vue formulaire sans classe et sans objet montre un texte d'invite au lieu de rien : vide, elle paraissait en panne. En mode design, la classe d'un widget `Form` n'est montrée que si elle est déclarée ; la clé reste dans le format.

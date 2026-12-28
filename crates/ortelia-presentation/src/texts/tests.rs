@@ -126,6 +126,7 @@ impl Message<'static> {
             Message::MenuBarDefaultTip,
             Message::SelectNode,
             Message::SelectRowForm,
+            Message::SelectObject,
             Message::NoOtherSetting,
             Message::SelectRow { fields: "Icône" },
             Message::ChooserChoose,

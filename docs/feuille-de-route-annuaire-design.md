@@ -225,3 +225,9 @@ En quatre changements :
 En partant d'un dossier vide, sans éditer de JSON, on obtient un `app.json` et un `annuaire.model.json` équivalents à ceux de `examples/annuaire` : mêmes classes, mêmes vues, même comportement, à l'ordre des clés et aux identifiants choisis près. Vérification : un déroulé de test manuel écrit pas à pas, et un test qui compare les deux configurations compilées.
 
 Hors de l'application 3 : une interface dédiée aux jeux de présentations, aux sélecteurs et aux descripteurs de propriété (l'arbre et les formulaires génériques de la fenêtre de design suffisent) ; les plugins ; plusieurs fenêtres pour l'application construite.
+
+## Après l'incrément 23 — Retours du test manuel
+
+Un changement, `retours-annuaire` (terminé et archivé) : le pas à pas suivi à la main a donné sept remarques, corrigées ensemble. Créations à plat dans le menu contextuel de l'arbre, focus sur le premier champ d'un objet créé, classe d'un libellé sortie de la table, libellés créés dans toutes les langues, onglet montré quand on coche une section, widget des dates écrit d'avance, plus de classe à choisir pour la vue formulaire.
+
+**Fini quand** : le pas à pas corrigé se suit sans aucun de ces sept gestes, et son test passe.

@@ -36,6 +36,8 @@ content-leave = Sortir
 # Au-dessus de la barre de menus, en mode design.
 menu-bar-default = Barre par défaut
 menu-bar-default-tip = Écrit dans la configuration les menus qu'Ortelia montre sans barre déclarée, avec leurs actions et leurs textes
+# Dans une vue formulaire sans classe, tant qu'elle ne montre aucun objet.
+form-select-object = Sélectionnez un objet pour voir ses propriétés
 # Sous un arbre du formulaire, sans élément sélectionné.
 content-select-node = Sélectionnez un élément pour voir ses réglages
 # Sous une table du formulaire dont la ligne sélectionnée est montrée par un formulaire.

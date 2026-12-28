@@ -248,7 +248,6 @@ fn build_form(state: &mut AppState) {
         drop_element(state, &format!("Champ : {name}"), group, 0.5, 1);
     }
     select_element(state, "Champ : date_naissance");
-    fill(state, "widget", 0, "DateField");
     type_at(
         state,
         At::Row("widget", "DateField", 0),
@@ -292,9 +291,6 @@ fn build_window(state: &mut AppState) {
     }
     select(state, "Vue : arbre");
     type_in(state, "Niveaux dépliés", "2");
-    apply(state);
-    select(state, "Vue : proprietes");
-    choose(state, "Classe", "Classe : Personne");
     apply(state);
 }
 
@@ -504,7 +500,12 @@ fn directory_from_an_empty_folder() {
         a.difference(b).cloned().collect()
     };
     let icon = |file: &str| format!("application.icons[0].items[annuaire].file = Str({file:?})");
-    assert_eq!(only(&theirs, &ours), [icon("icons/annuaire.svg")]);
+    // The form view shows the form of the object received: its class is not needed.
+    let class = "application.window[0].content[0].children[1].children[1].widget[0].class";
+    assert_eq!(
+        only(&theirs, &ours),
+        [icon("icons/annuaire.svg"), format!("{class} -> Personne"),]
+    );
     // The references of the model have a label too, that nothing shows.
     let mut others = only(&ours, &theirs);
     for name in ["Racine.annuaire", "Annuaire.personnes"] {
@@ -512,7 +513,12 @@ fn directory_from_an_empty_folder() {
         assert!(others.contains(&format!("{label}: ElementLabel")));
         others.retain(|line| !line.starts_with(&label));
     }
-    assert_eq!(others, [icon("icons/carnet.svg")]);
+    // The widget of a date and time is written with its field.
+    let widget = "application.presentations[0].items[Personne].form[0].elements[5].widget[0]";
+    assert_eq!(
+        others,
+        [icon("icons/carnet.svg"), format!("{widget}: DateTimeField")]
+    );
 
     fs::write(built.join(PERSONS), example("annuaire/personnes.json")).expect("written");
     for language in ["fr", "en"] {
