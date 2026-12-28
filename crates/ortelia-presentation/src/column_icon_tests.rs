@@ -71,7 +71,7 @@ fn fill_detail(state: &mut AppState, class: &str) {
 }
 
 /// Changes the field `label` of the object at `at` by the intent that `act` makes.
-fn change(
+pub(crate) fn change(
     state: &mut AppState,
     at: At<'_>,
     label: &str,

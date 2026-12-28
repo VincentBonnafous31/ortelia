@@ -31,7 +31,7 @@ fn lines(state: &AppState, view: &str) -> Vec<String> {
 }
 
 /// Clicks on the box of the line `label` at `place`.
-fn tick(state: &mut AppState, view: &str, label: &str, place: ActionPlace) {
+pub(super) fn tick(state: &mut AppState, view: &str, label: &str, place: ActionPlace) {
     let found = (settings(state, view).actions.iter()).find(|line| line.label == label);
     let line = found.unwrap_or_else(|| panic!("no {label}: {:?}", lines(state, view)));
     let shown = line.boxes.iter().find(|b| b.place == place).expect("a box");
@@ -43,7 +43,7 @@ fn tick(state: &mut AppState, view: &str, label: &str, place: ActionPlace) {
     send(state, view, intent);
 }
 
-fn tick_all(state: &mut AppState, view: &str, labels: &[&str]) {
+pub(super) fn tick_all(state: &mut AppState, view: &str, labels: &[&str]) {
     for label in labels {
         tick(state, view, label, ActionPlace::Toolbar);
         tick(state, view, label, ActionPlace::Menu);
