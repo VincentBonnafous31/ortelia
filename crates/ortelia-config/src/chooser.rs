@@ -5,8 +5,8 @@
 //! The source is checked here when it is absolute; `.` (the object shown) and `..` (its
 //! container) are found when the dialog opens, as is the container that an origin names.
 //!
-//! A chooser of the other kind shows images (`image_chooser`): both are declared in the same
-//! list, and cited by the same key.
+//! The choosers of the other kinds show images (`image_chooser`) or ask the system for a file
+//! (`file_chooser`): all are declared in the same list, and cited by the same key.
 
 use ortelia_model::condition::CheckedCondition;
 use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
@@ -16,11 +16,12 @@ use crate::app::{ChooserDef, ChooserResult, TreeChooserDef};
 use crate::check::{PathError, follow_segments, path_segments};
 use crate::declared::Declared;
 use crate::error::ConfigError;
+use crate::file_chooser::{CheckedFileChooser, FileChooserId, check_file_chooser};
 use crate::form::FillFault;
 use crate::icon::condition_errors;
 use crate::image_chooser::{CheckedImageChooser, ImageChooserId, check_image_chooser};
 use crate::location::Errors;
-use crate::object_list::designates;
+use crate::object_list::{designates, holds_path};
 use crate::sets::{SetId, SetNames};
 
 /// A tree chooser: an index in [`CheckedApp::choosers`](crate::CheckedApp::choosers), wrapped like a
@@ -39,16 +40,18 @@ impl ChooserId {
 pub enum CitedChooser {
     Tree(ChooserId),
     Image(ImageChooserId),
+    File(FileChooserId),
 }
 
 /// The choosers of the application, once checked.
 // One list per kind, rather than a list of an enum: what works on a tree chooser cannot be given
-// the other kind, and the compiler checks it, as two classes would in Java.
+// another kind, and the compiler checks it, as separate classes would in Java.
 #[derive(Debug)]
 pub(crate) struct Choosers {
     cited: Declared<CitedChooser>,
     pub(crate) trees: Vec<CheckedChooser>,
     pub(crate) images: Vec<CheckedImageChooser>,
+    pub(crate) files: Vec<CheckedFileChooser>,
 }
 
 impl Choosers {
@@ -66,6 +69,9 @@ impl Choosers {
             CitedChooser::Tree(id) => fits(&self.trees[id.0], model, feature),
             // The object that designates the image, or the path of the file.
             CitedChooser::Image(id) => designates(model, feature, self.images[id.0].class),
+            CitedChooser::File(_) => {
+                matches!(feature, Feature::Attribute(attr) if holds_path(model, attr))
+            }
         };
         let index = (self.cited).cited(id, "chooser", errors, fits, unknown, mismatch)?;
         Some(self.cited.checked[index])
@@ -123,7 +129,7 @@ pub struct Origin {
     pub path: Vec<RefId>,
 }
 
-/// Checks the choosers of both kinds: each identifier once. Every error is reported; a chooser
+/// Checks the choosers of every kind: each identifier once. Every error is reported; a chooser
 /// with an error is left out. `root`: the class of the root, if correct.
 pub(crate) fn check_choosers(
     defs: &[ChooserDef],
@@ -136,6 +142,7 @@ pub(crate) fn check_choosers(
         cited: Declared::new(),
         trees: Vec::new(),
         images: Vec::new(),
+        files: Vec::new(),
     };
     for (index, def) in defs.iter().enumerate() {
         let id = || def.id().to_owned();
@@ -163,6 +170,10 @@ pub(crate) fn check_choosers(
                     CitedChooser::Image(ImageChooserId(choosers.images.len() - 1))
                 })
             }
+            ChooserDef::FileChooser(def) => check_file_chooser(def, errors).map(|checked| {
+                choosers.files.push(checked);
+                CitedChooser::File(FileChooserId(choosers.files.len() - 1))
+            }),
         };
         choosers.cited.add(id(), cited);
     }

@@ -12,6 +12,7 @@ pub(crate) mod design_config;
 mod empty;
 mod error_message;
 mod feature;
+mod field_file;
 pub(crate) mod icon_editor;
 mod image;
 pub(crate) mod image_chooser;

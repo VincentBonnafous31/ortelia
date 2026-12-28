@@ -1,7 +1,7 @@
 //! Layer 1: the format of `app.json`, the definition of an application.
 //!
 //! Depends only on `ortelia-model`. Two steps, as for a model file:
-//! - [`AppFile::parse`] reads the file (format 0.45), and refuses a malformed one;
+//! - [`AppFile::parse`] reads the file (format 0.46), and refuses a malformed one;
 //! - [`AppFile::check`] checks it against its model (the languages, the class of the root, the
 //!   branch of each source, the presentations and their forms, the splits and views of the
 //!   window, the labels) before any data is read, and gives a [`CheckedApp`], resolved to model
@@ -14,6 +14,7 @@ mod creator;
 mod declared;
 mod error;
 mod features;
+mod file_chooser;
 mod form;
 mod icon;
 mod image_chooser;
@@ -31,8 +32,8 @@ mod view_data;
 pub use app::{
     APP_FORMAT_VERSION, ActionDef, Align, AppFile, ChannelDef, ChooserDef, ChooserResult,
     ColumnDef, Content, CreateActionDef, CreatorDef, DEFAULT_EXPAND_LEVELS, DeleteActionDef,
-    Direction, EmptyWidget, FeatureDef, FileSourceDef, FormWidget, ImageChooserDef, ItemDef,
-    LabelDef, LabelItem, LabelText, LanguageDef, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS,
+    Direction, EmptyWidget, FeatureDef, FileChooserDef, FileSourceDef, FormWidget, ImageChooserDef,
+    ItemDef, LabelDef, LabelItem, LabelText, LanguageDef, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS,
     MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, MenuDef, MenuEntryDef,
     ModelImportsSourceDef, ModelSection, NoKeys, OriginDef, PresentationDef, PresentationSetDef,
     SelectableDef, SortDef, SortOrder, SourceActionDef, SourceDef, SourceFormat, SplitDef,
@@ -50,6 +51,7 @@ pub use chooser::{CheckedChooser, ChooserId, ChooserSource, CitedChooser, Origin
 pub use creator::{CheckedCreator, CreatorId};
 pub use error::{ConfigError, ConfigWarning, DeclarationKind};
 pub use features::{CheckedFeature, folded_value_text};
+pub use file_chooser::{CheckedFileChooser, FileChooserId};
 pub use form::{
     CellDef, CheckedCell, CheckedContentField, CheckedContentWidget, CheckedElement, CheckedField,
     CheckedFill, CheckedGrid, CheckedTab, CheckedWidget, ContentColumnsDef, ContentFormDef,

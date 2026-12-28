@@ -604,7 +604,7 @@ fn existing_file() {
     let request = state.file_request().expect("a request").clone();
     assert_eq!(request.mode, FileMode::Open);
     assert_eq!(request.folder, dir.path());
-    assert_eq!(request.extensions, ["json"]);
+    assert_eq!(request.filter.expect("a filter").extension, "json");
     let id = request.id;
     state.dispatch(Intent::FileChosen { id, path: None });
     assert_eq!(refusal(&state, "personnes"), "Choisissez un fichier");
@@ -683,8 +683,7 @@ fn objects_without_file() {
 #[test]
 fn file_of_the_current_folder() {
     let here = std::env::current_dir().expect("a folder");
-    let written =
-        |folder: &Path| crate::view_config::written_path(&here.join("Cargo.toml"), folder);
+    let written = |folder: &Path| crate::sources::written_path(&here.join("Cargo.toml"), folder);
     assert_eq!(written(Path::new("")), "Cargo.toml");
     assert_eq!(written(&here), "Cargo.toml");
     let elsewhere = here.join("src");

@@ -2605,6 +2605,33 @@
             "file",
             "folder"
           ]
+        },
+        {
+          "description": "Asks the system for a file, and gives back its path.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "FileChooser"
+            },
+            "id": {
+              "description": "Its identifier, distinct from those of the other choosers: a description cites it.",
+              "type": "string"
+            },
+            "extension": {
+              "description": "The extension of the files shown, `json`: letters and digits, without the dot. Without\nit, all the files.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "id"
+          ]
         }
       ]
     },

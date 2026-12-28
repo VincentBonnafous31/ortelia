@@ -70,7 +70,7 @@ Avec un **fichier de données**, si l'application n'a encore ni classe racine ni
 - une clé `_type_` donne une sous-classe ;
 - une liste de valeurs simples, ou une clé qui n'est pas un nom (`wind-speed`), n'est pas reprise : la boîte la cite, et le fichier ne devient pas une source, car le modèle ne saurait pas le relire.
 
-Avec un **JSON Schema**, le modèle est plus complet : propriétés obligatoires, bornes, valeurs par défaut, types de donnée, héritage, et titres repris comme libellés. Un schéma ne contient pas de données : ajouter ensuite leur source sous **Application**. La boîte peut citer :
+Avec un **JSON Schema**, le modèle est plus complet : propriétés obligatoires, bornes, valeurs par défaut, types de donnée, héritage, et titres repris comme libellés. Un schéma ne contient pas de données : ajouter ensuite leur source sous **Application**, et choisir son fichier par le bouton `…`. La boîte peut citer :
 
 - le **contenu non repris**, comme une liste de textes : un fichier qui en contient ne se lira pas ;
 - les **règles du schéma non reprises**, comme `multipleOf` : les fichiers se lisent, mais Ortelia ne vérifie pas ces règles. `required` y figure pour une clé qu'Ortelia peut ne pas écrire : une liste vide, une valeur absente, un `_type_` que la place de l'objet donne déjà ;
@@ -111,6 +111,12 @@ Les dates se formatent par motif : `dd/MM/yyyy`, `d MMMM yyyy`.
 ### Choisir une icône
 
 Le bouton `…` d'un champ d'icône ouvre une boîte à deux onglets. **Mes images** montre le dossier `icons`, et **Importer un fichier…** y copie un SVG. **Bibliothèque** propose des icônes par thème, dans la couleur et le fond voulus.
+
+### Choisir un fichier
+
+Le bouton `…` du champ **Fichier** d'une source ouvre la boîte de fichier du système. Le chemin écrit est relatif au dossier de l'application si le fichier y est, absolu sinon. Un fichier qui n'existe pas encore se saisit au clavier.
+
+Vos propres données peuvent avoir ce bouton, pour la notice d'un appareil par exemple. Sous **Application**, **Nouveau sélecteur de fichier** le déclare, avec l'extension à montrer (`pdf`), ou sans extension pour tous les fichiers ; puis **Comportement des champs**, dans la présentation de la classe, le donne à un attribut de texte. Le chemin part alors du dossier du fichier de données.
 
 ### Actions et menus
 

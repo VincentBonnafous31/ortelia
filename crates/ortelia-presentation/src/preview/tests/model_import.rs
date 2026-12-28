@@ -93,8 +93,11 @@ fn file_request() {
     let before = edited(&state);
     let request = ask(&mut state);
     assert_eq!(request.mode, FileMode::Open);
-    assert_eq!(request.filter_name, "Fichiers JSON");
-    assert_eq!(request.extensions, ["json"]);
+    let filter = request.filter.as_ref().expect("a filter");
+    assert_eq!(
+        (&filter.name[..], &filter.extension[..]),
+        ("Fichiers JSON", "json")
+    );
     assert_eq!(
         request.folder.canonicalize().expect("folder"),
         dir.path().canonicalize().expect("folder")
@@ -427,7 +430,7 @@ fn file_of_a_list() {
 fn configuration_without_model() {
     let (_dir, folder) = stock();
     fs::write(folder.join("a.json"), r#"{ "nom": "a" }"#).expect("written");
-    let app = r#"{ "formatVersion": "0.45", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "actions": {},
+    let app = r#"{ "formatVersion": "0.46", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {} }"#;
     fs::write(folder.join("app.json"), app).expect("written");
     let mut state = AppState::open(&folder.join("app.json"));

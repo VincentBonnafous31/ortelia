@@ -2,13 +2,18 @@
 //! and `data-sources`), with egui_kittest, without a screen: the file chooser replaced by a
 //! scripted one, the shortcuts of the actions of the window, the dialogs of the sources.
 
+use egui::accesskit::Role;
 use egui::{Key, Modifiers};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use ortelia_presentation::{AppState, FileMode, Intent, TreeIntent, ViewRef};
+use serde_json::json;
 
 use crate::file_dialog::{FileChooser, RfdChooser, ScriptedChooser};
-use crate::tests::{Recorder, WINDOW, recorder_of, take_intents, test_data, test_editor};
+use crate::tests::{
+    Recorder, WINDOW, directory_copy, edited, lock_app_tests, recorder_of, show, take_intents,
+    test_data, test_editor,
+};
 use crate::{OrteliaApp, default_opener};
 
 /// The whole application on `state`, its file requests answered by `chooser`.
@@ -81,13 +86,47 @@ fn request_started_once_then_cancelled() {
     let started = chooser.0.borrow().started.clone();
     assert_eq!(started.len(), 1);
     assert_eq!(started[0].mode, FileMode::Open);
-    assert_eq!(started[0].filter_name, "Fichiers JSON");
+    let filter = started[0].filter.as_ref().expect("a filter");
+    assert_eq!(filter.name, "Fichiers JSON");
     let id = started[0].id;
     chooser.0.borrow_mut().answers.push_back((id, None));
     harness.run();
     let state = &harness.state().state;
     assert!(state.file_request().is_none());
     assert!(tree_labels(state).contains(&"Package : annuaire".to_owned()));
+}
+
+/// Scenario « Sélecteur sans extension »: the button of a field asks for any file, once, and the
+/// field shows the path chosen.
+#[test]
+fn file_of_a_field() {
+    let _lock = lock_app_tests();
+    let dir = directory_copy();
+    edited(&dir, "app.json", |app| {
+        app["choosers"] = json!([ { "_type_": "FileChooser", "id": "fichier" } ]);
+        let presentations = app["presentations"]["items"].as_array_mut();
+        let person = (presentations.expect("presentations").iter_mut())
+            .find(|presentation| presentation["class"] == "Personne");
+        person.expect("Personne")["features"] =
+            json!([ { "path": "prenom", "chooser": "fichier" } ]);
+    });
+    let state = show(AppState::open(&dir.path().join("app.json")), "Dupont");
+    let chooser = ScriptedChooser::default();
+    let mut harness = harness(state, &chooser);
+    harness.run();
+    harness.get_by_label("Choisir…").click();
+    harness.run();
+    let started = chooser.0.borrow().started.clone();
+    let [request] = started.as_slice() else {
+        panic!("{started:?}")
+    };
+    assert_eq!((request.mode, &request.filter), (FileMode::Open, &None));
+    let answer = (request.id, Some(dir.path().join("notices/a.pdf")));
+    chooser.0.borrow_mut().answers.push_back(answer);
+    harness.run();
+    let texts = harness.query_all_by_role(Role::TextInput);
+    let shown = texts.filter_map(|text| text.value()).collect::<Vec<_>>();
+    assert!(shown.iter().any(|t| t == "notices/a.pdf"), "{shown:?}");
 }
 
 /// Scenario "Réponse traduite en intention": the file chosen is opened.

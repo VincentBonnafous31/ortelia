@@ -34,7 +34,7 @@ fn model() -> Arc<Model> {
 }
 
 fn application(presentations: Vec<Value>) -> Value {
-    json!({ "formatVersion": "0.45", "id": "a", "name": "A", "icons": {}, "actions": {},
+    json!({ "formatVersion": "0.46", "id": "a", "name": "A", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "m.model.json", "root": "Page" },
         "presentations": { "items": presentations },

@@ -46,7 +46,7 @@ fn model() -> Arc<Model> {
 /// An application of root `Root` with the creators `creators` and the descriptions `features`
 /// of the properties of a button.
 fn app(creators: Value, features: Value) -> Value {
-    json!({ "formatVersion": "0.45", "id": "m", "name": "M", "icons": {}, "actions": {},
+    json!({ "formatVersion": "0.46", "id": "m", "name": "M", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "TextLabel", "key": "nouveau-texte",
               "texts": [ { "lang": "fr", "text": "Nouveau texte" } ] } ] },
@@ -77,15 +77,7 @@ fn check(app: &Value) -> Result<CheckedApp, Vec<ConfigError>> {
 
 /// The single error of the check of `app`; its message cites each of `cited`.
 fn single_error(app: &Value, cited: &[&str]) -> ConfigError {
-    let errors = check(app).expect_err("errors");
-    let [error] = &errors[..] else {
-        panic!("one error: {errors:?}");
-    };
-    let message = error.to_string();
-    for part in cited {
-        assert!(message.contains(part), "{part}: {message}");
-    }
-    error.clone()
+    common::single_error(check(app), cited)
 }
 
 /// The error of the creator `texte` changed by `changes`.

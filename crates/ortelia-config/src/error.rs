@@ -217,6 +217,8 @@ pub enum ConfigError {
     ImageFolder { chooser: String, folder: String },
     /// An image chooser names a library that Ortelia does not have.
     UnknownImageLibrary { chooser: String, library: String },
+    /// The extension of a file chooser is not made of letters and digits.
+    FileExtension { chooser: String, extension: String },
     /// Two creators have the same identifier.
     DuplicateCreator { creator: String },
     /// A creator names a set of presentations that is not declared.

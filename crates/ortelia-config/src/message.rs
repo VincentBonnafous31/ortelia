@@ -243,6 +243,9 @@ impl ToUserMessage for ConfigError {
                     .text("library", library)
                     .text("expected", ImageLibrary::Icons.name())
             }
+            ConfigError::FileExtension { chooser, extension } => m("config-file-extension")
+                .text("chooser", chooser)
+                .text("extension", extension),
             ConfigError::DuplicateCreator { creator } => {
                 m("config-duplicate-creator").text("creator", creator)
             }
@@ -1086,6 +1089,10 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigError::UnknownImageLibrary {
             chooser: s("icone"),
             library: s("ortelia:photos"),
+        },
+        ConfigError::FileExtension {
+            chooser: s("fichier"),
+            extension: s(".json"),
         },
         ConfigError::DuplicateCreator {
             creator: s("texte"),

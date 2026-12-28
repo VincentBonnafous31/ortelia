@@ -35,7 +35,7 @@ fn act(state: &mut AppState, action: &str) {
 }
 
 /// Answers the file request that waits with `path`, `None` to cancel it.
-fn answer(state: &mut AppState, path: Option<&Path>) {
+pub(crate) fn answer(state: &mut AppState, path: Option<&Path>) {
     let id = state.file_request().expect("a file request").id;
     run(
         state,
@@ -256,8 +256,11 @@ fn file_requests() {
     act(&mut state, "ouvrir-modele");
     let request = state.file_request().expect("request").clone();
     assert_eq!(request.mode, FileMode::Open);
-    assert_eq!(request.filter_name, "Fichiers JSON");
-    assert_eq!(request.extensions, ["json"]);
+    let filter = request.filter.expect("a filter");
+    assert_eq!(
+        (&filter.name[..], &filter.extension[..]),
+        ("Fichiers JSON", "json")
+    );
     assert_eq!(request.file_name, None);
     let annuaire = dir.path().join("annuaire");
     assert!(same_file(request.folder.as_path(), &annuaire));
@@ -273,8 +276,9 @@ fn file_requests() {
 
     run(&mut state, Intent::SetLanguage("en".to_owned()));
     act(&mut state, "ouvrir-modele");
+    let request = state.file_request().expect("request");
     assert_eq!(
-        state.file_request().expect("request").filter_name,
+        request.filter.as_ref().expect("a filter").name,
         "JSON files"
     );
 }
@@ -510,7 +514,7 @@ fn reload_from_the_menu_of_the_table() {
 /// `data/stations.json`, and `zones`, without file.
 fn network() -> TempDir {
     let model = crate::test_support::test_file("reseau-meteo/reseau.model.json");
-    let app = r#"{ "formatVersion": "0.45", "id": "test", "name": "Test", "presentations": {}, "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.46", "id": "test", "name": "Test", "presentations": {}, "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "sources": [
             { "_type_": "File", "id": "stations", "format": "json", "file": "data/stations.json",

@@ -6,6 +6,7 @@ use super::AppState;
 use super::refresh::MAX_VALIDATION_LINES;
 use crate::form::{FormIntent, Resolution};
 use crate::layout_editor::ArrangeIntent;
+use crate::sources::Pending;
 use crate::texts::Message;
 use crate::{Intent, LinkFate, actions};
 
@@ -91,16 +92,18 @@ impl AppState {
     }
 
     /// `true` while a dialog with its own state is open, that of a choice, of images, of a
-    /// creation, of the synchronization of the labels or of a model to create: the rest of the
-    /// window receives nothing.
+    /// creation, of the synchronization of the labels or of a model to create, or while a field
+    /// waits for its file: the rest of the window receives nothing.
     pub(super) fn own_dialog_open(&self) -> bool {
-        (self.app.as_ref()).is_some_and(|app| {
-            app.chooser.is_some()
-                || app.image_chooser.is_some()
-                || app.creator.is_some()
-                || app.label_sync.is_some()
-                || app.model_import.is_some()
-        })
+        let field_waits = matches!(self.waiting, Some((_, Pending::FieldFile { .. })));
+        field_waits
+            || (self.app.as_ref()).is_some_and(|app| {
+                app.chooser.is_some()
+                    || app.image_chooser.is_some()
+                    || app.creator.is_some()
+                    || app.label_sync.is_some()
+                    || app.model_import.is_some()
+            })
     }
 
     /// The dialog shown over the window, if any: a dialog opened by the application first, then

@@ -19,6 +19,7 @@ use ortelia_service::builtin::{DESIGN_MODEL_SOURCE, is_builtin};
 use ortelia_service::images::import_image;
 use ortelia_service::model_import::ImportError;
 
+use crate::chooser::{Answer, FileField, Opener};
 use crate::form::next_number;
 use crate::labels::LabelLookup;
 use crate::layout::ViewContent;
@@ -28,6 +29,28 @@ use crate::selection::Selected;
 use crate::state::{DialogKind, OpenedApp};
 use crate::texts::{Catalog, ImportText, Message, TextLanguage};
 use crate::{AppState, Intent, configuration};
+
+/// The path of `file` as an object writes it: from `folder`, that of the file of its source, if
+/// the file is in it, else absolute.
+pub(crate) fn written_path(file: &Path, folder: &Path) -> String {
+    let real = |path: &Path| path.canonicalize().ok();
+    // The file of a source given alone: nothing is written before it, and any path would
+    // begin with it.
+    let folder = if folder.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        folder
+    };
+    let inside = (file.strip_prefix(folder).map(Path::to_owned).ok())
+        .or_else(|| Some(real(file)?.strip_prefix(real(folder)?).ok()?.to_owned()));
+    match inside {
+        Some(path) => {
+            let parts: Vec<_> = path.iter().map(|part| part.to_string_lossy()).collect();
+            parts.join("/")
+        }
+        None => file.to_string_lossy().into_owned(),
+    }
+}
 
 /// Whether the dialog of the system opens a file or chooses where to write one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,15 +67,22 @@ pub struct FileRequest {
     /// is ignored.
     pub id: u64,
     pub mode: FileMode,
-    /// The name of the filter, in the current language: `Fichiers JSON`.
-    pub filter_name: String,
-    /// The extensions of the filter, without the dot: `json`.
-    pub extensions: Vec<String>,
+    /// The files shown; `None` for all.
+    pub filter: Option<FileFilter>,
     /// The folder where the dialog starts: that of the file of the source, else that of the
     /// application.
     pub folder: PathBuf,
     /// The name proposed, to write a file.
     pub file_name: Option<String>,
+}
+
+/// The files that the dialog of the system shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileFilter {
+    /// Its name, in the current language: `Fichiers JSON`.
+    pub name: String,
+    /// The extension of the files, without the dot: `json`.
+    pub extension: String,
 }
 
 /// What waits for the answer of a file request.
@@ -62,6 +92,9 @@ pub(crate) enum Pending {
     Image,
     /// « Choisir… » of the configuration of a view: the file of its data.
     ViewFile { view: ObjectId },
+    /// The button of a field that cites a file chooser: the file whose path it gets, from
+    /// `folder`.
+    FieldFile { opener: Opener, folder: PathBuf },
     /// The action `ImportModel`: the file that a new package of `model` will describe.
     ImportModel { model: ObjectId },
     /// Ouvrir: the file read into the source.
@@ -463,8 +496,7 @@ impl AppState {
         let request = FileRequest {
             id: next_number(),
             mode,
-            filter_name: self.texts.filter_json.clone(),
-            extensions: vec![extension.to_owned()],
+            filter: Some(self.filter_of(extension)),
             folder,
             file_name,
         };
@@ -478,15 +510,12 @@ impl AppState {
         let Some(dialog) = dialog else {
             return;
         };
-        let request = FileRequest {
-            id: next_number(),
-            mode: FileMode::Open,
-            filter_name: self.texts.filter_svg.clone(),
-            extensions: vec!["svg".to_owned()],
-            folder: (self.import_folder.clone()).unwrap_or_else(|| dialog.base.clone()),
-            file_name: None,
+        let folder = (self.import_folder.clone()).unwrap_or_else(|| dialog.base.clone());
+        let filter = FileFilter {
+            name: self.catalog.text(self.text_language, &Message::SvgFiles),
+            extension: "svg".to_owned(),
         };
-        self.waiting = Some((request, Pending::Image));
+        self.request_file_to_open(Some(filter), folder, Pending::Image);
     }
 
     /// Asks the interface for the file of the data of a view, from `folder`, else from that of
@@ -509,13 +538,50 @@ impl AppState {
         self.request_json_file(folder, Pending::ImportModel { model });
     }
 
+    /// Asks the interface for the file of `field`, whose button `opener` designates: from the
+    /// folder of the file that the field names, if it exists, else from that of its source.
+    pub(crate) fn request_field_file(&mut self, opener: Opener, field: FileField) {
+        let Some(app) = &self.app else {
+            return;
+        };
+        let chooser = app.context.app().file_chooser(field.chooser);
+        let filter = (chooser.extension.as_deref()).map(|extension| self.filter_of(extension));
+        // An empty text would name the folder itself, and start above it.
+        let named = (!field.current.is_empty()).then(|| field.folder.join(&field.current));
+        let start = (named.as_deref().and_then(Path::parent)).filter(|folder| folder.is_dir());
+        let start = start.unwrap_or(&field.folder).to_owned();
+        let pending = Pending::FieldFile {
+            opener,
+            folder: field.folder,
+        };
+        self.request_file_to_open(filter, start, pending);
+    }
+
+    /// The filter of the files of extension `extension`, named in the current language.
+    fn filter_of(&self, extension: &str) -> FileFilter {
+        let shown = extension.to_uppercase();
+        let message = Message::FilesOf { extension: &shown };
+        FileFilter {
+            name: self.catalog.text(self.text_language, &message),
+            extension: extension.to_owned(),
+        }
+    }
+
     /// Asks for a JSON file to open, from `folder`; `pending` waits for the answer.
     fn request_json_file(&mut self, folder: PathBuf, pending: Pending) {
+        self.request_file_to_open(Some(self.filter_of("json")), folder, pending);
+    }
+
+    fn request_file_to_open(
+        &mut self,
+        filter: Option<FileFilter>,
+        folder: PathBuf,
+        pending: Pending,
+    ) {
         let request = FileRequest {
             id: next_number(),
             mode: FileMode::Open,
-            filter_name: self.texts.filter_json.clone(),
-            extensions: vec!["json".to_owned()],
+            filter,
             folder,
             file_name: None,
         };
@@ -569,6 +635,9 @@ impl AppState {
         match pending {
             Pending::Image => self.import(&path),
             Pending::ViewFile { view } => self.view_file_chosen(view, path),
+            Pending::FieldFile { opener, folder } => {
+                self.answer_field(&opener, Answer::Path(written_path(&path, &folder)));
+            }
             Pending::ImportModel { model } => self.model_file_chosen(model, path),
             Pending::Open { source } => {
                 let result = app.context.load_source_from(source, &path);
@@ -821,4 +890,4 @@ impl Intent {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

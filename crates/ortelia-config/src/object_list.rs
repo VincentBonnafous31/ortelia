@@ -2,7 +2,7 @@
 //! by the creators and the image choosers, which both add an object at the end of a containment
 //! list for the field that opened them.
 
-use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
+use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use ortelia_model::validation::Feature;
 
 use crate::check::{PathError, find_class, follow};
@@ -28,6 +28,13 @@ pub(crate) fn designates(model: &Model, feature: Feature, class: ClassId) -> boo
                 && model.is_subclass_of(class, reference.target())
         }
     }
+}
+
+/// `true` if `attr` can hold the path of a file: of type text, but not an identifier, which
+/// refuses the point of a file name.
+pub(crate) fn holds_path(model: &Model, attr: AttrId) -> bool {
+    let attr = model.attribute(attr);
+    attr.attr_type() == AttrType::String && !attr.is_identifier()
 }
 
 /// A declaration that adds objects to a list, as `app.json` gives it.

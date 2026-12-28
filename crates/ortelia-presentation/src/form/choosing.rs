@@ -1,9 +1,11 @@
 //! The dialogs that a field opens: which one, from which object of the document or of the working
 //! copy it starts, and the intents of its answer.
 
+use std::path::Path;
+
 use ortelia_config::{ChooserSource, CitedChooser, ImageChooserId};
 use ortelia_model::condition::resolve_attribute;
-use ortelia_model::document::OwnedValue;
+use ortelia_model::document::{OwnedValue, Target};
 use ortelia_model::metamodel::{AttrId, ClassId, RefId};
 use ortelia_model::store::{LinkRef, ObjectId, Store};
 use ortelia_model::validation::Feature;
@@ -14,7 +16,9 @@ use super::content::{ContentId, Owner};
 use super::links::LinkTarget;
 use super::typing::TypingContext;
 use super::{FormIntent, FormRef, table, typing};
-use crate::chooser::{Answer, ChooserButton, CurrentValue, FieldChooser, OpenField, TreeField};
+use crate::chooser::{
+    Answer, ChooserButton, CurrentValue, FieldChooser, FileField, OpenField, TreeField,
+};
 use crate::creator::list_holders;
 use crate::{Intent, chooser, image_chooser};
 
@@ -39,12 +43,13 @@ impl Place {
 impl<'a> FormRef<'a> {
     /// The button of the chooser of `field`, if the description of its attribute cites one:
     /// active if an object is shown, not in a source in read-only mode, and the chooser has an
-    /// object at the top of its tree, or a folder of images. A field that cannot be typed in
-    /// (`editable: false`) keeps it: its value is then only chosen.
+    /// object at the top of its tree, or a folder of images or of files. A field that cannot be
+    /// typed in (`editable: false`) keeps it: its value is then only chosen.
     pub fn chooser(&self, field: &FieldCell) -> Option<ChooserButton> {
         let ready = match field.chooser.as_ref()? {
             FieldChooser::Tree { source, .. } => self.chooser_source(source).is_some(),
             FieldChooser::Image(id) => self.images_located(*id),
+            FieldChooser::File(_) => self.file_folder().is_some(),
         };
         Some(ChooserButton {
             enabled: self.content_editable() && ready,
@@ -59,6 +64,8 @@ impl<'a> FormRef<'a> {
         let ready = match cell.chooser.as_ref()? {
             FieldChooser::Tree { source, .. } => self.chooser_source(source).is_some(),
             FieldChooser::Image(id) => self.images_located(*id) && self.can_declare_image(*id),
+            // Refused for a reference by the check of the configuration.
+            FieldChooser::File(_) => false,
         };
         Some(ChooserButton {
             enabled: self.link_editable(cell) && ready,
@@ -72,6 +79,19 @@ impl<'a> FormRef<'a> {
             let chooser = images.context.app().image_chooser(chooser);
             image_chooser::base_folder(images.context, chooser).is_some()
         })
+    }
+
+    /// The folder from which the path of a file starts in the object of this form: that of the
+    /// file of its source, or of the source that will receive an object of the working copy.
+    fn file_folder(&self) -> Option<&'a Path> {
+        let context = self.images?.context;
+        match self.field_place()? {
+            Place::Document(obj) => context.folder_of(obj),
+            Place::Draft(reference, _) => context.folder_in(Target::Reference {
+                parent: self.object?,
+                reference,
+            }),
+        }
     }
 
     /// `true` if an object can be added to the list of `chooser`.
@@ -95,16 +115,19 @@ impl<'a> FormRef<'a> {
     /// The object at the top of the tree of a chooser of source `source`: from the object shown,
     /// even for a field of a row, but for its origins, looked for from the object of the field.
     fn chooser_source(&self, source: &ChooserSource) -> Option<ObjectId> {
-        let place = self.place().or_else(|| match self.owner {
-            // The object of a cell does not exist before its first value: from the row that
-            // would hold it.
+        self.source_from(self.field_place()?, source)
+    }
+
+    /// The place of the object of a field, or, for the object of a cell, which does not exist
+    /// before its first value, that of the row that would hold it.
+    fn field_place(&self) -> Option<Place> {
+        self.place().or_else(|| match self.owner {
             Owner::Cell { field, row, .. } => {
                 let object = row;
                 self.owned(Owner::Row { field, object }).place()
             }
             _ => None,
-        })?;
-        self.source_from(place, source)
+        })
     }
 
     /// The object of the document at the top of the tree of a chooser of source `source`, for a
@@ -262,6 +285,14 @@ impl<'a> FormRef<'a> {
                 chooser: *id,
                 current,
             },
+            FieldChooser::File(id) => OpenField::File(FileField {
+                chooser: *id,
+                folder: self.file_folder()?.to_owned(),
+                current: match current {
+                    CurrentValue::Text(text) => text,
+                    CurrentValue::Target(_) => return None,
+                },
+            }),
         })
     }
 

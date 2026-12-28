@@ -160,10 +160,10 @@ view problemes
       label Maximum
       Text("") []
   row 1 Application : Essai
-    menu ["Nouvelle source de fichier", "Nouvelle source de modèles importés", "Nouveau canal", "Nouveau jeu de présentations", "Nouveau sélecteur", "Nouveau sélecteur d'images", "Nouveau créateur"]
+    menu ["Nouvelle source de fichier", "Nouvelle source de modèles importés", "Nouveau canal", "Nouveau jeu de présentations", "Nouveau sélecteur", "Nouveau sélecteur d'images", "Nouveau sélecteur de fichier", "Nouveau créateur"]
     banner Some("Application : Essai")
       label Version du format
-      Text("0.45") []
+      Text("0.46") []
       label Identifiant
       Text("essai") []
       label Nom
@@ -431,10 +431,10 @@ view problemes
       label Maximum
       Text("") []
   row 1 Application: Essai
-    menu ["New file source", "New source of imported models", "New channel", "New presentation set", "New chooser", "New image chooser", "New creator"]
+    menu ["New file source", "New source of imported models", "New channel", "New presentation set", "New chooser", "New image chooser", "New file chooser", "New creator"]
     banner Some("Application: Essai")
       label Format version
-      Text("0.45") []
+      Text("0.46") []
       label Identifier
       Text("essai") []
       label Name

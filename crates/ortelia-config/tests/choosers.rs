@@ -4,6 +4,8 @@
 //! « Descripteurs de propriété vérifiés »): on a small model shaped like the metamodel, where a
 //! `Class` has a `superClass`, an `Attribute` a `type`, and a `Compare` a dotted `path`.
 
+mod common;
+
 use std::sync::Arc;
 
 use ortelia_config::{
@@ -46,7 +48,7 @@ fn class(model: &Model, name: &str) -> ClassId {
 /// An application of root `Package` with the choosers `choosers` and the presentations
 /// `presentations`.
 fn app(choosers: Value, presentations: Value) -> Value {
-    json!({ "formatVersion": "0.45", "id": "m", "name": "M", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
+    json!({ "formatVersion": "0.46", "id": "m", "name": "M", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Package" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json", "target": "/classes" } ],
         "presentations": { "items": presentations },
@@ -75,14 +77,7 @@ fn check(app: &Value) -> Result<CheckedApp, Vec<ConfigError>> {
 
 /// The single error of the check of `app`; its message cites each of `cited`.
 fn single_error(app: &Value, cited: &[&str]) -> ConfigError {
-    let errors = check(app).expect_err("errors");
-    assert_eq!(errors.len(), 1, "{errors:?}");
-    let error = errors.into_iter().next().expect("error");
-    let message = error.to_string();
-    for part in cited {
-        assert!(message.contains(part), "{part}: {message}");
-    }
-    error
+    common::single_error(check(app), cited)
 }
 
 /// The identifier of the tree chooser that the description `feature` cites.

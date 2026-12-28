@@ -526,9 +526,10 @@ fn image_imported() {
     act(&mut state, Act::Import);
     let asked = request(&state);
     assert_eq!((asked.mode, asked.folder), (FileMode::Open, dir.path()));
+    let filter = asked.filter.expect("a filter");
     assert_eq!(
-        (asked.filter_name.as_str(), asked.extensions),
-        ("Images SVG", vec!["svg".to_owned()])
+        (&filter.name[..], &filter.extension[..]),
+        ("Images SVG", "svg")
     );
     assert_eq!(asked.file_name, None);
     // Nothing while the file is asked.

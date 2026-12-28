@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.45",
+  "formatVersion": "0.46",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -1190,6 +1190,12 @@
       { "_type_": "ElementLabel", "element": "ImageChooser.library", "texts": [
           { "lang": "fr", "text": "Bibliothèque" },
           { "lang": "en", "text": "Library" } ] },
+      { "_type_": "ElementLabel", "element": "FileChooser", "texts": [
+          { "lang": "fr", "text": "Sélecteur de fichier" },
+          { "lang": "en", "text": "File chooser" } ] },
+      { "_type_": "ElementLabel", "element": "FileChooser.extension", "texts": [
+          { "lang": "fr", "text": "Extension" },
+          { "lang": "en", "text": "Extension" } ] },
       { "_type_": "ElementLabel", "element": "Creator", "texts": [
           { "lang": "fr", "text": "Créateur" },
           { "lang": "en", "text": "Creator" } ] },
@@ -1445,6 +1451,9 @@
       { "_type_": "TextLabel", "key": "action-nouveau-selecteur-images", "texts": [
           { "lang": "fr", "text": "Nouveau sélecteur d'images" },
           { "lang": "en", "text": "New image chooser" } ] },
+      { "_type_": "TextLabel", "key": "action-nouveau-selecteur-fichier", "texts": [
+          { "lang": "fr", "text": "Nouveau sélecteur de fichier" },
+          { "lang": "en", "text": "New file chooser" } ] },
       { "_type_": "TextLabel", "key": "action-nouveau-createur", "texts": [
           { "lang": "fr", "text": "Nouveau créateur" },
           { "lang": "en", "text": "New creator" } ] },
@@ -1684,6 +1693,8 @@
         "owner": "Application", "reference": "choosers", "class": "TreeChooser" },
       { "_type_": "Create", "id": "nouveau-selecteur-images", "label": "action-nouveau-selecteur-images",
         "owner": "Application", "reference": "choosers", "class": "ImageChooser" },
+      { "_type_": "Create", "id": "nouveau-selecteur-fichier", "label": "action-nouveau-selecteur-fichier",
+        "owner": "Application", "reference": "choosers", "class": "FileChooser" },
       { "_type_": "Create", "id": "nouveau-createur", "label": "action-nouveau-createur",
         "owner": "Application", "reference": "creators" },
       { "_type_": "Create", "id": "nouvelle-fenetre", "label": "action-nouvelle-fenetre",
@@ -2103,6 +2114,10 @@
       "icon": { "default": "source" }
     },
     {
+      "class": "File",
+      "features": [ { "path": "file", "chooser": "fichier-json" } ]
+    },
+    {
       "class": "Channel",
       "label": { "text": "libelle-config-channel" },
       "icon": { "default": "canal" }
@@ -2444,6 +2459,15 @@
           { "_type_": "Field", "path": "file" },
           { "_type_": "Field", "path": "folder" },
           { "_type_": "Field", "path": "library" }
+        ]
+      }
+    },
+    {
+      "class": "FileChooser",
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "id" },
+          { "_type_": "Field", "path": "extension" }
         ]
       }
     },
@@ -2807,7 +2831,8 @@
       ],
       "result": "DataPath" },
     { "_type_": "ImageChooser", "id": "icone", "target": "/application/icons/items", "class": "Icon",
-      "file": "file", "folder": "icons", "library": "ortelia:icons" }
+      "file": "file", "folder": "icons", "library": "ortelia:icons" },
+    { "_type_": "FileChooser", "id": "fichier-json", "extension": "json" }
   ],
 
   "creators": [
@@ -2889,6 +2914,7 @@
                   { "_type_": "Item", "action": "nouveau-jeu" },
                   { "_type_": "Item", "action": "nouveau-selecteur" },
                   { "_type_": "Item", "action": "nouveau-selecteur-images" },
+                  { "_type_": "Item", "action": "nouveau-selecteur-fichier" },
                   { "_type_": "Item", "action": "nouveau-createur" },
                   { "_type_": "Item", "action": "nouvelle-fenetre" },
                   { "_type_": "Item", "action": "nouvelle-vue" },

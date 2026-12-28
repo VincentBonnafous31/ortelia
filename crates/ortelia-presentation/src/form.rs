@@ -852,8 +852,8 @@ pub struct FormRef<'a> {
     creators: &'a [CreatorEntry],
     /// What the toolbars of its contents are made from; `None` for a form read for an intent.
     menus: Option<NodeBuilder<'a>>,
-    /// The images of the objects named, and what the buttons of the image choosers need; `None`:
-    /// only the icons declared, and no such button is active.
+    /// The images of the objects named, and what the buttons of the image and file choosers need;
+    /// `None`: only the icons declared, and no such button is active.
     images: Option<Images<'a>>,
 }
 

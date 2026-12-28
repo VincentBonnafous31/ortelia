@@ -71,6 +71,7 @@ config-feature-chooser-mismatch = présentation de `{ $class }` : la réponse du
 config-image-attribute = sélecteur `{ $chooser }` : `{ $file }` n'est pas un attribut de type texte de `{ $class }`, autre que son identifiant
 config-image-folder = sélecteur `{ $chooser }` : le dossier `{ $folder }` n'est pas un chemin relatif sans `..`, dont les parties sont séparées par `/`
 config-unknown-image-library = sélecteur `{ $chooser }` : la bibliothèque d'images `{ $library }` n'existe pas ; attendu : `{ $expected }`
+config-file-extension = sélecteur `{ $chooser }` : l'extension `{ $extension }` ne doit avoir que des lettres et des chiffres, sans point
 config-duplicate-creator = deux créateurs ont l'identifiant `{ $creator }`
 config-unknown-creator-set = créateur `{ $creator }` : `{ $set }` n'est pas un jeu de présentations déclaré
 config-list-declaration = { $kind ->

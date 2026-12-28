@@ -25,10 +25,10 @@ use ortelia_service::model_import::{
 use crate::form::next_number;
 use crate::label_sync::LabelTree;
 use crate::layout::ViewContent;
-use crate::sources::OpenFailure;
+use crate::sources::{OpenFailure, written_path};
 use crate::state::OpenedApp;
 use crate::texts::{Catalog, ImportText, Message, TextLanguage};
-use crate::view_config::{NewSource, is_cited, reference, written_path};
+use crate::view_config::{NewSource, is_cited, reference};
 use crate::{AppState, Intent, broker, configuration};
 
 /// The dialog open.

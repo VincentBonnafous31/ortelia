@@ -14,13 +14,12 @@ use std::collections::{HashMap, HashSet};
 use ortelia_model::metamodel::{ClassId, Model, RefId};
 use ortelia_model::validation::Feature;
 
-use crate::app::{
-    ActionDef, AppFile, ChooserDef, MenuEntryDef, Need, PresentationDef, SourceDef, ViewDef,
-};
+use crate::app::{ActionDef, AppFile, MenuEntryDef, Need, PresentationDef, SourceDef, ViewDef};
 use crate::chooser::{CheckedChooser, ChooserId, check_choosers};
 use crate::creator::{CheckedCreator, CreatorId, check_creators};
 use crate::error::{ConfigError, ConfigWarning, DeclarationKind};
 use crate::features::CheckedFeature;
+use crate::file_chooser::{CheckedFileChooser, FileChooserId};
 use crate::form::{CheckedGrid, form_label_keys, set_table_toolbars};
 use crate::icon::{CheckedIconSection, IconDef, IconTable};
 use crate::image_chooser::{CheckedImageChooser, ImageChooserId};
@@ -77,6 +76,8 @@ pub struct CheckedApp {
     /// The choosers that show images, in the order of `choosers`; an [`ImageChooserId`] is an
     /// index here.
     pub image_choosers: Vec<CheckedImageChooser>,
+    /// The choosers of a file, in the order of `choosers`; a [`FileChooserId`] is an index here.
+    pub file_choosers: Vec<CheckedFileChooser>,
     /// The creators, in the order of `creators`; a [`CreatorId`] is an index here.
     pub creators: Vec<CheckedCreator>,
     pub window: CheckedWindow,
@@ -131,6 +132,11 @@ impl CheckedApp {
     /// The image chooser `chooser`.
     pub fn image_chooser(&self, chooser: ImageChooserId) -> &CheckedImageChooser {
         &self.image_choosers[chooser.index()]
+    }
+
+    /// The file chooser `chooser`.
+    pub fn file_chooser(&self, chooser: FileChooserId) -> &CheckedFileChooser {
+        &self.file_choosers[chooser.index()]
     }
 
     /// The label of the objects of `class`; `None`: the label of their class.
@@ -263,15 +269,7 @@ impl AppFile {
             add(&at, Need::Root, None, DeclarationKind::Source, source.id());
         }
         for (i, chooser) in self.choosers.iter().enumerate() {
-            let from_root = match chooser {
-                // `.`, `..` and the origins start from the object of the field.
-                ChooserDef::TreeChooser(tree) => {
-                    (tree.source.as_deref()).is_some_and(|s| s.starts_with('/'))
-                }
-                ChooserDef::ImageChooser(_) => true,
-            };
-            let need = if from_root { Need::Root } else { Need::Model };
-            let at = format!("choosers[{i}]");
+            let (at, need) = (format!("choosers[{i}]"), chooser.need());
             add(&at, need, None, DeclarationKind::Chooser, chooser.id());
         }
         for (i, creator) in self.creators.iter().enumerate() {
@@ -478,6 +476,7 @@ impl AppFile {
             sets,
             choosers: choosers.trees,
             image_choosers: choosers.images,
+            file_choosers: choosers.files,
             creators: creators.checked,
             window,
             channels,
