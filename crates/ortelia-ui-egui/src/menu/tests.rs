@@ -8,7 +8,7 @@ use ortelia_presentation::{AppState, Intent};
 use super::*;
 use crate::OrteliaApp;
 use crate::tests::{
-    Recorder, directory, directory_with, example, lock_app_tests, open_failed, recorder_of,
+    Recorder, directory, directory_with, lock_app_tests, open_failed, recorder_of, test_file,
 };
 
 /// A harness of the size of the window of the annuaire that records the intents of `state`.
@@ -58,7 +58,7 @@ fn choice_of_english() {
 #[test]
 fn single_language_greyed_out() {
     let mut app: serde_json::Value =
-        serde_json::from_str(&example("annuaire/app.json")).expect("app.json");
+        serde_json::from_str(&test_file("annuaire/app.json")).expect("app.json");
     app["labels"]["languages"] = serde_json::json!([{ "code": "fr" }]);
     // The English texts go with their language.
     for label in app["labels"]["items"].as_array_mut().expect("labels") {
@@ -66,7 +66,7 @@ fn single_language_greyed_out() {
         texts.retain(|text| text["lang"] == "fr");
     }
     let app = serde_json::to_string(&app).expect("JSON");
-    let mut harness = recorder(directory_with(&app, &example("annuaire/personnes.json")));
+    let mut harness = recorder(directory_with(&app, &test_file("annuaire/personnes.json")));
     harness.run();
     harness.get_by_label("Affichage").click();
     harness.run();

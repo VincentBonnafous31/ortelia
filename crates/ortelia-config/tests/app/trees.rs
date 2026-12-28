@@ -183,7 +183,7 @@ fn presentation_with_a_tree_only() {
     assert_eq!(presentation.table, None);
     assert_eq!(presentation.form, None);
 
-    let checked = AppFile::parse(&example("annuaire/app.json"))
+    let checked = AppFile::parse(&test_file("annuaire/app.json"))
         .expect("parse")
         .check(&model)
         .expect("check");

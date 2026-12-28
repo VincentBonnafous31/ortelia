@@ -50,7 +50,7 @@ fn rename_first_station(context: &mut AppContext, name: &str) {
 #[test]
 fn state_of_the_source_of_the_directory() {
     let _lock = lock();
-    let dir = directory_app(Some(&example("annuaire/personnes.json")));
+    let dir = directory_app(Some(&test_file("annuaire/personnes.json")));
     let context = open(&dir);
     let source = &context.sources()[0];
     assert_eq!(source.location, Some(dir.path().join("personnes.json")));
@@ -65,7 +65,7 @@ fn state_of_the_source_of_the_directory() {
 fn source_without_file() {
     let _lock = lock();
     let dir = directory_app(None);
-    let app = example("annuaire/app.json").replace(r#""file": "personnes.json","#, "");
+    let app = test_file("annuaire/app.json").replace(r#""file": "personnes.json","#, "");
     fs::write(dir.path().join("app.json"), app).expect("write");
     let context = open(&dir);
     let source = &context.sources()[0];

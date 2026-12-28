@@ -10,7 +10,7 @@ use ortelia_presentation::{AppState, ContentLine, FormCell, Intent, Slot, ViewRe
 use super::{driver, editor_showing_in, editor_with, form, form_intents};
 use crate::tests::{Recorder, scroll};
 
-/// The editor on a copy of `examples` whose source `modele` reads the metamodel itself, its form
+/// The editor on a copy of `test-data` whose source `modele` reads the metamodel itself, its form
 /// showing the constraint `label` of the class `class`.
 pub(crate) fn metamodel_showing(class: &str, label: &str) -> AppState {
     let app = ortelia_service::test_apps::model_editor_app().replace(
@@ -383,7 +383,7 @@ fn persons_table_of(
     columns: &serde_json::Value,
 ) -> AppState {
     let mut app: serde_json::Value =
-        serde_json::from_str(&crate::tests::example("annuaire/app.json")).expect("JSON");
+        serde_json::from_str(&crate::tests::test_file("annuaire/app.json")).expect("JSON");
     // A form of any class: the directory is shown.
     let form_view = &mut app["window"]["content"]["children"][1]["children"][1]["widget"];
     assert_eq!(form_view["_type_"], "Form");

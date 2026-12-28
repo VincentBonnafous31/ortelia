@@ -1,4 +1,4 @@
-//! Helpers of the tests of the presentation: the applications of `examples/`, applications
+//! Helpers of the tests of the presentation: the applications of `test-data/`, applications
 //! written in temporary folders, and the lock of the tests that reach a log call site.
 
 use std::path::{Path, PathBuf};
@@ -78,18 +78,18 @@ fn install_global_subscriber() {
     });
 }
 
-pub fn examples() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
+pub fn test_data() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-data")
 }
 
-pub fn example(path: &str) -> String {
-    let path = examples().join(path);
+pub fn test_file(path: &str) -> String {
+    let path = test_data().join(path);
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
-/// The state of the application of `examples/annuaire`, without session state, prepared.
-pub fn open_example() -> AppState {
-    let mut state = AppState::open(&examples().join("annuaire/app.json"));
+/// The state of the application of `test-data/annuaire`, without session state, prepared.
+pub fn open_directory() -> AppState {
+    let mut state = AppState::open(&test_data().join("annuaire/app.json"));
     state.prepare();
     state
 }
@@ -121,9 +121,9 @@ pub fn split<'a>(state: &'a AppState, id: &str) -> &'a SplitNode {
         .unwrap_or_else(|| panic!("no split {id}"))
 }
 
-/// The application of `examples/annuaire`.
+/// The application of `test-data/annuaire`.
 pub fn directory() -> AppContext {
-    AppContext::open(&examples().join("annuaire/app.json")).expect("open the directory")
+    AppContext::open(&test_data().join("annuaire/app.json")).expect("open the directory")
 }
 
 /// An error of `app.json` with `count` errors, two sources of the identifier `s1`, `s2`…: in
@@ -188,7 +188,7 @@ pub fn directory_with(app: &str, persons: &str) -> TempDir {
         ("app.json", app),
         (
             "annuaire.model.json",
-            &example("annuaire/annuaire.model.json"),
+            &test_file("annuaire/annuaire.model.json"),
         ),
         ("personnes.json", persons),
     ]);
@@ -205,14 +205,14 @@ pub fn directory_with_content(content: &str) -> TempDir {
 
 /// The directory application in a temporary folder, with its `app.json` changed by `edit`.
 pub fn directory_edited(edit: impl FnOnce(&mut serde_json::Value)) -> TempDir {
-    directory_edited_with(edit, &example("annuaire/personnes.json"))
+    directory_edited_with(edit, &test_file("annuaire/personnes.json"))
 }
 
 /// The directory application in a temporary folder, with its `app.json` changed by `edit`, and
 /// the persons `persons`.
 pub fn directory_edited_with(edit: impl FnOnce(&mut serde_json::Value), persons: &str) -> TempDir {
     let mut app: serde_json::Value =
-        serde_json::from_str(&example("annuaire/app.json")).expect("app.json");
+        serde_json::from_str(&test_file("annuaire/app.json")).expect("app.json");
     edit(&mut app);
     directory_with(&serde_json::to_string_pretty(&app).expect("JSON"), persons)
 }
@@ -695,19 +695,19 @@ pub fn capture_log<R>(f: impl FnOnce() -> R) -> (R, String) {
     (result, buffer.text())
 }
 
-/// A copy of the application of `examples/annuaire` in a temporary folder: the tests that
-/// write a session state file never write in `examples/`.
+/// A copy of the application of `test-data/annuaire` in a temporary folder: the tests that
+/// write a session state file never write in `test-data/`.
 pub fn directory_copy() -> TempDir {
     directory_with(
-        &example("annuaire/app.json"),
-        &example("annuaire/personnes.json"),
+        &test_file("annuaire/app.json"),
+        &test_file("annuaire/personnes.json"),
     )
 }
 
-/// Copies the icons of the directory (`examples/annuaire/icons/`) into `dir/icons`, beside an
+/// Copies the icons of the directory (`test-data/annuaire/icons/`) into `dir/icons`, beside an
 /// `app.json` of the directory written there: an icon missing prevents the opening.
 pub fn copy_icons(dir: &Path) {
-    ortelia_service::copy_files(&examples().join("annuaire/icons"), &dir.join("icons"));
+    ortelia_service::copy_files(&test_data().join("annuaire/icons"), &dir.join("icons"));
 }
 
 /// The entries of a menu, as lines: a menu by its label, then its entries indented by two

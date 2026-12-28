@@ -10,7 +10,7 @@ use ortelia_service::app::{AppContext, DesignFile, SourceLocation};
 use ortelia_service::test_apps::{copy_design, copy_directory};
 
 use crate::form::{FormGrid, FormLayout, FormRef};
-use crate::test_support::{examples, folder, layout, outline};
+use crate::test_support::{folder, layout, outline, test_data};
 use crate::*;
 
 /// A model whose constraints and conditions show the labels of the conditions, with the mistakes
@@ -210,7 +210,7 @@ fn check(name: &str, open: impl Fn() -> AppState) {
 #[test]
 fn texts_of_the_directory() {
     check("annuaire", || {
-        AppState::open(&examples().join("annuaire/app.json"))
+        AppState::open(&test_data().join("annuaire/app.json"))
     });
 }
 

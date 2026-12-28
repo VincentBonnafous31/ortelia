@@ -152,7 +152,7 @@ fn run_all(file: &str, only: Option<Vec<&str>>) -> Result<(), String> {
 fn network_model() -> Result<Arc<Model>, String> {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../examples/reseau-meteo/reseau.model.json"
+        "/../../test-data/reseau-meteo/reseau.model.json"
     );
     let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
     let file = ModelFile::parse(&text).map_err(|e| format!("{path}: {e}"))?;
@@ -368,12 +368,12 @@ fn stats(path: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    fn example() -> std::path::PathBuf {
+    fn data_file() -> std::path::PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../examples/reseau-meteo/reseau-exemple.json")
+            .join("../../test-data/reseau-meteo/reseau-exemple.json")
     }
 
-    /// Settings small enough for a debug build, large enough to cover the example file.
+    /// Settings small enough for a debug build, large enough to cover the data file.
     fn small() -> Settings {
         Settings {
             passes: 3,
@@ -407,10 +407,10 @@ mod tests {
         }
     }
 
-    /// Every loading case gives its measures on the example file (task 5.2).
+    /// Every loading case gives its measures on the data file (task 5.2).
     #[test]
     fn loading_cases() {
-        let path = example();
+        let path = data_file();
         for implementation in ["floor", "v0"] {
             let stream = run_case(implementation, "stream", &path, &small()).expect(implementation);
             assert_eq!(codes(&stream), ["C1", "M1", "M2", "M2r"]);
@@ -439,7 +439,7 @@ mod tests {
     /// The stream case of the store gives every measure (tasks 5.4 and 5.5).
     #[test]
     fn stream_case_gives_every_measure() {
-        let measures = run_case("store", "stream", &example(), &small()).expect("store");
+        let measures = run_case("store", "stream", &data_file(), &small()).expect("store");
         assert_eq!(
             codes(&measures),
             [
@@ -453,7 +453,7 @@ mod tests {
     fn loaded() -> (Document, Network, Inventory) {
         let model = network_model().expect("model");
         let root = model.class_id("Reseau").expect("Reseau");
-        let file = File::open(example()).expect("example");
+        let file = File::open(data_file()).expect("data file");
         let fragment = read_json(file, model.clone(), Shape::root(root), DataPath::default())
             .unwrap_or_else(|e| panic!("{e}"))
             .fragment;
@@ -463,7 +463,7 @@ mod tests {
         (document, net, inventory)
     }
 
-    /// A1 to A7 cover the example file (task 5.4).
+    /// A1 to A7 cover the data file (task 5.4).
     #[test]
     fn access_measures() {
         let (mut document, net, inventory) = loaded();
@@ -484,7 +484,7 @@ mod tests {
         );
     }
 
-    /// E1 to E4 cover the example file, and leave the document consistent (task 5.5), with one
+    /// E1 to E4 cover the data file, and leave the document consistent (task 5.5), with one
     /// transaction per pass of each measure.
     #[test]
     fn edit_measures() {

@@ -41,7 +41,7 @@ mod without_display {
     /// The directory application, which opens: a failure of the tests below is the one of the
     /// window.
     fn annuaire() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/annuaire")
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-data/annuaire")
     }
 
     /// Content of all the files of a log directory.
@@ -191,7 +191,7 @@ mod without_display {
     }
 
     /// Scenario "Langues journalisées" (`ui-language`): on a copy of the directory, so that a
-    /// session state left in `examples/` by a manual test chooses nothing.
+    /// session state left in `test-data/` by a manual test chooses nothing.
     #[test]
     fn languages_are_logged() {
         let temp = tempfile::tempdir().unwrap();

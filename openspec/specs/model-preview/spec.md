@@ -188,5 +188,5 @@ Tant que l'aperçu suit un modèle non enregistré, les actions de source de l'a
 Pour un annuaire généré de 100 000 personnes, la reconstruction de l'aperçu, conversion, validation et préparation des vues comprises, SHALL durer moins de 500 ms en compilation release. L'application d'un changement de la seule configuration SHALL durer moins de 200 ms. `table-bench` SHALL mesurer les deux, sans écrire dans les fichiers de l'application.
 
 #### Scenario: Mesure
-- **WHEN** `table-bench` est lancé sur `examples/annuaire`
+- **WHEN** `table-bench` est lancé sur `test-data/annuaire`
 - **THEN** son tableau a une ligne pour la reconstruction de l'aperçu et une pour un changement de la configuration, et les fichiers de l'application sont inchangés

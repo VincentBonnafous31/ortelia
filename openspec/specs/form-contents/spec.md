@@ -10,7 +10,7 @@ Montrer et éditer dans le formulaire le contenu d'une référence de contenance
 Un champ dont le chemin désigne une référence de contenance SHALL montrer le contenu de cette référence pour l'objet montré : une ligne par objet contenu, dans l'ordre du document, et sous chaque ligne, en retrait d'un niveau, les lignes de ses propres contenus. Comme un autre champ, il occupe la cellule de son libellé et celle de son widget, qui reçoit les lignes. Sans objet montré, le champ n'a ni ligne ni bouton.
 
 #### Scenario: Condition de `bornes`
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `metamodel.model.json`, et que l'on sélectionne la contrainte `bornes` de `Feature`
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` dont la source `modele` lit `metamodel.model.json`, et que l'on sélectionne la contrainte `bornes` de `Feature`
 - **THEN** le champ `Condition` a, dans l'ordre, les lignes `Ou` (profondeur 0), `Non` (1), `Valeur renseignée` (2), `Comparaison` (1), `Comparaison d'attributs` (1), `Et` (1), `Non` (2), `Valeur renseignée` (3) et `Comparaison` (2), chacune nommée par la classe de son objet
 
 #### Scenario: Formulaire sans objet

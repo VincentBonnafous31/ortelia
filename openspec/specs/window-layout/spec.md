@@ -10,7 +10,7 @@ Disposer le contenu de la fenêtre principale en conteneurs et en vues : des spl
 La couche de présentation SHALL fournir l'arbre de disposition de la fenêtre principale, calculé depuis `window.content` : pour chaque split, son identifiant, sa direction, ses enfants dans l'ordre de `app.json` et la part de chaque enfant ; pour chaque pile d'onglets, son identifiant, ses enfants dans l'ordre, le titre de chacun et l'onglet courant ; pour chaque vue, son identifiant et son widget. L'interface ne calcule pas cet arbre. Sans `window.content`, la présentation SHALL NOT fournir d'arbre.
 
 #### Scenario: Disposition de l'annuaire
-- **WHEN** la présentation est créée, sans interface et sans état de session, pour `examples/annuaire`
+- **WHEN** la présentation est créée, sans interface et sans état de session, pour `test-data/annuaire`
 - **THEN** l'arbre de disposition est le split horizontal `general`, dont les enfants sont la vue arbre `arbre`, de part 0,2, puis le split horizontal `principal`, de part 0,8, dont les enfants sont la vue table `personnes`, de part 0,65, puis la vue formulaire `proprietes`, de part 0,35
 
 #### Scenario: Splits imbriqués
@@ -40,7 +40,7 @@ La part de chaque enfant d'un split SHALL être son poids divisé par la somme d
 L'interface SHALL dessiner chaque split en partageant son espace entre ses enfants selon leurs parts : côte à côte pour un split `horizontal`, l'un au-dessus de l'autre pour un split `vertical`, à l'épaisseur des séparations près. Quand la fenêtre change de taille, les parts SHALL être gardées.
 
 #### Scenario: Table de l'annuaire à gauche
-- **WHEN** dans un test sans écran, l'application de `examples/annuaire` dessine une image dans une fenêtre de 1000 points de large
+- **WHEN** dans un test sans écran, l'application de `test-data/annuaire` dessine une image dans une fenêtre de 1000 points de large
 - **THEN** la table des personnes est à gauche du formulaire et occupe environ 520 points de large, et l'arbre, à gauche de la table, environ 200 points, aux épaisseurs des séparations près
 
 #### Scenario: Split vertical imbriqué
@@ -55,7 +55,7 @@ L'interface SHALL dessiner chaque split en partageant son espace entre ses enfan
 La structure de la disposition SHALL être celle de `app.json` : l'interface SHALL NOT afficher d'autres onglets que ceux des piles déclarées (voir `tab-stacks`), ni de barre de titre de vue hors du mode design ; hors de ce mode, une vue SHALL NOT pouvoir être déplacée par glisser-déposer. Seules les séparations des splits bougent, et seul l'onglet courant d'une pile change. En mode design, le menu de la disposition et les vues déposées ailleurs changent `app.json` (voir `layout-editor`), et la structure suit.
 
 #### Scenario: Pas d'onglets
-- **WHEN** dans un test sans écran, l'application de `examples/annuaire` dessine une image
+- **WHEN** dans un test sans écran, l'application de `test-data/annuaire` dessine une image
 - **THEN** aucun onglet ni aucun bouton portant le nom d'une vue n'est présent
 
 #### Scenario: Vue glissée
@@ -89,7 +89,7 @@ Quand l'utilisateur déplace une séparation, l'interface SHALL émettre une int
 - **THEN** l'interface émet une intention de déplacement du split `principal` aux parts 0,5 et 0,5
 
 #### Scenario: Aucune séparation déplacée
-- **WHEN** dans un test sans écran, l'application de `examples/annuaire` dessine dix images sans interaction
+- **WHEN** dans un test sans écran, l'application de `test-data/annuaire` dessine dix images sans interaction
 - **THEN** l'interface n'émet aucune intention de déplacement de séparation
 
 #### Scenario: Fin du geste

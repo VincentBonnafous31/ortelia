@@ -16,8 +16,8 @@ use ortelia_presentation::{
 use crate::form::tests::content::metamodel_showing;
 use crate::form::tests::{editor_showing, form};
 use crate::tests::{
-    Recorder, WINDOW, directory_with, dispatcher_of, example, field_intent, recorder_of, show,
-    take_intents,
+    Recorder, WINDOW, directory_with, dispatcher_of, field_intent, recorder_of, show, take_intents,
+    test_file,
 };
 
 /// The name of the button of a chooser, for the accessibility.
@@ -182,7 +182,7 @@ fn click_on_the_button_of_the_super_class() {
 /// The directory whose field `Nom` of a person cites a chooser of the persons of its directory.
 fn directory_with_chooser() -> AppState {
     let mut app: serde_json::Value =
-        serde_json::from_str(&example("annuaire/app.json")).expect("JSON");
+        serde_json::from_str(&test_file("annuaire/app.json")).expect("JSON");
     app["choosers"] = serde_json::json!([ { "_type_": "TreeChooser", "id": "essai", "source": "..",
         "selectable": [ { "class": "Personne" } ], "result": "Path" } ]);
     let personne = app["presentations"]["items"]
@@ -192,7 +192,7 @@ fn directory_with_chooser() -> AppState {
         .find(|p| p["class"] == "Personne")
         .expect("Personne");
     personne["features"] = serde_json::json!([ { "path": "nom", "chooser": "essai" } ]);
-    directory_with(&app.to_string(), &example("annuaire/personnes.json"))
+    directory_with(&app.to_string(), &test_file("annuaire/personnes.json"))
 }
 
 /// Scenario "Formulaire sans objet": the button is drawn after the field, disabled, and active

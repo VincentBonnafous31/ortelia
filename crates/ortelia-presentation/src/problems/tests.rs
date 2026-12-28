@@ -11,9 +11,9 @@ use tempfile::TempDir;
 use super::*;
 use crate::format::Cell;
 use crate::table::TableIntent;
-use crate::test_support::{directory_with, example, form, open_dir};
+use crate::test_support::{directory_with, form, open_dir, test_file};
 use crate::tests::model_editor::{
-    FORM, attr, examples_copy, open_editor, open_editor_at, rename, select, unfold,
+    FORM, attr, open_editor, open_editor_at, rename, select, test_data_copy, unfold,
 };
 use crate::tree::TreeIntent;
 use crate::tree::tests::{labels, row, toggle, tree, tree_intent, tree_view};
@@ -179,7 +179,10 @@ fn invalid_name_in_the_editor() {
 #[test]
 fn order_of_the_problems() {
     let persons = r#"[ { "prenom": "A" }, { "nom": "B" }, { "prenom": "C" } ]"#;
-    let dir = directory_with(&with_problems_table(&example("annuaire/app.json")), persons);
+    let dir = directory_with(
+        &with_problems_table(&test_file("annuaire/app.json")),
+        persons,
+    );
     let state = open_dir(&dir);
     let document = built(&state);
     let objects = document.objects.clone();
@@ -282,7 +285,7 @@ fn change_of_language() {
 /// Scenario "Application sans vue des problèmes".
 #[test]
 fn application_without_a_view_of_the_problems() {
-    let state = crate::test_support::open_example();
+    let state = crate::test_support::open_directory();
     assert!(state.app.as_ref().expect("app").problems.is_none());
 }
 
@@ -290,14 +293,14 @@ fn application_without_a_view_of_the_problems() {
 /// is not that of the document of the problems.
 #[test]
 fn class_of_the_same_name_in_the_application() {
-    let app = with_problems_table(&example("annuaire/app.json"));
-    let model = example("annuaire/annuaire.model.json").replacen(
+    let app = with_problems_table(&test_file("annuaire/app.json"));
+    let model = test_file("annuaire/annuaire.model.json").replacen(
         "        }\n      ],\n      \"enums\": [\n        {\n          \"name\": \"SituationFamiliale\",",
         "        },\n        { \"name\": \"Problem\", \"attributes\": [ { \"name\": \"texte\", \"type\": \"String\" } ] }\n      ],\n      \"enums\": [\n        {\n          \"name\": \"SituationFamiliale\",",
         1,
     );
     assert!(model.contains(r#""name": "Problem""#), "{model}");
-    let dir = directory_with(&app, &example("annuaire/personnes.json"));
+    let dir = directory_with(&app, &test_file("annuaire/personnes.json"));
     std::fs::write(dir.path().join("annuaire.model.json"), model).expect("write");
     let state = open_dir(&dir);
     assert_eq!(state.dialog(), None);
@@ -331,7 +334,7 @@ fn with_problems_table(app: &str) -> String {
 /// Scenario "Problèmes sans modification".
 #[test]
 fn problems_without_modification() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let file = dir.path().join("annuaire/annuaire.model.json");
     let text = std::fs::read_to_string(&file).expect("read");
     std::fs::write(
@@ -529,11 +532,11 @@ fn follow_inactive() {
     assert_eq!(highlighted(&state), Vec::<String>::new());
 }
 
-/// The editor on a copy of `examples` whose source `modele` reads `metamodel.model.json`, and
+/// The editor on a copy of `test-data` whose source `modele` reads `metamodel.model.json`, and
 /// the conditions of the constraint `bornes`: the constraint, its condition `Or`, and the
 /// conditions of the `Or`.
 fn metamodel_editor() -> (TempDir, AppState, ObjectId, Vec<ObjectId>) {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let app = dir.path().join("model-editor/app.json");
     let text = std::fs::read_to_string(&app).expect("read");
     std::fs::write(
@@ -600,7 +603,7 @@ fn object_not_shown_in_line() {
 /// Scenario "Suivi désactivé puis rouvert" (`session-state`).
 #[test]
 fn follow_inactive_then_reopened() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let app = dir.path().join("model-editor/app.json");
     let mut state = AppState::open_with_session(&app, &[]);
     state.prepare();
@@ -622,7 +625,7 @@ fn follow_inactive_then_reopened() {
 /// Scenario "Clé retirée de app.json" (`session-state`).
 #[test]
 fn key_removed_from_the_application() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let app = dir.path().join("model-editor/app.json");
     let session = dir.path().join("model-editor/app.session.json");
     std::fs::write(
@@ -649,7 +652,7 @@ fn key_removed_from_the_application() {
 /// Scenario "Annuaire sans suivi" (`session-state`).
 #[test]
 fn directory_without_follow() {
-    let state = crate::test_support::open_example();
+    let state = crate::test_support::open_directory();
     assert_eq!(state.session().expect("session").trees, []);
 }
 

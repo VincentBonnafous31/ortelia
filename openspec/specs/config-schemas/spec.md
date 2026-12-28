@@ -96,7 +96,7 @@ La commande `cargo xtask gen-schemas --check` SHALL comparer les schémas géné
 Les fichiers `app.json` et `*.model.json` SHALL ne pas désigner leur schéma. Dans le dépôt, le réglage de l'éditeur de texte (`.vscode/settings.json`) MUST associer tout fichier nommé `app.json` à `schemas/app.schema.json`, et tout fichier `*.model.json` à `schemas/model.schema.json`.
 
 #### Scenario: Exemples sans `$schema`
-- **WHEN** on lit les fichiers `app.json` et `*.model.json` de `examples/`
+- **WHEN** on lit les fichiers `app.json` et `*.model.json` de `examples/` et de `test-data/`
 - **THEN** aucun ne contient la clé `$schema`
 
 #### Scenario: Association dans le réglage de l'éditeur

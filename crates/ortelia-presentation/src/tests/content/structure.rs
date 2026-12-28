@@ -5,7 +5,7 @@ use super::*;
 /// Scenario "Condition d'une contrainte neuve".
 #[test]
 fn condition_of_a_new_constraint() {
-    let dir = crate::tests::model_editor::examples_copy();
+    let dir = crate::tests::model_editor::test_data_copy();
     let app = dir.path().join("model-editor/app.json");
     let mut state = crate::tests::model_editor::open_editor_at(&app);
     create_in(&mut state, "Classe : Personne", "nouvelle-contrainte");

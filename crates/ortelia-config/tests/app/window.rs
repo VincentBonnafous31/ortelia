@@ -48,7 +48,7 @@ fn languages_and_window_are_required() {
 /// Scenario "Fenêtre de l'annuaire".
 #[test]
 fn window_of_the_directory() {
-    let checked = AppFile::parse(&example("annuaire/app.json"))
+    let checked = AppFile::parse(&test_file("annuaire/app.json"))
         .expect("parse")
         .check(&directory_model())
         .expect("check");

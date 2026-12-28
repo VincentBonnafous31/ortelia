@@ -1,7 +1,7 @@
 //! Tests of the preview (specification `model-preview`, deltas of `design-mode`,
 //! `unsaved-changes` and `ui-texts`), on copies of the directory.
 //!
-//! Two applications: the directory of `examples/`, whose `app.json` cites the attributes, and
+//! Two applications: the directory of `test-data/`, whose `app.json` cites the attributes, and
 //! one whose `app.json` cites only the list of the persons, so that a renaming is followed.
 
 use std::fs;
@@ -13,8 +13,8 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::test_support::{
-    click, directory_copy, example, folder, form, name_of, open_dir, person, selected_names,
-    shown_labels, table,
+    click, directory_copy, folder, form, name_of, open_dir, person, selected_names, shown_labels,
+    table, test_file,
 };
 use crate::{FormIntent, Intent, TableIntent, TreeIntent, ViewRef};
 
@@ -55,14 +55,14 @@ fn plain() -> (TempDir, AppState) {
     );
     let dir = folder(&[
         ("app.json", &app),
-        (MODEL, &example("annuaire/annuaire.model.json")),
-        (PERSONS, &example("annuaire/personnes.json")),
+        (MODEL, &test_file("annuaire/annuaire.model.json")),
+        (PERSONS, &test_file("annuaire/personnes.json")),
     ]);
     let state = enter(&dir);
     (dir, state)
 }
 
-/// The directory of `examples/`, in design mode.
+/// The directory of `test-data/`, in design mode.
 fn directory() -> (TempDir, AppState) {
     let dir = directory_copy();
     let state = enter(&dir);

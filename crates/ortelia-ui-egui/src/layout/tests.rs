@@ -16,7 +16,7 @@ use super::VIEW_MARGIN;
 use crate::OrteliaApp;
 use crate::tests::{
     Recorder, WINDOW, assert_near, cell, directory, directory_copy, directory_with, dispatcher_of,
-    drag, edited, example, filter_field, hold, lock_app_tests, recorder_of, show, take_intents,
+    drag, edited, filter_field, hold, lock_app_tests, recorder_of, show, take_intents, test_file,
 };
 
 /// A harness with the window of the annuaire that draws `state` and records its intents. A
@@ -133,14 +133,14 @@ fn table(id: &str) -> String {
 /// The annuaire whose window has the content `content`, given as JSON.
 fn directory_with_content(content: &str) -> AppState {
     let mut app: serde_json::Value =
-        serde_json::from_str(&example("annuaire/app.json")).expect("app.json");
+        serde_json::from_str(&test_file("annuaire/app.json")).expect("app.json");
     app["window"]["content"] = serde_json::from_str(content).expect("content");
     // Without the views of the annuaire, its channel would be unused: a warning, and a status
     // bar that takes some height.
     app.as_object_mut().expect("object").remove("channels");
     directory_with(
         &serde_json::to_string(&app).expect("JSON"),
-        &example("annuaire/personnes.json"),
+        &test_file("annuaire/personnes.json"),
     )
 }
 
@@ -290,11 +290,11 @@ fn view_dragged() {
 
 /// The annuaire whose view `proprietes`, on the right, is an empty view instead of a form.
 fn directory_with_empty_view() -> AppState {
-    let app = example("annuaire/app.json").replace(
+    let app = test_file("annuaire/app.json").replace(
         r#""widget": { "_type_": "Form", "class": "Personne", "receive": ["personne"] }"#,
         r#""widget": { "_type_": "Empty" }"#,
     );
-    directory_with(&app, &example("annuaire/personnes.json"))
+    directory_with(&app, &test_file("annuaire/personnes.json"))
 }
 
 /// Scenario "Vue de droite de l'annuaire", on a copy of the annuaire whose view `proprietes` is

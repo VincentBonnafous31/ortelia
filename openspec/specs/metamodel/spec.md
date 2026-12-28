@@ -10,7 +10,7 @@ Décrire les données d'une application par un modèle lu à l'exécution (packa
 Le système SHALL lire un modèle depuis un fichier `*.model.json` racine au format 0.9 et les fichiers qu'il importe (voir `model-imports`) : packages, éventuellement imbriqués, contenant des classes, des énumérés et des types de données. Une classe déclare ses attributs (`attributes`), ses références (`references`), de contenance ou non (voir « Références non contenantes »), et ses contraintes (`constraints`, voir `model-constraints`). Un fichier mal formé, ou qui contient une clé inconnue, MUST être refusé avec une erreur qui le dit.
 
 #### Scenario: Modèle de l'annuaire
-- **WHEN** le système lit `examples/annuaire/annuaire.model.json`
+- **WHEN** le système lit `test-data/annuaire/annuaire.model.json`
 - **THEN** le modèle compilé contient les classes `Racine`, `Annuaire` et `Personne` ; `Racine` a la référence de contenance simple `annuaire` vers `Annuaire`, `Annuaire` a la référence de contenance multiple `personnes` vers `Personne`, et `Personne` a les attributs `nom`, `prenom`, `date_naissance`, `nombre_enfants`, `taille`, `contact_autorise`, `situation`, `inscription` et `notes`, de types respectifs `String`, `String`, `Date`, `Int`, `Float`, `Boolean`, l'énuméré `SituationFamiliale`, `DateTime`, et le type dérivé `TexteLong`
 
 #### Scenario: Modèle réparti sur deux fichiers
@@ -213,7 +213,7 @@ Le fichier `crates/ortelia-model/builtin/metamodel.model.json` SHALL décrire le
 Un fichier de modèle valide SHALL pouvoir être lu comme les données d'une application dont le modèle est le métamodèle avec les classes de l'éditeur, de racine `Workspace`, avec une source de cible `/model` pour le fichier et la source des types de base, `ortelia:design/base-types.json`, de cible `/baseTypes/types`. Il MUST s'ouvrir sans problème de validation : chaque nom de classe, de type de base, de type de donnée ou d'énuméré qu'il cite est résolu, et chaque nom respecte le motif `Identifier`. Enregistré, puis relu, il MUST donner les mêmes objets, des mêmes classes, avec les mêmes valeurs et les mêmes cibles de références, dans le même ordre ; le modèle compilé depuis le fichier réécrit MUST être le même que depuis l'original. Une seconde écriture MUST donner exactement les mêmes octets que la première.
 
 #### Scenario: Modèle de l'annuaire en données
-- **WHEN** une copie de `examples/annuaire/annuaire.model.json` est ouverte comme source de cible `/model` d'une telle application
+- **WHEN** une copie de `test-data/annuaire/annuaire.model.json` est ouverte comme source de cible `/model` d'une telle application
 - **THEN** l'ouverture réussit sans erreur ni problème de validation, et l'objet `Model` contient un package dont les classes `Racine`, `Annuaire` et `Personne` sont des objets `Class`, dont l'énuméré `SituationFamiliale` contient ses littéraux comme des objets `EnumLiteral`, et dont la référence `personnes` d'`Annuaire` désigne l'objet `Class` nommé `Personne`
 
 #### Scenario: Aller-retour des trois exemples
@@ -232,7 +232,7 @@ Une référence SHALL déclarer si elle contient ses objets (`containment`, `tru
 - **THEN** le modèle compilé indique que `type` n'est pas une référence de contenance, et que sa classe cible est `Type`
 
 #### Scenario: Contenance par défaut
-- **WHEN** le système lit `examples/annuaire/annuaire.model.json`, dont aucune référence ne déclare `containment`
+- **WHEN** le système lit `test-data/annuaire/annuaire.model.json`, dont aucune référence ne déclare `containment`
 - **THEN** les références `annuaire` et `personnes` sont des références de contenance
 
 #### Scenario: Cible sans identifiant
@@ -347,7 +347,7 @@ Les contraintes `facetteMotif` (`pattern`), `facetteLongueurMin` (`minLength`) e
 Une référence SHALL déclarer si l'ordre de ses objets compte (`ordered`, `true` par défaut, comme dans Ecore). L'ordre ne change ni la lecture, ni l'écriture, ni la validation : les objets d'une référence gardent toujours leur ordre, et une référence non ordonnée est écrite dans l'ordre du document. Il dit seulement si un formulaire propose de déplacer ses objets (voir `form-contents`). Le métamodèle SHALL décrire cette clé par l'attribut booléen `ordered` de `Reference`.
 
 #### Scenario: Ordre par défaut
-- **WHEN** le système lit `examples/annuaire/annuaire.model.json`, dont aucune référence ne déclare `ordered`
+- **WHEN** le système lit `test-data/annuaire/annuaire.model.json`, dont aucune référence ne déclare `ordered`
 - **THEN** la référence `personnes` d'`Annuaire` est ordonnée
 
 #### Scenario: Liste non ordonnée
@@ -427,14 +427,14 @@ Un fichier de modèle d'une application, autre que le métamodèle intégré, MU
 - **THEN** le chargement échoue avec une erreur qui cite cette copie et le package `ortelia`
 
 #### Scenario: Métamodèle édité comme des données
-- **WHEN** l'éditeur de modèles est ouvert sur une copie de `examples` dont la source `modele` lit `metamodel.model.json`
+- **WHEN** l'éditeur de modèles est ouvert sur une copie de `test-data` dont la source `modele` lit `metamodel.model.json`
 - **THEN** l'éditeur s'ouvre sans erreur, et l'analyse du modèle édité ne rend aucune erreur de compilation
 
 ### Requirement: Classe aux noms qualifiés
 Une classe SHALL pouvoir déclarer `qualified`, un booléen, `false` par défaut, qui vaut aussi pour ses sous-classes : le nom écrit de ses objets garde au moins l'identifiant de leur contenant (voir `qualified-names`). Une sous-classe d'une classe `qualified` MUST NOT pouvoir y revenir : sa propre clé, absente ou à `false`, est sans effet.
 
 #### Scenario: Valeur par défaut
-- **WHEN** le système lit `examples/annuaire/annuaire.model.json`, dont aucune classe ne déclare `qualified`
+- **WHEN** le système lit `test-data/annuaire/annuaire.model.json`, dont aucune classe ne déclare `qualified`
 - **THEN** aucune classe du modèle compilé n'a des noms qualifiés
 
 #### Scenario: Valeur héritée

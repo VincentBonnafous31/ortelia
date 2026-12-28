@@ -1,5 +1,5 @@
 //! Tests of the model files read as data of the metamodel (specification `metamodel`,
-//! requirement "Fichiers de modèle lus comme des données", and `object-references`): each example
+//! requirement "Fichiers de modèle lus comme des données", and `object-references`): each
 //! model file is opened as the source of target `/model` of an application whose model is the
 //! metamodel with the classes of the editor, beside the base types in read-only mode, written as
 //! the saving writes a source, and read back.
@@ -40,9 +40,9 @@ fn model_app_with(data: &str) -> TempDir {
     ])
 }
 
-/// [`model_app_with`] a copy of the model file `model` of `examples/`.
+/// [`model_app_with`] a copy of the model file `model` of `test-data/`.
 fn model_app(model: &str) -> TempDir {
-    model_app_with(&example(model))
+    model_app_with(&test_file(model))
 }
 
 /// Opens the application of `dir`, and checks that its source was read, that the configuration
@@ -98,51 +98,46 @@ fn directory_model_as_data() {
     );
 }
 
-/// The conversion of the analysis keeps to the format: each of the three examples, read as
+/// The conversion of the analysis keeps to the format: each of the three models, read as
 /// data then converted, gives the model file read directly; and none has an error of
 /// compilation (scenarios "Modèles des exemples sans erreur de compilation" and "Métamodèle
 /// édité comme des données"). The model of the editor is the only model recognised.
 #[test]
 fn examples_converted_back_to_model_files() {
     let _lock = lock();
-    for example_file in [
+    for file in [
         "annuaire/annuaire.model.json",
         "reseau-meteo/reseau.model.json",
         "../crates/ortelia-model/builtin/metamodel.model.json",
     ] {
-        let dir = model_app(example_file);
+        let dir = model_app(file);
         let context = open_cleanly(&dir);
         let store = context.document().store();
         let model = child(store, context.document().root(), "model");
-        assert_eq!(analysis::models_of(store), [model], "{example_file}");
+        assert_eq!(analysis::models_of(store), [model], "{file}");
         assert_eq!(
             analysis::to_model_file(store, model),
-            model_file(&example(example_file)),
-            "{example_file}"
+            model_file(&test_file(file)),
+            "{file}"
         );
         let found = analysis::analyze(store);
-        assert!(found.model.is_some(), "{example_file}");
-        assert_eq!(
-            found.problem_count(),
-            0,
-            "{example_file}: {:?}",
-            found.problems
-        );
+        assert!(found.model.is_some(), "{file}");
+        assert_eq!(found.problem_count(), 0, "{file}: {:?}", found.problems);
     }
 }
 
-/// The two implementations of the rule of names agree: on the three examples read as data, the
+/// The two implementations of the rule of names agree: on the three models read as data, the
 /// full name of each object `Class` in the store is the one the compiled model gives to its
 /// class.
 #[test]
 fn full_names_of_the_store_and_of_the_compilation_agree() {
     let _lock = lock();
-    for example_file in [
+    for file in [
         "annuaire/annuaire.model.json",
         "reseau-meteo/reseau.model.json",
         "../crates/ortelia-model/builtin/metamodel.model.json",
     ] {
-        let dir = model_app(example_file);
+        let dir = model_app(file);
         let context = open_cleanly(&dir);
         let store = context.document().store();
         let found = analysis::analyze(store);
@@ -157,11 +152,11 @@ fn full_names_of_the_store_and_of_the_compilation_agree() {
             assert_eq!(
                 store.full_name(obj),
                 Some(compiled.full_name(class)),
-                "{example_file}"
+                "{file}"
             );
             count += 1;
         }
-        assert_eq!(count, compiled.classes().len(), "{example_file}");
+        assert_eq!(count, compiled.classes().len(), "{file}");
     }
 }
 
@@ -169,7 +164,7 @@ fn full_names_of_the_store_and_of_the_compilation_agree() {
 #[test]
 fn directory_holds_no_model() {
     let _lock = lock();
-    let context = open(&directory_app(Some(&example("annuaire/personnes.json"))));
+    let context = open(&directory_app(Some(&test_file("annuaire/personnes.json"))));
     let store = context.document().store();
     assert!(analysis::models_of(store).is_empty());
     assert!(analysis::analyze(store).model.is_none());
@@ -179,64 +174,60 @@ fn directory_holds_no_model() {
 #[test]
 fn round_trip_of_the_three_examples() {
     let _lock = lock();
-    for example_file in [
+    for file in [
         "annuaire/annuaire.model.json",
         "reseau-meteo/reseau.model.json",
         "../crates/ortelia-model/builtin/metamodel.model.json",
     ] {
-        let dir = model_app(example_file);
+        let dir = model_app(file);
         let original = fs::read_to_string(dir.path().join("model.json")).expect("read");
         let rewritten = dir.path().join("rewritten.json");
         open_cleanly(&dir)
             .write_source(0, &rewritten)
-            .unwrap_or_else(|e| panic!("{example_file}: {e}"));
+            .unwrap_or_else(|e| panic!("{file}: {e}"));
         let first = fs::read_to_string(&rewritten).expect("read");
 
         // The same objects, classes and values, in the same order: the file read back is the
         // original, key for key. The compilation is deterministic, so the models compiled from
         // the two files are the same too.
         let rewritten_file = model_file(&first);
-        assert_eq!(rewritten_file, model_file(&original), "{example_file}");
-        Model::compile(&[rewritten_file]).unwrap_or_else(|e| panic!("{example_file}: {e:?}"));
+        assert_eq!(rewritten_file, model_file(&original), "{file}");
+        Model::compile(&[rewritten_file]).unwrap_or_else(|e| panic!("{file}: {e:?}"));
 
         // The rewritten file read back, then written a second time: the same bytes.
         fs::write(dir.path().join("model.json"), &first).expect("write");
         let second = dir.path().join("second.json");
         open_cleanly(&dir)
             .write_source(0, &second)
-            .unwrap_or_else(|e| panic!("{example_file}: {e}"));
+            .unwrap_or_else(|e| panic!("{file}: {e}"));
         let second = fs::read_to_string(&second).expect("read");
-        assert_eq!(second, first, "{example_file}");
+        assert_eq!(second, first, "{file}");
     }
 }
 
-/// Scenario "Fichiers des exemples inchangés" (`qualified-names`): the model files of the
-/// examples, read as data then written, hold the same keys and values, names included (their
+/// Scenario "Fichiers des exemples inchangés" (`qualified-names`): the model files of
+/// `test-data`, read as data then written, hold the same keys and values, names included (their
 /// layout is not that of Ortelia); the data of the directory, in the form of Ortelia, is
 /// written back byte for byte.
 #[test]
 fn example_files_unchanged() {
     let _lock = lock();
-    for example_file in [
+    for file in [
         "annuaire/annuaire.model.json",
         "reseau-meteo/reseau.model.json",
         "../crates/ortelia-model/builtin/metamodel.model.json",
     ] {
-        let dir = model_app(example_file);
+        let dir = model_app(file);
         let rewritten = dir.path().join("rewritten.json");
         open_cleanly(&dir)
             .write_source(0, &rewritten)
-            .unwrap_or_else(|e| panic!("{example_file}: {e}"));
+            .unwrap_or_else(|e| panic!("{file}: {e}"));
         let written = fs::read_to_string(&rewritten).expect("read");
         let json = |text: &str| serde_json::from_str::<serde_json::Value>(text).expect("JSON");
-        assert_eq!(
-            json(&written),
-            json(&example(example_file)),
-            "{example_file}"
-        );
+        assert_eq!(json(&written), json(&test_file(file)), "{file}");
         // Scenario "Écriture des modèles inchangée" (`metamodel`): no `_type_` for a class or a
         // literal, although `ModelElement` has subclasses, and `name` is their first key.
-        if example_file == "annuaire/annuaire.model.json" {
+        if file == "annuaire/annuaire.model.json" {
             assert!(!written.contains("_type_"), "{written}");
             let packed: String = written.split_whitespace().collect();
             for (list, count) in [("classes", 1), ("enums", 1), ("literals", 1)] {
@@ -248,11 +239,11 @@ fn example_files_unchanged() {
             }
         }
     }
-    let dir = directory_app(Some(&example("annuaire/personnes.json")));
+    let dir = directory_app(Some(&test_file("annuaire/personnes.json")));
     let rewritten = dir.path().join("rewritten.json");
     open(&dir).write_source(0, &rewritten).expect("write");
     let written = fs::read_to_string(&rewritten).expect("read");
-    assert_eq!(written, example("annuaire/personnes.json"));
+    assert_eq!(written, test_file("annuaire/personnes.json"));
 }
 
 /// Scenario "Cible qui reçoit un homonyme" (`object-references`): a package `rh` with a class
@@ -383,7 +374,7 @@ fn targets_in_another_source_and_of_a_subclass() {
 #[test]
 fn identifier_not_found() {
     let _lock = lock();
-    let data = example("annuaire/annuaire.model.json").replacen(
+    let data = test_file("annuaire/annuaire.model.json").replacen(
         r#""type": "Personne""#,
         r#""type": "Personnes""#,
         1,
@@ -424,7 +415,7 @@ fn identifier_not_found() {
 #[test]
 fn exact_full_name() {
     let _lock = lock();
-    let data = example("annuaire/annuaire.model.json").replacen(
+    let data = test_file("annuaire/annuaire.model.json").replacen(
         r#""dataTypes": ["#,
         r#""dataTypes": [ { "name": "String", "baseType": "String" },"#,
         1,
@@ -471,7 +462,7 @@ fn full_names_of_the_objects() {
 
 /// The model of the directory with a second package `rh` that declares a class `Personne`.
 fn with_rh_personne() -> String {
-    example("annuaire/annuaire.model.json").replacen(
+    test_file("annuaire/annuaire.model.json").replacen(
         r#""packages": ["#,
         r#""packages": [ { "name": "rh", "classes": [ { "name": "Personne" } ] },"#,
         1,
@@ -538,7 +529,7 @@ fn ambiguous_identifier() {
 #[test]
 fn duplicates_by_full_name() {
     let _lock = lock();
-    let data = example("annuaire/annuaire.model.json").replacen(
+    let data = test_file("annuaire/annuaire.model.json").replacen(
         r#""dataTypes": ["#,
         r#""dataTypes": [ { "name": "Code", "baseType": "String" },
                           { "name": "Code", "baseType": "String" },"#,
@@ -559,7 +550,7 @@ fn duplicates_by_full_name() {
             .all(|&obj| store.full_name(obj).as_deref() == Some("annuaire.Code"))
     );
     // A literal `AUTRE` in two enums: no problem.
-    let literals = example("annuaire/annuaire.model.json").replacen(
+    let literals = test_file("annuaire/annuaire.model.json").replacen(
         r#""enums": ["#,
         r#""enums": [ { "name": "A", "literals": [ { "name": "AUTRE" } ] },
                       { "name": "B", "literals": [ { "name": "AUTRE" } ] },"#,

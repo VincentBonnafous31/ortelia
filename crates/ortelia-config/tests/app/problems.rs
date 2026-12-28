@@ -200,7 +200,7 @@ fn follow_only_on_a_tree() {
 /// Scenario "Arbre sans la clé".
 #[test]
 fn tree_of_the_directory_without_follow() {
-    let checked = AppFile::parse(&example("annuaire/app.json"))
+    let checked = AppFile::parse(&test_file("annuaire/app.json"))
         .expect("parse")
         .check(&directory_model())
         .expect("check");

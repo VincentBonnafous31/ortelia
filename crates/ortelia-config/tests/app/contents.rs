@@ -153,7 +153,7 @@ fn contents_that_have_no_table() {
 /// one for a site of the directory.
 fn directory_with_badges() -> Arc<Model> {
     let mut file: serde_json::Value =
-        serde_json::from_str(&example("annuaire/annuaire.model.json")).expect("JSON");
+        serde_json::from_str(&test_file("annuaire/annuaire.model.json")).expect("JSON");
     let classes = file["packages"][0]["classes"]
         .as_array_mut()
         .expect("classes");

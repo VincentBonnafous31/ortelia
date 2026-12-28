@@ -19,8 +19,8 @@ fn warnings(app: &CheckedApp) -> Vec<ConfigWarning> {
     app.warnings.iter().map(|w| w.what.clone()).collect()
 }
 
-fn example(path: &str) -> String {
-    let path = format!("{}/../../examples/{path}", env!("CARGO_MANIFEST_DIR"));
+fn test_file(path: &str) -> String {
+    let path = format!("{}/../../test-data/{path}", env!("CARGO_MANIFEST_DIR"));
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
@@ -29,13 +29,13 @@ fn compile(text: &str) -> Arc<Model> {
 }
 
 fn directory_model() -> Arc<Model> {
-    compile(&example("annuaire/annuaire.model.json"))
+    compile(&test_file("annuaire/annuaire.model.json"))
 }
 
 /// The model of the editor, loaded as Ortelia loads it: `editor.model.json` and the metamodel
 /// built into Ortelia, which it imports.
 fn metamodel() -> Arc<Model> {
-    let text = example("../crates/ortelia-service/builtin/design/editor.model.json");
+    let text = test_file("../crates/ortelia-service/builtin/design/editor.model.json");
     Arc::new(
         Model::load_texts("editor.model.json", &[("editor.model.json", &text)]).expect("model"),
     )
@@ -65,9 +65,9 @@ fn without_icon_sections(app: &mut Value) {
 }
 
 /// The `app.json` of the directory with the icons `annuaire` and `personne`, cited by the
-/// presentations of `Annuaire` and `Personne`, as declared by `examples/annuaire`.
+/// presentations of `Annuaire` and `Personne`, as declared by `test-data/annuaire`.
 fn directory() -> Value {
-    let mut app: Value = serde_json::from_str(&example("annuaire/app.json")).expect("JSON");
+    let mut app: Value = serde_json::from_str(&test_file("annuaire/app.json")).expect("JSON");
     without_icon_sections(&mut app);
     app["icons"]["items"] = json!([
         { "id": "annuaire", "file": "icons/annuaire.svg" },
@@ -195,7 +195,7 @@ fn unused_icon() {
 
 /// The model editor without its sections `icon`, with the icons `ids`.
 fn model_editor(ids: &[&str]) -> Value {
-    let mut app: Value = serde_json::from_str(&example(
+    let mut app: Value = serde_json::from_str(&test_file(
         "../crates/ortelia-service/builtin/design/app.json",
     ))
     .expect("JSON");
@@ -333,7 +333,7 @@ fn image_of_the_object() {
 #[test]
 fn image_through_a_reference() {
     let model = metamodel();
-    let mut app: Value = serde_json::from_str(&example(
+    let mut app: Value = serde_json::from_str(&test_file(
         "../crates/ortelia-service/builtin/design/app.json",
     ))
     .expect("JSON");
@@ -384,7 +384,7 @@ fn rules_checked() {
 /// A model where `Employe` inherits from `Personne`.
 fn inherited_model() -> Arc<Model> {
     let mut model: Value =
-        serde_json::from_str(&example("annuaire/annuaire.model.json")).expect("JSON");
+        serde_json::from_str(&test_file("annuaire/annuaire.model.json")).expect("JSON");
     model["packages"][0]["classes"]
         .as_array_mut()
         .expect("classes")

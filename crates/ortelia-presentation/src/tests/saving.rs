@@ -1,7 +1,7 @@
 //! Tests of the saving (specifications `data-saving` and `unsaved-changes`): the modified state,
 //! the asterisk of the title, Save, its failure, the dialog of the unsaved changes and the menu
 //! « Fichier ». The applications are copies in temporary folders: nothing is written in
-//! `examples/`.
+//! `test-data/`.
 
 use std::fs;
 use std::path::PathBuf;
@@ -9,8 +9,8 @@ use std::path::PathBuf;
 use tempfile::TempDir;
 
 use crate::test_support::{
-    capture_log, click, directory_copy, directory_edited, directory_with, entry_intent, example,
-    lock_log_tests, open_dir, open_example, outline, row_of, table, widget_of,
+    capture_log, click, directory_copy, directory_edited, directory_with, entry_intent,
+    lock_log_tests, open_dir, open_directory, outline, row_of, table, test_file, widget_of,
 };
 use crate::{AppState, AttrId, Cell, DialogViewModel, FormIntent, Intent};
 
@@ -122,10 +122,10 @@ fn first_name_saved() {
     assert_eq!(state.window().title, "Annuaire");
     assert_eq!(state.dialog(), None);
     assert!(!state.quit_requested());
-    // Read back: the table of the file written differs from that of `examples/` by one cell,
+    // Read back: the table of the file written differs from that of `test-data/` by one cell,
     // the first name of Dupont, which is `Anne`.
     let again = open_dir(&dir);
-    let original = open_example();
+    let original = open_directory();
     let (written, read) = (table(&again), table(&original));
     assert_eq!(written.row_count(), read.row_count());
     let mut differences = Vec::new();
@@ -172,7 +172,7 @@ fn nothing_to_save() {
 #[test]
 fn person_without_name() {
     let persons = r#"[ { "nom": "Dupont", "prenom": "Jean" }, { "prenom": "Sans nom" } ]"#;
-    let dir = directory_with(&example("annuaire/app.json"), persons);
+    let dir = directory_with(&test_file("annuaire/app.json"), persons);
     let mut state = open_dir(&dir);
     assert_eq!(state.validation_count(), Some("✖ 1 erreur"));
     apply_first_name(&mut state);
@@ -373,9 +373,9 @@ fn answers_out_of_place() {
 #[test]
 fn empty_menu_bar_is_the_default_one() {
     let mut app: serde_json::Value =
-        serde_json::from_str(&example("annuaire/app.json")).expect("JSON");
+        serde_json::from_str(&test_file("annuaire/app.json")).expect("JSON");
     let bar = |app: &serde_json::Value| {
-        let dir = directory_with(&app.to_string(), &example("annuaire/personnes.json"));
+        let dir = directory_with(&app.to_string(), &test_file("annuaire/personnes.json"));
         let state = open_dir(&dir);
         assert!(state.warnings.is_empty(), "{:?}", state.warnings);
         outline(&state.menu_bar().expect("menu"))

@@ -10,7 +10,7 @@
 Les comportements de cette capacité SHALL valoir pour les objets des classes `Compare`, `CompareAttributes`, `In` et `InValue` du métamodèle intégré (voir `metamodel`, « Métamodèle intégré à Ortelia »), reconnues par leur identité, et pour eux seuls, montrés dans un formulaire ou dans une ligne d'un contenu. Aucune déclaration de `app.json` ne les active.
 
 #### Scenario: Éditeur de modèles
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `metamodel.model.json`, et que l'on sélectionne la contrainte `bornes`
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` dont la source `modele` lit `metamodel.model.json`, et que l'on sélectionne la contrainte `bornes`
 - **THEN** la valeur `-1` de la ligne `Comparaison` de chemin `upperBound` se montre dans un champ de nombre
 
 #### Scenario: Classe homonyme d'une application
@@ -21,7 +21,7 @@ Les comportements de cette capacité SHALL valoir pour les objets des classes `C
 La classe de contexte d'une condition SHALL être la classe, dans le modèle partiel de l'analyse (voir `model-analysis`), que compile l'objet source du sélecteur de son chemin (voir `object-chooser`) : la classe qui porte la contrainte, celle de la présentation, ou celle de l'entrée choisissable. Sans sélecteur, c'est celle que compile l'objet `Class` qui contient la condition. Sans modèle de l'analyse, ou quand cet objet n'y est pas compilé, la condition n'a pas de classe de contexte : ses champs se montrent sans typage, comme le texte de leur attribut, et sa liste d'opérateurs les propose tous.
 
 #### Scenario: Contrainte d'une classe
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `metamodel.model.json`, et que l'on sélectionne la contrainte `bornes` de `Feature`
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` dont la source `modele` lit `metamodel.model.json`, et que l'on sélectionne la contrainte `bornes` de `Feature`
 - **THEN** la classe de contexte des conditions de `bornes` est la classe `Feature` du modèle de l'analyse
 
 #### Scenario: Classe renommée sans appliquer
@@ -60,7 +60,7 @@ Le champ `value` d'une ligne `Compare` ou `InValue` SHALL se montrer selon le ty
 - **THEN** le texte `deux` est abandonné et le champ montre à nouveau `2`, comme le champ d'un attribut entier (voir `form-editing`, « Texte illisible »)
 
 #### Scenario: Chemin non résolu
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` où une contrainte de `Personne` compare le chemin `age`, qui ne désigne rien, à `30`
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` où une contrainte de `Personne` compare le chemin `age`, qui ne désigne rien, à `30`
 - **THEN** sa ligne `Comparaison` montre la valeur `30` dans un champ de texte
 
 ### Requirement: Opérateurs selon le type
@@ -122,7 +122,7 @@ Quand le chemin d'une ligne `In` change, ses valeurs qui ne se lisent pas selon 
 Dans une ligne `In` dont le chemin désigne un énuméré, le contenu `values` SHALL se montrer en une case à cocher par littéral de l'énuméré, dans son ordre, nommée par le nom du littéral et cochée si une valeur de la liste est ce littéral. Cocher une case SHALL ajouter la valeur, décocher la retirer ; les valeurs restent dans l'ordre des littéraux. Une valeur qui n'est le nom d'aucun littéral garde sa ligne `InValue`, après les cases. Pour un autre type, le contenu se montre en lignes `InValue`.
 
 #### Scenario: Cases cochées
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` où une contrainte de `Personne` a la condition `In` de `situation` parmi `MARIE` et `PACSE`, et que l'on sélectionne cette contrainte
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` où une contrainte de `Personne` a la condition `In` de `situation` parmi `MARIE` et `PACSE`, et que l'on sélectionne cette contrainte
 - **THEN** la ligne `Valeur parmi` montre les cases `CELIBATAIRE`, `MARIE`, `PACSE`, `DIVORCE` et `VEUF`, dont `MARIE` et `PACSE` cochées, et aucune ligne `Valeur`
 
 #### Scenario: Cocher et décocher
@@ -130,7 +130,7 @@ Dans une ligne `In` dont le chemin désigne un énuméré, le contenu `values` S
 - **THEN** la condition a pour valeurs `CELIBATAIRE` puis `MARIE`
 
 #### Scenario: Valeur qui n'est pas un littéral
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` où une contrainte de `Personne` a la condition `In` de `situation` parmi `MARIE` et `INCONNU`
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` où une contrainte de `Personne` a la condition `In` de `situation` parmi `MARIE` et `INCONNU`
 - **THEN** la ligne `Valeur parmi` montre les cases, `MARIE` cochée, puis une ligne `Valeur` de valeur `INCONNU`, qui a une erreur de compilation sur `value`
 
 #### Scenario: Valeurs d'un entier
@@ -141,5 +141,5 @@ Dans une ligne `In` dont le chemin désigne un énuméré, le contenu `values` S
 La boîte de choix du champ `other` d'une ligne `CompareAttributes` SHALL ne rendre choisissables que les attributs du même type que celui que désigne son `path`, un type de donnée valant son type de base. Sans type pour le `path`, elle rend choisissables les mêmes lignes que sans ce filtre.
 
 #### Scenario: Bornes d'une propriété
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `metamodel.model.json`, que l'on sélectionne la contrainte `bornes` et ouvre la boîte du champ `other` de sa ligne `Comparaison d'attributs`, de chemin `lowerBound`
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` dont la source `modele` lit `metamodel.model.json`, que l'on sélectionne la contrainte `bornes` et ouvre la boîte du champ `other` de sa ligne `Comparaison d'attributs`, de chemin `lowerBound`
 - **THEN** les lignes `lowerBound` et `upperBound` sont choisissables, et la ligne `name` ne l'est pas

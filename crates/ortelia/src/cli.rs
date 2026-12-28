@@ -120,8 +120,8 @@ mod tests {
         parse(args.iter().map(OsString::from))
     }
 
-    fn examples() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
+    fn test_data() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-data")
     }
 
     #[test]
@@ -137,7 +137,7 @@ mod tests {
 
     #[test]
     fn new_application_in_a_folder_only() {
-        let dir = examples();
+        let dir = test_data();
         let new = |path: &Path| is_new_application(Some(path), &app_file(Some(path)));
         assert!(new(&dir));
         assert!(!new(&dir.join("annuaire")));
@@ -249,14 +249,14 @@ mod tests {
     /// Scenario "Dossier".
     #[test]
     fn folder_gives_its_app_json() {
-        let folder = examples().join("annuaire");
+        let folder = test_data().join("annuaire");
         assert_eq!(app_file(Some(&folder)), folder.join("app.json"));
     }
 
     /// Scenario "Fichier".
     #[test]
     fn file_gives_itself() {
-        let file = examples().join("annuaire/app.json");
+        let file = test_data().join("annuaire/app.json");
         assert_eq!(app_file(Some(&file)), file);
     }
 

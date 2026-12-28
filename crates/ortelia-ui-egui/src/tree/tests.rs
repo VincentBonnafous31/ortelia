@@ -1,7 +1,7 @@
 //! Tests of the drawing of a tree view, without a screen (specifications `tree-view` and
 //! `ui-texts`): the view-model displayed, the clicks and the keys turned into intents, the focus,
 //! the scrolling to the current row, the names of the triangles, the master-detail of the
-//! directory. On the directory of the examples, whose tree view `arbre` starts from the root, two
+//! directory. On the directory of `test-data`, whose tree view `arbre` starts from the root, two
 //! levels unfolded; the rows are looked for under the node of role `Tree`, the table showing the
 //! same names.
 
@@ -12,16 +12,16 @@ use ortelia_presentation::{AppState, Intent, TreeIntent, ViewRef};
 
 use crate::tests::selection::{form_value, numbered_persons, press};
 use crate::tests::{
-    Recorder, WINDOW, cell, directory, directory_with, dispatcher_of, example, lock_app_tests,
-    recorder_of,
+    Recorder, WINDOW, cell, directory, directory_with, dispatcher_of, lock_app_tests, recorder_of,
+    test_file,
 };
 
-/// The directory of the examples with the persons `persons`.
+/// The directory of `test-data` with the persons `persons`.
 fn tree_directory_with(persons: &str) -> AppState {
-    directory_with(&example("annuaire/app.json"), persons)
+    directory_with(&test_file("annuaire/app.json"), persons)
 }
 
-/// The directory of the examples.
+/// The directory of `test-data`.
 fn tree_directory() -> AppState {
     directory()
 }
@@ -419,7 +419,7 @@ fn directory_without_button() {
 #[test]
 fn person_revealed_outside_the_visible_area() {
     let _lock = lock_app_tests();
-    let app = example("annuaire/app.json").replacen(
+    let app = test_file("annuaire/app.json").replacen(
         r#""receive": ["personne"],
             "contextMenu""#,
         r#""receive": ["personne"],
@@ -469,7 +469,7 @@ fn person_revealed_outside_the_visible_area() {
 fn person_revealed_in_a_hidden_tab() {
     let _lock = lock_app_tests();
     let mut app: serde_json::Value =
-        serde_json::from_str(&example("annuaire/app.json")).expect("JSON");
+        serde_json::from_str(&test_file("annuaire/app.json")).expect("JSON");
     let split = &mut app["window"]["content"];
     split["children"][0]["widget"]["followSelection"] = serde_json::json!(true);
     // The tree is the second tab: the first is current.

@@ -37,7 +37,7 @@ fn source_outside_the_folder_of_the_application() {
     assert_eq!(source.id, "modele");
     assert_eq!(
         std::fs::canonicalize(source.location.as_deref().expect("file")).expect("file"),
-        std::fs::canonicalize(examples().join("annuaire/annuaire.model.json")).expect("file")
+        std::fs::canonicalize(test_data().join("annuaire/annuaire.model.json")).expect("file")
     );
     assert!(matches!(source.status, SourceStatus::Loaded { .. }));
 }

@@ -34,9 +34,9 @@ fn set_first_name(context: &mut AppContext, name: &str, first_name: &str) {
     edit.set(obj, prenom, Value::Str(first_name)).expect("set");
 }
 
-/// The directory with the persons of `examples/`.
+/// The directory with the persons of `test-data/`.
 fn directory() -> TempDir {
-    directory_app(Some(&example("annuaire/personnes.json")))
+    directory_app(Some(&test_file("annuaire/personnes.json")))
 }
 
 /// Nothing changed since the opening: no modified source.

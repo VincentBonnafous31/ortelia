@@ -29,7 +29,7 @@ Ortelia SHALL inclure dans l'exécutable un modèle du format de `app.json`, de 
 Une clé de `app.json` qui cite par son nom un autre objet de la configuration SHALL être, dans le modèle, une référence non contenante vers la classe de cet objet : un texte (`TextLabel`), une icône, un canal, une action, une source, un jeu de présentations, un sélecteur, un créateur ou une langue.
 
 #### Scenario: Références de l'annuaire
-- **WHEN** `examples/annuaire/app.json` est lu comme des données
+- **WHEN** `test-data/annuaire/app.json` est lu comme des données
 - **THEN** le titre de la fenêtre désigne l'objet `TextLabel` de clé `annuaire-titre`, l'envoi de la table l'objet canal `personne`, l'icône par défaut de la présentation de `Personne` l'objet icône `personne`, et la langue de chaque texte un objet langue
 
 #### Scenario: Liste de canaux reçus
@@ -70,7 +70,7 @@ Un chemin de la configuration SHALL être, dans le modèle, un attribut texte : 
 Un `app.json` que le système accepte SHALL se lire comme les données d'une application dont le modèle contient `ortelia:app`, avec les modèles qu'il cite dans le même document. L'ouverture MUST NOT donner d'erreur ni de problème de validation pour l'annuaire et pour l'application de design.
 
 #### Scenario: Annuaire en données
-- **WHEN** une copie de `examples/annuaire/app.json` et de son modèle est lue comme des données
+- **WHEN** une copie de `test-data/annuaire/app.json` et de son modèle est lue comme des données
 - **THEN** l'ouverture réussit sans erreur ni problème de validation, et l'objet `Application` contient un objet `Labels` de deux langues, trois présentations et une fenêtre dont le contenu est un objet `Split`
 
 #### Scenario: Application de design en données

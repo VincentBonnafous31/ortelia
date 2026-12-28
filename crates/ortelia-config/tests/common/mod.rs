@@ -10,9 +10,9 @@ use ortelia_config::{AppFile, CheckedApp, ConfigError};
 use ortelia_model::metamodel::{Model, ModelFile};
 use serde_json::Value;
 
-/// The text of a file of `examples/`.
-pub fn example(path: &str) -> String {
-    let path = format!("{}/../../examples/{path}", env!("CARGO_MANIFEST_DIR"));
+/// The text of a file of `test-data/`.
+pub fn test_file(path: &str) -> String {
+    let path = format!("{}/../../test-data/{path}", env!("CARGO_MANIFEST_DIR"));
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
@@ -23,7 +23,7 @@ pub fn compile(text: &str) -> Arc<Model> {
 
 /// The compiled model of the directory application.
 pub fn directory_model() -> Arc<Model> {
-    compile(&example("annuaire/annuaire.model.json"))
+    compile(&test_file("annuaire/annuaire.model.json"))
 }
 
 /// Reads `app`, an `app.json`, and checks it against `model`.

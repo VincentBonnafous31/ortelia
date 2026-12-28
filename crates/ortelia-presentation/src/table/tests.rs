@@ -1,4 +1,4 @@
-//! Tests of the table view (specification `table-view`), on `examples/annuaire` and on
+//! Tests of the table view (specification `table-view`), on `test-data/annuaire` and on
 //! applications written in temporary folders.
 
 use ortelia_config::{Align, AppFile, CheckedApp, Shown, SortOrder};
@@ -11,7 +11,7 @@ use crate::broker::Event;
 use crate::format::Cell;
 use crate::labels::LabelLookup;
 use crate::session::{ColumnSession, SortSession, TableSession};
-use crate::test_support::{directory, directory_with, example, lock_log_tests, numbered_persons};
+use crate::test_support::{directory, directory_with, lock_log_tests, numbered_persons, test_file};
 
 /// The table of an open application, in its first language, prepared.
 pub(super) fn table(context: &AppContext) -> TableView {
@@ -298,7 +298,7 @@ fn header_with_a_unit() {
 /// Scenario "Défilement d'une grande table": only the rows asked are formatted.
 #[test]
 fn only_visible_rows_are_formatted() {
-    let dir = directory_with(&example("annuaire/app.json"), &numbered_persons(50_000));
+    let dir = directory_with(&test_file("annuaire/app.json"), &numbered_persons(50_000));
     let context = AppContext::open(&dir.path().join("app.json")).expect("open");
     let table = table(&context);
     let read = table.read(context.document());
@@ -504,7 +504,7 @@ fn natural_order_of_values() {
 fn accents_and_case() {
     let persons = r#"[ { "nom": "Émile" }, { "nom": "de La Tour" }, { "nom": "Dupont" },
                        { "nom": "éric" }, { "nom": "Durand" } ]"#;
-    let dir = directory_with(&example("annuaire/app.json"), persons);
+    let dir = directory_with(&test_file("annuaire/app.json"), persons);
     let context = AppContext::open(&dir.path().join("app.json")).expect("open");
     let mut table = table(&context);
     sorted_by(&mut table, &context, &[("nom", SortOrder::Asc)]);

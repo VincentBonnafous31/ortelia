@@ -1,5 +1,5 @@
 //! `cargo xtask gen-data`: writes a JSON file that conforms to the test model of the weather
-//! network (`examples/reseau-meteo/reseau.model.json`), of a requested size, for the S1 trial.
+//! network (`test-data/reseau-meteo/reseau.model.json`), of a requested size, for the S1 trial.
 //!
 //! ```text
 //! cargo xtask gen-data --size 500M --out ~/s1/reseau-texte.json [--seed 1] [--text 1.0] [--late-type 0.0]
@@ -921,7 +921,7 @@ mod tests {
 
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../examples/reseau-meteo/reseau.model.json"
+            "/../test-data/reseau-meteo/reseau.model.json"
         );
         let text = std::fs::read_to_string(path).expect("model");
         let model =

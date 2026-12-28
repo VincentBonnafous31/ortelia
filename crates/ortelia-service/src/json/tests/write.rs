@@ -26,7 +26,7 @@ fn network_shape() -> Shape {
 
 /// The directory written without change.
 fn persons_text() -> String {
-    let loaded = load_persons(&example("annuaire/personnes.json")).expect("load");
+    let loaded = load_persons(&test_file("annuaire/personnes.json")).expect("load");
     write_text(&loaded.fragment, persons_shape())
 }
 
@@ -107,7 +107,7 @@ fn values_of_dupont() {
 /// Scenario "Liste polymorphe": `_type_` first for the equipments, none for the persons.
 #[test]
 fn polymorphic_list() {
-    let fragment = load(&example("reseau-meteo/reseau-exemple.json")).expect("load");
+    let fragment = load(&test_file("reseau-meteo/reseau-exemple.json")).expect("load");
     let text = write_text(&fragment, network_shape());
     let types: Vec<&str> = text.lines().filter(|l| l.contains("\"_type_\"")).collect();
     assert!(!types.is_empty());
@@ -125,7 +125,7 @@ fn polymorphic_list() {
 /// Scenario "Annuaire relu".
 #[test]
 fn directory_read_back() {
-    let loaded = load_persons(&example("annuaire/personnes.json")).expect("load");
+    let loaded = load_persons(&test_file("annuaire/personnes.json")).expect("load");
     let text = write_text(&loaded.fragment, persons_shape());
     let again = load_persons(&text).expect("read back");
     assert_eq!(dump(&again.fragment), dump(&loaded.fragment));
@@ -134,7 +134,7 @@ fn directory_read_back() {
 /// Scenario "Réseau météo relu": every depth, every class.
 #[test]
 fn network_read_back() {
-    let fragment = load(&example("reseau-meteo/reseau-exemple.json")).expect("load");
+    let fragment = load(&test_file("reseau-meteo/reseau-exemple.json")).expect("load");
     let text = write_text(&fragment, network_shape());
     let again = load(&text).expect("read back");
     assert_eq!(dump(&again), dump(&fragment));
@@ -165,7 +165,7 @@ impl Write for CountingSink {
 /// same as the one written into a buffer.
 #[test]
 fn written_to_a_stream() {
-    let loaded = load_persons(&example("annuaire/personnes.json")).expect("load");
+    let loaded = load_persons(&test_file("annuaire/personnes.json")).expect("load");
     let mut sink = CountingSink::default();
     write_json(
         &mut sink,
@@ -185,7 +185,7 @@ fn written_to_a_stream() {
 /// would refuse.
 #[test]
 fn single_reference_without_object_refused() {
-    let loaded = load_persons(&example("annuaire/personnes.json")).expect("load");
+    let loaded = load_persons(&test_file("annuaire/personnes.json")).expect("load");
     let mut bytes = Vec::new();
     let error =
         write_json(&mut bytes, loaded.fragment.store(), network_shape(), &[]).expect_err("refused");

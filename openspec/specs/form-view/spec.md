@@ -10,7 +10,7 @@ Montrer un objet dans un formulaire : une hiérarchie de champs, de groupes, de 
 Une vue dont le widget est `Form` SHALL montrer le formulaire de la classe que déclare ce widget ou, s'il n'en déclare pas, celui de la classe de l'objet montré. Tant qu'elle ne montre aucun objet, une vue qui déclare sa classe SHALL montrer ce formulaire vide, et une vue sans classe SHALL montrer, à la place d'un formulaire, un texte qui invite à sélectionner un objet, dans la langue courante.
 
 #### Scenario: Vue de droite de l'annuaire
-- **WHEN** la présentation est créée, sans interface et sans état de session, pour `examples/annuaire`
+- **WHEN** la présentation est créée, sans interface et sans état de session, pour `test-data/annuaire`
 - **THEN** la vue `proprietes` est une vue formulaire de la classe `Personne`, sans objet montré
 
 #### Scenario: Vue sans classe et sans objet
@@ -21,7 +21,7 @@ Une vue dont le widget est `Form` SHALL montrer le formulaire de la classe que d
 Le formulaire d'une classe SHALL être celui de la classe la plus proche, la classe elle-même puis ses classes mères, qui déclare un formulaire (voir `class-presentations`). Ses éléments SHALL être ceux de `form`, dans leur ordre.
 
 #### Scenario: Formulaire de l'annuaire
-- **WHEN** la présentation est créée pour `examples/annuaire`
+- **WHEN** la présentation est créée pour `test-data/annuaire`
 - **THEN** le formulaire de `Personne` contient, dans l'ordre :
   - le groupe `personne-identite`, qui contient les champs `nom`, `prenom` et `date_naissance` ;
   - les champs `nombre_enfants`, `taille`, `contact_autorise`, `situation` et `inscription` ;
@@ -76,14 +76,14 @@ Un champ SHALL occuper deux cellules de la grille de son conteneur, dans cet ord
 - **THEN** son libellé est en ligne 0 colonne 0, et son widget en ligne 0 colonne 1
 
 #### Scenario: Notes sous leur libellé
-- **WHEN** la présentation est créée pour `examples/annuaire`
+- **WHEN** la présentation est créée pour `test-data/annuaire`
 - **THEN** dans la grille du formulaire de `Personne`, le libellé de `notes` occupe les colonnes 0 et 1 d'une ligne, et sa zone de texte les colonnes 0 et 1 de la ligne suivante, la dernière de la grille
 
 ### Requirement: Cellule d'un groupe, d'un séparateur, d'un texte
 Un groupe, un séparateur et un texte SHALL occuper chacun une cellule de la grille de leur conteneur. Sans étendue déclarée, un groupe ou un séparateur SHALL occuper toute la ligne, et un texte une colonne. Un groupe SHALL avoir sa propre grille pour ses éléments, de colonnes `[0, 1]` (sans poids, puis de poids 1) par défaut.
 
 #### Scenario: Groupe de l'annuaire
-- **WHEN** la présentation est créée pour `examples/annuaire`
+- **WHEN** la présentation est créée pour `test-data/annuaire`
 - **THEN** le groupe `personne-identite` occupe les colonnes 0 et 1 de la ligne 0 du formulaire, et sa grille, de deux colonnes, place `nom`, `prenom` et `date_naissance` sur ses lignes 0 à 2
 
 #### Scenario: Deux groupes côte à côte
@@ -91,7 +91,7 @@ Un groupe, un séparateur et un texte SHALL occuper chacun une cellule de la gri
 - **THEN** les deux groupes sont sur la ligne 0, l'un sur les colonnes 0 et 1, l'autre sur les colonnes 2 et 3
 
 #### Scenario: Séparateur
-- **WHEN** la présentation est créée pour `examples/annuaire`
+- **WHEN** la présentation est créée pour `test-data/annuaire`
 - **THEN** le séparateur occupe à lui seul une ligne du formulaire, entre le champ `inscription` et le libellé de `notes`
 
 ### Requirement: Libellé d'un champ
@@ -165,7 +165,7 @@ Une liste déroulante (`ComboBox`) SHALL montrer le libellé du littéral de la 
 Sans objet montré, le formulaire SHALL montrer tous ses libellés, titres, séparateurs et textes fixes, sauf ceux des éléments qui déclarent une condition `visible`, masqués tant qu'il n'y a pas d'objet. Chaque widget SHALL y être comme pour un attribut sans valeur : texte vide, case indéterminée, liste vide, aucun bouton radio choisi.
 
 #### Scenario: Annuaire au lancement
-- **WHEN** la présentation est créée pour `examples/annuaire`
+- **WHEN** la présentation est créée pour `test-data/annuaire`
 - **THEN** le formulaire de la vue `proprietes` a ses libellés (`Nom`, `Prénom`, `Taille (m)`…) et le titre `Identité`, et tous ses widgets sont sans valeur
 
 #### Scenario: Formulaire vide avec une condition
@@ -214,7 +214,7 @@ L'interface SHALL afficher les libellés, les valeurs, les cases, les listes, le
 - **THEN** le champ de texte de libellé `Nom` vaut `Dupont`, la case de libellé `Contact` est cochée, la liste de libellé `Situation` montre `Marié(e)`, et le titre `Identité` est présent
 
 #### Scenario: Formulaire vide affiché
-- **WHEN** dans un test sans écran, l'application de `examples/annuaire` dessine une image
+- **WHEN** dans un test sans écran, l'application de `test-data/annuaire` dessine une image
 - **THEN** le libellé `Nom` est présent dans la vue de droite, et le champ de texte de libellé `Nom` est vide
 
 ### Requirement: Dessin en grille
@@ -284,7 +284,7 @@ L'interface SHALL dessiner le bandeau en haut de la vue formulaire, hors de la z
 - **THEN** le bandeau de la vue contient une image, puis le libellé `Dupont`, au-dessus du titre `Identité`
 
 #### Scenario: Bandeau vide affiché
-- **WHEN** dans un test sans écran, l'application de `examples/annuaire` dessine sa première image
+- **WHEN** dans un test sans écran, l'application de `test-data/annuaire` dessine sa première image
 - **THEN** le bandeau de la vue `proprietes` ne contient ni image ni libellé
 
 ### Requirement: Référence simple en liste
@@ -341,7 +341,7 @@ Chaque champ d'un formulaire SHALL donner les problèmes de l'objet montré dont
 - **THEN** le champ `nom` donne un problème de sévérité `ERROR`, et le champ `prenom` aucun
 
 #### Scenario: Liste d'une référence non résolue
-- **WHEN** dans l'éditeur, sur une copie de `examples` où la référence `personnes` a le type `Personnes`, la vue `proprietes` montre cette référence
+- **WHEN** dans l'éditeur, sur une copie de `test-data` où la référence `personnes` a le type `Personnes`, la vue `proprietes` montre cette référence
 - **THEN** le champ `type` donne le problème de la référence non résolue
 
 #### Scenario: Avertissement d'une contrainte
@@ -455,7 +455,7 @@ L'interface SHALL dessiner le bouton de choix après le widget du champ, sur la 
 Un objet reçu par un formulaire, montré comme ligne d'un champ de contenu, comme nœud d'un contenu en arbre, ou par le formulaire d'un contenu, dans le formulaire de l'un de ses ancêtres (voir `form-contents`), quel que soit l'onglet courant, SHALL être remplacé par le plus proche de ces ancêtres, puis la même règle s'applique à cet ancêtre. Le formulaire de l'ancêtre est celui que la vue montrerait pour lui. Un objet qui n'est montré en ligne par aucun ancêtre est montré lui-même.
 
 #### Scenario: Condition montrée par sa contrainte
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `metamodel.model.json`, et que la vue `proprietes` reçoit un événement `Select` d'une `Comparaison` de la condition de la contrainte `bornes`, à la profondeur 1
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` dont la source `modele` lit `metamodel.model.json`, et que la vue `proprietes` reçoit un événement `Select` d'une `Comparaison` de la condition de la contrainte `bornes`, à la profondeur 1
 - **THEN** le formulaire montre la contrainte `bornes`, et son champ `Condition` a la ligne de cette `Comparaison`
 
 #### Scenario: Objet qui n'est pas montré en ligne

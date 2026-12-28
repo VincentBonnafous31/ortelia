@@ -6,13 +6,13 @@ use crate::validation::Feature;
 mod classes;
 mod constraints;
 mod defaults;
-mod examples;
 mod links;
+mod test_data;
 mod tolerant;
 mod types;
 
-fn example(path: &str) -> ModelFile {
-    let full = format!("{}/../../examples/{path}", env!("CARGO_MANIFEST_DIR"));
+fn test_file(path: &str) -> ModelFile {
+    let full = format!("{}/../../test-data/{path}", env!("CARGO_MANIFEST_DIR"));
     let text = std::fs::read_to_string(&full).unwrap_or_else(|e| panic!("{full}: {e}"));
     ModelFile::parse(&text).expect("parse")
 }

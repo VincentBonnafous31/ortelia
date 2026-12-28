@@ -10,7 +10,7 @@ Charger en lecture seule, dans le document d'une application, les modèles qu'im
 Une source `ModelImports` SHALL suivre une source `File` qui lit un modèle d'Ortelia (clé `of`) et remplir sa branche, une liste, d'un objet `Model` par fichier de modèle atteint par les imports de ce modèle, de proche en proche : les imports du modèle suivi, puis ceux de chaque modèle chargé. Un import SHALL désigner un fichier relatif au fichier qui importe (pour le modèle suivi, relatif à l'emplacement courant de sa source), ou un modèle intégré à Ortelia par son nom réservé (`ortelia:metamodel`), lu depuis le texte inclus dans l'exécutable. Chaque fichier SHALL être chargé une seule fois, même s'il est désigné par plusieurs imports ou par deux chemins vers le même fichier. Le fichier du modèle suivi lui-même MUST NOT être chargé dans la branche.
 
 #### Scenario: Métamodèle importé
-- **WHEN** l'éditeur de modèles est ouvert sur une copie de `examples` dont la source `modele` lit `editor.model.json`
+- **WHEN** l'éditeur de modèles est ouvert sur une copie de `test-data` dont la source `modele` lit `editor.model.json`
 - **THEN** la branche `/imported/models` contient deux objets `Model`, lus depuis `ortelia:metamodel` et `ortelia:app`, et les références `Workspace.model` et `BaseTypes.types` du modèle édité désignent les classes `Model` et `BaseType` du premier
 
 #### Scenario: Imports de proche en proche
@@ -74,5 +74,5 @@ Une source `ModelImports` SHALL donner, pour chaque objet `Import` du modèle su
 Chaque recalcul SHALL écrire dans le journal l'identifiant de la source, le nombre de fichiers lus, retirés et gardés, et pour chaque fichier qui ne se charge pas, son chemin et son erreur, sans jamais une valeur des données.
 
 #### Scenario: Recalcul journalisé
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `editor.model.json`
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` dont la source `modele` lit `editor.model.json`
 - **THEN** le journal a une ligne de la source `modeles-importes` qui compte un fichier lu

@@ -7,14 +7,14 @@ use ortelia_model::message::ToUserMessage;
 use ortelia_service::app::AppContext;
 
 use crate::test_support::{
-    capture_log, copy_icons, directory_with, example, folder, lock_log_tests, open_dir,
+    capture_log, copy_icons, directory_with, folder, lock_log_tests, open_dir, test_file,
 };
 use crate::texts::Catalog;
 use crate::*;
 
 /// The annuaire with the persons `persons`, opened in French.
 fn directory(persons: &str) -> (tempfile::TempDir, AppState) {
-    let dir = directory_with(&example("annuaire/app.json"), persons);
+    let dir = directory_with(&test_file("annuaire/app.json"), persons);
     let state = open_dir(&dir);
     (dir, state)
 }
@@ -22,11 +22,11 @@ fn directory(persons: &str) -> (tempfile::TempDir, AppState) {
 /// Scenario "Avertissement de la configuration".
 #[test]
 fn warning_of_the_configuration() {
-    let app = example("annuaire/app.json").replace(
+    let app = test_file("annuaire/app.json").replace(
         r#""channels": [ { "id": "personne" } ]"#,
         r#""channels": [ { "id": "personne" }, { "id": "inutile" } ]"#,
     );
-    let dir = directory_with(&app, &example("annuaire/personnes.json"));
+    let dir = directory_with(&app, &test_file("annuaire/personnes.json"));
     let state = open_dir(&dir);
     assert_eq!(state.warnings, ["canal `inutile` ni envoyé ni reçu"]);
 }
@@ -74,10 +74,10 @@ fn error_of_the_data() {
 #[test]
 fn data_file_not_found() {
     let dir = folder(&[
-        ("app.json", &example("annuaire/app.json")),
+        ("app.json", &test_file("annuaire/app.json")),
         (
             "annuaire.model.json",
-            &example("annuaire/annuaire.model.json"),
+            &test_file("annuaire/annuaire.model.json"),
         ),
     ]);
     copy_icons(dir.path());
@@ -130,8 +130,8 @@ fn open_lines(files: &[(&str, &str)], language: TextLanguage) -> (Vec<String>, S
 /// The annuaire with `app.json` changed by `edit`, its model, and no data: the opening fails
 /// before the sources.
 fn app_lines(edit: impl FnOnce(String) -> String, language: TextLanguage) -> (String, String) {
-    let app = edit(example("annuaire/app.json"));
-    let model = example("annuaire/annuaire.model.json");
+    let app = edit(test_file("annuaire/app.json"));
+    let model = test_file("annuaire/annuaire.model.json");
     let (lines, path) = open_lines(
         &[("app.json", &app), ("annuaire.model.json", &model)],
         language,
@@ -182,12 +182,12 @@ fn missing_comma() {
 /// Scenario "Fichier tronqué": a model file cut in the middle of an object.
 #[test]
 fn truncated_file() {
-    let model = example("annuaire/annuaire.model.json");
+    let model = test_file("annuaire/annuaire.model.json");
     let version = r#""formatVersion": "0.9""#;
     let cut = model.find(version).expect("version") + version.len();
     let (lines, _) = open_lines(
         &[
-            ("app.json", &example("annuaire/app.json")),
+            ("app.json", &test_file("annuaire/app.json")),
             ("annuaire.model.json", &model[..cut]),
         ],
         TextLanguage::English,
@@ -264,7 +264,7 @@ fn value_of_a_wrong_type() {
 #[test]
 fn model_not_found_in_english() {
     let (lines, path) = open_lines(
-        &[("app.json", &example("annuaire/app.json"))],
+        &[("app.json", &test_file("annuaire/app.json"))],
         TextLanguage::English,
     );
     let model = Path::new(&path).with_file_name("annuaire.model.json");
@@ -274,13 +274,13 @@ fn model_not_found_in_english() {
 /// Scenario "Erreur en anglais" of `default-values`: a default value unreadable for its type.
 #[test]
 fn invalid_default_value_in_english() {
-    let model = example("annuaire/annuaire.model.json").replace(
+    let model = test_file("annuaire/annuaire.model.json").replace(
         r#"{ "name": "nombre_enfants", "type": "Int" }"#,
         r#"{ "name": "nombre_enfants", "type": "Int", "defaultValue": "deux" }"#,
     );
     let (lines, path) = open_lines(
         &[
-            ("app.json", &example("annuaire/app.json")),
+            ("app.json", &test_file("annuaire/app.json")),
             ("annuaire.model.json", &model),
         ],
         TextLanguage::English,
@@ -299,14 +299,14 @@ fn invalid_default_value_in_english() {
 /// file that imports, and names the import (`model-imports`).
 #[test]
 fn import_not_found_in_french() {
-    let model = example("annuaire/annuaire.model.json").replacen(
+    let model = test_file("annuaire/annuaire.model.json").replacen(
         r#""formatVersion": "0.9","#,
         r#""formatVersion": "0.9", "imports": [ { "model": "formes.model.json" } ],"#,
         1,
     );
     let (lines, path) = open_lines(
         &[
-            ("app.json", &example("annuaire/app.json")),
+            ("app.json", &test_file("annuaire/app.json")),
             ("annuaire.model.json", &model),
         ],
         TextLanguage::French,
@@ -329,7 +329,7 @@ fn not_imported_in_english() {
     let b =
         r#"{ "formatVersion": "0.9", "imports": [ { "model": "c.model.json" } ], "packages": [] }"#;
     let c = r#"{ "formatVersion": "0.9", "packages": [ { "name": "c", "classes": [ { "name": "Forme" } ] } ] }"#;
-    let app = example("annuaire/app.json").replace("annuaire.model.json", "a.model.json");
+    let app = test_file("annuaire/app.json").replace("annuaire.model.json", "a.model.json");
     let (lines, path) = open_lines(
         &[
             ("app.json", &app),
@@ -355,10 +355,10 @@ fn not_imported_in_english() {
 #[test]
 fn open_errors_stay_in_english() {
     let dir = folder(&[
-        ("app.json", &unknown_root(example("annuaire/app.json"))),
+        ("app.json", &unknown_root(test_file("annuaire/app.json"))),
         (
             "annuaire.model.json",
-            &example("annuaire/annuaire.model.json"),
+            &test_file("annuaire/annuaire.model.json"),
         ),
     ]);
     let path = dir.path().join("app.json");
@@ -386,7 +386,7 @@ fn internal_error_in_french() {
 fn error_of_the_data_logged() {
     let _lock = lock_log_tests();
     let dir = directory_with(
-        &example("annuaire/app.json"),
+        &test_file("annuaire/app.json"),
         r#"[ { "nom": "A", "nombre_enfants": "deux" } ]"#,
     );
     let (state, log) = capture_log(|| open_dir(&dir));

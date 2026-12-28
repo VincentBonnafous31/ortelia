@@ -10,7 +10,7 @@ Afficher les objets d'une liste de l'application dans une table : colonnes confi
 Une vue table SHALL afficher une ligne par objet de la liste désignée par son chemin de données, dans l'ordre de la liste tant qu'aucun tri ni filtre ne s'applique.
 
 #### Scenario: Personnes de l'annuaire
-- **WHEN** la table de `examples/annuaire` est calculée, sans tri ni filtre
+- **WHEN** la table de `test-data/annuaire` est calculée, sans tri ni filtre
 - **THEN** elle a dix lignes, dans l'ordre de `personnes.json`, la première étant Marie Dupont
 
 ### Requirement: Colonnes de la présentation
@@ -204,7 +204,7 @@ L'interface SHALL traduire un clic sur un en-tête en demande de tri (avec l'ind
 L'interface SHALL afficher les en-têtes, leurs indicateurs de tri, le texte des cellules, les cases à cocher et le compteur fournis par la présentation.
 
 #### Scenario: Table de l'annuaire affichée
-- **WHEN** dans un test sans écran, l'application de `examples/annuaire` dessine une image
+- **WHEN** dans un test sans écran, l'application de `test-data/annuaire` dessine une image
 - **THEN** les en-têtes `Nom` et `Prénom`, la cellule `Dupont` et le compteur `10 / 10` sont présents
 
 ### Requirement: Sélection par clic

@@ -6,13 +6,13 @@ use std::collections::BTreeSet;
 
 mod common;
 
-use common::{check_with, directory_model, example};
+use common::{check_with, directory_model, test_file};
 use ortelia_config::{AppFile, CheckedApp, ConfigError};
 use serde_json::{Value, json};
 
 /// The `app.json` of the directory, as a JSON value to alter.
 fn directory() -> Value {
-    serde_json::from_str(&example("annuaire/app.json")).expect("JSON")
+    serde_json::from_str(&test_file("annuaire/app.json")).expect("JSON")
 }
 
 fn check(app: &Value) -> Result<CheckedApp, Vec<ConfigError>> {
@@ -198,7 +198,8 @@ fn required_lists_are_not_empty() {
         );
     }
 
-    let schema: Value = serde_json::from_str(&example("../schemas/app.schema.json")).expect("JSON");
+    let schema: Value =
+        serde_json::from_str(&test_file("../schemas/app.schema.json")).expect("JSON");
     let mut required = BTreeSet::new();
     let mut objects = vec![("app".to_owned(), &schema)];
     for (name, definition) in schema["definitions"].as_object().expect("definitions") {

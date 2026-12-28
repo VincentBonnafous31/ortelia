@@ -14,7 +14,7 @@ Un fichier de modèle SHALL pouvoir déclarer, par la clé facultative `imports`
 - **THEN** le fichier a un seul import, de modèle `ortelia:metamodel`
 
 #### Scenario: Fichier sans imports
-- **WHEN** le système lit `examples/annuaire/annuaire.model.json`
+- **WHEN** le système lit `test-data/annuaire/annuaire.model.json`
 - **THEN** le fichier n'a aucun import
 
 #### Scenario: Clé inconnue dans un import

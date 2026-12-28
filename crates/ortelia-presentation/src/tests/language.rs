@@ -9,8 +9,8 @@ use tempfile::TempDir;
 use crate::layout::ViewContent;
 use crate::test_support::{
     app_errors, assert_parts, capture_log, click, directory_copy, directory_edited_with,
-    directory_with, entry_intent, example, folder, lock_log_tests, open_dir, open_example, outline,
-    row_of, selected_names, split, table, without_labels,
+    directory_with, entry_intent, folder, lock_log_tests, open_dir, open_directory, outline,
+    row_of, selected_names, split, table, test_file, without_labels,
 };
 use crate::*;
 
@@ -78,7 +78,7 @@ fn no_system_language_offered() {
 /// Scenario "Ouverture sans état de session": the first language, whatever the computer.
 #[test]
 fn opening_without_session_state() {
-    let state = open_example();
+    let state = open_directory();
     assert_eq!(state.language(), Some("fr"));
     assert_eq!(name_header(&state), "Nom");
     assert_eq!(state.texts().filter_hint, "Filtrer");
@@ -89,8 +89,8 @@ fn opening_without_session_state() {
 #[test]
 fn missing_labels_of_the_saved_language_only() {
     let _lock = lock_log_tests();
-    let app = without_labels(&example("annuaire/app.json"), "fr", &["Personne.prenom"]);
-    let dir = directory_with(&app, &example("annuaire/personnes.json"));
+    let app = without_labels(&test_file("annuaire/app.json"), "fr", &["Personne.prenom"]);
+    let dir = directory_with(&app, &test_file("annuaire/personnes.json"));
     std::fs::write(state_file(&dir), saved_language("en")).expect("write");
     let (state, log) = capture_log(|| AppState::open_with_session(&app_file(&dir), &[]));
     assert_eq!(state.language(), Some("en"));
@@ -181,9 +181,9 @@ fn text(text: &str) -> Cell {
     Cell::Text(text.to_owned())
 }
 
-/// The annuaire of `examples/`, without session state, passed to `en`, prepared.
+/// The annuaire of `test-data/`, without session state, passed to `en`, prepared.
 fn in_english() -> AppState {
-    let mut state = open_example();
+    let mut state = open_directory();
     state.dispatch(Intent::SetLanguage("en".into()));
     state.prepare();
     state
@@ -232,7 +232,7 @@ fn switch_to_english() {
 /// not offered is not.
 #[test]
 fn language_not_offered() {
-    let mut state = open_example();
+    let mut state = open_directory();
     let computations = row_computations(&state);
     for (language, saved) in [("de", None), ("fr", Some("fr"))] {
         state.dispatch(Intent::SetLanguage(language.into()));
@@ -252,7 +252,7 @@ fn table_intent(state: &mut AppState, intent: TableIntent) {
 /// Scenario "Disposition gardée".
 #[test]
 fn layout_kept() {
-    let mut state = open_example();
+    let mut state = open_directory();
     let prenom = table(&state)
         .columns()
         .iter()
@@ -303,7 +303,7 @@ fn layout_kept() {
 /// Scenario "Filtre refait dans la nouvelle langue".
 #[test]
 fn filter_done_again_in_the_new_language() {
-    let mut state = open_example();
+    let mut state = open_directory();
     table_intent(&mut state, TableIntent::SetFilter("pacsé".into()));
     assert_eq!(table(&state).row_count(), 1);
     state.dispatch(Intent::SetLanguage("en".into()));
@@ -316,7 +316,7 @@ fn filter_done_again_in_the_new_language() {
 
 /// The annuaire whose English labels `keys` are missing.
 fn without_english(keys: &[&str]) -> String {
-    without_labels(&example("annuaire/app.json"), "en", keys)
+    without_labels(&test_file("annuaire/app.json"), "en", keys)
 }
 
 /// Scenarios "Libellés manquants dans la nouvelle langue" and "Retour à une langue complète"
@@ -326,7 +326,7 @@ fn missing_labels_computed_again() {
     let _lock = lock_log_tests();
     let dir = directory_with(
         &without_english(&["Personne.prenom"]),
-        &example("annuaire/personnes.json"),
+        &test_file("annuaire/personnes.json"),
     );
     let mut state = open_dir(&dir);
     assert_eq!(state.status_bar(), None);
@@ -353,7 +353,7 @@ fn missing_labels_computed_again() {
 #[test]
 fn warnings_dialog_in_english() {
     let app = without_english(&["Personne.prenom", "SituationFamiliale.VEUF"]);
-    let dir = directory_with(&app, &example("annuaire/personnes.json"));
+    let dir = directory_with(&app, &test_file("annuaire/personnes.json"));
     std::fs::write(state_file(&dir), saved_language("en")).expect("write");
     let mut state = AppState::open_with_session(&app_file(&dir), &[]);
     assert_eq!(state.status_bar(), Some("⚠ 2 configuration warnings"));
@@ -368,7 +368,7 @@ fn warnings_dialog_in_english() {
 
 /// The annuaire with the persons `persons`, opened in English by its session state.
 fn opened_in_english(persons: &str) -> (TempDir, AppState) {
-    let dir = directory_with(&example("annuaire/app.json"), persons);
+    let dir = directory_with(&test_file("annuaire/app.json"), persons);
     std::fs::write(state_file(&dir), saved_language("en")).expect("write");
     let state = AppState::open_with_session(&app_file(&dir), &[]);
     (dir, state)
@@ -480,7 +480,7 @@ fn catalog_of_the_current_language() {
 /// Scenarios "Langue choisie" and "Retour à la langue de départ" (`session-state`).
 #[test]
 fn chosen_language_saved() {
-    let mut state = open_example();
+    let mut state = open_directory();
     state.dispatch(Intent::SetLanguage("en".into()));
     assert_eq!(
         state.session().expect("open").language.as_deref(),
@@ -534,7 +534,7 @@ fn language_found_again() {
 /// Scenario "Menu de l'annuaire".
 #[test]
 fn menu_of_the_directory() {
-    let state = open_example();
+    let state = open_directory();
     let menu = state.menu_bar().expect("menu");
     assert_eq!(
         outline(&menu)[3..],

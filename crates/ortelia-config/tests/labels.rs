@@ -5,7 +5,7 @@ mod common;
 
 use std::sync::Arc;
 
-use common::{check_with, compile, directory_model, example};
+use common::{check_with, compile, directory_model, test_file};
 use ortelia_config::{AppFile, CheckedApp, ConfigError, ConfigWarning};
 use ortelia_model::elements::Element;
 use ortelia_model::metamodel::{ClassId, Model};
@@ -17,7 +17,7 @@ fn warnings(app: &CheckedApp) -> Vec<ConfigWarning> {
 }
 
 fn directory() -> Value {
-    serde_json::from_str(&example("annuaire/app.json")).expect("JSON")
+    serde_json::from_str(&test_file("annuaire/app.json")).expect("JSON")
 }
 
 /// A model where `Employe` inherits from `Personne`.

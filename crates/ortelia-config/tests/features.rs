@@ -10,8 +10,8 @@ use ortelia_model::metamodel::{ClassId, Model, ModelFile};
 use ortelia_model::validation::Feature;
 use serde_json::{Value, json};
 
-fn example(path: &str) -> String {
-    let path = format!("{}/../../examples/{path}", env!("CARGO_MANIFEST_DIR"));
+fn test_file(path: &str) -> String {
+    let path = format!("{}/../../test-data/{path}", env!("CARGO_MANIFEST_DIR"));
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
@@ -20,12 +20,12 @@ fn compile(text: &str) -> Arc<Model> {
 }
 
 fn directory_model() -> Arc<Model> {
-    compile(&example("annuaire/annuaire.model.json"))
+    compile(&test_file("annuaire/annuaire.model.json"))
 }
 
 /// The `app.json` of the directory, as a JSON value to alter.
 fn directory() -> Value {
-    serde_json::from_str(&example("annuaire/app.json")).expect("JSON")
+    serde_json::from_str(&test_file("annuaire/app.json")).expect("JSON")
 }
 
 /// The presentation of `class` in `app`.
@@ -239,7 +239,7 @@ fn same_text_for_two_values() {
 /// A model where `Employe` inherits from `Personne`, and the classes `Personne` and `Employe`.
 fn inherited_model() -> (Arc<Model>, ClassId, ClassId) {
     let mut model: Value =
-        serde_json::from_str(&example("annuaire/annuaire.model.json")).expect("JSON");
+        serde_json::from_str(&test_file("annuaire/annuaire.model.json")).expect("JSON");
     model["packages"][0]["classes"]
         .as_array_mut()
         .expect("classes")

@@ -107,7 +107,7 @@ Une application qui ne s'ouvre pas donne ses erreurs dans une boîte. **Ouvrir e
 
 ## Pas à pas : l'annuaire
 
-Le test `directory_from_an_empty_folder` (`crates/ortelia-presentation/src/preview/tests/milestone.rs`) fait les mêmes gestes, dans le même ordre, et compare le résultat avec `examples/annuaire` : une étape changée ici se change aussi là-bas.
+Le test `directory_from_an_empty_folder` (`crates/ortelia-presentation/src/preview/tests/milestone.rs`) fait les mêmes gestes, dans le même ordre, et compare le résultat avec `test-data/annuaire`, la copie de l'exemple figée pour les tests : une étape changée ici se change aussi là-bas.
 
 ### 1. Ouvrir un dossier vide
 

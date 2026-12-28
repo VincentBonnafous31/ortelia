@@ -127,7 +127,7 @@ fn unknown_base_type_of_an_unused_type() {
 /// Scenario "Facette du type Identifier".
 #[test]
 fn identifier_facet() {
-    let model = Model::compile(&[example(
+    let model = Model::compile(&[test_file(
         "../crates/ortelia-model/builtin/metamodel.model.json",
     )])
     .expect("compile");
@@ -185,7 +185,7 @@ fn facets_of_a_derived_derived_type() {
 /// none either.
 #[test]
 fn base_type_has_no_facet() {
-    let model = Model::compile(&[example("annuaire/annuaire.model.json")]).expect("compile");
+    let model = Model::compile(&[test_file("annuaire/annuaire.model.json")]).expect("compile");
     let person = model.class(model.class_id("Personne").expect("Personne"));
     for attribute in person.attributes() {
         assert!(attribute.facets().is_none(), "{}", attribute.name());

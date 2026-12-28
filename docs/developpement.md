@@ -10,8 +10,8 @@ Compiler, lancer, tester, mesurer. Les règles à respecter sont dans [`AGENTS.m
 | `crates/ortelia-model/builtin/` | modèles inclus : métamodèle, `app.json`, problèmes |
 | `crates/ortelia-service/builtin/` | application de design et bibliothèque d'icônes |
 | `crates/ortelia-presentation/locales/` | textes d'Ortelia, en français et en anglais |
-| `examples/annuaire/` | application complète, ouverte par défaut |
-| `examples/reseau-meteo/` | modèle et données des mesures du stockage |
+| `examples/` | applications d'exemple, pour les utilisateurs ; `annuaire` est ouverte par défaut |
+| `test-data/` | applications et modèles figés, lus par les tests et les mesures |
 | `schemas/` | JSON Schema générés de `app.json` et des `*.model.json` |
 | `openspec/` | spécifications, et changements archivés |
 | `tools/` | `check.sh` (toutes les vérifications), `launch.sh` (lancer) |
@@ -66,6 +66,7 @@ sudo apt-get install mesa-vulkan-drivers zenity
 - Un comportement se teste au niveau le plus bas possible. Les tests de l'interface ne recalculent rien.
 - Les tests d'un module sont à côté de lui (`<module>/tests.rs`). Ceux qui passent par toute l'application sont dans `src/tests/`, un fichier par sujet.
 - Les tests ouvrent les applications par `AppState::open`, sans état de session ni langue du système. Ceux qui enregistrent travaillent sur une copie dans un dossier temporaire.
+- Les applications lues par les tests sont dans `test-data/`, figé : changer un exemple de `examples/` ne casse aucun test. Une fonction nouvelle se teste sur une petite application écrite dans le test. Les exemples ont leur propre garde (`ortelia-service/src/app/tests/examples.rs`) : ils s'ouvrent sans avertissement ni problème.
 - Le jalon du mode design (`preview/tests/milestone.rs`) refait l'annuaire depuis un dossier vide, dans l'ordre du [guide](guide-utilisation.md) : une étape changée se change des deux côtés.
 - Le test de fumée est marqué `#[ignore]`, car il faut un affichage : `cargo test -p ortelia --test smoke -- --ignored`. Sous WSLg, il échoue parfois au démarrage pour une raison extérieure à Ortelia (erreur de winit, « Error dispatching event loop ») : comparer à `main`, puis relancer après `wsl --shutdown`.
 - `tracing` retient l'intérêt de chaque point de journalisation : un test qui lit le journal passe par les aides de `test_support`, qui les mettent l'un après l'autre.

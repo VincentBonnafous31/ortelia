@@ -38,7 +38,7 @@ fn non_containment_reference() {
 /// Scenario "Contenance par défaut".
 #[test]
 fn references_contain_by_default() {
-    let model = Model::compile(&[example("annuaire/annuaire.model.json")]).expect("compile");
+    let model = Model::compile(&[test_file("annuaire/annuaire.model.json")]).expect("compile");
     for (class, reference) in [("Racine", "annuaire"), ("Annuaire", "personnes")] {
         let class = model.class(model.class_id(class).expect(class));
         let reference = model.reference(class.reference(reference).expect("reference"));
@@ -50,7 +50,7 @@ fn references_contain_by_default() {
 /// Scenario "Ordre par défaut".
 #[test]
 fn references_ordered_by_default() {
-    let model = Model::compile(&[example("annuaire/annuaire.model.json")]).expect("compile");
+    let model = Model::compile(&[test_file("annuaire/annuaire.model.json")]).expect("compile");
     let directory = model.class(model.class_id("Annuaire").expect("Annuaire"));
     let persons = model.reference(directory.reference("personnes").expect("personnes"));
     assert!(persons.is_ordered());

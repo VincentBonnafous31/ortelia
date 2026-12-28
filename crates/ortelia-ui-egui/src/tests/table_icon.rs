@@ -7,7 +7,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use ortelia_presentation::{AppState, TableIntent};
 use serde_json::{Value as Json, json};
 
-use crate::tests::{Recorder, WINDOW, example, folder_with, recorder_of, settle, table_intents};
+use crate::tests::{Recorder, WINDOW, folder_with, recorder_of, settle, table_intents, test_file};
 
 /// The icons of the application of these tests, beside those of the directory.
 const ICONS: [(&str, &str); 3] = [
@@ -36,7 +36,7 @@ fn equal(path: &str, value: &str) -> Json {
 /// default icon beside the number of children, an icon beside the situation of a married person,
 /// and an icon instead of the check box; `hide_situation`: the situation is hidden too.
 pub(crate) fn table_with_icons(hide_situation: bool) -> AppState {
-    let mut app: Json = serde_json::from_str(&example("annuaire/app.json")).expect("app.json");
+    let mut app: Json = serde_json::from_str(&test_file("annuaire/app.json")).expect("app.json");
     let icons = app["icons"]["items"].as_array_mut().expect("icons");
     for (id, _) in ICONS {
         icons.push(json!({ "id": id, "file": format!("icons/{id}.svg") }));
@@ -61,7 +61,7 @@ pub(crate) fn table_with_icons(hide_situation: bool) -> AppState {
     app["window"]["content"] = json!({ "_type_": "View", "id": "personnes",
         "widget": { "_type_": "Table", "data": "/annuaire/personnes" } });
     let app = serde_json::to_string_pretty(&app).expect("JSON");
-    let dir = folder_with(&app, &example("annuaire/personnes.json"));
+    let dir = folder_with(&app, &test_file("annuaire/personnes.json"));
     for (id, shape) in ICONS {
         let color = color(id);
         let svg = format!(
@@ -185,7 +185,7 @@ fn hidden_value_named() {
 /// The name of a single person.
 fn unmarried(harness: &Harness<'_, Recorder>) -> String {
     let persons: Vec<Json> =
-        serde_json::from_str(&example("annuaire/personnes.json")).expect("persons");
+        serde_json::from_str(&test_file("annuaire/personnes.json")).expect("persons");
     let single =
         |name: &str| (persons.iter()).any(|p| p["nom"] == name && p["situation"] == "CELIBATAIRE");
     (in_column(harness, "Nom", Role::Label).into_iter())

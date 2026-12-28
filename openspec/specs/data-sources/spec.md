@@ -11,7 +11,7 @@ Chaque source SHALL avoir un emplacement courant, absent ou un fichier, et être
 
 #### Scenario: Source de l'annuaire
 - **WHEN** l'annuaire est ouvert
-- **THEN** la source `personnes` est chargée, d'emplacement `examples/annuaire/personnes.json`, et non modifiée
+- **THEN** la source `personnes` est chargée, d'emplacement `test-data/annuaire/personnes.json`, et non modifiée
 
 #### Scenario: Source sans fichier
 - **WHEN** une copie de l'annuaire dont la source `personnes` n'a pas de `file` est ouverte

@@ -1445,8 +1445,8 @@ mod tests {
         );
     }
 
-    fn example(path: &str) -> String {
-        let full = format!("{}/../../examples/{path}", env!("CARGO_MANIFEST_DIR"));
+    fn test_file(path: &str) -> String {
+        let full = format!("{}/../../test-data/{path}", env!("CARGO_MANIFEST_DIR"));
         std::fs::read_to_string(&full).unwrap_or_else(|e| panic!("{full}: {e}"))
     }
 
@@ -1499,14 +1499,14 @@ mod tests {
         assert!(errors[1].to_string().contains("Reel"));
     }
 
-    /// Scenario "Métamodèle intégré compilé": its text is the file of the examples.
+    /// Scenario "Métamodèle intégré compilé": its text is the file built into Ortelia.
     #[test]
     fn builtin_metamodel_compiles() {
         let builtin = BuiltinModel::by_name("ortelia:metamodel").expect("builtin");
         assert_eq!(builtin, BuiltinModel::Metamodel);
         assert_eq!(
             builtin.text(),
-            example("../crates/ortelia-model/builtin/metamodel.model.json")
+            test_file("../crates/ortelia-model/builtin/metamodel.model.json")
         );
         let model = load("ortelia:metamodel", &[]).expect("metamodel");
         let class = model.class_id("Model").expect("Model");
@@ -1613,7 +1613,7 @@ mod tests {
     /// Scenario "Classes de l'éditeur avec le métamodèle intégré".
     #[test]
     fn editor_classes_with_the_builtin_metamodel() {
-        let editor = example("../crates/ortelia-service/builtin/design/editor.model.json");
+        let editor = test_file("../crates/ortelia-service/builtin/design/editor.model.json");
         let model = load("editor.model.json", &[("editor.model.json", &editor)]).expect("editor");
         let id = |name: &str| model.class_id(name).expect(name);
         let target = |class: &str, reference: &str| {
@@ -1669,7 +1669,7 @@ mod tests {
     /// Scenario "Copie du métamodèle citée par son chemin": imported by its path.
     #[test]
     fn copy_of_the_metamodel_cited_by_its_path() {
-        let copy = example("../crates/ortelia-model/builtin/metamodel.model.json");
+        let copy = test_file("../crates/ortelia-model/builtin/metamodel.model.json");
         let root = importing(&["copie/metamodel.model.json"]);
         let files = [("a", root.as_str()), ("copie/metamodel.model.json", &copy)];
         let errors = load("a", &files).expect_err("reserved");

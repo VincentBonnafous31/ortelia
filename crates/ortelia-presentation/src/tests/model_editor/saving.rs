@@ -1,4 +1,4 @@
-//! The changes made, then saved, on a copy of `examples`: imports, attributes, references.
+//! The changes made, then saved, on a copy of `test-data`: imports, attributes, references.
 
 use super::*;
 
@@ -6,7 +6,7 @@ use super::*;
 /// icon, and written in the model file.
 #[test]
 fn import_created_and_saved() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
     create_in(&mut state, "Modèle", "nouvel-import");
     let model = attr(&state, "Import", "model");
@@ -39,7 +39,7 @@ fn import_created_and_saved() {
 /// editor edits its own model, `editor.model.json`, which imports the built-in metamodel.
 #[test]
 fn editor_model_analysed_with_the_metamodel_imported() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let app_file = dir.path().join("model-editor/app.json");
     let app = std::fs::read_to_string(&app_file).expect("read");
     let app = app.replace("../annuaire/annuaire.model.json", "editor.model.json");
@@ -66,7 +66,7 @@ fn editor_model_analysed_with_the_metamodel_imported() {
 /// Scenario "Attribut rendu multiple".
 #[test]
 fn attribute_made_multiple() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
     unfold(&mut state, "Classe : Personne");
     select(&mut state, "Attribut prenom : String");
@@ -86,7 +86,7 @@ fn attribute_made_multiple() {
 /// Scenario "Attribut renommé": the file saved compiles as a model.
 #[test]
 fn attribute_renamed() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
     unfold(&mut state, "Classe : Personne");
     select(&mut state, "Attribut notes : TexteLong");
@@ -221,11 +221,11 @@ fn cardinalities() {
     }
 }
 
-/// Scenario "Classe rendue abstraite", on a copy of `examples`: the document changes, never the
+/// Scenario "Classe rendue abstraite", on a copy of `test-data`: the document changes, never the
 /// file.
 #[test]
 fn class_made_abstract() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
     select(&mut state, "Classe : Personne");
     let attr = attr(&state, "Class", "abstract");

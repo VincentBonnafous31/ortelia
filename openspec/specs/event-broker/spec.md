@@ -64,7 +64,7 @@ Un widget sans canal d'envoi MUST NOT envoyer d'événement : sa sélection ne c
 Dans l'annuaire, la sélection d'une seule personne dans la table `personnes` SHALL l'afficher dans le formulaire de la vue `proprietes`, et la sélection de plusieurs personnes, ou d'aucune, SHALL laisser ce formulaire vide.
 
 #### Scenario: Clic sur une personne
-- **WHEN** dans un test sans écran, l'application de `examples/annuaire` est affichée, et l'on clique sur la cellule `Dupont`
+- **WHEN** dans un test sans écran, l'application de `test-data/annuaire` est affichée, et l'on clique sur la cellule `Dupont`
 - **THEN** à l'image suivante, le champ de texte de libellé `Nom` vaut `Dupont`, et celui de libellé `Prénom` vaut `Marie`
 
 #### Scenario: Deux personnes sélectionnées

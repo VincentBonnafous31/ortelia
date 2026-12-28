@@ -7,7 +7,7 @@ use tempfile::TempDir;
 use super::*;
 use crate::test_support::{
     annuaire, capture_log, click, click_with, directory_edited, form, layout, lock_log_tests,
-    name_of, open_dir, open_example, person, selected_names,
+    name_of, open_dir, open_directory, person, selected_names,
 };
 use crate::{AppState, Intent, TableIntent};
 
@@ -174,7 +174,7 @@ fn no_relay_between_channels() {
 /// the reading.
 #[test]
 fn immediate_delivery() {
-    let mut state = open_example();
+    let mut state = open_directory();
     click(&mut state, "personnes", "Dupont");
     assert_eq!(shown(&state, "proprietes").as_deref(), Some("Dupont"));
 }
@@ -224,7 +224,7 @@ fn object_out_of_the_list() {
 /// Scenario "Personne cachée puis montrée" (`table-view`), with the form of the directory.
 #[test]
 fn selected_person_hidden_by_the_filter() {
-    let mut state = open_example();
+    let mut state = open_directory();
     click(&mut state, "personnes", "Martin");
     let filter = |text: &str| Intent::table("personnes", TableIntent::SetFilter(text.into()));
     state.dispatch(filter("dup"));
@@ -242,7 +242,7 @@ fn selected_person_hidden_by_the_filter() {
 #[test]
 fn event_logged_without_data() {
     let _lock = lock_log_tests();
-    let mut state = open_example();
+    let mut state = open_directory();
     let ((), log) = capture_log(|| click(&mut state, "personnes", "Dupont"));
     let line = log
         .lines()

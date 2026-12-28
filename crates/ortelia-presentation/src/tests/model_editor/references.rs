@@ -1,4 +1,4 @@
-//! The references that follow a renaming or a deletion, on a copy of `examples`.
+//! The references that follow a renaming or a deletion, on a copy of `test-data`.
 
 use super::*;
 
@@ -13,7 +13,7 @@ fn modified_at(file: &Path) -> std::time::SystemTime {
 /// suivi après un renommage", and "Jamais écrite" (`read-only-sources`).
 #[test]
 fn class_renamed() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let base_types = dir.path().join("model-editor/base-types.json");
     let before = modified_at(&base_types);
     let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
@@ -36,7 +36,7 @@ fn class_renamed() {
 /// Scenario "Énuméré renommé".
 #[test]
 fn enum_renamed() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
     rename(
         &mut state,
@@ -57,7 +57,7 @@ fn enum_renamed() {
 /// montrée" (`object-references`).
 #[test]
 fn designated_class_deleted() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
     ask_deletion(&mut state, "Classe : Personne");
     state.dispatch(Intent::ConfirmDelete(LinkFate::Keep));
@@ -112,7 +112,7 @@ fn unresolved_reference_replaced() {
 /// only the model file is written, with the new type, and it compiles.
 #[test]
 fn attribute_type_saved() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let base_types = dir.path().join("model-editor/base-types.json");
     let before = modified_at(&base_types);
     let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));

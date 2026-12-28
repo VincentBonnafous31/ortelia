@@ -1,5 +1,5 @@
 //! Tests of the analysis (specification `model-analysis`) on documents of the metamodel built
-//! object by object. The models of the examples, read as data, are tested by ortelia-service,
+//! object by object. The models of `test-data`, read as data, are tested by ortelia-service,
 //! and the scenarios of the editor by ortelia-presentation.
 
 use super::*;

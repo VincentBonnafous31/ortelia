@@ -1,6 +1,6 @@
 //! Tests of the model editor, the application of design built into Ortelia (specification
 //! `model-editor`): its opening in each language, its tree, its form, its menus, and the model
-//! saved. Opened without session state; the tests that save work on a copy of `examples` in a
+//! saved. Opened without session state; the tests that save work on a copy of `test-data` in a
 //! temporary folder.
 
 mod choosers;
@@ -24,7 +24,7 @@ use tempfile::TempDir;
 
 use crate::chooser::tests as chooser_tests;
 use crate::test_support::{
-    cell_labelled, declared, entry_intent, examples, form, layout, outline, shown_labels,
+    cell_labelled, declared, entry_intent, form, layout, outline, shown_labels, test_data,
 };
 use crate::tree::tests::{labels, row, select_row, toggle, tree, tree_intent};
 use crate::*;
@@ -36,7 +36,7 @@ pub(crate) const FORM: &str = "proprietes";
 /// The model editor (the application of design) opened on the model of the directory, and
 /// prepared.
 pub(crate) fn open_editor() -> AppState {
-    let mut state = AppState::open_design_on(&examples().join("annuaire/annuaire.model.json"));
+    let mut state = AppState::open_design_on(&test_data().join("annuaire/annuaire.model.json"));
     state.prepare();
     state
 }
@@ -48,22 +48,22 @@ pub(crate) fn open_editor_at(app: &Path) -> AppState {
 }
 
 /// A copy of the editor and of the model it edits, in a temporary folder that keeps the places
-/// of `examples`: `model-editor/` and `annuaire/annuaire.model.json`.
-pub(crate) fn examples_copy() -> TempDir {
+/// of `test-data`: `model-editor/` and `annuaire/annuaire.model.json`.
+pub(crate) fn test_data_copy() -> TempDir {
     let dir = tempfile::tempdir().expect("temporary folder");
     ortelia_service::test_apps::copy_model_editor(dir.path());
     dir
 }
 
 /// A copy of the test editor (the model editor with the actions of its source: new, open,
-/// save as) and of the model it edits, in the places of [`examples_copy`].
+/// save as) and of the model it edits, in the places of [`test_data_copy`].
 pub(crate) fn test_editor_copy() -> TempDir {
     let dir = tempfile::tempdir().expect("temporary folder");
     ortelia_service::test_apps::copy_test_editor(dir.path());
     dir
 }
 
-/// The model file edited in a copy of `examples`.
+/// The model file edited in a copy of `test-data`.
 pub(crate) fn model_file(dir: &TempDir) -> PathBuf {
     dir.path().join("annuaire/annuaire.model.json")
 }
@@ -355,9 +355,9 @@ pub(crate) fn shown(state: &AppState) -> ObjectId {
     form(state, FORM).object().expect("object shown")
 }
 
-/// The editor on a copy of `examples` whose source `modele` reads the metamodel itself.
+/// The editor on a copy of `test-data` whose source `modele` reads the metamodel itself.
 pub(crate) fn metamodel_in_the_editor() -> (TempDir, AppState) {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let app = dir.path().join("model-editor/app.json");
     let text = std::fs::read_to_string(&app).expect("read");
     let text = text.replace(
@@ -374,7 +374,7 @@ pub(crate) fn metamodel_in_the_editor() -> (TempDir, AppState) {
     (dir, state)
 }
 
-/// The `app.json` of a copy of `examples`, changed by `edit`.
+/// The `app.json` of a copy of `test-data`, changed by `edit`.
 pub(crate) fn edit_editor(dir: &TempDir, edit: impl FnOnce(&mut serde_json::Value)) -> PathBuf {
     let path = dir.path().join("model-editor/app.json");
     let mut app: serde_json::Value =

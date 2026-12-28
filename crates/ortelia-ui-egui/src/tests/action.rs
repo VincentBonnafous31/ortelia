@@ -373,7 +373,7 @@ fn name_focused(harness: &Harness<'_, Recorder>) -> bool {
 fn first_field_in_a_view_without_class() {
     let _lock = lock_app_tests();
     let mut app: serde_json::Value =
-        serde_json::from_str(&crate::tests::example("annuaire/app.json")).expect("JSON");
+        serde_json::from_str(&crate::tests::test_file("annuaire/app.json")).expect("JSON");
     let form = &mut app["window"]["content"]["children"][1]["children"][1]["widget"];
     assert!(
         form.as_object_mut()
@@ -381,7 +381,7 @@ fn first_field_in_a_view_without_class() {
             .remove("class")
             .is_some()
     );
-    let persons = crate::tests::example("annuaire/personnes.json");
+    let persons = crate::tests::test_file("annuaire/personnes.json");
     let mut harness = driver(crate::tests::directory_with(&app.to_string(), &persons));
     assert!(harness.query_by_role(Role::Form).is_none());
     click(&mut harness, |h| button(h, ADD));
@@ -451,7 +451,7 @@ fn entry_of_a_context_submenu() {
 #[test]
 fn drop_down_button() {
     let mut app: serde_json::Value =
-        serde_json::from_str(&crate::tests::example("annuaire/app.json")).expect("JSON");
+        serde_json::from_str(&crate::tests::test_file("annuaire/app.json")).expect("JSON");
     let table = &mut app["window"]["content"]["children"][1]["children"][0]["widget"];
     assert_eq!(table["_type_"], "Table");
     table["toolbar"] = serde_json::json!([{ "_type_": "Menu", "label": "plus", "entries": [
@@ -463,7 +463,7 @@ fn drop_down_button() {
     );
     let state = crate::tests::directory_with(
         &app.to_string(),
-        &crate::tests::example("annuaire/personnes.json"),
+        &crate::tests::test_file("annuaire/personnes.json"),
     );
     assert_eq!(state.status_bar(), None);
     let mut harness = recorder(state);
@@ -503,7 +503,7 @@ fn shortcut_of_an_action_of_a_submenu() {
 /// table.
 fn with_quit(shortcut: &str) -> AppState {
     let mut app: serde_json::Value =
-        serde_json::from_str(&crate::tests::example("annuaire/app.json")).expect("JSON");
+        serde_json::from_str(&crate::tests::test_file("annuaire/app.json")).expect("JSON");
     app["actions"]["items"]
         .as_array_mut()
         .expect("actions")
@@ -516,7 +516,7 @@ fn with_quit(shortcut: &str) -> AppState {
         .push(serde_json::json!({ "_type_": "Item", "action": "quitter" }));
     let state = crate::tests::directory_with(
         &app.to_string(),
-        &crate::tests::example("annuaire/personnes.json"),
+        &crate::tests::test_file("annuaire/personnes.json"),
     );
     assert_eq!(state.status_bar(), None);
     state

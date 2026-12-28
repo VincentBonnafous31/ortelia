@@ -50,7 +50,7 @@ fn model_without_root() {
         ),
         (
             "annuaire.model.json",
-            &example("annuaire/annuaire.model.json"),
+            &test_file("annuaire/annuaire.model.json"),
         ),
     ]);
     let context = open(&dir);

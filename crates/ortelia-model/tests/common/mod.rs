@@ -12,26 +12,26 @@ use ortelia_model::metamodel::{AttrId, ClassId, Model, ModelFile, RefId};
 
 /// The compiled test model of the weather network.
 pub fn network_model() -> Arc<Model> {
-    example_model("reseau-meteo/reseau.model.json")
+    test_data_model("reseau-meteo/reseau.model.json")
 }
 
 /// The compiled model of the directory application.
 pub fn directory_model() -> Arc<Model> {
-    example_model("annuaire/annuaire.model.json")
+    test_data_model("annuaire/annuaire.model.json")
 }
 
 /// The compiled metamodel, described with itself.
 pub fn metamodel_model() -> Arc<Model> {
-    example_model("../crates/ortelia-model/builtin/metamodel.model.json")
+    test_data_model("../crates/ortelia-model/builtin/metamodel.model.json")
 }
 
-fn example_model(path: &str) -> Arc<Model> {
-    Arc::new(Model::compile(&[example_file(path)]).expect("compile"))
+fn test_data_model(path: &str) -> Arc<Model> {
+    Arc::new(Model::compile(&[test_model_file(path)]).expect("compile"))
 }
 
-/// A model file of `examples/`, read but not compiled.
-pub fn example_file(path: &str) -> ModelFile {
-    ModelFile::parse(&repository_file(&format!("examples/{path}"))).expect("parse")
+/// A model file of `test-data/`, read but not compiled.
+pub fn test_model_file(path: &str) -> ModelFile {
+    ModelFile::parse(&repository_file(&format!("test-data/{path}"))).expect("parse")
 }
 
 /// The text of a file of the repository, from its path relative to the repository.

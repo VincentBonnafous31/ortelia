@@ -15,7 +15,7 @@ context: |
   Références : AGENTS.md (règles, commandes), docs/architecture.md (couches et choix de
   structure), docs/developpement.md (tests, formats, mesures), docs/conventions-egui.md
   (interface), docs/feuille-de-route.md (ce qui reste à faire, par thème),
-  examples/ (applications).
+  examples/ (applications), test-data/ (données des tests, figées).
 
   Pile : Rust (workspace Cargo), egui 0.37 et eframe pour l'interface. Consulter
   Context7 avant d'utiliser l'API d'une bibliothèque : egui change à chaque version mineure.

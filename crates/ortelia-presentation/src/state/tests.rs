@@ -3,15 +3,15 @@
 
 use crate::labels::LabelLookup;
 use crate::test_support::{
-    app_errors, capture_log, directory_with, example, folder, lock_log_tests, open_dir,
-    open_example, table, without_labels,
+    app_errors, capture_log, directory_with, folder, lock_log_tests, open_dir, open_directory,
+    table, test_file, without_labels,
 };
 use crate::*;
 
 /// The annuaire without the French labels of `Personne.prenom` and `SituationFamiliale.VEUF`.
 fn two_missing_labels() -> String {
     without_labels(
-        &example("annuaire/app.json"),
+        &test_file("annuaire/app.json"),
         "fr",
         &["Personne.prenom", "SituationFamiliale.VEUF"],
     )
@@ -20,7 +20,7 @@ fn two_missing_labels() -> String {
 /// Scenario "Textes de la fenêtre principale".
 #[test]
 fn texts_of_the_main_window() {
-    let state = open_example();
+    let state = open_directory();
     assert_eq!(
         state.window(),
         &WindowViewModel {
@@ -59,8 +59,8 @@ fn text_of_the_window_title() {
 #[test]
 fn missing_window_title() {
     let _lock = lock_log_tests();
-    let app = without_labels(&example("annuaire/app.json"), "fr", &["annuaire-titre"]);
-    let dir = directory_with(&app, &example("annuaire/personnes.json"));
+    let app = without_labels(&test_file("annuaire/app.json"), "fr", &["annuaire-titre"]);
+    let dir = directory_with(&app, &test_file("annuaire/personnes.json"));
     let mut state = open_dir(&dir);
     assert_eq!(state.window().title, "#annuaire-titre#");
     state.dispatch(Intent::ShowWarnings);
@@ -118,7 +118,7 @@ fn application_that_does_not_open() {
 /// Each error of `app.json` is a line, which names the file.
 #[test]
 fn errors_of_app_json() {
-    let app = example("annuaire/app.json")
+    let app = test_file("annuaire/app.json")
         .replace(r#""root": "Racine""#, r#""root": "Racinne""#)
         // The presentation of `Personne`, before the form view of the window.
         .replacen(r#""class": "Personne""#, r#""class": "Persone""#, 1);
@@ -158,7 +158,7 @@ fn quit() {
 /// Scenario "Fichier de données fautif", then "Bouton Continuer" in the presentation.
 #[test]
 fn source_that_fails() {
-    let dir = directory_with(&example("annuaire/app.json"), "[ { \"nom\": ");
+    let dir = directory_with(&test_file("annuaire/app.json"), "[ { \"nom\": ");
     let mut state = open_dir(&dir);
     assert_eq!(table(&state).total_count(), 0);
     let dialog = state.dialog().expect("dialog");
@@ -179,7 +179,7 @@ fn source_that_fails() {
 #[test]
 fn person_without_name_in_the_status_bar() {
     let dir = directory_with(
-        &example("annuaire/app.json"),
+        &test_file("annuaire/app.json"),
         r#"[ { "nom": "A" }, { "prenom": "B" } ]"#,
     );
     let mut state = open_dir(&dir);
@@ -207,7 +207,7 @@ fn person_without_name_in_the_status_bar() {
 #[test]
 fn missing_labels() {
     let _lock = lock_log_tests();
-    let persons = example("annuaire/personnes.json");
+    let persons = test_file("annuaire/personnes.json");
     let dir = directory_with(&two_missing_labels(), &persons);
     let (mut state, log) = capture_log(|| open_dir(&dir));
     for _ in 0..3 {
@@ -250,7 +250,7 @@ fn missing_labels() {
 /// Scenario "Aucun avertissement".
 #[test]
 fn no_warning() {
-    let mut state = open_example();
+    let mut state = open_directory();
     assert_eq!(state.status_bar(), None);
     state.dispatch(Intent::ShowWarnings);
     assert_eq!(state.dialog(), None);
@@ -259,7 +259,7 @@ fn no_warning() {
 /// The intents of the table reach it.
 #[test]
 fn table_intents() {
-    let mut state = open_example();
+    let mut state = open_directory();
     state.dispatch(Intent::table(
         "personnes",
         TableIntent::SetFilter("dup".into()),
@@ -280,7 +280,7 @@ fn persons_in_error(count: usize) -> String {
 /// Scenario "Textes de l'annuaire en français" (`ui-texts`).
 #[test]
 fn texts_of_the_directory_in_french() {
-    let state = open_example();
+    let state = open_directory();
     assert_eq!(state.texts().filter_hint, "Filtrer");
     assert_eq!(state.texts().clear_filter, "Effacer le filtre");
     assert_eq!(state.texts().menu_view, "Affichage");
@@ -295,7 +295,7 @@ fn many_problems_in_french() {
         .map(|i| format!(r#"{{ "prenom": "P{i}" }}"#))
         .collect();
     let dir = directory_with(
-        &example("annuaire/app.json"),
+        &test_file("annuaire/app.json"),
         &format!("[{}]", persons.join(", ")),
     );
     let mut state = open_dir(&dir);
@@ -324,7 +324,7 @@ fn end_of_a_list_in_french() {
 /// the errors not kept counted.
 #[test]
 fn many_errors_of_a_source_in_french() {
-    let dir = directory_with(&example("annuaire/app.json"), &persons_in_error(105));
+    let dir = directory_with(&test_file("annuaire/app.json"), &persons_in_error(105));
     let state = open_dir(&dir);
     assert_eq!(state.source_errors.len(), 101);
     assert!(
@@ -342,7 +342,7 @@ fn many_errors_of_a_source_in_french() {
 #[test]
 fn missing_label_logged_in_english() {
     let _lock = lock_log_tests();
-    let dir = directory_with(&two_missing_labels(), &example("annuaire/personnes.json"));
+    let dir = directory_with(&two_missing_labels(), &test_file("annuaire/personnes.json"));
     let (state, log) = capture_log(|| open_dir(&dir));
     assert_eq!(
         state.warnings[0],

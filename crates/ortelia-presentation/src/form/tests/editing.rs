@@ -128,7 +128,7 @@ fn field_changed_in_the_copy() {
 /// Scenario "Annuaire au lancement" (`form-editing`): nothing to edit without object.
 #[test]
 fn form_without_object() {
-    let mut state = open_example();
+    let mut state = open_directory();
     assert!(!form(&state, VIEW).editable());
     assert!(!modified(&state));
     type_in(&mut state, "prenom", "Anne");
@@ -230,7 +230,7 @@ fn check_box() {
     // Back to the value of the object: no longer a change.
     assert!(!modified(&state));
 
-    let dir = directory_with(&example("annuaire/app.json"), &one_person(""));
+    let dir = directory_with(&test_file("annuaire/app.json"), &one_person(""));
     let mut state = open_dir(&dir);
     show(&mut state, "Seul");
     let intent = form(&state, VIEW).toggle_intent(field_of(&state, "contact_autorise"));
@@ -253,7 +253,7 @@ fn literal_chosen() {
 
     let dir = directory_edited_with(
         |app| elements(app)[4]["widget"] = serde_json::json!({ "_type_": "RadioGroup" }),
-        &example("annuaire/personnes.json"),
+        &test_file("annuaire/personnes.json"),
     );
     let mut state = open_dir(&dir);
     show(&mut state, "Dupont");
@@ -573,7 +573,7 @@ fn calendar_of_dupont() {
 /// Scenario "Calendrier sans date".
 #[test]
 fn calendar_without_date() {
-    let dir = directory_with(&example("annuaire/app.json"), &one_person(""));
+    let dir = directory_with(&test_file("annuaire/app.json"), &one_person(""));
     let mut state = open_dir(&dir);
     show(&mut state, "Seul");
     open_calendar(&mut state);
@@ -743,7 +743,7 @@ fn calendar_of_another_object() {
     open_calendar(&mut state);
     click(&mut state, "personnes", "Martin");
     assert_eq!(calendar(&state), None);
-    let mut state = open_example();
+    let mut state = open_directory();
     open_calendar(&mut state);
     assert_eq!(calendar(&state), None);
 }

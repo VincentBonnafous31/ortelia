@@ -171,7 +171,7 @@ fn unknown_result() {
 /// Scenario « Source vers une liste », on the directory: `personnes` is a list.
 #[test]
 fn source_to_a_list() {
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/annuaire/");
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/annuaire/");
     let read = |name: &str| std::fs::read_to_string(format!("{root}{name}")).expect(name);
     let model = Model::compile(&[ModelFile::parse(&read("annuaire.model.json")).expect("parse")])
         .expect("compile");

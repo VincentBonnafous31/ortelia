@@ -370,7 +370,7 @@ fn comparison_of_a_reference() {
 /// `libelle-attribut` cites `{type}`, a non-containment reference of `Attribute`.
 #[test]
 fn application_of_the_editor() {
-    let example = |path: &str| {
+    let design_file = |path: &str| {
         let path = format!(
             "{}/../ortelia-service/builtin/design/{path}",
             env!("CARGO_MANIFEST_DIR")
@@ -378,11 +378,11 @@ fn application_of_the_editor() {
         std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
     };
     // Loaded as Ortelia loads it: with the metamodel built into Ortelia, which it imports.
-    let text = example("editor.model.json");
+    let text = design_file("editor.model.json");
     let model = Arc::new(
         Model::load_texts("editor.model.json", &[("editor.model.json", &text)]).expect("model"),
     );
-    let file = AppFile::parse(&example("app.json")).unwrap_or_else(|e| panic!("{e}"));
+    let file = AppFile::parse(&design_file("app.json")).unwrap_or_else(|e| panic!("{e}"));
     let checked = file.check(&model).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
     let sources: Vec<(&str, bool)> = checked

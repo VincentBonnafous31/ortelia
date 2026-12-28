@@ -348,7 +348,7 @@ fn operator_still_allowed() {
     assert_eq!(row_value(&state, "Comparaison", "Opérateur"), "<");
 }
 
-/// The editor on a copy of `examples` whose class `Personne` has the constraint
+/// The editor on a copy of `test-data` whose class `Personne` has the constraint
 /// `situationConnue`, a value among of `path` with the values `values`, selected.
 fn value_among(path: &str, values: &[&str]) -> (TempDir, AppState) {
     let values = values
@@ -361,10 +361,10 @@ fn value_among(path: &str, values: &[&str]) -> (TempDir, AppState) {
     ))
 }
 
-/// The editor on a copy of `examples` whose class `Personne` has the constraint
+/// The editor on a copy of `test-data` whose class `Personne` has the constraint
 /// `situationConnue` of condition `condition` (JSON), selected.
 fn with_constraint(condition: &str) -> (TempDir, AppState) {
-    let dir = crate::tests::model_editor::examples_copy();
+    let dir = crate::tests::model_editor::test_data_copy();
     let file = crate::tests::model_editor::model_file(&dir);
     let text = std::fs::read_to_string(&file).expect("model file");
     let last = "{ \"name\": \"notes\", \"type\": \"TexteLong\" }\n          ]";

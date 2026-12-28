@@ -11,11 +11,11 @@ La présentation SHALL émettre une demande de fichier, à ouvrir ou à enregist
 
 #### Scenario: Demande d'Ouvrir un modèle
 - **WHEN** l'éditeur d'essai est ouvert en français, et qu'on choisit Ouvrir un modèle…
-- **THEN** la présentation demande un fichier à ouvrir, de filtre `Fichiers JSON` (`json`), qui part du dossier `examples/annuaire`
+- **THEN** la présentation demande un fichier à ouvrir, de filtre `Fichiers JSON` (`json`), qui part du dossier `test-data/annuaire`
 
 #### Scenario: Demande d'Enregistrer sous
 - **WHEN** dans l'éditeur d'essai, on choisit Enregistrer sous…
-- **THEN** la présentation demande un fichier où enregistrer, de filtre `Fichiers JSON`, qui part du dossier `examples/annuaire` et du nom `annuaire.model.json`
+- **THEN** la présentation demande un fichier où enregistrer, de filtre `Fichiers JSON`, qui part du dossier `test-data/annuaire` et du nom `annuaire.model.json`
 
 ### Requirement: Demande en attente comme une boîte
 Tant qu'une demande de fichier attend sa réponse, aucune action, aucun raccourci et aucune autre boîte SHALL NOT agir, comme pendant une boîte.

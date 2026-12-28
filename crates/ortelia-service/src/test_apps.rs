@@ -3,11 +3,11 @@
 //! editor, the same with the actions of a source (new, open, save as) that the built-in one
 //! does not have, and the copies of the two applications whose configuration the tests edit.
 //!
-//! A test writes them in a temporary folder `dir`, in the places of the former example:
+//! A test writes them in a temporary folder `dir`, in the places of `test-data`:
 //! `dir/model-editor/` (its `app.json`, `editor.model.json`, `base-types.json`, its icons, and a
 //! copy of the metamodel) and `dir/annuaire/annuaire.model.json`, the model it edits. Their
 //! `app.json` is that of the application of design, whose source `modele` reads
-//! `../annuaire/annuaire.model.json`: a test may change it as it changed the former example.
+//! `../annuaire/annuaire.model.json`: a test may change it freely.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -15,9 +15,9 @@ use std::path::{Path, PathBuf};
 use crate::builtin;
 use crate::library::{self, Background, Color};
 
-/// The folder `examples/` of the repository.
-pub fn examples() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
+/// The folder `test-data/` of the repository.
+pub fn test_data() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-data")
 }
 
 /// An SVG file: a square of the color `color`, so that two colors are two images.
@@ -160,7 +160,7 @@ fn write_editor(dir: &Path, app: &str) -> PathBuf {
     fs::copy(metamodel_file(), folder.join("metamodel.model.json")).expect("copy");
     fs::create_dir_all(dir.join("annuaire")).expect("create the folder");
     fs::copy(
-        examples().join("annuaire/annuaire.model.json"),
+        test_data().join("annuaire/annuaire.model.json"),
         dir.join("annuaire/annuaire.model.json"),
     )
     .expect("copy");
@@ -180,7 +180,7 @@ pub fn copy_design(dir: &Path) -> PathBuf {
 /// Writes in `dir/annuaire` a copy of the directory: its `app.json`, its model, its persons and
 /// its icons. Returns its `app.json`.
 pub fn copy_directory(dir: &Path) -> PathBuf {
-    let directory = examples().join("annuaire");
+    let directory = test_data().join("annuaire");
     let target = dir.join("annuaire");
     fs::create_dir_all(&target).expect("create the folder");
     for name in ["app.json", "annuaire.model.json", "personnes.json"] {

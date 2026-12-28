@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{check_with, compile, directory_model, example};
+use common::{check_with, compile, directory_model, test_file};
 use ortelia_config::{
     CheckedActionKind, CheckedApp, CheckedContent, CheckedView, FilledBy, SetId, ViewData,
 };
@@ -83,14 +83,14 @@ fn data_proposed() {
     );
 }
 
-/// Every path proposed is accepted by the check, for the models of the examples too.
+/// Every path proposed is accepted by the check, for the models of `test-data` too.
 #[test]
 fn data_accepted() {
     let models = [
         (directory_model(), "Racine"),
         (compile(RECURSIVE), "Dossier"),
         (
-            compile(&example("reseau-meteo/reseau.model.json")),
+            compile(&test_file("reseau-meteo/reseau.model.json")),
             "Reseau",
         ),
     ];
@@ -162,7 +162,7 @@ fn data_filled() {
 #[test]
 fn actions_lost_with_other_data() {
     let mut text: Value =
-        serde_json::from_str(&example("annuaire/annuaire.model.json")).expect("JSON");
+        serde_json::from_str(&test_file("annuaire/annuaire.model.json")).expect("JSON");
     let classes = text["packages"][0]["classes"]
         .as_array_mut()
         .expect("classes");
@@ -172,7 +172,7 @@ fn actions_lost_with_other_data() {
     let services = json!({ "name": "services", "type": "Service", "upperBound": -1 });
     references.expect("references").push(services);
     let model = compile(&text.to_string());
-    let mut app: Value = serde_json::from_str(&example("annuaire/app.json")).expect("JSON");
+    let mut app: Value = serde_json::from_str(&test_file("annuaire/app.json")).expect("JSON");
     let actions = app["actions"]["items"].as_array_mut().expect("actions");
     actions.push(json!({ "_type_": "SaveAll", "id": "tout" }));
     let widget = &mut app["window"]["content"]["children"][1]["children"][0]["widget"];

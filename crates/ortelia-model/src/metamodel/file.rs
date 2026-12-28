@@ -235,14 +235,14 @@ fn yes() -> bool {
 mod tests {
     use super::*;
 
-    fn example(path: &str) -> String {
-        let full = format!("{}/../../examples/{path}", env!("CARGO_MANIFEST_DIR"));
+    fn test_file(path: &str) -> String {
+        let full = format!("{}/../../test-data/{path}", env!("CARGO_MANIFEST_DIR"));
         std::fs::read_to_string(&full).unwrap_or_else(|e| panic!("{full}: {e}"))
     }
 
     #[test]
     fn reads_the_directory_model() {
-        let file = ModelFile::parse(&example("annuaire/annuaire.model.json")).expect("parse");
+        let file = ModelFile::parse(&test_file("annuaire/annuaire.model.json")).expect("parse");
         let package = &file.packages[0];
         assert_eq!(package.classes.len(), 3);
         // `Racine.annuaire` is a single reference, `Annuaire.personnes` a list.
@@ -255,7 +255,7 @@ mod tests {
     /// Scenario "Contenance par défaut", read from the file.
     #[test]
     fn references_contain_by_default() {
-        let file = ModelFile::parse(&example("annuaire/annuaire.model.json")).expect("parse");
+        let file = ModelFile::parse(&test_file("annuaire/annuaire.model.json")).expect("parse");
         let package = &file.packages[0];
         assert!(package.classes[0].references[0].containment);
         assert!(package.classes[1].references[0].containment);
@@ -375,7 +375,7 @@ mod tests {
                 model: "ortelia:metamodel".into()
             }]
         );
-        let file = ModelFile::parse(&example("annuaire/annuaire.model.json")).expect("parse");
+        let file = ModelFile::parse(&test_file("annuaire/annuaire.model.json")).expect("parse");
         assert!(file.imports.is_empty());
     }
 

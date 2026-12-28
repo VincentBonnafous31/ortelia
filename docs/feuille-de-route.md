@@ -1,9 +1,10 @@
 # Feuille de route
 
-Ce qui reste à faire, rangé par thème. Ce qui est fait en est retiré ([`historique.md`](historique.md)) ; l'ordre se décide au moment de choisir le changement suivant.
+Ce qui reste à faire. Ce qui est fait en est retiré ([`historique.md`](historique.md)).
 
-Les trois applications jalons sont terminées : l'annuaire, l'éditeur de modèles, et l'annuaire refait en mode design. La suite se construit avec de nouvelles applications, qui disent ce qui manque.
+Les trois applications jalons sont terminées : l'annuaire, l'éditeur de modèles, et l'annuaire refait en mode design. La suite se construit avec de nouvelles applications, qui disent ce qui manque : la première section donne les étapes de celle en cours, les autres rangent par thème ce qui n'est pas encore planifié.
 
+- [En cours : réseau de stations météo](#en-cours--réseau-de-stations-météo)
 - [Modèle](#modèle)
 - [Lecture des données](#lecture-des-données)
 - [Sources](#sources)
@@ -21,9 +22,40 @@ Les trois applications jalons sont terminées : l'annuaire, l'éditeur de modèl
 
 ---
 
+## En cours : réseau de stations météo
+
+L'application se construit dans le mode design, vue par vue ; une fonction qui manque se code quand une vue la demande.
+
+| Vue | Montre |
+|---|---|
+| Réseau (arbre) | les stations et leurs capteurs |
+| Stations, Alertes (tables) | les stations ; les zones d'alerte, avec leur niveau en icône |
+| Mesures (table) | les mesures du capteur sélectionné |
+| Interventions (table) | les interventions de toutes les stations |
+| Courbe | les valeurs du capteur dans le temps, trous compris |
+| Fiche (formulaire) | l'objet sélectionné, quelle que soit sa classe |
+| Problèmes (table) | les erreurs de validation |
+| Globe | les stations et les zones d'alerte |
+
+1. **Créer un modèle depuis un fichier JSON**, puis depuis un JSON Schema. Le modèle créé relit le fichier sans erreur ; il se corrige ensuite dans le mode design.
+2. **Première version** : Réseau, Stations, Alertes, Fiche et Problèmes. Les remarques de l'essai donnent un lot d'ergonomie.
+3. **Vue Mesures** :
+   - une table qui suit la sélection : son chemin part de l'objet reçu, et non de la racine ;
+   - des colonnes venant des sous-classes (la valeur d'un relevé, la cause d'une lacune) ;
+   - le filtre par colonne ;
+   - un essai avec de gros volumes.
+4. **Vue Interventions** :
+   - une table qui rassemble les listes de plusieurs objets ;
+   - une colonne lue sur le parent (le nom de la station) ;
+   - le regroupement des lignes.
+5. **Unités** : conversion, et choix de l'unité affichée ou saisie.
+6. **Courbe** : axe du temps, seuils, sélection partagée.
+7. **Plusieurs fenêtres** pour une application, la sélection restant commune.
+8. **Globe 3D** ([principes](#carte-et-globe)), dès que son prototype est prêt ; cette étape peut passer avant d'autres.
+
 ## Modèle
 
-- **Créer un modèle à partir d'un fichier** : JSON (modèle déduit des données), JSON Schema, XSD, CSV.
+- **Créer un modèle à partir d'un fichier** XSD ou CSV.
 - **Exporter** un modèle en JSON Schema.
 - **Voir un modèle en diagramme**, à la manière des diagrammes de classes UML, en 3D. À préciser.
 - **Valeur par défaut au sens d'EMF** : un attribut absent vaut sa valeur par défaut, et n'est pas écrit quand il lui est égal. Aujourd'hui, c'est une valeur initiale, posée à la création.
@@ -58,7 +90,6 @@ Les trois applications jalons sont terminées : l'annuaire, l'éditeur de modèl
 
 ## Fenêtres et vues
 
-- **Plusieurs fenêtres** pour une application, la sélection restant commune.
 - **Vues ouvertes à la volée** : un onglet par objet.
 - **Menus des autres widgets et des vues** : bandeau d'un arbre ou d'un formulaire, menu porté par la vue, entrées dynamiques comme les fichiers récents. À confirmer : toujours utile ?
 - **Vue des problèmes** : colonnes configurables, et sélection de l'objet fautif depuis les avertissements de la configuration.
@@ -66,7 +97,6 @@ Les trois applications jalons sont terminées : l'annuaire, l'éditeur de modèl
 
 ## Ergonomie
 
-- **Grandeurs physiques** : un champ entier ou décimal avec une liste pour choisir l'unité.
 - **Conditions** : un composant plus simple à lire et à construire.
 - **Formulaires**, bonnes pratiques à appliquer :
   - libellé et champ sur la même ligne, libellés alignés à droite ;
@@ -84,8 +114,6 @@ Les trois applications jalons sont terminées : l'annuaire, l'éditeur de modèl
 
 - **Ajouter, retirer ou masquer une colonne sans le mode design**.
 - **Déclarer ce qu'une table permet** : trier, redimensionner, déplacer, ajouter ou retirer une colonne ; montrer l'en-tête et les lignes ; garder les réglages.
-- **Filtre par colonne**, comme dans un tableur.
-- **Regroupement** des lignes sur un attribut.
 - **Défiler jusqu'à la sélection reçue**, au choix.
 
 ## Formulaire
@@ -104,17 +132,16 @@ Un arbre avec des colonnes, construit sur l'arbre actuel, déjà dessiné comme 
 
 ## Autres widgets
 
-- **Graphique** : courbes, axe du temps, seuils, marqueurs, sélection partagée.
 - **Gantt**.
 
 ## Carte et globe
 
-En attente : le composant est étudié à part. Principes retenus :
+Un prototype du globe est développé à part. Principes retenus :
 
 - une bibliothèque indépendante, dans son propre dépôt, utilisable par toute application Rust ; un seul moteur pour la carte 2D et le globe 3D ;
 - des couches comme dans Ortelia : un cœur sans interface ni GPU, un rendu wgpu, une intégration egui mince ;
 - une réimplémentation des concepts de NASA World Wind (couches, tuiles, niveaux de détail), non un portage ;
-- la même version de wgpu qu'eframe, donc des montées de version communes.
+- la même version de wgpu qu'eframe (30 avec egui 0.37), donc des montées de version communes.
 
 Charge visée : des milliers de zones et un million de sommets drapés sur le relief, avec survol et sélection, à 60 images par seconde. Le Store y suffit ; le risque est dans le rendu.
 
@@ -125,5 +152,4 @@ Charge visée : des milliers de zones et un million de sommets drapés sur le re
 
 ## Applications prévues
 
-- **Réseau de stations météo** : gros volumes, listes de plusieurs classes, graphiques. Le modèle d'essai existe (`examples/reseau-meteo`).
-- **Sorties VTT** : gérer ses sorties et éditer des parcours. Demande la carte.
+- **Sorties VTT** : gérer ses sorties et éditer des parcours. Demande la carte ou le globe.

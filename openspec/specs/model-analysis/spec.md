@@ -14,7 +14,7 @@ Un objet du document SHALL être un modèle d'Ortelia si et seulement si sa clas
 - **THEN** l'objet de la branche `/model` est reconnu comme un modèle d'Ortelia, et c'est le seul
 
 #### Scenario: Annuaire sans modèle
-- **WHEN** on ouvre `examples/annuaire`
+- **WHEN** on ouvre `test-data/annuaire`
 - **THEN** aucun objet n'est reconnu comme un modèle d'Ortelia, et aucune compilation n'a lieu
 
 #### Scenario: Classe homonyme d'une application
@@ -59,7 +59,7 @@ Chaque erreur de compilation SHALL être rattachée à l'objet du document qui l
 - **THEN** l'attribut `nombre_enfants` a une erreur de compilation sur `defaultValue`
 
 #### Scenario: Chemin d'une condition qui ne désigne plus rien
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` où la classe `Personne` de `annuaire.model.json` a une contrainte dont la condition est une comparaison `Compare` de chemin `nom`, puis on supprime l'attribut `nom` de `Personne` en gardant les identifiants
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` où la classe `Personne` de `annuaire.model.json` a une contrainte dont la condition est une comparaison `Compare` de chemin `nom`, puis on supprime l'attribut `nom` de `Personne` en gardant les identifiants
 - **THEN** l'objet `Compare` a une erreur de compilation sur `path`, et la contrainte elle-même n'en a pas
 
 ### Requirement: Problème de compilation
@@ -83,7 +83,7 @@ Une configuration peut désigner une classe, une propriété ou un littéral par
 - **THEN** le type de donnée a l'avertissement de la contrainte `facetteMotif` et l'erreur de compilation du motif invalide sur `pattern`
 
 #### Scenario: Super-classe introuvable
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` où la classe `Personne` de `annuaire.model.json` a pour super-classe `Inconnue`, qui n'existe pas
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` où la classe `Personne` de `annuaire.model.json` a pour super-classe `Inconnue`, qui n'existe pas
 - **THEN** la classe `Personne` a le seul problème de référence non résolue sur `superClass`, et aucune erreur de compilation n'est montrée pour elle
 
 #### Scenario: Cycle d'héritage
@@ -109,7 +109,7 @@ Un objet d'un modèle du document auquel manque une valeur que le format des fic
 Une erreur de compilation SHALL NOT empêcher Appliquer, la création, la suppression ni l'enregistrement, ni ouvrir de boîte de confirmation.
 
 #### Scenario: Modèle fautif enregistré
-- **WHEN** sur une copie de `examples`, dans l'éditeur, on donne à l'attribut `notes` de `Personne` la borne supérieure `-1`, applique, puis enregistre
+- **WHEN** sur une copie de `test-data`, dans l'éditeur, on donne à l'attribut `notes` de `Personne` la borne supérieure `-1`, applique, puis enregistre
 - **THEN** le fichier de modèle enregistré donne à `notes` la borne supérieure `-1`, et aucune boîte ne s'est ouverte
 
 ### Requirement: Modèle partiel de l'analyse
@@ -125,7 +125,7 @@ Les imports d'un modèle d'Ortelia du document (objets `Import` de sa liste `imp
 Avec une correspondance, chaque modèle du document SHALL voir, comme à l'ouverture d'une application (voir `model-imports`), ses propres déclarations et celles des modèles que ses imports directs désignent ; un nom déclaré dans un autre modèle du document SHALL donner l'erreur de nom non importé. Sans correspondance (application sans source `ModelImports`), un modèle du document voit tous les modèles du document. Dans les deux cas, un import d'un modèle intégré à Ortelia (`ortelia:metamodel`) que la correspondance ne relie à aucun modèle du document SHALL être compilé avec les modèles du document, une seule fois, reconnu comme modèle intégré, et ses noms sont dans le périmètre du modèle qui l'importe ; un import d'un fichier sans correspondance n'est pas suivi, et ses types restent inconnus pour l'analyse.
 
 #### Scenario: Modèle de l'éditeur analysé avec le métamodèle importé
-- **WHEN** l'éditeur de modèles est ouvert sur une copie de `examples` dont la source `modele` lit `editor.model.json`
+- **WHEN** l'éditeur de modèles est ouvert sur une copie de `test-data` dont la source `modele` lit `editor.model.json`
 - **THEN** l'analyse du modèle édité ne rend aucune erreur de compilation, et dans son modèle partiel, `Workspace.model` a pour type la classe `Model` du métamodèle chargé dans `/imported/models`
 
 #### Scenario: Import d'un modèle intégré inconnu
@@ -166,5 +166,5 @@ Un import auquel la correspondance donne une erreur de chargement SHALL avoir un
 Un modèle du document qu'une source `ModelImports` a lu depuis un nom réservé SHALL être compilé comme modèle intégré : son package `ortelia` est permis, et le modèle intégré de même nom MUST NOT être compilé une seconde fois. Ses problèmes de compilation et de validation sont signalés comme ceux des autres modèles du document.
 
 #### Scenario: Métamodèle compilé une fois
-- **WHEN** l'éditeur est ouvert sur une copie de `examples` dont la source `modele` lit `editor.model.json`
+- **WHEN** l'éditeur est ouvert sur une copie de `test-data` dont la source `modele` lit `editor.model.json`
 - **THEN** l'analyse ne rend aucune erreur de doublon, et la classe `Model` de son modèle partiel est compilée depuis l'objet du document lu depuis `ortelia:metamodel`

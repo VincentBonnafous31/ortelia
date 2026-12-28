@@ -34,8 +34,8 @@ fn warnings(app: &CheckedApp) -> Vec<ConfigWarning> {
     app.warnings.iter().map(|w| w.what.clone()).collect()
 }
 
-fn example(path: &str) -> String {
-    let path = format!("{}/../../examples/{path}", env!("CARGO_MANIFEST_DIR"));
+fn test_file(path: &str) -> String {
+    let path = format!("{}/../../test-data/{path}", env!("CARGO_MANIFEST_DIR"));
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
@@ -44,11 +44,11 @@ fn compile(text: &str) -> Arc<Model> {
 }
 
 fn directory_model() -> Arc<Model> {
-    compile(&example("annuaire/annuaire.model.json"))
+    compile(&test_file("annuaire/annuaire.model.json"))
 }
 
 fn network_model() -> Arc<Model> {
-    compile(&example("reseau-meteo/reseau.model.json"))
+    compile(&test_file("reseau-meteo/reseau.model.json"))
 }
 
 /// The entries `Item` of the actions `actions`, in their order.

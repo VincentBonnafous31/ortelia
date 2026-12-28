@@ -20,7 +20,7 @@ fn presentation_with_a_form_only() {
 /// Scenario "Formulaire de l'annuaire".
 #[test]
 fn form_of_the_directory() {
-    let app = AppFile::parse(&example("annuaire/app.json")).expect("parse");
+    let app = AppFile::parse(&test_file("annuaire/app.json")).expect("parse");
     let person = app
         .presentations
         .items

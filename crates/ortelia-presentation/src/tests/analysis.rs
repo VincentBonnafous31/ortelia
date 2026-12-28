@@ -11,10 +11,10 @@ use ortelia_model::validation::{Feature, ProblemKind};
 use ortelia_model::value::OwnedValue;
 use tempfile::TempDir;
 
-use crate::test_support::{examples, form};
+use crate::test_support::{form, test_data};
 use crate::tests::model_editor::{
-    FORM, attr, choose, constraint_problems, create_in, examples_copy, field_problem_lines,
-    form_intent, marked, model_file, open_editor, open_editor_at, problems, rename, select, shown,
+    FORM, attr, choose, constraint_problems, create_in, field_problem_lines, form_intent, marked,
+    model_file, open_editor, open_editor_at, problems, rename, select, shown, test_data_copy,
     type_and_leave, unfold,
 };
 use crate::{AppState, FormIntent, Intent, LinkFate};
@@ -50,10 +50,10 @@ fn notes_multi_valued(state: &mut AppState) {
     form_intent(state, FormIntent::Apply);
 }
 
-/// The editor on a copy of `examples` whose model file `annuaire.model.json` is changed by
+/// The editor on a copy of `test-data` whose model file `annuaire.model.json` is changed by
 /// `edit`.
 fn editor_on_changed_directory(edit: impl FnOnce(String) -> String) -> (TempDir, AppState) {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let file = model_file(&dir);
     let text = std::fs::read_to_string(&file).expect("read");
     std::fs::write(&file, edit(text)).expect("write");
@@ -224,7 +224,7 @@ fn attribute_created_without_name_nor_type() {
 /// Scenario "Modèle fautif enregistré": never blocking.
 #[test]
 fn faulty_model_saved() {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
     notes_multi_valued(&mut state);
     assert_eq!(compile_problems(&state).len(), 1);
@@ -400,14 +400,14 @@ fn target_class_without_identifier() {
     );
 }
 
-/// The editor on a copy of `examples` whose source `modele` reads the model of the weather
+/// The editor on a copy of `test-data` whose source `modele` reads the model of the weather
 /// network.
 fn editor_on_network() -> (TempDir, AppState) {
-    let dir = examples_copy();
+    let dir = test_data_copy();
     let network = dir.path().join("reseau-meteo");
     std::fs::create_dir_all(&network).expect("folder");
     std::fs::copy(
-        examples().join("reseau-meteo/reseau.model.json"),
+        test_data().join("reseau-meteo/reseau.model.json"),
         network.join("reseau.model.json"),
     )
     .expect("copy");

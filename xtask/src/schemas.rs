@@ -1203,13 +1203,14 @@ mod tests {
         let root = repository_root();
         let mut files = Vec::new();
         configuration_files(&root.join("examples"), &mut files);
+        configuration_files(&root.join("test-data"), &mut files);
         // The files built into Ortelia: the metamodel and the application of design.
         configuration_files(&root.join("crates/ortelia-model/builtin"), &mut files);
         configuration_files(&root.join("crates/ortelia-service/builtin"), &mut files);
         for example in [
-            "examples/annuaire/app.json",
-            "examples/annuaire/annuaire.model.json",
-            "examples/reseau-meteo/reseau.model.json",
+            "test-data/annuaire/app.json",
+            "test-data/annuaire/annuaire.model.json",
+            "test-data/reseau-meteo/reseau.model.json",
             "crates/ortelia-model/builtin/metamodel.model.json",
             "crates/ortelia-service/builtin/design/app.json",
             "crates/ortelia-service/builtin/design/editor.model.json",

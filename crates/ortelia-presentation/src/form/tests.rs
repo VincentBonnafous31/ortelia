@@ -10,8 +10,8 @@ use crate::form::cells::form_fields;
 use crate::grid::Grid;
 use crate::test_support::{
     add_label, annuaire, capture_log, click, declared, directory_copy, directory_edited,
-    directory_edited_with, directory_with, example, folder, form, lock_log_tests, open_dir,
-    open_example, person, remove_labels,
+    directory_edited_with, directory_with, folder, form, lock_log_tests, open_dir, open_directory,
+    person, remove_labels, test_file,
 };
 use crate::{Align, AppState, Event, Intent, ObjectId, ViewRef};
 
@@ -124,7 +124,7 @@ fn elements(app: &mut serde_json::Value) -> &mut serde_json::Value {
 /// Scenario "Vue de droite de l'annuaire" (`form-view`).
 #[test]
 fn form_view_of_the_directory() {
-    let state = open_example();
+    let state = open_directory();
     let Some(ViewRef::Form(form)) = state.view("proprietes") else {
         panic!("a form view")
     };
@@ -138,7 +138,7 @@ fn form_view_of_the_directory() {
 /// "Séparateur", "Libellé avec unité" and "Titre du groupe de l'annuaire".
 #[test]
 fn form_of_the_directory() {
-    let state = open_example();
+    let state = open_directory();
     let form = form(&state, "proprietes").form().expect("a form");
     let model = model(&state);
     assert_eq!(
@@ -378,7 +378,7 @@ fn keys_declared_by_the_form() {
 /// Scenario "Annuaire au lancement": the labels and titles, and widgets without value.
 #[test]
 fn empty_form() {
-    let state = open_example();
+    let state = open_directory();
     let form = form(&state, "proprietes");
     let model = model(&state);
     let whats: Vec<String> = describe(first_group(form.form().expect("a form")), model)
@@ -445,7 +445,7 @@ fn missing_labels_of_a_form() {
 
 /// The directory opened, its form showing the person `name`.
 fn showing(name: &str) -> AppState {
-    let mut state = open_example();
+    let mut state = open_directory();
     show(&mut state, name);
     state
 }
@@ -488,7 +488,7 @@ fn one_person(keys: &str) -> String {
 #[test]
 fn notes_on_several_lines() {
     let persons = one_person(r#", "notes": "Ligne 1\nLigne 2""#);
-    let dir = directory_with(&example("annuaire/app.json"), &persons);
+    let dir = directory_with(&test_file("annuaire/app.json"), &persons);
     let mut state = open_dir(&dir);
     show(&mut state, "Seul");
     assert_eq!(value(&state, "notes"), text("Ligne 1\nLigne 2"));
@@ -505,7 +505,7 @@ fn notes_on_several_lines() {
 /// Scenario "Booléen absent", and the other values absent.
 #[test]
 fn absent_values() {
-    let dir = directory_with(&example("annuaire/app.json"), &one_person(""));
+    let dir = directory_with(&test_file("annuaire/app.json"), &one_person(""));
     let mut state = open_dir(&dir);
     show(&mut state, "Seul");
     assert_eq!(value(&state, "nom"), text("Seul"));
@@ -519,7 +519,7 @@ fn absent_values() {
 fn situation_in_radio_buttons() {
     let dir = directory_edited_with(
         |app| elements(app)[4]["widget"] = serde_json::json!({ "_type_": "RadioGroup" }),
-        &example("annuaire/personnes.json"),
+        &test_file("annuaire/personnes.json"),
     );
     let mut state = open_dir(&dir);
     show(&mut state, "Dupont");
@@ -570,7 +570,7 @@ fn several_objects_or_none() {
 /// Scenario "Objet d'une autre classe".
 #[test]
 fn object_of_another_class() {
-    let mut state = open_example();
+    let mut state = open_directory();
     let document = state.app.as_ref().expect("app").context.document();
     let store = document.store();
     let racine = store.class_of(document.root());
@@ -682,7 +682,7 @@ fn form_of_another_set() {
         ]
     );
     assert_eq!(value(&state, "nombre_enfants"), text("Aucun"));
-    let directory = open_example();
+    let directory = open_directory();
     assert_eq!(
         columns,
         crate::test_support::table(&directory).columns().len()
@@ -809,7 +809,7 @@ fn banner(state: &AppState) -> Option<(Option<String>, Option<String>)> {
 /// Scenarios "Personne montrée" and "Sans objet" of « Bandeau du formulaire ».
 #[test]
 fn banner_of_a_person() {
-    let mut state = open_example();
+    let mut state = open_directory();
     assert_eq!(banner(&state), Some((None, None)));
     show(&mut state, "Dupont");
     assert_eq!(

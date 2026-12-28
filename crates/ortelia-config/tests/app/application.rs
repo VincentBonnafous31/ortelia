@@ -5,7 +5,7 @@ use super::*;
 /// Scenario "Application de l'annuaire", then "Cible de l'annuaire".
 #[test]
 fn application_of_the_directory() {
-    let app = AppFile::parse(&example("annuaire/app.json")).expect("parse");
+    let app = AppFile::parse(&test_file("annuaire/app.json")).expect("parse");
     assert_eq!(app.id, "annuaire");
     let icons: Vec<(&str, &str)> = app
         .icons

@@ -28,12 +28,12 @@ fn lock() -> MutexGuard<'static, ()> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-fn examples() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
+fn test_data() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-data")
 }
 
-fn example(path: &str) -> String {
-    let path = examples().join(path);
+fn test_file(path: &str) -> String {
+    let path = test_data().join(path);
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
@@ -76,7 +76,7 @@ fn app_json(model: &str, root: &str, sources: &[(&str, &str, &str)]) -> String {
 /// sources `(id, file, target)`.
 fn network_app(data: &[(&str, &str)], sources: &[(&str, &str, &str)]) -> TempDir {
     let app = app_json("reseau.model.json", "Reseau", sources);
-    let model = example("reseau-meteo/reseau.model.json");
+    let model = test_file("reseau-meteo/reseau.model.json");
     let mut files = vec![
         ("app.json", app.as_str()),
         ("reseau.model.json", model.as_str()),
@@ -85,17 +85,17 @@ fn network_app(data: &[(&str, &str)], sources: &[(&str, &str, &str)]) -> TempDir
     folder(&files)
 }
 
-/// Copies the icons of the directory (`examples/annuaire/icons/`) into `dir/icons`, beside an
+/// Copies the icons of the directory (`test-data/annuaire/icons/`) into `dir/icons`, beside an
 /// `app.json` of the directory written there: an icon missing prevents the opening.
 fn copy_icons(dir: &Path) {
-    let icons = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/annuaire/icons");
+    let icons = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-data/annuaire/icons");
     crate::copy_files(&icons, &dir.join("icons"));
 }
 
 /// The directory application in a temporary folder, with another `personnes.json`, or none.
 fn directory_app(persons: Option<&str>) -> TempDir {
-    let app = example("annuaire/app.json");
-    let model = example("annuaire/annuaire.model.json");
+    let app = test_file("annuaire/app.json");
+    let model = test_file("annuaire/annuaire.model.json");
     let mut files = vec![
         ("app.json", app.as_str()),
         ("annuaire.model.json", model.as_str()),
@@ -182,7 +182,7 @@ fn persons(context: &AppContext) -> Vec<String> {
 #[test]
 fn directory_opened() {
     let _lock = lock();
-    let context = AppContext::open(&examples().join("annuaire/app.json")).expect("open");
+    let context = AppContext::open(&test_data().join("annuaire/app.json")).expect("open");
     let store = context.document().store();
     assert_eq!(class_name(store, context.document().root()), "Racine");
     let names = persons(&context);
@@ -340,7 +340,7 @@ fn metamodel_cited_by_its_reserved_name() {
 #[test]
 fn error_in_app_json() {
     let _lock = lock();
-    let model = example("annuaire/annuaire.model.json");
+    let model = test_file("annuaire/annuaire.model.json");
     for app in [
         "{ \"formatVersion\": \"0.9\" ".to_owned(),
         app_json("annuaire.model.json", "Racinne", &[]),
@@ -356,13 +356,13 @@ fn error_in_app_json() {
 #[test]
 fn opening_with_a_warning() {
     let _lock = lock();
-    let app = example("annuaire/app.json").replacen(
+    let app = test_file("annuaire/app.json").replacen(
         r#""element": "Personne.notes""#,
         r#""element": "Personne.nmo""#,
         1,
     );
-    let model = example("annuaire/annuaire.model.json");
-    let data = example("annuaire/personnes.json");
+    let model = test_file("annuaire/annuaire.model.json");
+    let data = test_file("annuaire/personnes.json");
     let dir = folder(&[
         ("app.json", &app),
         ("annuaire.model.json", &model),
@@ -382,7 +382,7 @@ fn opening_with_a_warning() {
 #[test]
 fn skeleton_of_the_directory() {
     let _lock = lock();
-    let dir = directory_app(Some(&example("annuaire/personnes.json")));
+    let dir = directory_app(Some(&test_file("annuaire/personnes.json")));
     let context = open(&dir);
     let document = context.document();
     let journal = document.journal();
@@ -596,7 +596,7 @@ fn person_without_a_name() {
 #[test]
 fn link_between_source_and_branch() {
     let _lock = lock();
-    let context = AppContext::open(&examples().join("annuaire/app.json")).expect("open");
+    let context = AppContext::open(&test_data().join("annuaire/app.json")).expect("open");
     let document = context.document();
     let store = document.store();
     let directory = child(store, document.root(), "annuaire");
@@ -717,6 +717,7 @@ fn folder_in_place_of_a_data_file() {
 
 mod config;
 mod empty;
+mod examples;
 mod icons;
 mod imports;
 mod links;
@@ -732,7 +733,7 @@ mod start;
 #[test]
 fn application_of_design_opened_on_a_model() {
     let _lock = lock();
-    let model = examples().join("annuaire/annuaire.model.json");
+    let model = test_data().join("annuaire/annuaire.model.json");
     let context = AppContext::open_design(&model, None).unwrap_or_else(|error| panic!("{error}"));
     assert!(context.warnings().is_empty(), "{:?}", context.warnings());
     assert_eq!(context.app().icons.len(), context.icons().len());
@@ -788,7 +789,7 @@ fn folder_of_the_paths_of_an_object() {
         ],
     )
     .replace(r#""file": "zones.json", "#, "");
-    let model = example("reseau-meteo/reseau.model.json");
+    let model = test_file("reseau-meteo/reseau.model.json");
     let dir = folder(&[("app.json", &app), ("reseau.model.json", &model)]);
     std::fs::create_dir(dir.path().join("donnees")).expect("a folder");
     std::fs::write(dir.path().join("donnees/stations.json"), STATIONS).expect("written");

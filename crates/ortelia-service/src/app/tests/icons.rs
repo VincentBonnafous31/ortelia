@@ -9,7 +9,7 @@ use super::*;
 #[test]
 fn icons_of_the_directory_read() {
     let _lock = lock();
-    let dir = directory_app(Some(&example("annuaire/personnes.json")));
+    let dir = directory_app(Some(&test_file("annuaire/personnes.json")));
     let context = open(&dir);
     let icons: Vec<(&str, &[u8])> = context
         .icons()
@@ -28,7 +28,7 @@ fn icons_of_the_directory_read() {
 #[test]
 fn missing_file() {
     let _lock = lock();
-    let dir = directory_app(Some(&example("annuaire/personnes.json")));
+    let dir = directory_app(Some(&test_file("annuaire/personnes.json")));
     std::fs::remove_file(dir.path().join("icons/personne.svg")).expect("remove");
     let OpenError::Icons(errors) = open_error(&dir) else {
         panic!("not an error of the icons")
@@ -53,7 +53,7 @@ fn missing_file() {
 #[test]
 fn unreadable_svg() {
     let _lock = lock();
-    let dir = directory_app(Some(&example("annuaire/personnes.json")));
+    let dir = directory_app(Some(&test_file("annuaire/personnes.json")));
     std::fs::write(dir.path().join("icons/personne.svg"), "pas du svg").expect("write");
     std::fs::remove_file(dir.path().join("icons/annuaire.svg")).expect("remove");
     let error = open_error(&dir);

@@ -775,7 +775,7 @@ fn model_editor_chooser() {
 }
 
 /// The model editor on its own model, `editor.model.json`, in a temporary copy of
-/// `examples`: the model edited and the base types folded, the node « Modèles importés » and, under it,
+/// `test-data`: the model edited and the base types folded, the node « Modèles importés » and, under it,
 /// the metamodel imported, `Modèle (ortelia:metamodel)`, selected, its packages unfolded below
 /// it; the form shows it, without a field to modify.
 #[test]

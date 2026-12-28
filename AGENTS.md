@@ -69,7 +69,8 @@ Consulter la documentation à jour avant d'écrire du code qui utilise une bibli
 ### Tests
 
 - Tester au niveau le plus bas possible : la présentation d'abord ; l'interface seulement pour ce qu'elle montre et ce qu'elle émet.
-- Un test ne modifie jamais `examples/` : il travaille sur une copie.
+- Les tests lisent `test-data/`, figé, et n'y écrivent jamais : ils travaillent sur une copie. `examples/` est pour les utilisateurs et change librement : une garde vérifie seulement que tout s'y ouvre sans problème.
+- Une fonction nouvelle se teste sur une petite application écrite dans le test, sans rien ajouter à `test-data/`.
 - Regarder une capture d'image avant d'en versionner la nouvelle référence.
 
 ### Confidentialité
