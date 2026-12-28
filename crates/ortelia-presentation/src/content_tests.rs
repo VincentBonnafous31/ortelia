@@ -1305,9 +1305,9 @@ fn choose_instance_class(state: &mut AppState, target: &str) {
     run(state, intent);
 }
 
-/// The target chosen in a row of a draft follows the document, as Apply will resolve it: a
-/// later transaction that gives its full name to a second class makes it designate nothing, and
-/// the draft is given up (design D180), as for a target copied from the document.
+/// The target chosen in a row of a draft follows the document, as Apply will resolve it: a later
+/// transaction that gives its full name to a second class makes it designate nothing, and the
+/// draft is given up, as for a target copied from the document.
 #[test]
 fn target_of_a_draft_follows_the_document() {
     let (_dir, mut state) = new_constraint("Instance d'une classe");

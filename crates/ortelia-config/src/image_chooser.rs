@@ -1,6 +1,6 @@
-//! The image choosers of `app.json` (design D302): a choice dialog that shows the images of a
-//! folder. The field that opens it gets the object that designates the image, declared at the
-//! end of a list if there is none, or the path of the file.
+//! The image choosers of `app.json`: a choice dialog that shows the images of a folder. The field
+//! that opens it gets the object that designates the image, declared at the end of a list if
+//! there is none, or the path of the file.
 //!
 //! Only the declaration is checked here: the folder is read by ortelia-service when the dialog
 //! opens.

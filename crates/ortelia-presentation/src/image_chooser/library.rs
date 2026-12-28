@@ -1,6 +1,6 @@
-//! The tab « Bibliothèque » of the dialog of images (design D316 to D321): the icons of the
-//! library built into Ortelia, of a theme and by the words of the filter, in the colour and on
-//! the background chosen. The image of a cell is exactly the file that « Choisir » writes.
+//! The tab « Bibliothèque » of the dialog of images: the icons of the library built into Ortelia,
+//! of a theme and by the words of the filter, in the colour and on the background chosen. The
+//! image of a cell is exactly the file that « Choisir » writes.
 
 use std::cell::RefCell;
 use std::collections::HashMap;

@@ -1,6 +1,5 @@
 //! The layout of the window arranged where it is seen, in design mode (specification
-//! `layout-editor`, design D374 to D386, D405 to D408 and D412 to D416): the entries that a right click in the
-//! main window shows, and their gestures.
+//! `layout-editor`): the entries that a right click in the main window shows, and their gestures.
 //!
 //! A gesture never changes the layout shown: it is one transaction on the configuration edited,
 //! in the document of the application of design, and the main window follows it by the preview,

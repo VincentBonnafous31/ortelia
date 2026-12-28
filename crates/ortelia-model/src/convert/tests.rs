@@ -1,4 +1,4 @@
-//! Tests of the conversion of a document to another model (design D210 of the preview).
+//! Tests of the conversion of a document to another model.
 
 use super::*;
 use crate::elements::ModelElements;

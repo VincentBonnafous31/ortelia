@@ -1,7 +1,7 @@
-//! The dialog of images (specification `image-chooser`, design D302 to D312): opened by the button
-//! `…` of a field whose property cites an image chooser, it shows the images of a folder, one
-//! per cell. The object that designates the image, declared if there is none, or the path of the
-//! file, is then chosen in the field, as the user would.
+//! The dialog of images (specification `image-chooser`): opened by the button `…` of a field
+//! whose property cites an image chooser, it shows the images of a folder, one per cell. The
+//! object that designates the image, declared if there is none, or the path of the file, is then
+//! chosen in the field, as the user would.
 //!
 //! A chooser that declares a library has a second tab, that of the module [`library`]: the icon
 //! chosen there is written in the folder, then chosen as any file of the folder.
@@ -446,7 +446,7 @@ impl ImageChooserState {
     }
 
     /// Writes the image `svg` in the folder under the name `name`, and returns its cell: that of
-    /// the same image if it is already there (design D320).
+    /// the same image if it is already there.
     fn written(
         &mut self,
         name: &str,
@@ -558,8 +558,8 @@ fn identifier_of(file: &str, is_taken: impl Fn(&str) -> bool) -> String {
 
 /// The identifier that `file` gives to the object of `form`, with its attribute, when `attr`,
 /// which the dialog of `chooser` fills, is the attribute of the files and the object has no
-/// identifier yet: an icon added to its table is then declared by the choice of its image, as
-/// one chosen for a class is (design D339).
+/// identifier yet: an icon added to its table is then declared by the choice of its image, as one
+/// chosen for a class is.
 pub(crate) fn identifier_given(
     form: FormRef<'_>,
     chooser: &CheckedImageChooser,

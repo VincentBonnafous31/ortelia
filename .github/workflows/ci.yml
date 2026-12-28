@@ -1,5 +1,5 @@
 # Checks every change on Linux and Windows, then builds the binaries of both systems.
-# The Windows version is built nowhere else (on the development machine, cargo only runs in WSL2).
+# The Windows version that is delivered is the one built here.
 name: CI
 
 on:
@@ -33,7 +33,7 @@ jobs:
       fail-fast: false
       matrix:
         # The Linux image is fixed: the snapshot references are made in WSL2 with the Mesa of
-        # Ubuntu 26.04 (docs/essais/captures-images.md). Moving to another Ubuntu is a decision:
+        # Ubuntu 26.04 (docs/developpement.md). Moving to another Ubuntu is a decision:
         # same version in WSL2, then new references.
         os: [ubuntu-26.04, windows-latest]
     runs-on: ${{ matrix.os }}

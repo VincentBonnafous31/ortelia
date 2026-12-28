@@ -44,8 +44,7 @@ struct Pane {
 }
 
 /// A content of the window held by the pointer, by its identifier, kept by egui until the button
-/// is released or Escape pressed. Never dropped by egui_tiles, which would change its own tree
-/// (design D410).
+/// is released or Escape pressed. Never dropped by egui_tiles, which would change its own tree.
 struct HeldContent(String);
 
 /// A click or a drag, without the focus of the keyboard: a drag starts beyond a small distance.

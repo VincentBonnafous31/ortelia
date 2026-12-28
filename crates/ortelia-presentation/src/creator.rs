@@ -1,7 +1,7 @@
-//! The creation dialog (specification `object-creator`, design D287 to D290): opened by the
-//! button of a field whose property cites a creator, it shows the fields of a new object;
-//! « Créer » adds this object to the list of the creator, in a transaction of its own, then
-//! chooses it in the field, as the user would.
+//! The creation dialog (specification `object-creator`): opened by the button of a field whose
+//! property cites a creator, it shows the fields of a new object; « Créer » adds this object to
+//! the list of the creator, in a transaction of its own, then chooses it in the field, as the
+//! user would.
 
 use std::iter;
 

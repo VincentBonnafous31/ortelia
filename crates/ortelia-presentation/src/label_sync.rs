@@ -1,5 +1,5 @@
 //! The labels kept in line with the model edited, in the window of design (specification
-//! `label-sync`, design D293 to D299).
+//! `label-sync`).
 //!
 //! While the model is edited, the labels change in the transaction of the gesture: a label is
 //! created with the first name of its element, its text follows a renaming as long as it is the

@@ -1,7 +1,7 @@
 //! The fields of the conditions of the metamodel built into Ortelia, typed by the attribute that
-//! their path designates (specification `typed-comparisons`, design D5): the value of a
-//! comparison or of a value among is a number, a date, a list of `vrai` / `faux` or of the
-//! names of the literals, and the list of the operators offers only those its type allows.
+//! their path designates (specification `typed-comparisons`): the value of a comparison or of a
+//! value among is a number, a date, a list of `vrai` / `faux` or of the names of the literals,
+//! and the list of the operators offers only those its type allows.
 //!
 //! This is the code of the presentation that knows the metamodel: it names the classes
 //! `Compare`, `CompareAttributes`, `In` and `InValue` and their properties, found once in the
@@ -464,9 +464,9 @@ pub(crate) fn value_unreadable(
 }
 
 /// The operator that replaces `current`, a literal of `CompareOp` of `model` (the model of the
-/// application), when the path of its comparison becomes `path` (design D6): `EQ` if the type
-/// of the attribute that `path` designates from `class` of `analysis` does not allow `current`;
-/// `None` if it does, or without type.
+/// application), when the path of its comparison becomes `path`: `EQ` if the type of the
+/// attribute that `path` designates from `class` of `analysis` does not allow `current`; `None`
+/// if it does, or without type.
 pub(crate) fn operator_reset(
     model: &Model,
     op: AttrId,

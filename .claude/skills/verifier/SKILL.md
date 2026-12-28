@@ -11,7 +11,7 @@ argument-hint: "[--no-smoke] [--no-windows]"
 ## Lancer
 
 Depuis la racine du dépôt :
-- sous Windows, cargo ne tourne que dans WSL2 : `wsl -- bash -l tools/check.sh $ARGUMENTS` (outil PowerShell) ;
+- sous Windows, ces vérifications tournent dans WSL2 : `wsl -- bash -l tools/check.sh $ARGUMENTS` (outil PowerShell) ;
 - sous Linux : `bash tools/check.sh $ARGUMENTS`.
 
 Options :

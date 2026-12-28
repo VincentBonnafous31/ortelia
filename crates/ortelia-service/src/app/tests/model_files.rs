@@ -131,9 +131,9 @@ fn examples_converted_back_to_model_files() {
     }
 }
 
-/// The two implementations of the rule of names agree (design D3): on the three examples read
-/// as data, the full name of each object `Class` in the store is the one the compiled model
-/// gives to its class.
+/// The two implementations of the rule of names agree: on the three examples read as data, the
+/// full name of each object `Class` in the store is the one the compiled model gives to its
+/// class.
 #[test]
 fn full_names_of_the_store_and_of_the_compilation_agree() {
     let _lock = lock();

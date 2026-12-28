@@ -1,6 +1,6 @@
-//! The drawing of a content in a table (widget `ContentTable`, designs D278 and D282 to D284):
-//! its label with its buttons and its filter on a line, then its headers and a row per object,
-//! drawn as the table of the window is (module `crate::table`).
+//! The drawing of a content in a table (widget `ContentTable`): its label with its buttons and
+//! its filter on a line, then its headers and a row per object, drawn as the table of the window
+//! is (module `crate::table`).
 //!
 //! Drawing only: the columns, the order of the rows, the row selected and the state of the
 //! buttons come from the presentation. The table takes the whole width of the form and, when

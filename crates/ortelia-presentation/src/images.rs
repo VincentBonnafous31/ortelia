@@ -1,6 +1,6 @@
 //! The images that the objects of the document designate by their files: the icon of a section
 //! `icon` with `image`, the cells of the dialog of images, and the icons of the configuration
-//! edited in design mode (specification `icons`, design D308 to D310).
+//! edited in design mode (specification `icons`).
 //!
 //! [`ImageFiles`] reads each file once, the first time it is needed: a tree of 100,000 objects
 //! only reads the images of the rows drawn. An icon is computed while the window is drawn, from

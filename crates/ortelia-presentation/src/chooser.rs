@@ -1,6 +1,6 @@
-//! The choice dialog (specification `object-chooser`, design D137 and D138): a tree of the
-//! objects of the document from the source of a chooser, in which the user picks the dotted path
-//! or the object that becomes the value of a field.
+//! The choice dialog (specification `object-chooser`): a tree of the objects of the document from
+//! the source of a chooser, in which the user picks the dotted path or the object that becomes
+//! the value of a field.
 //!
 //! The children of a row follow the tree (`tree`) of the class of its object in the set of the
 //! chooser: each declared child reaches objects through its path, references contained or not,
@@ -498,8 +498,8 @@ pub(crate) struct TreeField {
     pub(crate) from: ObjectId,
 }
 
-/// The paths of the same type as another one (design D8): the dialog of the second attribute
-/// of a comparison of attributes offers only the attributes of the type of the first.
+/// The paths of the same type as another one: the dialog of the second attribute of a comparison
+/// of attributes offers only the attributes of the type of the first.
 #[derive(Debug, Clone)]
 pub(crate) struct PathFilter {
     /// The model of the analysis and the class the paths start from.

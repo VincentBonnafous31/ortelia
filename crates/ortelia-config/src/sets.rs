@@ -1,7 +1,7 @@
-//! The sets of presentations (design D132): the default set, made of the presentations of
-//! `app.json`, and the named sets of `presentationSets`, each with its parent. A section is
-//! searched in a set, then in its parent, up to the default set: the set comes before the
-//! class (see [`CheckedApp::label_of`](crate::CheckedApp::label_of) and the other lookups).
+//! The sets of presentations: the default set, made of the presentations of `app.json`, and the
+//! named sets of `presentationSets`, each with its parent. A section is searched in a set, then
+//! in its parent, up to the default set: the set comes before the class (see
+//! [`CheckedApp::label_of`](crate::CheckedApp::label_of) and the other lookups).
 
 use std::collections::HashMap;
 

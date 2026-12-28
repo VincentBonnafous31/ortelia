@@ -507,8 +507,7 @@ fn one_dialog_at_a_time() {
 
 // --- The application of design ---
 
-/// Every property that designates a text has the button, and the message of a constraint
-/// (design D286).
+/// Every property that designates a text has the button, and the message of a constraint.
 #[test]
 fn every_text_can_be_created() {
     let (_dir, state) = editor();

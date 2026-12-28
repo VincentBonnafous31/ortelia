@@ -340,7 +340,7 @@ fn build_layout(state: &mut AppState) {
 }
 
 /// Builds the directory in `folder`, empty, by the gestures of the walkthrough
-/// (`docs/pas-a-pas-annuaire.md`), in its order: a step changed here changes there.
+/// (`docs/guide-utilisation.md`), in its order: a step changed here changes there.
 fn build(folder: &Path) -> AppState {
     let mut built = begin(folder);
     let state = &mut built;

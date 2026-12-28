@@ -1,6 +1,6 @@
-//! The default menu bar written in the configuration edited (specification `menu-editor`, designs
-//! D433 to D435): the menus and the entries that Ortelia shows without `window.menu`, their
-//! actions and their texts, to be changed from there.
+//! The default menu bar written in the configuration edited (specification `menu-editor`): the
+//! menus and the entries that Ortelia shows without `window.menu`, their actions and their texts,
+//! to be changed from there.
 //!
 //! The bar cites actions and texts, out of the content of the window: no draft could create them.
 //! It is written at once in the document, in one transaction.

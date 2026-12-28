@@ -1,5 +1,5 @@
 //! The sections of a presentation written by Ortelia when their box is checked, in the window of
-//! design (`"prefill": "ortelia:presentation"`, specification `presentation-editor`, design D371).
+//! design (`"prefill": "ortelia:presentation"`, specification `presentation-editor`).
 //!
 //! A section is written as it applies to its class: a copy of the nearest one declared, by the
 //! same rule as an application that runs (the set, then its parents, and in each one the class,

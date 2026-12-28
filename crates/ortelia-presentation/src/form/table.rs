@@ -1,6 +1,6 @@
 //! A content shown in a table (widget `ContentTable`): its columns, the cells of its rows, its
 //! filter, its sort, its row selected with the buttons that act on it, and the row to show
-//! (specification `form-contents`, design D272 to D284).
+//! (specification `form-contents`).
 //!
 //! A column stands for a field of the row forms: the classes of the rows may differ, and two
 //! classes share a column when they show the same property, or a field of the same label key.

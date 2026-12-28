@@ -1,7 +1,5 @@
-//! The configuration of a view in its place, in design mode (specification `view-configuration`,
-//! design D387 to D396 and D424 to D431): the band of each view, whose button turns the view
-//! over, and the
-//! settings shown instead of it.
+//! The configuration of a view in its place, in design mode (specification `view-configuration`):
+//! the band of each view, whose button turns the view over, and the settings shown instead of it.
 //!
 //! A setting that the user did not touch is `None` in the [`Draft`]: what is shown is then the
 //! setting of the configuration, else a proposal. Everything shown is computed again after each

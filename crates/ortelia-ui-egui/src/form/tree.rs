@@ -1,5 +1,5 @@
-//! The drawing of a content in a tree (widget `ContentTree`, designs D358 and D362 to
-//! D364): its label with its buttons on a line, its nodes, then the form of the node selected.
+//! The drawing of a content in a tree (widget `ContentTree`): its label with its buttons on a
+//! line, its nodes, then the form of the node selected.
 //!
 //! Drawing only: the nodes, the one selected, the state of the buttons and the effect of an arrow
 //! come from the presentation. The nodes are those of a tree of the window (module `crate::tree`),

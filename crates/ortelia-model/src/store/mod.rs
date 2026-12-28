@@ -20,7 +20,7 @@
 //! *unresolved* reference, like a proxy of EMF). A link never contains its target: the walks of
 //! the containment tree ignore them.
 //!
-//! This layout was chosen by the S1 trial (`docs/essais/s1-stockage.md`), against a heap of
+//! This layout was chosen by the S1 trial (`docs/historique.md`), against a heap of
 //! contiguous records: it is faster to navigate, at the cost of more memory.
 
 mod absorb;

@@ -1,6 +1,6 @@
-//! The choosers of `app.json` (design D136): a choice dialog, cited by the descriptions of
-//! properties (`chooser` of a `features` entry), that shows a tree of the objects from a source
-//! and gives back a dotted path or an object.
+//! The choosers of `app.json`: a choice dialog, cited by the descriptions of properties
+//! (`chooser` of a `features` entry), that shows a tree of the objects from a source and gives
+//! back a dotted path or an object.
 //!
 //! The source is checked here when it is absolute; `.` (the object shown) and `..` (its
 //! container) are found when the dialog opens, as is the container that an origin names.

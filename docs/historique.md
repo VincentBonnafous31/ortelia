@@ -1,0 +1,81 @@
+# Historique d'Ortelia
+
+Ce qui a été fait, dans l'ordre, en quelques lignes par étape. Le détail de chaque changement (proposition, conception, tâches) est dans `openspec/changes/archive/`, sous les noms cités ici.
+
+Le projet a commencé le 23 novembre 2026. Il avance par petits incréments, chacun fini quand on peut s'en servir, regroupés en applications jalons : chacune prouve qu'Ortelia sait faire une chose de plus.
+
+## Socle — incrément 0 (24 novembre)
+
+Le workspace Cargo en couches, la CI sous Linux et Windows, le journal, une fenêtre vide.
+*Changement : `socle-workspace`.*
+
+## Application 1 — L'annuaire des personnes (25 au 30 novembre)
+
+Une application complète décrite en JSON : charger, montrer, modifier, enregistrer.
+
+| Incrément | Apport | Changements |
+|---|---|---|
+| 1. Modèle et données | métamodèle, stockage dynamique, document et journal, lecture JSON | `stockage-dynamique`, `modele-et-donnees` |
+| 2. Table | tri, filtre, formats, état de session, captures d'images | `captures-images`, `vue-table`, `etat-de-session` |
+| 3. Fenêtre partagée | splits, formulaire en lecture seule, sélection par canaux | `conteneur-split`, `formulaire`, `broker-selection` |
+| 4. Langue | français et anglais, messages d'erreur traduits | `choix-langue`, `messages-traduits` |
+| 5. Édition | copie de travail, Appliquer, enregistrement sûr des fichiers | `edition-formulaire`, `enregistrement` |
+| 6. Arbre | arbre, libellé d'un objet, sélection partagée à trois | `arbre` |
+| 8. Ajouter, supprimer | actions, menus contextuels, raccourcis | `actions` |
+
+## Application 2 — L'éditeur de modèles (30 novembre au 10 décembre)
+
+Ortelia édite ses propres modèles, sans écran écrit pour cela. C'est ce qui a demandé le plus de mécanismes généraux.
+
+| Incrément | Apport | Changements |
+|---|---|---|
+| 7. Métamodèle décrit avec lui-même | un fichier de modèle se lit comme une donnée | `metamodele` |
+| 9. Lisibilité | sections de présentation héritées, gabarits de libellé, icônes conditionnelles | `libelles-et-descripteurs`, `icones` |
+| 10. Références | liens entre objets, choix d'une cible, suppression d'un objet désigné | `references-non-contenantes`, `choix-reference`, `suppression-designee` |
+| 11. Validation | règles du modèle, conditions structurées, contraintes déclarées | `validation`, `conditions-etendues`, `contraintes` |
+| 12. Sources et menus | menus déclarés, valeurs par défaut, Nouveau, Ouvrir, Enregistrer sous | `menus`, `valeurs-par-defaut`, `essai-boite-fichier`, `sources` |
+| 13. Types et contenus | champs montrés selon une condition, contenu édité dans un formulaire | `types-de-donnee`, `visibilite-champs`, `edition-contenu` |
+| 14. Boîte de choix | un chemin se choisit dans un arbre | `boite-de-choix` |
+
+## Application 3 — Le mode design (11 au 28 décembre)
+
+Refaire l'annuaire depuis un dossier vide, sans écrire une ligne de JSON.
+
+| Incrément | Apport | Changements |
+|---|---|---|
+| 15. Modèle compris | erreurs de compilation pendant l'édition, valeurs typées, vue des problèmes | `compilation-tolerante`, `comparaisons-typees`, `vue-problemes` |
+| 16. Plusieurs modèles | noms qualifiés, imports, modèles importés visibles | `noms-qualifies`, `imports`, `modeles-importes` |
+| 17. Fenêtre de design | l'éditeur inclus dans l'exécutable, l'application qui suit le modèle édité | `essai-fenetres`, `fenetre-design`, `apercu-modele` |
+| 18. `app.json` décrit par un modèle | la configuration se lit comme une donnée | `format-configuration`, `modele-configuration` |
+| 19. Éditeur de la configuration | édition, aperçu, chemins choisis et suivis, application nouvelle ou en panne | `configuration-design`, `apercu-configuration`, `chemins-configuration`, `nouvelle-application` |
+| 20. Libellés | une table avec une colonne par langue, textes créés sur place, suivi du modèle | `table-libelles`, `creation-texte`, `synchro-libelles` |
+| Icônes | choix par l'image, bibliothèque de 354 icônes, icônes dans les tables | `selecteur-icones`, `bibliotheque-icones`, `icones-table`, `noeud-icones` |
+| 21. Présentations | onglets, éléments en arbre rangés à la souris, une ligne par classe | `onglets`, `elements-formulaire`, `glisser-deposer`, `table-presentations` |
+| 22. Disposition | vues ajoutées, configurées, empilées et déplacées dans la fenêtre même | `menu-disposition`, `nouvelle-vue`, `pile-onglets`, `deplacer-vues` |
+| 23. Actions et menus | actions proposées pour une vue, menus en arbre, jalon testé | `table-actions`, `actions-vue`, `menus-arbre`, `jalon-annuaire` |
+| Retours | sept gestes corrigés après l'essai du jalon à la main | `retours-annuaire` |
+
+## Les essais techniques
+
+Chaque choix de bibliothèque ou de structure risqué a été précédé d'un essai court, dont le programme a été retiré ensuite.
+
+**Stockage des objets** (25 novembre). Deux dispositions ont été mesurées sur des fichiers de 500 Mo. Un bloc de valeurs par objet donne l'accès le plus rapide (la remontée vers le conteneur, de 1,3 à 1,5 fois plus vite) ; un tas d'objets contigus prend 0,85 fois la taille du fichier en mémoire au lieu de 1,5. *Retenu : le bloc par objet*, l'accès et la navigation passant en premier. Si la mémoire devait primer un jour, la piste est une case de 8 octets au lieu de 16, le type venant du modèle.
+
+**Captures d'images** (26 novembre). Quatre plateformes de CI comparées. *Retenu : lavapipe sous Linux*, identique au pixel près entre WSL2 et la CI. macOS et Windows dessinent autrement le bord des caractères.
+
+**Conteneurs de la fenêtre** (27 novembre). *Retenu : egui_tiles*, avec ses simplifications désactivées. Son glisser-déposer a été écarté plus tard : il change son propre arbre, et non la configuration.
+
+**Icônes** (2 décembre). *Retenu : le SVG*, lu et vérifié à l'ouverture, dessiné par egui_extras. Un PNG serait flou aux échelles 1,5 et 2.
+
+**Boîte de fichier** (8 décembre). *Retenu : rfd, en appel asynchrone.* Il utilise la boîte du système sans paquet à installer pour compiler. L'appel synchrone figerait la fenêtre.
+
+**Fenêtres multiples** (14 décembre). *Retenu : une seconde fenêtre native, `show_viewport_immediate`.* Son dessin emprunte l'état de l'application ; l'autre forme d'egui demanderait de le partager derrière un verrou.
+
+Deux essais prévus n'ont pas eu lieu, faute de besoin : un langage d'expressions (S2), les conditions structurées ayant suffi, et la source REST (S4). Un troisième, le globe 3D (S5), dépend d'un projet à part.
+
+## Ce que l'on en retient
+
+- **Une brique générale plutôt qu'un écran.** Les tables du mode design (libellés, icônes, actions, présentations) sont des options d'un widget de formulaire, utilisables par toute application.
+- **Le document est la seule vérité.** Un geste dans la fenêtre, un champ du formulaire et une boîte écrivent tous une transaction ; l'affichage en découle.
+- **Dire où est l'erreur.** Une erreur porte sa position, de la lecture du fichier jusqu'au champ encadré.
+- **Essayer à la main change le résultat.** Plusieurs écrans ont été refaits après un essai : la table des libellés, qui ressemblait à une liste de champs ; la configuration d'une vue, d'abord prévue dans une boîte ; les sept gestes du jalon.

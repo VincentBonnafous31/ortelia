@@ -2299,7 +2299,7 @@ impl AppState {
 
     /// Applies an intent of the creation dialog open: « Créer » adds the object to the document
     /// and closes the dialog, then chooses the object in the field by the intents of that field,
-    /// as if they came from the interface (design D290).
+    /// as if they came from the interface.
     fn apply_creator(&mut self, intent: CreatorIntent) {
         let Some(opened) = &mut self.app else {
             return;
@@ -2355,7 +2355,7 @@ impl AppState {
 
     /// Applies an intent of the dialog of images open, but while a file is asked: « Choisir »
     /// closes it, then chooses the image in its field; an image that no object designates is
-    /// declared first, for a field that shows a reference (design D305, D306).
+    /// declared first, for a field that shows a reference.
     fn apply_image_chooser(&mut self, intent: ImageChooserIntent) {
         if self.waiting.is_some() {
             return;
