@@ -131,6 +131,34 @@ fn literal_deleted() {
     );
 }
 
+/// A literal becomes a text as the data files write it, and is read from this text.
+#[test]
+fn text_of_a_literal() {
+    let model = |attr_type: &str| {
+        compiled(&format!(
+            r#""classes": [ {{ "name": "Root", "attributes": [
+                {{ "name": "a", "type": "{attr_type}" }} ] }} ],
+               "enums": [ {{ "name": "Etat", "literals": [
+                {{ "name": "en_cours", "literal": "en-cours" }} ] }} ]"#
+        ))
+    };
+    let (as_enum, as_text) = (model("Etat"), model("String"));
+    let (mut old, names) = document(&as_enum);
+    let (root, a) = (old.root(), names.attr("Root", "a"));
+    old.edit().set(root, a, Value::Enum(0)).expect("set");
+    let text = by_names(&old, &as_text);
+    assert_eq!(text.lost, 0);
+    let document = text.document;
+    let a = Names::new(&as_text).attr("Root", "a");
+    let value = document.store().get(document.root(), a);
+    assert_eq!(value, Value::Str("en-cours"));
+    let back = by_names(&document, &as_enum);
+    assert_eq!(back.lost, 0);
+    let a = names.attr("Root", "a");
+    let value = back.document.store().get(back.document.root(), a);
+    assert_eq!(value, Value::Enum(0));
+}
+
 /// Root, with a containment reference `items` of upper bound `upper` to `Item` (attribute
 /// `n`).
 fn items_model(upper: i32) -> Arc<Model> {

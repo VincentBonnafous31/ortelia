@@ -244,6 +244,10 @@ pub fn samples() -> Vec<UserMessage> {
             enum_name: text("Situation"),
             literal: text("marie"),
         },
+        ModelError::DuplicateLiteralText {
+            enum_name: text("Situation"),
+            text: text("en-couple"),
+        },
         ModelError::DuplicateIdentifier {
             class: text("Personne"),
             first: text("nom"),

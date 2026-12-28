@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::*;
 use crate::AppFile;
 
-const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [
+const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [
     { "name": "p", "classes": [
         { "name": "Racine", "references": [
             { "name": "annuaire", "type": "Annuaire" },
@@ -47,7 +47,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.44", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.45", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",

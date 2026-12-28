@@ -12,7 +12,7 @@ use ortelia_model::metamodel::AttrType;
 use ortelia_model::value::base_type_of_text;
 use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 
-use super::{ImportError, MAX_ELEMENTS, class_name, is_base_type, is_identifier};
+use super::{FileKind, ImportError, MAX_ELEMENTS, can_name_class, class_name};
 use crate::json::{BUFFER_SIZE, TYPE_KEY, error_kind, skip_seq};
 
 /// The most literals of an enum.
@@ -146,12 +146,12 @@ pub(super) fn read(reader: impl Read, list: &str) -> Result<SeenFile, ImportErro
         .and_then(|seen| de.end().map(|()| seen))
     {
         Ok(seen) => seen,
-        Err(_) if state.is_full => return Err(ImportError::TooManyKeys),
+        Err(_) if state.is_full => return Err(ImportError::TooManyKeys(FileKind::Data)),
         Err(error) => return Err(ImportError::read(error_kind(&error))),
     };
     let holds_list = seen.has(kind::LIST);
     if !seen.has(kind::HELD) || seen.has(kind::SIMPLE) {
-        return Err(ImportError::NoObject);
+        return Err(ImportError::NoObject(FileKind::Data));
     }
     let bad_root_type = !holds_list && seen.has(kind::BAD_TYPE);
     let mut root = 0;
@@ -159,7 +159,7 @@ pub(super) fn read(reader: impl Read, list: &str) -> Result<SeenFile, ImportErro
         // The file is read as an object that holds this list.
         state.path.clear();
         if state.pour(0, vec![(list_key, seen)]).is_err() {
-            return Err(ImportError::TooManyKeys);
+            return Err(ImportError::TooManyKeys(FileKind::Data));
         }
     } else if let Some(&named) = seen.named.first() {
         root = named;
@@ -405,7 +405,7 @@ impl<'de> Visitor<'de> for ValueSeed<'_> {
             let Some(key) = key else {
                 let value: serde_json::Value = map.next_value()?;
                 let read = (value.as_str())
-                    .filter(|name| is_identifier(name) && !is_base_type(name))
+                    .filter(|name| can_name_class(name))
                     .map(str::to_owned);
                 type_name = Some(match type_name {
                     // The reader of data refuses two names that differ.

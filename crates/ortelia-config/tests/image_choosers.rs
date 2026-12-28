@@ -15,7 +15,7 @@ use ortelia_model::metamodel::Model;
 use ortelia_model::validation::Feature;
 use serde_json::{Value, json};
 
-const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
     { "name": "Root",
       "references": [
         { "name": "main", "type": "Icon" },
@@ -45,7 +45,7 @@ fn model() -> Arc<Model> {
 /// An application of root `Root` with the choosers `choosers` and the descriptions `features` of
 /// the properties of a button.
 fn app(choosers: Value, features: Value) -> Value {
-    json!({ "formatVersion": "0.44", "id": "m", "name": "M", "icons": {}, "actions": {},
+    json!({ "formatVersion": "0.45", "id": "m", "name": "M", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "m.model.json", "root": "Root" },
         "presentations": { "items": [ { "class": "Button", "features": features } ] },

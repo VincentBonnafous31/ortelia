@@ -794,6 +794,7 @@ impl<'s> Reader<'s> {
         let (literals, literal_origins) = self.list(e, "literals", |literal| {
             Some(LiteralDef {
                 name: self.text(literal, "name")?,
+                literal: self.text(literal, "literal"),
             })
         });
         let origin = EnumOrigin {

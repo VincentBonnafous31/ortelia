@@ -30,7 +30,7 @@ fn table_of_the_problems() {
 #[test]
 fn class_problem_of_the_application() {
     let model = compile(
-        r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
+        r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
             { "name": "Racine", "references": [
                 { "name": "annuaire", "type": "Problem" } ] },
             { "name": "Problem", "references": [

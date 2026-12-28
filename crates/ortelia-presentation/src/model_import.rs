@@ -1,11 +1,11 @@
-//! The dialog « Créer le modèle » (specification `model-from-file`): the action `ImportModel` of
-//! the window of design asks for a JSON file, the service deduces a model from it, and this
-//! dialog shows what would be created, with the names of the package and of the root class to
-//! choose.
+//! The dialog « Créer le modèle » (specification `model-from-file`): the action `ImportModel`, on
+//! the model selected in the tree of design, asks for a JSON file, data or a JSON Schema, the
+//! service makes a model from it, and this dialog shows what would be created, with the names of
+//! the package and of the root class to choose.
 //!
 //! « Créer » adds the package to the model edited, with its labels. If the application is not
-//! linked to any data yet, the same transaction declares the root class and the file as a source:
-//! its content is then shown at once. The document only changes, as in any gesture of the window
+//! linked to any data yet, the same transaction declares the root class, and a file of data as a
+//! source: its content is then shown at once. The document only changes, as in any gesture of the window
 //! of design: nothing is written before Enregistrer.
 
 use std::collections::HashSet;
@@ -19,7 +19,7 @@ use ortelia_model::store::{ObjectId, Store, StoreError};
 use ortelia_service::app::AppContext;
 use ortelia_service::builtin::DESIGN_APP_SOURCE;
 use ortelia_service::model_import::{
-    ImportedModel, import_json, is_identifier, package_fragment, package_name, root_name,
+    FileKind, ImportedModel, import_json, is_identifier, package_fragment, package_name, root_name,
 };
 
 use crate::form::next_number;
@@ -36,6 +36,8 @@ use crate::{AppState, Intent, broker, configuration};
 pub(crate) struct ModelImportState {
     /// The number of this opening, never given before.
     opening: u64,
+    /// The object `Model` that receives the package.
+    model: ObjectId,
     file: PathBuf,
     imported: ImportedModel,
     /// The names typed.
@@ -46,14 +48,17 @@ pub(crate) struct ModelImportState {
     link: DataLink,
 }
 
-/// Whether the creation also links the application to the file.
+/// Whether the creation also links the application to the model.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum DataLink {
-    /// The root class and the source are declared, in the object `model` of the configuration.
+    /// The root class is declared in the object `model` of the configuration, and a source in
+    /// its application if the file holds data.
     Declared {
-        application: ObjectId,
         section: ObjectId,
+        source_in: Option<ObjectId>,
     },
+    /// The root class of a schema is abstract: that of an application is not.
+    AbstractRoot,
     /// The configuration names no model.
     NoModel,
     /// The configuration has a root class or a source already.
@@ -86,22 +91,14 @@ fn packages_of_model(store: &Store) -> Option<RefId> {
     model.class(class).reference("packages")
 }
 
-/// The model edited, and its list of packages, if one can be added.
-fn package_list(context: &AppContext) -> Option<(ObjectId, RefId)> {
+/// `true` if a package can be added to `obj`: a model of the document, not an imported one,
+/// which is read-only.
+pub(crate) fn can_receive(context: &AppContext, obj: ObjectId) -> bool {
     let store = context.document().store();
-    // Only the application of design has a configuration among its objects.
-    configuration::application(store)?;
-    let packages = packages_of_model(store)?;
-    // The imported models are read-only.
-    let model =
-        (models_of(store).into_iter()).find(|&model| context.can_create_in(model, packages))?;
-    Some((model, packages))
-}
-
-/// `true` if the action `ImportModel` applies: in the window of design, without a form whose
-/// changes wait (the selection of the new package would give them up).
-pub(crate) fn applies(app: &OpenedApp) -> bool {
-    package_list(&app.context).is_some() && !app.form_modified()
+    let class = (store.model()).builtin_class(BuiltinModel::Metamodel, "Model");
+    store.is_alive(obj)
+        && class == Some(store.class_of(obj))
+        && packages_of_model(store).is_some_and(|packages| context.can_create_in(obj, packages))
 }
 
 /// The configuration edited and its object `model`, if it names a file and no root class yet, and
@@ -156,27 +153,42 @@ fn class_taken(store: &Store, names: &[String]) -> Option<String> {
         .cloned()
 }
 
+/// What the creation of the model `imported` from `file` links to the application.
+fn link_of(context: &AppContext, file: &Path, imported: &ImportedModel) -> DataLink {
+    let store = context.document().store();
+    let (application, section) = match section_to_link(store) {
+        Ok(found) => found,
+        Err(reason) => return reason,
+    };
+    if imported.draft().classes[0].is_abstract {
+        return DataLink::AbstractRoot;
+    }
+    let source_in = match imported.kind {
+        FileKind::Schema => None,
+        FileKind::Data if !imported.dropped.is_empty() => return DataLink::Incomplete,
+        FileKind::Data if is_own_file(context, file) => return DataLink::OwnFile,
+        FileKind::Data => Some(application),
+    };
+    match class_taken(store, &imported.type_names) {
+        Some(name) => DataLink::SameClass(name),
+        None => DataLink::Declared { section, source_in },
+    }
+}
+
 impl ModelImportState {
-    fn new(context: &AppContext, file: PathBuf, imported: ImportedModel) -> ModelImportState {
-        let store = context.document().store();
-        let link = match section_to_link(store) {
-            Err(reason) => reason,
-            Ok(_) if !imported.dropped.is_empty() => DataLink::Incomplete,
-            Ok(_) if is_own_file(context, &file) => DataLink::OwnFile,
-            Ok((application, section)) => match class_taken(store, &imported.type_names) {
-                Some(name) => DataLink::SameClass(name),
-                None => DataLink::Declared {
-                    application,
-                    section,
-                },
-            },
-        };
+    fn new(
+        context: &AppContext,
+        model: ObjectId,
+        file: PathBuf,
+        imported: ImportedModel,
+    ) -> ModelImportState {
         ModelImportState {
             opening: next_number(),
+            model,
             package: package_name(&file),
             root_class: root_name(&imported, &file),
-            packages: package_names(store),
-            link,
+            packages: package_names(context.document().store()),
+            link: link_of(context, &file, &imported),
             file,
             imported,
         }
@@ -209,10 +221,10 @@ fn name_problem(name: &str) -> Option<ImportText<'static>> {
     }
 }
 
-/// Adds the package to the model, its labels, and the link to the file if there is one to make,
-/// in one transaction. Gives the model and the new package.
-fn create(context: &mut AppContext, state: &ModelImportState) -> Option<(ObjectId, ObjectId)> {
-    let (model, packages) = package_list(context)?;
+/// Adds the package to the model, its labels, and what links the application to it if there is
+/// something to declare, in one transaction. Gives the new package.
+fn create(context: &mut AppContext, state: &ModelImportState) -> Option<ObjectId> {
+    let packages = packages_of_model(context.document().store())?;
     let definition = (state.imported).package(&state.package, &state.root_class);
     let fragment = match package_fragment(&definition, context.model().clone()) {
         Ok(fragment) => fragment,
@@ -222,32 +234,33 @@ fn create(context: &mut AppContext, state: &ModelImportState) -> Option<(ObjectI
             return None;
         }
     };
-    let source = matches!(state.link, DataLink::Declared { .. }).then(|| {
+    let (section, source_in) = match state.link {
+        DataLink::Declared { section, source_in } => (Some(section), source_in),
+        _ => (None, None),
+    };
+    let source = source_in.map(|application| {
         let stem = state.file.file_stem().unwrap_or_default();
-        NewSource {
+        let source = NewSource {
             // Unique: the configuration has no other source.
             id: stem.to_string_lossy().into_owned(),
             file: written_path(&state.file, configuration::configuration_folder(context)),
             target: state.imported.source_target(),
-        }
+        };
+        (application, source)
     });
     let labels = LabelTree::creatable(context);
+    let titles = (state.imported).titles(&state.package, &state.root_class);
+    let title = |full_name: &str| titles.get(full_name).cloned();
     let mut edit = context.document_mut().edit();
-    let package = add_package(&mut edit, model, packages, fragment)?;
+    let package = add_package(&mut edit, state.model, packages, fragment)?;
     let result = labels
-        .map_or(Ok(()), |labels| labels.create_under(&mut edit, package))
-        .and_then(|()| match (&state.link, &source) {
-            (
-                &DataLink::Declared {
-                    application,
-                    section,
-                },
-                Some(source),
-            ) => {
-                link(&mut edit, package, section)?;
-                source.write(&mut edit, application)
-            }
-            _ => Ok(()),
+        .map_or(Ok(()), |labels| {
+            labels.create_under(&mut edit, package, title)
+        })
+        .and_then(|()| section.map_or(Ok(()), |section| link(&mut edit, package, section)))
+        .and_then(|()| match &source {
+            Some((application, source)) => source.write(&mut edit, *application),
+            None => Ok(()),
         });
     drop(edit);
     match result {
@@ -259,7 +272,7 @@ fn create(context: &mut AppContext, state: &ModelImportState) -> Option<(ObjectI
         ),
         Err(error) => tracing::error!(%error, "model created from a file, but not completed"),
     }
-    Some((model, package))
+    Some(package)
 }
 
 fn add_package(
@@ -287,23 +300,15 @@ fn link(edit: &mut Edit<'_>, package: ObjectId, section: ObjectId) -> Result<(),
 }
 
 impl AppState {
-    /// The action [`Intent::ImportModel`]: asks for the file, unless a dialog is open or the
-    /// action does not apply.
-    pub(crate) fn import_model(&mut self) {
-        if self.dialog_shown() || !self.app.as_ref().is_some_and(applies) {
-            return;
-        }
-        self.request_model_file();
-    }
-
-    /// The file chosen: opens the dialog, or that of the failure.
-    pub(crate) fn model_file_chosen(&mut self, file: PathBuf) {
-        let Some(app) = self.app.as_mut().filter(|app| applies(app)) else {
+    /// The file chosen for `model`: opens the dialog, or that of the failure.
+    pub(crate) fn model_file_chosen(&mut self, model: ObjectId, file: PathBuf) {
+        // The model may be gone since the request: the document of the preview is read again.
+        let Some(app) = (self.app.as_mut()).filter(|app| can_receive(&app.context, model)) else {
             return;
         };
         match import_json(&file) {
             Ok(imported) => {
-                app.model_import = Some(ModelImportState::new(&app.context, file, imported));
+                app.model_import = Some(ModelImportState::new(&app.context, model, file, imported));
             }
             Err(error) => {
                 tracing::warn!(file = %file.display(), %error, "no model deduced");
@@ -330,9 +335,9 @@ impl AppState {
             ModelImportIntent::Create => {
                 if state.can_create()
                     && let Some(state) = app.model_import.take()
-                    && let Some((model, package)) = create(&mut app.context, &state)
+                    && let Some(package) = create(&mut app.context, &state)
                 {
-                    show_package(app, model, package);
+                    show_package(app, state.model, package);
                 }
             }
             ModelImportIntent::Cancel => app.model_import = None,
@@ -391,26 +396,56 @@ pub struct ImportField<'a> {
     pub problem: Option<String>,
 }
 
+/// A part of what was found in the file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ImportPart {
+    Classes,
+    Enums,
+    DataTypes,
+    /// The keys left out.
+    Dropped,
+    LostRules,
+    /// The keys to check.
+    Unsure,
+}
+
+impl ImportPart {
+    /// In the order of the dialog.
+    const ALL: [ImportPart; 6] = [
+        ImportPart::Classes,
+        ImportPart::Enums,
+        ImportPart::DataTypes,
+        ImportPart::Dropped,
+        ImportPart::LostRules,
+        ImportPart::Unsure,
+    ];
+
+    /// The number of its lines, without its title.
+    fn count(self, imported: &ImportedModel) -> usize {
+        let draft = imported.draft();
+        match self {
+            ImportPart::Classes => draft.classes.len(),
+            ImportPart::Enums => draft.enums.len(),
+            ImportPart::DataTypes => draft.data_types.len(),
+            ImportPart::Dropped => imported.dropped.len(),
+            ImportPart::LostRules => imported.rules.len(),
+            ImportPart::Unsure => imported.unsure.len(),
+        }
+    }
+}
+
 /// A line of what was found in the file. Its text is asked apart, for the lines in view only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ImportRow {
-    Classes,
-    Class(usize),
-    Enums,
-    Enum(usize),
-    Dropped,
-    DroppedKey(usize),
-    Unsure,
-    UnsureKey(usize),
+pub struct ImportRow {
+    part: ImportPart,
+    /// The place of the line in its part; `None` for the title of the part.
+    line: Option<usize>,
 }
 
 impl ImportRow {
     /// `true` for the title of a part, `false` for a line under it.
     pub fn is_title(self) -> bool {
-        matches!(
-            self,
-            ImportRow::Classes | ImportRow::Enums | ImportRow::Dropped | ImportRow::Unsure
-        )
+        self.line.is_none()
     }
 }
 
@@ -428,10 +463,13 @@ impl<'a> ModelImportRef<'a> {
         self.state.opening
     }
 
-    /// The line that names the file.
+    /// The line that names the file, and tells what it is.
     pub fn file(&self) -> String {
         let file = file_name(&self.state.file);
-        self.text(ImportText::File { file: &file })
+        self.text(match self.state.imported.kind {
+            FileKind::Data => ImportText::DataFile { file: &file },
+            FileKind::Schema => ImportText::SchemaFile { file: &file },
+        })
     }
 
     pub fn package(&self) -> ImportField<'a> {
@@ -452,93 +490,101 @@ impl<'a> ModelImportRef<'a> {
         }
     }
 
-    /// What was found: the classes, the enums, the keys left out and those to check, each part
-    /// under its title; a part without line is left out.
+    /// What was found, each part under its title; a part without line is left out.
     pub fn rows(&self) -> Vec<ImportRow> {
-        let imported = &self.state.imported;
-        let draft = imported.draft();
-        let part = |title, count, row: fn(usize) -> ImportRow| {
-            let title = (count > 0).then_some(title);
-            title.into_iter().chain((0..count).map(row))
-        };
-        part(ImportRow::Classes, draft.classes.len(), ImportRow::Class)
-            .chain(part(ImportRow::Enums, draft.enums.len(), ImportRow::Enum))
-            .chain(part(
-                ImportRow::Dropped,
-                imported.dropped.len(),
-                ImportRow::DroppedKey,
-            ))
-            .chain(part(
-                ImportRow::Unsure,
-                imported.unsure.len(),
-                ImportRow::UnsureKey,
-            ))
-            .collect()
+        let rows = ImportPart::ALL.into_iter().flat_map(|part| {
+            let count = part.count(&self.state.imported);
+            let title = (count > 0).then_some(None);
+            let lines = title.into_iter().chain((0..count).map(Some));
+            lines.map(move |line| ImportRow { part, line })
+        });
+        rows.collect()
     }
 
     /// The text of a line of [`ModelImportRef::rows`].
     pub fn row_text(&self, row: ImportRow) -> String {
         let imported = &self.state.imported;
         let draft = imported.draft();
-        match row {
-            ImportRow::Classes => self.text(ImportText::Classes {
-                count: draft.classes.len(),
-            }),
-            ImportRow::Enums => self.text(ImportText::Enums {
-                count: draft.enums.len(),
-            }),
-            ImportRow::Dropped => self.text(ImportText::Dropped),
-            ImportRow::Unsure => self.text(ImportText::Unsure),
-            ImportRow::Class(index) => {
+        let Some(index) = row.line else {
+            let count = row.part.count(imported);
+            return self.text(match row.part {
+                ImportPart::Classes => ImportText::Classes { count },
+                ImportPart::Enums => ImportText::Enums { count },
+                ImportPart::DataTypes => ImportText::DataTypes { count },
+                ImportPart::Dropped => ImportText::Dropped,
+                ImportPart::LostRules => ImportText::LostRules,
+                ImportPart::Unsure => ImportText::Unsure,
+            });
+        };
+        match row.part {
+            ImportPart::Classes => {
                 let class = &draft.classes[index];
-                // The root, the first one, has the name typed.
-                let name = if index == 0 {
-                    &self.state.root_class
-                } else {
-                    &class.name
+                // An empty name is that of the root, which is typed.
+                let shown = |name: &'a String| {
+                    if name.is_empty() {
+                        &self.state.root_class
+                    } else {
+                        name
+                    }
                 };
+                let name = shown(&class.name);
                 let count = class.attributes.len() + class.references.len();
                 self.text(match &class.super_class {
                     Some(parent) => ImportText::Subclass {
                         name,
-                        parent,
+                        parent: shown(parent),
                         count,
                     },
                     None => ImportText::Class { name, count },
                 })
             }
-            ImportRow::Enum(index) => {
+            ImportPart::Enums => {
                 let def = &draft.enums[index];
-                let literals: Vec<&str> = def.literals.iter().map(|l| l.name.as_str()).collect();
+                let literals: Vec<&str> = def.literals.iter().map(|l| l.text()).collect();
                 self.text(ImportText::Enum {
                     name: &def.name,
                     literals: &literals.join(", "),
                 })
             }
-            ImportRow::DroppedKey(index) => {
+            ImportPart::DataTypes => {
+                let def = &draft.data_types[index];
+                self.text(ImportText::DataType {
+                    name: &def.name,
+                    base: &def.base_type,
+                })
+            }
+            ImportPart::LostRules => {
+                let lost = &imported.rules[index];
+                self.text(ImportText::LostRule {
+                    key: &lost.path,
+                    rule: lost.rule,
+                })
+            }
+            ImportPart::Dropped => {
                 let dropped = &imported.dropped[index];
                 self.text(ImportText::DroppedKey {
                     key: &dropped.path,
                     reason: dropped.reason,
                 })
             }
-            ImportRow::UnsureKey(index) => {
+            ImportPart::Unsure => {
                 let unsure = &imported.unsure[index];
                 let key = &unsure.path;
-                self.text(if unsure.is_list {
-                    ImportText::UnsureList { key }
-                } else {
-                    ImportText::UnsureValue { key }
-                })
+                let doubt = unsure.doubt;
+                self.text(ImportText::UnsureKey { key, doubt })
             }
         }
     }
 
-    /// Whether the application will read the file, or why not.
+    /// What the configuration will receive, or why it will not.
     pub fn link_text(&self) -> String {
         let file = file_name(&self.state.file);
         self.text(match &self.state.link {
-            DataLink::Declared { .. } => ImportText::LinkDeclared { file: &file },
+            DataLink::Declared {
+                source_in: Some(_), ..
+            } => ImportText::LinkDeclared { file: &file },
+            DataLink::Declared { .. } => ImportText::LinkRoot,
+            DataLink::AbstractRoot => ImportText::LinkAbstractRoot,
             DataLink::NoModel => ImportText::LinkNoModel,
             DataLink::Kept => ImportText::LinkKept,
             DataLink::Incomplete => ImportText::LinkIncomplete,

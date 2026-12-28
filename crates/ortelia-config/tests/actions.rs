@@ -355,7 +355,7 @@ fn network_errors(keys: Value) -> Vec<ConfigError> {
     for (key, value) in keys.as_object().expect("object") {
         action[key] = value.clone();
     }
-    let app = json!({ "formatVersion": "0.44", "id": "r", "name": "R", "presentations": {}, "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.45", "id": "r", "name": "R", "presentations": {}, "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": { "items": [action] },
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -388,7 +388,7 @@ fn abstract_class_created() {
                              "owner": "Station", "reference": "equipements",
                              "class": "Thermometre" });
     action["shortcut"] = json!("Insert");
-    let app = json!({ "formatVersion": "0.44", "id": "r", "name": "R", "presentations": {}, "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.45", "id": "r", "name": "R", "presentations": {}, "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": { "items": [action] },
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -813,7 +813,8 @@ fn toggle_design_with_a_source() {
     assert!(message.contains("source"), "{message}");
 }
 
-/// Scenarios "Action déclarée" and "Clé en trop" of the creation of a model (`app-config`).
+/// Scenarios "Action déclarée" and "Clé en trop" of the creation of a model, and "Création d'un
+/// modèle dans la barre" (`app-config`).
 #[test]
 fn import_model() {
     let mut app = directory();
@@ -823,7 +824,17 @@ fn import_model() {
     let import = checked.actions.iter().find(|a| a.id == "importer-modele");
     let import = import.expect("the action");
     assert_eq!(import.kind, CheckedActionKind::ImportModel);
-    assert!(!import.kind.needs_widget());
+    assert!(import.kind.needs_widget());
+
+    let mut in_the_bar = app.clone();
+    in_the_bar["window"]["menu"] = json!([{ "_type_": "Menu", "label": "annuaire-titre",
+        "entries": [{ "_type_": "Item", "action": "importer-modele" }] }]);
+    let refused = check(&in_the_bar).expect_err("in the menu bar");
+    let refused = format!("{refused:?}");
+    assert!(
+        refused.contains("importer-modele") && refused.contains("MenuBar"),
+        "{refused}"
+    );
 
     action(&mut app, "importer-modele")["class"] = json!("Personne");
     let message = parse_error(&app);
@@ -1253,7 +1264,7 @@ fn menu_bar_of_the_editor() {
     else {
         panic!("{:?}", tree.context_menu)
     };
-    assert_eq!(creations.len(), 28);
+    assert_eq!(creations.len(), 29);
     let is_item = |entry: &CheckedMenuEntry| matches!(entry, CheckedMenuEntry::Item(_));
     assert!(creations.iter().all(is_item), "{creations:?}");
     assert_eq!(checked.actions[*delete].id, "supprimer");

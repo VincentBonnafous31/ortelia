@@ -13,7 +13,7 @@ use super::*;
 use crate::app::tests::{SharedBuffer, lock};
 use crate::json::read_json;
 
-fn test_file(path: &str) -> PathBuf {
+pub(super) fn test_file(path: &str) -> PathBuf {
     PathBuf::from(format!(
         "{}/../../test-data/{path}",
         env!("CARGO_MANIFEST_DIR")
@@ -21,10 +21,10 @@ fn test_file(path: &str) -> PathBuf {
 }
 
 fn import(json: &str) -> ImportedModel {
-    import_from(json.as_bytes(), "fichier").expect("a model")
+    import_text(json.as_bytes(), "fichier").expect("a model")
 }
 
-fn compile(imported: &ImportedModel) -> Arc<Model> {
+pub(super) fn compile(imported: &ImportedModel) -> Arc<Model> {
     let file = ModelFile {
         format_version: MODEL_FORMAT_VERSION.to_owned(),
         imports: Vec::new(),
@@ -34,8 +34,12 @@ fn compile(imported: &ImportedModel) -> Arc<Model> {
 }
 
 /// Reads the file again with its model: the objects, without error.
-fn read_again(imported: &ImportedModel, json: &[u8]) -> Fragment {
-    let model = compile(imported);
+pub(super) fn read_again(imported: &ImportedModel, json: &[u8]) -> Fragment {
+    read_with(compile(imported), imported, json)
+}
+
+/// [`read_again`] with the model already compiled.
+pub(super) fn read_with(model: Arc<Model>, imported: &ImportedModel, json: &[u8]) -> Fragment {
     let root = imported.root_class.as_deref().unwrap_or("Racine");
     let root = model.class_id(root).expect("the root");
     let shape = match &imported.list {
@@ -64,7 +68,7 @@ fn import_all(json: &str) -> ImportedModel {
     imported
 }
 
-fn class<'m>(imported: &'m ImportedModel, name: &str) -> &'m ClassDef {
+pub(super) fn class<'m>(imported: &'m ImportedModel, name: &str) -> &'m ClassDef {
     let mut classes = imported.package.classes.iter();
     classes
         .find(|class| class.name == name)
@@ -72,13 +76,13 @@ fn class<'m>(imported: &'m ImportedModel, name: &str) -> &'m ClassDef {
 }
 
 /// The names of the classes, without the root.
-fn class_names(imported: &ImportedModel) -> Vec<&str> {
+pub(super) fn class_names(imported: &ImportedModel) -> Vec<&str> {
     let classes = imported.package.classes.iter().skip(1);
     classes.map(|class| class.name.as_str()).collect()
 }
 
 /// `name: Type` for the properties of a class; `*` for a list.
-fn properties(imported: &ImportedModel, name: &str) -> Vec<String> {
+pub(super) fn properties(imported: &ImportedModel, name: &str) -> Vec<String> {
     let class = class(imported, name);
     let attributes = (class.attributes.iter()).map(|a| format!("{}: {}", a.name, a.type_name));
     let references = class.references.iter().map(|r| {
@@ -88,11 +92,11 @@ fn properties(imported: &ImportedModel, name: &str) -> Vec<String> {
     attributes.chain(references).collect()
 }
 
-fn literals(def: &EnumDef) -> Vec<&str> {
+pub(super) fn literals(def: &EnumDef) -> Vec<&str> {
     def.literals.iter().map(|l| l.name.as_str()).collect()
 }
 
-fn dropped(imported: &ImportedModel) -> Vec<(&str, DropReason)> {
+pub(super) fn dropped(imported: &ImportedModel) -> Vec<(&str, DropReason)> {
     let dropped = imported.dropped.iter();
     dropped.map(|d| (d.path.as_str(), d.reason)).collect()
 }
@@ -364,19 +368,25 @@ fn root_with_a_type() {
 #[test]
 fn files_refused() {
     for json in ["[1, 2, 3]", "[]", "3", "null", "[{}, 1]"] {
-        let result = import_from(json.as_bytes(), "x");
-        assert!(matches!(result, Err(ImportError::NoObject)), "{json}");
+        let result = import_text(json.as_bytes(), "x");
+        assert!(
+            matches!(result, Err(ImportError::NoObject(FileKind::Data))),
+            "{json}"
+        );
     }
-    let error = import_from("{ \"a\": 1,\n \"b\": }".as_bytes(), "x").expect_err("syntax");
+    let error = import_text("{ \"a\": 1,\n \"b\": }".as_bytes(), "x").expect_err("syntax");
     assert!(error.to_string().contains("line 2"), "{error}");
-    let error = import_from("{} {}".as_bytes(), "x").expect_err("trailing");
+    let error = import_text("{} {}".as_bytes(), "x").expect_err("trailing");
     assert!(matches!(error, ImportError::Read(_)));
 
     let keys: Vec<String> = (0..=MAX_ELEMENTS)
         .map(|n| format!(r#""k{n}": 1"#))
         .collect();
-    let result = import_from(format!("{{ {} }}", keys.join(",")).as_bytes(), "x");
-    assert!(matches!(result, Err(ImportError::TooManyKeys)));
+    let result = import_text(format!("{{ {} }}", keys.join(",")).as_bytes(), "x");
+    assert!(matches!(
+        result,
+        Err(ImportError::TooManyKeys(FileKind::Data))
+    ));
 
     let error = import_json(&test_file("absent.json")).expect_err("absent");
     assert!(matches!(error, ImportError::Read(SourceError::Io { .. })));
@@ -453,11 +463,14 @@ fn keys_to_check() {
         ["remarque: String", "pannes: Panne*"]
     );
     let unsure: Vec<_> = (imported.unsure.iter())
-        .map(|unsure| (unsure.path.as_str(), unsure.is_list))
+        .map(|unsure| (unsure.path.as_str(), unsure.doubt))
         .collect();
     assert_eq!(
         unsure,
-        [("stations.remarque", false), ("stations.pannes", true)]
+        [
+            ("stations.remarque", Doubt::Null),
+            ("stations.pannes", Doubt::EmptyList)
+        ]
     );
 }
 

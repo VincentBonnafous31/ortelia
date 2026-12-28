@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.44",
+  "formatVersion": "0.45",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -50,6 +50,9 @@
       { "_type_": "ElementLabel", "element": "EnumLiteral", "texts": [
           { "lang": "fr", "text": "Littéral" },
           { "lang": "en", "text": "Literal" } ] },
+      { "_type_": "ElementLabel", "element": "EnumLiteral.literal", "texts": [
+          { "lang": "fr", "text": "Texte dans les fichiers" },
+          { "lang": "en", "text": "Text in the files" } ] },
       { "_type_": "TextLabel", "key": "libelle-import", "texts": [
           { "lang": "fr", "text": "Import : {model}" },
           { "lang": "en", "text": "Import: {model}" } ] },
@@ -1428,8 +1431,8 @@
           { "lang": "fr", "text": "Synchroniser…" },
           { "lang": "en", "text": "Synchronize…" } ] },
       { "_type_": "TextLabel", "key": "action-importer-modele", "texts": [
-          { "lang": "fr", "text": "Créer le modèle depuis un fichier JSON…" },
-          { "lang": "en", "text": "Create the model from a JSON file…" } ] },
+          { "lang": "fr", "text": "Nouveau package depuis un fichier JSON ou JSON Schema…" },
+          { "lang": "en", "text": "New package from a JSON or JSON Schema file…" } ] },
       { "_type_": "TextLabel", "key": "action-nouvelles-presentations", "texts": [
           { "lang": "fr", "text": "Présentations de l'application" },
           { "lang": "en", "text": "Presentations of the application" } ] },
@@ -2821,8 +2824,6 @@
         "_type_": "Menu",
         "label": "menu-fichier",
         "entries": [
-          { "_type_": "Item", "action": "importer-modele" },
-          { "_type_": "MenuSeparator" },
           { "_type_": "Item", "action": "recharger-modele" },
           { "_type_": "Item", "action": "recharger-configuration" },
           { "_type_": "MenuSeparator" },
@@ -2869,6 +2870,7 @@
                 "contextMenu": [
                   { "_type_": "Item", "action": "nouvel-import" },
                   { "_type_": "Item", "action": "nouveau-package-du-modele" },
+                  { "_type_": "Item", "action": "importer-modele" },
                   { "_type_": "Item", "action": "nouveau-sous-package" },
                   { "_type_": "Item", "action": "nouvelle-classe" },
                   { "_type_": "Item", "action": "nouvel-enumere" },

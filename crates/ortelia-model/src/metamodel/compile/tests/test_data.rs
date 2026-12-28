@@ -320,6 +320,9 @@ fn literals_are_contained_by_their_enum() {
     let name = model.attribute(literal.attribute("name").expect("name"));
     assert!(name.is_required());
     assert_eq!(name.attr_type(), AttrType::String);
+    let text = model.attribute(literal.attribute("literal").expect("literal"));
+    assert!(!text.is_required());
+    assert_eq!(text.attr_type(), AttrType::String);
     let declared = file.packages[0]
         .classes
         .iter()

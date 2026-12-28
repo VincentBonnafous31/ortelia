@@ -2770,6 +2770,7 @@ dependencies = [
  "fastrand",
  "ortelia-config",
  "ortelia-model",
+ "regex",
  "serde",
  "serde_json",
  "tempfile",

@@ -165,9 +165,15 @@ impl LabelTree {
         Ok(())
     }
 
-    /// Creates the label of each element that `top` contains, with its name for text, unless a
-    /// label waits for it: its reference is resolved with the transaction.
-    pub(crate) fn create_under(self, edit: &mut Edit<'_>, top: ObjectId) -> Result<(), StoreError> {
+    /// Creates the label of each element that `top` contains, unless a label waits for it: its
+    /// reference is resolved with the transaction. Its text is the one that `title` gives for the
+    /// full name of the element, or else its name.
+    pub(crate) fn create_under(
+        self,
+        edit: &mut Edit<'_>,
+        top: ObjectId,
+        title: impl Fn(&str) -> Option<String>,
+    ) -> Result<(), StoreError> {
         let store = edit.store();
         let waiting: HashSet<&str> = (self.element_labels(store))
             .filter(|&label| store.link(label, self.class).is_none())
@@ -182,7 +188,13 @@ impl LabelTree {
         };
         let elements: Vec<(ObjectId, String)> = (store.descendants(top).into_iter())
             .filter(|&obj| self.can_name(store, obj) && !is_awaited(obj))
-            .filter_map(|obj| Some((obj, store.identifier_of(obj)?.to_owned())))
+            .filter_map(|obj| {
+                let title = store.full_name(obj).and_then(|name| title(&name));
+                Some((
+                    obj,
+                    title.or_else(|| Some(store.identifier_of(obj)?.to_owned()))?,
+                ))
+            })
             .collect();
         (elements.iter()).try_for_each(|(obj, name)| self.create_label(edit, *obj, name))
     }

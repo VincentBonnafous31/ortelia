@@ -1,6 +1,6 @@
 == fr
 title Éditeur de modèles
-menu ["Fichier", "  Créer le modèle depuis un fichier JSON…", "  ---", "  Recharger le modèle", "  Recharger la configuration", "  ---", "  Enregistrer (Ctrl+S) [off]", "  ---", "  Quitter", "Affichage", "  Mode design (Ctrl+Maj+D) [x]", "  Langue", "    Français *", "    English"]
+menu ["Fichier", "  Recharger le modèle", "  Recharger la configuration", "  ---", "  Enregistrer (Ctrl+S) [off]", "  ---", "  Quitter", "Affichage", "  Mode design (Ctrl+Maj+D) [x]", "  Langue", "    Français *", "    English"]
 view arbre
   toolbar []
 view proprietes
@@ -19,10 +19,10 @@ view problemes
     menu []
     banner Some("Espace de travail")
   row 1 Modèle
-    menu ["Nouvel import", "Nouveau package"]
+    menu ["Nouvel import", "Nouveau package", "Nouveau package depuis un fichier JSON ou JSON Schema…"]
     banner Some("Modèle")
       label Version du format
-      Text("0.9") []
+      Text("0.10") []
   row 2 Package : p
     menu ["Nouveau package", "Nouvelle classe", "Nouvel énuméré", "Nouveau type de donnée", "---", "Supprimer"]
     banner Some("Package : p")
@@ -131,11 +131,15 @@ view problemes
     banner Some("OUVERT")
       label Nom
       Text("OUVERT") []
+      label Texte dans les fichiers
+      Text("") []
   row 4 CLOS
     menu ["Supprimer"]
     banner Some("CLOS")
       label Nom
       Text("CLOS") []
+      label Texte dans les fichiers
+      Text("") []
   row 3 Type de donnée : Code
     menu ["Supprimer"]
     banner Some("Type de donnée : Code")
@@ -159,7 +163,7 @@ view problemes
     menu ["Nouvelle source de fichier", "Nouvelle source de modèles importés", "Nouveau canal", "Nouveau jeu de présentations", "Nouveau sélecteur", "Nouveau sélecteur d'images", "Nouveau créateur"]
     banner Some("Application : Essai")
       label Version du format
-      Text("0.44") []
+      Text("0.45") []
       label Identifiant
       Text("essai") []
       label Nom
@@ -267,7 +271,7 @@ view problemes
     banner Some("Modèles importés")
 == en
 title Model editor
-menu ["File", "  Create the model from a JSON file…", "  ---", "  Reload the model", "  Reload the configuration", "  ---", "  Save (Ctrl+S) [off]", "  ---", "  Quit", "View", "  Design mode (Ctrl+Shift+D) [x]", "  Language", "    Français", "    English *"]
+menu ["File", "  Reload the model", "  Reload the configuration", "  ---", "  Save (Ctrl+S) [off]", "  ---", "  Quit", "View", "  Design mode (Ctrl+Shift+D) [x]", "  Language", "    Français", "    English *"]
 view arbre
   toolbar []
 view proprietes
@@ -286,10 +290,10 @@ view problemes
     menu []
     banner Some("Workspace")
   row 1 Model
-    menu ["New import", "New package"]
+    menu ["New import", "New package", "New package from a JSON or JSON Schema file…"]
     banner Some("Model")
       label Format version
-      Text("0.9") []
+      Text("0.10") []
   row 2 Package: p
     menu ["New package", "New class", "New enum", "New data type", "---", "Delete"]
     banner Some("Package: p")
@@ -398,11 +402,15 @@ view problemes
     banner Some("OUVERT")
       label Name
       Text("OUVERT") []
+      label Text in the files
+      Text("") []
   row 4 CLOS
     menu ["Delete"]
     banner Some("CLOS")
       label Name
       Text("CLOS") []
+      label Text in the files
+      Text("") []
   row 3 Data type: Code
     menu ["Delete"]
     banner Some("Data type: Code")
@@ -426,7 +434,7 @@ view problemes
     menu ["New file source", "New source of imported models", "New channel", "New presentation set", "New chooser", "New image chooser", "New creator"]
     banner Some("Application: Essai")
       label Format version
-      Text("0.44") []
+      Text("0.45") []
       label Identifier
       Text("essai") []
       label Name

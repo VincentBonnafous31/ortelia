@@ -170,9 +170,8 @@ impl Serialize for ValueRef<'_> {
             Value::Str(text) => serializer.serialize_str(text),
             Value::Enum(index) => match self.attr_type {
                 AttrType::Enum(id) => {
-                    let literals = self.model.enum_type(id).literals();
-                    match usize::try_from(index).ok().and_then(|i| literals.get(i)) {
-                        Some(name) => serializer.serialize_str(name),
+                    match self.model.enum_type(id).text(index) {
+                        Some(text) => serializer.serialize_str(text),
                         // Cannot happen for a value set through the store, which checks it.
                         None => Err(S::Error::custom("a literal out of its enumeration")),
                     }

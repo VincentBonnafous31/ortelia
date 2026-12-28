@@ -5,9 +5,10 @@ use egui::{Key, Role};
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use egui_kittest::{Harness, Node};
 
-use crate::OrteliaApp;
-use crate::tests::design::model_import_open;
+use crate::file_dialog::ScriptedChooser;
+use crate::tests::design::{model_import_open, network_to_import};
 use crate::tests::lock_app_tests;
+use crate::{OrteliaApp, default_opener};
 
 fn opened() -> (tempfile::TempDir, Harness<'static, OrteliaApp>) {
     model_import_open(Harness::builder().with_size([1600.0, 1000.0]))
@@ -24,6 +25,30 @@ fn field<'h>(harness: &'h Harness<'static, OrteliaApp>, label: &'h str) -> Node<
 fn can_create(harness: &Harness<'static, OrteliaApp>) -> bool {
     let button = dialog(harness).get_by_role_and_label(Role::Button, "Créer");
     !button.accesskit_node().is_disabled()
+}
+
+/// Scenario "Entrée du modèle": a right click on the model, then a click on the entry of its menu,
+/// ask for the file.
+#[test]
+fn from_the_menu_of_the_model() {
+    let _lock = lock_app_tests();
+    let (_dir, _file, state) = network_to_import();
+    let chooser = ScriptedChooser::default();
+    let asked = chooser.clone();
+    let mut harness = Harness::builder()
+        .with_size([1600.0, 1000.0])
+        .build_eframe(move |_cc| {
+            OrteliaApp::with_system(state, Box::new(chooser), default_opener())
+        });
+    harness.run();
+    harness.get_by_label("Modèle").click_secondary();
+    harness.run();
+    harness.run();
+    assert!(asked.0.borrow().started.is_empty());
+    let entry = "Nouveau package depuis un fichier JSON ou JSON Schema…";
+    harness.get_by_label(entry).click();
+    harness.run();
+    assert_eq!(asked.0.borrow().started.len(), 1);
 }
 
 /// The first field has the focus, and what was found is shown.

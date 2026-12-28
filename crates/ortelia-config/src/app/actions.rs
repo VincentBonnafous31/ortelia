@@ -48,8 +48,9 @@ pub enum ActionDef {
     /// Asks, in the window of design, to bring the labels in line with the model edited: the
     /// labels missing, and those in excess. Never applies elsewhere.
     SyncLabels(WindowActionDef),
-    /// Asks, in the window of design, for a data file, to create the model that describes it.
-    /// Never applies elsewhere.
+    /// Asks for a JSON file or a JSON Schema, and adds a package that describes it to the model
+    /// selected. Applies to an object `Model` of the metamodel, selected alone: never in an
+    /// application that does not edit models.
     ImportModel(WindowActionDef),
 }
 

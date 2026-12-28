@@ -68,8 +68,10 @@ pub fn message_samples() -> Vec<ortelia_model::message::UserMessage> {
         .user_message(),
     );
     for error in [
-        model_import::ImportError::NoObject,
-        model_import::ImportError::TooManyKeys,
+        model_import::ImportError::NoObject(model_import::FileKind::Data),
+        model_import::ImportError::NoObject(model_import::FileKind::Schema),
+        model_import::ImportError::TooManyKeys(model_import::FileKind::Data),
+        model_import::ImportError::TooManyKeys(model_import::FileKind::Schema),
     ] {
         samples.extend(error.user_messages(&source_file));
     }

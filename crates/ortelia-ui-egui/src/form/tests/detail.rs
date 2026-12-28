@@ -11,7 +11,7 @@ use super::content::{fields, type_at, view, wide_driver};
 use super::form;
 use crate::tests::Recorder;
 
-const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "references": [ { "name": "items", "type": "Item", "upperBound": -1 },
         { "name": "main", "type": "Item" }, { "name": "shape", "type": "Shape" } ] },
     { "name": "Shape", "abstract": true },
@@ -50,7 +50,7 @@ pub(super) fn items_with(count: usize, edit: impl FnOnce(&mut Json)) -> Harness<
         json!({ "_type_": "ElementLabel", "element": element,
             "texts": [ { "lang": "fr", "text": text } ] })
     });
-    let mut app = json!({ "formatVersion": "0.44", "id": "t", "name": "T", "icons": {}, "actions": {},
+    let mut app = json!({ "formatVersion": "0.45", "id": "t", "name": "T", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",

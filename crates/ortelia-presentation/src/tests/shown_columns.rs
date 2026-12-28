@@ -18,7 +18,7 @@ use crate::{AppState, TreeDetail, TreeIntent};
 
 const VIEW: &str = "proprietes";
 
-const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "references": [
         { "name": "items", "type": "Bloc", "upperBound": -1, "ordered": false },
         { "name": "page", "type": "Page" } ] },
@@ -79,7 +79,7 @@ fn application_with(edit: impl FnOnce(&mut Value, &mut Value)) -> (TempDir, AppS
             "texts": [ { "lang": "fr", "text": text } ] })
     })
     .collect();
-    let mut app = json!({ "formatVersion": "0.44", "id": "t", "name": "T", "icons": {}, "actions": {},
+    let mut app = json!({ "formatVersion": "0.45", "id": "t", "name": "T", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",

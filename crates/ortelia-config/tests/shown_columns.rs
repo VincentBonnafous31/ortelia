@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 /// A page of blocks of two classes: `rang` is a property of each of them, `nom` is inherited,
 /// and `note` and `cible` are of one of them.
-const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
     { "name": "Page", "references": [
         { "name": "blocs", "type": "Bloc", "upperBound": -1 } ] },
     { "name": "Bloc", "abstract": true, "attributes": [
@@ -34,7 +34,7 @@ fn model() -> Arc<Model> {
 }
 
 fn application(presentations: Vec<Value>) -> Value {
-    json!({ "formatVersion": "0.44", "id": "a", "name": "A", "icons": {}, "actions": {},
+    json!({ "formatVersion": "0.45", "id": "a", "name": "A", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "m.model.json", "root": "Page" },
         "presentations": { "items": presentations },
