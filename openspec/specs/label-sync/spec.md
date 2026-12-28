@@ -7,11 +7,11 @@ Tenir les libellés de la configuration à jour avec le modèle édité en mode 
 ## Requirements
 
 ### Requirement: Libellé créé avec le nom d'un élément
-Donner son premier nom à une classe, un attribut, une référence ou un littéral du modèle édité SHALL créer son libellé dans la même transaction, avec ce nom pour texte dans la première langue et sans texte dans les autres. Rien n'est créé si l'élément a déjà un libellé, si un libellé non résolu cite déjà ce nom, ou si la configuration n'a pas de langue. Un package, un énuméré, un type de donnée ou une contrainte n'a pas de libellé.
+Donner son premier nom à une classe, un attribut, une référence ou un littéral du modèle édité SHALL créer son libellé dans la même transaction, avec ce nom pour texte dans chaque langue. Rien n'est créé si l'élément a déjà un libellé, si un libellé non résolu cite déjà ce nom, ou si la configuration n'a pas de langue. Un package, un énuméré, un type de donnée ou une contrainte n'a pas de libellé.
 
 #### Scenario: Attribut ajouté
 - **WHEN** dans l'annuaire en mode design, on crée un attribut dans `Personne`, le nomme `surnom`, puis applique
-- **THEN** la configuration a un libellé de l'élément `Personne.surnom`, de texte français `surnom`, sans texte anglais, et la révision a augmenté de un
+- **THEN** la configuration a un libellé de l'élément `Personne.surnom`, de texte `surnom` en français et en anglais, et la révision a augmenté de un
 
 #### Scenario: Libellé qui attendait son élément
 - **WHEN** la configuration a un libellé de `Personne.surnom`, qui n'existe pas, et que l'on crée cet attribut
@@ -33,8 +33,8 @@ Donner son premier nom à une classe, un attribut, une référence ou un littér
 Renommer un élément SHALL changer, dans la même transaction, le texte de son libellé dans chaque langue où ce texte est exactement l'ancien nom. Un autre texte SHALL rester inchangé.
 
 #### Scenario: Texte jamais modifié
-- **WHEN** le libellé de `Personne.surnom` a pour texte français `surnom`, et que l'on renomme l'attribut en `pseudonyme`
-- **THEN** le texte français devient `pseudonyme`
+- **WHEN** le libellé de `Personne.surnom` a pour texte `surnom` en français et en anglais, et que l'on renomme l'attribut en `pseudonyme`
+- **THEN** les deux textes deviennent `pseudonyme`
 
 #### Scenario: Texte écrit par l'utilisateur
 - **WHEN** l'on renomme `Personne.prenom`, de texte français `Prénom`, en `prenoms`
@@ -84,7 +84,7 @@ Chaque groupe non vide SHALL avoir une case : cochée au départ pour les deux p
 
 #### Scenario: Libellés manquants créés
 - **WHEN** l'on répond « Synchroniser » dans l'annuaire
-- **THEN** la configuration a 23 libellés, `Annuaire.personnes` a pour texte français `personnes`, et la révision a augmenté de un
+- **THEN** la configuration a 23 libellés, `Annuaire.personnes` a pour texte `personnes` dans les deux langues, et la révision a augmenté de un
 
 #### Scenario: Textes inutilisés gardés
 - **WHEN** un texte `essai` n'est cité par rien, et que l'on répond « Synchroniser » sans toucher aux cases

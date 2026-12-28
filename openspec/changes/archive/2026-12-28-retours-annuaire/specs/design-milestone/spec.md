@@ -1,0 +1,17 @@
+## MODIFIED Requirements
+
+### Requirement: Annuaire refait depuis un dossier vide
+En partant d'un dossier vide, les gestes du mode design SHALL suffire à obtenir un `app.json` et un modèle équivalents à ceux de `examples/annuaire`, et une application qui montre la même chose. Seuls écarts admis : le fichier d'une icône choisie dans la bibliothèque, les libellés créés avec les références du modèle, le widget écrit d'avance pour un attribut date avec heure, et la classe du formulaire, que l'exemple déclare sans nécessité.
+
+#### Scenario: Mêmes modèle et configuration
+- **WHEN** l'annuaire est refait par les gestes du mode design, enregistré, puis relu avec `examples/annuaire`
+- **THEN** les deux modèles sont équivalents, et les deux configurations aussi, au fichier de l'icône `annuaire` aux libellés de `Racine.annuaire` et de `Annuaire.personnes`, au widget de `inscription` et à la classe de la vue `proprietes` près
+- **AND** ni la configuration ni le modèle n'ont de problème
+
+#### Scenario: Même comportement
+- **WHEN** l'annuaire refait et `examples/annuaire` sont ouverts sur les mêmes personnes, et `Dupont` est sélectionné, en français puis en anglais
+- **THEN** le titre, la disposition, les menus, l'arbre, la table et le formulaire montrent la même chose
+
+#### Scenario: Première personne
+- **WHEN** l'annuaire refait n'est pas encore enregistré, une personne `Martin` y est ajoutée par le bandeau de la table, et tout est enregistré
+- **THEN** le dossier contient `app.json`, `annuaire.model.json`, `personnes.json` et `icons`, et `personnes.json` contient `Martin`

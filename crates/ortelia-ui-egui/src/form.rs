@@ -22,7 +22,7 @@ use ortelia_presentation::{
 };
 
 use crate::tabs::{self, Title};
-use crate::{calendar, icon, scope};
+use crate::{calendar, icon, rows, scope};
 
 mod content;
 mod table;
@@ -50,12 +50,17 @@ pub(crate) const GRID_MARGIN: i8 = 4;
 /// tree: a screen reader, and the tests, find its widgets there, apart from those of the other
 /// views. Gives the intents of the user.
 pub(crate) fn draw_form_view(ui: &mut egui::Ui, form: FormRef<'_>, texts: &UiTexts) -> Vec<Intent> {
-    // A view without class that shows no object has no form: nothing is drawn.
+    // A view without class that shows no object has no form.
     let (Some(grid), Some(layout)) = (form.form(), form.layout()) else {
+        table::draw_invitation(ui, &texts.form_select_object);
         return Vec::new();
     };
     // Validated once for the image: the banner and every field read the same set.
     let problems = form.problem_set();
+    // The first field takes the focus for an object just created.
+    let id = scope::id(ui.ctx(), ("form_focus", form.id()));
+    let awaits_focus =
+        (form.focus_request()).is_some_and(|request| rows::counter_changed(ui, id, request, true));
     let mut drawer = Drawer {
         form,
         problems: &problems,
@@ -63,7 +68,7 @@ pub(crate) fn draw_form_view(ui: &mut egui::Ui, form: FormRef<'_>, texts: &UiTex
         intents: Vec::new(),
         page: Page::default(),
         cell: None,
-        awaits_focus: false,
+        awaits_focus,
     };
     // The banner at the top, then the buttons at the bottom: both out of the scroll area,
     // always in sight, however long the form.
@@ -255,7 +260,7 @@ struct Drawer<'a> {
     page: Page,
     /// The focus of the widget drawn, in a cell of a table.
     cell: Option<CellFocus>,
-    /// `true` until a widget takes the focus: in a dialog that opens.
+    /// `true` until a field takes the focus: in a dialog that opens, or for an object just created.
     awaits_focus: bool,
 }
 
@@ -389,14 +394,20 @@ impl Drawer<'_> {
         }
     }
 
-    /// In a cell of a table, gives the focus to the widget of `response` if the cell must take
-    /// it, and tells the cell that it has it: for each widget where Tab stops, the radio buttons
-    /// of a group and the `…` button of a field that cannot be typed in included.
+    /// Gives the focus to the widget of `response`, that of a field, if the first one must take it;
+    /// then see [`Drawer::follow_cell_focus`].
     fn follow_focus(&mut self, response: &egui::Response) {
         if self.awaits_focus && response.sense.is_focusable() && response.enabled() {
             response.request_focus();
             self.awaits_focus = false;
         }
+        self.follow_cell_focus(response);
+    }
+
+    /// In a cell of a table, gives the focus to the widget of `response` if the cell must take
+    /// it, and tells the cell that it has it: for each widget where Tab stops, the radio buttons
+    /// of a group and the `…` button of a field that cannot be typed in included.
+    fn follow_cell_focus(&mut self, response: &egui::Response) {
         let Some(cell) = &mut self.cell else {
             return;
         };
@@ -693,7 +704,8 @@ impl Drawer<'_> {
             .add_enabled(enabled, button)
             .accessible_name(name)
             .on_hover_text(name);
-        self.follow_focus(&response);
+        // The first field takes the focus, not one of its buttons.
+        self.follow_cell_focus(&response);
         response.clicked()
     }
 

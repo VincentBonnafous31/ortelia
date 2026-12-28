@@ -614,6 +614,11 @@ impl AppState {
                     ViewContent::Form(_) | ViewContent::Empty => return,
                 };
                 broker::publish(layout, broker, context.document().store(), view, &event);
+                for view in layout.views_mut() {
+                    if let ViewContent::Form(form) = &mut view.content {
+                        form.focus_created(obj);
+                    }
+                }
             }
             Some(ActionTarget::Delete { objects }) => {
                 self.pending_deletion = Some(PendingDeletion::new(context, view, objects));

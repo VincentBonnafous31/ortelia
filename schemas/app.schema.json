@@ -2201,7 +2201,7 @@
       "type": "object",
       "properties": {
         "path": {
-          "description": "The name of an attribute or of a non-containment reference of the objects of the list: the\nproperties of the same name of several classes share the column. The form of one of these\nclasses shows it.",
+          "description": "The name of an attribute, of a non-containment reference or of a content with the widget\n`ContentColumns` of the objects of the list: the properties of the same name, or with the\nsame label key, of several classes share the column. The form of one of these\nclasses shows it.",
           "type": "string"
         }
       },

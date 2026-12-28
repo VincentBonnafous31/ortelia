@@ -134,31 +134,35 @@ impl LabelTree {
     }
 }
 
-/// The language and the list of a label to create.
-#[derive(Debug, Clone, Copy)]
-struct LabelMaker {
-    tree: LabelTree,
-    /// The first language: the one that gets the name of the element.
-    language: ObjectId,
-}
-
-impl LabelMaker {
-    /// `None` if no label can be created: no configuration, no language, or a source in
-    /// read-only mode.
-    fn of(context: &AppContext) -> Option<LabelMaker> {
+impl LabelTree {
+    /// The labels of the configuration, if one can be created: `None` without configuration or
+    /// language, or in a source in read-only mode.
+    fn creatable(context: &AppContext) -> Option<LabelTree> {
         let store = context.document().store();
         let tree = LabelTree::of(store)?;
-        let (language, _) = tree.languages(store).next()?;
-        (context.can_create_in(tree.labels, tree.items)).then_some(LabelMaker { tree, language })
+        tree.languages(store).next()?;
+        context
+            .can_create_in(tree.labels, tree.items)
+            .then_some(tree)
     }
 
-    /// Creates the label of `element`, whose text is `name` in the first language.
-    fn create(self, edit: &mut Edit<'_>, element: ObjectId, name: &str) -> Result<(), StoreError> {
-        let LabelMaker { tree, language } = self;
+    /// Creates the label of `element`, whose text is `name` in every language.
+    fn create_label(
+        self,
+        edit: &mut Edit<'_>,
+        element: ObjectId,
+        name: &str,
+    ) -> Result<(), StoreError> {
+        let languages: Vec<ObjectId> = (self.languages(edit.store()))
+            .map(|(language, _)| language)
+            .collect();
         let label =
-            edit.create_child(tree.labels, tree.items, Position::End, tree.element_label)?;
-        edit.set_link(label, tree.element, Some(element))?;
-        tree.add_text(edit, label, language, name)
+            edit.create_child(self.labels, self.items, Position::End, self.element_label)?;
+        edit.set_link(label, self.element, Some(element))?;
+        for language in languages {
+            self.add_text(edit, label, language, name)?;
+        }
+        Ok(())
     }
 }
 
@@ -225,7 +229,7 @@ pub(crate) struct Followed {
 
 #[derive(Debug)]
 struct NewLabel {
-    maker: LabelMaker,
+    tree: LabelTree,
     element: ObjectId,
     name: String,
 }
@@ -269,8 +273,8 @@ impl Followed {
             };
             let mut labels = tree.element_labels(store).filter(|&label| names(label));
             if !labels.any(|label| tree.is_plain(store, label, element)) {
-                self.label = LabelMaker::of(context).map(|maker| NewLabel {
-                    maker,
+                self.label = LabelTree::creatable(context).map(|tree| NewLabel {
+                    tree,
                     element,
                     name: renaming.name.clone(),
                 });
@@ -330,7 +334,7 @@ impl Followed {
     /// Creates the label found, in the transaction of the name.
     pub(crate) fn create_label(&self, edit: &mut Edit<'_>) {
         if let Some(label) = &self.label
-            && let Err(error) = label.maker.create(edit, label.element, &label.name)
+            && let Err(error) = label.tree.create_label(edit, label.element, &label.name)
         {
             tracing::warn!(%error, "the label of a new element was not created");
         }
@@ -429,17 +433,30 @@ pub(crate) fn problems(context: &AppContext) -> Vec<Problem> {
     to_translate.chain(without_text).collect()
 }
 
-/// A label without text in some languages: the label, its texts, the codes of these languages.
+/// A label to translate in some languages: the label, its texts, the codes of these languages. A
+/// text is missing there, or is still the name of the element, given when the label was created;
+/// this name is a text like another in the first language.
 fn texts_to_translate(store: &Store) -> Vec<(ObjectId, Feature, Vec<&str>)> {
     let Some(tree) = LabelTree::of(store) else {
         return Vec::new();
     };
     let languages: Vec<(ObjectId, &str)> = tree.languages(store).collect();
+    let first = languages.first().map(|&(language, _)| language);
     let mut found = Vec::new();
     for &label in tree.items(store) {
+        let name = (store.class_of(label) == tree.element_label)
+            .then(|| target(store, label, tree.element))
+            .flatten()
+            .and_then(|element| store.identifier_of(element));
         let translated: Vec<ObjectId> = (store.children(label, tree.texts).iter())
-            .filter(|&&text| matches!(store.get(text, tree.text), Value::Str(t) if !t.is_empty()))
-            .filter_map(|&text| target(store, text, tree.lang))
+            .filter_map(|&text| {
+                let language = target(store, text, tree.lang)?;
+                let Value::Str(written) = store.get(text, tree.text) else {
+                    return None;
+                };
+                let named = Some(written) == name && Some(language) != first;
+                (!written.is_empty() && !named).then_some(language)
+            })
             .collect();
         let missing: Vec<&str> = (languages.iter())
             .filter(|(language, _)| !translated.contains(language))
@@ -714,7 +731,7 @@ impl LabelSyncState {
 /// `true` if the action `SyncLabels` applies: in the window of design, with a language, models
 /// that compile, and no form whose changes wait (its draft of the labels would be given up).
 pub(crate) fn applies(app: &OpenedApp) -> bool {
-    LabelMaker::of(&app.context).is_some()
+    LabelTree::creatable(&app.context).is_some()
         && app.validation.edited_model().is_ok()
         && !app.form_modified()
 }
@@ -734,12 +751,12 @@ fn synchronize(context: &mut AppContext, state: &LabelSyncState) {
         .filter(alive)
         .map(|gap| gap.object)
         .collect();
-    let Some(maker) = LabelMaker::of(context) else {
+    let Some(tree) = LabelTree::creatable(context) else {
         return;
     };
     let mut edit = context.document_mut().edit();
     let result = (created.iter())
-        .try_for_each(|(element, name)| maker.create(&mut edit, *element, name))
+        .try_for_each(|(element, name)| tree.create_label(&mut edit, *element, name))
         .and_then(|()| edit.delete_many(&deleted));
     drop(edit);
     match result {

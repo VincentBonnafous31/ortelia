@@ -124,9 +124,16 @@ fn attribute_added() {
     choose(&mut state, "Type", "Type de base : String");
     apply(&mut state);
     assert_eq!(revision(&state), revision_before + 1);
-    let expected = pairs(&[("fr", "surnom")]);
+    let expected = pairs(&[("fr", "surnom"), ("en", "surnom")]);
     assert_eq!(texts(&state, "Personne.surnom"), Some(expected));
     assert_eq!(labels(&state).len(), before + 1);
+    assert_eq!(to_translate(&state), ["en"]);
+
+    // The French text given, the English one is still the name.
+    select(&mut state, LABELS);
+    let row = row_of(&state, "Personne.surnom");
+    type_label(&mut state, row, "fr", "Surnom");
+    apply(&mut state);
     assert_eq!(to_translate(&state), ["en"]);
 
     // Scenario "Texte donné".
@@ -156,7 +163,7 @@ fn enum_added() {
         "MADAME",
     );
     assert_eq!(labels(&state).len(), before + 1);
-    let expected = pairs(&[("fr", "MADAME")]);
+    let expected = pairs(&[("fr", "MADAME"), ("en", "MADAME")]);
     assert_eq!(texts(&state, "Civilite.MADAME"), Some(expected));
 }
 
@@ -189,7 +196,7 @@ fn texts_that_follow_a_renaming() {
         "pseudonyme",
     );
     assert_eq!(revision(&state), before + 1);
-    let expected = pairs(&[("fr", "pseudonyme")]);
+    let expected = pairs(&[("fr", "pseudonyme"), ("en", "pseudonyme")]);
     assert_eq!(texts(&state, "Personne.pseudonyme"), Some(expected));
 
     rename(&mut state, "Attribut prenom : String", "Feature", "prenoms");
@@ -446,7 +453,7 @@ fn directory_synchronized() {
     send(&mut state, LabelSyncIntent::Apply);
     assert!(state.label_sync().is_none());
     assert_eq!(revision(&state), before + 1);
-    let expected = pairs(&[("fr", "personnes")]);
+    let expected = pairs(&[("fr", "personnes"), ("en", "personnes")]);
     assert_eq!(texts(&state, "Annuaire.personnes"), Some(expected));
     let tree = LabelTree::of(store(&state)).expect("labels");
     assert_eq!(tree.items(store(&state)).len(), 23);

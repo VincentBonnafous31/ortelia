@@ -616,18 +616,17 @@ fn root_selected() {
 
 // --- Menus ---
 
-/// Scenarios "Menu d'une classe" (`model-editor`) and "Classe dans l'éditeur" (`menus`): the submenu
-/// « Nouveau », a separator, then the deletion.
+/// Scenarios "Menu d'une classe" (`model-editor`) and "Classe dans l'éditeur" (`menus`): the
+/// creations, a separator, then the deletion.
 #[test]
 fn menu_of_a_class() {
     let state = open_editor();
     assert_eq!(
         menu(&state, "Classe : Personne"),
         [
-            "Nouveau",
-            "  Nouvel attribut",
-            "  Nouvelle référence",
-            "  Nouvelle contrainte",
+            "Nouvel attribut",
+            "Nouvelle référence",
+            "Nouvelle contrainte",
             "---",
             "Supprimer"
         ]
@@ -635,11 +634,10 @@ fn menu_of_a_class() {
     assert_eq!(
         menu(&state, "Package : annuaire"),
         [
-            "Nouveau",
-            "  Nouveau package",
-            "  Nouvelle classe",
-            "  Nouvel énuméré",
-            "  Nouveau type de donnée",
+            "Nouveau package",
+            "Nouvelle classe",
+            "Nouvel énuméré",
+            "Nouveau type de donnée",
             "---",
             "Supprimer"
         ]
@@ -653,10 +651,7 @@ fn menu_of_a_class() {
 fn menus_of_the_workspace() {
     let mut state = open_editor();
     assert!(menu(&state, "Espace de travail").is_empty());
-    assert_eq!(
-        menu(&state, "Modèle"),
-        ["Nouveau", "  Nouvel import", "  Nouveau package"]
-    );
+    assert_eq!(menu(&state, "Modèle"), ["Nouvel import", "Nouveau package"]);
     assert!(menu(&state, "Types de base").is_empty());
     assert!(menu(&state, "Type de base : String").is_empty());
     // The same for the selection, which the shortcuts use.
@@ -2091,8 +2086,8 @@ fn menu_of_a_literal() {
     assert_eq!(menu(&state, "CELIBATAIRE"), ["Supprimer"]);
 }
 
-/// Scenario "Action d'un sous-menu" (`actions`): the shortcut of an action placed in the submenu
-/// « Nouveau » of the context menu of the tree.
+/// Scenario "Action d'un sous-menu" (`actions`): the shortcut of an action placed in a submenu
+/// of the context menu of the tree.
 #[test]
 fn shortcut_of_an_action_of_a_submenu() {
     let dir = examples_copy();
@@ -2103,6 +2098,9 @@ fn shortcut_of_an_action_of_a_submenu() {
             .find(|a| a["id"] == "nouvel-attribut")
             .expect("nouvel-attribut");
         action["shortcut"] = "Ctrl+Shift+A".into();
+        let menu =
+            &mut app["window"]["content"]["children"][0]["children"][0]["widget"]["contextMenu"];
+        *menu = serde_json::json!([{ "_type_": "Menu", "label": "menu-affichage", "entries": menu.take() }]);
     });
     let mut state = open_editor_at(&path);
     assert!(state.warnings.is_empty(), "{:?}", state.warnings);

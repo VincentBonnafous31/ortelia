@@ -1202,8 +1202,8 @@ fn actions_of_the_window_of_the_editor() {
 }
 
 /// Scenario "Barre de l'éditeur de modèles" (`app-config`): checked without warning, with the
-/// menus `menu-fichier` then `menu-affichage`; the context menu of the tree has its submenu
-/// `menu-nouveau`, a separator and the deletion.
+/// menus `menu-fichier` then `menu-affichage`; the context menu of the tree has the
+/// creations, a separator and the deletion.
 #[test]
 fn menu_bar_of_the_editor() {
     let checked = check_with(&model_editor(), &model_editor_model()).expect("check");
@@ -1224,14 +1224,16 @@ fn menu_bar_of_the_editor() {
         panic!("a tree")
     };
     let [
-        CheckedMenuEntry::Menu { label, entries },
+        creations @ ..,
         CheckedMenuEntry::Separator,
         CheckedMenuEntry::Item(delete),
     ] = tree.context_menu.as_slice()
     else {
         panic!("{:?}", tree.context_menu)
     };
-    assert_eq!((label.as_str(), entries.len()), ("menu-nouveau", 27));
+    assert_eq!(creations.len(), 28);
+    let is_item = |entry: &CheckedMenuEntry| matches!(entry, CheckedMenuEntry::Item(_));
+    assert!(creations.iter().all(is_item), "{creations:?}");
     assert_eq!(checked.actions[*delete].id, "supprimer");
 }
 

@@ -20,7 +20,7 @@ use crate::form::{
 };
 use crate::model_editor_tests::{FORM, form_intent, problems, select, shown};
 use crate::table::TableIntent;
-use crate::test_support::{form, remove_labels, table};
+use crate::test_support::{form, remove_labels, select_named_row, shown_labels, table};
 use crate::tree::tests::{labels, row, tree};
 use crate::{AppState, Intent};
 
@@ -398,18 +398,21 @@ fn labels_of_the_directory() {
     let (cell, languages) = content_rows(&state, "languages");
     assert_eq!(languages.len(), 2);
     assert_eq!(form(&state, FORM).content_filter(&cell), None);
+    // Scenario "Table sans contenu" (`form-contents`).
+    assert_eq!(form(&state, FORM).table_detail(&cell), None);
     assert_eq!(label_rows(&state).1.len(), 21);
-    assert_eq!(headers(&state), [NAME, "fr", "en", "Classe"]);
-    // Scenario "Table sans contenu" (`form-contents`): the texts are cells.
-    let detail = form(&state, FORM).table_detail(&content(&state, "items"));
-    assert_eq!(detail, None);
+    assert_eq!(headers(&state), [NAME, "fr", "en"]);
     let name = row_of(&state, "Personne.nom");
     assert_eq!(text(&state, &name, "fr").as_deref(), Some("Nom"));
     assert_eq!(text(&state, &name, "en").as_deref(), Some("Last name"));
-    // The class of a label of an element, which a text has not.
-    assert_eq!(text(&state, &name, "Classe").as_deref(), Some(""));
-    let key = row_of(&state, "annuaire-titre");
-    assert_eq!(text(&state, &key, "Classe"), None);
+    // The class of a label of an element is a setting of its row, which a text has not.
+    let mut state = state;
+    let has_class =
+        |state: &AppState| shown_labels(&form(state, FORM)).contains(&"Classe".to_owned());
+    select_named_row(&mut state, "Personne.nom");
+    assert!(has_class(&state));
+    select_named_row(&mut state, "annuaire-titre");
+    assert!(!has_class(&state));
 }
 
 // --- Texts ---
@@ -624,10 +627,10 @@ fn language_added() {
     select(design(&mut state), LABELS);
     add(design(&mut state), "languages", "Language");
     type_code(design(&mut state), 2, "es");
-    assert_eq!(headers(design(&mut state)), [NAME, "fr", "en", "Classe"]);
+    assert_eq!(headers(design(&mut state)), [NAME, "fr", "en"]);
     apply(design(&mut state));
     let editor = design(&mut state);
-    assert_eq!(headers(editor), [NAME, "fr", "en", "es", "Classe"]);
+    assert_eq!(headers(editor), [NAME, "fr", "en", "es"]);
     let (_, rows) = label_rows(editor);
     assert!((rows.iter()).all(|row| text(editor, row, "es").as_deref() == Some("")));
     follow(&mut state);
@@ -657,10 +660,10 @@ fn language_removed() {
     let before = revision(&state);
     remove_language(&mut state, 1);
     // The column goes with the language, at Apply.
-    assert_eq!(headers(&state).len(), 4);
+    assert_eq!(headers(&state).len(), 3);
     apply(&mut state);
     assert_eq!(revision(&state), before + 1);
-    assert_eq!(headers(&state), [NAME, "fr", "Classe"]);
+    assert_eq!(headers(&state), [NAME, "fr"]);
     assert_eq!(texts_by_language(&state), [french]);
     assert_eq!(problems(&state), []);
 }
@@ -691,7 +694,7 @@ fn draft_of_another_content_given_up() {
     state.prepare();
     // The code typed is lost, with its draft; the text of the label and its row are not.
     assert_eq!(content_rows(&state, "languages").1.len(), 3);
-    assert_eq!(headers(&state), [NAME, "fr", "en", "Classe"]);
+    assert_eq!(headers(&state), [NAME, "fr", "en"]);
     let name = row_of(&state, "Personne.nom");
     assert_eq!(text(&state, &name, "en").as_deref(), Some("Surname"));
     assert_eq!(label_rows(&state).1.len(), 1);
@@ -712,7 +715,7 @@ fn language_removed_then_added_again() {
         type_code(&mut state, 1, "en");
         apply(&mut state);
         assert_eq!(texts_by_language(&state), before, "{changed}");
-        assert_eq!(headers(&state), [NAME, "fr", "en", "Classe"]);
+        assert_eq!(headers(&state), [NAME, "fr", "en"]);
         assert_eq!(problems(&state), []);
     }
 }
@@ -725,13 +728,13 @@ fn language_without_code() {
     let before = texts_by_language(&state);
     type_code(&mut state, 1, "");
     apply(&mut state);
-    assert_eq!(headers(&state), [NAME, "fr", "Classe"]);
+    assert_eq!(headers(&state), [NAME, "fr"]);
     let name = row_of(&state, "Personne.nom");
     type_label(&mut state, name, "fr", "Nom de famille");
     apply(&mut state);
     type_code(&mut state, 1, "en");
     apply(&mut state);
-    assert_eq!(headers(&state), [NAME, "fr", "en", "Classe"]);
+    assert_eq!(headers(&state), [NAME, "fr", "en"]);
     assert_eq!(texts_by_language(&state), before);
     let name = row_of(&state, "Personne.nom");
     assert_eq!(text(&state, &name, "en").as_deref(), Some("Last name"));
@@ -746,13 +749,13 @@ fn language_of_the_same_code() {
     add(&mut state, "languages", "Language");
     type_code(&mut state, 2, "fr");
     apply(&mut state);
-    assert_eq!(headers(&state), [NAME, "en", "Classe"]);
+    assert_eq!(headers(&state), [NAME, "en"]);
     let name = row_of(&state, "Personne.nom");
     type_label(&mut state, name, "en", "Surname");
     apply(&mut state);
     type_code(&mut state, 2, "es");
     apply(&mut state);
-    assert_eq!(headers(&state), [NAME, "fr", "en", "es", "Classe"]);
+    assert_eq!(headers(&state), [NAME, "fr", "en", "es"]);
     assert_eq!(texts_by_language(&state)[..2], before);
     assert_eq!(to_translate(&state), ["es"; 21]);
 }
@@ -800,7 +803,7 @@ fn language_renamed() {
         }
         type_code(&mut state, 1, "en-GB");
         apply(&mut state);
-        assert_eq!(headers(&state), [NAME, "fr", "en-GB", "Classe"]);
+        assert_eq!(headers(&state), [NAME, "fr", "en-GB"]);
         assert_eq!(texts_by_language(&state)[1], ("en-GB".to_owned(), english));
         assert_eq!(problems(&state), []);
         let name = row_of(&state, "Personne.nom");
@@ -1028,7 +1031,7 @@ fn labels_sorted() {
         let of = |column| form.sort_indicator(&cell, column);
         columns.iter().map(of).collect::<Vec<_>>()
     };
-    assert_eq!(indicator(&state), [None; 4]);
+    assert_eq!(indicator(&state), [None; 3]);
 
     sort(&mut state, "fr");
     let rising = column_texts(&state, "fr");
@@ -1036,7 +1039,7 @@ fn labels_sorted() {
     let (last, texts) = folded.split_last().expect("rows");
     assert!(texts.is_sorted(), "{texts:?}");
     assert_eq!(last, "");
-    assert_eq!(indicator(&state), [None, Some("⏶"), None, None]);
+    assert_eq!(indicator(&state), [None, Some("⏶"), None]);
 
     sort(&mut state, "fr");
     let falling = column_texts(&state, "fr");
@@ -1044,16 +1047,16 @@ fn labels_sorted() {
     let (last, texts) = folded.split_last().expect("rows");
     assert!(texts.is_sorted_by(|a, b| a >= b), "{texts:?}");
     assert_eq!(last, "");
-    assert_eq!(indicator(&state), [None, Some("⏷"), None, None]);
+    assert_eq!(indicator(&state), [None, Some("⏷"), None]);
 
     sort(&mut state, "fr");
     assert_eq!(column_texts(&state, "fr"), document);
-    assert_eq!(indicator(&state), [None; 4]);
+    assert_eq!(indicator(&state), [None; 3]);
     assert!(!form(&state, FORM).modified());
     // Another column takes the sort over.
     sort(&mut state, "fr");
     sort(&mut state, NAME);
-    assert_eq!(indicator(&state), [Some("⏶"), None, None, None]);
+    assert_eq!(indicator(&state), [Some("⏶"), None, None]);
 }
 
 /// Scenarios "Ligne modifiée dans une table triée" and "Fichier après un tri".
@@ -1103,7 +1106,7 @@ fn sort_with_a_filter_and_without_its_column() {
     filter(&mut state, "");
     remove_language(&mut state, 1);
     apply(&mut state);
-    assert_eq!(headers(&state), [NAME, "fr", "Classe"]);
+    assert_eq!(headers(&state), [NAME, "fr"]);
     assert_eq!(names(&state), order);
 }
 

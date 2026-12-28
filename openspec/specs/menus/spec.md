@@ -61,7 +61,7 @@ Un menu contextuel SHALL montrer seulement les entrées dont l'action s'applique
 
 #### Scenario: Classe dans l'éditeur
 - **WHEN** dans l'éditeur de modèles, on fait un clic droit sur la ligne de la classe `Personne`
-- **THEN** le menu a le sous-menu `Nouveau`, avec les entrées `Nouvel attribut`, `Nouvelle référence` et `Nouvelle contrainte`, puis un séparateur, puis `Supprimer`
+- **THEN** le menu a les entrées `Nouvel attribut`, `Nouvelle référence` et `Nouvelle contrainte`, puis un séparateur, puis `Supprimer`
 
 #### Scenario: Littéral dans l'éditeur
 - **WHEN** dans l'éditeur de modèles, on fait un clic droit sur la ligne d'un littéral
@@ -86,5 +86,5 @@ L'interface SHALL traduire le choix d'une entrée de la barre de menus, d'un sou
 - **THEN** l'interface émet la demande de fermeture, et le menu se ferme
 
 #### Scenario: Entrée d'un sous-menu contextuel
-- **WHEN** dans un test sans écran de l'éditeur de modèles, on fait un clic droit sur la ligne de la classe `Personne`, qu'on ouvre `Nouveau` et qu'on clique sur `Nouvel attribut`
+- **WHEN** dans un test sans écran d'un éditeur de modèles d'essai, dont le menu contextuel range `nouvel-attribut` dans un sous-menu, on fait un clic droit sur la ligne de la classe `Personne`, qu'on ouvre ce sous-menu et qu'on clique sur `Nouvel attribut`
 - **THEN** l'interface émet une demande de l'action `nouvel-attribut` pour la vue `arbre`, et le menu se ferme

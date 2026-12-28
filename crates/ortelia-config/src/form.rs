@@ -296,8 +296,9 @@ pub struct ContentTableDef {
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct ShownColumnDef {
-    /// The name of an attribute or of a non-containment reference of the objects of the list: the
-    /// properties of the same name of several classes share the column. The form of one of these
+    /// The name of an attribute, of a non-containment reference or of a content with the widget
+    /// `ContentColumns` of the objects of the list: the properties of the same name, or with the
+    /// same label key, of several classes share the column. The form of one of these
     /// classes shows it.
     pub path: String,
 }
@@ -491,6 +492,23 @@ pub struct CheckedTab {
     /// The key of the title.
     pub label: String,
     pub grid: CheckedGrid,
+}
+
+impl CheckedGrid {
+    /// `true` if it shows the objects of `list` in columns, groups and tabs included.
+    pub fn shows_in_columns(&self, list: RefId) -> bool {
+        self.elements.iter().any(|element| match element {
+            CheckedElement::Content(content) => content.reference == list && content.in_columns(),
+            element => (element.grids().into_iter()).any(|grid| grid.shows_in_columns(list)),
+        })
+    }
+}
+
+impl CheckedContentField {
+    /// `true` if its objects are cells of the row that holds them.
+    fn in_columns(&self) -> bool {
+        matches!(self.widget, CheckedContentWidget::Columns { .. })
+    }
 }
 
 impl CheckedElement {
@@ -776,13 +794,18 @@ pub(crate) struct TableField<'a> {
     pub(crate) columns: &'a [ShownColumnDef],
 }
 
-/// The attributes and the non-containment references of name `name` of the concrete classes of
-/// `target`, each one once: a class and its subclasses have the same one.
+/// The attributes, the non-containment references and the lists of contained objects of name `name`
+/// of the concrete classes of `target`, each one once: a class and its subclasses have the same
+/// one. A table shows such a list only if the form of its rows has it in columns.
 pub(crate) fn column_features(model: &Model, target: ClassId, name: &str) -> Vec<Feature> {
     let mut features = Vec::new();
     for class in model.concrete_classes_of(target) {
-        let shown = resolve_shown(model, class.id(), name);
-        if let Some(feature) = shown.map(Shown::feature)
+        let list = || {
+            let reference = class.reference(name)?;
+            (model.reference(reference).is_many()).then_some(Feature::Reference(reference))
+        };
+        let shown = resolve_shown(model, class.id(), name).map(Shown::feature);
+        if let Some(feature) = shown.or_else(list)
             && !features.contains(&feature)
         {
             features.push(feature);
@@ -849,17 +872,19 @@ pub(crate) fn set_table_toolbars(
 pub(crate) fn has_column(grid: &CheckedGrid) -> bool {
     grid.elements.iter().any(|element| match element {
         CheckedElement::Field(_) => true,
-        CheckedElement::Content(content) => {
-            matches!(content.widget, CheckedContentWidget::Columns { .. })
-        }
+        CheckedElement::Content(content) => content.in_columns(),
         element => element.grids().into_iter().any(has_column),
     })
 }
 
-/// `true` if a field of the form `grid` shows the property `name`, groups and tabs included.
+/// `true` if the form `grid` of a row gives a column to the property `name`: a field, or a content
+/// in columns, groups and tabs included.
 pub(crate) fn shows(model: &Model, grid: &CheckedGrid, name: &str) -> bool {
     grid.elements.iter().any(|element| match element {
         CheckedElement::Field(field) => field.shown.name(model) == name,
+        CheckedElement::Content(content) => {
+            content.in_columns() && model.reference(content.reference).name() == name
+        }
         element => (element.grids().into_iter()).any(|grid| shows(model, grid, name)),
     })
 }

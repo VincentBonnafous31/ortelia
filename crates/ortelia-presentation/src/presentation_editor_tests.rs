@@ -843,6 +843,39 @@ fn box_unchecked_then_cancelled() {
     );
 }
 
+/// Scenarios "Onglet de la case cochée" and "Widget d'une date": each box checked shows the tab of
+/// its section, and the fields of the dates have their widget.
+#[test]
+fn tab_of_the_box_checked() {
+    let (_dir, mut state) = directory();
+    let editor = design(&mut state);
+    select(editor, NODE);
+    select_named_row(editor, "Personne");
+    let is_current = |state: &AppState, tab: &str| {
+        (shown(state).iter()).any(|l| l.starts_with('|') && l.contains(&format!("|{tab}*|")))
+    };
+    for (section, tab) in [
+        ("Table", TABLE),
+        ("Formulaire", FORM_TAB),
+        ("Icône", LABEL_ICON_TREE),
+    ] {
+        // A box unchecked leaves the tab.
+        show_tab(editor, FORM, BEHAVIOR);
+        check(editor, "Personne", section);
+        assert!(is_current(editor, BEHAVIOR), "{section}");
+        check(editor, "Personne", section);
+        assert!(is_current(editor, tab), "{section}");
+    }
+    show_tab(editor, FORM, FORM_TAB);
+    apply(editor);
+    let store = editor.app.as_ref().expect("app").context.document().store();
+    let widgets: Vec<&str> = (store.descendants(store.root().expect("root")).into_iter())
+        .map(|obj| store.model().class(store.class_of(obj)).name())
+        .filter(|name| ["DateField", "DateTimeField", "TextArea"].contains(name))
+        .collect();
+    assert_eq!(widgets, ["DateField", "DateTimeField"]);
+}
+
 /// Scenario "Table déduite".
 #[test]
 fn table_deduced() {
@@ -966,6 +999,7 @@ fn directory_made_again() {
     }
     for (class, icon) in [("Annuaire", "annuaire"), ("Personne", "personne")] {
         select_named_row(editor, class);
+        show_tab(editor, FORM, LABEL_ICON_TREE);
         choose(editor, "Icône par défaut", &format!("Icône : {icon}"));
     }
     apply(editor);

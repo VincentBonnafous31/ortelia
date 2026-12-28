@@ -81,6 +81,31 @@ pub(crate) fn design_window<'a>(
         .expect("the window of design")
 }
 
+/// Scenario "Champ suivi d'un bouton": the list of the title of a window created takes the focus,
+/// and not its button `+`.
+#[test]
+fn first_field_with_a_button() {
+    let _lock = lock_app_tests();
+    let (_dir, mut harness) = in_design(Harness::builder().with_size(WINDOW));
+    let state = &mut harness.state_mut().state;
+    // The window of the directory leaves its place to a new one.
+    select_in_design(state, "Fenêtre");
+    let mut design = |intent: Intent| {
+        state.dispatch(Intent::Design(Box::new(intent)));
+        state.prepare();
+    };
+    design(Intent::action("arbre", "supprimer"));
+    design(Intent::ConfirmDelete(ortelia_presentation::LinkFate::Keep));
+    select_in_design(state, "* Application : Annuaire des personnes");
+    let create = Intent::action("arbre", "nouvelle-fenetre");
+    state.dispatch(Intent::Design(Box::new(create)));
+    harness.run();
+    let focused: Vec<Role> = (harness.query_all_by(|node| node.is_focused()))
+        .map(|node| node.accesskit_node().role())
+        .collect();
+    assert_eq!(focused, [Role::ComboBox]);
+}
+
 /// Scenario "Entrée par la bascule" in the interface: the entry « Mode design » of the menu
 /// « Affichage », a check box, gives the toggle; the window of design then shows the tree of the
 /// editor on the model of the directory.

@@ -551,9 +551,10 @@ fn notes_reached_by_scrolling() {
 }
 
 /// Scenario "Vue sans classe et sans objet": the view `proprietes` declares no class, and shows
-/// no object; it draws no label and no widget.
+/// no object; it draws no label and no widget, but a
+/// text that invites to select one.
 #[test]
-fn view_without_class_draws_nothing() {
+fn view_without_class_nor_object() {
     let app = example("annuaire/app.json").replace(
         r#""widget": { "_type_": "Form", "class": "Personne", "receive": ["personne"] }"#,
         r#""widget": { "_type_": "Form", "receive": ["personne"] }"#,
@@ -565,6 +566,7 @@ fn view_without_class_draws_nothing() {
     assert_eq!(harness.query_all_by_role(Role::TextInput).count(), 1);
     assert!(harness.query_by_label("Identité").is_none());
     assert!(harness.query_by_label("Notes").is_none());
+    harness.get_by_label("Sélectionnez un objet pour voir ses propriétés");
 }
 
 /// Scenario "Bandeau de Dupont affiché": an image, then the label, above the title `Identité`.

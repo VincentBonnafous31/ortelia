@@ -383,9 +383,6 @@
       { "_type_": "TextLabel", "key": "menu-langue", "texts": [
           { "lang": "fr", "text": "Langue" },
           { "lang": "en", "text": "Language" } ] },
-      { "_type_": "TextLabel", "key": "menu-nouveau", "texts": [
-          { "lang": "fr", "text": "Nouveau" },
-          { "lang": "en", "text": "New" } ] },
       { "_type_": "TextLabel", "key": "source-modele", "texts": [
           { "lang": "fr", "text": "Modèle" },
           { "lang": "en", "text": "Model" } ] },
@@ -1409,15 +1406,12 @@
       { "_type_": "TextLabel", "key": "action-recharger-configuration", "texts": [
           { "lang": "fr", "text": "Recharger la configuration" },
           { "lang": "en", "text": "Reload the configuration" } ] },
-      { "_type_": "TextLabel", "key": "menu-nouvelle-source", "texts": [
-          { "lang": "fr", "text": "Nouvelle source" },
-          { "lang": "en", "text": "New source" } ] },
       { "_type_": "TextLabel", "key": "action-nouvelle-source-fichier", "texts": [
-          { "lang": "fr", "text": "Fichier" },
-          { "lang": "en", "text": "File" } ] },
+          { "lang": "fr", "text": "Nouvelle source de fichier" },
+          { "lang": "en", "text": "New file source" } ] },
       { "_type_": "TextLabel", "key": "action-nouvelle-source-imports", "texts": [
-          { "lang": "fr", "text": "Modèles importés" },
-          { "lang": "en", "text": "Imported models" } ] },
+          { "lang": "fr", "text": "Nouvelle source de modèles importés" },
+          { "lang": "en", "text": "New source of imported models" } ] },
       { "_type_": "TextLabel", "key": "action-nouveau-canal", "texts": [
           { "lang": "fr", "text": "Nouveau canal" },
           { "lang": "en", "text": "New channel" } ] },
@@ -2021,6 +2015,7 @@
           { "_type_": "Field", "path": "languages", "widget": { "_type_": "ContentTable" } },
           { "_type_": "Field", "path": "items",
             "widget": { "_type_": "ContentTable", "filter": true,
+              "columns": [ { "path": "element" }, { "path": "key" }, { "path": "texts" } ],
               "toolbar": [ { "_type_": "Item", "action": "synchroniser" } ] } }
         ]
       }
@@ -2182,6 +2177,18 @@
       "class": "SyncLabels",
       "icon": { "default": "action-synchroniser" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+    },
+    {
+      "class": "Form",
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "banner" },
+          { "_type_": "Field", "path": "receive" },
+          { "_type_": "Field", "path": "presentations" },
+          { "_type_": "Field", "path": "class",
+            "visible": { "_type_": "IsSet", "path": "class" } }
+        ]
+      }
     },
     {
       "class": "Table",
@@ -2842,42 +2849,34 @@
                 "receive": ["selection"],
                 "followSelection": true,
                 "contextMenu": [
-                  {
-                    "_type_": "Menu",
-                    "label": "menu-nouveau",
-                    "entries": [
-                      { "_type_": "Item", "action": "nouvel-import" },
-                      { "_type_": "Item", "action": "nouveau-package-du-modele" },
-                      { "_type_": "Item", "action": "nouveau-sous-package" },
-                      { "_type_": "Item", "action": "nouvelle-classe" },
-                      { "_type_": "Item", "action": "nouvel-enumere" },
-                      { "_type_": "Item", "action": "nouveau-type-de-donnee" },
-                      { "_type_": "Item", "action": "nouvel-attribut" },
-                      { "_type_": "Item", "action": "nouvelle-reference" },
-                      { "_type_": "Item", "action": "nouvelle-contrainte" },
-                      { "_type_": "Item", "action": "nouveau-litteral" },
-                      { "_type_": "Item", "action": "nouveaux-libelles" },
-                      { "_type_": "Item", "action": "nouvelles-icones" },
-                      { "_type_": "Menu", "label": "menu-nouvelle-source", "entries": [
-                        { "_type_": "Item", "action": "nouvelle-source-fichier" },
-                        { "_type_": "Item", "action": "nouvelle-source-imports" }
-                      ] },
-                      { "_type_": "Item", "action": "nouveau-canal" },
-                      { "_type_": "Item", "action": "nouvelles-actions" },
-                      { "_type_": "Item", "action": "nouvelles-presentations" },
-                      { "_type_": "Item", "action": "nouveau-jeu" },
-                      { "_type_": "Item", "action": "nouveau-selecteur" },
-                      { "_type_": "Item", "action": "nouveau-selecteur-images" },
-                      { "_type_": "Item", "action": "nouveau-createur" },
-                      { "_type_": "Item", "action": "nouvelle-fenetre" },
-                      { "_type_": "Item", "action": "nouvelle-vue" },
-                      { "_type_": "Item", "action": "nouvelle-vue-du-conteneur" },
-                      { "_type_": "Item", "action": "nouveau-split" },
-                      { "_type_": "Item", "action": "nouveau-split-du-conteneur" },
-                      { "_type_": "Item", "action": "nouvelle-pile" },
-                      { "_type_": "Item", "action": "nouvelle-pile-du-conteneur" }
-                    ]
-                  },
+                  { "_type_": "Item", "action": "nouvel-import" },
+                  { "_type_": "Item", "action": "nouveau-package-du-modele" },
+                  { "_type_": "Item", "action": "nouveau-sous-package" },
+                  { "_type_": "Item", "action": "nouvelle-classe" },
+                  { "_type_": "Item", "action": "nouvel-enumere" },
+                  { "_type_": "Item", "action": "nouveau-type-de-donnee" },
+                  { "_type_": "Item", "action": "nouvel-attribut" },
+                  { "_type_": "Item", "action": "nouvelle-reference" },
+                  { "_type_": "Item", "action": "nouvelle-contrainte" },
+                  { "_type_": "Item", "action": "nouveau-litteral" },
+                  { "_type_": "Item", "action": "nouveaux-libelles" },
+                  { "_type_": "Item", "action": "nouvelles-icones" },
+                  { "_type_": "Item", "action": "nouvelle-source-fichier" },
+                  { "_type_": "Item", "action": "nouvelle-source-imports" },
+                  { "_type_": "Item", "action": "nouveau-canal" },
+                  { "_type_": "Item", "action": "nouvelles-actions" },
+                  { "_type_": "Item", "action": "nouvelles-presentations" },
+                  { "_type_": "Item", "action": "nouveau-jeu" },
+                  { "_type_": "Item", "action": "nouveau-selecteur" },
+                  { "_type_": "Item", "action": "nouveau-selecteur-images" },
+                  { "_type_": "Item", "action": "nouveau-createur" },
+                  { "_type_": "Item", "action": "nouvelle-fenetre" },
+                  { "_type_": "Item", "action": "nouvelle-vue" },
+                  { "_type_": "Item", "action": "nouvelle-vue-du-conteneur" },
+                  { "_type_": "Item", "action": "nouveau-split" },
+                  { "_type_": "Item", "action": "nouveau-split-du-conteneur" },
+                  { "_type_": "Item", "action": "nouvelle-pile" },
+                  { "_type_": "Item", "action": "nouvelle-pile-du-conteneur" },
                   { "_type_": "MenuSeparator" },
                   { "_type_": "Item", "action": "supprimer" }
                 ]

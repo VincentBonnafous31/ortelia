@@ -121,7 +121,7 @@ Le formulaire de ce nœud, comme celui d'un jeu, SHALL montrer une table à une 
 - **THEN** la configuration n'a plus de présentation de `Annuaire`, et sa ligne est toujours là
 
 ### Requirement: Section préremplie
-Cocher la case d'une section, dans la table ou dans le formulaire, SHALL l'écrire telle qu'elle s'applique à la classe : une copie de la section qu'elle tient d'une classe mère ou d'un jeu parent ; sinon, une colonne par attribut pour la table, un champ par attribut et par référence non contenante pour le formulaire, un enfant par référence de contenance pour l'arbre, l'identifiant ou le premier attribut texte pour le libellé, tous hérités compris. Une icône que rien ne donne SHALL rester à choisir.
+Cocher la case d'une section, dans la table ou dans le formulaire, SHALL l'écrire telle qu'elle s'applique à la classe : une copie de la section qu'elle tient d'une classe mère ou d'un jeu parent ; sinon, une colonne par attribut pour la table, un champ par attribut et par référence non contenante pour le formulaire, un enfant par référence de contenance pour l'arbre, l'identifiant ou le premier attribut texte pour le libellé, tous hérités compris. Le champ d'une date SHALL avoir le widget `DateField`, celui d'une date avec heure le widget `DateTimeField` : il n'y a plus que le format à choisir. Une icône que rien ne donne SHALL rester à choisir.
 
 #### Scenario: Table déduite
 - **WHEN** dans une copie de l'annuaire en mode design, on décoche la case `Table` de `Personne`, la recoche, puis applique
@@ -139,9 +139,24 @@ Cocher la case d'une section, dans la table ou dans le formulaire, SHALL l'écri
 - **WHEN** l'on décoche puis recoche la case `Arbre` de `Racine`
 - **THEN** sa section arbre a le seul enfant `annuaire`
 
+#### Scenario: Widget d'une date
+- **WHEN** l'on décoche la case `Formulaire` de `Personne`, la recoche, puis applique
+- **THEN** le champ `date_naissance` a le widget `DateField`, `inscription` le widget `DateTimeField`, et les autres champs aucun
+
 ### Requirement: Présentations refaites sans JSON
 Les présentations de l'annuaire SHALL pouvoir se refaire dans la fenêtre de design, en partant des sections préremplies.
 
 #### Scenario: Annuaire refait
 - **WHEN** dans une copie de l'annuaire en mode design, on retire toutes les présentations et applique, puis coche les cases de `Racine`, `Annuaire` et `Personne`, choisit leurs icônes, applique, enregistre et rouvre l'application
 - **THEN** elle s'ouvre sans erreur, l'arbre nomme les personnes par leur `nom`, et la table et le formulaire montrent les attributs de `Personne`
+
+### Requirement: Onglet de la case cochée
+Cocher une case de la table des classes SHALL montrer l'onglet de la section créée, sous la table. Décocher une case SHALL laisser l'onglet montré.
+
+#### Scenario: Formulaire coché
+- **WHEN** l'onglet « Libellé / Icône / Arbre » de `Personne` est montré, et que l'on coche la case `Formulaire` de sa ligne
+- **THEN** l'onglet « Formulaire » est montré
+
+#### Scenario: Case décochée
+- **WHEN** l'on décoche ensuite la case `Table` de cette ligne
+- **THEN** l'onglet « Formulaire » est toujours montré

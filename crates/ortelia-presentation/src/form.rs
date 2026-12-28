@@ -197,6 +197,11 @@ pub struct FormView {
     /// The object received that the form shows in line: its row is looked for by the next
     /// refresh.
     received: Option<ObjectId>,
+    /// The section just created in the row of a table: its tab is shown by the next refresh.
+    section_created: Option<ContentPath>,
+    /// The object just created, shown or about to be: its first field takes the focus, once per
+    /// number. Forgotten when the form shows another object or is edited.
+    focus: Option<(ObjectId, u64)>,
     /// The row to show, if there was one.
     revealed: Option<table::Reveal>,
     /// The number of the changes of the texts of the contents (see
@@ -943,6 +948,8 @@ impl FormView {
             tables_changed: false,
             text_typed: false,
             received: None,
+            section_created: None,
+            focus: None,
             revealed: None,
             content_version: 0,
             draft_problems: HashMap::new(),
@@ -1165,6 +1172,15 @@ impl FormView {
         self.show(&received);
     }
 
+    /// Asks its first field to take the focus, if it shows `obj`, just created, or will once the
+    /// dialog of the unapplied changes is answered.
+    pub(crate) fn focus_created(&mut self, obj: ObjectId) {
+        let pending = self.pending.as_ref().and_then(|received| received.object);
+        if [self.object, pending].contains(&Some(obj)) {
+            self.focus = Some((obj, table::next_number()));
+        }
+    }
+
     /// Shows the object of `received`, or none: a selection kept for the
     /// dialog no longer applies. A new object gets a new copy: the changes of the previous one,
     /// the text being typed, the calendar and the states of the tables are given up.
@@ -1178,6 +1194,7 @@ impl FormView {
         }
         self.received = received.line;
         self.object = received.object;
+        self.focus.take_if(|(obj, _)| Some(*obj) != received.object);
     }
 
     /// Shows the object that `old`, the same form before the model of the application changed,
@@ -1225,6 +1242,10 @@ impl FormView {
         document: &mut Document,
         followed: &Followed,
     ) {
+        // The user is in the form already.
+        if !matches!(intent, FormIntent::Resolve(_)) {
+            self.focus = None;
+        }
         // Before a new draft is copied: it copies the document at its current revision.
         self.drop_stale_drafts(document);
         let store = document.store();
@@ -2050,6 +2071,11 @@ impl FormView {
             if self.show_tabs_of(store, obj) {
                 self.place_cells(store);
             }
+        }
+        if let Some(path) = self.section_created.take()
+            && self.show_tabs_to(store, &path)
+        {
+            self.place_cells(store);
         }
         let form = self.read(store);
         let mut contents: Vec<ContentShown> = Vec::new();
@@ -3629,6 +3655,13 @@ impl<'a> FormRef<'a> {
             attr: field.attr,
             text,
         })
+    }
+
+    /// The number of the request to give the focus to the first field, if the object shown was
+    /// just created: it takes it once per number.
+    pub fn focus_request(&self) -> Option<u64> {
+        let (object, number) = self.view.focus?;
+        (self.view.object == Some(object)).then_some(number)
     }
 
     /// The intent of a field that loses the focus, or of Enter.

@@ -431,14 +431,22 @@ impl FormView {
         path: &ContentPath,
         validation: &ValidationState,
     ) -> Vec<TableColumn> {
-        if let Some(table) = self.row_table(path).filter(|t| !t.columns.is_empty()) {
-            return self.chosen_columns(store, path, &table.columns);
-        }
         let row_per = self.per_object(path).map(|table| table.by);
+        let forms: Vec<(ClassId, &RowForm)> = (self.read(store).content_classes(path.reference()))
+            .iter()
+            .filter_map(|&(class, _)| Some((class, row_form(&self.rows, class)?)))
+            .collect();
         let mut plans: Vec<ColumnPlan<'_>> = Vec::new();
-        for &(class, _) in self.read(store).content_classes(path.reference()) {
-            if let Some(form) = row_form(&self.rows, class) {
-                plan_columns(store, class, form, row_per.is_some(), &mut plans);
+        match self.row_table(path).filter(|t| !t.columns.is_empty()) {
+            Some(table) => {
+                for features in &table.columns {
+                    add_chosen(store, &forms, features, &mut plans);
+                }
+            }
+            None => {
+                for (class, form) in forms {
+                    plan_columns(store, class, form, row_per.is_some(), &mut plans);
+                }
             }
         }
         let mut columns = Vec::new();
@@ -475,40 +483,6 @@ impl FormView {
             }
         }
         columns
-    }
-
-    /// The columns chosen by the table of `path`: `columns`, the properties of each one, under the
-    /// label of the first class that shows one of them.
-    fn chosen_columns(
-        &self,
-        store: &Store,
-        path: &ContentPath,
-        columns: &[Vec<Feature>],
-    ) -> Vec<TableColumn> {
-        let classes = self.read(store).content_classes(path.reference());
-        let forms: Vec<(ClassId, &RowForm)> = (classes.iter())
-            .filter_map(|&(class, _)| Some((class, row_form(&self.rows, class)?)))
-            .collect();
-        let column = |features: &Vec<Feature>| {
-            let mut members = Vec::new();
-            let mut label = None;
-            for &(class, form) in &forms {
-                let shown = (form.fields.iter())
-                    .position(|field| field.feature().is_some_and(|f| features.contains(&f)));
-                if let Some(index) = shown {
-                    label.get_or_insert(&form.fields[index].label);
-                    members.push((class, index));
-                }
-            }
-            Some(TableColumn {
-                label: label?.clone(),
-                members,
-                check: false,
-                fixed: false,
-                key: None,
-            })
-        };
-        columns.iter().filter_map(column).collect()
     }
 
     /// The table of the content of `path`, if it shows the form of its row selected.
@@ -1071,6 +1045,31 @@ impl FormView {
     }
 }
 
+/// Puts `plan` in the first column of `plans` of the same kind that `shares` accepts and that has no
+/// cell for its classes, else in a new one.
+fn add_plan<'a>(
+    plans: &mut Vec<ColumnPlan<'a>>,
+    plan: ColumnPlan<'a>,
+    shares: impl Fn(&ColumnPlan<'a>, &ColumnPlan<'a>) -> bool,
+) {
+    let shared = plans.iter_mut().find(|other| {
+        other.by.map(|(target, _)| target) == plan.by.map(|(target, _)| target)
+            && other.check == plan.check
+            && shares(other, &plan)
+            // One field per class in a column.
+            && (plan.members.iter()).all(|&(class, _)| index_of(&other.members, class).is_none())
+    });
+    match shared {
+        Some(other) => other.members.extend(plan.members),
+        None => plans.push(plan),
+    }
+}
+
+/// `true` if two columns have the same label key.
+fn same_key(one: &ColumnPlan<'_>, other: &ColumnPlan<'_>) -> bool {
+    one.key.is_some() && one.key == other.key
+}
+
 /// Adds the fields and the contents in columns of `form`, the row form of `class`, to `plans`: in
 /// the column of the same property or label key, else in a new one; with the boxes of its contents
 /// if `checks`.
@@ -1081,21 +1080,10 @@ fn plan_columns<'a>(
     checks: bool,
     plans: &mut Vec<ColumnPlan<'a>>,
 ) {
-    let mut add = |mut plan: ColumnPlan<'a>, index: usize| {
-        let shared = plans.iter_mut().find(|other| {
-            other.by.map(|(target, _)| target) == plan.by.map(|(target, _)| target)
-                && other.check == plan.check
-                && (other.feature == plan.feature || (plan.key.is_some() && other.key == plan.key))
-                // One field per class in a column.
-                && index_of(&other.members, class).is_none()
+    let mut add = |plan: ColumnPlan<'a>| {
+        add_plan(plans, plan, |one, other| {
+            one.feature == other.feature || same_key(one, other)
         });
-        match shared {
-            Some(other) => other.members.push((class, index)),
-            None => {
-                plan.members.push((class, index));
-                plans.push(plan);
-            }
-        }
     };
     for &part in &form.order {
         match part {
@@ -1110,9 +1098,9 @@ fn plan_columns<'a>(
                     feature,
                     by: None,
                     check: false,
-                    members: Vec::new(),
+                    members: vec![(class, index)],
                 };
-                add(plan, index);
+                add(plan);
             }
             RowPart::Content(index) => {
                 // A content shown in rows has no cell in a table: it is in its detail.
@@ -1125,9 +1113,9 @@ fn plan_columns<'a>(
                             feature: Feature::Reference(content.reference),
                             by: None,
                             check: true,
-                            members: Vec::new(),
+                            members: vec![(class, index)],
                         };
-                        add(plan, index);
+                        add(plan);
                     }
                     continue;
                 };
@@ -1138,11 +1126,35 @@ fn plan_columns<'a>(
                     feature: Feature::Reference(columns.reference),
                     by: Some((target, columns.by)),
                     check: false,
-                    members: Vec::new(),
+                    members: vec![(class, index)],
                 };
-                add(plan, index);
+                add(plan);
             }
         }
+    }
+}
+
+/// Adds the column that a table chooses by a name, `features` in the classes of `forms`, to `plans`:
+/// in a column of the same label key that has no cell for these classes, else in a new one.
+fn add_chosen<'a>(
+    store: &Store,
+    forms: &[(ClassId, &'a RowForm)],
+    features: &[Feature],
+    plans: &mut Vec<ColumnPlan<'a>>,
+) {
+    let mut named = Vec::new();
+    for &(class, form) in forms {
+        let mut own = Vec::new();
+        plan_columns(store, class, form, false, &mut own);
+        for plan in own
+            .into_iter()
+            .filter(|plan| features.contains(&plan.feature))
+        {
+            add_plan(&mut named, plan, |_, _| true);
+        }
+    }
+    for plan in named {
+        add_plan(plans, plan, same_key);
     }
 }
 

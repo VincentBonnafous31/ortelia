@@ -330,11 +330,15 @@ impl FormView {
     /// Makes current the tabs that lead to the content that shows `obj`, an object of the
     /// document in the object shown: `false` if they were, or if no content shows it.
     pub(super) fn show_tabs_of(&mut self, store: &Store, obj: ObjectId) -> bool {
+        let path = (self.object).and_then(|shown| ContentPath::of(store, shown, obj));
+        path.is_some_and(|path| self.show_tabs_to(store, &path))
+    }
+
+    /// Makes current the tabs that lead to the content of `path`, or to the nearest one shown that
+    /// holds it: `false` if they were.
+    pub(super) fn show_tabs_to(&mut self, store: &Store, path: &ContentPath) -> bool {
         let form = self.read(store);
-        let (Some(shown), Some(grid), Some(layout)) = (form.object, form.form, form.layout) else {
-            return false;
-        };
-        let Some(path) = ContentPath::of(store, shown, obj) else {
+        let (Some(grid), Some(layout)) = (form.form, form.layout) else {
             return false;
         };
         // The nearest to the object; then one drawn already; then the first.
