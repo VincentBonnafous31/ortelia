@@ -65,7 +65,7 @@ Construire une application plus riche dans le mode design, et coder ce qui manqu
 
 | Étape | Apport | Changements |
 |---|---|---|
-| 1. Créer un modèle | un modèle déduit d'un fichier JSON, qui devient la source de l'application, ou tiré d'un JSON Schema ; texte des littéraux dans les fichiers | `import-json`, `import-json-schema` |
+| 1. Créer un modèle | un modèle déduit d'un fichier JSON, qui devient la source de l'application, ou tiré d'un JSON Schema ; texte des littéraux dans les fichiers ; fichier d'une source choisi dans la boîte du système | `import-json`, `import-json-schema`, `selecteur-fichier` |
 
 ## Les essais techniques
 

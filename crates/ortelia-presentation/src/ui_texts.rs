@@ -111,9 +111,6 @@ pub struct UiTexts {
     pub title_save_source_first: String,
     /// The title of the dialog of a file that Ouvrir or Recharger could not read.
     pub title_source_open_failed: String,
-    /// The name of the filter of the file chooser for the JSON files.
-    pub filter_json: String,
-    pub filter_svg: String,
     /// The status bar, and the title of its dialog, when the preview does not follow the models.
     pub preview_stale: String,
     /// The dialog of a model written alone or with the data, in the window of design.
@@ -213,8 +210,6 @@ impl UiTexts {
             title_validation: text(Message::ValidationTitle),
             title_save_source_first: text(Message::SaveSourceFirst),
             title_source_open_failed: text(Message::SourceOpenFailed),
-            filter_json: text(Message::JsonFiles),
-            filter_svg: text(Message::SvgFiles),
             arrange: ArrangeTexts::new(catalog, language),
             view_config: ViewConfigTexts::new(catalog, language),
             preview_stale: text(Message::PreviewStale),

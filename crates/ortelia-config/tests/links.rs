@@ -4,6 +4,8 @@
 //! a `superClass` and an `Attribute` a `type`, both non-containment references to a class, and
 //! the classes it `uses`, a list of non-containment references.
 
+mod common;
+
 use std::sync::Arc;
 
 use ortelia_config::{
@@ -37,7 +39,7 @@ fn model() -> Arc<Model> {
 /// An application of root `Package`, with a source of the classes, a table of the classes, and
 /// the labels of the template `libelle-attribut`.
 fn app() -> Value {
-    json!({ "formatVersion": "0.45", "id": "m", "name": "M", "icons": {}, "actions": {},
+    json!({ "formatVersion": "0.46", "id": "m", "name": "M", "icons": {}, "actions": {},
         "labels": { "languages": [{ "code": "fr" }], "items": [
             { "_type_": "TextLabel", "key": "libelle-attribut", "texts": [
                 { "lang": "fr", "text": "Attribut {name} : {type}" } ] } ] },
@@ -69,14 +71,7 @@ fn check(app: &Value) -> Result<CheckedApp, Vec<ConfigError>> {
 
 /// The single error of the check of `app`; its message cites each of `cited`.
 fn single_error(app: &Value, cited: &[&str]) -> ConfigError {
-    let errors = check(app).expect_err("errors");
-    assert_eq!(errors.len(), 1, "{errors:?}");
-    let error = errors.into_iter().next().expect("error");
-    let message = error.to_string();
-    for part in cited {
-        assert!(message.contains(part), "{part}: {message}");
-    }
-    error
+    common::single_error(check(app), cited)
 }
 
 /// A reference is shown wherever an attribute is: a label, a template, a column, a field with

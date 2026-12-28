@@ -99,7 +99,7 @@ impl Message<'static> {
             Message::SaveSourceFirst,
             Message::SaveSourceFirstText { source: "Modèle" },
             Message::SourceOpenFailed,
-            Message::JsonFiles,
+            Message::FilesOf { extension: "JSON" },
             Message::SourceFileMissing {
                 file: "/tmp/autre.model.json",
                 source: "modele",

@@ -18,7 +18,8 @@ use crate::{chooser, creator, form, image_chooser};
 impl AppState {
     /// Opens the choice dialog of the field of `feature` of `owner` in the form of `view`, if
     /// its button is active and no dialog is shown: the source unfolded, the current value of
-    /// the field unfolded and selected; or the dialog of images, that of its value selected.
+    /// the field unfolded and selected; or the dialog of images, that of its value selected; or
+    /// asks the interface for a file.
     pub(super) fn open_chooser(&mut self, view: String, owner: Owner, feature: Feature) {
         if self.dialog_shown() {
             return;
@@ -26,14 +27,16 @@ impl AppState {
         let Some(opened) = &mut self.app else {
             return;
         };
-        let Some(field) = owned_form(opened, &view, owner).and_then(|f| f.chooser_field(feature))
-        else {
+        let found = owned_form(opened, &view, owner)
+            .and_then(|form| Some((form.chooser_field(feature)?, form.object()?)));
+        let Some((field, shown)) = found else {
             return;
         };
         let opener = chooser::Opener {
             view,
             owner,
             feature,
+            shown,
         };
         let field = match field {
             chooser::OpenField::Tree(field) => field,
@@ -46,6 +49,10 @@ impl AppState {
                     self.library,
                     self.text_language,
                 );
+                return;
+            }
+            chooser::OpenField::File(field) => {
+                self.request_field_file(opener, field);
                 return;
             }
         };
@@ -89,10 +96,11 @@ impl AppState {
     }
 
     /// Writes the answer of a dialog in the field that opened it, by the intents of that field,
-    /// as if they came from the interface.
-    fn answer_field(&mut self, opener: &chooser::Opener, answer: chooser::Answer) {
+    /// as if they came from the interface; nothing if its form shows another object.
+    pub(crate) fn answer_field(&mut self, opener: &chooser::Opener, answer: chooser::Answer) {
         let intents = (self.app.as_ref())
             .and_then(|opened| owned_form(opened, &opener.view, opener.owner))
+            .filter(|form| form.object() == Some(opener.shown))
             .map(|form| form.answer_intents(opener.feature, answer))
             .unwrap_or_default();
         for intent in intents {
@@ -109,8 +117,9 @@ impl AppState {
         let Some(opened) = &mut self.app else {
             return;
         };
-        let found = owned_form(opened, &view, owner).and_then(|form| form.creator_field(feature));
-        let Some((creator, parent)) = found else {
+        let found = owned_form(opened, &view, owner)
+            .and_then(|form| Some((form.creator_field(feature)?, form.object()?)));
+        let Some(((creator, parent), shown)) = found else {
             return;
         };
         let app = opened.context.app();
@@ -126,6 +135,7 @@ impl AppState {
             view,
             owner,
             feature,
+            shown,
         };
         opened.creator = Some(creator::CreatorState::new(creator, opener, form));
     }

@@ -16,8 +16,8 @@ pub use actions::{
     NoKeys, SourceActionDef, WindowActionDef,
 };
 pub use choosers::{
-    ChooserDef, ChooserResult, CreatorDef, ImageChooserDef, OriginDef, SelectableDef,
-    TreeChooserDef,
+    ChooserDef, ChooserResult, CreatorDef, FileChooserDef, ImageChooserDef, OriginDef,
+    SelectableDef, TreeChooserDef,
 };
 pub use presentations::{
     Align, ColumnDef, FeatureDef, LabelDef, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, PresentationDef,
@@ -31,7 +31,7 @@ pub use window::{
 };
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.45";
+pub const APP_FORMAT_VERSION: &str = "0.46";
 
 /// A whole `app.json`: the definition of an application.
 //

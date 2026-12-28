@@ -477,6 +477,7 @@ impl Builder<'_, '_> {
                 source: self.app.chooser(id).source.clone(),
             },
             CitedChooser::Image(id) => FieldChooser::Image(id),
+            CitedChooser::File(id) => FieldChooser::File(id),
         })
     }
 }

@@ -47,7 +47,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.45", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.46", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -522,6 +522,8 @@ fn cases() -> Vec<Case> {
          &["choosers[1].file config-image-attribute", "choosers[1].library config-unknown-image-library"]),
         (vec![("/choosers/-", images(json!({ "class": "X" })))],
          &["choosers[1].class config-unknown-list-class"]),
+        (vec![("/choosers/-", json!({ "_type_": "FileChooser", "id": "f", "extension": ".json" }))],
+         &["choosers[1].extension config-file-extension"]),
         // The creators, and the descriptions that cite them.
         (vec![("/creators/-", json!({ "id": "cr", "label": "titre", "target": "/annuaire/personnes",
             "class": "Personne" }))],

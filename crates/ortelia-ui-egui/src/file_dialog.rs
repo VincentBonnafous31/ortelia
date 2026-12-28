@@ -8,7 +8,7 @@
 //! which sends the answer by a channel and wakes the window up. On Linux, without a desktop
 //! portal nor `zenity`, no dialog opens and the answer is a cancellation.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 use ortelia_presentation::{AppState, FileMode, FileRequest, Intent};
@@ -47,9 +47,10 @@ impl FileChooser for RfdChooser {
         parent: Option<&eframe::Frame>,
         ctx: &egui::Context,
     ) {
-        let mut dialog = rfd::AsyncFileDialog::new()
-            .add_filter(request.filter_name.as_str(), &request.extensions)
-            .set_directory(&request.folder);
+        let mut dialog = rfd::AsyncFileDialog::new().set_directory(start_folder(&request.folder));
+        if let Some(filter) = &request.filter {
+            dialog = dialog.add_filter(filter.name.as_str(), &spellings(&filter.extension));
+        }
         if let Some(frame) = parent {
             // Attached to the window: modal on Windows, above it on Linux.
             dialog = dialog.set_parent(frame);
@@ -84,6 +85,26 @@ impl FileChooser for RfdChooser {
     fn poll(&mut self) -> Option<Answer> {
         self.receiver.try_recv().ok()
     }
+}
+
+/// The folder `folder` as Windows accepts it, without `/` nor `..`: a path written in a
+/// configuration has them, and the dialog would start elsewhere, without an error.
+fn start_folder(folder: &Path) -> PathBuf {
+    std::path::absolute(folder).unwrap_or_else(|_| folder.to_owned())
+}
+
+/// The extension `extension` as the names of the files may write it. The filters of Linux
+/// distinguish `pdf` from `PDF`, those of Windows do not.
+fn spellings(extension: &str) -> Vec<String> {
+    let mut spellings = vec![extension.to_owned()];
+    if cfg!(target_os = "linux") {
+        for other in [extension.to_lowercase(), extension.to_uppercase()] {
+            if !spellings.contains(&other) {
+                spellings.push(other);
+            }
+        }
+    }
+    spellings
 }
 
 /// The dialogs of the requests, for the application: each request started once, whatever the
@@ -152,5 +173,36 @@ impl FileChooser for ScriptedChooser {
 
     fn poll(&mut self) -> Option<Answer> {
         self.0.borrow_mut().answers.pop_front()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A folder of several levels, written with `/` in a configuration, then one above.
+    #[test]
+    fn folder_of_the_dialog() {
+        let here = std::env::current_dir().expect("a folder");
+        let written = start_folder(&here.join("donnees/2026"));
+        // Compared as texts: two paths are equal whatever their separators.
+        let expected = here.join("donnees").join("2026");
+        assert_eq!(written.as_os_str(), expected.as_os_str());
+        #[cfg(windows)]
+        assert_eq!(
+            start_folder(&here.join("a/../b")).as_os_str(),
+            here.join("b").as_os_str()
+        );
+    }
+
+    #[test]
+    fn extension_in_every_case() {
+        let expected: &[&str] = if cfg!(target_os = "linux") {
+            &["pdf", "PDF"]
+        } else {
+            &["pdf"]
+        };
+        assert_eq!(spellings("pdf"), expected);
+        assert_eq!(spellings("7"), ["7"]);
     }
 }

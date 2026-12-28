@@ -305,6 +305,11 @@ impl fmt::Display for ConfigError {
                  expected `{}`",
                 ImageLibrary::Icons.name()
             ),
+            ConfigError::FileExtension { chooser, extension } => write!(
+                f,
+                "chooser `{chooser}`: the extension `{extension}` is not made of letters and \
+                 digits only, without a dot"
+            ),
             ConfigError::DuplicateCreator { creator } => {
                 write!(f, "two creators have the identifier `{creator}`")
             }

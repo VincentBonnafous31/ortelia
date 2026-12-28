@@ -32,3 +32,16 @@ pub fn check_with(app: &Value, model: &Model) -> Result<CheckedApp, Vec<ConfigEr
         .unwrap_or_else(|e| panic!("{e}"))
         .check(model)
 }
+
+/// The single error of a check; its message cites each of `cited`.
+pub fn single_error(checked: Result<CheckedApp, Vec<ConfigError>>, cited: &[&str]) -> ConfigError {
+    let errors = checked.expect_err("errors");
+    let [error] = &errors[..] else {
+        panic!("one error: {errors:?}")
+    };
+    let message = error.to_string();
+    for part in cited {
+        assert!(message.contains(part), "{part}: {message}");
+    }
+    error.clone()
+}

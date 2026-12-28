@@ -13,11 +13,12 @@
 //! on the nodes unfolded.
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use ortelia_config::{
     CheckedApp, CheckedChooser, CheckedTreeChild, ChooserId, ChooserResult, ChooserSource,
-    CitedChooser, ImageChooserId, Origin,
+    CitedChooser, FileChooserId, ImageChooserId, Origin,
 };
 use ortelia_model::condition::{holds, reach, resolve_attribute};
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
@@ -67,6 +68,7 @@ pub(crate) enum FieldChooser {
         source: ChooserSource,
     },
     Image(ImageChooserId),
+    File(FileChooserId),
 }
 
 /// The object at the top of the tree of a chooser of source `source`, for a field of the object
@@ -458,12 +460,14 @@ impl<'a> Walker<'a> {
     }
 }
 
-/// The field that opened the dialog: its view, the object it belongs to, its property.
+/// The field that opened the dialog: its view, the object it belongs to, its property; and the
+/// object that the view showed, the only one that can receive the answer.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Opener {
     pub(crate) view: String,
     pub(crate) owner: Owner,
     pub(crate) feature: Feature,
+    pub(crate) shown: ObjectId,
 }
 
 /// The value of the field when the dialog opens: the text of a path, or the target of a
@@ -482,6 +486,17 @@ pub(crate) enum OpenField {
         chooser: ImageChooserId,
         current: CurrentValue,
     },
+    File(FileField),
+}
+
+/// What the request of a file needs of its field.
+#[derive(Debug, Clone)]
+pub(crate) struct FileField {
+    pub(crate) chooser: FileChooserId,
+    /// The folder from which the path of the file starts.
+    pub(crate) folder: PathBuf,
+    /// The text of the field.
+    pub(crate) current: String,
 }
 
 /// What the choice dialog with a tree needs of its field.

@@ -242,8 +242,10 @@ pub enum Message<'a> {
     Repair,
     ModelToFix,
     FormFirst,
-    /// The name of the filter of the file chooser for the format `json`.
-    JsonFiles,
+    /// The name of the filter of the file chooser for the files of an extension, in capitals.
+    FilesOf {
+        extension: &'a str,
+    },
     /// A warning: the file kept by the session state for a source no longer exists.
     SourceFileMissing {
         file: &'a str,
@@ -523,7 +525,7 @@ impl Message<'_> {
             Message::Repair => "button-repair",
             Message::ModelToFix => "dialog-save-data-model-to-fix",
             Message::FormFirst => "dialog-save-data-form-first",
-            Message::JsonFiles => "filter-json-files",
+            Message::FilesOf { .. } => "filter-files",
             Message::SourceFileMissing { .. } => "warning-source-file-missing",
             Message::SaveFailed => "dialog-save-failed",
             Message::UnsavedChanges => "dialog-unsaved-changes",
@@ -699,6 +701,7 @@ impl Message<'_> {
             Message::SaveSourceFirstText { source } | Message::PreviewSourceModified { source } => {
                 args.set("source", source);
             }
+            Message::FilesOf { extension } => args.set("extension", extension),
             Message::SourceFileMissing { file, source } => {
                 args.set("file", file);
                 args.set("source", source);
@@ -773,7 +776,6 @@ impl Message<'_> {
             | Message::Repair
             | Message::ModelToFix
             | Message::FormFirst
-            | Message::JsonFiles
             | Message::SaveFailed
             | Message::UnsavedChanges
             | Message::UnsavedChangesText

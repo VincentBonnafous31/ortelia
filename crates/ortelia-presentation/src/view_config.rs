@@ -22,7 +22,7 @@ use ortelia_service::fs::same_file;
 
 use crate::layout_editor::{Arrangement, EditedWindow};
 use crate::menu_entries::remove_entries;
-use crate::sources::same_name;
+use crate::sources::{same_name, written_path};
 use crate::state::OpenedApp;
 use crate::texts::{Catalog, Message, TextLanguage, ViewText};
 use crate::{AppState, ArrangeIntent, configuration, object_at_path, session};
@@ -453,27 +453,6 @@ fn json_name(typed: &str) -> Result<String, ViewText<'static>> {
         Ok(typed.to_owned())
     } else {
         Ok(format!("{typed}.json"))
-    }
-}
-
-/// The path of `file` as `app.json` writes it: from `folder` if it is in it, else absolute.
-pub(crate) fn written_path(file: &Path, folder: &Path) -> String {
-    let real = |path: &Path| path.canonicalize().ok();
-    // The folder of `app.json` given alone: nothing is written before it, and any path would
-    // begin with it.
-    let folder = if folder.as_os_str().is_empty() {
-        Path::new(".")
-    } else {
-        folder
-    };
-    let inside = (file.strip_prefix(folder).map(Path::to_owned).ok())
-        .or_else(|| Some(real(file)?.strip_prefix(real(folder)?).ok()?.to_owned()));
-    match inside {
-        Some(path) => {
-            let parts: Vec<_> = path.iter().map(|part| part.to_string_lossy()).collect();
-            parts.join("/")
-        }
-        None => file.to_string_lossy().into_owned(),
     }
 }
 

@@ -768,8 +768,8 @@ mod tests {
         assert_eq!(choosers["type"], "array");
         assert_eq!(choosers["items"]["$ref"], "#/definitions/ChooserDef");
         let kinds = definitions["ChooserDef"]["oneOf"].as_array();
-        let [chooser, image] = &kinds.expect("oneOf")[..] else {
-            panic!("two kinds")
+        let [chooser, image, file] = &kinds.expect("oneOf")[..] else {
+            panic!("three kinds")
         };
         assert_eq!(
             chooser["properties"]["_type_"]["const"], "TreeChooser",
@@ -797,6 +797,10 @@ mod tests {
         assert_eq!(keys(image), [&required[..], &["library"]].concat());
         assert_eq!(image["required"], serde_json::json!(required));
         assert_eq!(image["additionalProperties"], false);
+        assert_eq!(file["properties"]["_type_"]["const"], "FileChooser");
+        assert_eq!(keys(file), ["_type_", "id", "extension"]);
+        assert_eq!(file["required"], serde_json::json!(["_type_", "id"]));
+        assert_eq!(file["additionalProperties"], false);
         let properties = &chooser["properties"];
         assert_eq!(
             properties["presentations"]["type"],

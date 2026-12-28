@@ -5,12 +5,12 @@
 //! Only the declaration is checked here: the folder is read by ortelia-service when the dialog
 //! opens.
 
-use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
+use ortelia_model::metamodel::{AttrId, ClassId, Model, RefId};
 
 use crate::app::ImageChooserDef;
 use crate::error::{ConfigError, DeclarationKind};
 use crate::location::Errors;
-use crate::object_list::{ObjectList, split_list};
+use crate::object_list::{ObjectList, holds_path, split_list};
 
 /// An image chooser: an index in
 /// [`CheckedApp::image_choosers`](crate::CheckedApp::image_choosers), wrapped like a
@@ -88,11 +88,8 @@ pub(crate) fn check_image_chooser(
     };
     let (target, class) = list.check(model, root, errors);
     let file = class.and_then(|class| {
-        let attr = model.class(class).attribute(&def.file).filter(|&attr| {
-            // The identifier names the object: a path would be refused there (it holds a point).
-            model.attribute(attr).attr_type() == AttrType::String
-                && model.class(class).identifier() != Some(attr)
-        });
+        let attr =
+            (model.class(class).attribute(&def.file)).filter(|&attr| holds_path(model, attr));
         if attr.is_none() {
             errors.push(
                 "file",

@@ -360,7 +360,7 @@ fn image_imported() {
         panic!("{started:?}")
     };
     assert_eq!(request.folder, dir.path());
-    assert_eq!(request.extensions, ["svg"]);
+    assert_eq!(request.filter.as_ref().expect("a filter").extension, "svg");
     let image = dir.path().join("station.svg");
     std::fs::copy(dir.path().join("icons/annuaire.svg"), &image).expect("copied");
     chooser

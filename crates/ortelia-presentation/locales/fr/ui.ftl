@@ -195,7 +195,8 @@ design-title = { $title } — Design
 dialog-save-source-first = Enregistrer les modifications ?
 dialog-save-source-first-text = La source « { $source } » a des modifications non enregistrées.
 dialog-source-open-failed = Ouverture du fichier impossible
-filter-json-files = Fichiers JSON
+# The files of an extension, in capitals: « Fichiers JSON ».
+filter-files = Fichiers { $extension }
 filter-svg-files = Images SVG
 warning-source-file-missing = Le fichier { $file } retenu pour la source { $source } n'existe plus.
 

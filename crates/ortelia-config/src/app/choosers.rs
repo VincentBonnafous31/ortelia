@@ -3,6 +3,8 @@
 use ortelia_model::condition::ConditionDef;
 use serde::Deserialize;
 
+use super::actions::Need;
+
 /// A chooser, chosen by `_type_`: a choice dialog, opened by the button of a field whose property
 /// cites it.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -13,6 +15,8 @@ pub enum ChooserDef {
     TreeChooser(TreeChooserDef),
     /// Shows the images of a folder, and gives back the object that designates one, or its file.
     ImageChooser(ImageChooserDef),
+    /// Asks the system for a file, and gives back its path.
+    FileChooser(FileChooserDef),
 }
 
 impl ChooserDef {
@@ -20,6 +24,20 @@ impl ChooserDef {
         match self {
             ChooserDef::TreeChooser(chooser) => &chooser.id,
             ChooserDef::ImageChooser(chooser) => &chooser.id,
+            ChooserDef::FileChooser(chooser) => &chooser.id,
+        }
+    }
+
+    /// The root, if the chooser starts from it; the model, if it starts from the object of the
+    /// field, by `.`, `..` or its origins.
+    pub(crate) fn need(&self) -> Need {
+        match self {
+            ChooserDef::TreeChooser(tree) => match &tree.source {
+                Some(source) if source.starts_with('/') => Need::Root,
+                _ => Need::Model,
+            },
+            ChooserDef::ImageChooser(_) => Need::Root,
+            ChooserDef::FileChooser(_) => Need::Nothing,
         }
     }
 }
@@ -80,6 +98,21 @@ pub struct ImageChooserDef {
     /// Ortelia. The one chosen is written in the folder. Without it, the folder alone.
     #[serde(default)]
     pub library: Option<String>,
+}
+
+/// A choice of a file by the dialog of the system: an attribute of type text gets its path,
+/// relative to the folder of the file of the source that holds the object if the file is in this
+/// folder, else absolute.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct FileChooserDef {
+    /// Its identifier, distinct from those of the other choosers: a description cites it.
+    pub id: String,
+    /// The extension of the files shown, `json`: letters and digits, without the dot. Without
+    /// it, all the files.
+    #[serde(default)]
+    pub extension: Option<String>,
 }
 
 /// A creator: a dialog that creates an object at the end of a list, opened by the button `+` of a

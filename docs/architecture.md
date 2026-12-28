@@ -327,10 +327,11 @@ Quand un formulaire reçoit un objet qu'il ne montre pas lui-même mais que l'un
 
 ## 9. Les boîtes qui aident à remplir un champ
 
-Trois boîtes sont déclarées dans `app.json` et citées par les descripteurs de propriété. Toutes répondent par les intentions du champ qui les a ouvertes : elles n'ont pas de voie d'écriture à elles, et la saisie en cours du formulaire est gardée.
+Quatre boîtes sont déclarées dans `app.json` et citées par les descripteurs de propriété. Toutes répondent par les intentions du champ qui les a ouvertes : elles n'ont pas de voie d'écriture à elles, et la saisie en cours du formulaire est gardée. Une réponse est ignorée si le formulaire montre entre-temps un autre objet.
 
 - **Choix dans un arbre** (`TreeChooser`, module `chooser`) : un arbre depuis une origine relative à l'objet du champ. La réponse est un chemin pointé, un chemin de données ou un objet. Ses lignes sont identifiées par le chemin parcouru, car un même objet peut y paraître deux fois. Il ne propose que des cibles visibles par les imports du modèle.
 - **Choix d'une image** (`ImageChooser`, module `image_chooser`) : les images d'un dossier, et la bibliothèque d'icônes. Choisir un fichier que rien ne désigne déclare l'icône. Importer copie tout de suite un fichier dans le dossier : c'est une exception voulue à « rien n'est écrit avant Enregistrer », car la boîte montre un dossier.
+- **Choix d'un fichier** (`FileChooser`) : la boîte du système, demandée par une `FileRequest`. Le champ, un attribut de texte, reçoit le chemin du fichier, relatif au dossier de la source qui tient l'objet si le fichier y est. Le fichier n'est ni lu ni copié.
 - **Création** (`creators`, module `creator`) : le formulaire d'un objet neuf, ajouté à une liste dans sa propre transaction puis choisi dans le champ. Annuler ensuite le formulaire laisse l'objet créé.
 
 ---
