@@ -54,6 +54,7 @@ model-multi-valued-attribute = `{ $class }.{ $attribute }`: multi-valued attribu
 model-invalid-default-value = `{ $class }.{ $attribute }`: default value `{ $value }` is not a value of type `{ $type_name }`
 model-invalid-bounds = `{ $class }.{ $feature }`: invalid bounds (lowerBound { $lower }, upperBound { $upper })
 model-duplicate-literal = enum `{ $enum_name }`: literal `{ $literal }` is declared twice
+model-duplicate-literal-text = enum `{ $enum_name }`: two literals have the text `{ $text }` in the data files
 model-duplicate-identifier = class `{ $class }`: two identifier attributes, `{ $first }` and `{ $second }`
 model-target-without-identifier = `{ $class }.{ $reference }`: target class `{ $target }` has no identifier attribute
 model-identifier-not-text = `{ $reference }`: identifier `{ $target }.{ $attribute }` is not a text

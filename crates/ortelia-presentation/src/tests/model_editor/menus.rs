@@ -37,7 +37,14 @@ fn menu_of_a_class() {
 fn menus_of_the_workspace() {
     let mut state = open_editor();
     assert!(menu(&state, "Espace de travail").is_empty());
-    assert_eq!(menu(&state, "Modèle"), ["Nouvel import", "Nouveau package"]);
+    assert_eq!(
+        menu(&state, "Modèle"),
+        [
+            "Nouvel import",
+            "Nouveau package",
+            "Nouveau package depuis un fichier JSON ou JSON Schema…"
+        ]
+    );
     assert!(menu(&state, "Types de base").is_empty());
     assert!(menu(&state, "Type de base : String").is_empty());
     // The same for the selection, which the shortcuts use.
@@ -63,8 +70,6 @@ fn menu_bar_of_the_editor() {
         outline(&bar),
         [
             "Fichier",
-            "  Créer le modèle depuis un fichier JSON… [off]",
-            "  ---",
             "  Recharger le modèle",
             "  Recharger la configuration [off]",
             "  ---",
@@ -92,11 +97,9 @@ fn menu_bar_in_english() {
     let mut state = open_editor();
     state.dispatch(Intent::SetLanguage("en".to_owned()));
     assert_eq!(
-        outline(&state.menu_bar().expect("menu"))[..12],
+        outline(&state.menu_bar().expect("menu"))[..10],
         [
             "File",
-            "  Create the model from a JSON file… [off]",
-            "  ---",
             "  Reload the model",
             "  Reload the configuration [off]",
             "  ---",

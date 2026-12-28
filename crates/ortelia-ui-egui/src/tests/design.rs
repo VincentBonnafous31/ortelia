@@ -1243,6 +1243,22 @@ pub(crate) fn label_sync_open(
 pub(crate) fn model_import_open(
     builder: egui_kittest::HarnessBuilder<OrteliaApp>,
 ) -> (tempfile::TempDir, Harness<'static, OrteliaApp>) {
+    let (dir, file, mut state) = network_to_import();
+    select_in_design(&mut state, "Modèle");
+    let import = Intent::action("arbre", "importer-modele");
+    state.dispatch(Intent::Design(Box::new(import)));
+    let design = state.design().expect("design mode");
+    let id = design.file_request().expect("a request").id;
+    let path = Some(file);
+    state.dispatch(Intent::FileChosen { id, path });
+    let mut harness = builder.build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    (dir, harness)
+}
+
+/// The example of the network of stations, alone in the folder of a new application in design
+/// mode.
+pub(crate) fn network_to_import() -> (tempfile::TempDir, std::path::PathBuf, AppState) {
     let dir = tempfile::tempdir().expect("temporary folder");
     let folder = dir.path().join("meteo");
     std::fs::create_dir(&folder).expect("created");
@@ -1251,14 +1267,8 @@ pub(crate) fn model_import_open(
     std::fs::copy(source, &file).expect("copied");
     let mut state = AppState::new_application(&folder, &["fr".into()]);
     state.dispatch(Intent::ToggleDesign);
-    state.dispatch(Intent::Design(Box::new(Intent::ImportModel)));
-    let design = state.design().expect("design mode");
-    let id = design.file_request().expect("a request").id;
-    let path = Some(file);
-    state.dispatch(Intent::FileChosen { id, path });
-    let mut harness = builder.build_eframe(|_cc| OrteliaApp::new(state));
-    harness.run();
-    (dir, harness)
+    state.prepare();
+    (dir, file, state)
 }
 
 /// Scenarios « Image modifiée par un autre programme » (`icons`) and « Icône redessinée »

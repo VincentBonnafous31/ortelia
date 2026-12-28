@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.9",
+  "formatVersion": "0.10",
   "packages": [
     {
       "name": "ortelia",
@@ -7,7 +7,7 @@
         {
           "name": "Model",
           "attributes": [
-            { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.9" }
+            { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.10" }
           ],
           "references": [
             { "name": "imports", "type": "Import", "upperBound": -1 },
@@ -213,7 +213,10 @@
         {
           "name": "EnumLiteral",
           "superClass": "ModelElement",
-          "qualified": true
+          "qualified": true,
+          "attributes": [
+            { "name": "literal", "type": "String" }
+          ]
         },
         {
           "name": "BaseType",

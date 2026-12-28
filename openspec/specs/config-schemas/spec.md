@@ -296,7 +296,7 @@ Le schéma de `app.json` SHALL décrire `actions` comme un objet de clé faculta
 Le schéma de `app.json` SHALL décrire l'action `ImportModel`, et le modèle `ortelia:app` SHALL la décrire de même.
 
 #### Scenario: Application de design conforme
-- **WHEN** on valide `ortelia:design/app.json`, dont le menu Fichier cite une action `ImportModel`, contre le schéma
+- **WHEN** on valide `ortelia:design/app.json`, dont le menu contextuel de l'arbre cite une action `ImportModel`, contre le schéma
 - **THEN** elle est conforme
 
 #### Scenario: Schéma et modèle d'accord

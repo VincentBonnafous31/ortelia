@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.9",
+  "formatVersion": "0.10",
   "imports": [ { "model": "ortelia:metamodel" } ],
   "packages": [
     {
@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.44" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.45" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],

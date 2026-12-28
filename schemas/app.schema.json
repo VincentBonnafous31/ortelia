@@ -862,7 +862,7 @@
           ]
         },
         {
-          "description": "Asks, in the window of design, for a data file, to create the model that describes it.\nNever applies elsewhere.",
+          "description": "Asks for a JSON file or a JSON Schema, and adds a package that describes it to the model\nselected. Applies to an object `Model` of the metamodel, selected alone: never in an\napplication that does not edit models.",
           "type": "object",
           "properties": {
             "_type_": {

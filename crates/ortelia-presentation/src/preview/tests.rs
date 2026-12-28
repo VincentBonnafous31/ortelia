@@ -29,7 +29,7 @@ fn plain() -> (TempDir, AppState) {
     };
     let channel = r#""send": "personne", "receive": ["personne"]"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.44", "id": "plain", "name": "Plain", "presentations": {{}}, "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.45", "id": "plain", "name": "Plain", "presentations": {{}}, "icons": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
             "model": {{ "file": "{MODEL}", "root": "Racine" }},
             "sources": [ {{ "_type_": "File", "id": "personnes", "format": "json",
                 "file": "{PERSONS}", "target": "/annuaire/personnes" }} ],
@@ -516,6 +516,46 @@ fn model_and_data_saved() {
     let again = open_dir(&dir);
     assert!(again.dialog().is_none());
     assert_eq!(value(&again, "Dupont", "pseudo").as_deref(), Some("Marie"));
+}
+
+/// The text of a literal in the data files, typed in the form: saved with the model, and the data
+/// follow it.
+#[test]
+fn text_of_a_literal() {
+    use crate::tests::model_editor::{attr, form_intent, select, type_and_leave, unfold};
+    let (dir, mut state) = plain();
+    let design = editor(&mut state);
+    design.prepare();
+    unfold(design, "Énuméré : SituationFamiliale");
+    select(design, "MARIE");
+    let text = attr(design, "EnumLiteral", "literal");
+    type_and_leave(design, text, "en-couple");
+    form_intent(design, FormIntent::Apply);
+    crate::tests::config_paths::follow(&mut state);
+    state.dispatch(in_design(Intent::Save));
+    state.dispatch(in_design(Intent::SaveModelAndData));
+    assert!(read(&dir, MODEL).contains("\"literal\": \"en-couple\""));
+    let persons = read(&dir, PERSONS);
+    assert!(
+        persons.contains("\"situation\": \"en-couple\""),
+        "{persons}"
+    );
+    let again = open_dir(&dir);
+    assert!(again.dialog().is_none());
+    // Read again: the same literal.
+    let literal = |state: &AppState| {
+        let store = crate::chooser::tests::store(state);
+        let person = person(state, "Dupont");
+        let attr = store
+            .model()
+            .class(store.class_of(person))
+            .attribute("situation");
+        match store.get(person, attr.expect("attribute")) {
+            Value::Enum(literal) => literal,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(literal(&again), literal(&state));
 }
 
 /// Scenario "Modèle seul": the data stay modified, and are written without question after it.

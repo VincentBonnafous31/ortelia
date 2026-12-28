@@ -4,9 +4,8 @@
 //! field, and the creator whose dialog creates the object that the field designates. A reference is
 //! described only by its chooser and its creator.
 //!
-//! A value is written in the form of the data files and read by
-//! [`parse_canonical`](ortelia_model::value::parse_canonical), the reading of the builder: one
-//! definition of the canonical form.
+//! A value is written in its canonical form, read by
+//! [`parse_canonical`](ortelia_model::value::parse_canonical) as a default value of a model.
 
 use ortelia_model::document::{OwnedValue, same_value};
 use ortelia_model::metamodel::ClassId;

@@ -119,9 +119,7 @@ pub enum Intent {
     WriteMenuBar,
     /// An intent of this dialog.
     LabelSync(LabelSyncIntent),
-    /// The action `ImportModel`: asks for the data file that a new model will describe.
-    ImportModel,
-    /// An intent of the dialog that then opens.
+    /// An intent of the dialog « Créer le modèle », which the action `ImportModel` opens.
     ModelImport(ModelImportIntent),
     /// The action `ToggleDesign`: enters the design mode, or leaves it.
     ToggleDesign,

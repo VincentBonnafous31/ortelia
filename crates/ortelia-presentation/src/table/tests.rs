@@ -187,7 +187,7 @@ fn columns_deduced_from_the_model() {
 }
 
 /// A model where `Employe` inherits from `Personne`, and `app.json` texts of it.
-const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p",
+const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p",
     "classes": [
       { "name": "Racine", "references": [
           { "name": "employes", "type": "Employe", "upperBound": -1 } ] },
@@ -201,7 +201,7 @@ fn inherited_app(presentations: &str, labels: &str) -> (Model, CheckedApp) {
     let model =
         Model::compile(&[ModelFile::parse(INHERITED_MODEL).expect("parse")]).expect("compile");
     let text = format!(
-        r#"{{ "formatVersion": "0.44", "id": "a", "name": "A", "icons": {{}}, "actions": {{}},
+        r#"{{ "formatVersion": "0.45", "id": "a", "name": "A", "icons": {{}}, "actions": {{}},
              "labels": {{ "languages": [{{ "code": "fr" }}], "items": {labels} }},
              "model": {{ "file": "m.model.json", "root": "Racine" }},
              "presentations": {{ "items": {presentations} }},

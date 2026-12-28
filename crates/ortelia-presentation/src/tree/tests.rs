@@ -88,10 +88,9 @@ fn rows(state: &AppState) -> Vec<(String, u32)> {
 
 /// The row of the label `label`.
 pub(crate) fn row(state: &AppState, label: &str) -> usize {
-    labels(state)
-        .iter()
-        .position(|l| l == label)
-        .unwrap_or_else(|| panic!("no row {label}"))
+    let labels = labels(state);
+    (labels.iter().position(|l| l == label))
+        .unwrap_or_else(|| panic!("no row {label} in {labels:?}"))
 }
 
 /// Applies an intent of the tree `arbre`, then prepares the next frame.
@@ -243,7 +242,7 @@ fn presentation_without_tree() {
 /// `Personne`, which declares no child.
 #[test]
 fn tree_inherited_despite_a_presentation_without_tree() {
-    let model = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
+    let model = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
         { "name": "Racine", "references": [
             { "name": "employes", "type": "Employe", "upperBound": -1 } ] },
         { "name": "Personne", "attributes": [ { "name": "nom", "type": "String" } ] },
@@ -251,7 +250,7 @@ fn tree_inherited_despite_a_presentation_without_tree() {
             { "name": "badges", "type": "Badge", "upperBound": -1 } ] },
         { "name": "Badge", "attributes": [ { "name": "code", "type": "String" } ] } ] } ] }"#;
     let data = r#"{ "employes": [ { "nom": "Leroy", "badges": [ { "code": "B1" } ] } ] }"#;
-    let app = json!({ "formatVersion": "0.44", "id": "e", "name": "E", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.45", "id": "e", "name": "E", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Racine" },
         "sources": [ { "_type_": "File", "id": "e", "format": "json", "file": "e.json", "target": "/" } ],
         "presentations": { "items": [
@@ -273,7 +272,7 @@ fn tree_inherited_despite_a_presentation_without_tree() {
 /// An application of the network model, from its data file, whose window is the tree view
 /// `arbre` from the root, three levels unfolded; with the given presentations.
 fn network(presentations: Json) -> (TempDir, AppState) {
-    let app = json!({ "formatVersion": "0.44", "id": "r", "name": "R", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.45", "id": "r", "name": "R", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "sources": [ { "_type_": "File", "id": "r", "format": "json", "file": "reseau.json", "target": "/" } ],
         "presentations": { "items": presentations },

@@ -301,7 +301,7 @@ fn rows_not_moved_under_a_filter() {
 /// fields `code` and `title` have the same label key.
 #[test]
 fn columns_of_two_classes() {
-    let app = json!({ "formatVersion": "0.44", "id": "t", "name": "T", "icons": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.45", "id": "t", "name": "T", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "TextLabel", "key": "nom",
               "texts": [ { "lang": "fr", "text": "Nom" } ] } ] },
@@ -325,7 +325,7 @@ fn columns_of_two_classes() {
                 { "_type_": "View", "id": "groupe",
                   "widget": { "_type_": "Form", "receive": ["sel"] } } ] } },
         "channels": [ { "id": "sel" } ] });
-    let model = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
+    let model = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
         { "name": "Root", "references": [ { "name": "items", "type": "Item", "upperBound": -1 } ] },
         { "name": "Item", "abstract": true, "attributes": [ { "name": "note", "type": "String" } ] },
         { "name": "Coded", "superClass": "Item", "attributes": [

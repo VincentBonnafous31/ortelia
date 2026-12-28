@@ -106,7 +106,7 @@ pub enum CheckedActionKind {
     ToggleDesign,
     /// Asks to bring the labels in line with the model edited.
     SyncLabels,
-    /// Creates a model from a data file, in the window of design.
+    /// Adds to the model selected a package that describes the file chosen.
     ImportModel,
 }
 
@@ -127,18 +127,19 @@ pub enum SourceOp {
 
 impl CheckedActionKind {
     /// `true` for an action that acts on the selection of the widget that proposes it (a
-    /// creation, a deletion, an action on the source of the selection): it cannot be in the
-    /// menu bar. The actions of the window need no widget: saving all, quitting, and an action
+    /// creation, a deletion, a package from a file, an action on the source of the selection): it
+    /// cannot be in the menu bar. The actions of the window need no widget: saving all, quitting, and an action
     /// on a source that it names.
     pub fn needs_widget(&self) -> bool {
         match self {
-            CheckedActionKind::Create { .. } | CheckedActionKind::Delete { .. } => true,
+            CheckedActionKind::Create { .. }
+            | CheckedActionKind::Delete { .. }
+            | CheckedActionKind::ImportModel => true,
             CheckedActionKind::Source { source, .. } => source.is_none(),
             CheckedActionKind::SaveAll
             | CheckedActionKind::Quit
             | CheckedActionKind::ToggleDesign
-            | CheckedActionKind::SyncLabels
-            | CheckedActionKind::ImportModel => false,
+            | CheckedActionKind::SyncLabels => false,
         }
     }
 }

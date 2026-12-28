@@ -11,8 +11,8 @@ use ortelia_model::naming::join;
 use super::is_base_type;
 
 /// The objects of `package`: one object `Package`, built with `model`, which has the classes of
-/// the metamodel. Only what a deduction gives is written: neither nested packages, nor data
-/// types, nor constraints.
+/// the metamodel. Only what an import gives is written: neither nested packages, nor constraints,
+/// nor units, nor identifiers.
 ///
 /// # Panics
 /// If `model` does not have the metamodel: only the window of design creates packages.
@@ -42,20 +42,38 @@ pub fn package_fragment(package: &PackageDef, model: Arc<Model>) -> Result<Fragm
         writer.list("attributes", "Attribute", &class.attributes, |w, def| {
             w.text("name", &def.name);
             w.link("type", &def.type_name);
+            w.bound("lowerBound", def.lower_bound, 0);
+            w.optional_text("defaultValue", def.default_value.as_deref());
         });
         writer.list("references", "Reference", &class.references, |w, def| {
             w.text("name", &def.name);
             w.link("type", &def.type_name);
-            if def.upper_bound != 1 {
-                w.number("upperBound", i64::from(def.upper_bound));
-            }
+            w.bound("lowerBound", def.lower_bound, 0);
+            w.bound("upperBound", def.upper_bound, 1);
         });
     });
     writer.list("enums", "Enum", &package.enums, |writer, def| {
         writer.text("name", &def.name);
         writer.list("literals", "EnumLiteral", &def.literals, |w, literal| {
             w.text("name", &literal.name);
+            w.optional_text("literal", literal.literal.as_deref());
         });
+    });
+    let data_types = &package.data_types;
+    writer.list("dataTypes", "DataType", data_types, |writer, def| {
+        writer.text("name", &def.name);
+        writer.link("baseType", &def.base_type);
+        writer.optional_text("pattern", def.pattern.as_deref());
+        for (attr, bound) in [("min", def.min), ("max", def.max)] {
+            if let Some(bound) = bound {
+                writer.builder.set_float(writer.attr(attr), bound);
+            }
+        }
+        for (attr, length) in [("minLength", def.min_length), ("maxLength", def.max_length)] {
+            if let Some(length) = length {
+                writer.number(attr, length);
+            }
+        }
     });
     writer.builder.end_object();
     writer.builder.finish().map(|loaded| loaded.fragment)
@@ -81,6 +99,19 @@ impl Writer<'_> {
 
     fn text(&mut self, attr: &str, text: &str) {
         self.builder.set_text(self.attr(attr), text);
+    }
+
+    fn optional_text(&mut self, attr: &str, text: Option<&str>) {
+        if let Some(text) = text {
+            self.text(attr, text);
+        }
+    }
+
+    /// A bound of a property, unless it is the one a file leaves out.
+    fn bound(&mut self, attr: &str, bound: i32, usual: i32) {
+        if bound != usual {
+            self.number(attr, i64::from(bound));
+        }
     }
 
     fn flag(&mut self, attr: &str) {

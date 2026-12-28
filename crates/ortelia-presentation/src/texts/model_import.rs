@@ -1,13 +1,17 @@
 //! The texts of the dialog « Créer le modèle » (see `model_import`).
 
 use fluent_bundle::FluentArgs;
-use ortelia_service::model_import::DropReason;
+use ortelia_service::model_import::{Doubt, DropReason};
 
 /// A text of this dialog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImportText<'a> {
     Title,
-    File {
+    /// What the file is.
+    DataFile {
+        file: &'a str,
+    },
+    SchemaFile {
         file: &'a str,
     },
     Package,
@@ -25,7 +29,11 @@ pub enum ImportText<'a> {
     Enums {
         count: usize,
     },
+    DataTypes {
+        count: usize,
+    },
     Dropped,
+    LostRules,
     Unsure,
     /// Their lines; `count` is that of the properties of the class itself.
     Class {
@@ -41,20 +49,29 @@ pub enum ImportText<'a> {
         name: &'a str,
         literals: &'a str,
     },
+    DataType {
+        name: &'a str,
+        base: &'a str,
+    },
     DroppedKey {
         key: &'a str,
         reason: DropReason,
     },
-    UnsureList {
+    /// `rule` is a keyword of JSON Schema.
+    LostRule {
         key: &'a str,
+        rule: &'a str,
     },
-    UnsureValue {
+    UnsureKey {
         key: &'a str,
+        doubt: Doubt,
     },
-    /// Whether the application will read the file.
+    /// What the configuration will receive.
     LinkDeclared {
         file: &'a str,
     },
+    LinkRoot,
+    LinkAbstractRoot,
     LinkNoModel,
     LinkKept,
     LinkIncomplete,
@@ -73,7 +90,8 @@ impl ImportText<'_> {
     pub(super) fn id(&self) -> &'static str {
         match self {
             ImportText::Title => "import-model-title",
-            ImportText::File { .. } => "import-model-file",
+            ImportText::DataFile { .. } => "import-model-data-file",
+            ImportText::SchemaFile { .. } => "import-model-schema-file",
             ImportText::Package => "import-model-package",
             ImportText::RootClass => "import-model-root-class",
             ImportText::Create => "import-model-create",
@@ -83,11 +101,14 @@ impl ImportText<'_> {
             ImportText::ClassTaken => "import-model-class-taken",
             ImportText::Classes { .. } => "import-model-classes",
             ImportText::Enums { .. } => "import-model-enums",
+            ImportText::DataTypes { .. } => "import-model-data-types",
             ImportText::Dropped => "import-model-dropped",
+            ImportText::LostRules => "import-model-lost-rules",
             ImportText::Unsure => "import-model-unsure",
             ImportText::Class { .. } => "import-model-class",
             ImportText::Subclass { .. } => "import-model-subclass",
             ImportText::Enum { .. } => "import-model-enum",
+            ImportText::DataType { .. } => "import-model-data-type",
             ImportText::DroppedKey { reason, .. } => match reason {
                 DropReason::SimpleValues => "import-model-dropped-simple-values",
                 DropReason::MixedKinds => "import-model-dropped-mixed-kinds",
@@ -95,10 +116,21 @@ impl ImportText<'_> {
                 DropReason::TypeName => "import-model-dropped-type-name",
                 DropReason::Repeated => "import-model-dropped-repeated",
                 DropReason::InheritanceCycle => "import-model-dropped-inheritance-cycle",
+                DropReason::Untyped => "import-model-dropped-untyped",
+                DropReason::FreeKeys => "import-model-dropped-free-keys",
+                DropReason::PlaceTypes => "import-model-dropped-place-types",
+                DropReason::Reference => "import-model-dropped-reference",
             },
-            ImportText::UnsureList { .. } => "import-model-unsure-list",
-            ImportText::UnsureValue { .. } => "import-model-unsure-value",
+            ImportText::LostRule { .. } => "import-model-lost-rule",
+            ImportText::UnsureKey { doubt, .. } => match doubt {
+                Doubt::Null => "import-model-unsure-value",
+                Doubt::EmptyList => "import-model-unsure-list",
+                Doubt::Alternatives => "import-model-unsure-alternatives",
+                Doubt::OptionalType => "import-model-unsure-type",
+            },
             ImportText::LinkDeclared { .. } => "import-model-link-declared",
+            ImportText::LinkRoot => "import-model-link-root",
+            ImportText::LinkAbstractRoot => "import-model-link-abstract-root",
             ImportText::LinkNoModel => "import-model-link-no-model",
             ImportText::LinkKept => "import-model-link-kept",
             ImportText::LinkIncomplete => "import-model-link-incomplete",
@@ -111,14 +143,18 @@ impl ImportText<'_> {
     /// Adds the parameters of the text, if it has some.
     pub(super) fn add_args<'s>(&'s self, args: &mut FluentArgs<'s>) {
         match *self {
-            ImportText::File { file } | ImportText::LinkDeclared { file } => {
+            ImportText::DataFile { file }
+            | ImportText::SchemaFile { file }
+            | ImportText::LinkDeclared { file } => {
                 args.set("file", file);
             }
             ImportText::Failure { file, detail } => {
                 args.set("file", file);
                 args.set("detail", detail);
             }
-            ImportText::Classes { count } | ImportText::Enums { count } => {
+            ImportText::Classes { count }
+            | ImportText::Enums { count }
+            | ImportText::DataTypes { count } => {
                 args.set("count", count);
             }
             ImportText::LinkSameClass { name } => args.set("name", name),
@@ -139,9 +175,17 @@ impl ImportText<'_> {
                 args.set("name", name);
                 args.set("literals", literals);
             }
-            ImportText::DroppedKey { key, .. }
-            | ImportText::UnsureList { key }
-            | ImportText::UnsureValue { key } => args.set("key", key),
+            ImportText::DataType { name, base } => {
+                args.set("name", name);
+                args.set("base", base);
+            }
+            ImportText::LostRule { key, rule } => {
+                args.set("key", key);
+                args.set("rule", rule);
+            }
+            ImportText::DroppedKey { key, .. } | ImportText::UnsureKey { key, .. } => {
+                args.set("key", key);
+            }
             ImportText::Title
             | ImportText::Package
             | ImportText::RootClass
@@ -151,7 +195,10 @@ impl ImportText<'_> {
             | ImportText::PackageTaken
             | ImportText::ClassTaken
             | ImportText::Dropped
+            | ImportText::LostRules
             | ImportText::Unsure
+            | ImportText::LinkRoot
+            | ImportText::LinkAbstractRoot
             | ImportText::LinkNoModel
             | ImportText::LinkKept
             | ImportText::LinkIncomplete
@@ -164,8 +211,11 @@ impl ImportText<'_> {
     pub(super) fn samples() -> Vec<ImportText<'static>> {
         let mut samples = vec![
             ImportText::Title,
-            ImportText::File {
+            ImportText::DataFile {
                 file: "reseau.json",
+            },
+            ImportText::SchemaFile {
+                file: "reseau.schema.json",
             },
             ImportText::Package,
             ImportText::RootClass,
@@ -176,7 +226,9 @@ impl ImportText<'_> {
             ImportText::ClassTaken,
             ImportText::Classes { count: 2 },
             ImportText::Enums { count: 2 },
+            ImportText::DataTypes { count: 2 },
             ImportText::Dropped,
+            ImportText::LostRules,
             ImportText::Unsure,
             ImportText::Class {
                 name: "Station",
@@ -191,15 +243,19 @@ impl ImportText<'_> {
                 name: "Etat",
                 literals: "ACTIF, PANNE",
             },
-            ImportText::UnsureList {
-                key: "stations.capteurs",
+            ImportText::DataType {
+                name: "Code",
+                base: "String",
             },
-            ImportText::UnsureValue {
-                key: "stations.note",
+            ImportText::LostRule {
+                key: "stations.pas",
+                rule: "multipleOf",
             },
             ImportText::LinkDeclared {
                 file: "reseau.json",
             },
+            ImportText::LinkRoot,
+            ImportText::LinkAbstractRoot,
             ImportText::LinkNoModel,
             ImportText::LinkKept,
             ImportText::LinkIncomplete,
@@ -215,6 +271,10 @@ impl ImportText<'_> {
         samples.extend(DropReason::ALL.map(|reason| ImportText::DroppedKey {
             key: "stations.tags",
             reason,
+        }));
+        samples.extend(Doubt::ALL.map(|doubt| ImportText::UnsureKey {
+            key: "stations.capteurs",
+            doubt,
         }));
         samples
     }

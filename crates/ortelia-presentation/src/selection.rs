@@ -34,11 +34,11 @@ pub(crate) enum Selected<'a> {
 }
 
 impl Selected<'_> {
-    pub(crate) fn len(&self) -> usize {
-        match self {
-            Selected::Set(set) => set.len(),
-            Selected::One(_) => 1,
-        }
+    /// The object selected, if there is only one.
+    pub(crate) fn single(&self) -> Option<ObjectId> {
+        let mut objects = self.iter();
+        let first = objects.next()?;
+        objects.next().is_none().then_some(first)
     }
 
     pub(crate) fn contains(&self, obj: ObjectId) -> bool {

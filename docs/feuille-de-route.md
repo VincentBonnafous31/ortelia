@@ -37,7 +37,6 @@ L'application se construit dans le mode design, vue par vue ; une fonction qui m
 | Problèmes (table) | les erreurs de validation |
 | Globe | les stations et les zones d'alerte |
 
-1. **Créer un modèle depuis un JSON Schema**, comme depuis un fichier JSON.
 2. **Première version** : Réseau, Stations, Alertes, Fiche et Problèmes. Les remarques de l'essai donnent un lot d'ergonomie.
 3. **Vue Mesures** :
    - une table qui suit la sélection : son chemin part de l'objet reçu, et non de la racine ;

@@ -63,7 +63,7 @@ fn app_json(model: &str, root: &str, sources: &[(&str, &str, &str)]) -> String {
         _ => "/annuaire/personnes",
     };
     format!(
-        r#"{{ "formatVersion": "0.44", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}}, "actions": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.45", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}}, "actions": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "model": {{ "file": "{model}", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -251,7 +251,7 @@ fn app_file_not_found() {
 /// Scenario "Modèle qui ne compile pas".
 #[test]
 fn model_that_does_not_compile() {
-    let model = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
+    let model = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
         { "name": "Racine", "attributes": [ { "name": "age", "type": "Entier" } ] } ] } ] }"#;
     let _lock = lock();
     let dir = folder(&[
@@ -277,7 +277,7 @@ fn model_that_does_not_compile() {
 /// model file.
 #[test]
 fn model_with_several_errors() {
-    let model = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
+    let model = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
         { "name": "Racine", "attributes": [ { "name": "age", "type": "Entier" } ] },
         { "name": "Autre", "attributes": [ { "name": "taille", "type": "Reel" } ] } ] } ] }"#;
     let _lock = lock();
@@ -342,7 +342,7 @@ fn error_in_app_json() {
     let _lock = lock();
     let model = test_file("annuaire/annuaire.model.json");
     for app in [
-        "{ \"formatVersion\": \"0.9\" ".to_owned(),
+        "{ \"formatVersion\": \"0.10\" ".to_owned(),
         app_json("annuaire.model.json", "Racinne", &[]),
     ] {
         let dir = folder(&[("app.json", &app), ("annuaire.model.json", &model)]);
@@ -406,7 +406,7 @@ fn skeleton_of_the_directory() {
 }
 
 /// A small model: a single reference `a`, whose class has two lists `b` and `c`.
-const SHARED_MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
+const SHARED_MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [ { "name": "a", "type": "A", "upperBound": 1 } ] },
     { "name": "A", "references": [
         { "name": "b", "type": "X", "upperBound": -1 },

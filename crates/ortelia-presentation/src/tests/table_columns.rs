@@ -14,7 +14,7 @@ use crate::{AppState, FormIntent, Intent, TreeIntent};
 
 const VIEW: &str = "racine";
 
-const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "attributes": [ { "name": "name", "type": "String" } ], "references": [
         { "name": "langs", "type": "Lang", "upperBound": -1 },
         { "name": "items", "type": "Item", "upperBound": -1, "ordered": false },
@@ -34,7 +34,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "c
 fn application(elements: Json) -> (TempDir, AppState) {
     let mut fields = vec![json!({ "_type_": "Field", "path": "name" })];
     fields.extend(elements.as_array().expect("elements").iter().cloned());
-    let app = json!({ "formatVersion": "0.44", "id": "t", "name": "T", "icons": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.45", "id": "t", "name": "T", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",

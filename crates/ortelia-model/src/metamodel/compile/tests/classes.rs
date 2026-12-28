@@ -411,6 +411,53 @@ fn invalid_attribute_bounds() {
     }
 }
 
+/// Scenario "Texte d'un littéral": the name designates it, the text is that of the data files.
+#[test]
+fn text_of_a_literal() {
+    let model = compile_one(
+        r#"{ "name": "p",
+            "enums": [ { "name": "Etat", "literals": [
+                { "name": "en_cours", "literal": "en-cours" }, { "name": "clos" } ] } ],
+            "classes": [ { "name": "A", "attributes": [
+                { "name": "etat", "type": "Etat", "defaultValue": "en_cours" } ] } ] }"#,
+    )
+    .expect("valid");
+    let etat = model.find_enum("Etat").expect("Etat");
+    let etat = model.enum_type(etat);
+    assert_eq!(etat.literals(), ["en_cours", "clos"]);
+    assert_eq!(
+        [etat.text(0), etat.text(1)],
+        [Some("en-cours"), Some("clos")]
+    );
+    assert_eq!(etat.literal_of_text("en-cours"), Some(0));
+    assert_eq!(etat.literal_of_text("en_cours"), None);
+    assert_eq!(etat.literal("en-cours"), None);
+}
+
+/// Scenario "Texte en double", the text declared by the one or by the other.
+#[test]
+fn duplicate_text_of_a_literal() {
+    for literals in [
+        r#"{ "name": "en_cours" }, { "name": "actif", "literal": "en_cours" }"#,
+        r#"{ "name": "actif", "literal": "en_cours" }, { "name": "en_cours" }"#,
+    ] {
+        let error = compile_one(&format!(
+            r#"{{ "name": "p", "enums": [ {{ "name": "Etat", "literals": [ {literals} ] }} ] }}"#
+        ))
+        .expect_err("duplicate text");
+        let expected = ModelError::DuplicateLiteralText {
+            enum_name: "Etat".into(),
+            text: "en_cours".into(),
+        };
+        assert_eq!(error, expected);
+        let message = error.to_string();
+        assert!(
+            message.contains("Etat") && message.contains("en_cours"),
+            "{message}"
+        );
+    }
+}
+
 /// Scenario "Littéral en double".
 #[test]
 fn duplicate_literal() {

@@ -7,7 +7,7 @@ Décrire les données d'une application par un modèle lu à l'exécution (packa
 ## Requirements
 
 ### Requirement: Lecture des fichiers de modèle
-Le système SHALL lire un modèle depuis un fichier `*.model.json` racine au format 0.9 et les fichiers qu'il importe (voir `model-imports`) : packages, éventuellement imbriqués, contenant des classes, des énumérés et des types de données. Une classe déclare ses attributs (`attributes`), ses références (`references`), de contenance ou non (voir « Références non contenantes »), et ses contraintes (`constraints`, voir `model-constraints`). Un fichier mal formé, ou qui contient une clé inconnue, MUST être refusé avec une erreur qui le dit.
+Le système SHALL lire un modèle depuis un fichier `*.model.json` racine au format 0.10 et les fichiers qu'il importe (voir `model-imports`) : packages, éventuellement imbriqués, contenant des classes, des énumérés et des types de données. Une classe déclare ses attributs (`attributes`), ses références (`references`), de contenance ou non (voir « Références non contenantes »), et ses contraintes (`constraints`, voir `model-constraints`). Un fichier mal formé, ou qui contient une clé inconnue, MUST être refusé avec une erreur qui le dit.
 
 #### Scenario: Modèle de l'annuaire
 - **WHEN** le système lit `test-data/annuaire/annuaire.model.json`
@@ -37,7 +37,7 @@ Le métamodèle SHALL fournir les types de base `String`, `Int` (entier signé d
 - **THEN** la compilation échoue avec une erreur qui cite le type `Entier` et l'attribut concerné
 
 ### Requirement: Énumérés et types dérivés
-Un énuméré SHALL déclarer une liste ordonnée de littéraux, chacun un objet qui porte son nom (`name`), et un attribut de ce type prend l'un de ces littéraux pour valeur. Un énuméré n'a pas de type de base : la clé `baseType` y est inconnue. Un type de données SHALL déclarer un type de base (`baseType`, obligatoire), qui MUST être l'un des types de base (`String`, `Int`, `Float`, `Boolean`, `Date`, `DateTime`), et un attribut de ce type de données SHALL être stocké comme ce type de base. Un type de base qui est un type de données, un énuméré, ou un nom inconnu MUST faire échouer la compilation, avec une erreur qui cite le type de données, le nom de son type de base et le fichier qui le déclare, même si aucun attribut n'utilise ce type de données.
+Un énuméré SHALL déclarer une liste ordonnée de littéraux, chacun un objet qui porte son nom (`name`) et, s'il diffère de ce nom, son texte dans les fichiers de données (`literal`), et un attribut de ce type prend l'un de ces littéraux pour valeur. Partout ailleurs que dans un fichier de données (valeur par défaut, condition, libellé), un littéral SHALL se désigner par son nom. Un énuméré n'a pas de type de base : la clé `baseType` y est inconnue. Un type de données SHALL déclarer un type de base (`baseType`, obligatoire), qui MUST être l'un des types de base (`String`, `Int`, `Float`, `Boolean`, `Date`, `DateTime`), et un attribut de ce type de données SHALL être stocké comme ce type de base. Un type de base qui est un type de données, un énuméré, ou un nom inconnu MUST faire échouer la compilation, avec une erreur qui cite le type de données, le nom de son type de base et le fichier qui le déclare, même si aucun attribut n'utilise ce type de données.
 
 #### Scenario: Littéraux d'un énuméré
 - **WHEN** un modèle déclare l'énuméré `Qualite` avec les littéraux `[{ "name": "BONNE" }, { "name": "DOUTEUSE" }, { "name": "FAUSSE" }]`
@@ -66,6 +66,10 @@ Un énuméré SHALL déclarer une liste ordonnée de littéraux, chacun un objet
 #### Scenario: Type de base inconnu d'un type inutilisé
 - **WHEN** un modèle déclare le type de données `Code`, de type de base `Texte`, qu'aucun attribut n'utilise
 - **THEN** la compilation échoue avec une erreur qui cite `Code` et `Texte`
+
+#### Scenario: Texte d'un littéral
+- **WHEN** un modèle déclare le littéral `{ "name": "en_cours", "literal": "en-cours" }`, et la valeur par défaut `en_cours` d'un attribut de cet énuméré
+- **THEN** la compilation réussit, et le modèle compilé donne à ce littéral le nom `en_cours` et le texte `en-cours`
 
 ### Requirement: Héritage simple
 Une classe SHALL pouvoir déclarer une super-classe (`superClass`) au plus ; elle hérite alors de tous les attributs et de toutes les références de ses ancêtres. Une classe déclarée abstraite (`abstract`) MUST NOT être instanciable. Une super-classe introuvable ou un cycle d'héritage MUST faire échouer la compilation.
@@ -169,11 +173,15 @@ La borne inférieure (`lowerBound`) d'un attribut MUST valoir 0 ou 1 : à 1, l'a
 - **THEN** la compilation échoue avec une erreur qui cite l'attribut et sa borne inférieure
 
 ### Requirement: Littéraux uniques dans un énuméré
-Deux littéraux d'un même énuméré MUST NOT porter le même nom. Sinon, la compilation échoue avec une erreur qui cite l'énuméré et le littéral.
+Deux littéraux d'un même énuméré MUST NOT porter le même nom, ni avoir le même texte dans les fichiers de données. Sinon, la compilation échoue avec une erreur qui cite l'énuméré et le littéral.
 
 #### Scenario: Littéral en double
 - **WHEN** l'énuméré `Qualite` déclare les littéraux de noms `BONNE`, `DOUTEUSE`, `BONNE`
 - **THEN** la compilation échoue avec une erreur qui cite `Qualite` et `BONNE`
+
+#### Scenario: Texte en double
+- **WHEN** un énuméré déclare le littéral de nom `en_cours` et un littéral de nom `actif` et de texte `en_cours`
+- **THEN** la compilation échoue avec une erreur qui cite l'énuméré et `en_cours`
 
 ### Requirement: Sévérité d'une contrainte
 La sévérité d'une contrainte d'une classe (`severity`) SHALL valoir `ERROR`, `WARNING` ou `INFO` ; sans clé `severity`, elle vaut `ERROR`. Toute autre valeur MUST être refusée à la lecture du fichier.
@@ -199,7 +207,7 @@ Le fichier `crates/ortelia-model/builtin/metamodel.model.json` SHALL décrire le
 
 #### Scenario: Littéraux contenus par leur énuméré
 - **WHEN** on examine la classe `Enum` du métamodèle compilé
-- **THEN** elle hérite de `Type`, non de `DataType`, et sa référence de contenance multiple `literals` a pour type `EnumLiteral`, dont l'attribut obligatoire `name` est un `Identifier`
+- **THEN** elle hérite de `Type`, non de `DataType`, et sa référence de contenance multiple `literals` a pour type `EnumLiteral`, dont l'attribut obligatoire `name` est un `Identifier` et l'attribut facultatif `literal` un `String`
 
 #### Scenario: Références par nom
 - **WHEN** on examine le métamodèle compilé

@@ -29,7 +29,7 @@ use crate::test_support::{
 use crate::tree::tests::{labels, row, select_row, toggle, tree, tree_intent};
 use crate::*;
 
-const TREE: &str = "arbre";
+pub(crate) const TREE: &str = "arbre";
 
 pub(crate) const FORM: &str = "proprietes";
 

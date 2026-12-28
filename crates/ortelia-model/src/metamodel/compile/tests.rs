@@ -20,7 +20,7 @@ fn test_file(path: &str) -> ModelFile {
 /// Builds a model file from the JSON text of its single package.
 fn package(json: &str) -> ModelFile {
     ModelFile::parse(&format!(
-        r#"{{ "formatVersion": "0.9", "packages": [ {json} ] }}"#
+        r#"{{ "formatVersion": "0.10", "packages": [ {json} ] }}"#
     ))
     .expect("parse")
 }

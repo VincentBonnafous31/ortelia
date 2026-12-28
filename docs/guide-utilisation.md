@@ -61,14 +61,24 @@ Un clic droit sur un nœud propose ce qu'il peut contenir. Dans une classe :
 - Une **contrainte** est une condition que chaque objet doit remplir, avec sa sévérité et son message. Le bouton `…` d'un chemin le choisit dans un arbre.
 - Un **import** rend visibles les classes d'un autre fichier de modèle.
 
-**Partir d'un fichier de données.** Le menu Fichier propose **Créer le modèle depuis un fichier JSON…**. Une boîte montre les classes et les énumérés trouvés, et demande le nom du package et celui de la classe racine. Si l'application n'a encore ni classe racine ni source, le fichier devient sa source : ses données se chargent aussitôt.
+**Partir d'un fichier.** Un clic droit sur le nœud **Modèle** propose **Nouveau package depuis un fichier JSON ou JSON Schema…**. Une boîte montre les classes et les énumérés trouvés, et demande le nom du package et celui de la classe racine. Rien ne change avant **Créer**.
 
-Le modèle obtenu est un point de départ, à relire :
+Avec un **fichier de données**, si l'application n'a encore ni classe racine ni source, le fichier devient sa source : ses données se chargent aussitôt. Le modèle obtenu est un point de départ, à relire :
 
 - aucune propriété n'est obligatoire, et aucun attribut n'est un identifiant ;
 - un attribut est un énuméré quand toutes ses valeurs sont en majuscules ; un littéral absent du fichier manque ;
 - une clé `_type_` donne une sous-classe ;
 - une liste de valeurs simples, ou une clé qui n'est pas un nom (`wind-speed`), n'est pas reprise : la boîte la cite, et le fichier ne devient pas une source, car le modèle ne saurait pas le relire.
+
+Avec un **JSON Schema**, le modèle est plus complet : propriétés obligatoires, bornes, valeurs par défaut, types de donnée, héritage, et titres repris comme libellés. Un schéma ne contient pas de données : ajouter ensuite leur source sous **Application**. La boîte peut citer :
+
+- le **contenu non repris**, comme une liste de textes : un fichier qui en contient ne se lira pas ;
+- les **règles du schéma non reprises**, comme `multipleOf` : les fichiers se lisent, mais Ortelia ne vérifie pas ces règles. `required` y figure pour une clé qu'Ortelia peut ne pas écrire : une liste vide, une valeur absente, un `_type_` que la place de l'objet donne déjà ;
+- ce qui est **à vérifier**, comme des formes possibles réunies dans une seule classe.
+
+Le schéma n'est lu qu'une fois, et aucun autre fichier ni aucune adresse qu'il cite n'est ouvert.
+
+**Valeurs d'un énuméré.** Le nom d'un littéral n'a que des lettres, des chiffres et `_`. Si le fichier écrit autre chose, comme `en-cours`, le champ **Texte dans les fichiers** du littéral le dit.
 
 Renommer un élément met à jour ce qui le cite. Changer le modèle garde les données qui lui conviennent encore ; la barre d'état compte les valeurs perdues.
 

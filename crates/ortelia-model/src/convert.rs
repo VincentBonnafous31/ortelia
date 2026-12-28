@@ -11,7 +11,7 @@ use crate::document::Document;
 use crate::elements::ElementMap;
 use crate::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use crate::store::{LinkRef, ObjectId, Position, Store};
-use crate::value::{OwnedValue, Value, canonical_text, parse_storable};
+use crate::value::{OwnedValue, Value, canonical_text, is_storable, parse_written};
 
 /// A document converted by [`convert`].
 #[derive(Debug)]
@@ -225,17 +225,19 @@ impl Conversion<'_> {
                     return (self.map.literal(from, literal))
                         .is_some_and(|literal| self.set(new, to, Value::Enum(literal)));
                 }
-                let literals = self.from.model().enum_type(from).literals();
-                usize::try_from(literal)
-                    .ok()
-                    .and_then(|index| literals.get(index).cloned())
+                // As the file of the old model holds it, and as the new one would read it.
+                let enum_type = self.from.model().enum_type(from);
+                enum_type.text(literal).map(str::to_owned)
             }
             _ if from_type == to_type => return self.set(new, to, value),
             _ => canonical_text(&value),
         };
         // Owned: the value read may borrow the text, and the store copies it.
-        text.and_then(|text| parse_storable(self.model, to_type, &text).map(OwnedValue::from))
-            .is_some_and(|value| self.set(new, to, value.as_value()))
+        text.and_then(|text| {
+            let value = parse_written(self.model, to_type, &text).filter(is_storable);
+            value.map(OwnedValue::from)
+        })
+        .is_some_and(|value| self.set(new, to, value.as_value()))
     }
 
     fn set(&mut self, obj: ObjectId, attr: AttrId, value: Value<'_>) -> bool {

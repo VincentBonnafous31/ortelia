@@ -17,7 +17,7 @@ mod constraints;
 mod layout;
 mod names;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::file::ModelFile;
@@ -389,26 +389,40 @@ pub(crate) fn compile(files: &[ModelFile], info: &[FileInfo]) -> Compiled {
     let mut enums = Vec::with_capacity(decls.enums.len());
     for (index, e) in decls.enums.iter().enumerate() {
         let mut literals: Vec<String> = Vec::with_capacity(e.literals.len());
+        let mut texts: Vec<String> = Vec::with_capacity(e.literals.len());
+        let mut known_names: HashSet<&str> = HashSet::new();
+        let mut known_texts: HashSet<&str> = HashSet::new();
         for (position, literal) in e.literals.iter().enumerate() {
-            // Enums are short: a quadratic search for a duplicate costs nothing.
-            if literals.contains(&literal.name) {
-                let site = Site::Literal {
-                    enumeration: decls.enum_paths[index].clone(),
-                    index: position,
-                };
+            let site = || Site::Literal {
+                enumeration: decls.enum_paths[index].clone(),
+                index: position,
+            };
+            if !known_names.insert(&literal.name) {
                 let error = ModelError::DuplicateLiteral {
                     enum_name: e.name.clone(),
                     literal: literal.name.clone(),
                 };
-                report(&mut errors, &site, "name", error);
-            } else {
-                literals.push(literal.name.clone());
+                report(&mut errors, &site(), "name", error);
+                continue;
             }
+            let text = literal.text();
+            if !known_texts.insert(text) {
+                let error = ModelError::DuplicateLiteralText {
+                    enum_name: e.name.clone(),
+                    text: text.to_owned(),
+                };
+                let key = if literal.literal.is_some() {
+                    "literal"
+                } else {
+                    "name"
+                };
+                report(&mut errors, &site(), key, error);
+            }
+            // Kept in both cases: a default value or a condition may name it.
+            literals.push(literal.name.clone());
+            texts.push(text.to_owned());
         }
-        enums.push(EnumType {
-            name: e.name.clone(),
-            literals,
-        });
+        enums.push(EnumType::new(e.name.clone(), literals, texts));
     }
     // The scopes outlive the global indexes, moved into the model: pass 5 needs them.
     let scopes = names.scopes;

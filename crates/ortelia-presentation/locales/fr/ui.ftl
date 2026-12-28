@@ -366,18 +366,19 @@ view-config-lost-banner = bandeau masqué
 view-config-lost-actions = Appliquer retirera ces actions, qui ne conviennent plus : { $actions }
 view-config-lost-objects = Appliquer effacera les objets déjà saisis dans ces données, qui ne sont dans aucun fichier
 
-# The dialog that creates a model from a data file: its names to choose, what was found in the
-# file, and whether the application will read it.
-action-import-model = Créer le modèle depuis un fichier JSON…
+# The dialog that creates a model from a file, data or a JSON Schema: its names to choose, what was
+# found in the file, and what the configuration will receive.
+action-import-model = Nouveau package depuis un fichier JSON ou JSON Schema…
 import-model-title = Créer le modèle
-import-model-file = D'après le fichier { $file }
+import-model-data-file = D'après le fichier de données { $file }
+import-model-schema-file = D'après le JSON Schema { $file }
 import-model-package = Package
 import-model-root-class = Classe racine
 import-model-create = Créer
 import-model-name-empty = Donnez un nom
 import-model-name-invalid = Un nom n'a que des lettres sans accent, des chiffres et `_`, et ne commence pas par un chiffre
 import-model-package-taken = Un package a déjà ce nom
-import-model-class-taken = Une classe, un énuméré ou un type de base a déjà ce nom
+import-model-class-taken = Une classe, un énuméré ou un type de donnée a déjà ce nom
 import-model-classes =
     { $count ->
         [one] { $count } classe
@@ -388,7 +389,13 @@ import-model-enums =
         [one] { $count } énuméré
        *[other] { $count } énumérés
     }
+import-model-data-types =
+    { $count ->
+        [one] { $count } type de donnée
+       *[other] { $count } types de donnée
+    }
 import-model-dropped = Contenu non repris
+import-model-lost-rules = Règles du schéma non reprises
 import-model-unsure = À vérifier dans le modèle
 import-model-class =
     { $count ->
@@ -401,18 +408,28 @@ import-model-subclass =
        *[other] { $name }, sous-classe de { $parent } : { $count } propriétés
     }
 import-model-enum = { $name } : { $literals }
+import-model-data-type = { $name } : { $base }
 import-model-dropped-simple-values = { $key } : liste de valeurs simples
 import-model-dropped-mixed-kinds = { $key } : valeurs de natures différentes
 import-model-dropped-key-name = { $key } : cette clé ne peut pas être un nom dans un modèle
 import-model-dropped-type-name = { $key } : `_type_` qui ne peut pas être un nom de classe
 import-model-dropped-repeated = { $key } : clé répétée dans le même objet
 import-model-dropped-inheritance-cycle = { $key } : ses classes hériteraient l'une de l'autre
+import-model-dropped-untyped = { $key } : valeur sans type
+import-model-dropped-free-keys = { $key } : clés libres, que le schéma ne nomme pas
+import-model-dropped-place-types = { $key } : liste dont chaque place a son type
+import-model-dropped-reference = { $key } : référence vers un autre fichier, ou introuvable
+import-model-lost-rule = { $key } : { $rule }
 import-model-unsure-list = { $key } : liste toujours vide
 import-model-unsure-value = { $key } : valeur toujours absente
+import-model-unsure-alternatives = { $key } : plusieurs formes réunies en une classe
+import-model-unsure-type = { $key } : `_type_`, qui donne la classe, est facultatif
 import-model-link-declared = La configuration recevra la classe racine et une source pour { $file }.
+import-model-link-root = La configuration recevra la classe racine. Un schéma ne contient pas de données : leur source reste à ajouter, sous « Application ».
+import-model-link-abstract-root = La classe racine est abstraite : la configuration ne la recevra pas, ni source.
 import-model-link-no-model = La configuration ne déclare pas de modèle : elle ne recevra ni classe racine ni source.
 import-model-link-kept = La configuration a déjà une classe racine ou une source : elle ne change pas.
 import-model-link-incomplete = Le modèle ne reprend pas tout le fichier : la configuration ne recevra ni classe racine ni source.
 import-model-failure = { $file } : { $detail }
 import-model-link-own-file = Ce fichier fait partie de l'application : la configuration ne recevra ni classe racine ni source.
-import-model-link-same-class = Le modèle a déjà une classe { $name }, que `_type_` désigne dans le fichier : la configuration ne recevra ni classe racine ni source.
+import-model-link-same-class = Le modèle a déjà une classe { $name }, que `_type_` désigne aussi dans les données : la configuration ne recevra ni classe racine ni source.

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 /// A page of notes, each about a theme: a list without order, one with an order, one of three at
 /// most, and one of several classes.
-const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [
         { "name": "page", "type": "Page" },
         { "name": "themes", "type": "Theme", "upperBound": -1 } ] },
@@ -33,7 +33,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "c
 
 /// Checks an application whose class `class` has a form of one field, `path`, of widget `widget`.
 fn check(class: &str, path: &str, widget: Value) -> Result<CheckedApp, Vec<ConfigError>> {
-    let app = json!({ "formatVersion": "0.44", "id": "a", "name": "A", "icons": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.45", "id": "a", "name": "A", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "m.model.json", "root": "Racine" },
         "presentations": { "items": [ { "class": class, "form": { "elements": [

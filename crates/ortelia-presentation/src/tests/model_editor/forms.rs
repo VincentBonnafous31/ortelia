@@ -255,6 +255,6 @@ fn root_selected() {
     select(&mut state, "Modèle");
     let shown = form(&state, FORM);
     assert!(shown.editable());
-    assert_eq!(value(&state, "Version du format"), text("0.9"));
+    assert_eq!(value(&state, "Version du format"), text("0.10"));
     assert!(!shown.field_editable(field(&state, "Version du format")));
 }

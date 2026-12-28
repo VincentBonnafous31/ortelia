@@ -71,8 +71,8 @@ impl From<Value<'_>> for OwnedValue {
     }
 }
 
-/// Reads a value written in its canonical form, the form of the data files, according to the
-/// type of its attribute: the text itself for `String`, a number written with a point for `Int`
+/// Reads a value written in its canonical form, that of the data files but for a literal
+/// ([`parse_written`]), according to the type of its attribute: the text itself for `String`, a number written with a point for `Int`
 /// and `Float` (`-1`, `1.5`), `true` or `false` for `Boolean`, an ISO 8601 date for `Date`
 /// (`1985-03-12`), an RFC 3339 instant with an offset for `DateTime`, a literal name for an enum.
 ///
@@ -88,6 +88,15 @@ pub fn parse_canonical<'a>(model: &Model, attr_type: AttrType, text: &'a str) ->
         // `Timestamp` requires an offset (`Z` or `+01:00`).
         AttrType::DateTime => text.parse::<Timestamp>().ok().map(Value::DateTime),
         AttrType::Enum(id) => model.enum_type(id).literal(text).map(Value::Enum),
+    }
+}
+
+/// Reads the text of a value in a data file: as [`parse_canonical`], but a literal by its text in
+/// the data files, which may not be its name.
+pub fn parse_written<'a>(model: &Model, attr_type: AttrType, text: &'a str) -> Option<Value<'a>> {
+    match attr_type {
+        AttrType::Enum(id) => (model.enum_type(id).literal_of_text(text)).map(Value::Enum),
+        _ => parse_canonical(model, attr_type, text),
     }
 }
 
@@ -118,11 +127,16 @@ pub fn base_type_of_text(text: &str) -> AttrType {
 /// value can equal it: a float that is not finite, or a date-time finer than the microsecond,
 /// cannot be held by a data file, and is refused.
 pub fn parse_storable<'a>(model: &Model, attr_type: AttrType, text: &'a str) -> Option<Value<'a>> {
-    parse_canonical(model, attr_type, text).filter(|value| match value {
+    parse_canonical(model, attr_type, text).filter(is_storable)
+}
+
+/// `true` if a data file can hold `value`: see [`parse_storable`].
+pub(crate) fn is_storable(value: &Value<'_>) -> bool {
+    match value {
         Value::Float(f) => f.is_finite(),
         Value::DateTime(instant) => is_whole_microsecond(*instant),
         _ => true,
-    })
+    }
 }
 
 /// The text of a value of a base type in the form of the data files, as [`parse_canonical`]

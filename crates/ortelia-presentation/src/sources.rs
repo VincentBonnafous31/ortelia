@@ -62,8 +62,8 @@ pub(crate) enum Pending {
     Image,
     /// « Choisir… » of the configuration of a view: the file of its data.
     ViewFile { view: ObjectId },
-    /// The action `ImportModel`: the file that a new model will describe.
-    ImportModel,
+    /// The action `ImportModel`: the file that a new package of `model` will describe.
+    ImportModel { model: ObjectId },
     /// Ouvrir: the file read into the source.
     Open { source: usize },
     /// Enregistrer sous, or Enregistrer for a source without location: the file where the source
@@ -499,14 +499,14 @@ impl AppState {
         self.request_json_file(folder, Pending::ViewFile { view });
     }
 
-    /// Asks the interface for the file of a model to create, from the folder of the application
-    /// edited.
-    pub(crate) fn request_model_file(&mut self) {
+    /// Asks the interface for the file that a new package of `model` will describe, from the
+    /// folder of the application edited.
+    pub(crate) fn request_model_file(&mut self, model: ObjectId) {
         let Some(app) = &self.app else {
             return;
         };
         let folder = configuration::configuration_folder(&app.context).to_owned();
-        self.request_json_file(folder, Pending::ImportModel);
+        self.request_json_file(folder, Pending::ImportModel { model });
     }
 
     /// Asks for a JSON file to open, from `folder`; `pending` waits for the answer.
@@ -569,7 +569,7 @@ impl AppState {
         match pending {
             Pending::Image => self.import(&path),
             Pending::ViewFile { view } => self.view_file_chosen(view, path),
-            Pending::ImportModel => self.model_file_chosen(path),
+            Pending::ImportModel { model } => self.model_file_chosen(model, path),
             Pending::Open { source } => {
                 let result = app.context.load_source_from(source, &path);
                 self.source_read(source, Some(path), result);

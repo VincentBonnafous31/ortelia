@@ -26,6 +26,7 @@ use crate::label_sync::element_label_class;
 use crate::labels::LabelLookup;
 use crate::layout::ViewContent;
 use crate::menu::{self, MenuNode};
+use crate::model_import;
 use crate::object_label::ObjectLabels;
 use crate::selection::Selected;
 use crate::sources::SourceFlags;
@@ -180,6 +181,8 @@ pub(crate) enum ActionTarget {
     Delete { objects: Vec<ObjectId> },
     /// Do `op` on the source of index `source`.
     Source { op: SourceOp, source: usize },
+    /// Add to `model` a package that describes a file to choose.
+    ImportModel { model: ObjectId },
 }
 
 /// The widget that proposes an action, as the action sees it.
@@ -218,13 +221,7 @@ pub(crate) fn target(
                     let parent = object_at_path(document.store(), path)?;
                     (last == reference).then_some(parent)?
                 }
-                // The object selected, alone.
-                ActionScope::Tree => {
-                    if selected.len() != 1 {
-                        return None;
-                    }
-                    *selected.objects().first()?
-                }
+                ActionScope::Tree => selected.single()?,
             };
             // Nothing is created in the branch of a source in read-only mode.
             let applies = store.is_alive(parent)
@@ -247,12 +244,15 @@ pub(crate) fn target(
                     .collect(),
             })
         }
+        CheckedActionKind::ImportModel => {
+            let model = selected.single()?;
+            model_import::can_receive(context, model).then_some(ActionTarget::ImportModel { model })
+        }
         // The actions of the window act on no widget: see `menu::window_action_applies`.
         CheckedActionKind::SaveAll
         | CheckedActionKind::Quit
         | CheckedActionKind::ToggleDesign
-        | CheckedActionKind::SyncLabels
-        | CheckedActionKind::ImportModel => None,
+        | CheckedActionKind::SyncLabels => None,
         // The source named, or that of the selection.
         CheckedActionKind::Source { op, source } => {
             let source = source.or_else(|| sources::source_of(selected, context))?;
@@ -273,15 +273,16 @@ pub(crate) fn applies(
 ) -> bool {
     match action {
         CheckedActionKind::Delete { class } => deletion_applies(class, selected, context),
-        CheckedActionKind::Create { .. } | CheckedActionKind::Source { .. } => {
+        CheckedActionKind::Create { .. }
+        | CheckedActionKind::ImportModel
+        | CheckedActionKind::Source { .. } => {
             target(action, scope, selected, context, flags).is_some()
         }
         // They act on no widget: see `menu::window_action_applies`, which their entries use.
         CheckedActionKind::SaveAll
         | CheckedActionKind::Quit
         | CheckedActionKind::ToggleDesign
-        | CheckedActionKind::SyncLabels
-        | CheckedActionKind::ImportModel => false,
+        | CheckedActionKind::SyncLabels => false,
     }
 }
 
@@ -630,6 +631,7 @@ impl AppState {
                 self.deletion_lines = self.deletion_text();
             }
             Some(ActionTarget::Source { op, source }) => self.run_source_action(op, source),
+            Some(ActionTarget::ImportModel { model }) => self.request_model_file(model),
         }
     }
 

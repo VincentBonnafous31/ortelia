@@ -273,11 +273,9 @@ fn test_editor_opened() {
     assert!(state.warnings.is_empty(), "{:?}", state.warnings);
     assert_eq!(state.validation_count(), None);
     assert_eq!(
-        outline(&state.menu_bar().expect("menu"))[..11],
+        outline(&state.menu_bar().expect("menu"))[..9],
         [
             "Fichier",
-            "  Créer le modèle depuis un fichier JSON… [off]",
-            "  ---",
             "  Nouveau modèle (Ctrl+N)",
             "  Ouvrir un modèle… (Ctrl+O)",
             "  Recharger le modèle",

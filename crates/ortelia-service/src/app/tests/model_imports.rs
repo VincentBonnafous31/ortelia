@@ -10,7 +10,7 @@ use super::*;
 /// A workspace that holds an edited model and the models it imports; it imports the metamodel
 /// built into Ortelia.
 const WORKSPACE: &str = r#"{
-  "formatVersion": "0.9",
+  "formatVersion": "0.10",
   "imports": [ { "model": "ortelia:metamodel" } ],
   "packages": [ { "name": "ws", "classes": [
     { "name": "Workspace", "references": [
@@ -22,7 +22,7 @@ const WORKSPACE: &str = r#"{
 }"#;
 
 const APP: &str = r#"{
-  "formatVersion": "0.44", "id": "ws", "name": "WS", "presentations": {}, "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
+  "formatVersion": "0.45", "id": "ws", "name": "WS", "presentations": {}, "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
   "model": { "file": "ws.model.json", "root": "Workspace" },
   "sources": [
     { "_type_": "File", "id": "modele", "format": "json", "file": "edite.model.json",
@@ -46,7 +46,7 @@ fn model_with(imports: &[&str], package: &str, class: &str, features: &str) -> S
         .map(|import| format!(r#"{{ "model": "{import}" }}"#))
         .collect();
     format!(
-        r#"{{ "formatVersion": "0.9", "imports": [ {} ],
+        r#"{{ "formatVersion": "0.10", "imports": [ {} ],
             "packages": [ {{ "name": "{package}",
                 "classes": [ {{ "name": "{class}" {features} }} ] }} ] }}"#,
         imports.join(", ")
@@ -412,7 +412,7 @@ fn types_of_the_imports() {
 #[test]
 fn imports_in_error() {
     let _lock = lock();
-    let old = r#"{ "formatVersion": "0.8", "packages": [] }"#;
+    let old = r#"{ "formatVersion": "0.9", "packages": [] }"#;
     let text = edited_with(
         &["absent.model.json", "ancien.model.json", "ortelia:inconnu"],
         r#""attributes": []"#,
@@ -440,7 +440,7 @@ fn imports_in_error() {
     assert_eq!(
         kind(imports[1]),
         ModelLoadErrorKind::Version {
-            found: "0.8".into()
+            found: "0.9".into()
         }
     );
     assert!(matches!(

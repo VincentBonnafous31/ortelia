@@ -412,23 +412,52 @@ impl Class {
 pub struct EnumType {
     name: String,
     literals: Vec<String>,
+    /// The text of each literal in the data files.
+    texts: Vec<String>,
+    /// The indexes of the literals, in the order of their texts.
+    by_text: Vec<u32>,
 }
 
 impl EnumType {
+    fn new(name: String, literals: Vec<String>, texts: Vec<String>) -> EnumType {
+        let mut by_text: Vec<u32> = (0..).take(texts.len()).collect();
+        by_text.sort_by_key(|&index| &texts[index as usize]);
+        EnumType {
+            name,
+            literals,
+            texts,
+            by_text,
+        }
+    }
+
     pub fn name(&self) -> &str {
         &self.name
     }
 
-    /// The literals, in their declaration order.
+    /// The names of the literals, in their declaration order.
     pub fn literals(&self) -> &[String] {
         &self.literals
     }
 
     /// Finds the index of a literal by its name.
     pub fn literal(&self, name: &str) -> Option<u32> {
-        // Enums are short: a linear search is enough.
+        // Asked for the names of a configuration, not for each value of a file.
         let index = self.literals.iter().position(|l| l == name)?;
         u32::try_from(index).ok()
+    }
+
+    /// The text of the literal of index `index` in the data files: its name, unless it declares
+    /// another one.
+    pub fn text(&self, index: u32) -> Option<&str> {
+        let index = usize::try_from(index).ok()?;
+        self.texts.get(index).map(String::as_str)
+    }
+
+    /// Finds the index of a literal by its text in the data files.
+    pub fn literal_of_text(&self, text: &str) -> Option<u32> {
+        let text_of = |index: &u32| self.texts[*index as usize].as_str();
+        let place = (self.by_text).binary_search_by(|index| text_of(index).cmp(text));
+        Some(self.by_text[place.ok()?])
     }
 }
 
@@ -742,7 +771,7 @@ pub enum NameError {
 }
 
 /// The version of the model file format that this code reads.
-pub const MODEL_FORMAT_VERSION: &str = "0.9";
+pub const MODEL_FORMAT_VERSION: &str = "0.10";
 
 /// `true` if `packages` or a package nested in them is named like the package reserved to the
 /// metamodel built into Ortelia.
@@ -930,6 +959,8 @@ pub enum ModelError {
     },
     /// An enum declares the same literal twice.
     DuplicateLiteral { enum_name: String, literal: String },
+    /// Two literals of an enum have the same text in the data files.
+    DuplicateLiteralText { enum_name: String, text: String },
     /// A class has two identifier attributes, declared or inherited.
     DuplicateIdentifier {
         class: String,
@@ -1037,6 +1068,12 @@ impl fmt::Display for ModelError {
                 write!(
                     f,
                     "enum `{enum_name}`: literal `{literal}` is declared twice"
+                )
+            }
+            ModelError::DuplicateLiteralText { enum_name, text } => {
+                write!(
+                    f,
+                    "enum `{enum_name}`: two literals have the text `{text}` in the data files"
                 )
             }
             ModelError::DuplicateIdentifier {
@@ -1170,6 +1207,11 @@ impl ToUserMessage for ModelError {
                     .text("enum_name", enum_name)
                     .text("literal", literal)
             }
+            ModelError::DuplicateLiteralText { enum_name, text } => {
+                UserMessage::new("model-duplicate-literal-text")
+                    .text("enum_name", enum_name)
+                    .text("text", text)
+            }
             ModelError::DuplicateIdentifier {
                 class,
                 first,
@@ -1245,7 +1287,7 @@ mod tests {
             .map(|import| format!(r#"{{ "model": "{import}" }}"#))
             .collect();
         format!(
-            r#"{{ "formatVersion": "0.9", "imports": [ {} ] }}"#,
+            r#"{{ "formatVersion": "0.10", "imports": [ {} ] }}"#,
             imports.join(", ")
         )
     }
@@ -1256,9 +1298,9 @@ mod tests {
             .map(|import| format!(r#"{{ "model": "{import}" }}"#))
             .collect();
         text.replacen(
-            r#""formatVersion": "0.9","#,
+            r#""formatVersion": "0.10","#,
             &format!(
-                r#""formatVersion": "0.9", "imports": [ {} ],"#,
+                r#""formatVersion": "0.10", "imports": [ {} ],"#,
                 imports.join(", ")
             ),
             1,
@@ -1272,7 +1314,7 @@ mod tests {
         errors.remove(0)
     }
 
-    const FIRST: &str = r#"{ "formatVersion": "0.9", "packages": [ { "name": "a", "classes": [
+    const FIRST: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "a", "classes": [
         { "name": "Base", "attributes": [ { "name": "code", "type": "String" } ] } ] } ] }"#;
 
     /// Scenario "Erreur de syntaxe".
@@ -1300,7 +1342,7 @@ mod tests {
     /// Scenario "Type inconnu dans le second fichier".
     #[test]
     fn compile_error_names_the_file_of_the_class() {
-        let second = r#"{ "formatVersion": "0.9", "imports": [ { "model": "a.model.json" } ],
+        let second = r#"{ "formatVersion": "0.10", "imports": [ { "model": "a.model.json" } ],
             "packages": [ { "name": "b", "classes": [
             { "name": "Station", "superClass": "Base",
               "attributes": [ { "name": "altitude", "type": "Entier" } ] } ] } ] }"#;
@@ -1327,14 +1369,14 @@ mod tests {
     /// file of its enum, a data type whose base type is not a base type in its own file.
     #[test]
     fn other_errors_name_their_file() {
-        let duplicate = r#"{ "formatVersion": "0.9", "packages": [ { "name": "a", "classes": [
+        let duplicate = r#"{ "formatVersion": "0.10", "packages": [ { "name": "a", "classes": [
             { "name": "Base" } ] } ] }"#;
         let error = one(load(
             "b",
             &[("a", FIRST), ("b", &with_imports(duplicate, &["a"]))],
         ));
         assert_eq!(error.file.as_deref(), Some("b"));
-        let literal = r#"{ "formatVersion": "0.9", "packages": [ { "name": "b", "enums": [
+        let literal = r#"{ "formatVersion": "0.10", "packages": [ { "name": "b", "enums": [
             { "name": "E", "literals": [ { "name": "X" }, { "name": "X" } ] } ] } ] }"#;
         let error = one(load(
             "a",
@@ -1343,9 +1385,9 @@ mod tests {
         assert_eq!(error.file.as_deref(), Some("b"));
         // A data type derived from a data type of another file: the error is in the file of
         // the derived type, even unused.
-        let base = r#"{ "formatVersion": "0.9", "packages": [ { "name": "b", "dataTypes": [
+        let base = r#"{ "formatVersion": "0.10", "packages": [ { "name": "b", "dataTypes": [
             { "name": "X", "baseType": "String" } ] } ] }"#;
-        let derived = r#"{ "formatVersion": "0.9", "packages": [ { "name": "d", "dataTypes": [
+        let derived = r#"{ "formatVersion": "0.10", "packages": [ { "name": "d", "dataTypes": [
             { "name": "W", "baseType": "X" } ] } ] }"#;
         let error = one(load(
             "d",
@@ -1360,7 +1402,7 @@ mod tests {
             })
         );
         // An invalid pattern, in the file of its data type, even unused.
-        let pattern = r#"{ "formatVersion": "0.9", "packages": [ { "name": "e", "dataTypes": [
+        let pattern = r#"{ "formatVersion": "0.10", "packages": [ { "name": "e", "dataTypes": [
             { "name": "Code", "baseType": "String", "pattern": "[A-Z" } ] } ] }"#;
         let error = one(load(
             "a",
@@ -1373,19 +1415,19 @@ mod tests {
     /// Scenario "Version inconnue".
     #[test]
     fn unknown_version_is_refused() {
-        let text = FIRST.replace("\"0.9\"", "\"0.8\"");
+        let text = FIRST.replace("\"0.10\"", "\"0.9\"");
         let error = one(load("a.model.json", &[("a.model.json", &text)]));
         assert_eq!(
             error,
             ModelLoadError {
                 file: Some("a.model.json".into()),
                 kind: ModelLoadErrorKind::Version {
-                    found: "0.8".into()
+                    found: "0.9".into()
                 }
             }
         );
         let message = error.to_string();
-        for part in ["a.model.json", "0.9", "0.8"] {
+        for part in ["a.model.json", "0.10", "0.9"] {
             assert!(message.contains(part), "{part}: {message}");
         }
     }
@@ -1425,7 +1467,7 @@ mod tests {
     /// position of the literal.
     #[test]
     fn literal_written_as_a_text_is_refused() {
-        let text = r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "enums": [
+        let text = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "enums": [
             { "name": "Qualite", "literals": ["BONNE", "DOUTEUSE"] } ] } ] }"#;
         let error = one(load("a", &[("a", text)]));
         let ModelLoadErrorKind::Syntax(JsonError {
@@ -1455,9 +1497,9 @@ mod tests {
     fn two_unreadable_files() {
         let first = "{ \"formatVersion\": \"0.6\", \"packages\": [\n  { \"name\": \"a\", \"classes\": [ { \"name\": \"X\"";
         // The second declares a type unknown: it would fail the compilation.
-        let second = r#"{ "formatVersion": "0.9", "packages": [ { "name": "b", "classes": [
+        let second = r#"{ "formatVersion": "0.10", "packages": [ { "name": "b", "classes": [
             { "name": "Y", "attributes": [ { "name": "y", "type": "Entier" } ] } ] } ] }"#;
-        let third = r#"{ "formatVersion": "0.9", "packages": [ { "name": "c", "classes": [
+        let third = r#"{ "formatVersion": "0.10", "packages": [ { "name": "c", "classes": [
             { "name": "Z", "atributes": [] } ] } ] }"#;
         let root = importing(&["a", "b", "c"]);
         let files = [
@@ -1485,7 +1527,7 @@ mod tests {
     fn compile_errors_of_several_files() {
         let file = |package: &str, type_name: &str| {
             format!(
-                r#"{{ "formatVersion": "0.9", "packages": [ {{ "name": "{package}", "classes": [
+                r#"{{ "formatVersion": "0.10", "packages": [ {{ "name": "{package}", "classes": [
                 {{ "name": "{package}X", "attributes": [ {{ "name": "x", "type": "{type_name}" }} ] }} ] }} ] }}"#
             )
         };
@@ -1546,7 +1588,7 @@ mod tests {
         let class = |model: &Model| model.builtin_class(BuiltinModel::App, "Application");
         assert_eq!(class(&model), Some(id("Application")));
         // Nor those of a file of the user with the same names.
-        let own = r#"{ "formatVersion": "0.9", "packages": [ { "name": "app",
+        let own = r#"{ "formatVersion": "0.10", "packages": [ { "name": "app",
             "classes": [ { "name": "Application" } ] } ] }"#;
         let own = load("m.model.json", &[("m.model.json", own)]).expect("model");
         assert!(own.class_id("Application").is_some());
@@ -1564,7 +1606,7 @@ mod tests {
     /// files, is compiled once.
     #[test]
     fn configuration_model_imported() {
-        let text = r#"{ "formatVersion": "0.9",
+        let text = r#"{ "formatVersion": "0.10",
             "imports": [ { "model": "ortelia:metamodel" }, { "model": "ortelia:app" } ],
             "packages": [ { "name": "essai", "classes": [
                 { "name": "Racine", "references": [
@@ -1637,7 +1679,7 @@ mod tests {
     /// Scenario "Classe homonyme d'un autre fichier".
     #[test]
     fn homonym_class_of_another_file() {
-        let text = r#"{ "formatVersion": "0.9", "packages": [ { "name": "donnees", "classes": [
+        let text = r#"{ "formatVersion": "0.10", "packages": [ { "name": "donnees", "classes": [
             { "name": "Model" } ] } ] }"#;
         let model = load("a", &[("a", text)]).expect("model");
         assert!(model.class_id("Model").is_some());
@@ -1647,7 +1689,7 @@ mod tests {
     /// Scenario "Package `ortelia` déclaré par une application", nested.
     #[test]
     fn reserved_package() {
-        let text = r#"{ "formatVersion": "0.9", "packages": [ { "name": "a", "packages": [
+        let text = r#"{ "formatVersion": "0.10", "packages": [ { "name": "a", "packages": [
             { "name": "ortelia" } ] } ] }"#;
         let error = one(load("a.model.json", &[("a.model.json", text)]));
         assert_eq!(

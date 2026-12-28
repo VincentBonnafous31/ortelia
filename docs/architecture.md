@@ -376,7 +376,12 @@ En mode design, la fenêtre principale se modifie là où on la voit. Chaque ges
 
 ### Modèle créé depuis un fichier
 
-L'action `ImportModel` part d'un fichier de données. Le service (`ortelia-service::model_import`) le lit en flux, note par classe ce que contient chaque clé, puis conclut : classes, héritage, types, énumérés. Son résultat, un `ImportedModel`, ne dépend pas du format du fichier : un autre format n'écrit que sa lecture. Le modèle déduit relit toujours son fichier ; ce qu'il ne peut pas exprimer est écarté et cité. La présentation (`model_import`) montre ce résultat dans une boîte, puis ajoute le package, les libellés et, pour une application sans données, la classe racine et la source, en une transaction.
+L'action `ImportModel`, proposée sur le modèle dans l'arbre de design, part d'un fichier. Le service (`ortelia-service::model_import`) en tire un `ImportedModel`, qui ne dépend pas du format lu : la boîte et la création du modèle sont les mêmes pour tous.
+
+- **Fichier de données** : il est lu en flux ; ce que contient chaque clé est noté par classe, puis donne les classes, l'héritage, les types et les énumérés. Le modèle déduit relit toujours son fichier.
+- **JSON Schema** (module `schema`) : le schéma tient en mémoire, dans un arbre qui garde l'ordre des clés. `resolve` suit les références internes et réunit les `allOf` ; `classes` donne les classes, les types et les alternatives ; `settle` met les sous-classes d'accord avec leur super-classe ; `package` nomme et écrit. Le modèle n'est jamais plus strict que le schéma : une règle est reprise exactement, ou citée. Un test tire au hasard des schémas et des fichiers conformes, et vérifie que chaque modèle lit les siens.
+
+Ce qu'un modèle ne peut pas exprimer est écarté et cité. La présentation (`model_import`) montre ce résultat dans une boîte, puis ajoute en une transaction le package, les libellés et, pour une application sans données, la classe racine, et la source si le fichier contient des données.
 
 ### Application nouvelle ou en panne
 

@@ -8,16 +8,16 @@
 //! Classes are designated by their index in the file seen. A class put into another keeps its
 //! index, which [`Classes::find`] leads to the class it went into (a *union-find*).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::mem;
 
-use ortelia_model::metamodel::BASE_TYPES;
-use ortelia_model::metamodel::file::{
-    AttributeDef, ClassDef, EnumDef, LiteralDef, PackageDef, ReferenceDef,
-};
+use ortelia_model::metamodel::file::{ClassDef, EnumDef, LiteralDef, PackageDef};
 
 use super::read::{Seen, SeenClass, SeenFeature, SeenFile, kind};
-use super::{DropReason, Dropped, ImportedModel, Unsure, class_name, is_identifier};
+use super::{
+    Doubt, DropReason, Dropped, FileKind, ImportedModel, Unsure, attribute, base_type_names,
+    class_name, containment, free_name, is_identifier,
+};
 
 pub(super) fn conclude(file: SeenFile) -> ImportedModel {
     let root_class = (file.root != 0).then(|| file.classes[file.root].name.clone());
@@ -39,10 +39,14 @@ pub(super) fn conclude(file: SeenFile) -> ImportedModel {
     }
     ImportedModel {
         package: types.package(),
+        kind: FileKind::Data,
         root_class,
+        root_name: None,
         list: file.list,
         type_names,
+        titles: BTreeMap::new(),
         dropped: types.dropped,
+        rules: Vec::new(),
         unsure: types.unsure,
     }
 }
@@ -387,11 +391,11 @@ impl Types {
                     continue;
                 }
                 if !feature.seen.has(!kind::NULL) {
-                    let is_list = false;
-                    types.unsure.push(Unsure { path, is_list });
+                    let doubt = Doubt::Null;
+                    types.unsure.push(Unsure { path, doubt });
                 } else if feature.seen.has(kind::LIST) && !feature.seen.has(kind::HELD) {
-                    let is_list = true;
-                    types.unsure.push(Unsure { path, is_list });
+                    let doubt = Doubt::EmptyList;
+                    types.unsure.push(Unsure { path, doubt });
                 }
                 let ty = types.type_of(class, &feature);
                 properties.push(Property {
@@ -516,8 +520,8 @@ impl Types {
     /// The package, without its name.
     fn package(&self) -> PackageDef {
         let names = self.class_names();
-        let mut taken: HashSet<String> = names.values().cloned().collect();
-        taken.extend(BASE_TYPES.iter().map(|(name, _)| (*name).to_owned()));
+        let mut taken = base_type_names();
+        taken.extend(names.values().cloned());
 
         // An enum whose literals went into another one is no longer used.
         let mut enum_names: HashMap<usize, String> = HashMap::new();
@@ -535,6 +539,7 @@ impl Types {
             enum_names.insert(index, name.clone());
             let literals = seen.literals.iter().map(|literal| LiteralDef {
                 name: literal.to_string(),
+                literal: None,
             });
             enums.push(EnumDef {
                 name,
@@ -567,14 +572,11 @@ impl Types {
                         let type_name = enum_names[&index].clone();
                         def.attributes.push(attribute(name, type_name));
                     }
-                    Type::Class { class, is_list } => def.references.push(ReferenceDef {
-                        name,
-                        type_name: names[&class].clone(),
-                        lower_bound: 0,
-                        upper_bound: if is_list { -1 } else { 1 },
-                        containment: true,
-                        ordered: true,
-                    }),
+                    Type::Class { class, is_list } => {
+                        let upper = if is_list { -1 } else { 1 };
+                        def.references
+                            .push(containment(name, names[&class].clone(), upper));
+                    }
                 }
             }
             def
@@ -591,7 +593,7 @@ impl Types {
     /// The names of the classes used: that of a base type gets a number.
     fn class_names(&self) -> HashMap<usize, String> {
         let name = |class: usize| self.classes.classes[class].name.clone();
-        let mut taken: HashSet<String> = BASE_TYPES.map(|(name, _)| name.to_owned()).into();
+        let mut taken = base_type_names();
         let (reserved, free): (Vec<usize>, Vec<usize>) = (self.used.iter())
             .partition(|&&class| taken.contains(&self.classes.classes[class].name));
         let mut names: HashMap<usize, String> =
@@ -609,28 +611,5 @@ fn add_literals(all: &mut Vec<Box<str>>, literals: Vec<Box<str>>) {
         if !all.contains(&literal) {
             all.push(literal);
         }
-    }
-}
-
-/// `name`, followed by a number from 2 if it is taken; the result is then taken.
-fn free_name(name: String, taken: &mut HashSet<String>) -> String {
-    let mut free = name.clone();
-    let mut number = 2;
-    while !taken.insert(free.clone()) {
-        free = format!("{name}{number}");
-        number += 1;
-    }
-    free
-}
-
-fn attribute(name: String, type_name: String) -> AttributeDef {
-    AttributeDef {
-        name,
-        type_name,
-        lower_bound: 0,
-        upper_bound: 1,
-        default_value: None,
-        unit: None,
-        identifier: false,
     }
 }

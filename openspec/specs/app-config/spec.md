@@ -55,11 +55,11 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.44`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.45`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.43"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.43` et `0.44`
+- **WHEN** `app.json` déclare `"formatVersion": "0.44"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.44` et `0.45`
 
 ### Requirement: Racine vérifiée contre le modèle
 La classe désignée par `model.root`, si elle est déclarée, MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
@@ -919,7 +919,7 @@ Un `Menu` MUST avoir au moins une entrée, et `Languages` MUST être placée dan
 - **THEN** la vérification échoue avec une erreur qui cite `arbre`
 
 ### Requirement: Barre de menus déclarée
-`window.menu`, facultatif, SHALL être une liste d'entrées dont chacune est un `Menu` ; vide, elle vaut une clé absente (voir `menus`, « Barre de menus par défaut »). Elle MUST NOT citer, à aucun niveau, une action qui demande la sélection d'un widget : `Create`, `Delete`, ou une action de source sans clé `source`. Une action qu'elle cite MUST être déclarée. Sinon, la vérification échoue avec une erreur qui cite la barre de menus et l'entrée ou l'action fautive.
+`window.menu`, facultatif, SHALL être une liste d'entrées dont chacune est un `Menu` ; vide, elle vaut une clé absente (voir `menus`, « Barre de menus par défaut »). Elle MUST NOT citer, à aucun niveau, une action qui demande la sélection d'un widget : `Create`, `Delete`, `ImportModel`, ou une action de source sans clé `source`. Une action qu'elle cite MUST être déclarée. Sinon, la vérification échoue avec une erreur qui cite la barre de menus et l'entrée ou l'action fautive.
 
 #### Scenario: Barre de l'éditeur de modèles
 - **WHEN** le système lit `ortelia:design/app.json`
@@ -940,6 +940,10 @@ Un `Menu` MUST avoir au moins une entrée, et `Languages` MUST être placée dan
 #### Scenario: Action de source sans source dans la barre
 - **WHEN** un menu de `window.menu` cite l'action `recharger`, de genre `ReloadSource`, sans clé `source`
 - **THEN** la vérification échoue avec une erreur qui cite la barre de menus et `recharger`
+
+#### Scenario: Création d'un modèle dans la barre
+- **WHEN** un menu de `window.menu` cite l'action `importer-modele`, de genre `ImportModel`
+- **THEN** la vérification échoue avec une erreur qui cite la barre de menus et `importer-modele`
 
 ### Requirement: Raccourci d'une action de la fenêtre unique
 Le raccourci d'une action de la fenêtre (`SaveAll`, `Quit`, `ToggleDesign`, ou une action de source qui nomme sa source) MUST NOT être aussi celui d'une autre action, quelle qu'elle soit. Sans `window.menu`, la barre par défaut compte comme une action `SaveAll` de raccourci `Ctrl+S` et une action `ToggleDesign` de raccourci `Ctrl+Shift+D`. Sinon, la vérification échoue avec une erreur qui cite le raccourci et les actions qui le partagent.
@@ -1795,7 +1799,7 @@ La clé facultative `columns` d'un widget `ContentTable` SHALL être une liste d
 - **THEN** la vérification échoue avec une erreur qui cite `textes`
 
 ### Requirement: Action de création d'un modèle depuis un fichier
-Une action `ImportModel` SHALL avoir pour seules clés facultatives `label` et `shortcut`, comme `SyncLabels` ; toute autre clé MUST être refusée par la lecture, avec une erreur qui la cite. Elle est une action de la fenêtre : elle ne dépend d'aucune sélection.
+Une action `ImportModel` SHALL avoir pour seules clés facultatives `label` et `shortcut`, comme `SyncLabels` ; toute autre clé MUST être refusée par la lecture, avec une erreur qui la cite. Elle agit sur la sélection du widget qui la propose, comme `Create` : une vue table ou arbre peut la citer, la barre de menus non.
 
 #### Scenario: Action déclarée
 - **WHEN** `app.json` déclare `{ "_type_": "ImportModel", "id": "importer-modele" }`

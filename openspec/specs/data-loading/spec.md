@@ -22,7 +22,7 @@ Le système SHALL fournir une API de construction, la seule voie par laquelle un
 - **THEN** la construction signale une erreur qui indique que la référence simple contient plus d'un objet
 
 ### Requirement: Conversion des valeurs texte
-Une valeur fournie sous forme de texte SHALL être convertie selon le type de l'attribut : nombre pour `Int` et `Float`, `true` ou `false` pour `Boolean`, date ISO 8601 pour `Date`, instant RFC 3339 avec décalage pour `DateTime`, nom d'un littéral pour un énuméré. Un texte non convertible MUST être refusé, comme une date-heure plus précise que la microseconde.
+Une valeur fournie sous forme de texte SHALL être convertie selon le type de l'attribut : nombre pour `Int` et `Float`, `true` ou `false` pour `Boolean`, date ISO 8601 pour `Date`, instant RFC 3339 avec décalage pour `DateTime`, texte d'un littéral pour un énuméré (son nom, s'il n'en déclare pas d'autre). Un texte non convertible MUST être refusé, comme une date-heure plus précise que la microseconde.
 
 #### Scenario: Conversions réussies
 - **WHEN** l'API de construction reçoit les textes `42` pour un `Int`, `12.5` pour un `Float`, `true` pour un `Boolean`, `1985-03-12` pour une `Date`, `2026-03-12T10:15:00.123456Z` pour une `DateTime` et `ORANGE` pour l'énuméré `NiveauAlerte`
@@ -39,6 +39,10 @@ Une valeur fournie sous forme de texte SHALL être convertie selon le type de l'
 #### Scenario: Date-heure sans décalage
 - **WHEN** l'API de construction reçoit `2026-03-12T10:15:00` pour un attribut `DateTime`
 - **THEN** la construction échoue avec une erreur de type de valeur
+
+#### Scenario: Littéral lu par son texte
+- **WHEN** un fichier donne `en-cours`, puis `en_cours`, à un attribut dont l'énuméré a le littéral de nom `en_cours` et de texte `en-cours`
+- **THEN** la première valeur est ce littéral, et la seconde est refusée avec une erreur de type de valeur
 
 ### Requirement: Valeurs déjà typées
 Une valeur déjà typée SHALL être acceptée quand son type est celui de l'attribut, et un entier MUST aussi être accepté pour un `Float`. Toute autre combinaison MUST être refusée : un décimal pour un `Int`, un nombre ou un booléen pour un `String`. Une valeur nulle laisse l'attribut non renseigné.

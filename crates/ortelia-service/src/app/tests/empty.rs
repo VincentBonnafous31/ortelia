@@ -11,7 +11,7 @@ use super::*;
 /// The smallest `app.json`, with `keys` before its window (`"model": { … },`).
 fn app(keys: &str) -> String {
     format!(
-        r#"{{ "formatVersion": "0.44", "id": "essai", "name": "Essai", "presentations": {{}}, "icons": {{}}, "actions": {{}},
+        r#"{{ "formatVersion": "0.45", "id": "essai", "name": "Essai", "presentations": {{}}, "icons": {{}}, "actions": {{}},
              "labels": {{ "languages": [ {{ "code": "fr" }} ] }}, {keys} "window": {{}} }}"#
     )
 }
@@ -77,7 +77,7 @@ fn model_without_root_that_does_not_compile() {
         ("app.json", &app(r#""model": { "file": "m.model.json" },"#)),
         (
             "m.model.json",
-            r#"{ "formatVersion": "0.9", "packages": [ { "name": "p", "classes": [
+            r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
                 { "name": "Personne", "attributes": [ { "name": "nom", "type": "Texte" } ] } ] } ] }"#,
         ),
     ]);

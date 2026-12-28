@@ -14,7 +14,7 @@
 //! then gives the fragment, or the errors.
 //!
 //! A value given as text is converted according to the type of its attribute ([`set_text`]), by
-//! [`parse_canonical`], the only reading of the canonical form of a value.
+//! [`parse_written`], the only reading of the values of a data file.
 //!
 //! [`set_text`]: Builder::set_text
 
@@ -25,7 +25,7 @@ use crate::fragment::{Fragment, Shape};
 use crate::message::{ToUserMessage, UserMessage, io_message};
 use crate::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use crate::store::{ObjectId, Position, Store, StoreError};
-use crate::value::{Value, parse_canonical};
+use crate::value::{Value, parse_written};
 
 /// How many errors a load keeps. The others are only counted.
 pub const MAX_REPORTED: usize = 100;
@@ -236,7 +236,7 @@ impl Builder {
 
     /// Sets an attribute of the current object from a text, converted according to its type:
     /// a number for `Int` and `Float`, `true` or `false` for `Boolean`, an ISO 8601 date for
-    /// `Date`, an RFC 3339 instant with an offset for `DateTime`, a literal name for an enum.
+    /// `Date`, an RFC 3339 instant with an offset for `DateTime`, the text of a literal for an enum.
     ///
     /// A text that cannot be converted is ignored, with an error. The same goes for the other
     /// `set_*` methods.
@@ -244,7 +244,7 @@ impl Builder {
         let attr_type = self.model().attribute(attr).attr_type();
         // The store refuses an instant finer than the microsecond rather than truncating it,
         // which would lose information.
-        match parse_canonical(self.model(), attr_type, text) {
+        match parse_written(self.model(), attr_type, text) {
             Some(value) => self.set(attr, value, || text.to_owned()),
             None => self.report_wrong_type(attr, Some(text)),
         }

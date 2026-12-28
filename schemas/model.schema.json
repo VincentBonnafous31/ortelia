@@ -610,6 +610,14 @@
       "properties": {
         "name": {
           "type": "string"
+        },
+        "literal": {
+          "description": "The text of the literal in the data files, if it is not its name.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         }
       },
       "additionalProperties": false,
