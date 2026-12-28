@@ -21,9 +21,10 @@ use tracing::{info, warn};
 
 use crate::language::Initial;
 use crate::session::{self, DesignWindowSession, SessionFile};
+use crate::state::{DialogKind, bounded_window_size};
 use crate::texts::Message;
 use crate::view_config::ViewStates;
-use crate::{AppState, DialogKind, Intent, bounded_window_size, language};
+use crate::{AppState, Intent, language};
 
 /// The size of the window of design, in points, and its position on the screen when known: kept
 /// in the session state, and given to the window at its opening.

@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use ortelia_config::{
     CheckedApp, CheckedContentField, CheckedContentWidget, CheckedElement, CheckedField,
-    CheckedGrid, CheckedMenuEntry, SetId, Shown, default_widget,
+    CheckedGrid, CheckedMenuEntry, SetId, Shown, deduced_form, default_widget,
 };
 use ortelia_model::condition::{CheckedCondition, Evaluator};
 use ortelia_model::document::{Change, Document, OwnedValue, Target};
@@ -25,14 +25,13 @@ use ortelia_model::metamodel::{AttrId, ClassId, Model, RefId};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::{Edits, Feature, Severity, validate_in_draft};
 
+use super::cells::{Builder, spec};
+use super::choosing::Place;
 use super::creation::Created;
 use super::layout::{Around, Placer};
 use super::table::{ColumnsContent, designated};
 use super::tree::{TreeFill, TreeHead};
-use super::{
-    Builder, CalendarState, FormCell, FormGrid, FormIntent, FormRef, FormView, Place, deduced_form,
-    form_of, spec,
-};
+use super::{CalendarState, FormCell, FormGrid, FormIntent, FormRef, FormView, form_of};
 use crate::Intent;
 use crate::format::Conventions;
 use crate::grid::CellSpec;

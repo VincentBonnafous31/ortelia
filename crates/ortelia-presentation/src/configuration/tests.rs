@@ -7,23 +7,24 @@ use ortelia_service::test_apps::copy_directory;
 use tempfile::TempDir;
 
 use super::*;
-use crate::config_paths_tests::holder;
-use crate::content_tests::{content_cell, rows, type_in_row};
-use crate::design_config_tests::{
+use crate::form::{FormCell, FormIntent};
+use crate::state::DialogKind;
+use crate::table::TableIntent;
+use crate::test_support::{cell_labelled, cells_of, form, show_tab};
+use crate::tests::config_paths::holder;
+use crate::tests::content::{content_cell, rows, type_in_row};
+use crate::tests::design_config::{
     APPLICATION, BEHAVIOR, PERSON, TABLE, editor, element_problems, show_element, show_presentation,
 };
-use crate::form::{FormCell, FormIntent};
-use crate::icon_editor_tests::remove_icon;
-use crate::label_editor_tests::{add_label, label_columns, label_rows, type_label};
-use crate::links_tests::confirm;
-use crate::model_editor_tests::{
+use crate::tests::icon_editor::remove_icon;
+use crate::tests::label_editor::{add_label, label_columns, label_rows, type_label};
+use crate::tests::links::confirm;
+use crate::tests::model_editor::{
     FORM, ask_deletion, attr, create_in, form_intent, problems, rename, select, type_and_leave,
     unfold,
 };
-use crate::presentation_editor_tests::selected_class;
-use crate::table::TableIntent;
-use crate::test_support::{cell_labelled, cells_of, form, show_tab};
-use crate::{AppState, DialogKind, Intent, LinkFate};
+use crate::tests::presentation_editor::selected_class;
+use crate::{AppState, Intent, LinkFate};
 
 /// The names of the class and of the property of each problem, and its severity.
 fn summary(state: &AppState) -> Vec<(String, String, Severity)> {
@@ -110,7 +111,7 @@ fn models_in_error() {
     assert_eq!(summary(&state), required);
     let name = attr(&state, "Feature", "name");
     type_and_leave(&mut state, name, "surnom");
-    crate::model_editor_tests::choose(&mut state, "Type", "Type de base : String");
+    crate::tests::model_editor::choose(&mut state, "Type", "Type de base : String");
     apply(&mut state);
     // The label of the attribute, created with its name, has no English text.
     assert_eq!(

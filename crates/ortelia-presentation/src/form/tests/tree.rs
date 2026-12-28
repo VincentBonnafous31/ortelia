@@ -2,13 +2,14 @@
 //! small application of pages: a page has blocks, some of which contain others.
 
 use ortelia_model::validation::Severity;
+use ortelia_model::value::Value;
 use serde_json::{Value as Json, json};
 
 use super::*;
 use crate::NodeView;
 use crate::chooser::tests::store;
-use crate::content_tests::{revision, run};
 use crate::test_support::{cell_labelled, cells_of, show_tab, shown_labels};
+use crate::tests::content::{revision, run};
 
 const VIEW: &str = "page";
 

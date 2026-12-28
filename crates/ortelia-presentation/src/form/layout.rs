@@ -14,10 +14,11 @@ use ortelia_model::metamodel::{AttrId, RefId};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::{Edits, Feature};
 
+use super::cells::Builder;
+use super::choosing::Place;
 use super::content::{ContentCell, ContentPath, GridKey};
 use super::{
-    Builder, CellProblems, FormCell, FormGrid, FormIntent, FormProblemSet, FormRef, FormView,
-    Owner, Place,
+    CellProblems, FormCell, FormGrid, FormIntent, FormProblemSet, FormRef, FormView, Owner,
 };
 use crate::Intent;
 use crate::grid::{ColumnWidths, Grid, Placement};

@@ -4,12 +4,13 @@
 
 use ortelia_model::store::ObjectId;
 use ortelia_model::validation::Severity;
+use ortelia_model::value::Value;
 use serde_json::{Value as Json, json};
 
 use super::*;
 use crate::chooser::tests::store;
-use crate::content_tests::{revision, run};
 use crate::test_support::{show_tab, shown_labels};
+use crate::tests::content::{revision, run};
 
 const VIEW: &str = "tableau";
 

@@ -10,7 +10,6 @@ use std::fmt;
 const LAYERS: &[(&str, u8)] = &[
     ("ortelia-model", 0),
     ("ortelia-config", 1),
-    ("ortelia-expr", 1),
     ("ortelia-service", 2),
     ("ortelia-presentation", 3),
     ("ortelia", 5),
@@ -318,7 +317,6 @@ mod tests {
         let m = Members {
             model: g.add_member("ortelia-model"),
             config: g.add_member("ortelia-config"),
-            expr: g.add_member("ortelia-expr"),
             service: g.add_member("ortelia-service"),
             presentation: g.add_member("ortelia-presentation"),
             ui_egui: g.add_member("ortelia-ui-egui"),
@@ -326,10 +324,8 @@ mod tests {
             xtask: g.add_member("xtask"),
         };
         g.add_dep(m.config, m.model, DepKind::Normal);
-        g.add_dep(m.expr, m.model, DepKind::Normal);
         g.add_dep(m.service, m.model, DepKind::Normal);
         g.add_dep(m.service, m.config, DepKind::Normal);
-        g.add_dep(m.service, m.expr, DepKind::Normal);
         g.add_dep(m.presentation, m.service, DepKind::Normal);
         g.add_dep(m.ui_egui, m.presentation, DepKind::Normal);
         g.add_dep(m.app, m.presentation, DepKind::Normal);
@@ -340,7 +336,6 @@ mod tests {
     struct Members {
         model: usize,
         config: usize,
-        expr: usize,
         service: usize,
         presentation: usize,
         ui_egui: usize,
@@ -387,12 +382,13 @@ mod tests {
     #[test]
     fn dependency_on_same_layer_is_refused() {
         let (mut g, m) = workspace();
-        g.add_dep(m.config, m.expr, DepKind::Normal);
+        let other = g.add_member("ortelia-ui-other");
+        g.add_dep(m.ui_egui, other, DepKind::Normal);
         let violations = check(&g);
         assert_eq!(violations.len(), 1);
         let message = violations[0].to_string();
-        assert!(message.contains("ortelia-config"), "{message}");
-        assert!(message.contains("ortelia-expr"), "{message}");
+        assert!(message.contains("ortelia-ui-egui"), "{message}");
+        assert!(message.contains("ortelia-ui-other"), "{message}");
     }
 
     #[test]

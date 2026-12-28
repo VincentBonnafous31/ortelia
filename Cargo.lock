@@ -2734,13 +2734,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ortelia-expr"
-version = "0.1.0"
-dependencies = [
- "ortelia-model",
-]
-
-[[package]]
 name = "ortelia-model"
 version = "0.1.0"
 dependencies = [
@@ -2776,7 +2769,6 @@ version = "0.1.0"
 dependencies = [
  "fastrand",
  "ortelia-config",
- "ortelia-expr",
  "ortelia-model",
  "serde",
  "serde_json",

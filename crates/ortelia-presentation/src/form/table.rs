@@ -21,10 +21,13 @@ use ortelia_model::store::{LinkRef, ObjectId, Store};
 use ortelia_model::validation::Feature;
 use ortelia_model::value::Value;
 
+use super::choosing::Place;
 use super::content::{GridFor, RowForm, RowPart, contents_of, head_above, row_form};
+use super::links::designable;
+use super::problems::RowProblems;
 use super::{
     ContentCell, ContentId, ContentLine, ContentPath, FieldValue, FormCell, FormIntent, FormRef,
-    FormView, Owner, Place, RowLine, RowProblems, TreeDetail, designable,
+    FormView, Owner, RowLine, TreeDetail,
 };
 use crate::Intent;
 use crate::fold::{FilterWords, fold, push_cell};

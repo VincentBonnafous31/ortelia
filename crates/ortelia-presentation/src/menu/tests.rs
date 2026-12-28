@@ -1,7 +1,7 @@
 //! Tests of the menus (specification `menus`) on variants of the directory: a menu bar declared,
 //! submenus, actions of the window and their shortcuts. Those of the default menu bar are with
-//! the saving (`saving_tests`) and the languages (`language_tests`); those of the model editor
-//! with its tests (`model_editor_tests`).
+//! the saving (`tests::saving`) and the languages (`tests::language`); those of the model editor
+//! with its tests (`tests::model_editor`).
 
 use ortelia_config::ShortcutKey;
 use serde_json::json;

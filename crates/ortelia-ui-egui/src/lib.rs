@@ -26,11 +26,12 @@ mod tabs;
 mod tree;
 mod view_config;
 
+use ortelia_presentation::{AppState, Intent, MainContent, ViewRef};
+
 use file_dialog::{Dialogs, FileChooser};
 use file_opener::{FileOpener, Openings};
 use layout::LayoutTiles;
 use menu::TitleTracker;
-use ortelia_presentation::{AppState, Intent, MainContent, ViewRef};
 use scope::Scope;
 
 /// Opens the main window and runs the event loop until the window is closed.
@@ -412,24 +413,4 @@ fn action_shortcuts(ctx: &egui::Context, state: &AppState) -> Vec<Intent> {
 }
 
 #[cfg(test)]
-mod snapshot_tests;
-
-#[cfg(test)]
-mod table_icon_tests;
-#[cfg(test)]
 mod tests;
-
-#[cfg(test)]
-mod selection_tests;
-
-#[cfg(test)]
-mod saving_tests;
-
-#[cfg(test)]
-mod action_tests;
-
-#[cfg(test)]
-mod source_tests;
-
-#[cfg(test)]
-mod design_tests;

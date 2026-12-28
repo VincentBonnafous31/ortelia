@@ -6,10 +6,11 @@ use std::path::PathBuf;
 
 use tempfile::TempDir;
 
-use crate::model_editor_tests::{attr, create_in, rename, type_and_leave};
-use crate::saving_tests::apply_first_name;
+use crate::state::DialogKind;
 use crate::test_support::{directory_copy, folder, open_dir, outline};
-use crate::{AppState, DialogKind, FormIntent, Intent};
+use crate::tests::model_editor::{attr, create_in, rename, type_and_leave};
+use crate::tests::saving::apply_first_name;
+use crate::{AppState, FormIntent, Intent};
 
 /// A copy of the directory, opened.
 fn directory() -> (TempDir, AppState) {
@@ -156,7 +157,7 @@ fn class_added_then_saved() {
     create_in(editor, "Package : annuaire", "nouvelle-classe");
     let name = attr(editor, "Class", "name");
     type_and_leave(editor, name, "Adresse");
-    crate::model_editor_tests::form_intent(editor, FormIntent::Apply);
+    crate::tests::model_editor::form_intent(editor, FormIntent::Apply);
     state.dispatch(Intent::Design(Box::new(Intent::Save)));
     let model: serde_json::Value = serde_json::from_str(&read(model_file(&dir))).expect("model");
     let classes = model["packages"][0]["classes"].as_array().expect("classes");

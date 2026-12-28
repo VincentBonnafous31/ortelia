@@ -1,6 +1,14 @@
 //! Tests of the interface without a screen (egui_kittest, through the AccessKit tree): what is
 //! shown comes from the presentation, and the interactions give the expected intents.
 
+mod action;
+pub(super) mod design;
+mod saving;
+pub(super) mod selection;
+mod snapshot;
+mod source;
+mod table_icon;
+
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -23,7 +31,7 @@ use super::*;
 /// the test that captures it. Running these tests one at a time avoids that.
 static APP_TESTS: Mutex<()> = Mutex::new(());
 
-/// Also taken by the snapshots of the whole application (`snapshot_tests`).
+/// Also taken by the snapshots of the whole application (`tests::snapshot`).
 pub(crate) fn lock_app_tests() -> MutexGuard<'static, ()> {
     // A test that panicked while holding the lock "poisons" it; the lock is still usable.
     APP_TESTS

@@ -2,9 +2,11 @@
 //! form built at the opening, then the values of the object shown.
 
 use ortelia_model::store::Position;
+use ortelia_model::value::Value;
 use tempfile::TempDir;
 
 use super::*;
+use crate::form::cells::form_fields;
 use crate::grid::Grid;
 use crate::test_support::{
     add_label, annuaire, capture_log, click, declared, directory_copy, directory_edited,

@@ -28,7 +28,6 @@ Sommaire :
                           textes, état de session, mode design
 2  ortelia-service        ouverture d'une application, sources, lecture et écriture des fichiers, images
 1  ortelia-config         format de app.json et sa vérification
-   ortelia-expr           langage d'expressions (réservé, vide)
 0  ortelia-model          métamodèle, stockage, document, conditions, validation
 ```
 

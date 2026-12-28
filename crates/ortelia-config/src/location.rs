@@ -4,7 +4,7 @@
 
 use std::fmt;
 
-use crate::app::{ConfigError, ConfigWarning};
+use crate::error::{ConfigError, ConfigWarning};
 
 /// A place in `app.json`: `presentations[2].table.columns[1]`, key `path`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]

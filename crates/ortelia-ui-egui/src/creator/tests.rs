@@ -9,7 +9,7 @@ use ortelia_presentation::{AppState, Intent, TreeIntent};
 use serde_json::{Value as Json, json};
 
 use crate::OrteliaApp;
-use crate::design_tests::{design_window, in_design, select_in_design, show_new_text};
+use crate::tests::design::{design_window, in_design, select_in_design, show_new_text};
 use crate::tests::{Recorder, directory_copy, dispatcher_of, lock_app_tests};
 
 const BUTTON: &str = "Nouveau texte";

@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use crate::app::ConfigError;
+use crate::error::ConfigError;
 use crate::location::Errors;
 
 /// The declarations of a kind that have no error, in their order, and how an identifier finds

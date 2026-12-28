@@ -47,7 +47,7 @@ Sous Windows, les scripts tournent dans WSL2 : `wsl -- bash -l tools/check.sh`. 
 
 ### Architecture
 
-- **Couches** : `ortelia-model` ← `ortelia-config` / `ortelia-expr` ← `ortelia-service` ← `ortelia-presentation` ← `ortelia-ui-*` ← `ortelia`. Une crate ne dépend que de celles qui la précèdent, et aucune sous `ortelia-ui-*` ne dépend d'une bibliothèque d'interface.
+- **Couches** : `ortelia-model` ← `ortelia-config` ← `ortelia-service` ← `ortelia-presentation` ← `ortelia-ui-*` ← `ortelia`. Une crate ne dépend que de celles qui la précèdent, et aucune sous `ortelia-ui-*` ne dépend d'une bibliothèque d'interface.
 - **Toute la logique d'affichage est dans `ortelia-presentation`**, testée sans interface. L'interface dessine et émet des intentions.
 - **Seul le `Document` modifie les données**, par transactions.
 - **Formats de configuration** : descriptibles par le métamodèle. Contenances, références par nom, polymorphisme par `_type_`, pas de dictionnaire.
@@ -57,6 +57,7 @@ Sous Windows, les scripts tournent dans WSL2 : `wsl -- bash -l tools/check.sh`. 
 ### Code
 
 - Rust idiomatique mais lisible : pas de généricité ni de macros superflues. Commenter ce qui n'est pas évident, par analogie avec C++ ou Java quand c'est utile.
+- Un fichier par responsabilité. Au-delà de 2 000 lignes, le découper en sous-modules ; l'état reste dans le module parent.
 - Les fichiers décrivent l'état présent : ni numéro de décision, ni nom de changement, ni version passée dans le code et la documentation. L'histoire est dans git et dans les archives d'OpenSpec.
 - `unsafe_code` est interdit, sauf exception locale justifiée.
 - Ne jamais contourner une vérification (`#[allow]` sans raison, test ignoré ou supprimé).

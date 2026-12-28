@@ -1,0 +1,245 @@
+//! The presentations of `app.json`, as they are written: how the objects of a class are shown in a
+//! table, a tree, a title.
+
+use ortelia_model::condition::ConditionDef;
+use serde::{Deserialize, Serialize};
+
+use crate::form::FormDef;
+use crate::icon::{ColumnIconDef, IconSectionDef};
+
+/// The range of the width of a column, in points.
+pub const MIN_COLUMN_WIDTH: u32 = 20;
+pub const MAX_COLUMN_WIDTH: u32 = 2_000;
+
+/// The presentations of the classes: the default set.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct PresentationsDef {
+    /// How the objects of a class are presented: their label, their table, their form, their
+    /// children in a tree. One per class at most; their order has no meaning.
+    #[serde(default)]
+    pub items: Vec<PresentationDef>,
+}
+
+/// A named set of presentations.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct PresentationSetDef {
+    /// Its name, distinct from those of the other sets: the key `presentations` of a widget or
+    /// of a chooser cites it.
+    pub name: String,
+    /// The name of the set it extends; without it, the default set (`presentations` of the
+    /// application). A section the set does not declare, for a class and its super classes, is
+    /// searched in its parent, and so on up to the default set.
+    #[serde(default)]
+    pub extends: Option<String>,
+    /// Its presentations, one per class at most, checked as those of the default set.
+    #[serde(default)]
+    pub presentations: Vec<PresentationDef>,
+}
+
+/// The presentation of a class: how its objects are shown. Each section (`label`, `table`,
+/// `form`, `tree`) is taken from the nearest class that declares it: the class itself, then its
+/// super classes, the nearest first.
+// `PartialEq` without `Eq`: the weights of the columns of a form are `f64`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct PresentationDef {
+    /// The name of the class.
+    pub class: String,
+    /// The text that names an object of the class, in a tree. Declared by no class: the label
+    /// of the class.
+    #[serde(default)]
+    pub label: Option<LabelDef>,
+    /// The table of the objects of the class. Declared by no class: the columns are the
+    /// attributes of the class, in the order of the model.
+    #[serde(default)]
+    pub table: Option<TableDef>,
+    /// The form of an object of the class. Declared by no class: one field per attribute, in the
+    /// order of the model.
+    #[serde(default)]
+    pub form: Option<FormDef>,
+    /// The children of an object of the class in a tree. Declared by no class: the objects of
+    /// all the containment references of the class, in the order of the model.
+    #[serde(default)]
+    pub tree: Option<TreeDef>,
+    /// The icon of an object of the class, in a tree and in the banner of a form. Declared by
+    /// no class: no icon.
+    #[serde(default)]
+    pub icon: Option<IconSectionDef>,
+    /// The descriptions of attributes of the class, one entry per attribute. For each
+    /// attribute, the class takes the entry of the nearest class that describes it, the class
+    /// itself then its super classes, as a whole. An attribute described by no class can be
+    /// edited, and all its values are formatted.
+    #[serde(default)]
+    pub features: Vec<FeatureDef>,
+}
+
+/// The description of a property of a class: whether the field of an attribute can be edited,
+/// the stored values shown by a text, and the chooser of its field.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct FeatureDef {
+    /// The name of a property of the class, inherited ones included, described once by the
+    /// presentation: an attribute, or a reference described only by its `chooser` and its
+    /// `creator`.
+    pub path: String,
+    /// `false`: the field of the attribute is disabled in every form of the class; with a
+    /// `chooser`, its value is then only chosen in the dialog. `true` by default.
+    #[serde(default)]
+    pub editable: Option<bool>,
+    /// Stored values shown by a text, in the cells of a table, the fields of a form and the
+    /// labels of objects; typing this text in a field gives the value. Only for an integer, a
+    /// decimal, a date or a date-time.
+    #[serde(default)]
+    pub values: Vec<ValueTextDef>,
+    /// The identifier of a chooser: the field has a button that opens its dialog, whose answer
+    /// becomes the value of the field. A `Path` chooser for an attribute of type text, an
+    /// `Objects` chooser for a single non-containment reference.
+    #[serde(default)]
+    pub chooser: Option<String>,
+    /// The identifier of a creator: the field has a button that opens its dialog, and designates
+    /// the object created. For a single non-containment reference to its class, or for an
+    /// attribute of type text, which gets the identifier of the object.
+    #[serde(default)]
+    pub creator: Option<String>,
+}
+
+/// A stored value shown by a text.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ValueTextDef {
+    /// The value, in the form of the data files: a number written with a point (`-1`, `1.5`),
+    /// a date `yyyy-MM-dd`, a date-time RFC 3339 with its offset.
+    pub value: String,
+    /// The key of its text in `labels`, distinct in each language from the texts of the other
+    /// values of the attribute, spaces around and case ignored.
+    pub label: String,
+}
+
+/// The label of the objects of a class: the value of one of its attributes (`path`), or a
+/// template (`text`), exactly one of the two.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct LabelDef {
+    /// The name of an attribute of the class, inherited ones included, not a boolean. An object
+    /// without a value for it is named by the label of its class.
+    #[serde(default)]
+    pub path: Option<String>,
+    /// The key of a template in `labels`: a text where `{name}` stands for the value of the
+    /// attribute `name` of the class, inherited ones included, not a boolean; `{{` and `}}`
+    /// write a brace. An object without a value for any attribute of its template is named by
+    /// the label of its class.
+    #[serde(default)]
+    pub text: Option<String>,
+}
+
+/// The children of an object of a class in a tree.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct TreeDef {
+    /// The children, in this order: the objects reached by each path. Empty: the objects of the
+    /// class are leaves.
+    #[serde(default)]
+    pub children: Vec<TreeChildDef>,
+}
+
+/// A child of a tree: the objects reached by a path of references.
+// An object rather than a name: each child has options (`inline`, `when`), and may get others
+// later (an intermediate node, a sort) without a change of format.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct TreeChildDef {
+    /// Names of references separated by points (`superClass.attributes`): each one a reference
+    /// of the class reached by the previous ones, inherited ones included, all single but the
+    /// last. In a tree of the window, a single containment reference of the class; a path
+    /// through other references is only for the tree of a choice dialog.
+    pub path: String,
+    /// `true`: the objects reached are not shown, their own children take their place. For the
+    /// tree of a choice dialog only. `false` by default.
+    #[serde(default)]
+    pub inline: bool,
+    /// The condition under which the child is followed, checked against the class of the
+    /// presentation and evaluated on the object of the node. For the tree of a choice dialog
+    /// only.
+    #[serde(default)]
+    pub when: Option<ConditionDef>,
+}
+
+/// The table of a class: its columns and its initial sort.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct TableDef {
+    pub columns: Vec<ColumnDef>,
+    /// The initial sort: columns of the table, the first one first.
+    #[serde(default)]
+    pub sort: Vec<SortDef>,
+}
+
+/// A column of a table.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ColumnDef {
+    /// The name of an attribute of the class, inherited ones included.
+    pub path: String,
+    /// The width of the column, in points (20 to 2000). By default, a width for its type.
+    #[serde(default)]
+    pub width: Option<u32>,
+    /// By default, numbers are aligned to the right, booleans and dates centred, and texts to
+    /// the left.
+    #[serde(default)]
+    pub align: Option<Align>,
+    /// For a date or a date-time, an LDML pattern: `dd/MM/yyyy`, `d MMMM yyyy HH:mm`…
+    #[serde(default)]
+    pub format: Option<String>,
+    /// The icon of its cells, at their left edge. By default, none.
+    #[serde(default)]
+    pub icon: Option<ColumnIconDef>,
+    /// `true`: its cells show their icon only, and their value in a tooltip. The sort and the
+    /// filter still use the value. The column must have an icon.
+    #[serde(default)]
+    pub hide_value: bool,
+}
+
+/// The alignment of the values of a column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum Align {
+    Left,
+    Center,
+    Right,
+}
+
+/// A criterion of the initial sort.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct SortDef {
+    /// The path of a column of the table.
+    pub path: String,
+    #[serde(default)]
+    pub order: SortOrder,
+}
+
+/// The direction of a sort.
+// `Serialize`: the presentation writes it in the session state file, with the same names.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum SortOrder {
+    /// Ascending, the default.
+    #[default]
+    Asc,
+    Desc,
+}

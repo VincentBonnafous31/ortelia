@@ -1,0 +1,346 @@
+//! The layout of a class: its attributes and references, inherited ones first, with their types
+//! resolved and their bounds checked.
+
+use std::sync::Arc;
+
+use super::names::{Declarations, Lookup, Names, TypeEntry};
+use super::{CompileError, FeatureList, Site, class_id, report};
+use crate::metamodel::file::ClassDef;
+use crate::metamodel::{
+    AttrId, AttrType, Attribute, BASE_TYPES, ClassId, Facets, ModelError, RefId, Reference,
+};
+
+/// The name of a base type.
+pub(super) fn base_type_name(base: AttrType) -> &'static str {
+    BASE_TYPES
+        .iter()
+        .find(|(_, t)| *t == base)
+        .map_or("?", |(name, _)| *name)
+}
+
+/// The features of a class, inherited ones first.
+#[derive(Clone, Default)]
+pub(super) struct Layout {
+    pub(super) attributes: Vec<Attribute>,
+    pub(super) references: Vec<Reference>,
+}
+
+/// What became of the features a class declares, indexed like its lists in the file: the
+/// identifier of each one compiled, `None` for one left out.
+#[derive(Default)]
+pub(super) struct Own {
+    pub(super) attributes: Vec<Option<AttrId>>,
+    pub(super) references: Vec<Option<RefId>>,
+}
+
+/// A type name resolved: how its values are stored, and the facets of its data type, if it is
+/// one that declares facets.
+type ResolvedType = (AttrType, Option<Arc<Facets>>);
+
+/// A type name looked up.
+enum Resolution {
+    Type(ResolvedType),
+    /// A data type whose base type is not one: its error is reported once, on the data type.
+    Faulty,
+    Unknown,
+    /// The full names of the types that the name fits, sorted.
+    Ambiguous(Vec<String>),
+    /// Declared by a file that the file of the name does not import: that file.
+    NotImported(String),
+}
+
+/// What pass 3 needs to lay out a class.
+pub(super) struct Context<'d, 'f> {
+    pub(super) decls: &'d Declarations<'f>,
+    pub(super) names: &'d Names<'d, 'f>,
+    /// Indexed like the data types: the base type of each one and its facets, resolved in
+    /// pass 1, shared by the attributes of that type; `None` for a faulty one.
+    pub(super) data_types: &'d [Option<ResolvedType>],
+}
+
+impl Context<'_, '_> {
+    /// Lays out class `index`: the inherited features, then its own, with their types resolved.
+    /// A faulty feature is reported and left out, or kept with default bounds.
+    pub(super) fn lay_out(
+        &self,
+        index: usize,
+        inherited: Layout,
+        errors: &mut Vec<CompileError>,
+    ) -> (Layout, Own) {
+        let Layout {
+            mut attributes,
+            mut references,
+        } = inherited;
+        let mut own = Own::default();
+        let decls = self.decls;
+        let def = decls.classes[index];
+        let path = &decls.class_paths[index];
+        let id = class_id(index);
+        let declared_in = |name: &str, attributes: &[Attribute], references: &[Reference]| {
+            let owner = attributes
+                .iter()
+                .find(|a| a.name == name)
+                .map(|a| a.id.owner)
+                .or_else(|| {
+                    references
+                        .iter()
+                        .find(|r| r.name == name)
+                        .map(|r| r.id.owner)
+                })?;
+            Some(decls.classes[owner.index()].name.clone())
+        };
+        let site = |list, index| Site::Feature {
+            class: path.clone(),
+            list,
+            index,
+        };
+
+        for (position, attr) in def.attributes.iter().enumerate() {
+            own.attributes.push(None);
+            let site = site(FeatureList::Attributes, position);
+            if let Some(declared_in) = declared_in(&attr.name, &attributes, &references) {
+                report(
+                    errors,
+                    &site,
+                    "name",
+                    duplicate(&attr.name, def, declared_in),
+                );
+                continue;
+            }
+            // An attribute holds at most one value, so its lower bound is 0 or 1; an upper bound
+            // other than 1 is valid but not supported yet. Invalid bounds give way to the
+            // default ones.
+            let mut required = attr.lower_bound == 1;
+            let mut keep = true;
+            if !matches!(attr.lower_bound, 0 | 1) || !valid_bounds(0, attr.upper_bound) {
+                let key = bound_key(attr.lower_bound, 1);
+                let error = invalid_bounds(def, &attr.name, attr.lower_bound, attr.upper_bound);
+                report(errors, &site, key, error);
+                required = false;
+            } else if attr.upper_bound != 1 {
+                let error = ModelError::MultiValuedAttribute {
+                    class: def.name.clone(),
+                    attribute: attr.name.clone(),
+                };
+                report(errors, &site, "upperBound", error);
+                keep = false;
+            }
+            let resolved = match self.resolve_type(path.file, &attr.type_name) {
+                Resolution::Type(resolved) => Some(resolved),
+                Resolution::Faulty => None,
+                Resolution::Ambiguous(candidates) => {
+                    let error = ModelError::AmbiguousName {
+                        name: attr.type_name.clone(),
+                        candidates,
+                    };
+                    report(errors, &site, "type", error);
+                    None
+                }
+                Resolution::NotImported(file) => {
+                    let error = ModelError::NotImported {
+                        name: attr.type_name.clone(),
+                        file,
+                    };
+                    report(errors, &site, "type", error);
+                    None
+                }
+                Resolution::Unknown => {
+                    let error = ModelError::UnknownType {
+                        type_name: attr.type_name.clone(),
+                        class: def.name.clone(),
+                        feature: attr.name.clone(),
+                    };
+                    report(errors, &site, "type", error);
+                    None
+                }
+            };
+            let Some((attr_type, facets)) = resolved.filter(|_| keep) else {
+                continue;
+            };
+            let Ok(position_in_layout) = u16::try_from(attributes.len()) else {
+                let error = ModelError::TooLarge { what: "attributes" };
+                report(errors, &site, "name", error);
+                continue;
+            };
+            // At most one identifier attribute, declared or inherited: a second one loses its
+            // role, so that the subclasses do not report it again.
+            let mut identifier = attr.identifier;
+            if identifier && let Some(first) = attributes.iter().find(|a| a.identifier) {
+                let error = ModelError::DuplicateIdentifier {
+                    class: def.name.clone(),
+                    first: first.name.clone(),
+                    second: attr.name.clone(),
+                };
+                report(errors, &site, "identifier", error);
+                identifier = false;
+            }
+            let attr_id = AttrId {
+                owner: id,
+                index: position_in_layout,
+            };
+            attributes.push(Attribute {
+                name: attr.name.clone(),
+                id: attr_id,
+                attr_type,
+                required,
+                unit: attr.unit.clone(),
+                identifier,
+                facets,
+            });
+            own.attributes[position] = Some(attr_id);
+        }
+
+        for (position, reference) in def.references.iter().enumerate() {
+            own.references.push(None);
+            let site = site(FeatureList::References, position);
+            if let Some(declared_in) = declared_in(&reference.name, &attributes, &references) {
+                report(
+                    errors,
+                    &site,
+                    "name",
+                    duplicate(&reference.name, def, declared_in),
+                );
+                continue;
+            }
+            let (mut lower, mut upper) = (reference.lower_bound, reference.upper_bound);
+            if !valid_bounds(lower, upper) {
+                let key = bound_key(lower, i32::MAX);
+                report(
+                    errors,
+                    &site,
+                    key,
+                    invalid_bounds(def, &reference.name, lower, upper),
+                );
+                (lower, upper) = (0, 1);
+            }
+            let target = match self.names.class(path.file, &reference.type_name) {
+                Lookup::One(target) => target,
+                Lookup::NotImported(found) => {
+                    let error = ModelError::NotImported {
+                        name: reference.type_name.clone(),
+                        file: self.names.class_file(found),
+                    };
+                    report(errors, &site, "type", error);
+                    continue;
+                }
+                Lookup::Ambiguous(candidates) => {
+                    let error = ModelError::AmbiguousName {
+                        name: reference.type_name.clone(),
+                        candidates: decls.class_full_names(&candidates),
+                    };
+                    report(errors, &site, "type", error);
+                    continue;
+                }
+                Lookup::Unknown => {
+                    let error = ModelError::UnknownType {
+                        type_name: reference.type_name.clone(),
+                        class: def.name.clone(),
+                        feature: reference.name.clone(),
+                    };
+                    report(errors, &site, "type", error);
+                    continue;
+                }
+            };
+            let Ok(position_in_layout) = u16::try_from(references.len()) else {
+                let error = ModelError::TooLarge { what: "references" };
+                report(errors, &site, "name", error);
+                continue;
+            };
+            let ref_id = RefId {
+                owner: id,
+                index: position_in_layout,
+            };
+            references.push(Reference {
+                name: reference.name.clone(),
+                id: ref_id,
+                target,
+                many: upper != 1,
+                // -1 (unbounded) does not convert; the bounds were checked above.
+                upper_bound: usize::try_from(upper).ok(),
+                // Not negative: the bounds were checked above.
+                lower_bound: usize::try_from(lower).unwrap_or(0),
+                containment: reference.containment,
+                ordered: reference.ordered,
+            });
+            own.references[position] = Some(ref_id);
+        }
+        (
+            Layout {
+                attributes,
+                references,
+            },
+            own,
+        )
+    }
+
+    /// Looks up a type name: the way its values are stored, with the facets of its data type.
+    /// `name` is written in `file`, whose scope it is looked up in.
+    fn resolve_type(&self, file: usize, name: &str) -> Resolution {
+        match self.names.type_entry(file, name) {
+            Lookup::Unknown => Resolution::Unknown,
+            Lookup::NotImported(entry) => Resolution::NotImported(self.names.type_file(entry)),
+            Lookup::Ambiguous(candidates) => {
+                Resolution::Ambiguous(self.decls.type_names(&candidates))
+            }
+            Lookup::One(TypeEntry::Base(base)) => Resolution::Type((base, None)),
+            Lookup::One(TypeEntry::Enum(id)) => Resolution::Type((AttrType::Enum(id), None)),
+            Lookup::One(TypeEntry::Data(index)) => match &self.data_types[index] {
+                Some(resolved) => Resolution::Type(resolved.clone()),
+                None => Resolution::Faulty,
+            },
+        }
+    }
+}
+
+/// Chain of ancestors of a class, from the root class down to the class itself; or, if walking
+/// up meets a cycle, the classes of the cycle, from the first one met.
+pub(super) fn display_of(
+    index: usize,
+    super_of: &[Option<ClassId>],
+) -> Result<Vec<ClassId>, Vec<ClassId>> {
+    let mut chain = vec![class_id(index)];
+    let mut current = super_of[index];
+    while let Some(parent) = current {
+        if let Some(start) = chain.iter().position(|&c| c == parent) {
+            return Err(chain.split_off(start));
+        }
+        chain.push(parent);
+        current = super_of[parent.index()];
+    }
+    chain.reverse();
+    Ok(chain)
+}
+
+pub(super) fn duplicate(name: &str, class: &ClassDef, declared_in: String) -> ModelError {
+    ModelError::DuplicateFeature {
+        name: name.to_owned(),
+        class: class.name.clone(),
+        declared_in,
+    }
+}
+
+/// `true` if a lower and an upper bound are consistent: the lower bound is positive or zero, the
+/// upper bound is -1 (unbounded) or at least 1, and a limited upper bound is not below the lower
+/// bound.
+fn valid_bounds(lower: i32, upper: i32) -> bool {
+    lower >= 0 && (upper == -1 || (upper >= 1 && lower <= upper))
+}
+
+/// The key in cause of inconsistent bounds: the lower bound if it is negative or above
+/// `max_lower` (1 for an attribute), else the upper bound.
+fn bound_key(lower: i32, max_lower: i32) -> &'static str {
+    if lower < 0 || lower > max_lower {
+        "lowerBound"
+    } else {
+        "upperBound"
+    }
+}
+
+fn invalid_bounds(class: &ClassDef, feature: &str, lower: i32, upper: i32) -> ModelError {
+    ModelError::InvalidBounds {
+        class: class.name.clone(),
+        feature: feature.to_owned(),
+        lower,
+        upper,
+    }
+}

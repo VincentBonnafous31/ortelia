@@ -21,7 +21,6 @@ publish = false
 # Internal crates, by layer.
 ortelia-model = { path = "crates/ortelia-model" }
 ortelia-config = { path = "crates/ortelia-config" }
-ortelia-expr = { path = "crates/ortelia-expr" }
 ortelia-service = { path = "crates/ortelia-service" }
 ortelia-presentation = { path = "crates/ortelia-presentation" }
 ortelia-ui-egui = { path = "crates/ortelia-ui-egui" }

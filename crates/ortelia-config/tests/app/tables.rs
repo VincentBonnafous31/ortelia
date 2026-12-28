@@ -1,0 +1,249 @@
+//! The presentations and their tables: columns, sort, formats.
+
+use super::*;
+
+/// A presentation of `Personne` with the given columns and sort.
+fn person_table(columns: &str, sort: &str) -> String {
+    format!(r#"[ {{ "class": "Personne", "table": {{ "columns": {columns}, "sort": {sort} }} }} ]"#)
+}
+
+/// Scenario "Classe inconnue".
+#[test]
+fn presentation_of_an_unknown_class() {
+    let errors = presentation_errors(r#"[ { "class": "Persone" } ]"#);
+    assert_eq!(
+        errors,
+        [ConfigError::UnknownPresentationClass {
+            class: "Persone".into()
+        }]
+    );
+    assert!(errors[0].to_string().contains("Persone"));
+}
+
+/// Scenario "Deux présentations pour une classe".
+#[test]
+fn two_presentations_of_a_class() {
+    let errors = presentation_errors(r#"[ { "class": "Personne" }, { "class": "Personne" } ]"#);
+    assert_eq!(
+        errors,
+        [ConfigError::DuplicatePresentation {
+            class: "Personne".into()
+        }]
+    );
+    assert!(errors[0].to_string().contains("Personne"));
+}
+
+/// A presentation without table is valid: its columns will be deduced from the model.
+#[test]
+fn presentation_without_table() {
+    let model = directory_model();
+    let checked = with_presentations(r#"[ { "class": "Personne" } ]"#)
+        .check(&model)
+        .expect("check");
+    let personne = model.class_id("Personne").expect("Personne");
+    assert_eq!(checked.presentations()[&personne].table, None);
+}
+
+/// Scenario "Attribut inconnu".
+#[test]
+fn column_of_an_unknown_attribute() {
+    let errors = presentation_errors(&person_table(r#"[ { "path": "prenon" } ]"#, "[]"));
+    assert_eq!(
+        errors,
+        [ConfigError::UnknownColumn {
+            class: "Personne".into(),
+            path: "prenon".into()
+        }]
+    );
+    let message = errors[0].to_string();
+    assert!(
+        message.contains("Personne") && message.contains("prenon"),
+        "{message}"
+    );
+}
+
+/// Scenario "Colonne en double", an empty table and a width out of range.
+#[test]
+fn wrong_columns() {
+    let errors = presentation_errors(&person_table(
+        r#"[ { "path": "nom" }, { "path": "nom" } ]"#,
+        "[]",
+    ));
+    assert_eq!(
+        errors,
+        [ConfigError::DuplicateColumn {
+            class: "Personne".into(),
+            path: "nom".into()
+        }]
+    );
+    assert!(errors[0].to_string().contains("nom"));
+    assert_eq!(
+        presentation_errors(&person_table("[]", "[]")),
+        [ConfigError::NoColumn {
+            class: "Personne".into()
+        }]
+    );
+    assert_eq!(
+        presentation_errors(&person_table(r#"[ { "path": "nom", "width": 10 } ]"#, "[]")),
+        [ConfigError::ColumnWidth {
+            class: "Personne".into(),
+            path: "nom".into(),
+            width: 10
+        }]
+    );
+}
+
+/// An inherited attribute can be a column of a subclass.
+#[test]
+fn column_of_an_inherited_attribute() {
+    let model = compile(INHERITED_MODEL);
+    let checked = with_presentations(
+        r#"[ { "class": "Employe", "table": {
+               "columns": [ { "path": "nom" }, { "path": "matricule" } ] } } ]"#,
+    )
+    .check(&model)
+    .expect("check");
+    let employe = model.class_id("Employe").expect("Employe");
+    let personne = model.class_id("Personne").expect("Personne");
+    let columns = &checked.presentations()[&employe]
+        .table
+        .as_ref()
+        .expect("table")
+        .columns;
+    assert_eq!(
+        columns[0].shown.attribute().expect("attribute").owner(),
+        personne
+    );
+}
+
+/// Scenario "Alignement inconnu".
+#[test]
+fn unknown_alignment() {
+    let text = VALID.replace(
+        r#""presentations": {}, "labels""#,
+        &format!(
+            r#""presentations": {{ "items": {} }}, "labels""#,
+            person_table(r#"[ { "path": "nom", "align": "middle" } ]"#, "[]")
+        ),
+    );
+    let message = parse_error(&text);
+    assert!(message.contains("middle"), "{message}");
+}
+
+/// Scenario "Tri sur une colonne absente", and a column twice in the sort.
+#[test]
+fn sort_on_a_missing_column() {
+    let columns = r#"[ { "path": "nom" }, { "path": "prenom" } ]"#;
+    let errors = presentation_errors(&person_table(
+        columns,
+        r#"[ { "path": "date_naissance" } ]"#,
+    ));
+    assert_eq!(
+        errors,
+        [ConfigError::UnknownSortColumn {
+            class: "Personne".into(),
+            path: "date_naissance".into()
+        }]
+    );
+    let message = errors[0].to_string();
+    assert!(
+        message.contains("Personne") && message.contains("date_naissance"),
+        "{message}"
+    );
+    assert_eq!(
+        presentation_errors(&person_table(
+            columns,
+            r#"[ { "path": "nom" }, { "path": "nom", "order": "desc" } ]"#
+        )),
+        [ConfigError::DuplicateSort {
+            class: "Personne".into(),
+            path: "nom".into()
+        }]
+    );
+}
+
+/// Scenario "Sens par défaut", and the descending order.
+#[test]
+fn default_sort_order() {
+    let model = directory_model();
+    let checked = with_presentations(&person_table(
+        r#"[ { "path": "nom" }, { "path": "prenom" } ]"#,
+        r#"[ { "path": "nom" }, { "path": "prenom", "order": "desc" } ]"#,
+    ))
+    .check(&model)
+    .expect("check");
+    let personne = model.class_id("Personne").expect("Personne");
+    let orders: Vec<SortOrder> = checked.presentations()[&personne]
+        .table
+        .as_ref()
+        .expect("table")
+        .sort
+        .iter()
+        .map(|&(_, order)| order)
+        .collect();
+    assert_eq!(orders, [SortOrder::Asc, SortOrder::Desc]);
+}
+
+/// The error of a column of `Personne` with a format.
+fn format_errors(path: &str, format: &str) -> Vec<ConfigError> {
+    presentation_errors(&person_table(
+        &format!(r#"[ {{ "path": "{path}", "format": "{format}" }} ]"#),
+        "[]",
+    ))
+}
+
+/// Scenario "Format sur un entier" (`value-formats`).
+#[test]
+fn format_on_an_integer() {
+    let errors = format_errors("nombre_enfants", "dd");
+    assert_eq!(
+        errors,
+        [ConfigError::FormatNotDate {
+            class: "Personne".into(),
+            path: "nombre_enfants".into()
+        }]
+    );
+    assert!(errors[0].to_string().contains("nombre_enfants"));
+}
+
+/// Scenarios "Lettre inconnue" and "Heure pour une date" (`value-formats`), when checking the
+/// application; a time in the format of a date-time is valid.
+#[test]
+fn invalid_patterns() {
+    let errors = format_errors("date_naissance", "dd/MM/yyyy Q");
+    assert!(
+        matches!(&errors[..], [ConfigError::InvalidPattern { path, pattern, error: PatternError::UnknownField(run), .. }]
+            if path == "date_naissance" && pattern == "dd/MM/yyyy Q" && run == "Q"),
+        "{errors:?}"
+    );
+    let message = errors[0].to_string();
+    assert!(
+        message.contains("date_naissance") && message.contains("dd/MM/yyyy Q"),
+        "{message}"
+    );
+    let errors = format_errors("date_naissance", "dd/MM/yyyy HH:mm");
+    assert!(
+        matches!(
+            &errors[..],
+            [ConfigError::InvalidPattern {
+                error: PatternError::TimeInDate(_),
+                ..
+            }]
+        ),
+        "{errors:?}"
+    );
+    assert!(errors[0].to_string().contains("date_naissance"));
+    assert!(matches!(
+        &format_errors("inscription", "'à HH")[..],
+        [ConfigError::InvalidPattern {
+            error: PatternError::UnclosedQuote,
+            ..
+        }]
+    ));
+    with_presentations(&person_table(
+        r#"[ { "path": "inscription", "format": "dd/MM/yyyy HH:mm" } ]"#,
+        "[]",
+    ))
+    .check(&directory_model())
+    .expect("a time in the format of a date-time");
+}

@@ -11,7 +11,6 @@
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
-use crate::configuration;
 use ortelia_config::{CheckedActionKind, SourceFormat, SourceOp};
 use ortelia_model::document::Target;
 use ortelia_model::store::ObjectId;
@@ -24,8 +23,9 @@ use crate::labels::LabelLookup;
 use crate::layout::ViewContent;
 use crate::preview::SaveStep;
 use crate::selection::Selected;
+use crate::state::{DialogKind, OpenedApp};
 use crate::texts::{Catalog, Message, TextLanguage};
-use crate::{AppState, DialogKind, Intent, OpenedApp};
+use crate::{AppState, Intent, configuration};
 
 /// Whether the dialog of the system opens a file or chooses where to write one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

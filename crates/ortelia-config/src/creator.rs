@@ -5,8 +5,9 @@
 use ortelia_model::metamodel::{ClassId, Model, RefId};
 use ortelia_model::validation::Feature;
 
-use crate::app::{ConfigError, CreatorDef, DeclarationKind};
+use crate::app::CreatorDef;
 use crate::declared::Declared;
+use crate::error::{ConfigError, DeclarationKind};
 use crate::location::Errors;
 use crate::object_list::{ObjectList, designates, split_list};
 use crate::sets::{SetId, SetNames};

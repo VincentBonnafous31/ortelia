@@ -249,8 +249,8 @@ fn typing_in_the_window_of_design() {
     let before = Arc::clone(state.app.as_ref().expect("opened").context.model());
     let design = editor(&mut state);
     design.prepare();
-    crate::model_editor_tests::select(design, "Classe : Personne");
-    let name = crate::model_editor_tests::attr(design, "Class", "name");
+    crate::tests::model_editor::select(design, "Classe : Personne");
+    let name = crate::tests::model_editor::attr(design, "Class", "name");
     let typed = FormIntent::Type {
         attr: name,
         text: "Individu".to_owned(),
@@ -913,7 +913,7 @@ fn configuration_in_error() {
     let (_dir, mut state) = directory();
     let design = editor(&mut state);
     design.prepare();
-    crate::model_editor_tests::create_in(
+    crate::tests::model_editor::create_in(
         design,
         "Application : Annuaire des personnes",
         "nouveau-jeu",

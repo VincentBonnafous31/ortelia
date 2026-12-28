@@ -11,9 +11,10 @@ use ortelia_model::metamodel::{AttrId, AttrType, BuiltinModel, ClassId, Model, R
 use ortelia_model::validation::Feature;
 use serde::Deserialize;
 
-use crate::app::{ConfigError, MenuEntryDef, PresentationDef};
+use crate::app::{MenuEntryDef, PresentationDef};
 use crate::check::{CheckedMenuEntry, find_class};
 use crate::chooser::{ChooserId, Choosers};
+use crate::error::ConfigError;
 use crate::icon::check_condition_at;
 use crate::location::Errors;
 use crate::pattern::DatePattern;

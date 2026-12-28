@@ -4,7 +4,6 @@ Ce qui reste à faire, rangé par thème. Ce qui est fait en est retiré ([`hist
 
 Les trois applications jalons sont terminées : l'annuaire, l'éditeur de modèles, et l'annuaire refait en mode design. La suite se construit avec de nouvelles applications, qui disent ce qui manque.
 
-- [En cours : ménage](#en-cours--ménage)
 - [Modèle](#modèle)
 - [Lecture des données](#lecture-des-données)
 - [Sources](#sources)
@@ -21,12 +20,6 @@ Les trois applications jalons sont terminées : l'annuaire, l'éditeur de modèl
 - [Applications prévues](#applications-prévues)
 
 ---
-
-## En cours : ménage
-
-- Découper les fichiers de code les plus longs (`form.rs`, `compile.rs`, `check.rs`, `app.rs`, et le `lib.rs` de la présentation, de 2 800 à 3 900 lignes).
-- Ranger les tests à côté de ce qu'ils vérifient.
-- Retirer la crate `ortelia-expr`, vide, tant qu'aucun langage d'expressions n'est décidé.
 
 ## Modèle
 

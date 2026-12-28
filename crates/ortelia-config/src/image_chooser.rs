@@ -7,7 +7,8 @@
 
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 
-use crate::app::{ConfigError, DeclarationKind, ImageChooserDef};
+use crate::app::ImageChooserDef;
+use crate::error::{ConfigError, DeclarationKind};
 use crate::location::Errors;
 use crate::object_list::{ObjectList, split_list};
 

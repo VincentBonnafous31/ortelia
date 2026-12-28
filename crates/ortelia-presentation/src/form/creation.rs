@@ -10,10 +10,11 @@ use ortelia_model::validation::{Feature, Severity, validate_new};
 
 use super::table::{TableCell, TableColumn};
 use super::{
-    CellSpec, ContentCell, ContentId, FieldCell, FormCell, FormGrid, FormIntent, FormProblemSet,
-    FormRef, FormView, LinkCell, RowLine,
+    ContentCell, ContentId, FieldCell, FormCell, FormGrid, FormIntent, FormProblemSet, FormRef,
+    FormView, LinkCell, RowLine,
 };
 use crate::Intent;
+use crate::grid::CellSpec;
 use crate::labels::LabelLookup;
 
 /// What the form of a creation dialog creates.

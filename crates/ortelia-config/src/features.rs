@@ -13,10 +13,11 @@ use ortelia_model::metamodel::ClassId;
 use ortelia_model::validation::Feature;
 use ortelia_model::value::{is_ordered, parse_storable};
 
-use crate::app::{ConfigError, FeatureDef};
+use crate::app::FeatureDef;
 use crate::check::PresentationScope;
 use crate::chooser::CitedChooser;
 use crate::creator::{self, CreatorId};
+use crate::error::ConfigError;
 use crate::location::Errors;
 
 /// The description of a property, checked.

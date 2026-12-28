@@ -10,7 +10,7 @@ use serde_json::{Value as Json, json};
 
 use super::configuration::{configure, edit_source, reasons};
 use super::*;
-use crate::DialogKind;
+use crate::state::DialogKind;
 use crate::test_support::{entry, file_names, outline};
 
 /// An empty folder named `stock`.
