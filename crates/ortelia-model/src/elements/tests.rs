@@ -1,4 +1,4 @@
-//! Tests of the correspondence of the elements of two models (design D209 of the preview).
+//! Tests of the correspondence of the elements of two models.
 
 use super::*;
 use crate::metamodel::ModelFile;

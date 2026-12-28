@@ -127,9 +127,9 @@ pub enum SourceStatus {
         /// the objects, and must be emptied.
         holder_alive: bool,
         /// The names that the links of the branch write, in the order of the branch, as at
-        /// `saved_at` (see [`crate::app`], design D5 of the qualified names): a transaction that
-        /// touches the names of the document may change them without changing the branch.
-        /// Empty in a model without non-containment references.
+        /// `saved_at` (see [`crate::app`]): a transaction that touches the names of the document
+        /// may change them without changing the branch. Empty in a model without non-containment
+        /// references.
         link_names: Vec<String>,
         /// What the conversions of the data to another model did to it.
         history: SourceHistory,

@@ -1,6 +1,6 @@
-//! Tests of the application rebuilt with the model edited in the application of design (design
-//! D211 of the preview, specification `model-preview`): the directory, whose `app.json` cites
-//! only the list of the persons.
+//! Tests of the application rebuilt with the model edited in the application of design
+//! (specification `model-preview`): the directory, whose `app.json` cites only the list of the
+//! persons.
 
 use ortelia_model::analysis::{EditedModel, analyze_with};
 use ortelia_model::elements::{ElementMap, ModelElements};

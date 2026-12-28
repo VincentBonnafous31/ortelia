@@ -1,5 +1,5 @@
 //! The band of a view in design mode, and its configuration, drawn in the place of the view
-//! (specification `view-configuration`, design D397).
+//! (specification `view-configuration`).
 //!
 //! Drawing only: the settings, their choices, what is refused and why come from the
 //! presentation, and each interaction gives one intent.

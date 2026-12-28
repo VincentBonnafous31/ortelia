@@ -701,8 +701,7 @@ fn folder_read_again() {
 
 // --- The application of design ---
 
-/// Every property that designates an icon has the button, and the file of an icon (design
-/// D312).
+/// Every property that designates an icon has the button, and the file of an icon.
 #[test]
 fn every_icon_can_be_chosen() {
     let (_dir, state) = editor();

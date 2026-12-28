@@ -1,6 +1,6 @@
-//! The names of the library of icons in the language of the texts (specification `icon-library`,
-//! design D316): of its icons, of its themes and of its colours, the words by which a filter
-//! finds an icon, and the name of the file that an icon gives.
+//! The names of the library of icons in the language of the texts (specification `icon-library`):
+//! of its icons, of its themes and of its colours, the words by which a filter finds an icon, and
+//! the name of the file that an icon gives.
 //!
 //! They are Fluent messages like the other texts of Ortelia, in a file of their own
 //! (`locales/fr/icons.ftl`), read the first time a dialog offers the library: the run mode needs

@@ -1,10 +1,115 @@
-# Pas à pas : refaire l'annuaire en mode design
+# Construire une application avec Ortelia
 
-Ce déroulé refait l'application `examples/annuaire` en partant d'un dossier vide, sans éditer de JSON. C'est la vérification manuelle du jalon de l'application 3. Le test `directory_from_an_empty_folder` (`crates/ortelia-presentation/src/preview/tests/milestone.rs`) fait les mêmes gestes, dans le même ordre, et compare le résultat avec l'exemple : une étape changée ici se change aussi là-bas.
+Ce guide montre comment créer une application sans écrire de JSON. La première partie explique les notions et les gestes ; la seconde refait pas à pas l'annuaire de `examples/annuaire`, en partant d'un dossier vide.
 
-Les textes cités sont ceux de l'interface en français. À chaque étape, **Appliquer** valide le formulaire de droite de la fenêtre de design ; la fenêtre principale suit aussitôt. Si la barre d'état montre « Aperçu non à jour », un clic dessus en donne la raison.
+Les textes cités sont ceux de l'interface en français.
 
-## 1. Ouvrir un dossier vide
+- [Les notions](#les-notions)
+- [Les gestes](#les-gestes)
+- [Pas à pas : l'annuaire](#pas-à-pas--lannuaire)
+
+---
+
+## Les notions
+
+Une application est un dossier :
+
+| Fichier | Contenu |
+|---|---|
+| `app.json` | l'application : sources, textes, présentations, vues, menus |
+| `*.model.json` | le modèle : ce que sont les données |
+| les fichiers de données | un fichier JSON par source |
+| `icons/` | les icônes, en SVG |
+| `app.session.json` | vos réglages (tailles, tri, langue) ; le supprimer ramène ceux de l'application |
+
+**Le modèle** décrit des classes, leurs attributs et leurs références. Une référence *contient* ses objets (un annuaire contient des personnes) ou les *désigne* (une personne désigne son responsable). Tous les objets forment un arbre, qui part d'un objet de la **classe racine**.
+
+**Une source** remplit une branche de cet arbre avec un fichier.
+
+**Une présentation** dit comment une classe se montre partout : son libellé, son icône, ses colonnes, son formulaire, ses enfants dans un arbre. Une classe hérite des présentations de ses super-classes, section par section. Sans présentation, Ortelia déduit une table et un formulaire du modèle.
+
+**Une vue** est une place dans la fenêtre : une table, un arbre ou un formulaire.
+
+**La sélection** se partage entre des vues : cliquer dans l'une montre l'objet dans les autres.
+
+**Une action** crée ou supprime des objets, enregistre, ouvre un fichier. Elle est déclarée une fois, puis citée par les menus et les bandeaux. Une action qui n'est pas déclarée n'existe pas.
+
+---
+
+## Les gestes
+
+### Ouvrir le mode design
+
+`ortelia --design <dossier>`, ou **Affichage > Mode design** (Ctrl+Maj+D). Un dossier vide donne une application nouvelle.
+
+Deux fenêtres sont ouvertes :
+
+- la **fenêtre de l'application**, qui montre le résultat et où l'on dispose les vues ;
+- la **fenêtre de design**, avec l'arbre du modèle et de la configuration, un formulaire, et la liste des problèmes en bas. Cliquer sur un problème montre l'objet fautif.
+
+**Appliquer** valide un formulaire, et l'application suit aussitôt. **Enregistrer** (Ctrl+S) écrit les fichiers ; rien n'est écrit avant, sauf les icônes, copiées quand on les choisit.
+
+Si la barre d'état dit **Aperçu non à jour**, le modèle ou la configuration a une erreur : l'application garde son dernier état valide. Un clic donne la raison.
+
+### Construire le modèle
+
+Un clic droit sur un nœud propose ce qu'il peut contenir. Dans une classe :
+
+- **Borne inférieure** `1` rend une propriété obligatoire ; **Borne supérieure** `*` en fait une liste.
+- **Identifiant** marque l'attribut qui nomme un objet, celui que les références écrivent.
+- Un **type de donnée** ajoute des règles à un type de base : motif, longueurs, bornes.
+- Une **contrainte** est une condition que chaque objet doit remplir, avec sa sévérité et son message. Le bouton `…` d'un chemin le choisit dans un arbre.
+- Un **import** rend visibles les classes d'un autre fichier de modèle.
+
+Renommer un élément met à jour ce qui le cite. Changer le modèle garde les données qui lui conviennent encore ; la barre d'état compte les valeurs perdues.
+
+### Disposer la fenêtre
+
+Tout se fait dans la fenêtre de l'application :
+
+- **clic droit** dans une vue : ajouter une vue d'un côté ou dans un onglet, la supprimer, égaliser les tailles, garder la taille de la fenêtre ;
+- **glisser** le bandeau d'une vue ou le titre d'un onglet : près d'un bord pour la mettre à côté, au milieu pour l'empiler ;
+- **tirer** une séparation ;
+- **le bouton du bandeau** retourne la vue sur ses réglages : son genre, ses données, le fichier qui les remplit, les vues avec qui elle partage sa sélection, ses actions.
+
+### Écrire les textes
+
+Nœud **Libellés** : la table des langues, et celle des textes, avec une colonne par langue. Un élément du modèle reçoit un libellé dès qu'il a un nom ; ce texte suit ses renommages tant qu'on ne l'a pas changé.
+
+Un titre ou un menu cite un texte par sa clé. Le bouton `+` après le champ crée ce texte sur place. **Synchroniser…** trouve les libellés manquants et les textes inutiles.
+
+### Présenter les classes
+
+Nœud **Présentations** : une ligne par classe, une case par section. Cocher une case écrit une section de départ, à retoucher dans les onglets sous la table.
+
+- **Libellé / Icône / Arbre** : le nom d'un objet (un attribut, ou un texte comme `{prenom} {nom}`), son icône, avec des règles et des décorations selon des conditions, et ce qu'un arbre montre sous lui.
+- **Table** : les colonnes, leur largeur et leur format, une icône par colonne, le tri de départ.
+- **Formulaire** : les champs, en arbre, que l'on range à la souris dans des groupes et des onglets. Chacun peut n'être visible que sous une condition (**Visible si**). **Champs manquants** ajoute les attributs que rien ne montre.
+- **Comportement des champs** : un champ non modifiable, une valeur montrée par un texte, un bouton de choix ou de création.
+
+Les dates se formatent par motif : `dd/MM/yyyy`, `d MMMM yyyy`.
+
+### Choisir une icône
+
+Le bouton `…` d'un champ d'icône ouvre une boîte à deux onglets. **Mes images** montre le dossier `icons`, et **Importer un fichier…** y copie un SVG. **Bibliothèque** propose des icônes par thème, dans la couleur et le fond voulus.
+
+### Actions et menus
+
+Le plus simple est de cocher les actions proposées dans la configuration d'une vue : Ortelia crée l'action, son texte et son raccourci.
+
+Nœud **Actions** : toutes les actions, leur libellé et leur raccourci. Les entrées d'un bandeau, d'un menu contextuel ou de la barre se rangent en arbre, dans le formulaire de la vue ou de la fenêtre. **Barre par défaut** écrit dans la configuration la barre qu'Ortelia montre d'elle-même, pour la modifier.
+
+### Réparer une application
+
+Une application qui ne s'ouvre pas donne ses erreurs dans une boîte. **Ouvrir en mode design** permet de les corriger là où elles sont, si ses fichiers se lisent encore.
+
+---
+
+## Pas à pas : l'annuaire
+
+Le test `directory_from_an_empty_folder` (`crates/ortelia-presentation/src/preview/tests/milestone.rs`) fait les mêmes gestes, dans le même ordre, et compare le résultat avec `examples/annuaire` : une étape changée ici se change aussi là-bas.
+
+### 1. Ouvrir un dossier vide
 
 Créer un dossier vide nommé `annuaire`, puis ouvrir Ortelia dessus en mode design :
 
@@ -15,13 +120,13 @@ ortelia --design ~/annuaire
 
 Deux fenêtres s'ouvrent : la fenêtre principale, vide, et la fenêtre de design. Rien n'est écrit dans le dossier avant Enregistrer, sauf les icônes, copiées quand on les choisit.
 
-## 2. Ajouter l'anglais
+### 2. Ajouter l'anglais
 
 Fenêtre de design, nœud **Libellés** : dans la table des langues, ajouter une ligne, taper `en` dans **Code**, puis Appliquer.
 
 Les libellés des éléments du modèle seront créés tout seuls, dans les deux langues, au fur et à mesure de l'étape suivante.
 
-## 3. Construire le modèle
+### 3. Construire le modèle
 
 Un élément se crée par un clic droit sur son parent dans l'arbre, qui propose les créations possibles. Le premier champ de son formulaire a le focus : on tape son nom, on remplit le reste, puis Appliquer.
 
@@ -45,11 +150,11 @@ Un élément se crée par un clic droit sur son parent dans l'arbre, qui propose
 | `inscription` | `DateTime` | |
 | `notes` | `TexteLong` | |
 
-## 4. Choisir la classe racine
+### 4. Choisir la classe racine
 
 Nœud **Application** : nom `Annuaire des personnes` et, dans **Modèle de données**, racine `Classe : Racine`. Appliquer.
 
-## 5. Disposer les vues
+### 5. Disposer les vues
 
 Tout se fait dans la fenêtre principale. Une vue ajoutée se présente retournée sur sa configuration.
 
@@ -59,7 +164,7 @@ Tout se fait dans la fenêtre principale. Une vue ajoutée se présente retourn�
 4. Clic droit dans la table, **Vue : personnes > Ajouter une vue > à droite** : genre **Formulaire**, sélection partagée, identifiant `proprietes`. Appliquer. La vue invite à sélectionner un objet : elle montrera le formulaire de celui qu'on choisit dans la table ou l'arbre.
 5. Tirer les deux séparations : environ un cinquième de la fenêtre pour l'arbre, puis deux tiers du reste pour la table.
 
-## 6. Écrire les textes
+### 6. Écrire les textes
 
 Nœud **Libellés** : remplacer les noms par les textes voulus dans les colonnes `fr` et `en` de la table, puis Appliquer. Un texte anglais encore égal au nom de l'élément est signalé à traduire.
 
@@ -86,7 +191,7 @@ Nœud **Libellés** : remplacer les noms par les textes voulus dans les colonnes
 | `SituationFamiliale.DIVORCE` | Divorcé(e) | Divorced |
 | `SituationFamiliale.VEUF` | Veuf, veuve | Widowed |
 
-## 7. Présenter les classes
+### 7. Présenter les classes
 
 Nœud **Présentations** : la table a une ligne par classe, et les réglages de la ligne sélectionnée sont dessous.
 
@@ -103,21 +208,21 @@ Nœud **Présentations** : la table a une ligne par classe, et les réglages de 
    - `Champ : notes` : widget **Zone de texte** de `5` lignes ; cellule du libellé de `2` colonnes prises ; cellule de `2` colonnes prises, **Nouvelle ligne** cochée.
 8. Appliquer.
 
-## 8. Finir la fenêtre
+### 8. Finir la fenêtre
 
 1. Nœud **Canal : selection** : identifiant `personne`. Appliquer.
 2. Nœud **Fenêtre** : bouton `+` du titre, clé `annuaire-titre`, `Annuaire`, `Directory` ; largeur `1000`, hauteur `700`. Appliquer.
 3. Nœuds **Split** : identifiants `general` pour celui de toute la fenêtre et `principal` pour l'autre. Appliquer après chacun.
 4. Nœud **Vue : arbre** : niveaux dépliés `2`. Appliquer.
 
-## 9. Saisir, enregistrer, rouvrir
+### 9. Saisir, enregistrer, rouvrir
 
 1. Fenêtre principale : **Ajouter une personne** (Ctrl+N), taper `Martin` : le champ **Nom** du formulaire a déjà le focus. Appliquer.
 2. Ctrl+S, puis **Enregistrer le modèle et les données** dans la boîte qui s'ouvre. Le dossier contient `app.json`, `annuaire.model.json`, `personnes.json` et `icons`.
 3. Fermer Ortelia, puis rouvrir le dossier sans `--design` : l'annuaire s'ouvre avec `Martin`.
 4. Pour comparer avec l'exemple, fermer, copier `examples/annuaire/personnes.json` dans le dossier et rouvrir, à côté d'une copie de `examples/annuaire` : mêmes vues, mêmes textes dans les deux langues, mêmes menus.
 
-## Écarts attendus avec l'exemple
+### Écarts attendus avec l'exemple
 
 - L'icône de l'annuaire est celle de la bibliothèque (`icons/carnet.svg`), et l'image de `personne.svg` aussi, au lieu des dessins de l'exemple.
 - Les références `Racine.annuaire` et `Annuaire.personnes` ont un libellé, créé avec elles ; l'exemple n'en déclare pas et rien ne le montre.

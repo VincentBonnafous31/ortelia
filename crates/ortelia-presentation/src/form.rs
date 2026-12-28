@@ -140,11 +140,10 @@ pub struct FormView {
     /// `copy_changes` when `layout` was computed: a change of any of them computes it again.
     /// `None` before the first time.
     layout_key: Option<LayoutKey>,
-    /// The draft of each content field whose content changed, by its reference (design D121).
+    /// The draft of each content field whose content changed, by its reference.
     drafts: Vec<(RefId, Draft)>,
-    /// The revision of the document up to which the drafts are known to copy the content of
-    /// the document: a later transaction that changes a copied content gives its draft up
-    /// (design D131).
+    /// The revision of the document up to which the drafts are known to copy the content of the
+    /// document: a later transaction that changes a copied content gives its draft up.
     drafts_revision: u64,
     /// `true` once a draft was given up, until the application reads it to open its dialog.
     content_reset: bool,
@@ -152,7 +151,7 @@ pub struct FormView {
     /// one per class, even for a class that contains itself, and another one for its nodes in a
     /// tree.
     object_grids: Vec<(content::GridKey, FormGrid)>,
-    /// The contents whose drafts were prepared for their rows without any change (design D368).
+    /// The contents whose drafts were prepared for their rows without any change.
     prepared: Vec<RefId>,
     /// The tables of the object shown that have a row per object, found with the layout.
     per_object: Vec<per_object::PerObject>,
@@ -552,7 +551,7 @@ pub enum FormIntent {
     /// The choice or creation dialog of the field of `attr` gave a value: written as by `Set`,
     /// even in a field that cannot be typed in (`editable: false`), whose description cites a
     /// chooser or a creator. With the path of a file, `identifier` is that which its object
-    /// receives, having none yet (design D339).
+    /// receives, having none yet.
     Chosen {
         attr: AttrId,
         value: OwnedValue,
@@ -1536,9 +1535,9 @@ impl FormView {
     }
 
     /// After the path `path` of a comparison was chosen in the field `attr` of `owner`, in the
-    /// same change (design D6): puts `EQ` in its operator if the type of the new path does not
-    /// allow it, and empties its value if it does not read as a value of that type; for a value
-    /// among, removes the values that do not read.
+    /// same change: puts `EQ` in its operator if the type of the new path does not allow it, and
+    /// empties its value if it does not read as a value of that type; for a value among, removes
+    /// the values that do not read.
     fn reset_operator(&mut self, owner: Owner, attr: AttrId, path: &str, store: &Store) {
         let (Some(conditions), Some((analysis, class))) =
             (self.conditions, self.typing_class(owner))
@@ -1757,9 +1756,9 @@ impl FormView {
                 tracing::warn!(view = %self.id, %error, "a link of the form was not applied");
             }
         }
-        // Each content changed replaces its branch, and the references follow its objects
-        // (design D275). Before the values: the drafts name their targets by full name, which a
-        // new identifier of the object shown would change.
+        // Each content changed replaces its branch, and the references follow its objects. Before
+        // the values: the drafts name their targets by full name, which a new identifier of the
+        // object shown would change.
         let drafts = drafts.into_iter().map(|(_, draft)| draft).collect();
         if let Err(error) = edit.apply_drafts(object, drafts) {
             tracing::warn!(view = %self.id, %error, "the contents of the form were not applied");
@@ -1985,9 +1984,9 @@ impl FormView {
     }
 
     /// The lines of a content in that of `reference` with the values among of an enum shown as
-    /// boxes (design D7): the row of such an `In` gets one box per literal, checked if one of
-    /// its values is that literal; the rows of those values, and its button that adds, are
-    /// removed. A value that is no literal keeps its row.
+    /// boxes: the row of such an `In` gets one box per literal, checked if one of its values is
+    /// that literal; the rows of those values, and its button that adds, are removed. A value
+    /// that is no literal keeps its row.
     #[allow(clippy::too_many_arguments)]
     fn with_literals(
         &self,
@@ -3403,9 +3402,9 @@ impl<'a> FormRef<'a> {
         })
     }
 
-    /// The filter of the dialog of the field of `feature`: for the second path of a comparison
-    /// of attributes, the attributes of the type of the first (design D8); `None` for another
-    /// field, or if the first path designates no attribute.
+    /// The filter of the dialog of the field of `feature`: for the second path of a comparison of
+    /// attributes, the attributes of the type of the first; `None` for another field, or if the
+    /// first path designates no attribute.
     fn path_filter(&self, feature: Feature) -> Option<chooser::PathFilter> {
         let Feature::Attribute(attr) = feature else {
             return None;

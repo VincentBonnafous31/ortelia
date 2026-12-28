@@ -1,0 +1,112 @@
+# Conventions egui 0.37
+
+À lire avant de toucher à `ortelia-ui-egui`. Ce document donne les règles à suivre et les pièges rencontrés ; le reste se lit dans le code, dont chaque module décrit ce qu'il dessine.
+
+L'API d'egui change à chaque version mineure : vérifier dans Context7, ou dans les sources des crates (`~/.cargo/registry/src/*/egui-0.37.*`), plutôt que de supposer. La documentation d'`egui_tiles` n'est pas dans Context7 : lire ses sources (`egui_tiles-0.18.*`).
+
+## Principes
+
+- **Mode immédiat.** L'interface est redessinée à chaque image par `eframe::App::ui(&mut self, ui, frame)` (et non plus `update(ctx)`). L'état vit dans la présentation, pas dans les widgets.
+- **Ne rien calculer.** Un widget lit un view-model et émet une intention construite par une méthode de ce view-model (`FormRef::type_intent`, `toggle_intent`, `choose_intent`…). Il ne calcule pas la valeur suivante d'une case.
+- **Émettre seulement un changement.** `egui_tiles` et les tables signalent un redimensionnement à chaque image tant que la séparation est tenue : comparer à la valeur de la présentation avant d'émettre, sinon les images s'enchaînent sans fin.
+- **Aucun texte affiché en dur** : les textes viennent des catalogues, par la présentation.
+
+## API d'egui 0.37
+
+- Panneaux : `egui::Panel::left(..)`, `Panel::top(..)`, `Panel::bottom(..)`, puis `CentralPanel`, tous affichés avec `.show(ui, ..)`. `SidePanel`, `TopBottomPanel` et `show_inside` sont obsolètes.
+- `egui::Id::new` est obsolète. Un identifiant global s'écrit `scope::id(ctx, ..)`, jamais `Id::unique` seul : la fenêtre principale et la fenêtre de design partagent la mémoire d'egui.
+- `TextEdit::horizontal_align` est obsolète : `align(Align2::..)`.
+- Polices : les emoji et symboles ne sont plus inclus par défaut, d'où la feature `monochrome_emoji_fonts`. Certains manquent encore (`▲`, `▼`), et egui_kittest panique sur un glyphe absent : vérifier la police (`fc-query` sur celles d'`epaint_default_fonts`). Symboles employés : `⏶`, `⏷`, `⏵`, `⏴`, `✖`, `📆`.
+- Titre de la fenêtre : `ViewportBuilder::with_title` au départ, puis `ViewportCommand::Title`, une fois par changement (`TitleTracker`).
+
+## Accessibilité et noms
+
+Chaque widget a un nœud AccessKit : c'est par lui que les tests le trouvent.
+
+- Un bouton sans texte, l'entrée vide d'une liste, une image cliquable se nomment par `Response::accessible_name` : egui_kittest refuse un bouton ou une liste sans nom.
+- Les zones ont un rôle, où les tests cherchent leurs widgets : `Tree`, `Table`, `Form`, `Banner`, `TitleBar`, `Dialog`, `ListBox`, `Tab`.
+- L'infobulle d'un widget devient la description de son nœud (`accesskit_node().description()`).
+- Le texte d'un `Label` est la *valeur* (`value()`) de son nœud, non son nom.
+
+## Lignes : tables et arbres (modules `rows`, `table`, `tree`)
+
+- `TableBuilder::body.rows(..)` ne dessine que les lignes visibles. egui garde les largeurs sous l'`id_salt` de la table.
+- **Sélection.** `row.set_selected(..)` *avant* les cellules, `row.response().clicked()` *après* elles. Les textes des cellules sont des `Label::selectable(false)` : un label sélectionnable prend le clic, et la ligne ne le voit pas. Ctrl est `modifiers.command`.
+- **Focus.** Une zone focalisable qui ne sent pas les clics (`Sense::focusable_noninteractive()`) doit être enregistrée à chaque image, sinon egui lui retire le focus. `Memory::set_focus_lock_filter` lui garde les flèches ; il ne prend effet qu'une image après la prise du focus.
+- **Défilement.** `scroll_to_row(row, None)`, une seule fois, quand un compteur de la présentation change (`rows::counter_changed`).
+- **Arbre.** C'est une table d'une colonne dans une `ScrollArea::horizontal` : un long libellé fait défiler au lieu d'être coupé. `draw_node_rows` est partagée par l'arbre d'une vue, la boîte de choix et un contenu en arbre. Le triangle est un bouton : la ligne ne voit pas son clic.
+- **Cellule à icône.** Une colonne à icône garde `CELL_ICON_ROOM` points à gauche, icône ou non, pour que les textes restent alignés.
+
+## Icônes et images (module `icon`)
+
+- Les octets des SVG sont donnés à egui par `ctx.include_bytes("bytes://…")` : le chargeur est alors synchrone, l'image paraît dès la première image et les captures restent déterministes. Ne pas utiliser `file://`, lu en tâche de fond.
+- Une image est tramée à la taille de l'écran ; un même URI à deux tailles donne deux textures.
+- Un URI est oublié par `ctx.forget_image` avant d'être donné avec d'autres octets. L'image d'un fichier porte un numéro et une version dans son URI.
+- Les images d'une boîte fermée sont libérées au début de l'image suivante (`image_chooser::release_closed`) ; celles que l'arbre montre aussi se réenregistrent à leur dessin.
+
+## Formulaire (modules `form`, `form::content`, `form::table`, `form::tree`)
+
+- **Placement.** Chaque cellule est dessinée dans un `Ui` enfant (`new_child`, qui ne réserve rien) ; la place de toute la grille est réservée à la fin par `allocate_rect`. Une cellule sans placement (élément masqué) n'est ni mesurée ni dessinée. La grille a une marge de 4 points (`GRID_MARGIN`), place du cadre d'un champ en erreur.
+- **Saisie.** Un `TextEdit` travaille sur une copie locale du texte donné par la présentation, avec un `id_salt` stable. `changed()` émet la frappe, `lost_focus()` (aussi à Entrée) la valide. L'intention est appliquée avant l'image suivante : la frappe ne saute pas.
+- **Identifiants.** Les widgets d'une ligne sont nommés par l'objet (`RowLine::key`), jamais par la place : un tri, un filtre ou la copie du contenu dans un brouillon ne doivent ni perdre le focus ni mêler deux saisies.
+- **Boutons après un champ** (`…`, `+`, calendrier) : le widget est dessiné dans la largeur disponible moins celle des boutons ; la largeur minimale de la cellule les compte.
+- **Erreur d'un champ** : cadre tracé après le dessin, hors du widget (`rect_stroke`, `StrokeKind::Outside`), messages en infobulle, y compris pour un champ désactivé (`on_disabled_hover_text`).
+- **Ligne de contenu** : chaque champ est une boîte de taille connue d'avance (`allocate_ui_with_layout`), pour que `horizontal_wrapped` passe à la ligne avant lui.
+- **Contenu en table ou en arbre** : il défile seul. S'il a un détail sous lui, il prend la moitié de la partie visible du formulaire, ou davantage si le reste laisse de la place libre (`Filling`, mesuré à l'image précédente). Rien ne rétrécit tant qu'un bouton de la souris est enfoncé.
+- **Tab dans une table** : le `TableBuilder` a `Sense::CLICK`, sans focus, et les boutons d'une cellule aussi ; sinon Tab s'arrêterait sur chacun.
+- **Sélection d'une ligne** : au moment où l'on presse le bouton ou que le widget *prend* le focus (`gained_focus`), jamais tant qu'il l'*a* (`has_focus`).
+
+## Boîtes et fenêtres surgissantes
+
+- Une boîte est un `egui::Modal` à identifiant fixe. `ModalResponse::should_close()` est vrai pour Échap *et* pour un clic à côté : une boîte où l'on saisit lit Échap elle-même (`is_top_modal`, `any_popup_open`), pour ne pas perdre la saisie sur un clic.
+- Le premier champ prend le focus une fois par ouverture (numéro donné par la présentation), hors de la passe de mesure (`is_sizing_pass`), où les widgets sont désactivés.
+- Une infobulle ne peut pas contenir de `ScrollArea` : egui la ferme au premier tour de molette. Un long texte va dans un `Popup`.
+- Le calendrier est un `Popup` en `IgnoreClicks`, dont le clic dehors est détecté à part : sinon, un clic dans une de ses listes, autre popup, le fermerait. Le `DatePickerButton` d'egui_extras est écarté : ses textes sont en anglais dans la bibliothèque.
+
+## Menus et raccourcis (modules `menu`, `actions`)
+
+- La barre, le bandeau et les menus contextuels sont dessinés par une seule fonction récursive, `draw_entries`, sur des `MenuNode`.
+- Un clic sur une entrée appelle `ui.close()`, qui ferme tout le menu.
+- Le menu contextuel d'une ligne est calculé pour la sélection que le clic droit va produire, et seulement attaché s'il n'est pas vide.
+- `consume_shortcut` ignore Maj et Alt en trop : lire les raccourcis du plus précis au moins précis. Ceux de la fenêtre se lisent d'abord, exactement (`consume_exact`) ; pendant une saisie, seuls ceux qui ont Ctrl ou Alt agissent.
+
+## Disposition (module `layout`)
+
+- `egui_tiles` ne fait que placer : `is_tile_draggable` renvoie faux et `simplification_options` renvoie `SimplificationOptions::OFF`, sinon il fusionne deux splits de même direction ou supprime celui qui n'a qu'un enfant.
+- L'arbre est reconstruit à chaque `AppState::generation`. L'onglet actif d'une pile est remis à celui de la présentation avant chaque image ; après elle, une différence est un clic.
+- egui_tiles ne dit pas quand une séparation est relâchée : `SplitReleased` est émis à la première image sans bouton enfoncé.
+
+## Glisser-déposer
+
+- Ce qui est tenu est un payload de `DragAndDrop`, qu'egui oublie à Échap et au relâchement. Il porte l'identifiant de son origine : egui partage ce payload dans toute la fenêtre, et un autre widget pourrait le recevoir.
+- La place vient de la présentation, d'après les rectangles dessinés ; ne pas se fier à `contains_pointer` pendant un glissement.
+- Près d'un bord, donner un nouveau décalage de défilement seulement s'il change.
+
+## Fenêtre de design (module `design`)
+
+- `show_viewport_immediate`, après la fenêtre principale et par la même fonction de dessin.
+- Sa taille est gardée pour un zoom de 1 et divisée par `zoom_factor()` à l'ouverture ; une position hors de tous les moniteurs est ignorée. Sous Wayland, la position n'est ni lue ni rendue.
+- La fenêtre qui pose une question passe devant (`ViewportCommand::Minimized(false)`, `Focus`).
+
+## Système
+
+- **Fermeture.** Si `close_requested()` et des modifications non enregistrées, envoyer `ViewportCommand::CancelClose` et émettre `RequestClose`. Une fermeture demandée par la présentation n'est jamais annulée.
+- **Boîte de fichier** (`file_dialog`). `rfd::AsyncFileDialog`, attachée à la fenêtre, attendue sur un fil à part ; la réponse revient par un canal. L'appel synchrone figerait la fenêtre. Sous Linux, sans portail ni `zenity`, `rfd` répond comme une annulation.
+- **Autre programme** (`file_opener`). Sous Windows, `rundll32.exe shell32.dll,OpenAs_RunDLL <chemin>` par `raw_arg` : des guillemets feraient partie du chemin.
+
+## Tester l'interface
+
+- `recorder_of` enregistre les intentions, `dispatcher_of` (module `tests`) les applique après chaque image : le second pour ce qui dure plusieurs images, comme plusieurs caractères tapés.
+- Aucun test n'ouvre une boîte du système : `OrteliaApp::new` reçoit une `ScriptedChooser` et un `ScriptedOpener`.
+- egui_kittest joue une image par événement, au pas de 0,25 s : un double-clic demande `with_step_dt(0.05)`.
+- Un modificateur se tient par `Event::ModifiersChanged` dans une image à part : `Node::click_modifiers` le relâche trop tôt.
+- Un nœud sans rectangle se clique par `click_accesskit`.
+- Un menu contextuel demande deux images après `Node::click_secondary`.
+- `hold` (module `tests`) presse le bouton et déplace le pointeur sans relâcher.
+- Le même nom paraît souvent à plusieurs endroits (arbre, table, bandeau) : chercher dans la zone (`get_by_role(Role::Tree).get_by_label(..)`). L'infobulle d'une cellule donne aussi son texte à un nœud : filtrer par le rôle `Label`.
+- Une cellule ou une ligne hors de vue n'a pas de nœud. La fenêtre de design des tests fait 1000 × 700 points ; `in_high_design` l'ouvre plus haute.
+- Lire les positions dans les rectangles des nœuds, jamais en partant du haut de la fenêtre.
+- La demande de fermeture du système s'injecte dans `harness.input_mut().viewports` (`ViewportEvent::Close`) ; les commandes envoyées se lisent dans `harness.output().viewport_output`.
+- La fenêtre de design est intégrée en `egui::Window` : son clavier, sa croix, sa taille et son focus ne se testent pas ainsi.
+- Une application ouverte en mode design doit garder son dossier : sans ses icônes, l'aperçu est figé.
+- Dans une capture, sélectionner par l'intention plutôt que par le pointeur, dont le survol montre une barre de défilement.

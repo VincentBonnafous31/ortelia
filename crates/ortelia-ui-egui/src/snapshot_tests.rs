@@ -3,8 +3,8 @@
 //!
 //! Tolerances come from `kittest.toml`, at the root of the repository. The images are only
 //! compared on Linux, with lavapipe (the Vulkan software renderer), where they are reproducible;
-//! see `docs/essais/captures-images.md`. To update a reference, in WSL2:
-//! `UPDATE_SNAPSHOTS=1 cargo test -p ortelia-ui-egui` (see `CLAUDE.md`).
+//! see `docs/developpement.md`. To update a reference, in WSL2:
+//! `UPDATE_SNAPSHOTS=1 cargo test -p ortelia-ui-egui`.
 //!
 //! This is a test module of the crate, not an integration test under `tests/`: like a Java test
 //! in the same package, it sees the private items (`OrteliaApp`, `draw_main_window`).
@@ -43,7 +43,7 @@ fn without_cursor(harness: &mut Harness<'_, OrteliaApp>) {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn main_window() {
     // The whole application logs "main window shown": see `APP_TESTS`.
@@ -59,7 +59,7 @@ fn main_window() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn table_icons() {
     let _lock = lock_app_tests();
@@ -77,7 +77,7 @@ fn table_icons() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn main_window_en() {
     let _lock = lock_app_tests();
@@ -99,7 +99,7 @@ fn main_window_en() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn form() {
     let _lock = lock_app_tests();
@@ -120,7 +120,7 @@ fn form() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn form_tabs() {
     use crate::form::tests::tabs::{directory_with_tabs, name_erased};
@@ -159,7 +159,7 @@ fn form_state() -> AppState {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn unapplied_changes() {
     let _lock = lock_app_tests();
@@ -181,7 +181,7 @@ fn unapplied_changes() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn unsaved_changes() {
     let _lock = lock_app_tests();
@@ -207,7 +207,7 @@ fn unsaved_changes() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn date_picker() {
     let _lock = lock_app_tests();
@@ -227,7 +227,7 @@ fn date_picker() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn delete_confirmation() {
     let _lock = lock_app_tests();
@@ -244,7 +244,7 @@ fn delete_confirmation() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn tree_context_menu() {
     use egui_kittest::kittest::Queryable as _;
@@ -298,7 +298,7 @@ fn model_editor_snapshot(theme: egui::Theme, name: &str) {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn model_editor() {
     model_editor_snapshot(egui::Theme::Dark, "model_editor");
@@ -309,7 +309,7 @@ fn model_editor() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn model_editor_light() {
     model_editor_snapshot(egui::Theme::Light, "model_editor_light");
@@ -321,7 +321,7 @@ fn model_editor_light() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn model_editor_reference_list() {
     use egui_kittest::kittest::Queryable as _;
@@ -363,7 +363,7 @@ fn model_editor_reference_list() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn model_editor_data_type() {
     use egui_kittest::kittest::Queryable as _;
@@ -386,7 +386,7 @@ fn model_editor_data_type() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn model_editor_delete_designated() {
     use egui_kittest::kittest::Queryable as _;
@@ -422,7 +422,7 @@ fn model_editor_delete_designated() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn model_editor_validation() {
     use crate::form::tests::{editor_showing, rename_intents};
@@ -444,7 +444,7 @@ fn model_editor_validation() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn model_editor_problems() {
     use crate::form::tests::{editor_showing, rename_intents};
@@ -482,7 +482,7 @@ fn model_editor_problems() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn model_editor_constraint_warning() {
     let _lock = lock_app_tests();
@@ -499,7 +499,7 @@ fn model_editor_constraint_warning() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn model_editor_constraint() {
     let _lock = lock_app_tests();
@@ -516,7 +516,7 @@ fn model_editor_constraint() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn model_editor_in_literals() {
     let _lock = lock_app_tests();
@@ -557,7 +557,7 @@ fn model_editor_in_literals() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn open_error() {
     let _lock = lock_app_tests();
@@ -570,7 +570,7 @@ fn open_error() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn open_error_repair() {
     let _lock = lock_app_tests();
@@ -595,7 +595,7 @@ fn open_error_repair() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn different_table_fails_the_comparison() {
     // In update mode (the values egui_kittest reads as such), it would replace the temporary
@@ -691,7 +691,7 @@ fn snapshot_tolerances_are_strict() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn model_editor_menu() {
     use egui_kittest::kittest::Queryable as _;
@@ -724,7 +724,7 @@ fn modified_model_editor() -> AppState {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn model_editor_modified_source() {
     let _lock = lock_app_tests();
@@ -741,7 +741,7 @@ fn model_editor_modified_source() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn model_editor_file_menu() {
     use egui_kittest::kittest::Queryable as _;
@@ -762,7 +762,7 @@ fn model_editor_file_menu() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn model_editor_chooser() {
     let _lock = lock_app_tests();
@@ -780,7 +780,7 @@ fn model_editor_chooser() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn model_editor_imports() {
     let _lock = lock_app_tests();
@@ -806,7 +806,7 @@ fn model_editor_imports() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn design_layout_menu() {
     use egui_kittest::kittest::Queryable as _;
@@ -830,7 +830,7 @@ fn design_layout_menu() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn design_view_moved() {
     let _lock = lock_app_tests();
@@ -849,7 +849,7 @@ fn design_view_moved() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn design_view_configuration() {
     let _lock = lock_app_tests();
@@ -867,7 +867,7 @@ fn design_view_configuration() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn design_window() {
     let _lock = lock_app_tests();
@@ -882,7 +882,7 @@ fn design_window() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn design_table_form() {
     let _lock = lock_app_tests();
@@ -898,7 +898,7 @@ fn design_table_form() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn design_form_elements() {
     let _lock = lock_app_tests();
@@ -912,7 +912,7 @@ fn design_form_elements() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn design_actions() {
     let _lock = lock_app_tests();
@@ -928,7 +928,7 @@ fn design_actions() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn design_menu_bar() {
     let _lock = lock_app_tests();
@@ -954,7 +954,7 @@ fn design_menu_bar() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn design_presentations() {
     let _lock = lock_app_tests();
@@ -973,7 +973,7 @@ fn design_presentations() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn design_form_drag() {
     let _lock = lock_app_tests();
@@ -988,7 +988,7 @@ fn design_form_drag() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn design_new_text() {
     let _lock = lock_app_tests();
@@ -1006,7 +1006,7 @@ fn design_new_text() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn design_labels() {
     let _lock = lock_app_tests();
@@ -1023,7 +1023,7 @@ fn design_labels() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn design_icons() {
     let _lock = lock_app_tests();
@@ -1044,7 +1044,7 @@ fn design_icons() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn design_sync_labels() {
     let _lock = lock_app_tests();
@@ -1058,7 +1058,7 @@ fn design_sync_labels() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn design_image_chooser() {
     let _lock = lock_app_tests();
@@ -1073,7 +1073,7 @@ fn design_image_chooser() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn design_icon_library() {
     let _lock = lock_app_tests();
@@ -1099,7 +1099,7 @@ fn design_icon_library() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn preview_stale() {
     let _lock = lock_app_tests();
@@ -1116,7 +1116,7 @@ fn preview_stale() {
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "snapshots are compared on Linux only, with lavapipe (docs/essais/captures-images.md)"
+    ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn tab_stack() {
     let _lock = lock_app_tests();

@@ -5,7 +5,7 @@
 //! The rows are read in the document as long as the content has not changed: showing a content
 //! copies nothing. The first change of a content (a class chosen, an object added, removed or
 //! moved, a value) copies it into a [`Draft`], and changes the draft; Apply grafts each draft in
-//! place of its branch, in the transaction of the other values (design D121 to D125).
+//! place of its branch, in the transaction of the other values.
 //!
 //! An object of a row is named by a [`ContentId`]: its identifier in the document, or in the
 //! draft, which has a store of its own. An identifier of the document received while the draft
@@ -61,7 +61,7 @@ impl ContentId {
 
 /// A content of the object shown, by the references that lead to it: that of the object shown
 /// first, then those of the objects shown in a form in its place. Each one but the last is
-/// single: the path designates one content (design D344).
+/// single: the path designates one content.
 ///
 /// It changes neither when the content is copied in a draft, nor when Apply replaces its objects:
 /// what is kept under it needs no translation, as it would under the identifier of an object.
@@ -299,8 +299,8 @@ impl ContentCell {
 }
 
 /// The form of a row, for one class: the fields of the form of the class one after the other,
-/// groups flattened, without separator nor fixed text, then its content fields apart (design
-/// D123). Built at the opening, and again at each change of language.
+/// groups flattened, without separator nor fixed text, then its content fields apart. Built at
+/// the opening, and again at each change of language.
 #[derive(Debug, Default)]
 pub struct RowForm {
     pub fields: Vec<RowField>,
@@ -1139,10 +1139,10 @@ impl FormView {
     }
 
     /// Gives up the drafts whose content a transaction changed since they were checked: Apply
-    /// would replace the branch with an old copy, and bring back an object deleted elsewhere
-    /// or drop one added there (design D131). Gives up too a draft one of whose targets no
-    /// longer fits its name, kept by full name: a container of the target renamed elsewhere
-    /// (`Draft::lost_targets`). A comparison only while the revision is the same.
+    /// would replace the branch with an old copy, and bring back an object deleted elsewhere or
+    /// drop one added there. Gives up too a draft one of whose targets no longer fits its name,
+    /// kept by full name: a container of the target renamed elsewhere (`Draft::lost_targets`). A
+    /// comparison only while the revision is the same.
     pub(super) fn drop_stale_drafts(&mut self, document: &Document) {
         let revision = document.revision();
         if self.drafts_revision == revision {
@@ -1500,8 +1500,8 @@ impl FormView {
     }
 
     /// Computes the columns and the lines of `contents` for the object shown (no line without
-    /// object), and validates the objects of the drafts: with the placements, under the same key
-    /// (design D112). A content of a tab that is not current is walked only if it has a problem.
+    /// object), and validates the objects of the drafts: with the placements, under the same key.
+    /// A content of a tab that is not current is walked only if it has a problem.
     pub(super) fn compute_contents(
         &mut self,
         store: &Store,
@@ -1668,11 +1668,11 @@ impl FormView {
 }
 
 impl FormView {
-    /// The object the view shows for `obj` received: `obj`, unless a row of a content field
-    /// shows it in the form of one of its ancestors; then the nearest such ancestor, and the
-    /// same rule again from it (specification `form-view`, design D10). The form of an
-    /// ancestor is the one the view would show for it; its rows are those of the walk of the
-    /// contents in the document, with the conditions of the cells and of the rows.
+    /// The object the view shows for `obj` received: `obj`, unless a row of a content field shows
+    /// it in the form of one of its ancestors; then the nearest such ancestor, and the same rule
+    /// again from it (specification `form-view`). The form of an ancestor is the one the view
+    /// would show for it; its rows are those of the walk of the contents in the document, with
+    /// the conditions of the cells and of the rows.
     pub(super) fn shown_for(&self, store: &Store, obj: ObjectId) -> ObjectId {
         let mut shown = obj;
         while let Some(ancestor) = crate::tree::ancestors(store, shown)

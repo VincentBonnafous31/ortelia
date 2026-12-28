@@ -1,5 +1,5 @@
 //! The window of design: a second native window, drawn by `show_viewport_immediate` after the
-//! main window (`docs/essais/fenetres.md`). Its content is the application of design that the
+//! main window (`docs/historique.md`). Its content is the application of design that the
 //! presentation holds while the design mode is on, drawn by the same function as the main
 //! window, in its own scope (`scope`): its views and icons do not share their identifiers with
 //! those of the application. Its intents are wrapped in `Intent::Design` before being

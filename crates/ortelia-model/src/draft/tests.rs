@@ -1,6 +1,6 @@
-//! Tests of the drafts (specification `form-contents`, design D120 to D122): copy of a branch,
-//! operations, change of class, and graft by `Edit::apply_drafts` (design D275). On documents of the metamodel,
-//! built object by object.
+//! Tests of the drafts (specification `form-contents`): copy of a branch, operations, change of
+//! class, and graft by `Edit::apply_drafts`. On documents of the metamodel, built object by
+//! object.
 
 use super::*;
 use crate::document::{Change, Document, Target};
@@ -166,8 +166,8 @@ fn copy_keeps_targets_by_full_name() {
     );
 }
 
-/// A target kept by full name is lost when its package is renamed in the document: the draft
-/// must be given up (design D131). A change of another name does not lose it.
+/// A target kept by full name is lost when its package is renamed in the document: the draft must
+/// be given up. A change of another name does not lose it.
 #[test]
 fn target_lost_by_a_renamed_container() {
     let mut b = bornes();
@@ -564,7 +564,7 @@ fn draft_grafted_into_the_document() {
     );
 }
 
-// --- Objects grafted into a draft (design D368 and D371) ---
+// --- Objects grafted into a draft ---
 
 /// The copy of a condition of the document, grafted in a draft: values, content and targets are
 /// there, the objects stand for none of the document, and the original does not change.
@@ -640,7 +640,7 @@ fn blank_objects() {
     assert!(draft.is_blank(obj, by));
 }
 
-// --- References kept by Apply (design D275) ---
+// --- References kept by Apply ---
 
 /// A document of `links_model`: the types `T` (`DataType`) and `U` (`BaseType`), and the items
 /// `a` (type `T`, uses `T` and `U`) and `b` (type `T`, next `a`), `a` containing `c` (next `b`).
@@ -886,7 +886,7 @@ fn draft_of_another_model() {
     assert_eq!(l.children("types"), l.types);
 }
 
-// --- Objects added to a list (design D287 to D289) ---
+// --- Objects added to a list ---
 
 /// A draft begun empty holds no copy of the objects of the list; its objects go at the end of
 /// the list, whose objects keep their identity, with one change in the journal, and their

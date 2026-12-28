@@ -1,5 +1,5 @@
-//! The tables that have a row per object that a reference can designate (key `rowPer` of the widget
-//! `ContentTable`, specification `form-contents`, design D367 to D369).
+//! The tables that have a row per object that a reference can designate (key `rowPer` of the
+//! widget `ContentTable`, specification `form-contents`).
 //!
 //! A row whose object does not exist yet is a real object all the same, in a draft *prepared* as
 //! soon as the table is shown: the content copied, with a blank object per target without any. A

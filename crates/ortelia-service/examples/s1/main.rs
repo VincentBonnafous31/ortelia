@@ -12,8 +12,9 @@
 //! - `stats <file>`: prints the number of objects per class.
 //!
 //! Implementations: `floor` (serde's `IgnoredAny`, no construction), `v0` (`serde_json::Value`,
-//! the reference point), `store` (the store chosen by the S1 trial, `docs/essais/s1-stockage.md`). Modes: `stream` (read as it comes),
-//! `buffer` (file read whole first), `count` (stream, allocations counted).
+//! the reference point), `store` (the store chosen by the S1 trial, `docs/historique.md`).
+//! Modes: `stream` (read as it comes), `buffer` (file read whole first), `count` (stream,
+//! allocations counted).
 
 mod access;
 mod counting_alloc;

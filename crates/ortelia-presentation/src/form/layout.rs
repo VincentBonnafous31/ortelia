@@ -3,7 +3,7 @@
 //! and the forms of the objects contained.
 //!
 //! Every tab is placed, and only the current one is drawn: the others tell which problems mark
-//! their titles, and which one shows an object received (design D343).
+//! their titles, and which one shows an object received.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -40,8 +40,8 @@ pub struct FormTab {
     pub grid: FormGrid,
 }
 
-/// Names the tabs of a form, whose current one the view keeps (design D342). By names, not by
-/// identifiers: a model read again, in the preview of the design mode, gives other identifiers.
+/// Names the tabs of a form, whose current one the view keeps. By names, not by identifiers: a
+/// model read again, in the preview of the design mode, gives other identifiers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TabsKey {
     /// The references from the object shown to the one whose form has the tabs: a class that

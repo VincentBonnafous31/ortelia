@@ -206,13 +206,12 @@ impl Draft {
         draft
     }
 
-    /// `true` if a target that the draft still holds, and that designated an object of
-    /// `source` (the document it was copied from) when the draft was last checked or when it
-    /// was chosen, no longer fits an object there: a container of the target, or the target
-    /// itself, was renamed or deleted. Apply would leave the reference unresolved; the caller
-    /// gives the draft up (design D131). A name that the draft no longer holds (a target
-    /// replaced, a row removed) is not lost. Then remembers the names that designate an object
-    /// now.
+    /// `true` if a target that the draft still holds, and that designated an object of `source`
+    /// (the document it was copied from) when the draft was last checked or when it was chosen,
+    /// no longer fits an object there: a container of the target, or the target itself, was
+    /// renamed or deleted. Apply would leave the reference unresolved; the caller gives the draft
+    /// up. A name that the draft no longer holds (a target replaced, a row removed) is not lost.
+    /// Then remembers the names that designate an object now.
     pub fn lost_targets(&mut self, source: &Store) -> bool {
         let names = self.names(source);
         // A name held that no longer designates anything.
@@ -506,7 +505,7 @@ impl Draft {
     }
 
     /// Replaces `obj`, of class A, by a new object of class B (`class`) at the same place, and
-    /// returns it (design D122):
+    /// returns it:
     /// 1. the new object gets the default values of B, then the value of each attribute of
     ///    `obj` of the same name and the same type;
     /// 2. for each reference of the same name and the same kind, a containment moves the

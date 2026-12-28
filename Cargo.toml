@@ -1,5 +1,5 @@
 # Virtual workspace: there is no [package] at the root, only member crates.
-# See docs/architecture-couches.md for the layers and `cargo xtask check-layers` for the check.
+# See docs/architecture.md for the layers and `cargo xtask check-layers` for the check.
 [workspace]
 members = ["crates/*", "xtask"]
 # In a virtual manifest Cargo does not infer the resolver from the edition: it must be written.
@@ -33,10 +33,10 @@ eframe = "0.37.0"
 egui = "0.37.0"
 egui_extras = { version = "0.37.0", default-features = false }
 egui_kittest = "0.37.0"
-# Containers of the window (splits; tabs and drag and drop later). Without `serde`: the layout
+# Containers of the window (splits, tabs, drag and drop). Without `serde`: the layout
 # is saved by the presentation, never as egui_tiles trees.
 egui_tiles = { version = "0.18.0", default-features = false }
-# The file chooser dialog of the system (trial `docs/essais/boite-fichier.md`): its default
+# The file chooser dialog of the system (see `docs/developpement.md`): its default
 # features, the XDG desktop portal and Wayland on Linux, need no system package to build.
 rfd = "0.18.0"
 # Waits for the future of an rfd dialog, on a thread of its own.

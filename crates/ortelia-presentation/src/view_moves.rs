@@ -1,7 +1,7 @@
 //! Where a content of the window goes when it is dropped, in design mode (specification
-//! `layout-editor`, design D410 to D415). The interface says what is held and what the pointer
-//! is over; the answer is the area to tint and the intent of the drop. The gesture itself, a
-//! transaction on the configuration edited, is in `layout_editor`.
+//! `layout-editor`). The interface says what is held and what the pointer is over; the answer is
+//! the area to tint and the intent of the drop. The gesture itself, a transaction on the
+//! configuration edited, is in `layout_editor`.
 
 use ortelia_config::Direction;
 

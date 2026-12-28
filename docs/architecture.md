@@ -1,0 +1,406 @@
+# Architecture d'Ortelia
+
+Ce document décrit l'architecture actuelle : les couches, ce que chacune fait, et les raisons des choix qui structurent le code. Il est rangé par thème et ne raconte pas l'histoire du projet ([`historique.md`](historique.md)). Le comportement attendu, exigence par exigence, est dans [`openspec/specs/`](../openspec/specs/) ; le détail des décisions, avec les solutions écartées, dans le `design.md` des changements archivés (`openspec/changes/archive/`).
+
+Sommaire :
+
+1. [Couches](#1-couches)
+2. [Le modèle](#2-le-modèle)
+3. [Les données](#3-les-données)
+4. [Conditions, validation et contraintes](#4-conditions-validation-et-contraintes)
+5. [Sources et fichiers](#5-sources-et-fichiers)
+6. [La configuration](#6-la-configuration)
+7. [La présentation](#7-la-présentation)
+8. [Les formulaires](#8-les-formulaires)
+9. [Les boîtes qui aident à remplir un champ](#9-les-boîtes-qui-aident-à-remplir-un-champ)
+10. [Le mode design](#10-le-mode-design)
+11. [L'interface](#11-linterface)
+12. [Limites connues](#12-limites-connues)
+
+---
+
+## 1. Couches
+
+```
+5  ortelia                exécutable : ligne de commande, journal, langues du système
+4  ortelia-ui-egui        dessin : montre les view-models, traduit clics et touches en intentions
+3  ortelia-presentation   ce qu'il faut montrer : tables, arbres, formulaires, menus, sélection,
+                          textes, état de session, mode design
+2  ortelia-service        ouverture d'une application, sources, lecture et écriture des fichiers, images
+1  ortelia-config         format de app.json et sa vérification
+   ortelia-expr           langage d'expressions (réservé, vide)
+0  ortelia-model          métamodèle, stockage, document, conditions, validation
+```
+
+**Règle : une crate ne dépend que des couches situées en dessous d'elle**, et aucune crate des couches 0 à 3 n'atteint une bibliothèque d'interface, même indirectement. `cargo xtask check-layers` le vérifie, en local et dans la CI. La table des couches est dans `xtask/src/layers.rs` : une nouvelle crate s'y ajoute en même temps qu'au workspace.
+
+### Le contrat entre la présentation et l'interface
+
+C'est un modèle MVVM strict. La présentation calcule *quoi* montrer, l'interface décide *comment* le dessiner.
+
+- **Lire.** L'interface lit les view-models (`TableRef`, `TreeRef`, `FormRef`…), qui sont des vues empruntées sur `AppState`. Elle ne demande que ce qui est visible : une table de 100 000 lignes n'est jamais recopiée.
+- **Écrire.** Tout geste devient une intention (`Intent`), que l'interface émet et que `AppState` applique avant l'image suivante. L'interface ne calcule pas la valeur suivante d'une case ni la cible d'une action : elle demande l'intention au view-model (`FormRef::type_intent`, `ContentTree::drop_place`…).
+- **État.** L'état durable (tri, largeurs, onglet courant, nœuds dépliés, saisie en cours) est dans la présentation. L'état éphémère (défilement, survol, focus) reste dans egui.
+- **Demander au système.** Quand il faut une boîte de fichier ou un autre programme, la présentation donne une demande numérotée (`FileRequest`, `OpenRequest`) ; l'interface l'exécute une fois et répond par une intention. Les tests répondent sans rien ouvrir.
+
+Conséquence recherchée : toute la logique d'affichage se teste sans fenêtre. Seconde conséquence : une autre interface (GPUI) reste possible, mais elle n'est pas prévue.
+
+Les mesures de texte sont la seule information qui remonte autrement : seule l'interface connaît les polices. Elle mesure la largeur minimale de chaque cellule d'un formulaire et la donne à la grille (module `grid` de la présentation), qui rend les positions.
+
+---
+
+## 2. Le modèle
+
+Crate `ortelia-model`, module `metamodel`.
+
+### Ce qu'un modèle décrit
+
+Le métamodèle est proche d'Ecore : packages, classes (abstraites ou non, héritage simple), attributs, références contenantes ou non, énumérés, types de donnée, contraintes. Il n'est connu qu'à l'exécution : un `Model` est compilé à l'ouverture depuis des fichiers `*.model.json`, et le code désigne ensuite ses éléments par des identifiants (`ClassId`, `AttrId`, `RefId`), non par des noms.
+
+- **Types de base** : `String`, `Int`, `Float`, `Boolean`, `Date`, `DateTime`. Un type de donnée en enveloppe un et lui ajoute des facettes (motif, longueurs, bornes), gardées par attribut à la compilation.
+- **Valeurs par défaut** : ce sont des valeurs *initiales*, posées à la création d'un objet par une action (`Edit::set_defaults`), puis enregistrées comme toute valeur. Elles ne valent pas pour un attribut absent d'un fichier, au contraire d'EMF. La compilation vérifie qu'elles se lisent et respectent les facettes.
+- **`ordered`** d'une référence : faux si l'ordre de la liste ne compte pas. Seule la présentation le lit (boutons Monter et Descendre, tri par les en-têtes).
+- **`qualified`** d'une classe : le nom écrit de ses objets garde celui de leur contenant (`Personne.nom`, et non `nom`).
+
+### Un métamodèle décrit avec lui-même
+
+Un fichier de modèle est une donnée comme une autre, et l'éditeur de modèles n'a pas d'écran propre. Trois modèles sont inclus dans l'exécutable (`crates/ortelia-model/builtin/`, module `metamodel::builtin`) :
+
+| Nom réservé | Décrit |
+|---|---|
+| `ortelia:metamodel` | les fichiers de modèle |
+| `ortelia:app` | `app.json` |
+| `ortelia:problems` | le document des problèmes de validation |
+
+Conséquence sur les formats : un fichier de configuration n'utilise que ce que le métamodèle sait décrire. Contenances, références par nom, polymorphisme par `_type_`, pas de dictionnaire, pas de liste de valeurs simples (les littéraux d'un énuméré, les langues ou les valeurs d'un `In` sont donc des objets). Le nom d'un `_type_` est unique dans tout `app.json`, puisqu'il est celui d'une classe.
+
+Deux tests gardent ces descriptions exactes : ils comparent `metamodel.model.json` et `app.model.json` aux JSON Schema générés depuis les types serde.
+
+### Compilation
+
+`Model::load_from` part du fichier racine et suit les imports en profondeur, chaque fichier étant lu une fois ; la lecture elle-même est faite par le service, à travers une fonction qu'il passe. La compilation (module `metamodel::compile`) procède par passes : index des noms, héritage, attributs et références, valeurs par défaut, contraintes.
+
+Elle est **tolérante** : elle rend un modèle partiel et *toutes* les erreurs, chacune située par sa position dans les fichiers. L'ouverture d'une application refuse un modèle en erreur, mais l'éditeur, lui, continue de travailler avec ce qui se comprend.
+
+### Noms qualifiés
+
+Une seule règle, dans le module `naming`, vaut pour les modèles, les données et la configuration :
+
+- le nom complet d'un objet est fait des identifiants de ses contenants, joints par `.` (`rh.Personne`) ;
+- un nom se résout par le nom complet exact, sinon par un suffixe s'il est unique ;
+- un nom ambigu n'est jamais résolu au hasard : il est signalé avec ses candidats ;
+- la forme écrite est le plus court suffixe qui désigne l'objet.
+
+Un identifiant qu'une référence peut désigner ne contient donc pas de point.
+
+### Imports
+
+Un fichier de modèle voit ses déclarations et celles de ses imports *directs* ; désigner autre chose est l'erreur « non importé ». `app.json` et les données voient tous les modèles chargés.
+
+---
+
+## 3. Les données
+
+### Store, Document, fragment
+
+- **`Store`** : les objets d'une application. Chaque objet est un bloc de valeurs typées, dans l'ordre des propriétés de sa classe (comme un `DynamicEObjectImpl`). Les chaînes sont rangées dans une arène commune. Un `ObjectId` n'est jamais réutilisé. Cette disposition a été préférée, mesures à l'appui, à un tas d'objets plus compact : l'accès et la navigation passent avant la mémoire (environ 1,5 fois la taille du fichier).
+- **`Document`** : il possède le Store et est seul à le modifier. Chaque modification est une transaction (`Document::edit`) qui fait avancer la révision et écrit un journal (`Change`) avec les anciennes valeurs. Personne ne s'abonne au document : les vues comparent la révision et lisent le journal.
+- **`Fragment`** : des objets lus à part, sans document. Un lecteur remplit toujours un fragment par le `Builder`, seule voie de création, qui contrôle les types et rassemble les erreurs ; le document le greffe ensuite sur une branche en une transaction, sans copie. Une lecture qui échoue ne change donc rien.
+
+Il n'y a pas de table par classe : les données sont un arbre d'objets que l'on parcourt.
+
+### Références non contenantes
+
+Le Store garde un lien vers l'objet désigné, ou une référence *non résolue* qui conserve le nom lu.
+
+- Les références sont résolues une fois toutes les sources lues, puis de nouveau à la fin de chaque transaction s'il en reste. Cette résolution n'entre pas dans le journal : elle ne modifie pas les données.
+- L'écriture donne le nom *actuel* de la cible. Renommer un objet rend donc modifiées les sources qui le désignent.
+- Supprimer un objet désigné laisse des références non résolues avec son identifiant, ou les vide : l'utilisateur choisit dans la boîte de confirmation (`Store::referrers`, `Change::Unlinked`).
+- Les noms qui désignent chaque objet (`Designations`) sont gardés par le Store jusqu'à l'écriture suivante qui peut en changer un.
+
+### Brouillons
+
+Un `Draft` est la copie modifiable d'un contenu, avec son propre Store. Les formulaires s'en servent pour éditer des objets contenus sans toucher au document avant Appliquer (§ 8). Une référence d'un brouillon vers le document n'y est qu'un nom, relié à Appliquer. Un brouillon dont le contenu a changé ailleurs entre-temps est abandonné, et l'utilisateur prévenu.
+
+### Conversion
+
+`convert` recrée un document dans un autre modèle, d'objet à objet, sans passer par du JSON. Le mode design s'en sert quand le modèle change (§ 10). Les éléments des deux modèles sont associés par l'objet de l'éditeur qui les déclare, puis par le nom (module `elements`) : un attribut renommé garde ses valeurs.
+
+---
+
+## 4. Conditions, validation et contraintes
+
+### Conditions
+
+Une condition est un objet structuré, et non un texte à analyser : elle se décrit dans le métamodèle, s'édite dans un formulaire, et se vérifie à l'ouverture. Module `condition` de `ortelia-model`, partagé par les contraintes d'un modèle, les icônes, la visibilité d'un champ et les enfants d'un arbre de choix.
+
+| Genre | Vrai quand |
+|---|---|
+| `Compare` | un attribut comparé à une valeur (`EQ`, `NE`, `LT`…, `CONTAINS`, `STARTS_WITH`) |
+| `CompareAttributes` | deux attributs comparés |
+| `In` | la valeur est parmi une liste |
+| `IsSet` | l'attribut a une valeur, ou la référence désigne quelque chose |
+| `InstanceOf` | l'objet désigné est d'une classe |
+| `Unique` | aucun voisin n'a la même valeur |
+| `Cycle` | une chaîne de références revient à l'objet |
+| `And`, `Or`, `Not` | combinaisons |
+
+- Un chemin est pointé et suit des références simples (`superClass.abstract`) ; un maillon vide ou non résolu rend un chemin sans valeur, jamais une erreur.
+- Les opérateurs permis pour chaque type sont une table de `ortelia-model`, que consultent la vérification et l'éditeur.
+- L'évaluation (`condition::Evaluator`) lit l'objet de départ à travers la copie de travail d'un formulaire, et tout autre objet dans le document. Elle compte les voisins d'un `Unique` une fois par conteneur.
+
+### Validation
+
+Module `validation`. Un seul parcours en profondeur donne les problèmes dans l'ordre du document : valeur obligatoire, borne inférieure, facettes, identifiant en double, référence non résolue ou ambiguë, contraintes. Un `Problem` porte son objet, ses propriétés, sa sévérité (`ERROR`, `WARNING`, `INFO`) et un message sans valeur de donnée.
+
+La lecture d'un fichier ne donne pas de diagnostic sur les valeurs manquantes : c'est l'affaire de la validation, qui dit la même chose à l'ouverture et pendant l'édition. Des données en erreur s'ouvrent et s'enregistrent.
+
+Les règles propres à un objet s'évaluent aussi sur la copie de travail d'un formulaire ; les règles globales (`Unique`, doublons) restent calculées sur le document.
+
+### Contraintes
+
+Une contrainte appartient à une classe du modèle : une condition, une sévérité et la clé d'un libellé de l'application pour son message. Elle est compilée avec le modèle et héritée. Ses propriétés fautives sont déduites des chemins de sa condition.
+
+---
+
+## 5. Sources et fichiers
+
+Crate `ortelia-service`.
+
+### Ouvrir une application
+
+`AppContext::open` lit `app.json`, le modèle et ses imports, vérifie la configuration contre le modèle, puis lit chaque source dans sa branche. Toutes les erreurs d'une étape sont rendues ensemble. L'arbre des données a une seule racine, dont la classe est nommée par `app.json` ; chaque source remplit une branche, et deux branches ne se recouvrent jamais.
+
+Tout fichier passe par le module `builtin`, qui rend un contenu inclus dans l'exécutable pour un nom `ortelia:…` et lit le disque sinon. Rien n'est jamais écrit sous un nom réservé.
+
+### Lire et écrire
+
+- **Lecture** (`json`) : en flux, sans arbre intermédiaire, sauf pour un objet dont `_type_` n'est pas en tête. L'architecture prévoit trois étages : lecteur de format, correspondance, constructeur. La correspondance est aujourd'hui l'identité (une clé est le nom d'une propriété).
+- **Écriture** (`json::write`) : symétrique, en flux, dans une forme stable : indentée, une clé par ligne, dans l'ordre du modèle, `_type_` en premier. Toute écriture passe par un fichier temporaire renommé (`fs::write_atomically`) ; la première écriture d'un fichier neuf n'en écrase jamais un autre (`fs::create_with`).
+
+### L'état d'une source
+
+Le service garde pour chaque source son emplacement courant, son fichier d'origine, si elle a pu être lue, et la révision de sa dernière lecture ou écriture. Une source est *modifiée* si le journal montre un changement dans sa branche depuis cette révision, ou si un lien de sa branche écrirait un autre nom. Enregistrer n'écrit que les sources modifiées, et jamais une source en échec.
+
+Genres de source :
+
+- **`File`** : un fichier JSON, éventuellement en lecture seule (`readOnly`) : ses objets se désignent, mais ne se modifient pas.
+- **`ModelImports`** : un objet `Model` par fichier atteint par les imports du modèle d'une autre source, de proche en proche. C'est le premier cas d'une source dont le nombre de fichiers vient des données. Elle est recalculée quand la signature des imports change, et toujours en lecture seule.
+
+### Images
+
+Les icônes sont des fichiers SVG, lus et vérifiés par `usvg`. Un SVG qui cite un autre fichier est refusé partout, car le suivre pourrait lire le disque ou le réseau. La bibliothèque incluse (`ortelia:icons`, module `library`) tient en un fichier : un tracé par pictogramme, dont on fait un SVG ordinaire dans la couleur choisie.
+
+---
+
+## 6. La configuration
+
+Crate `ortelia-config`. `app.json` est lu par serde (`AppFile`), puis vérifié contre le modèle (`AppFile::check`), ce qui donne une `CheckedApp` où tout nom est résolu. Le reste du code ne travaille que sur la forme vérifiée.
+
+- Une erreur empêche l'ouverture ; un avertissement s'affiche dans la barre d'état. Chacun porte sa position dans le fichier (`Location`), que le mode design suit jusqu'à l'objet et au champ fautifs.
+- Il n'y a pas de migration : une version de format inconnue est refusée.
+- `app.json` ne désigne pas son schéma (`$schema` est refusé) : la vérification se fait à l'ouverture, et un éditeur de texte associe les schémas par le nom des fichiers.
+
+### Ce que déclare `app.json`
+
+| Clé | Contenu |
+|---|---|
+| `model` | fichier racine du modèle, et classe racine |
+| `sources` | les fichiers de données et leur branche |
+| `labels` | les langues, et les textes de chacune |
+| `icons` | les icônes, par identifiant |
+| `channels` | les canaux de sélection |
+| `actions` | les actions citées par les menus |
+| `presentations`, `presentationSets` | comment chaque classe se montre |
+| `choosers`, `creators` | les boîtes citées par les champs |
+| `window` | titre, taille, menus et disposition des vues |
+
+Un objet déclaré est cité par son identifiant ; une même déclaration peut servir à plusieurs endroits. Rien d'essentiel n'est implicite : une action ou un bouton qui n'est pas déclaré n'existe pas. Seule exception, la barre de menus par défaut, quand `window.menu` est absent.
+
+### Libellés
+
+Deux genres : `ElementLabel` nomme un élément du modèle (classe, propriété, littéral), `TextLabel` une clé libre que citent les titres, menus et actions. L'élément est résolu une fois, à la vérification. Un libellé manquant s'affiche `#clé#`, avec un avertissement.
+
+### Présentation d'une classe
+
+Une présentation a cinq sections : libellé, icône, enfants d'arbre, table, formulaire, plus les descripteurs de ses propriétés (`features` : modifiable ou non, valeurs montrées par un texte, boîte de choix, créateur).
+
+- Chaque section est prise à la classe la plus proche qui la déclare, la classe elle-même d'abord. Une section vide est une déclaration, qui arrête la recherche. Les descripteurs sont hérités attribut par attribut.
+- Un jeu nommé (`presentationSets`) remplace le jeu par défaut pour une vue ou une boîte ; une section se cherche dans le jeu, puis dans ses parents.
+- Sans section, la présentation déduit la table et le formulaire du modèle.
+
+### Fenêtre
+
+`window.content` est un arbre de `Split`, de `TabStack` et de `View`. Une vue n'est que le conteneur de son widget (`Table`, `Tree`, `Form`, `Empty`) : c'est le widget qui porte ses données, ses canaux et ses menus. Le poids et le titre appartiennent à l'enfant, non à son conteneur : déplacer une vue ne demande ni objet intermédiaire, ni liste parallèle.
+
+### Une application incomplète
+
+`model`, sa racine et le contenu de la fenêtre sont facultatifs. Sans eux, le modèle est vide, le document n'a pas d'objet, et la fenêtre n'a que sa barre de menus : c'est l'état de départ d'une application nouvelle. Une déclaration qui demande un modèle ou une racine donne alors une erreur qui la nomme.
+
+---
+
+## 7. La présentation
+
+Crate `ortelia-presentation`. `AppState` tient l'application ouverte, ses vues et ses boîtes ; il applique les intentions une par une.
+
+### Sélection et canaux
+
+Les widgets ne se connaissent pas. Un widget envoie sa sélection sur les canaux de `send` et reçoit ceux de `receive` ; le broker (module `broker`) livre l'événement tout de suite à chaque receveur, sauf à l'émetteur. Il n'a pas d'état, et un widget qui reçoit ne renvoie jamais : il n'y a donc pas de boucle. L'événement porte toute la sélection.
+
+### Table et arbre
+
+Les deux partagent la sélection (`selection` : clic, Ctrl, Maj, flèches), et l'arbre se dessine comme une table d'une colonne.
+
+- **Table** : une ligne par objet d'une liste, avec tri, filtre, largeurs et ordre des colonnes. Tri et filtre comparent des textes repliés, sans casse ni accents (`fold`). Une cellule (`CellView`) a une valeur, une icône, ou une icône seule qui remplace la valeur. Les conditions d'une icône s'évaluent pour les seules lignes visibles, sauf `Unique`, compté une fois par révision.
+- **Arbre** : il garde les nœuds dépliés et la liste de ses lignes visibles, recalculée quand la révision ou un pliage change. Avec `followSelection`, il déplie et montre ce qu'il reçoit, ou son plus proche ancêtre montré.
+- **Libellé et icône d'un objet** (`object_label`, `object_icon`) : préparés en une règle par classe, à l'ouverture et au changement de langue, et utilisés partout : arbre, listes, bandeaux, boîtes.
+
+### Actions et menus
+
+Une action est déclarée une fois et citée par les menus. Son applicabilité et sa cible sont déduites de sa définition et de la sélection, par une seule fonction qui sert à dessiner l'entrée et à l'exécuter : ce qui est proposé est ce qui sera fait.
+
+Un seul modèle de menu (`MenuNode`) sert la barre, le bandeau et les menus contextuels. Une entrée inapplicable est grisée dans les deux premiers, retirée du troisième. Les raccourcis des actions de la fenêtre (enregistrer, quitter…) sont lus d'abord et partout ; ceux d'une vue, seulement quand elle a le focus.
+
+### Validation
+
+`ValidationState` valide le document quand sa révision a changé, et garde les problèmes avec leur sévérité par branche. L'arbre, le bandeau et les champs les montrent ; la barre d'état les compte.
+
+Les problèmes sont aussi rangés dans un document à part, du modèle `ortelia:problems`, qu'une table ordinaire montre (`"document": "ortelia:problems"`). Le lien vers l'objet fautif est gardé hors de ce document ; sélectionner un problème envoie ses objets fautifs. Il n'est construit que si une vue le demande.
+
+### Langue et textes
+
+- Une seule langue courante, pour les libellés, les textes d'Ortelia et les formats : choix enregistré de l'utilisateur, sinon langue du système, sinon première langue de `app.json`. Seul l'exécutable lit les langues du système, pour que les tests n'en dépendent pas.
+- Les textes d'Ortelia sont des messages Fluent (`locales/`), en français et en anglais.
+- Les couches basses ne connaissent pas la langue : leurs erreurs donnent un identifiant et des paramètres (`ToUserMessage`), que la présentation rend. Leur `Display` anglais va au journal et ne cite jamais une valeur des données.
+
+### État de session
+
+Les réglages de l'utilisateur (taille de la fenêtre, colonnes, tri, parts des splits, onglets, langue, emplacements des sources) sont dans `app.session.json`, à côté de `app.json`, qui n'est jamais écrit en utilisation normale. Une vue y est retrouvée par son identifiant, et un réglage qui ne correspond plus à rien est ignoré.
+
+### Quitter, ouvrir, perdre des modifications
+
+Trois niveaux de modifications en attente ont chacun leur boîte : la saisie d'un formulaire non appliquée, une source que l'on va remplacer, les données non enregistrées à la fermeture. Une boîte ouverte suspend les actions et les raccourcis.
+
+---
+
+## 8. Les formulaires
+
+Module `form` de la présentation et ses sous-modules.
+
+### Copie de travail
+
+Un formulaire montre un objet et édite une copie de travail : les valeurs changées, la saisie en cours gardée en texte, et un brouillon par contenu modifié. **Appliquer** écrit tout en une transaction ; **Annuler** l'abandonne. Si la sélection change avec une copie modifiée, le formulaire garde son objet et demande quoi faire.
+
+Le texte tapé n'est lu qu'au départ du champ : une saisie incomplète n'est jamais une erreur pendant la frappe.
+
+### Disposition
+
+Le formulaire vient de la présentation de la classe de l'objet, ou se déduit du modèle. Ses éléments (`Field`, `Group`, `Tabs`, `Separator`, `Text`) se placent dans une grille en flux.
+
+La grille garde toutes ses cellules ; `FormLayout` place celles qui sont montrées, d'après leur condition `visible`, évaluée sur la copie de travail. Un champ masqué garde sa valeur, l'écrit et reste validé. Tous les onglets sont placés, pour savoir quel titre marquer d'une erreur, mais seul l'onglet courant est dessiné.
+
+### Contenus
+
+Un champ peut désigner une référence de contenance. Le contenu se montre de quatre façons, sur le même brouillon et les mêmes intentions :
+
+| Widget | Montre |
+|---|---|
+| aucun | des lignes compactes, en retrait de leur profondeur, avec la classe et les champs de chaque objet |
+| `ContentTable` | une table : une colonne par champ, tri, filtre, et le détail de la ligne sélectionnée dessous |
+| `ContentTree` | un arbre à réordonner, et le formulaire du nœud sélectionné dessous |
+| `ContentForm` | le formulaire complet d'un objet unique, sous une case qui le crée ou le retire |
+
+- Le contenu est copié dans un brouillon au premier changement. Un champ a un propriétaire (`Owner`), l'objet montré ou une ligne : les widgets, les listes et la validation sont les mêmes partout.
+- Changer la classe d'un objet garde les valeurs et les enfants compatibles, ou l'enveloppe (une condition devient l'opérande d'un `Not`).
+- `Edit::apply_drafts` applique ensemble les brouillons d'un formulaire et refait les liens vers la copie de chaque objet : renommer une langue garde les textes qui la citent.
+- Un contenu est désigné par son chemin depuis l'objet montré (`ContentPath`), qui ne change ni à la copie, ni à Appliquer. L'interface nomme ses widgets par l'objet, non par la place : un tri ne mêle pas les saisies.
+- `ContentTable` a des options qui font les écrans du mode design : `columns` (colonnes choisies, le reste dans un formulaire sous la table), `rowPer` (une ligne par objet qu'une référence peut désigner, qu'il existe déjà ou non), `ContentColumns` (une colonne par objet désigné, comme une par langue).
+
+### Champs d'une condition
+
+Dans le métamodèle, la valeur d'une comparaison est un texte. Le module `form::typing` retrouve l'attribut que désigne le chemin et donne au champ le widget de son type : nombre, date, liste des littéraux. Changer de chemin remet à zéro un opérateur ou une valeur qui ne conviennent plus.
+
+### Objet reçu
+
+Quand un formulaire reçoit un objet qu'il ne montre pas lui-même mais que l'un de ses ancêtres montre en ligne, il montre cet ancêtre, l'onglet et la ligne. C'est ce qui permet de cliquer sur un problème et d'arriver au champ.
+
+---
+
+## 9. Les boîtes qui aident à remplir un champ
+
+Trois boîtes sont déclarées dans `app.json` et citées par les descripteurs de propriété. Toutes répondent par les intentions du champ qui les a ouvertes : elles n'ont pas de voie d'écriture à elles, et la saisie en cours du formulaire est gardée.
+
+- **Choix dans un arbre** (`TreeChooser`, module `chooser`) : un arbre depuis une origine relative à l'objet du champ. La réponse est un chemin pointé, un chemin de données ou un objet. Ses lignes sont identifiées par le chemin parcouru, car un même objet peut y paraître deux fois. Il ne propose que des cibles visibles par les imports du modèle.
+- **Choix d'une image** (`ImageChooser`, module `image_chooser`) : les images d'un dossier, et la bibliothèque d'icônes. Choisir un fichier que rien ne désigne déclare l'icône. Importer copie tout de suite un fichier dans le dossier : c'est une exception voulue à « rien n'est écrit avant Enregistrer », car la boîte montre un dossier.
+- **Création** (`creators`, module `creator`) : le formulaire d'un objet neuf, ajouté à une liste dans sa propre transaction puis choisi dans le champ. Annuler ensuite le formulaire laisse l'objet créé.
+
+---
+
+## 10. Le mode design
+
+### Une application Ortelia de plus
+
+La fenêtre de design est elle-même une application Ortelia, écrite sans code : `crates/ortelia-service/builtin/design/`. Son document tient le modèle édité, `app.json` lu comme données du modèle `ortelia:app`, et les modèles importés en lecture seule. Elle est tenue par `AppState` (`DesignSession`, module `design`), dessinée dans une seconde fenêtre par le même code que la première, et reçoit ses intentions enveloppées dans `Intent::Design`.
+
+Ajouter une possibilité au mode design, c'est donc d'abord l'ajouter à Ortelia (un widget, une option déclarée), puis l'utiliser dans la configuration de l'application de design. Le code propre au mode design se limite à ce qui suit.
+
+### Comprendre le modèle édité
+
+Le module `analysis` de `ortelia-model` reconnaît les objets `Model` du document, les convertit en fichiers de modèle et les compile à chaque révision. Il donne les erreurs de compilation, posées sur l'objet fautif comme des problèmes de validation, et le modèle partiel, dont se servent les champs typés et les boîtes de choix.
+
+De même, le module `configuration` écrit la configuration éditée, la relit et la vérifie par le code de l'ouverture. Ce que dit la fenêtre de design ne peut donc pas différer de ce que ferait l'ouverture.
+
+### Aperçu
+
+L'application suit le modèle et la configuration de la fenêtre de design, ensemble, à chaque modification appliquée (module `preview`).
+
+- Si seule la disposition change, le document est gardé (`AppContext::reconfigure`). Sinon l'application est reconstruite : données converties, sources changées relues (`AppContext::rebuild`).
+- Chaque conversion part d'un état de référence, jamais d'un document déjà converti : un type changé puis remis rend ses valeurs.
+- Les vues reprennent leur état. Une valeur dont la *déclaration* change prend la nouvelle ; tout autre réglage de l'utilisateur est gardé (`session::merge`).
+- En erreur, l'application garde son dernier état, et la barre d'état dit pourquoi.
+- Le modèle est toujours écrit avant les données qui le suivent.
+
+### Agir sur la fenêtre de l'application
+
+En mode design, la fenêtre principale se modifie là où on la voit. Chaque geste est une intention, exécutée comme une transaction sur le document de configuration ; la fenêtre suit par l'aperçu, comme pour toute autre modification.
+
+- **Clic droit** (`layout_editor`) : ajouter, supprimer, mettre en onglets, échanger.
+- **Glisser** (`view_moves`) : la présentation donne l'aire à teinter et l'intention d'après la place du pointeur.
+- **Retourner une vue** (`view_config`) : son bandeau montre à sa place ses réglages essentiels, appliqués ensemble : genre, données, fichier, sélection partagée, actions.
+
+### Suivre un renommage
+
+- Les noms cités sont des références : ils suivent d'eux-mêmes.
+- Les chemins sont des textes. À Appliquer, un renommage est écrit dans les chemins qui passaient par l'objet, dans la même transaction (`renames`).
+- Les libellés naissent avec le premier nom d'un élément, suivent ses renommages tant qu'ils sont encore ce nom, et disparaissent avec lui (`label_sync`). Le nom cité dans un gabarit suit aussi.
+- Une action supprimée emporte ses entrées de menu (`menu_entries`).
+
+### Application nouvelle ou en panne
+
+Un dossier sans `app.json` et une application dont la configuration est en erreur se traitent de la même façon : la fenêtre principale tient une application vide, la fenêtre de design les fichiers à créer ou à corriger, et l'aperçu fait apparaître l'application dès qu'elle est valide. Rien n'est écrit avant Enregistrer.
+
+---
+
+## 11. L'interface
+
+Crate `ortelia-ui-egui`. Elle dessine les view-models et ne décide de rien. Les conventions d'egui 0.37 et les pièges rencontrés sont dans [`conventions-egui.md`](conventions-egui.md).
+
+- **Disposition** : `egui_tiles` ne sert qu'à placer les tuiles et à déplacer les séparations. Son glisser-déposer et ses simplifications sont désactivés, car l'arbre de référence est celui de la configuration. Il est reconstruit quand `AppState::generation` change.
+- **Fenêtre de design** : une seconde fenêtre native, par `show_viewport_immediate`, dont le dessin emprunte l'état de l'application sans verrou. Les deux applications partagent la mémoire d'egui : les identifiants globaux et les adresses des images sont distingués par application (module `scope`).
+- **Système** : la boîte de fichier (`rfd`) et l'ouverture d'un autre programme sont derrière des traits (`FileChooser`, `FileOpener`), sur un fil à part. Dans les tests, des versions scriptées répondent.
+- **Accessibilité** : chaque widget a un nœud nommé (AccessKit). C'est ce qui rend l'interface testable dans le processus de test, sans écran.
+
+---
+
+## 12. Limites connues
+
+- La correspondance entre la forme d'un fichier et celle du modèle est l'identité. Seul le JSON est lu.
+- Les attributs multivalués et l'héritage multiple n'existent pas dans le métamodèle.
+- L'annulation (Ctrl+Z) n'existe que dans un champ de texte. Le journal garde les anciennes valeurs, mais non le contenu d'un objet supprimé.
+- Le Store résout un nom dans tout le document, quand la compilation ne voit que les imports directs : un nom valable dans un modèle peut être signalé ambigu dans la fenêtre de design.
+- Une condition qui traverse une référence n'a pas de valeur sur une ligne modifiée d'un contenu avant Appliquer.
+- Un brouillon compte comme une modification même si l'on défait à la main ce que l'on a changé.
+- Les plugins et le langage d'expressions sont prévus, non réalisés.
+- Les fichiers se lisent et s'écrivent sur le fil de l'interface : l'ouverture d'un gros fichier fige la fenêtre.
+
+Les évolutions prévues sont dans [`feuille-de-route.md`](feuille-de-route.md).

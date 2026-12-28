@@ -1,5 +1,5 @@
 //! The application rebuilt with another model or another configuration, while the design mode
-//! edits them (design D211 of the preview, D248 and D249 of the preview of the configuration).
+//! edits them.
 //!
 //! A configuration that changes neither the class of the root nor the sources is put in place
 //! ([`AppContext::reconfigure`]): the document stays. Otherwise the data are converted in memory

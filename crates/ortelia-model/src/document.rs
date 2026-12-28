@@ -794,7 +794,7 @@ impl Edit<'_> {
     }
 
     /// Grafts the drafts of several contents of `parent`, each in place of the branch it copied,
-    /// and records a [`Change::Replaced`] per draft (design D275).
+    /// and records a [`Change::Replaced`] per draft.
     ///
     /// The references keep their targets, even renamed in a draft: a reference of the document
     /// or of a draft that designated an object copied designates the object that takes its
@@ -906,8 +906,8 @@ impl Edit<'_> {
     }
 
     /// Puts the objects of a draft begun empty ([`Draft::empty`]) at the end of the containment
-    /// list of `parent` that it is for, and records a single [`Change::Appended`] (design D288).
-    /// Returns the objects put.
+    /// list of `parent` that it is for, and records a single [`Change::Appended`]. Returns the
+    /// objects put.
     ///
     /// The objects already there keep their identity, unlike [`Edit::apply_drafts`], which
     /// replaces the whole branch: a target chosen in a form stays the same object. The targets of

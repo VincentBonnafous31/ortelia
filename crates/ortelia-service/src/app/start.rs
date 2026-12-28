@@ -1,6 +1,5 @@
 //! Applications without a file, or whose files have errors: the application of a folder without
-//! `app.json`, and the files given to the application of design to begin or to repair one
-//! (design D264, D265 and D268 of the new application).
+//! `app.json`, and the files given to the application of design to begin or to repair one.
 
 use std::fs;
 use std::io::BufReader;

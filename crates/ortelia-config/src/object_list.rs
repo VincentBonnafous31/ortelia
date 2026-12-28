@@ -1,6 +1,6 @@
 //! The list of the document that receives the objects a dialog creates, and their class: shared
-//! by the creators (design D285) and the image choosers (design D302), which both add an object
-//! at the end of a containment list for the field that opened them.
+//! by the creators and the image choosers, which both add an object at the end of a containment
+//! list for the field that opened them.
 
 use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
 use ortelia_model::validation::Feature;

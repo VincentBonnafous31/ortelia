@@ -1,6 +1,6 @@
-//! The paths that follow a renaming (design D262): when the identifier of an object changes, the
-//! paths of the document that go through it, chosen by a chooser of answer `Path` or `DataPath`,
-//! get its new identifier, in the same transaction.
+//! The paths that follow a renaming: when the identifier of an object changes, the paths of the
+//! document that go through it, chosen by a chooser of answer `Path` or `DataPath`, get its new
+//! identifier, in the same transaction.
 //!
 //! A path is followed when the choice dialog would show it: its objects are found by the same
 //! walk. Only a chooser whose source is found from the object of the field counts (`origins`,

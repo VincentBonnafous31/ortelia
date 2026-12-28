@@ -1,6 +1,6 @@
-//! The form of the creation dialog (design D287): the working copy of one new object, in a draft
-//! begun empty for the list that will receive it. Its fields are the cells of its row in a table
-//! of this list, shown one under another by the dialog.
+//! The form of the creation dialog: the working copy of one new object, in a draft begun empty
+//! for the list that will receive it. Its fields are the cells of its row in a table of this
+//! list, shown one under another by the dialog.
 
 use ortelia_config::{CheckedApp, CheckedCreator, CreatorId};
 use ortelia_model::draft::Draft;

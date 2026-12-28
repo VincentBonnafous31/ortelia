@@ -1,6 +1,6 @@
 //! The library of icons built into Ortelia, of reserved name `ortelia:icons` (specification
-//! `icon-library`, design D315 to D318, D323): pictograms by themes, each a single path without
-//! colour, and the SVG that one gives in a colour, on a background.
+//! `icon-library`): pictograms by themes, each a single path without colour, and the SVG that one
+//! gives in a colour, on a background.
 //!
 //! The pictograms are in `builtin/icons/library.json`, included in the executable and parsed the
 //! first time they are asked for: the run mode never needs them. An icon is named by its

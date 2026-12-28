@@ -1,6 +1,6 @@
-//! The creators of `app.json` (design D285): a dialog, cited by the descriptions of properties
-//! (`creator` of a `features` entry), that creates an object of a class at the end of a list of
-//! the document, which the field that opened it then designates.
+//! The creators of `app.json`: a dialog, cited by the descriptions of properties (`creator` of a
+//! `features` entry), that creates an object of a class at the end of a list of the document,
+//! which the field that opened it then designates.
 
 use ortelia_model::metamodel::{ClassId, Model, RefId};
 use ortelia_model::validation::Feature;

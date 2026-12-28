@@ -1,5 +1,5 @@
-//! Tests of the editor of the actions (specification `action-editor`) and of the menu entries that
-//! go away with their action (design D422), in the window of design of a copy of the directory.
+//! Tests of the editor of the actions (specification `action-editor`) and of the menu entries
+//! that go away with their action, in the window of design of a copy of the directory.
 
 use std::collections::HashSet;
 

@@ -2,21 +2,37 @@
 
 Ortelia is a lightweight, fast desktop tool (Windows, Linux) for building data applications **without code**.
 A domain engineer describes a data model (inspired by Ecore), the data sources, the window layout and the views
-(table, form, tree, chart, 2D/3D map, Gantt); Ortelia runs the result. Specific features, such as custom file
-importers or computation algorithms, are added as plugins.
+(table, tree, form); Ortelia runs the result. Specific features, such as custom file importers or computation
+algorithms, will be added as plugins.
 
 Ortelia is written in Rust.
 
-> **Status:** early development (increment 0). The layered Cargo workspace is in place and opens an empty
-> main window; no functional feature yet.
+> **Status:** early development. The design mode builds a complete application from an empty folder: data model,
+> labels in several languages, icons, tables, trees, forms, actions and menus. Charts, maps, plugins and sources other
+> than JSON files are still to come.
 
-The design documents are written in French and live in [`docs/`](docs/):
+## Try it
 
-- [`docs/feuille-de-route.md`](docs/feuille-de-route.md): roadmap overview, then one roadmap per milestone application
-  ([people directory](docs/feuille-de-route-annuaire.md), [model editor](docs/feuille-de-route-editeur-modeles.md));
-- [`docs/architecture-couches.md`](docs/architecture-couches.md): layered architecture with an interchangeable UI.
+Rust is needed; its version is set by [`rust-toolchain.toml`](rust-toolchain.toml).
 
-Example applications and data are in [`examples/`](examples/).
+```bash
+cargo run --release -p ortelia -- examples/annuaire            # an example application: a directory of people
+cargo run --release -p ortelia -- --design my-application      # a new application, in an existing empty folder
+```
+
+Every run of the CI on `main` also gives the executables for Windows and Linux, as artifacts.
+
+## Documentation
+
+The documentation is written in French:
+
+- [building an application](docs/guide-utilisation.md), with a complete walkthrough;
+- [architecture](docs/architecture.md);
+- [development](docs/developpement.md): build, test, measure;
+- [roadmap](docs/feuille-de-route.md) and [history](docs/historique.md).
+
+The expected behaviour is specified in [`openspec/specs/`](openspec/specs/). The rules for contributors and coding agents
+are in [`AGENTS.md`](AGENTS.md).
 
 The name pays tribute to Abraham Ortelius, who published the first modern atlas in 1570: many maps brought
 together into one coherent work, as Ortelia brings many views together around one model.

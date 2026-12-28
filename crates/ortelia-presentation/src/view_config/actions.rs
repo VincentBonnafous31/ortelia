@@ -1,6 +1,6 @@
-//! The actions of a view in its configuration (specification `view-configuration`, design D424 to
-//! D430): a line for each action that its data propose, then for each other one that it cites,
-//! with a box for its toolbar and one for its menu.
+//! The actions of a view in its configuration (specification `view-configuration`): a line for
+//! each action that its data propose, then for each other one that it cites, with a box for its
+//! toolbar and one for its menu.
 //!
 //! A box checked cites an action of the application that does what the line says, else Apply
 //! creates it, with its text in each language and a shortcut still free.

@@ -1,4 +1,4 @@
-//! The layer rule of the workspace (see docs/architecture-couches.md) and its check.
+//! The layer rule of the workspace (see docs/architecture.md) and its check.
 //!
 //! This module knows nothing about `cargo metadata`: it works on a small dependency graph of
 //! its own (`Graph`), which `main.rs` builds from the metadata and which tests build by hand.

@@ -1,6 +1,6 @@
 //! The menu entries of the configuration edited, an application of the model `ortelia:app`, whose
-//! action goes away (specifications `action-editor` and `view-configuration`, designs D397 and
-//! D422): the entry goes away with it, then the menus left empty and the separators left alone.
+//! action goes away (specifications `action-editor` and `view-configuration`): the entry goes
+//! away with it, then the menus left empty and the separators left alone.
 //!
 //! In another application, even one that has a class `Item` of its own, nothing is concerned.
 

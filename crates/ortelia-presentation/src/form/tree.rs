@@ -1,6 +1,6 @@
-//! A content shown in a tree (widget `ContentTree`, specification `content-tree`, designs D350 to
-//! D361): a node per object of its list and of what their classes show under them, the form of the
-//! node selected, and the buttons that add, remove and move.
+//! A content shown in a tree (widget `ContentTree`, specification `content-tree`): a node per
+//! object of its list and of what their classes show under them, the form of the node selected,
+//! and the buttons that add, remove and move.
 //!
 //! Like the rows of a table, the nodes are read in the document until the content changes, then in
 //! its draft. What the user folds and selects is not a change: it is kept beside the working copy,
@@ -430,9 +430,9 @@ impl FormView {
         }
     }
 
-    /// The place of an object of the class `class` added to the tree of `path` (design D354): the
-    /// first that accepts it among the end of what the node selected shows, just after this node,
-    /// then just after each of those that hold it; the end of the content without selection.
+    /// The place of an object of the class `class` added to the tree of `path`: the first that
+    /// accepts it among the end of what the node selected shows, just after this node, then just
+    /// after each of those that hold it; the end of the content without selection.
     fn place_for(&self, store: &Store, path: &ContentPath, class: ClassId) -> Option<Destination> {
         let (held, holder, _) = self.content_holder(store, path)?;
         let end = |parent: ObjectId, reference: RefId| {
@@ -488,7 +488,7 @@ impl FormView {
         })
     }
 
-    /// What becomes of the node `node` of the tree of `path`, dropped at `to` (design D360).
+    /// What becomes of the node `node` of the tree of `path`, dropped at `to`.
     fn landing(
         &self,
         store: &Store,
@@ -1070,9 +1070,8 @@ impl ContentTree<'_> {
         self.nodes.get(row).map(|node| node.key)
     }
 
-    /// The place that the pointer designates for the node of key `held` (design D361): what shows
-    /// it, and the intent of a drop there. `None`: no place, nothing is shown and a drop does
-    /// nothing.
+    /// The place that the pointer designates for the node of key `held`: what shows it, and the
+    /// intent of a drop there. `None`: no place, nothing is shown and a drop does nothing.
     pub fn drop_place(&self, held: ContentId, at: TreePointer) -> Option<(DropMark, Intent)> {
         if !self.movable() {
             return None;

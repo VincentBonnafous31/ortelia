@@ -1,7 +1,7 @@
 //! The sources of the imported models (`ModelImports`): the models that the model of a source
-//! read from a file imports, from file to file, each loaded once in a branch of the document,
-//! one object `Model` per file, and the correspondence of each object `Import` to the model it
-//! designates (design D190 to D192 of the imported models).
+//! read from a file imports, from file to file, each loaded once in a branch of the document, one
+//! object `Model` per file, and the correspondence of each object `Import` to the model it
+//! designates.
 //!
 //! [`AppContext::refresh_model_imports`] computes the set of files again only when the
 //! signature of the source followed changes: the texts of its imports, or its location. A
@@ -85,7 +85,7 @@ impl AppContext {
     }
 
     /// The name of the file of the model `obj`, if it is a model loaded by a source of the
-    /// imported models (design D195).
+    /// imported models.
     pub fn imported_entry_name(&self, obj: ObjectId) -> Option<&str> {
         let links = self.import_links.as_ref()?;
         links.names.get(&obj).map(String::as_str)

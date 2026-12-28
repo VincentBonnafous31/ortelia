@@ -1,8 +1,8 @@
-//! The drawing of a content field: its lines from top to bottom, each shifted by its depth, a
-//! row with the list of its classes, its fields and its buttons, the button that adds at the
-//! end of a list (design D127); or, for the widget `ContentTable`, a table (module `table`); or,
-//! for the widget `ContentForm`, the form of its object, in a frame whose title is the box that
-//! creates and removes it.
+//! The drawing of a content field: its lines from top to bottom, each shifted by its depth, a row
+//! with the list of its classes, its fields and its buttons, the button that adds at the end of a
+//! list; or, for the widget `ContentTable`, a table (module `table`); or, for the widget
+//! `ContentForm`, the form of its object, in a frame whose title is the box that creates and
+//! removes it.
 //!
 //! Drawing only: the lines, the classes proposed, the fields shown and the state of the buttons
 //! come from the presentation (`FormRef::content_lines`); the interface gives back the intents
@@ -178,7 +178,7 @@ impl Drawer<'_> {
             }
             self.intents.append(&mut drawer.intents);
         }
-        // The values among of an enum: one box per literal, named by it (design D7).
+        // The values among of an enum: one box per literal, named by it.
         for (literal, checked) in row.literals.iter().flatten() {
             let mut on = *checked;
             let response = ui.add_enabled(editable, egui::Checkbox::new(&mut on, literal.as_str()));

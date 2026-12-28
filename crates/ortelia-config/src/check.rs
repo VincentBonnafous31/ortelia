@@ -525,7 +525,7 @@ impl CheckedView {
 /// inherited on its own: for a class, it is the section declared by the nearest class that
 /// declares it, the class itself then its ancestors, nearest first. A presentation that does not
 /// declare a section does not hide that of a class higher up. Each lookup is made in a set of
-/// presentations (design D132): in the set first, then in its parent, up to the default set.
+/// presentations: in the set first, then in its parent, up to the default set.
 impl CheckedApp {
     /// The presentations of the default set, by class.
     pub fn presentations(&self) -> &HashMap<ClassId, CheckedPresentation> {
@@ -832,7 +832,7 @@ impl AppFile {
 
         let (sources, model_imports) = check_sources(&self.sources, model, root, errors);
         let mut icons = IconTable::new(&self.icons.items, errors);
-        // The names and the parents first, then the presentations of each set (design D132).
+        // The names and the parents first, then the presentations of each set.
         let set_names = SetNames::check(&self.presentation_sets, errors);
         // Before the presentations, whose descriptions cite them.
         let choosers = check_choosers(&self.choosers, model, root, &set_names, errors);
@@ -1851,10 +1851,10 @@ fn form_users(sets: &[CheckedSet], model: &Model, declaring: usize, class: Class
         .collect()
 }
 
-/// Checks the trees of a content (`ContentTree`) in the sets of presentations that the form
-/// views of the window read: under each object that such a tree can show, only single
-/// containment references, as in a tree of the window (design D350); and the class of the objects that
-/// it can lack is one that it can show. Each error is reported once per field.
+/// Checks the trees of a content (`ContentTree`) in the sets of presentations that the form views
+/// of the window read: under each object that such a tree can show, only single containment
+/// references, as in a tree of the window; and the class of the objects that it can lack is one
+/// that it can show. Each error is reported once per field.
 fn check_content_trees(
     window: &CheckedWindow,
     set_defs: &[&[PresentationDef]],
@@ -2201,10 +2201,10 @@ fn check_tree_children(
     (errors.len() == error_count).then_some(checked)
 }
 
-/// Checks the children of the trees of the window (design D135): in the presentations a tree
-/// view of the window reads, each child is a single containment reference, without `inline`
-/// nor `when`. The other children are for the tree of a choice dialog, whose objects are not
-/// those of the window: a tree of the window shares its selection, creates and deletes.
+/// Checks the children of the trees of the window: in the presentations a tree view of the window
+/// reads, each child is a single containment reference, without `inline` nor `when`. The other
+/// children are for the tree of a choice dialog, whose objects are not those of the window: a
+/// tree of the window shares its selection, creates and deletes.
 fn check_window_trees(
     window: &CheckedWindow,
     set_defs: &[&[PresentationDef]],
