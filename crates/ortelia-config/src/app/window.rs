@@ -155,6 +155,10 @@ pub struct TabStackDef {
     /// default, the title of its first child.
     #[serde(default)]
     pub title: Option<String>,
+    /// `true`: a selection received by the views of the tabs shows the tab of its object, unless the
+    /// current one shows it already. `false` by default.
+    #[serde(default)]
+    pub follow_selection: bool,
     /// At least two children, one per tab: views, splits or tab stacks.
     pub children: Vec<Content>,
 }

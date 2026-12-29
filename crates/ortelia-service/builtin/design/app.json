@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.49",
+  "formatVersion": "0.50",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -1316,6 +1316,9 @@
       { "_type_": "ElementLabel", "element": "TabStack", "texts": [
           { "lang": "fr", "text": "Pile d'onglets" },
           { "lang": "en", "text": "Tab stack" } ] },
+      { "_type_": "ElementLabel", "element": "TabStack.followSelection", "texts": [
+          { "lang": "fr", "text": "Montrer l'onglet de l'objet sélectionné" },
+          { "lang": "en", "text": "Show the tab of the selected object" } ] },
       { "_type_": "ElementLabel", "element": "Container.children", "class": "TabStack", "texts": [
           { "lang": "fr", "text": "Onglets" },
           { "lang": "en", "text": "Tabs" } ] },

@@ -55,11 +55,11 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.49`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.50`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.48"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.48` et `0.49`
+- **WHEN** `app.json` déclare `"formatVersion": "0.49"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.49` et `0.50`
 
 ### Requirement: Racine vérifiée contre le modèle
 La classe désignée par `model.root`, si elle est déclarée, MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
@@ -1754,7 +1754,7 @@ La clé facultative `prefill` d'un widget `ContentForm` MUST valoir `ortelia:pre
 - **THEN** la vérification échoue avec une erreur qui cite ce champ
 
 ### Requirement: Pile d'onglets
-Un contenu de la fenêtre dont `_type_` vaut `TabStack` SHALL être une pile d'onglets : un identifiant (`id`), un poids optionnel (`weight`), un titre optionnel (`title`) et des enfants (`children`), au moins deux, chacun une vue, un split ou une pile. Avec moins de deux enfants, la lecture échoue avec une erreur qui cite la pile et leur nombre.
+Un contenu de la fenêtre dont `_type_` vaut `TabStack` SHALL être une pile d'onglets : un identifiant (`id`), un poids optionnel (`weight`), un titre optionnel (`title`) et des enfants (`children`), au moins deux, chacun une vue, un split ou une pile. Elle MAY déclarer un booléen `followSelection`, `false` par défaut : elle montre alors l'onglet de l'objet sélectionné (voir `tab-stacks`). Avec moins de deux enfants, la lecture échoue avec une erreur qui cite la pile et leur nombre.
 
 #### Scenario: Pile de deux vues
 - **WHEN** `window.content` vaut une pile `fiches` de la vue table `personnes` et de la vue formulaire `proprietes`
@@ -1771,6 +1771,10 @@ Un contenu de la fenêtre dont `_type_` vaut `TabStack` SHALL être une pile d'o
 #### Scenario: Clé d'un split
 - **WHEN** la pile `fiches` déclare la clé `direction`
 - **THEN** la lecture échoue avec une erreur qui cite `direction`
+
+#### Scenario: Pile qui suit la sélection
+- **WHEN** la pile `fiches` déclare `"followSelection": true`, puis ne le déclare pas
+- **THEN** la lecture réussit, et la pile suit la sélection dans le premier cas seulement
 
 ### Requirement: Titre d'un onglet
 Une vue, un split et une pile SHALL pouvoir déclarer un titre (`title`), une clé de libellé, montré quand ils sont l'enfant d'une pile, et sans effet ailleurs. Une clé citée par un titre SHALL compter comme utilisée. Une clé sans libellé SHALL être traitée comme celle du titre de la fenêtre : l'ouverture réussit, et la clé est signalée parmi les libellés manquants.

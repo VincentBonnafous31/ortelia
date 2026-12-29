@@ -166,6 +166,20 @@ fn tab_stack() {
     assert_eq!(fiches.titles, titles);
 }
 
+/// Scenario "Pile qui suit la sélection".
+#[test]
+fn tab_stack_following_the_selection() {
+    let without = stack(&[TABLE_CONTENT, EMPTY_CONTENT]);
+    let with = without.replacen(r#""children""#, r#""followSelection": true, "children""#, 1);
+    for (content, expected) in [(without, false), (with, true)] {
+        let checked = (with_content(&content).check(&directory_model())).expect("check");
+        let Some(CheckedContent::TabStack(fiches)) = &checked.window.content else {
+            panic!("a tab stack")
+        };
+        assert_eq!(fiches.follow_selection, expected);
+    }
+}
+
 /// Scenario "Un seul onglet", and the errors of the children of a stack.
 #[test]
 fn tab_stack_with_one_child() {

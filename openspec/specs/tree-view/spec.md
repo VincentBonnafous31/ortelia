@@ -186,7 +186,7 @@ Un arbre qui a un canal d'envoi SHALL y envoyer un événement `Select` à chaqu
 - **THEN** l'arbre n'envoie aucun événement
 
 ### Requirement: Réception d'une sélection par l'arbre
-Un arbre sans bouton de suivi, ou dont le suivi est inactif, qui reçoit un événement `Select` SHALL remplacer sa sélection par les objets reçus qu'il peut montrer, c'est-à-dire le nœud de départ et les objets qu'on atteint depuis lui par des enfants, dépliés ou non, et ignorer les autres. Le premier d'entre eux SHALL devenir la ligne d'ancrage et la ligne courante. L'arbre MUST NOT déplier de nœud, MUST NOT défiler, et MUST NOT renvoyer d'événement.
+Un arbre sans bouton de suivi, ou dont le suivi est inactif, qui reçoit un événement `Select` SHALL remplacer sa sélection par les objets reçus qu'il peut montrer, c'est-à-dire le nœud de départ et les objets qu'on atteint depuis lui par des enfants, dépliés ou non, et ignorer les autres. Le premier d'entre eux SHALL devenir la ligne d'ancrage et la ligne courante. L'arbre MUST NOT déplier de nœud, MUST NOT défiler, sauf si sa pile d'onglets le montre pour cet événement (voir `tab-stacks`), et MUST NOT renvoyer d'événement.
 
 #### Scenario: Personne choisie dans la table
 - **WHEN** dans l'annuaire, on clique sur la ligne de `Martin` dans la table `personnes`

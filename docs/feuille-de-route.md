@@ -37,8 +37,6 @@ L'application se construit dans le mode design, vue par vue ; une fonction qui m
 | Problèmes (table) | les erreurs de validation |
 | Globe | les stations et les zones d'alerte |
 
-3. **Travail sur l'arbre** :
-   - l'objet sélectionné dans l'arbre montré par sa table, même sous un autre onglet (une alerte fait passer devant l'onglet Alertes).
 4. **Vue Mesures** :
    - une table qui suit la sélection : son chemin part de l'objet reçu, et non de la racine ;
    - des colonnes venant des sous-classes (la valeur d'un relevé, la cause d'une lacune) ;

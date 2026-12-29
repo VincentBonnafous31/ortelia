@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.49" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.50" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -714,7 +714,10 @@
             },
             {
               "name": "TabStack",
-              "superClass": "Container"
+              "superClass": "Container",
+              "attributes": [
+                { "name": "followSelection", "type": "Boolean", "defaultValue": "false" }
+              ]
             },
             {
               "name": "Widget",

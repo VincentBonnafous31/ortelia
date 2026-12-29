@@ -656,7 +656,7 @@ impl FormView {
     /// While the copy is modified, an event that does not carry the object shown alone is kept
     /// for later ([`FormView::pending`]): the dialog of the unapplied changes asks what to do
     /// with the copy, and the view shows the objects of the last event kept once it is answered.
-    pub(crate) fn receive(&mut self, event: &Event, store: &Store) {
+    pub(crate) fn receive(&mut self, event: &Event, store: &Store) -> bool {
         let target = match event.objects[..] {
             [obj] => Some(obj),
             _ => None,
@@ -670,18 +670,21 @@ impl FormView {
             }
         });
         let line = target.filter(|_| object != target);
+        let shows =
+            object.is_some_and(|obj| store.is_alive(obj) && self.grid_for(store, obj).is_some());
         let received = Received { object, line };
         let form = self.read(store);
         let same_object = received.object.is_some() && received.object == form.object();
         if form.modified() && !same_object {
             self.pending = Some(received);
-            return;
+            return shows;
         }
         if same_object && received.line.is_some() {
             // Its row is about to be selected.
             self.leave_field(store);
         }
         self.show(&received);
+        shows
     }
 
     /// Asks its first field to take the focus, if it shows `obj`, just created, or will once the

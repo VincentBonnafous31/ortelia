@@ -7,9 +7,9 @@
 //! by a call to the widgets it owns. In Java, it would be a synchronous event bus whose
 //! subscribers come from the configuration, not from calls to `addListener`.
 //!
-//! A widget that applies an event it received sends none: `receive` returns nothing. So there
-//! is no loop between two widgets that send and receive the same channel, and no "notifications
-//! suspended" flag.
+//! A widget that applies an event it received sends none: `receive` only tells whether it shows
+//! one of the objects. So there is no loop between two widgets that send and receive the same
+//! channel, and no "notifications suspended" flag.
 
 use ortelia_config::CheckedChannel;
 use ortelia_model::store::{ObjectId, Store};
@@ -57,7 +57,7 @@ impl Broker {
 
     /// The channel on which the widget of the view `view` sends, if any. A linear search: a few
     /// channels, once per event.
-    fn sent_by(&self, view: &str) -> Option<&CheckedChannel> {
+    pub(crate) fn sent_by(&self, view: &str) -> Option<&CheckedChannel> {
         self.channels
             .iter()
             .find(|channel| channel.senders.iter().any(|s| s == view))
@@ -71,7 +71,8 @@ impl Broker {
 }
 
 /// Delivers `event`, sent by the widget of the view `source`, to the widgets that receive its
-/// channel. Without channel, the event stops there: its selection concerns only its widget.
+/// channel; then the tab stacks that follow the selection show the tab of its objects. Without
+/// channel, the event stops there: its selection concerns only its widget.
 pub(crate) fn publish(
     layout: &mut WindowLayout,
     broker: &Broker,
@@ -80,19 +81,20 @@ pub(crate) fn publish(
     event: &Event,
 ) {
     if let Some(channel) = broker.sent_by(source) {
-        deliver(layout, store, channel, Some(source), event);
+        let showing = deliver(layout, store, channel, Some(source), event);
+        layout.show_selected(&showing, source, store);
     }
 }
 
 /// Delivers `event` to each widget that receives `channel`, in the order of the window, except
-/// to the widget of the view `source`.
-pub(crate) fn deliver(
+/// to the widget of the view `source`. Gives the views that show one of its objects.
+pub(crate) fn deliver<'a>(
     layout: &mut WindowLayout,
     store: &Store,
-    channel: &CheckedChannel,
+    channel: &'a CheckedChannel,
     source: Option<&str>,
     event: &Event,
-) {
+) -> Vec<&'a str> {
     // No identifier of object, no value of data in the log: counts only.
     tracing::debug!(
         channel = %channel.id,
@@ -101,14 +103,18 @@ pub(crate) fn deliver(
         objects = event.objects.len(),
         "event sent"
     );
+    let mut showing = Vec::new();
     for receiver in &channel.receivers {
         if Some(receiver.as_str()) == source {
             continue;
         }
-        if let Some(view) = layout.view_mut(receiver) {
-            view.receive(event, store);
+        if let Some(view) = layout.view_mut(receiver)
+            && view.receive(event, store)
+        {
+            showing.push(receiver.as_str());
         }
     }
+    showing
 }
 
 /// Delivers `event`, which no widget sent, once to each widget that receives a channel.

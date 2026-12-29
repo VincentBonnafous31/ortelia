@@ -507,6 +507,26 @@ fn folding_buttons_in_english() {
     }
 }
 
+/// The state in a window too low for 50 persons, drawn once.
+fn low_window(state: AppState) -> Harness<'static, Recorder> {
+    let size = egui::vec2(800.0, 450.0);
+    let mut harness = dispatcher_of(Harness::builder().with_size(size), state);
+    harness.run();
+    harness
+}
+
+/// Runs the frames of a scroll: it is animated, a few frames of 0.25 s.
+fn run_scroll(harness: &mut Harness<'_, Recorder>) {
+    for _ in 0..6 {
+        harness.run();
+    }
+}
+
+fn assert_above_the_bottom(harness: &Harness<'_, Recorder>, label: &Node<'_>) {
+    let (label, bottom) = (label.rect(), harness.ctx.content_rect().bottom());
+    assert!(label.bottom() <= bottom + 0.5, "{label:?}, bottom {bottom}");
+}
+
 /// Scenario "Personne révélée hors de la zone visible" (`tree-view`): the tree of a directory
 /// of 50 persons that follows the selection scrolls to the fiftieth, chosen in the table.
 #[test]
@@ -522,11 +542,7 @@ fn person_revealed_outside_the_visible_area() {
     );
     assert!(app.contains("followSelection"));
     let state = directory_with(&app, &numbered_persons(50));
-    let mut harness = dispatcher_of(
-        Harness::builder().with_size(egui::vec2(800.0, 450.0)),
-        state,
-    );
-    harness.run();
+    let mut harness = low_window(state);
     let bottom = harness.ctx.content_rect().bottom();
     assert!(
         tree_node(&harness)
@@ -544,16 +560,12 @@ fn person_revealed_outside_the_visible_area() {
         },
     ));
     harness.state_mut().state.prepare();
-    // The scroll is animated: a few frames of 0.25 s.
-    for _ in 0..6 {
-        harness.run();
-    }
+    run_scroll(&mut harness);
     let Some(ViewRef::Tree(tree)) = harness.state().state.view("arbre") else {
         panic!("a tree")
     };
     assert!(tree.is_selected(49 + 2));
-    let label = row(&harness, "Nom 49").rect();
-    assert!(label.bottom() <= bottom + 0.5, "{label:?}, bottom {bottom}");
+    assert_above_the_bottom(&harness, &row(&harness, "Nom 49"));
 }
 
 /// Scenario "Personne révélée dans un onglet caché" (`tab-stacks`): the person was chosen before
@@ -580,19 +592,31 @@ fn person_revealed_in_a_hidden_tab() {
         },
     ));
     state.prepare();
-    let mut harness = dispatcher_of(
-        Harness::builder().with_size(egui::vec2(800.0, 450.0)),
-        state,
-    );
-    harness.run();
+    let mut harness = low_window(state);
     harness.state_mut().state.dispatch(Intent::ShowTab {
         stack: "general".to_owned(),
         tab: "arbre".to_owned(),
     });
-    for _ in 0..6 {
-        harness.run();
-    }
-    let bottom = harness.ctx.content_rect().bottom();
-    let label = row(&harness, "Nom 49").rect();
-    assert!(label.bottom() <= bottom + 0.5, "{label:?}, bottom {bottom}");
+    run_scroll(&mut harness);
+    assert_above_the_bottom(&harness, &row(&harness, "Nom 49"));
+}
+
+/// Scenario "Ligne visible" (`tab-stacks`): the table is in a hidden tab of a stack that follows
+/// the selection; the fiftieth person, clicked in the tree, shows this tab and is visible in it.
+#[test]
+fn row_visible_in_the_tab_shown() {
+    let _lock = lock_app_tests();
+    let mut app: serde_json::Value =
+        serde_json::from_str(&test_file("annuaire/app.json")).expect("JSON");
+    let split = &mut app["window"]["content"]["children"][1];
+    let table = split["children"][0].take();
+    *split = serde_json::json!({ "_type_": "TabStack", "id": "pile", "weight": 80,
+        "followSelection": true, "children": [
+            { "_type_": "View", "id": "vide", "widget": { "_type_": "Empty" } }, table ] });
+    let state = directory_with(&app.to_string(), &numbered_persons(50));
+    let mut harness = low_window(state);
+    let click = Intent::tree("arbre", click_row(49 + 2, false, false));
+    harness.state_mut().state.dispatch(click);
+    run_scroll(&mut harness);
+    assert_above_the_bottom(&harness, &cell(&harness, "Nom 49"));
 }

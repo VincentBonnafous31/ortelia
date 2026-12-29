@@ -147,7 +147,7 @@ fn choose_file(state: &mut AppState, view: &str, path: &Path) {
 }
 
 /// Clicks on the person `name` in the tree.
-fn click_in_the_tree(state: &mut AppState, name: &str) {
+pub(super) fn click_in_the_tree(state: &mut AppState, name: &str) {
     state.prepare();
     let Some(ViewRef::Tree(tree)) = state.view("arbre") else {
         panic!("no tree")

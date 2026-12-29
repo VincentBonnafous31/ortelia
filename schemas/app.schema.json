@@ -3028,6 +3028,11 @@
               ],
               "default": null
             },
+            "followSelection": {
+              "description": "`true`: a selection received by the views of the tabs shows the tab of its object, unless the\ncurrent one shows it already. `false` by default.",
+              "type": "boolean",
+              "default": false
+            },
             "children": {
               "description": "At least two children, one per tab: views, splits or tab stacks.",
               "type": "array",

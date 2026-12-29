@@ -275,7 +275,7 @@ Un contenu inséré dans un split existant SHALL recevoir la part moyenne de ses
 - **THEN** `general` a trois enfants, `arbre`, `proprietes` et `personnes`, de parts 0,14, 0,33 et 0,53
 
 ### Requirement: Déposer dans une pile
-Déposé au milieu d'une vue, le contenu SHALL se mettre dans un onglet juste après elle, dans sa pile ou dans une nouvelle qui prend sa place, comme « Ajouter une vue », « dans un onglet ». Déposé sur le titre d'un onglet, il SHALL se mettre avant lui dans sa moitié gauche, après lui dans sa moitié droite. Son onglet SHALL devenir courant. Une pile MUST NOT être déposée dans une autre pile.
+Déposé au milieu d'une vue, le contenu SHALL se mettre dans un onglet juste après elle, dans sa pile ou dans une nouvelle qui prend sa place, comme « Ajouter une vue », « dans un onglet ». Déposé sur le titre d'un onglet, il SHALL se mettre avant lui dans sa moitié gauche, après lui dans sa moitié droite. Son onglet SHALL devenir courant. Une pile MUST NOT être déposée dans une autre pile. Un déplacement MUST NOT laisser une pile dans une autre à la place d'un conteneur disparu : ses onglets passent alors dans l'autre, qui suit la sélection (`followSelection`) si l'une des deux la suivait.
 
 #### Scenario: Pile créée
 - **WHEN** on dépose `proprietes` au milieu de `personnes`
@@ -292,6 +292,10 @@ Déposé au milieu d'une vue, le contenu SHALL se mettre dans un onglet juste ap
 #### Scenario: Vue ajoutée entre deux onglets
 - **WHEN** on dépose `arbre` sur la moitié gauche du titre `proprietes`
 - **THEN** la pile a pour onglets `personnes`, `arbre`, courant, puis `proprietes`
+
+#### Scenario: Pile fondue dans une autre
+- **WHEN** la pile `pile` a pour onglets `arbre` et un split de la vue `b` et de la pile `fiches`, qui suit la sélection, et qu'on dépose `b` sur la moitié droite du titre `arbre`
+- **THEN** les onglets de `pile` sont `arbre`, `b`, puis ceux de `fiches`, et `pile` suit la sélection
 
 ### Requirement: Marque de la place
 Pendant le geste, l'interface SHALL teinter la place que donne la présentation : la moitié de la vue du côté choisi, la vue entière pour un onglet, une barre au bord d'un titre, une bande le long de la fenêtre. Une place où le dépôt ne changerait rien, ou serait impossible, MUST NOT être marquée, et y relâcher MUST NOT rien changer. La marque montre le côté, non la taille finale.

@@ -48,7 +48,7 @@ Le titre d'un onglet SHALL être le libellé de sa clé `title` dans la langue c
 - **THEN** le titre de l'onglet est `personnes`
 
 ### Requirement: Vue cachée vivante
-Une vue d'un onglet caché SHALL garder son état et suivre les canaux qu'elle reçoit, comme une vue montrée. Recevoir un objet MUST NOT changer l'onglet courant. Un arbre ou une table qu'on montre pour la première fois SHALL défiler jusqu'à la ligne courante, si elle a changé pendant qu'il était caché.
+Une vue d'un onglet caché SHALL garder son état et suivre les canaux qu'elle reçoit, comme une vue montrée. Recevoir un objet MUST NOT changer l'onglet courant, sauf dans une pile qui suit la sélection (voir « Onglet de l'objet sélectionné »). Un arbre ou une table qu'on montre pour la première fois SHALL défiler jusqu'à la ligne courante, si elle a changé pendant qu'il était caché.
 
 #### Scenario: Personne révélée dans un onglet caché
 - **WHEN** un arbre qui suit la sélection est dans un onglet caché, qu'on choisit la dernière de 50 personnes dans la table, puis qu'on montre l'onglet de l'arbre
@@ -68,3 +68,42 @@ Le titre d'un onglet SHALL être précédé de `* ` tant qu'un formulaire qu'il 
 #### Scenario: Saisie cachée
 - **WHEN** on change le `prenom` de `Dupont` dans le formulaire sans l'appliquer, puis qu'on montre l'onglet de la table
 - **THEN** le titre de l'onglet du formulaire est `* proprietes`, et redevient `proprietes` après Annuler
+
+### Requirement: Onglet de l'objet sélectionné
+Une pile qui déclare `followSelection` SHALL, après la livraison d'un événement `Select` qui porte au moins un objet, montrer un onglet dont une vue, à toute profondeur, a reçu l'événement et montre l'un des objets. Une table ou un arbre montre un objet s'il le sélectionne, même caché par un filtre ou sous un nœud replié ; un formulaire, s'il a un formulaire pour l'objet reçu, ou pour celui dont il en montre une ligne. L'onglet courant SHALL rester s'il a une telle vue, ou s'il contient le widget qui a envoyé l'événement. Sinon, le premier onglet qui en a une, dans l'ordre d'`app.json`, SHALL devenir courant ; sans aucun, l'onglet courant ne change pas. Une saisie en cours dans l'onglet quitté SHALL être lue, comme pour un onglet choisi. Une sélection qui a seulement perdu des objets retirés du document MUST NOT changer d'onglet. Dans l'onglet ainsi montré, une table ou un arbre qui sélectionne l'objet SHALL défiler jusqu'à sa ligne courante.
+
+#### Scenario: Objet d'un autre onglet
+- **WHEN** l'arbre envoie sur un canal que reçoivent les tables `stations` et `zones`, onglets d'une pile qui suit la sélection, et qu'on sélectionne une zone dans l'arbre, puis une station
+- **THEN** l'onglet courant est `zones`, la zone sélectionnée dans sa table, puis `stations`
+
+#### Scenario: Pile sans l'option
+- **WHEN** la même pile ne déclare pas `followSelection`, et qu'on sélectionne une zone dans l'arbre
+- **THEN** la table `zones` la sélectionne, et l'onglet courant reste `stations`
+
+#### Scenario: Objet déjà montré
+- **WHEN** le second onglet, courant, est une autre table des stations, et qu'on sélectionne une station dans l'arbre
+- **THEN** l'onglet courant ne change pas
+
+#### Scenario: Objet qu'aucun onglet ne montre
+- **WHEN** l'onglet courant est `zones`, et qu'on sélectionne dans l'arbre l'objet de départ, puis rien
+- **THEN** l'onglet courant reste `zones`
+
+#### Scenario: Sélection venue de l'onglet courant
+- **WHEN** l'onglet courant est la table `stations`, qui envoie sur ce canal, que le second onglet est une autre table des stations, et qu'on clique sur une station dans la première
+- **THEN** la seconde table sélectionne la station, et l'onglet courant reste `stations`
+
+#### Scenario: Objet retiré de la sélection
+- **WHEN** une station et une zone sont sélectionnées dans l'arbre, que l'onglet courant est `stations`, et qu'on y supprime la station
+- **THEN** l'arbre ne sélectionne plus que la zone, et l'onglet courant reste `stations`
+
+#### Scenario: Pile dans un onglet
+- **WHEN** la table `zones` est dans une pile, second onglet d'une autre, que toutes deux suivent la sélection, et qu'on sélectionne une zone dans l'arbre
+- **THEN** chacune des deux piles montre l'onglet qui contient `zones`
+
+#### Scenario: Formulaire dans un onglet
+- **WHEN** une pile qui suit la sélection a pour onglets la table `stations` et un formulaire de la classe `Zone`, et qu'on sélectionne une zone dans l'arbre, puis une station
+- **THEN** l'onglet courant est le formulaire, puis la table
+
+#### Scenario: Ligne visible
+- **WHEN** dans un test sans écran, la table `personnes` de 50 personnes est dans un onglet caché d'une pile qui suit la sélection, et qu'on clique sur la cinquantième dans l'arbre
+- **THEN** l'onglet de la table est montré, et la ligne de cette personne est visible

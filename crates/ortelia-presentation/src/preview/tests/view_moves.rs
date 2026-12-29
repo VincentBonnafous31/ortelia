@@ -182,6 +182,32 @@ fn containers_moved() {
     assert!(mark(&state, "fiches", over("arbre"), BOTTOM).is_some());
 }
 
+/// Scenario "Pile fondue dans une autre": the stack left follows the selection if one of them did.
+#[test]
+fn stack_merged_into_another() {
+    for (outer, inner) in [(false, true), (true, false), (false, false)] {
+        let (_dir, mut state) = designed();
+        configure(&mut state, |app| {
+            let split = app["window"]["content"].take();
+            let mut fiches = split["children"][1].clone();
+            fiches["followSelection"] = json!(inner);
+            let empty = json!({ "_type_": "View", "id": "b", "widget": { "_type_": "Empty" } });
+            let right = json!({ "_type_": "Split", "id": "droite", "direction": "vertical",
+                "children": [ empty, fiches ] });
+            app["window"]["content"] = json!({ "_type_": "TabStack", "id": "pile",
+                "followSelection": outer, "children": [ split["children"][0], right ] });
+        });
+        assert_eq!(
+            drop_on(&mut state, "b", title("arbre"), RIGHT),
+            "pile t(arbre, b!, personnes, proprietes)"
+        );
+        assert_eq!(
+            content(&state)["followSelection"] == json!(true),
+            outer || inner
+        );
+    }
+}
+
 /// Scenarios "Place sans effet" and "Côté marqué", then the other marks.
 #[test]
 fn places_marked() {

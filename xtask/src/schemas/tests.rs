@@ -362,7 +362,17 @@ fn polymorphic_content_of_the_window() {
         "#/definitions/Content"
     );
     assert_eq!(stack["properties"]["_type_"]["const"], "TabStack");
-    assert_eq!(keys(stack), ["_type_", "id", "weight", "title", "children"]);
+    assert_eq!(
+        keys(stack),
+        [
+            "_type_",
+            "id",
+            "weight",
+            "title",
+            "followSelection",
+            "children"
+        ]
+    );
     for content in [view, split, stack] {
         let weight = &content["properties"]["weight"]["type"];
         assert_eq!(*weight, serde_json::json!(["number", "null"]));

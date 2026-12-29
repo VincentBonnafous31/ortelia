@@ -712,12 +712,12 @@ impl TreeView {
     /// or while its button is inactive: the selection becomes the objects of the event that the
     /// tree can show, folded or not, the first of them the anchor and the current row; nothing
     /// unfolds, nothing scrolls. While it is active, see [`TreeView::receive_followed`]. Nothing
-    /// is ever sent back.
-    pub(crate) fn receive(&mut self, event: &Event, store: &Store) {
+    /// is ever sent back. `true` if the tree shows one of the objects received, itself and not
+    /// an ancestor.
+    pub(crate) fn receive(&mut self, event: &Event, store: &Store) -> bool {
         self.current_list = None;
         if self.follow == Some(true) {
-            self.receive_followed(event, store);
-            return;
+            return self.receive_followed(event, store);
         }
         let objects: Vec<ObjectId> = event
             .objects
@@ -725,7 +725,14 @@ impl TreeView {
             .copied()
             .filter(|&obj| self.can_show(store, obj))
             .collect();
+        let shows = !objects.is_empty();
         self.selection.replace(objects);
+        shows
+    }
+
+    /// The interface scrolls to the current row, once: the tree was hidden when it received it.
+    pub(crate) fn reveal_current(&mut self) {
+        self.selection.reveal_cursor();
     }
 
     /// Applies an event received while the following of the selection is active: each object
@@ -733,16 +740,18 @@ impl TreeView {
     /// without one is left out), each once, in the order received; the nodes above each of them
     /// unfold, up to the start object; they become the selection, the first of them the anchor
     /// and the current row, to which the interface scrolls.
-    fn receive_followed(&mut self, event: &Event, store: &Store) {
+    fn receive_followed(&mut self, event: &Event, store: &Store) -> bool {
         // The order of the event is kept by `objects`; `seen` makes the check of a double
         // constant, a selection holding up to every row of a table.
         let mut objects: Vec<ObjectId> = Vec::new();
         let mut seen: HashSet<ObjectId> = HashSet::new();
+        let mut shows = false;
         for &obj in &event.objects {
             if !store.is_alive(obj) {
                 continue;
             }
             let shown = ancestors(store, obj).find(|&a| self.can_show(store, a));
+            shows |= shown == Some(obj);
             if let Some(shown) = shown
                 && seen.insert(shown)
             {
@@ -758,6 +767,7 @@ impl TreeView {
         if unfolded {
             self.compute_rows(store);
         }
+        shows
     }
 
     /// Takes the nodes unfolded and the selection of `old`, the same tree before the model of
@@ -1291,5 +1301,7 @@ mod group_tests;
 mod inline_tests;
 #[cfg(test)]
 mod selection_tests;
+#[cfg(test)]
+mod tab_tests;
 #[cfg(test)]
 pub(crate) mod tests;

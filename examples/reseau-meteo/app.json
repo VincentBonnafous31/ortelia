@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.49",
+  "formatVersion": "0.50",
   "id": "reseau-meteo",
   "name": "Réseau de stations météo",
   "labels": {
@@ -468,6 +468,7 @@
                   "_type_": "TabStack",
                   "id": "onglets-1",
                   "weight": 72,
+                  "followSelection": true,
                   "children": [
                     {
                       "_type_": "View",
