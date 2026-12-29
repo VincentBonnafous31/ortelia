@@ -273,9 +273,9 @@ fn layout_restored() {
     assert_eq!(headers(&state, 2), ["Prénom", "Nom"]);
     assert_eq!(width(&state, "Nom"), 180.0);
     let table = table(&state);
-    assert_eq!(table.counter(), "1 / 10");
+    assert_eq!(table.counter().as_deref(), Some("1 / 10"));
     assert_eq!(table.cell(0, 1).value, Cell::Text("Dupont".into()));
-    assert_eq!(table.filter(), "dup");
+    assert_eq!(table.filter(), Some("dup"));
     assert_eq!(table.sort_indicator(1).as_deref(), Some("⏷"));
     assert_eq!(
         state.window(),
@@ -483,7 +483,7 @@ fn unknown_keys() {
     std::fs::write(state_file(&dir), saved).expect("write");
     let state = open_with_session(&app_file(&dir));
     assert_eq!(headers(&state, 2), ["Prénom", "Nom"]);
-    assert_eq!(table(&state).filter(), "dup");
+    assert_eq!(table(&state).filter(), Some("dup"));
     assert_eq!(state.window().width, 1200.0);
 }
 
@@ -555,7 +555,7 @@ fn filter_saved_then_restored() {
         state.save_session();
         let mut state = open_with_session(&app_file(&dir));
         state.prepare();
-        assert_eq!(table(&state).filter(), "dup");
+        assert_eq!(table(&state).filter(), Some("dup"));
     });
     let text = std::fs::read_to_string(state_file(&dir)).expect("state file");
     assert!(text.contains(r#""filter": "dup""#), "{text}");

@@ -7,6 +7,7 @@ use tempfile::TempDir;
 
 use crate::format::Cell;
 use crate::test_support::{folder, open_dir, open_with_session, send_to_table, table_view};
+use crate::tests::label_editor::edit_json;
 use crate::{AppState, TableIntent};
 
 const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "r", "enums": [
@@ -39,7 +40,7 @@ fn open(presentations: Json) -> (TempDir, AppState) {
             "widget": { "_type_": "Table", "data": format!("/{list}") } })
     };
     let icon = |id: &str| json!({ "id": id, "file": "i.svg" });
-    let app = json!({ "formatVersion": "0.52", "id": "r", "name": "R",
+    let app = json!({ "formatVersion": "0.53", "id": "r", "name": "R",
         "icons": { "items": [ icon("a"), icon("b") ] }, "channels": [], "actions": { "items": [] },
         "labels": { "languages": [ { "code": "fr" } ], "items": [] },
         "model": { "file": "m.model.json", "root": "Capteur" },
@@ -323,4 +324,122 @@ fn columns_in_the_session() {
     let state = reopen();
     assert_eq!(headers(&state, "mesures")[0], "Lacune.cause");
     assert_eq!(texts(&state, "valeur"), ["10", "20", "30", "", ""]);
+}
+
+/// A presentation of `class` whose table has the section `table`.
+fn table_section(class: &str, table: Json) -> Json {
+    json!({ "class": class, "table": table })
+}
+
+/// Scenarios "Options de la classe affichée", "Options d'une sous-classe", "Aucune section",
+/// "Compteur sans filtre" and "Table sans filtre".
+#[test]
+fn options_of_one_section() {
+    // The filter, the counter and the headers.
+    let options = |presentations: Json| {
+        let (_dir, state) = open(presentations);
+        let table = table_view(&state, "mesures");
+        (
+            table.filter().is_some(),
+            table.counter(),
+            table.has_header(),
+        )
+    };
+    let sub_classes = [
+        table_section(
+            "Releve",
+            json!({ "columns": [ { "path": "valeur" } ], "counter": true }),
+        ),
+        table_section(
+            "Lacune",
+            json!({ "columns": [ { "path": "cause" } ], "header": false }),
+        ),
+    ];
+    assert_eq!(options(json!(sub_classes)), (false, Some("5".into()), true));
+
+    let mut all = sub_classes.to_vec();
+    all.push(table_section("Mesure", json!({ "filter": true })));
+    assert_eq!(options(json!(all)), (true, None, true));
+    let (_dir, state) = open(json!(all));
+    assert_eq!(
+        headers(&state, "mesures"),
+        ["Releve.valeur (mm)", "Lacune.cause"]
+    );
+
+    assert_eq!(options(json!([])), (false, None, true));
+}
+
+/// Scenario "Table sans colonne déclarée", with a sort that no column declares.
+#[test]
+fn section_without_column() {
+    let section = json!({ "filter": true, "sort": [ { "path": "instant", "order": "desc" } ] });
+    let (_dir, state) = open(json!([table_section("Mesure", section)]));
+    let (_other, deduced) = open(json!([]));
+    assert_eq!(headers(&state, "mesures"), headers(&deduced, "mesures"));
+    assert_eq!(texts(&state, "instant"), ["5", "4", "3", "2", "1"]);
+}
+
+/// Scenarios "Icône d'une station" and "Icône qui compare des voisins": those of the gaps are
+/// evaluated once.
+#[test]
+fn icon_of_the_object() {
+    let icons = json!([
+        table_section("Mesure", json!({ "objectIcon": true })),
+        { "class": "Lacune", "icon": { "default": "a", "rules": [
+            { "icon": "b", "when": { "_type_": "Unique", "path": "cause" } } ] } },
+    ]);
+    let (_dir, mut state) = open(icons);
+    let (_other, without) = open(json!([]));
+    assert_eq!(headers(&state, "mesures"), headers(&without, "mesures"));
+    assert!(!table_view(&without, "mesures").has_row_icons());
+    assert_eq!(table_view(&without, "mesures").row_icon(0), None);
+    let drawn = |state: &AppState| -> Vec<bool> {
+        let table = table_view(state, "mesures");
+        assert!(table.has_row_icons());
+        (0..table.row_count())
+            .map(|row| table.row_icon(row).is_some())
+            .collect()
+    };
+    assert_eq!(drawn(&state), [true, false, false, true, false]);
+    // They follow their object.
+    sort(&mut state, "valeur");
+    assert_eq!(drawn(&state), [false, false, false, true, true]);
+    assert_eq!(table_view(&state, "mesures").table.icon_computations, 1);
+}
+
+/// Scenarios "Filtre retiré" and "En-tête retiré" (`session-state`).
+#[test]
+fn session_of_options_removed() {
+    let (dir, _) = open(json!([]));
+    let path = dir.path().join("app.json");
+    let declare = |section: Json| {
+        edit_json(&path, |app| {
+            app["presentations"]["items"] = json!([table_section("Mesure", section)]);
+        });
+    };
+    let sorted = json!([ { "path": "instant", "order": "asc" } ]);
+    declare(json!({ "filter": true, "sort": sorted }));
+    let mut state = open_with_session(&path);
+    let last = position(&state, "mesures", "cause");
+    for intent in [
+        TableIntent::SetFilter("foudre".into()),
+        TableIntent::ResizeColumn {
+            column: last,
+            width: 222.0,
+        },
+        TableIntent::MoveColumn { from: last, to: 0 },
+    ] {
+        send_to_table(&mut state, "mesures", intent);
+    }
+    sort(&mut state, "valeur");
+    assert_eq!(texts(&state, "instant"), ["1"]);
+    state.save_session();
+
+    declare(json!({ "header": false, "sort": sorted }));
+    let state = open_with_session(&path);
+    assert_eq!(texts(&state, "instant"), ["1", "2", "3", "4", "5"]);
+    let last = position(&state, "mesures", "cause");
+    assert_eq!(last, 4);
+    let width = table_view(&state, "mesures").columns()[last].width();
+    assert!((width - 222.0).abs() < f32::EPSILON, "{width}");
 }

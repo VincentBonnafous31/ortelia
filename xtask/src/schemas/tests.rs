@@ -605,10 +605,7 @@ fn polymorphic_elements_of_a_form() {
     );
     assert_eq!(fill["additionalProperties"], false);
     assert_eq!(form["additionalProperties"], false);
-    assert_eq!(
-        keys(table),
-        ["_type_", "filter", "objectIcon", "toolbar", "rowPer"]
-    );
+    assert_eq!(keys(table), ["_type_", "toolbar", "rowPer"]);
     assert_eq!(table["required"], serde_json::json!(["_type_"]));
     assert_eq!(keys(columns), ["_type_", "by", "value"]);
     assert_eq!(
@@ -868,6 +865,35 @@ fn features_of_a_presentation() {
     for name in ["FeatureDef", "ValueTextDef"] {
         assert_eq!(definitions[name]["additionalProperties"], false, "{name}");
     }
+}
+
+/// Scenario "Section table": every key is optional, and no other is accepted.
+#[test]
+fn table_of_a_presentation() {
+    let schema = schema("app.schema.json");
+    let table = &schema["definitions"]["TableDef"];
+    assert_eq!(
+        keys(table),
+        [
+            "filter",
+            "counter",
+            "objectIcon",
+            "header",
+            "columns",
+            "sort"
+        ]
+    );
+    assert!(table.get("required").is_none(), "{table}");
+    assert_eq!(table["additionalProperties"], false);
+    let boolean = |key: &str| {
+        let kind = &table["properties"][key]["type"];
+        kind == "boolean" || kind[0] == "boolean"
+    };
+    assert!(
+        ["filter", "counter", "objectIcon", "header"]
+            .into_iter()
+            .all(boolean)
+    );
 }
 
 /// Scenario "Icône d'une présentation".

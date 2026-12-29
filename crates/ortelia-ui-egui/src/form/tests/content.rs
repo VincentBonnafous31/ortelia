@@ -400,11 +400,11 @@ fn persons_table_of(
             Some("Annuaire") => {
                 presentation["form"] = serde_json::json!({ "elements": [
                     { "_type_": "Field", "path": "personnes",
-                      "widget": { "_type_": "ContentTable", "filter": filter } } ] });
+                      "widget": { "_type_": "ContentTable" } } ] });
             }
             Some("Personne") => {
                 presentation["form"] = serde_json::json!({ "elements": columns });
-                (presentation.as_object_mut().expect("an object")).remove("table");
+                presentation["table"] = serde_json::json!({ "filter": filter, "counter": filter });
             }
             _ => {}
         }

@@ -87,9 +87,13 @@ fn widget(app: &mut Value) -> &mut Value {
 
 /// The application and its data changed by `edit`, the root selected in its tree.
 fn application_with(edit: impl FnOnce(&mut Value, &mut Value)) -> (TempDir, AppState) {
+    application_of(MODEL, edit)
+}
+
+fn application_of(model: &str, edit: impl FnOnce(&mut Value, &mut Value)) -> (TempDir, AppState) {
     let table = json!({ "elements": [ { "_type_": "Field", "path": "items",
         "widget": { "_type_": "ContentWithForm",
-            "viewer": { "_type_": "ContentTable", "filter": true } } } ] });
+            "viewer": { "_type_": "ContentTable" } } } ] });
     let labels: Vec<Value> = [
         ("Bloc.nom", "Nom"),
         ("Titre", "Titre"),
@@ -106,7 +110,7 @@ fn application_with(edit: impl FnOnce(&mut Value, &mut Value)) -> (TempDir, AppS
             "texts": [ { "lang": "fr", "text": text } ] })
     })
     .collect();
-    let mut app = json!({ "formatVersion": "0.52", "id": "t", "name": "T", "icons": {}, "actions": {},
+    let mut app = json!({ "formatVersion": "0.53", "id": "t", "name": "T", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
@@ -133,7 +137,7 @@ fn application_with(edit: impl FnOnce(&mut Value, &mut Value)) -> (TempDir, AppS
     edit(&mut app, &mut data);
     let dir = folder(&[
         ("app.json", &app.to_string()),
-        ("t.model.json", MODEL),
+        ("t.model.json", model),
         ("s.json", &data.to_string()),
     ]);
     let mut state = open_dir(&dir);
@@ -477,4 +481,119 @@ fn text_read_with_the_format_of_the_column() {
     let line = row(&state, 3);
     type_label(&mut state, line, "Jour", "03/05/2026");
     assert_eq!(shown(&state), "03/05/2026");
+}
+
+/// The labels of the columns.
+fn labels(state: &AppState) -> Vec<String> {
+    let (form, cell) = table(state);
+    let columns = form.content_columns(cell).expect("columns");
+    columns.iter().map(|column| column.label.clone()).collect()
+}
+
+/// Scenarios "Même options que la vue table" and "Options d'une classe abstraite".
+#[test]
+fn options_of_one_section() {
+    // The filter, the counter, the icons and the headers.
+    let options = |state: &AppState| {
+        let (form, cell) = table(state);
+        let filter = form.content_filter(cell).is_some();
+        (
+            filter,
+            form.content_counter(cell),
+            cell.has_row_icons(),
+            cell.has_header(),
+        )
+    };
+    let (_dir, state) = application_with(|app, _| {
+        presentation(app, "Titre")["table"]["counter"] = json!(true);
+        presentation(app, "Note")["table"]["filter"] = json!(true);
+    });
+    assert_eq!(options(&state), (false, Some("3".into()), false, true));
+
+    let (_dir, state) = application_with(|app, _| {
+        for class in ["Titre", "Note", "Encart"] {
+            let presentation = presentation(app, class).as_object_mut();
+            presentation.expect("an object").remove("table");
+        }
+        presentation(app, "Bloc")["table"] =
+            json!({ "filter": true, "counter": true, "objectIcon": true, "header": false });
+        present(
+            app,
+            "Encart",
+            json!({ "elements": [ { "_type_": "Field", "path": "nom" } ] }),
+        );
+    });
+    assert_eq!(options(&state), (true, Some("3 / 3".into()), true, false));
+    // The fields of the forms.
+    assert_eq!(labels(&state), ["Nom", "Rang", "Texte", "Rang"]);
+}
+
+/// The indicators of the sort of the columns.
+fn arrows(state: &AppState) -> Vec<String> {
+    let (form, cell) = table(state);
+    let columns = form.content_columns(cell).expect("columns");
+    (columns.iter())
+        .map(|column| form.sort_indicator(cell, column).unwrap_or_default())
+        .collect()
+}
+
+/// Scenario "Tri initial à deux critères".
+#[test]
+fn first_order_of_two_criteria() {
+    let (_dir, mut state) = application_with(|app, data| {
+        data["items"][0]["rang"] = json!(3);
+        presentation(app, "Titre")["table"]["sort"] =
+            json!([ { "path": "rang", "order": "desc" }, { "path": "nom" } ]);
+    });
+    assert_eq!(names(&state), ["trois", "un", "deux"]);
+    assert_eq!(arrows(&state), ["⏷ 1", "⏶ 2"]);
+    let (form, cell) = table(&state);
+    let intent = form.sort_intent(cell, 1).expect("a list without order");
+    run(&mut state, intent);
+    assert_eq!(names(&state), ["un", "trois", "deux"]);
+    assert_eq!(arrows(&state), ["", "⏷"]);
+}
+
+/// Scenario "Tri de la classe de la liste".
+#[test]
+fn first_order_of_the_class_of_the_list() {
+    let (_dir, state) = application_with(|app, _| {
+        presentation(app, "Bloc")["table"] = json!({ "sort": [ { "path": "nom" } ] });
+        presentation(app, "Titre")["table"]["sort"] = json!([ { "path": "rang" } ]);
+    });
+    assert_eq!(names(&state), ["deux", "trois", "un"]);
+    assert_eq!(arrows(&state), ["", "⏶"]);
+}
+
+/// Scenario "Tri d'une classe parmi des colonnes de même nom": two properties of the same name have
+/// each their column when one of the classes has no section.
+#[test]
+fn first_order_by_the_property_of_its_class() {
+    let (_dir, state) = application_with(|app, _| {
+        let without_section = presentation(app, "Titre").as_object_mut();
+        without_section.expect("an object").remove("table");
+        presentation(app, "Note")["table"]["sort"] = json!([ { "path": "rang", "order": "desc" } ]);
+    });
+    assert_eq!(labels(&state), ["Nom", "Rang", "Rang"]);
+    assert_eq!(arrows(&state), ["", "", "⏷"]);
+    assert_eq!(names(&state), ["trois", "deux", "un"]);
+}
+
+/// Scenario "Unités différentes".
+#[test]
+fn units_of_a_shared_column() {
+    let first = r#""name": "rang", "type": "Int", "lowerBound": 1"#;
+    let second = r#""name": "rang", "type": "Int" }"#;
+    let with_units = |one: &str, other: &str| {
+        let model = MODEL
+            .replace(first, &format!(r#"{first}, "unit": "{one}""#))
+            .replace(
+                second,
+                &format!(r#""name": "rang", "type": "Int", "unit": "{other}" }}"#),
+            );
+        let (_dir, state) = application_of(&model, |_, _| {});
+        labels(&state)
+    };
+    assert_eq!(with_units("mm", "mm"), ["Rang (mm)", "Nom"]);
+    assert_eq!(with_units("mm", "degC"), ["Rang", "Nom"]);
 }

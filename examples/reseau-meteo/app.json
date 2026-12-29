@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.52",
+  "formatVersion": "0.53",
   "id": "reseau-meteo",
   "name": "Réseau de stations météo",
   "labels": {
@@ -316,8 +316,11 @@
         },
         "tree": { "children": [{ "path": "equipements" }] },
         "table": {
+          "filter": true,
+          "counter": true,
+          "objectIcon": true,
           "columns": [
-            { "path": "code", "icon": { "_type_": "ObjectIcon" } },
+            { "path": "code" },
             { "path": "nom" },
             { "path": "altitude" },
             { "path": "mise_en_service" },
@@ -348,7 +351,7 @@
               "path": "interventions",
               "widget": {
                 "_type_": "ContentWithForm",
-                "viewer": { "_type_": "ContentTable", "objectIcon": true }
+                "viewer": { "_type_": "ContentTable" }
               }
             }
           ]
@@ -359,7 +362,15 @@
       { "class": "Anemometre", "icon": { "default": "cyclone" } },
       { "class": "Pluviometre", "icon": { "default": "pluie" } },
       { "class": "Camera", "icon": { "default": "appareil-photo" } },
-      { "class": "Intervention", "table": { "columns": [{ "path": "date" }, { "path": "technicien" }] } },
+      {
+        "class": "Intervention",
+        "table": {
+          "counter": true,
+          "objectIcon": true,
+          "columns": [{ "path": "date" }, { "path": "technicien" }]
+        }
+      },
+      { "class": "Mesure", "table": { "filter": true, "counter": true } },
       { "class": "Maintenance", "icon": { "default": "cle-plate" } },
       { "class": "Panne", "icon": { "default": "eclair" } },
       { "class": "Etalonnage", "icon": { "default": "regle" } },
@@ -385,6 +396,7 @@
         },
         "tree": {},
         "table": {
+          "counter": true,
           "columns": [
             { "path": "code" },
             { "path": "niveau", "icon": { "_type_": "ObjectIcon" } },

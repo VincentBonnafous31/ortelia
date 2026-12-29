@@ -60,7 +60,7 @@ pub(super) fn filter(state: &mut AppState, text: &str) {
 }
 
 pub(super) fn filter_text(state: &AppState) -> String {
-    table(state).filter().to_owned()
+    table(state).filter().unwrap_or_default().to_owned()
 }
 
 // --- The current tab ---

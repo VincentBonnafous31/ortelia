@@ -55,11 +55,11 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.52`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.53`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.51"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.51` et `0.52`
+- **WHEN** `app.json` déclare `"formatVersion": "0.52"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.52` et `0.53`
 
 ### Requirement: Racine vérifiée contre le modèle
 La classe désignée par `model.root`, si elle est déclarée, MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
@@ -229,7 +229,7 @@ Chaque présentation SHALL désigner par `class` une classe du modèle, et une c
 - **THEN** la vérification réussit
 
 ### Requirement: Colonnes vérifiées contre le modèle
-Une colonne SHALL désigner par `path` un attribut monovalué de la classe de la présentation, hérité compris, et peut donner une largeur en points (`width`, entre 20 et 2 000), un alignement (`align` : `left`, `center` ou `right`), un format (`format`), une icône (`icon`) et le masquage de sa valeur (`hideValue`, voir « Icône d'une colonne vérifiée »). Une liste de colonnes MUST NOT être vide, ni désigner deux fois le même attribut. Une erreur cite la classe et la colonne.
+Une colonne SHALL désigner par `path` un attribut monovalué de la classe de la présentation, hérité compris, et peut donner une largeur en points (`width`, entre 20 et 2 000), un alignement (`align` : `left`, `center` ou `right`), un format (`format`), une icône (`icon`) et le masquage de sa valeur (`hideValue`, voir « Icône d'une colonne vérifiée »). Une liste de colonnes MUST NOT désigner deux fois le même attribut. Absente ou vide, les colonnes sont celles d'une classe sans section `table` (voir `table-view` et `form-contents`). Une erreur cite la classe et la colonne.
 
 #### Scenario: Attribut inconnu
 - **WHEN** une colonne de la présentation de `Personne` a pour chemin `prenon`
@@ -243,8 +243,12 @@ Une colonne SHALL désigner par `path` un attribut monovalué de la classe de la
 - **WHEN** une colonne déclare `"align": "middle"`
 - **THEN** la lecture échoue avec une erreur qui cite `middle`
 
+#### Scenario: Section sans colonne
+- **WHEN** la section table de `Personne` ne déclare que `"filter": true`
+- **THEN** la vérification réussit
+
 ### Requirement: Tri initial vérifié
-Chaque critère du `sort` d'une table SHALL désigner par `path` une colonne de cette table, avec un sens (`order` : `asc`, par défaut, ou `desc`). Une colonne MUST NOT figurer deux fois dans le tri. Une erreur cite la classe et le chemin.
+Chaque critère du `sort` d'une table SHALL désigner par `path` une colonne de cette table, ou, si elle ne déclare pas de colonne, un attribut de la classe, avec un sens (`order` : `asc`, par défaut, ou `desc`). Une colonne MUST NOT figurer deux fois dans le tri. Une erreur cite la classe et le chemin.
 
 #### Scenario: Tri sur une colonne absente
 - **WHEN** la table de `Personne` a les colonnes `nom` et `prenom`, et trie sur `date_naissance`
@@ -253,6 +257,10 @@ Chaque critère du `sort` d'une table SHALL désigner par `path` une colonne de 
 #### Scenario: Sens par défaut
 - **WHEN** un critère de tri ne déclare pas de sens
 - **THEN** il trie par ordre croissant
+
+#### Scenario: Tri sans colonne déclarée
+- **WHEN** la section table de `Personne` ne déclare qu'un tri sur `date_naissance`
+- **THEN** la vérification réussit ; un tri sur `prenon` échouerait avec une erreur qui cite `Personne` et `prenon`
 
 ### Requirement: Données selon le widget
 Les widgets `Table` et `Tree` MUST avoir un chemin de données (`data`), et les widgets `Empty` et `Form` MUST NOT en avoir. La vue MUST NOT avoir de clé `data` : ses données sont celles de son widget. Sinon, la lecture échoue avec une erreur qui cite `data`.
@@ -1039,7 +1047,7 @@ La condition `visible` d'un élément SHALL être vérifiée contre la classe de
 - **THEN** la vérification échoue avec deux erreurs
 
 ### Requirement: Widget d'un contenu
-Un champ qui désigne une référence de contenance SHALL accepter pour widget `ContentTable`, qui montre son contenu en table, avec un filtre si sa clé facultative `filter` est vraie, `ContentColumns`, qui le montre en colonnes d'une table, `ContentForm`, qui montre le formulaire complet de l'objet d'une référence simple (voir `form-contents`), `ContentTree`, qui le montre en arbre (voir `content-tree`), ou `ContentWithForm`, qui le montre en table ou en arbre avec la fiche de l'objet sélectionné ; sans widget, son contenu se montre en lignes. Un autre widget sur une référence de contenance, ou l'un de ces cinq widgets sur un attribut ou une référence non contenante, MUST faire échouer la vérification, avec une erreur située dans le formulaire, qui cite le chemin du champ.
+Un champ qui désigne une référence de contenance SHALL accepter pour widget `ContentTable`, qui montre son contenu en table, `ContentColumns`, qui le montre en colonnes d'une table, `ContentForm`, qui montre le formulaire complet de l'objet d'une référence simple (voir `form-contents`), `ContentTree`, qui le montre en arbre (voir `content-tree`), ou `ContentWithForm`, qui le montre en table ou en arbre avec la fiche de l'objet sélectionné ; sans widget, son contenu se montre en lignes. Un autre widget sur une référence de contenance, ou l'un de ces cinq widgets sur un attribut ou une référence non contenante, MUST faire échouer la vérification, avec une erreur située dans le formulaire, qui cite le chemin du champ.
 
 #### Scenario: Widget d'un contenu
 - **WHEN** le formulaire de `Annuaire` a le champ `{ "_type_": "Field", "path": "personnes", "widget": { "_type_": "TextField" } }` en premier élément
@@ -1050,8 +1058,8 @@ Un champ qui désigne une référence de contenance SHALL accepter pour widget `
 - **THEN** la vérification réussit
 
 #### Scenario: Contenu en table avec un filtre
-- **WHEN** le même champ a pour widget `{ "_type_": "ContentTable", "filter": true }`
-- **THEN** la vérification réussit
+- **WHEN** la section table de `Personne` déclare `"filter": true`, puis que cette clé est écrite dans le widget `ContentTable` au lieu de la section
+- **THEN** la vérification réussit d'abord, puis l'application n'est pas lue, avec une erreur qui cite `filter`
 
 #### Scenario: Table pour un attribut
 - **WHEN** le champ `nom` de `Personne` a pour widget `ContentTable`
@@ -1403,7 +1411,7 @@ Le nom réservé `ortelia:app` SHALL désigner le modèle intégré du format de
 - **THEN** l'application s'ouvre, et le métamodèle, que `ortelia:app` importe aussi, n'est compilé qu'une fois
 
 ### Requirement: Contenu qui se montre en table
-Le widget `ContentTable` MUST désigner une liste dont une classe concrète au moins convient. Le formulaire de chacune de ces classes, celui de sa présentation ou celui déduit du modèle, SHALL pouvoir avoir des champs de contenu : ceux de widget `ContentColumns` donnent des colonnes, les autres n'en donnent pas (voir `form-contents`). Si l'un d'eux a un tel contenu, l'un au moins MUST donner une colonne : sans cellule, aucune ligne ne se sélectionnerait. Sinon, la vérification échoue avec une erreur située dans le formulaire, qui cite le chemin du champ et la raison.
+Le widget `ContentTable` MUST désigner une liste dont une classe concrète au moins convient. Le formulaire de chacune de ces classes, celui de sa présentation ou celui déduit du modèle, SHALL pouvoir avoir des champs de contenu : ceux de widget `ContentColumns` donnent des colonnes, les autres n'en donnent pas (voir `form-contents`). Si l'un d'eux a un tel contenu, l'un au moins, ou les colonnes d'une section `table`, MUST donner une colonne : sans cellule, aucune ligne ne se sélectionnerait. Sinon, la vérification échoue avec une erreur située dans le formulaire, qui cite le chemin du champ et la raison.
 
 #### Scenario: Plusieurs classes
 - **WHEN** dans une application d'essai, un champ `ContentTable` désigne une liste dont le type a deux sous-classes concrètes, sans référence de contenance
@@ -1635,17 +1643,6 @@ Une colonne SHALL pouvoir déclarer une icône (`icon`), polymorphe par `_type_`
 #### Scenario: Colonne vide
 - **WHEN** la colonne `nom` de `Personne` déclare `"hideValue": true` sans `icon`
 - **THEN** la vérification échoue avec une erreur qui cite `Personne` et `nom`, clé `hideValue`
-
-### Requirement: Icône des lignes d'un contenu en table déclarée
-Un widget `ContentTable` SHALL accepter une clé facultative `objectIcon`, un booléen, faux par défaut : à vrai, chaque ligne montre l'icône de son objet (voir `form-contents`). Une classe sans icône MUST NOT être une erreur.
-
-#### Scenario: Table des icônes de l'application de design
-- **WHEN** le système lit `ortelia:design/app.json`
-- **THEN** le formulaire de la classe `Icons` montre `items` par un `ContentTable` à filtre, avec l'icône des objets
-
-#### Scenario: Sans la clé
-- **WHEN** un champ `ContentTable` ne déclare pas `objectIcon`
-- **THEN** la vérification réussit, et ses lignes n'ont pas d'icône
 
 ### Requirement: Onglets d'un formulaire déclarés
 Un élément `Tabs` SHALL avoir une liste `tabs` d'un onglet au moins et, optionnels, une cellule (`cell`) et une condition (`visible`). Un onglet SHALL avoir une clé de titre (`label`) et, optionnels, une grille (`columns`) et des éléments (`elements`, aucun par défaut). Ses éléments MUST être vérifiés comme ceux d'un groupe, et leurs erreurs situées dans leur onglet.
@@ -1913,3 +1910,18 @@ Dans chaque langue où la clé d'un gabarit a un texte, chaque `<i>` MUST être 
 #### Scenario: Attribut inconnu en italique
 - **WHEN** la clé `libelle-personne` a pour texte `{nom} <i>{first}</i>` en français
 - **THEN** la vérification échoue avec une erreur qui cite `Personne`, `libelle-personne`, `fr` et `first`
+
+### Requirement: Options d'une table déclarées
+La section `table` d'une présentation SHALL accepter quatre clés facultatives, des booléens : `filter`, `counter` et `objectIcon`, faux par défaut, et `header`, vrai par défaut. Elles valent pour les vues table et pour les contenus en table (voir `table-view` et `form-contents`). Le widget `ContentTable` MUST NOT avoir de clé `filter` ni `objectIcon`. Une classe sans icône MUST NOT être une erreur.
+
+#### Scenario: Options déclarées
+- **WHEN** la section table de `Personne` déclare `"filter": true` et `"header": false`
+- **THEN** la vérification réussit, et ses tables ont un filtre, sans nombre d'éléments, sans icône de l'objet et sans en-tête
+
+#### Scenario: Options du widget
+- **WHEN** un champ `ContentTable` déclare `"filter": true`
+- **THEN** la lecture échoue avec une erreur qui cite `filter`
+
+#### Scenario: Table des icônes de l'application de design
+- **WHEN** le système lit `ortelia:design/app.json`
+- **THEN** les tables de `Icon` ont un filtre, le nombre d'éléments et l'icône de l'objet

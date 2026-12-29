@@ -297,7 +297,7 @@ Un objet d'un contenu en colonnes dont la référence `by` est vide ou non réso
 - **THEN** la cellule « fr » montre le premier, et la ligne a l'erreur de la langue répétée
 
 ### Requirement: Filtre d'un contenu en table
-Un contenu en table dont le widget déclare `"filter": true` SHALL avoir un filtre de texte, de la même règle que celui d'une table (voir `table-view`), appliqué aux textes de ses cellules. Le filtre SHALL NOT changer la copie de travail. Une ligne modifiée SHALL rester montrée jusqu'au changement suivant du filtre. Ajouter une ligne SHALL effacer le filtre et montrer la ligne ajoutée. Tant qu'un filtre est saisi, les boutons qui déplacent une ligne SHALL être désactivés. Le nombre de lignes montrées et leur nombre total SHALL être donnés à côté du filtre.
+Un contenu en table dont les options déclarent `filter` SHALL avoir un filtre de texte, de la même règle que celui d'une table (voir `table-view`), appliqué aux textes de ses cellules. Le filtre SHALL NOT changer la copie de travail. Une ligne modifiée SHALL rester montrée jusqu'au changement suivant du filtre. Ajouter une ligne SHALL effacer le filtre et montrer la ligne ajoutée. Tant qu'un filtre est saisi, les boutons qui déplacent une ligne SHALL être désactivés. Si les options déclarent `counter`, le nombre de lignes montrées et leur nombre total SHALL être donnés à côté du filtre ; sans filtre, leur seul nombre total.
 
 #### Scenario: Deux mots
 - **WHEN** l'on tape `personne pre` dans le filtre des libellés de l'annuaire
@@ -384,7 +384,7 @@ Un contenu en table SHALL avoir ses boutons au-dessus de lui : un bouton d'ajout
 - **THEN** la ligne ajoutée est sélectionnée et visible, et le texte est dans sa première cellule
 
 ### Requirement: Tri d'un contenu en table
-Un clic sur l'en-tête d'une colonne SHALL trier un contenu en table par cette colonne : ordre croissant, puis décroissant, puis celui du document, selon la règle de comparaison d'une table (voir `table-view`), les cellules vides en dernier dans les deux sens. Seule une référence sans ordre (`"ordered": false`) SHALL se trier. Une telle table SHALL d'abord être triée par le premier critère de tri de la section table de la classe de ses lignes, si elle en a un. Le tri SHALL NOT changer la copie de travail ni l'ordre enregistré. Une ligne modifiée SHALL garder sa place jusqu'au clic suivant.
+Un clic sur l'en-tête d'une colonne SHALL trier un contenu en table par cette colonne : ordre croissant, puis décroissant, puis celui du document, selon la règle de comparaison d'une table (voir `table-view`), les cellules vides en dernier dans les deux sens. Seule une référence sans ordre (`"ordered": false`) SHALL se trier. Une telle table SHALL d'abord avoir le tri initial d'une vue table de la même liste (voir « Tri initial » de `table-view`), tous critères compris ; un clic sur un en-tête le remplace. L'en-tête d'une colonne SHALL alors montrer le rang de son critère s'il y en a plusieurs. Le tri SHALL NOT changer la copie de travail ni l'ordre enregistré. Une ligne modifiée SHALL garder sa place jusqu'au clic suivant.
 
 #### Scenario: Tri croissant puis décroissant
 - **WHEN** l'on clique deux fois sur l'en-tête « fr » des libellés
@@ -410,6 +410,18 @@ Un clic sur l'en-tête d'une colonne SHALL trier un contenu en table par cette c
 - **WHEN** dans une application d'essai, la section table de la classe des lignes d'une liste sans ordre trie par `date`, en ordre décroissant
 - **THEN** la table du contenu montre d'abord la date la plus récente, l'en-tête a l'indicateur de tri, et un clic sur cet en-tête rend l'ordre du document
 
+#### Scenario: Tri initial à deux critères
+- **WHEN** cette section trie par `date` décroissante, puis par `technicien`
+- **THEN** deux interventions de même date sont dans l'ordre de leur technicien, et les en-têtes montrent les rangs 1 et 2 ; un clic sur `technicien` trie par cette seule colonne
+
+#### Scenario: Tri de la classe de la liste
+- **WHEN** la section table d'une classe abstraite, celle du type de la liste, trie par `date`, et que celle de sa première sous-classe trie par `technicien`
+- **THEN** la table est d'abord triée par `date`
+
+#### Scenario: Tri d'une classe parmi des colonnes de même nom
+- **WHEN** deux classes de la liste ont chacune un attribut `rang`, que ces attributs ont chacun leur colonne parce que la première classe n'a pas de section table, et que celle de la seconde trie par `rang`
+- **THEN** la table est d'abord triée par la colonne de la seconde classe
+
 ### Requirement: Bandeau d'un contenu en table
 Les entrées `toolbar` d'un widget `ContentTable` SHALL être montrées après les boutons de la table, comme dans le bandeau d'une table, et une entrée dont l'action ne s'applique pas SHALL être désactivée.
 
@@ -422,7 +434,7 @@ Les entrées `toolbar` d'un widget `ContentTable` SHALL être montrées après l
 - **THEN** la table n'a que ses propres boutons
 
 ### Requirement: Icône d'une ligne d'un contenu en table
-Un contenu en table dont le widget déclare `objectIcon` SHALL montrer, avant la première cellule de chaque ligne, l'icône de l'objet de la ligne, celle de sa présentation dans le jeu du formulaire (voir `icons`). Elle SHALL être calculée avec les valeurs de la copie de travail ; un fichier d'image désigné par l'objet part du dossier de la source qui tient la liste. Une icône qui dépend d'un objet désigné par une référence non contenante reste celle du document jusqu'à Appliquer. Un chemin en cours de frappe n'est lu sur le disque qu'au départ du champ. Un objet sans icône laisse la place vide. Sans `objectIcon`, une ligne n'a ni icône ni place pour elle.
+Un contenu en table dont les options déclarent `objectIcon` SHALL montrer, avant la première cellule de chaque ligne, l'icône de l'objet de la ligne, celle de sa présentation dans le jeu du formulaire (voir `icons`). Elle SHALL être calculée avec les valeurs de la copie de travail ; un fichier d'image désigné par l'objet part du dossier de la source qui tient la liste. Une icône qui dépend d'un objet désigné par une référence non contenante reste celle du document jusqu'à Appliquer. Un chemin en cours de frappe n'est lu sur le disque qu'au départ du champ. Un objet sans icône laisse la place vide. Sans `objectIcon`, une ligne n'a ni icône ni place pour elle.
 
 #### Scenario: Image d'une ligne
 - **WHEN** l'on montre la table des icônes de l'annuaire en mode design
@@ -445,7 +457,7 @@ Un contenu en table dont le widget déclare `objectIcon` SHALL montrer, avant la
 - **THEN** elle montre l'icône par défaut de sa classe
 
 #### Scenario: Table sans icône
-- **WHEN** l'on montre la table des langues, dont le widget ne déclare pas `objectIcon`
+- **WHEN** l'on montre la table des langues, dont la section table ne déclare pas `objectIcon`
 - **THEN** ses lignes n'ont pas d'icône, bien que la classe des langues en ait une
 
 ### Requirement: Dessin de l'icône d'une ligne
@@ -581,7 +593,7 @@ Un problème d'une propriété qui n'est pas une colonne, ou d'un objet contenu 
 - **THEN** cette ligne est sélectionnée et montrée, et sa fiche est montrée
 
 ### Requirement: Colonnes de la section table
-Un contenu en table SHALL avoir, pour une classe de lignes dont la présentation a une section table, les colonnes de cette section, dans leur ordre, avec leur largeur et leur format, puis celles des contenus en colonnes de son formulaire. La section est celle qu'une vue table lirait : dans le jeu de présentations de la vue, celle de la classe ou de sa plus proche super-classe. Une cellule SHALL être le champ que le formulaire de la classe a pour cette propriété, à défaut un champ sans option. Deux classes SHALL partager une colonne pour la même propriété, pour des propriétés de même nom, ou pour la même clé de libellé de leurs champs. Une table avec une ligne par objet (`rowPer`) et la boîte qui crée un objet MUST NOT lire la section : elles gardent les champs du formulaire. L'alignement, l'icône et la valeur masquée d'une colonne sont ceux d'une vue table : ils sont sans effet ici, où une cellule se modifie.
+Un contenu en table SHALL avoir, pour une classe de lignes dont la présentation a une section table avec des colonnes, les colonnes de cette section, dans leur ordre, avec leur largeur et leur format, puis celles des contenus en colonnes de son formulaire. La section est celle qu'une vue table lirait : dans le jeu de présentations de la vue, celle de la classe ou de sa plus proche super-classe. Une cellule SHALL être le champ que le formulaire de la classe a pour cette propriété, à défaut un champ sans option. Deux classes SHALL partager une colonne pour la même propriété, pour des propriétés de même nom, ou pour la même clé de libellé de leurs champs. Une table avec une ligne par objet (`rowPer`) et la boîte qui crée un objet MUST NOT lire les colonnes de la section : elles gardent les champs du formulaire. L'en-tête d'une colonne partagée ne SHALL montrer une unité que si toutes les classes ont la même. L'alignement, l'icône et la valeur masquée d'une colonne sont ceux d'une vue table : ils sont sans effet ici, où une cellule se modifie.
 
 #### Scenario: Même colonnes que la vue table
 - **WHEN** dans une application d'essai, la section table de `Intervention` a les colonnes `date` puis `genre`, et que le formulaire de `Station` montre ses interventions en table
@@ -610,6 +622,10 @@ Un contenu en table SHALL avoir, pour une classe de lignes dont la présentation
 #### Scenario: Section table modifiée
 - **WHEN** en mode design, on ajoute une colonne à la section table de la classe, puis applique
 - **THEN** la table du contenu a la colonne de plus
+
+#### Scenario: Unités différentes
+- **WHEN** deux classes d'une liste ont chacune un attribut `valeur`, l'un en `mm`, l'autre en `degC`, qui partagent une colonne
+- **THEN** son en-tête n'a pas d'unité
 
 ### Requirement: Contenu et fiche
 Un champ au widget `ContentWithForm` SHALL montrer son contenu en table ou en arbre, selon `viewer`, et à côté la fiche de l'objet sélectionné : son formulaire, sans les propriétés que la table ou l'arbre montre déjà, contenus compris. Quand la liste d'une table accepte plusieurs classes, la fiche SHALL avoir pour titre le libellé de la classe de l'objet. S'il ne reste rien à montrer, un texte SHALL le dire ; sans sélection, un texte SHALL inviter à en faire une. Les valeurs de la fiche se modifient dans la même copie de travail que les cellules, et sont écrites par le même Appliquer. Il en SHALL être de même dans le formulaire d'un objet contenu et dans une autre fiche.
@@ -656,3 +672,25 @@ L'interface SHALL dessiner la fiche sous la table ou l'arbre, ou à sa droite si
 #### Scenario: Fiche à droite
 - **WHEN** la même table a sa fiche à droite, et que l'on sélectionne une ligne
 - **THEN** le premier champ de la fiche est à droite de la table, à la hauteur de son haut, et la table garde sa hauteur
+
+### Requirement: Options d'un contenu en table
+Un contenu en table SHALL avoir les options de la section `table` qu'une vue table de la même liste lirait, dans le jeu de présentations du formulaire (voir « Options d'une table » de `table-view`), qu'il ait une ligne par objet désigné (`rowPer`) ou non. La boîte qui crée un objet SHALL avoir les options par défaut.
+
+#### Scenario: Même options que la vue table
+- **WHEN** dans une application d'essai, la section table de `Intervention` déclare `filter` et `counter`, et que le formulaire de `Station` montre ses interventions en table
+- **THEN** cette table a un filtre et le nombre d'éléments, comme une vue table des interventions
+
+#### Scenario: Options d'une classe abstraite
+- **WHEN** la section table de la classe du type de la liste, abstraite, déclare `filter` sans colonne, et que ses sous-classes n'ont pas de section
+- **THEN** la table a un filtre, et les colonnes sont les champs de leurs formulaires
+
+#### Scenario: Table à une ligne par objet
+- **WHEN** l'on montre le nœud `Présentations` de l'annuaire en mode design
+- **THEN** sa table a un filtre et le nombre de classes, et les colonnes de son formulaire
+
+### Requirement: En-tête masqué d'un contenu en table
+Un contenu en table dont les options déclarent `header` à `false` SHALL NOT montrer d'en-têtes. Ses cellules SHALL garder pour un lecteur d'écran le nom de leur colonne.
+
+#### Scenario: Contenu sans en-tête
+- **WHEN** dans un test sans écran, la section table des lignes déclare `"header": false`
+- **THEN** la première ligne est en haut de la table, et une cellule se trouve par le nom de sa colonne

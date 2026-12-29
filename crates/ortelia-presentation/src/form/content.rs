@@ -15,9 +15,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use ortelia_config::{
-    CheckedApp, CheckedContentField, CheckedContentWidget, CheckedElement, CheckedField,
-    CheckedGrid, CheckedMenuEntry, CheckedTable, CheckedWidget, FormSide, SetId, Shown, SortOrder,
-    default_widget, default_widget_of,
+    CheckedApp, CheckedColumn, CheckedContentField, CheckedContentWidget, CheckedElement,
+    CheckedField, CheckedGrid, CheckedMenuEntry, CheckedTable, CheckedWidget, FormSide, SetId,
+    Shown, TableOptions, default_widget, default_widget_of,
 };
 use ortelia_model::condition::{CheckedCondition, Evaluator};
 use ortelia_model::document::{Change, Document, OwnedValue, Target};
@@ -38,6 +38,7 @@ use crate::format::Conventions;
 use crate::grid::CellSpec;
 use crate::labels::LabelLookup;
 use crate::prefill::{self, Prefilled};
+use crate::table::SortCriteria;
 use crate::validation::ValidationState;
 
 /// An object of a content: in the document while its content has not changed, in the draft of
@@ -178,7 +179,7 @@ pub struct ContentCell {
 #[derive(Debug, Clone)]
 enum Display {
     Rows,
-    /// In a table, with what it has above its rows (widget `ContentTable`).
+    /// In a table, with what it has around its rows (widget `ContentTable`).
     Table(TableHead),
     /// Its only object in the form of its class (widget `ContentForm`), under this label;
     /// `prefill`: Ortelia fills the object that its box creates.
@@ -190,15 +191,16 @@ enum Display {
     Tree(TreeHead),
 }
 
-/// What a table has above its rows.
+/// What a table has around its rows.
 #[derive(Debug, Clone, Default)]
 pub(super) struct TableHead {
     /// Its label: it has no cell of its own, the table being as wide as the form.
     label: String,
-    /// `true` for a table with a filter.
-    pub(super) filter: bool,
-    /// `true` for a table whose rows begin with the icon of their object.
-    pub(super) object_icon: bool,
+    /// Those of the section `table` that speaks for its list.
+    pub(super) options: TableOptions,
+    /// The sorts that the sections `table` give to its list: the first one that has a column is its
+    /// first sort, as in a view.
+    pub(super) first_sorts: Vec<SortCriteria>,
     /// The entries after its buttons, as declared.
     pub(super) toolbar: Vec<CheckedMenuEntry>,
     /// For a table with a row per object, the reference of its rows that designates them.
@@ -231,7 +233,7 @@ impl ContentCell {
         }
     }
 
-    /// What the table has above its rows; `None` for a content that is not in a table.
+    /// What the table has around its rows; `None` for a content that is not in a table.
     pub(super) fn head(&self) -> Option<&TableHead> {
         match &self.display {
             Display::Table(head) => Some(head),
@@ -300,7 +302,12 @@ impl ContentCell {
     /// `true` for a table whose rows begin with the icon of their object: it has a column for
     /// them, before the others (see [`FormRef::row_icons`]).
     pub fn has_row_icons(&self) -> bool {
-        self.head().is_some_and(|table| table.object_icon)
+        self.head().is_some_and(|table| table.options.object_icon)
+    }
+
+    /// `true` for a table that shows the headers of its columns.
+    pub fn has_header(&self) -> bool {
+        self.head().is_some_and(|table| table.options.header)
     }
 }
 
@@ -315,7 +322,8 @@ pub struct RowForm {
     pub(super) contents: Vec<RowContent>,
     /// The fields and the content fields, in the order of the form.
     pub(super) order: Vec<RowPart>,
-    /// The section `table` of the class: the columns of a table; `None`: the fields of the form.
+    /// The columns that the section `table` of the class gives to a table; `None`: the fields of
+    /// the form.
     pub(super) section: Option<RowSection>,
 }
 
@@ -326,8 +334,6 @@ pub(super) struct RowSection {
     pub(super) first: usize,
     /// The width of each column, in points; `None`: that of its texts.
     pub(super) widths: Vec<Option<f32>>,
-    /// Its first criterion.
-    pub(super) sort: Option<(Feature, SortOrder)>,
 }
 
 /// A field or a content field of a row form, by its index among them.
@@ -406,7 +412,10 @@ impl RowForm {
 /// A field of a row: its label, then its widget.
 #[derive(Debug)]
 pub struct RowField {
+    /// Its label, with its unit.
     pub label: String,
+    /// Its label alone, for a column that it shares with a field of another unit.
+    pub(super) bare_label: String,
     /// The key of the label declared by the field: two classes share a column by it.
     pub(super) key: Option<String>,
     /// A [`FormCell::Widget`] or a [`FormCell::Link`].
@@ -747,9 +756,9 @@ fn row_form_of(
     builder.label_contents(&mut form, kind.table);
     if kind.table
         && kind.section
-        && let Some(section) = app.table_of(model, set, class)
+        && let Some(columns) = declared_columns(app, model, set, class)
     {
-        builder.add_section(section, checked, &mut form);
+        builder.add_section(columns, checked, &mut form);
     }
     form
 }
@@ -761,6 +770,17 @@ struct RowsOf {
     table: bool,
     /// `true` if the columns of a table are those of the section `table` of the class.
     section: bool,
+}
+
+/// The columns that the section `table` declares for the rows of `class`; `None`: the fields of its
+/// form give them.
+fn declared_columns<'a>(
+    app: &'a CheckedApp,
+    model: &Model,
+    set: SetId,
+    class: ClassId,
+) -> Option<&'a [CheckedColumn]> {
+    (app.table_of(model, set, class)).and_then(CheckedTable::declared_columns)
 }
 
 /// The properties of an object of `class` that a table shows: the columns of its section, or else
@@ -777,12 +797,12 @@ fn table_features(app: &CheckedApp, model: &Model, set: SetId, class: ClassId) -
             }
         }
     }
-    let section = app.table_of(model, set, class);
-    let mut found: Vec<Feature> = (section.into_iter().flat_map(|table| &table.columns))
+    let columns = declared_columns(app, model, set, class);
+    let mut found: Vec<Feature> = (columns.into_iter().flatten())
         .map(|column| column.shown.feature())
         .collect();
     let form = checked_form(app, model, set, class, true);
-    add(&form, section.is_none(), &mut found);
+    add(&form, columns.is_none(), &mut found);
     found
 }
 
@@ -865,17 +885,23 @@ impl Builder<'_, '_> {
         };
         RowField {
             label: self.label(field),
+            bare_label: self.bare_label(field),
             key: field.label.clone(),
             cell,
             visible,
         }
     }
 
-    /// Adds to `form` a field per column of `section`: that of `checked`, the form of the class, for
+    /// Adds to `form` a field per column of `columns`: that of `checked`, the form of the class, for
     /// the same property, or one without option; with the format of the column.
-    fn add_section(&mut self, section: &CheckedTable, checked: &CheckedGrid, form: &mut RowForm) {
+    fn add_section(
+        &mut self,
+        columns: &[CheckedColumn],
+        checked: &CheckedGrid,
+        form: &mut RowForm,
+    ) {
         let first = form.fields.len();
-        for column in &section.columns {
+        for column in columns {
             let (mut field, visible) = field_of(checked, column.shown).unwrap_or_else(|| {
                 let widget = default_widget_of(self.model, column.shown);
                 (
@@ -896,10 +922,9 @@ impl Builder<'_, '_> {
             first,
             // Widths of a few hundred points: exact in an `f32`.
             #[allow(clippy::cast_precision_loss)]
-            widths: (section.columns.iter())
+            widths: (columns.iter())
                 .map(|column| column.width.map(|width| width as f32))
                 .collect(),
-            sort: (section.sort.first()).map(|&(shown, order)| (shown.feature(), order)),
         });
     }
 
@@ -935,12 +960,7 @@ impl Builder<'_, '_> {
         let widget = default_widget(self.model.attribute(value).attr_type());
         let field = CheckedField::with_defaults(Shown::Attribute(value), widget);
         let row = std::mem::replace(&mut self.class, class);
-        let field = RowField {
-            label: self.label(&field),
-            key: None,
-            cell: FormCell::Widget(self.field(&field, value, 0)),
-            visible: Vec::new(),
-        };
+        let field = self.row_field(&field, Vec::new());
         self.class = row;
         let mut form = RowForm::default();
         form.push_field(field);
@@ -968,16 +988,14 @@ impl Builder<'_, '_> {
                 form_side: content.form_side,
             })
         };
+        let target = self.model.reference(content.reference).target();
         let display = match &content.widget {
-            CheckedContentWidget::Table {
-                filter,
-                object_icon,
-                toolbar,
-                row_per,
-            } => Display::Table(TableHead {
+            CheckedContentWidget::Table { toolbar, row_per } => Display::Table(TableHead {
                 label,
-                filter: *filter,
-                object_icon: *object_icon,
+                options: self.app.table_options(self.model, self.set, target),
+                first_sorts: (self.app.list_tables(self.model, self.set, target))
+                    .map(|table| table.sort.clone())
+                    .collect(),
                 toolbar: toolbar.clone(),
                 row_per: *row_per,
             }),
@@ -1578,7 +1596,7 @@ impl FormView {
                 (content.path.clone(), columns)
             })
             .collect();
-        self.sort_new_tables(store.model());
+        self.sort_new_tables(store);
         self.hidden_lines.clear();
         self.faulty_rows.clear();
         let Some(object) = object else {

@@ -265,8 +265,8 @@ fn table_intents() {
         TableIntent::SetFilter("dup".into()),
     ));
     state.prepare();
-    assert_eq!(table(&state).counter(), "1 / 10");
-    assert_eq!(table(&state).filter(), "dup");
+    assert_eq!(table(&state).counter().as_deref(), Some("1 / 10"));
+    assert_eq!(table(&state).filter(), Some("dup"));
 }
 
 /// `count` persons whose `nombre_enfants` is not a number: as many errors.

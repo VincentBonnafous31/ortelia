@@ -186,13 +186,32 @@ pub struct TreeChildDef {
     pub when: Option<ConditionDef>,
 }
 
-/// The table of a class: its columns and its initial sort.
+/// The tables of a class, in the views and in the forms: what they have around their rows, their
+/// columns and their initial sort. In a list of several classes, one section gives the options:
+/// that of the class of the list, or else the first one of its concrete classes.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct TableDef {
+    /// `true`: a text above the table filters its rows.
+    #[serde(default)]
+    pub filter: bool,
+    /// `true`: the number of its rows is shown above the table.
+    #[serde(default)]
+    pub counter: bool,
+    /// `true`: each row begins with the icon of its object, as in a tree.
+    #[serde(default)]
+    pub object_icon: bool,
+    /// `false` removes the headers of the columns, by which they are sorted and moved; `true` by
+    /// default.
+    #[serde(default)]
+    pub header: Option<bool>,
+    /// Without column, those of a class without this section: in a view its attributes, in a form
+    /// the fields of its own form.
+    #[serde(default)]
     pub columns: Vec<ColumnDef>,
-    /// The initial sort: columns of the table, the first one first.
+    /// The initial sort: columns of the table, or attributes of the class if it declares none, the
+    /// first one first.
     #[serde(default)]
     pub sort: Vec<SortDef>,
 }

@@ -469,11 +469,11 @@ fn filter_cleared() {
         &mut state,
         Intent::table(TABLE, TableIntent::SetFilter("dup".to_owned())),
     );
-    assert_eq!(table(&state).counter(), "1 / 10");
+    assert_eq!(table(&state).counter().as_deref(), Some("1 / 10"));
     act(&mut state, TABLE, ADD);
     let table = table(&state);
-    assert_eq!(table.filter(), "");
-    assert_eq!(table.counter(), "11 / 11");
+    assert_eq!(table.filter(), Some(""));
+    assert_eq!(table.counter().as_deref(), Some("11 / 11"));
     let created = new_person(&state);
     let row = (0..table.row_count())
         .find(|&r| table.object(r) == Some(created))

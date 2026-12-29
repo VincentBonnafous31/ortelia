@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.52",
+  "formatVersion": "0.53",
   "id": "annuaire",
   "name": "Annuaire des personnes",
   "labels": {
@@ -130,6 +130,8 @@
       "label": { "path": "nom" },
       "icon": { "default": "personne" },
       "table": {
+        "filter": true,
+        "counter": true,
         "columns": [
           { "path": "nom", "width": 140 },
           { "path": "prenom", "width": 120 },

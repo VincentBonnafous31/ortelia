@@ -42,6 +42,23 @@ pub enum Feature {
     Reference(RefId),
 }
 
+impl Feature {
+    pub fn name(self, model: &Model) -> &str {
+        match self {
+            Feature::Attribute(attr) => model.attribute(attr).name(),
+            Feature::Reference(reference) => model.reference(reference).name(),
+        }
+    }
+
+    /// The unit of an attribute, if it has one.
+    pub fn unit(self, model: &Model) -> Option<&str> {
+        match self {
+            Feature::Attribute(attr) => model.attribute(attr).unit(),
+            Feature::Reference(_) => None,
+        }
+    }
+}
+
 /// A problem of the data: an object, the features it is about (see [`Problem::features`]),
 /// and what is wrong.
 #[derive(Debug, Clone, PartialEq)]

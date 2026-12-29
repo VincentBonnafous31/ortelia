@@ -1,6 +1,7 @@
 //! A content in a table (widget `ContentTable`).
 
 use super::*;
+use crate::test_support::presentation_of;
 
 /// The application, whose group shows its members in a table, with a value `name` required, a
 /// value `level`, and a `note` shown for the members of level 1 only; the group `name`
@@ -49,6 +50,11 @@ fn members_in_a_table(name: &str) -> (TempDir, AppState) {
     };
     tree_intent(&mut state, click);
     (dir, state)
+}
+
+/// Gives a filter to the tables of members of the application `app`.
+fn filter_members(app: &mut serde_json::Value) {
+    presentation_of(app, "Member")["table"] = json!({ "filter": true });
 }
 
 /// The headers of the table of the view `groupe`.
@@ -141,8 +147,8 @@ fn filtered_table_hidden_then_shown() {
     let app = dir.path().join("app.json");
     let text = std::fs::read_to_string(&app).expect("read");
     let mut json: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    filter_members(&mut json);
     let field = &mut json["presentations"]["items"][0]["form"]["elements"][1];
-    field["widget"]["filter"] = json!(true);
     field["visible"] = json!({ "_type_": "Compare", "path": "name", "op": "NE", "value": "h" });
     std::fs::write(&app, json.to_string()).expect("write");
     let mut state = open_dir(&dir);
@@ -258,7 +264,7 @@ fn rows_not_moved_under_a_filter() {
     let app = dir.path().join("app.json");
     let mut json: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&app).expect("read")).expect("JSON");
-    json["presentations"]["items"][0]["form"]["elements"][1]["widget"]["filter"] = json!(true);
+    filter_members(&mut json);
     std::fs::write(&app, json.to_string()).expect("write");
     let mut state = open_dir(&dir);
     let row = tree_row(&state, "g");
@@ -301,7 +307,7 @@ fn rows_not_moved_under_a_filter() {
 /// fields `code` and `title` have the same label key.
 #[test]
 fn columns_of_two_classes() {
-    let app = json!({ "formatVersion": "0.52", "id": "t", "name": "T", "icons": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.53", "id": "t", "name": "T", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "TextLabel", "key": "nom",
               "texts": [ { "lang": "fr", "text": "Nom" } ] } ] },

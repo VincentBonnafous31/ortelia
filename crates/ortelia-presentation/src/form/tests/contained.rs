@@ -77,8 +77,8 @@ fn tabs_json(tabs: &[(&str, Json)]) -> Json {
 /// `read_only`.
 fn boards_app(elements: &Json, read_only: bool) -> TempDir {
     let table = json!({ "_type_": "ContentWithForm",
-        "viewer": { "_type_": "ContentTable", "filter": true } });
-    let app = json!({ "formatVersion": "0.52", "id": "t", "name": "T", "icons": {}, "actions": {},
+        "viewer": { "_type_": "ContentTable" } });
+    let app = json!({ "formatVersion": "0.53", "id": "t", "name": "T", "icons": {}, "actions": {},
         "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "boards", "format": "json", "file": "boards.json",
@@ -86,6 +86,7 @@ fn boards_app(elements: &Json, read_only: bool) -> TempDir {
         "channels": [ { "id": "sel" } ],
         "presentations": { "items": [
             { "class": "Board", "form": { "elements": elements } },
+            { "class": "Column", "table": { "filter": true } },
             { "class": "Panel", "form": { "elements": [
                 field_json("title"),
                 { "_type_": "Field", "path": "columns", "widget": table } ] } },

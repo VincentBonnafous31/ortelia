@@ -22,12 +22,11 @@
 //! without computation, and an object hidden by the filter stays selected. Each change of the
 //! selection gives an [`Event`], which the broker delivers.
 
-use std::cmp::Ordering;
 use std::collections::HashSet;
 
 use ortelia_config::{
     CheckedApp, CheckedTableView, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, SetId, Shown, SortOrder,
-    TableDocument,
+    TableDocument, TableOptions,
 };
 use ortelia_model::condition::reach;
 use ortelia_model::document::Document;
@@ -40,10 +39,10 @@ use crate::fold::{FilterWords, push_cell};
 use crate::format::Cell;
 use crate::images::Images;
 use crate::labels::LabelLookup;
-use crate::object_icon::ObjectIcon;
+use crate::object_icon::{CellIcons, ObjectIcon};
 use crate::selection::{RowSelection, Selected, VisibleRows};
 use crate::session::{ColumnSession, SortSession, TableSession};
-use crate::sort_key::SortKey;
+use crate::sort_key::{self, SortKey};
 use ortelia_config::CheckedMenuEntry;
 
 mod columns;
@@ -52,7 +51,7 @@ pub use columns::Column;
 use columns::Source;
 
 /// The criteria of a sort: attributes and directions, the first one first.
-type SortCriteria = Vec<(Shown, SortOrder)>;
+pub(crate) type SortCriteria = Vec<(Shown, SortOrder)>;
 
 /// The room of the icon of a cell, in points, the space before the value included.
 pub const CELL_ICON_ROOM: f32 = 20.0;
@@ -119,6 +118,10 @@ pub struct TableView {
     data: Vec<RefId>,
     /// The state of the button "Follow selection"; `None` without the button.
     follow: Option<bool>,
+    /// What it has around its rows.
+    options: TableOptions,
+    /// The icons of the objects of the rows, before the first column; `None` without this option.
+    row_icons: Option<CellIcons>,
     /// In the order shown.
     columns: Vec<Column>,
     /// The criteria, by attribute rather than position: moving a column does not change them.
@@ -180,6 +183,17 @@ impl TableView {
     ) -> TableView {
         let set = (view.document == TableDocument::App).then_some(view.set);
         let (columns, sort) = columns::columns_of(app, model, set, view.class);
+        let options = match set {
+            Some(set) => app.table_options(model, set, view.class),
+            // The problems.
+            None => TableOptions {
+                filter: true,
+                counter: true,
+                ..TableOptions::default()
+            },
+        };
+        let row_icons = (set.filter(|_| options.object_icon))
+            .map(|set| CellIcons::of_objects(app, model, set, view.class));
         let mut table = TableView {
             id: view.id.clone(),
             document: view.document,
@@ -188,6 +202,8 @@ impl TableView {
             start: None,
             data: view.data.clone(),
             follow: view.follow_selection,
+            options,
+            row_icons,
             columns,
             sort,
             filter: String::new(),
@@ -269,7 +285,8 @@ impl TableView {
 
     /// Evaluates for every row the icons whose conditions compare an object to its neighbours.
     fn choose_icons(&mut self, store: &Store) {
-        for icons in (self.columns.iter_mut()).filter_map(|column| column.icons.as_mut()) {
+        let columns = (self.columns.iter_mut()).filter_map(|column| column.icons.as_mut());
+        for icons in columns.chain(&mut self.row_icons) {
             icons.prepare(store, &self.base);
             #[cfg(test)]
             {
@@ -501,27 +518,32 @@ impl TableView {
     /// Restores a layout saved by [`TableView::session`], once, just after `new`. `app.json`
     /// may have changed since: the saved columns and criteria that name no column of the table,
     /// or one already seen, are ignored; the columns of the table that `saved` does not name
-    /// follow the others, in the order of the presentation, with their width.
+    /// follow the others, in the order of the presentation, with their width. What the table no
+    /// longer lets change is ignored too: a filter without its text would hide rows, and a sort
+    /// or an order of the columns without headers would stay for ever.
     pub fn restore(&mut self, saved: &TableSession, model: &Model) {
-        // A linear search by name: fewer than a hundred columns.
+        // Linear searches by name: fewer than a hundred columns.
         let find = |columns: &[Column], path: &str| {
             columns.iter().position(|c| c.shown.name(model) == path)
         };
 
-        // The columns not placed yet stay in `rest`, in their order.
-        let mut rest = std::mem::take(&mut self.columns);
-        for column in &saved.columns {
-            if let Some(position) = find(&rest, &column.path) {
-                let mut placed = rest.remove(position);
-                if let Some(width) = column.width.filter(|w| w.is_finite()) {
-                    placed.width = bounded_width(width);
-                }
-                self.columns.push(placed);
+        let place = |column: &Column| {
+            let name = column.shown.name(model);
+            saved.columns.iter().position(|saved| saved.path == name)
+        };
+        for column in &mut self.columns {
+            let width = place(column).and_then(|place| saved.columns[place].width);
+            if let Some(width) = width.filter(|w| w.is_finite()) {
+                column.width = bounded_width(width);
             }
         }
-        self.columns.append(&mut rest);
+        // Without header, no gesture could undo a saved order.
+        if self.options.header {
+            // Stable: the columns not saved follow the others, in their order.
+            (self.columns).sort_by_key(|column| place(column).unwrap_or(usize::MAX));
+        }
 
-        if let Some(sort) = &saved.sort {
+        if let Some(sort) = saved.sort.as_ref().filter(|_| self.options.header) {
             self.sort.clear();
             for criterion in sort {
                 if let Some(position) = find(&self.columns, &criterion.path) {
@@ -532,7 +554,9 @@ impl TableView {
                 }
             }
         }
-        self.filter = saved.filter.clone();
+        if self.options.filter {
+            self.filter.clone_from(&saved.filter);
+        }
         // Only for a table that has the button.
         self.follow = (self.follow).map(|declared| saved.follow_selection.unwrap_or(declared));
         // The indexes are computed by the first `prepare`, as at any opening; `layout` stays:
@@ -647,10 +671,7 @@ impl TableView {
     }
 
     fn sort_rows(&mut self, store: &Store) {
-        // `u32` positions: half the memory of `usize` for 100 000 rows.
-        let mut rows: Vec<u32> = (0..self.base.len())
-            .map(|i| u32::try_from(i).expect("fewer than 2^32 rows"))
-            .collect();
+        let mut rows = sort_key::positions(self.base.len());
         if self.sort.is_empty() {
             self.sorted = rows;
             return;
@@ -667,7 +688,6 @@ impl TableView {
                     .push((shown, self.base.iter().map(text).collect()));
             }
         }
-        // For each criterion, the key of each row: a row is compared many times.
         let criteria: Vec<(Vec<SortKey<'_>>, SortOrder)> = (self.sort.iter())
             .filter_map(|&(shown, order)| {
                 let column = column_of(&self.columns, shown)?;
@@ -682,13 +702,7 @@ impl TableView {
                 Some((self.base.iter().enumerate().map(key).collect(), order))
             })
             .collect();
-        // `sort_by` is stable (a merge sort): at equality, the order of the list is kept.
-        rows.sort_by(|&a, &b| {
-            (criteria.iter())
-                .map(|(keys, order)| keys[a as usize].compare(&keys[b as usize], *order))
-                .find(|o| o.is_ne())
-                .unwrap_or(Ordering::Equal)
-        });
+        sort_key::sort_rows(&mut rows, &criteria);
         self.sorted = rows;
     }
 
@@ -752,12 +766,46 @@ pub(crate) fn next_order(order: Option<SortOrder>) -> Option<SortOrder> {
     }
 }
 
-/// The arrow that a header shows for a sort.
-pub(crate) fn sort_arrow(order: SortOrder) -> &'static str {
-    match order {
+/// The first sort of a list: the first one of `sorts` of which a criterion has a column, that
+/// `column` gives; its criteria without column are left out.
+pub(crate) fn first_sort<'s, C>(
+    sorts: impl Iterator<Item = &'s SortCriteria>,
+    column: impl Fn(Shown) -> Option<C>,
+) -> Vec<(C, SortOrder)> {
+    sorts
+        .map(|sort| {
+            (sort.iter())
+                .filter_map(|&(shown, order)| Some((column(shown)?, order)))
+                .collect::<Vec<_>>()
+        })
+        .find(|criteria| !criteria.is_empty())
+        .unwrap_or_default()
+}
+
+/// What the header of a column shows for its criterion of `sort`, the first one that
+/// `is_column` accepts: `⏶` (ascending) or `⏷`, followed by its rank if there are several.
+pub(crate) fn sort_indicator<C>(
+    sort: &[(C, SortOrder)],
+    is_column: impl Fn(&C) -> bool,
+) -> Option<String> {
+    let rank = sort.iter().position(|(column, _)| is_column(column))?;
+    let arrow = match sort[rank].1 {
         SortOrder::Asc => "⏶",
         SortOrder::Desc => "⏷",
-    }
+    };
+    Some(match sort.len() {
+        1 => arrow.to_owned(),
+        _ => format!("{arrow} {}", rank + 1),
+    })
+}
+
+/// The number of rows of a table with `options`, if it shows it: `3 / 10`, for 3 of its 10 rows, or
+/// `10` for a table without filter, which shows them all.
+pub(crate) fn counter(options: TableOptions, shown: usize, total: usize) -> Option<String> {
+    options.counter.then(|| match options.filter {
+        true => format!("{shown} / {total}"),
+        false => total.to_string(),
+    })
 }
 
 /// A width of a column, kept within the bounds of `app.json`: a width kept here can be
@@ -822,14 +870,25 @@ impl<'a> TableRef<'a> {
     /// by its rank when several columns are sorted; `None` if it is not sorted.
     pub fn sort_indicator(&self, column: usize) -> Option<String> {
         let attr = self.table.columns.get(column)?.shown;
-        let sort = &self.table.sort;
-        let rank = sort.iter().position(|&(a, _)| a == attr)?;
-        let arrow = sort_arrow(sort[rank].1);
-        Some(if sort.len() > 1 {
-            format!("{arrow} {}", rank + 1)
-        } else {
-            arrow.to_string()
-        })
+        sort_indicator(&self.table.sort, |&a| a == attr)
+    }
+
+    /// `true` if it shows the headers of its columns.
+    pub fn has_header(&self) -> bool {
+        self.table.options.header
+    }
+
+    /// `true` if its rows begin with the icon of their object, before the first column (see
+    /// [`TableRef::row_icon`]).
+    pub fn has_row_icons(&self) -> bool {
+        self.table.row_icons.is_some()
+    }
+
+    /// The icon of the object of the row `row` (shown); `None` if its class gives it none.
+    pub fn row_icon(&self, row: usize) -> Option<ObjectIcon> {
+        let position = *self.table.rows.get(row)? as usize;
+        let obj = self.table.base[position];
+        (self.table.row_icons.as_ref()?).icon(self.store, obj, position, self.images)
     }
 
     /// The number of rows shown.
@@ -842,9 +901,9 @@ impl<'a> TableRef<'a> {
         self.table.base.len()
     }
 
-    /// The counter of the rows shown: `3 / 10`.
-    pub fn counter(&self) -> String {
-        format!("{} / {}", self.row_count(), self.total_count())
+    /// The counter of its rows, `3 / 10`, or `10` without filter; `None` without counter.
+    pub fn counter(&self) -> Option<String> {
+        counter(self.table.options, self.row_count(), self.total_count())
     }
 
     /// The cell at the row `row` (shown) and the column `column`, formatted now, with its icon.
@@ -906,9 +965,9 @@ impl<'a> TableRef<'a> {
         self.table.follow
     }
 
-    /// The text of the filter.
-    pub fn filter(&self) -> &'a str {
-        &self.table.filter
+    /// The text of the filter; `None` for a table without filter.
+    pub fn filter(&self) -> Option<&'a str> {
+        (self.table.options.filter).then_some(self.table.filter.as_str())
     }
 
     /// The layout, to be compared: changes when columns change places, and when the design mode

@@ -201,7 +201,7 @@ fn inherited_app(presentations: &str, labels: &str) -> (Model, CheckedApp) {
     let model =
         Model::compile(&[ModelFile::parse(INHERITED_MODEL).expect("parse")]).expect("compile");
     let text = format!(
-        r#"{{ "formatVersion": "0.52", "id": "a", "name": "A", "icons": {{}}, "actions": {{}},
+        r#"{{ "formatVersion": "0.53", "id": "a", "name": "A", "icons": {{}}, "actions": {{}},
              "labels": {{ "languages": [{{ "code": "fr" }}], "items": {labels} }},
              "model": {{ "file": "m.model.json", "root": "Racine" }},
              "presentations": {{ "items": {presentations} }},
@@ -571,7 +571,10 @@ fn filter_and_sort_combined() {
     let mut table = table(&context);
     filter(&mut table, &context, "marié");
     assert_eq!(names(&table, &context), ["Dupont", "Durand", "Moreau"]);
-    assert_eq!(table.read(context.document()).counter(), "3 / 10");
+    assert_eq!(
+        table.read(context.document()).counter().as_deref(),
+        Some("3 / 10")
+    );
     // `nom` was ascending: a click makes it descending.
     click(&mut table, &context, "nom", false);
     assert_eq!(names(&table, &context), ["Moreau", "Durand", "Dupont"]);
@@ -988,5 +991,5 @@ fn filter_restored() {
     };
     let table = restored(&context, &saved);
     assert_eq!(names(&table, &context), ["Dupont"]);
-    assert_eq!(table.read(context.document()).filter(), "dup");
+    assert_eq!(table.read(context.document()).filter(), Some("dup"));
 }

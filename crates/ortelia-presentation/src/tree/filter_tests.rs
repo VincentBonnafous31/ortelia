@@ -38,7 +38,7 @@ pub(super) fn open_with(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
     };
     let action = |id: &str| json!({ "_type_": "Item", "action": id });
     let by_code = |class: &str| json!({ "class": class, "label": { "path": "code" } });
-    let mut app = json!({ "formatVersion": "0.52", "id": "r", "name": "R",
+    let mut app = json!({ "formatVersion": "0.53", "id": "r", "name": "R",
         "icons": { "items": [] }, "channels": [],
         "actions": { "items": [
             { "_type_": "Create", "id": "station", "owner": "Reseau", "reference": "stations", "label": "a" },

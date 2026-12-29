@@ -64,33 +64,20 @@ fn table_field(path: &str) -> String {
 fn content_in_a_table() {
     let grid = directory_form(&table_field("personnes")).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(
-        matches!(grid.elements.as_slice(), [CheckedElement::Content(content)] if content.widget == (CheckedContentWidget::Table { filter: false, object_icon: false, toolbar: Vec::new(), row_per: None })),
+        matches!(grid.elements.as_slice(), [CheckedElement::Content(content)] if content.widget == (CheckedContentWidget::Table { toolbar: Vec::new(), row_per: None })),
         "{:?}",
         grid.elements
     );
 }
 
-/// Scenario "Table des icônes de l'application de design" (its table of icons is checked with the
-/// whole file): the icon of the objects, asked for by a boolean.
+/// Scenario "Options du widget": they are those of the section `table`.
 #[test]
-fn icons_of_the_rows_of_a_table() {
-    let field = table_field("personnes").replace("\" }", "\", \"objectIcon\": true }");
-    let grid = directory_form(&field).unwrap_or_else(|e| panic!("{e:?}"));
-    let [CheckedElement::Content(content)] = grid.elements.as_slice() else {
-        panic!("{:?}", grid.elements)
-    };
-    assert!(
-        matches!(
-            content.widget,
-            CheckedContentWidget::Table {
-                object_icon: true,
-                filter: false,
-                ..
-            }
-        ),
-        "{:?}",
-        content.widget
-    );
+fn options_of_a_table_not_on_its_widget() {
+    for key in ["filter", "objectIcon"] {
+        let field = table_field("personnes").replace("\" }", &format!("\", \"{key}\": true }}"));
+        let message = form_parse_error(&field);
+        assert!(message.contains(&format!("`{key}`")), "{message}");
+    }
 }
 
 /// The errors of a form of `class` whose only field is the table of `path`.

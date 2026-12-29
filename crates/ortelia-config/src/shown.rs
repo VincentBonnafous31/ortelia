@@ -35,10 +35,7 @@ impl Shown {
 
     /// The name of the attribute or of the reference.
     pub fn name(self, model: &Model) -> &str {
-        match self {
-            Shown::Attribute(attr) => model.attribute(attr).name(),
-            Shown::Link(reference) => model.reference(reference).name(),
-        }
+        self.feature().name(model)
     }
 }
 

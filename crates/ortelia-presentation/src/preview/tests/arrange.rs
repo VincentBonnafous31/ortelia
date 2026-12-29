@@ -231,7 +231,7 @@ fn view_added() {
          principal h(personnes 650, proprietes 350) 800)"
     );
     let shown_table = table(&state);
-    assert_eq!(shown_table.filter(), "dup");
+    assert_eq!(shown_table.filter(), Some("dup"));
     assert_eq!(selected_names(&state, "personnes"), ["Dupont"]);
     assert!(matches!(state.view("vue-1"), Some(ViewRef::Empty)));
     assert!(title(&state).starts_with('*'));

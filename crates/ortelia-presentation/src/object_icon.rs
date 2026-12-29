@@ -156,6 +156,22 @@ impl CellIcons {
         }
     }
 
+    /// The icons of the objects of a list of `class`, in the set `set`.
+    pub(crate) fn of_objects(
+        app: &CheckedApp,
+        model: &Model,
+        set: SetId,
+        class: ClassId,
+    ) -> CellIcons {
+        let classes: Vec<ClassId> = (model.concrete_classes_of(class))
+            .map(|class| class.id())
+            .collect();
+        CellIcons {
+            icons: ObjectIcons::new(app, model, set, &classes),
+            chosen: None,
+        }
+    }
+
     /// For the objects `objects` of the list, at a new revision: if a condition compares an
     /// object to its neighbours, keeps what the conditions choose for each of them. Evaluated one
     /// by one, each would read the whole list again. The other icons are computed when they are

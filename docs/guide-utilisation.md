@@ -90,7 +90,7 @@ Tout se fait dans la fenêtre de l'application :
 - **clic droit** dans une vue : ajouter une vue d'un côté ou dans un onglet, la supprimer, égaliser les tailles, garder la taille de la fenêtre ;
 - **glisser** le bandeau d'une vue ou le titre d'un onglet : près d'un bord pour la mettre à côté, au milieu pour l'empiler ;
 - **tirer** une séparation : elle s'arrête quand une table ou un arbre n'a plus que deux lignes ;
-- **le bouton du bandeau** retourne la vue sur ses réglages : son genre, ses données, le fichier qui les remplit, les vues avec qui elle partage sa sélection, les boutons et le filtre d'un arbre, ses actions.
+- **le bouton du bandeau** retourne la vue sur ses réglages : son genre, ses données, le fichier qui les remplit, les vues avec qui elle partage sa sélection, les boutons et le filtre d'un arbre, ses actions. Le filtre d'une table se règle dans la présentation de sa classe.
 
 Une table montre une liste de l'application, ou une liste de l'objet sélectionné dans une autre vue : ces données-là se présentent comme `Capteur de la sélection : /mesures (Mesure)`, et demandent une sélection partagée. La table est vide quand l'objet choisi n'a pas cette liste. La case **Suivre la sélection** lui donne un bouton, et elle défile alors jusqu'à la ligne choisie ailleurs.
 
@@ -107,7 +107,7 @@ Un titre ou un menu cite un texte par sa clé. Le bouton `+` après le champ cr�
 Nœud **Présentations** : une ligne par classe, une case par section. Cocher une case écrit une section de départ, à retoucher dans les onglets sous la table.
 
 - **Libellé / Icône / Arbre** : le nom d'un objet (un attribut, ou un texte comme `{prenom} {nom}`), son icône, avec des règles et des décorations selon des conditions, et ce qu'un arbre montre sous lui. Dans le texte d'un libellé, la partie entre `<i>` et `</i>` est en italique dans les arbres, et disparaît quand rien de ce qu'elle cite n'a de valeur : `{name} <i><- {superClass}</i>`.
-- **Table** : les colonnes, leur largeur et leur format, une icône par colonne, le tri de départ. Une liste d'objets de plusieurs classes a les colonnes de chacune, et une cellule est vide quand la classe de la ligne n'a pas la propriété. Pour n'en garder que certaines, cocher **Table** sur la classe mère : ses sous-classes en héritent.
+- **Table** : le filtre, le nombre d'éléments, l'icône de l'objet au début de chaque ligne et les en-têtes ; les colonnes, leur largeur et leur format, une icône par colonne, le tri de départ. Ces réglages valent pour toutes les tables de la classe, vues et formulaires ; pour en avoir de différents dans une vue, lui donner un autre jeu de présentations. Sans section **Table**, une table n'a ni filtre ni nombre d'éléments. Sans colonne déclarée, elle a une colonne par attribut. Une liste d'objets de plusieurs classes a les colonnes de chacune, et une cellule est vide quand la classe de la ligne n'a pas la propriété. Pour n'en garder que certaines, cocher **Table** sur la classe mère : ses sous-classes en héritent.
 - **Formulaire** : les champs, en arbre, que l'on range à la souris dans des groupes et des onglets. Chacun peut n'être visible que sous une condition (**Visible si**). **Champs manquants** ajoute les attributs que rien ne montre.
 - **Comportement des champs** : un champ non modifiable, une valeur montrée par un texte, un bouton de choix ou de création.
 
@@ -230,7 +230,7 @@ Nœud **Présentations** : la table a une ligne par classe, et les réglages de 
 3. Nœud **Icônes** : renommer l'identifiant `carnet` en `annuaire`. Appliquer. La présentation suit.
 4. Nœud **Présentations**, `Racine` puis `Annuaire` : cocher **Arbre**, déjà rempli. Appliquer après chacune.
 5. `Personne`, onglet **Libellé / Icône / Arbre** : cocher **Libellé** ; le chemin proposé est `nom`.
-6. Onglet **Table** : cocher **Table**. Supprimer la colonne `notes`. Largeurs `140` pour `nom` et `120` pour `prenom` ; format `dd/MM/yyyy` pour `date_naissance`. Ajouter deux critères de tri, `nom` puis `prenom`.
+6. Onglet **Table** : cocher **Table**, qui propose un filtre, le nombre d'éléments et une colonne par attribut. Supprimer la colonne `notes`. Largeurs `140` pour `nom` et `120` pour `prenom` ; format `dd/MM/yyyy` pour `date_naissance`. Ajouter deux critères de tri, `nom` puis `prenom`.
 7. Onglet **Formulaire** : cocher **Formulaire**, qui propose un champ par attribut. Dans la table des classes, cocher une case montre aussi son onglet.
    - Sélectionner `Champ : nom`, ajouter un **Groupe**. Bouton `+` de son libellé : clé `personne-identite`, `Identité`, `Identity`. Glisser dans ce groupe les champs `nom`, `prenom` et `date_naissance`, dans cet ordre.
    - `Champ : date_naissance` : le widget **Date** est déjà là ; format `d MMMM yyyy`.
@@ -336,11 +336,13 @@ Nœud **Présentations**. Les icônes se choisissent par le bouton `…`, onglet
    - **Arbre** : supprimer `interventions` des enfants.
 2. Onglet **Formulaire**.
    - Sélectionner `Champ : latitude`, ajouter un **Groupe** ; bouton `+` de son libellé : clé `groupe-position`, texte `Position`. Y glisser `latitude`, `longitude` et `altitude`, dans cet ordre.
-   - Sélectionner `Champ : description`, ajouter un **Champ** de chemin `interventions`. Widget **Contenu et fiche**, **Liste** : **Table du contenu**, **Icône de l'objet** cochée. **Place de la fiche** : **En dessous**, ou **À droite** pour essayer. Les colonnes viennent de la présentation d'`Intervention`, ci-dessous ; les autres attributs se montrent dans la fiche.
+   - Sélectionner `Champ : description`, ajouter un **Champ** de chemin `interventions`. Widget **Contenu et fiche**, **Liste** : **Table du contenu**. **Place de la fiche** : **En dessous**, ou **À droite** pour essayer. Les colonnes viennent de la présentation d'`Intervention`, ci-dessous ; les autres attributs se montrent dans la fiche.
    - `Champ : description` : widget **Zone de texte** de `3` lignes.
-3. Onglet **Table** : supprimer les colonnes `latitude`, `longitude` et `description`. Icône de la colonne `code` : **Icône de l'objet**. Ajouter un critère de tri, `code`.
+3. Onglet **Table** : cocher **Icône de l'objet** ; le filtre et le nombre d'éléments le sont déjà. Supprimer les colonnes `latitude`, `longitude` et `description`. Ajouter un critère de tri, `code`.
 
-**`Intervention`**, onglet **Table** : cocher **Table** et ne garder que les colonnes `date` et `technicien`. Une vue table des interventions aurait les mêmes, et les trois sortes d'intervention en héritent.
+**`Intervention`**, onglet **Table** : cocher **Table** et **Icône de l'objet**, décocher **Filtre**, et ne garder que les colonnes `date` et `technicien`. Une vue table des interventions aurait les mêmes réglages, et les trois sortes d'intervention en héritent.
+
+**`Mesure`**, onglet **Table** : cocher **Table**, puis supprimer toutes ses colonnes. Il reste le filtre et le nombre d'éléments ; les colonnes sont celles des relevés et des lacunes.
 
 **`Equipement`** : cocher **Libellé**, qui propose `numero_serie`, et **Arbre**. Les capteurs et la caméra en héritent.
 
@@ -360,7 +362,7 @@ Nœud **Présentations**. Les icônes se choisissent par le bouton `…`, onglet
 
 1. **Icône** : `avertissement`, vert. Ajouter trois règles de condition **Comparaison** sur `niveau`, avec la même icône : `JAUNE` en ocre, `ORANGE` en orange, `ROUGE` en rouge.
 2. **Libellé** : `code`, déjà proposé. **Arbre** : supprimer les deux enfants.
-3. Onglet **Table** : icône de la colonne `niveau`, **Icône de l'objet**, qui reprend les règles ci-dessus. Critère de tri `niveau`, **Décroissant** : un énuméré se trie dans l'ordre de ses littéraux.
+3. Onglet **Table** : décocher **Filtre**. Icône de la colonne `niveau`, **Icône de l'objet**, qui reprend les règles ci-dessus. Critère de tri `niveau`, **Décroissant** : un énuméré se trie dans l'ordre de ses littéraux.
 4. Onglet **Formulaire** : après `Champ : fin`, ajouter un **Champ** `emprise`, de widget **Formulaire du contenu**, puis un **Champ** `mailles`, de widget **Contenu et fiche**, **Liste** : **Table du contenu**. La fiche d'une maille montrera ses coins.
 
 **`Polygone`** et **`Maille`**, onglet **Formulaire** : ajouter un **Champ** `sommets` au premier et `coins` à la seconde, de widget **Table du contenu** : une table seule, sans fiche.
@@ -373,7 +375,7 @@ Fenêtre principale.
 2. Clic droit dans l'arbre, **Vue : reseau > Ajouter une vue > à droite** : identifiant `stations`, genre **Table**, données `/stations`, sélection partagée. Cocher **Bandeau** et **Menu** pour `Ajouter : Station` et `Supprimer`. Appliquer.
 3. Clic droit dans la table, **Vue : stations > Ajouter une vue > à droite** : identifiant `fiche`, genre **Formulaire**, sélection partagée. Appliquer.
 4. **Vue : stations > Ajouter une vue > dans un onglet** : identifiant `alertes`, genre **Table**, données `/zones`, sélection partagée. Cocher **Bandeau** et **Menu** pour `Ajouter : Zone d'alerte` et `Supprimer`. Appliquer.
-5. **Vue : alertes > Ajouter une vue > dans un onglet** : identifiant `mesures`, genre **Table**, données `Capteur de la sélection : /mesures (Mesure)`, sélection partagée. Appliquer. La table reste vide jusqu'au choix d'un capteur. Elle réunit les colonnes des relevés (`valeur`, `qualite`) et des lacunes (`fin`, `cause`), sans rien déclarer pour `Mesure`.
+5. **Vue : alertes > Ajouter une vue > dans un onglet** : identifiant `mesures`, genre **Table**, données `Capteur de la sélection : /mesures (Mesure)`, sélection partagée. Appliquer. La table reste vide jusqu'au choix d'un capteur. Elle réunit les colonnes des relevés (`valeur`, `qualite`) et des lacunes (`fin`, `cause`).
 6. **Onglets : onglets-1 > Ajouter une vue > au-dessous**. Cette vue montrera les problèmes, qui ne sont pas des données de l'application : elle se règle dans la fenêtre de design. Nœud **Vue : vue-1**, sous **Fenêtre** : identifiant `problemes`, widget **Widget table**, document `ortelia:problems`, données `/problems`, canal envoyé `Canal : selection`. Appliquer.
 7. Tirer les séparations : un cinquième de la fenêtre pour l'arbre ; dans le reste, trois cinquièmes pour les tables ; un peu plus d'un quart de leur hauteur pour les problèmes.
 

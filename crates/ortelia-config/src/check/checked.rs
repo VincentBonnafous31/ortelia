@@ -254,10 +254,45 @@ pub enum CheckedLabel {
 /// The table of a presentation, checked.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckedTable {
-    /// At least one column, each attribute once.
+    pub options: TableOptions,
+    /// Each attribute once. Empty: those of a class without this section.
     pub columns: Vec<CheckedColumn>,
-    /// The initial sort: columns of the table, each once.
+    /// The initial sort: columns of the table, or attributes of the class if it has none, each once.
     pub sort: Vec<(Shown, SortOrder)>,
+}
+
+impl CheckedTable {
+    /// Its columns; `None` if it declares none: those of a class without this section.
+    pub fn declared_columns(&self) -> Option<&[CheckedColumn]> {
+        (!self.columns.is_empty()).then_some(&self.columns)
+    }
+}
+
+/// What a table has around its rows.
+// Four independent switches, as declared: not a state machine.
+#[allow(clippy::struct_excessive_bools)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TableOptions {
+    /// A text filters its rows.
+    pub filter: bool,
+    /// The number of its rows.
+    pub counter: bool,
+    /// Each row begins with the icon of its object.
+    pub object_icon: bool,
+    /// The headers of the columns.
+    pub header: bool,
+}
+
+/// Those of a table that declares none.
+impl Default for TableOptions {
+    fn default() -> TableOptions {
+        TableOptions {
+            filter: false,
+            counter: false,
+            object_icon: false,
+            header: true,
+        }
+    }
 }
 
 /// A column of a table, checked.

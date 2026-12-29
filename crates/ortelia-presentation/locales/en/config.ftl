@@ -87,7 +87,6 @@ config-list-class-without-identifier = { $declaration }: the class `{ $class }` 
 config-creator-row-content = creator `{ $creator }`: the form of its class shows the content `{ $content }` in rows or in a table; the creation dialog shows a content in columns only
 config-unknown-feature-creator = presentation of `{ $class }`: `features` cites the creator `{ $creator }` for `{ $path }`, which is not declared
 config-feature-creator-mismatch = presentation of `{ $class }`: `{ $path }` cannot designate the objects of the creator `{ $creator }`
-config-no-column = presentation of `{ $class }`: the table has no column
 config-unknown-column = presentation of `{ $class }`: column `{ $path }` is not an attribute of `{ $class }`
 config-duplicate-column = presentation of `{ $class }`: column `{ $path }` appears twice
 config-column-width = presentation of `{ $class }`: column `{ $path }`: width { $width } is out of range ({ $min } to { $max })

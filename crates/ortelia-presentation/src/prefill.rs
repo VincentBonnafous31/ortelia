@@ -226,6 +226,13 @@ impl Paths {
     /// Writes them in the section `obj` of `draft`, just created.
     pub(crate) fn write(&self, model: &Model, draft: &mut Draft, obj: ObjectId) {
         let class = model.class(draft.store().class_of(obj));
+        // A table starts with a filter and a counter, whatever the model gives.
+        if model.builtin_class(BuiltinModel::App, "TableSection") == Some(class.id()) {
+            for option in ["filter", "counter"].map(|name| class.attribute(name)) {
+                let set = draft.set(obj, option.expect("an option"), Value::Bool(true));
+                set.expect("an option is a boolean");
+            }
+        }
         let item = self.list.and_then(|(list, item)| {
             Some((
                 class.reference(list)?,

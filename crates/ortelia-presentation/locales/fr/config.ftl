@@ -87,7 +87,6 @@ config-list-class-without-identifier = { $declaration } : la classe `{ $class }`
 config-creator-row-content = créateur `{ $creator }` : le formulaire de sa classe montre le contenu `{ $content }` en lignes ou en table ; la boîte de création ne montre un contenu qu'en colonnes
 config-unknown-feature-creator = présentation de `{ $class }` : `features` cite pour `{ $path }` le créateur `{ $creator }`, qui n'est pas déclaré
 config-feature-creator-mismatch = présentation de `{ $class }` : `{ $path }` ne peut pas désigner les objets du créateur `{ $creator }`
-config-no-column = présentation de `{ $class }` : la table n'a aucune colonne
 config-unknown-column = présentation de `{ $class }` : la colonne `{ $path }` n'est pas un attribut de `{ $class }`
 config-duplicate-column = présentation de `{ $class }` : la colonne `{ $path }` apparaît deux fois
 config-column-width = présentation de `{ $class }` : colonne `{ $path }` : la largeur { $width } est hors limites ({ $min } à { $max })

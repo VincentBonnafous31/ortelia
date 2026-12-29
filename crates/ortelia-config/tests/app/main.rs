@@ -18,11 +18,11 @@ use std::sync::Arc;
 
 use ortelia_config::{
     AppFile, CheckedApp, CheckedCell, CheckedChannel, CheckedContent, CheckedContentWidget,
-    CheckedElement, CheckedGrid, CheckedLabel, CheckedPart, CheckedPiece, CheckedTemplate,
-    CheckedTreeChild, CheckedTreeView, CheckedView, CheckedWidget, ConfigError, ConfigWarning,
-    Content, ContentRefusal, Direction, Element, FieldDef, FormWidget, ItemDef, MenuEntryDef,
-    PatternError, SetId, Shown, SortOrder, SourceFormat, SplitDef, TableDocument, TableWidget,
-    TreeWidget, ViewDef, Widget,
+    CheckedElement, CheckedGrid, CheckedLabel, CheckedPart, CheckedPiece, CheckedTable,
+    CheckedTemplate, CheckedTreeChild, CheckedTreeView, CheckedView, CheckedWidget, ConfigError,
+    ConfigWarning, Content, ContentRefusal, Direction, Element, FieldDef, FormWidget, ItemDef,
+    MenuEntryDef, PatternError, SetId, Shown, SortOrder, SourceFormat, SplitDef, TableDocument,
+    TableOptions, TableWidget, TreeWidget, ViewDef, Widget,
 };
 use ortelia_model::builder::DataPath;
 use ortelia_model::fragment::Shape;
@@ -84,7 +84,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.52", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}}, "actions": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.53", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}}, "actions": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "model": {{ "file": "m.model.json", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -114,7 +114,7 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.52",
+  "formatVersion": "0.53",
   "id": "a",
   "name": "A",
   "icons": {},

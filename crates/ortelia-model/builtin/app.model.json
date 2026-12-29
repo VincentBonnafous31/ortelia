@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.52" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.53" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -276,8 +276,14 @@
             },
             {
               "name": "TableSection",
+              "attributes": [
+                { "name": "filter", "type": "Boolean", "defaultValue": "false" },
+                { "name": "counter", "type": "Boolean", "defaultValue": "false" },
+                { "name": "objectIcon", "type": "Boolean", "defaultValue": "false" },
+                { "name": "header", "type": "Boolean", "defaultValue": "true" }
+              ],
               "references": [
-                { "name": "columns", "type": "Column", "lowerBound": 1, "upperBound": -1 },
+                { "name": "columns", "type": "Column", "upperBound": -1 },
                 { "name": "sort", "type": "SortCriterion", "upperBound": -1 }
               ]
             },
@@ -450,8 +456,6 @@
               "name": "ContentTable",
               "superClass": "ContentViewer",
               "attributes": [
-                { "name": "filter", "type": "Boolean", "defaultValue": "false" },
-                { "name": "objectIcon", "type": "Boolean", "defaultValue": "false" },
                 { "name": "rowPer", "type": "String" }
               ],
               "references": [

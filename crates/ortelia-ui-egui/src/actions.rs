@@ -38,13 +38,9 @@ impl<'a> ViewActions<'a> {
     }
 
     /// Draws the entries of the toolbar: a button greyed out when its action does not apply, the
-    /// shortcut in the tooltip; a drop-down button for a menu. A separator after them, before the
-    /// filter.
+    /// shortcut in the tooltip; a drop-down button for a menu.
     pub(crate) fn draw_toolbar(&mut self, ui: &mut egui::Ui) {
         menu::draw_entries(ui, &self.toolbar, Place::Toolbar, &mut self.chosen);
-        if !self.toolbar.is_empty() {
-            ui.separator();
-        }
     }
 
     /// The place under the rows of a table or a tree: a right click there opens the context menu

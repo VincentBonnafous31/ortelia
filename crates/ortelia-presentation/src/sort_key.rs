@@ -50,6 +50,26 @@ impl<'a> SortKey<'a> {
     }
 }
 
+/// The positions of `count` rows, in their order. `u32`: half the memory of `usize` for 100 000
+/// rows.
+pub(crate) fn positions(count: usize) -> Vec<u32> {
+    (0..count)
+        .map(|i| u32::try_from(i).expect("fewer than 2^32 rows"))
+        .collect()
+}
+
+/// Sorts the positions `rows` by `criteria`, the first one first: for each one, the key of each
+/// row, computed once, for a row is compared many times.
+pub(crate) fn sort_rows(rows: &mut [u32], criteria: &[(Vec<SortKey<'_>>, SortOrder)]) {
+    // `sort_by` is stable (a merge sort): at equality, the order of the rows is kept.
+    rows.sort_by(|&a, &b| {
+        (criteria.iter())
+            .map(|(keys, order)| keys[a as usize].compare(&keys[b as usize], *order))
+            .find(|order| order.is_ne())
+            .unwrap_or(Ordering::Equal)
+    });
+}
+
 /// The natural order of two values of one type, neither absent; the texts are compared by their
 /// folded keys instead.
 fn value_order(x: &Value<'_>, y: &Value<'_>) -> Ordering {

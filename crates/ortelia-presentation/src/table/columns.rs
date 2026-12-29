@@ -1,13 +1,13 @@
 //! The columns of a table view: those of each class of its rows. Two classes share the column of
 //! their properties of the same name, where each row shows the property of its class.
 
-use ortelia_config::{Align, CheckedApp, CheckedColumn, CheckedTable, SetId, Shown, SortOrder};
+use ortelia_config::{Align, CheckedApp, CheckedColumn, CheckedTable, SetId, Shown};
 use ortelia_model::metamodel::{AttrType, ClassId, Model};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::Feature;
 use ortelia_model::value::Value;
 
-use super::{CELL_ICON_ROOM, SortCriteria};
+use super::{CELL_ICON_ROOM, SortCriteria, first_sort};
 use crate::fold::fold;
 use crate::format::{Cell, Conventions, ValueFormat, default_align, default_width};
 use crate::labels::{LabelLookup, with_unit};
@@ -98,10 +98,7 @@ impl Column {
             }
             source.format.conventions = conventions;
         }
-        let unit = |source: &Source| {
-            let attr = source.shown.attribute()?;
-            model.attribute(attr).unit()
-        };
+        let unit = |source: &Source| source.shown.feature().unit(model);
         let first = unit(&self.sources[0]);
         let is_shared = self.sources.iter().all(|source| unit(source) == first);
         self.header = with_unit(
@@ -176,12 +173,12 @@ pub(super) fn columns_of(
     if classes.is_empty() {
         classes.push(list_class);
     }
-    let section = |class: ClassId| app.table_of(model, set?, class);
-
     // The classes and their column of each name.
     let mut shared: Vec<(&str, Vec<(ClassId, CheckedColumn)>)> = Vec::new();
     for &class in &classes {
-        for spec in declared_columns(section(class), model, class) {
+        let section = set.and_then(|set| app.table_of(model, set, class));
+        let declared = section.and_then(CheckedTable::declared_columns);
+        for spec in declared.map_or_else(|| deduced_columns(model, class), <[_]>::to_vec) {
             let name = spec.shown.name(model);
             match shared.iter_mut().find(|(other, _)| *other == name) {
                 Some((_, specs)) => specs.push((class, spec)),
@@ -193,44 +190,29 @@ pub(super) fn columns_of(
         .map(|(_, specs)| column(app, model, set, list_class, specs))
         .collect();
 
-    // The first sort of which a criterion has a column.
-    let sort = std::iter::once(list_class)
-        .chain(classes)
-        .filter_map(section)
-        .map(|table| criteria(&table.sort, &columns, model))
-        .find(|criteria| !criteria.is_empty());
-    (columns, sort.unwrap_or_default())
+    let sorts = (set.into_iter())
+        .flat_map(|set| app.list_tables(model, set, list_class))
+        .map(|table| &table.sort);
+    // By name: one column for the properties of a name.
+    let sort = first_sort(sorts, |shown| {
+        let name = shown.name(model);
+        let column = columns.iter().find(|c| c.shown.name(model) == name)?;
+        Some(column.shown)
+    });
+    (columns, sort)
 }
 
-/// The columns of the rows of `class`: those of `section`, the table of its presentation, or else
-/// its attributes, inherited ones first.
-fn declared_columns(
-    section: Option<&CheckedTable>,
-    model: &Model,
-    class: ClassId,
-) -> Vec<CheckedColumn> {
-    match section {
-        Some(table) => table.columns.clone(),
-        None => (model.class(class).attributes().iter())
-            .map(|attribute| CheckedColumn {
-                icon: None,
-                hide_value: false,
-                shown: Shown::Attribute(attribute.id()),
-                width: None,
-                align: None,
-                format: None,
-            })
-            .collect(),
-    }
-}
-
-/// The criteria of `sort` that have a column, by the name of their property.
-fn criteria(sort: &[(Shown, SortOrder)], columns: &[Column], model: &Model) -> SortCriteria {
-    (sort.iter())
-        .filter_map(|&(shown, order)| {
-            let name = shown.name(model);
-            let column = columns.iter().find(|c| c.shown.name(model) == name)?;
-            Some((column.shown, order))
+/// The columns of the rows of `class` when its presentation declares none: its attributes,
+/// inherited ones first.
+fn deduced_columns(model: &Model, class: ClassId) -> Vec<CheckedColumn> {
+    (model.class(class).attributes().iter())
+        .map(|attribute| CheckedColumn {
+            icon: None,
+            hide_value: false,
+            shown: Shown::Attribute(attribute.id()),
+            width: None,
+            align: None,
+            format: None,
         })
         .collect()
 }
