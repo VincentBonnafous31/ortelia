@@ -12,11 +12,9 @@ use std::io;
 use std::panic;
 use std::path::{Path, PathBuf};
 
-use tracing_appender::non_blocking::{NonBlockingBuilder, WorkerGuard};
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
 use tracing_log::LogTracer;
 use tracing_subscriber::EnvFilter;
-use tracing_subscriber::fmt::writer::BoxMakeWriter;
 
 /// Replaces the log directory when set and not empty.
 pub const LOG_DIR_VAR: &str = "ORTELIA_LOG_DIR";
@@ -108,11 +106,15 @@ fn env_filter(spec: Option<&OsStr>) -> (EnvFilter, Option<String>) {
 
 /// The subscriber: text lines without colour codes, UTC timestamps (RFC 3339).
 ///
-/// `BoxMakeWriter` hides the writer type: the application passes the non-blocking writer,
-/// tests pass the file appender directly.
-fn subscriber(writer: BoxMakeWriter, filter: EnvFilter) -> impl tracing::Subscriber + Send + Sync {
+/// Each line is written to the file at once, by the thread that logs it: a program that aborts or
+/// is killed loses nothing. Ortelia writes a few hundred short lines a day, a few microseconds
+/// each: no background thread is needed.
+fn subscriber(
+    appender: RollingFileAppender,
+    filter: EnvFilter,
+) -> impl tracing::Subscriber + Send + Sync {
     tracing_subscriber::fmt()
-        .with_writer(writer)
+        .with_writer(appender)
         .with_ansi(false)
         .with_env_filter(filter)
         .finish()
@@ -120,34 +122,24 @@ fn subscriber(writer: BoxMakeWriter, filter: EnvFilter) -> impl tracing::Subscri
 
 /// Sets up file logging for the whole process.
 ///
-/// Returns the guard of the background writing thread: it must stay alive until the end of
-/// `main`, since dropping it flushes the pending lines (RAII, like a C++ destructor). Write
-/// `let _guard = init(..)`, not `let _ = init(..)`, which would drop it at once.
-///
-/// If the log file cannot be opened, prints a warning on stderr and returns `None`: the
-/// application goes on without a log file.
-pub fn init(dir_override: Option<OsString>, filter_spec: Option<OsString>) -> Option<WorkerGuard> {
+/// If the log file cannot be opened, prints a warning on stderr: the application goes on without
+/// a log file.
+pub fn init(dir_override: Option<OsString>, filter_spec: Option<OsString>) {
     let Some(dir) = log_dir(dir_override, dirs::state_dir(), dirs::data_local_dir()) else {
         eprintln!("ortelia: warning: no directory for log files; continuing without a log file");
-        return None;
+        return;
     };
     let appender = match open_log_file(&dir) {
         Ok(appender) => appender,
         Err(error) => {
             eprintln!("ortelia: warning: {error}; continuing without a log file");
-            return None;
+            return;
         }
     };
-    // A background thread writes to the disk, like Log4j's AsyncAppender, so that a slow disk
-    // never slows the user interface down. Not lossy: when its queue is full, a burst of
-    // events waits instead of dropping lines (a panic line must never be lost).
-    let (writer, guard) = NonBlockingBuilder::default().lossy(false).finish(appender);
     let (filter, warning) = env_filter(filter_spec.as_deref());
-    if let Err(error) =
-        tracing::subscriber::set_global_default(subscriber(BoxMakeWriter::new(writer), filter))
-    {
+    if let Err(error) = tracing::subscriber::set_global_default(subscriber(appender, filter)) {
         eprintln!("ortelia: warning: cannot install the logger: {error}");
-        return None;
+        return;
     }
     if let Err(error) = forward_log_records() {
         tracing::warn!("cannot forward the records of the log crate: {error}");
@@ -155,7 +147,6 @@ pub fn init(dir_override: Option<OsString>, filter_spec: Option<OsString>) -> Op
     if let Some(warning) = warning {
         tracing::warn!("{warning}");
     }
-    Some(guard)
 }
 
 /// eframe, wgpu and other third-party crates log through the `log` crate, not `tracing`:
@@ -185,218 +176,4 @@ pub fn install_panic_hook() {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::fs;
-
-    #[test]
-    fn override_dir_replaces_default() {
-        let dir = log_dir(
-            Some(OsString::from("/custom/logs")),
-            Some(PathBuf::from("/state")),
-            Some(PathBuf::from("/data")),
-        );
-        assert_eq!(dir, Some(PathBuf::from("/custom/logs")));
-    }
-
-    #[test]
-    fn empty_override_is_ignored() {
-        let dir = log_dir(Some(OsString::new()), Some(PathBuf::from("/state")), None);
-        assert_eq!(dir, Some(Path::new("/state").join("ortelia").join("logs")));
-    }
-
-    #[test]
-    fn default_dir_is_under_state_dir() {
-        let dir = log_dir(
-            None,
-            Some(PathBuf::from("/tmp/etat")),
-            Some(PathBuf::from("/data")),
-        );
-        assert_eq!(
-            dir,
-            Some(Path::new("/tmp/etat").join("ortelia").join("logs"))
-        );
-    }
-
-    #[test]
-    fn local_data_dir_when_no_state_dir() {
-        // The Windows case: dirs::state_dir() returns None.
-        let dir = log_dir(None, None, Some(PathBuf::from("/data")));
-        assert_eq!(dir, Some(Path::new("/data").join("ortelia").join("logs")));
-    }
-
-    /// Runs `body` with a subscriber that writes to the daily file of `dir`, for this thread
-    /// only, then returns the names and the content of the log files.
-    fn log_to(dir: &Path, spec: Option<&str>, body: impl FnOnce()) -> (Vec<String>, String) {
-        let appender = open_log_file(dir).expect("open log file");
-        let (filter, warning) = env_filter(spec.map(OsStr::new));
-        let subscriber = subscriber(BoxMakeWriter::new(appender), filter);
-        tracing::subscriber::with_default(subscriber, || {
-            if let Some(warning) = warning {
-                tracing::warn!("{warning}");
-            }
-            body();
-        });
-        let mut names: Vec<String> = fs::read_dir(dir)
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-            .collect();
-        names.sort();
-        let content = names
-            .iter()
-            .map(|name| fs::read_to_string(dir.join(name)).unwrap())
-            .collect();
-        (names, content)
-    }
-
-    #[test]
-    fn file_is_named_after_utc_date() {
-        let temp = tempfile::tempdir().unwrap();
-        let dir = temp.path().join("logs");
-        let (names, content) = log_to(&dir, None, || tracing::info!("hello"));
-        assert_eq!(names.len(), 1, "{names:?}");
-        // ortelia.YYYY-MM-DD.log
-        let name = &names[0];
-        assert!(
-            name.starts_with("ortelia.") && name.ends_with(".log"),
-            "{name}"
-        );
-        let date = &name["ortelia.".len()..name.len() - ".log".len()];
-        assert_eq!(date.len(), 10, "{name}");
-        // The line timestamp is in UTC (RFC 3339, ending with Z) and has the same date.
-        let line = content.lines().next().unwrap();
-        assert!(line.starts_with(date), "{line}");
-        let timestamp = line.split_whitespace().next().unwrap();
-        assert!(timestamp.ends_with('Z'), "{line}");
-    }
-
-    #[test]
-    fn debug_is_filtered_by_default() {
-        let temp = tempfile::tempdir().unwrap();
-        let (_, content) = log_to(temp.path(), None, || {
-            tracing::info!("info event");
-            tracing::debug!("debug event");
-        });
-        assert!(content.contains("info event"), "{content}");
-        assert!(!content.contains("debug event"), "{content}");
-    }
-
-    #[test]
-    fn debug_is_written_with_debug_filter() {
-        let temp = tempfile::tempdir().unwrap();
-        let (_, content) = log_to(temp.path(), Some("debug"), || {
-            tracing::debug!("debug event");
-        });
-        assert!(content.contains("debug event"), "{content}");
-    }
-
-    #[test]
-    fn global_level_replaces_the_default() {
-        let temp = tempfile::tempdir().unwrap();
-        let (_, content) = log_to(temp.path(), Some("warn"), || {
-            tracing::info!("info event");
-            tracing::warn!("warn event");
-        });
-        assert!(content.contains("warn event"), "{content}");
-        assert!(!content.contains("info event"), "{content}");
-    }
-
-    #[test]
-    fn per_crate_level_keeps_info_for_the_others() {
-        let temp = tempfile::tempdir().unwrap();
-        // The events of this test have the target `ortelia::logging::tests`.
-        let (_, content) = log_to(temp.path(), Some("some_other_crate=trace"), || {
-            tracing::info!("info event");
-            tracing::debug!("debug event");
-        });
-        assert!(content.contains("info event"), "{content}");
-        assert!(!content.contains("debug event"), "{content}");
-
-        let temp = tempfile::tempdir().unwrap();
-        let (_, content) = log_to(temp.path(), Some("ortelia::logging=debug"), || {
-            tracing::debug!("debug event");
-        });
-        assert!(content.contains("debug event"), "{content}");
-    }
-
-    #[test]
-    fn invalid_filter_falls_back_to_info_with_warning() {
-        let temp = tempfile::tempdir().unwrap();
-        let (_, content) = log_to(temp.path(), Some("ortelia=verbeux"), || {
-            tracing::info!("info event");
-            tracing::debug!("debug event");
-        });
-        assert!(content.contains("WARN"), "{content}");
-        assert!(content.contains("ortelia=verbeux"), "{content}");
-        assert!(content.contains("info event"), "{content}");
-        assert!(!content.contains("debug event"), "{content}");
-    }
-
-    #[test]
-    fn at_most_seven_files_are_kept() {
-        let temp = tempfile::tempdir().unwrap();
-        for day in 1..=8 {
-            fs::write(
-                temp.path().join(format!("ortelia.2020-01-0{day}.log")),
-                "old\n",
-            )
-            .unwrap();
-        }
-        let (names, _) = log_to(temp.path(), None, || tracing::info!("new day"));
-        assert_eq!(names.len(), MAX_LOG_FILES, "{names:?}");
-        // Today's file is among them.
-        assert!(
-            names.iter().any(|name| !name.starts_with("ortelia.2020-")),
-            "{names:?}"
-        );
-    }
-
-    #[test]
-    fn directory_under_a_regular_file_is_an_error() {
-        let temp = tempfile::tempdir().unwrap();
-        let file = temp.path().join("not-a-directory");
-        fs::write(&file, "").unwrap();
-        let dir = file.join("logs");
-        let error = open_log_file(&dir).unwrap_err();
-        assert_eq!(error.dir, dir);
-        assert!(
-            error.to_string().contains(&dir.display().to_string()),
-            "{error}"
-        );
-    }
-
-    /// The only test that installs the global logger of the `log` crate (once per process).
-    #[test]
-    fn third_party_warnings_are_forwarded() {
-        let temp = tempfile::tempdir().unwrap();
-        let (_, content) = log_to(temp.path(), None, || {
-            forward_log_records().expect("first installation of the log forwarder");
-            tracing_log::log::warn!(target: "some_library", "library warning");
-            tracing_log::log::info!(target: "some_library", "library info");
-        });
-        let line = content
-            .lines()
-            .find(|line| line.contains("library warning"))
-            .unwrap_or_else(|| panic!("warning not forwarded:\n{content}"));
-        assert!(line.contains(" WARN some_library:"), "{line}");
-        assert!(!content.contains("library info"), "{content}");
-    }
-
-    #[test]
-    fn panics_are_logged() {
-        let temp = tempfile::tempdir().unwrap();
-        let (_, content) = log_to(temp.path(), None, || {
-            install_panic_hook();
-            let result = panic::catch_unwind(|| panic!("test panic"));
-            // Back to the default hook: take_hook() unregisters the current one.
-            drop(panic::take_hook());
-            assert!(result.is_err());
-        });
-        let line = content
-            .lines()
-            .find(|line| line.contains("ERROR"))
-            .unwrap_or_else(|| panic!("no ERROR line in:\n{content}"));
-        assert!(line.contains("test panic"), "{line}");
-        assert!(line.contains("logging.rs"), "{line}");
-    }
-}
+mod tests;

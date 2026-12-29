@@ -163,9 +163,11 @@ jobs:
           - os: ubuntu-latest
             artifact: ortelia-linux-x86_64
             exe: target/release/ortelia
+            max_mb: 40
           - os: windows-latest
             artifact: ortelia-windows-x86_64
             exe: target/release/ortelia.exe
+            max_mb: 24
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -184,6 +186,19 @@ jobs:
       - name: Check that the binary starts
         shell: bash
         run: ./${{ matrix.exe }} --version
+
+      # Shown in the summary of the run. Above `max_mb`, a warning and not a failure: either the
+      # growth is a mistake (a library, a feature), or it is accepted and the limit is raised.
+      - name: Size of the binary
+        shell: bash
+        run: |
+          size=$(wc -c < "${{ matrix.exe }}")
+          mb=$(awk -v size="$size" 'BEGIN { printf "%.1f", size / 1000000 }')
+          text="${{ matrix.artifact }}: $mb MB (limit ${{ matrix.max_mb }} MB)"
+          echo "$text" | tee -a "$GITHUB_STEP_SUMMARY"
+          if ((size > ${{ matrix.max_mb }} * 1000000)); then
+            echo "::warning::$text"
+          fi
 
       - uses: actions/upload-artifact@v7
         with:

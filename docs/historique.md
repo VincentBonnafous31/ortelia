@@ -69,6 +69,8 @@ Construire une application plus riche dans le mode design, et coder ce qui manqu
 | 2. Première version | l'exemple `reseau-meteo` et son pas à pas ; après l'essai : une contrainte respectée quand une valeur manque, son message choisi parmi les textes, un nœud intermédiaire par liste dans un arbre, une table de contenu aux colonnes de la présentation, une fiche dessous ou à droite d'une table ou d'un arbre | `retours-meteo`, `noeuds-intermediaires`, `contenu-et-fiche` |
 | 3. Travail sur l'arbre | un bandeau aux boutons choisis en mode design : tout déplier, tout replier, suivre la sélection ; un filtre rapide, qui garde les ancêtres des objets trouvés ; des objets remplacés par leurs enfants | `bandeau-arbre`, `filtre-arbre`, `enfants-arbre` |
 
+**Taille et tests** (29 décembre). L'exécutable Windows passe de 28 à 21 Mo en s'arrêtant à la première panique, et la CI suit sa taille. Le journal s'écrit directement, sans fil en arrière-plan : une ligne prend quelques microsecondes, et une panique y est toujours. Tous les tests sont dans leur propre fichier.
+
 ## Les essais techniques
 
 Chaque choix de bibliothèque ou de structure risqué a été précédé d'un essai court, dont le programme a été retiré ensuite.

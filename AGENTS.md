@@ -66,12 +66,16 @@ Sous Windows, les scripts tournent dans WSL2 : `wsl -- bash -l tools/check.sh`. 
 
 Consulter la documentation à jour avant d'écrire du code qui utilise une bibliothèque : **Context7** (serveur MCP déclaré dans `.mcp.json`), ou à défaut les sources dans `~/.cargo/registry`. egui 0.37 change d'API à chaque version mineure.
 
+Une bibliothèque nouvelle se justifie avant d'être ajoutée : ce qu'elle apporte, son entretien, et le poids qu'elle ajoute à l'exécutable (voir [`docs/developpement.md`](docs/developpement.md)).
+
 ### Tests
 
 - Tester au niveau le plus bas possible : la présentation d'abord ; l'interface seulement pour ce qu'elle montre et ce qu'elle émet.
 - Les tests lisent `test-data/`, figé, et n'y écrivent jamais : ils travaillent sur une copie. `examples/` est pour les utilisateurs et change librement : une garde vérifie seulement que tout s'y ouvre sans problème.
 - Une fonction nouvelle se teste sur une petite application écrite dans le test, sans rien ajouter à `test-data/`.
 - Regarder une capture d'image avant d'en versionner la nouvelle référence.
+- Les tests d'un module sont dans leur propre fichier, `<module>/tests.rs`, jamais dans celui du code : le module le déclare par `#[cfg(test)] mod tests;`.
+- **Un défaut reproductible commence par un test qui échoue.** Le voir échouer pour la bonne raison, puis corriger.
 
 ### Confidentialité
 
@@ -87,6 +91,8 @@ Le développement est piloté par les spécifications, avec **OpenSpec** 2.x (`n
 3. **réaliser**, puis relire le diff, simplifier, et passer `tools/check.sh` ;
 4. **essayer à la main**, par le porteur du projet ;
 5. **archiver** : les spécifications sont fusionnées dans `openspec/specs/`.
+
+**Signaler une contradiction** au lieu de la contourner : entre une demande, même du porteur du projet, et une spécification, une règle ou le code. Dire laquelle, proposer un choix, et attendre la réponse.
 
 Un changement sans effet sur le comportement (ménage, documentation) n'en a pas besoin. `openspec/config.yaml` donne les règles des artefacts.
 

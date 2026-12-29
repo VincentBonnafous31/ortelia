@@ -26,11 +26,11 @@ fluent-syntax.workspace = true
 tempfile.workspace = true
 tracing-subscriber.workspace = true
 
-# The measure of the table (see examples/table-bench.rs). `test = true`: `cargo test` also runs
+# The measure of the table (see examples/table-bench/main.rs). `test = true`: `cargo test` also runs
 # its test.
 [[example]]
 name = "table-bench"
-path = "examples/table-bench.rs"
+path = "examples/table-bench/main.rs"
 test = true
 
 [lints]
