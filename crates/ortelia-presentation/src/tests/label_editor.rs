@@ -885,9 +885,9 @@ fn filter_cleared() {
 fn rows_counted() {
     let (_dir, mut state) = editor();
     let counter = |state: &AppState| form(state, FORM).content_counter(&content(state, "items"));
-    assert_eq!(counter(&state), "21 / 21");
+    assert_eq!(counter(&state).as_deref(), Some("21 / 21"));
     filter(&mut state, "personne pre");
-    assert_eq!(counter(&state), "1 / 21");
+    assert_eq!(counter(&state).as_deref(), Some("1 / 21"));
 }
 
 // --- Row selected and buttons ---
@@ -1028,10 +1028,10 @@ fn labels_sorted() {
         let cell = content(state, "items");
         let form = form(state, FORM);
         let columns = form.content_columns(&cell).expect("a table");
-        let of = |column| form.sort_indicator(&cell, column);
+        let of = |column| form.sort_indicator(&cell, column).unwrap_or_default();
         columns.iter().map(of).collect::<Vec<_>>()
     };
-    assert_eq!(indicator(&state), [None; 3]);
+    assert_eq!(indicator(&state), [""; 3]);
 
     sort(&mut state, "fr");
     let rising = column_texts(&state, "fr");
@@ -1039,7 +1039,7 @@ fn labels_sorted() {
     let (last, texts) = folded.split_last().expect("rows");
     assert!(texts.is_sorted(), "{texts:?}");
     assert_eq!(last, "");
-    assert_eq!(indicator(&state), [None, Some("⏶"), None]);
+    assert_eq!(indicator(&state), ["", "⏶", ""]);
 
     sort(&mut state, "fr");
     let falling = column_texts(&state, "fr");
@@ -1047,16 +1047,16 @@ fn labels_sorted() {
     let (last, texts) = folded.split_last().expect("rows");
     assert!(texts.is_sorted_by(|a, b| a >= b), "{texts:?}");
     assert_eq!(last, "");
-    assert_eq!(indicator(&state), [None, Some("⏷"), None]);
+    assert_eq!(indicator(&state), ["", "⏷", ""]);
 
     sort(&mut state, "fr");
     assert_eq!(column_texts(&state, "fr"), document);
-    assert_eq!(indicator(&state), [None; 3]);
+    assert_eq!(indicator(&state), [""; 3]);
     assert!(!form(&state, FORM).modified());
     // Another column takes the sort over.
     sort(&mut state, "fr");
     sort(&mut state, NAME);
-    assert_eq!(indicator(&state), [Some("⏶"), None, None]);
+    assert_eq!(indicator(&state), ["⏶", "", ""]);
 }
 
 /// Scenarios "Ligne modifiée dans une table triée" and "Fichier après un tri".

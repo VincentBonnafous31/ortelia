@@ -390,9 +390,6 @@ impl fmt::Display for ConfigError {
                 "presentation of `{class}`: the answer of the chooser `{chooser}` does not fit \
                  `{path}`"
             ),
-            ConfigError::NoColumn { class } => {
-                write!(f, "presentation of `{class}`: the table has no column")
-            }
             ConfigError::UnknownColumn { class, path } => write!(
                 f,
                 "presentation of `{class}`: column `{path}` is not an attribute of `{class}`"

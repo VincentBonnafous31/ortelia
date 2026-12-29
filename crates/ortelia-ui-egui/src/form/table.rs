@@ -14,27 +14,24 @@
 
 use egui::{
     Align, Button, Color32, Layout, Rect, Role, ScrollArea, Sense, TextStyle, TextWrapMode,
-    UiBuilder, accesskit,
+    UiBuilder, WidgetInfo, accesskit,
 };
-use egui_extras::{Column, TableBuilder};
+use egui_extras::{Column, TableBody, TableBuilder};
 use ortelia_presentation::{
     AddButton, ContentCell, ContentId, FieldKind, FieldValue, FormCell, FormLayout, FormRef,
-    MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, RowLine, TableButtons, TableColumn,
+    Intent, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, RowLine, TableButtons, TableColumn,
 };
 
 use super::content::row_field_width;
 use super::{CellFocus, Drawer, Filling, buttons_extra, frame_problems, min_width, text_width};
-use crate::icon::{self, ICON_SIZE};
 use crate::menu::{self, Place};
-use crate::rows::{self, HEADER_HEIGHT, WIDTH_TOLERANCE, counter_changed};
+use crate::rows::{self, HEADER_HEIGHT, ICON_COLUMN, WIDTH_TOLERANCE, counter_changed};
 use crate::scope;
 
 /// The width a table asks at least of its form: below it, the form scrolls sideways.
 pub(super) const TABLE_MIN: f32 = 240.0;
 /// The room around the widget of a cell, for the frame of its problems.
 const CELL_MARGIN: f32 = 2.0;
-/// The width of the column of the icons of the rows.
-const ICON_COLUMN: f32 = ICON_SIZE + 2.0 * CELL_MARGIN;
 /// The smallest height of a table that scrolls, in rows: in a very low view, the form scrolls.
 pub(super) const MIN_ROWS: f32 = 10.0;
 /// The same for a table or a tree that has a form under it.
@@ -128,7 +125,8 @@ impl Drawer<'_> {
         let (widths, refitted) = table.column_widths(ui);
         let row_height = table.row_height(ui, &widths);
         let pitch = row_height + spacing.y;
-        let head = HEADER_HEIGHT + spacing.y;
+        let has_header = cell.has_header();
+        let head = rows::header_room(ui, has_header);
         // All the rows if they fit in what remains of the visible part, or, when there is a form
         // to see below, of its first half or what the rest leaves free; else this room.
         let (share, least) = if over {
@@ -170,6 +168,8 @@ impl Drawer<'_> {
             awaited,
             focused: None,
         };
+        // Those of the clicks on the headers: the drawing of the rows borrows `self`.
+        let mut header_intents = Vec::new();
         ScrollArea::horizontal()
             .auto_shrink(false)
             .show(&mut child, |ui| {
@@ -199,7 +199,7 @@ impl Drawer<'_> {
                 }
                 let icons = cell.has_row_icons();
                 if icons {
-                    builder = builder.column(Column::exact(ICON_COLUMN).resizable(false));
+                    builder = builder.column(rows::icon_column());
                 }
                 for &width in &widths {
                     let column = Column::initial(width)
@@ -210,67 +210,75 @@ impl Drawer<'_> {
                 if refitted {
                     builder.reset();
                 }
-                let scrolled = builder
-                    .header(HEADER_HEIGHT, |mut header| {
+                let draw_body = |mut body: TableBody<'_>| {
+                    let resized = body.widths()[usize::from(icons)..].to_vec();
+                    let ui = body.ui_mut();
+                    if !has_header {
+                        table.name_columns(ui, area.min);
+                    }
+                    keep_resized(ui.ctx(), id, &widths, &resized);
+                    let (painter, visuals) = (ui.painter().clone(), ui.visuals().clone());
+                    let mut row_icons = form.row_icons(cell);
+                    body.rows(row_height, rows.len(), |mut row| {
+                        let line = rows[row.index()];
+                        // Before the cells: the highlighting applies to those added after it.
+                        row.set_selected(state.selected == Some(row.index()));
+                        let mut chosen = false;
+                        if icons {
+                            row.col(|ui| {
+                                chosen |= pressed_in(ui);
+                                let object_icon = row_icons.as_mut().and_then(|i| i.icon(line));
+                                if let Some(object_icon) = object_icon {
+                                    let drawn = rows::draw_row_icon(ui, &object_icon);
+                                    // Several classes: the icon tells which one.
+                                    if let Some(class) = form.row_class(cell, line.class) {
+                                        drawn.on_hover_text(class);
+                                    }
+                                }
+                            });
+                        }
+                        for place in 0..columns.len() {
+                            row.col(|ui| {
+                                chosen |= self.draw_table_cell(ui, table, &mut state, line, place);
+                            });
+                        }
+                        if state.awaited == Some(line.key) {
+                            state.awaited = None;
+                        }
+                        if chosen && state.selected != Some(row.index()) {
+                            self.intents.push(form.select_intent(cell, line));
+                        }
+                        // The problems of the object itself, and those that no cell shows.
+                        // Without column, the row has no response: egui_extras would panic.
+                        let problems = self.problems.table_row(cell, line);
+                        if problems.is_some() && !columns.is_empty() {
+                            frame_problems(&painter, &visuals, row.response(), problems);
+                        }
+                    });
+                };
+                let scrolled = if has_header {
+                    let headers = builder.header(HEADER_HEIGHT, |mut header| {
                         if icons {
                             header.col(|_| {});
                         }
                         for index in 0..columns.len() {
-                            header.col(|ui| self.draw_table_header(ui, table, index));
+                            header.col(|ui| header_intents.extend(table.draw_header(ui, index)));
                         }
-                    })
-                    .body(|mut body| {
-                        let resized = body.widths()[usize::from(icons)..].to_vec();
-                        let ui = body.ui_mut();
-                        keep_resized(ui.ctx(), id, &widths, &resized);
-                        let (painter, visuals) = (ui.painter().clone(), ui.visuals().clone());
-                        let mut row_icons = form.row_icons(cell);
-                        body.rows(row_height, rows.len(), |mut row| {
-                            let line = rows[row.index()];
-                            // Before the cells: the highlighting applies to those added after it.
-                            row.set_selected(state.selected == Some(row.index()));
-                            let mut chosen = false;
-                            if icons {
-                                row.col(|ui| {
-                                    chosen |= pressed_in(ui);
-                                    let object_icon = row_icons.as_mut().and_then(|i| i.icon(line));
-                                    if let Some(object_icon) = object_icon {
-                                        ui.add_space(CELL_MARGIN);
-                                        let drawn = icon::draw(ui, &object_icon, None);
-                                        // Several classes: the icon tells which one.
-                                        if let Some(class) = form.row_class(cell, line.class) {
-                                            drawn.on_hover_text(class);
-                                        }
-                                    }
-                                });
-                            }
-                            for place in 0..columns.len() {
-                                row.col(|ui| {
-                                    chosen |=
-                                        self.draw_table_cell(ui, table, &mut state, line, place);
-                                });
-                            }
-                            if state.awaited == Some(line.key) {
-                                state.awaited = None;
-                            }
-                            if chosen && state.selected != Some(row.index()) {
-                                self.intents.push(form.select_intent(cell, line));
-                            }
-                            // The problems of the object itself, and those that no cell shows.
-                            // Without column, the row has no response: egui_extras would panic.
-                            let problems = self.problems.table_row(cell, line);
-                            if problems.is_some() && !columns.is_empty() {
-                                frame_problems(&painter, &visuals, row.response(), problems);
-                            }
-                        });
                     });
+                    headers.body(draw_body)
+                } else {
+                    builder.body(draw_body)
+                };
                 ui.data_mut(|d| d.insert_temp(offset_id, scrolled.state.clamped_offset().y));
             });
+        self.intents.extend(header_intents);
         ui.data_mut(|d| d.insert_temp(awaited_id, state.awaited));
 
         let line = ui.visuals().widgets.noninteractive.bg_stroke;
-        let below = area.top() + HEADER_HEIGHT + 0.5 * spacing.y;
-        ui.painter().hline(area.x_range(), below, line);
+        if has_header {
+            let below = area.top() + HEADER_HEIGHT + 0.5 * spacing.y;
+            ui.painter().hline(area.x_range(), below, line);
+        }
         ui.painter()
             .rect_stroke(area, 2.0, line, egui::StrokeKind::Outside);
         if let Some(focused) = state.focused {
@@ -288,7 +296,7 @@ impl Drawer<'_> {
     }
 
     /// Draws the line above a table: its label, its buttons, the entries of its toolbar, then its
-    /// filter if it has one.
+    /// filter and the counter of its rows if it has them.
     fn draw_table_bar(&mut self, ui: &mut egui::Ui, cell: &ContentCell) {
         let form = self.form;
         ui.horizontal_wrapped(|ui| {
@@ -304,13 +312,10 @@ impl Drawer<'_> {
                 Place::Toolbar,
                 &mut self.intents,
             );
-            if let Some(filter) = form.content_filter(cell) {
-                let counter = form.content_counter(cell);
-                if let Some(text) =
-                    rows::draw_filter_bar(ui, filter, counter, None, self.texts).filter
-                {
-                    self.intents.push(form.filter_intent(cell, text));
-                }
+            let (filter, counter) = (form.content_filter(cell), form.content_counter(cell));
+            let bar = rows::draw_filter_bar(ui, filter, counter, None, self.texts);
+            if let Some(text) = bar.filter {
+                self.intents.push(form.filter_intent(cell, text));
             }
         });
     }
@@ -358,40 +363,13 @@ impl Drawer<'_> {
         &mut self,
         ui: &mut egui::Ui,
         text: &str,
-        intent: Option<ortelia_presentation::Intent>,
+        intent: Option<Intent>,
     ) -> egui::Response {
         let response = ui.add_enabled(intent.is_some(), Button::new(text));
         if response.clicked() {
             self.intents.extend(intent);
         }
         response
-    }
-
-    /// Draws the header of the column at `index`: a click sorts, if the content has no order.
-    fn draw_table_header(&mut self, ui: &mut egui::Ui, table: Table<'_>, index: usize) {
-        let form = self.form;
-        let column = &table.columns[index];
-        let label = column.label.as_str();
-        let margin = CELL_MARGIN + ui.spacing().button_padding.x;
-        if ui.is_sizing_pass() {
-            let width = text_width(ui, label) + 2.0 * margin + INDICATOR_ROOM;
-            ui.allocate_space(egui::vec2(width, HEADER_HEIGHT));
-            return;
-        }
-        let sort = form.sort_intent(table.cell, index);
-        let indicator = form.sort_indicator(table.cell, column);
-        let rect = ui.available_rect_before_wrap();
-        let sense = if sort.is_some() {
-            Sense::click()
-        } else {
-            Sense::hover()
-        };
-        // The cells name it by this identifier.
-        let response = ui.interact(rect, table.header_id(index), sense);
-        rows::draw_header(ui, &response, margin, label, indicator);
-        if response.clicked() {
-            self.intents.extend(sort);
-        }
     }
 
     /// Draws the cell of `row` in the column at `place`. Gives `true` if the user chose its row:
@@ -514,6 +492,43 @@ impl Table<'_> {
         self.id.with(("header", column))
     }
 
+    /// Draws the header of the column at `index`: the intent of a click, which sorts if the
+    /// content has no order.
+    fn draw_header(self, ui: &mut egui::Ui, index: usize) -> Option<Intent> {
+        let column = &self.columns[index];
+        let label = column.label.as_str();
+        let margin = CELL_MARGIN + ui.spacing().button_padding.x;
+        if ui.is_sizing_pass() {
+            let width = text_width(ui, label) + 2.0 * margin + INDICATOR_ROOM;
+            ui.allocate_space(egui::vec2(width, HEADER_HEIGHT));
+            return None;
+        }
+        let sort = self.form.sort_intent(self.cell, index);
+        let indicator = self.form.sort_indicator(self.cell, column);
+        let rect = ui.available_rect_before_wrap();
+        let sense = if sort.is_some() {
+            Sense::click()
+        } else {
+            Sense::hover()
+        };
+        // The cells name it by this identifier.
+        let response = ui.interact(rect, self.header_id(index), sense);
+        rows::draw_header(ui, &response, margin, label, indicator.as_deref());
+        sort.filter(|_| response.clicked())
+    }
+
+    /// Gives their names to the columns of a table without headers, for the accessibility: nothing
+    /// is drawn, and the cells still name their column by its identifier.
+    fn name_columns(self, ui: &egui::Ui, top: egui::Pos2) {
+        for (index, column) in self.columns.iter().enumerate() {
+            let nowhere = Rect::from_min_size(top, egui::Vec2::ZERO);
+            let response = ui.interact(nowhere, self.header_id(index), Sense::hover());
+            response.widget_info(|| {
+                WidgetInfo::labeled(Role::ColumnHeader, ui.is_enabled(), &column.label)
+            });
+        }
+    }
+
     /// The widths of the columns, for the width available in `ui`; `true` if they are not those of
     /// the previous frame, which egui keeps.
     fn column_widths(self, ui: &egui::Ui) -> (Vec<f32>, bool) {
@@ -529,7 +544,8 @@ impl Table<'_> {
         let declared: Vec<Option<u32>> = (columns.iter())
             .map(|column| column.width.map(f32::to_bits))
             .collect();
-        let measured_for = id.with((form.object(), labels, declared, scale));
+        let header = self.cell.has_header();
+        let measured_for = id.with((form.object(), labels, declared, scale, header));
 
         let key = id.with("widths");
         let kept = ui
@@ -572,7 +588,10 @@ impl Table<'_> {
                     .map(|widget| min_width(ui, widget))
                     .fold(0.0, f32::max)
                     + 2.0 * CELL_MARGIN;
-                let header = text_width(ui, column.label.as_str()) + margins + INDICATOR_ROOM;
+                let header = match cell.has_header() {
+                    true => text_width(ui, column.label.as_str()) + margins + INDICATOR_ROOM,
+                    false => 0.0,
+                };
                 let widest = (rows.iter().take(MEASURED_ROWS))
                     .filter_map(|row| form.table_cell(cell, row, column))
                     .map(|shown| row_field_width(ui, shown.form, shown.cell) + 2.0 * CELL_MARGIN)

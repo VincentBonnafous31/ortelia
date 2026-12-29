@@ -1012,27 +1012,48 @@
       "additionalProperties": false
     },
     "TableDef": {
-      "description": "The table of a class: its columns and its initial sort.",
+      "description": "The tables of a class, in the views and in the forms: what they have around their rows, their\ncolumns and their initial sort. In a list of several classes, one section gives the options:\nthat of the class of the list, or else the first one of its concrete classes.",
       "type": "object",
       "properties": {
+        "filter": {
+          "description": "`true`: a text above the table filters its rows.",
+          "type": "boolean",
+          "default": false
+        },
+        "counter": {
+          "description": "`true`: the number of its rows is shown above the table.",
+          "type": "boolean",
+          "default": false
+        },
+        "objectIcon": {
+          "description": "`true`: each row begins with the icon of its object, as in a tree.",
+          "type": "boolean",
+          "default": false
+        },
+        "header": {
+          "description": "`false` removes the headers of the columns, by which they are sorted and moved; `true` by\ndefault.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
         "columns": {
+          "description": "Without column, those of a class without this section: in a view its attributes, in a form\nthe fields of its own form.",
           "type": "array",
           "items": {
             "$ref": "#/definitions/ColumnDef"
           }
         },
         "sort": {
-          "description": "The initial sort: columns of the table, the first one first.",
+          "description": "The initial sort: columns of the table, or attributes of the class if it declares none, the\nfirst one first.",
           "type": "array",
           "items": {
             "$ref": "#/definitions/SortDef"
           }
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "columns"
-      ]
+      "additionalProperties": false
     },
     "ColumnDef": {
       "description": "A column of a table.",
@@ -2033,16 +2054,6 @@
               "type": "string",
               "const": "ContentTable"
             },
-            "filter": {
-              "description": "`true`: a text above the table filters its rows.",
-              "type": "boolean",
-              "default": false
-            },
-            "objectIcon": {
-              "description": "`true`: each row begins with the icon of its object, as in a tree.",
-              "type": "boolean",
-              "default": false
-            },
             "toolbar": {
               "description": "The entries shown after the buttons of the table, as those of the toolbar of a table of\nthe window: actions of the window only, for the rows are not the selection of a view.",
               "type": "array",
@@ -2294,16 +2305,6 @@
             "_type_": {
               "type": "string",
               "const": "ContentTable"
-            },
-            "filter": {
-              "description": "`true`: a text above the table filters its rows.",
-              "type": "boolean",
-              "default": false
-            },
-            "objectIcon": {
-              "description": "`true`: each row begins with the icon of its object, as in a tree.",
-              "type": "boolean",
-              "default": false
             },
             "toolbar": {
               "description": "The entries shown after the buttons of the table, as those of the toolbar of a table of\nthe window: actions of the window only, for the rows are not the selection of a view.",

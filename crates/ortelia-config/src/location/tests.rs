@@ -47,7 +47,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.52", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.53", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -279,8 +279,6 @@ fn cases() -> Vec<Case> {
          &["presentations.items[1].label.text config-boolean-template-attribute"]),
         (vec![("/presentations/items/1/label", json!({ "text": "g" })), ("/labels/items/-", text("g", "{"))],
          &["presentations.items[1].label.text config-invalid-template"]),
-        (vec![("/presentations/items/1/table", json!({ "columns": [] }))],
-         &["presentations.items[1].table.columns config-no-column"]),
         (vec![("/presentations/items/1/table/columns/1/path", json!("x"))],
          &["presentations.items[1].table.columns[1].path config-unknown-column"]),
         (vec![("/presentations/items/1/table/columns/1/path", json!("nom"))],

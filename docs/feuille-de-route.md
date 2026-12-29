@@ -112,19 +112,13 @@ Afficher de gros volumes de logs, en lecture seule : une table des lignes (heure
 
 Étape 4 de l'application en cours, un changement par ligne, dans cet ordre :
 
-1. **Options de la table**, dans la section table de la présentation, comme les colonnes : elles valent pour toutes les tables de la classe.
-   - le bandeau : filtre rapide, nombre d'éléments ;
-   - l'icône de l'objet, l'en-tête, les lignes ;
-   - ce que l'utilisateur peut faire : trier, redimensionner, déplacer une colonne ; garder ces réglages.
-
-   Les options `filter` et `objectIcon` du widget **Table du contenu** y passent, et le widget ne les redéfinit plus.
-2. **Colonnes au choix de l'utilisateur** : en ajouter, en retirer ou en masquer une sans le mode design.
-3. **Filtres** : par colonne, puis préparés dans la configuration, à partir de conditions.
-4. **Styles** d'une ligne ou d'une cellule suivant une condition : couleur du texte et du fond, gras, italique, souligné, police. Un style a un nom et se déclare dans `app.json`, avec le vocabulaire de CSS ; les règles qui le choisissent sont celles des icônes. Ortelia ne lit pas de fichier CSS.
-5. **Gros volumes** : mesurer l'ouverture, le tri, le filtre et le défilement avec 100 000 lignes, filtres et styles compris ; ne pas calculer les lignes d'une table cachée par un onglet.
-6. **Export** en CSV, XML et JSON, par une action.
-7. **Listes rassemblées** : les interventions de toutes les stations dans une table, avec une colonne lue sur le parent, le nom de la station.
-8. **Regroupement des lignes**.
+1. **Colonnes au choix de l'utilisateur** : en ajouter, en retirer ou en masquer une sans le mode design. La section table dit ce qui lui est permis : trier, redimensionner, déplacer une colonne, garder ces réglages.
+2. **Filtres** : par colonne, puis préparés dans la configuration, à partir de conditions.
+3. **Styles** d'une ligne ou d'une cellule suivant une condition : couleur du texte et du fond, gras, italique, souligné, police. Un style a un nom et se déclare dans `app.json`, avec le vocabulaire de CSS ; les règles qui le choisissent sont celles des icônes. Ortelia ne lit pas de fichier CSS. L'aspect des lignes d'une table (hauteur, fond alterné) en fait partie.
+4. **Gros volumes** : mesurer l'ouverture, le tri, le filtre et le défilement avec 100 000 lignes, filtres et styles compris ; ne pas calculer les lignes d'une table cachée par un onglet.
+5. **Export** en CSV, XML et JSON, par une action.
+6. **Listes rassemblées** : les interventions de toutes les stations dans une table, avec une colonne lue sur le parent, le nom de la station.
+7. **Regroupement des lignes**.
 
 ## Formulaire
 

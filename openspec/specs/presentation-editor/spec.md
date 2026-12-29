@@ -15,7 +15,7 @@ Dans la fenêtre de design, le formulaire de la ligne sélectionnée dans la tab
 
 #### Scenario: Onglet de la table
 - **WHEN** l'on choisit ensuite l'onglet « Table »
-- **THEN** il montre la case `Table` cochée, les colonnes de la table, puis ses critères de tri
+- **THEN** il montre la case `Table` cochée, les options de la table, ses colonnes, puis ses critères de tri
 
 #### Scenario: Présentation d'un jeu
 - **WHEN** l'on sélectionne une ligne de la table d'un jeu de présentations
@@ -121,11 +121,11 @@ Le formulaire de ce nœud, comme celui d'un jeu, SHALL montrer une table à une 
 - **THEN** la configuration n'a plus de présentation de `Annuaire`, et sa ligne est toujours là
 
 ### Requirement: Section préremplie
-Cocher la case d'une section, dans la table ou dans le formulaire, SHALL l'écrire telle qu'elle s'applique à la classe : une copie de la section qu'elle tient d'une classe mère ou d'un jeu parent ; sinon, une colonne par attribut pour la table, un champ par attribut et par référence non contenante pour le formulaire, un enfant par référence de contenance pour l'arbre, l'identifiant ou le premier attribut texte pour le libellé, tous hérités compris. Le champ d'une date SHALL avoir le widget `DateField`, celui d'une date avec heure le widget `DateTimeField` : il n'y a plus que le format à choisir. Une icône que rien ne donne SHALL rester à choisir.
+Cocher la case d'une section, dans la table ou dans le formulaire, SHALL l'écrire telle qu'elle s'applique à la classe : une copie de la section qu'elle tient d'une classe mère ou d'un jeu parent ; sinon, une colonne par attribut pour la table, avec un filtre et le nombre d'éléments, un champ par attribut et par référence non contenante pour le formulaire, un enfant par référence de contenance pour l'arbre, l'identifiant ou le premier attribut texte pour le libellé, tous hérités compris. Le champ d'une date SHALL avoir le widget `DateField`, celui d'une date avec heure le widget `DateTimeField` : il n'y a plus que le format à choisir. Une icône que rien ne donne SHALL rester à choisir.
 
 #### Scenario: Table déduite
 - **WHEN** dans une copie de l'annuaire en mode design, on décoche la case `Table` de `Personne`, la recoche, puis applique
-- **THEN** sa section table a une colonne par attribut de `Personne`, dans l'ordre du modèle, et la configuration n'a pas d'erreur
+- **THEN** sa section table a une colonne par attribut de `Personne`, dans l'ordre du modèle, un filtre et le nombre d'éléments, et la configuration n'a pas d'erreur
 
 #### Scenario: Section de la classe mère
 - **WHEN** la classe `Employe` hérite de `Personne`, et que l'on coche sa case `Table`
@@ -174,3 +174,14 @@ Dans la fenêtre de design, le widget d'un champ SHALL pouvoir être « Contenu 
 #### Scenario: Fiche à droite
 - **WHEN** dans une application d'essai en mode design, on donne au champ d'une liste le widget « Contenu et fiche », avec une table, à droite, puis que l'on applique
 - **THEN** la configuration n'a pas d'erreur, et la fenêtre principale montre la table, et à sa droite la fiche de la ligne sélectionnée
+
+### Requirement: Options d'une table dans son formulaire
+Le formulaire de la section table SHALL montrer les cases `Filtre`, `Nombre d'éléments`, `Icône de l'objet` et `En-tête` (`Filter`, `Count`, `Object icon` et `Header` en anglais) sur une même ligne, puis les colonnes et le tri.
+
+#### Scenario: Filtre retiré
+- **WHEN** dans une copie de l'annuaire en mode design, on décoche `Filtre` dans la section table de `Personne`, puis applique
+- **THEN** la table des personnes n'a plus de filtre, et garde le nombre d'éléments
+
+#### Scenario: Options d'une section créée
+- **WHEN** l'on coche la case `Table` de `Personne`, dont aucune section table n'est déclarée
+- **THEN** les cases `Filtre`, `Nombre d'éléments` et `En-tête` sont cochées, et la case `Icône de l'objet` est décochée

@@ -308,7 +308,7 @@ fn filter_done_again_in_the_new_language() {
     assert_eq!(table(&state).row_count(), 1);
     state.dispatch(Intent::SetLanguage("en".into()));
     state.prepare();
-    assert_eq!(table(&state).filter(), "pacsé");
+    assert_eq!(table(&state).filter(), Some("pacsé"));
     assert_eq!(table(&state).row_count(), 0);
     table_intent(&mut state, TableIntent::SetFilter("civil".into()));
     assert_eq!(table(&state).row_count(), 1);

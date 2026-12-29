@@ -6,9 +6,10 @@
 //! `Ui`, and [`register_focus`] after it, once its rows are drawn.
 
 use egui::{Align, Align2, EventFilter, Id, Key, Layout, Role, Sense, WidgetInfo};
-use ortelia_presentation::UiTexts;
+use egui_extras::Column;
+use ortelia_presentation::{ObjectIcon, UiTexts};
 
-use crate::icon;
+use crate::icon::{self, ICON_SIZE};
 
 /// The width of the filter field, and its smallest width after the buttons (below it, the field
 /// goes to the next line); the room kept on its right for the clear button and the counter.
@@ -19,6 +20,11 @@ const FILTER_RESERVE: f32 = 90.0;
 const CLEAR_RESERVE: f32 = 32.0;
 /// The room kept for the button "Follow selection", on the right of the counter.
 const FOLLOW_RESERVE: f32 = 32.0;
+
+/// The room around the icon of the object of a row, and the width of the column that it then has,
+/// before the others and without header.
+const ICON_MARGIN: f32 = 2.0;
+pub(crate) const ICON_COLUMN: f32 = ICON_SIZE + 2.0 * ICON_MARGIN;
 
 /// The height of the headers of a table, in points.
 pub(crate) const HEADER_HEIGHT: f32 = 24.0;
@@ -33,6 +39,25 @@ pub(crate) struct RowsDrawn<I> {
     pub(crate) intents: Vec<I>,
     /// The bottom of the last row to keep in sight: see [`least_bottom`].
     pub(crate) least_bottom: f32,
+}
+
+/// The column of the icons of the objects, before the others.
+pub(crate) fn icon_column() -> Column {
+    Column::exact(ICON_COLUMN).resizable(false)
+}
+
+/// Draws the icon of the object of a row in the column of the icons.
+pub(crate) fn draw_row_icon(ui: &mut egui::Ui, object_icon: &ObjectIcon) -> egui::Response {
+    ui.add_space(ICON_MARGIN);
+    icon::draw(ui, object_icon, None)
+}
+
+/// The height that the headers of a table take above its rows: none without header.
+pub(crate) fn header_room(ui: &egui::Ui, has_header: bool) -> f32 {
+    match has_header {
+        true => HEADER_HEIGHT + ui.spacing().item_spacing.y,
+        false => 0.0,
+    }
 }
 
 /// Where the rows to keep in sight end, when the first one starts at `top` and each has the
@@ -137,34 +162,44 @@ pub(crate) struct FilterBar {
     pub(crate) follow_clicked: bool,
 }
 
-/// Draws the filter of a table after its buttons, on the same line if there is room, then the
-/// counter of its rows on the right, and after it the button "Follow selection" if the table has
-/// it, in its state `follow`. `ui` wraps.
+/// Draws what a table has after its buttons, on the same line if there is room: its filter, then
+/// on the right the counter of its rows, and after it the button "Follow selection", in its state
+/// `follow`. `ui` wraps.
 pub(crate) fn draw_filter_bar(
     ui: &mut egui::Ui,
-    filter: &str,
-    counter: String,
+    filter: Option<&str>,
+    counter: Option<String>,
     follow: Option<bool>,
     texts: &UiTexts,
 ) -> FilterBar {
-    let reserve = FILTER_RESERVE + follow.map_or(0.0, |_| FOLLOW_RESERVE);
-    if ui.available_width() < FILTER_MIN_WIDTH + reserve {
+    let mut bar = FilterBar::default();
+    if filter.is_none() && counter.is_none() && follow.is_none() {
+        return bar;
+    }
+    let reserve = match counter {
+        Some(_) => FILTER_RESERVE,
+        None => CLEAR_RESERVE,
+    } + follow.map_or(0.0, |_| FOLLOW_RESERVE);
+    let least = filter.map_or(0.0, |_| FILTER_MIN_WIDTH) + reserve;
+    if ui.available_width() < least {
         ui.end_row();
     }
-    // Narrower after the buttons, so that the counter stays on the line.
-    let width = (ui.available_width() - reserve).clamp(FILTER_MIN_WIDTH, FILTER_WIDTH);
-    let filter = draw_filter(ui, filter, width, texts, false);
-    let mut follow_clicked = false;
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        if let Some(active) = follow {
-            follow_clicked = draw_follow_button(ui, active, texts);
-        }
-        ui.label(counter);
-    });
-    FilterBar {
-        filter,
-        follow_clicked,
+    if let Some(filter) = filter {
+        // Narrower after the buttons, so that the counter stays on the line.
+        let width = (ui.available_width() - reserve).clamp(FILTER_MIN_WIDTH, FILTER_WIDTH);
+        bar.filter = draw_filter(ui, filter, width, texts, false);
     }
+    if counter.is_some() || follow.is_some() {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if let Some(active) = follow {
+                bar.follow_clicked = draw_follow_button(ui, active, texts);
+            }
+            if let Some(counter) = counter {
+                ui.label(counter);
+            }
+        });
+    }
+    bar
 }
 
 /// Draws the button "Follow selection" of a tree or of a table, pressed while it is `active`:

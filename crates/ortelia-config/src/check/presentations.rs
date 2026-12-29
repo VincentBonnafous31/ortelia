@@ -9,7 +9,7 @@ use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
 use super::actions::{ActionScope, MenuPlace, check_entries};
 use super::checked::{
     CheckedColumn, CheckedLabel, CheckedMenuEntry, CheckedPresentation, CheckedTable,
-    CheckedTreeChild, CheckedView, CheckedWindow,
+    CheckedTreeChild, CheckedView, CheckedWindow, TableOptions,
 };
 use super::paths::find_class;
 use super::{nearest_section, tree_children};
@@ -98,7 +98,8 @@ pub(super) fn check_table_rows(
                         .map(|row| (row, row_form(sets, model, set, row.id())))
                         .collect();
                     let has_section = |row| {
-                        nearest_section(sets, model, set, row, |p| p.table.as_ref()).is_some()
+                        nearest_section(sets, model, set, row, |p| p.table.as_ref())
+                            .is_some_and(|table| table.declared_columns().is_some())
                     };
                     if (rows.iter()).any(|(row, form)| {
                         has_column(form) || (!per_object && has_section(row.id()))
@@ -624,14 +625,6 @@ fn check_table(
 ) -> Option<CheckedTable> {
     let class_name = model.class(class).name();
     let error_count = errors.len();
-    if def.columns.is_empty() {
-        errors.at("table").push(
-            "columns",
-            ConfigError::NoColumn {
-                class: class_name.to_owned(),
-            },
-        );
-    }
     let mut checked: Vec<CheckedColumn> = Vec::new();
     for (index, column) in def.columns.iter().enumerate() {
         let place = format!("table.columns[{index}]");
@@ -701,7 +694,7 @@ fn check_table(
     for (index, criterion) in def.sort.iter().enumerate() {
         let errors = &mut errors.at(&format!("table.sort[{index}]"));
         let column = resolve_shown(model, class, &criterion.path)
-            .filter(|&shown| checked.iter().any(|c| c.shown == shown));
+            .filter(|&shown| def.columns.is_empty() || checked.iter().any(|c| c.shown == shown));
         let Some(shown) = column else {
             errors.push(
                 "path",
@@ -725,6 +718,12 @@ fn check_table(
         criteria.push((shown, criterion.order));
     }
     (errors.len() == error_count).then_some(CheckedTable {
+        options: TableOptions {
+            filter: def.filter,
+            counter: def.counter,
+            object_icon: def.object_icon,
+            header: def.header.unwrap_or(true),
+        },
         columns: checked,
         sort: criteria,
     })

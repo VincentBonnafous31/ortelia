@@ -129,11 +129,6 @@ fn required_lists_are_not_empty() {
             "languages",
         ),
         (
-            "TableDef.columns",
-            Box::new(|app| presentation(app, "Personne")["table"] = json!({ "columns": [] })),
-            "Personne",
-        ),
-        (
             "Menu.entries",
             Box::new(|app| {
                 app["window"]["menu"] =

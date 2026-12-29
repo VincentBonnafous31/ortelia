@@ -1,4 +1,5 @@
-//! The drawing of a table view: the filter bar, the headers (sort, drag and drop), the cells.
+//! The drawing of a table view: its band (buttons, filter, counter), the headers (sort, drag and
+//! drop), the cells. A table that declares nothing for its band has none.
 //!
 //! Drawing only: the texts, the order and the widths come from the presentation, and every
 //! interaction becomes an intent of the table, returned to the caller, which addresses it to
@@ -9,7 +10,7 @@ use crate::icon::{self, ICON_SIZE};
 use crate::rows::{self, Arrows, HEADER_HEIGHT, RowsDrawn, WIDTH_TOLERANCE};
 use crate::scope;
 use egui::{Id, Layout, Role, Sense, Vec2, WidgetInfo};
-use egui_extras::{Column, TableBuilder};
+use egui_extras::{Column, TableBody, TableBuilder};
 use ortelia_presentation::{
     Align, CELL_ICON_ROOM, Cell, CellView, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, TableIntent,
     TableRef, UiTexts,
@@ -33,17 +34,15 @@ pub(crate) fn focus_id(ctx: &egui::Context, view: &str) -> Id {
     rows::focus_id(scope::id(ctx, ("table", view)))
 }
 
-/// Draws a table view: its toolbar and its filter bar, then the table. The actions chosen are
-/// gathered in `actions`.
+/// Draws a table view: its band, then the table. The actions chosen are gathered in `actions`.
 pub(crate) fn draw_table_view(
     ui: &mut egui::Ui,
     table: TableRef<'_>,
     texts: &UiTexts,
     actions: &mut ViewActions<'_>,
 ) -> RowsDrawn<TableIntent> {
-    let mut intents = draw_filter_bar(ui, table, texts, actions);
-    ui.add_space(4.0);
-    let rows_top = ui.cursor().top() + HEADER_HEIGHT + ui.spacing().item_spacing.y;
+    let mut intents = draw_band(ui, table, texts, actions);
+    let rows_top = ui.cursor().top() + rows::header_room(ui, table.has_header());
     let least_bottom = rows::least_bottom(ui, rows_top, ROW_HEIGHT);
     // Columns wider than the window scroll sideways; the table scrolls its rows itself.
     // The whole view, not shrunk to the rows: the scroll bar stays at the bottom of the view.
@@ -57,23 +56,32 @@ pub(crate) fn draw_table_view(
 }
 
 /// The buttons of the toolbar, the field of the filter, its clear button, and on the right the
-/// counter of the rows and the button "Follow selection".
-fn draw_filter_bar(
+/// counter of the rows and the button "Follow selection". Nothing for a table that has none of
+/// them.
+fn draw_band(
     ui: &mut egui::Ui,
     table: TableRef<'_>,
     texts: &UiTexts,
     actions: &mut ViewActions<'_>,
 ) -> Vec<TableIntent> {
     let mut intents = Vec::new();
+    let (filter, counter, follow) = (table.filter(), table.counter(), table.follow());
+    let has_toolbar = !actions.toolbar.is_empty();
+    if !has_toolbar && filter.is_none() && counter.is_none() && follow.is_none() {
+        return intents;
+    }
     // Wrapped: in a narrow view, a button of the toolbar that does not fit goes to the next line
     // rather than being cut, and so do the filter and the counter after too wide a toolbar.
     ui.horizontal_wrapped(|ui| {
         actions.draw_toolbar(ui);
-        let (filter, follow) = (table.filter(), table.follow());
-        let bar = rows::draw_filter_bar(ui, filter, table.counter(), follow, texts);
+        if has_toolbar && filter.is_some() {
+            ui.separator();
+        }
+        let bar = rows::draw_filter_bar(ui, filter, counter, follow, texts);
         intents.extend(bar.filter.map(TableIntent::SetFilter));
         intents.extend(bar.follow_clicked.then_some(TableIntent::ToggleFollow));
     });
+    ui.add_space(4.0);
     intents
 }
 
@@ -129,6 +137,10 @@ fn draw_table(
         // `None`: just enough to show the row.
         builder = builder.scroll_to_row(row, None);
     }
+    let icons = table.has_row_icons();
+    if icons {
+        builder = builder.column(rows::icon_column());
+    }
     for column in columns {
         builder = builder.column(
             Column::initial(column.width())
@@ -142,46 +154,61 @@ fn draw_table(
         builder.reset();
     }
 
-    builder
-        .header(HEADER_HEIGHT, |mut header| {
+    let draw_body = |body: TableBody<'_>| {
+        // The widths after a resize by the user, compared to those of the presentation.
+        let widths = &body.widths()[usize::from(icons)..];
+        for (column, (&width, def)) in widths.iter().zip(columns).enumerate() {
+            if (width - def.width()).abs() > WIDTH_TOLERANCE {
+                intents.push(TableIntent::ResizeColumn { column, width });
+            }
+        }
+        body.rows(ROW_HEIGHT, table.row_count(), |mut row| {
+            let index = row.index();
+            // Before the cells: the highlighting applies to the cells added after it.
+            row.set_selected(table.is_selected(index));
+            if icons {
+                row.col(|ui| {
+                    if let Some(object_icon) = table.row_icon(index) {
+                        rows::draw_row_icon(ui, &object_icon);
+                    }
+                });
+            }
+            for (column, def) in columns.iter().enumerate() {
+                let cell = table.cell(index, column);
+                let (_, response) = row.col(|ui| draw_cell(ui, &cell, def));
+                if let Some(text) = cell.hidden {
+                    response.on_hover_text(text);
+                }
+            }
+            let response = row.response();
+            if response.clicked() {
+                clicked = true;
+                row_intents.push(TableIntent::ClickRow {
+                    row: index,
+                    toggle: modifiers.command,
+                    range: modifiers.shift,
+                });
+            }
+            // The menu is computed for the selection that this right click gives.
+            if actions.context_menu(&response, Some(index)) {
+                clicked = true;
+                row_intents.push(TableIntent::ContextClick { row: index });
+            }
+        });
+    };
+    if table.has_header() {
+        let headers = builder.header(HEADER_HEIGHT, |mut header| {
+            if icons {
+                header.col(|_| {});
+            }
             for column in 0..columns.len() {
                 header.col(|ui| header_intents.extend(draw_header(ui, table, id, column)));
             }
-        })
-        .body(|body| {
-            // The widths after a resize by the user, compared to those of the presentation.
-            for (column, (&width, def)) in body.widths().iter().zip(columns).enumerate() {
-                if (width - def.width()).abs() > WIDTH_TOLERANCE {
-                    intents.push(TableIntent::ResizeColumn { column, width });
-                }
-            }
-            body.rows(ROW_HEIGHT, table.row_count(), |mut row| {
-                let index = row.index();
-                // Before the cells: the highlighting applies to the cells added after it.
-                row.set_selected(table.is_selected(index));
-                for (column, def) in columns.iter().enumerate() {
-                    let cell = table.cell(index, column);
-                    let (_, response) = row.col(|ui| draw_cell(ui, &cell, def));
-                    if let Some(text) = cell.hidden {
-                        response.on_hover_text(text);
-                    }
-                }
-                let response = row.response();
-                if response.clicked() {
-                    clicked = true;
-                    row_intents.push(TableIntent::ClickRow {
-                        row: index,
-                        toggle: modifiers.command,
-                        range: modifiers.shift,
-                    });
-                }
-                // The menu is computed for the selection that this right click gives.
-                if actions.context_menu(&response, Some(index)) {
-                    clicked = true;
-                    row_intents.push(TableIntent::ContextClick { row: index });
-                }
-            });
         });
+        headers.body(draw_body);
+    } else {
+        builder.body(draw_body);
+    }
     clicked |= actions.context_menu_below_rows(ui);
     rows::register_focus(ui, focus_id, clicked);
     // The clicks and the arrows after the resizes, as the intents of the headers.
@@ -292,3 +319,6 @@ fn draw_cell_content(ui: &mut egui::Ui, cell: &CellView, column: &ortelia_presen
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

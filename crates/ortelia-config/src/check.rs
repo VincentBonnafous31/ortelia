@@ -40,7 +40,7 @@ pub use checked::{
     CheckedAction, CheckedActionKind, CheckedChannel, CheckedColumn, CheckedContent, CheckedLabel,
     CheckedMenuEntry, CheckedModelImports, CheckedPresentation, CheckedSource, CheckedSplit,
     CheckedTabStack, CheckedTable, CheckedTableView, CheckedTitle, CheckedTreeChild,
-    CheckedTreeView, CheckedView, CheckedWindow, SourceOp, TableDocument, TargetPath,
+    CheckedTreeView, CheckedView, CheckedWindow, SourceOp, TableDocument, TableOptions, TargetPath,
 };
 pub(crate) use paths::{
     PathError, find_class, follow, follow_segments, path_segments, resolve_target,
@@ -144,9 +144,30 @@ impl CheckedApp {
         nearest_section(&self.sets, model, set, class, |p| p.label.as_ref())
     }
 
-    /// The table of `class`; `None`: its columns are deduced from the model.
+    /// The table of `class`. Its columns are deduced from the model without it, or if it declares
+    /// none ([`CheckedTable::declared_columns`]).
     pub fn table_of(&self, model: &Model, set: SetId, class: ClassId) -> Option<&CheckedTable> {
         nearest_section(&self.sets, model, set, class, |p| p.table.as_ref())
+    }
+
+    /// The tables that can speak for a whole list of objects of `class`, the first one that knows
+    /// winning: that of `class`, then those of its concrete classes, in the order of the model.
+    pub fn list_tables<'a>(
+        &'a self,
+        model: &'a Model,
+        set: SetId,
+        class: ClassId,
+    ) -> impl Iterator<Item = &'a CheckedTable> {
+        let concrete = model.concrete_classes_of(class).map(|class| class.id());
+        (std::iter::once(class).chain(concrete))
+            .filter_map(move |class| self.table_of(model, set, class))
+    }
+
+    /// The options of a table that shows a list of objects of `class`: those of a single section,
+    /// the first one of [`CheckedApp::list_tables`].
+    pub fn table_options(&self, model: &Model, set: SetId, class: ClassId) -> TableOptions {
+        let mut tables = self.list_tables(model, set, class);
+        (tables.next()).map_or_else(TableOptions::default, |table| table.options)
     }
 
     /// The form of `class`; `None`: it is deduced from the model.

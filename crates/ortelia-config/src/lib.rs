@@ -1,7 +1,7 @@
 //! Layer 1: the format of `app.json`, the definition of an application.
 //!
 //! Depends only on `ortelia-model`. Two steps, as for a model file:
-//! - [`AppFile::parse`] reads the file (format 0.52), and refuses a malformed one;
+//! - [`AppFile::parse`] reads the file (format 0.53), and refuses a malformed one;
 //! - [`AppFile::check`] checks it against its model (the languages, the class of the root, the
 //!   branch of each source, the presentations and their forms, the splits and views of the
 //!   window, the labels) before any data is read, and gives a [`CheckedApp`], resolved to model
@@ -44,7 +44,7 @@ pub use check::{
     CheckedAction, CheckedActionKind, CheckedApp, CheckedChannel, CheckedColumn, CheckedContent,
     CheckedLabel, CheckedMenuEntry, CheckedModelImports, CheckedPresentation, CheckedSource,
     CheckedSplit, CheckedTabStack, CheckedTable, CheckedTableView, CheckedTitle, CheckedTreeChild,
-    CheckedTreeView, CheckedView, CheckedWindow, SourceOp, TableDocument, TargetPath,
+    CheckedTreeView, CheckedView, CheckedWindow, SourceOp, TableDocument, TableOptions, TargetPath,
     default_weight,
 };
 pub use chooser::{CheckedChooser, ChooserId, ChooserSource, CitedChooser, Origin};

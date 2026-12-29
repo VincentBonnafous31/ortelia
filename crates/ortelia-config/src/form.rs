@@ -301,12 +301,6 @@ pub struct NoOptions {}
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct ContentTableDef {
-    /// `true`: a text above the table filters its rows.
-    #[serde(default)]
-    pub filter: bool,
-    /// `true`: each row begins with the icon of its object, as in a tree.
-    #[serde(default, rename = "objectIcon")]
-    pub object_icon: bool,
     /// The entries shown after the buttons of the table, as those of the toolbar of a table of
     /// the window: actions of the window only, for the rows are not the selection of a view.
     #[serde(default)]
@@ -710,10 +704,6 @@ pub enum CheckedContentWidget {
     Rows,
     /// In a table, for a list of at least one concrete class.
     Table {
-        /// `true`: a text filters its rows.
-        filter: bool,
-        /// `true`: each row begins with the icon of its object.
-        object_icon: bool,
         /// The entries shown after its buttons: actions of the window, by index.
         toolbar: Vec<CheckedMenuEntry>,
         /// The single non-containment reference that gives one row per object it can designate;
@@ -1336,8 +1326,6 @@ impl FormChecker<'_, '_> {
                     };
                     return Some(CheckedContentWidget::Table {
                         row_per,
-                        filter: table.filter,
-                        object_icon: table.object_icon,
                         // Later, once the actions are checked.
                         toolbar: Vec::new(),
                     });

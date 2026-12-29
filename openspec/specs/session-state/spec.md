@@ -97,7 +97,7 @@ L'écriture du fichier d'état SHALL passer par un fichier temporaire du même d
 - **THEN** il a la disposition de `app.json`, et l'enregistrement de son état n'écrit rien
 
 ### Requirement: Éléments disparus ignorés
-`app.json` a pu changer depuis l'enregistrement : une vue, un split, une colonne ou un critère de tri enregistrés qui ne désignent aucune vue table de l'application, aucun split, ou aucune colonne de sa table, SHALL être ignorés, de même qu'une vue, un split, une colonne ou un critère en double (le premier compte). Le reste de l'état SHALL être restauré, sans erreur ni avertissement à l'écran.
+`app.json` a pu changer depuis l'enregistrement : une vue, un split, une colonne ou un critère de tri enregistrés qui ne désignent aucune vue table de l'application, aucun split, ou aucune colonne de sa table, SHALL être ignorés, de même qu'une vue, un split, une colonne ou un critère en double (le premier compte). Il en est de même du filtre enregistré pour une table qui n'a plus de filtre, et du tri et de l'ordre des colonnes enregistrés pour une table qui n'a plus d'en-tête (voir `table-view`). Le reste de l'état SHALL être restauré, sans erreur ni avertissement à l'écran.
 
 #### Scenario: Colonne disparue
 - **WHEN** l'état enregistré de la vue `personnes` cite une colonne `surnom`, que la présentation n'a pas
@@ -122,6 +122,14 @@ L'écriture du fichier d'état SHALL passer par un fichier temporaire du même d
 #### Scenario: Split devenu une vue
 - **WHEN** l'état enregistré donne des parts à `personnes`, qui est une vue et non un split
 - **THEN** ces parts sont ignorées, et la vue `personnes` est restaurée par ailleurs
+
+#### Scenario: Filtre retiré
+- **WHEN** l'état de session enregistre le filtre `dup` pour la vue `personnes`, et que la section table de `Personne` ne déclare plus `filter`
+- **THEN** la table montre les dix personnes
+
+#### Scenario: En-tête retiré
+- **WHEN** l'état de session enregistre le tri `nom` décroissant et `prenom` en première colonne, et que la section table de `Personne` déclare `"header": false`
+- **THEN** la table a le tri et l'ordre des colonnes de la section, avec les largeurs enregistrées
 
 ### Requirement: Colonnes nouvelles ajoutées
 Une colonne de la table absente de l'état enregistré de sa vue SHALL être ajoutée après les colonnes restaurées, dans l'ordre de la présentation, avec la largeur de la présentation.

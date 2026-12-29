@@ -21,7 +21,9 @@ use ortelia_model::validation::Feature;
 use ortelia_model::value::Value;
 
 use super::choosing::Place;
-use super::content::{GridFor, RowField, RowForm, RowPart, contents_of, head_above, row_form};
+use super::content::{
+    GridFor, RowField, RowForm, RowPart, TableHead, contents_of, head_above, row_form,
+};
 use super::links::designable;
 use super::problems::RowProblems;
 use super::{
@@ -31,10 +33,11 @@ use super::{
 use crate::Intent;
 use crate::fold::{FilterWords, fold, push_cell};
 use crate::images::Images;
+use crate::labels::with_unit;
 use crate::menu::MenuNode;
 use crate::object_icon::{ObjectIcon, ObjectIcons};
-use crate::sort_key::SortKey;
-use crate::table::{next_order, sort_arrow};
+use crate::sort_key::{self, SortKey};
+use crate::table::{counter, first_sort, next_order, sort_indicator};
 use crate::texts::Message;
 use crate::validation::ValidationState;
 
@@ -127,7 +130,10 @@ pub struct TableColumn {
 /// A column to make, or one per object for a content in columns; with the property or the label
 /// key that two classes must have in common to share it.
 struct ColumnPlan<'a> {
+    /// Without the unit.
     label: &'a str,
+    /// That of all its fields; `None` if they have none, or not the same.
+    unit: Option<&'a str>,
     key: Option<&'a str>,
     feature: Feature,
     /// For a column of a section, the name of its property.
@@ -157,9 +163,10 @@ pub struct TableCell<'a> {
 pub(super) struct TableState {
     path: ContentPath,
     filter: String,
-    /// The column that sorts it. Compared by [`TableColumn::is_same`]: the columns are made
-    /// again when the content changes.
-    sort: Option<(TableColumn, SortOrder)>,
+    /// The columns that sort it, the first one first: several only for the sort of the
+    /// presentation. Compared by [`TableColumn::is_same`]: the columns are made again when the
+    /// content changes.
+    sort: Vec<(TableColumn, SortOrder)>,
     /// `true` once the sort of the presentation was applied: the user may have changed it since.
     sorted_first: bool,
     /// The rows shown, in their order, when there is a filter or a sort. Computed when one of
@@ -185,7 +192,7 @@ impl TableState {
         TableState {
             path,
             filter: String::new(),
-            sort: None,
+            sort: Vec::new(),
             sorted_first: false,
             rows: None,
             revision: 0,
@@ -370,7 +377,7 @@ impl FormView {
         for plan in plans {
             let Some((target, by)) = plan.by else {
                 columns.push(TableColumn {
-                    label: plan.label.to_owned(),
+                    label: with_unit(plan.label.to_owned(), plan.unit),
                     width: plan.width,
                     members: plan.members,
                     check: plan.check,
@@ -409,9 +416,10 @@ impl FormView {
         self.row_tables.contains(path)
     }
 
-    /// Sorts each table shown for the first time by the first criterion of the section of its rows
-    /// that is one of its columns, unless its list has an order.
-    pub(super) fn sort_new_tables(&mut self, model: &Model) {
+    /// Sorts each table shown for the first time as a view of the same list: by the first sort of
+    /// the presentation of which a criterion has a column. A list that has an order keeps it.
+    pub(super) fn sort_new_tables(&mut self, store: &Store) {
+        let model = store.model();
         let mut sorts = Vec::new();
         for (path, columns) in &self.columns {
             if model.reference(path.reference()).is_ordered()
@@ -422,23 +430,49 @@ impl FormView {
             {
                 continue;
             }
-            let sort = columns.iter().find_map(|column| {
-                column.members.iter().find_map(|&(class, index)| {
-                    let form = row_form(&self.rows, class)?;
-                    let (feature, order) = form.section.as_ref()?.sort?;
-                    let sorted =
-                        column.key.is_none() && form.fields.get(index)?.feature() == Some(feature);
-                    sorted.then(|| (column.clone(), order))
-                })
+            let Some(head) = self.table_head(path.reference()) else {
+                continue;
+            };
+            let sort = first_sort(head.first_sorts.iter(), |shown| {
+                (self.column_showing(model, columns, shown.feature())).cloned()
             });
-            if let Some(sort) = sort {
+            if !sort.is_empty() {
                 sorts.push((path.clone(), sort));
             }
         }
         for (path, sort) in sorts {
             let table = self.table_state_mut(&path);
-            (table.sort, table.rows, table.sorted_first) = (Some(sort), None, true);
+            (table.sort, table.rows, table.sorted_first) = (sort, None, true);
         }
+    }
+
+    /// What the tables of the lists of `reference` have around their rows.
+    fn table_head(&self, reference: RefId) -> Option<&TableHead> {
+        (self.grids().into_iter().flat_map(contents_of))
+            .filter(|cell| cell.reference() == reference)
+            .find_map(ContentCell::head)
+    }
+
+    /// The first column of `columns` that shows `feature`, or else a property of the same name of
+    /// another class: two classes without a common property can have a column each.
+    fn column_showing<'c>(
+        &self,
+        model: &Model,
+        columns: &'c [TableColumn],
+        feature: Feature,
+    ) -> Option<&'c TableColumn> {
+        let shown: Vec<(&TableColumn, Feature)> = (columns.iter())
+            .filter(|column| column.key.is_none() && !column.check)
+            .flat_map(|column| column.members.iter().map(move |member| (column, member)))
+            .filter_map(|(column, &(class, index))| {
+                let field = row_form(&self.rows, class)?.fields.get(index)?;
+                Some((column, field.feature()?))
+            })
+            .collect();
+        let name = feature.name(model);
+        (shown.iter().find(|(_, other)| *other == feature))
+            .or_else(|| shown.iter().find(|(_, other)| other.name(model) == name))
+            .map(|&(column, _)| column)
     }
 
     /// The content in columns of the reference `content` in the rows of the class `class`.
@@ -700,9 +734,12 @@ impl FormView {
             return;
         };
         let table = self.table_state_mut(path);
-        let current = (table.sort.as_ref()).filter(|(sorted, _)| sorted.is_same(&column));
+        let current = table
+            .sort
+            .iter()
+            .find(|(sorted, _)| sorted.is_same(&column));
         let next = next_order(current.map(|&(_, order)| order));
-        table.sort = next.map(|order| (column, order));
+        table.sort = next.map(|order| (column, order)).into_iter().collect();
         table.rows = None;
         self.tables_changed = true;
     }
@@ -875,30 +912,36 @@ impl FormView {
             let stale = table.rows.is_none()
                 || (self.changed_draft(path.root()).is_none()
                     && table.revision != document.revision());
-            let sort = (table.sort.as_ref()).and_then(|(column, order)| {
-                let columns = self.columns_shown(path)?;
+            let columns = self.columns_shown(path).unwrap_or(&[]);
+            let criteria = table.sort.iter().filter_map(|(column, order)| {
                 Some((columns.iter().find(|c| c.is_same(column))?, *order))
             });
-            // The column that sorted it may be gone: a language removed.
-            let sort_lost = sort.is_none() && table.sort.is_some();
-            let rows = if !table.is_filtered() && sort.is_none() {
+            let sort: Vec<(&TableColumn, SortOrder)> = criteria.collect();
+            // A column that sorted it may be gone: a language removed.
+            let sort_lost = sort.len() < table.sort.len();
+            let rows = if !table.is_filtered() && sort.is_empty() {
                 None
             } else if stale || sort_lost {
                 if table.is_filtered() && texts.is_none() {
                     texts = Some(self.row_texts(store, path));
                 }
                 let texts = texts.as_deref().unwrap_or(&[]);
-                Some(self.rows_shown(store, table, texts, sort))
+                Some(self.rows_shown(store, table, texts, &sort))
             } else {
                 table.rows.clone()
             };
             let places =
                 (rows.as_ref()).map(|rows| arranged_places(lines, rows, table.is_filtered()));
+            let kept = sort_lost.then(|| {
+                (sort.iter())
+                    .map(|&(column, order)| (column.clone(), order))
+                    .collect()
+            });
             let table = &mut self.tables[index];
             (table.rows, table.places, table.texts) = (rows, places, texts);
             table.revision = document.revision();
-            if sort_lost {
-                table.sort = None;
+            if let Some(kept) = kept {
+                table.sort = kept;
             }
         }
     }
@@ -945,7 +988,7 @@ impl FormView {
         store: &Store,
         table: &TableState,
         texts: &[String],
-        sort: Option<(&TableColumn, SortOrder)>,
+        sort: &[(&TableColumn, SortOrder)],
     ) -> Vec<ContentId> {
         let field = table.path.root();
         let words = FilterWords::new(&table.filter);
@@ -953,21 +996,24 @@ impl FormView {
         let rows = (self.all_rows(&table.path).enumerate())
             .filter(|(index, _)| texts.get(*index).is_none_or(|text| words.all_in(text)))
             .map(|(_, row)| row);
-        let Some((column, order)) = sort else {
+        if sort.is_empty() {
             return rows.map(|row| row.key).collect();
-        };
-        let mut rows: Vec<(SortKey<'_>, ContentId)> = rows
-            .map(|row| {
-                let cell = form.column_cell(field, row, column);
-                (
-                    cell.map_or(SortKey::Absent, |cell| cell.sort_key()),
-                    row.key,
-                )
+        }
+        let rows: Vec<&RowLine> = rows.collect();
+        let criteria: Vec<(Vec<SortKey<'_>>, SortOrder)> = (sort.iter())
+            .map(|&(column, order)| {
+                let key = |&row: &&RowLine| {
+                    let cell = form.column_cell(field, row, column);
+                    cell.map_or(SortKey::Absent, |cell| cell.sort_key())
+                };
+                (rows.iter().map(key).collect(), order)
             })
             .collect();
-        // Stable: at equality, the order of the content is kept.
-        rows.sort_by(|(a, _), (b, _)| a.compare(b, order));
-        rows.into_iter().map(|(_, key)| key).collect()
+        let mut sorted = sort_key::positions(rows.len());
+        sort_key::sort_rows(&mut sorted, &criteria);
+        (sorted.into_iter())
+            .map(|place| rows[place as usize].key)
+            .collect()
     }
 
     /// The rows of the content of `path` that its table shows, filtered and sorted.
@@ -1015,7 +1061,12 @@ fn add_plan<'a>(plans: &mut Vec<ColumnPlan<'a>>, plan: ColumnPlan<'a>) {
             && (plan.members.iter()).all(|&(class, _)| index_of(&other.members, class).is_none())
     });
     match shared {
-        Some(other) => other.members.extend(plan.members),
+        Some(other) => {
+            other.members.extend(plan.members);
+            if other.unit != plan.unit {
+                other.unit = None;
+            }
+        }
         None => plans.push(plan),
     }
 }
@@ -1036,11 +1087,14 @@ fn plan_columns<'a>(
     per_object: bool,
     plans: &mut Vec<ColumnPlan<'a>>,
 ) {
+    let model = store.model();
     let field_plan = |index: usize, field: &'a RowField| {
+        let feature = field.feature()?;
         Some(ColumnPlan {
-            label: &field.label,
+            label: &field.bare_label,
+            unit: feature.unit(model),
             key: field.key.as_deref(),
-            feature: field.feature()?,
+            feature,
             name: None,
             width: None,
             by: None,
@@ -1053,10 +1107,7 @@ fn plan_columns<'a>(
         for (place, &width) in section.widths.iter().enumerate() {
             let index = section.first + place;
             if let Some(mut plan) = field_plan(index, &form.fields[index]) {
-                plan.name = Some(match plan.feature {
-                    Feature::Attribute(attr) => store.model().attribute(attr).name(),
-                    Feature::Reference(reference) => store.model().reference(reference).name(),
-                });
+                plan.name = Some(plan.feature.name(model));
                 plan.width = width;
                 add_plan(plans, plan);
             }
@@ -1078,6 +1129,7 @@ fn plan_columns<'a>(
                     if per_object && content.check.is_some() {
                         let plan = ColumnPlan {
                             label: &content.label,
+                            unit: None,
                             key: content.key.as_deref(),
                             feature: Feature::Reference(content.reference),
                             name: None,
@@ -1090,9 +1142,10 @@ fn plan_columns<'a>(
                     }
                     continue;
                 };
-                let target = store.model().reference(columns.by).target();
+                let target = model.reference(columns.by).target();
                 let plan = ColumnPlan {
                     label: &content.label,
+                    unit: None,
                     key: content.key.as_deref(),
                     feature: Feature::Reference(columns.reference),
                     name: None,
@@ -1289,20 +1342,28 @@ impl<'a> FormRef<'a> {
 
     /// The text of the filter of `cell`; `None` for a content without filter.
     pub fn content_filter(&self, cell: &ContentCell) -> Option<&'a str> {
-        if !cell.head()?.filter {
+        if !cell.head()?.options.filter {
             return None;
         }
         let table = self.view.table_state(&self.content_path(cell));
         Some(table.map_or("", |table| &table.filter))
     }
 
-    /// The number of rows that the table of `cell` shows, and that of all its rows: `3 / 21`.
-    pub fn content_counter(&self, cell: &ContentCell) -> String {
-        let all = match self.object {
-            Some(_) => self.view.all_rows(&self.content_path(cell)).count(),
-            None => 0,
-        };
-        format!("{} / {all}", self.table_rows(cell).len())
+    /// The number of rows that the table of `cell` shows, and that of all its rows, `3 / 21`, or
+    /// `21` without filter; `None` without counter.
+    pub fn content_counter(&self, cell: &ContentCell) -> Option<String> {
+        let options = cell.head()?.options;
+        // Drawn at each frame: the rows are only counted for a table that shows their number.
+        if !options.counter {
+            return None;
+        }
+        let (mut shown, mut all) = (0, 0);
+        if self.object.is_some() {
+            let path = self.content_path(cell);
+            shown = self.view.shown_rows(&path).count();
+            all = self.view.all_rows(&path).count();
+        }
+        counter(options, shown, all)
     }
 
     /// The intent of a text typed in the filter of `cell`.
@@ -1313,11 +1374,11 @@ impl<'a> FormRef<'a> {
         })
     }
 
-    /// The arrow of the header of the column `column` of the table of `cell`, if it sorts it.
-    pub fn sort_indicator(&self, cell: &ContentCell, column: &TableColumn) -> Option<&'static str> {
+    /// The arrow of the header of the column `column` of the table of `cell`, if it sorts it, with
+    /// its rank if several columns do.
+    pub fn sort_indicator(&self, cell: &ContentCell, column: &TableColumn) -> Option<String> {
         let table = self.view.table_state(&self.content_path(cell))?;
-        let (sorted, order) = table.sort.as_ref()?;
-        sorted.is_same(column).then(|| sort_arrow(*order))
+        sort_indicator(&table.sort, |sorted| sorted.is_same(column))
     }
 
     /// The intent of a click on the header of the column at `column` of the table of `cell`;

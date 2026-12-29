@@ -8,11 +8,12 @@ use ortelia_model::validation::{Problem, Severity};
 use serde_json::json;
 use tempfile::TempDir;
 
-use crate::form::{FormCell, FormIntent};
+use crate::form::{FieldValue, FormCell, FormIntent};
 use crate::test_support::{
     cells_of, click as click_person, click_box, form, presentation_of, problems_shown, row_name,
     select_named_row, show_tab, shown_labels, table,
 };
+use crate::tests::column_icon::change;
 use crate::tests::config_paths::{
     At, add, apply, choose_row, content, design, directory, directory_with, field, follow, holder,
     no_problem, open, row, text,
@@ -111,6 +112,10 @@ fn presentation_of_a_class() {
         [
             "|Libellé / Icône / Arbre|Formulaire|Table*|Comportement des champs|",
             "[x] Table",
+            "Filtre",
+            "Nombre d'éléments",
+            "Icône de l'objet",
+            "En-tête",
             "<Colonnes>",
         ]
     );
@@ -210,7 +215,7 @@ fn table_unchecked_by_mistake() {
     assert_eq!(before.len(), 8);
     click_box(editor, FORM, "Table");
     form_intent(editor, FormIntent::Cancel);
-    assert_eq!(shown(editor)[1..], ["[x] Table", "<Colonnes>"]);
+    assert_eq!(shown(editor)[1], "[x] Table");
     assert_eq!(paths(editor), before);
 }
 
@@ -233,7 +238,7 @@ fn tree_deduced_again() {
     assert_eq!(labels(&state), before);
 }
 
-/// Scenario "Section encore vide"; so is a table without column, whose list has no frame.
+/// Scenario "Section encore vide"; a table without column is not an error.
 #[test]
 fn empty_section_framed() {
     let (_dir, mut state) = directory();
@@ -250,8 +255,8 @@ fn empty_section_framed() {
     assert_eq!(framed(editor, "Libellé"), Vec::<String>::new());
     show_tab(editor, FORM, TABLE);
     click_box(editor, FORM, "Table");
-    apply(editor);
-    assert_eq!(framed(editor, "Table").len(), 1);
+    applied(&mut state);
+    assert_eq!(framed(design(&mut state), "Table"), Vec::<String>::new());
 }
 
 /// Scenario "Présentation refaite": applied once only.
@@ -698,6 +703,13 @@ fn classes_of_the_directory() {
         headers,
         ["Classe", "Libellé", "Icône", "Arbre", "Formulaire", "Table"]
     );
+    // Scenario "Table à une ligne par objet" (`form-contents`).
+    assert_eq!(shown.content_filter(cell), Some(""));
+    let count = DIRECTORY_CLASSES.len();
+    assert_eq!(
+        shown.content_counter(cell),
+        Some(format!("{count} / {count}"))
+    );
     assert!(matches!(
         shown.row_detail(cell),
         Some(TreeDetail::Invite(_))
@@ -872,7 +884,36 @@ fn tab_of_the_box_checked() {
     assert_eq!(widgets, ["DateField", "DateTimeField"]);
 }
 
-/// Scenario "Table déduite".
+/// The boxes checked among the options of the table section shown.
+fn options_checked(state: &AppState) -> Vec<&'static str> {
+    ["Filtre", "Nombre d'éléments", "Icône de l'objet", "En-tête"]
+        .into_iter()
+        .filter(|label| {
+            field(state, At::Shown, label, |form, cell| match cell {
+                FormCell::Widget(widget) => form.value(widget) == FieldValue::Check(Some(true)),
+                other => panic!("{other:?}"),
+            })
+        })
+        .collect()
+}
+
+/// Scenario "Filtre retiré"; the header, without value in the file, is not checked.
+#[test]
+fn options_of_a_table() {
+    let (_dir, mut state) = directory();
+    assert_eq!(table(&state).filter(), Some(""));
+    let editor = design(&mut state);
+    show_presentation(editor, PERSON, TABLE);
+    assert_eq!(options_checked(editor), ["Filtre", "Nombre d'éléments"]);
+    change(editor, At::Shown, "Filtre", |form, field| {
+        form.toggle_intent(field)
+    });
+    applied(&mut state);
+    assert_eq!(table(&state).filter(), None);
+    assert_eq!(table(&state).counter().as_deref(), Some("10"));
+}
+
+/// Scenarios "Table déduite" and "Options d'une section créée".
 #[test]
 fn table_deduced() {
     let (_dir, mut state) = directory();
@@ -890,6 +931,10 @@ fn table_deduced() {
         })
         .collect();
     assert_eq!(paths, fields);
+    assert_eq!(
+        options_checked(editor),
+        ["Filtre", "Nombre d'éléments", "En-tête"]
+    );
     applied(&mut state);
     assert_eq!(headers(&state).len(), fields.len());
 }

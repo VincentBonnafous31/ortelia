@@ -278,8 +278,6 @@ pub enum ConfigError {
         path: String,
         creator: String,
     },
-    /// The table of a presentation has no column.
-    NoColumn { class: String },
     /// A column names no attribute of the class.
     UnknownColumn { class: String, path: String },
     /// Two columns name the same attribute.

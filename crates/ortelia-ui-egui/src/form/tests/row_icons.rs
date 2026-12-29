@@ -11,6 +11,7 @@ use super::content::{column, fields, focused_field, type_at};
 use super::form;
 use super::row_form::items_with;
 use crate::icon::ICON_SIZE;
+use crate::rows::HEADER_HEIGHT;
 use crate::tests::Recorder;
 
 /// Two items in a table with the icons of the rows; the second alone has one.
@@ -20,10 +21,11 @@ fn two_items(icons: bool) -> Harness<'static, Recorder> {
         let presentations = app["presentations"]["items"]
             .as_array_mut()
             .expect("presentations");
-        presentations[0]["form"]["elements"][0]["widget"]["viewer"]["objectIcon"] = json!(icons);
-        presentations.push(json!({ "class": "Item", "icon": { "rules": [ {
+        presentations.push(
+            json!({ "class": "Item", "table": { "objectIcon": icons }, "icon": { "rules": [ {
             "when": { "_type_": "Compare", "path": "name", "op": "EQ", "value": "I001" },
-            "icon": "x" } ] } }));
+            "icon": "x" } ] } }),
+        );
     })
 }
 
@@ -77,4 +79,26 @@ fn row_selected_by_its_icon() {
     let (focused, _) = focused_field(&harness).expect("the focus");
     assert_eq!(focused, "I001");
     assert_eq!(fields(&harness, "code")[0].0, "P001");
+}
+
+/// Scenario "Contenu sans en-tête" (`form-contents`): the cells keep the name of their column.
+#[test]
+fn table_without_header() {
+    let with_header = |header: bool| {
+        items_with(2, |app| {
+            let presentations = app["presentations"]["items"].as_array_mut();
+            let item = json!({ "class": "Item", "table": { "header": header } });
+            presentations.expect("presentations").push(item);
+        })
+    };
+    let (shown, hidden) = (with_header(true), with_header(false));
+    let top = |harness: &Harness<'_, Recorder>| {
+        let table = form(harness).get_by_role(Role::Table).rect();
+        let (name, first) = fields(harness, "name").remove(0);
+        assert_eq!(name, "I000");
+        first.top() - table.top()
+    };
+    assert!(top(&shown) > HEADER_HEIGHT);
+    assert!(top(&hidden) < 8.0, "{}", top(&hidden));
+    assert_eq!(fields(&hidden, "name").len(), 2);
 }

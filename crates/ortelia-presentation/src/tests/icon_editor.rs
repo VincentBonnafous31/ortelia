@@ -42,6 +42,22 @@ fn icon_row(state: &AppState, id: &str) -> RowLine {
     row_with(state, ID, id)
 }
 
+/// Scenario "Table des icônes de l'application de design" (`app-config`).
+#[test]
+fn options_of_the_table_of_the_icons() {
+    let (_dir, mut state) = both_windows();
+    let state = design(&mut state);
+    let cell = content(state, "items");
+    let form = form(state, FORM);
+    let count = ids(state).len();
+    assert_eq!(form.content_filter(&cell), Some(""));
+    assert_eq!(
+        form.content_counter(&cell),
+        Some(format!("{count} / {count}"))
+    );
+    assert!(cell.has_row_icons() && cell.has_header());
+}
+
 /// The image drawn before the row of the icon `id`, the node of the icons selected.
 pub(crate) fn image_of(state: &AppState, id: &str) -> IconImage {
     let icons = form(state, FORM).row_icons(&content(state, "items"));
@@ -246,7 +262,7 @@ fn icons_when(condition: Json, typed: &str) -> [Vec<String>; 2] {
           "attributes": [ { "name": "name", "type": "String", "identifier": true } ],
           "references": [ { "name": "next", "type": "Item", "containment": false } ] } ] } ] }"#;
     let icon = |id: &str| json!({ "id": id, "file": format!("{id}.svg") });
-    let app = json!({ "formatVersion": "0.52", "id": "t", "name": "T",
+    let app = json!({ "formatVersion": "0.53", "id": "t", "name": "T",
         "actions": {}, "icons": { "items": [ icon("x"), icon("y") ] },
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Root" },
@@ -254,8 +270,8 @@ fn icons_when(condition: Json, typed: &str) -> [Vec<String>; 2] {
             "target": "/" } ],
         "presentations": { "items": [
             { "class": "Root", "form": { "elements": [ { "_type_": "Field", "path": "items",
-                "widget": { "_type_": "ContentTable", "objectIcon": true } } ] } },
-            { "class": "Item", "icon": { "default": "x", "rules": [ { "icon": "y",
+                "widget": { "_type_": "ContentTable" } } ] } },
+            { "class": "Item", "table": { "objectIcon": true }, "icon": { "default": "x", "rules": [ { "icon": "y",
                 "when": condition } ] } } ] },
         "channels": [ { "id": "sel" } ],
         "window": { "content": { "_type_": "Split", "id": "sp", "direction": "horizontal",

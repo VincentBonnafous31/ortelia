@@ -34,7 +34,7 @@ fn equal(path: &str, value: &str) -> Json {
 
 /// The `app.json` of the directory whose window is its table, where the persons have the table
 /// `table`.
-fn app_with_table(table: Json) -> Json {
+pub(crate) fn app_with_table(table: Json) -> Json {
     let mut app: Json = serde_json::from_str(&test_file("annuaire/app.json")).expect("app.json");
     let presentations = app["presentations"]["items"].as_array_mut();
     let person = (presentations.expect("presentations").iter_mut())

@@ -34,7 +34,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "
 fn application(elements: Json) -> (TempDir, AppState) {
     let mut fields = vec![json!({ "_type_": "Field", "path": "name" })];
     fields.extend(elements.as_array().expect("elements").iter().cloned());
-    let app = json!({ "formatVersion": "0.52", "id": "t", "name": "T", "icons": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.53", "id": "t", "name": "T", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
@@ -172,20 +172,22 @@ fn columns_of_the_same_header() {
     .map(|column| column.label.clone())
     .collect();
     assert_eq!(labels[1..], ["Français", "Français"]);
-    let sort = |state: &mut AppState, column: usize| -> (Vec<String>, Vec<Option<&str>>) {
+    let sort = |state: &mut AppState, column: usize| -> (Vec<String>, Vec<String>) {
         let intent = form(state, VIEW).sort_intent(&cell, column);
         run(state, intent.expect("a list without order"));
         let shown = form(state, VIEW);
         let columns = shown.content_columns(&cell).expect("a table");
-        let arrows = columns.iter().map(|c| shown.sort_indicator(&cell, c));
+        let arrows = columns
+            .iter()
+            .map(|c| shown.sort_indicator(&cell, c).unwrap_or_default());
         (names(state, &cell), arrows.collect())
     };
     let (order, arrows) = sort(&mut state, 2);
     assert_eq!((order[0].as_str(), order[1].as_str()), ("a", "b"));
-    assert_eq!(arrows, [None, None, Some("⏶")]);
+    assert_eq!(arrows, ["", "", "⏶"]);
     let (order, arrows) = sort(&mut state, 1);
     assert_eq!((order[0].as_str(), order[1].as_str()), ("b", "a"));
-    assert_eq!(arrows, [None, Some("⏶"), None]);
+    assert_eq!(arrows, ["", "⏶", ""]);
 }
 
 fn remove_first(state: &mut AppState, table: &ContentCell) {

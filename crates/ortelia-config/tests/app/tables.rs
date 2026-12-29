@@ -62,7 +62,7 @@ fn column_of_an_unknown_attribute() {
     );
 }
 
-/// Scenario "Colonne en double", an empty table and a width out of range.
+/// Scenario "Colonne en double", and a width out of range.
 #[test]
 fn wrong_columns() {
     let errors = presentation_errors(&person_table(
@@ -77,12 +77,6 @@ fn wrong_columns() {
         }]
     );
     assert!(errors[0].to_string().contains("nom"));
-    assert_eq!(
-        presentation_errors(&person_table("[]", "[]")),
-        [ConfigError::NoColumn {
-            class: "Personne".into()
-        }]
-    );
     assert_eq!(
         presentation_errors(&person_table(r#"[ { "path": "nom", "width": 10 } ]"#, "[]")),
         [ConfigError::ColumnWidth {
@@ -246,4 +240,52 @@ fn invalid_patterns() {
     ))
     .check(&directory_model())
     .expect("a time in the format of a date-time");
+}
+
+/// The table of `Personne` whose section is `section`, checked against the model of the directory.
+fn checked_table(section: &str) -> CheckedTable {
+    let model = directory_model();
+    let checked = with_presentations(&format!(
+        r#"[ {{ "class": "Personne", "table": {section} }} ]"#
+    ))
+    .check(&model)
+    .expect("check");
+    let person = model.class_id("Personne").expect("Personne");
+    let table = checked.presentations()[&person].table.clone();
+    table.expect("a table")
+}
+
+/// Scenarios "Options déclarées" and "Section sans colonne".
+#[test]
+fn options_of_a_table() {
+    let table = checked_table(r#"{ "filter": true, "header": false }"#);
+    assert_eq!(
+        table.options,
+        TableOptions {
+            filter: true,
+            counter: false,
+            object_icon: false,
+            header: false,
+        }
+    );
+    assert!(table.columns.is_empty());
+    let options = checked_table(r#"{ "columns": [ { "path": "nom" } ] }"#).options;
+    assert_eq!(options, TableOptions::default());
+    assert!(options.header);
+}
+
+/// Scenario "Tri sans colonne déclarée".
+#[test]
+fn sort_without_declared_column() {
+    let table = checked_table(r#"{ "sort": [ { "path": "date_naissance" } ] }"#);
+    assert_eq!(table.sort.len(), 1);
+    let errors = presentation_errors(&person_table("[]", r#"[ { "path": "prenon" } ]"#));
+    let [error] = errors.as_slice() else {
+        panic!("{errors:?}")
+    };
+    let message = error.to_string();
+    assert!(
+        message.contains("Personne") && message.contains("prenon"),
+        "{message}"
+    );
 }

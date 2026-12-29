@@ -401,13 +401,15 @@ impl Builder<'_, '_> {
 
     /// The label of a field: the text of its key, or the label of its attribute, then the unit.
     pub(super) fn label(&mut self, field: &CheckedField) -> String {
-        let label = match &field.label {
+        let label = self.bare_label(field);
+        with_unit(label, field.shown.feature().unit(self.model))
+    }
+
+    /// The label of a field without its unit.
+    pub(super) fn bare_label(&mut self, field: &CheckedField) -> String {
+        match &field.label {
             Some(key) => self.lookup.key(key),
             None => self.lookup.shown(self.class, field.shown),
-        };
-        match field.shown {
-            Shown::Attribute(attr) => with_unit(label, self.model.attribute(attr).unit()),
-            Shown::Link(_) => label,
         }
     }
 

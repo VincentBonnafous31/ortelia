@@ -303,7 +303,6 @@ impl ToUserMessage for ConfigError {
                 .text("class", class)
                 .text("path", path)
                 .text("creator", creator),
-            ConfigError::NoColumn { class } => m("config-no-column").text("class", class),
             ConfigError::UnknownColumn { class, path } => m("config-unknown-column")
                 .text("class", class)
                 .text("path", path),
@@ -1128,9 +1127,6 @@ pub fn samples() -> Vec<UserMessage> {
             class: s("Class"),
             path: s("superClass"),
             creator: s("texte"),
-        },
-        ConfigError::NoColumn {
-            class: class.clone(),
         },
         ConfigError::UnknownColumn {
             class: class.clone(),
